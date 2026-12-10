@@ -3,7 +3,13 @@
 # Needs: dev images localhost:5000/alder:{a,b} in rootless podman (build.sh a; build.sh b, with a
 # change between them), a registry on 127.0.0.1:5000 (docker container alder-dev-registry), QEMU
 # with KVM and OVMF. SKIP_INSTALL=1 reuses the disk in $ALDER_OUT.
+# A_TAG and B_TAG name the two images (default a and b); FILESYSTEM defaults to btrfs, the layout
+# the owner decided on (#253, #256).
 set -euo pipefail
+A=${A_TAG:-a}; B=${B_TAG:-b}; FILESYSTEM=${FILESYSTEM:-btrfs}
+# zstd compression for btrfs comes from a kernel argument: bootc install does not set mount options.
+KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
+# ALDER_DRILL_STRICT=1 (CI) makes every expectation below fatal; always on, it is the point of the drill.
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 log() { printf '[drill %(%H:%M:%S)T] %s\n' -1 "$*"; }
 vm_sudo() { "${SSH[@]}" "echo alder | sudo -S -p '' $*"; }
@@ -16,6 +22,13 @@ wait_ssh() {
   log "VM did not come up on SSH"; return 1
 }
 build_marker() { "${SSH[@]}" cat /usr/lib/alder-build; }
+fail() { log "FAIL: $*"; exit 1; }
+expect_build() { # expect_build <tag> <what>
+  local got; got=$("${SSH[@]}" grep '^ALDER_BUILD=' /usr/lib/alder-build)
+  [[ "$got" == "ALDER_BUILD=$1" ]] || fail "$2: expected ALDER_BUILD=$1, the machine runs $got"
+  [[ "$("${SSH[@]}" cat /var/home/alder/drill-marker 2>/dev/null)" == drill-home-survives ]] \
+    || fail "$2: the file in /var/home did not survive"
+}
 start_vm() {
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
   for attempt in 1 2 3 4 5; do
@@ -33,18 +46,30 @@ start_vm() {
 
 if [[ "${SKIP_INSTALL:-0}" != 1 ]]; then
 log "1. install image A onto a fresh disk (tracking 10.0.2.2:5000/alder:dev)"
-podman tag localhost:5000/alder:a localhost:5000/alder:dev
+podman tag localhost:5000/alder:$A localhost:5000/alder:dev
 podman push -q --tls-verify=false localhost:5000/alder:dev
 rm -rf "$OUT/alder-oci" "$OUT/alder-dev.raw"
-podman save -q --format oci-dir -o "$OUT/alder-oci" localhost:5000/alder:a
-podman save -q --format docker-archive localhost:5000/alder:a | docker load -q
+podman save -q --format oci-dir -o "$OUT/alder-oci" localhost:5000/alder:$A
+podman save -q --format docker-archive localhost:5000/alder:$A | docker load -q
 truncate -s 30G "$OUT/alder-dev.raw"
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$OUT/vars.fd"
 docker run --rm --privileged --pid=host --security-opt label=disable \
   -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$OUT":/output \
-  localhost:5000/alder:a bootc install to-disk --via-loopback --generic-image --filesystem xfs \
+  localhost:5000/alder:$A bootc install to-disk --via-loopback --generic-image --filesystem "$FILESYSTEM" ${KARGS} \
   --source-imgref oci:/output/alder-oci --target-imgref 10.0.2.2:5000/alder:dev \
   --skip-fetch-check /output/alder-dev.raw >"$OUT/install.log" 2>&1
+if [[ "$FILESYSTEM" == btrfs ]]; then
+  # bootc makes one plain btrfs filesystem. The layout the installer must produce has /var/home
+  # in its own subvolume (#253), so the drill makes it here and checks it survives A -> B -> A.
+  log "   giving /var/home its own btrfs subvolume"
+  docker run --rm --privileged --pid=host --security-opt label=disable -v /dev:/dev -v "$OUT":/output     localhost:5000/alder:$A bash -euc '
+      dev=$(losetup -fP --show /output/alder-dev.raw); trap "umount /run/mp 2>/dev/null; losetup -d $dev" EXIT
+      part=$(blkid -o device -t TYPE=btrfs ${dev}p* | head -1); mkdir -p /run/mp; mount -o compress=zstd:1 "$part" /run/mp
+      var=$(echo /run/mp/ostree/deploy/*/var)
+      mv "$var/home" "$var/home.old"; btrfs subvolume create "$var/home"
+      cp -a --reflink=auto "$var/home.old/." "$var/home/"; rm -rf "$var/home.old"
+      btrfs subvolume list /run/mp' | sed 's/^/   /'
+fi
 fi
 
 log "2. boot A"
@@ -52,21 +77,35 @@ start_vm
 wait_ssh
 log "   running: $(build_marker)"
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
+log "   layout:"
+"${SSH[@]}" 'lsblk -f -o NAME,FSTYPE,MOUNTPOINTS' | sed 's/^/   /'
+vm_sudo btrfs subvolume list /sysroot | sed 's/^/   /'
+"${SSH[@]}" 'findmnt -n -o TARGET,SOURCE,OPTIONS /sysroot /var /boot; cat /proc/cmdline' | sed 's/^/   /'
+"${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
+expect_build "$A" "image A"
 
 log "3. publish B as :dev and upgrade"
-podman tag localhost:5000/alder:b localhost:5000/alder:dev
+podman tag localhost:5000/alder:$B localhost:5000/alder:dev
 podman push -q --tls-verify=false localhost:5000/alder:dev
 vm_sudo bootc upgrade | tail -3 | sed 's/^/   /'
 vm_sudo systemctl reboot || true
 sleep 20
 wait_ssh
-log "   running: $(build_marker)"
+log "   running: $(build_marker | head -1)"
+expect_build "$B" "after the upgrade"
+# The check that would have caught the /boot fault: the previous boot finalised the staged
+# deployment (and it did not fail while remounting /boot).
+fin=$(vm_sudo journalctl -b -1 -u ostree-finalize-staged --no-pager)
+echo "$fin" | tail -3 | sed 's/^/   /'
+echo "$fin" | grep -q 'Deactivated successfully' || fail "ostree-finalize-staged did not succeed at shutdown"
+echo "$fin" | grep -qi 'Remounting /boot' && fail "ostree-finalize-staged complained about /boot"
 
 log "4. roll back to A"
 vm_sudo bootc rollback | tail -2 | sed 's/^/   /'
 vm_sudo systemctl reboot || true
 sleep 20
 wait_ssh
-log "   running: $(build_marker)"
+log "   running: $(build_marker | head -1)"
+expect_build "$A" "after the rollback"
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
 log "done; the VM is left running"

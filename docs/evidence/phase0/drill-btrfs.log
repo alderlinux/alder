@@ -1,0 +1,46 @@
+[drill 20:55:59] 1. install image A onto a fresh disk (tracking 10.0.2.2:5000/alder:dev)
+Loaded image: localhost:5000/alder:r1
+[drill 21:00:25]    giving /var/home its own btrfs subvolume
+   Create subvolume '/run/mp/ostree/deploy/default/var/home'
+   ID 256 gen 40 top level 5 path ostree/deploy/default/var/home
+[drill 21:00:26] 2. boot A
+[drill 21:00:42]    running: ALDER_BUILD=r1
+ALDER_VARIANT=dev
+   ● Booted image: 10.0.2.2:5000/alder:dev
+           Digest: sha256:57569f01164b77fec60ec5e206a8a3954c08803ecd6c18bedf96b7ddb632549d (amd64)
+          Version: 45.20261210.0 (2026-12-10T19:53:50Z)
+[drill 21:00:43]    layout:
+   NAME   FSTYPE MOUNTPOINTS
+   sr0           
+   vda           
+   ├─vda1        
+   ├─vda2 vfat   
+   └─vda3 btrfs  /var
+                 /boot
+                 /sysroot/ostree/deploy/default/var
+                 /sysroot
+                 /etc
+   ID 256 gen 48 top level 5 path ostree/deploy/default/var/home
+   BOOT_IMAGE=(hd0,gpt3)/boot/ostree/default-4e8a301b2bd7d9e0b94d08cbf20c3e24c29d16f04875549294624fc8769ccf1b/vmlinuz-7.3.8-300.fc45.x86_64 root=UUID=562bfd49-997a-4cee-9109-16a2f4da5f80 rw rootflags=compress=zstd:1 ostree=/ostree/boot.1/default/4e8a301b2bd7d9e0b94d08cbf20c3e24c29d16f04875549294624fc8769ccf1b/0
+[drill 21:00:45] 3. publish B as :dev and upgrade
+Deploying...done (16 seconds)
+   Total new layers: 80    Size: 2.9 GB
+   Removed layers:   6     Size: 39.1 MB
+   Added layers:     6     Size: 39.1 MB
+[drill 21:02:27]    running: ALDER_BUILD=r2
+   Dec 10 21:02:10 alder systemd[1]: ostree-finalize-staged.service: Deactivated successfully.
+   Dec 10 21:02:10 alder systemd[1]: Stopped ostree-finalize-staged.service - OSTree Finalize Staged Deployment.
+   Dec 10 21:02:10 alder systemd[1]: ostree-finalize-staged.service: Consumed 1.756s CPU time over 21.150s wall clock time, 140.2M memory peak.
+[drill 21:02:28] 4. roll back to A
+   Next boot: rollback deployment
+[drill 21:02:54]    running: ALDER_BUILD=r1
+   ● Booted image: 10.0.2.2:5000/alder:dev
+           Digest: sha256:57569f01164b77fec60ec5e206a8a3954c08803ecd6c18bedf96b7ddb632549d (amd64)
+          Version: 45.20261210.0 (2026-12-10T19:53:50Z)
+    UpdateVersion: 45.20261210.0 (2026-12-10T19:57:08Z)
+     UpdateDigest: sha256:7a1bbe56ab141be4e38cb2531c0d01383ca1b1c21cab2f0e250cbddcd8d01864
+   
+     Rollback image: 10.0.2.2:5000/alder:dev
+             Digest: sha256:7a1bbe56ab141be4e38cb2531c0d01383ca1b1c21cab2f0e250cbddcd8d01864 (amd64)
+            Version: 45.20261210.0 (2026-12-10T19:57:08Z)
+[drill 21:02:54] done; the VM is left running
