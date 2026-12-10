@@ -180,7 +180,8 @@ fn block_widget(b: &Block) -> BlockParts {
     title.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let detail = label(&b.detail, &["groves-block-detail"]);
     detail.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    detail.set_lines(2);
+    // A line of puller output can hold a line break; keep the block one line high.
+    detail.set_single_line_mode(true);
     root.append(&title);
     root.append(&detail);
     if b.busy {
@@ -603,7 +604,16 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     sidebar_body.append(&storage_box);
     let side_header = adw::HeaderBar::builder().show_title(false).build();
     let brand = gtk::Box::builder().spacing(8).build();
-    brand.append(&tile_widget('G', Tile::Moss, "small"));
+    // The real app icon where it is installed (the Flatpak, a packaged build); the letter tile in a bare dev build.
+    let has_icon = gtk::gdk::Display::default()
+        .is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(APP_ICON));
+    if has_icon {
+        let icon = gtk::Image::from_icon_name(APP_ICON);
+        icon.set_pixel_size(24);
+        brand.append(&icon);
+    } else {
+        brand.append(&tile_widget('G', Tile::Moss, "small"));
+    }
     brand.append(&label("Groves", &["heading"]));
     side_header.pack_start(&brand);
     let side_view = adw::ToolbarView::new();
@@ -1726,6 +1736,8 @@ fn free_space() -> Option<u64> {
         .ok()?;
     Some(info.attribute_uint64("filesystem::free"))
 }
+
+const APP_ICON: &str = "dev.alderlinux.Groves";
 
 fn library_row(list: &gtk::ListBox, name: &str, icon: &str, text: &str, count: usize) {
     let row = gtk::ListBoxRow::new();
