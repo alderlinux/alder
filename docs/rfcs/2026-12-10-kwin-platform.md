@@ -115,7 +115,7 @@ By an independent review on 10 December 2026; sources are KDE's release announce
 
 **Read in source for [design v3](../../design/v3.md#what-each-element-depends-on), on 10 December 2026, and not run:**
 
-- The window list comes through `org_kde_plasma_window_management`, which KWin grants only to a client whose desktop file lists it in `X-KDE-Wayland-Interfaces`. A window's picture, for the taskbar's previews, comes through `zkde_screencast_unstable_v1`, restricted the same way.
+- The window list comes through `org_kde_plasma_window_management`. *(Corrected on 10 December 2026: this item first said KWin grants it only to a client whose desktop file lists it in `X-KDE-Wayland-Interfaces`. Run on KWin 6.8.4, it is advertised to every unsandboxed client, and withheld only from sandboxed ones, Flatpak or a Wayland security context; see [the Phase 0 findings](../kwin-findings.md#gate-2-the-window-list-route). The desktop-file key is kept as documentation. No Alder code relies on it. A Flatpak-packaged shell component would not get the interface.)* A window's picture, for the taskbar's previews, comes through `zkde_screencast_unstable_v1`, which KWin's source puts in the same sandbox-only restricted list; that is read, not run.
 - From Plasma 6.7 the only blur protocol is `ext-background-effect-v1`, and GTK 4.24 binds it itself. So the floor is **KWin 6.7 and GTK 4.24**: with both, the shell needs no protocol code for its frosted surfaces; below either, the surfaces are opaque.
 - KWin gives focus to any layer surface that asks for keyboard input as soon as it maps, so the taskbar, the previews and the toasts ask for none.
 - KWin draws no wallpaper without Plasma's shell. Alder's shell draws it.

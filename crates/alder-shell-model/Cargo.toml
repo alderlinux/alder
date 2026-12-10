@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Compositor-agnostic model of what the Alder taskbar shows"
+description = "Compositor-agnostic model of what the Alder shell shows: windows, taskbar, pager. No I/O, no Wayland, no GTK."
 
 [package.metadata.tauten]
 tier = "core"

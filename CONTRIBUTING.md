@@ -21,7 +21,7 @@ Who decides what is in [GOVERNANCE.md](GOVERNANCE.md). This page is the how-to.
 
 ## Repository map
 
-- `crates/`: the Rust workspace. Today: `alder-tokens` (design tokens as typed values) and `alder-shell-model` (what the taskbar shows, with no toolkit and no compositor). The planned crates and their tiers are in [docs/engineering.md](docs/engineering.md).
+- `crates/`: the Rust workspace. Today: `alder-tokens` (design tokens as typed values), `alder-shell-model` (what the taskbar and pager show, with no toolkit and no compositor), `alder-kwin` (KWin's window and desktop protocols as model events) and `alder-taskbar` (the GTK 4 bar). The Rust crates that link GTK need Fedora's `gtk4-devel` and `gtk4-layer-shell-devel`; `image/vm/dev-build.sh` runs cargo in a Fedora container that has them. The planned crates and their tiers are in [docs/engineering.md](docs/engineering.md).
 - `design/`: `tokens.json`, diagrams, icons, wallpapers and fonts; the mockups when design v3 lands. `tools/` regenerates them.
 - `image/`: the `Containerfile` and the files the image ships.
 - `docs/`: architecture, roadmap, scope and risks, landscape, engineering, verification, design parity, and `rfcs/`.
@@ -49,7 +49,7 @@ cargo deny check        # cargo install --locked cargo-deny
 For the image:
 
 ```sh
-podman build -t alder:dev -f image/Containerfile image   # ends with `bootc container lint`
+podman build -t alder:dev -f image/Containerfile .   # ends with `bootc container lint`
 ```
 
 Booting it in a VM and the A → B → A drill are described in [image/README.md](image/README.md). Until Phase 0 lands those scripts, say in the pull request what you booted and what you did not.

@@ -65,9 +65,11 @@ are the contract for what ships ([design parity](docs/design-parity.md)).
 | [The plan](docs/README.md) | Architecture, roadmap, risks and fourteen draft [RFCs](docs/rfcs/README.md). None accepted yet. |
 | [Design](design/README.md) | Design language v3: the tokens (version 3.1), 38 mockups with their sources, the milestone images with 94 acceptance points, marks, wallpapers and icons. Pictures of a design, not of software. |
 | [Image recipe](image/README.md) | A development recipe on the same base (Fedora bootc 45, KDE's desktop group, Plasma Login Manager) was built, installed to a disk image and booted in a virtual machine to Plasma's first-boot screen on 10 December 2026. In that form it also passed an update and rollback drill in the virtual machine (A to B and back to A), which found and fixed a way for a staged update to be lost silently. **The recipe in this repository adds to that base and has not been built in this form.** |
-| [`alder-shell-model`](crates/alder-shell-model) | The taskbar's state logic with 15 tests, including the property that a shell rebuilt from a snapshot after a restart shows exactly what one that watched the whole history shows. Tested, not proved. |
+| [`alder-shell-model`](crates/alder-shell-model) | The window list, taskbar (pins, grouping, click actions) and pager as a pure model, with 21 tests (7 properties), including the property that a shell rebuilt from a snapshot after a restart shows what one that watched the whole history shows. Tested, not proved. |
+| [`alder-kwin`](crates/alder-kwin), [`alder-taskbar`](crates/alder-taskbar) | KWin's window list and virtual desktops as model events, and a GTK 4 layer-shell bar on them. Run in a VM from a built image on 10 December 2026: [Phase 0 gates 1 and 2](docs/kwin-findings.md). |
 | [`alder-tokens`](crates/alder-tokens) | The tokens as typed Rust values. |
-| A KWin session without Plasma's shell, a GTK taskbar on it, themed lock and login, a KWin effect, the text lab | Not started. These are the five [Phase 0 gates](docs/roadmap.md#the-five-gates). |
+| A KWin session without Plasma's shell, a GTK taskbar on it | **Gates 1 and 2 passed in a VM on 10 December 2026** ([findings](docs/kwin-findings.md)). Software rendering only; no real GPU or panel. |
+| Themed lock and login, a KWin effect, the text lab | Not started. These are the other [Phase 0 gates](docs/roadmap.md#the-five-gates). |
 | Groves | Not started. Specified in its [RFCs](docs/rfcs/2026-12-10-groves.md) and its [repository](https://github.com/alderlinux/groves). |
 
 ## Repository map
@@ -95,7 +97,7 @@ Related repositories: [`alderlinux/groves`](https://github.com/alderlinux/groves
 cargo test --workspace             # model and token tests
 cargo tauten check                 # the strictness profile, against tauten-baseline.json
 cargo deny check                   # advisories, licences, sources
-podman build -t alder:dev -f image/Containerfile image   # the OS image; not yet built with this package set
+podman build -t alder:dev -f image/Containerfile .   # the OS image; not yet built with this package set
 ```
 
 The toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml).

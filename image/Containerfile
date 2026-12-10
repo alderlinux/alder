@@ -3,7 +3,7 @@
 # One container image is the whole OS. CI builds it, signs the digest and pushes it to a registry;
 # installed machines pull it with `bootc upgrade` and can always boot the previous one.
 #
-#   podman build -t alder:dev -f image/Containerfile image/     (docker build works too)
+#   podman build -t alder:dev -f image/Containerfile .          (context: the repository root)
 #   podman run --rm alder:dev bootc container lint
 #
 # Status (README.md has the detail):
@@ -15,21 +15,35 @@
 #     [confirmed].
 #
 # Phase 0 is stock KDE Plasma from this image (design/mockups/p0-1-plasma.png). Alder's own
-# session, which starts KWin without Plasma's shell, is added beside it by the first gate.
+# session, which starts KWin without Plasma's shell, is added beside it: pick "Alder" at login.
+#
+# This recipe is the release recipe. It contains nothing for development: no user, no key, no
+# registry. The development overlay is image/dev/ and is built on top of an image made from here;
+# .containerignore keeps it out of this build's context.
 
 ARG FEDORA=45
 
 # ---- Stage 1: Alder's own Rust workspace ------------------------------------------------------
-# Enable once the shell crates exist. Building in a stage keeps compilers out of the OS image.
-# The build context then becomes the repository root, so the workspace can be copied in.
-#
-# FROM registry.fedoraproject.org/fedora:${FEDORA} AS build
-# RUN dnf -y install cargo rust gtk4-devel libadwaita-devel gtk4-layer-shell-devel
-# COPY . /src
-# RUN cargo build --release --locked --manifest-path /src/Cargo.toml
+# Built on the same Fedora base as the OS, so the binaries link against exactly the GTK 4 and
+# gtk4-layer-shell the image ships. Compilers stay out of the OS image.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS build
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel \
+      wayland-devel libxkbcommon-devel glib2-devel \
+    && dnf clean all
+COPY Cargo.toml Cargo.lock rust-toolchain.toml /src/
+COPY crates /src/crates
+COPY design /src/design
+WORKDIR /src
+ENV CARGO_HOME=/cargo-home
+RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
+    cargo build --release --locked -j8 \
+      -p alder-taskbar \
+    && install -D -t /out target/release/alder-taskbar
 
-# ---- Stage 2: the OS image --------------------------------------------------------------------
-FROM quay.io/fedora/fedora-bootc:${FEDORA}
+# ---- Stage 2: the OS, with its package manager still on it ----------------------------------
+# Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
+# because it installs packages too. Nothing is shipped from this stage: `release` below is.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS base
 
 # [seen] KDE Plasma as Fedora ships it: KWin, Plasma's session services, and its login manager.
 # On Fedora 45 that is Plasma Login Manager (plasmalogin.service); SDDM is not installed.
@@ -63,16 +77,15 @@ RUN mkdir -p /etc/systemd/system-generators \
     && ln -s /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator
 
 # [seen] Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
-COPY rootfs/ /
+COPY image/rootfs/ /
+COPY --from=build /out/ /usr/libexec/
 
 # A marker that differs between two builds, so the update drill can tell A from B.
 ARG ALDER_BUILD=dev
 RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build
 
-# COPY --from=build /src/target/release/alder-taskbar /src/target/release/alder-launcher /usr/bin/
-
-# No user is created here. Plasma's first-boot setup makes one; a test VM gets one from its own
-# build argument or from cloud-init, never from the published image.
+# No user is created here. Plasma's first-boot setup makes one; a test VM gets one from the
+# development overlay (image/dev/), never from this recipe.
 
 # [seen] Boot to the login screen. Updates are staged by `bootc upgrade` (later: by
 # alder-update) and applied when the user restarts, so the timer that fetches, applies and
@@ -82,4 +95,17 @@ RUN systemctl set-default graphical.target \
     && systemctl mask bootc-fetch-apply-updates.timer
 
 # Fail the build if the image is not a well-formed bootc image.
+# ---- Stage 3: the release image ---------------------------------------------------------------
+# No package manager (owner decision, #263): the OS changes only by whole-image updates
+# (bootc upgrade, rollback, switch); apps come from Flatpak and development tools from Groves.
+# This is the last step of the build, after every install. `rpm` stays for read-only queries and
+# `bootc` stays. Nothing Alder ships may call rpm-ostree; its kernel arguments go through bootc's
+# kargs.d. `bootc usr-overlay` is left as a root-only, transient recovery tool and is unsupported.
+# image/check-no-pkgmgr.sh <image> is the test that this worked.
+FROM base AS release
+RUN pm="dnf5 dnf5-plugins dnf5-plugin-* python3-dnf python3-libdnf5 libdnf5-plugin-* rpm-ostree rpm-ostree-libs dnf dnf-data yum"; \
+    installed=$(rpm -qa --qf '%{NAME}\n' $pm 2>/dev/null | sort -u); \
+    test -z "$installed" || rpm -e --nodeps $installed; \
+    rm -f /usr/bin/dnf /usr/bin/dnf5 /usr/bin/dnf-3 /usr/bin/dnf4 /usr/bin/yum /usr/bin/rpm-ostree; \
+    ! command -v dnf dnf5 dnf-3 dnf4 yum rpm-ostree
 RUN bootc container lint

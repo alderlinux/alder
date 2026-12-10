@@ -10,7 +10,7 @@ This is the Phase 0 recipe. What Phase 0 delivers from it is drawn in [`p0-1-pla
 
 - **Built, installed to a disk and booted, on 10 December 2026, in a development form of this recipe:** the base, the KDE desktop group, Plasma Login Manager, Flatpak with Flathub, Podman and Alder's `os-release`. It reached Plasma's first-boot setup screen in a virtual machine.
 - **Not built:** this file as it stands. It adds one step to what was built (GTK's layer-shell library, GNOME's everyday apps, the GTK 3 theme, Inter) and leaves out what the development form had for testing only (a fixed user and password, an SSH server and key, a local registry, Distrobox).
-- **Updated and rolled back, on 10 December 2026, in that development form, in a virtual machine:** image A installed, upgraded to image B, restarted into B, rolled back with `bootc rollback`, restarted into A. The images were unsigned and came from a local registry. Not yet tried: a file surviving both transitions, an interrupted download, a tampered image. The drill's script is not in this repository yet.
+- **Updated and rolled back, on 10 December 2026, in that development form, in a virtual machine:** image A installed, upgraded to image B, restarted into B, rolled back with `bootc rollback`, restarted into A. The images were unsigned and came from a local registry. Not yet tried: a file surviving both transitions, an interrupted download, a tampered image. The drill's script is [`vm/drill.sh`](vm/drill.sh).
 - **Not done at all:** CI, pushing, signing, Alder's own session.
 
 ## What was learned on 10 December 2026
@@ -62,10 +62,18 @@ Seen on the development build.
 
 Each of these is an issue in the [Phase 0 milestone](https://github.com/alderlinux/alder/milestones).
 
+## The release image and the development overlay
+
+The recipe has three stages: `build` (Rust, against Fedora's GTK), `base` (the OS) and `release` (`base` with the package manager removed as the last step, [#263](https://github.com/alderlinux/alder/issues/263)). `image/check-no-pkgmgr.sh <image>` tests the last one.
+
+[`dev/`](dev/) is the **development overlay**, and it is kept apart on purpose: a user `alder` with password `alder`, an SSH server that accepts one developer key (generated into `image/output/vm/` by `vm/build.sh`; only the public half is baked in), autologin into the Alder session, Plasma's first-boot wizard switched off, the insecure local registry `10.0.2.2:5000` (QEMU's name for the host), and `gnome-calculator`. It is built on the `base` stage, so it keeps `dnf`. A release image cannot pick it up: the release `Containerfile` never names it, `.containerignore` keeps it out of the build context, and `image/check-release.sh` (CI job `release-image-clean`) fails if either stops being true or if dev material appears in `rootfs/`.
+
+[`vm/`](vm/) runs it: `build.sh <tag>` builds the release and dev images, `drill.sh` is the A to B to A drill, `vmctl.sh`, `app.sh`, `click.sh`, `login.sh` and `deploy-bin.sh` drive a running VM, and `dev-build.sh` runs cargo in the Fedora container the image is built in. The VM's disk, keys and logs are in `image/output/vm/`, which git ignores. `deploy-bin.sh` uses `bootc usr-overlay`, which is a development convenience and unsupported on a real machine.
+
 ## Build and try
 
 ```sh
-podman build -t alder:dev -f image/Containerfile image/
+podman build -t alder:dev -f image/Containerfile .
 podman run --rm alder:dev bootc container lint
 ```
 

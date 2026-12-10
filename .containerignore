@@ -1,0 +1,6 @@
+target
+.git
+node_modules
+image/dev
+image/output
+design/mockups

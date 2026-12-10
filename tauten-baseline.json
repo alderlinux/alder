@@ -3,14 +3,6 @@
   "entries": [
     {
       "id": "TAU-N001",
-      "crate": "alder-shell-model",
-      "file": "crates/alder-shell-model/src/lib.rs",
-      "source": "clippy::arithmetic_side_effects",
-      "message": "arithmetic operation that can potentially result in unexpected side-effects",
-      "count": 1
-    },
-    {
-      "id": "TAU-N001",
       "crate": "alder-tokens",
       "file": "crates/alder-tokens/src/lib.rs",
       "source": "clippy::arithmetic_side_effects",

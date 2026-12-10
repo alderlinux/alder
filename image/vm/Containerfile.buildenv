@@ -1,0 +1,6 @@
+# Build environment for Alder's Rust workspace: Fedora's own GTK 4 and gtk4-layer-shell, so a
+# binary links against exactly what the image ships. Used by dev-build.sh.
+FROM quay.io/fedora/fedora-bootc:45
+RUN dnf -y install rust cargo clippy rustfmt gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel \
+      wayland-devel libxkbcommon-devel glib2-devel \
+    && dnf clean all
