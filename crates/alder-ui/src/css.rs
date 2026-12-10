@@ -15,6 +15,12 @@ pub(crate) fn build(t: &Tokens, p: &Palette, blur: bool) -> String {
         ("solid-bar", "solid-panel")
     };
     let sp = |n: &str| t.space(n).unwrap_or(0.0);
+    // GTK 4.24 turns a backdrop-filter into a blur request to the compositor (see frost.rs).
+    let backdrop = if blur {
+        format!("backdrop-filter: blur({}px);", t.shell("blur"))
+    } else {
+        String::new()
+    };
     let mut s = String::new();
     // Named colours for every token, so any component can say `@alder-ink-2`.
     for name in p.names() {
@@ -31,7 +37,7 @@ window.alder-wallpaper {{ background: @alder-paper; }}
 
 /* Toasts: the notification presenter. 372 wide, panel radius, 8 above the bar. */
 .toast {{
-  background: {panel_bg};
+  background: {panel_bg}; {backdrop}
   color: @alder-shell-ink;
   border-radius: {panel_r}px;
   border: 1px solid @alder-frost-edge;
@@ -72,7 +78,7 @@ window.alder-wallpaper {{ background: @alder-paper; }}
         "
 /* The taskbar (03-taskbar.png, shell.css in the mockup sources): docked, full width, no radius. */
 window.alder-bar {{
-  background: {bar_bg};
+  background: {bar_bg}; {backdrop}
   color: @alder-shell-ink;
   border-radius: {bar_r}px;
   box-shadow: inset 0 1px 0 @alder-frost-edge, 0 -1px 0 {bar_line};

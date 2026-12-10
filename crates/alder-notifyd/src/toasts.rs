@@ -15,7 +15,7 @@ pub struct Toasts {
 }
 
 impl Toasts {
-    pub fn new(app: &gtk::Application, blur: bool) -> Self {
+    pub fn new(app: &gtk::Application) -> Self {
         let tokens = alder_tokens::Tokens::load().ok();
         let gap = tokens.as_ref().map(|t| t.shell("panel-gap")).unwrap_or(8.0) as i32;
         let window = gtk::Window::new();
@@ -30,11 +30,6 @@ impl Toasts {
         );
         window.set_margin(Edge::Bottom, gap);
         window.set_margin(Edge::Right, gap);
-        if blur {
-            // A layer surface that hides and shows again is a new surface: ask again on every map.
-            let held = std::cell::RefCell::new(None);
-            window.connect_map(move |w| *held.borrow_mut() = alder_ui::frost::apply(w));
-        }
         let column = gtk::Box::new(gtk::Orientation::Vertical, gap);
         window.set_child(Some(&column));
         Self { window, column }

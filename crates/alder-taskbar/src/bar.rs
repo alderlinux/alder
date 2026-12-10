@@ -44,6 +44,7 @@ impl Bar {
 
         let left = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         left.add_css_class("tb-left");
+        left.set_valign(gtk::Align::Center);
         let mark = gtk::Button::new();
         mark.add_css_class("tb-btn");
         mark.add_css_class("tb-mark");
@@ -53,6 +54,7 @@ impl Bar {
         left.append(&mark);
         let pager = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         pager.add_css_class("pager");
+        pager.set_valign(gtk::Align::Center);
         left.append(&pager);
 
         let tasks = gtk::Box::new(gtk::Orientation::Horizontal, 2);
@@ -213,6 +215,7 @@ fn pager_widgets(entries: &[PagerEntry], shared: &Shared) -> Vec<gtk::Widget> {
             if e.current {
                 let l = gtk::Label::new(Some(&e.name));
                 l.add_css_class("current");
+                l.set_valign(gtk::Align::Center);
                 l.upcast()
             } else {
                 let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);

@@ -98,19 +98,6 @@ fn activate(application: &gtk::Application) {
     bar::refresh(&shared);
     if let Some(b) = &shared.borrow().bar {
         b.present();
-        if blur {
-            let held = alder_ui::frost::apply(b.window());
-            eprintln!(
-                "frost: blur behind the bar {}",
-                if held.is_some() {
-                    "requested"
-                } else {
-                    "unavailable"
-                }
-            );
-            // The request lives as long as the surface: keep it with the application.
-            std::mem::forget(held);
-        }
     }
     // The closures own the state; keep it for the life of the application.
     let keep = shared.clone();

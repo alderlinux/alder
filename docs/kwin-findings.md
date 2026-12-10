@@ -186,3 +186,12 @@ services started after KWin get it through the manager environment).
    taskbar styling from `tokens.json`, then workspaces via `org_kde_plasma_virtual_desktop`.
 5. Port `crates/` and `image/Containerfile` and `image/dev/` into the public repo; the `Containerfile` already builds from the
    repository root.
+
+## Findings from the Phase 1 session (KWin 6.8.4, GTK 4.24.2, Fedora 45 VM)
+
+- **`ext-background-effect-v1` is advertised but may not blur.** KWin sends `capabilities(0)` when it has no OpenGL compositing (the software-rendered VM). Check the `capabilities` event for the blur bit, not just the global. `alder-ui::frost::supported()` does, and the stylesheet falls back to the opaque `solid-*` colours. Blur on real hardware is unverified.
+- **GTK 4.24 requests the blur itself.** A `backdrop-filter` in CSS makes GTK bind the manager and call `set_blur_region`. A second `get_background_effect` for the same surface is a protocol error (error 0, the shell exits). Do not add protocol code of our own.
+- **Linking `libwayland-client` ahead of gtk4-layer-shell breaks layer surfaces** ("Failed to initialize layer surface"). Use the pure-Rust wayland-client backend (no `gdk4-wayland` `wayland_crate` feature) for any extra connection.
+- **`org.freedesktop.Notifications` can be owned by our daemon** once Plasma's activation file of the same name is shadowed; `notify-send` returns at once and critical notifications stay up.
+- **`loginctl lock-session` from ssh locks the ssh session**, not the graphical one; use `loginctl lock-session <id of the tty1 session>` or `lock-sessions`. A user service is outside the session scope, so `GetSessionByPID` fails: look the session up by `XDG_SESSION_ID` or the user's `Display` session. With the bridge, KWin's stock locker shows (unthemed).
+- **SVG wallpapers render** through `gtk::Picture` (Cover) on a `Layer::Background` surface.
