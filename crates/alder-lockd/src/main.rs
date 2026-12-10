@@ -22,19 +22,68 @@ fn action_for(signal: &str, object_path: &str, our_session: &str) -> Option<Acti
     (signal == "Lock" && object_path == our_session).then_some(Action::Lock)
 }
 
-fn our_session_path(system: &gio::DBusConnection) -> Result<String, glib::Error> {
-    let reply = system.call_sync(
+fn call(
+    system: &gio::DBusConnection,
+    path: &str,
+    iface: &str,
+    method: &str,
+    args: Option<&glib::Variant>,
+) -> Result<glib::Variant, glib::Error> {
+    system.call_sync(
         Some(LOGIND),
-        "/org/freedesktop/login1",
-        "org.freedesktop.login1.Manager",
-        "GetSessionByPID",
-        Some(&(std::process::id(),).to_variant()),
+        path,
+        iface,
+        method,
+        args,
         None,
         gio::DBusCallFlags::NONE,
         5000,
         gio::Cancellable::NONE,
+    )
+}
+
+/// This session's object path. A user service runs under `user@.service`, outside the session's
+/// scope, so logind cannot find it from our PID. `$XDG_SESSION_ID` (imported into the user manager
+/// by the session script) names it; failing that, the user's graphical (`Display`) session.
+fn our_session_path(system: &gio::DBusConnection) -> Result<String, glib::Error> {
+    let manager = "/org/freedesktop/login1";
+    let manager_iface = "org.freedesktop.login1.Manager";
+    if let Ok(id) = std::env::var("XDG_SESSION_ID") {
+        let reply = call(
+            system,
+            manager,
+            manager_iface,
+            "GetSession",
+            Some(&(id,).to_variant()),
+        )?;
+        return Ok(reply.child_value(0).get::<String>().unwrap_or_default());
+    }
+    let uid = std::fs::metadata("/proc/self")
+        .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
+        .unwrap_or(0);
+    let user = call(
+        system,
+        manager,
+        manager_iface,
+        "GetUser",
+        Some(&(uid,).to_variant()),
+    )?
+    .child_value(0)
+    .get::<String>()
+    .unwrap_or_default();
+    let display = call(
+        system,
+        &user,
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        Some(&("org.freedesktop.login1.User", "Display").to_variant()),
     )?;
-    Ok(reply.child_value(0).get::<String>().unwrap_or_default())
+    // Properties.Get returns (v); the variant holds the struct (so): session id and path.
+    let boxed = display.child_value(0).as_variant();
+    let (_id, path) = boxed
+        .and_then(|v| v.get::<(String, String)>())
+        .unwrap_or_default();
+    Ok(path)
 }
 
 fn lock(session: &gio::DBusConnection) {
@@ -77,6 +126,10 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
+    if ours.is_empty() {
+        eprintln!("alder-lockd: this user has no graphical session on logind");
+        return std::process::ExitCode::FAILURE;
+    }
     eprintln!("alder-lockd: bridging Lock on {ours}");
     let _sub = system.subscribe_to_signal(
         Some(LOGIND),
