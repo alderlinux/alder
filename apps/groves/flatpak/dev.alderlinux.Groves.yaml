@@ -91,6 +91,8 @@ modules:
       - install -Dm644 data/fonts/Inter-OFL.txt /app/share/licenses/dev.alderlinux.Groves/Inter-OFL.txt
       - install -Dm644 data/fonts/JetBrainsMono-OFL.txt /app/share/licenses/dev.alderlinux.Groves/JetBrainsMono-OFL.txt
       - install -Dm644 data/icons/hicolor/scalable/actions/code-symbolic.svg /app/share/icons/hicolor/scalable/actions/code-symbolic.svg
+      - install -Dm644 data/icons/hicolor/scalable/actions/groves-layers-symbolic.svg /app/share/icons/hicolor/scalable/actions/groves-layers-symbolic.svg
+      - install -Dm644 data/icons/hicolor/scalable/actions/groves-window-symbolic.svg /app/share/icons/hicolor/scalable/actions/groves-window-symbolic.svg
     sources:
       - type: dir
         path: ..

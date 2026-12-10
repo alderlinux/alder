@@ -101,6 +101,59 @@ fn create_update_stop_start_remove_a_real_grove() {
             assert_eq!(cgroup("memory.max"), "max");
             assert!(cgroup("cpu.max").starts_with("max"));
         }
+        // Export an app, a command, then take them away again.
+        {
+            let write = groves_podman::ExecSpec::new(vec![
+                "sh".into(),
+                "-c".into(),
+                "mkdir -p /usr/share/applications /usr/share/icons/hicolor/scalable/apps; printf '[Desktop Entry]\\nType=Application\\nName=Probe\\nComment=A test app\\nExec=probe %%U\\nIcon=probe\\n' > /usr/share/applications/probe.desktop; printf '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"/>' > /usr/share/icons/hicolor/scalable/apps/probe.svg".into(),
+            ]);
+            let mut root = write;
+            root.user = Some("root".into());
+            assert_eq!(engine.client.exec(&name, &root, |_, _| {})?.exit_code, 0);
+            let apps = engine.list_apps(&name)?;
+            let probe = apps
+                .iter()
+                .find(|a| a.id == "probe")
+                .expect("the app is listed");
+            assert_eq!(
+                (probe.name.as_str(), probe.icon.as_str()),
+                ("Probe", "probe")
+            );
+            engine.export_app(&name, probe)?;
+            engine.export_command(&name, "ls")?;
+            assert!(engine
+                .export_command(&name, "no-such-command-here")
+                .is_err());
+            assert!(engine.export_command(&name, "../ls").is_err());
+            let found = engine.list_exports();
+            assert!(found.iter().any(|e| matches!(e, groves_engine::Export::App(x) if x.name == "Probe" && x.grove == name)), "{found:?}");
+            assert!(found.iter().any(
+                |e| matches!(e, groves_engine::Export::Command { command, .. } if command == "ls")
+            ));
+            let icon = engine.paths.data_dir.parent().unwrap().join(format!(
+                "icons/hicolor/scalable/apps/dev.alderlinux.groves.{name}.probe.svg"
+            ));
+            assert!(icon.is_file(), "icon copied to {icon:?}");
+            // A file Groves did not write is never overwritten or removed.
+            let foreign = engine.paths.home.join(".local/bin/foreign");
+            std::fs::create_dir_all(foreign.parent().unwrap()).unwrap();
+            std::fs::write(&foreign, "#!/bin/sh\necho mine\n").unwrap();
+            assert!(
+                engine.export_command(&name, "ls").is_ok(),
+                "its own wrapper may be rewritten"
+            );
+            std::fs::copy(&foreign, engine.paths.home.join(".local/bin/cat")).unwrap();
+            assert!(engine.export_command(&name, "cat").is_err());
+            assert_eq!(
+                std::fs::read_to_string(engine.paths.home.join(".local/bin/cat")).unwrap(),
+                "#!/bin/sh\necho mine\n"
+            );
+            engine.unexport_all(&name);
+            assert!(engine.list_exports().iter().all(|e| e.grove() != name));
+            assert!(!icon.exists());
+            assert!(foreign.exists() && engine.paths.home.join(".local/bin/cat").exists());
+        }
         let n = engine.check_updates(&name)?;
         println!("updates available: {n:?}");
         let updated = engine.update(&name, &mut |a, b| println!("{a} | {b}"), &mut |_| {})?;

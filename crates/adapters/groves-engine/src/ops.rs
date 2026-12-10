@@ -25,6 +25,8 @@ pub struct Snapshot {
     pub reconciled: Reconciled,
     /// Local image sizes, by image ID.
     pub image_sizes: Vec<(String, u64)>,
+    /// Every local image.
+    pub images: Vec<groves_core::wire::ImageSummary>,
 }
 
 /// Carries out the lifecycle's commands.
@@ -81,7 +83,8 @@ impl Engine {
         let images = self.client.list_images()?;
         Ok(Snapshot {
             reconciled: reconcile(defs, &containers),
-            image_sizes: images.into_iter().map(|i| (i.id, i.size)).collect(),
+            image_sizes: images.iter().map(|i| (i.id.clone(), i.size)).collect(),
+            images,
         })
     }
 

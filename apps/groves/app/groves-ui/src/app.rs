@@ -33,6 +33,10 @@ const SERIES_LEN: usize = 60;
 pub enum Page {
     All,
     Detail(GroveId),
+    /// Library: every exported app and command.
+    Apps,
+    /// Library: the images on this computer.
+    Images,
 }
 
 /// What the create dialog hands over.
@@ -70,6 +74,14 @@ pub enum Msg {
     ConfirmDelete(GroveId, bool),
     AskReset(GroveId),
     ConfirmReset(GroveId),
+    AskExport(GroveId),
+    /// Ctrl+E: export from the grove whose detail is open.
+    AskExportHere,
+    ExportChoices(GroveId, Result<Vec<groves_core::export::App>, String>),
+    DoExport(GroveId, Vec<groves_core::export::App>, Option<String>),
+    ExportDone(GroveId, Result<Vec<String>, String>),
+    Unexport(groves_engine::Export),
+    Exports(Vec<groves_engine::Export>),
     AskLimits(GroveId),
     ChangeLimits(GroveId, Option<u32>, Option<u64>),
     LimitsDone(GroveId, Result<(), String>, Option<u32>, Option<u64>),
@@ -162,6 +174,8 @@ pub struct App {
     pub connection: Connection,
     pub groves: Vec<Grove>,
     pub image_sizes: Vec<(String, u64)>,
+    pub images: Vec<groves_core::wire::ImageSummary>,
+    pub exports: Vec<groves_engine::Export>,
     pub page: Page,
     pub search: String,
     pub update_queue: VecDeque<GroveId>,
@@ -289,6 +303,7 @@ impl App {
 
     fn merge(&mut self, snap: Snapshot, sender: &ComponentSender<Self>) {
         self.image_sizes = snap.image_sizes;
+        self.images = snap.images;
         let mut next: Vec<Grove> = Vec::new();
         let old = std::mem::take(&mut self.groves);
         let mut old: Vec<Grove> = old;
@@ -475,6 +490,8 @@ impl SimpleComponent for App {
             connection: Connection::Connecting,
             groves: Vec::new(),
             image_sizes: Vec::new(),
+            images: Vec::new(),
+            exports: Vec::new(),
             page: Page::All,
             search: String::new(),
             update_queue: VecDeque::new(),
@@ -559,6 +576,9 @@ impl App {
             }
             Msg::Snapshot(Ok((_defs, snap))) => {
                 self.merge(snap, &sender);
+                if let Some(engine) = self.engine() {
+                    worker::load_exports(engine, tx.clone());
+                }
                 self.refreshing = false;
                 if std::mem::take(&mut self.refresh_again) {
                     sender.input(Msg::PodmanChanged);
@@ -633,6 +653,7 @@ impl App {
                             "terminal" => sender.input(Msg::OpenTerminal(id)),
                             "builtin" => sender.input(Msg::OpenBuiltin(id)),
                             "limits" => sender.input(Msg::AskLimits(id)),
+                            "export" => sender.input(Msg::AskExport(id)),
                             "reset" => sender.input(Msg::AskReset(id)),
                             _ => {}
                         }
@@ -677,6 +698,86 @@ impl App {
                     Event::Reset(ResetPermit::confirmed_by_dialog()),
                     &sender,
                 );
+            }
+            Msg::Exports(list) => self.exports = list,
+            Msg::AskExportHere => {
+                if let Page::Detail(id) = &self.page {
+                    sender.input(Msg::AskExport(id.clone()));
+                }
+            }
+            Msg::AskExport(id) => {
+                if let (Some(e), Some(g)) =
+                    (self.engine(), self.groves.iter().find(|g| g.def.id == id))
+                {
+                    self.toast = Some(format!("Looking at what {} has installed", g.def.name));
+                    worker::list_apps(e, tx.clone(), id.clone(), g.def.name.to_string());
+                }
+            }
+            Msg::ExportChoices(id, result) => match result {
+                Ok(apps) => {
+                    if let Some(g) = self.groves.iter().find(|g| g.def.id == id) {
+                        let done: Vec<String> = self
+                            .exports
+                            .iter()
+                            .filter_map(|x| match x {
+                                groves_engine::Export::App(a) if a.grove == g.def.name.as_str() => {
+                                    Some(a.app_id.clone())
+                                }
+                                _ => None,
+                            })
+                            .collect();
+                        dialogs::export(&sender, &g.def, apps, &done);
+                    }
+                }
+                Err(e) => self.toast = Some(format!("Could not read the grove's apps: {e}")),
+            },
+            Msg::DoExport(id, apps, command) => {
+                if let (Some(e), Some(g)) =
+                    (self.engine(), self.groves.iter().find(|g| g.def.id == id))
+                {
+                    worker::export(
+                        e,
+                        tx.clone(),
+                        id.clone(),
+                        g.def.name.to_string(),
+                        apps,
+                        command,
+                    );
+                }
+            }
+            Msg::ExportDone(id, result) => {
+                match result {
+                    Ok(names) => {
+                        for name in &names {
+                            self.record(&id, Kind::Exported { name: name.clone() });
+                        }
+                        self.toast = Some(match names.as_slice() {
+                            [one] => format!("Exported {one}"),
+                            many => format!("Exported {} items", many.len()),
+                        });
+                    }
+                    Err(e) => self.toast = Some(format!("Could not export: {e}")),
+                }
+                if let Some(engine) = self.engine() {
+                    worker::load_exports(engine, tx.clone());
+                }
+            }
+            Msg::Unexport(item) => {
+                if let Some(engine) = self.engine() {
+                    if let Some(id) = self
+                        .groves
+                        .iter()
+                        .find(|g| g.def.name.as_str() == item.grove())
+                        .map(|g| g.def.id.clone())
+                    {
+                        let name = match &item {
+                            groves_engine::Export::App(a) => a.name.clone(),
+                            groves_engine::Export::Command { command, .. } => command.clone(),
+                        };
+                        self.record(&id, Kind::Unexported { name });
+                    }
+                    worker::unexport(engine, tx.clone(), item);
+                }
             }
             Msg::AskLimits(id) => {
                 if let (Some(e), Some(g)) =

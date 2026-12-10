@@ -221,6 +221,10 @@ pub fn remove(
 ) {
     spawn(move || {
         let result = engine.remove(&name).map_err(|e| e.to_string());
+        if result.is_ok() {
+            // Exports of a deleted grove would point at nothing.
+            engine.unexport_all(&name);
+        }
         let mut note = None;
         if result.is_ok() {
             if let Some(home) = trash_home {
@@ -267,6 +271,69 @@ pub fn change_limits(
             .change_limits(&def, cpu, memory)
             .map_err(|e| e.to_string());
         tx.emit(Msg::LimitsDone(def.id, result, cpu, memory));
+    });
+}
+
+/// Read the exports from the host's files.
+pub fn load_exports(engine: Arc<Engine>, tx: Tx) {
+    spawn(move || tx.emit(Msg::Exports(engine.list_exports())));
+}
+
+/// Start the grove if it is stopped, then list the apps installed in it.
+pub fn list_apps(engine: Arc<Engine>, tx: Tx, id: groves_kernel::GroveId, name: String) {
+    spawn(move || {
+        let result = engine
+            .start(&name)
+            .and_then(|()| engine.list_apps(&name))
+            .map_err(|e| e.to_string());
+        tx.emit(Msg::ExportChoices(id, result));
+    });
+}
+
+/// Export the chosen apps and the command, if one was typed.
+pub fn export(
+    engine: Arc<Engine>,
+    tx: Tx,
+    id: groves_kernel::GroveId,
+    name: String,
+    apps: Vec<groves_core::export::App>,
+    command: Option<String>,
+) {
+    spawn(move || {
+        let mut done = Vec::new();
+        let mut failure = None;
+        for app in &apps {
+            match engine.export_app(&name, app) {
+                Ok(()) => done.push(app.name.clone()),
+                Err(e) => {
+                    failure = Some(e.to_string());
+                    break;
+                }
+            }
+        }
+        if failure.is_none() {
+            if let Some(cmd) = &command {
+                match engine.export_command(&name, cmd) {
+                    Ok(()) => done.push(cmd.clone()),
+                    Err(e) => failure = Some(e.to_string()),
+                }
+            }
+        }
+        let result = match failure {
+            Some(e) if done.is_empty() => Err(e),
+            // Part done: say what was, and let the next listing show the rest.
+            Some(_) | None => Ok(done),
+        };
+        tx.emit(Msg::ExportDone(id, result));
+    });
+}
+
+pub fn unexport(engine: Arc<Engine>, tx: Tx, item: groves_engine::Export) {
+    spawn(move || {
+        if let Err(e) = engine.unexport(&item) {
+            tx.emit(Msg::Toast(format!("Could not remove it: {e}")));
+        }
+        tx.emit(Msg::Exports(engine.list_exports()));
     });
 }
 

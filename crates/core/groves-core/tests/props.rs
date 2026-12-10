@@ -406,3 +406,129 @@ mod detail {
         assert_eq!(some.cpu.unwrap().quota, 200_000);
     }
 }
+
+mod export {
+    use groves_core::export::*;
+    use proptest::prelude::*;
+
+    const FILE: &str = "[Desktop Entry]\nType=Application\nName=Hotspot\nName[de]=Heißpunkt\nComment=Performance profiler\nExec=hotspot %F\nIcon=hotspot\nTerminal=false\n\n[Desktop Action x]\nName=Other\nExec=other\n";
+
+    #[test]
+    fn a_desktop_file_is_read_and_hidden_ones_are_not() {
+        let a = parse_desktop("org.kde.hotspot", FILE).unwrap();
+        assert_eq!(
+            (a.name.as_str(), a.exec.as_str(), a.icon.as_str()),
+            ("Hotspot", "hotspot %F", "hotspot")
+        );
+        assert!(parse_desktop("x", &FILE.replace("Type=Application", "Type=Link")).is_none());
+        assert!(
+            parse_desktop("x", &format!("{FILE}NoDisplay=true\n")).is_some(),
+            "keys after another group do not count"
+        );
+        assert!(parse_desktop("x", &FILE.replace("Terminal=false", "NoDisplay=true")).is_none());
+        let listing = format!(
+            "=== b.desktop\n{FILE}=== a.desktop\n{}",
+            FILE.replace("Hotspot", "Alpha")
+        );
+        let apps = parse_listing(&listing);
+        assert_eq!(
+            apps.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b"]
+        );
+    }
+
+    #[test]
+    fn field_codes_go_and_percent_survives() {
+        assert_eq!(
+            strip_field_codes("hotspot %F --x 100%%"),
+            "hotspot --x 100%"
+        );
+        assert_eq!(strip_field_codes("a %u %U %i"), "a");
+    }
+
+    #[test]
+    fn the_host_entry_round_trips_and_carries_the_grove() {
+        let app = parse_desktop("org.kde.hotspot", FILE).unwrap();
+        let entry = host_entry("rust", &app, &Runner::Flatpak, true);
+        assert!(entry.contains("Name=Hotspot (on rust)"));
+        assert!(entry.contains("Exec=flatpak run --command=groves dev.alderlinux.Groves run rust -- sh -c \"exec hotspot\""));
+        let back = parse_exported(&entry).unwrap();
+        assert_eq!(
+            (
+                back.grove.as_str(),
+                back.app_id.as_str(),
+                back.name.as_str()
+            ),
+            ("rust", "org.kde.hotspot", "Hotspot")
+        );
+        assert!(parse_exported(
+            &entry.replace("X-Groves-App=org.kde.hotspot", "X-Groves-App=../../x")
+        )
+        .is_none());
+        // Something Groves did not write is never taken for its own.
+        assert!(parse_exported(&FILE.replace("Hotspot", "Hotspot (on rust)")).is_none());
+    }
+
+    #[test]
+    fn a_command_wrapper_round_trips_and_names_are_plain() {
+        let w = wrapper_script("rust", "cargo", &Runner::Program("/usr/bin/groves".into()));
+        assert_eq!(parse_wrapper(&w), Some(("rust".into(), "cargo".into())));
+        assert!(parse_wrapper("#!/bin/sh\necho hi\n").is_none());
+        assert_eq!(check_command(""), Err(BadCommand::Empty));
+        for bad in ["a b", "../x", "x;y", ".hidden", "-rf", "a/b", "$(x)"] {
+            assert_eq!(check_command(bad), Err(BadCommand::NotAName), "{bad}");
+        }
+        assert!(check_command("rust-analyzer").is_ok());
+    }
+
+    proptest! {
+        #[test]
+        fn a_wrapper_never_lets_a_name_break_out_of_its_quoting(grove in "[a-z][a-z0-9-]{0,10}", cmd in "[ -~]{1,20}") {
+            let w = wrapper_script(&grove, &cmd, &Runner::Flatpak);
+            // The exec line is one line, whatever the command's text.
+            prop_assert_eq!(w.lines().count(), 3);
+            if check_command(&cmd).is_ok() {
+                prop_assert_eq!(parse_wrapper(&w), Some((grove, cmd)));
+            }
+        }
+
+        #[test]
+        fn exec_lines_stay_on_one_line(name in "[ -~]{1,20}", exec in "[ -~]{1,30}") {
+            let app = App { id: "x".into(), name, comment: String::new(), exec, icon: String::new(), terminal: false };
+            let entry = host_entry("g", &app, &Runner::Flatpak, false);
+            prop_assert_eq!(entry.lines().filter(|l| l.starts_with("Exec=")).count(), 1);
+        }
+    }
+}
+
+#[test]
+fn image_rows_put_used_images_first_and_name_them_short() {
+    use groves_core::library::{image_rows, short_name};
+    use groves_core::wire::ImageSummary;
+    let img = |id: &str, name: &str, size: u64| ImageSummary {
+        id: id.into(),
+        names: (!name.is_empty()).then(|| vec![name.to_owned()]),
+        size,
+        ..ImageSummary::default()
+    };
+    let images = [
+        img("a", "docker.io/library/alpine:3.21", 8_000_000),
+        img(
+            "b",
+            "registry.fedoraproject.org/fedora-toolbox:45",
+            2_100_000_000,
+        ),
+        img("cccccccccccccccccccc", "", 5),
+    ];
+    let rows = image_rows(
+        &images,
+        &[("b".into(), "rust".into()), ("b".into(), "data".into())],
+    );
+    assert_eq!(rows[0].title, "fedora-toolbox:45");
+    assert_eq!(rows[0].used_by, ["data", "rust"]);
+    assert_eq!(rows[1].title, "alpine:3.21");
+    assert_eq!(rows.len(), 2, "an untagged, unused image is left out");
+    let with_user = image_rows(&images, &[("cccccccccccccccccccc".into(), "x".into())]);
+    assert!(with_user.iter().any(|r| r.title == "cccccccccccc"));
+    assert_eq!(short_name("a/b/c:1"), "c:1");
+}

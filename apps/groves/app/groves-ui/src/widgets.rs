@@ -32,6 +32,7 @@ pub struct Ui {
 pub struct Rendered {
     screen: Option<Screen>,
     sidebar: Option<Vec<SidebarRow>>,
+    library: Option<(usize, usize)>,
     footer: Option<(String, String)>,
     toast_seq: u64,
     storage: Option<(String, u32)>,
@@ -48,6 +49,8 @@ enum Screen {
     FirstRun,
     All(Vec<GroveId>, String),
     Detail(GroveId, u64),
+    Apps(String),
+    Images(String),
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -305,10 +308,11 @@ fn more_menu(v: &CardView, id: &GroveId, sender: &ComponentSender<App>) -> gtk::
         true,
         Box::new(move || Msg::MakeDefault(i.clone())),
     );
+    let i = id.clone();
     push(
         "Export an app…",
-        false,
-        Box::new(|| Msg::Toast(String::new())),
+        a.open_terminal,
+        Box::new(move || Msg::AskExport(i.clone())),
     );
     let i = id.clone();
     push(
@@ -703,6 +707,10 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
             let name = row.widget_name();
             if name == "all" {
                 tx.emit(Msg::Show(Page::All));
+            } else if name == "apps" {
+                tx.emit(Msg::Show(Page::Apps));
+            } else if name == "images" {
+                tx.emit(Msg::Show(Page::Images));
             } else if let Ok(id) = GroveId::parse(name.as_str()) {
                 tx.emit(Msg::Show(Page::Detail(id)));
             }
@@ -725,6 +733,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     };
     add(&keys, "<Control>n", || Msg::NewGrove(None), tx.clone());
     add(&keys, "<Control>u", || Msg::UpdateAll, tx.clone());
+    add(&keys, "<Control>e", || Msg::AskExportHere, tx.clone());
     {
         let toggle = search_toggle.clone();
         if let Some(t) = gtk::ShortcutTrigger::parse_string("<Control>f") {
@@ -1220,6 +1229,7 @@ fn detail_page(
     }
     del.add_suffix(&db);
     maint.add(&del);
+    left.append(&exported_group(app, g, id, sender));
     left.append(&maint);
     columns.append(&left);
     columns.append(&right);
@@ -1297,9 +1307,171 @@ fn refresh_extras(app: &App, g: &crate::app::Grove, ex: &Extras) {
     ex.when_note.set_visible(!ex.when_note.label().is_empty());
 }
 
+/// The "Exported" group of a grove's detail page.
+fn exported_group(
+    app: &App,
+    g: &crate::app::Grove,
+    id: &GroveId,
+    sender: &ComponentSender<App>,
+) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title("Exported to this desktop")
+        .build();
+    for item in app
+        .exports
+        .iter()
+        .filter(|x| x.grove() == g.def.name.as_str())
+    {
+        group.add(&export_row(item, false, sender));
+    }
+    let add = adw::ActionRow::builder()
+        .title("Export an app or command…")
+        .activatable(true)
+        .build();
+    add.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
+    add.add_suffix(&label("Ctrl E", &["groves-faint"]));
+    let tx = sender.input_sender().clone();
+    let i = id.clone();
+    add.connect_activated(move |_| tx.emit(Msg::AskExport(i.clone())));
+    group.add(&add);
+    group
+}
+
+fn export_row(
+    item: &groves_engine::Export,
+    show_grove: bool,
+    sender: &ComponentSender<App>,
+) -> adw::ActionRow {
+    let (title, sub, kind, icon) = match item {
+        groves_engine::Export::App(a) => (
+            a.name.clone(),
+            if show_grove {
+                format!("in {}", a.grove)
+            } else {
+                "In the launcher".to_owned()
+            },
+            "App",
+            "groves-window-symbolic",
+        ),
+        groves_engine::Export::Command { grove, command } => (
+            command.clone(),
+            format!("Runs in {grove} from any terminal"),
+            "Command",
+            "utilities-terminal-symbolic",
+        ),
+    };
+    let row = adw::ActionRow::builder().title(title).subtitle(sub).build();
+    row.add_prefix(&gtk::Image::from_icon_name(icon));
+    row.add_suffix(&label(kind, &["groves-faint"]));
+    let remove = gtk::Button::from_icon_name("window-close-symbolic");
+    remove.add_css_class("flat");
+    remove.set_valign(gtk::Align::Center);
+    remove.set_tooltip_text(Some("Stop exporting"));
+    let tx = sender.input_sender().clone();
+    let item = item.clone();
+    remove.connect_clicked(move |_| tx.emit(Msg::Unexport(item.clone())));
+    row.add_suffix(&remove);
+    row
+}
+
+fn library_page(title: &str, text: &str, content: Option<gtk::Widget>) -> gtk::Widget {
+    let page = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .margin_start(24)
+        .margin_end(24)
+        .margin_top(8)
+        .margin_bottom(24)
+        .build();
+    let intro = label(text, &["groves-muted"]);
+    intro.set_wrap(true);
+    page.append(&intro);
+    match content {
+        Some(c) => page.append(&c),
+        None => page.append(
+            &adw::StatusPage::builder()
+                .title(title)
+                .vexpand(true)
+                .build(),
+        ),
+    }
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&page)
+        .vexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    adw::Clamp::builder()
+        .maximum_size(1100)
+        .child(&scroll)
+        .build()
+        .upcast()
+}
+
+fn apps_page(app: &App, sender: &ComponentSender<App>) -> gtk::Widget {
+    if app.exports.is_empty() {
+        return library_page(
+            "Nothing exported yet",
+            "Every app and command exported from any grove, with its grove.",
+            None,
+        );
+    }
+    let group = adw::PreferencesGroup::new();
+    for item in &app.exports {
+        group.add(&export_row(item, true, sender));
+    }
+    library_page(
+        "Exported apps",
+        "Every app and command exported from any grove, with its grove.",
+        Some(group.upcast()),
+    )
+}
+
+fn image_rows_of(app: &App) -> Vec<groves_core::library::ImageRow> {
+    let users: Vec<(String, String)> = app
+        .groves
+        .iter()
+        .filter_map(|g| {
+            g.container
+                .as_ref()
+                .map(|c| (c.image_id.clone(), g.def.name.to_string()))
+        })
+        .collect();
+    groves_core::library::image_rows(&app.images, &users)
+}
+
+fn images_page(app: &App) -> gtk::Widget {
+    let rows = image_rows_of(app);
+    let intro = "Base images on this computer, their size, and which groves use them.";
+    if rows.is_empty() {
+        return library_page("No images", intro, None);
+    }
+    let group = adw::PreferencesGroup::new();
+    for r in rows {
+        let sub = if r.used_by.is_empty() {
+            "Not used by any grove".to_owned()
+        } else {
+            format!("Used by {}", r.used_by.join(", "))
+        };
+        let row = adw::ActionRow::builder()
+            .title(&r.title)
+            .subtitle(if r.reference.is_empty() {
+                sub.clone()
+            } else {
+                format!("{} · {sub}", r.reference)
+            })
+            .build();
+        row.add_prefix(&gtk::Image::from_icon_name("groves-layers-symbolic"));
+        row.add_suffix(&label(&r.size, &["groves-faint"]));
+        group.add(&row);
+    }
+    library_page("Images", intro, Some(group.upcast()))
+}
+
 fn page_title(app: &App) -> (String, bool) {
     match &app.page {
         Page::All => ("All groves".to_owned(), false),
+        Page::Apps => ("Exported apps".to_owned(), true),
+        Page::Images => ("Images".to_owned(), true),
         Page::Detail(id) => (
             app.groves
                 .iter()
@@ -1317,6 +1489,8 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     let page = match &app.page {
         Page::Detail(id) if app.groves.iter().any(|g| &g.def.id == id) => app.page.clone(),
         Page::Detail(_) | Page::All => Page::All,
+        Page::Apps => Page::Apps,
+        Page::Images => Page::Images,
     };
     let query = app.search.to_lowercase();
     let all_cards = app.cards();
@@ -1334,6 +1508,8 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                 shown.iter().map(|(i, _)| i.clone()).collect(),
                 query.clone(),
             ),
+            Page::Apps => Screen::Apps(format!("{:?}", app.exports)),
+            Page::Images => Screen::Images(format!("{:?}", image_rows_of(app))),
             Page::Detail(id) => Screen::Detail(
                 id.clone(),
                 app.groves.iter().find(|g| &g.def.id == id).map_or(0, |g| {
@@ -1341,6 +1517,12 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                     (g.history.len() as u64)
                         ^ u64::from(g.def.options.cpu_limit.unwrap_or(0)) << 8
                         ^ g.def.options.memory_limit.unwrap_or(0) << 16
+                        ^ (app
+                            .exports
+                            .iter()
+                            .filter(|x| x.grove() == g.def.name.as_str())
+                            .count() as u64)
+                            << 40
                 }),
             ),
         },
@@ -1348,7 +1530,7 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     let structure_same = r.screen.as_ref() == Some(&screen)
         && match &screen {
             Screen::All(..) => true,
-            Screen::Detail(..) => true,
+            Screen::Detail(..) | Screen::Apps(_) | Screen::Images(_) => true,
             _ => true,
         };
     // Redraw the main pane when the screen changed or a card's shape did.
@@ -1386,6 +1568,8 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                     cards_page(r, sender, &shown)
                 }
             }
+            Screen::Apps(_) => apps_page(app, sender),
+            Screen::Images(_) => images_page(app),
             Screen::Detail(id, _) => match all_cards.iter().find(|(i, _)| i == id) {
                 Some((_, v)) => detail_page(app, r, sender, id, v),
                 None => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
@@ -1458,9 +1642,11 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
             }
         })
         .collect();
-    if r.sidebar.as_ref() != Some(&rows) {
-        rebuild_sidebar(&ui.sidebar_list, &rows);
+    let library = (app.exports.len(), app.images.len());
+    if r.sidebar.as_ref() != Some(&rows) || r.library != Some(library) {
+        rebuild_sidebar(&ui.sidebar_list, &rows, library);
         r.sidebar = Some(rows);
+        r.library = Some(library);
     }
     select_sidebar(&ui.sidebar_list, &page);
 
@@ -1541,7 +1727,20 @@ fn free_space() -> Option<u64> {
     Some(info.attribute_uint64("filesystem::free"))
 }
 
-fn rebuild_sidebar(list: &gtk::ListBox, rows: &[SidebarRow]) {
+fn library_row(list: &gtk::ListBox, name: &str, icon: &str, text: &str, count: usize) {
+    let row = gtk::ListBoxRow::new();
+    row.set_widget_name(name);
+    let b = gtk::Box::builder().spacing(10).build();
+    b.append(&gtk::Image::from_icon_name(icon));
+    let t = label(text, &[]);
+    t.set_hexpand(true);
+    b.append(&t);
+    b.append(&label(&count.to_string(), &["groves-faint"]));
+    row.set_child(Some(&b));
+    list.append(&row);
+}
+
+fn rebuild_sidebar(list: &gtk::ListBox, rows: &[SidebarRow], library: (usize, usize)) {
     while let Some(c) = list.first_child() {
         list.remove(&c);
     }
@@ -1575,11 +1774,33 @@ fn rebuild_sidebar(list: &gtk::ListBox, rows: &[SidebarRow]) {
         row.set_child(Some(&b));
         list.append(&row);
     }
+    let heading = gtk::ListBoxRow::builder()
+        .selectable(false)
+        .activatable(false)
+        .build();
+    heading.set_child(Some(&label("LIBRARY", &["groves-sidebar-heading"])));
+    list.append(&heading);
+    library_row(
+        list,
+        "apps",
+        "groves-window-symbolic",
+        "Exported apps",
+        library.0,
+    );
+    library_row(
+        list,
+        "images",
+        "groves-layers-symbolic",
+        "Images",
+        library.1,
+    );
 }
 
 fn select_sidebar(list: &gtk::ListBox, page: &Page) {
     let want = match page {
         Page::All => "all".to_owned(),
+        Page::Apps => "apps".to_owned(),
+        Page::Images => "images".to_owned(),
         Page::Detail(id) => id.to_string(),
     };
     let mut child = list.first_child();

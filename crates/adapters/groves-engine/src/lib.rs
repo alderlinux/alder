@@ -7,6 +7,7 @@
 //! built-in terminal).
 
 mod error;
+mod export;
 mod host;
 mod launch;
 mod ops;
@@ -15,6 +16,7 @@ mod scripts;
 mod store;
 
 pub use error::EngineError;
+pub use export::Export;
 pub use host::{gather_host, FlatpakMode};
 pub use launch::{open_terminal, open_vscode, which};
 pub use ops::{Engine, Snapshot};

@@ -84,6 +84,121 @@ pub fn change_limits(
     dialog.present(parent().as_ref());
 }
 
+/// Export: the apps installed in the grove, then a command by name. Apps that
+/// are already exported are shown ticked and cannot be exported twice.
+pub fn export(
+    sender: &ComponentSender<App>,
+    def: &Definition,
+    apps: Vec<groves_core::export::App>,
+    done: &[String],
+) {
+    let dialog = adw::Dialog::builder()
+        .title(format!("Export from {}", def.name))
+        .content_width(520)
+        .build();
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .margin_start(20)
+        .margin_end(20)
+        .margin_top(12)
+        .margin_bottom(20)
+        .build();
+    let intro = gtk::Label::builder()
+        .label("An exported app appears in the launcher, marked with this grove. An exported command runs in the grove from any terminal on this computer.")
+        .wrap(true)
+        .xalign(0.0)
+        .build();
+    intro.add_css_class("groves-muted");
+    body.append(&intro);
+    let chosen: Rc<RefCell<Vec<groves_core::export::App>>> = Rc::default();
+    let group = adw::PreferencesGroup::builder().title("Apps").build();
+    if apps.is_empty() {
+        group.set_description(Some("No graphical apps are installed in this grove yet."));
+    }
+    for app in apps {
+        let already = done.contains(&app.id);
+        let row = adw::ActionRow::builder()
+            .title(&app.name)
+            .subtitle(if app.comment.is_empty() {
+                &app.id
+            } else {
+                &app.comment
+            })
+            .activatable(!already)
+            .build();
+        let check = gtk::CheckButton::new();
+        check.set_active(already);
+        check.set_sensitive(!already);
+        row.add_prefix(&check);
+        row.set_activatable_widget(Some(&check));
+        if !already {
+            let chosen = chosen.clone();
+            check.connect_toggled(move |c| {
+                let mut v = chosen.borrow_mut();
+                v.retain(|a| a.id != app.id);
+                if c.is_active() {
+                    v.push(app.clone());
+                }
+            });
+        }
+        group.add(&row);
+    }
+    body.append(&group);
+    let cmd_group = adw::PreferencesGroup::builder().title("A command").build();
+    let command = adw::EntryRow::builder()
+        .title("Command name, for example cargo")
+        .build();
+    cmd_group.add(&command);
+    body.append(&cmd_group);
+    let buttons = gtk::Box::builder()
+        .spacing(12)
+        .halign(gtk::Align::End)
+        .build();
+    let cancel = gtk::Button::with_label("Cancel");
+    let go = gtk::Button::with_label("Export");
+    go.add_css_class("suggested-action");
+    buttons.append(&cancel);
+    buttons.append(&go);
+    body.append(&buttons);
+    {
+        let d = dialog.clone();
+        cancel.connect_clicked(move |_| {
+            d.close();
+        });
+    }
+    {
+        let d = dialog.clone();
+        let tx = sender.input_sender().clone();
+        let id = def.id.clone();
+        go.connect_clicked(move |_| {
+            let text = command.text().trim().to_owned();
+            let apps = chosen.borrow().clone();
+            if apps.is_empty() && text.is_empty() {
+                d.close();
+                return;
+            }
+            tx.emit(Msg::DoExport(
+                id.clone(),
+                apps,
+                (!text.is_empty()).then_some(text),
+            ));
+            d.close();
+        });
+    }
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&body)
+        .propagate_natural_height(true)
+        .max_content_height(680)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.set_content(Some(&scroll));
+    dialog.set_child(Some(&tv));
+    dialog.present(parent().as_ref());
+}
+
 /// New grove: one dialog, three parts: a distribution, a name, four options.
 pub fn new_grove(sender: &ComponentSender<App>, preset: Option<usize>, taken: Vec<String>) {
     let dialog = adw::Dialog::builder()
