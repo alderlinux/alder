@@ -25,6 +25,16 @@ finish-args:
   # and opening VS Code attached to it. Draws a Flathub linter warning, as in
   # BoxBuddy, DistroShelf and Podman Desktop. Also turns on podman.socket on request.
   - --talk-name=org.freedesktop.Flatpak
+  # Exporting an app from a grove writes one launcher entry and its icon on the
+  # host. Create-only, and only these two directories: BoxBuddy asks for the
+  # whole home folder for the same job. Groves removes only files it wrote.
+  - --filesystem=xdg-data/applications:create
+  - --filesystem=xdg-data/icons:create
+  # Exporting a command writes a small wrapper script here. This is the one
+  # permission a reviewer may question; if it is refused, the command export
+  # is dropped (the app export does not depend on it); without the permission
+  # Groves reports that the folder is not writable.
+  - --filesystem=~/.local/bin:create
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
   env:
@@ -86,6 +96,8 @@ modules:
       - install -Dm644 data/dev.alderlinux.Groves.metainfo.xml /app/share/metainfo/dev.alderlinux.Groves.metainfo.xml
       - install -Dm644 data/icons/hicolor/scalable/apps/dev.alderlinux.Groves.svg /app/share/icons/hicolor/scalable/apps/dev.alderlinux.Groves.svg
       # Inter and JetBrains Mono (SIL OFL 1.1), so the look does not depend on host fonts.
+      - install -Dm644 data/dev.alderlinux.Groves.service /app/share/dbus-1/services/dev.alderlinux.Groves.service
+      - install -Dm644 data/dev.alderlinux.Groves1.xml /app/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml
       - install -Dm644 data/fonts/Inter-Variable.ttf /app/share/fonts/groves/Inter-Variable.ttf
       - install -Dm644 data/fonts/JetBrainsMono-Variable.ttf /app/share/fonts/groves/JetBrainsMono-Variable.ttf
       - install -Dm644 data/fonts/Inter-OFL.txt /app/share/licenses/dev.alderlinux.Groves/Inter-OFL.txt

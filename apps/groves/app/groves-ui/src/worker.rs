@@ -21,7 +21,7 @@ pub fn connect(tx: Tx) {
             .ok_or_else(|| EngineError::Launch("HOME is not set".into()))
             .and_then(|p| Engine::connect(p, None))
             .map(Arc::new)
-            .map_err(|e| e.to_string());
+            .map_err(|e| groves_engine::diagnose(&e));
         tx.emit(Msg::Connected(result));
     });
 }

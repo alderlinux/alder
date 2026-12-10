@@ -1,7 +1,6 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect x="8" y="8" width="112" height="112" rx="28" fill="#4E8A6A"/>
-  <path d="M64 28 L88 70 H40 Z" fill="#F7F4ED" opacity="0.95"/>
-  <path d="M64 50 L96 100 H32 Z" fill="#1F3A2E" opacity="0.9"/>
-  <rect x="60" y="100" width="8" height="10" rx="2" fill="#F7F4ED"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 48 48">
+<defs><linearGradient id="ai22" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5F9A94"/><stop offset="1" stop-color="#245258"/></linearGradient>
+<clipPath id="ai22c"><path d="M24 2.4c9.200 0 14.400 0 18 3.600S45.600 14.800 45.600 24s0 14.400-3.600 18-8.800 3.600-18 3.600-14.400 0-18-3.600S2.400 33.200 2.400 24s0-14.400 3.600-18 8.800-3.600 18-3.600Z"/></clipPath>
+<linearGradient id="ai22h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient></defs>
+<g clip-path="url(#ai22c)"><rect width="48" height="48" fill="url(#ai22)"/><rect x="17.500" y="9.500" width="21" height="21" rx="5.500" fill="#F2FAF8" opacity=".42"/><rect x="9.500" y="17.500" width="21" height="21" rx="5.500" fill="#F4FBF9"/><path d="m15.200 24.200 3.800 3.800-3.800 3.800" stroke="#B85C2A" stroke-width="2.700" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="21.200" y="30.600" width="5.200" height="2.600" rx="1.300" fill="#245258"/></g>
+<path d="M24 2.4c9.200 0 14.400 0 18 3.600S45.600 14.800 45.600 24s0 14.400-3.600 18-8.800 3.600-18 3.600-14.400 0-18-3.600S2.400 33.200 2.400 24s0-14.400 3.600-18 8.800-3.600 18-3.600Z" fill="none" stroke="url(#ai22h)" stroke-width="1.100"/></svg>

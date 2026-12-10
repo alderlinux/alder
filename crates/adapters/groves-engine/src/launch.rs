@@ -1,6 +1,6 @@
 use crate::error::EngineError;
 use crate::host::FlatpakMode;
-use groves_core::launch::{terminal_command, vscode_folder_uri};
+use groves_core::launch::{terminal_command, vscode_folder_uri, vscode_link};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -91,13 +91,58 @@ pub fn open_terminal(grove: &str, mode: FlatpakMode) -> Result<String, EngineErr
 ///
 /// # Errors
 ///
-/// [`EngineError::Launch`] when `code` is not installed or cannot start.
+/// [`EngineError::Launch`] when neither the `code` command nor a way to open
+/// a `vscode://` link (`xdg-open`) is available, or it cannot start.
 pub fn open_vscode(grove: &str, folder: &str, mode: FlatpakMode) -> Result<(), EngineError> {
-    if !host_has(mode, "code") {
-        return Err(EngineError::Launch(
-            "VS Code (the `code` command) was not found on this computer".into(),
-        ));
+    if host_has(mode, "code") {
+        let uri = vscode_folder_uri(grove, folder);
+        return spawn_detached(vec!["code".into(), "--folder-uri".into(), uri], mode);
     }
-    let uri = vscode_folder_uri(grove, folder);
-    spawn_detached(vec!["code".into(), "--folder-uri".into(), uri], mode)
+    // A Flatpak or Snap VS Code has no `code` on the path but handles the link.
+    if host_has(mode, "xdg-open") {
+        return spawn_detached(vec!["xdg-open".into(), vscode_link(grove, folder)], mode);
+    }
+    Err(EngineError::Launch(
+        "VS Code was not found: there is no `code` command and nothing to open a vscode:// link"
+            .into(),
+    ))
+}
+
+/// Look at this computer after a failed connect and say which condition it is.
+#[must_use]
+pub fn diagnose(error: &EngineError) -> groves_core::diagnosis::Diagnosis {
+    use groves_core::diagnosis::{classify, has_subid_range, Distro, Facts, Failure};
+    let failure = match error {
+        EngineError::Podman(groves_podman::Error::NoSocket(_)) => Failure::NoSocket,
+        EngineError::Podman(groves_podman::Error::TooOld { found, needed }) => Failure::TooOld {
+            found: found.clone(),
+            needed: needed.clone(),
+        },
+        other => Failure::Other(other.to_string()),
+    };
+    let sandbox = FlatpakMode::detect() == FlatpakMode::Yes;
+    let read = |p: &str| std::fs::read_to_string(p).ok();
+    let user = std::env::var("USER").unwrap_or_default();
+    let uid = rustix_uid();
+    // Inside the sandbox /etc/subuid is not the host's: do not guess.
+    let subids = if sandbox {
+        None
+    } else {
+        read("/etc/subuid")
+            .zip(read("/etc/subgid"))
+            .map(|(u, g)| has_subid_range(&u, &user, uid) && has_subid_range(&g, &user, uid))
+    };
+    classify(&Facts {
+        failure,
+        podman_installed: (!sandbox).then(|| which("podman").is_some()),
+        docker_installed: which("docker").is_some(),
+        subids,
+        distro: read("/etc/os-release").map_or(Distro::Unknown, |t| Distro::from_os_release(&t)),
+    })
+}
+
+fn rustix_uid() -> u32 {
+    std::fs::metadata("/proc/self")
+        .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
+        .unwrap_or(u32::MAX)
 }

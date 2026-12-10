@@ -9,6 +9,7 @@
 
 pub mod curated;
 pub mod definition;
+pub mod diagnosis;
 pub mod export;
 pub mod format;
 pub mod history;

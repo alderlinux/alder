@@ -6,8 +6,8 @@ Alpine 3.21 groves stands in for the mockup's Ubuntu, Fedora, Arch and Debian on
 
 | Mockup | Screenshot | Gaps that remain |
 | --- | --- | --- |
-| 08-groves | `groves-all.png`, `groves-all-dark.png`, `groves-creating.png` | Two equal columns at this width, one when narrow, three when wide. No Library section (Exported apps, Images). No Default chip shown in the shots (it appears once a default is chosen). Card outline for the focused card only. Stat cells show "not measured" until Podman has sized the writable layer (slow on a loaded machine). No window shadow or rounded outer corners. |
-| 08b-grove-detail | `groves-detail.png`, `groves-detail-dark.png` | No "Exported to Alder", History or Change-limit rows; no stat sparklines. |
+| 08-groves | `groves-all.png`, `groves-all-dark.png` | Library section present (Exported apps, Images). Two equal columns at this width, one when narrow, three when wide. No Default chip shown in these shots (appears once a default is chosen). Stat cells show "not measured" briefly until Podman has sized the writable layer. No window shadow or rounded outer corners; shots are the window alone on no wallpaper. |
+| 08b-grove-detail | `groves-detail.png`, `groves-detail-dark.png`, `groves-exported-apps.png` | Sparklines, disk bar, Change-limits links, Exported group, Maintenance and History are in. The mockup's "Exported to Alder" is "Exported to this desktop". The Images page lists every image on the machine, which the mockup does not show. |
 | 08c-grove-create | `groves-new.png` | Dialog is one scrolling page; the curated names are a proposal and unverified. |
 | 08d-grove-update | `groves-update.png` | Progress is an indeterminate bar with a step line; the per-package list is behind Show log. |
 | 08e-groves-launcher | not applicable | The launcher is the shell's, not the app's. |

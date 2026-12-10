@@ -35,6 +35,8 @@ jobs:
       - run: cargo test --workspace
       - name: Stylesheet is generated from the tokens
         run: cargo run -p groves-xtask -- css --check
+      - name: Flatpak crate sources match Cargo.lock
+        run: python3 flatpak/check-sources.py
 
   tauten:
     runs-on: ubuntu-latest

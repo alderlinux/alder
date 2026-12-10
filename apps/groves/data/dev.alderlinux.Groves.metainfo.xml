@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Draft. Not validated and not submitted. Screenshots, releases and the content rating are
-     added with the first release; the descriptions below state what 0.1 is planned to do. -->
 <component type="desktop-application">
   <id>dev.alderlinux.Groves</id>
   <name>Groves</name>
@@ -14,8 +12,55 @@
   <url type="bugtracker">https://github.com/alderlinux/groves/issues</url>
   <url type="vcs-browser">https://github.com/alderlinux/groves</url>
   <content_rating type="oars-1.1"/>
+  <branding>
+    <color type="primary" scheme_preference="light">#9FCBC5</color>
+    <color type="primary" scheme_preference="dark">#245258</color>
+  </branding>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <categories>
+    <category>Development</category>
+    <category>System</category>
+  </categories>
+  <keywords>
+    <keyword>Podman</keyword>
+    <keyword>Distrobox</keyword>
+    <keyword>container</keyword>
+    <keyword>toolbox</keyword>
+  </keywords>
+  <screenshots>
+    <screenshot type="default">
+      <image type="source">https://raw.githubusercontent.com/alderlinux/groves/v0.1.0/docs/screenshots/groves-all.png</image>
+      <caption>Every grove is a card showing its state, its disk and its updates</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/alderlinux/groves/v0.1.0/docs/screenshots/groves-detail.png</image>
+      <caption>One grove: usage, limits, exported apps, maintenance and history</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/alderlinux/groves/v0.1.0/docs/screenshots/groves-new.png</image>
+      <caption>Creating a grove from a short list of distributions</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/alderlinux/groves/v0.1.0/docs/screenshots/groves-terminal.png</image>
+      <caption>The built-in terminal, inside a grove</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.1.0" date="2026-12-31">
+      <description>
+        <p>First release: create, update, stop and delete groves; built-in terminal; exported apps and commands; limits and history.</p>
+      </description>
+    </release>
+  </releases>
   <provides>
     <binary>groves</binary>
+    <dbus type="user">dev.alderlinux.Groves</dbus>
   </provides>
   <launchable type="desktop-id">dev.alderlinux.Groves.desktop</launchable>
   <description>
@@ -27,7 +72,8 @@
     </p>
     <p>
       Groves needs Podman on your system. Boxes you already made with Distrobox appear as
-      cards and are never changed.
+      cards and are never changed. Apps and commands in a grove can be exported to your
+      launcher and terminal. Opening VS Code attached to a grove is best effort.
     </p>
     <p>Groves is made by the Alder project.</p>
   </description>

@@ -3,6 +3,7 @@
 //! the lifecycle machine and the engine decide and act.
 
 mod app;
+mod dbus;
 mod detail;
 mod dialogs;
 mod fonts;

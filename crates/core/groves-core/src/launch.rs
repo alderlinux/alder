@@ -47,3 +47,12 @@ pub fn vscode_folder_uri(container: &str, folder: &str) -> String {
     }
     format!("vscode-remote://attached-container+{hex}{folder}")
 }
+
+/// The same folder as a link the desktop can hand to VS Code when the `code`
+/// command is not on the path (a Flatpak or Snap install registers the
+/// `vscode://` scheme). Best effort, like [`vscode_folder_uri`].
+#[must_use]
+pub fn vscode_link(container: &str, folder: &str) -> String {
+    let uri = vscode_folder_uri(container, folder);
+    uri.replacen("vscode-remote://", "vscode://vscode-remote/", 1)
+}

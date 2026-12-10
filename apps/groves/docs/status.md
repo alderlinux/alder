@@ -17,13 +17,17 @@
   exec over the socket) opens, runs a shell as the host user and draws colours, with no host-spawn use.
 
 ## Not run
-- Ghostty, xdg-terminal-exec and VS Code launch paths (none installed here).
-- crun hosts. Adoption of a real Distrobox box (covered by unit tests only).
+- Ghostty, xdg-terminal-exec and VS Code launch paths (none installed here). VS Code is best effort:
+  `code --folder-uri vscode-remote://attached-container+...` when `code` is on the host's path, else
+  `xdg-open vscode://vscode-remote/attached-container+...`. Neither has been seen opening a window.
+- crun hosts. A box made by the real Distrobox script (the e2e test adopts a container carrying
+  Distrobox's labels and checks nothing about it changes).
 
 ## Known gaps against the design
-- Exported apps, Images page, history, sparklines, or change-limits UI.
-- Pull progress shows steps only: libpod's stream has no byte counts.
-- Default-for-new-tabs is held in memory only.
+- Pull progress shows steps ("layer 3: sha256...") only: libpod's stream has no byte counts and no
+  total number of layers, so no percentage or "layer k of n" (see rfc-pull-progress.md).
+- Exported apps need `xdg-data/applications:create`, `xdg-data/icons:create` and `~/.local/bin:create`
+  in the Flatpak; seen working unsandboxed, not yet inside the sandbox on a real host desktop.
 - Curated image names are unverified (owner decision).
 
 ## Found by the first CI run (10 December 2026)

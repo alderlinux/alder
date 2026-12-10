@@ -250,6 +250,13 @@ fn vscode_uri_hex_encodes_the_container() {
 }
 
 #[test]
+fn vscode_link_is_the_scheme_handler_form() {
+    let l = groves_core::launch::vscode_link("rust", "/p");
+    assert!(l.starts_with("vscode://vscode-remote/attached-container+"));
+    assert!(l.ends_with("/p"));
+}
+
+#[test]
 fn update_outputs_are_parsed() {
     use groves_core::update::PackageManager as P;
     assert_eq!(
@@ -531,4 +538,92 @@ fn image_rows_put_used_images_first_and_name_them_short() {
     let with_user = image_rows(&images, &[("cccccccccccccccccccc".into(), "x".into())]);
     assert!(with_user.iter().any(|r| r.title == "cccccccccccc"));
     assert_eq!(short_name("a/b/c:1"), "c:1");
+}
+
+mod diagnosis {
+    use groves_core::diagnosis::*;
+    use proptest::prelude::*;
+
+    fn facts(failure: Failure) -> Facts {
+        Facts {
+            failure,
+            podman_installed: Some(true),
+            docker_installed: false,
+            subids: Some(true),
+            distro: Distro::Debian,
+        }
+    }
+
+    #[test]
+    fn each_condition_is_told_apart_with_its_fix() {
+        let f = facts(Failure::NoSocket);
+        assert_eq!(classify(&f).condition, Condition::SocketOff);
+        assert_eq!(classify(&f).command.as_deref(), Some(SOCKET_COMMAND));
+        let none = Facts {
+            podman_installed: Some(false),
+            ..f.clone()
+        };
+        let c = classify(&none);
+        assert_eq!(
+            (c.condition, c.command.as_deref()),
+            (Condition::NotInstalled, Some("sudo apt install podman"))
+        );
+        let docker = Facts {
+            docker_installed: true,
+            ..none
+        };
+        assert_eq!(classify(&docker).condition, Condition::DockerOnly);
+        let old = facts(Failure::TooOld {
+            found: "4.3.1".into(),
+            needed: "4.9".into(),
+        });
+        assert_eq!(classify(&old).condition, Condition::TooOld);
+        let subs = Facts {
+            subids: Some(false),
+            ..facts(Failure::Other("x".into()))
+        };
+        assert_eq!(classify(&subs).condition, Condition::MissingSubids);
+        assert_eq!(classify(&facts(Failure::Other("boom".into()))).text, "boom");
+        // Inside a sandbox nothing is known about the binaries: the socket is simply off.
+        let sandbox = Facts {
+            podman_installed: None,
+            ..facts(Failure::NoSocket)
+        };
+        assert_eq!(classify(&sandbox).condition, Condition::SocketOff);
+    }
+
+    #[test]
+    fn distributions_and_id_ranges_are_read() {
+        assert_eq!(
+            Distro::from_os_release("ID=pop\nID_LIKE=\"ubuntu debian\"\n"),
+            Distro::Debian
+        );
+        assert_eq!(Distro::from_os_release("ID=fedora\n"), Distro::Fedora);
+        assert_eq!(
+            Distro::from_os_release("ID=endeavouros\nID_LIKE=arch\n"),
+            Distro::Arch
+        );
+        assert_eq!(Distro::from_os_release("ID=nixos\n"), Distro::Unknown);
+        assert!(has_subid_range(
+            "root:1:2\nrowan:100000:65536\n",
+            "rowan",
+            1000
+        ));
+        assert!(has_subid_range("1000:100000:65536\n", "rowan", 1000));
+        assert!(!has_subid_range(
+            "rowan:100000:0\nother:1:5\n",
+            "rowan",
+            1000
+        ));
+        assert!(!has_subid_range("", "rowan", 1000));
+    }
+
+    proptest! {
+        #[test]
+        fn every_fact_set_gets_a_nonempty_title(docker: bool, installed in proptest::option::of(any::<bool>()), subids in proptest::option::of(any::<bool>()), kind in 0u8..3) {
+            let failure = match kind { 0 => Failure::NoSocket, 1 => Failure::TooOld { found: "1".into(), needed: "4.9".into() }, _ => Failure::Other("e".into()) };
+            let d = classify(&Facts { failure, podman_installed: installed, docker_installed: docker, subids, distro: Distro::Unknown });
+            prop_assert!(!d.title.is_empty());
+        }
+    }
 }
