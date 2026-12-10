@@ -85,12 +85,14 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 
 # KDE packages that stay for what they do, not for their launchers, are hidden from every
 # launcher (the shell's search, the grid and any other app list) with NoDisplay.
-# KDE System Settings itself stays: it is the Settings app until Alder Settings exists.
+# KDE System Settings itself stays: it is the Settings app until Alder Settings exists, so it
+# loses its OnlyShowIn=KDE (the Alder session's desktop is "Alder").
 RUN for f in kdesystemsettings gnome-system-monitor-kde org.kde.kmenuedit org.kde.plasma.emojier; do \
       d=/usr/share/applications/$f.desktop; \
       test -f "$d" || continue; \
       sed -i '/^NoDisplay=/d; /^\[Desktop Entry\]/a NoDisplay=true' "$d"; \
-    done
+    done \
+    && sed -i '/^OnlyShowIn=/d' /usr/share/applications/systemsettings.desktop
 
 # [confirmed] On a disk installed with `bootc install to-disk`, systemd-gpt-auto-generator
 # mounts the EFI partition over /boot. ostree-finalize-staged, which finalises a staged
