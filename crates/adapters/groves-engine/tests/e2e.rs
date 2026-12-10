@@ -154,6 +154,14 @@ fn create_update_stop_start_remove_a_real_grove() {
             assert!(!icon.exists());
             assert!(foreign.exists() && engine.paths.home.join(".local/bin/cat").exists());
         }
+        // A file in the grove's home must survive the update, a stop and start, and the delete.
+        let mut write = groves_podman::ExecSpec::new(vec![
+            "sh".into(),
+            "-c".into(),
+            "echo kept > $HOME/project-file".into(),
+        ]);
+        write.user = Some(engine.host.user_name.clone());
+        assert_eq!(engine.client.exec(&name, &write, |_, _| {})?.exit_code, 0);
         let n = engine.check_updates(&name)?;
         println!("updates available: {n:?}");
         let updated = engine.update(&name, &mut |a, b| println!("{a} | {b}"), &mut |_| {})?;
@@ -164,11 +172,25 @@ fn create_update_stop_start_remove_a_real_grove() {
         engine.start(&name)?;
         let stats = engine.stats(std::slice::from_ref(&name))?;
         println!("stats: {stats:?}");
+        let mut read = groves_podman::ExecSpec::new(vec![
+            "sh".into(),
+            "-c".into(),
+            "cat $HOME/project-file".into(),
+        ]);
+        read.user = Some(engine.host.user_name.clone());
+        let out = engine.client.exec(&name, &read, |_, _| {})?;
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "kept");
         Ok(())
     })();
     let _ = engine.remove(&name);
+    let kept = root.join("home/Groves").join(&name).join("project-file");
+    let survived = result.is_err() || kept.is_file();
     let _ = std::fs::remove_dir_all(&root);
     result.expect("e2e");
+    assert!(
+        survived,
+        "the file in the grove's home is still on the host after the grove is deleted"
+    );
     assert!(engine
         .client
         .inspect_container(&name)

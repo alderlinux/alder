@@ -88,6 +88,32 @@ jobs:
         if: matrix.podman == '5.7'
         run: cargo test -p groves --test cli -- --ignored --nocapture
 
+  # The round trip (create, enter, update, stop and start, delete; a file in the home survives)
+  # on each curated base distribution. The host here is one Ubuntu; the host distributions
+  # themselves (Fedora, Silverblue, Arch, Debian) are covered by the exit test in docs/status.md.
+  distros:
+    name: round trip (${{ matrix.name }})
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Ubuntu 24.04, image: "docker.io/library/ubuntu:24.04"}
+          - {name: Fedora 42, image: "registry.fedoraproject.org/fedora-toolbox:42"}
+          - {name: Arch, image: "docker.io/library/archlinux:latest"}
+          - {name: Debian 13, image: "docker.io/library/debian:13-slim"}
+          - {name: Alpine 3.21, image: "docker.io/library/alpine:3.21"}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev pkg-config podman
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - run: systemctl --user start podman.socket
+      - run: cargo test -p groves-engine --test e2e -- --ignored --nocapture create_update
+        env:
+          GROVES_E2E_IMAGE: ${{ matrix.image }}
+
   flatpak:
     runs-on: ubuntu-latest
     container:
