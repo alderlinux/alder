@@ -3,7 +3,7 @@ use groves_core::definition::{Definition, DefinitionFile, Options, LABEL_ID};
 use groves_core::reconcile::reconcile;
 use groves_core::spec::{container_spec, HostContext, RootDir};
 use groves_core::stats::cpu_tenths_percent;
-use groves_core::wire::{ContainerStats, ContainerSummary};
+use groves_core::wire::{ContainerStats, ContainerSummary, KeepId, SemVer, KEEP_ID_SIZE_SINCE};
 use groves_core::{format, kernel::*};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -25,6 +25,7 @@ fn host() -> HostContext {
         var_home: None,
         crun: true,
         selinux_sys: false,
+        keep_id: groves_core::wire::KeepId::Sized,
     }
 }
 
@@ -73,7 +74,17 @@ fn spec_own_home_and_projects() {
     assert!(s.privileged && s.pids_limit == -1);
     let json = serde_json::to_value(&s).unwrap();
     assert_eq!(json["userns"]["nsmode"], "keep-id");
+    assert_eq!(json["userns"]["value"], "size=65536");
     assert_eq!(json["netns"]["nsmode"], "host");
+}
+
+#[test]
+fn spec_plain_keep_id_for_old_podman() {
+    let mut h = host();
+    h.keep_id = KeepId::Plain;
+    let json = serde_json::to_value(container_spec(&def("rust", true), &h)).unwrap();
+    assert_eq!(json["userns"]["nsmode"], "keep-id");
+    assert!(json["userns"].get("value").is_none());
 }
 
 #[test]
@@ -131,6 +142,31 @@ fn bytes_format_like_the_mockups() {
 }
 
 proptest! {
+    // The capability is monotone in the version and switches exactly at 5.4.0.
+    #[test]
+    fn keep_id_follows_the_version(a in (0u32..8, 0u32..20, 0u32..20), b in (0u32..8, 0u32..20, 0u32..20)) {
+        let v = |t: (u32, u32, u32)| SemVer { major: t.0, minor: t.1, patch: t.2 };
+        let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+        if KeepId::for_podman(v(lo)) == KeepId::Sized {
+            prop_assert_eq!(KeepId::for_podman(v(hi)), KeepId::Sized);
+        }
+        prop_assert_eq!(KeepId::for_podman(v(a)) == KeepId::Sized, v(a) >= KEEP_ID_SIZE_SINCE);
+    }
+
+    // Parsing the printed version gives the same decision, with or without a suffix.
+    #[test]
+    fn keep_id_from_text(ma in 0u32..10, mi in 0u32..30, pa in 0u32..30, suffix in prop::sample::select(vec!["", "-dev", "-rc1"])) {
+        let text = format!("{ma}.{mi}.{pa}{suffix}");
+        let v = SemVer { major: ma, minor: mi, patch: pa };
+        prop_assert_eq!(KeepId::for_podman_text(&text), Some(KeepId::for_podman(v)));
+    }
+
+    // Arbitrary text never panics.
+    #[test]
+    fn keep_id_text_total(text in ".*") {
+        let _ = KeepId::for_podman_text(&text);
+    }
+
     // E3: reconciling twice (feeding the adopted definitions back) equals once.
     #[test]
     fn e3_reconcile_idempotent(names in prop::collection::vec("[a-z][a-z0-9-]{0,8}[a-z0-9]", 0..6), states in prop::collection::vec(prop::bool::ANY, 6)) {

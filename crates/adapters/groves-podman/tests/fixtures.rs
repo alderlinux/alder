@@ -234,6 +234,10 @@ fn lifecycle_calls() {
 }
 
 fn sample_spec() -> groves_core::spec::ContainerSpec {
+    sample_spec_for(groves_core::wire::KeepId::Sized)
+}
+
+fn sample_spec_for(keep_id: groves_core::wire::KeepId) -> groves_core::spec::ContainerSpec {
     use groves_core::definition::{Definition, Options};
     use groves_core::spec::{container_spec, HostContext};
     use groves_kernel::{GroveId, GroveName, ImageRef};
@@ -257,8 +261,47 @@ fn sample_spec() -> groves_core::spec::ContainerSpec {
         var_home: None,
         crun: false,
         selinux_sys: false,
+        keep_id,
     };
     container_spec(&def, &host)
+}
+
+/// Podman 4.9 rejects `keep-id:size=...` ("unknown option specified: size"), so the engine
+/// asks the connected Podman's version and sends plain `keep-id` there (alderlinux/groves#16).
+#[test]
+fn podman_4_9_gets_plain_keep_id() {
+    use groves_core::wire::KeepId;
+    let (sock, seen) = serve(vec![
+        route("GET", "/version", fixture("version-4.9.json")),
+        route("POST", "/containers/create", fixture("create.json")),
+    ]);
+    let c = Client::connect(&sock).unwrap();
+    assert_eq!(c.version().version, "4.9.3");
+    let keep_id = KeepId::for_podman_text(&c.version().version).unwrap();
+    assert_eq!(keep_id, KeepId::Plain);
+    c.create_container(&sample_spec_for(keep_id)).unwrap();
+    let seen = seen.lock().unwrap();
+    let body = seen
+        .iter()
+        .find(|s| s.starts_with("POST /v4.0.0/libpod/containers/create"))
+        .expect("create request");
+    assert!(body.contains("\"nsmode\":\"keep-id\""), "{body}");
+    assert!(!body.contains("size"), "{body}");
+}
+
+#[test]
+fn podman_5_7_keeps_the_sized_keep_id() {
+    use groves_core::wire::KeepId;
+    let (sock, seen) = serve(vec![
+        route("GET", "/version", fixture("version.json")),
+        route("POST", "/containers/create", fixture("create.json")),
+    ]);
+    let c = Client::connect(&sock).unwrap();
+    let keep_id = KeepId::for_podman_text(&c.version().version).unwrap();
+    assert_eq!(keep_id, KeepId::Sized);
+    c.create_container(&sample_spec_for(keep_id)).unwrap();
+    let seen = seen.lock().unwrap();
+    assert!(seen.iter().any(|s| s.contains("\"value\":\"size=65536\"")));
 }
 
 #[test]

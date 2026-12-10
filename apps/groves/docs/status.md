@@ -23,11 +23,9 @@
 - Curated image names are unverified (owner decision).
 
 ## Found by the first CI run (10 December 2026)
-- **Podman 4.9: creating a grove fails.** Ubuntu 24.04's Podman 4.9.3 rejects the container
-  specification ("unknown option specified: size"): it does not accept `keep-id:size=65536` for the
-  user namespace. The code still names 4.9 as the oldest supported Podman; that is not true today.
-  Either the option is left out on old Podman or the minimum becomes 5.x. Until that is decided the
-  e2e job runs on Ubuntu 26.04 (Podman 5.7.0).
+- **Podman 4.9: creating a grove failed** ("unknown option specified: size"): `keep-id:size=` came
+  with Podman 5.4.0. Fixed in #16: the engine reads the version from `/version` and sends plain
+  `keep-id` before 5.4 (`KeepId` in groves-core). The e2e job runs on Ubuntu 24.04 (4.9) and 26.04 (5.7).
 - cargo-tauten is not on crates.io; CI now uses the pinned 0.9.1 release, while the workspace was
   developed against a local 0.10.0.
 - `flatpak/cargo-sources.json` did not exist, so the Flatpak job could not start. It is generated

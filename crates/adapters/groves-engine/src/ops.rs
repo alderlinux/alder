@@ -6,6 +6,7 @@ use groves_core::definition::{Definition, LABEL_MANAGER, MANAGER_DISTROBOX};
 use groves_core::reconcile::{reconcile, Reconciled};
 use groves_core::spec::{container_spec, grove_home, HostContext};
 use groves_core::update::{progress_text, PackageManager};
+use groves_core::wire::KeepId;
 use groves_core::wire::{ContainerStats, PullProgress};
 use groves_podman::{Client, ExecSpec, HostInfo};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -55,7 +56,10 @@ impl Engine {
         let info = client.host_info()?;
         let scripts = install_scripts(&paths)?;
         let mode = FlatpakMode::detect();
-        let host = gather_host(&paths, &scripts, &info.oci_runtime, mode)
+        // `Client::connect` has already refused a version that does not parse.
+        let keep_id = KeepId::for_podman_text(&client.version().version)
+            .ok_or_else(|| EngineError::Launch("could not read Podman's version".into()))?;
+        let host = gather_host(&paths, &scripts, &info.oci_runtime, mode, keep_id)
             .ok_or_else(|| EngineError::Launch("could not read the user's details".into()))?;
         Ok(Self {
             client,

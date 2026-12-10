@@ -327,10 +327,89 @@ impl SemVer {
     }
 }
 
-/// Oldest Podman Groves means to support. Only 5.7 has been run: on 4.9 creating a grove
-/// fails today, because it rejects `keep-id:size` (docs/status.md).
+/// Oldest Podman Groves supports. Podman 4.9 is supported by leaving `size` out of the
+/// user namespace (see [`KeepId`]).
 pub const MIN_PODMAN: SemVer = SemVer {
     major: 4,
     minor: 9,
     patch: 0,
 };
+
+/// First Podman release whose `--userns=keep-id` accepts the `size=` option. Podman's
+/// release notes, <https://github.com/containers/podman/blob/main/RELEASE_NOTES.md>, section
+/// `## 5.4.0`, Features: "The `--userns=keep-id` option for the `podman run`, `podman
+/// create`, and `podman pod create` commands now supports a new option,
+/// `--userns=keep-id:size=`, to configure the size of the user namespace" (containers/podman
+/// #24837). Releases 4.3 to 5.3 take `keep-id:uid=,gid=` only, so 4.9 answers "unknown
+/// option specified: size" (alderlinux/groves#16).
+pub const KEEP_ID_SIZE_SINCE: SemVer = SemVer {
+    major: 5,
+    minor: 4,
+    patch: 0,
+};
+
+/// How the user namespace of a grove is requested from the Podman at hand: a Podman
+/// capability, decided once from its version and carried as a value, never as a flag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeepId {
+    /// Plain `keep-id`: Podman before [`KEEP_ID_SIZE_SINCE`].
+    Plain,
+    /// `keep-id:size=65536`, as Distrobox asks for it.
+    Sized,
+}
+
+impl KeepId {
+    /// The mode a Podman of this version accepts. Total and monotone in the version.
+    #[must_use]
+    pub fn for_podman(version: SemVer) -> Self {
+        if version >= KEEP_ID_SIZE_SINCE {
+            Self::Sized
+        } else {
+            Self::Plain
+        }
+    }
+
+    /// The same, from the text of `/version`; `None` when it does not parse.
+    #[must_use]
+    pub fn for_podman_text(version: &str) -> Option<Self> {
+        SemVer::parse(version).map(Self::for_podman)
+    }
+
+    /// The `value` of the `keep-id` namespace in the create request.
+    #[must_use]
+    pub fn option(self) -> Option<&'static str> {
+        match self {
+            Self::Plain => None,
+            Self::Sized => Some("size=65536"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod keep_id_tests {
+    use super::*;
+
+    #[test]
+    fn boundary_is_5_4() {
+        for (v, want) in [
+            ("4.9.3", KeepId::Plain),
+            ("4.9.5", KeepId::Plain),
+            ("5.0.0", KeepId::Plain),
+            ("5.3.2", KeepId::Plain),
+            ("5.4.0", KeepId::Sized),
+            ("5.4.0-dev", KeepId::Sized),
+            ("5.7.0", KeepId::Sized),
+            ("6.0.0", KeepId::Sized),
+        ] {
+            assert_eq!(KeepId::for_podman_text(v), Some(want), "{v}");
+        }
+        assert_eq!(KeepId::for_podman_text("garbage"), None);
+        assert_eq!(KeepId::for_podman_text(""), None);
+    }
+
+    #[test]
+    fn options() {
+        assert_eq!(KeepId::Plain.option(), None);
+        assert_eq!(KeepId::Sized.option(), Some("size=65536"));
+    }
+}

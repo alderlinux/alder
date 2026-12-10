@@ -8,6 +8,7 @@
 use crate::definition::{
     Definition, LABEL_FORMAT, LABEL_ID, LABEL_MANAGER, LABEL_SCRIPTS, MANAGER_DISTROBOX,
 };
+use crate::wire::KeepId;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -31,7 +32,7 @@ pub const CONTRACT: [&str; 17] = [
     "--volume XDG_RUNTIME_DIR",
     "--volume /etc/hosts, /etc/resolv.conf, /etc/hostname (ro)",
     "--annotation run.oci.keep_original_groups=1",
-    "--userns keep-id:size=65536",
+    "--userns keep-id:size=65536 (plain keep-id before Podman 5.4)",
     "--entrypoint /usr/bin/entrypoint",
     "entrypoint arguments: --verbose --name --user --group --home --init --nvidia --pre-init-hooks --additional-packages --",
 ];
@@ -64,6 +65,8 @@ pub struct HostContext {
     pub crun: bool,
     /// `/sys/fs/selinux` exists.
     pub selinux_sys: bool,
+    /// The user namespace request this host's Podman accepts.
+    pub keep_id: KeepId,
 }
 
 /// A top-level host directory and whether its mount is read-only.
@@ -363,7 +366,7 @@ pub fn container_spec(def: &Definition, host: &HostContext) -> ContainerSpec {
         pidns: host_ns(),
         userns: Namespace {
             nsmode: "keep-id".to_owned(),
-            value: Some("size=65536".to_owned()),
+            value: host.keep_id.option().map(str::to_owned),
         },
         labels,
         annotations,

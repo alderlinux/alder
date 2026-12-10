@@ -1,5 +1,6 @@
 use crate::paths::Paths;
 use groves_core::spec::{HostContext, RootDir};
+use groves_core::wire::KeepId;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
@@ -48,6 +49,7 @@ pub fn gather_host(
     scripts_dir: &Path,
     oci_runtime: &str,
     mode: FlatpakMode,
+    keep_id: KeepId,
 ) -> Option<HostContext> {
     let me = std::fs::metadata("/proc/self").ok()?;
     let (uid, gid) = (me.uid(), me.gid());
@@ -112,5 +114,6 @@ pub fn gather_host(
         var_home,
         crun: crate::launch::which("crun").is_some(),
         selinux_sys: Path::new("/sys/fs/selinux").exists(),
+        keep_id,
     })
 }
