@@ -49,26 +49,48 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
 FROM quay.io/fedora/fedora-bootc:${FEDORA} AS base
 
-# [seen] KDE Plasma as Fedora ships it: KWin, Plasma's session services, and its login manager.
-# On Fedora 45 that is Plasma Login Manager (plasmalogin.service); SDDM is not installed.
-# The group also brings Plasma's shell and KDE's apps. Phase 0 wants them: they are the
-# fallback, and the first Phase 0 image is stock Plasma. Trimming is M1 work.
+# [seen] The session's services, as an explicit list instead of the @kde-desktop group (which
+# brought about 1,100 packages and a dozen KDE apps nobody asked for: KDE Connect, Krfb, Discover,
+# Dolphin, KWalletManager, Partition Manager and more). Each name is here because something in the
+# session uses it: KWin (+ plasma-workspace for the session start, kded and kglobalacceld),
+# PowerDevil, KScreen, the lock screen, the polkit agent, the KDE portal, Plasma Login Manager,
+# System Settings and the three pages the quick settings panel opens (network, Bluetooth, audio),
+# and the system services behind the panel: NetworkManager, BlueZ, power-profiles-daemon, UPower,
+# PipeWire. plasma-desktop stays for the input and display pages of System Settings; its launchers
+# are hidden below. Nothing user-facing comes from KDE except System Settings, until Alder Settings.
 # Podman is here for Groves, which arrives as a Flatpak and talks to Podman's socket; Groves
 # never runs the `distrobox` command, so Distrobox is not installed.
-RUN dnf -y install @kde-desktop \
+RUN dnf -y --setopt=install_weak_deps=False install \
+      kwin plasma-workspace plasma-workspace-wayland powerdevil kscreen kscreenlocker polkit-kde \
+      kde-cli-tools kde-gtk-config kwallet-pam kglobalacceld breeze-icon-theme \
+      xdg-desktop-portal-kde plasma-login-manager \
+      plasma-systemsettings plasma-desktop plasma-nm bluedevil plasma-pa \
+      NetworkManager NetworkManager-wifi bluez power-profiles-daemon upower \
+      pipewire pipewire-pulseaudio wireplumber xorg-x11-server-Xwayland mesa-dri-drivers \
       google-noto-sans-fonts jetbrains-mono-fonts \
       flatpak podman \
     && dnf clean all \
     && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
-# [not built] The toolkit of Alder's shell, GNOME's everyday apps, the GTK 3 theme and Inter.
-# Each name was found in Fedora 45's repositories; the set has not been installed on this base.
-RUN dnf -y install \
+# [seen] The toolkit of Alder's shell, GNOME's everyday apps, the GTK 3 theme and Inter. The
+# everyday set is the default-apps RFC's: Files, Text Editor, Image Viewer, Document Viewer,
+# Calculator, System Monitor, and GNOME Console until Ghostty arrives (RFC: how Ghostty enters the
+# image). Chrome, VS Code and Bazaar are Flatpaks (preinstall.d, issue 138), not packages here.
+RUN dnf -y --setopt=install_weak_deps=False install \
       gtk4 libadwaita gtk4-layer-shell \
-      nautilus gnome-text-editor loupe papers \
+      nautilus gnome-text-editor loupe papers gnome-calculator gnome-system-monitor gnome-console \
       xdg-desktop-portal-gtk adw-gtk3-theme \
       rsms-inter-fonts google-noto-emoji-fonts \
     && dnf clean all
+
+# KDE packages that stay for what they do, not for their launchers, are hidden from every
+# launcher (the shell's search, the grid and any other app list) with NoDisplay.
+# KDE System Settings itself stays: it is the Settings app until Alder Settings exists.
+RUN for f in kdesystemsettings gnome-system-monitor-kde org.kde.kmenuedit org.kde.plasma.emojier; do \
+      d=/usr/share/applications/$f.desktop; \
+      test -f "$d" || continue; \
+      sed -i '/^NoDisplay=/d; /^\[Desktop Entry\]/a NoDisplay=true' "$d"; \
+    done
 
 # [confirmed] On a disk installed with `bootc install to-disk`, systemd-gpt-auto-generator
 # mounts the EFI partition over /boot. ostree-finalize-staged, which finalises a staged

@@ -56,6 +56,18 @@ fn chip(label: &str, on: bool) -> gtk::Button {
     b
 }
 
+/// A filter chip: its icon, then its label.
+fn filter_chip(f: Filter, on: bool) -> gtk::Button {
+    let b = chip("", on);
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let img = gtk::Image::from_icon_name(f.icon());
+    img.set_pixel_size(14);
+    row.append(&img);
+    row.append(&gtk::Label::new(Some(f.label())));
+    b.set_child(Some(&row));
+    b
+}
+
 fn keycap(text: &str) -> gtk::Label {
     let l = gtk::Label::new(Some(text));
     l.add_css_class("keycap");
@@ -478,7 +490,7 @@ impl Launcher {
             self.chips.remove(&c);
         }
         for f in Filter::ALL {
-            let b = chip(f.label(), f == filter);
+            let b = filter_chip(f, f == filter);
             let l = self.clone();
             b.connect_clicked(move |_| {
                 let mut s = l.st.borrow_mut();

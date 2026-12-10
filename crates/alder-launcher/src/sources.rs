@@ -20,6 +20,17 @@ pub struct Apps {
     pub icons: HashMap<String, gio::Icon>,
 }
 
+/// Words people type for a System Settings page that its own name does not contain. The mockup's
+/// "Text & Fonts" is Alder Settings' page (issue 148); until it exists, KDE's page answers to it.
+fn page_aliases(id: &str) -> &'static [&'static str] {
+    match id.trim_end_matches(".desktop") {
+        "kcm_fonts" => &["text", "text & fonts", "typography", "font size"],
+        "kcm_colors" | "kcm_lookandfeel" => &["appearance", "theme", "dark mode"],
+        "kcm_nightlight" | "kcm_nightcolor" => &["night", "warm", "blue light"],
+        _ => &[],
+    }
+}
+
 /// Apps and System Settings pages. A page is a `kcm_*.desktop` file; it opens with its own `Exec`.
 pub fn apps(pins: &[String]) -> Apps {
     let mut out = Apps::default();
@@ -49,6 +60,7 @@ pub fn apps(pins: &[String]) -> Apps {
             }
         }
         keywords.push(id.trim_end_matches(".desktop").to_owned());
+        keywords.extend(page_aliases(&id).iter().map(|k| (*k).to_owned()));
         if let Some(icon) = info.icon() {
             out.icons.insert(id.clone(), icon);
         }
@@ -167,7 +179,11 @@ pub fn windows(
                 .and_then(|id| desktops.ordered().into_iter().find(|d| d.id == *id))
                 .map(|d| format!(" \u{b7} workspace {}", d.name))
                 .unwrap_or_default();
-            let mut e = Entry::new(Kind::Window, &w.id.to_string(), &w.title);
+            let mut e = Entry::new(
+                Kind::Window,
+                &w.id.to_string(),
+                &alder_shell_model::launcher::document_name(&w.title, &app),
+            );
             e.detail = format!("{app}{ws}");
             e.keywords = vec![app, w.app.as_str().to_owned()];
             e.trailing = "Open window".into();
