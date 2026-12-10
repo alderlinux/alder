@@ -118,9 +118,12 @@ RUN pm="dnf5 dnf5-plugins dnf5-plugin-* python3-dnf python3-libdnf5 libdnf5-plug
 # PackageKit, Discover (every part) and the libdnf libraries go with it (#263): Bazaar is the app
 # store, and these could still drive an rpm backend. No --nodeps here: if anything we ship needs
 # one of them, rpm refuses and the build fails, which is the check that nothing pulls them back.
-RUN pk="PackageKit PackageKit-glib PackageKit-Qt6 PackageKit-command-not-found plasma-discover plasma-discover-* libdnf5 libdnf5-cli libdnf python3-libdnf python3-hawkey"; \
+# PackageKit-Qt6 stays: it is only the client library, and plasma-workspace, plasma-desktop and
+# dolphin link it. Without the daemon and the backends it is inert.
+RUN set -e; pk="PackageKit PackageKit-glib PackageKit-command-not-found plasma-discover plasma-discover-* libdnf5 libdnf5-cli libdnf python3-libdnf python3-hawkey"; \
     installed=$(rpm -qa --qf '%{NAME}\n' $pk 2>/dev/null | sort -u); \
     test -z "$installed" || rpm -e $installed; \
     rm -f /usr/lib/systemd/system/packagekit*.service /usr/lib/systemd/user/plasma-discover* \
-          /etc/xdg/autostart/org.kde.discover.notifier.desktop
+          /etc/xdg/autostart/org.kde.discover.notifier.desktop; \
+    ! rpm -q PackageKit plasma-discover libdnf5 >/dev/null 2>&1
 RUN bootc container lint
