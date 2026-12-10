@@ -49,4 +49,6 @@ modules:
       - type: dir
         path: ..
         skip: [target, .git, .sysroot, .flatpak-builder]
+      # Every crate in Cargo.lock, in the form flatpak-builder-tools' flatpak-cargo-generator.py
+      # writes. Regenerate it whenever Cargo.lock changes.
       - cargo-sources.json

@@ -46,9 +46,10 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Install cargo-tauten 0.10.0
-        run: cargo install --locked --version 0.10.0 cargo-tauten
-      - run: cargo tauten check
+      # cargo-tauten is not on crates.io. The script downloads the pinned release
+      # and checks its digest before running it.
+      - name: cargo tauten check
+        run: .github/scripts/tauten-gate.sh
 
   deny:
     runs-on: ubuntu-latest
@@ -56,8 +57,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
 
+  # Ubuntu 26.04 has Podman 5.7, the version the engine was developed against.
+  # On Ubuntu 24.04's Podman 4.9 creating a grove fails (docs/status.md).
   e2e:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev pkg-config podman

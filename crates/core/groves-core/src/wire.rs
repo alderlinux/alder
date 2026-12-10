@@ -327,7 +327,8 @@ impl SemVer {
     }
 }
 
-/// Oldest Podman Groves supports (docs: tested against 4.9, 5.x, 6.x).
+/// Oldest Podman Groves means to support. Only 5.7 has been run: on 4.9 creating a grove
+/// fails today, because it rejects `keep-id:size` (docs/status.md).
 pub const MIN_PODMAN: SemVer = SemVer {
     major: 4,
     minor: 9,
