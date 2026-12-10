@@ -12,6 +12,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-launcher"
+version = "0.1.0"
+dependencies = [
+ "alder-kwin",
+ "alder-shell-model",
+ "alder-tokens",
+ "alder-ui",
+ "gio-unix",
+ "glib-unix",
+ "gtk4",
+ "gtk4-layer-shell",
+]
+
+[[package]]
 name = "alder-lockd"
 version = "0.1.0"
 dependencies = [

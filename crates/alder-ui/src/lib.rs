@@ -74,11 +74,15 @@ pub fn layer_surface(window: &gtk::Window, namespace: &str, layer: Layer, anchor
     }
 }
 
-/// Whether blur is wanted: on unless `ALDER_BLUR=0`. A switch in Settings replaces this (M2).
+/// Whether the shell's panels are drawn frosted: wanted (on unless `ALDER_BLUR=0`; a switch in
+/// Settings replaces this in M2) and possible (the compositor says it can blur, see [`frost`]).
+/// Without either, panels use the opaque `solid-*` colours instead of translucent ones that would
+/// show the windows behind them unblurred.
 pub fn blur_enabled() -> bool {
-    std::env::var("ALDER_BLUR")
+    let wanted = std::env::var("ALDER_BLUR")
         .map(|v| v != "0")
-        .unwrap_or(true)
+        .unwrap_or(true);
+    wanted && frost::supported()
 }
 
 #[cfg(test)]

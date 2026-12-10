@@ -1,0 +1,670 @@
+//! The launcher's widgets: a full-screen layer surface holding either the centred panel or the
+//! grid. It maps `alder_shell_model::launcher`'s answers to widgets and keys to model calls.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use alder_kwin::{Event, KwinWindows};
+use alder_shell_model::launcher::{
+    self, Category, Entry, Filter, GridApp, Group, Kind, Surface, grid, move_selection, search,
+};
+use alder_shell_model::{Desktops, WindowList};
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+use gtk4 as gtk;
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+
+use crate::sources::{self, Apps};
+
+/// Everything that changes while the launcher is used.
+struct State {
+    surface: Surface,
+    filter: Filter,
+    category: Category,
+    selected: usize,
+    apps: Apps,
+    files: Vec<Entry>,
+    list: WindowList,
+    desktops: Desktops,
+    kwin: Option<KwinWindows>,
+    /// The entries on screen in order, for the arrow keys and Enter.
+    flat: Vec<Entry>,
+    grid: Vec<GridApp>,
+}
+
+pub struct Launcher {
+    window: gtk::Window,
+    pages: gtk::Stack,
+    entry: gtk::Entry,
+    chips: gtk::Box,
+    results: gtk::Box,
+    grid_entry: gtk::Entry,
+    categories: gtk::Box,
+    flow: gtk::FlowBox,
+    mode: gio::SimpleAction,
+    st: RefCell<State>,
+}
+
+fn chip(label: &str, on: bool) -> gtk::Button {
+    let b = gtk::Button::with_label(label);
+    b.add_css_class("chip");
+    b.set_focusable(false);
+    if on {
+        b.add_css_class("on");
+    }
+    b
+}
+
+fn keycap(text: &str) -> gtk::Label {
+    let l = gtk::Label::new(Some(text));
+    l.add_css_class("keycap");
+    l.set_valign(gtk::Align::Center);
+    l
+}
+
+impl Launcher {
+    pub fn new(app: &gtk::Application) -> Rc<Self> {
+        let tokens = alder_tokens::Tokens::load().ok();
+        let width = tokens.as_ref().map_or(760.0, |t| t.shell("launcher-width")) as i32;
+        let top = tokens.as_ref().map_or(132.0, |t| t.shell("launcher-top")) as i32;
+
+        let window = gtk::Window::new();
+        window.set_application(Some(app));
+        window.add_css_class("alder-surface");
+        alder_ui::layer_surface(
+            &window,
+            "alder-launcher",
+            Layer::Overlay,
+            &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right],
+        );
+        // Zero exclusive zone: KWin keeps the surface out of the taskbar's strip, so the bar stays
+        // visible and clickable under the veil, as in the mockups.
+
+        // ---- the centred panel ----
+        let entry = gtk::Entry::new();
+        entry.set_placeholder_text(Some("Search apps, files, settings and windows"));
+        entry.add_css_class("lq-entry");
+        entry.set_hexpand(true);
+        let glass = gtk::Image::from_icon_name("system-search-symbolic");
+        glass.set_pixel_size(22);
+        let query_row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        query_row.add_css_class("lq");
+        query_row.append(&glass);
+        query_row.append(&entry);
+        query_row.append(&keycap("Esc"));
+        let chips = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        chips.add_css_class("chips");
+        let results = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        results.add_css_class("results");
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        foot.add_css_class("lfoot");
+        for (k, t) in [("\u{21b5}", "Open"), ("Tab", "Filter")] {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            b.append(&keycap(k));
+            b.append(&gtk::Label::new(Some(t)));
+            foot.append(&b);
+        }
+        let hint = gtk::Label::new(Some("Apps, files, settings and open windows"));
+        hint.set_hexpand(true);
+        hint.set_xalign(1.0);
+        foot.append(&hint);
+        let panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        panel.add_css_class("lpanel");
+        panel.set_size_request(width, -1);
+        panel.set_halign(gtk::Align::Center);
+        panel.set_valign(gtk::Align::Start);
+        panel.set_margin_top(top);
+        panel.append(&query_row);
+        panel.append(&chips);
+        panel.append(&results);
+        panel.append(&foot);
+        let panel_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        panel_page.add_css_class("lveil");
+        panel_page.append(&panel);
+
+        // ---- the full-screen grid ----
+        let grid_entry = gtk::Entry::new();
+        grid_entry.set_placeholder_text(Some("Search apps"));
+        grid_entry.add_css_class("fs-entry");
+        grid_entry.set_primary_icon_name(Some("system-search-symbolic"));
+        grid_entry.set_size_request(width, -1);
+        grid_entry.set_halign(gtk::Align::Center);
+        let categories = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        categories.add_css_class("fs-chips");
+        categories.set_halign(gtk::Align::Center);
+        let flow = gtk::FlowBox::new();
+        flow.set_selection_mode(gtk::SelectionMode::None);
+        flow.set_homogeneous(true);
+        flow.set_min_children_per_line(4);
+        flow.set_max_children_per_line(8);
+        flow.set_column_spacing(0);
+        flow.set_row_spacing(10);
+        flow.set_halign(gtk::Align::Center);
+        flow.set_valign(gtk::Align::Start);
+        let scroll = gtk::ScrolledWindow::new();
+        scroll.set_child(Some(&flow));
+        scroll.set_vexpand(true);
+        scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
+        let grid_page = gtk::Box::new(gtk::Orientation::Vertical, 22);
+        grid_page.add_css_class("fsveil");
+        grid_page.append(&grid_entry);
+        grid_page.append(&categories);
+        grid_page.append(&scroll);
+
+        let pages = gtk::Stack::new();
+        pages.add_named(&panel_page, Some("search"));
+        pages.add_named(&grid_page, Some("grid"));
+        window.set_child(Some(&pages));
+
+        let l = Rc::new(Launcher {
+            window,
+            pages,
+            entry,
+            chips,
+            results,
+            grid_entry,
+            categories,
+            flow,
+            mode: gio::SimpleAction::new_stateful(
+                "mode",
+                Some(glib::VariantTy::STRING),
+                &Surface::Hidden.name().to_variant(),
+            ),
+            st: RefCell::new(State {
+                surface: Surface::Hidden,
+                filter: Filter::All,
+                category: Category::All,
+                selected: 0,
+                apps: Apps::default(),
+                files: Vec::new(),
+                list: WindowList::new(),
+                desktops: Desktops::new(),
+                kwin: None,
+                flat: Vec::new(),
+                grid: Vec::new(),
+            }),
+        });
+        l.wire(&panel, &panel_page, &grid_page);
+        l.connect_kwin();
+        l
+    }
+
+    pub fn mode_action(&self) -> &gio::SimpleAction {
+        &self.mode
+    }
+
+    fn wire(self: &Rc<Self>, panel: &gtk::Box, panel_page: &gtk::Box, grid_page: &gtk::Box) {
+        let l = self.clone();
+        self.entry.connect_changed(move |_| {
+            l.st.borrow_mut().selected = 0;
+            l.render_results();
+        });
+        let l = self.clone();
+        self.grid_entry.connect_changed(move |_| l.render_grid());
+
+        // A click outside the panel (on the veil) closes; one on the panel does not.
+        let inside = gtk::GestureClick::new();
+        inside.connect_pressed(|g, _, _, _| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+        });
+        panel.add_controller(inside);
+        let outside = gtk::GestureClick::new();
+        let l = self.clone();
+        outside.connect_released(move |_, _, _, _| l.set_surface(Surface::Hidden));
+        panel_page.add_controller(outside);
+        let outside = gtk::GestureClick::new();
+        let l = self.clone();
+        outside.connect_released(move |g, _, x, y| {
+            // On the grid, a click that lands on empty veil closes it; tiles activate themselves.
+            let hit = grid_page_pick(g, x, y);
+            if !hit {
+                l.set_surface(Surface::Hidden);
+            }
+        });
+        grid_page.add_controller(outside);
+
+        let l = self.clone();
+        self.flow.connect_child_activated(move |_, child| {
+            let key = child.widget_name().to_string();
+            l.open_app(&key);
+        });
+
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let l = self.clone();
+        keys.connect_key_pressed(move |_, key, _, mods| {
+            if l.key(key, mods) {
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        });
+        self.window.add_controller(keys);
+    }
+
+    /// Handle a key. True when the launcher used it.
+    fn key(self: &Rc<Self>, key: gdk::Key, mods: gdk::ModifierType) -> bool {
+        let surface = self.st.borrow().surface;
+        match key {
+            gdk::Key::Escape => self.set_surface(Surface::Hidden),
+            gdk::Key::Tab | gdk::Key::ISO_Left_Tab => {
+                let back =
+                    key == gdk::Key::ISO_Left_Tab || mods.contains(gdk::ModifierType::SHIFT_MASK);
+                if surface == Surface::Grid {
+                    let mut s = self.st.borrow_mut();
+                    s.category = if back {
+                        s.category.previous()
+                    } else {
+                        s.category.next()
+                    };
+                    drop(s);
+                    self.render_grid();
+                } else {
+                    let mut s = self.st.borrow_mut();
+                    s.filter = if back {
+                        s.filter.previous()
+                    } else {
+                        s.filter.next()
+                    };
+                    s.selected = 0;
+                    drop(s);
+                    self.render_results();
+                }
+            }
+            gdk::Key::Down | gdk::Key::Up if surface == Surface::Search => {
+                let d = if key == gdk::Key::Down { 1 } else { -1 };
+                let mut s = self.st.borrow_mut();
+                s.selected = move_selection(s.selected, s.flat.len(), d);
+                drop(s);
+                self.render_results();
+            }
+            gdk::Key::Return | gdk::Key::KP_Enter => match surface {
+                Surface::Search => {
+                    let e = {
+                        let s = self.st.borrow();
+                        s.flat.get(s.selected).cloned()
+                    };
+                    if let Some(e) = e {
+                        self.open(&e);
+                    }
+                }
+                Surface::Grid => {
+                    let first = self.st.borrow().grid.first().map(|a| a.key.clone());
+                    if let Some(k) = first {
+                        self.open_app(&k);
+                    }
+                }
+                Surface::Hidden => return false,
+            },
+            _ => return false,
+        }
+        true
+    }
+
+    pub fn toggle(self: &Rc<Self>, wanted: Surface) {
+        let now = self.st.borrow().surface;
+        self.set_surface(now.toggled(wanted));
+    }
+
+    fn set_surface(self: &Rc<Self>, to: Surface) {
+        self.st.borrow_mut().surface = to;
+        self.mode.set_state(&to.name().to_variant());
+        match to {
+            Surface::Hidden => {
+                self.window.set_keyboard_mode(KeyboardMode::None);
+                self.window.set_visible(false);
+            }
+            Surface::Search | Surface::Grid => {
+                self.reload();
+                self.scan_files();
+                let (stack, entry) = if to == Surface::Search {
+                    ("search", &self.entry)
+                } else {
+                    ("grid", &self.grid_entry)
+                };
+                self.pages.set_visible_child_name(stack);
+                entry.set_text("");
+                self.window.set_keyboard_mode(KeyboardMode::Exclusive);
+                self.window.present();
+                entry.grab_focus();
+                if to == Surface::Search {
+                    self.render_results();
+                } else {
+                    self.render_grid();
+                }
+            }
+        }
+    }
+
+    /// Fresh entries each time the launcher opens: installed apps change, so does the file list.
+    fn reload(&self) {
+        let pins = launcher::pins(std::env::var("ALDER_PINS").ok().as_deref());
+        let mut s = self.st.borrow_mut();
+        s.apps = sources::apps(&pins);
+        s.filter = Filter::All;
+        s.category = Category::All;
+        s.selected = 0;
+    }
+
+    fn connect_kwin(self: &Rc<Self>) {
+        let mut k = match alder_kwin::connect() {
+            Ok(k) => k,
+            Err(e) => {
+                eprintln!("alder-launcher: window list unavailable: {e}");
+                return;
+            }
+        };
+        let evs = k.take_events();
+        let fd = k.fd();
+        {
+            let mut s = self.st.borrow_mut();
+            for ev in evs {
+                apply(&mut s, ev);
+            }
+            s.kwin = Some(k);
+        }
+        let l = self.clone();
+        glib_unix::unix_fd_add_local(
+            fd,
+            glib::IOCondition::IN | glib::IOCondition::ERR | glib::IOCondition::HUP,
+            move |_, cond| {
+                if cond.intersects(glib::IOCondition::ERR | glib::IOCondition::HUP) {
+                    eprintln!("alder-launcher: compositor connection lost; exiting");
+                    std::process::exit(1);
+                }
+                let evs = l.st.borrow_mut().kwin.as_mut().map(|k| k.dispatch());
+                match evs {
+                    Some(Ok(evs)) => {
+                        let mut s = l.st.borrow_mut();
+                        for ev in evs {
+                            apply(&mut s, ev);
+                        }
+                    }
+                    Some(Err(e)) => {
+                        eprintln!("alder-launcher: window list: {e}");
+                        std::process::exit(1);
+                    }
+                    None => {}
+                }
+                glib::ControlFlow::Continue
+            },
+        );
+    }
+
+    fn scan_files(self: &Rc<Self>) {
+        let l = self.clone();
+        glib::spawn_future_local(async move {
+            let home = glib::home_dir();
+            let h = home.clone();
+            let found = gio::spawn_blocking(move || sources::scan_files(&h, 3, 400)).await;
+            if let Ok(found) = found {
+                l.st.borrow_mut().files = found
+                    .into_iter()
+                    .map(|(p, m, d)| sources::file_entry(&home, &p, m, d))
+                    .collect();
+                if l.st.borrow().surface == Surface::Search {
+                    l.render_results();
+                }
+            }
+        });
+    }
+
+    fn all_entries(&self) -> Vec<Entry> {
+        let s = self.st.borrow();
+        let names: HashMap<String, String> = s
+            .apps
+            .entries
+            .iter()
+            .filter(|e| e.kind == Kind::App)
+            .map(|e| {
+                (
+                    e.key.trim_end_matches(".desktop").to_owned(),
+                    e.name.clone(),
+                )
+            })
+            .collect();
+        let mut v = s.apps.entries.clone();
+        v.extend(s.files.iter().cloned());
+        v.extend(sources::windows(&s.list, &s.desktops, &names));
+        v
+    }
+
+    fn icon_for(&self, e: &Entry) -> gtk::Image {
+        let s = self.st.borrow();
+        let img = match e.kind {
+            Kind::App | Kind::Setting => match s.apps.icons.get(&e.key) {
+                Some(i) => gtk::Image::from_gicon(i),
+                None => gtk::Image::from_icon_name("application-x-executable"),
+            },
+            Kind::File => gtk::Image::from_icon_name(if e.trailing == "Folder" {
+                "folder-symbolic"
+            } else {
+                "text-x-generic-symbolic"
+            }),
+            Kind::Window => {
+                let app = e
+                    .keywords
+                    .get(1)
+                    .map(|a| format!("{a}.desktop"))
+                    .unwrap_or_default();
+                match s.apps.icons.get(&app) {
+                    Some(i) => gtk::Image::from_gicon(i),
+                    None => gtk::Image::from_icon_name("application-x-executable"),
+                }
+            }
+        };
+        img.set_pixel_size(match e.kind {
+            Kind::App | Kind::Window => 28,
+            _ => 18,
+        });
+        img
+    }
+
+    fn render_results(self: &Rc<Self>) {
+        let q = self.entry.text().to_string();
+        let filter = self.st.borrow().filter;
+        let entries = self.all_entries();
+        let groups: Vec<Group> = search(&entries, &q, filter);
+        let flat: Vec<Entry> = launcher::flatten(&groups).into_iter().cloned().collect();
+        let selected = {
+            let mut s = self.st.borrow_mut();
+            s.selected = s.selected.min(flat.len().saturating_sub(1));
+            s.flat = flat.clone();
+            s.selected
+        };
+
+        while let Some(c) = self.chips.first_child() {
+            self.chips.remove(&c);
+        }
+        for f in Filter::ALL {
+            let b = chip(f.label(), f == filter);
+            let l = self.clone();
+            b.connect_clicked(move |_| {
+                let mut s = l.st.borrow_mut();
+                s.filter = f;
+                s.selected = 0;
+                drop(s);
+                l.render_results();
+                l.entry.grab_focus();
+            });
+            self.chips.append(&b);
+        }
+
+        while let Some(c) = self.results.first_child() {
+            self.results.remove(&c);
+        }
+        let mut index = 0usize;
+        for g in &groups {
+            let h = gtk::Label::new(Some(&g.kind.heading().to_uppercase()));
+            h.add_css_class("sec");
+            h.set_xalign(0.0);
+            self.results.append(&h);
+            for e in &g.entries {
+                self.results.append(&self.row(e, index == selected));
+                index += 1;
+            }
+        }
+        if groups.is_empty() {
+            let l = gtk::Label::new(Some("Nothing found"));
+            l.add_css_class("empty");
+            self.results.append(&l);
+        }
+    }
+
+    fn row(self: &Rc<Self>, e: &Entry, on: bool) -> gtk::Box {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        row.add_css_class("res");
+        if on {
+            row.add_css_class("on");
+        }
+        let ic = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        ic.set_size_request(30, 30);
+        ic.set_halign(gtk::Align::Center);
+        ic.set_valign(gtk::Align::Center);
+        let img = self.icon_for(e);
+        img.set_halign(gtk::Align::Center);
+        if !matches!(e.kind, Kind::App | Kind::Window) {
+            ic.add_css_class("ic");
+        }
+        ic.append(&img);
+        row.append(&ic);
+        let name = gtk::Label::new(Some(&e.name));
+        name.add_css_class("name");
+        row.append(&name);
+        if !e.detail.is_empty() {
+            let d = gtk::Label::new(Some(&e.detail));
+            d.add_css_class("detail");
+            d.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            row.append(&d);
+        }
+        let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        spacer.set_hexpand(true);
+        row.append(&spacer);
+        if on {
+            let t = gtk::Label::new(Some(if e.kind == Kind::Window {
+                "Open window"
+            } else {
+                "Open"
+            }));
+            t.add_css_class("where");
+            row.append(&t);
+            row.append(&keycap("\u{21b5}"));
+        } else if !e.trailing.is_empty() && e.kind != Kind::App {
+            let t = gtk::Label::new(Some(&e.trailing));
+            t.add_css_class("where");
+            row.append(&t);
+        }
+        let click = gtk::GestureClick::new();
+        let (l, e) = (self.clone(), e.clone());
+        click.connect_released(move |g, _, _, _| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+            l.open(&e);
+        });
+        row.add_controller(click);
+        row
+    }
+
+    fn render_grid(self: &Rc<Self>) {
+        let q = self.grid_entry.text().to_string();
+        let cat = self.st.borrow().category;
+        let apps = {
+            let s = self.st.borrow();
+            grid(&s.apps.grid, cat, &q)
+        };
+        while let Some(c) = self.categories.first_child() {
+            self.categories.remove(&c);
+        }
+        for c in Category::ALL {
+            let b = chip(c.label(), c == cat);
+            let l = self.clone();
+            b.connect_clicked(move |_| {
+                l.st.borrow_mut().category = c;
+                l.render_grid();
+                l.grid_entry.grab_focus();
+            });
+            self.categories.append(&b);
+        }
+        self.flow.remove_all();
+        for a in &apps {
+            self.flow.append(&self.tile(a));
+        }
+        self.st.borrow_mut().grid = apps;
+    }
+
+    fn tile(&self, a: &GridApp) -> gtk::FlowBoxChild {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        b.add_css_class("tile");
+        let img = match self.st.borrow().apps.icons.get(&a.key) {
+            Some(i) => gtk::Image::from_gicon(i),
+            None => gtk::Image::from_icon_name("application-x-executable"),
+        };
+        img.set_pixel_size(64);
+        img.add_css_class("tile-icon");
+        let name = gtk::Label::new(Some(&a.name));
+        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        name.set_max_width_chars(14);
+        b.append(&img);
+        b.append(&name);
+        let c = gtk::FlowBoxChild::new();
+        c.set_widget_name(&a.key);
+        c.set_child(Some(&b));
+        c
+    }
+
+    fn open_app(self: &Rc<Self>, key: &str) {
+        launch(key);
+        self.set_surface(Surface::Hidden);
+    }
+
+    fn open(self: &Rc<Self>, e: &Entry) {
+        match e.kind {
+            Kind::App | Kind::Setting => launch(&e.key),
+            Kind::File => {
+                let f = gio::File::for_path(&e.key);
+                if let Err(err) =
+                    gio::AppInfo::launch_default_for_uri(&f.uri(), None::<&gio::AppLaunchContext>)
+                {
+                    eprintln!("alder-launcher: open {}: {err}", e.key);
+                }
+            }
+            Kind::Window => {
+                if let (Some(w), Some(k)) = (e.window, &self.st.borrow().kwin) {
+                    k.activate(w);
+                }
+            }
+        }
+        self.set_surface(Surface::Hidden);
+    }
+}
+
+fn apply(s: &mut State, ev: Event) {
+    match ev {
+        Event::Window(w) => s.list.apply(w),
+        Event::Desktop(d) => s.desktops.apply(d),
+    }
+}
+
+fn launch(desktop_id: &str) {
+    let Some(info) = gio_unix::DesktopAppInfo::new(desktop_id) else {
+        eprintln!("alder-launcher: no desktop file {desktop_id}");
+        return;
+    };
+    let ctx = gdk::Display::default().map(|d| d.app_launch_context());
+    if let Err(e) = info.launch(&[], ctx.as_ref()) {
+        eprintln!("alder-launcher: launch {desktop_id}: {e}");
+    }
+}
+
+/// Whether a click at (x, y) on the grid page landed on something that handles it itself.
+fn grid_page_pick(g: &gtk::GestureClick, x: f64, y: f64) -> bool {
+    let Some(w) = g.widget() else { return false };
+    let Some(hit) = w.pick(x, y, gtk::PickFlags::DEFAULT) else {
+        return false;
+    };
+    // The page box and the scrolled window's empty area are veil; anything else is content.
+    !(hit == w
+        || hit.has_css_class("fsveil")
+        || hit.type_().name() == "GtkViewport"
+        || hit.type_().name() == "GtkFlowBox")
+}
