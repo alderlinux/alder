@@ -9,6 +9,7 @@ use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 mod css;
+pub mod frost;
 
 /// How the shell is coloured. Dark is one switch; the palette is `color.dark.default` until the
 /// appearance service (M1) lets the user choose.

@@ -85,6 +85,7 @@ COPY image/rootfs/ /
 COPY --from=build /out/ /usr/libexec/
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
+COPY design/assets/alder-mark.svg /usr/share/alder/alder-mark.svg
 
 # A marker that differs between two builds, so the update drill can tell A from B.
 ARG ALDER_BUILD=dev
