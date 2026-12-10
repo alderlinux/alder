@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod launcher;
 pub mod notify;
+pub mod quick;
 use std::fmt;
 
 /// Identity of one toplevel window, as the adapter names it for the lifetime of the window.

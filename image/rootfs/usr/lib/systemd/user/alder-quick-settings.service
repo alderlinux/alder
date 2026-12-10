@@ -1,0 +1,12 @@
+[Unit]
+Description=Alder quick settings (panel above the status group, resident)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+
+[Service]
+Type=dbus
+BusName=org.alder.QuickSettings
+ExecStart=/usr/libexec/alder-quick-settings
+Restart=always
+RestartSec=1
+Slice=session.slice

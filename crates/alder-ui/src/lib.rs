@@ -52,6 +52,12 @@ pub fn install_stylesheet(blur: bool) -> bool {
         eprintln!("alder-ui: no display");
         return false;
     };
+    // The shell's icons come from the Alder theme: Adwaita's symbolic set first, then whatever
+    // the apps ship (see image/rootfs/usr/share/icons/Alder). The user's KDE icon theme (Breeze
+    // has no Bluetooth or Wi-Fi-off glyphs) must not decide what the shell looks like.
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_icon_theme_name(Some("Alder"));
+    }
     let provider = gtk::CssProvider::new();
     provider.load_from_string(&stylesheet(&tokens, Scheme::Light, blur));
     gtk::style_context_add_provider_for_display(

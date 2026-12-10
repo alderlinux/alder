@@ -1,0 +1,428 @@
+//! The panel's widgets. Readings in, widgets out; every click calls `alder-system` and re-reads.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use alder_shell_model::quick::{
+    Battery, Bluetooth, Profile, Tile, Volume, Wifi, bluetooth_tile, profile_tile, wifi_tile,
+};
+use alder_system::System;
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+use gtk4 as gtk;
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+
+/// What the panel shows; filled from the machine or from the fixture.
+#[derive(Clone)]
+struct Readings {
+    wifi: Wifi,
+    bluetooth: Bluetooth,
+    profile: Option<Profile>,
+    volume: Volume,
+    battery: Option<Battery>,
+}
+
+impl Readings {
+    fn fixture() -> Readings {
+        Readings {
+            wifi: Wifi::On {
+                network: Some("Fenwick 5G".into()),
+            },
+            bluetooth: Bluetooth::On {
+                device: Some("WH-1000XM5".into()),
+            },
+            profile: Some(Profile::Balanced),
+            volume: Volume {
+                percent: 72,
+                muted: false,
+            },
+            battery: Some(Battery {
+                percent: 82,
+                charging: false,
+                seconds: 5 * 3600 + 20 * 60,
+            }),
+        }
+    }
+
+    fn read(sys: &Option<System>) -> Readings {
+        let Some(s) = sys else {
+            return Readings {
+                wifi: Wifi::Absent,
+                bluetooth: Bluetooth::Absent,
+                profile: None,
+                volume: alder_system::volume().unwrap_or(Volume {
+                    percent: 0,
+                    muted: true,
+                }),
+                battery: None,
+            };
+        };
+        Readings {
+            wifi: s.wifi(),
+            bluetooth: s.bluetooth(),
+            profile: s.profile(),
+            volume: alder_system::volume().unwrap_or(Volume {
+                percent: 0,
+                muted: true,
+            }),
+            battery: s.battery(),
+        }
+    }
+}
+
+pub struct Panel {
+    window: gtk::Window,
+    body: gtk::Box,
+    mode: gio::SimpleAction,
+    sys: Option<System>,
+    fixture: bool,
+    open: Cell<bool>,
+    /// A slider drag in progress: do not rebuild the widgets under the user's finger.
+    dragging: Cell<bool>,
+    last: RefCell<Option<Readings>>,
+}
+
+fn open_settings(page: &str) {
+    let ctx = gdk::Display::default().map(|d| d.app_launch_context());
+    let id = if page.is_empty() {
+        "systemsettings.desktop".to_owned()
+    } else {
+        format!("{page}.desktop")
+    };
+    if let Some(info) = gio_unix::DesktopAppInfo::new(&id) {
+        let _ = info.launch(&[], ctx.as_ref());
+    } else {
+        eprintln!("quick settings: no desktop file {id}");
+    }
+}
+
+impl Panel {
+    pub fn new(app: &gtk::Application) -> Rc<Panel> {
+        let tokens = alder_tokens::Tokens::load().ok();
+        let width = tokens.as_ref().map_or(392.0, |t| t.shell("panel-width")) as i32;
+        let gap = tokens.as_ref().map_or(8.0, |t| t.shell("panel-gap")) as i32;
+        let window = gtk::Window::new();
+        window.set_application(Some(app));
+        window.add_css_class("alder-surface");
+        alder_ui::layer_surface(
+            &window,
+            "alder-quick-settings",
+            Layer::Overlay,
+            &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right],
+        );
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        body.add_css_class("qs");
+        body.set_size_request(width, -1);
+        body.set_halign(gtk::Align::End);
+        body.set_valign(gtk::Align::End);
+        body.set_margin_end(gap);
+        body.set_margin_bottom(gap);
+        body.set_vexpand(true);
+        body.set_hexpand(true);
+        let veil = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        veil.append(&body);
+        window.set_child(Some(&veil));
+
+        let p = Rc::new(Panel {
+            window,
+            body,
+            mode: gio::SimpleAction::new_stateful(
+                "mode",
+                Some(glib::VariantTy::STRING),
+                &"hidden".to_variant(),
+            ),
+            sys: System::connect(),
+            fixture: std::env::var("ALDER_QS_FIXTURE").is_ok_and(|v| v == "1"),
+            open: Cell::new(false),
+            dragging: Cell::new(false),
+            last: RefCell::default(),
+        });
+
+        // A click outside the panel closes it; one on the panel does not.
+        let inside = gtk::GestureClick::new();
+        inside.connect_pressed(|g, _, _, _| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+        });
+        p.body.add_controller(inside);
+        let outside = gtk::GestureClick::new();
+        let pc = p.clone();
+        outside.connect_released(move |_, _, _, _| pc.set_open(false));
+        veil.add_controller(outside);
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let pc = p.clone();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gdk::Key::Escape {
+                pc.set_open(false);
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        });
+        p.window.add_controller(keys);
+
+        if let Some(s) = &p.sys {
+            let pc = p.clone();
+            s.watch(move || {
+                let pc = pc.clone();
+                glib::idle_add_local_once(move || pc.refresh());
+            });
+        }
+        p
+    }
+
+    pub fn mode_action(&self) -> &gio::SimpleAction {
+        &self.mode
+    }
+
+    pub fn toggle(self: &Rc<Self>) {
+        self.set_open(!self.open.get());
+    }
+
+    fn set_open(self: &Rc<Self>, open: bool) {
+        self.open.set(open);
+        self.mode
+            .set_state(&(if open { "open" } else { "hidden" }).to_variant());
+        if open {
+            self.refresh();
+            self.window.set_keyboard_mode(KeyboardMode::Exclusive);
+            self.window.present();
+        } else {
+            self.window.set_keyboard_mode(KeyboardMode::None);
+            self.window.set_visible(false);
+        }
+    }
+
+    fn readings(&self) -> Readings {
+        if self.fixture {
+            Readings::fixture()
+        } else {
+            Readings::read(&self.sys)
+        }
+    }
+
+    /// Re-read the machine and redraw, unless closed or mid-drag.
+    fn refresh(self: &Rc<Self>) {
+        if !self.open.get() || self.dragging.get() {
+            return;
+        }
+        let r = self.readings();
+        self.draw(&r);
+        *self.last.borrow_mut() = Some(r);
+    }
+
+    /// Change something, then show what the machine now says (a moment later: NetworkManager and
+    /// BlueZ answer a property write before the state settles).
+    fn act(self: &Rc<Self>, f: impl FnOnce(&System) + 'static) {
+        if !self.fixture {
+            if let Some(s) = &self.sys {
+                f(s);
+            }
+        }
+        let p = self.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || p.refresh());
+        self.refresh();
+    }
+
+    fn draw(self: &Rc<Self>, r: &Readings) {
+        while let Some(c) = self.body.first_child() {
+            self.body.remove(&c);
+        }
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 14);
+        content.add_css_class("qs-body");
+
+        // ---- tiles ----
+        let grid = gtk::Grid::new();
+        grid.set_column_homogeneous(true);
+        grid.set_column_spacing(10);
+        let wifi_on = matches!(r.wifi, Wifi::On { .. });
+        let bt_on = matches!(r.bluetooth, Bluetooth::On { .. });
+        let cur = r.profile;
+        let offered = self
+            .sys
+            .as_ref()
+            .map(System::profiles_offered)
+            .unwrap_or_default();
+        let offered = if offered.is_empty() {
+            Profile::ALL.to_vec()
+        } else {
+            offered
+        };
+        let tiles: [(Tile, Box<dyn Fn(&Rc<Panel>)>, &str); 3] = [
+            (
+                wifi_tile(&r.wifi),
+                Box::new(move |p| p.act(move |s| s.set_wifi(!wifi_on))),
+                "kcm_networkmanagement",
+            ),
+            (
+                bluetooth_tile(&r.bluetooth),
+                Box::new(move |p| p.act(move |s| s.set_bluetooth(!bt_on))),
+                "kcm_bluetooth",
+            ),
+            (
+                profile_tile(cur),
+                Box::new(move |p| {
+                    if let Some(c) = cur {
+                        let next = c.next_in(&offered);
+                        p.act(move |s| s.set_profile(next));
+                    }
+                }),
+                "kcm_powerdevilprofilesconfig",
+            ),
+        ];
+        for (i, (tile, on_toggle, page)) in tiles.into_iter().enumerate() {
+            let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
+            let t = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            t.add_css_class("qtile");
+            if tile.active {
+                t.add_css_class("on");
+            }
+            if !tile.available {
+                t.add_css_class("off");
+            }
+            let main = gtk::Button::new();
+            main.add_css_class("qt-main");
+            main.set_hexpand(true);
+            let ic = gtk::Image::from_icon_name(tile.icon);
+            ic.set_pixel_size(18);
+            main.set_child(Some(&ic));
+            main.set_sensitive(tile.available);
+            let pc = self.clone();
+            main.connect_clicked(move |_| on_toggle(&pc));
+            let chev = gtk::Button::new();
+            chev.add_css_class("qt-chev");
+            chev.set_child(Some(&gtk::Image::from_icon_name("go-next-symbolic")));
+            let pc = self.clone();
+            chev.connect_clicked(move |_| {
+                open_settings(page);
+                pc.set_open(false);
+            });
+            t.append(&main);
+            t.append(&chev);
+            let label = gtk::Label::new(Some(&tile.label));
+            label.add_css_class("qt-label");
+            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            label.set_max_width_chars(14);
+            col.append(&t);
+            col.append(&label);
+            grid.attach(&col, i32::try_from(i).unwrap_or(0), 0, 1, 1);
+        }
+        content.append(&grid);
+
+        // ---- volume ----
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        row.add_css_class("qs-sl");
+        let mute = gtk::Button::new();
+        mute.add_css_class("qs-end");
+        mute.set_child(Some(&gtk::Image::from_icon_name(r.volume.icon())));
+        let pc = self.clone();
+        mute.connect_clicked(move |_| {
+            if !pc.fixture {
+                alder_system::toggle_mute();
+            }
+            pc.refresh();
+        });
+        let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
+        scale.set_hexpand(true);
+        scale.set_draw_value(false);
+        scale.set_value(f64::from(r.volume.percent));
+        let pc = self.clone();
+        let fixture = self.fixture;
+        scale.connect_value_changed(move |s| {
+            pc.dragging.set(true);
+            if !fixture {
+                alder_system::set_volume(volume_from(s.value()));
+            }
+            let pc = pc.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
+                pc.dragging.set(false);
+            });
+        });
+        let chev = gtk::Button::new();
+        chev.add_css_class("qs-end");
+        chev.set_child(Some(&gtk::Image::from_icon_name("go-next-symbolic")));
+        let pc = self.clone();
+        chev.connect_clicked(move |_| {
+            open_settings("kcm_pulseaudio");
+            pc.set_open(false);
+        });
+        row.append(&mute);
+        row.append(&scale);
+        row.append(&chev);
+        content.append(&row);
+        self.body.append(&content);
+
+        // ---- footer: battery, Settings, power ----
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        foot.add_css_class("qs-foot");
+        if let Some(b) = r.battery {
+            let (pct, rest) = b.lines();
+            foot.append(&gtk::Image::from_icon_name(b.icon()));
+            let p = gtk::Label::new(Some(&pct));
+            p.add_css_class("pct");
+            foot.append(&p);
+            foot.append(&gtk::Label::new(Some(&rest)));
+        } else {
+            foot.append(&gtk::Image::from_icon_name("battery-full-charged-symbolic"));
+            foot.append(&gtk::Label::new(Some("On mains power")));
+        }
+        let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        spacer.set_hexpand(true);
+        foot.append(&spacer);
+        let settings = gtk::Button::new();
+        settings.add_css_class("tool");
+        settings.set_child(Some(&gtk::Image::from_icon_name("emblem-system-symbolic")));
+        settings.set_tooltip_text(Some("Settings"));
+        let pc = self.clone();
+        settings.connect_clicked(move |_| {
+            open_settings("");
+            pc.set_open(false);
+        });
+        foot.append(&settings);
+        foot.append(&self.power_button());
+        self.body.append(&foot);
+    }
+
+    fn power_button(self: &Rc<Self>) -> gtk::MenuButton {
+        let mb = gtk::MenuButton::new();
+        mb.add_css_class("tool");
+        mb.set_child(Some(&gtk::Image::from_icon_name(
+            "system-shutdown-symbolic",
+        )));
+        mb.set_tooltip_text(Some("Power"));
+        let pop = gtk::Popover::new();
+        pop.add_css_class("qs-menu");
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        type Action = fn(&System);
+        let items: [(&str, Action); 5] = [
+            ("Lock", System::lock),
+            ("Sleep", System::suspend),
+            ("Restart", System::reboot),
+            ("Shut down", System::power_off),
+            ("Log out", System::log_out),
+        ];
+        for (label, f) in items {
+            let b = gtk::Button::with_label(label);
+            b.add_css_class("qs-menu-item");
+            let pc = self.clone();
+            b.connect_clicked(move |_| {
+                pc.set_open(false);
+                if !pc.fixture {
+                    if let Some(s) = &pc.sys {
+                        f(s);
+                    }
+                }
+            });
+            list.append(&b);
+        }
+        pop.set_child(Some(&list));
+        mb.set_popover(Some(&pop));
+        mb
+    }
+}
+
+fn volume_from(v: f64) -> u8 {
+    (0..=100u8)
+        .find(|n| f64::from(*n) >= v.round())
+        .unwrap_or(100)
+}
