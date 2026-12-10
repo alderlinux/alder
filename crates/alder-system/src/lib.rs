@@ -377,6 +377,13 @@ pub fn parse_wpctl_volume(out: &str) -> Option<Volume> {
     Some(Volume::from_fraction(f, muted))
 }
 
+/// Run a `wpctl` command; a failure is logged, the panel re-reads the volume afterwards.
+fn run(status: std::io::Result<std::process::ExitStatus>) {
+    if let Err(e) = status {
+        eprintln!("wpctl: {e}");
+    }
+}
+
 pub fn volume() -> Option<Volume> {
     let out = Command::new("wpctl")
         .args(["get-volume", SINK])
@@ -387,15 +394,15 @@ pub fn volume() -> Option<Volume> {
 
 pub fn set_volume(percent: u8) {
     let arg = format!("{:.2}", f64::from(percent.min(100)) / 100.0);
-    let _ = Command::new("wpctl")
+    run(Command::new("wpctl")
         .args(["set-volume", SINK, &arg])
-        .status();
+        .status());
 }
 
 pub fn toggle_mute() {
-    let _ = Command::new("wpctl")
+    run(Command::new("wpctl")
         .args(["set-mute", SINK, "toggle"])
-        .status();
+        .status());
 }
 
 #[cfg(test)]

@@ -90,7 +90,9 @@ fn open_settings(page: &str) {
         format!("{page}.desktop")
     };
     if let Some(info) = gio_unix::DesktopAppInfo::new(&id) {
-        let _ = info.launch(&[], ctx.as_ref());
+        if let Err(e) = info.launch(&[], ctx.as_ref()) {
+            eprintln!("quick settings: {id}: {e}");
+        }
     } else {
         eprintln!("quick settings: no desktop file {id}");
     }
