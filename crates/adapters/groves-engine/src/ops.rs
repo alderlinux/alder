@@ -111,8 +111,16 @@ impl Engine {
                     .map_err(|e| EngineError::io(format!("creating {projects}"), e))?;
             }
         }
-        let result = self.create_steps(def, name, &short, cancel, progress);
-        if result.is_err() {
+        // A container that is already there is somebody's (a Distrobox box, another
+        // tool's): never ours to remove, not even as clean-up after a failure.
+        match self.client.inspect_container(name) {
+            Ok(_) => return Err(EngineError::NameTaken(name.to_owned())),
+            Err(e) if e.is_not_found() => {}
+            Err(e) => return Err(e.into()),
+        }
+        let made = std::cell::Cell::new(false);
+        let result = self.create_steps(def, name, &short, cancel, progress, &made);
+        if result.is_err() && made.get() {
             // Remove only what this attempt made; the home stays.
             if let Err(cleanup) = self.client.remove_container(name, true) {
                 eprintln!("could not remove the half-made container {name}: {cleanup}");
@@ -128,6 +136,7 @@ impl Engine {
         short: &str,
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(String, String),
+        made: &std::cell::Cell<bool>,
     ) -> Result<(), EngineError> {
         let check = || {
             if cancel.load(Ordering::Relaxed) {
@@ -169,6 +178,7 @@ impl Engine {
         progress(format!("Creating {name}"), "Making the container".into());
         self.client
             .create_container(&container_spec(def, &self.host))?;
+        made.set(true);
         check()?;
         progress(format!("Starting {name}"), "First start".into());
         self.client.start_container(name)?;
@@ -255,6 +265,22 @@ impl Engine {
     ///
     /// Podman errors; a container that is already gone is success.
     pub fn remove(&self, name: &str) -> Result<(), EngineError> {
+        // Only a Distrobox-labelled container (a grove or an adopted box) is ours to remove.
+        match self.client.inspect_container(name) {
+            Ok(c) => {
+                let labelled = c
+                    .config
+                    .labels
+                    .as_ref()
+                    .and_then(|l| l.get(LABEL_MANAGER))
+                    .is_some_and(|v| v == MANAGER_DISTROBOX);
+                if !labelled {
+                    return Err(EngineError::NameTaken(name.to_owned()));
+                }
+            }
+            Err(e) if e.is_not_found() => return Ok(()),
+            Err(e) => return Err(e.into()),
+        }
         match self.client.remove_container(name, true) {
             Ok(()) => Ok(()),
             Err(e) if e.is_not_found() => Ok(()),
@@ -273,6 +299,11 @@ impl Engine {
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(String, String),
     ) -> Result<(), EngineError> {
+        if def.adopted {
+            return Err(EngineError::Launch(
+                "an adopted Distrobox box is never rebuilt".into(),
+            ));
+        }
         self.remove(def.name.as_str())?;
         self.create(def, cancel, progress)
     }

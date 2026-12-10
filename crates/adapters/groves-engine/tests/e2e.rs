@@ -78,3 +78,113 @@ fn create_update_stop_start_remove_a_real_grove() {
         .unwrap_err()
         .is_not_found());
 }
+
+fn podman(args: &[&str]) -> std::process::Output {
+    std::process::Command::new("podman")
+        .args(args)
+        .output()
+        .expect("podman")
+}
+
+/// Data safety: creating a grove whose name is taken by a container Groves did
+/// not make fails, and the other container is left exactly as it was.
+#[test]
+#[ignore = "needs a running rootless Podman and network"]
+fn a_taken_name_is_refused_and_the_other_container_survives() {
+    let root = std::env::temp_dir().join(format!("groves-e2e-taken-{}", std::process::id()));
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let paths = Paths {
+        data_dir: root.join("data/groves"),
+        host_data_dir: root.join("data/groves"),
+        config_dir: root.join("config/groves"),
+        home,
+    };
+    let engine = Engine::connect(paths, None).expect("connect");
+    let name = format!("groves-test-taken-{}", std::process::id());
+    let image = "docker.io/library/alpine:3.21";
+    assert!(podman(&["pull", "-q", image]).status.success());
+    assert!(podman(&["create", "--name", &name, image, "sleep", "600"])
+        .status
+        .success());
+    let def = Definition {
+        id: GroveId::parse("e2e1111111111111111111111111e2e1").unwrap(),
+        name: GroveName::parse(&name).unwrap(),
+        image: ImageRef::parse(image).unwrap(),
+        options: Options::default(),
+        adopted: false,
+    };
+    let before = engine.client.inspect_container(&name).unwrap().id;
+    let err = engine
+        .create(&def, &AtomicBool::new(false), &mut |_, _| {})
+        .unwrap_err();
+    assert!(
+        matches!(err, groves_engine::EngineError::NameTaken(_)),
+        "{err}"
+    );
+    // Removing is refused too: it carries no Distrobox label.
+    assert!(engine.remove(&name).is_err());
+    let after = engine.client.inspect_container(&name).unwrap().id;
+    podman(&["rm", "-f", &name]);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(before, after, "the unrelated container is untouched");
+}
+
+/// A box made outside Groves (labelled the way Distrobox labels it) appears,
+/// can be started, stopped and updated, and its definition does not change.
+#[test]
+#[ignore = "needs a running rootless Podman and network"]
+fn an_existing_distrobox_box_is_adopted_and_left_unchanged() {
+    let root = std::env::temp_dir().join(format!("groves-e2e-adopt-{}", std::process::id()));
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let paths = Paths {
+        data_dir: root.join("data/groves"),
+        host_data_dir: root.join("data/groves"),
+        config_dir: root.join("config/groves"),
+        home,
+    };
+    let engine = Engine::connect(paths, None).expect("connect");
+    let name = format!("groves-test-adopt-{}", std::process::id());
+    let image = "docker.io/library/alpine:3.21";
+    assert!(podman(&["pull", "-q", image]).status.success());
+    assert!(podman(&[
+        "create",
+        "--name",
+        &name,
+        "--label",
+        "manager=distrobox",
+        image,
+        "sleep",
+        "600"
+    ])
+    .status
+    .success());
+    let fingerprint = |e: &Engine| {
+        let c = e.client.inspect_container(&name).unwrap();
+        (c.image_name, c.config.labels, c.config.cmd)
+    };
+    let before = fingerprint(&engine);
+    let result = (|| -> Result<(), groves_engine::EngineError> {
+        let snap = engine.snapshot(&[])?;
+        let obs = snap
+            .reconciled
+            .groves
+            .iter()
+            .find(|o| o.def.name.as_str() == name)
+            .expect("the box is adopted");
+        assert!(obs.def.adopted);
+        assert!(engine
+            .rebuild(&obs.def, &AtomicBool::new(false), &mut |_, _| {})
+            .is_err());
+        engine.start(&name)?;
+        engine.check_updates(&name)?;
+        engine.stop(&name)?;
+        Ok(())
+    })();
+    let after = fingerprint(&engine);
+    podman(&["rm", "-f", &name]);
+    let _ = std::fs::remove_dir_all(&root);
+    result.expect("actions");
+    assert_eq!(before, after);
+}

@@ -99,6 +99,24 @@ fn spec_shared_home_mounts_host_home() {
 }
 
 #[test]
+fn a_definition_never_claims_an_unrelated_container_by_name() {
+    let d = def("shared", true);
+    let mine_by_name = summary("shared", "running", true);
+    let other = summary("shared", "running", false);
+    assert!(
+        reconcile(std::slice::from_ref(&d), &[mine_by_name]).groves[0]
+            .container
+            .is_some()
+    );
+    let r = reconcile(&[d], &[other]);
+    assert!(
+        r.groves[0].container.is_none(),
+        "not a Distrobox box: not ours"
+    );
+    assert_eq!(r.groves.len(), 1, "and it is not adopted either");
+}
+
+#[test]
 fn reconcile_adopts_distrobox_boxes_and_marks_missing() {
     let d = def("rust", true);
     let cs = vec![

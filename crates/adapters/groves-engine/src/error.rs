@@ -18,6 +18,9 @@ pub enum EngineError {
     /// The grove's setup did not finish.
     #[error("the grove's first start did not complete: {0}")]
     SetupFailed(String),
+    /// A container with this name exists and is not this grove's.
+    #[error("a container called {0} already exists; Groves does not touch it")]
+    NameTaken(String),
     /// The user cancelled.
     #[error("cancelled")]
     Cancelled,

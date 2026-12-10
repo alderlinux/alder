@@ -316,6 +316,11 @@ pub fn card(i: &CardInput<'_>) -> CardView {
         .updates
         .map(|u| u.available)
         .filter(|n| *n > 0 && matches!(i.state, State::Running));
+    let mut actions = offered(i.state);
+    if i.def.adopted {
+        // An adopted box is never changed (P8): no rebuild from its image.
+        actions.reset = false;
+    }
     CardView {
         name: i.def.name.to_string(),
         monogram: i.def.name.monogram(),
@@ -325,7 +330,7 @@ pub fn card(i: &CardInput<'_>) -> CardView {
         pill: pill(i.state),
         is_default: i.is_default,
         middle: middle(i),
-        actions: offered(i.state),
+        actions,
         update_count,
     }
 }

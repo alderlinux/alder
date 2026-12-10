@@ -30,7 +30,9 @@ pub struct Reconciled {
 fn matches(def: &Definition, c: &ContainerSummary) -> bool {
     match c.label(LABEL_ID) {
         Some(id) => id == def.id.as_str(),
-        None => c.name() == def.name.as_str(),
+        // A container without our label is claimed by name only when Distrobox made it
+        // (an adopted box); never an unrelated container that happens to share the name.
+        None => c.label(LABEL_MANAGER) == Some(MANAGER_DISTROBOX) && c.name() == def.name.as_str(),
     }
 }
 
