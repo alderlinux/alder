@@ -7,7 +7,7 @@ case "${1:-}" in
     for attempt in 1 2 3 4 5; do
       # WSL: a fresh session picks up the kvm group. Elsewhere run-vm.sh is started directly.
       if command -v wsl.exe >/dev/null && [ -n "${WSL_DISTRO_NAME:-}" ]; then
-        wsl.exe -d "$WSL_DISTRO_NAME" -u "$USER" -- bash -lc "'$VM_DIR/run-vm.sh' -device qemu-xhci -device usb-tablet" >"$OUT/qemu.log" 2>&1 &
+        wsl.exe -d "$WSL_DISTRO_NAME" -u "$USER" -- bash -lc "ALDER_OUT='$OUT' '$VM_DIR/run-vm.sh' -device qemu-xhci -device usb-tablet" >"$OUT/qemu.log" 2>&1 &
       else
         "$VM_DIR/run-vm.sh" -device qemu-xhci -device usb-tablet >"$OUT/qemu.log" 2>&1 &
       fi
