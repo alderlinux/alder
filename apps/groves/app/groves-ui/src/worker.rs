@@ -238,10 +238,18 @@ pub fn remove(
     });
 }
 
-pub fn launch_terminal(engine: Arc<Engine>, tx: Tx, name: String) {
+/// Open the host's terminal inside the grove; with `builtin`, or when the host
+/// has none (or Groves may not start one), the built-in terminal.
+pub fn launch_terminal(engine: Arc<Engine>, tx: Tx, name: String, builtin: bool) {
     spawn(move || {
-        if let Err(e) = groves_engine::open_terminal(&name, engine.mode) {
-            tx.emit(Msg::Toast(e.to_string()));
+        if builtin {
+            tx.emit(Msg::BuiltinTerminal(name));
+            return;
+        }
+        match groves_engine::open_terminal(&name, engine.mode) {
+            Ok(_) => {}
+            Err(groves_engine::EngineError::NoTerminal) => tx.emit(Msg::BuiltinTerminal(name)),
+            Err(e) => tx.emit(Msg::Toast(e.to_string())),
         }
     });
 }

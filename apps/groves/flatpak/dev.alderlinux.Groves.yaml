@@ -1,9 +1,9 @@
 # Flatpak manifest for Groves. Every permission below has a sentence saying why;
-# a new permission is a reviewed change (AGENTS.md). Not yet built: flatpak-builder
-# was not available where this was written.
+# a new permission is a reviewed change (AGENTS.md). Built locally with
+# `flatpak-builder --user --install` (docs/flathub.md).
 app-id: dev.alderlinux.Groves
 runtime: org.gnome.Platform
-runtime-version: '49'
+runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
@@ -29,7 +29,53 @@ build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
   env:
     CARGO_HOME: /run/build/groves/cargo
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - '*.a'
 modules:
+  # The built-in terminal is VTE (GTK 4), which the GNOME runtime does not ship.
+  # Its two header-only/shared dependencies are not in the runtime either.
+  - name: fast_float
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DFASTFLOAT_TEST=OFF
+    sources:
+      - type: git
+        url: https://github.com/fastfloat/fast_float.git
+        tag: v8.1.0
+        commit: 88b1e5321c6918cbe091afd76728296290668403
+  - name: simdutf
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DSIMDUTF_TESTS=OFF
+      - -DSIMDUTF_BENCHMARKS=OFF
+      - -DSIMDUTF_TOOLS=OFF
+    sources:
+      - type: git
+        url: https://github.com/simdutf/simdutf.git
+        tag: v8.2.0
+        commit: fd476229424b40ae71a58dd5a205795c3d76b5f1
+  - name: vte
+    buildsystem: meson
+    config-opts:
+      - -Dgtk3=false
+      - -Dgtk4=true
+      - -Dgir=false
+      - -Dvapi=false
+      - -Ddocs=false
+      - -D_systemd=false
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/vte/0.84/vte-0.84.3.tar.xz
+        sha256: eb3cfccf16d394956ab3f339115aa20b0c736ffbd279daf980a660deb70f985d
+        x-checker-data:
+          type: gnome
+          name: vte
+          stable-only: true
   - name: groves
     buildsystem: simple
     build-commands:

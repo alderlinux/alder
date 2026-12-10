@@ -289,6 +289,12 @@ fn more_menu(v: &CardView, id: &GroveId, sender: &ComponentSender<App>) -> gtk::
     }
     let i = id.clone();
     push(
+        "Open in the built-in terminal",
+        a.open_terminal,
+        Box::new(move || Msg::OpenBuiltin(i.clone())),
+    );
+    let i = id.clone();
+    push(
         if v.is_default {
             "Stop using for new tabs"
         } else {

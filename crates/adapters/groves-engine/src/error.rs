@@ -24,7 +24,10 @@ pub enum EngineError {
     /// The user cancelled.
     #[error("cancelled")]
     Cancelled,
-    /// No terminal or editor could be launched.
+    /// There is no terminal on the host to open (or Groves may not start one).
+    #[error("no terminal was found on this computer")]
+    NoTerminal,
+    /// An editor or terminal could not be launched.
     #[error("{0}")]
     Launch(String),
 }

@@ -11,13 +11,17 @@
 - Podman client: recorded fixtures against a fake Unix socket.
 - Container specification, reconciliation, stats, update parsers, view models.
 
+## Run in the Flatpak (GNOME 51 runtime, built locally with flatpak-builder 1.4.8)
+- `flatpak-builder --user --install` builds VTE, simdutf, fast_float and Groves; the installed app starts,
+  `groves run` works inside the sandbox with no `podman` program, and the built-in terminal (VTE fed by an
+  exec over the socket) opens, runs a shell as the host user and draws colours, with no host-spawn use.
+
 ## Not run
-- Flatpak build (flatpak-builder is not installed; `flatpak/cargo-sources.json` is not generated).
 - Ghostty, xdg-terminal-exec and VS Code launch paths (none installed here).
 - crun hosts. Adoption of a real Distrobox box (covered by unit tests only).
 
 ## Known gaps against the design
-- No embedded terminal, exported apps, Images page, history, sparklines, or change-limits UI.
+- Exported apps, Images page, history, sparklines, or change-limits UI.
 - Pull progress shows steps only: libpod's stream has no byte counts.
 - Default-for-new-tabs is held in memory only.
 - Curated image names are unverified (owner decision).

@@ -6,7 +6,7 @@ A grove is its own Linux (Ubuntu, Fedora, Arch, Debian or any image) in a rootle
 
 Groves is made by the [Alder project](https://github.com/alderlinux/alder) and runs on any Linux distribution with Podman. It will be on Flathub as `dev.alderlinux.Groves`.
 
-> **Status: a first vertical slice, not a release.** The workspace, the lifecycle machine, the Podman client, the container specification, reconciliation, the GTK 4 and libadwaita app (cards, detail, create, update, delete, diagnosis) and the Flatpak manifest exist and have been run against a real rootless Podman 5.7 with Distrobox 1.8.2.6's scripts. The embedded terminal, exported apps, the D-Bus interface, Flathub submission and the five-distribution round trip do not exist yet. What was run and what was not is listed in [docs/status.md](docs/status.md).
+> **Status: a first vertical slice, not a release.** The workspace, the lifecycle machine, the Podman client, the container specification, reconciliation, the GTK 4 and libadwaita app (cards, detail, create, update, delete, diagnosis) and the Flatpak manifest exist and have been run against a real rootless Podman 5.7 with Distrobox 1.8.2.6's scripts. Exported apps, the D-Bus interface, Flathub submission and the five-distribution round trip do not exist yet. What was run and what was not is listed in [docs/status.md](docs/status.md).
 
 ## Build and run
 
@@ -35,7 +35,7 @@ The existing front ends for Distrobox run its command and read its output, so th
 
 | Release | What it does |
 | --- | --- |
-| **0.1**, first on Flathub | Create a grove from the curated list or any image; open it in the embedded terminal; the seven states; update; delete; adopt existing Distrobox boxes; plain diagnosis screens when Podman is missing or misconfigured |
+| **0.1**, first on Flathub | Create a grove from the curated list or any image; open it in the built-in terminal; the seven states; update; delete; adopt existing Distrobox boxes; plain diagnosis screens when Podman is missing or misconfigured |
 | **1.0** | Export apps to the host; open VS Code attached; a fast init of its own for curated images; reset and recovery; resource limits; translations; an accessibility pass |
 
 The estimate, from an independent review and with no measurement behind it: three to four months for one experienced engineer to 0.1.

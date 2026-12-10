@@ -11,7 +11,7 @@ Alpine 3.21 groves stands in for the mockup's Ubuntu, Fedora, Arch and Debian on
 | 08c-grove-create | `groves-new.png` | Dialog is one scrolling page; the curated names are a proposal and unverified. |
 | 08d-grove-update | `groves-update.png` | Progress is an indeterminate bar with a step line; the per-package list is behind Show log. |
 | 08e-groves-launcher | not applicable | The launcher is the shell's, not the app's. |
-| 08f-groves-terminal-code | not applicable | Ghostty and VS Code are other programs. Groves only launches them; there is no embedded terminal and no grove chip on their windows (the shell's job). |
+| 08f-groves-terminal-code | not applicable | Ghostty and VS Code are other programs. Groves only launches them; Open terminal uses Ghostty or the desktop terminal when the host has one and the built-in terminal otherwise; there is no grove chip on their windows (the shell's job). |
 | 08g-groves-first-run | `groves-first-run.png`, `groves-first-run-dark.png` | Hero is smaller than the mockup and has no app icon above it; the sentence stops before "Alder itself stays unchanged..." (Groves also ships outside Alder). The curated cards show the suggested name, not "apt, long-term support". The sidebar shows an empty GROVES heading and the header buttons stay visible. The hint line is as specified. |
 | 08h-groves-states | `groves-error.png`, `groves-delete.png`, `groves-update.png` | Stopped, Running, Creating, Updating, Image missing and Error are all drawn; there is no side-by-side sheet of states. |
 | 08i-groves-in-the-shell | not applicable | Taskbar, notifications and overview belong to the shell. |

@@ -600,6 +600,19 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/io-lifetimes/io-lifetimes-2.0.4.crate",
+        "sha256": "06432fb54d3be7964ecd3649233cddf80db2832f47fec34c01f65b3d9d774983",
+        "dest": "cargo/vendor/io-lifetimes-2.0.4"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"06432fb54d3be7964ecd3649233cddf80db2832f47fec34c01f65b3d9d774983\", \"files\": {}}",
+        "dest": "cargo/vendor/io-lifetimes-2.0.4",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/itoa/itoa-1.0.19.crate",
         "sha256": "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4",
         "dest": "cargo/vendor/itoa-1.0.19"
@@ -1362,6 +1375,32 @@
         "type": "inline",
         "contents": "{\"package\": \"03c2856837ef78f57382f06b2b8563a2f512f7185d732608fd9176cb3b8edf0e\", \"files\": {}}",
         "dest": "cargo/vendor/version-compare-0.2.1",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/vte4/vte4-0.10.0.crate",
+        "sha256": "c61732974d4915c5112a82506cdc86e19a83d786497c2c8bcd80d065825c695d",
+        "dest": "cargo/vendor/vte4-0.10.0"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"c61732974d4915c5112a82506cdc86e19a83d786497c2c8bcd80d065825c695d\", \"files\": {}}",
+        "dest": "cargo/vendor/vte4-0.10.0",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/vte4-sys/vte4-sys-0.10.0.crate",
+        "sha256": "bd99766524f740945b1b3fc516dc2ee76311be2efa8d7a1238f35f04330b9afd",
+        "dest": "cargo/vendor/vte4-sys-0.10.0"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"bd99766524f740945b1b3fc516dc2ee76311be2efa8d7a1238f35f04330b9afd\", \"files\": {}}",
+        "dest": "cargo/vendor/vte4-sys-0.10.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {

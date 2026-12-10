@@ -6,6 +6,7 @@ mod app;
 mod dialogs;
 mod fonts;
 mod style;
+mod terminal;
 mod widgets;
 mod worker;
 
