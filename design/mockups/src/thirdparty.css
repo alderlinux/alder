@@ -1,0 +1,89 @@
+/* Third-party apps as they look on Alder: their own widget shapes, with Alder's colours, accent and fonts from the
+   theme bridges (GTK: gtk.css / libadwaita named colours; Ghostty and VS Code: generated colour themes; Chrome: its
+   GTK theme mode). Nothing here is an Alder component. Frame geometry is the app's, not ours. */
+.tp { position: absolute; overflow: hidden; display: flex; flex-direction: column; color: var(--ink); background: var(--paper);
+  box-shadow: 0 0 0 1px #0F1A141F, 0 3px 8px #0F1A1414, 0 20px 50px -8px #0F1A1452; }
+.tp.active { box-shadow: 0 0 0 1px #0F1A1426, 0 4px 10px #0F1A141A, 0 30px 80px -10px #0F1A1466; }
+.tp.theme-dark { box-shadow: 0 0 0 1px #000000A0, 0 24px 70px -10px #000000B0; }
+
+/* ---- libadwaita (GTK 4): Ghostty, Bazaar and other GNOME-platform apps ---- */
+.adw { border-radius: 14px; }                       /* --window-radius, set by the GTK bridge */
+.adw-hb { height: 46px; flex: none; display: flex; align-items: center; padding: 0 6px; gap: 2px; position: relative; background: var(--paper-side); }
+.adw-hb .ttl { position: absolute; left: 50%; transform: translateX(-50%); font-weight: 700; font-size: 13.5px; white-space: nowrap; max-width: calc(100% - 300px); overflow: hidden; text-overflow: ellipsis; }
+/* When the title cannot be centred on the window it is centred in the room that is left, as GtkCenterBox does. */
+.adw-hb .ttl.flow { position: static; transform: none; flex: 1; min-width: 0; max-width: none; text-align: center; padding: 0 8px; }
+.adw-b { height: 34px; min-width: 34px; padding: 0 9px; border-radius: 6px; display: grid; place-items: center; grid-auto-flow: column; gap: 6px; color: var(--ink); font-weight: 700; }
+.adw-b.raised { background: var(--fill-2); }
+.adw-wc { display: flex; gap: 13px; margin: 0 7px 0 9px; }
+.adw-wc span { width: 24px; height: 24px; border-radius: 99px; background: var(--fill-2); display: grid; place-items: center; color: var(--ink); }
+.tp:not(.active) .adw-hb .ttl, .tp:not(.active) .adw-wc { opacity: .55; }
+.adw-tabs { height: 40px; flex: none; display: flex; gap: 0; padding: 3px 3px 3px; background: var(--paper-side); box-shadow: inset 0 -1px 0 var(--hairline); }
+.adw-tab { flex: 1; min-width: 0; border-radius: 9px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--ink-2); position: relative; padding: 0 28px; }
+.adw-tab span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adw-tab + .adw-tab::before { content: ""; position: absolute; left: -.5px; top: 9px; bottom: 9px; width: 1px; background: var(--hairline-strong); }
+.adw-tab.on { background: var(--fill-2); color: var(--ink); font-weight: 600; }
+.adw-tab.on::before, .adw-tab.on + .adw-tab::before { display: none; }
+.adw-tab .x { position: absolute; right: 8px; top: 50%; margin-top: -11px; width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; color: var(--ink-2); }
+.gh-term { flex: 1; min-height: 0; overflow: hidden; padding: 10px 12px; font: 450 13px/1.62 var(--font-mono); white-space: pre; background: var(--paper-sunken); color: #DAD6CC; }
+
+/* ---- VS Code (Electron): generated "Alder Light" colour theme, its own chrome ---- */
+.vsc { border-radius: 8px; font-size: 13px; background: var(--paper-raised); }
+.vsc-title { height: 35px; flex: none; display: flex; align-items: center; background: var(--paper-sunken); position: relative; font-size: 13px; color: var(--ink-2); }
+.vsc-title .menu-i { padding: 0 8px; }
+.vsc-cc { margin: 0 auto; width: 360px; height: 22px; border-radius: 6px; background: var(--fill-1); box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.vsc-wc { margin-left: auto; display: flex; height: 100%; }
+.vsc-wc span { width: 46px; display: grid; place-items: center; color: var(--ink-2); }
+.vsc-main { flex: 1; min-height: 0; display: flex; }
+.vsc-act { width: 48px; flex: none; background: var(--paper-sunken); display: flex; flex-direction: column; align-items: center; color: var(--ink-3); }
+.vsc-act span { width: 48px; height: 48px; display: grid; place-items: center; position: relative; }
+.vsc-act span.on { color: var(--ink); } .vsc-act span.on::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+.vsc-side { width: 232px; flex: none; background: var(--paper-side); border-right: 1px solid var(--hairline); display: flex; flex-direction: column; }
+.vsc-side .hd { height: 35px; display: flex; align-items: center; padding: 0 12px 0 20px; font-size: 11px; letter-spacing: .02em; color: var(--ink-2); }
+.vsc-side .sec { height: 22px; display: flex; align-items: center; gap: 2px; padding: 0 8px 0 4px; font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.vsc-tree div { height: 22px; display: flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--ink); }
+.vsc-tree div.sel { background: var(--accent-soft); }
+.vsc-tree div.dim { color: var(--ink-3); }
+.vsc-tree .i { color: var(--ink-3); }
+.vsc-ed { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vsc-tabs { height: 35px; flex: none; display: flex; background: var(--paper-side); }
+.vsc-tabs div { height: 35px; padding: 0 10px 0 12px; display: flex; align-items: center; gap: 7px; border-right: 1px solid var(--hairline); color: var(--ink-2); }
+.vsc-tabs div.on { background: var(--paper-raised); color: var(--ink); box-shadow: inset 0 1px 0 var(--accent); }
+.vsc-crumbs { height: 22px; flex: none; display: flex; align-items: center; gap: 3px; padding: 0 14px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.vsc-code { flex: 1; min-height: 0; overflow: hidden; font: 450 13px/19px var(--font-mono); white-space: pre; color: var(--ink); padding-top: 2px; }
+.vsc-code .ln { display: inline-block; width: 52px; padding-right: 18px; text-align: right; color: var(--ink-3); }
+.vsc-code .cur { background: var(--fill-1); display: block; }
+.vsc-code .cur .ln { color: var(--ink); }
+.tk-k { color: #9A4A1E; } .tk-t { color: #2F6A8C; } .tk-f { color: #57448A; } .tk-s { color: #2F6F4D; } .tk-c { color: var(--ink-3); font-style: italic; } .tk-n { color: #855C0E; }
+.vsc-panel { height: 168px; flex: none; border-top: 1px solid var(--hairline-strong); display: flex; flex-direction: column; }
+.vsc-panel .tabs { height: 35px; display: flex; align-items: center; gap: 22px; padding: 0 12px 0 20px; font-size: 11px; letter-spacing: .02em; color: var(--ink-2); }
+.vsc-panel .tabs b { font-weight: 500; color: var(--ink); height: 35px; display: grid; place-items: center; box-shadow: inset 0 -1px 0 var(--accent); }
+.vsc-panel .term { flex: 1; overflow: hidden; padding: 2px 20px; font: 450 13px/18px var(--font-mono); white-space: pre; }
+.vsc-status { height: 22px; flex: none; display: flex; align-items: center; background: var(--paper-sunken); box-shadow: inset 0 1px 0 var(--hairline); font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.vsc-status > span { display: flex; align-items: center; gap: 4px; padding: 0 7px; height: 22px; }
+.vsc-status .remote { background: var(--accent); color: var(--accent-ink); padding: 0 10px; font-weight: 500; }
+
+/* ---- Google Chrome: its own tab strip and toolbar, colours from the GTK theme ---- */
+.chr { border-radius: 12px; background: var(--paper-raised); }
+.chr-strip { height: 42px; flex: none; display: flex; align-items: flex-end; background: var(--paper-sunken); padding: 0 0 0 8px; }
+.chr-tab { height: 34px; width: 236px; padding: 0 10px 0 12px; display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--ink-2); border-radius: 10px 10px 0 0; position: relative; }
+.chr-tab span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chr-tab.on { background: var(--paper-raised); color: var(--ink); }
+.chr-tab.on::before, .chr-tab.on::after { content: ""; position: absolute; bottom: 0; width: 10px; height: 10px; background: radial-gradient(circle at 0 0, transparent 9.5px, var(--paper-raised) 10px); left: -10px; }
+.chr-tab.on::after { left: auto; right: -10px; background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--paper-raised) 10px); }
+.chr-tab:not(.on) + .chr-tab:not(.on)::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: var(--hairline-strong); }
+.chr-wc { margin-left: auto; display: flex; height: 42px; align-items: center; padding-right: 6px; }
+.chr-wc span { width: 40px; height: 30px; display: grid; place-items: center; color: var(--ink-2); }
+.chr-bar { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: var(--paper-raised); box-shadow: inset 0 -1px 0 var(--hairline); }
+.chr-ic { width: 32px; height: 32px; border-radius: 99px; display: grid; place-items: center; color: var(--ink-2); flex: none; }
+.chr-omni { flex: 1; height: 34px; border-radius: 99px; background: var(--paper-sunken); display: flex; align-items: center; gap: 10px; padding: 0 6px 0 6px; color: var(--ink); margin: 0 4px; }
+.chr-omni .site { width: 24px; height: 24px; border-radius: 99px; background: var(--paper-raised); display: grid; place-items: center; color: var(--ink-2); }
+.chr-page { flex: 1; min-height: 0; overflow: hidden; background: var(--paper-raised); }
+
+/* Dark windows on a dark desk: the one-pixel light edge that libadwaita and KWin's outline both draw. */
+.theme-dark .tp::after, .tp.theme-dark::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #FFFFFF12; pointer-events: none; z-index: 9; }
+.theme-dark .tp { box-shadow: 0 0 0 1px #00000099, 0 18px 50px -10px #00000099; }
+.theme-dark .tp.active { box-shadow: 0 0 0 1px #000000A6, 0 28px 80px -10px #000000C0; }
+
+/* keep each window's edge overlay inside the window's own stacking context */
+.tp { isolation: isolate; }

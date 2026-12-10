@@ -1,0 +1,51 @@
+name: ci
+
+# The blocking checks for the Rust workspace. The image build, signing and
+# the VM drills are separate workflows, added in Phase 0 (docs/roadmap.md).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A pull request cancels its superseded runs. Every commit on main runs to
+# completion.
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo test --locked --workspace
+
+  # Tiers, layers and every error-level finding held by tauten-baseline.json,
+  # which can only shrink. Pinned cargo-tauten release, digest checked by the
+  # script; the Clippy pass needs the Rust release cargo-tauten is built for.
+  tauten:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust 1.98.0 with Clippy
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component clippy
+          rustup default 1.98.0
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo tauten check
+        run: .github/scripts/tauten-gate.sh
+
+  # Supply chain: advisories, yanked crates, licences, bans and sources, per
+  # deny.toml.
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@v2

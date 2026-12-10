@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Groves, first run</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { desk, icon, appIcon, distro, DISTROS } = Alder, { app, foot } = Groves;
+const d = (k, sub) => `<div class="d" style="width:216px;text-align:left">${distro(k, 34)}<div><b>${DISTROS[k].name} ${DISTROS[k].ver === 'rolling' ? '' : DISTROS[k].ver}</b><small>${sub}</small></div></div>`;
+const body = `<div class="empty">
+  <div style="filter:drop-shadow(0 8px 14px #0F1A1433)">${appIcon('groves', 84)}</div>
+  <h1>Create your first grove</h1>
+  <p>A grove is its own Linux, such as Ubuntu, Fedora or Arch, with its own packages and tools. Alder itself stays unchanged, so nothing you install there can break it.</p>
+  <span class="btn primary" style="height:38px;padding:0 18px;margin-top:22px">${icon('plus', 16, 2)}New grove</span>
+  <div class="label" style="margin-top:34px">Or start with</div>
+  <div class="dz" style="display:flex;gap:10px;margin-top:10px">${d('ubuntu', 'apt · long-term support')}${d('fedora', 'dnf · Alder’s own base')}${d('arch', 'pacman · rolling')}</div>
+  <div class="faint" style="font-size:12.5px;margin-top:26px;display:flex;align-items:center;gap:7px">${icon('terminal', 14)}Groves runs on Podman. Boxes you already made with Distrobox show up here too.</div>
+</div>`;
+document.body.innerHTML = desk('dawn', `
+  ${app({ x: 284, y: 150, w: 1160, h: 660 }, { current: 'all', side: { names: [], empty: true }, title: '<h2>All groves</h2>', actions: `<span class="tool dis">${icon('search', 17)}</span>`, body, foot: foot('<span>No groves yet</span>') })}
+  ${Scenes.bar({ only: true, focus: 'groves' })}
+`);
+</script></body>

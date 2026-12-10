@@ -1,0 +1,71 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Groves, one grove</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { desk, icon, distro, rng } = Alder, { app } = Groves;
+// A small usage history: one line, one soft fill.
+const spark = (seed, base, amp, w = 70, h = 26) => {
+  const r = rng(seed), pts = []; let v = base;
+  for (let i = 0; i <= 30; i++) { v = Math.max(.06, Math.min(.94, v + (r() - .5) * amp + (base - v) * .25)); pts.push([i / 30 * w, h - 2 - v * (h - 4)]); }
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path d="${d} L${w} ${h} L0 ${h} Z" fill="var(--brand-soft)"/><path d="${d}" fill="none" stroke="var(--brand-2)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+};
+const li = (ic, name, sub, tag) => `<div class="li tight"><span class="gico">${ic}</span><div class="t"><b>${name}</b><small>${sub}</small></div><div class="r"><span class="faint" style="font-size:12px">${tag}</span><span class="tool" style="width:28px;height:28px;margin-right:-8px">${icon('x', 14)}</span></div></div>`;
+const kv = (k, v, r = '') => `<div class="li tight"><span class="k">${k}</span><div class="t">${v}</div>${r ? `<div class="r">${r}</div>` : ''}</div>`;
+const ev = (t, sub, when, now) => `<div class="ev ${now ? 'now' : ''}"><div><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</div><time>${when}</time></div>`;
+const body = `
+  <div class="gv-hero">${distro('fedora', 56)}
+    <div style="flex:1;min-width:0"><h1>rust<span class="pill run">Running</span></h1><div class="muted" style="margin-top:3px">Fedora 45 <span class="faint">·</span> running since 07:58</div></div>
+    <span class="btn primary">${icon('square-terminal', 15)}Open terminal</span><span class="btn">${icon('code', 15)}Open VS Code</span>
+    <span class="btn">${icon('refresh-cw', 14)}Update<span class="n">14</span></span><span class="btn">${icon('circle-stop', 15)}Stop</span>
+  </div>
+  <div class="gv-tiles">
+    <div class="card gv-tile"><span class="label">Disk</span><div class="v">9.4 GB</div>
+      <div class="segbar" style="margin-top:9px"><i style="width:22%;background:var(--brand-2)"></i><i style="width:78%;background:var(--brand-2);opacity:.45"></i></div>
+      <div class="ft">2.1 GB image <span>·</span> 7.3 GB packages</div></div>
+    <div class="card gv-tile"><span class="label">CPU</span><div class="v">12%<small>of 6 cores</small></div>${spark(7, .22, .5)}
+      <div class="ft">Limit: 6 of 12 cores<a>Change</a></div></div>
+    <div class="card gv-tile"><span class="label">Memory</span><div class="v">2.6 GB<small>of 8 GB</small></div>${spark(21, .34, .16)}
+      <div class="ft">Limit: 8 of 32 GB<a>Change</a></div></div>
+    <div class="card gv-tile"><span class="label">Updates</span><div class="v" style="color:var(--warn-text)">14 available</div>
+      <div class="ft" style="margin-top:9px;color:var(--ink-2)">Last updated 3 Dec</div><div class="ft">Checked today at 08:02</div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1.06fr 1fr;gap:20px">
+    <div>
+      <div class="grp"><span class="label">Exported to Alder</span><div class="list">
+        ${li(icon('chart-line', 16), 'Hotspot', 'Performance profiler', 'In the launcher')}
+        ${li(icon('memory-stick', 16), 'Heaptrack', 'Memory profiler', 'In the launcher')}
+        ${li(icon('terminal', 16), '<span class="mono">cargo</span>', 'Runs in rust from any host terminal', 'Command')}
+        ${li(icon('terminal', 16), '<span class="mono">just</span>', 'Runs in rust from any host terminal', 'Command')}
+        ${li(icon('terminal', 16), '<span class="mono">rust-analyzer</span>', 'Runs in rust from any host terminal', 'Command')}
+        <div class="li tight" style="color:var(--ink-2)"><span class="gico" style="background:none;box-shadow:inset 0 0 0 1px var(--hairline-strong)">${icon('plus', 15, 2)}</span><span style="font-weight:540">Export an app or command…</span><div class="r"><span class="kbd">Ctrl</span><span class="kbd" style="margin-left:-6px">E</span></div></div>
+      </div></div>
+      <div class="grp"><span class="label">Maintenance</span><div class="list">
+        <div class="li"><div class="t"><b>Reset to the base image</b><small>Reinstalls Fedora 45. Home and Projects are kept.</small></div><div class="r"><span class="btn">Reset…</span></div></div>
+        <div class="li"><div class="t"><b>Delete this grove</b><small>Removes its packages and settings. Projects are kept.</small></div><div class="r"><span class="btn danger">Delete…</span></div></div>
+      </div></div>
+    </div>
+    <div>
+      <div class="grp"><span class="label">Details</span><div class="list">
+        ${kv('Base image', '<span class="mono" style="white-space:nowrap">registry.fedoraproject.org/fedora-toolbox:45</span>')}
+        ${kv('Home', '<span class="mono">~/Groves/rust</span> <span class="muted">· its own</span>', `<span class="tool" style="width:28px;height:28px;margin-right:-8px">${icon('folder-open', 15)}</span>`)}
+        ${kv('Projects', '<span class="mono">~/Projects</span> <span class="muted">· shared with Alder</span>')}
+        ${kv('Created', '14 October 2026')}
+        ${kv('New tabs', 'Open new terminal tabs here', '<span class="switch"></span>')}
+      </div></div>
+      <div class="grp"><span class="label">History</span><div class="list tl" style="padding-top:6px;padding-bottom:6px">
+        ${ev('14 updates found', '', 'Today 08:02', true)}
+        ${ev('Updated 31 packages', '', '3 Dec')}
+        ${ev('Exported Hotspot', '', '21 Nov')}
+        ${ev('Updated 52 packages', '', '18 Nov')}
+        ${ev('Created from fedora-toolbox:45', '', '14 Oct')}
+      </div></div>
+    </div>
+  </div>`;
+document.body.innerHTML = desk('dawn', `
+  ${app({ x: 244, y: 92, w: 1240, h: 812 }, { current: 'rust',
+    title: `<span class="tool" style="margin-left:6px">${icon('chevron-left', 18, 2)}</span><div class="crumbs"><span>All groves</span>${icon('chevron-right', 12, 2)}<span class="cur">rust</span></div>`,
+    actions: `<span class="tool">${icon('ellipsis', 17)}</span>`, body })}
+  ${Scenes.bar({ focus: 'groves' })}
+`);
+</script></body>

@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Alder — Phase 0: the GTK bridge</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<body><script>
+const { files, calc } = AlderApps, { konsole, bare, bar0 } = Stages;
+const P = '[rowan@alder ~]$ ';
+document.body.innerHTML = bare(`
+  ${konsole({ x: 1040, y: 512, w: 620, h: 420, cls: 'alder', lines: [
+    P + 'head -8 ~/.config/gtk-4.0/gtk.css',
+    '/* generated from tokens.json; do not edit */',
+    ':root {',
+    '  --window-bg-color: #F7F4ED;',
+    '  --window-fg-color: #1D2320;',
+    '  --sidebar-bg-color: #F1EDE4;',
+    '  --card-bg-color: #FDFBF6;',
+    '  --accent-bg-color: #B85C2A;',
+    '  --accent-color: #9C4A1E;',
+    P + 'gsettings get org.gnome.desktop.interface font-name',
+    "'Inter 10'",
+    P + '<span style="display:inline-block;width:8px;height:16px;background:#FCFCFC;vertical-align:-3px"></span>'] })}
+  ${files({ x: 72, y: 96, w: 940, h: 580, active: true, status: false })}
+  ${calc({ x: 1140, y: 84, w: 404, h: 400 })}
+  ${bar0([['files', 'alder', 'focus'], ['calc', 'Calculator'], ['terminal', '~ : bash — Konsole']], { cls: 'alder' })}
+`);
+</script></body>

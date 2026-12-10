@@ -1,0 +1,31 @@
+name: Feature or design proposal
+description: Propose a capability or a change to intended behaviour.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "For a vulnerability, use [private reporting](https://github.com/alderlinux/alder/blob/main/SECURITY.md), not this form. Alder's scope is deliberately small: read [what Alder builds and what it reuses](https://github.com/alderlinux/alder/blob/main/docs/architecture.md) first."
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe a concrete situation on the desktop and what it cannot do today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would success look like?
+      description: Give an observable result, as an action and what must be seen. You need not have an implementation or an RFC yet.
+    validations:
+      required: true
+  - type: textarea
+    id: contracts
+    attributes:
+      label: Which decisions or surfaces might change?
+      description: For example a shell surface and its mockup, a default app, the image contents, the update flow, a budget. Link any relevant RFC.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds considered
+      description: Including whether this belongs upstream (KWin, GTK, Fedora, an app) or in Groves' repository rather than in Alder.

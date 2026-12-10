@@ -1,0 +1,101 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Groves in the shell</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="board.css">
+<style>
+  .bcard { position: absolute; background: var(--paper-raised); border-radius: 14px; box-shadow: inset 0 0 0 1px var(--hairline); padding: 16px 18px 0; }
+  .st { position: relative; }
+  .st .panel, .st .preview, .st .jump { position: relative; left: auto; right: auto; top: auto; bottom: auto; transform: none; }
+  .st .preview { display: inline-flex; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .st .toast, .st .jump { box-shadow: inset 0 0 0 1px var(--hairline), 0 6px 18px -8px #0F1A1433; }
+  .frag { position: relative; display: inline-flex; align-items: center; gap: 2px; height: 52px; padding: 0 6px; border-radius: 12px; background: var(--solid-bar); box-shadow: inset 0 0 0 1px var(--hairline); }
+  .lres { border-radius: 14px; background: var(--solid-panel); box-shadow: inset 0 0 0 1px var(--hairline); padding: 8px 0; }
+  .lres .res { margin: 0 8px; }
+  .st .jump .jl { height: 30px; }
+  .dep { display: grid; grid-template-columns: 136px 1.35fr 1fr; gap: 7px 16px; font-size: 12px; line-height: 1.42; color: var(--ink-2); }
+  .dep b { color: var(--ink); font-weight: 620; } .dep em { font-style: normal; font-weight: 680; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
+  .dep code { font: 450 11px/1.4 var(--font-mono); color: var(--ink); }
+  .stage { position: absolute; left: 0; right: 0; bottom: 0; height: 280px; overflow: hidden; box-shadow: 0 -1px 0 var(--hairline-strong); }
+  .stage .wall { top: auto; height: 1080px; }
+</style>
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { icon, appIcon, distro, wallpaper } = Alder, { task, taskX, tasks, taskbar, preview, pcard, toast, gchip } = Shell, { term, termWork, termHost } = Scenes;
+const sect = t => `<div class="sect">${t}</div>`;
+const k = (...keys) => keys.map(x => `<span class="kbd">${x}</span>`).join('');
+const G = { x: 0, y: 0, w: 664, h: 500 };
+const cards = [
+  { app: 'ghostty', title: 'rust: ~/Projects/alder/shell', html: term(G), w: G.w, h: G.h, grove: 'rust', where: 'Desk', cur: true },
+  { app: 'ghostty', title: 'work: ~/Projects/site', html: termWork(G), w: G.w, h: G.h, grove: 'work', where: 'Build' },
+  { app: 'ghostty', title: 'alder: ~', html: termHost({ x: 0, y: 0, w: 600, h: 380 }), w: 600, h: 380, where: 'Build' },
+];
+// The Groves icon's menu: its groves first, then the app's own actions.
+const jl = (d, name, sub, on) => `<div class="jl ${on ? 'on' : ''}">${distro(d, 18)}<span>${name}</span><small>${sub}</small></div>`;
+const jump = (style = '') => `<div class="panel frost jump" style="${style}">
+  <div class="jh">Open a terminal in</div>
+  ${jl('ubuntu', 'work', 'Running', 1)}${jl('fedora', 'rust', 'Running')}${jl('arch', 'sandbox', 'Stopped')}${jl('debian', 'data', 'Stopped')}
+  <hr><div class="jl">${icon('plus', 16, 2)}<span>New grove</span></div><div class="jl">${icon('refresh-cw', 15)}<span>Update all</span><small>14 in rust</small></div>
+  <hr><div class="jl">${icon('pin-off', 15)}<span>Unpin from the taskbar</span></div><div class="jl">${icon('x', 15, 2)}<span>Close window</span></div></div>`;
+
+document.body.innerHTML = `<div class="board theme-light no-blur">
+  <div style="position:absolute;left:56px;top:40px;right:56px">
+    <h1>Groves in the shell</h1>
+    <p class="lede" style="max-width:1100px">A grove is where a window runs, so the shell says so wherever a window is named. One mark, the grove chip: the grove’s monogram and its name. No chip means the window runs on Alder itself.</p>
+  </div>
+  <div class="stamp">ALDER v3 · 08i<br>design/groves.md</div>
+
+  <div class="bcard" style="left:56px;top:148px;width:500px;height:262px">
+    ${sect('Preview card and overview')}
+    <div class="st" style="display:flex;gap:16px;align-items:flex-start">
+      <div class="preview frost">${pcard({ ...cards[0], hover: true })}</div>
+      <p class="note" style="padding-top:6px"><b>Under the picture, on the left.</b> The workspace is on the right. The overview shows the same chip under each window. A window on the host has no chip.</p>
+    </div>
+  </div>
+
+  <div class="bcard" style="left:574px;top:148px;width:420px;height:262px">
+    ${sect('Toast and notification centre')}
+    <div class="st">${toast({ app: 'groves', title: 'rust is up to date', body: '14 packages updated in 52 s. Open terminals keep running.', actions: ['Show', 'Dismiss'], grove: 'rust', style: 'width:384px' })}</div>
+    <p class="note" style="margin-top:12px"><b>Beside the actions.</b> A notice sent from inside a grove, such as a finished build, carries the chip of that grove; Groves’ own notices carry the grove they are about.</p>
+  </div>
+
+  <div class="bcard" style="left:1012px;top:148px;width:660px;height:262px">
+    ${sect('Launcher')}
+    <div class="lres">
+      <div class="res on">${distro('fedora', 30)}<b>rust</b><small>Fedora 45 · Running · 14 updates</small><span class="where">Open terminal ${k('↵')}</span></div>
+      <div class="res"><span class="ic">${icon('chart-line', 16)}</span><b>Hotspot</b><small>Performance profiler</small><span class="where">${gchip('rust')}Exported app</span></div>
+      <div class="res">${appIcon('ghostty', 30)}<b>rust: ~/Projects/alder/shell</b><small>Ghostty · workspace Desk</small><span class="where">${gchip('rust')}Open window</span></div>
+    </div>
+    <p class="note" style="margin-top:12px"><b>A grove is a result</b>, with its monogram as the icon. An app exported from a grove and a window that runs in one carry the chip before the action.</p>
+  </div>
+
+  <div class="bcard" style="left:56px;top:426px;width:500px;height:356px">
+    ${sect('Taskbar: the Groves icon')}
+    <div style="display:flex;gap:18px;align-items:flex-start">
+      <div class="st">${jump()}</div>
+      <div style="flex:1;display:grid;gap:12px;padding-top:2px">
+        <div style="display:flex;gap:12px;align-items:center"><span class="frag">${task({ app: 'groves', n: 1, progress: 62 })}</span><p class="note"><b>Progress.</b> Update all and a creation show on the icon.</p></div>
+        <div style="display:flex;gap:12px;align-items:center"><span class="frag">${task({ app: 'groves', n: 1, attn: true })}</span><p class="note"><b>Attention.</b> A grove needs attention.</p></div>
+        <p class="note"><b>Right click.</b> A terminal in any grove, without opening Groves. Then the app’s actions, then what every icon has.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="bcard" style="left:574px;top:426px;width:1098px;height:356px">
+    ${sect('What each part needs (proposed, not built), and what the user sees without it')}
+    <div class="dep">
+      <em>Part</em><em>Needs</em><em>Without it</em>
+      <b>Chip on a terminal</b><span>Groves starts Ghostty with an app id that names the grove, such as <code>dev.alderlinux.Groves.term.rust</code>. The shell reads it from KWin’s window list.</span><span>No chip. The tab title <code>rust: ~/…</code> still names the grove.</span>
+      <b>Chip on VS Code</b><span>The window title: the Dev Containers extension puts the container’s name in it. The shell matches it against the grove names Groves publishes on D-Bus.</span><span>No chip on VS Code windows. Not an acceptance point.</span>
+      <b>Chip on an exported app</b><span>The desktop file Groves writes when it exports the app carries the grove’s name in a key of its own.</span><span>The name as written: “Hotspot (on rust)”.</span>
+      <b>Chip on a toast</b><span>Groves names the grove in a hint on its own notices. A notice sent from inside a grove is matched to its container through the sender’s cgroup.</span><span>The chip on Groves’ own notices only.</span>
+      <b>Progress, attention</b><span>The launcher-entry D-Bus signal (<code>com.canonical.Unity.LauncherEntry</code>), which Plasma’s task manager also reads.</span><span>No bar on the icon. The card in Groves and the toast still say it.</span>
+      <b>Groves in the menu</b><span>Desktop-file actions for the fixed entries. The list of groves needs a menu the app serves over D-Bus; the interface is not decided.</span><span>New grove and Update all only.</span>
+    </div>
+  </div>
+
+  <div class="stage theme-light">
+    <div class="wall">${wallpaper('dawn')}</div>
+    ${preview({ x: taskX(2), cards })}
+    ${taskbar({ tasks: tasks({ ghostty: { hover: true, focus: true }, groves: { n: 1, progress: 62 } }) })}
+  </div>
+</div>`;
+</script></body>

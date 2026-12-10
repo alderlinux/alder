@@ -1,0 +1,50 @@
+# Supply-chain policy: `cargo deny check` runs in CI (job `deny`).
+# A new advisory, a yanked crate, a licence outside the list or a git or
+# registry source other than crates.io fails it. Growing a list here is a
+# reviewed change: say why in the pull request.
+
+[graph]
+all-features = true
+
+[advisories]
+# No ignored advisories. An ignore is a reviewed change with its reason.
+ignore = []
+
+[licenses]
+# Alder's own crates are GPL-3.0-only, except the crates that carry the
+# design tokens, which are MIT (docs/rfcs/2026-12-10-repository-and-licensing.md).
+allow = [
+    "GPL-3.0-only",
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MPL-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "0BSD",
+    "CC0-1.0",
+    "OFL-1.1",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    # rustls only: no OpenSSL in anything Alder writes.
+    { name = "openssl" },
+    { name = "openssl-sys" },
+    { name = "native-tls" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# Everything comes from crates.io today. A git source is a reviewed change
+# with its reason.
+allow-git = []

@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Workspaces overview</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<style>
+  /* The overview is drawn by KWin (a QML effect in Alder's look), not by the GTK shell. The taskbar stays where it is. */
+  .strip { position: absolute; top: 30px; left: 0; right: 0; display: flex; justify-content: center; gap: 22px; align-items: flex-start; }
+  .wsc { display: flex; flex-direction: column; align-items: center; gap: 9px; font-size: 13px; font-weight: 520; color: #F6F2E8CC; }
+  .wsc .mini { width: 240px; height: 150px; border-radius: 12px; overflow: hidden; position: relative; box-shadow: 0 0 0 1px #FFFFFF2E, 0 10px 30px -8px #0F1A1470; }
+  .wsc.on .mini { box-shadow: 0 0 0 2.5px var(--accent), 0 0 0 5px #B85C2A40, 0 14px 36px -8px #0F1A1480; }
+  .wsc.on { color: #fff; font-weight: 640; }
+  .wsc .inner { position: absolute; left: 0; top: 0; width: 1728px; height: 1080px; transform: scale(.1389); transform-origin: 0 0; }
+  .wsc.add .mini { width: 96px; background: #FFFFFF14; box-shadow: inset 0 0 0 1.5px #FFFFFF40; display: grid; place-items: center; }
+  .wins { position: absolute; top: 236px; left: 0; right: 0; bottom: 120px; display: flex; align-items: center; justify-content: center; gap: 44px; }
+  .ow { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .ow .frame { position: relative; border-radius: 9px; }
+  .ow .frame > .sc { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .ow .frame .sc > * { left: 0 !important; top: 0 !important; box-shadow: 0 0 0 1px #0F1A1426, 0 30px 70px -14px #0F1A14A0; }
+  .ow.hover .frame::after { content: ""; position: absolute; inset: -7px; border-radius: 14px; box-shadow: 0 0 0 2.5px var(--accent), 0 0 0 6px #B85C2A3D; }
+  .ow .cap { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 14px 0 8px; border-radius: 99px; font-weight: 560; font-size: 13px; background: #FFFFFF1F; box-shadow: inset 0 0 0 1px #FFFFFF2B; white-space: nowrap; }
+  .ow .cap .gchip { background: #FFFFFF26; color: #fff; margin-right: -6px; }
+  .ow.hover .cap { background: #FBF9F3EB; color: var(--ink); }
+  .ow .frame > .x { position: absolute; right: -17px; top: -17px; width: 30px; height: 30px; border-radius: 99px; background: #FBF9F3; color: var(--ink); display: grid; place-items: center; box-shadow: 0 2px 8px #0F1A1466; z-index: 3; }
+  .hint { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+</style>
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { desk, icon, appIcon, wallpaper } = Alder, { files } = AlderApps, { chrome, vscode } = ThirdParty, { taskbar, tasks, gchip } = Shell, { GEOM, term, termWork } = Scenes;
+// A workspace as a live miniature: its wallpaper and windows, scaled.
+const mini = inner => `<div class="mini"><div class="inner theme-light"><div class="wall">${wallpaper('dawn')}</div>${inner}</div></div>`;
+// One window of the current workspace, scaled, with its app, title and grove underneath.
+const ow = (k, title, W, H, s, html, o = {}) => `<div class="ow ${o.hover ? 'hover' : ''}"><div class="frame" style="width:${W * s}px;height:${H * s}px">${o.hover ? `<span class="x">${icon('x', 15, 2.2)}</span>` : ''}<div class="sc" style="width:${W}px;height:${H}px;transform:scale(${s})">${html}</div></div><div class="cap">${appIcon(k, 22)}<span>${title}</span>${o.grove ? gchip(o.grove) : ''}</div></div>`;
+const S = 0.52, at0 = g => ({ ...g, x: 0, y: 0 });
+document.body.innerHTML = desk('dawn', `
+  <div class="fs-veil"></div>
+  <div class="fs">
+    <div class="strip">
+      <div class="wsc on">${mini(Scenes.windows('files'))}<span>Desk</span></div>
+      <div class="wsc">${mini(vscode({ x: 8, y: 8, w: 1040, h: 1012 }) + termWork({ x: 1056, y: 8, w: 664, h: 1012 }))}<span>Build</span></div>
+      <div class="wsc">${mini(chrome({ x: 164, y: 40, w: 1400, h: 940 }))}<span>Reading</span></div>
+      <div class="wsc add"><div class="mini">${icon('plus', 22, 1.8)}</div><span>New</span></div>
+    </div>
+    <div class="wins">
+      ${ow('files', 'alder', GEOM.files.w, GEOM.files.h, S, files({ ...at0(GEOM.files), active: true }), { hover: true })}
+      ${ow('chrome', 'Alder Linux — Releases', GEOM.chrome.w, GEOM.chrome.h, S, chrome(at0(GEOM.chrome)))}
+      ${ow('ghostty', 'rust: ~/Projects/alder/shell', GEOM.ghostty.w, GEOM.ghostty.h, S, term(at0(GEOM.ghostty)), { grove: 'rust' })}
+    </div>
+    <div class="hint fs-pill">${icon('search', 15)}<span>Type to search</span><span style="opacity:.4">·</span><span>Drag a window onto a workspace to move it</span><span style="opacity:.4">·</span><span class="kbd">Super</span><span class="kbd">←</span><span class="kbd">→</span><span>switch</span></div>
+  </div>
+  ${taskbar({ overview: true, tasks: tasks({ files: { focus: true } }) })}
+`);
+</script></body>

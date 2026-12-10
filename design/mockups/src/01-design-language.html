@@ -1,0 +1,113 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Design language</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="board.css">
+<style>
+  .col { position: absolute; top: 132px; }
+  .sect { margin-top: 22px; }
+  .col > .sect:first-child { margin-top: 0; }
+  ol.pr { margin: 0; padding: 0; list-style: none; display: grid; gap: 13px; }
+  ol.pr li { display: grid; grid-template-columns: 26px 1fr; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+  ol.pr li > i { font-style: normal; font: 660 13px/1.5 var(--font-ui); color: var(--accent-text); font-variant-numeric: tabular-nums; }
+  ol.pr b { display: block; color: var(--ink); font-size: 15px; font-weight: 640; letter-spacing: -.01em; margin-bottom: 1px; }
+  .sws { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+  .sw .swatch { height: 44px; }
+  .pal { border-radius: 14px; padding: 14px 14px 12px; }
+  .pal .sw-name { color: var(--ink); } .pal .sw-hex { color: var(--ink-3); }
+  .pal.theme-dark .swatch { box-shadow: inset 0 0 0 1px #FFFFFF1F; }
+  .stage { position: absolute; left: 0; right: 0; bottom: 0; height: 168px; overflow: hidden; box-shadow: 0 -1px 0 var(--hairline-strong); }
+  .stage .wall { top: auto; height: 1080px; }
+  .pal h4 { font-size: 12.5px; font-weight: 640; color: var(--ink); margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+  .pal h4 span { font-weight: 450; color: var(--ink-2); }
+  .ty { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 16px; border-top: 1px solid var(--hairline); padding: 7px 0 6px; }
+  .ty small { font: 450 10.5px/1.3 var(--font-mono); color: var(--ink-3); white-space: nowrap; }
+  .radii { display: flex; gap: 12px; }
+  .radii div { flex: 1; text-align: center; font-size: 11.5px; color: var(--ink-2); }
+  .radii i { display: block; height: 46px; margin-bottom: 6px; border: 1.5px solid var(--ink); border-right: 0; border-bottom: 0; background: linear-gradient(135deg, var(--fill-2), transparent 70%); }
+  .radii b { display: block; color: var(--ink); font-weight: 620; font-variant-numeric: tabular-nums; }
+  .mat { position: relative; height: 150px; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--hairline-strong); }
+  .mat .wall { height: 520px; top: -250px; }
+  .mat .s { position: absolute; top: 22px; bottom: 22px; width: 142px; border-radius: var(--r-panel); padding: 12px 14px; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+  .mat .s b { display: block; color: var(--ink); font-weight: 640; font-size: 13px; margin-bottom: 2px; }
+  .mo { display: grid; grid-template-columns: 84px 1fr; gap: 6px 12px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+  .mo b { color: var(--ink); font-weight: 620; font-variant-numeric: tabular-nums; }
+  .icons { display: flex; gap: 15px; align-items: center; color: var(--ink); flex-wrap: wrap; }
+</style>
+<script src="icons.js"></script><script src="kit.js"></script><script src="shell.js"></script>
+<body><script>
+const { icon, appIcon, mark, wallpaper, distro } = Alder;
+const sect = t => `<div class="sect">${t}</div>`;
+const SW = [['paper', 'Paper'], ['paper-raised', 'Raised'], ['paper-side', 'Side'], ['paper-sunken', 'Sunken'], ['ink', 'Ink'], ['ink-2', 'Ink 2'], ['accent', 'Copper'], ['brand', 'Green']];
+const pal = (cls, title, sub) => `<div class="pal ${cls}" data-pal style="background:var(--paper);box-shadow:inset 0 0 0 1px var(--hairline-strong)">
+  <h4>${title}<span>${sub}</span></h4>
+  <div class="sws">${SW.map(([v, n]) => `<div class="sw"><div class="swatch" style="background:var(--${v})"></div><div class="sw-name">${n}</div><div class="sw-hex" data-var="--${v}"></div></div>`).join('')}</div></div>`;
+const ty = (style, text, spec) => `<div class="ty"><span style="${style};white-space:nowrap;overflow:hidden">${text}</span><small>${spec}</small></div>`;
+const rad = (n, v) => `<div><i style="border-top-left-radius:${v}px"></i><b>${v}</b>${n}</div>`;
+const GROVES = [['ubuntu', 'ochre'], ['fedora', 'fen'], ['arch', 'slate'], ['debian', 'clay']];
+
+document.body.innerHTML = `<div class="board theme-light">
+  <div style="position:absolute;left:56px;top:40px;right:56px;display:flex;align-items:center;gap:18px">
+    ${mark(46, 'var(--ink)')}
+    <div><h1>Alder design language, v3</h1>
+    <p class="lede" style="margin-top:4px">The calm of v1, the structure of v2: one taskbar, icons before words, paper for work and frost for the system.</p></div>
+  </div>
+  <div class="stamp">ALDER v3 · 01<br>tokens.json 3.1</div>
+
+  <div class="col" style="left:56px;width:470px">
+    ${sect('Principles')}
+    <ol class="pr">
+      <li><i>1</i><span><b>Quiet by default.</b>Nothing in the shell moves, counts or changes its words unless it carries something you asked to know.</span></li>
+      <li><i>2</i><span><b>One bar, in the order people know.</b>Launcher and workspaces, then apps, then status and the clock. No second bar, no islands.</span></li>
+      <li><i>3</i><span><b>Icons in the bar, words in the panels.</b>The bar holds two words: the workspace and the date. Titles, notices and names appear when you ask, in a preview or a panel.</span></li>
+      <li><i>4</i><span><b>Paper is your work, frost is the system.</b>Windows are opaque paper. Only shell surfaces are translucent, and each has an opaque form.</span></li>
+      <li><i>5</i><span><b>Things open from where they live.</b>Previews above their icon, quick settings above status, notifications above the clock. The launcher opens in the middle, because it is for everything.</span></li>
+      <li><i>6</i><span><b>Copper says “here”.</b>The focused app, today, the selection, the one primary action. Never decoration, never a grove.</span></li>
+      <li><i>7</i><span><b>Draw what the stack delivers.</b>Other people’s apps look like themselves in Alder’s colours. Every shell surface names the protocol it needs and how it looks without it.</span></li>
+    </ol>
+  </div>
+
+  <div class="col" style="left:566px;width:560px">
+    ${sect('Colour')}
+    ${pal('theme-light', 'Light', 'the hero: warm paper, green-black ink')}
+    <div style="height:10px"></div>
+    ${pal('theme-dark', 'Dark', 'warm charcoal, the default of four palettes; none is green')}
+    <div style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:12px;color:var(--ink-2)">
+      ${GROVES.map(([d, n]) => `<span style="display:flex;align-items:center;gap:6px">${distro(d, 20)}${n}</span>`).join('')}
+      <span style="margin-left:auto">Grove dyes come from the distro monograms. Never copper.</span>
+    </div>
+    ${sect('Type')}
+    ${ty('font:660 34px/1.1 var(--font-ui);letter-spacing:-.035em', 'Thursday, 10 December', 'Display 34 / 660')}
+    ${ty('font:640 20px/1.2 var(--font-ui);letter-spacing:-.02em', 'Notifications and calendar', 'Heading 20 / 640')}
+    ${ty('font:450 13px/1.4 var(--font-ui)', 'Downloaded and verified in the background. It applies when you restart.', 'Body 13 / 450')}
+    ${ty('font:680 11px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)', 'Pick up where you left off', 'Label 11 / 680')}
+    ${ty('font:620 13px/1.4 var(--font-ui);font-variant-numeric:tabular-nums', '08:14 &nbsp; 82% &nbsp; 26.12.1', 'Numbers, tabular')}
+    ${ty('font:450 12.5px/1.4 var(--font-mono)', 'cargo test -p alder-shell-model', 'JetBrains Mono 12.5')}
+    <p class="note" style="margin-top:8px">Inter for everything, with its optical size on, so 20 px and above take the display cut. The serif leaves the desktop and stays with the brand: lock screen, first run, website.</p>
+  </div>
+
+  <div class="col" style="left:1166px;width:506px">
+    ${sect('Material')}
+    <div class="mat"><div class="wall">${wallpaper('dawn')}</div>
+      <div class="s frost" style="left:18px"><b>Frost</b>Paper at 88% over a 24 px blur. Bar and panels.</div>
+      <div class="s" style="left:182px;background:var(--solid-panel);box-shadow:inset 0 0 0 1px var(--hairline),var(--shadow-panel)"><b>Frost, no blur</b>The same colour, opaque. Old KWin, reduced transparency.</div>
+      <div class="s" style="left:346px;background:var(--paper);box-shadow:var(--shadow-window);border-radius:var(--r-window)"><b>Paper</b>Windows. Always opaque.</div>
+    </div>
+    ${sect('Shape')}
+    <div class="radii">${rad('chip', 7)}${rad('control', 9)}${rad('tile', 10)}${rad('card', 12)}${rad('window', 14)}${rad('panel', 16)}${rad('launcher', 24)}</div>
+    <p class="note" style="margin-top:8px">The bar is square and docked. Panels float 8 px above it and 8 px from the screen edge.</p>
+    ${sect('Motion')}
+    <div class="mo">
+      <b>120 ms</b><span>Hover, press, the marks under an icon.</span>
+      <b>200 ms</b><span>Panels and previews rise 8 px and fade in; they leave faster than they come.</span>
+      <b>320 ms</b><span>Workspace slide, overview, a window to its icon.</span>
+      <b>350 ms, 6 s</b><span>Hover before a preview opens; how long a toast stays.</span>
+    </div>
+    <p class="note" style="margin-top:8px">With reduced motion, everything is a 120 ms fade.</p>
+    ${sect('Icons')}
+    <div class="icons">${['wifi', 'volume-2', 'battery-medium', 'bluetooth', 'moon', 'sunset', 'contrast', 'gauge', 'search', 'bell', 'calendar', 'settings', 'power', 'layout-grid', 'chevron-up'].map(n => icon(n, 18)).join('')}</div>
+    <div class="icons" style="margin-top:12px;gap:10px">${['files', 'chrome', 'ghostty', 'vscode', 'editor', 'groves', 'bazaar', 'settings', 'calendar', 'music', 'photos'].map(k => appIcon(k, 34)).join('')}</div>
+    <p class="note" style="margin-top:8px">Line icons in one ink, 1.75 px stroke, no duotone. App icons are one shape with one glyph.</p>
+  </div>
+  <div class="stage theme-light"><div class="wall">${wallpaper('dawn')}</div>${Shell.taskbar({ tasks: Shell.tasks({ files: { focus: true } }) })}</div>
+</div>`;
+// print each swatch's value from the tokens
+for (const p of document.querySelectorAll('[data-pal]')) for (const h of p.querySelectorAll('[data-var]')) h.textContent = getComputedStyle(p).getPropertyValue(h.dataset.var).trim().toUpperCase();
+</script></body>

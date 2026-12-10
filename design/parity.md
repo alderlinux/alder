@@ -1,0 +1,60 @@
+# Parity points
+
+The checkable statements that say when running software matches a mockup. The process is in [docs/design-parity.md](../docs/design-parity.md). Each point has a stable ID and a milestone that owes it. An issue that builds a surface links its mockup and copies the points it owes into its acceptance criteria.
+
+There are two kinds of point:
+
+- **Points under an image.** [milestones.md](milestones.md) lists them beneath each image. They are the contract for that image.
+- **Points that hold everywhere**, below. They are checked at every parity review.
+
+Milestones: **P0** Phase 0, **M1**, **M2**, **1.0**.
+
+## Points under an image
+
+The text of each point lives in one place, [milestones.md](milestones.md), under its image. Its ID is `DP-<image>-<n>`: the image's short name in capitals, and the point's position in the list under it, counting the **S** and **L** points and not the "Not acceptance points" lines. **S** is structure: what is on screen, where, in what order and what it does; it must hold exactly. **L** is look: colours, radii, type and spacing; it must match `tokens.json`.
+
+| Image | IDs | Points | Owed |
+| --- | --- | --- | --- |
+| [`p0-1-plasma.png`](mockups/p0-1-plasma.png) | `DP-P0-1-1` to `-5` | 5 S | P0 |
+| [`p0-2-first-bar.png`](mockups/p0-2-first-bar.png) | `DP-P0-2-1` to `-8` | 8 S | P0 |
+| [`p0-3-theme.png`](mockups/p0-3-theme.png) | `DP-P0-3-1` to `-6` | 2 S, 4 L | P0 |
+| [`m1-1-desk.png`](mockups/m1-1-desk.png) | `DP-M1-1-1` to `-10` | 8 S, 2 L | M1 |
+| [`m1-2-launcher.png`](mockups/m1-2-launcher.png) | `DP-M1-2-1` to `-6` | 5 S, 1 L | M1 |
+| [`m1-3-quick-settings.png`](mockups/m1-3-quick-settings.png) | `DP-M1-3-1` to `-6` | 4 S, 2 L | M1 |
+| [`m1-4-groves-early.png`](mockups/m1-4-groves-early.png) | `DP-M1-4-1` to `-7` | 7 S | M1; six of them are owed in the [Groves repository](https://github.com/alderlinux/groves) |
+| The v3 set: `02` to `10b`, `13`, `13b` | `DP-V3-1` to `-10` | 7 S, 3 L | M2 |
+| [`m2-1-system-updates.png`](mockups/m2-1-system-updates.png) | `DP-M2-1-1` to `-8` | 7 S, 1 L | M2 |
+| [`m2-2-welcome.png`](mockups/m2-2-welcome.png) | `DP-M2-2-1` to `-5` | 4 S, 1 L | M2 |
+| [`m2-3-maximised.png`](mockups/m2-3-maximised.png) | `DP-M2-3-1` to `-4` | 3 S, 1 L | M2 |
+| [`m3-1-installer.png`](mockups/m3-1-installer.png) | `DP-M3-1-1` to `-7` | 6 S, 1 L | 1.0 |
+| [`m3-2-first-run.png`](mockups/m3-2-first-run.png) | `DP-M3-2-1` to `-5` | 4 S, 1 L | 1.0 |
+| [`m3-3-accessibility.png`](mockups/m3-3-accessibility.png) | `DP-M3-3-1` to `-7` | 6 S, 1 L | 1.0 |
+
+That is 94 points. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
+
+**A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
+
+### What does not have points yet
+
+- **The M2 images one by one.** `DP-V3-*` are the ten points that decide M2 across the whole v3 set. [v3.md](v3.md) describes each image element by element, and each gets its own five to ten points in milestones.md before M2 starts.
+- **The lock screen and the login screen.** v3 does not draw them. They are drawn, and given points, before they are built in M1.
+- **The frame of a KDE or X11 window.** Not drawn; `DP-V3-10` states what it must match.
+- **Several monitors.** Not drawn or specified.
+- **Empty, waiting, offline and failed states**, except Groves' (`08h-groves-states.png`) and the taskbar preview's fallback (`03-taskbar.png`).
+- **The Groves screens `08` to `08h`.** The Groves specification is their contract; their points are written in the Groves repository.
+
+## Everywhere
+
+| ID | Point | Owed |
+| --- | --- | --- |
+| DP-ALL-1 | Every colour, radius, spacing step, type size and duration comes from `tokens.json`; no hard-coded value. | P0 |
+| DP-ALL-2 | The accent appears only on selection, focus and the primary action. The one exception is a quick-settings tile that is on. | M1 |
+| DP-ALL-3 | Inter for the interface and JetBrains Mono for code, at the sizes in the tokens. The serif appears only on the lock-screen clock, in first-run setup, in Welcome and on the website. | M1 |
+| DP-ALL-4 | Text has one texture across Alder's surfaces, GTK apps, the terminal and Chromium on the reference panels, checked against the text lab's golden photographs. | M1 |
+| DP-ALL-5 | Dark is the same layout in each of the four dark palettes; nothing is light-only. | M2 (M1 ships light only) |
+| DP-ALL-6 | Radii come from the tokens: chip 7, control 9, tile 10, card 12, window 14, panel 16, launcher 24; the taskbar is square. An inner radius is the outer radius minus the gap. | M1 |
+| DP-ALL-7 | Motion uses the tokens' durations and curves, in the shell and in KWin's effects alike: 120 ms for hover and press, 200 ms for panels and previews, 320 ms for the workspace slide and the overview. With reduced motion every movement is a 120 ms fade. | M1 (first effects), 1.0 (everywhere) |
+| DP-ALL-8 | Every surface's empty, loading, failed and offline states are drawn and built. | M2 |
+| DP-ALL-9 | From the firmware logo to the desktop, and through lock and unlock, the screen never shows another look, scale or cursor. | M1 |
+| DP-ALL-10 | Every frosted surface is complete without blur: with blur off or unavailable it is the opaque `solid-*` colour of the same surface, and nothing becomes harder to read. | M1 |
+| DP-ALL-11 | Software that is not Alder's keeps its own frame, menus and content. Alder changes only its colours where it takes them, its font, and its place on the taskbar. | M1 |

@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "TAU-N001",
+      "crate": "alder-shell-model",
+      "file": "crates/alder-shell-model/src/lib.rs",
+      "source": "clippy::arithmetic_side_effects",
+      "message": "arithmetic operation that can potentially result in unexpected side-effects",
+      "count": 1
+    },
+    {
+      "id": "TAU-N001",
+      "crate": "alder-tokens",
+      "file": "crates/alder-tokens/src/lib.rs",
+      "source": "clippy::arithmetic_side_effects",
+      "message": "arithmetic operation that can potentially result in unexpected side-effects",
+      "count": 1
+    },
+    {
+      "id": "TAU-N002",
+      "crate": "alder-tokens",
+      "file": "crates/alder-tokens/src/lib.rs",
+      "source": "clippy::as_conversions",
+      "message": "using a potentially dangerous silent `as` conversion",
+      "count": 2
+    },
+    {
+      "id": "TAU-N002",
+      "crate": "alder-tokens",
+      "file": "crates/alder-tokens/src/lib.rs",
+      "source": "clippy::cast_possible_truncation",
+      "message": "casting `f32` to `u8` may truncate the value",
+      "count": 1
+    },
+    {
+      "id": "TAU-N002",
+      "crate": "alder-tokens",
+      "file": "crates/alder-tokens/src/lib.rs",
+      "source": "clippy::cast_possible_truncation",
+      "message": "casting `f64` to `f32` may truncate the value",
+      "count": 1
+    },
+    {
+      "id": "TAU-N002",
+      "crate": "alder-tokens",
+      "file": "crates/alder-tokens/src/lib.rs",
+      "source": "clippy::cast_sign_loss",
+      "message": "casting `f32` to `u8` may lose the sign of the value",
+      "count": 1
+    },
+    {
+      "id": "TAU-P002",
+      "crate": "alder-tokens",
+      "file": "crates/alder-tokens/src/lib.rs",
+      "source": "clippy::panic",
+      "message": "`panic` should not be present in production code",
+      "count": 1
+    },
+    {
+      "id": "TAU-P003",
+      "crate": "alder-tokens",
+      "file": "crates/alder-tokens/src/lib.rs",
+      "source": "clippy::indexing_slicing",
+      "message": "indexing may panic",
+      "count": 6
+    },
+    {
+      "id": "TAU-P003",
+      "crate": "alder-tokens",
+      "file": "crates/alder-tokens/src/lib.rs",
+      "source": "clippy::string_slice",
+      "message": "indexing into a string may panic if the index is within a UTF-8 character",
+      "count": 1
+    }
+  ]
+}

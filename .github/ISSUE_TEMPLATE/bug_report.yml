@@ -1,0 +1,40 @@
+name: Bug report
+description: Report broken behaviour, incorrect documentation, or a regression.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "Suspected vulnerability? Stop here and follow [SECURITY.md](https://github.com/alderlinux/alder/blob/main/SECURITY.md) instead. Alder is pre-alpha: no image has been released yet, so most reports today are about the source, the image recipe or the documents."
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include the command or the steps, relevant output, or a link to the incorrect documentation. A screenshot helps for anything visual. Remove private paths, credentials and personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+      description: If a mockup shows the intended result, link it.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: The smallest set of steps that shows the problem.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Alder version
+      description: The image version and digest from `bootc status`, or the source commit, or the documentation URL.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Machine
+      description: Hardware or VM, graphics (AMD, Intel, NVIDIA), number and scale of displays.

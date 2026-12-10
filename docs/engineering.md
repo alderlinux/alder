@@ -1,0 +1,113 @@
+# Engineering: tiers, layers and types
+
+How Alder's Rust is organised and checked. The decision record is the [engineering discipline RFC](rfcs/2026-12-10-engineering-discipline.md); the rules an agent or contributor follows are in [AGENTS.md](../AGENTS.md) and the generated [AGENTS.tauten.md](../AGENTS.tauten.md). What is proved and what is only tested is in [verification.md](verification.md).
+
+Alder follows the [Tauten](https://github.com/tauten-dev/tauten) profile, the same discipline as the owner's other Rust projects. Its premise: the compiler already stops memory errors; what gets through is `unwrap` on input, unchecked arithmetic, a `_ =>` arm that swallows a new variant, and library code that quietly reads the clock or the filesystem. Tauten turns those into checked rules, sorted by how much authority a crate holds.
+
+## Three tiers
+
+| Tier | Meaning in Alder | Rejected there |
+| --- | --- | --- |
+| `kernel` | Pure, `no_std`, dependency-free decisions over plain data. Eligible for Lean proofs over the code that ships. | Floats, `HashMap`, `Rc`/`RefCell`, any dependency, any exception to a rule |
+| `core` | Libraries. State machines, parsers, generators, models. Effects arrive as parameters (a clock, a directory, an event). | Ambient filesystem, clock, environment, network and process access; `unwrap`, panicking indexing, unchecked arithmetic; globals; detached threads |
+| `edge` | Startup and IO: binaries, D-Bus, Podman's API, bootc, KWin's interfaces, GTK and its event loop. The only tier that may create authority. | `unwrap`, ignored results, stubs |
+
+The rule of thumb: **if it decides, it is kernel or core; if it talks to the world, it is edge.** An edge crate should be boring: read the world into typed events, hand them to a machine, carry out the commands that come back.
+
+## Layers
+
+Inside the tiers, the workspace declares an order of layers (`[workspace.metadata.tauten]` in the root `Cargo.toml`). A crate may depend on a workspace crate of its own or an earlier layer only (TAU-T004):
+
+```
+kernel → domain → model → adapter → ui → app → tools
+```
+
+## Crate map
+
+Crates in **bold** exist today. The rest are planned; each is created by the issue that first needs it and declares its tier and layer in the same change. Groves has its own workspace in [`alderlinux/groves`](https://github.com/alderlinux/groves) under the same profile; its crates are listed second.
+
+### `alderlinux/alder`
+
+| Crate | Tier | Layer | What it holds |
+| --- | --- | --- | --- |
+| `alder-kernel` | kernel | kernel | The decisions, as total functions: the window model's reducer and the taskbar's view of it, the update machine's `step`, notification grouping and expiry, pixel and scale arithmetic. Works over interned integers and fixed-size data. Proved ([verification](verification.md)). |
+| `alder-domain` | core | domain | Nominal types shared by everything: `AppId`, `WindowId`, `DesktopId`, `OutputId`, `NotificationId`, `ImageDigest`, `ImageRef`, `Version`, `Logical<T>`, `Physical<T>`, `Scale`, `Bytes`, `Millis`. Parsing and validation, no IO. |
+| **`alder-tokens`** | core | domain | `design/tokens.json` as typed values. MIT. |
+| `alder-theme-bridges` | core | model | Tokens in, text out: the Alder stylesheet, libadwaita and GTK 3 colour definitions, the KDE colour scheme, decoration and QML constants, the Ghostty themes, the VS Code colour theme, motion constants. Pure generation; the generated files are checked in CI. |
+| **`alder-shell-model`** | core | model | What the shell shows, with no toolkit and no compositor: the taskbar, launcher results, notification presentation, quick settings. Interns domain values and calls the kernel. Produces plain-data view models. |
+| `alder-update-core` | core | model | The update protocol as a sans-IO machine: events from bootc and the registry in, commands out. Release metadata. |
+| `alder-kwin` | edge | adapter | The only code that speaks to KWin: the window list and virtual desktops in, model events out; shell actions in, requests out. A thin internal boundary, not a swappable backend. |
+| `alder-system` | edge | adapter | D-Bus clients behind ports: NetworkManager, BlueZ, UPower, PipeWire/WirePlumber, logind, the notification bus name, the settings portal, Groves' interface. |
+| `alder-ui` | edge | ui | Presentation shared by the shell and the apps: loading the generated stylesheet, Alder's widgets, icons, layer-shell setup. No decisions. |
+| `alder-taskbar`, `alder-launcher`, `alder-notifyd`, `alder-notifications`, `alder-quick-settings` | edge | app | The shell's processes. Each wires adapters to a model and presents it. |
+| `alder-update` | edge | app | The update service and its interface: bootc and Flatpak behind ports, driving `alder-update-core`. |
+| `alder-settings`, `alder-welcome`, `alder-installer` | edge | app | Alder's Settings (with the appearance service), first run, the installer's front end. |
+
+Not Rust, and outside the profile: `kwin/` (effects, scripts, the overview) and `session/` (the lock and login themes, session units), in QML and JavaScript; and, from M2, the window decoration, a fork of Breeze's in C++, which is the only C++ Alder writes. They hold no logic of their own, and their constants are generated from the tokens.
+
+### `alderlinux/groves`
+
+| Crate | Tier | Layer | What it holds |
+| --- | --- | --- | --- |
+| `groves-kernel` | kernel | kernel | The lifecycle's `step` and the reconciliation function, over plain data. Proved. |
+| `groves-core` | core | model | `GroveId`, `GroveName`, grove definitions, the curated catalogue, the container specification as a pure function, the lifecycle driver, plans, the VS Code launch command. |
+| `groves-podman` | edge | adapter | A typed client for the part of Podman's API Groves uses, over the user's socket. |
+| `groves` | edge | app | The GTK 4 and libadwaita app, the embedded terminal, the D-Bus interface the shell reads, the command-line entry points. |
+| `groves-init` | edge | app | Later: the init program for curated images. Runs inside a grove. |
+
+Rules that follow from the map:
+
+- **A model never names a toolkit, a bus or a container engine.** `groves-core` emits `Command::Create { spec }`, and the adapter carries it out. `alder-shell-model` has never heard of GTK.
+- **An adapter never decides.** If `alder-kwin` needs an `if` about what the taskbar should show, that `if` belongs in the model.
+- **Presentation is thin.** A GTK component maps a view model to widgets and events to messages. It keeps no state it cannot rebuild and makes no decision. A component that grows logic gets it moved inward until it can be tested without a display.
+- **Code moves inward to gain guarantees.** Proving something means moving the decision into a kernel crate (moved, not copied; production calls it), stating the theorem and adding a mutant that must break it.
+
+## Nominal types
+
+Identifiers and units are never bare integers or strings.
+
+| Type | Wraps | Rule |
+| --- | --- | --- |
+| `AppId` | a desktop-file ID | The identity of an app. Parsed and validated once at the edge. |
+| `WindowId` | a compositor handle | Valid only for the connection (`Epoch`) that issued it. A stale handle cannot be turned into a request: the type carries its epoch. |
+| `DesktopId`, `OutputId` | compositor handles | As above. |
+| `GroveId` | an identifier Groves assigns | Stable across reset. `GroveName` is the user-visible name and the container name, with its grammar checked. In `groves-core`. |
+| `ImageDigest` | `sha256:` and 64 hex digits | The identity of an OS image or a grove's base image. A tag is never an identity. |
+| `NotificationId` | the bus's `u32` | Never 0; allocation is a kernel function. |
+| `Logical<T>`, `Physical<T>`, `Scale` | lengths and a fractional scale in 120ths | Mixing logical and physical pixels is a type error; conversion goes through `Scale` and its rounding is a proved function. |
+| `Bytes`, `Millis` | quantities | No bare `u64` crosses a crate boundary. |
+
+Use Tauten's refined types and `id!` family where they fit. In the kernel, types are plain and comparisons are explicit, in the shape the proof translation accepts.
+
+## Machines and capabilities
+
+A protocol is a machine: `step(state, event) -> (state, command)`, with a driver at the edge that carries out the commands and feeds back what happened. A recorded tape of events replays exactly, which is how a field bug becomes a test.
+
+Core code that needs the world takes a capability as a parameter (`&dyn Clock`, a directory handle, a port trait). Only the edge constructs one. Ports are small traits defined beside the machine that needs them: `Deployments` and `Registry` in `alder-update-core`, `Windows` in `alder-shell-model`, `Engine` in `groves-core`.
+
+## The checks
+
+| Check | Where | What fails it |
+| --- | --- | --- |
+| `cargo fmt --check`, `cargo test --workspace` | CI `test` | The usual. |
+| `cargo tauten check` | CI `tauten`, [script](../.github/scripts/tauten-gate.sh) | A finding `tauten-baseline.json` does not accept; a crate left unchecked. The baseline only shrinks. |
+| `cargo deny check` | CI `deny`, [`deny.toml`](../deny.toml) | A new advisory, a yanked crate, a licence outside the list, a git or registry source that is not listed. |
+| Proof gate (`cargo tauten proofs`) | Local and nightly; added in Phase 0 | Drift between the kernel and its committed translation, a claim that no longer builds, an unexpected axiom, a mutant that survives. |
+| Models (TLC) | Added with the first model | An invariant violated, or a calibrated negative that passes. |
+| Design parity | Added in Phase 0 with the first GTK surface | A shell surface that drifts from its mockup ([design parity](design-parity.md)). |
+| Budgets | Measured on reference hardware at each milestone | A latency, frame or idle budget missed ([polish programme](rfcs/2026-12-10-polish-programme.md)). |
+
+### The baseline today
+
+The two seeded crates were written before the profile was adopted. `tauten-baseline.json` accepts 15 findings (lossy casts, indexing, arithmetic and one panic in `alder-tokens`; one unchecked addition in `alder-shell-model`). It was 16 when the profile was adopted; reading the v3.1 tokens removed one, and the baseline was tightened to match. Clearing them, and moving the window model's decisions into `alder-kernel`, are Phase 0 issues.
+
+### What the profile does not cover
+
+GTK, Relm4 and QML code cannot be proved and is only partly testable. It is checked three other ways: offscreen renders compared with the mockups, measurements on reference hardware, and the rule that it holds no decisions. The honest boundary is stated in [verification.md](verification.md).
+
+## Supply chain
+
+- Dependencies come from crates.io. No git source is allowed.
+- rustls only. No OpenSSL in anything Alder writes.
+- A `kernel` crate has no dependencies. A `core` crate lists the ones it may use (`allowed-deps`), so a new dependency in the middle of the system is a visible, reviewed change.
+- State that outlives a run (notification history, grove definitions, the update record) is declared as a persisted shape, so a change to its format is a decision with a migration, not an accident.

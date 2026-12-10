@@ -1,0 +1,127 @@
+<p align="center"><img src="design/assets/alder-mark.svg" width="96" height="96" alt="Alder mark: two leaf-shaped strokes meeting in a point, with a copper midrib"></p>
+
+# Alder Linux
+
+**A calm, coherent Linux desktop: one considered design, finished on named hardware, on foundations other people maintain.**
+
+Alder is a desktop operating system for people who build things. One signed
+image updates atomically and rolls back with one click. The shell, the motion,
+the look from the firmware logo to the desktop, and the tools that make it
+feel like one product are Alder's own. The kernel, the compositor and the
+toolkit are borrowed from projects that are good at them.
+
+> **Status: pre-alpha, Phase 0.** Nothing here is installable yet, and nothing
+> has run as an Alder session. There are no screenshots because there is
+> nothing to take them of. The design is drawn and approved (v3), and the
+> pictures in this repository are its mockups. What exists and what has been checked
+> is listed under [What is real today](#what-is-real-today), and the plan is
+> the [roadmap](docs/roadmap.md).
+
+## The idea
+
+Shipping an operating system is no longer the hard part: a bootable,
+atomically updated system can be described as a container image on top of a
+maintained base. The desktop is where the work is, and a complete compositor
+and a mature toolkit already exist. What is missing on Linux is one
+considered design applied end to end, and the finish that comes from tuning
+and measuring it on particular machines. That layer is small enough for a
+small team, and it is the one Alder writes.
+
+| | |
+| --- | --- |
+| **Base** | A Fedora [`bootc`](https://bootc-dev.github.io/bootc/) image. Alder maintains a `Containerfile`, a package list and its defaults, not a distribution. |
+| **Compositor** | [KWin](https://invent.kde.org/plasma/kwin), unmodified: HDR and colour management, fractional scaling, gestures, screen sharing. Alder runs it without Plasma's shell and extends it through its own extension points. Plasma's session services (power, displays, portals, authentication) stay. |
+| **Toolkit** | GTK 4 and libadwaita, from Rust through gtk4-rs and Relm4. The shell's surfaces are layer-shell windows. |
+| **What Alder writes** | The shell (taskbar, launcher, notifications, quick settings); KWin effects and scripts, the overview and a window decoration; the lock and login themes; the bridges that carry one set of design tokens into every toolkit; `alder-update` (image and app updates with a rollback you can see); Settings, Welcome and the installer's front end. Rust, except the small QML pieces that live inside KWin and the window decoration, which KWin requires in C++. |
+| **Apps** | Flatpak for everything graphical. [Ghostty](https://ghostty.org) is the terminal. [Bazaar](https://gitlab.gnome.org/World/bazaar) is the app store, with a front page Alder curates. GNOME's everyday apps fill the rest of the desk. Chrome and VS Code are offered at first run. Alder writes no file manager, terminal, text editor, browser or store. |
+| **Development** | The host is immutable and has no package manager to break. Work happens in **groves**: Ubuntu, Fedora, Arch or Debian environments on rootless Podman, each a card in [Groves](https://github.com/alderlinux/groves) with a terminal, an editor and an update button. **Groves ships first**, on Flathub, for any distribution. |
+| **Finish** | Two or three reference machines, tuned and measured: text, colour, latency, motion, sound, touchpad. A milestone that misses a budget on them does not close. |
+
+![What Alder builds and what it reuses](design/diagrams/01-build-vs-reuse.svg)
+
+This plan replaced an earlier one, built on COSMIC's compositor and toolkit,
+after an independent review on 10 December 2026. The reasons are recorded in
+the [rejected RFC](docs/rfcs/2026-12-10-cosmic-platform.md).
+
+## Design
+
+One file of tokens is the source of every colour, radius, size and duration.
+[Design language v3](design/v3.md), approved on 10 December 2026: one docked
+taskbar with an icon for each app, and the panels that open from it (the
+launcher, quick settings, the notification centre), frosted over the
+wallpaper, set in Inter, with the light theme as the hero and four dark
+palettes. [What each milestone looks like](design/milestones.md) is drawn
+image by image, with the points that decide whether it was met. The mockups
+are the contract for what ships ([design parity](docs/design-parity.md)).
+
+![The desk in light: a design mockup, not a screenshot](design/mockups/02-desk.png)
+
+*A design mockup. Nothing in this picture runs yet.*
+
+## What is real today
+
+| Piece | State |
+| --- | --- |
+| [The plan](docs/README.md) | Architecture, roadmap, risks and fourteen draft [RFCs](docs/rfcs/README.md). None accepted yet. |
+| [Design](design/README.md) | Design language v3: the tokens (version 3.1), 38 mockups with their sources, the milestone images with 94 acceptance points, marks, wallpapers and icons. Pictures of a design, not of software. |
+| [Image recipe](image/README.md) | A development recipe on the same base (Fedora bootc 45, KDE's desktop group, Plasma Login Manager) was built, installed to a disk image and booted in a virtual machine to Plasma's first-boot screen on 10 December 2026. In that form it also passed an update and rollback drill in the virtual machine (A to B and back to A), which found and fixed a way for a staged update to be lost silently. **The recipe in this repository adds to that base and has not been built in this form.** |
+| [`alder-shell-model`](crates/alder-shell-model) | The taskbar's state logic with 15 tests, including the property that a shell rebuilt from a snapshot after a restart shows exactly what one that watched the whole history shows. Tested, not proved. |
+| [`alder-tokens`](crates/alder-tokens) | The tokens as typed Rust values. |
+| A KWin session without Plasma's shell, a GTK taskbar on it, themed lock and login, a KWin effect, the text lab | Not started. These are the five [Phase 0 gates](docs/roadmap.md#the-five-gates). |
+| Groves | Not started. Specified in its [RFCs](docs/rfcs/2026-12-10-groves.md) and its [repository](https://github.com/alderlinux/groves). |
+
+## Repository map
+
+| Path | Contents |
+| --- | --- |
+| [`crates/`](crates) | The Rust workspace. Every crate declares a [tier and a layer](docs/engineering.md). |
+| [`design/`](design/README.md) | `tokens.json`, diagrams, icons, wallpapers, fonts; mockups when v3 lands. |
+| [`image/`](image/README.md) | The `Containerfile` that is the operating system, and the files it ships. |
+| [`docs/`](docs/README.md) | [Architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [scope and risks](docs/scope-and-risks.md), [landscape](docs/landscape.md), [engineering](docs/engineering.md), [verification](docs/verification.md), [design parity](docs/design-parity.md) and the [RFCs](docs/rfcs/README.md). |
+| [`tools/`](tools) | Design tooling: regenerates the token CSS, the icons, the mockups and the diagrams. Not part of the product. |
+
+Planned, created by the issues that first need them: `kwin/` (effects, scripts,
+the overview, the decoration) and `session/` (the lock and login themes,
+session units).
+
+Related repositories: [`alderlinux/groves`](https://github.com/alderlinux/groves)
+(the Groves app) and
+[`alderlinux/alderlinux.github.io`](https://github.com/alderlinux/alderlinux.github.io)
+(the website, [alderlinux.dev](https://alderlinux.dev)).
+
+## Build and check
+
+```sh
+cargo test --workspace             # model and token tests
+cargo tauten check                 # the strictness profile, against tauten-baseline.json
+cargo deny check                   # advisories, licences, sources
+podman build -t alder:dev -f image/Containerfile image   # the OS image; not yet built with this package set
+```
+
+The toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
+[CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+
+## Taking part
+
+Work is tracked in [issues](https://github.com/alderlinux/alder/issues) grouped
+into [milestones](https://github.com/alderlinux/alder/milestones) that match
+the roadmap's phases. Groves has [its own tracker](https://github.com/alderlinux/groves/issues). Decisions that are costly to reverse are
+[RFCs](docs/rfcs/README.md). Start with [CONTRIBUTING.md](CONTRIBUTING.md) and
+[GOVERNANCE.md](GOVERNANCE.md); report vulnerabilities through
+[SECURITY.md](SECURITY.md).
+
+## Licences
+
+Alder's code is [GPL-3.0-only](LICENSE). The design tokens and the
+`alder-tokens` crate are [MIT](LICENSES/MIT.txt) so that the design language
+can be reused. Alder's artwork (the mark, wallpapers, app icons, mockups and
+diagrams) is [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). Bundled third-party
+files keep their own licences: Inter, Fraunces and JetBrains Mono under the
+[SIL Open Font License](design/fonts), and the symbolic icons from
+[Lucide](https://lucide.dev) under the
+[ISC licence](design/assets/symbolic/LICENSE-Lucide.txt). The reasoning is in
+the [repository and licensing RFC](docs/rfcs/2026-12-10-repository-and-licensing.md).
+
+Alder is an independent project. It is not affiliated with or endorsed by
+the Fedora Project, Red Hat, KDE, GNOME, Google or Microsoft. Fedora, KDE,
+GNOME, Chrome and Visual Studio Code are trademarks of their owners.

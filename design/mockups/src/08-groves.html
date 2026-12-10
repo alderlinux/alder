@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Groves</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { tasks } = Shell, { overview } = Groves;
+document.body.innerHTML = Scenes.desk('dawn', {
+  windows: Scenes.term({ x: 1050, y: 624, w: 618, h: 394 }) + overview({ x: 60, y: 56, w: 1260, h: 556 }, { work: { focus: true } }),
+  bar: { tasks: tasks({ groves: { focus: true, n: 1 } }) },
+});
+</script></body>

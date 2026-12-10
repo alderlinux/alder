@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Groves, new grove</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { desk, icon, distro, DISTROS } = Alder, { overview } = Groves;
+const d = (k, sub, on) => `<div class="d ${on ? 'on' : ''}">${distro(k, 34)}<div><b>${DISTROS[k].name} ${DISTROS[k].ver === 'rolling' ? '' : DISTROS[k].ver}</b><small>${sub}</small></div>${on ? `<span class="ck">${icon('check', 10, 3.4)}</span>` : ''}</div>`;
+const sl = (label, pct, val) => `<div style="display:flex;align-items:center;gap:14px;height:34px"><span class="muted" style="width:62px">${label}</span><div class="slider"><div class="track"><b style="width:${pct}%"></b></div><div class="knob" style="left:${pct}%"></div></div><span class="num" style="width:112px;text-align:right;font-weight:540">${val}</span></div>`;
+const sheet = `<div class="sheet-scrim"></div>
+<div class="sheet" style="width:760px">
+  <div style="padding:24px 28px 0">
+    <div style="font:640 20px/1.2 var(--font-ui);letter-spacing:-.02em">New grove</div>
+    <div class="muted" style="margin-top:4px">Its own Linux, with its own packages. Alder itself stays unchanged.</div>
+    <div class="grp" style="margin-top:18px"><span class="label">Distribution</span>
+      <div class="dz">${d('ubuntu', 'apt · long-term support')}${d('fedora', 'dnf · Alder’s own base', true)}${d('arch', 'pacman · rolling')}
+        ${d('debian', 'apt · stable')}${d('opensuse', 'zypper · rolling')}${d('rocky', 'dnf · enterprise Linux')}</div>
+      <div style="display:flex;align-items:center;gap:6px;margin:10px 2px 0;font-size:12.5px;font-weight:540;color:var(--ink-2)">${icon('layers', 14)}Use another image…</div>
+    </div>
+    <div class="grp" style="margin-top:16px"><span class="label">Name</span>
+      <div style="display:flex;align-items:center;gap:14px"><div class="field live" style="width:260px"><span>rust</span><span class="caret"></span></div>
+      <span class="muted" style="font-size:12.5px">Shown on its card, in terminal tabs and in the launcher.</span></div>
+    </div>
+    <div class="grp" style="margin-top:16px"><span class="label">Options</span><div class="list">
+      <div class="li"><div class="t"><b>Its own home</b><small>Dotfiles and caches live in <span class="mono">~/Groves/rust</span>, apart from yours.</small></div><div class="r"><span class="switch on"></span></div></div>
+      <div class="li"><div class="t"><b>Share Projects</b><small><span class="mono">~/Projects</span> appears at the same path inside the grove.</small></div><div class="r"><span class="switch on"></span></div></div>
+      <div class="li" style="flex-wrap:wrap;row-gap:4px"><div class="t"><b>Limit resources</b><small>Without a limit, the grove can use all of this computer.</small></div><div class="r"><span class="switch on"></span></div>
+        <div style="flex-basis:100%;padding:2px 0 2px">${sl('CPU', 50, '6 of 12 cores')}${sl('Memory', 25, '8 of 32 GB')}</div></div>
+      <div class="li tight"><div class="t"><b>Open new terminal tabs here</b></div><div class="r"><span class="switch"></span></div></div>
+    </div></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;padding:18px 28px 22px">
+    <span class="faint" style="font-size:12.5px;display:flex;align-items:center;gap:7px">${icon('download', 14)}<span><span class="mono">fedora-toolbox:45</span> · 412 MB to download</span></span>
+    <div style="flex:1"></div><span class="btn">Cancel</span><span class="btn primary">Create grove</span>
+  </div>
+</div>`;
+document.body.innerHTML = desk('dawn', `
+  ${overview({ x: 234, y: 110, w: 1260, h: 780, overlay: sheet, names: ['work', 'sandbox', 'data'], foot: '<span>3 groves</span><span class="faint">·</span><span>1 running</span>' })}
+  ${Scenes.bar({ focus: 'groves' })}
+`);
+</script></body>

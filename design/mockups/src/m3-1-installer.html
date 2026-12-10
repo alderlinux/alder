@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Alder — 1.0: the installer</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<body><script>
+const { desk, icon, appIcon, win, winControls } = Alder, { taskbar } = Shell;
+const step = (i, t, st) => `<div class="${st || ''}"><i>${st === 'done' ? icon('check', 10, 3.4) : i}</i>${t}</div>`;
+document.body.innerHTML = desk('dawn', `
+  ${win({ x: 404, y: 210, w: 920, h: 560, active: true }, `<div class="split">
+    <aside class="side" style="width:220px;padding-top:0">
+      <div style="height:46px;display:flex;align-items:center;justify-content:center;margin-bottom:4px"><b style="font-weight:700;font-size:13.5px">Install Alder</b></div>
+      <div class="steps">${step(1, 'Language', 'done')}${step(2, 'Keyboard', 'done')}${step(3, 'Disk', 'on')}${step(4, 'Your account')}${step(5, 'Install')}</div>
+      <div style="flex:1"></div><div class="faint" style="font-size:12px;padding:0 10px 8px;line-height:1.4">Alder 26.12 · installer<br>Nothing is changed until step 5.</div>
+    </aside>
+    <div class="main">
+      <div class="head" style="height:46px;padding:0 6px 0 8px;position:relative"><b style="position:absolute;left:50%;transform:translateX(-50%);font-weight:700;font-size:13.5px">Disk</b><div style="flex:1"></div>${winControls()}</div>
+      <div style="flex:1;padding:4px 34px 0;overflow:hidden">
+        <div style="font:640 20px/1.2 var(--font-ui);letter-spacing:-.02em;margin:0 2px 14px">Where should Alder go?</div>
+        <div style="display:grid;gap:10px">
+          <div class="disk on"><span class="radio on">${icon('check', 10, 3.4)}</span><span class="gico" style="width:38px;height:38px">${icon('hard-drive', 19)}</span><div style="flex:1"><b style="font-weight:620;font-size:14px">Internal drive</b><div class="muted">1 TB NVMe · <span class="mono">nvme0n1</span> · has 3 partitions</div></div><span class="pill warn plain">Will be erased</span></div>
+          <div class="disk off"><span class="radio"></span><span class="gico" style="width:38px;height:38px">${icon('usb', 19)}</span><div style="flex:1"><b style="font-weight:620;font-size:14px">USB drive</b><div class="muted">32 GB · <span class="mono">sda</span> · this installer is running from it</div></div></div>
+        </div>
+        <div class="grp"><h3>How</h3><div class="list">
+          <div class="li"><div class="t"><b>Use the whole disk</b><small>Everything on it is removed. Alder does not install beside another system.</small></div><div class="r"><span class="radio on">${icon('check', 10, 3.4)}</span></div></div>
+          <div class="li"><div class="t"><b>Encrypt this disk</b><small>Asks for a passphrase each time the computer starts.</small></div><div class="r"><span class="switch on"></span></div></div>
+          <div class="li"><div class="t"><b>Passphrase</b></div><div class="r"><div class="field" style="width:200px;color:var(--ink)">••••••••••••••</div><div class="field" style="width:200px">Repeat passphrase</div></div></div>
+        </div></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;padding:14px 34px 20px"><span class="faint" style="font-size:12.5px;display:flex;align-items:center;gap:7px">${icon('shield-check', 14)}Image verified: 26.12.1, signed by Alder</span><div style="flex:1"></div><span class="btn">Back</span><span class="btn dis">Continue</span></div>
+    </div></div>`)}
+  ${taskbar({ ws: [{ name: 'Install' }], tasks: [{ app: 'system', n: 1, focus: true }, { app: 'files' }, { app: 'ghostty' }, { app: 'settings' }], appsButton: false })}
+`);
+</script></body>

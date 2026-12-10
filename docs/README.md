@@ -1,0 +1,15 @@
+# Alder Linux documentation
+
+| Read | What it answers |
+| --- | --- |
+| [Architecture](architecture.md) | The stack, layer by layer: what is reused, what Alder writes, and the alternatives that lost. |
+| [Roadmap](roadmap.md) | Groves first, then four phases: the five Phase 0 gates, exit tests, and what happens if a gate fails. |
+| [Scope, effort and risks](scope-and-risks.md) | Why this shape, how big it is, what is deliberately out, and what has been verified so far. |
+| [Engineering](engineering.md) | Tiers, layers, the crate map, nominal types and the checks that run in CI. |
+| [Verification](verification.md) | The claims: what is proved, modelled, tested or not run, and what proofs do not reach. |
+| [Design parity](design-parity.md) | How the mockups bind what ships, and how drift is caught. |
+| [Polish programme](rfcs/2026-12-10-polish-programme.md) | Reference hardware, the text lab, budgets for latency and motion, and the seams. |
+| [Landscape, December 2026](landscape.md) | The state of KWin, GTK as a shell toolkit, Distrobox and Podman, COSMIC, bootc and Fedora Atomic, with sources. |
+| [RFCs](rfcs/README.md) | The decisions that are costly to reverse, one record each. |
+| [Design](../design/README.md) | The design language, the tokens and the mockups. |
+| [Image](../image/README.md) | The recipe for the operating system image and what has been checked. |

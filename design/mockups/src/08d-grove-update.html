@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Groves, updating</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { desk } = Alder, { overview, progress } = Groves, { toast } = Shell;
+document.body.innerHTML = desk('dawn', `
+  ${overview({ x: 234, y: 196, w: 1260, h: 556, side: { states: { sandbox: 'updating' } }, head: { updating: 'Updating 2 of 3' },
+      foot: '<span>Updating every grove with updates</span><span class="faint">·</span><span>rust done, sandbox in progress, data next</span>' }, {
+    rust: { updates: 0, upd: 'Up to date', updSub: 'updated just now' },
+    sandbox: { state: 'updating', block: progress('Updating 37 packages', '21 of 37', 57, 'upgrading glibc') },
+    data: { pill: ['', 'Next'] },
+  })}
+  ${toast({ app: 'groves', title: 'rust is up to date', body: '14 packages updated in 52 s. Open terminals keep running.', actions: ['Show', 'Dismiss'], grove: 'rust' })}
+  // The Groves icon carries the progress of Update all: two of three groves done.
+  ${Scenes.bar({ focus: 'groves', st: { groves: { progress: 62 } } })}
+`);
+</script></body>

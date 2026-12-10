@@ -1,0 +1,39 @@
+# Security policy
+
+## Supported versions
+
+Alder Linux is pre-alpha. No image has been released, and nothing here should
+be relied on to protect a real machine yet. From the first public beta, the
+latest image on the `stable` channel will receive fixes.
+
+## Reporting a vulnerability
+
+Report privately through GitHub's
+[security advisory form](https://github.com/alderlinux/alder/security/advisories/new).
+Please do not open a public issue.
+
+Include the image version or the source commit, the steps to reproduce, and
+what an attacker gains. You will get an acknowledgement within a week.
+
+## Scope
+
+In scope:
+
+- Alder's own code: the shell, the notification service, `alder-update`,
+  Settings, the theme bridges, Alder's KWin effects and scripts, and the
+  installer front end;
+- the image recipe, its defaults and the files it ships;
+- the build, signing and release pipeline, and the signature policy an
+  installed machine uses to verify an update;
+- the lock and login screens as Alder configures and themes them: any way
+  to reach the session without authenticating.
+
+Out of scope here, and reported to their own projects: the kernel, Fedora
+packages, KWin and Plasma's services, GTK, Flatpak apps, Ghostty, and
+software installed inside a grove. Groves itself is reported at
+[alderlinux/groves](https://github.com/alderlinux/groves/security). If you are unsure where a problem belongs, report it here and
+we will route it.
+
+What Alder promises and what it does not is stated in
+[docs/scope-and-risks.md](docs/scope-and-risks.md). A way to break a stated
+promise is in scope even when it needs a hostile local process.

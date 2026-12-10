@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Alder — 1.0: first-run setup</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<body><script>
+const { desk, icon, mark } = Alder, { miniDesk, PALETTES, ACCENTS } = AlderApps;
+const ck = on => `<span class="radio ${on ? 'on' : ''}">${on ? icon('check', 10, 3.4) : ''}</span>`;
+const light = `<div class="theme-light" style="position:absolute;inset:0">${miniDesk('dawn')}</div>`, dark = `<div class="theme-dark" style="position:absolute;inset:0">${miniDesk('dusk')}</div>`;
+const st = (on, label, note, pv) => `<div class="pick ${on ? 'on' : ''}"><div class="pv" style="height:124px">${pv}</div><div class="cap">${ck(on)}<span>${label}</span><small>${note}</small></div></div>`;
+document.body.innerHTML = desk('dawn', `
+  <div class="panel frost setup">
+    <div style="display:flex;align-items:center">${mark(30, 'var(--brand)')}<div class="dots" style="margin-left:auto"><i></i><i></i><i class="on"></i><i></i><i></i></div></div>
+    <div style="font:460 40px/1.1 var(--font-brand);letter-spacing:-.02em;margin-top:22px;font-variation-settings:'opsz' 96,'SOFT' 60">Make it yours, Rowan</div>
+    <div class="muted" style="font-size:14.5px;margin-top:6px">You can change all of this later in Settings.</div>
+    <div class="label" style="margin:24px 0 9px 2px">Style</div>
+    <div class="picks" style="grid-template-columns:repeat(3,1fr)">${st(0, 'Light', '', light)}${st(0, 'Dark', '', dark)}${st(1, 'Follow the sun', 'Dark at 16:12', `${light}<div style="position:absolute;inset:0;clip-path:polygon(56% 0,100% 0,100% 100%,44% 100%)">${dark}</div>`)}</div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:20px"><span class="label" style="width:92px">Dark palette</span>
+      ${PALETTES.map(([k, l], i) => `<span class="pchip ${i === 0 ? 'on' : ''} theme-dark dark-${k}"><i></i><u></u>${l}</span>`).join('')}</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:16px"><span class="label" style="width:90px">Accent</span>${ACCENTS.map(([k, c], i) => `<span class="swc ${i === 0 ? 'on' : ''}" style="background:${c};--c:${c}">${i === 0 ? icon('check', 13, 3) : ''}</span>`).join('')}</div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:28px"><span class="faint" style="font-size:12.5px">Step 3 of 5 · next: Wi‑Fi</span><div style="flex:1"></div><span class="btn" style="height:36px;padding:0 16px">Back</span><span class="btn primary" style="height:36px;padding:0 18px">Continue</span></div>
+  </div>
+`);
+</script></body>

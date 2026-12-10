@@ -1,0 +1,16 @@
+[package]
+name = "alder-shell-model"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Compositor-agnostic model of what the Alder taskbar shows"
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"

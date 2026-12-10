@@ -1,0 +1,85 @@
+# Alder Linux image recipe: Phase 0.
+#
+# One container image is the whole OS. CI builds it, signs the digest and pushes it to a registry;
+# installed machines pull it with `bootc upgrade` and can always boot the previous one.
+#
+#   podman build -t alder:dev -f image/Containerfile image/     (docker build works too)
+#   podman run --rm alder:dev bootc container lint
+#
+# Status (README.md has the detail):
+#   BUILT AND BOOTED, in a development recipe, on 10 December 2026: the base, the KDE desktop
+#     group, Plasma Login Manager, Flatpak with Flathub, Podman, and the steps marked [seen].
+#   NOT BUILT in this combination: the step marked [not built], which adds the toolkit of
+#     Alder's shell and GNOME's everyday apps.
+#   CONFIRMED by the update drill (A -> B -> A in a VM, 10 December 2026): the step marked
+#     [confirmed].
+#
+# Phase 0 is stock KDE Plasma from this image (design/mockups/p0-1-plasma.png). Alder's own
+# session, which starts KWin without Plasma's shell, is added beside it by the first gate.
+
+ARG FEDORA=45
+
+# ---- Stage 1: Alder's own Rust workspace ------------------------------------------------------
+# Enable once the shell crates exist. Building in a stage keeps compilers out of the OS image.
+# The build context then becomes the repository root, so the workspace can be copied in.
+#
+# FROM registry.fedoraproject.org/fedora:${FEDORA} AS build
+# RUN dnf -y install cargo rust gtk4-devel libadwaita-devel gtk4-layer-shell-devel
+# COPY . /src
+# RUN cargo build --release --locked --manifest-path /src/Cargo.toml
+
+# ---- Stage 2: the OS image --------------------------------------------------------------------
+FROM quay.io/fedora/fedora-bootc:${FEDORA}
+
+# [seen] KDE Plasma as Fedora ships it: KWin, Plasma's session services, and its login manager.
+# On Fedora 45 that is Plasma Login Manager (plasmalogin.service); SDDM is not installed.
+# The group also brings Plasma's shell and KDE's apps. Phase 0 wants them: they are the
+# fallback, and the first Phase 0 image is stock Plasma. Trimming is M1 work.
+# Podman is here for Groves, which arrives as a Flatpak and talks to Podman's socket; Groves
+# never runs the `distrobox` command, so Distrobox is not installed.
+RUN dnf -y install @kde-desktop \
+      google-noto-sans-fonts jetbrains-mono-fonts \
+      flatpak podman \
+    && dnf clean all \
+    && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+# [not built] The toolkit of Alder's shell, GNOME's everyday apps, the GTK 3 theme and Inter.
+# Each name was found in Fedora 45's repositories; the set has not been installed on this base.
+RUN dnf -y install \
+      gtk4 libadwaita gtk4-layer-shell \
+      nautilus gnome-text-editor loupe papers \
+      xdg-desktop-portal-gtk adw-gtk3-theme \
+      rsms-inter-fonts google-noto-emoji-fonts \
+    && dnf clean all
+
+# [confirmed] On a disk installed with `bootc install to-disk`, systemd-gpt-auto-generator
+# mounts the EFI partition over /boot. ostree-finalize-staged, which finalises a staged
+# deployment at shutdown, then fails ("Remounting /boot read-write: Invalid argument"), and
+# the staged update is dropped without a word: the machine restarts into the old image.
+# With the generator masked, the A -> B -> A drill passed in a VM on 10 December 2026.
+# The mask is blunt (it turns off every automatic GPT mount); narrowing it to the one mount,
+# and keeping the drill running so this cannot come back unseen, are Phase 0 issues.
+RUN mkdir -p /etc/systemd/system-generators \
+    && ln -s /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator
+
+# [seen] Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
+COPY rootfs/ /
+
+# A marker that differs between two builds, so the update drill can tell A from B.
+ARG ALDER_BUILD=dev
+RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build
+
+# COPY --from=build /src/target/release/alder-taskbar /src/target/release/alder-launcher /usr/bin/
+
+# No user is created here. Plasma's first-boot setup makes one; a test VM gets one from its own
+# build argument or from cloud-init, never from the published image.
+
+# [seen] Boot to the login screen. Updates are staged by `bootc upgrade` (later: by
+# alder-update) and applied when the user restarts, so the timer that fetches, applies and
+# reboots on its own is masked.
+RUN systemctl set-default graphical.target \
+    && systemctl enable plasmalogin.service \
+    && systemctl mask bootc-fetch-apply-updates.timer
+
+# Fail the build if the image is not a well-formed bootc image.
+RUN bootc container lint

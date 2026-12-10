@@ -1,0 +1,18 @@
+/* Boards: pages that explain the design rather than show a screen. Paper background, Inter throughout. */
+.board { position: absolute; inset: 0; background: var(--paper); color: var(--ink); overflow: hidden; }
+.board h1 { font: 660 40px/1.05 var(--font-ui); letter-spacing: -.035em; }
+.board .lede { font-size: 15px; line-height: 1.5; color: var(--ink-2); margin-top: 8px; max-width: 900px; }
+.board .stamp { position: absolute; right: 56px; top: 50px; text-align: right; font: 450 11.5px/1.7 var(--font-mono); color: var(--ink-3); }
+.sect { display: flex; align-items: center; gap: 12px; font-size: 11px; font-weight: 680; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 14px; }
+.sect::after { content: ""; flex: 1; height: 1px; background: var(--hairline-strong); }
+.note { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.note b { color: var(--ink); font-weight: 620; }
+.dot { width: 20px; height: 20px; border-radius: 99px; background: var(--ink); color: var(--paper); font: 680 11px/1 var(--font-ui); display: inline-grid; place-items: center; flex: none; font-variant-numeric: tabular-nums; }
+.callout { position: absolute; z-index: 70; display: flex; flex-direction: column; align-items: center; }
+.callout::after { content: ""; width: 1.5px; height: var(--stem, 14px); background: var(--ink); opacity: .7; }
+.legend { display: grid; gap: 9px; }
+.legend div { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.legend b { color: var(--ink); font-weight: 620; }
+.swatch { height: 56px; border-radius: 10px; box-shadow: inset 0 0 0 1px #1D232017; }
+.sw-name { font-size: 12px; font-weight: 560; margin-top: 6px; line-height: 1.25; }
+.sw-hex { font: 450 10.5px/1.3 var(--font-mono); color: var(--ink-3); }

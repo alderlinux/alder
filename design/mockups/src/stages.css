@@ -1,0 +1,109 @@
+/* Milestone mockups: other projects' software as it really looks (KDE Plasma with Breeze, stock Adwaita), and the
+   small Alder pieces that exist at each stage. See stages.js. Not part of the design language. */
+
+/* ---------- KDE: Breeze Light, Plasma's defaults ---------- */
+.kde { --k-window: #EFF0F1; --k-view: #FFFFFF; --k-text: #232629; --k-dim: #6E7880; --k-hl: #3DAEE9; --k-hl-text: #FFFFFF; --k-title: #DEE0E2;
+  --k-line: #BFC3C7; --k-btn: #FCFCFC; --k-font: "Noto Sans", "DejaVu Sans", sans-serif; --k-size: 12.5px; }
+/* Alder's colour scheme and font through kdeglobals. Breeze still draws the shapes. */
+.kde.alder { --k-window: #F7F4ED; --k-view: #FDFBF6; --k-text: #1D2320; --k-dim: #565E57; --k-hl: #B85C2A; --k-title: #F1EDE4; --k-line: #D9D3C5;
+  --k-btn: #FDFBF6; --k-font: var(--font-ui); --k-size: 13px; }
+.kw { position: absolute; display: flex; flex-direction: column; overflow: hidden; border-radius: 5px; background: var(--k-window); color: var(--k-text);
+  font: 400 var(--k-size)/1.35 var(--k-font); box-shadow: 0 0 0 1px #00000040, 0 10px 34px -4px #00000073; isolation: isolate; }
+.kw-title { height: 30px; flex: none; display: flex; align-items: center; background: var(--k-title); padding: 0 4px 0 7px; gap: 2px; position: relative; }
+.kw:not(.active) .kw-title { background: var(--k-window); color: var(--k-dim); }
+.kw-title .ki { width: 18px; display: grid; place-items: center; }
+.kw-title .t { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-weight: 500; }
+.kw-title .kb { margin-left: 0; width: 26px; height: 26px; display: grid; place-items: center; }
+.kw-title .kb:nth-of-type(3) { margin-left: auto; }
+.k-menubar { height: 26px; flex: none; display: flex; align-items: center; gap: 0; padding: 0 4px; }
+.k-menubar span { padding: 0 8px; }
+.k-toolbar { height: 38px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--k-line); }
+.ktb { height: 28px; min-width: 28px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 3px; white-space: nowrap; }
+.k-toolbar .sep { width: 1px; height: 20px; background: var(--k-line); margin: 0 4px; }
+.k-crumbs { flex: 1; height: 28px; margin: 0 6px; display: flex; align-items: center; gap: 6px; padding: 0 8px; white-space: nowrap; }
+.k-crumbs em { font-style: normal; color: var(--k-dim); }
+.k-split { flex: 1; min-height: 0; display: flex; }
+.k-places { width: 196px; flex: none; border-right: 1px solid var(--k-line); padding: 2px 0 0; overflow: hidden; }
+.k-places h6 { font: inherit; font-size: 11.5px; color: var(--k-dim); padding: 8px 10px 3px; margin: 0; font-weight: 400; }
+.k-places div { height: 28px; display: flex; align-items: center; gap: 9px; padding: 0 10px; white-space: nowrap; }
+.k-places div.on { background: color-mix(in srgb, var(--k-hl) 30%, transparent); box-shadow: inset 0 0 0 1px var(--k-hl); }
+.k-places .k-search { height: 30px; margin: 5px 6px 2px; border: 1px solid var(--k-line); border-radius: 3px; background: var(--k-view); color: var(--k-dim); padding: 0 8px; }
+.k-view { flex: 1; min-width: 0; background: var(--k-view); display: flex; flex-direction: column; }
+.k-icons { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, 104px); grid-auto-rows: 96px; gap: 6px 6px; padding: 10px; align-content: start; }
+.k-icons div { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 2px; border-radius: 3px; }
+.k-icons div.sel { background: color-mix(in srgb, var(--k-hl) 30%, transparent); box-shadow: inset 0 0 0 1px var(--k-hl); }
+.k-status { height: 28px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--k-window); border-top: 1px solid var(--k-line); font-size: 12px; }
+.k-status i { width: 90px; height: 4px; border-radius: 3px; background: var(--k-line); display: block; }
+.k-term { flex: 1; min-height: 0; overflow: hidden; background: #232627; color: #FCFCFC; padding: 6px 8px; font: 400 13px/1.5 "DejaVu Sans Mono", var(--font-mono); white-space: pre; }
+.k-pagehead { height: 44px; flex: none; display: flex; align-items: center; padding: 0 10px 0 16px; border-bottom: 1px solid var(--k-line); background: var(--k-window); }
+.k-pagehead b { font-size: 15px; font-weight: 500; }
+.k-schemes { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, 150px); gap: 14px; padding: 18px; align-content: start; }
+.k-scheme { display: grid; gap: 6px; justify-items: center; padding: 8px 6px 6px; border-radius: 3px; }
+.k-scheme.on { background: color-mix(in srgb, var(--k-hl) 30%, transparent); box-shadow: inset 0 0 0 1px var(--k-hl); }
+.k-scheme .pv { width: 128px; height: 80px; border-radius: 3px; position: relative; box-shadow: 0 0 0 1px #00000033; overflow: hidden; }
+.k-scheme .pv i { position: absolute; left: 0; right: 0; top: 0; height: 16px; }
+.k-scheme .pv b { position: absolute; left: 10px; top: 28px; width: 60px; height: 5px; border-radius: 3px; }
+.k-scheme .pv u { position: absolute; right: 10px; bottom: 10px; width: 36px; height: 14px; border-radius: 3px; }
+.k-foot { height: 48px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-top: 1px solid var(--k-line); background: var(--k-window); }
+.k-btn { height: 30px; padding: 0 12px; border: 1px solid var(--k-line); border-radius: 3px; background: var(--k-btn); display: inline-flex; align-items: center; gap: 6px; }
+.k-btn.dis { opacity: .5; }
+/* Plasma's panel: floating, with a margin all round */
+.k-panel { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 44px; border-radius: 6px; background: #EFF0F1E6; color: var(--k-text); box-shadow: 0 0 0 1px #0000002E, 0 4px 14px #00000040;
+  display: flex; align-items: center; gap: 2px; padding: 0 4px; font: 400 12.5px/1.2 var(--k-font); z-index: 50; }
+.kp-launch { width: 40px; height: 40px; display: grid; place-items: center; color: var(--k-hl); }
+.kp-task { width: 44px; height: 44px; display: grid; place-items: center; position: relative; }
+.kp-task.run::after, .kp-task.focus::after { content: ""; position: absolute; left: 6px; right: 6px; top: 0; height: 3px; background: var(--k-hl); opacity: .6; }
+.kp-task.focus { background: color-mix(in srgb, var(--k-hl) 26%, transparent); } .kp-task.focus::after { opacity: 1; left: 0; right: 0; }
+.kp-tray { display: flex; align-items: center; gap: 11px; padding: 0 8px; }
+.kp-clock { display: grid; justify-items: center; padding: 0 8px; white-space: nowrap; } .kp-clock b { font-weight: 400; font-size: 13.5px; } .kp-clock span { font-size: 10.5px; }
+.kp-peek { width: 22px; height: 44px; display: grid; place-items: center; color: var(--k-dim); }
+.k-note { position: absolute; width: 360px; background: var(--k-window); color: var(--k-text); border-radius: 5px; box-shadow: 0 0 0 1px #00000038, 0 8px 26px #00000059; font: 400 12.5px/1.4 var(--k-font); padding: 0 0 10px; z-index: 55; }
+.k-note .h { height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 8px; background: var(--k-title); border-radius: 5px 5px 0 0; font-size: 11.5px; color: var(--k-dim); }
+.k-note b { display: block; padding: 8px 12px 0; font-weight: 600; font-size: 13.5px; } .k-note p { padding: 2px 12px 0; }
+.k-wall { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stock-icon { flex: none; }
+
+/* ---------- GNOME apps before the bridge: stock Adwaita ---------- */
+.stock-adw { --paper: #FAFAFB; --paper-raised: #FFFFFF; --paper-side: #EBEBED; --paper-sunken: #F0F0F2; --ink: #2E2E33; --ink-2: #5E5E66; --ink-3: #8E8E96;
+  --hairline: #00000012; --hairline-strong: #00000024; --fill-1: #0000000A; --fill-2: #00000012; --fill-3: #00000024;
+  --accent: #3584E4; --accent-hover: #2A76D6; --accent-ink: #FFFFFF; --accent-soft: #3584E426; --accent-text: #0461BE; --doc: #FFFFFF; --doc-fold: #DEDEE2; }
+.stock-adw .win { --r-window: 15px; }
+
+/* ---------- Phase 0: the first GTK bar ---------- */
+.bar0 { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; z-index: 50; background: #FAFAFB; color: #2E2E33; box-shadow: 0 -1px 0 #00000026;
+  display: flex; align-items: center; gap: 4px; padding: 0 6px; font-size: 13px; }
+.bar0 .tk { height: 32px; padding: 0 10px 0 6px; border-radius: 6px; display: flex; align-items: center; gap: 8px; max-width: 260px; }
+.bar0 .tk span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar0 .tk.focus { background: #00000014; box-shadow: inset 0 -2px 0 #3584E4; font-weight: 600; }
+.bar0 .ck { margin-left: auto; padding: 0 10px; font-variant-numeric: tabular-nums; }
+.bar0.alder { background: var(--solid-bar); color: var(--ink); box-shadow: 0 -1px 0 var(--hairline-strong); }
+.bar0.alder .tk.focus { background: var(--fill-2); box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* ---------- Welcome, installer, first run ---------- */
+.steps { display: grid; gap: 2px; }
+.steps div { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--r-control); color: var(--ink-2); font-weight: 480; }
+.steps div.on { background: var(--fill-2); color: var(--ink); font-weight: 600; }
+.steps div i { width: 18px; height: 18px; border-radius: 99px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 650; box-shadow: inset 0 0 0 1.5px currentColor; }
+.steps div.on i { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+.steps div.done i { background: var(--ok); color: #fff; box-shadow: none; }
+.disk { border-radius: var(--r-card); background: var(--paper-raised); box-shadow: var(--shadow-card); padding: 14px 16px; display: flex; align-items: center; gap: 14px; }
+.disk.on { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft); }
+.disk.off { opacity: .55; }
+.btn.dis { opacity: .45; }
+.setup { left: 50%; top: 50%; width: 820px; transform: translate(-50%, -52%); border-radius: var(--r-sheet); padding: 34px 40px 28px; }
+.dots { display: flex; gap: 6px; } .dots i { width: 7px; height: 7px; border-radius: 9px; background: var(--ink-3); opacity: .4; } .dots i.on { width: 22px; background: var(--accent); opacity: 1; }
+
+/* ---------- high contrast (1.0): stronger edges on top of the contrast tokens ---------- */
+.theme-contrast .win { box-shadow: 0 0 0 2px var(--ink), 0 30px 80px -10px #0F1A1466; }
+.theme-contrast .list, .theme-contrast .card, .theme-contrast .pick { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.theme-contrast .side { border-right: 1.5px solid var(--ink); }
+.theme-contrast .switch { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); } .theme-contrast .switch::after { background: var(--ink); box-shadow: none; }
+.theme-contrast .switch.on { background: var(--ink); } .theme-contrast .switch.on::after { background: #fff; }
+.theme-contrast .seg, .theme-contrast .field, .theme-contrast .btn { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.theme-contrast .wc span { box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); background: #fff; }
+.theme-contrast .taskbar { box-shadow: 0 -2px 0 var(--ink); }
+.theme-contrast .task.focus, .theme-contrast .tb-btn.on, .theme-contrast .ws b { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.pchip { height: 30px; padding: 0 12px 0 8px; border-radius: 8px; display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 540; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px #FFFFFF24; white-space: nowrap; }
+.pchip i { width: 12px; height: 12px; border-radius: 4px; background: var(--paper-raised); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.pchip u { width: 12px; height: 12px; border-radius: 99px; background: var(--accent); margin-left: -3px; }
+.pchip.on { box-shadow: 0 0 0 2px #B85C2A, 0 0 0 5px #B85C2A33; }

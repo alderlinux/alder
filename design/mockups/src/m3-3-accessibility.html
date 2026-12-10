@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>Alder — 1.0: accessibility, high contrast</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<body><script>
+const { desk } = Alder, { settings } = AlderApps;
+const row = (t, d, r, cls = '') => `<div class="li ${cls}"><div class="t"><b>${t}</b>${d ? `<small>${d}</small>` : ''}</div><div class="r">${r}</div></div>`;
+const k = (...keys) => keys.map(x => `<span class="kbd">${x}</span>`).join('');
+const page = `<div class="clamp" style="max-width:780px">
+  <div class="grp" style="margin-top:8px"><h3>Seeing</h3><div class="list">
+    ${row('High contrast', 'Stronger edges and darker text, in Alder’s apps and in GTK apps.', '<span class="switch on focus-ring"></span>')}
+    ${row('Text size', '', '<div style="display:flex;align-items:center;gap:10px;width:330px"><span style="font-size:11px;font-weight:600">A</span><div class="slider"><div class="track"><b style="width:62%"></b></div><div class="knob" style="left:62%"></div></div><span style="font-size:17px;font-weight:600">A</span></div>')}
+    ${row('Magnifier', 'Hold Super and scroll to zoom the whole screen.', '<span class="switch"></span>')}
+    ${row('Reduce motion', 'Surfaces fade instead of moving.', '<span class="switch on"></span>')}
+  </div></div>
+  <div class="grp"><h3>Hearing and speaking</h3><div class="list">
+    ${row('Screen reader', 'Orca reads the taskbar, the launcher, notifications and apps aloud.', k('Super', 'Alt', 'S') + '<span class="switch"></span>')}
+    ${row('Mono audio', 'Plays both channels in each ear.', '<span class="switch"></span>')}
+  </div></div>
+  <div class="grp"><h3>Typing and pointing</h3><div class="list">
+    ${row('Sticky keys', 'Press shortcut keys one after another instead of together.', '<span class="switch"></span>')}
+    ${row('On-screen keyboard', '', '<span class="switch"></span>')}
+    ${row('Keyboard shortcuts', 'Every part of the shell can be reached without a pointer.', '<span class="btn">Show all</span>')}
+  </div></div></div>`;
+document.body.innerHTML = desk('dawn', `
+  ${settings({ x: 264, y: 96, w: 1200, h: 800, current: 'Accessibility', accessibility: true, badge: false }, page)}
+  ${Scenes.bar({ only: true, focus: 'settings' })}
+`, 'theme-contrast');
+</script></body>

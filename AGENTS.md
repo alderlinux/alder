@@ -1,0 +1,174 @@
+# AGENTS.md: working agreements for Alder Linux
+
+Alder is a design-led Linux desktop on borrowed foundations: a Fedora `bootc`
+image, KWin and Plasma's session services without Plasma's shell, GTK 4 as the
+toolkit, and an Alder layer on top: the shell (taskbar, launcher,
+notifications, quick settings), KWin effects and a window decoration, the lock
+and login themes, the theme bridges, `alder-update`, Settings, Welcome and the
+installer's front end. Groves, the app for development environments, lives in
+[`alderlinux/groves`](https://github.com/alderlinux/groves) and ships first.
+**Status: pre-alpha, Phase 0.** Nothing has been booted or run in a real
+session yet; say so wherever it matters.
+
+Read first: [README.md](README.md), [docs/architecture.md](docs/architecture.md),
+[docs/roadmap.md](docs/roadmap.md), [docs/engineering.md](docs/engineering.md),
+[GOVERNANCE.md](GOVERNANCE.md) and the [RFC registry](docs/rfcs/README.md).
+The strictness profile for Rust code is [AGENTS.tauten.md](AGENTS.tauten.md);
+it is generated and applies to every crate.
+
+## Standing decisions (owner)
+
+These are settled. Do not reopen them in a pull request; propose a change as
+an RFC.
+
+- **Alder owns what the user sees, touches and feels, and nothing underneath
+  that it does not have to.** No compositor, no toolkit, no distribution
+  build, no file manager, terminal, text editor, browser or store of Alder's
+  own.
+- **Base:** Fedora `bootc`, tracked release by release. Fedora's kernel, Mesa
+  and signed boot chain, unmodified.
+- **Compositor: KWin, committed** (10 December 2026, after an independent
+  review). Alder writes its own effects, scripts and window decoration. Plasma's
+  shell (`plasmashell`) is never started. Plasma's services (PowerDevil,
+  KScreen, the portals, the polkit agent) stay. There is no second compositor
+  and none is planned; no niri, no cosmic-comp. COSMIC and libcosmic are
+  dropped entirely.
+- **Shell: GTK 4 on gtk4-layer-shell, in Rust** (gtk4-rs and Relm4): the
+  taskbar, the launcher, notifications and quick settings. The lock screen,
+  the login screen and the window switcher use KWin's and Plasma's
+  mechanisms, themed in QML. GPUI is only a later challenger for the taskbar.
+- **Apps:** Alder's own apps are GTK 4 and libadwaita in Rust. GNOME's
+  everyday apps fill the desk. The store is Bazaar, the terminal is Ghostty,
+  the browser is Chrome and the editor is VS Code, as far as their licences
+  allow. Flatpak for everything graphical. Proprietary software is never
+  baked into the image.
+- **Development happens in groves.** Groves is a standalone app in its own
+  repository, on Flathub for any distribution before the OS exists. It talks
+  to Podman's API and never runs the `distrobox` command. A grove's home is
+  `~/Groves/<name>`. There is no Homebrew and no package manager on the host.
+- **Rust is a strong preference for what Alder writes**, not a rule about what
+  it reuses. The pieces that live inside KWin and Plasma are QML and
+  JavaScript, kept small and free of logic; the window decoration (M2) is a
+  fork of Breeze's in C++, because KWin offers no other way to round a
+  corner. Design tooling under `tools/` is JavaScript and is not part of the
+  product.
+- **The mockups are the contract** ([design parity](docs/design-parity.md)).
+  Whatever a milestone's mockups show must ship in that milestone. Design
+  language v3 is in `design/`: `v3.md` (the language and its decisions),
+  `milestones.md` (each milestone's images with their acceptance points) and
+  `mockups/`. An issue that builds a surface links its image and carries the
+  points it owes. What v3 does not draw (lock and login, the decorated frame,
+  several monitors, most error states) is drawn before it is built.
+- **Polish is planned work with budgets** ([polish programme](docs/rfcs/2026-12-10-polish-programme.md)):
+  named reference machines, the text lab, latency and motion budgets. A
+  milestone that misses a budget on reference hardware does not close.
+- **Theming promises colours, fonts, icons and cursors for other people's
+  apps, and nothing structural.** libadwaita, GTK 4 and GTK 3 are high
+  priority; third-party Qt apps are a small, later item outside the MVP.
+
+## Engineering
+
+- **Tiers and layers** ([docs/engineering.md](docs/engineering.md)). Every
+  crate declares a Tauten tier (`kernel`, `core` or `edge`) and a layer in
+  `[package.metadata.tauten]`. A crate may depend on a workspace crate of its
+  own or an earlier layer only. A new crate declares both in the change that
+  adds it, and gets a row in the crate map.
+- **Decisions are pure.** What the taskbar shows, whether an update may be
+  staged, which notifications are visible: each
+  is a total function in `alder-kernel` (`no_std`, no dependencies) or a
+  sans-IO machine in a `core` crate (`step(state, event) -> (state, command)`).
+  D-Bus, bootc, KWin's interfaces, the clock, the filesystem, GTK and Relm4
+  live in `edge` crates and reach the core only as parameters and events.
+- **Presentation presents.** A GTK component maps a view model to widgets
+  and events to messages. It keeps no state it cannot rebuild and decides
+  nothing. No gtk4-rs or Relm4 type appears in a `kernel` or `core` crate.
+  QML in `kwin/` and `session/` holds no logic, and its constants are
+  generated from the tokens.
+- **Nominal types.** Identifiers and units are newtypes, never bare integers
+  or strings: `WindowId`, `DesktopId`, `AppId`, `OutputId`,
+  `NotificationId`, `ImageDigest`, `Logical<T>` and `Physical<T>` pixels,
+  `Scale`. Parse at the edge, carry the type inward. A handle from KWin is
+  valid only for the connection that issued it.
+- **Proofs and properties first for decision logic.** New or changed decision
+  logic states its claims before it is wired in: a Lean theorem over the
+  Aeneas translation of the kernel function with a mutant that must break it,
+  a TLA+ model with a calibrated negative for an interleaving, or at the very
+  least a property test. The claims are listed in
+  [docs/verification.md](docs/verification.md). Say exactly what was proved,
+  what was tested and what was not run; never round up.
+- **`cargo tauten check` passes before you report a task done.**
+  `tauten-baseline.json` holds today's accepted findings and only shrinks. Fix
+  the site; do not grow the baseline. No `unwrap`, `expect`, unchecked
+  indexing or arithmetic in `kernel` and `core` crates. Exceptions are
+  `#[expect(lint, reason = "...")]` on the smallest item, and never in a
+  kernel crate.
+- **Supply chain.** `cargo deny check` passes. A new dependency, git source or
+  licence is a reviewed change to `deny.toml` with the reason. rustls only.
+- **Pinned upstreams.** The Plasma and GTK versions in the image move on a
+  schedule, in a change of their own, after the session drills pass.
+- **Measure, do not guess.** A claim about latency, frames, memory or power
+  comes with a measurement on a reference machine, or says it is a proposal.
+
+## Build and test
+
+```sh
+cargo fmt --check
+cargo test --workspace
+cargo tauten check                  # needs cargo-tauten 0.9.1 and Rust 1.98.0 (rust-toolchain.toml)
+cargo deny check
+podman build -t alder:dev -f image/Containerfile image
+node tools/build-tokens.mjs         # after editing design/tokens.json
+```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the first
+four on every push and pull request. The image recipe has not been built
+since its package set changed; say so until it has. Build output goes to ignored directories
+(`target/`, `node_modules/`, `image/output/`). A debug build of the workspace
+is large; prefer `-p <crate>` while iterating.
+
+## The image
+
+- [`image/Containerfile`](image/Containerfile) is the whole operating system.
+  Once it builds, every change to it is a small diff against something that
+  works, and must keep `bootc container lint` passing.
+- `/usr` is the image; `/etc` is merged per deployment; `/var` and `/home`
+  are machine state and are only populated from the image on first install.
+  Ship defaults under `/usr`, never by writing into `/var` at build time.
+- Packages come from Fedora's repositories. A third-party repository, a COPR
+  or a build stage needs an RFC or an accepted issue that says why.
+- Never bake proprietary or non-redistributable software into the image. It
+  is installed on the user's machine, by the user's choice, from its vendor.
+- Fedora, KDE and GNOME are trademarks: none appears in Alder's branding.
+
+## Design
+
+- [`design/tokens.json`](design/tokens.json) is the single source of truth
+  for colour, shape, type and motion. Never hard-code a value that a token
+  holds. Every theme file Alder ships is generated from the tokens by
+  `alder-theme-bridges`, so a colour changes in one place.
+- An issue that builds a surface links its mockup and copies the mockup's
+  parity points into its acceptance criteria. Label it `design-parity`.
+- No structural theming of third-party widgets: it breaks apps.
+
+## Work, issues and RFCs
+
+- All work is a GitHub issue in a milestone. Groves' work is tracked in its
+  own repository; RFCs for both live here. A commit that does it names the
+  issue (`Refs #N`, `Closes #N` on the last). Close an issue only when the
+  outcome is on `main`; never close one to make a count.
+- Decisions that are costly to reverse are RFCs in `docs/rfcs/`
+  ([process](docs/rfcs/README.md)). Agents draft RFCs; **only the owner
+  accepts or rejects one.** An `accepted` issue does not authorise
+  implementing a draft RFC.
+- A gate or a spike closes with a written answer and its evidence.
+- **Upstream first.** A defect in KWin, Plasma, GTK, Fedora, bootc, Flatpak,
+  Podman or Ghostty is reported and fixed there. Alder carries a patch only with an `upstream`
+  issue that links the report and says when the patch is dropped.
+- Update the affected documentation in the same change. The website may
+  describe only what has been exercised; anything else is labelled planned.
+
+## This is a public repository
+
+Never commit personal details, private paths, tokens or internal notes. Use
+example data in fixtures and mockups. Do not put personal or project-private
+details in requests to outside services.

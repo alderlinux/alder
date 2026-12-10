@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Quick settings, dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { quick } = Shell;
+document.body.innerHTML = Scenes.desk("dusk", { over: quick({ dark: true, night: true }), bar: { quick: true } });
+</script></body>

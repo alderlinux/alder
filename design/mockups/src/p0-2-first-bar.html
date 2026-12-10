@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>Alder — Phase 0: KWin without Plasma, the first GTK bar</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<body><script>
+const { files } = AlderApps, { konsole, bare, bar0, stock, adwFolder } = Stages;
+const P = '[rowan@alder ~]$ ', g = s => `<span style="color:#54D45F">${s}</span>`;
+document.body.innerHTML = bare(`
+  ${stock(files({ x: 56, y: 170, w: 760, h: 560, folder: adwFolder, status: false }))}
+  ${konsole({ x: 850, y: 84, w: 820, h: 520, active: true, lines: [
+    P + 'echo $XDG_CURRENT_DESKTOP; pgrep -c plasmashell',
+    'Alder',
+    '0',
+    P + 'journalctl --user -u alder-shell -n 3 -o cat',
+    'layer surface: bottom edge, 40 px, exclusive',
+    'window list: bound org_kde_plasma_window_management v23',
+    '2 windows: org.gnome.Nautilus "alder", org.kde.konsole "~ : bash — Konsole"',
+    '',
+    P + 'systemctl --user kill -s KILL alder-shell',
+    P + 'systemctl --user status alder-shell | head -3',
+    g('●') + ' alder-shell.service - Alder shell',
+    '     Loaded: loaded (/usr/lib/systemd/user/alder-shell.service; enabled)',
+    '     Active: ' + g('active (running)') + ' since Thu 2026-12-10 08:14:02; 1s ago',
+    P + '<span style="display:inline-block;width:8px;height:16px;background:#FCFCFC;vertical-align:-3px"></span>'] })}
+  ${bar0([['files', 'alder'], ['terminal', '~ : bash — Konsole', 'focus']])}
+`);
+</script></body>

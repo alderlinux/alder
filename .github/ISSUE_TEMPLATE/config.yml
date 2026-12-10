@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/alderlinux/alder/blob/main/SECURITY.md
+    about: Follow the security policy. Do not disclose vulnerabilities in public issues.
+  - name: RFC process and registry
+    url: https://github.com/alderlinux/alder/blob/main/docs/rfcs/README.md
+    about: Check existing decisions and when a proposal needs an RFC.
+  - name: Roadmap and milestones
+    url: https://github.com/alderlinux/alder/blob/main/docs/roadmap.md
+    about: What is planned, in what order, and the gates that can change the plan.

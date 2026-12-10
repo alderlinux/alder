@@ -1,0 +1,9 @@
+NAME="Alder Linux"
+PRETTY_NAME="Alder Linux 26.12 (development)"
+ID=alder
+ID_LIKE=fedora
+VERSION_ID=26.12
+VARIANT="Desk"
+HOME_URL="https://alderlinux.dev"
+BUG_REPORT_URL="https://github.com/alderlinux/alder/issues"
+DEFAULT_HOSTNAME=alder

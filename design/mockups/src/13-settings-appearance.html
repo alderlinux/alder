@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Settings, Appearance</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { desk } = Alder, { settings, appearance } = AlderApps;
+document.body.innerHTML = desk('dawn', `
+  ${settings({ x: 264, y: 120, w: 1200, h: 760, current: 'Appearance' }, appearance({ style: 'light', palette: 'charcoal' }))}
+  ${Scenes.bar({ only: true, focus: 'settings' })}
+`);
+</script></body>

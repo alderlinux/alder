@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Desk: v1, v2, v3</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="board.css">
+<style>
+  .cols { position: absolute; left: 56px; right: 56px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 22px; }
+  .ver { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .ver b { font-size: 19px; font-weight: 680; letter-spacing: -.02em; }
+  .ver span { font-size: 12.5px; color: var(--ink-2); }
+  .ver em { font-style: normal; margin-left: auto; font: 450 11px/1 var(--font-mono); color: var(--ink-3); }
+  .shot { border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--hairline-strong), 0 12px 30px -12px #0F1A1440; display: block; width: 100%; }
+  .tbl { position: absolute; left: 56px; right: 56px; display: grid; grid-template-columns: 124px repeat(3, 1fr); gap: 0 22px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+  .tbl > * { padding: 9px 0; border-top: 1px solid var(--hairline); }
+  .tbl > b { color: var(--ink); font-weight: 620; }
+  .tbl .k { font-size: 11px; font-weight: 680; letter-spacing: .07em; text-transform: uppercase; color: var(--accent-text); padding-top: 11px; }
+  .tbl .v3 { color: var(--ink); }
+  .strip { height: 78px; border-radius: 10px; background-size: 1616px auto; background-position: 0 100%; background-repeat: no-repeat; box-shadow: 0 0 0 1px var(--hairline-strong); }
+  .vrow { position: absolute; left: 56px; right: 56px; }
+</style>
+<script src="icons.js"></script><script src="kit.js"></script>
+<body><script>
+const rows = [
+  ['Structure', 'Three floating islands and a dock. No menu bar, so it reads as a Mac with a part missing.', 'One opaque ledge with everything on it, text included.', 'One docked taskbar in the Windows and KDE order: launcher and workspaces, apps, status and clock.'],
+  ['Running apps', 'Icons in a dock, a dot for running.', 'A titled tab for every window. The bar changes whenever a title does.', 'One icon for each app, marks for its windows, previews on hover.'],
+  ['Notifications', 'A toast, and a panel behind the clock.', 'Written into the bar.', 'A toast, then the centre behind the clock. Nothing in the bar but a count.'],
+  ['Material', 'Translucent glass over the wallpaper.', 'Opaque green ink.', 'Frost: paper at 84% over the compositor’s blur, the same colour when blur is off.'],
+  ['Type', 'Inter, with a serif for display.', 'Atkinson and a serif, serif in the bar.', 'Inter only. The serif is kept for the brand: lock screen, first run, website.'],
+  ['Windows', 'Alder’s own title bars on every app.', 'A dyed thread tab on each window.', 'Each app as its toolkit draws it: libadwaita header bars, Chrome and VS Code with their own frames.'],
+];
+document.body.innerHTML = `<div class="board theme-light">
+  <div style="position:absolute;left:56px;top:40px;right:56px"><h1>Desk: v1, v2, v3</h1>
+    <p class="lede" style="max-width:1200px">v3 keeps v1’s calm surfaces and v2’s structure, and takes the words out of the bar.</p></div>
+  <div class="stamp">ALDER v3 · 11</div>
+  <div class="cols" style="top:136px">
+    <div><div class="ver"><b>v1</b><span>floating islands</span><em>first draft</em></div><img class="shot" src="earlier/v1-desk.png"></div>
+    <div><div class="ver"><b>v2</b><span>ink and paper</span><em>second draft</em></div><img class="shot" src="earlier/v2-desk.png"></div>
+    <div><div class="ver"><b>v3</b><span>docked frost</span><em>this design</em></div><img class="shot" src="../02-desk.png"></div>
+  </div>
+  <div class="tbl" style="top:528px;grid-template-columns:repeat(3,1fr)">
+    ${rows.map(([k, a, b, c]) => `<span><span class="k" style="display:block;padding:0 0 3px">${k}</span>${a}</span><span><span class="k" style="display:block;padding:0 0 3px;visibility:hidden">${k}</span>${b}</span><span class="v3"><span class="k" style="display:block;padding:0 0 3px;visibility:hidden">${k}</span>${c}</span>`).join('')}
+  </div>
+</div>`;
+</script></body>

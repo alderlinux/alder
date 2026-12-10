@@ -1,0 +1,128 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Taskbar</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="board.css">
+<style>
+  .bcard { position: absolute; background: var(--paper-raised); border-radius: 14px; box-shadow: inset 0 0 0 1px var(--hairline); padding: 16px 18px 0; }
+  /* A piece of the taskbar, enlarged. */
+  .frag { position: relative; display: inline-flex; align-items: center; gap: 2px; height: 52px; padding: 0 6px; border-radius: 12px; background: var(--solid-bar); box-shadow: inset 0 0 0 1px var(--hairline); flex: none; }
+  .fr { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; height: 52px; }
+  .fr .note { font-size: 12px; line-height: 1.4; }
+  .states { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 2px; }
+  .states > div { display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; font-size: 11.5px; line-height: 1.3; color: var(--ink-2); }
+  .states .z { zoom: 1.5; background: var(--solid-bar); border-radius: 9px; padding: 4px; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .states > div > span:last-child { max-width: 80px; }
+  .states b { display: block; color: var(--ink); font-weight: 620; }
+  .stage { position: absolute; left: 0; right: 0; bottom: 0; height: 322px; overflow: hidden; box-shadow: 0 -1px 0 var(--hairline-strong); }
+  .stage .wall { top: auto; height: 1080px; }
+  .pz { zoom: 1.1; flex: none; }
+  .pz .preview { position: static; display: inline-flex; }
+  ol.why { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+  ol.why li { display: flex; gap: 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+  ol.why b { color: var(--ink); font-weight: 620; }
+  .dep { display: grid; grid-template-columns: 84px 1fr; gap: 7px 12px; font-size: 12px; line-height: 1.42; color: var(--ink-2); }
+  .dep b { color: var(--ink); font-weight: 620; }
+  .dep code { font: 450 11px/1.4 var(--font-mono); color: var(--ink); }
+  .tag { position: absolute; z-index: 70; height: 24px; padding: 0 9px; border-radius: 7px; background: #1C231FCC; color: #F6F2E8; font-size: 11.5px; font-weight: 560; display: flex; align-items: center; white-space: nowrap; }
+</style>
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { icon, mark, appIcon, wallpaper } = Alder, { files } = AlderApps, { taskbar, tasks, task, taskX, preview, pcard } = Shell, { GEOM, term, termWork, termHost } = Scenes;
+const at0 = (g, o = {}) => ({ ...g, x: 0, y: 0, ...o });
+const sect = t => `<div class="sect">${t}</div>`;
+
+// The three windows of Ghostty: two run in groves, one on the host.
+const ghosttyCards = [
+  { app: 'ghostty', title: 'rust: ~/Projects/alder/shell', html: term(at0(GEOM.ghostty)), w: GEOM.ghostty.w, h: GEOM.ghostty.h, grove: 'rust', where: 'Desk', hover: true },
+  { app: 'ghostty', title: 'work: ~/Projects/site', html: termWork({ x: 0, y: 0, w: 664, h: 500 }), w: 664, h: 500, grove: 'work', where: 'Build' },
+  { app: 'ghostty', title: 'alder: ~', html: termHost({ x: 0, y: 0, w: 600, h: 380 }), w: 600, h: 380, where: 'Build' },
+];
+
+// pieces of the bar
+const left = o => `<span class="frag"><span class="tb-btn tb-mark">${mark(22, 'var(--shell-ink)')}</span>${o.apps ? `<span class="tb-btn tb-apps">${icon('layout-grid', 18)}</span>` : ''}${o.ws}</span>`;
+const wsDefault = `<span class="tb-btn ws"><b>Desk</b><i></i><i class="vacant"></i></span>`;
+const wsNamed = `<span class="tb-btn ws named"><b>Desk</b><span>Build</span><span>Reading</span></span>`;
+const right = o => `<span class="frag"><span class="tb-btn tray">${icon('chevron-up', 15, 2)}</span><span class="tb-btn status">${icon('wifi', 16)}${icon(o.mute ? 'volume-x' : 'volume-2', 16)}${icon('battery-medium', 18)}${o.pct ? '<span class="pct">82%</span>' : ''}</span><span class="tb-btn clock"><span class="tx"><span class="t">08:14</span><span class="d">Thu 10 Dec</span></span>${o.dnd ? icon('moon', 15, 1.75, 'style="color:var(--ink-2)"') : o.badge ? `<span class="badge">${o.badge}</span>` : ''}</span></span>`;
+const fr = (frag, note) => `<div class="fr">${frag}<div class="note">${note}</div></div>`;
+const st = (t, name, note) => `<div><span class="z">${task(t)}</span><span><b>${name}</b>${note}</span></div>`;
+
+document.body.innerHTML = `<div class="board theme-light no-blur">
+  <div style="position:absolute;left:56px;top:40px;right:56px">
+    <h1>Taskbar</h1>
+    <p class="lede" style="max-width:1200px">One bar on the bottom edge: launcher and workspaces, one icon for each app, status and clock. No window titles, no words that change, no notices.</p>
+  </div>
+  <div class="stamp">ALDER v3 · 03<br>52 px · docked · frost</div>
+
+  <div class="bcard" style="left:56px;top:120px;width:400px;height:262px">
+    ${sect('Left: launcher and workspaces')}
+    ${fr(left({ ws: wsDefault, apps: true }), '<b>Default.</b>')}
+    ${fr(left({ ws: wsNamed, apps: true }), '<b>Option.</b> All names.')}
+    <p class="note">The mark opens the launcher; the grid opens every app, full screen. The current workspace is named, the others are dots: filled has windows, ring is empty. Settings can hide the grid button.</p>
+  </div>
+
+  <div class="bcard" style="left:474px;top:120px;width:716px;height:262px">
+    ${sect('Middle: one icon per app')}
+    <div class="states">
+      ${st({ app: 'bazaar' }, 'Pinned', 'not running')}
+      ${st({ app: 'chrome', n: 1 }, 'One window', '')}
+      ${st({ app: 'files', n: 2 }, 'Two', '')}
+      ${st({ app: 'ghostty', n: 5 }, 'Three or more', 'three marks at most')}
+      ${st({ app: 'vscode', n: 1, focus: true }, 'Focused', 'copper, wide mark')}
+      ${st({ app: 'ghostty', n: 3, focus: true }, 'Focused group', 'the wide mark is the focused window')}
+      ${st({ app: 'chat', n: 1, attn: true }, 'Attention', 'tinted until you look')}
+      ${st({ app: 'files', n: 1, progress: 62 }, 'Working', 'the app’s own progress')}
+    </div>
+    <p class="note" style="margin-top:12px">A click focuses the app’s last window, or opens the app. With several windows it shows the previews. Middle click opens a new window; scrolling cycles the app’s windows; right click gives its actions, pin and close all.</p>
+  </div>
+
+  <div class="bcard" style="left:1208px;top:120px;width:464px;height:262px">
+    ${sect('Right: status and clock')}
+    ${fr(right({}), '<b>Default.</b> Three glyphs, then time over date. Tray icons wait behind the chevron.')}
+    ${fr(right({ pct: true, badge: 2 }), '<b>Option:</b> the percentage. The count is unread notifications.')}
+    ${fr(right({ dnd: true, mute: true }), '<b>Do not disturb</b> swaps the count for a moon.')}
+  </div>
+
+  <div class="bcard" style="left:56px;top:400px;width:760px;height:326px">
+    ${sect('Hover preview: one card for each window')}
+    <div style="display:flex;gap:18px;align-items:flex-start">
+      <div class="pz"><div class="preview frost" style="box-shadow:inset 0 0 0 1px var(--hairline)">${pcard({ ...ghosttyCards[0], hover: true })}</div></div>
+      <div class="legend" style="flex:1;padding-top:4px">
+        <div><span class="dot">1</span><span><b>Title.</b> App icon and window title. Close appears on the card under the pointer.</span></div>
+        <div><span class="dot">2</span><span><b>Live picture.</b> The window itself, scaled to fit, never cropped.</span></div>
+        <div><span class="dot">3</span><span><b>Grove.</b> Only for a window that runs in a grove. No chip means the host.</span></div>
+        <div><span class="dot">4</span><span><b>Workspace.</b> A click on the card goes there.</span></div>
+      </div>
+      <div style="width:216px;flex:none">
+        <div class="preview frost" style="position:static;display:inline-flex;box-shadow:inset 0 0 0 1px var(--hairline)">${pcard({ app: 'ghostty', title: 'work: ~/Projects/site', grove: 'work', where: 'Build' })}</div>
+        <p class="note" style="margin-top:9px;font-size:12px"><b>Fallback.</b> Without a stream the card shows the icon. Same size, same text.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="bcard" style="left:834px;top:400px;width:384px;height:326px">
+    ${sect('Why docked and not floating')}
+    <ol class="why">
+      <li><span class="dot">1</span><span><b>The edge is the target.</b> The launcher is in the corner and the clock in the other; a pointer thrown at the bottom edge always lands on the bar.</span></li>
+      <li><span class="dot">2</span><span><b>One state.</b> A maximised window meets a straight edge. A floating bar needs a second, fused look for that case.</span></li>
+      <li><span class="dot">3</span><span><b>One rectangle of blur.</b> KWin rounds blur only for decorated windows; a square bar needs no corner mask.</span></li>
+      <li><span class="dot">4</span><span><b>It reads as a taskbar.</b> Panels float 8 px above it, so depth is kept for what opens, not for the bar.</span></li>
+    </ol>
+  </div>
+
+  <div class="bcard" style="left:1236px;top:400px;width:436px;height:326px">
+    ${sect('What each part needs')}
+    <div class="dep">
+      <b>Bar, panels</b><span><code>wlr-layer-shell</code> through gtk4-layer-shell.</span>
+      <b>Frost</b><span><code>ext-background-effect-v1</code>, KWin 6.7 and later; GTK 4.24 sends the region itself. Otherwise the opaque colour.</span>
+      <b>Icons, marks</b><span><code>org_kde_plasma_window_management</code>. Restricted: the shell’s desktop file must name it.</span>
+      <b>Live picture</b><span><code>zkde_screencast</code> <code>stream_window</code> into PipeWire, as Plasma does. Then a still from ScreenShot2, then the icon.</span>
+      <b>Grove chip</b><span>Groves starts each window with an app id that names the grove.</span>
+      <b>Workspaces</b><span>KWin’s virtual desktop protocol.</span>
+    </div>
+  </div>
+
+  <div class="stage theme-light">
+    <div class="wall">${wallpaper('dawn')}</div>
+    ${preview({ x: taskX(2), cards: ghosttyCards })}
+    ${taskbar({ tasks: tasks({ files: { focus: true }, ghostty: { hover: true } }) })}
+  </div>
+</div>`;
+</script></body>

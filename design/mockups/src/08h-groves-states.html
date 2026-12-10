@@ -1,0 +1,68 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Groves, card anatomy and states</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="board.css">
+<style>
+  .gvb { padding: 40px 52px 0; }
+  .cols { display: grid; grid-template-columns: repeat(3, 500px); column-gap: 62px; }
+  .cell { width: 500px; }
+  .cap { height: 44px; margin-bottom: 8px; } .cap b { font-weight: 640; font-size: 14px; display: block; } .cap span { color: var(--ink-2); font-size: 12.5px; }
+  .gvb .num { position: absolute; width: 20px; height: 20px; border-radius: 99px; background: var(--ink); color: var(--paper); font-size: 11px; font-weight: 650; display: grid; place-items: center; z-index: 3; }
+  .ld { position: absolute; background: var(--ink-3); z-index: 2; }
+  .lg { display: grid; grid-template-columns: 20px 1fr; gap: 9px 12px; font-size: 12.5px; line-height: 1.4; color: var(--ink-2); }
+  .gvb .lg i { position: static; font-style: normal; } .lg b { color: var(--ink); font-weight: 620; }
+  .menu { position: relative; }
+</style>
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { icon, mark, appIcon } = Alder, { card, menu, progress, note } = Groves;
+const n = (i, x, y) => `<span class="num" style="left:${x}px;top:${y}px">${i}</span>`;
+const v = (x, y, h) => `<span class="ld" style="left:${x + 9.5}px;top:${y}px;width:1px;height:${h}px"></span>`;
+const cell = (title, text, html) => `<div class="cell"><div class="cap"><b>${title}</b><span>${text}</span></div>${html}</div>`;
+const lg = (i, t, d) => `<i class="num lgn">${i}</i><div><b>${t}.</b> ${d}</div>`;
+document.body.innerHTML = `<div class="board theme-light gvb">
+  <div style="display:flex;align-items:flex-end;gap:18px;margin-bottom:30px">
+    ${appIcon('groves', 52)}
+    <div><h1>Groves: card anatomy and states</h1><p class="lede" style="margin-top:6px">One card per grove. The same two actions in the same place, whatever the state. Seven states, each named in words.</p></div>
+  </div>
+  <div class="stamp">ALDER v3 · 08h<br>design/groves.md</div>
+  <div class="cols">
+    <div class="cell"><div class="sect">Anatomy · running, focused</div>
+      <div style="position:relative;padding:30px 0 34px">
+        ${card('rust', { focus: true })}
+        ${n(1, 28, 0)}${v(28, 20, 26)}${n(2, 76, 0)}${v(76, 20, 28)}${n(3, 196, 0)}${v(196, 20, 46)}${n(4, 440, 0)}${v(440, 20, 30)}
+        ${n(5, 512, 122)}<span class="ld" style="left:500px;top:131.5px;width:12px;height:1px"></span>${n(6, 140, 242)}${v(140, 230, 12)}${n(7, 388, 242)}${v(388, 230, 12)}${n(8, 458, 242)}${v(458, 230, 12)}
+      </div>
+    </div>
+    <div class="cell"><div class="sect">What each part is</div>
+      <div class="lg">
+        ${lg(1, 'Mark', 'a letter tile for the distribution. Never a vendor logo.')}
+        ${lg(2, 'Name', 'what you type in the launcher and read on a terminal tab. A star chip marks the default for new tabs.')}
+        ${lg(3, 'Distribution and image', 'the release, then the image the grove was made from.')}
+        ${lg(4, 'State', 'always a word. Colour is the second cue, never the only one.')}
+        ${lg(5, 'Stats', 'disk always. CPU and memory only while running. Updates as of the last check.')}
+        ${lg(6, 'Open terminal, Open VS Code', 'on every card, in this order. On the focused card (copper ring) the first is copper and Enter runs it.')}
+        ${lg(7, 'Update', 'only when there is something to update, with the count.')}
+        ${lg(8, 'More', 'every other action, in the menu on the right.')}
+      </div>
+    </div>
+    <div class="cell"><div class="sect">More</div>
+      <div style="display:flex;gap:22px;align-items:flex-start">${menu({ style: 'position:relative;flex:none' })}
+        <div style="font-size:12.5px;line-height:1.45;color:var(--ink-2);display:grid;gap:10px;padding-top:4px">
+          <div><b style="color:var(--ink);font-weight:620">Reset</b> rebuilds the grove from its image. Home and Projects are kept.</div>
+          <div><b style="color:var(--ink);font-weight:620">Delete</b> asks first, and says what stays.</div>
+          <div><b style="color:var(--ink);font-weight:620">Export</b> puts one of its apps in the launcher.</div>
+          <div>The menu opens with <span class="kbd">Menu</span> or <span class="kbd">Shift</span> <span class="kbd">F10</span> on the focused card.</div>
+        </div></div>
+    </div>
+  </div>
+  <div class="sect" style="margin-top:22px">States</div>
+  <div class="cols" style="row-gap:22px">
+    ${cell('Creating', 'The card appears at once and fills in. Cancel removes it.', card('data', { label: 'web', state: 'creating', block: progress('Downloading debian-toolbox:13', '212 of 388 MB', 55, 'next: unpack, set up home, first start') }))}
+    ${cell('Stopped', 'Uses no CPU or memory. Either Open action starts it.', card('sandbox'))}
+    ${cell('Updating', 'Still usable. Progress is the package manager’s own count.', card('rust', { state: 'updating', block: progress('Updating 14 packages', '9 of 14', 64, 'upgrading mesa-dri-drivers') }))}
+    ${cell('Error', 'Says what failed and what was left as it was. The grove still opens.', card('data', { state: 'error', block: note('err', 'circle-alert', '<b>The last update did not finish.</b> apt could not reach deb.debian.org. No packages were changed.') }))}
+    ${cell('Image missing', 'The container is gone from this computer; its home is not.', card('sandbox', { label: 'legacy', d: 'rocky', state: 'missing', block: note('miss', 'cloud-off', '<b>Not on this computer.</b> Home and Projects are intact. Recreate downloads Rocky Linux 10 again (412 MB).') }))}
+    ${cell('Deleting', 'Brief. Projects are never touched; the home stays unless you chose Trash.', card('sandbox', { label: 'scratch', state: 'deleting', block: progress('Removing packages and settings', '', null, 'Projects are kept') }))}
+  </div>
+</div>`;
+</script></body>

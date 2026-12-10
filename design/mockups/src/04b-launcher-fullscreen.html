@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — App grid (option)</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="board.css">
+<style>
+  /* An option, not the default: the same launcher data as a full-screen grid. One layer-shell surface over a veil. */
+  .fq { position: absolute; top: 84px; left: 50%; margin-left: -280px; width: 560px; height: 50px; border-radius: 99px; display: flex; align-items: center; gap: 12px; padding: 0 20px; font-size: 16px; color: #F6F2E8B3; background: #FFFFFF21; box-shadow: inset 0 0 0 1px #FFFFFF38; }
+  .fq .i { color: #F6F2E8; }
+  .ftabs { position: absolute; top: 164px; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; }
+  .ftabs span { height: 32px; padding: 0 14px; border-radius: 99px; display: grid; place-items: center; font-size: 13px; font-weight: 520; color: #F6F2E8B8; }
+  .ftabs span.on { background: #FFFFFF2B; color: #fff; font-weight: 620; box-shadow: inset 0 0 0 1px #FFFFFF30; }
+  .fgrid { position: absolute; top: 250px; left: 50%; margin-left: -592px; width: 1184px; display: grid; grid-template-columns: repeat(8, 148px); grid-auto-rows: 164px; }
+  .fa { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 14px; font-size: 13.5px; font-weight: 520; color: #F8F5EE; text-shadow: 0 1px 3px #0F1A1466; }
+  .fa .app-icon { filter: drop-shadow(0 6px 12px #0F1A1459); }
+  .fa .wrap { position: relative; display: grid; }
+  .fa .wrap i { position: absolute; right: -5px; bottom: -4px; border-radius: 7px; box-shadow: 0 0 0 2px #FFFFFFD9, 0 2px 5px #0F1A1466; display: grid; }
+  .fdots { position: absolute; bottom: 44px; left: 0; right: 0; display: flex; justify-content: center; gap: 9px; }
+  .fdots i { width: 8px; height: 8px; border-radius: 9px; background: #FFFFFF59; }
+  .fdots i.on { background: #fff; }
+</style>
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<body><script>
+const { desk, icon, appIcon, distro } = Alder, { taskbar, tasks, appName, GROVE } = Shell;
+// Every installed app, by name. An app exported from a grove carries that grove's monogram.
+const ALL = ['bazaar', 'books', 'calc', 'calendar', 'chat', 'chrome', 'clock', 'draw', 'files', 'ghostty', 'groves', 'mail', 'maps', 'music', 'notes', 'passwords', 'photos', 'settings', 'monitor', 'editor', 'video', 'vscode', 'weather'];
+const cell = (k, name, grove) => `<div class="fa">${grove ? `<span class="wrap">${appIcon(k, 72)}<i>${distro(GROVE[grove], 22)}</i></span>` : appIcon(k, 72)}<span>${name}</span></div>`;
+const cells = ALL.map(k => [appName(k), cell(k, appName(k))]).concat([['Builder', cell('code', 'Builder', 'rust')]]).sort((a, b) => a[0].localeCompare(b[0])).map(c => c[1]).join('');
+const tab = (t, on) => `<span class="${on ? 'on' : ''}">${t}</span>`;
+document.body.innerHTML = desk('dawn', `
+  ${Scenes.windows('none')}
+  <div class="fs-veil"></div>
+  <div class="fs">
+    <div class="fq">${icon('search', 20, 1.9)}<span>Search apps</span></div>
+    <div class="ftabs">${tab('All', 1)}${tab('Pinned')}${tab('Development')}${tab('Graphics')}${tab('Internet')}${tab('Office')}${tab('System')}${tab('From groves')}</div>
+    <div class="fgrid">${cells}</div>
+  </div>
+  ${taskbar({ appsButton: true, appsOpen: true, tasks: tasks() })}
+`);
+</script></body>

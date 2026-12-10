@@ -1,0 +1,12 @@
+# Build output
+/target/
+node_modules/
+# Design renders in progress (tools/render.mjs)
+.*.render.html
+# Local image and VM output (image/README.md)
+/image/output/
+*.qcow2
+*.iso
+
+# Diagram previews written by tools/render.mjs --diagrams
+design/diagrams/*.png

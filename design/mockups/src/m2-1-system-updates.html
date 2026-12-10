@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>Alder — M2: System Updates</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<body><script>
+const { desk, icon, appIcon } = Alder, { settings } = AlderApps;
+const v = (ver, sub, r) => `<div class="li"><b class="num" style="font-weight:620;width:64px">${ver}</b><div class="t"><small style="font-size:13px">${sub}</small></div><div class="r">${r}</div></div>`;
+const nw = (ic, t, d) => `<div class="li tight"><span class="gico">${icon(ic, 16)}</span><div class="t"><b>${t}</b><small>${d}</small></div></div>`;
+const page = `<div class="clamp" style="max-width:780px">
+  <div class="list" style="margin-top:8px;padding:18px;display:flex;gap:16px;align-items:center">
+    <div style="filter:drop-shadow(0 4px 8px #0F1A1433)">${appIcon('system', 52)}</div>
+    <div style="flex:1"><div style="font-weight:640;font-size:16px;letter-spacing:-.01em">Alder 26.12.1 is ready</div>
+      <div class="muted" style="margin-top:2px">Downloaded and verified in the background. It applies the next time you restart, and a restart takes no longer than usual.</div></div>
+    <span class="btn">Tonight at 02:00</span><span class="btn primary">Restart and update</span>
+  </div>
+  <div class="grp"><h3>What’s new in 26.12</h3><div class="list">
+    ${nw('box', 'Groves', 'Ubuntu, Fedora or Arch for your tools, each as a card with its own terminal and VS Code.')}
+    ${nw('layout-grid', 'Workspace overview', 'The pager, or a three-finger swipe, shows every workspace and window at once.')}
+    <div class="li tight" style="color:var(--ink-2)"><span style="font-weight:540;margin-left:44px">Read the release notes</span><div class="r">${icon('chevron-right', 16, 2)}</div></div>
+  </div></div>
+  <div class="grp"><h3>Versions on this computer</h3><div class="list">
+    ${v('26.12.1', 'Ready. Applies on the next restart.', '<span class="pill busy">Next</span>')}
+    ${v('26.11.3', 'Running now. Installed on 21 November.', '<span class="pill run">Running</span>')}
+    ${v('26.10.2', 'Kept so you can go back if something is wrong.', '<span class="btn">Roll back…</span>')}
+  </div></div>
+  <div class="grp"><h3>Automatic</h3><div class="list">
+    <div class="li"><div class="t"><b>Download updates in the background</b><small>Alder checks daily and waits on metered connections.</small></div><div class="r"><span class="switch on"></span></div></div>
+    <div class="li"><div class="t"><b>Apps</b><small>Apps from Bazaar update on their own. 14 apps, all up to date.</small></div><div class="r"><span class="faint" style="font-size:12px">Checked at 07:02</span></div></div>
+  </div></div></div>`;
+document.body.innerHTML = desk('dawn', `
+  ${settings({ x: 264, y: 96, w: 1200, h: 800, current: 'System Updates' }, page)}
+  ${Scenes.bar({ only: true, focus: 'settings' })}
+`);
+</script></body>

@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+license = "GPL-3.0-only"
+repository = "https://github.com/alderlinux/alder"
+homepage = "https://alderlinux.dev"
+
+# Tiers (kernel, core, edge) and layers are declared per crate in
+# `[package.metadata.tauten]`. A crate may depend on a workspace crate of its
+# own or an earlier layer only (TAU-T004). The crate map is in
+# docs/engineering.md and RFC 2026-12-10-engineering-discipline.
+[workspace.metadata.tauten]
+layers = ["kernel", "domain", "model", "adapter", "ui", "app", "tools"]
+
+[profile.release]
+debug = false
+overflow-checks = true

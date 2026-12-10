@@ -1,0 +1,120 @@
+# Verification: what is proved, what is tested, what is not run
+
+Alder states exactly how strong each guarantee is. **Proved** means a Lean 4 theorem over the Aeneas translation of the Rust that ships, audited for axioms, with a source mutant that must break it. **Modelled** means a TLA+ model checked by TLC, with a negative configuration that must fail. **Property-tested** means a generated-input test. **Tested** means examples. **Not run** means exactly that. A weaker word is never rounded up to a stronger one.
+
+The method is the one in [engineering.md](engineering.md): decisions live in `alder-kernel` as total functions; protocols are machines; theorems are about the shipped code, never a hand-written copy. Work on these claims is tracked by the verification epic and issues labelled `needs-proof`.
+
+## Status
+
+| Area | Today |
+| --- | --- |
+| Window model and taskbar | Property-tested in `alder-shell-model` (15 tests, 2 properties). Not yet in the kernel; nothing proved. |
+| Updates, Groves, notifications, units | Not written. |
+| Budgets (latency, frames, idle) | Proposed, never measured. |
+| Proof toolchain | Not set up. A Phase 0 issue. |
+
+## Claims
+
+Each claim names the function it is about, what it says in plain words, and how it will be established. Names are provisional until the code exists.
+
+### Windows and the taskbar: a restart loses nothing
+
+`alder_kernel::windows::{apply, rebuild, view}`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| S1 `rebuild_equals_history` | For every sequence of valid window events, the view of the model that applied them all equals the view of a model rebuilt from KWin's final snapshot. This is the restart rule as a theorem. | Proved. Property-tested today. |
+| S2 `stale_handle_inert` | After a connection reset, no action the model returns names a window handle from the old connection. | Proved |
+| S3 `apply_total` | `apply` returns for every state and event, including events naming unknown windows; it never panics. | Proved (totality; subsumes the arithmetic and indexing findings) |
+| S4 `focus_unique` | At most one app is shown focused, and it owns the focused window. | Proved |
+| S5 `pinned_order_stable` | Opening and closing windows never reorders pinned apps. | Property-tested |
+
+### Updates: A → B → A never strands the machine
+
+`alder_kernel::update::step`, driven by `alder-update-core`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| U1 `verify_before_stage` | The machine emits `Stage(d)` only after it has received `Verified(d)` for the same digest `d`. | Proved |
+| U2 `known_good_retained` | In every reachable state there is a deployment that has booted successfully, and no command the machine emits removes or unpins it. Staging B never costs the ability to boot A. | Proved as a step invariant; modelled with reboot and power loss between any two steps |
+| U3 `interrupt_is_safe` | From any downloading or verifying state, `Interrupted` leads to a state whose booted deployment and rollback target are unchanged. | Proved |
+| U4 `rollback_not_reoffered` | After a user rollback from `d`, the machine does not offer `d` again until a different, newer digest is published or the user asks explicitly. | Proved |
+| U5 `one_notification` | Each staged digest raises at most one "ready" notification. | Proved |
+| U6 `step_total` | `step` returns for every state and event. | Proved |
+| U7 the drill | A → B → A in a VM with a file surviving both transitions and an interrupted download leaving A usable. | Tested on a real image (the Phase 0 drill, then CI) |
+
+What is assumed, not proved: that bootc does what its commands say, that the registry serves the bytes the digest names, and that cosign verification is sound. These are named conditions on the claims.
+
+### Groves: resetting a grove never deletes your work
+
+`groves_kernel::{step, reconcile}`, plans and the container specification in `groves-core`, in [`alderlinux/groves`](https://github.com/alderlinux/groves). The claims are stated in the [Groves](rfcs/2026-12-10-groves.md) and [Groves engine](rfcs/2026-12-10-groves-engine.md) RFCs and tracked in Groves' own repository.
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| P1 `reset_keeps_home` | No plan for Reset, Recreate, Update or a limits change contains a request that removes or replaces the grove's home or a shared folder. | Proved |
+| P2 `delete_needs_permit` | A request that removes a container is emitted only for a Delete event carrying a confirmation for that `GroveId`; moving the home to Trash needs a second, separate confirmation. The confirmations are types only the dialog can construct. | Proved |
+| P3 `home_is_confined` | A grove's own home is under the groves root, is never the user's host home, and is not shared by two groves. | Proved for the path decision; the filesystem is tested |
+| P4 `identity_preserved` | Reset and Recreate yield the same `GroveId`, name, home and shared folders with a new container. | Proved |
+| P5 `default_is_live` | The default grove is an existing grove or none; deleting the default clears it. | Proved |
+| P6 `lifecycle_closed` | Every state has a defined result for every event, and the card offers exactly the actions the machine accepts in that state. | Proved; the interface derives its buttons from the machine |
+| P7 `requests_are_typed` | Every engine request is built from typed values. A name, an image reference and a path are never interpolated into a shell string. | Compiler-enforced by the request type; property-tested |
+| P8 `adopted_is_untouched` | No plan changes the definition, mounts or home of a container Groves did not create. | Proved |
+| E1 `spec_is_total` | Every valid grove definition maps to exactly one container specification, and the mapping never fails. | Proved |
+| E2 `spec_matches_reference` | For the same options, the specification Groves sends equals what Distrobox's `create` would pass to Podman, for the fields in the contract list. | Differential test against a recorded reference |
+| E3 `reconcile_is_idempotent` | Reconciling definitions with Podman's report twice gives the same result as once, and never emits a destructive request. | Proved |
+| E4 `events_converge` | A model that missed events and then reconciles equals one that saw them all. | Proved, as S1 |
+| The round trip | Create, enter, update, reset and delete against real Podman, on each supported distribution, checking the home and a project file survive. | Tested in CI |
+
+What is assumed, not proved: that Podman does what its API says, and that Distrobox's container-side scripts keep the contract Groves records.
+
+### Notifications: none lost, none early
+
+`alder_kernel::notify::{receive, expire, present}`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| N1 `conservation` | Every notification received and not dismissed is in exactly one place: a visible toast, the collapsed count, or history. Visible toasts never exceed three. | Proved |
+| N2 `do_not_disturb_collects` | With do not disturb on, no toast is shown and history still grows by one per notification. | Proved |
+| N3 `expiry_sound` | A toast leaves no earlier than its timeout and exactly once; a toast with no timeout never expires on its own. | Proved over a logical clock |
+| N4 `replace_in_place` | A notification that replaces another keeps its ID and its position in its group. | Proved |
+| N5 `grouping_stable` | Groups are by app, newest first; receiving a notification never reorders notifications inside another app's group. | Proved |
+| N6 `presenter_restart` | A presenter rebuilt from the service's state shows what one that watched every signal shows. | Proved, as S1 |
+| N7 `ids_fresh` | An allocated ID is never 0 and never one still in use. | Proved |
+
+### Units
+
+`alder_kernel::units`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| G1 `to_physical_monotone` | Converting logical to physical pixels at a scale preserves order and never overflows for lengths a display can have. | Proved |
+| G2 `adjacent_no_gap` | Two logical rectangles that share an edge share it after conversion: no gap and no overlap. | Proved |
+
+### Themes
+
+`alder-theme-bridges`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| T1 contrast | Ink on paper, accent ink on accent, and every text colour on every surface it is used on meet a stated contrast ratio in both palettes. | Tested over the tokens (floats; not kernel) |
+| T2 generation is a function | The same tokens produce byte-identical theme files; committed generated files match (`cargo tauten generated`). | Checked in CI |
+| T3 no structure | Colour files generated for other people's GTK apps contain only colour definitions. | Tested by parsing the output |
+
+## What proofs do not reach
+
+The claims above are about decisions. They say nothing about whether a surface looks right, whether an animation holds its frame rate or whether text is sharp. Presentation code (GTK, Relm4, the QML inside KWin and the session) is outside the proofs, and it is where most of what a user feels is made. It is held to three other checks:
+
+| Check | What it catches | Where |
+| --- | --- | --- |
+| Design parity | A surface that differs from its mockup | Offscreen renders in CI, and a review per milestone ([design parity](design-parity.md)) |
+| Budgets on reference hardware | Latency, missed frames, idle wakeups, memory | Measured at each milestone; a missed budget keeps the milestone open ([polish programme](rfcs/2026-12-10-polish-programme.md)) |
+| Golden samples | Text, colour and motion that drifted | Photographs and captures kept in the repository and compared by eye at each milestone |
+
+A proof that the taskbar's model is right does not show that the taskbar is. Both kinds of evidence are reported separately.
+
+## Beyond proofs
+
+- **Fuzzing** for parsers of bytes Alder did not write: notification bodies and markup, desktop entries, Podman's responses and event stream, `bootc status` JSON.
+- **Tapes.** Every machine's inputs can be recorded and replayed; a field report becomes a regression test.
+- **The drills.** Restart the shell with audio playing; A → B → A; create, reset and delete a grove. They run in CI once Phase 0 provides the VM harness.
+- **Survival rule.** An artefact stays only if it is a machine-checked proof about shipped code, a test of behaviour a user can see, or a counterexample finder with a recorded catch.

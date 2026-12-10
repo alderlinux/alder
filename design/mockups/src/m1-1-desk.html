@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Alder — M1: the desk</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<body><script>
+const { desk } = Alder, { files } = AlderApps, { ghostty } = ThirdParty, { preview, toast, taskX } = Shell;
+const g = '#8FCBA6', dd = '#8A857C', b = '#74A9CC', yy = '#E0B04E';
+const P = `<span style="color:${dd}">[</span><span style="color:${g}">rowan@alder</span> <span style="color:${b}">shell</span><span style="color:${dd}">]$</span> `;
+document.body.innerHTML = desk('dawn', `
+  ${ghostty({ x: 1070, y: 92, w: 600, h: 430, tabs: [['alder: ~/Projects/alder/shell', 1]], lines: [
+    P + 'cargo build --release -p alder-shell',
+    `<span style="color:${g};font-weight:600">   Compiling</span> alder-tokens v0.1.0`, `<span style="color:${g};font-weight:600">   Compiling</span> alder-shell v0.1.0`,
+    `<span style="color:${g};font-weight:600">    Finished</span> \`release\` profile in 41.27s`, '',
+    P + 'bootc status | grep Version', `       Version: <span style="color:${yy}">26.12.1</span>`, `       Version: 26.11.3`, '',
+    P + '<span style="display:inline-block;width:8px;height:16px;background:#ECE8DF;vertical-align:-3px"></span>'] })}
+  ${files({ x: 56, y: 132, w: 990, h: 604, active: true })}
+  ${preview({ x: taskX(0), cards: [{ app: 'files', title: 'alder', where: 'Desk', cur: true, hover: true }, { app: 'files', title: 'Downloads', where: 'Build' }] })}
+  ${toast({ app: 'ghostty', title: 'Command finished', body: 'cargo build --release took 41 s.' })}
+  ${Scenes.bar({ only: true, n: { files: 2, ghostty: 1 }, focus: 'files', st: { files: { hover: true } }, appsButton: false })}
+`);
+</script></body>

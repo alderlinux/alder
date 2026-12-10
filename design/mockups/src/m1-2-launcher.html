@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>Alder — M1: the launcher</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<body><script>
+const { desk, icon, appIcon, mark } = Alder, { files } = AlderApps;
+const k = (...keys) => keys.map(x => `<span class="kbd">${x}</span>`).join('');
+document.body.innerHTML = desk('dawn', `
+  ${files({ x: 96, y: 150, w: 990, h: 604 })}
+  <div class="veil"></div>
+  <div class="panel frost lpanel" style="top:176px">
+    <div class="q">${icon('search', 22, 1.9)}<span>text</span><span class="caret"></span><span style="flex:1"></span><span class="kbd">Esc</span></div>
+    <div class="chips"><span class="chip on">All</span><span class="chip">${icon('layout-grid', 13)}Apps</span><span class="chip">${icon('file', 13)}Files</span><span class="chip">${icon('settings', 13)}Settings</span><span class="chip">${icon('app-window', 13)}Windows</span></div>
+    <div style="height:1px;background:var(--hairline)"></div>
+    <div class="sec"><span class="label">Apps</span></div>
+    <div class="res on">${appIcon('editor', 30)}<b>Text Editor</b><span class="where">Open ${k('↵')}</span></div>
+    <div class="sec" style="padding-top:10px"><span class="label">Settings</span></div>
+    <div class="res"><span class="ic">${icon('type', 16)}</span><b>Text &amp; Fonts</b><small>System Settings › Appearance &amp; Style</small></div>
+    <div class="sec" style="padding-top:10px"><span class="label">Files</span></div>
+    <div class="res"><span class="ic">${icon('file-text', 16)}</span><b>context.md</b><small>Projects › alder › design</small><span class="where">Edited 12 min ago</span></div>
+    <div class="res"><span class="ic">${icon('folder', 16)}</span><b>textures</b><small>Pictures</small><span class="where">Folder</span></div>
+    <div class="sec" style="padding-top:10px"><span class="label">Windows</span></div>
+    <div class="res">${appIcon('editor', 30)}<b>principles.md</b><small>Text Editor · workspace Desk</small><span class="where">Open window</span></div>
+    <div class="foot"><span>${k('↵')}Open</span><span>${k('Tab')}Filter</span><span style="margin-left:auto">${mark(15, 'var(--ink-3)', 'var(--ink-3)')}<span class="faint">Apps, files, settings and open windows</span></span></div>
+  </div>
+  ${Scenes.bar({ only: true, run: ['files', 'editor'], launcher: true, appsButton: false })}
+`);
+</script></body>

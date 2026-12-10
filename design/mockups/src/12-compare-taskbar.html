@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Taskbar: v1, v2, v3</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="board.css">
+<style>
+  .cols { position: absolute; left: 56px; right: 56px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 22px; }
+  .ver { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .ver b { font-size: 19px; font-weight: 680; letter-spacing: -.02em; }
+  .ver span { font-size: 12.5px; color: var(--ink-2); }
+  .ver em { font-style: normal; margin-left: auto; font: 450 11px/1 var(--font-mono); color: var(--ink-3); }
+  .shot { border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--hairline-strong), 0 12px 30px -12px #0F1A1440; display: block; width: 100%; }
+  .tbl { position: absolute; left: 56px; right: 56px; display: grid; grid-template-columns: 124px repeat(3, 1fr); gap: 0 22px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+  .tbl > * { padding: 9px 0; border-top: 1px solid var(--hairline); }
+  .tbl > b { color: var(--ink); font-weight: 620; }
+  .tbl .k { font-size: 11px; font-weight: 680; letter-spacing: .07em; text-transform: uppercase; color: var(--accent-text); padding-top: 11px; }
+  .tbl .v3 { color: var(--ink); }
+  .strip { height: 78px; border-radius: 10px; background-size: 1616px auto; background-position: 0 100%; background-repeat: no-repeat; box-shadow: 0 0 0 1px var(--hairline-strong); }
+  .vrow { position: absolute; left: 56px; right: 56px; }
+</style>
+<script src="icons.js"></script><script src="kit.js"></script>
+<body><script>
+const row = (top, v, name, src, notes) => `<div class="vrow" style="top:${top}px">
+  <div class="ver"><b>${v}</b><span>${name}</span></div>
+  <div class="strip" style="background-image:url(${src})"></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:10px" class="note">${notes.map(n => `<span>${n}</span>`).join('')}</div>
+</div>`;
+const rows = [
+  ['Position', 'Floating, 10 px off the edge, in three pieces.', 'Docked, opaque, 48 px.', 'Docked, frosted, 52 px. Panels float above it.'],
+  ['Left', 'Mark and workspaces in their own island.', 'Mark, then every workspace by name in a serif.', 'Mark, the app grid, then the current workspace by name and the others as dots.'],
+  ['Middle', 'Pinned icons; a dot when running.', 'A titled tab for each window, pins after them.', 'Icons only. Windows of one app share its icon; marks count them; hover shows each window live.'],
+  ['Right', 'Status, date, time and a count in an island.', 'A notice, status, and a large serif clock.', 'Tray chevron, three status glyphs, time over date. The notice is gone.'],
+  ['Words in the bar', '2: workspace, date.', 'About 20, and they change as you work.', '2: workspace, date.'],
+];
+document.body.innerHTML = `<div class="board theme-light">
+  <div style="position:absolute;left:56px;top:40px;right:56px"><h1>Taskbar: v1, v2, v3</h1>
+    <p class="lede" style="max-width:1200px">The bottom 84 px of each desk, at the same scale.</p></div>
+  <div class="stamp">ALDER v3 · 12</div>
+  ${row(128, 'v1', 'three islands', 'earlier/v1-desk.png', ['<b>Kept:</b> icons without labels, the quiet status group, the copper count.', '<b>Dropped:</b> floating. The islands leave dead strips of desk between them, and a maximised window has nothing to meet.', '<b>Missing:</b> any sign of how many windows an app has, or a way to see them.'])}
+  ${row(310, 'v2', 'the ledge', 'earlier/v2-desk.png', ['<b>Kept:</b> docked, full width, the taskbar order.', '<b>Dropped:</b> window titles, serif workspace names, the notice and the big clock. Each is a word that moves.', '<b>Dropped:</b> opaque green. It fights the wallpaper and every app that is not green.'])}
+  ${row(492, 'v3', 'docked frost', '../02-desk.png', ['<b>Left:</b> the mark opens the launcher, the grid every app; the pager opens the overview.', '<b>Middle:</b> eight icons, four of them running. Files is focused and has two windows.', '<b>Right:</b> status opens quick settings; the clock opens notifications and the calendar.'])}
+  <div class="tbl" style="top:694px">
+    <span class="k"></span><b>v1</b><b>v2</b><b>v3</b>
+    ${rows.map(([k, a, b, c]) => `<span class="k">${k}</span><span>${a}</span><span>${b}</span><span class="v3">${c}</span>`).join('')}
+  </div>
+</div>`;
+</script></body>

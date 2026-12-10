@@ -1,0 +1,136 @@
+# Roadmap
+
+![Roadmap: Groves first, then four phases](../design/diagrams/04-roadmap.svg)
+
+Each phase ends in something a person can use, and each has an exit test: an action, and what must be observed. Each phase is a [GitHub milestone](https://github.com/alderlinux/alder/milestones) whose description holds the pickup order. Durations are elapsed time for the team sizes in [scope and risks](scope-and-risks.md); they are estimates with no measurement behind them, not dates.
+
+| Milestone | Where | Ends when |
+| --- | --- | --- |
+| [Groves 0.1](#groves-ships-first) | [`alderlinux/groves`](https://github.com/alderlinux/groves) | Groves is on Flathub and works on five distributions. |
+| [Phase 0: prove it](#phase-0-prove-it-6-to-8-weeks) | here | The five gates are answered, and the update drill passes. |
+| [M1: alpha, the author lives in it](#m1-alpha-the-author-lives-in-it) | here | The author uses Alder as their only desktop for two weeks, on the first reference laptop. |
+| [M2: public beta (MVP)](#m2-public-beta-the-mvp) | here | A stranger installs it on a reference machine and is still using it a week later; every budget is met on two machines. |
+| [1.0: polish](#10-polish) | here | No known data-loss or lock-out bug; two Fedora rebases shipped on time. |
+
+**Effort.** About 2 person-years to the MVP, and 6 to 9 to 1.0. Groves 0.1 is about 0.3 person-years, in parallel, starting now.
+
+**Every milestone carries mockups of what it builds**, and the mockups are the contract: a milestone cannot close until its [design parity review](design-parity.md) is done. [Design language v3](../design/v3.md) was approved on 10 December 2026, and [milestones in pictures](../design/milestones.md) draws each milestone image by image, with the points that decide whether it was met. This page and that one must agree; where they differ, that one is the contract and this page is the bug.
+
+**Every milestone carries polish work**, with budgets it can fail on reference hardware ([polish programme](rfcs/2026-12-10-polish-programme.md)).
+
+## Groves ships first
+
+Groves, the app for development environments, needs no compositor, no shell and no image. It starts now and does not wait for Phase 0. It is the first thing with Alder's name on it that a person can install.
+
+- **Groves 0.1:** create a grove from the curated list or any image, open it in the embedded terminal, the seven states, update, delete, adopt existing Distrobox boxes, and plain diagnosis screens when Podman is missing or misconfigured. On Flathub as `dev.alderlinux.Groves`.
+- **Groves 1.0:** export apps to the host, open VS Code attached, the desktop's own terminal, Alder's own fast init for the curated images, reset and recovery, limits, translations, an accessibility pass. Images: [`08-groves`](../design/mockups/08-groves.png), [`08b-grove-detail`](../design/mockups/08b-grove-detail.png), [`08c-grove-create`](../design/mockups/08c-grove-create.png), [`08h-groves-states`](../design/mockups/08h-groves-states.png).
+- **On Alder:** preinstalled in M1; in M2 the shell names the grove a window runs in ([`08i-groves-in-the-shell`](../design/mockups/08i-groves-in-the-shell.png)).
+
+**Decided by the owner on 10 December 2026: Groves 0.1 is the cards.** Design v3 also draws 0.1 in a smaller form, a plain list ([`m1-4-groves-early`](../design/mockups/m1-4-groves-early.png)); the first code already draws the cards of the full design, and 0.1 ships those. The seven points under that image still apply, read on cards. Open VS Code is in 0.1 as best effort: it works where VS Code and its Dev Containers extension are on the host, and says why where it cannot; the supported mechanism is 1.0. Alder's M1 needs both Open actions.
+
+What it proves early: the engineering method on something small, the design language in real GTK, and whether anyone wants it. Its plan is in the [Groves RFC](rfcs/2026-12-10-groves.md) and its backlog in its own repository.
+
+**Exit test (Groves 0.1).** On Fedora Workstation, Fedora Silverblue, Ubuntu, Arch and Debian: install from Flathub; create an Ubuntu grove; watch real progress; open a terminal in it and install a compiler; close the app and reopen it to the same state; adopt an existing Distrobox box without changing it; delete the grove and find its home in the Trash only when asked.
+
+## Phase 0: prove it (6 to 8 weeks)
+
+The goal is to answer, as cheaply as possible, the questions that could invalidate the plan. Nothing built here needs to be finished. It needs to be real: on a reference laptop, not in a nested window.
+
+### The five gates
+
+| Gate | Question | Passes when |
+| --- | --- | --- |
+| **1. The session** | Does a KWin session run without Plasma's shell? | On one reference laptop: sign in to a session with KWin, PowerDevil, KScreen, the portals and the authentication agent, and no `plasmashell`. Lid, sleep and wake, brightness keys, a second monitor, a screen share from a browser and an authentication prompt all work. What needed a workaround is written down. |
+| **2. The taskbar** | Can a GTK surface be the taskbar on KWin? | A GTK 4 layer-shell surface lists KWin's real windows, shows the focused one, activates on click and reserves its edge. `kill -9` it: windows stay, audio plays, it is back within two seconds showing the right state. |
+| **3. Lock and login** | Can the lock and login screens be Alder's? | Both are themed from the tokens, at the same scale and with the same type, and the screen never flashes another look between firmware logo and desktop. |
+| **4. An effect** | Can Alder own window motion? | One KWin effect written by Alder (window open and close) runs with the motion tokens' curve and duration and misses no frame on the reference laptop. |
+| **5. Text** | Is text as good as the best platform's on this panel? | The text lab exists; the first photographs of GTK, Chromium, Ghostty and Qt text on the reference panel, at its default scale, are in the repository beside the same text on the reference platform, and the differences are listed. |
+
+### What Phase 0 looks like
+
+Rough, on purpose. Three images, none of them Alder's design: [`p0-1-plasma`](../design/mockups/p0-1-plasma.png) is stock KDE Plasma booted from the Alder image, updating itself and rolling back; [`p0-2-first-bar`](../design/mockups/p0-2-first-bar.png) is KWin without Plasma's shell, a black screen and a plain GTK bar listing real windows; [`p0-3-theme`](../design/mockups/p0-3-theme.png) is GNOME apps and that bar in Alder's colours through a generated `gtk.css`. Nineteen points under them. The lock and login screens, the first effect and the text lab are not drawn; those gates close on photographs.
+
+### And the image
+
+The questions the first plan asked of the base still stand, and they are cheap. A development recipe has already been built, installed to a disk image with `bootc install to-disk --via-loopback` and booted in a virtual machine as far as Plasma's first-boot screen ([image notes](../image/README.md)); the steps below are that, done by CI, signed, and finished:
+
+| Step | Done when |
+| --- | --- |
+| **The image boots.** Build [`image/Containerfile`](../image/Containerfile) in CI, push it, sign it, turn it into a disk image, boot it. | A VM reaches the login screen (Plasma Login Manager on Fedora 45), a user signs in to stock Plasma, `bootc status` shows the Alder image by digest. |
+| **A → B → A.** Publish a second image with a visible version marker. | In one VM: A finds B, stages it, reboots into B; a file created under A is intact; the retained A boots and still sees the file. An interrupted download leaves A usable. |
+| **The workspace is strict from day one.** Tiers, layers, `cargo tauten check`, `cargo deny check`, the first proved claim. | CI is green with a shrinking baseline; `alder-kernel` exists and one claim about the window model is recorded `proved`. |
+
+### Gate review
+
+- **All pass:** the plan stands, and the remaining risk is execution.
+- **Gate 1 or 2 fails:** fall back to ordinary Plasma in Alder's look (its panel arranged as a taskbar, Alder's theme, effects and decorations, Alder's apps) and reconsider what Alder's own shell is worth. This is a real product, and the fallback is why KWin is a safer bet than it looks.
+- **Gate 3 or 4 fails:** find out whether the limit is skill or the platform, with KDE's developers, before spending more.
+- **Gate 5 shows a gap:** it becomes M1 work with a named cause, or a stated limit.
+- **The update loop needed anything clever:** simplify until it does not.
+
+Also in Phase 0: name the reference machines (an owner decision that blocks gates 1 and 5), build the latency rig, and write the table that says which transition uses which motion token. The v3 mockups were imported before the backlog was created.
+
+## M1: alpha, the author lives in it
+
+Months 2 to 6; one or two engineers.
+
+What it looks like: [`m1-1-desk`](../design/mockups/m1-1-desk.png), [`m1-2-launcher`](../design/mockups/m1-2-launcher.png), [`m1-3-quick-settings`](../design/mockups/m1-3-quick-settings.png), [`m1-4-groves-early`](../design/mockups/m1-4-groves-early.png), with 29 points. The v3 taskbar and three of the surfaces that open from it, each in a first, smaller form. Light only.
+
+- **Shell:** the docked taskbar (one icon for each app, marks, the pager, the tray chevron, the status group, the clock); previews on hover with the app's icon as the picture; the launcher as a search field over apps, settings, files and windows; the notification service and toasts; a quick settings panel with Wi-Fi, Bluetooth, the power mode and volume; the wallpaper, which the shell draws; frost, with its opaque fallback.
+- **KWin:** effects for window open, close, minimise and maximise and for the workspace switch; the gesture following the fingers; Alder's defaults. KDE and X11 windows keep Breeze's frame in Alder's colours.
+- **Lock and login:** drawn first (v3 does not draw them), then built.
+- **Not yet, by design:** live pictures in previews, the notification centre and calendar, Alder's overview, the pinned grid and the full-screen app grid, Alder's own Settings, dark, Alder's window decoration.
+- **Design system:** `alder-ui` and the stylesheet, the icon set, the appearance service and the bridges for libadwaita, GTK 3, the KDE-drawn surfaces, Ghostty and VS Code, all generated from the tokens.
+- **Apps:** Ghostty in the image; Bazaar as the store; GNOME's everyday apps; the browser and VS Code installed at first run. Settings is KDE System Settings, in Alder's colours.
+- **Groves on Alder:** preinstalled, Podman's socket enabled, a grove opens in Ghostty, one window for each grove.
+- **Image:** CI on every merge, signed digests, a `:stable` tag, an installer image, background staging of updates.
+- **Polish:** integer scale and greyscale text by default; Chromium tuned to match; a colour profile, touchpad tuning and speaker tuning for the first laptop; the seams from firmware to desktop; the defaults document; the hardware checklist.
+- **Machines:** the first reference laptop, and one desktop.
+
+**Exit test (M1).** On the first reference laptop: sign in; open Files and a Flatpak GTK app; put a second window of one app on another workspace and pick it from the taskbar; restart the shell with audio playing; close the lid and open it; change the display scale and let the timed revert fire; lock and unlock with a second monitor attached; open a file chooser from a sandboxed app; share one window from a browser; create an Ubuntu grove, open a terminal and VS Code in it, and build a project there. The key-to-character and launcher budgets are measured and met. Then the softer test that matters more: the author uses Alder as their only desktop for two weeks and keeps a list of every time they wanted to leave.
+
+## M2: public beta, the MVP
+
+Months 6 to 10; two or three engineers, part-time design.
+
+What it looks like: the whole of design v3. [`02-desk`](../design/mockups/02-desk.png), [`03-taskbar`](../design/mockups/03-taskbar.png), [`04-launcher`](../design/mockups/04-launcher.png), [`04b-launcher-fullscreen`](../design/mockups/04b-launcher-fullscreen.png), [`05-quick-settings`](../design/mockups/05-quick-settings.png), [`06-notifications`](../design/mockups/06-notifications.png), [`07-overview`](../design/mockups/07-overview.png), [`10-desk-dark`](../design/mockups/10-desk-dark.png), [`13-settings-appearance`](../design/mockups/13-settings-appearance.png), [`m2-1-system-updates`](../design/mockups/m2-1-system-updates.png), [`m2-2-welcome`](../design/mockups/m2-2-welcome.png), [`m2-3-maximised`](../design/mockups/m2-3-maximised.png).
+
+- **Shell:** live pictures in previews; the grid button and the full-screen app grid; the launcher's pinned apps; the notification centre and calendar behind the clock; do not disturb; the full quick settings panel with the media card; on-screen displays; multi-monitor behaviour.
+- **KWin:** the overview, as an effect in QML; Alder's window decoration, forked from Breeze's, so a KDE or X11 window matches a libadwaita one.
+- **Dark:** one switch, four palettes (warm charcoal by default), seven accents.
+- **Groves on Alder, complete:** the grove chip on previews, in the overview, on launcher results and on toasts; groves in the launcher; progress and a menu on the Groves icon; a default grove for new terminal tabs; the first grove from Welcome.
+- **Updates as a product:** the update notification, Settings → System Updates with one-click rollback, release notes.
+- **Settings and Welcome:** Alder's own Settings replaces KDE's on the desk, with Appearance first, and covers what a laptop user changes in the first month; Welcome installs the browser and editor.
+- **Look:** the "looks right" matrix of popular GTK and Electron apps; Bazaar's curated front page.
+- **Polish:** every budget measured and met on two reference machines; every error and waiting state designed and built; system sounds; the second machine tuned; HDR checked.
+- **Quality:** crash reporting, a written test matrix, comparison of every shell surface against the mockups in CI, a published list of what is not supported.
+
+**Exit test (M2).** A stranger downloads the installer, installs Alder on a reference machine without reading documentation, creates a grove and builds something in it, and is still using Alder a week later. Fifty to two hundred outside users; a public issue tracker; every budget in the polish programme met on two machines.
+
+## 1.0: polish
+
+Months 10 to 24; four or five people. More than half the calendar, deliberately. This is where the product is made.
+
+- **Feel:** every touchpad gesture, motion across the shell and KWin, session restore, docking and second-monitor behaviour, every keyboard path.
+What it looks like: [`m3-1-installer`](../design/mockups/m3-1-installer.png), [`m3-2-first-run`](../design/mockups/m3-2-first-run.png), [`m3-3-accessibility`](../design/mockups/m3-3-accessibility.png), with 19 points.
+
+- **Reach:** screen-reader labels and focus order in every shell surface, input methods, right-to-left layout, translations, high contrast, text size, reduced motion.
+- **Install and first run:** Alder's own installer front end over `bootc install`, disk encryption, first-run setup.
+- **Apps:** Settings complete, with no page falling back to KDE's; a curated Flatpak set; third-party Qt apps given the palette, fonts and icons.
+- **Platform:** sealed boot if Fedora has shipped it; the third reference machine; an NVIDIA variant; hibernate, or its stated absence.
+- **Project:** documentation, a release cadence tied to Fedora's, a security contact, a contributor guide.
+
+**Exit test (1.0).** No known data-loss or lock-out bug. Every shell surface is reachable by keyboard and readable by a screen reader. Two consecutive Fedora rebases shipped on schedule. The full hardware checklist passes on three machines. The first-run-to-working-desktop path has been watched, unassisted, with at least ten people.
+
+## After 1.0
+
+Three or four people: rebase on Fedora twice a year, track KWin and GTK, answer users. New surfaces only when an existing one is finished.
+
+## The first two weeks, concretely
+
+1. Start Groves: the Podman client against a real socket, and the lifecycle machine with its claims.
+2. Choose the reference machines and order what is missing.
+3. On the first reference laptop, by hand: a Fedora KDE install, a second session entry that starts KWin and the services without `plasmashell`. Write down everything that breaks.
+4. CI builds the image, pushes it and signs it. Boot it in a VM. Write the A → B → A script.
+5. Create `alder-kernel` and move the window model's decisions into it.
+6. Every open question in these documents is an issue with an owner.

@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>Alder — Phase 0: the image boots to stock Plasma</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<body><script>
+const { icon } = Alder, { dolphin, konsole, plasmaPanel, plasmaNote, plasmaWall } = Stages;
+const P = '[rowan@alder ~]$ ', d = s => `<span style="color:#9DA5AB">${s}</span>`;
+document.body.innerHTML = `<div class="desk kde">${plasmaWall()}
+  ${dolphin({ x: 72, y: 168, w: 820, h: 520 })}
+  ${konsole({ x: 760, y: 84, w: 880, h: 640, active: true, lines: [
+    P + 'cat ~/a-b-a.log',
+    d('07:58:11') + '  A  booted 26.12-a   wrote ~/survives.txt',
+    d('07:58:19') + '  A  found 26.12-b, staged it (38.2 MB)',
+    d('07:59:40') + '  B  booted 26.12-b   ~/survives.txt intact',
+    d('07:59:44') + '  B  bootc rollback',
+    d('08:01:02') + '  A  booted 26.12-a   ~/survives.txt intact',
+    '',
+    P + 'sudo bootc upgrade',
+    'layers already present: 61; layers needed: 4 (38.2 MB)',
+    'Queued for next boot: ghcr.io/alderlinux/alder:phase0',
+    '  Version: 26.12-b',
+    '  Digest: sha256:41d0…7bc2',
+    '',
+    P + 'sudo bootc status',
+    '● Booted image: ghcr.io/alderlinux/alder:phase0',
+    '        Digest: sha256:9f3c…e21a',
+    '       Version: 26.12-a',
+    '',
+    '  Staged image: ghcr.io/alderlinux/alder:phase0',
+    '        Digest: sha256:41d0…7bc2',
+    '       Version: 26.12-b',
+    '',
+    P + '<span style="display:inline-block;width:8px;height:16px;background:#FCFCFC;vertical-align:-3px"></span>'] })}
+  ${plasmaNote({ from: 'notify-send', title: 'Alder 26.12-b is staged', body: 'It applies when you restart. 26.12-a stays on this computer to roll back to.', style: 'right:16px;bottom:64px' })}
+  ${plasmaPanel({ tasks: [['settings'], ['bazaar'], ['files', 'run'], ['web'], ['terminal', 'focus']] })}
+</div>`;
+</script></body>
