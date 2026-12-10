@@ -126,7 +126,87 @@ window.alder-bar .clock .d {{ font-size: {clock_d}px; font-weight: 450; color: @
         clock_d = t.type_size("caption"),
     ));
     s.push_str(&launcher(t, p, blur));
+    s.push_str(&quick_settings(t, p, blur));
     s
+}
+
+/// The quick settings panel (`05-quick-settings.png`, `m1-3-quick-settings.png`): a frosted panel,
+/// three split tiles (copper when on), a volume slider, a footer.
+fn quick_settings(t: &Tokens, p: &Palette, blur: bool) -> String {
+    let c = |name: &str| rgba(p.get(name));
+    let panel = if blur { "frost-panel" } else { "solid-panel" };
+    let backdrop = if blur {
+        format!("backdrop-filter: blur({}px);", t.shell("blur"))
+    } else {
+        String::new()
+    };
+    format!(
+        "
+.qs {{ background: {panel_bg}; {backdrop} color: @alder-shell-ink; border-radius: {panel_r}px;
+  border: 1px solid @alder-frost-edge;
+  box-shadow: 0 1px 2px {shadow_soft}, 0 14px 44px -8px {shadow}; }}
+.qs .qs-body {{ padding: {sp4}px {sp4}px {sp2}px {sp4}px; }}
+.qs .qtile {{ min-height: 52px; border-radius: {card_r}px; background: @alder-fill-2;
+  box-shadow: inset 0 0 0 1px @alder-hairline; }}
+.qs .qtile button {{ background: none; border: none; box-shadow: none; min-height: 0; padding: 0;
+  color: @alder-ink-2; border-radius: 0; }}
+.qs .qtile .qt-main {{ border-radius: {card_r}px 0 0 {card_r}px; }}
+.qs .qtile .qt-chev {{ min-width: 40px; border-radius: 0 {card_r}px {card_r}px 0;
+  border-left: 1px solid @alder-hairline; }}
+.qs .qtile button:hover {{ background: @alder-fill-1; }}
+.qs .qtile.on {{ background: @alder-accent; box-shadow: none; }}
+.qs .qtile.on button {{ color: @alder-accent-ink; }}
+.qs .qtile.on .qt-chev {{ border-left-color: {on_line}; }}
+.qs .qtile.on button:hover {{ background: {on_hover}; }}
+.qs .qtile.off {{ opacity: 0.55; }}
+/* Symbolic icons carry error, warning and success parts; in a tile they all take the tile's colour. */
+.qs .qtile image {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}
+.qs .qtile.off image {{ -gtk-icon-palette: error @alder-ink-3, warning @alder-ink-3, success @alder-ink-3; }}
+.qs .qt-label {{ font-size: {small}px; font-weight: 520; color: @alder-ink; }}
+.qs .qs-sl {{ min-height: 34px; color: @alder-ink-2; }}
+.qs .qs-end {{ background: none; border: none; box-shadow: none; min-width: 32px; min-height: 32px; padding: 0;
+  border-radius: {control_r}px; color: @alder-ink-2; }}
+.qs .qs-end:hover {{ background: @alder-fill-2; }}
+.qs scale trough {{ min-height: 4px; border-radius: {pill}px; background: @alder-fill-3; border: none; }}
+.qs scale highlight {{ background: @alder-accent; border-radius: {pill}px; border: none; }}
+.qs scale slider {{ min-width: 18px; min-height: 18px; margin: -7px; border-radius: {pill}px;
+  background: @alder-paper-raised; border: none; box-shadow: 0 1px 3px {shadow}; }}
+.qs .qs-foot {{ min-height: 50px; padding: 0 10px 0 16px; border-top: 1px solid @alder-hairline;
+  background: @alder-fill-1; font-size: {small}px; color: @alder-ink-2; border-radius: 0 0 {panel_r}px {panel_r}px; }}
+.qs .qs-foot .pct {{ font-weight: 650; color: @alder-ink; margin: 0 4px 0 6px; }}
+.qs .qs-foot .tool {{ background: none; border: none; box-shadow: none; min-width: 32px; min-height: 32px;
+  padding: 0; border-radius: {control_r}px; color: @alder-ink; }}
+.qs .qs-foot .tool:hover {{ background: @alder-fill-2; }}
+.qs .qs-foot menubutton.tool {{ background: none; box-shadow: none; padding: 0; }}
+.qs .qs-foot menubutton.tool > button {{ background: none; border: none; box-shadow: none; outline: none; min-width: 32px; min-height: 32px;
+  padding: 0; border-radius: {control_r}px; color: @alder-ink; }}
+.qs .qs-foot menubutton.tool > button:hover {{ background: @alder-fill-2; }}
+.qs-menu {{ background: transparent; }}
+.qs-menu contents {{ background: {panel_bg}; border-radius: {card_r}px; padding: 6px; border: 1px solid @alder-frost-edge; }}
+.qs-menu-item {{ background: none; border: none; box-shadow: none; padding: 7px 14px; border-radius: {chip_r}px;
+  color: @alder-ink; min-height: 0; }}
+.qs-menu-item:hover {{ background: @alder-fill-2; }}
+
+/* The taskbar's status group: tray chevron, network, volume, battery, in one button. */
+window.alder-bar .status {{ padding: 0 10px; border-radius: {tile_r}px; min-height: 40px; }}
+window.alder-bar .status.pressed {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
+window.alder-bar .status image {{ color: @alder-ink-2; }}
+",
+        panel_bg = c(panel),
+        panel_r = t.radius("panel"),
+        card_r = t.radius("card"),
+        control_r = t.radius("control"),
+        chip_r = t.radius("chip"),
+        tile_r = t.radius("tile"),
+        pill = t.radius("pill"),
+        sp2 = t.space("2").unwrap_or(0.0),
+        sp4 = t.space("4").unwrap_or(0.0),
+        small = t.type_size("small"),
+        on_line = rgba(p.get("accent-ink").faded(0.3)),
+        on_hover = rgba(p.get("accent-ink").faded(0.12)),
+        shadow = rgba(p.get("shadow").faded(0.34)),
+        shadow_soft = rgba(p.get("shadow").faded(0.14)),
+    )
 }
 
 /// The launcher: the centred panel and the full-screen grid (`04-launcher.png`, `04b-...`).

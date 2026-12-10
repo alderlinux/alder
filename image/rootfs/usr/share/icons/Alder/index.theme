@@ -1,0 +1,6 @@
+[Icon Theme]
+Name=Alder
+Comment=Alder's icons: Adwaita's symbolic set for the shell, then Breeze and hicolor for apps. Alder's own icons go here (issue 238).
+Inherits=Adwaita,breeze,hicolor
+Directories=
+

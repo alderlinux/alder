@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Alder Quick Settings
+Exec=/usr/libexec/alder-quick-settings
+DBusActivatable=true
+NoDisplay=true
+Terminal=false

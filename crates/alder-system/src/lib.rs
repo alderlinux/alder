@@ -1,0 +1,435 @@
+//! Reading and changing the machine's state for the status group and quick settings. Edge code:
+//! it talks D-Bus (GIO) and PipeWire's `wpctl`, and returns the model's plain readings
+//! (`alder_shell_model::quick`). Every call is a short local request on the system bus, made when
+//! a panel opens or something changed; nothing polls. A missing service is a reading of "absent",
+//! never an error the user sees.
+
+use std::process::Command;
+
+use alder_shell_model::quick::{Battery, Bluetooth, Profile, Volume, Wifi};
+use gio::prelude::*;
+use glib::Variant;
+
+const TIMEOUT_MS: i32 = 1500;
+const NM: &str = "org.freedesktop.NetworkManager";
+const BLUEZ: &str = "org.bluez";
+const PPD: &str = "net.hadess.PowerProfiles";
+const UPOWER: &str = "org.freedesktop.UPower";
+const LOGIND: &str = "org.freedesktop.login1";
+const PROPS: &str = "org.freedesktop.DBus.Properties";
+
+/// The value under `key` in a D-Bus dictionary (`a{s?}`), unwrapping a variant value.
+fn lookup(dict: &Variant, key: &str) -> Option<Variant> {
+    (0..dict.n_children()).find_map(|i| {
+        let e = dict.child_value(i);
+        (e.child_value(0).str() == Some(key)).then(|| {
+            let v = e.child_value(1);
+            v.as_variant().unwrap_or(v)
+        })
+    })
+}
+
+/// A connection to the system bus.
+#[derive(Clone)]
+pub struct System {
+    conn: gio::DBusConnection,
+}
+
+impl System {
+    pub fn connect() -> Option<System> {
+        gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE)
+            .ok()
+            .map(|conn| System { conn })
+    }
+
+    fn call(
+        &self,
+        dest: &str,
+        path: &str,
+        iface: &str,
+        method: &str,
+        args: Option<&Variant>,
+    ) -> Option<Variant> {
+        self.conn
+            .call_sync(
+                Some(dest),
+                path,
+                iface,
+                method,
+                args,
+                None,
+                gio::DBusCallFlags::NONE,
+                TIMEOUT_MS,
+                gio::Cancellable::NONE,
+            )
+            .ok()
+    }
+
+    fn prop(&self, dest: &str, path: &str, iface: &str, name: &str) -> Option<Variant> {
+        let r = self.call(dest, path, PROPS, "Get", Some(&(iface, name).to_variant()))?;
+        r.child_value(0).as_variant()
+    }
+
+    fn set_prop(&self, dest: &str, path: &str, iface: &str, name: &str, value: &Variant) -> bool {
+        self.call(
+            dest,
+            path,
+            PROPS,
+            "Set",
+            Some(&(iface, name, value).to_variant()),
+        )
+        .is_some()
+    }
+
+    // ---- Wi-Fi (NetworkManager) ----
+
+    fn wifi_devices(&self) -> Vec<String> {
+        let Some(r) = self.call(
+            NM,
+            "/org/freedesktop/NetworkManager",
+            NM,
+            "GetDevices",
+            None,
+        ) else {
+            return Vec::new();
+        };
+        let paths: Vec<String> = r.child_value(0).get().unwrap_or_default();
+        paths
+            .into_iter()
+            .filter(|p| {
+                self.prop(NM, p, "org.freedesktop.NetworkManager.Device", "DeviceType")
+                    .and_then(|v| v.get::<u32>())
+                    == Some(2)
+            })
+            .collect()
+    }
+
+    pub fn wifi(&self) -> Wifi {
+        let devices = self.wifi_devices();
+        if devices.is_empty() {
+            return Wifi::Absent;
+        }
+        let enabled = self
+            .prop(NM, "/org/freedesktop/NetworkManager", NM, "WirelessEnabled")
+            .and_then(|v| v.get::<bool>())
+            .unwrap_or(false);
+        if !enabled {
+            return Wifi::Off;
+        }
+        let network = devices.iter().find_map(|d| {
+            let ap: String = self
+                .prop(
+                    NM,
+                    d,
+                    "org.freedesktop.NetworkManager.Device.Wireless",
+                    "ActiveAccessPoint",
+                )?
+                .get()?;
+            if ap == "/" {
+                return None;
+            }
+            let ssid: Vec<u8> = self
+                .prop(
+                    NM,
+                    &ap,
+                    "org.freedesktop.NetworkManager.AccessPoint",
+                    "Ssid",
+                )?
+                .get()?;
+            Some(String::from_utf8_lossy(&ssid).into_owned())
+        });
+        Wifi::On { network }
+    }
+
+    pub fn set_wifi(&self, on: bool) {
+        self.set_prop(
+            NM,
+            "/org/freedesktop/NetworkManager",
+            NM,
+            "WirelessEnabled",
+            &on.to_variant(),
+        );
+    }
+
+    // ---- Bluetooth (BlueZ) ----
+
+    pub fn bluetooth(&self) -> Bluetooth {
+        let Some(r) = self.call(
+            BLUEZ,
+            "/",
+            "org.freedesktop.DBus.ObjectManager",
+            "GetManagedObjects",
+            None,
+        ) else {
+            return Bluetooth::Absent;
+        };
+        let objects = r.child_value(0);
+        let mut powered = None;
+        let mut device = None;
+        for i in 0..objects.n_children() {
+            let entry = objects.child_value(i);
+            let ifaces = entry.child_value(1);
+            for j in 0..ifaces.n_children() {
+                let iface = ifaces.child_value(j);
+                let name: String = iface.child_value(0).get().unwrap_or_default();
+                let props = iface.child_value(1);
+                let get = |key: &str| lookup(&props, key);
+                match name.as_str() {
+                    "org.bluez.Adapter1" if powered.is_none() => {
+                        powered = get("Powered").and_then(|v| v.get::<bool>());
+                    }
+                    "org.bluez.Device1" if device.is_none() => {
+                        if get("Connected").and_then(|v| v.get::<bool>()) == Some(true) {
+                            device = get("Alias").and_then(|v| v.get::<String>());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        match powered {
+            None => Bluetooth::Absent,
+            Some(false) => Bluetooth::Off,
+            Some(true) => Bluetooth::On { device },
+        }
+    }
+
+    pub fn set_bluetooth(&self, on: bool) {
+        // The first adapter, as the readings use.
+        if let Some(r) = self.call(
+            BLUEZ,
+            "/",
+            "org.freedesktop.DBus.ObjectManager",
+            "GetManagedObjects",
+            None,
+        ) {
+            let objects = r.child_value(0);
+            for i in 0..objects.n_children() {
+                let entry = objects.child_value(i);
+                let path: String = entry
+                    .child_value(0)
+                    .str()
+                    .map(str::to_owned)
+                    .unwrap_or_default();
+                let ifaces = entry.child_value(1);
+                if lookup(&ifaces, "org.bluez.Adapter1").is_some() {
+                    self.set_prop(
+                        BLUEZ,
+                        &path,
+                        "org.bluez.Adapter1",
+                        "Powered",
+                        &on.to_variant(),
+                    );
+                    return;
+                }
+            }
+        }
+    }
+
+    // ---- Power mode (power-profiles-daemon) ----
+
+    pub fn profile(&self) -> Option<Profile> {
+        let v = self.prop(PPD, "/net/hadess/PowerProfiles", PPD, "ActiveProfile")?;
+        Profile::from_id(v.str()?)
+    }
+
+    pub fn profiles_offered(&self) -> Vec<Profile> {
+        let Some(v) = self.prop(PPD, "/net/hadess/PowerProfiles", PPD, "Profiles") else {
+            return Vec::new();
+        };
+        (0..v.n_children())
+            .filter_map(|i| {
+                let d = v.child_value(i);
+                let id = lookup(&d, "Profile")?;
+                Profile::from_id(id.str()?)
+            })
+            .collect()
+    }
+
+    pub fn set_profile(&self, p: Profile) {
+        self.set_prop(
+            PPD,
+            "/net/hadess/PowerProfiles",
+            PPD,
+            "ActiveProfile",
+            &p.id().to_variant(),
+        );
+    }
+
+    // ---- Battery (UPower) ----
+
+    pub fn battery(&self) -> Option<Battery> {
+        const DEV: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
+        const IFACE: &str = "org.freedesktop.UPower.Device";
+        if !self.prop(UPOWER, DEV, IFACE, "IsPresent")?.get::<bool>()? {
+            return None;
+        }
+        let pct = self.prop(UPOWER, DEV, IFACE, "Percentage")?.get::<f64>()?;
+        let state = self.prop(UPOWER, DEV, IFACE, "State")?.get::<u32>()?;
+        let charging = state == 1;
+        let secs_prop = if charging {
+            "TimeToFull"
+        } else {
+            "TimeToEmpty"
+        };
+        let secs = self
+            .prop(UPOWER, DEV, IFACE, secs_prop)
+            .and_then(|v| v.get::<i64>())
+            .unwrap_or(0);
+        Some(Battery {
+            percent: (0..=100u8)
+                .find(|n| f64::from(*n) >= pct.round())
+                .unwrap_or(100),
+            charging,
+            seconds: u32::try_from(secs.max(0)).unwrap_or(0),
+        })
+    }
+
+    // ---- Session and power (logind) ----
+
+    fn session_id() -> Option<String> {
+        std::env::var("XDG_SESSION_ID").ok()
+    }
+
+    pub fn lock(&self) {
+        if let Some(id) = Self::session_id() {
+            self.call(
+                LOGIND,
+                "/org/freedesktop/login1",
+                "org.freedesktop.login1.Manager",
+                "LockSession",
+                Some(&(id,).to_variant()),
+            );
+        }
+    }
+
+    pub fn log_out(&self) {
+        if let Some(id) = Self::session_id() {
+            self.call(
+                LOGIND,
+                "/org/freedesktop/login1",
+                "org.freedesktop.login1.Manager",
+                "TerminateSession",
+                Some(&(id,).to_variant()),
+            );
+        }
+    }
+
+    pub fn suspend(&self) {
+        self.call(
+            LOGIND,
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            "Suspend",
+            Some(&(true,).to_variant()),
+        );
+    }
+
+    pub fn reboot(&self) {
+        self.call(
+            LOGIND,
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            "Reboot",
+            Some(&(true,).to_variant()),
+        );
+    }
+
+    pub fn power_off(&self) {
+        self.call(
+            LOGIND,
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            "PowerOff",
+            Some(&(true,).to_variant()),
+        );
+    }
+
+    /// Call `changed` whenever NetworkManager, BlueZ, power-profiles-daemon or UPower report a
+    /// property change. The callback re-reads; the signals only say that something moved.
+    pub fn watch(&self, changed: impl Fn() + Clone + 'static) {
+        for dest in [NM, BLUEZ, PPD, UPOWER] {
+            let cb = changed.clone();
+            let id = self.conn.signal_subscribe(
+                Some(dest),
+                Some(PROPS),
+                Some("PropertiesChanged"),
+                None,
+                None,
+                gio::DBusSignalFlags::NONE,
+                move |_, _, _, _, _, _| cb(),
+            );
+            // Held for the life of the process.
+            std::mem::forget(id);
+        }
+    }
+}
+
+// ---- Volume (PipeWire, through WirePlumber's wpctl) ----
+
+const SINK: &str = "@DEFAULT_AUDIO_SINK@";
+
+/// `Volume: 0.55` or `Volume: 0.30 [MUTED]`.
+pub fn parse_wpctl_volume(out: &str) -> Option<Volume> {
+    let rest = out.trim().strip_prefix("Volume:")?.trim();
+    let muted = rest.contains("[MUTED]");
+    let f: f64 = rest.split_whitespace().next()?.parse().ok()?;
+    Some(Volume::from_fraction(f, muted))
+}
+
+/// Run a `wpctl` command; a failure is logged, the panel re-reads the volume afterwards.
+fn run(status: std::io::Result<std::process::ExitStatus>) {
+    if let Err(e) = status {
+        eprintln!("wpctl: {e}");
+    }
+}
+
+pub fn volume() -> Option<Volume> {
+    let out = Command::new("wpctl")
+        .args(["get-volume", SINK])
+        .output()
+        .ok()?;
+    parse_wpctl_volume(&String::from_utf8_lossy(&out.stdout))
+}
+
+pub fn set_volume(percent: u8) {
+    let arg = format!("{:.2}", f64::from(percent.min(100)) / 100.0);
+    run(Command::new("wpctl")
+        .args(["set-volume", SINK, &arg])
+        .status());
+}
+
+pub fn toggle_mute() {
+    run(Command::new("wpctl")
+        .args(["set-mute", SINK, "toggle"])
+        .status());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_wpctl() {
+        assert_eq!(
+            parse_wpctl_volume("Volume: 0.55\n"),
+            Some(Volume {
+                percent: 55,
+                muted: false
+            })
+        );
+        assert_eq!(
+            parse_wpctl_volume("Volume: 0.30 [MUTED]"),
+            Some(Volume {
+                percent: 30,
+                muted: true
+            })
+        );
+        assert_eq!(parse_wpctl_volume("garbage"), None);
+        // Over 100 % is clamped to what the slider shows.
+        assert_eq!(
+            parse_wpctl_volume("Volume: 1.50").map(|v| v.percent),
+            Some(100)
+        );
+    }
+}

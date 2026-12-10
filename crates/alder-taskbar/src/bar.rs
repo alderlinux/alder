@@ -1,6 +1,7 @@
 //! The bar's widgets. `refresh` maps the model's views to widgets; clicks go back through the
 //! model's `click()`. The widgets keep no state of their own.
 
+use alder_shell_model::quick::{Volume, Wifi, status_icons};
 use alder_shell_model::{ClickAction, PagerEntry, TaskbarItem, pager};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -13,6 +14,8 @@ use crate::{Shared, launch};
 const MARK: &str = "/usr/share/alder/alder-mark.svg";
 const LAUNCHER: &str = "org.alder.Launcher";
 const LAUNCHER_PATH: &str = "/org/alder/Launcher";
+const QUICK_SETTINGS: &str = "org.alder.QuickSettings";
+const QUICK_SETTINGS_PATH: &str = "/org/alder/QuickSettings";
 
 pub struct Bar {
     window: gtk::Window,
@@ -83,11 +86,23 @@ impl Bar {
         clock.append(&time);
         clock.append(&date);
 
+        let status = gtk::Button::new();
+        status.add_css_class("tb-btn");
+        status.add_css_class("status");
+        status.set_valign(gtk::Align::Center);
+        let status_icons = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        status.set_child(Some(&status_icons));
+        wire_status(&status, &status_icons);
+        let right = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        right.set_valign(gtk::Align::Center);
+        right.append(&status);
+        right.append(&clock);
+
         let layout = gtk::CenterBox::new();
         layout.add_css_class("tb");
         layout.set_start_widget(Some(&left));
         layout.set_center_widget(Some(&tasks));
-        layout.set_end_widget(Some(&clock));
+        layout.set_end_widget(Some(&right));
         window.set_child(Some(&layout));
 
         let bar = Self {
@@ -322,6 +337,58 @@ fn wire_launcher(mark: &gtk::Button, grid: &gtk::Button) {
     });
     // Listing the actions is what makes GIO describe the group, which also starts the launcher
     // through its D-Bus activation file, so the first click is as fast as the second.
+    group.list_actions();
+}
+
+/// The status group: the network, volume and battery icons in one button. A click opens quick
+/// settings (`org.alder.QuickSettings`); the button shows pressed while the panel is open. The
+/// icons are read when the bar starts, when the system reports a change, and when the panel
+/// closes (it is where the volume changes).
+fn wire_status(button: &gtk::Button, icons: &gtk::Box) {
+    let sys = alder_system::System::connect();
+    let draw = {
+        let (icons, sys) = (icons.clone(), sys.clone());
+        move || {
+            let wifi = sys.as_ref().map_or(Wifi::Absent, |s| s.wifi());
+            let volume = alder_system::volume().unwrap_or(Volume {
+                percent: 0,
+                muted: true,
+            });
+            let battery = sys.as_ref().and_then(|s| s.battery());
+            while let Some(c) = icons.first_child() {
+                icons.remove(&c);
+            }
+            for name in status_icons(&wifi, volume, battery) {
+                let img = gtk::Image::from_icon_name(name);
+                img.set_pixel_size(16);
+                icons.append(&img);
+            }
+        }
+    };
+    draw();
+    if let Some(s) = &sys {
+        let d = draw.clone();
+        s.watch(move || {
+            let d = d.clone();
+            glib::idle_add_local_once(move || d());
+        });
+    }
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return;
+    };
+    let group = gio::DBusActionGroup::get(&conn, Some(QUICK_SETTINGS), QUICK_SETTINGS_PATH);
+    let g = group.clone();
+    button.connect_clicked(move |_| g.activate_action("toggle", None));
+    let b = button.clone();
+    group.connect_action_state_changed(Some("mode"), move |_, _, state| {
+        let open = state.str() == Some("open");
+        if open {
+            b.add_css_class("pressed");
+        } else {
+            b.remove_css_class("pressed");
+            draw();
+        }
+    });
     group.list_actions();
 }
 

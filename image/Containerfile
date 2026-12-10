@@ -40,8 +40,8 @@ ENV CARGO_HOME=/cargo-home
 RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
     find crates -type f -exec touch {} + \
     && cargo build --release --locked -j8 \
-      -p alder-taskbar -p alder-launcher -p alder-notifyd -p alder-wallpaper -p alder-lockd \
-    && install -D -t /out target/release/alder-taskbar target/release/alder-launcher target/release/alder-notifyd \
+      -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper -p alder-lockd \
+    && install -D -t /out target/release/alder-taskbar target/release/alder-launcher target/release/alder-quick-settings target/release/alder-notifyd \
          target/release/alder-wallpaper target/release/alder-lockd
 
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------

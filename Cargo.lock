@@ -46,10 +46,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-quick-settings"
+version = "0.1.0"
+dependencies = [
+ "alder-shell-model",
+ "alder-system",
+ "alder-tokens",
+ "alder-ui",
+ "gio-unix",
+ "gtk4",
+ "gtk4-layer-shell",
+]
+
+[[package]]
 name = "alder-shell-model"
 version = "0.1.0"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "alder-system"
+version = "0.1.0"
+dependencies = [
+ "alder-shell-model",
+ "gio",
+ "glib",
 ]
 
 [[package]]
@@ -58,6 +80,7 @@ version = "0.1.0"
 dependencies = [
  "alder-kwin",
  "alder-shell-model",
+ "alder-system",
  "alder-tokens",
  "alder-ui",
  "gio-unix",

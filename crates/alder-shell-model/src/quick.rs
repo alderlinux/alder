@@ -1,0 +1,339 @@
+//! What the status group and the quick settings panel say about the machine
+//! (`m1-3-quick-settings.png`): tile labels and states, icon names, the volume range, the
+//! battery line, the power profiles. Pure: the edge reads NetworkManager, BlueZ, PipeWire,
+//! power-profiles-daemon and UPower and hands the readings here.
+
+/// Wi-Fi as NetworkManager reports it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Wifi {
+    /// No Wi-Fi device (a desktop, a VM).
+    Absent,
+    Off,
+    /// On; `network` is the connected network's name, if connected.
+    On {
+        network: Option<String>,
+    },
+}
+
+/// Bluetooth as BlueZ reports it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Bluetooth {
+    Absent,
+    Off,
+    /// On; `device` is the first connected device's name, if any.
+    On {
+        device: Option<String>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Profile {
+    PowerSaver,
+    Balanced,
+    Performance,
+}
+
+impl Profile {
+    pub const ALL: [Profile; 3] = [Profile::PowerSaver, Profile::Balanced, Profile::Performance];
+
+    /// power-profiles-daemon's name for it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Profile::PowerSaver => "power-saver",
+            Profile::Balanced => "balanced",
+            Profile::Performance => "performance",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Profile> {
+        Self::ALL.into_iter().find(|p| p.id() == id)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Profile::PowerSaver => "Power saver",
+            Profile::Balanced => "Balanced",
+            Profile::Performance => "Performance",
+        }
+    }
+
+    /// The next profile among those the machine offers, wrapping. `offered` is what the daemon
+    /// lists; the current one stays if it is the only one.
+    pub fn next_in(self, offered: &[Profile]) -> Profile {
+        offered
+            .iter()
+            .cycle()
+            .take(offered.len().saturating_mul(2))
+            .skip_while(|p| **p != self)
+            .nth(1)
+            .copied()
+            .unwrap_or(self)
+    }
+}
+
+/// One tile of the panel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tile {
+    /// The theme icon name.
+    pub icon: &'static str,
+    /// The line under the tile.
+    pub label: String,
+    /// Copper with dark text when on.
+    pub active: bool,
+    /// Whether the machine has the thing at all; an absent tile is drawn disabled.
+    pub available: bool,
+}
+
+pub fn wifi_tile(w: &Wifi) -> Tile {
+    match w {
+        Wifi::Absent => Tile {
+            icon: "network-wireless-disabled-symbolic",
+            label: "No Wi-Fi".into(),
+            active: false,
+            available: false,
+        },
+        Wifi::Off => Tile {
+            icon: "network-wireless-disabled-symbolic",
+            label: "Wi-Fi off".into(),
+            active: false,
+            available: true,
+        },
+        Wifi::On { network } => Tile {
+            icon: "network-wireless-symbolic",
+            label: network.clone().unwrap_or_else(|| "Not connected".into()),
+            active: true,
+            available: true,
+        },
+    }
+}
+
+pub fn bluetooth_tile(b: &Bluetooth) -> Tile {
+    match b {
+        Bluetooth::Absent => Tile {
+            icon: "bluetooth-disabled-symbolic",
+            label: "No Bluetooth".into(),
+            active: false,
+            available: false,
+        },
+        Bluetooth::Off => Tile {
+            icon: "bluetooth-disabled-symbolic",
+            label: "Bluetooth off".into(),
+            active: false,
+            available: true,
+        },
+        Bluetooth::On { device } => Tile {
+            icon: "bluetooth-symbolic",
+            label: device.clone().unwrap_or_else(|| "On".into()),
+            active: true,
+            available: true,
+        },
+    }
+}
+
+/// The power-mode tile is never copper: a mode is a choice, not an on/off switch.
+pub fn profile_tile(p: Option<Profile>) -> Tile {
+    match p {
+        Some(p) => Tile {
+            icon: "speedometer-symbolic",
+            label: p.label().into(),
+            active: false,
+            available: true,
+        },
+        None => Tile {
+            icon: "speedometer-symbolic",
+            label: "No power modes".into(),
+            active: false,
+            available: false,
+        },
+    }
+}
+
+/// Output volume in percent, 0 to 100 (the slider does not boost past 100).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Volume {
+    pub percent: u8,
+    pub muted: bool,
+}
+
+impl Volume {
+    /// From PipeWire's fraction (`0.55`), clamped.
+    pub fn from_fraction(f: f64, muted: bool) -> Volume {
+        let pct = (f * 100.0).round().clamp(0.0, 100.0);
+        Volume {
+            percent: (0..=100u8).find(|n| f64::from(*n) >= pct).unwrap_or(100),
+            muted,
+        }
+    }
+
+    pub fn fraction(self) -> f64 {
+        f64::from(self.percent) / 100.0
+    }
+
+    pub fn icon(self) -> &'static str {
+        match (self.muted, self.percent) {
+            (true, _) | (_, 0) => "audio-volume-muted-symbolic",
+            (_, 1..=33) => "audio-volume-low-symbolic",
+            (_, 34..=66) => "audio-volume-medium-symbolic",
+            _ => "audio-volume-high-symbolic",
+        }
+    }
+}
+
+/// The battery as UPower reports it. `None` where the machine has none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Battery {
+    pub percent: u8,
+    pub charging: bool,
+    /// Seconds to empty (discharging) or to full (charging); 0 when unknown.
+    pub seconds: u32,
+}
+
+impl Battery {
+    pub fn icon(self) -> &'static str {
+        match (self.charging, self.percent) {
+            (true, _) => "battery-good-charging-symbolic",
+            (_, 0..=10) => "battery-empty-symbolic",
+            (_, 11..=30) => "battery-low-symbolic",
+            (_, 31..=70) => "battery-good-symbolic",
+            _ => "battery-full-symbolic",
+        }
+    }
+
+    /// "82%" and, when known, "about 5 h 20 min left" (or "until full").
+    pub fn lines(self) -> (String, String) {
+        let pct = format!("{}%", self.percent);
+        if self.seconds == 0 {
+            return (
+                pct,
+                if self.charging {
+                    "charging".into()
+                } else {
+                    String::new()
+                },
+            );
+        }
+        let mins = self.seconds.checked_div(60).unwrap_or(0);
+        let (h, m) = (
+            mins.checked_div(60).unwrap_or(0),
+            mins.checked_rem(60).unwrap_or(0),
+        );
+        let span = match (h, m) {
+            (0, m) => format!("{m} min"),
+            (h, 0) => format!("{h} h"),
+            (h, m) => format!("{h} h {m} min"),
+        };
+        let tail = if self.charging { "until full" } else { "left" };
+        (pct, format!("about {span} {tail}"))
+    }
+}
+
+/// The status group's icons, in order: network, volume, battery (when there is one).
+pub fn status_icons(wifi: &Wifi, volume: Volume, battery: Option<Battery>) -> Vec<&'static str> {
+    let net = match wifi {
+        Wifi::On { network: Some(_) } => "network-wireless-symbolic",
+        Wifi::On { network: None } => "network-wireless-offline-symbolic",
+        Wifi::Off | Wifi::Absent => "network-wired-symbolic",
+    };
+    let mut v = vec![net, volume.icon()];
+    if let Some(b) = battery {
+        v.push(b.icon());
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn tiles_say_what_the_mockup_says() {
+        let w = wifi_tile(&Wifi::On {
+            network: Some("Fenwick 5G".into()),
+        });
+        assert!(w.active && w.label == "Fenwick 5G");
+        let b = bluetooth_tile(&Bluetooth::On {
+            device: Some("WH-1000XM5".into()),
+        });
+        assert!(b.active && b.label == "WH-1000XM5");
+        let p = profile_tile(Some(Profile::Balanced));
+        assert!(!p.active && p.label == "Balanced");
+        assert!(!wifi_tile(&Wifi::Absent).available);
+    }
+
+    #[test]
+    fn battery_line() {
+        let b = Battery {
+            percent: 82,
+            charging: false,
+            seconds: 5 * 3600 + 20 * 60,
+        };
+        assert_eq!(b.lines(), ("82%".into(), "about 5 h 20 min left".into()));
+        let c = Battery {
+            percent: 40,
+            charging: true,
+            seconds: 45 * 60,
+        };
+        assert_eq!(c.lines().1, "about 45 min until full");
+        assert_eq!(
+            Battery {
+                percent: 9,
+                charging: false,
+                seconds: 0
+            }
+            .lines()
+            .1,
+            ""
+        );
+    }
+
+    #[test]
+    fn profiles_cycle_among_those_offered() {
+        let all = Profile::ALL;
+        assert_eq!(Profile::PowerSaver.next_in(&all), Profile::Balanced);
+        assert_eq!(Profile::Performance.next_in(&all), Profile::PowerSaver);
+        let two = [Profile::PowerSaver, Profile::Balanced];
+        assert_eq!(Profile::Balanced.next_in(&two), Profile::PowerSaver);
+        assert_eq!(Profile::Performance.next_in(&two), Profile::Performance);
+        assert_eq!(Profile::from_id("balanced"), Some(Profile::Balanced));
+        assert_eq!(Profile::from_id("x"), None);
+    }
+
+    #[test]
+    fn status_group_has_a_battery_only_when_there_is_one() {
+        let v = Volume {
+            percent: 50,
+            muted: false,
+        };
+        assert_eq!(status_icons(&Wifi::Absent, v, None).len(), 2);
+        let b = Battery {
+            percent: 82,
+            charging: false,
+            seconds: 0,
+        };
+        assert_eq!(status_icons(&Wifi::Absent, v, Some(b)).len(), 3);
+    }
+
+    proptest! {
+        #[test]
+        fn volume_stays_in_range(f in -5.0f64..5.0, muted in any::<bool>()) {
+            let v = Volume::from_fraction(f, muted);
+            prop_assert!(v.percent <= 100);
+            prop_assert!(v.fraction() >= 0.0 && v.fraction() <= 1.0);
+        }
+
+        #[test]
+        fn muted_always_shows_muted(p in 0u8..=100) {
+            prop_assert_eq!(Volume { percent: p, muted: true }.icon(), "audio-volume-muted-symbolic");
+        }
+
+        #[test]
+        fn next_profile_is_always_offered_or_current(i in 0usize..3, mask in 1u8..8) {
+            let offered: Vec<Profile> = Profile::ALL.iter().enumerate()
+                .filter(|(k, _)| mask & (1 << k) != 0).map(|(_, p)| *p).collect();
+            let cur = Profile::ALL.get(i).copied().unwrap_or(Profile::Balanced);
+            let n = cur.next_in(&offered);
+            prop_assert!(offered.contains(&n) || n == cur);
+        }
+    }
+}
