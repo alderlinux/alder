@@ -125,7 +125,88 @@ window.alder-bar .clock .d {{ font-size: {clock_d}px; font-weight: 450; color: @
         clock_t = t.type_size("small"),
         clock_d = t.type_size("caption"),
     ));
+    s.push_str(&launcher(t, p, blur));
     s
+}
+
+/// The launcher: the centred panel and the full-screen grid (`04-launcher.png`, `04b-...`).
+fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
+    let c = |name: &str| rgba(p.get(name));
+    let panel = if blur { "frost-panel" } else { "solid-panel" };
+    let backdrop = if blur {
+        format!("backdrop-filter: blur({}px);", t.shell("blur"))
+    } else {
+        String::new()
+    };
+    format!(
+        "
+/* The centred launcher: a veil over the desk, one frosted panel, radius sheet. */
+.lveil {{ background: {veil}; {backdrop} }}
+.lpanel {{ background: {panel_bg}; {backdrop} color: @alder-shell-ink; border-radius: {sheet}px;
+  border: 1px solid @alder-frost-edge;
+  box-shadow: 0 0 0 1px {ring}, 0 40px 100px -20px {shadow}, 0 12px 30px -10px {shadow_soft}; }}
+.lpanel .lq {{ min-height: 64px; padding: 0 22px; }}
+.lpanel .lq image {{ color: @alder-ink; }}
+.lpanel entry.lq-entry {{ background: none; border: none; box-shadow: none; outline: none; padding: 0;
+  min-height: 0; font-size: 19px; color: @alder-ink; caret-color: @alder-accent; }}
+.lpanel entry.lq-entry text {{ color: @alder-ink; }}
+.lpanel .chips {{ padding: 0 18px 14px 18px; }}
+.chip {{ min-height: 28px; padding: 0 12px; border-radius: {pill}px; background: @alder-fill-1;
+  box-shadow: inset 0 0 0 1px @alder-hairline; border: none; font-size: 12.5px; font-weight: 540;
+  color: @alder-ink-2; }}
+.chip.on {{ background: @alder-ink; color: @alder-paper; box-shadow: none; }}
+.keycap {{ background: @alder-fill-2; color: @alder-ink-2; border-radius: {chip_r}px; padding: 1px 6px;
+  font-size: {small}px; font-weight: 560; box-shadow: inset 0 0 0 1px @alder-hairline; }}
+.lpanel .results {{ padding-bottom: 8px; }}
+.lpanel .sec {{ padding: 14px 22px 6px 22px; font-size: 11px; font-weight: 680; letter-spacing: 0.07em; color: @alder-ink-3; }}
+.lpanel .res {{ margin: 0 10px; min-height: 46px; border-radius: 12px; padding: 0 12px; }}
+.lpanel .res.on {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
+.lpanel .res .ic {{ background: @alder-fill-2; border-radius: 8px; color: @alder-ink-2; }}
+.lpanel .res .name {{ font-weight: 560; font-size: {body_lg}px; }}
+.lpanel .res .detail {{ color: @alder-ink-3; font-size: 12.5px; margin-left: 4px; }}
+.lpanel .res .where {{ color: @alder-ink-3; font-size: {small}px; }}
+.lpanel .empty {{ color: @alder-ink-3; padding: 22px; }}
+.lpanel .lfoot {{ min-height: 44px; padding: 0 18px; border-top: 1px solid @alder-hairline;
+  background: @alder-fill-1; color: @alder-ink-2; font-size: {small}px; }}
+
+/* The full-screen grid: white on the dimmed wallpaper. */
+.fsveil {{ background: {fs_veil}; {backdrop} padding: 72px 0 0 0; color: {fs_ink}; }}
+.fsveil entry.fs-entry {{ min-height: 56px; border-radius: {pill}px; background: {fs_fill};
+  box-shadow: inset 0 0 0 1px {fs_edge}; border: none; padding: 0 22px; font-size: {body_lg}px;
+  color: {fs_ink}; caret-color: {fs_ink}; }}
+.fsveil entry.fs-entry text {{ color: {fs_ink}; }}
+.fsveil .fs-chips .chip {{ background: none; box-shadow: none; color: {fs_ink_2}; font-size: 13px; }}
+.fsveil .fs-chips .chip.on {{ background: {fs_fill_on}; color: {fs_ink}; box-shadow: inset 0 0 0 1px {fs_edge}; }}
+.fsveil flowbox flowboxchild {{ padding: 12px 8px; border-radius: 14px; }}
+.fsveil flowbox flowboxchild:hover {{ background: {fs_fill}; }}
+.fsveil .tile {{ min-width: 148px; }}
+.fsveil entry.fs-entry:focus-within {{ outline: none; box-shadow: inset 0 0 0 1px {fs_edge}; }}
+.fsveil entry.fs-entry image {{ -gtk-icon-size: 18px; margin-right: 8px; color: {fs_ink_2}; }}
+.fsveil .tile label {{ color: {fs_ink}; font-size: 12.5px; font-weight: 500; }}
+.fsveil .tile-icon {{ -gtk-icon-shadow: 0 3px 5px {icon_shadow}; }}
+
+/* The taskbar's launcher buttons: the mark and the grid button, pressed while their surface is open. */
+window.alder-bar .tb-btn.pressed {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
+",
+        veil = rgba_alpha(p, "shadow", 0.22),
+        fs_veil = rgba_alpha(p, "shadow", 0.58),
+        panel_bg = c(panel),
+        sheet = t.radius("sheet"),
+        pill = t.radius("pill"),
+        chip_r = t.radius("chip"),
+        ring = rgba_alpha(p, "shadow", 0.12),
+        shadow = rgba_alpha(p, "shadow", 0.5),
+        shadow_soft = rgba_alpha(p, "shadow", 0.25),
+        small = t.type_size("small"),
+        body_lg = t.type_size("body-lg"),
+        // The grid sits on a dark veil in either scheme: its text is the dark palette's ink.
+        fs_ink = rgba(t.dark.get("ink")),
+        fs_ink_2 = rgba(t.dark.get("ink-2")),
+        fs_fill = rgba(t.dark.get("fill-2")),
+        fs_fill_on = rgba(t.dark.get("fill-3")),
+        fs_edge = rgba(t.dark.get("hairline-strong")),
+        icon_shadow = rgba_alpha(p, "shadow", 0.2),
+    )
 }
 
 fn rgba_alpha(p: &Palette, name: &str, factor: f32) -> String {

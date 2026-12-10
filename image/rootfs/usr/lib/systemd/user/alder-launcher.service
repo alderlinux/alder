@@ -1,0 +1,12 @@
+[Unit]
+Description=Alder launcher (search panel and app grid, resident)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+
+[Service]
+Type=dbus
+BusName=org.alder.Launcher
+ExecStart=/usr/libexec/alder-launcher
+Restart=always
+RestartSec=1
+Slice=session.slice

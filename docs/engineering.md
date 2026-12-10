@@ -39,7 +39,7 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`alder-kwin`** | edge | adapter | The only code that speaks to KWin: the window list and virtual desktops in, model events out; shell actions in, requests out. A thin internal boundary, not a swappable backend. |
 | `alder-system` | edge | adapter | D-Bus clients behind ports: NetworkManager, BlueZ, UPower, PipeWire/WirePlumber, logind, the notification bus name, the settings portal, Groves' interface. |
 | **`alder-ui`** | edge | ui | Presentation shared by the shell and the apps: loading the generated stylesheet, Alder's widgets, icons, layer-shell setup. No decisions. |
-| **`alder-taskbar`**, `alder-launcher`, **`alder-notifyd`**, `alder-notifications`, `alder-quick-settings` | edge | app | The shell's processes. Each wires adapters to a model and presents it. |
+| **`alder-taskbar`**, **`alder-launcher`**, **`alder-notifyd`**, `alder-notifications`, `alder-quick-settings` | edge | app | The shell's processes. Each wires adapters to a model and presents it. |
 | `alder-update` | edge | app | The update service and its interface: bootc and Flatpak behind ports, driving `alder-update-core`. |
 | **`alder-wallpaper`**, **`alder-lockd`** | edge | app | The wallpaper's background layer surface; the bridge from logind's `Lock` to KWin's screen locker. |
 | `alder-settings`, `alder-welcome`, `alder-installer` | edge | app | Alder's Settings (with the appearance service), first run, the installer's front end. |

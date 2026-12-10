@@ -298,6 +298,8 @@
   --shell-preview-card: 216px;
   --shell-toast-width: 372px;
   --shell-panel-width: 392px;
+  --shell-launcher-width: 760px;
+  --shell-launcher-top: 132px;
 }
 :root {
   --fs-caption: 11px;

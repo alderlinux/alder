@@ -1,0 +1,21 @@
+[package]
+name = "alder-launcher"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder's launcher: the centred search panel and the full-screen app grid"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[dependencies]
+alder-shell-model = { path = "../alder-shell-model" }
+alder-kwin = { path = "../alder-kwin" }
+alder-ui = { path = "../alder-ui" }
+alder-tokens = { path = "../alder-tokens" }
+gtk4 = { version = "0.11", features = ["v4_12"] }
+gtk4-layer-shell = "0.9"
+glib-unix = "0.22"
+gio-unix = "0.22"

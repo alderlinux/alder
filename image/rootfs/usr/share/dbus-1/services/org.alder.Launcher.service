@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.alder.Launcher
+Exec=/usr/libexec/alder-launcher
+SystemdService=alder-launcher.service

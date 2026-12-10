@@ -1,0 +1,577 @@
+//! The launcher's decisions: what a query finds, in which order, and how the full-screen grid
+//! sorts apps into categories (`m1-2-launcher.png`, `04b-launcher-fullscreen.png`).
+//!
+//! Core tier, no I/O. The edge ([`alder-launcher`]) builds [`Entry`] values from the desktop
+//! files, the home directory and the window list, and draws what [`search`] returns. Results are
+//! grouped Apps, Settings, Files, Windows, in that order, at most [`GROUP_LIMIT`] in a group.
+//! The result depends only on the entries and the query, never on their order of arrival.
+
+use crate::WindowId;
+
+/// Most results in one group when the filter is All.
+pub const GROUP_LIMIT: usize = 4;
+/// Most results when one filter chip narrows the list to one group.
+pub const FILTERED_LIMIT: usize = 8;
+
+/// What kind of thing a result is. The declaration order is the order of the groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    App,
+    Setting,
+    File,
+    Window,
+}
+
+impl Kind {
+    pub fn heading(self) -> &'static str {
+        match self {
+            Kind::App => "Apps",
+            Kind::Setting => "Settings",
+            Kind::File => "Files",
+            Kind::Window => "Windows",
+        }
+    }
+}
+
+/// The filter chips, in the order `Tab` visits them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Filter {
+    #[default]
+    All,
+    Apps,
+    Files,
+    Settings,
+    Windows,
+}
+
+impl Filter {
+    pub const ALL: [Filter; 5] = [
+        Filter::All,
+        Filter::Apps,
+        Filter::Files,
+        Filter::Settings,
+        Filter::Windows,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Filter::All => "All",
+            Filter::Apps => "Apps",
+            Filter::Files => "Files",
+            Filter::Settings => "Settings",
+            Filter::Windows => "Windows",
+        }
+    }
+
+    /// The next chip, wrapping from Windows back to All.
+    pub fn next(self) -> Filter {
+        step(&Self::ALL, self, false)
+    }
+
+    pub fn previous(self) -> Filter {
+        step(&Self::ALL, self, true)
+    }
+
+    fn admits(self, kind: Kind) -> bool {
+        match self {
+            Filter::All => true,
+            Filter::Apps => kind == Kind::App,
+            Filter::Files => kind == Kind::File,
+            Filter::Settings => kind == Kind::Setting,
+            Filter::Windows => kind == Kind::Window,
+        }
+    }
+}
+
+/// The element after (or before) `current` in `all`, wrapping; `current` itself if it is not there.
+fn step<T: Copy + PartialEq>(all: &[T], current: T, back: bool) -> T {
+    let found =
+        |it: &mut dyn Iterator<Item = &T>| it.skip_while(|x| **x != current).nth(1).copied();
+    let next = if back {
+        found(&mut all.iter().rev().cycle().take(all.len().saturating_mul(2)))
+    } else {
+        found(&mut all.iter().cycle().take(all.len().saturating_mul(2)))
+    };
+    next.unwrap_or(current)
+}
+
+/// One thing the launcher can open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub kind: Kind,
+    /// What the edge needs to open it: a desktop-file id, a settings page id, a path, a window.
+    pub key: String,
+    pub name: String,
+    /// The grey text after the name: where a file is, which app a window belongs to.
+    pub detail: String,
+    /// Extra words that find it without being shown (generic name, keywords).
+    pub keywords: Vec<String>,
+    /// The right-hand text: "Open", "Edited 12 min ago", "Folder".
+    pub trailing: String,
+    /// Set for windows: what to activate.
+    pub window: Option<WindowId>,
+}
+
+impl Entry {
+    pub fn new(kind: Kind, key: &str, name: &str) -> Self {
+        Entry {
+            kind,
+            key: key.to_owned(),
+            name: name.to_owned(),
+            detail: String::new(),
+            keywords: Vec::new(),
+            trailing: String::new(),
+            window: None,
+        }
+    }
+}
+
+/// A group of results under one heading.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    pub kind: Kind,
+    pub entries: Vec<Entry>,
+}
+
+/// How well `entry` matches `query` (already lower case, trimmed). Higher is better; `None` is no
+/// match. An empty query matches everything equally.
+pub fn score(query: &str, entry: &Entry) -> Option<u32> {
+    if query.is_empty() {
+        return Some(0);
+    }
+    let name = entry.name.to_lowercase();
+    let best_name = if name == query {
+        Some(1000)
+    } else if name.starts_with(query) {
+        Some(800)
+    } else if name
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| w.starts_with(query))
+    {
+        Some(600)
+    } else if name.contains(query) {
+        Some(400)
+    } else if is_subsequence(query, &name) {
+        Some(100)
+    } else {
+        None
+    };
+    let secondary = entry
+        .keywords
+        .iter()
+        .map(String::as_str)
+        .chain(std::iter::once(entry.detail.as_str()))
+        .any(|k| k.to_lowercase().contains(query))
+        .then_some(200);
+    best_name.max(secondary)
+}
+
+fn is_subsequence(needle: &str, hay: &str) -> bool {
+    let mut chars = hay.chars();
+    needle.chars().all(|n| chars.any(|h| h == n))
+}
+
+/// The grouped results for a query under a filter.
+///
+/// Within a group: better score first, then name, then key, so the order is total and the same
+/// for any permutation of `entries`. Empty groups are left out.
+pub fn search(entries: &[Entry], query: &str, filter: Filter) -> Vec<Group> {
+    let q = query.trim().to_lowercase();
+    let limit = if filter == Filter::All {
+        GROUP_LIMIT
+    } else {
+        FILTERED_LIMIT
+    };
+    let kinds = [Kind::App, Kind::Setting, Kind::File, Kind::Window];
+    kinds
+        .into_iter()
+        .filter(|k| filter.admits(*k))
+        .filter_map(|kind| {
+            let mut hits: Vec<(u32, &Entry)> = entries
+                .iter()
+                .filter(|e| e.kind == kind)
+                .filter_map(|e| score(&q, e).map(|s| (s, e)))
+                .collect();
+            hits.sort_by(|a, b| {
+                b.0.cmp(&a.0)
+                    .then_with(|| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()))
+                    .then_with(|| a.1.key.cmp(&b.1.key))
+            });
+            hits.truncate(limit);
+            (!hits.is_empty()).then(|| Group {
+                kind,
+                entries: hits.into_iter().map(|(_, e)| e.clone()).collect(),
+            })
+        })
+        .collect()
+}
+
+/// The result `Enter` opens: the first of the first group.
+pub fn first(groups: &[Group]) -> Option<&Entry> {
+    groups.first().and_then(|g| g.entries.first())
+}
+
+/// The flat list of results in display order, for moving the selection with the arrow keys.
+pub fn flatten(groups: &[Group]) -> Vec<&Entry> {
+    groups.iter().flat_map(|g| g.entries.iter()).collect()
+}
+
+/// Where the selection goes after `delta` steps (wrapping) in a list of `len` results.
+pub fn move_selection(selected: usize, len: usize, delta: isize) -> usize {
+    let Some(last) = len.checked_sub(1) else {
+        return 0;
+    };
+    let selected = selected.min(last);
+    let by = delta.unsigned_abs().checked_rem(len).unwrap_or(0);
+    let to = if delta >= 0 {
+        selected.saturating_add(by)
+    } else {
+        selected.saturating_add(len).saturating_sub(by)
+    };
+    to.checked_rem(len).unwrap_or(0)
+}
+
+/// What the launcher shows right now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surface {
+    Hidden,
+    /// The centred search panel.
+    Search,
+    /// The full-screen app grid.
+    Grid,
+}
+
+impl Surface {
+    pub fn name(self) -> &'static str {
+        match self {
+            Surface::Hidden => "hidden",
+            Surface::Search => "search",
+            Surface::Grid => "grid",
+        }
+    }
+
+    /// Where a shortcut or a button asks to go: asking for what is shown closes it, asking for
+    /// the other surface switches to it.
+    pub fn toggled(self, wanted: Surface) -> Surface {
+        if self == wanted {
+            Surface::Hidden
+        } else {
+            wanted
+        }
+    }
+}
+
+/// What a fresh session pins, in order: Files, the terminal, Settings (desktop-file ids without
+/// `.desktop`). The taskbar and the grid's Pinned chip read the same list. `from_env` is
+/// `$ALDER_PINS` (comma separated) and overrides, until the pins live in Settings.
+pub const DEFAULT_PINS: &[&str] = &["org.gnome.Nautilus", "org.kde.konsole", "systemsettings"];
+
+pub fn pins(from_env: Option<&str>) -> Vec<String> {
+    match from_env {
+        Some(s) => s
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        None => DEFAULT_PINS.iter().map(|s| (*s).to_owned()).collect(),
+    }
+}
+
+/// The full-screen grid's category chips, in display order (`04b-launcher-fullscreen.png`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Category {
+    All,
+    Pinned,
+    Development,
+    Graphics,
+    Internet,
+    Office,
+    System,
+    Groves,
+}
+
+impl Category {
+    pub const ALL: [Category; 8] = [
+        Category::All,
+        Category::Pinned,
+        Category::Development,
+        Category::Graphics,
+        Category::Internet,
+        Category::Office,
+        Category::System,
+        Category::Groves,
+    ];
+
+    pub fn next(self) -> Category {
+        step(&Self::ALL, self, false)
+    }
+
+    pub fn previous(self) -> Category {
+        step(&Self::ALL, self, true)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Category::All => "All",
+            Category::Pinned => "Pinned",
+            Category::Development => "Development",
+            Category::Graphics => "Graphics",
+            Category::Internet => "Internet",
+            Category::Office => "Office",
+            Category::System => "System",
+            Category::Groves => "From groves",
+        }
+    }
+
+    /// The category a desktop file's `Categories=` list puts an app in. The first rule that
+    /// matches wins; an app that matches none is only in All. `All`, `Pinned` and `Groves` are
+    /// never returned: they come from the user's pins and from where the app lives.
+    pub fn of(desktop_categories: &[&str]) -> Option<Category> {
+        let has = |names: &[&str]| desktop_categories.iter().any(|c| names.contains(c));
+        if has(&["Development", "IDE", "TerminalEmulator"]) {
+            Some(Category::Development)
+        } else if has(&[
+            "Graphics",
+            "Photography",
+            "2DGraphics",
+            "RasterGraphics",
+            "VectorGraphics",
+        ]) {
+            Some(Category::Graphics)
+        } else if has(&["Network", "WebBrowser", "Email", "InstantMessaging", "Chat"]) {
+            Some(Category::Internet)
+        } else if has(&[
+            "Office",
+            "Calendar",
+            "TextEditor",
+            "Spreadsheet",
+            "WordProcessor",
+        ]) {
+            Some(Category::Office)
+        } else if has(&["System", "Settings", "Monitor", "Utility", "FileManager"]) {
+            Some(Category::System)
+        } else {
+            None
+        }
+    }
+}
+
+/// An app in the grid.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GridApp {
+    pub key: String,
+    pub name: String,
+    pub category: Option<Category>,
+    pub pinned: bool,
+    pub from_grove: bool,
+}
+
+/// The apps the grid shows for a category chip and a search box, by name, case-insensitively.
+pub fn grid(apps: &[GridApp], category: Category, query: &str) -> Vec<GridApp> {
+    let q = query.trim().to_lowercase();
+    let mut out: Vec<GridApp> = apps
+        .iter()
+        .filter(|a| match category {
+            Category::All => true,
+            Category::Pinned => a.pinned,
+            Category::Groves => a.from_grove,
+            Category::Development
+            | Category::Graphics
+            | Category::Internet
+            | Category::Office
+            | Category::System => a.category == Some(category),
+        })
+        .filter(|a| {
+            q.is_empty() || {
+                let n = a.name.to_lowercase();
+                n.contains(&q) || is_subsequence(&q, &n)
+            }
+        })
+        .cloned()
+        .collect();
+    out.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.key.cmp(&b.key))
+    });
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn e(kind: Kind, name: &str) -> Entry {
+        Entry::new(kind, name, name)
+    }
+
+    fn arb_entry() -> impl Strategy<Value = Entry> {
+        (
+            prop::sample::select(vec![Kind::App, Kind::Setting, Kind::File, Kind::Window]),
+            "[a-zA-Z ]{1,10}",
+            "[a-z0-9]{1,6}",
+        )
+            .prop_map(|(kind, name, key)| Entry::new(kind, &key, &name))
+    }
+
+    #[test]
+    fn mockup_text_query() {
+        let entries = vec![
+            e(Kind::App, "Text Editor"),
+            e(Kind::Setting, "Text & Fonts"),
+            e(Kind::File, "textures"),
+            e(Kind::File, "context.md"),
+            e(Kind::Window, "principles.md"),
+            e(Kind::App, "Files"),
+        ];
+        let g = search(&entries, "text", Filter::All);
+        let kinds: Vec<_> = g.iter().map(|g| g.kind).collect();
+        assert_eq!(kinds, [Kind::App, Kind::Setting, Kind::File]);
+        assert_eq!(first(&g).unwrap().name, "Text Editor");
+        // textures (prefix) ranks above context.md (substring).
+        assert_eq!(g[2].entries[0].name, "textures");
+    }
+
+    #[test]
+    fn at_most_four_per_group_and_eight_when_filtered() {
+        let entries: Vec<_> = (0..20).map(|i| e(Kind::App, &format!("App {i}"))).collect();
+        assert_eq!(
+            search(&entries, "app", Filter::All)[0].entries.len(),
+            GROUP_LIMIT
+        );
+        assert_eq!(
+            search(&entries, "app", Filter::Apps)[0].entries.len(),
+            FILTERED_LIMIT
+        );
+        assert!(search(&entries, "app", Filter::Files).is_empty());
+    }
+
+    #[test]
+    fn keywords_and_detail_find_an_entry() {
+        let mut a = e(Kind::App, "Files");
+        a.keywords = vec!["nautilus".into()];
+        assert!(search(&[a], "nautilus", Filter::All).len() == 1);
+    }
+
+    #[test]
+    fn tab_visits_every_chip_once_and_wraps() {
+        let mut f = Filter::All;
+        let mut seen = vec![f];
+        for _ in 0..4 {
+            f = f.next();
+            seen.push(f);
+        }
+        assert_eq!(seen, Filter::ALL);
+        assert_eq!(f.next(), Filter::All);
+        assert_eq!(Filter::All.previous(), Filter::Windows);
+    }
+
+    #[test]
+    fn category_chips_cycle() {
+        let mut c = Category::All;
+        for _ in 0..Category::ALL.len() {
+            c = c.next();
+        }
+        assert_eq!(c, Category::All);
+        assert_eq!(Category::All.previous(), Category::Groves);
+    }
+
+    #[test]
+    fn selection_wraps() {
+        assert_eq!(move_selection(0, 3, -1), 2);
+        assert_eq!(move_selection(2, 3, 1), 0);
+        assert_eq!(move_selection(1, 0, 1), 0);
+    }
+
+    #[test]
+    fn categories_from_desktop_files() {
+        assert_eq!(
+            Category::of(&["Development", "IDE"]),
+            Some(Category::Development)
+        );
+        assert_eq!(
+            Category::of(&["Network", "WebBrowser"]),
+            Some(Category::Internet)
+        );
+        assert_eq!(Category::of(&["GNOME", "GTK"]), None);
+    }
+
+    #[test]
+    fn the_same_request_closes_another_switches() {
+        use Surface::*;
+        assert_eq!(Hidden.toggled(Search), Search);
+        assert_eq!(Search.toggled(Search), Hidden);
+        assert_eq!(Search.toggled(Grid), Grid);
+        assert_eq!(Grid.toggled(Grid), Hidden);
+    }
+
+    #[test]
+    fn pins_default_and_override() {
+        assert_eq!(pins(None).len(), DEFAULT_PINS.len());
+        assert_eq!(pins(Some(" a, b ,,c")), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn grid_filters_and_sorts() {
+        let app = |n: &str, c, pinned| GridApp {
+            key: n.into(),
+            name: n.into(),
+            category: c,
+            pinned,
+            from_grove: false,
+        };
+        let apps = vec![
+            app("Terminal", Some(Category::Development), true),
+            app("Calculator", Some(Category::Office), false),
+            app("Builder", Some(Category::Development), false),
+        ];
+        let names = |v: Vec<GridApp>| v.into_iter().map(|a| a.name).collect::<Vec<_>>();
+        assert_eq!(
+            names(grid(&apps, Category::All, "")),
+            ["Builder", "Calculator", "Terminal"]
+        );
+        assert_eq!(
+            names(grid(&apps, Category::Development, "")),
+            ["Builder", "Terminal"]
+        );
+        assert_eq!(names(grid(&apps, Category::Pinned, "")), ["Terminal"]);
+        assert_eq!(names(grid(&apps, Category::All, "calc")), ["Calculator"]);
+    }
+
+    proptest! {
+        #[test]
+        fn order_of_entries_does_not_change_results(
+            mut entries in prop::collection::vec(arb_entry(), 0..30),
+            q in "[a-z]{0,3}",
+        ) {
+            let a = search(&entries, &q, Filter::All);
+            entries.reverse();
+            prop_assert_eq!(a, search(&entries, &q, Filter::All));
+        }
+
+        #[test]
+        fn groups_are_ordered_bounded_and_match(
+            entries in prop::collection::vec(arb_entry(), 0..30),
+            q in "[a-z]{0,3}",
+        ) {
+            let g = search(&entries, &q, Filter::All);
+            prop_assert!(g.windows(2).all(|w| w[0].kind < w[1].kind));
+            for grp in &g {
+                prop_assert!(!grp.entries.is_empty() && grp.entries.len() <= GROUP_LIMIT);
+                for en in &grp.entries {
+                    prop_assert_eq!(en.kind, grp.kind);
+                    prop_assert!(score(&q, en).is_some());
+                }
+            }
+        }
+
+        #[test]
+        fn selection_stays_in_range(sel in 0usize..50, len in 0usize..50, d in -100isize..100) {
+            let n = move_selection(sel, len, d);
+            prop_assert!(n < len.max(1));
+        }
+    }
+}

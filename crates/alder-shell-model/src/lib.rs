@@ -15,6 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod launcher;
 pub mod notify;
 use std::fmt;
 

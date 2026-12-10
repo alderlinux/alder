@@ -11,6 +11,8 @@ use crate::{Shared, launch};
 
 /// Where the Alder mark is installed.
 const MARK: &str = "/usr/share/alder/alder-mark.svg";
+const LAUNCHER: &str = "org.alder.Launcher";
+const LAUNCHER_PATH: &str = "/org/alder/Launcher";
 
 pub struct Bar {
     window: gtk::Window,
@@ -52,6 +54,15 @@ impl Bar {
         glyph.set_pixel_size(28);
         mark.set_child(Some(&glyph));
         left.append(&mark);
+        let grid = gtk::Button::new();
+        grid.add_css_class("tb-btn");
+        grid.add_css_class("tb-grid");
+        let grid_glyph = gtk::Image::from_icon_name("view-app-grid-symbolic");
+        grid_glyph.set_pixel_size(18);
+        grid.set_child(Some(&grid_glyph));
+        grid.set_tooltip_text(Some("All apps"));
+        left.append(&grid);
+        wire_launcher(&mark, &grid);
         let pager = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         pager.add_css_class("pager");
         pager.set_valign(gtk::Align::Center);
@@ -280,4 +291,49 @@ pub fn refresh(shared: &Shared) {
         }
     }
     *bar.shown.borrow_mut() = (items, entries);
+}
+
+/// The launcher is another process: `org.alder.Launcher`, reached through its exported actions.
+/// The mark opens the search panel, the grid button the full-screen grid; each shows as pressed
+/// while its surface is open (the launcher's read-only `mode` state says which).
+fn wire_launcher(mark: &gtk::Button, grid: &gtk::Button) {
+    let conn = match gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("launcher: no session bus: {e}");
+            return;
+        }
+    };
+    let group = gio::DBusActionGroup::get(&conn, Some(LAUNCHER), LAUNCHER_PATH);
+    for (button, action) in [(mark, "toggle-search"), (grid, "toggle-grid")] {
+        let g = group.clone();
+        button.connect_clicked(move |_| g.activate_action(action, None));
+    }
+    let (m, gr) = (mark.clone(), grid.clone());
+    let show = move |mode: &str| {
+        m.set_css_classes(&css_classes(&m, mode == "search"));
+        gr.set_css_classes(&css_classes(&gr, mode == "grid"));
+    };
+    let s = show.clone();
+    group.connect_action_state_changed(Some("mode"), move |_, _, state| {
+        if let Some(m) = state.str() {
+            s(m);
+        }
+    });
+    // Listing the actions is what makes GIO describe the group, which also starts the launcher
+    // through its D-Bus activation file, so the first click is as fast as the second.
+    group.list_actions();
+}
+
+fn css_classes(b: &gtk::Button, pressed: bool) -> Vec<&'static str> {
+    let mut v = vec!["tb-btn"];
+    for c in ["tb-mark", "tb-grid"] {
+        if b.has_css_class(c) {
+            v.push(c);
+        }
+    }
+    if pressed {
+        v.push("pressed");
+    }
+    v
 }
