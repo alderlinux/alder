@@ -1,0 +1,15 @@
+[package]
+name = "groves-xtask"
+description = "Groves developer tools: generate the GTK stylesheets from the design tokens"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde_json = "1"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "tools"

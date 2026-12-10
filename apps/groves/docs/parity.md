@@ -1,0 +1,35 @@
+# Visual parity with the v3 mockups
+
+Mockups are in [`docs/design/`](design), copied from `alderlinux/alder`. Screenshots are in
+`docs/screenshots/`, drawn by the app itself (`GROVES_SCREENSHOT`, GTK's Cairo renderer, 1320x780). Real Podman 5.7 with
+Alpine 3.21 groves stands in for the mockup's Ubuntu, Fedora, Arch and Debian ones.
+
+| Mockup | Screenshot | Gaps that remain |
+| --- | --- | --- |
+| 08-groves | `groves-all.png`, `groves-all-dark.png`, `groves-creating.png` | Two equal columns at this width, one when narrow, three when wide. No Library section (Exported apps, Images). No Default chip shown in the shots (it appears once a default is chosen). Card outline for the focused card only. Stat cells show "not measured" until Podman has sized the writable layer (slow on a loaded machine). No window shadow or rounded outer corners. |
+| 08b-grove-detail | `groves-detail.png`, `groves-detail-dark.png` | No "Exported to Alder", History or Change-limit rows; no stat sparklines. |
+| 08c-grove-create | `groves-new.png` | Dialog is one scrolling page; the curated names are a proposal and unverified. |
+| 08d-grove-update | `groves-update.png` | Progress is an indeterminate bar with a step line; the per-package list is behind Show log. |
+| 08e-groves-launcher | not applicable | The launcher is the shell's, not the app's. |
+| 08f-groves-terminal-code | not applicable | Ghostty and VS Code are other programs. Groves only launches them; there is no embedded terminal and no grove chip on their windows (the shell's job). |
+| 08g-groves-first-run | `groves-first-run.png`, `groves-first-run-dark.png` | Hero is smaller than the mockup and has no app icon above it; the sentence stops before "Alder itself stays unchanged..." (Groves also ships outside Alder). The curated cards show the suggested name, not "apt, long-term support". The sidebar shows an empty GROVES heading and the header buttons stay visible. The hint line is as specified. |
+| 08h-groves-states | `groves-error.png`, `groves-delete.png`, `groves-update.png` | Stopped, Running, Creating, Updating, Image missing and Error are all drawn; there is no side-by-side sheet of states. |
+| 08i-groves-in-the-shell | not applicable | Taskbar, notifications and overview belong to the shell. |
+
+## Header bar and window controls
+Done in `gtk.css` (generated): soft rounded buttons filled with `fill-2`, square rounded window
+controls, a hairline divider before them, no header shadow. Not possible in `gtk.css` alone:
+the controls' exact glyphs and spacing (the compositor or libadwaita draws them), the mockup's
+drop shadow and window radius (the compositor's), and moving the search field into the bar.
+
+## Fonts
+Inter and JetBrains Mono (variable, SIL OFL 1.1, licences in `data/fonts/`) are embedded. At start
+the app writes them to `$XDG_CACHE_HOME/groves/fonts` and points `FONTCONFIG_FILE` at a small
+file that includes the host configuration plus that directory, since GTK cannot load fonts from
+memory. The Flatpak also installs them to `/app/share/fonts`. Inter's optical-size axis is left to
+fontconfig, which does not select the Display cut by itself, so large text may differ slightly.
+
+## Tokens
+`data/design/tokens.json` is v3.1. The generated dark stylesheet uses the palette named by
+`color.dark.default` (charcoal). Graphite, blue-black, true-dark and the seven accents are not
+generated; choosing them is Settings' job.

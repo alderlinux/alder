@@ -1,0 +1,36 @@
+# Security policy
+
+## Supported versions
+
+Groves is not released. From its first release on Flathub, the latest release
+will receive fixes.
+
+## Reporting a vulnerability
+
+Report privately through GitHub's
+[security advisory form](https://github.com/alderlinux/groves/security/advisories/new).
+Please do not open a public issue.
+
+Include the version or the source commit, the distribution and Podman
+version, the steps to reproduce, and what an attacker gains. You will get an
+acknowledgement within a week.
+
+## Scope
+
+In scope:
+
+- Groves' own code: the app, the Podman client, the `groves enter` and
+  `groves run` commands, the D-Bus interface, and later the init program;
+- what Groves asks Podman to do: a grove that gets more access to the host
+  than its definition states, a name or image reference that reaches a shell,
+  a delete that removes more than the user confirmed;
+- the Flatpak's permissions: any that is broader than the manifest explains.
+
+A grove is not a security boundary. It is a development environment that
+shares the user's session with the host on purpose (its home, the network,
+devices), in the same way a Distrobox box does. "A program inside a grove can
+reach the host" is the design, stated in the app, not a vulnerability.
+
+Out of scope here, and reported to their own projects: Podman, the container
+images, Distrobox's scripts as upstream ships them, Flatpak, and software
+installed inside a grove.

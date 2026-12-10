@@ -1,0 +1,36 @@
+/// What can go wrong in the engine.
+#[derive(Debug, thiserror::Error)]
+pub enum EngineError {
+    /// Podman said no.
+    #[error(transparent)]
+    Podman(#[from] groves_podman::Error),
+    /// The filesystem said no.
+    #[error("{what}: {source}")]
+    Io {
+        /// What was being done.
+        what: String,
+        /// Why it failed.
+        source: std::io::Error,
+    },
+    /// The definition file is unreadable.
+    #[error(transparent)]
+    Definition(#[from] groves_core::definition::DefinitionError),
+    /// The grove's setup did not finish.
+    #[error("the grove's first start did not complete: {0}")]
+    SetupFailed(String),
+    /// The user cancelled.
+    #[error("cancelled")]
+    Cancelled,
+    /// No terminal or editor could be launched.
+    #[error("{0}")]
+    Launch(String),
+}
+
+impl EngineError {
+    pub(crate) fn io(what: impl Into<String>, source: std::io::Error) -> Self {
+        Self::Io {
+            what: what.into(),
+            source,
+        }
+    }
+}

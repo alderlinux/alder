@@ -1,0 +1,335 @@
+//! Podman's libpod response types, as recorded in
+//! `crates/groves-podman/tests/fixtures`. Fields Groves does not use are not
+//! declared; fields Podman may omit have defaults, so a newer or older Podman
+//! (4.9, 5.x, 6.x) still parses.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// `GET /libpod/containers/json` element.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ContainerSummary {
+    /// Full container ID.
+    pub id: String,
+    /// Names (Podman gives one).
+    pub names: Vec<String>,
+    /// Image reference as created.
+    pub image: String,
+    /// Image ID.
+    #[serde(rename = "ImageID")]
+    pub image_id: String,
+    /// `running`, `exited`, `created`, `configured`, `paused`, `stopping`...
+    pub state: String,
+    /// Labels.
+    pub labels: Option<BTreeMap<String, String>>,
+    /// Creation time (RFC 3339).
+    pub created: String,
+    /// Start time, Unix seconds.
+    pub started_at: i64,
+}
+
+impl ContainerSummary {
+    /// The first name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        self.names.first().map_or("", String::as_str)
+    }
+
+    /// A label's value.
+    #[must_use]
+    pub fn label(&self, key: &str) -> Option<&str> {
+        self.labels
+            .as_ref()
+            .and_then(|m| m.get(key))
+            .map(String::as_str)
+    }
+
+    /// Whether the container is running.
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        self.state == "running"
+    }
+}
+
+/// `GET /libpod/containers/{name}/json?size=true`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ContainerInspect {
+    /// Full ID.
+    pub id: String,
+    /// Name.
+    pub name: String,
+    /// The image the container was made from, by name.
+    pub image_name: String,
+    /// Digest of that image.
+    pub image_digest: String,
+    /// Size of the container's writable layer.
+    pub size_rw: Option<i64>,
+    /// Size of the whole root filesystem.
+    pub size_root_fs: Option<i64>,
+    /// State.
+    pub state: InspectState,
+    /// Configuration.
+    pub config: InspectConfig,
+}
+
+/// The state block of an inspect.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct InspectState {
+    /// `running`, `exited`...
+    pub status: String,
+    /// Whether it is running.
+    pub running: bool,
+    /// Exit code of the last run.
+    pub exit_code: i64,
+    /// Error text, when it failed to start.
+    pub error: String,
+    /// RFC 3339.
+    pub started_at: String,
+    /// RFC 3339.
+    pub finished_at: String,
+}
+
+/// The config block of an inspect.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct InspectConfig {
+    /// Labels.
+    pub labels: Option<BTreeMap<String, String>>,
+    /// `KEY=value` strings.
+    pub env: Option<Vec<String>>,
+    /// Entrypoint.
+    pub entrypoint: Option<StringOrList>,
+    /// Command.
+    pub cmd: Option<Vec<String>>,
+}
+
+/// Podman gives some fields as a string and some as a list.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum StringOrList {
+    /// A list.
+    List(Vec<String>),
+    /// A string.
+    Text(String),
+}
+
+/// `GET /libpod/containers/stats` envelope.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct StatsReport {
+    /// Podman's error, if any.
+    pub error: Option<StatsError>,
+    /// One entry per container.
+    pub stats: Vec<ContainerStats>,
+}
+
+/// An error inside a stats report.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct StatsError {
+    /// Message.
+    pub message: String,
+}
+
+/// One container's counters at one instant. All integers: CPU in
+/// nanoseconds, memory in bytes.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ContainerStats {
+    /// Full ID.
+    #[serde(rename = "ContainerID")]
+    pub container_id: String,
+    /// Name.
+    pub name: String,
+    /// Cumulative CPU time used.
+    #[serde(rename = "CPUNano")]
+    pub cpu_nano: u64,
+    /// Host clock at the sample.
+    pub system_nano: u64,
+    /// Resident memory.
+    pub mem_usage: u64,
+    /// The limit; the host's memory when there is none.
+    pub mem_limit: u64,
+}
+
+/// `GET /libpod/images/json` element.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ImageSummary {
+    /// ID.
+    pub id: String,
+    /// Names (`repo:tag`).
+    pub names: Option<Vec<String>>,
+    /// Size in bytes.
+    pub size: u64,
+    /// Digest.
+    pub digest: String,
+    /// Containers using it.
+    pub containers: i64,
+}
+
+/// One line of `GET /libpod/events`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Event {
+    /// `container`, `image`...
+    #[serde(rename = "Type")]
+    pub kind: String,
+    /// `start`, `died`, `remove`...
+    #[serde(rename = "Action")]
+    pub action: String,
+    /// Who.
+    #[serde(rename = "Actor")]
+    pub actor: EventActor,
+    /// Unix nanoseconds.
+    #[serde(rename = "timeNano")]
+    pub time_nano: i64,
+}
+
+/// The subject of an event.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct EventActor {
+    /// Container or image ID.
+    #[serde(rename = "ID")]
+    pub id: String,
+    /// Attributes, including `name` and the labels.
+    #[serde(rename = "Attributes")]
+    pub attributes: BTreeMap<String, String>,
+}
+
+/// One line of a pull stream.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct PullLine {
+    /// Human text from the puller, such as `Copying blob sha256:...`.
+    pub stream: Option<String>,
+    /// An error.
+    pub error: Option<String>,
+    /// The final line: the image ID.
+    pub id: Option<String>,
+}
+
+/// What a pull line means.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PullProgress {
+    /// A layer started copying.
+    Blob {
+        /// Short digest.
+        short: String,
+    },
+    /// Another step the puller reported, such as "Getting image source signatures".
+    Step(String),
+    /// Finished; the image ID.
+    Done(String),
+    /// Failed.
+    Failed(String),
+}
+
+impl PullLine {
+    /// Interpret the line.
+    #[must_use]
+    pub fn progress(&self) -> Option<PullProgress> {
+        if let Some(e) = &self.error {
+            return Some(PullProgress::Failed(e.clone()));
+        }
+        if let Some(id) = &self.id {
+            return Some(PullProgress::Done(id.clone()));
+        }
+        let text = self.stream.as_deref()?.trim();
+        if text.is_empty() {
+            return None;
+        }
+        if let Some(rest) = text.strip_prefix("Copying blob ") {
+            let digest = rest.trim_start_matches("sha256:");
+            let short: String = digest.chars().take(12).collect();
+            return Some(PullProgress::Blob { short });
+        }
+        Some(PullProgress::Step(text.to_owned()))
+    }
+}
+
+/// Podman's error body.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ApiError {
+    /// Go error chain.
+    pub cause: String,
+    /// Text.
+    pub message: String,
+    /// HTTP status.
+    pub response: u16,
+}
+
+/// `GET /libpod/version`, `Components` omitted.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct VersionInfo {
+    /// Podman's version, e.g. `5.7.0`.
+    pub version: String,
+    /// The API version.
+    #[serde(rename = "ApiVersion")]
+    pub api_version: String,
+    /// The oldest API version it speaks.
+    pub min_api_version: String,
+}
+
+/// `GET /libpod/exec/{id}/json`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ExecInspect {
+    /// Exit code.
+    pub exit_code: i64,
+    /// Still running.
+    pub running: bool,
+}
+
+/// Body of an exec creation that answers `{ "Id": ... }`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct IdResponse {
+    /// ID.
+    pub id: String,
+}
+
+/// A parsed `major.minor.patch`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SemVer {
+    /// Major.
+    pub major: u32,
+    /// Minor.
+    pub minor: u32,
+    /// Patch.
+    pub patch: u32,
+}
+
+impl SemVer {
+    /// Parse `5.7.0` (extra suffixes such as `-dev` are ignored).
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut it = text.trim().split('.');
+        let major = it.next()?.parse().ok()?;
+        let minor = it.next()?.parse().ok()?;
+        let patch_text = it.next().unwrap_or("0");
+        let digits: String = patch_text
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        let patch = digits.parse().unwrap_or(0);
+        Some(Self {
+            major,
+            minor,
+            patch,
+        })
+    }
+}
+
+/// Oldest Podman Groves supports (docs: tested against 4.9, 5.x, 6.x).
+pub const MIN_PODMAN: SemVer = SemVer {
+    major: 4,
+    minor: 9,
+    patch: 0,
+};

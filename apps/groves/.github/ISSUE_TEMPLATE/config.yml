@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/alderlinux/groves/blob/main/SECURITY.md
+    about: Follow the security policy. Do not disclose vulnerabilities in public issues.
+  - name: RFCs for Groves
+    url: https://github.com/alderlinux/alder/blob/main/docs/rfcs/README.md
+    about: Design decisions for Groves are recorded in Alder's RFC registry.
+  - name: Alder Linux
+    url: https://github.com/alderlinux/alder
+    about: The operating system Groves is made for. Problems with Groves on Alder's shell belong there.

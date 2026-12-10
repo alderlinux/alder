@@ -1,0 +1,24 @@
+[package]
+name = "groves-podman"
+description = "A small typed client for Podman's libpod REST API over the rootless Unix socket"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+groves-kernel = { path = "../groves-kernel" }
+groves-core = { path = "../groves-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dev-dependencies]
+groves-core = { path = "../groves-core" }
+groves-kernel = { path = "../groves-kernel" }

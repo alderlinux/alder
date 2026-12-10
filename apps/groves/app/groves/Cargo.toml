@@ -1,0 +1,20 @@
+[package]
+name = "groves"
+description = "Groves: development environments on Podman, for GTK"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "groves"
+path = "src/main.rs"
+
+[dependencies]
+groves-ui = { path = "../groves-ui" }
+groves-engine = { path = "../groves-engine" }
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"

@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a change to what Groves does.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should be true when it is done?
+      description: Observable behaviour, not an implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: contracts
+    attributes:
+      label: Which decisions might change?
+      description: For example a state or an action in the design specification, the definition format, the D-Bus interface, a Flatpak permission. Link any relevant RFC.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds considered
+      description: Including whether this belongs upstream (Podman, Distrobox, Flatpak) or in Alder.

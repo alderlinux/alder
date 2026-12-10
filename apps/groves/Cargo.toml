@@ -1,0 +1,27 @@
+[workspace]
+members = [
+    "crates/groves-kernel",
+    "crates/groves-core",
+    "crates/groves-podman",
+    "crates/groves-engine",
+    "crates/groves-ui",
+    "crates/groves",
+    "crates/groves-xtask",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "GPL-3.0-only"
+repository = "https://github.com/alderlinux/groves"
+homepage = "https://alderlinux.dev"
+
+# Layer order, earliest first: a crate may use crates in its own or an earlier
+# layer, never a later one (AGENTS.md: kernel -> domain -> model -> adapter -> ui -> app -> tools).
+[workspace.metadata.tauten]
+layers = ["kernel", "domain", "model", "adapter", "ui", "app", "tools"]
+
+[profile.release]
+overflow-checks = true

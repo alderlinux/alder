@@ -1,0 +1,231 @@
+use groves_core::curated::CURATED;
+use groves_core::definition::{Definition, DefinitionFile, Options, LABEL_ID};
+use groves_core::reconcile::reconcile;
+use groves_core::spec::{container_spec, HostContext, RootDir};
+use groves_core::stats::cpu_tenths_percent;
+use groves_core::wire::{ContainerStats, ContainerSummary};
+use groves_core::{format, kernel::*};
+use proptest::prelude::*;
+use std::collections::BTreeMap;
+
+fn host() -> HostContext {
+    HostContext {
+        user_name: "user".into(),
+        uid: 1000,
+        gid: 1000,
+        home: "/home/user".into(),
+        shell: "bash".into(),
+        scripts_dir: "/home/user/.local/share/groves/distrobox/1.8.2.6".into(),
+        runtime_dir: Some("/run/user/1000".into()),
+        root_dirs: Some(vec![RootDir {
+            path: "/usr".into(),
+            read_only: true,
+        }]),
+        net_files: vec!["/etc/hosts".into()],
+        var_home: None,
+        crun: true,
+        selinux_sys: false,
+    }
+}
+
+fn def(name: &str, own: bool) -> Definition {
+    Definition {
+        id: GroveId::parse(&"ab".repeat(16)).unwrap(),
+        name: GroveName::parse(name).unwrap(),
+        image: ImageRef::parse(CURATED[1].image).unwrap(),
+        options: Options {
+            own_home: own,
+            ..Options::default()
+        },
+        adopted: false,
+    }
+}
+
+fn summary(name: &str, state: &str, distrobox: bool) -> ContainerSummary {
+    let mut labels = BTreeMap::new();
+    if distrobox {
+        labels.insert("manager".to_owned(), "distrobox".to_owned());
+    }
+    ContainerSummary {
+        id: format!("{:0>64}", name.len()),
+        names: vec![name.to_owned()],
+        image: "quay.io/toolbx/ubuntu-toolbox:26.04".into(),
+        state: state.to_owned(),
+        labels: Some(labels),
+        ..ContainerSummary::default()
+    }
+}
+
+#[test]
+fn spec_own_home_and_projects() {
+    let s = container_spec(&def("rust", true), &host());
+    assert_eq!(s.env["HOME"], "/home/user/Groves/rust");
+    assert!(s
+        .mounts
+        .iter()
+        .any(|m| m.destination == "/home/user/Groves/rust/Projects"));
+    assert!(!s
+        .mounts
+        .iter()
+        .any(|m| m.source == "/home/user" && m.destination == "/home/user"));
+    assert_eq!(s.labels["manager"], "distrobox");
+    assert_eq!(s.entrypoint, vec!["/usr/bin/entrypoint"]);
+    assert!(s.privileged && s.pids_limit == -1);
+    let json = serde_json::to_value(&s).unwrap();
+    assert_eq!(json["userns"]["nsmode"], "keep-id");
+    assert_eq!(json["netns"]["nsmode"], "host");
+}
+
+#[test]
+fn spec_shared_home_mounts_host_home() {
+    let s = container_spec(&def("box", false), &host());
+    assert!(s
+        .mounts
+        .iter()
+        .any(|m| m.source == "/home/user" && m.destination == "/home/user"));
+    assert_eq!(s.env["HOME"], "/home/user");
+    assert!(!s.env.contains_key("DISTROBOX_HOST_HOME"));
+}
+
+#[test]
+fn reconcile_adopts_distrobox_boxes_and_marks_missing() {
+    let d = def("rust", true);
+    let cs = vec![
+        summary("old-box", "exited", true),
+        summary("unrelated", "running", false),
+    ];
+    let r = reconcile(std::slice::from_ref(&d), &cs);
+    assert_eq!(r.groves.len(), 2);
+    assert!(r.groves[0].container.is_none());
+    assert!(r.groves[1].def.adopted && r.groves[1].def.name.as_str() == "old-box");
+    let mut labelled = summary("x", "running", true);
+    labelled
+        .labels
+        .as_mut()
+        .unwrap()
+        .insert(LABEL_ID.into(), d.id.to_string());
+    let r = reconcile(&[d], &[labelled]);
+    assert!(
+        r.groves[0].container.is_some(),
+        "matched by label id even if the name differs"
+    );
+}
+
+#[test]
+fn definition_file_round_trip_and_version() {
+    let f = DefinitionFile {
+        version: 1,
+        groves: vec![def("rust", true)],
+    };
+    let text = f.render().unwrap();
+    assert_eq!(DefinitionFile::parse(&text).unwrap(), f);
+    assert!(DefinitionFile::parse(&text.replace("\"version\": 1", "\"version\": 9")).is_err());
+    assert!(DefinitionFile::parse("{\"version\":1,\"groves\":[{\"id\":\"zz\"}]}").is_err());
+}
+
+#[test]
+fn bytes_format_like_the_mockups() {
+    assert_eq!(format::bytes(6_800_000_000), "6.8 GB");
+    assert_eq!(format::bytes(212_000_000), "212 MB");
+    assert_eq!(format::bytes(0), "0 B");
+}
+
+proptest! {
+    // E3: reconciling twice (feeding the adopted definitions back) equals once.
+    #[test]
+    fn e3_reconcile_idempotent(names in prop::collection::vec("[a-z][a-z0-9-]{0,8}[a-z0-9]", 0..6), states in prop::collection::vec(prop::bool::ANY, 6)) {
+        let cs: Vec<_> = names.iter().enumerate().map(|(i, n)| summary(n, if states[i] { "running" } else { "exited" }, i % 3 != 2)).collect();
+        let once = reconcile(&[], &cs);
+        let defs: Vec<_> = once.groves.iter().map(|o| o.def.clone()).collect();
+        let twice = reconcile(&defs, &cs);
+        prop_assert_eq!(once.groves, twice.groves);
+    }
+
+    // E1: the specification is total over names and options.
+    #[test]
+    fn e1_spec_total(name in "[a-z][a-z0-9-]{0,20}[a-z0-9]", own in any::<bool>(), proj in any::<bool>(), cpu in prop::option::of(1u32..64), mem in prop::option::of(any::<u64>())) {
+        let mut d = def(&name, own);
+        d.options.share_projects = proj; d.options.cpu_limit = cpu; d.options.memory_limit = mem;
+        let s = container_spec(&d, &host());
+        prop_assert_eq!(&s.name, &name);
+        prop_assert_eq!(&s.hostname, &name);
+        let _ = serde_json::to_string(&s).unwrap();
+    }
+
+    // CPU share never exceeds 100% and never panics.
+    #[test]
+    fn cpu_bounded(a in any::<u64>(), b in any::<u64>(), c in any::<u64>(), d in any::<u64>(), cores in 0u32..256) {
+        let s1 = ContainerStats { cpu_nano: a, system_nano: b, ..Default::default() };
+        let s2 = ContainerStats { cpu_nano: c, system_nano: d, ..Default::default() };
+        if let Some(t) = cpu_tenths_percent(&s1, &s2, cores) { prop_assert!(t <= 1000); }
+    }
+
+    // Names: parse accepts exactly the documented alphabet.
+    #[test]
+    fn name_alphabet(s in ".{0,70}") {
+        let ok = GroveName::parse(&s).is_ok();
+        let expect = !s.is_empty() && s.len() <= 63 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') && !s.starts_with('-') && !s.ends_with('-');
+        prop_assert_eq!(ok, expect);
+    }
+}
+
+#[test]
+fn terminal_choice_prefers_ghostty_then_xdg_then_table() {
+    use groves_core::launch::terminal_command;
+    let argv = vec!["groves".to_owned(), "enter".to_owned(), "rust".to_owned()];
+    let with = |have: &'static [&'static str]| move |n: &str| have.contains(&n);
+    assert_eq!(
+        terminal_command(&with(&["ghostty", "xterm"]), &argv).unwrap()[..2],
+        ["ghostty", "-e"]
+    );
+    assert_eq!(
+        terminal_command(&with(&["xdg-terminal-exec", "xterm"]), &argv).unwrap()[0],
+        "xdg-terminal-exec"
+    );
+    assert_eq!(
+        terminal_command(&with(&["konsole"]), &argv).unwrap()[..2],
+        ["konsole", "-e"]
+    );
+    assert!(terminal_command(&with(&[]), &argv).is_none());
+}
+
+#[test]
+fn vscode_uri_hex_encodes_the_container() {
+    let u = groves_core::launch::vscode_folder_uri("rust", "/home/user/Projects");
+    assert_eq!(u, "vscode-remote://attached-container+7b22636f6e7461696e65724e616d65223a222f72757374227d/home/user/Projects");
+}
+
+#[test]
+fn update_outputs_are_parsed() {
+    use groves_core::update::PackageManager as P;
+    assert_eq!(
+        P::Apt.count_available(
+            "Reading...\nInst libc6 [1] (2 x)\nInst openssl [1] (2 x)\nConf libc6\n"
+        ),
+        2
+    );
+    assert_eq!(
+        P::Pacman.count_available("linux 6.1-1 -> 6.2-1\nglibc 2.1-1 -> 2.2-1\n"),
+        2
+    );
+    assert_eq!(
+        P::Dnf.count_available("\nkernel.x86_64  6.1  updates\nbash.x86_64  5.2  updates\n"),
+        2
+    );
+    assert_eq!(
+        P::Apk.count_available("Installed: Available:\nmusl-1.2.5-r0 < 1.2.5-r1\n"),
+        1
+    );
+    assert_eq!(
+        P::Apt.package_done("Setting up openssl (3.0) ..."),
+        Some("openssl".into())
+    );
+    assert_eq!(
+        P::Apk.package_done("(3/9) Upgrading busybox (1.36 -> 1.37)"),
+        Some("busybox".into())
+    );
+    assert_eq!(
+        P::Pacman.package_done("upgrading glibc..."),
+        Some("glibc".into())
+    );
+}

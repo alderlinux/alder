@@ -1,0 +1,20 @@
+[package]
+name = "groves-engine"
+description = "Groves engine: carries out the lifecycle's commands against Podman, the filesystem and the host's launchers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+groves-kernel = { path = "../groves-kernel" }
+groves-core = { path = "../groves-core" }
+groves-podman = { path = "../groves-podman" }
+serde_json = "1"
+thiserror = "2"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"

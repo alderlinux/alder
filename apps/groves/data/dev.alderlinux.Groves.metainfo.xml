@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Draft. Not validated and not submitted. Screenshots, releases and the content rating are
+     added with the first release; the descriptions below state what 0.1 is planned to do. -->
+<component type="desktop-application">
+  <id>dev.alderlinux.Groves</id>
+  <name>Groves</name>
+  <summary>Development environments, each one a card</summary>
+  <developer id="dev.alderlinux">
+    <name>The Alder project</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <url type="homepage">https://alderlinux.dev/groves</url>
+  <url type="bugtracker">https://github.com/alderlinux/groves/issues</url>
+  <url type="vcs-browser">https://github.com/alderlinux/groves</url>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>groves</binary>
+  </provides>
+  <launchable type="desktop-id">dev.alderlinux.Groves.desktop</launchable>
+  <description>
+    <p>
+      A grove is its own Linux, such as Ubuntu, Fedora or Arch, with its own packages and
+      tools, running beside your system without changing it. Groves looks after them: create
+      one from a short list, open a terminal in it, see its state as it changes, update it
+      and delete it.
+    </p>
+    <p>
+      Groves needs Podman on your system. Boxes you already made with Distrobox appear as
+      cards and are never changed.
+    </p>
+    <p>Groves is made by the Alder project.</p>
+  </description>
+</component>

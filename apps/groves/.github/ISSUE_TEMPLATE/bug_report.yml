@@ -1,0 +1,41 @@
+name: Bug report
+description: Report broken behaviour, incorrect documentation, or a regression.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "Suspected vulnerability? Stop here and follow [SECURITY.md](https://github.com/alderlinux/groves/blob/main/SECURITY.md) instead. Groves is not released yet, so most reports today are about the documents."
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include the steps, relevant output and the text of any diagnosis screen. Remove private paths, credentials and personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: The smallest set of steps that shows the problem, including the image the grove was created from.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Groves version and how it was installed
+      description: For example "0.1.0 from Flathub", or a source commit.
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Distribution, desktop and Podman version
+      description: For example "Fedora Silverblue 45, GNOME 51, Podman 6.2.1". The output of `podman info` helps for engine problems.
+    validations:
+      required: true

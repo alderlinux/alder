@@ -1,0 +1,52 @@
+# Flatpak manifest for Groves. Every permission below has a sentence saying why;
+# a new permission is a reviewed change (AGENTS.md). Not yet built: flatpak-builder
+# was not available where this was written.
+app-id: dev.alderlinux.Groves
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: groves
+finish-args:
+  # Display. Wayland first, X11 only where there is no Wayland.
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Reach the user's Podman: its socket is $XDG_RUNTIME_DIR/podman/podman.sock.
+  # This is the core of the app; Podman does the pulling, so no network is needed here.
+  - --filesystem=xdg-run/podman
+  # Each grove's own home, ~/Groves/<name>, is created and opened here.
+  - --filesystem=~/Groves:create
+  # ~/Projects is shared into every grove; Groves creates it if it is missing.
+  - --filesystem=~/Projects:create
+  # Host spawn, for two conveniences only: opening the host's terminal in a grove
+  # and opening VS Code attached to it. Draws a Flathub linter warning, as in
+  # BoxBuddy, DistroShelf and Podman Desktop. Also turns on podman.socket on request.
+  - --talk-name=org.freedesktop.Flatpak
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/groves/cargo
+modules:
+  - name: groves
+    buildsystem: simple
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml
+      - cargo --offline build --release --locked -p groves
+      - install -Dm755 target/release/groves /app/bin/groves
+      - install -Dm644 data/dev.alderlinux.Groves.desktop /app/share/applications/dev.alderlinux.Groves.desktop
+      - install -Dm644 data/dev.alderlinux.Groves.metainfo.xml /app/share/metainfo/dev.alderlinux.Groves.metainfo.xml
+      - install -Dm644 data/icons/hicolor/scalable/apps/dev.alderlinux.Groves.svg /app/share/icons/hicolor/scalable/apps/dev.alderlinux.Groves.svg
+      # Inter and JetBrains Mono (SIL OFL 1.1), so the look does not depend on host fonts.
+      - install -Dm644 data/fonts/Inter-Variable.ttf /app/share/fonts/groves/Inter-Variable.ttf
+      - install -Dm644 data/fonts/JetBrainsMono-Variable.ttf /app/share/fonts/groves/JetBrainsMono-Variable.ttf
+      - install -Dm644 data/fonts/Inter-OFL.txt /app/share/licenses/dev.alderlinux.Groves/Inter-OFL.txt
+      - install -Dm644 data/fonts/JetBrainsMono-OFL.txt /app/share/licenses/dev.alderlinux.Groves/JetBrainsMono-OFL.txt
+      - install -Dm644 data/icons/hicolor/scalable/actions/code-symbolic.svg /app/share/icons/hicolor/scalable/actions/code-symbolic.svg
+    sources:
+      - type: dir
+        path: ..
+        skip: [target, .git, .sysroot, .flatpak-builder]
+      - cargo-sources.json

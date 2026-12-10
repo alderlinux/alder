@@ -1,0 +1,7 @@
+# Build output
+/target/
+# Flatpak build directories
+/.flatpak-builder/
+/build-dir/
+/repo/
+.sysroot/
