@@ -2,6 +2,7 @@
 //! here from the model; nothing is decided in this file.
 
 use crate::app::{App, Msg, Page, Widgets};
+use crate::detail::{Bar, Spark};
 use groves_core::curated::Tile;
 use groves_core::format;
 use groves_core::view::{Block, CardView, Middle, Pill, Stat, Tone};
@@ -36,6 +37,7 @@ pub struct Rendered {
     storage: Option<(String, u32)>,
     cards: Vec<(GroveId, CardWidget)>,
     detail: Option<(GroveId, CardWidget)>,
+    extras: Option<Extras>,
     header_for: Option<Page>,
 }
 
@@ -45,7 +47,7 @@ enum Screen {
     Failed(String),
     FirstRun,
     All(Vec<GroveId>, String),
-    Detail(GroveId),
+    Detail(GroveId, u64),
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -979,18 +981,88 @@ fn detail_page(
     head.append(&names);
     head.append(&action_row(view, id, sender, true));
     page.append(&head);
-    // Stat cards.
+    // Stat cards: the four of the card, with a bar, lines and limits added.
     let mut cells = Vec::new();
+    let mut extras = None;
     match &view.middle {
         Middle::Stats(stats) => {
             let row = gtk::Box::builder().spacing(12).homogeneous(true).build();
-            for s in stats.iter() {
+            let (cpu_spark, mem_spark, bar) = (Spark::new(), Spark::new(), Bar::new());
+            let disk_note = label("", &["groves-stat-sub"]);
+            let when_note = label("", &["groves-stat-sub"]);
+            let can_change = !g.def.adopted
+                && app
+                    .engine()
+                    .is_some_and(|e| groves_core::limits::can_update(e.client.podman_semver()));
+            let (cores, mem_total) = app
+                .engine()
+                .map_or((1, 0), |e| (e.info.cpus, e.info.mem_total));
+            for (n, s) in stats.iter().enumerate() {
                 let cell = stat_cell(s);
-                cell.root.add_css_class("groves-card");
-                row.append(&cell.root);
+                let holder = gtk::Overlay::builder().hexpand(true).build();
+                holder.add_css_class("groves-stat-card");
+                holder.set_child(Some(&cell.root));
+                let spark_for = |sp: &Spark| {
+                    sp.area.set_halign(gtk::Align::End);
+                    sp.area.set_valign(gtk::Align::Start);
+                    sp.area.set_margin_top(22);
+                    holder.add_overlay(&sp.area);
+                };
+                let limit_row = |text: String| {
+                    let r = gtk::Box::builder().spacing(8).margin_top(6).build();
+                    let t = label(&text, &["groves-stat-sub"]);
+                    t.set_hexpand(true);
+                    r.append(&t);
+                    if can_change {
+                        let b = gtk::Button::with_label("Change");
+                        b.add_css_class("flat");
+                        b.add_css_class("groves-link");
+                        let tx = sender.input_sender().clone();
+                        let i = id.clone();
+                        b.connect_clicked(move |_| tx.emit(Msg::AskLimits(i.clone())));
+                        r.append(&b);
+                    }
+                    cell.root.append(&r);
+                };
+                match n {
+                    0 => {
+                        cell.sub.set_visible(false);
+                        cell.root.append(&bar.area);
+                        cell.root.append(&disk_note);
+                    }
+                    1 => {
+                        spark_for(&cpu_spark);
+                        limit_row(match g.def.options.cpu_limit {
+                            Some(c) => format!("Limit: {c} of {cores} cores"),
+                            None => "No limit".to_owned(),
+                        });
+                    }
+                    2 => {
+                        spark_for(&mem_spark);
+                        limit_row(match g.def.options.memory_limit {
+                            Some(m) => format!(
+                                "Limit: {} of {}",
+                                format::bytes(m),
+                                format::bytes(mem_total)
+                            ),
+                            None => "No limit".to_owned(),
+                        });
+                    }
+                    _ => cell.root.append(&when_note),
+                }
+                row.append(&holder);
                 cells.push(cell);
             }
             page.append(&row);
+            let ex = Extras {
+                cpu: cpu_spark,
+                mem: mem_spark,
+                bar,
+                disk_note,
+                when_note,
+            };
+            refresh_extras(app, g, &ex);
+            extras = Some(ex);
         }
         Middle::Block(_) => {}
     }
@@ -1001,6 +1073,22 @@ fn detail_page(
         page.append(&parts.root);
         block_parts = Some(parts);
     }
+    // Two columns: upkeep on the left, facts and history on the right.
+    let columns = gtk::Box::builder()
+        .spacing(18)
+        .homogeneous(true)
+        .valign(gtk::Align::Start)
+        .build();
+    let left = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .valign(gtk::Align::Start)
+        .build();
+    let right = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .valign(gtk::Align::Start)
+        .build();
     // Details.
     let details = adw::PreferencesGroup::builder().title("Details").build();
     let kv = |k: &str, v: &str| {
@@ -1064,7 +1152,32 @@ fn detail_page(
         });
     }
     details.add(&tabs);
-    page.append(&details);
+    right.append(&details);
+    // History.
+    if !g.history.is_empty() {
+        let history = adw::PreferencesGroup::builder().title("History").build();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let offset = gtk::glib::DateTime::now_local()
+            .map(|t| t.utc_offset().as_seconds() / 1_000_000)
+            .unwrap_or(0);
+        for (n, e) in g.history.iter().take(6).enumerate() {
+            let r = adw::ActionRow::builder().title(e.describe()).build();
+            let dot = gtk::Box::builder().valign(gtk::Align::Center).build();
+            dot.add_css_class("groves-history-dot");
+            if n == 0 {
+                dot.add_css_class("latest");
+            }
+            r.add_prefix(&dot);
+            r.add_suffix(&label(
+                &groves_core::history::when(now, e.at, offset),
+                &["groves-faint"],
+            ));
+            history.add(&r);
+        }
+        right.append(&history);
+    }
     // Maintenance.
     let maint = adw::PreferencesGroup::builder()
         .title("Maintenance")
@@ -1087,7 +1200,9 @@ fn detail_page(
         rb.connect_clicked(move |_| tx.emit(Msg::AskReset(i.clone())));
     }
     reset.add_suffix(&rb);
-    maint.add(&reset);
+    if !g.def.adopted {
+        maint.add(&reset);
+    }
     let del = adw::ActionRow::builder()
         .title("Delete this grove")
         .subtitle("Removes its packages and settings. Projects are kept.")
@@ -1105,7 +1220,10 @@ fn detail_page(
     }
     del.add_suffix(&db);
     maint.add(&del);
-    page.append(&maint);
+    left.append(&maint);
+    columns.append(&left);
+    columns.append(&right);
+    page.append(&columns);
     let mut shape_holder = CardWidget::new();
     shape_holder.shape = Some(shape_of(view));
     shape_holder.middle = match (cells.is_empty(), block_parts) {
@@ -1114,6 +1232,7 @@ fn detail_page(
         _ => None,
     };
     rendered.detail = Some((id.clone(), shape_holder));
+    rendered.extras = extras;
     let scroll = gtk::ScrolledWindow::builder()
         .child(&page)
         .vexpand(true)
@@ -1124,6 +1243,58 @@ fn detail_page(
         .child(&scroll)
         .build();
     clamp.upcast()
+}
+
+/// What the detail view draws that is not a text: refreshed in place.
+struct Extras {
+    cpu: Spark,
+    mem: Spark,
+    bar: Bar,
+    disk_note: gtk::Label,
+    when_note: gtk::Label,
+}
+
+fn refresh_extras(app: &App, g: &crate::app::Grove, ex: &Extras) {
+    // CPU is a percentage; the line is scaled to at least 10 % so idle stays low.
+    ex.cpu.set(g.cpu_series.scaled(10.0));
+    ex.mem.set(
+        g.mem_series
+            .scaled(g.def.options.memory_limit.map_or(0.0, |m| m as f64)),
+    );
+    if let Some(d) = app.card_input(g).disk {
+        let whole = d.grove.saturating_add(d.image);
+        ex.bar.set(if whole == 0 {
+            0.0
+        } else {
+            d.grove as f64 / whole as f64
+        });
+        ex.disk_note.set_label(&format!(
+            "{} image · {} packages",
+            format::bytes(d.image),
+            format::bytes(d.grove)
+        ));
+    } else {
+        ex.bar.set(0.0);
+        ex.disk_note.set_label("not measured yet");
+    }
+    let updated = g
+        .history
+        .iter()
+        .find(|e| matches!(e.kind, groves_core::history::Kind::Updated { .. }))
+        .map(|e| {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            let offset = gtk::glib::DateTime::now_local()
+                .map(|t| t.utc_offset().as_seconds() / 1_000_000)
+                .unwrap_or(0);
+            format!(
+                "Last updated {}",
+                groves_core::history::when(now, e.at, offset)
+            )
+        });
+    ex.when_note.set_label(&updated.unwrap_or_default());
+    ex.when_note.set_visible(!ex.when_note.label().is_empty());
 }
 
 fn page_title(app: &App) -> (String, bool) {
@@ -1163,13 +1334,21 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                 shown.iter().map(|(i, _)| i.clone()).collect(),
                 query.clone(),
             ),
-            Page::Detail(id) => Screen::Detail(id.clone()),
+            Page::Detail(id) => Screen::Detail(
+                id.clone(),
+                app.groves.iter().find(|g| &g.def.id == id).map_or(0, |g| {
+                    // Anything that changes what the page is built from.
+                    (g.history.len() as u64)
+                        ^ u64::from(g.def.options.cpu_limit.unwrap_or(0)) << 8
+                        ^ g.def.options.memory_limit.unwrap_or(0) << 16
+                }),
+            ),
         },
     };
     let structure_same = r.screen.as_ref() == Some(&screen)
         && match &screen {
             Screen::All(..) => true,
-            Screen::Detail(_) => true,
+            Screen::Detail(..) => true,
             _ => true,
         };
     // Redraw the main pane when the screen changed or a card's shape did.
@@ -1181,7 +1360,7 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                     .zip(shown.iter())
                     .any(|((_, c), (_, v))| c.shape.as_ref() != Some(&shape_of(v)))
         }
-        Screen::Detail(id) => match (&r.detail, all_cards.iter().find(|(i, _)| i == id)) {
+        Screen::Detail(id, _) => match (&r.detail, all_cards.iter().find(|(i, _)| i == id)) {
             (Some((did, d)), Some((_, v))) => did != id || d.shape.as_ref() != Some(&shape_of(v)),
             _ => true,
         },
@@ -1207,7 +1386,7 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                     cards_page(r, sender, &shown)
                 }
             }
-            Screen::Detail(id) => match all_cards.iter().find(|(i, _)| i == id) {
+            Screen::Detail(id, _) => match all_cards.iter().find(|(i, _)| i == id) {
                 Some((_, v)) => detail_page(app, r, sender, id, v),
                 None => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
             },
@@ -1221,7 +1400,12 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                     c.apply(v, id, sender);
                 }
             }
-            Screen::Detail(id) => {
+            Screen::Detail(id, _) => {
+                if let Some(ex) = &r.extras {
+                    if let Some(g) = app.groves.iter().find(|g| &g.def.id == id) {
+                        refresh_extras(app, g, ex);
+                    }
+                }
                 if let (Some((_, d)), Some((_, v))) =
                     (r.detail.as_mut(), all_cards.iter().find(|(i, _)| i == id))
                 {

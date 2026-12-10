@@ -283,3 +283,126 @@ fn update_outputs_are_parsed() {
         Some("glibc".into())
     );
 }
+
+// ---- history, limits, series ----------------------------------------------
+
+mod detail {
+    use groves_core::history::{civil_from_days, parse_log, render_line, when, Entry, Kind, KEEP};
+    use groves_core::limits::{can_update, update_body, validate, Refused, MIN_MEMORY};
+    use groves_core::series::Series;
+    use groves_core::wire::SemVer;
+    use proptest::prelude::*;
+
+    fn kind() -> impl Strategy<Value = Kind> {
+        prop_oneof![
+            "[a-z:.0-9-]{1,20}".prop_map(|image| Kind::Created { image }),
+            any::<u32>().prop_map(|count| Kind::UpdatesFound { count }),
+            any::<u32>().prop_map(|packages| Kind::Updated { packages }),
+            "[A-Za-z ]{1,12}".prop_map(|name| Kind::Exported { name }),
+            "[A-Za-z ]{1,12}".prop_map(|name| Kind::Unexported { name }),
+            Just(Kind::Reset),
+            Just(Kind::LimitsChanged),
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn a_log_round_trips_newest_first(entries in proptest::collection::vec((0u64..4_000_000_000, kind()), 0..40)) {
+            let text: String = entries
+                .iter()
+                .map(|(at, k)| render_line(&Entry { at: *at, kind: k.clone() }).unwrap())
+                .collect();
+            let parsed = parse_log(&text);
+            prop_assert_eq!(parsed.len(), entries.len().min(KEEP));
+            prop_assert!(parsed.windows(2).all(|w| w[0].at >= w[1].at));
+        }
+
+        #[test]
+        fn garbage_lines_never_break_the_log(junk in ".{0,80}") {
+            let line = render_line(&Entry { at: 5, kind: Kind::Reset }).unwrap();
+            let parsed = parse_log(&format!("{junk}\n{line}"));
+            prop_assert!(parsed.iter().any(|e| e.kind == Kind::Reset));
+        }
+
+        #[test]
+        fn dates_are_real(days in -1_000_000i64..1_000_000) {
+            let (_, m, d) = civil_from_days(days);
+            prop_assert!((1..=12).contains(&m) && (1..=31).contains(&d));
+        }
+
+        #[test]
+        fn series_never_exceeds_its_capacity_and_scales_into_range(cap in 1usize..30, xs in proptest::collection::vec(-1e6f64..1e6, 0..100)) {
+            let mut s = Series::new(cap);
+            for x in &xs { s.push(*x); }
+            prop_assert!(s.values().len() <= cap);
+            prop_assert!(s.scaled(100.0).iter().all(|v| (0.0..=1.0).contains(v)));
+        }
+
+        #[test]
+        fn no_request_the_computer_cannot_honour_passes(cores in 0u32..100, mem in 0u64..(1 << 40), hc in 1u32..64, hm in MIN_MEMORY..(1 << 38)) {
+            let r = validate(Some(cores), Some(mem), hc, hm);
+            if r.is_ok() {
+                prop_assert!(cores >= 1 && cores <= hc && mem >= MIN_MEMORY && mem <= hm);
+            }
+        }
+    }
+
+    #[test]
+    fn a_finding_is_recorded_once() {
+        use groves_core::history::finding_is_news;
+        let found = |at, count| Entry {
+            at,
+            kind: Kind::UpdatesFound { count },
+        };
+        assert!(finding_is_news(&[], 3));
+        assert!(!finding_is_news(&[], 0));
+        assert!(!finding_is_news(&[found(2, 3)], 3));
+        assert!(finding_is_news(&[found(2, 3)], 4));
+        // After an update, the same count is news again.
+        let updated = Entry {
+            at: 3,
+            kind: Kind::Updated { packages: 3 },
+        };
+        assert!(finding_is_news(&[updated, found(2, 3)], 3));
+    }
+
+    #[test]
+    fn dates_in_words() {
+        // 2026-12-10 08:02 UTC.
+        let now = 1_796_889_720;
+        assert_eq!(when(now, now, 0), "Today 08:02");
+        assert_eq!(when(now, now - 86_400, 0), "Yesterday");
+        assert_eq!(when(now, now - 7 * 86_400, 0), "3 Dec");
+        assert_eq!(when(now, now - 400 * 86_400, 0), "5 Nov 2025");
+        // A local zone five hours ahead of UTC shows 04:32 UTC as 09:32.
+        assert_eq!(
+            when(now, now - 8 * 3600 - 30 * 60 + 5 * 3600, 5 * 3600),
+            "Today 09:32"
+        );
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+    }
+
+    #[test]
+    fn limits_in_numbers() {
+        assert!(can_update(SemVer {
+            major: 5,
+            minor: 7,
+            patch: 0
+        }));
+        assert!(!can_update(SemVer {
+            major: 4,
+            minor: 9,
+            patch: 3
+        }));
+        assert_eq!(
+            validate(Some(0), None, 8, 1 << 34),
+            Err(Refused::Cores { have: 8 })
+        );
+        assert!(validate(None, None, 8, 1 << 34).is_ok());
+        let none = update_body(None, None);
+        assert_eq!(none.cpu.unwrap().quota, -1);
+        assert_eq!(none.memory.unwrap().limit, -1);
+        let some = update_body(Some(2), Some(1 << 30));
+        assert_eq!(some.cpu.unwrap().quota, 200_000);
+    }
+}

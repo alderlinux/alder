@@ -394,6 +394,38 @@ impl Engine {
         Ok(done)
     }
 
+    /// Change the limits of a grove that exists (running or not). `None` is no
+    /// limit. Refused for an adopted box, which is never changed, and on a
+    /// Podman without the update endpoint.
+    ///
+    /// # Errors
+    ///
+    /// [`EngineError::Launch`] with the reason, or Podman errors.
+    pub fn change_limits(
+        &self,
+        def: &Definition,
+        cpu: Option<u32>,
+        memory: Option<u64>,
+    ) -> Result<(), EngineError> {
+        if def.adopted {
+            return Err(EngineError::Launch(
+                "an adopted Distrobox box is never changed".into(),
+            ));
+        }
+        if !groves_core::limits::can_update(self.client.podman_semver()) {
+            return Err(EngineError::Launch(
+                "this Podman cannot change limits of an existing grove (it needs Podman 5.0)"
+                    .into(),
+            ));
+        }
+        groves_core::limits::validate(cpu, memory, self.info.cpus, self.info.mem_total)
+            .map_err(|e| EngineError::Launch(e.to_string()))?;
+        Ok(self.client.update_container(
+            def.name.as_str(),
+            &groves_core::limits::update_body(cpu, memory),
+        )?)
+    }
+
     /// The grove's home: the `HOME` its container was made with (its own
     /// directory, or the user's home for an adopted box).
     #[must_use]

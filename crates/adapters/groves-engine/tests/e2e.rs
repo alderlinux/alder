@@ -84,6 +84,23 @@ fn create_update_stop_start_remove_a_real_grove() {
             );
             assert_eq!(session.exit_code()?, 7);
         }
+        // Limits can be set and removed on the running grove (Podman 5.0 and newer).
+        if groves_core::limits::can_update(engine.client.podman_semver()) {
+            let cgroup = |file: &str| -> String {
+                let spec = groves_podman::ExecSpec::new(vec![
+                    "cat".into(),
+                    format!("/sys/fs/cgroup/{file}"),
+                ]);
+                let out = engine.client.exec(&name, &spec, |_, _| {}).unwrap();
+                String::from_utf8_lossy(&out.stdout).trim().to_owned()
+            };
+            engine.change_limits(&def, Some(1), Some(512 * 1024 * 1024))?;
+            assert_eq!(cgroup("memory.max"), "536870912");
+            assert_eq!(cgroup("cpu.max"), "100000 100000");
+            engine.change_limits(&def, None, None)?;
+            assert_eq!(cgroup("memory.max"), "max");
+            assert!(cgroup("cpu.max").starts_with("max"));
+        }
         let n = engine.check_updates(&name)?;
         println!("updates available: {n:?}");
         let updated = engine.update(&name, &mut |a, b| println!("{a} | {b}"), &mut |_| {})?;

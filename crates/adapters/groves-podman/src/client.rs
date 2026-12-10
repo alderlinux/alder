@@ -161,6 +161,12 @@ impl Client {
         &self.version
     }
 
+    /// Podman's version, parsed (connect refuses one that does not parse).
+    #[must_use]
+    pub fn podman_semver(&self) -> SemVer {
+        SemVer::parse(&self.version.version).unwrap_or(MIN_PODMAN)
+    }
+
     fn send(
         &self,
         method: &str,
@@ -264,6 +270,28 @@ impl Client {
             "/containers/{}/stop?timeout={timeout_secs}",
             encode(name)
         ))
+    }
+
+    /// Change a container's resource limits while it exists (Podman 5.0 and
+    /// newer; see `groves_core::limits::can_update`).
+    ///
+    /// # Errors
+    ///
+    /// IO or API errors.
+    pub fn update_container(
+        &self,
+        name: &str,
+        limits: &groves_core::spec::ResourceLimits,
+    ) -> Result<(), Error> {
+        let body = serde_json::to_vec(limits)?;
+        let mut r = self.send(
+            "POST",
+            &format!("/containers/{}/update", encode(name)),
+            Some(&body),
+            None,
+        )?;
+        r.body.read_all()?;
+        Ok(())
     }
 
     /// Remove the container and its anonymous volumes. Never touches a home

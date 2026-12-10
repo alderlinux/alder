@@ -16,9 +16,72 @@ fn parent() -> Option<gtk::Widget> {
         .find_map(|w| {
             w.downcast::<gtk::Window>()
                 .ok()
+                .filter(|w| !w.has_css_class("groves-terminal-window"))
                 .filter(|w| w.is_active() || w.is_visible())
         })
         .map(|w| w.upcast())
+}
+
+/// Change limits: a cap on cores and on memory, each optional.
+pub fn change_limits(
+    sender: &ComponentSender<App>,
+    def: &Definition,
+    host_cores: u32,
+    host_mem: u64,
+) {
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    let dialog = adw::AlertDialog::builder()
+        .heading(format!("Limits for {}", def.name))
+        .body("A grove may use all of this computer, or less. The change applies at once, without restarting it.")
+        .build();
+    let col = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .build();
+    let cores = gtk::SpinButton::with_range(1.0, f64::from(host_cores.max(1)), 1.0);
+    cores.set_value(f64::from(
+        def.options.cpu_limit.unwrap_or(host_cores.max(1)),
+    ));
+    let cpu_on = gtk::CheckButton::with_label("Limit the cores it may use");
+    cpu_on.set_active(def.options.cpu_limit.is_some());
+    cores.set_sensitive(def.options.cpu_limit.is_some());
+    let gb = gtk::SpinButton::with_range(0.5, (host_mem as f64 / GB).floor().max(1.0), 0.5);
+    gb.set_digits(1);
+    gb.set_value(
+        def.options
+            .memory_limit
+            .map_or((host_mem as f64 / GB / 2.0).max(1.0), |m| m as f64 / GB),
+    );
+    let mem_on = gtk::CheckButton::with_label("Limit its memory (GB)");
+    mem_on.set_active(def.options.memory_limit.is_some());
+    gb.set_sensitive(def.options.memory_limit.is_some());
+    for (check, spin) in [(&cpu_on, &cores), (&mem_on, &gb)] {
+        let row = gtk::Box::builder().spacing(12).build();
+        check.set_hexpand(true);
+        row.append(check);
+        row.append(spin);
+        col.append(&row);
+        let spin = spin.clone();
+        check.connect_toggled(move |c| spin.set_sensitive(c.is_active()));
+    }
+    dialog.set_extra_child(Some(&col));
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("apply", "Change");
+    dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let tx = sender.input_sender().clone();
+    let id = def.id.clone();
+    dialog.connect_response(None, move |_, response| {
+        if response == "apply" {
+            let cpu = cpu_on
+                .is_active()
+                .then(|| u32::try_from(cores.value_as_int()).unwrap_or(1));
+            let mem = mem_on.is_active().then(|| (gb.value() * GB) as u64);
+            tx.emit(Msg::ChangeLimits(id.clone(), cpu, mem));
+        }
+    });
+    dialog.present(parent().as_ref());
 }
 
 /// New grove: one dialog, three parts: a distribution, a name, four options.

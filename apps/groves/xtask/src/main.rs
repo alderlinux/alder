@@ -198,11 +198,20 @@ headerbar windowcontrols.end {{ border-left: 1px solid @groves_hairline; padding
 /* Stats strip */
 .groves-stats {{ border: 1px solid @groves_hairline; border-radius: {control}px; background: @groves_fill_1; }}
 .groves-stat {{ padding: 8px 14px; }}
+.groves-stat-card .groves-stat {{ padding: 14px 16px; }}
+.groves-stat-card {{ background: @card_bg_color; border-radius: {control}px; border: 1px solid @groves_hairline; }}
 .groves-stat-sep {{ min-width: 1px; background: @groves_hairline; }}
 .groves-stat-label {{ font-size: {caption}px; font-weight: 600; letter-spacing: 0.06em; color: @groves_ink_3; }}
 .groves-stat-value {{ font-size: {body_lg}px; font-weight: 600; font-feature-settings: "tnum"; }}
 .groves-stat-value.warn {{ color: @groves_warn_text; }}
 .groves-stat-sub {{ font-size: {small}px; color: @groves_ink_3; }}
+
+/* Detail view: sparklines and the disk bar draw in the text colour of their widget */
+.groves-spark {{ color: @groves_ok; }}
+.groves-link {{ color: @groves_accent_text; font-weight: 600; padding: 0; min-height: 0; min-width: 0; background: none; box-shadow: none; }}
+.groves-history-dot {{ min-width: 9px; min-height: 9px; border-radius: 999px; border: 2px solid @groves_ink_3; }}
+.groves-history-dot.latest {{ background: @groves_ok; border-color: @groves_ok; }}
+.groves-history-row {{ padding: 6px 4px; }}
 
 /* Block that replaces the stats strip (same height) */
 .groves-block {{ border: 1px solid @groves_hairline; border-radius: {control}px; background: @groves_fill_1; padding: 10px 14px; }}

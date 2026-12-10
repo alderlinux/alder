@@ -10,7 +10,10 @@
 pub mod curated;
 pub mod definition;
 pub mod format;
+pub mod history;
+pub mod limits;
 pub mod reconcile;
+pub mod series;
 pub mod spec;
 pub mod stats;
 pub mod view;

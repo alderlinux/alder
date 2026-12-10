@@ -49,6 +49,13 @@ impl Paths {
         self.config_dir.join("default-grove")
     }
 
+    /// A grove's history log. The id is a hex string (validated at the edge),
+    /// so it cannot name a path outside the directory.
+    #[must_use]
+    pub fn history(&self, id: &str) -> PathBuf {
+        self.config_dir.join("history").join(format!("{id}.jsonl"))
+    }
+
     /// A grove's own home.
     #[must_use]
     pub fn grove_home(&self, name: &str) -> PathBuf {

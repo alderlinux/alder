@@ -3,7 +3,9 @@
 
 use crate::{dialogs, style, widgets, worker};
 use groves_core::definition::{Definition, Options};
+use groves_core::history::{Entry, Kind};
 use groves_core::reconcile::{initial_state, sync_event};
+use groves_core::series::Series;
 use groves_core::stats::{cpu_tenths_percent, memory, Memory};
 use groves_core::view::{card, CardInput, CardView, Disk, Updates};
 use groves_core::wire::{ContainerStats, ContainerSummary};
@@ -22,6 +24,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const APP_ID: &str = "dev.alderlinux.Groves";
+
+/// Samples kept for the sparklines: two minutes at one every two seconds.
+const SERIES_LEN: usize = 60;
 
 /// Where the main pane is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +70,9 @@ pub enum Msg {
     ConfirmDelete(GroveId, bool),
     AskReset(GroveId),
     ConfirmReset(GroveId),
+    AskLimits(GroveId),
+    ChangeLimits(GroveId, Option<u32>, Option<u64>),
+    LimitsDone(GroveId, Result<(), String>, Option<u32>, Option<u64>),
     // Actions.
     OpenTerminal(GroveId),
     OpenBuiltin(GroveId),
@@ -105,6 +113,16 @@ pub struct Grove {
     pub cancel: Arc<AtomicBool>,
     pub log: String,
     pub started_at: Option<i64>,
+    /// What happened to it, newest first.
+    pub history: Vec<Entry>,
+    history_loaded: bool,
+    /// Its disk use was asked for (the first answer must not wait for the periodic sweep).
+    disk_asked: bool,
+    /// A reset is under way (its Created event is a Reset in the history).
+    resetting: bool,
+    /// Recent CPU percent and memory bytes, for the detail view's lines.
+    pub cpu_series: Series,
+    pub mem_series: Series,
 }
 
 impl Grove {
@@ -123,6 +141,12 @@ impl Grove {
             progress: None,
             cancel: Arc::new(AtomicBool::new(false)),
             log: String::new(),
+            history: Vec::new(),
+            history_loaded: false,
+            disk_asked: false,
+            resetting: false,
+            cpu_series: Series::new(SERIES_LEN),
+            mem_series: Series::new(SERIES_LEN),
         }
     }
 }
@@ -246,6 +270,23 @@ impl App {
             .collect()
     }
 
+    /// Remember something that happened to a grove: in memory and in its log.
+    fn record(&mut self, id: &GroveId, kind: Kind) {
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let entry = Entry { at, kind };
+        if let Some(engine) = self.engine() {
+            if let Err(e) = groves_engine::append_history(&engine.paths, id.as_str(), &entry) {
+                eprintln!("could not write the history: {e}");
+            }
+        }
+        if let Some(g) = self.groves.iter_mut().find(|g| &g.def.id == id) {
+            g.history.insert(0, entry);
+            g.history.truncate(groves_core::history::KEEP);
+        }
+    }
+
     fn merge(&mut self, snap: Snapshot, sender: &ComponentSender<Self>) {
         self.image_sizes = snap.image_sizes;
         let mut next: Vec<Grove> = Vec::new();
@@ -287,6 +328,26 @@ impl App {
             }
         }
         self.groves = next;
+        if let Some(engine) = self.engine() {
+            for g in &mut self.groves {
+                if !g.history_loaded {
+                    g.history = groves_engine::load_history(&engine.paths, g.def.id.as_str());
+                    g.history_loaded = true;
+                }
+                if g.container.is_some() && g.disk_rw.is_none() && !g.disk_asked {
+                    g.disk_asked = true;
+                    worker::measure_disk(
+                        engine.clone(),
+                        sender.input_sender().clone(),
+                        g.def.name.to_string(),
+                    );
+                }
+                if !matches!(g.state, State::Running) {
+                    g.cpu_series.clear();
+                    g.mem_series.clear();
+                }
+            }
+        }
         self.publish_running();
         // Check updates for running groves that were never checked.
         if let Some(engine) = self.engine() {
@@ -521,6 +582,12 @@ impl App {
                             g.cpu_tenths = cpu_tenths_percent(prev, &s, cores);
                         }
                         g.memory = Some(memory(&s, host_mem));
+                        if let Some(t) = g.cpu_tenths {
+                            g.cpu_series.push(f64::from(t) / 10.0);
+                        }
+                        if let Some(m) = g.memory {
+                            g.mem_series.push(m.used as f64);
+                        }
                         g.prev_stats = Some(s);
                     }
                 }
@@ -532,8 +599,19 @@ impl App {
             }
             Msg::Updates(id, n) => {
                 if let Some(i) = self.index(&id) {
+                    let before = self.groves.get(i).and_then(|g| g.updates).map(|(n, _)| n);
                     if let Some(g) = self.groves.get_mut(i) {
                         g.updates = n.map(|n| (n, Instant::now()));
+                    }
+                    // A new finding is history; the same count found again is not.
+                    let news = n.filter(|c| {
+                        Some(*c) != before
+                            && self.groves.get(i).is_some_and(|g| {
+                                groves_core::history::finding_is_news(&g.history, *c)
+                            })
+                    });
+                    if let Some(count) = news {
+                        self.record(&id, Kind::UpdatesFound { count });
                     }
                 }
             }
@@ -554,6 +632,7 @@ impl App {
                             "confirmdelete" => sender.input(Msg::ConfirmDelete(id, false)),
                             "terminal" => sender.input(Msg::OpenTerminal(id)),
                             "builtin" => sender.input(Msg::OpenBuiltin(id)),
+                            "limits" => sender.input(Msg::AskLimits(id)),
                             "reset" => sender.input(Msg::AskReset(id)),
                             _ => {}
                         }
@@ -589,11 +668,46 @@ impl App {
                     dialogs::confirm_reset(&sender, &g.def);
                 }
             }
-            Msg::ConfirmReset(id) => self.do_event(
-                &id,
-                Event::Reset(ResetPermit::confirmed_by_dialog()),
-                &sender,
-            ),
+            Msg::ConfirmReset(id) => {
+                if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
+                    g.resetting = true;
+                }
+                self.do_event(
+                    &id,
+                    Event::Reset(ResetPermit::confirmed_by_dialog()),
+                    &sender,
+                );
+            }
+            Msg::AskLimits(id) => {
+                if let (Some(e), Some(g)) =
+                    (self.engine(), self.groves.iter().find(|g| g.def.id == id))
+                {
+                    dialogs::change_limits(&sender, &g.def, e.info.cpus, e.info.mem_total);
+                }
+            }
+            Msg::ChangeLimits(id, cpu, memory) => {
+                if let (Some(e), Some(g)) =
+                    (self.engine(), self.groves.iter().find(|g| g.def.id == id))
+                {
+                    worker::change_limits(e, tx.clone(), g.def.clone(), cpu, memory);
+                }
+            }
+            Msg::LimitsDone(id, result, cpu, memory) => match result {
+                Ok(()) => {
+                    if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
+                        g.def.options.cpu_limit = cpu;
+                        g.def.options.memory_limit = memory;
+                        g.cpu_series.clear();
+                        g.mem_series.clear();
+                    }
+                    if let Some(engine) = self.engine() {
+                        worker::save(engine, self.defs_to_save(), tx.clone());
+                    }
+                    self.record(&id, Kind::LimitsChanged);
+                    self.toast = Some("The limits are changed".into());
+                }
+                Err(e) => self.toast = Some(format!("Could not change the limits: {e}")),
+            },
             Msg::OpenTerminal(id) => self.open(&id, Open::Terminal, &sender),
             Msg::OpenBuiltin(id) => self.open(&id, Open::Builtin, &sender),
             Msg::OpenCode(id) => self.open(&id, Open::Code, &sender),
@@ -681,6 +795,25 @@ impl App {
                             .map(|g| g.def.name.to_string())
                             .unwrap_or_default();
                         self.do_event(&id, Event::Created, &sender);
+                        let (resetting, image) = self
+                            .groves
+                            .iter_mut()
+                            .find(|g| g.def.id == id)
+                            .map(|g| {
+                                (
+                                    std::mem::take(&mut g.resetting),
+                                    g.def.image.short().to_owned(),
+                                )
+                            })
+                            .unwrap_or_default();
+                        self.record(
+                            &id,
+                            if resetting {
+                                Kind::Reset
+                            } else {
+                                Kind::Created { image }
+                            },
+                        );
                         self.toast = Some(format!("{name} is ready"));
                         if let Some(engine) = self.engine() {
                             worker::measure_disk(engine, tx.clone(), name.clone());
@@ -700,6 +833,7 @@ impl App {
                         self.do_event(&id, Event::Failed(Cause(e)), &sender);
                         if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
                             g.progress = None;
+                            g.resetting = false;
                         }
                     }
                 }
@@ -730,6 +864,9 @@ impl App {
                 match result {
                     Ok(n) => {
                         self.do_event(&id, Event::Finished, &sender);
+                        if n > 0 {
+                            self.record(&id, Kind::Updated { packages: n });
+                        }
                         self.toast = Some(format!(
                             "{name} is up to date. {n} packages updated in {} s.",
                             took.as_secs()
@@ -753,6 +890,9 @@ impl App {
             Msg::Removed(id, result, note) => {
                 match result {
                     Ok(()) => {
+                        if let Some(engine) = self.engine() {
+                            groves_engine::forget_history(&engine.paths, id.as_str());
+                        }
                         self.do_event(&id, Event::Deleted, &sender);
                         if let Some(engine) = self.engine() {
                             worker::save(engine, self.defs_to_save(), tx);

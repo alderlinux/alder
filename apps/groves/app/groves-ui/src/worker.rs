@@ -254,6 +254,22 @@ pub fn launch_terminal(engine: Arc<Engine>, tx: Tx, name: String, builtin: bool)
     });
 }
 
+/// Change a grove's limits, then report what was asked for.
+pub fn change_limits(
+    engine: Arc<Engine>,
+    tx: Tx,
+    def: Definition,
+    cpu: Option<u32>,
+    memory: Option<u64>,
+) {
+    spawn(move || {
+        let result = engine
+            .change_limits(&def, cpu, memory)
+            .map_err(|e| e.to_string());
+        tx.emit(Msg::LimitsDone(def.id, result, cpu, memory));
+    });
+}
+
 pub fn launch_code(engine: Arc<Engine>, tx: Tx, name: String, folder: String) {
     spawn(move || {
         if let Err(e) = groves_engine::open_vscode(&name, &folder, engine.mode) {
