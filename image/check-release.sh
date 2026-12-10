@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Fails if anything development-only could reach a release image. Run in CI.
+#  1. the release Containerfile does not name the dev overlay or its secrets
+#  2. the release rootfs holds no dev file (anything named *dev*, keys, uinput tools)
+#  3. .containerignore keeps image/dev out of the release build context
+set -euo pipefail
+cd "$(dirname "$0")"
+fail=0
+bad() { echo "release check: $*" >&2; fail=1; }
+
+# Comments may explain the overlay; instructions may not use it.
+grep -vE '^\s*#' Containerfile | grep -nE 'image/dev|alder-dev|10\.0\.2\.2|chpasswd|useradd|authorized_keys|alder-dev-keys|uinput|sshd|COPY \. ' \
+  && bad "Containerfile mentions development material (lines above)"
+find rootfs \( -iname '*dev*' -o -iname '*uinput*' -o -iname 'authorized_keys*' -o -name 'id_*' -o -name '*.pem' \) \
+  | grep . && bad "rootfs holds files that look development-only (above)"
+grep -rnE '10\.0\.2\.2|alder:alder|ssh-(ed25519|rsa)|PRIVATE KEY' rootfs \
+  && bad "rootfs holds registry, password or key material (lines above)"
+grep -qx 'image/dev' ../.containerignore || bad ".containerignore must list image/dev"
+[ -L ../.dockerignore ] || [ -f ../.dockerignore ] || bad ".dockerignore missing (docker build must ignore image/dev too)"
+exit "$fail"

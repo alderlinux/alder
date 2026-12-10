@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Alder
+Comment=KWin without plasmashell, with Alder's GTK shell
+Exec=/usr/libexec/alder-session
+DesktopNames=Alder

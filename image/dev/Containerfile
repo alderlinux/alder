@@ -1,0 +1,31 @@
+# DEVELOPMENT OVERLAY. Never part of a release image.
+#
+# Adds to the `base` stage of image/Containerfile (the release image before its package manager is removed; dev may keep dnf and rpm-ostree) what a test VM needs and a real machine must
+# never have: a known user (alder / alder, wheel), an SSH server that accepts one developer key,
+# autologin into the Alder session, the local insecure registry at 10.0.2.2:5000 (QEMU's view of
+# the host), Plasma's first-boot wizard switched off, and the apps the VM drills open.
+#
+# Build (image/vm/build.sh does all of it):
+#   podman build -f image/dev/Containerfile --build-arg BASE=localhost/alder:<tag>-base \
+#     --build-arg DEV_SSH_PUBKEY="$(cat image/output/vm/dev_key.pub)" -t localhost:5000/alder:<tag>-dev image/dev
+#
+# The release recipe never names this directory and .containerignore keeps it out of its context;
+# image/check-release.sh fails CI if either stops being true.
+ARG BASE
+FROM ${BASE}
+
+ARG DEV_SSH_PUBKEY
+RUN test -n "$DEV_SSH_PUBKEY" || { echo "DEV_SSH_PUBKEY is required (the public key; never bake a private key)"; exit 1; }
+
+RUN dnf -y install gnome-calculator && dnf clean all
+
+COPY rootfs/ /
+RUN mkdir -p /etc/ssh/alder-dev-keys && echo "$DEV_SSH_PUBKEY" > /etc/ssh/alder-dev-keys/alder
+
+RUN useradd -m -G wheel alder && echo 'alder:alder' | chpasswd \
+    && systemctl enable sshd.service \
+    && echo "ALDER_VARIANT=dev" >> /usr/lib/alder-build
+
+LABEL org.alder.image.variant="dev"
+
+RUN bootc container lint

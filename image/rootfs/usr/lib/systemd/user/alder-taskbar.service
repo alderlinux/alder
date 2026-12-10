@@ -1,0 +1,11 @@
+[Unit]
+Description=Alder taskbar (GTK 4 layer-shell bar fed by KWin's window list)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+
+[Service]
+ExecStart=/usr/libexec/alder-taskbar
+Restart=always
+RestartSec=1
+Slice=session.slice
+Environment=GSK_RENDERER=cairo

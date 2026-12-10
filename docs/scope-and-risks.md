@@ -75,7 +75,7 @@ Each is tracked as an issue labelled `risk` and reviewed when a milestone closes
 Nothing here has been run on real hardware as an Alder session.
 
 - The independent review ran two small spikes: a GTK 4 layer-shell bar with gtk4-layer-shell on another compositor (sway), and a GPUI layer-shell bar on sway and on KWin 6.8, where KWin placed it at the screen edge and reserved its space. It did **not** run GTK's layer-shell on KWin, a session without `plasmashell`, the window list, an effect or a themed locker. Those are Phase 0's gates.
-- `alder-shell-model` has 15 tests, including the property that a model rebuilt from one snapshot equals a model that watched the whole history. The property is tested, not proved.
+- `alder-shell-model` has 21 tests (7 properties), including the property that a model rebuilt from one snapshot equals a model that watched the whole history. The property is tested, not proved.
 - An earlier image recipe on the same Fedora base built and passed `bootc container lint` with three warnings. The current recipe, with KWin and GTK, has not been built. No image has been installed or booted ([image/README.md](../image/README.md)).
 - No budget in the polish programme has been measured.
 - The earlier mockups are HTML rendered by a browser and show intent. Design language v3 replaces them.

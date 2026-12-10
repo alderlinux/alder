@@ -8,7 +8,7 @@ The method is the one in [engineering.md](engineering.md): decisions live in `al
 
 | Area | Today |
 | --- | --- |
-| Window model and taskbar | Property-tested in `alder-shell-model` (15 tests, 2 properties). Not yet in the kernel; nothing proved. |
+| Window model and taskbar | Property-tested in `alder-shell-model` (21 tests, 7 properties: partition, single focus, stable titles, click targets and cycling, determinism, rebuilt-equals-watched, pin invariants). Not yet in the kernel; nothing proved. |
 | Updates, Groves, notifications, units | Not written. |
 | Budgets (latency, frames, idle) | Proposed, never measured. |
 | Proof toolchain | Not set up. A Phase 0 issue. |

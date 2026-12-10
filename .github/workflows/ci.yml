@@ -17,27 +17,49 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The shell crates link GTK 4 and gtk4-layer-shell, so the Rust jobs run in the same Fedora the
+  # image is built on: the libraries are the ones the image ships.
   test:
     runs-on: ubuntu-latest
+    container: quay.io/fedora/fedora:45
     steps:
+      - name: System libraries and tools
+        run: dnf -y install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel wayland-devel libxkbcommon-devel glib2-devel rustup curl
       - uses: actions/checkout@v7
       - name: Rust toolchain (rust-toolchain.toml)
-        run: rustup toolchain install
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rustup-init -y --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo test --locked --workspace
+
+  # Nothing development-only can reach a release image (image/README.md, "Development overlay").
+  release-image-clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: image/check-release.sh
 
   # Tiers, layers and every error-level finding held by tauten-baseline.json,
   # which can only shrink. Pinned cargo-tauten release, digest checked by the
   # script; the Clippy pass needs the Rust release cargo-tauten is built for.
   tauten:
     runs-on: ubuntu-latest
+    container: quay.io/fedora/fedora:45
     steps:
+      - name: System libraries and tools
+        run: dnf -y install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel wayland-devel libxkbcommon-devel glib2-devel rustup curl
       - uses: actions/checkout@v7
       - name: Rust 1.98.0 with Clippy
         run: |
-          rustup toolchain install 1.98.0 --profile minimal --component clippy
-          rustup default 1.98.0
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rustup-init -y --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install 1.98.0 --profile minimal --component clippy
+          "$HOME/.cargo/bin/rustup" default 1.98.0
       - uses: Swatinem/rust-cache@v2
       - name: cargo tauten check
         run: .github/scripts/tauten-gate.sh

@@ -34,12 +34,12 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | `alder-domain` | core | domain | Nominal types shared by everything: `AppId`, `WindowId`, `DesktopId`, `OutputId`, `NotificationId`, `ImageDigest`, `ImageRef`, `Version`, `Logical<T>`, `Physical<T>`, `Scale`, `Bytes`, `Millis`. Parsing and validation, no IO. |
 | **`alder-tokens`** | core | domain | `design/tokens.json` as typed values. MIT. |
 | `alder-theme-bridges` | core | model | Tokens in, text out: the Alder stylesheet, libadwaita and GTK 3 colour definitions, the KDE colour scheme, decoration and QML constants, the Ghostty themes, the VS Code colour theme, motion constants. Pure generation; the generated files are checked in CI. |
-| **`alder-shell-model`** | core | model | What the shell shows, with no toolkit and no compositor: the taskbar, launcher results, notification presentation, quick settings. Interns domain values and calls the kernel. Produces plain-data view models. |
+| **`alder-shell-model`** | core | model | What the shell shows, with no toolkit and no compositor: the window list, the taskbar, the pager, launcher results, notification presentation, quick settings. Interns domain values and calls the kernel. Produces plain-data view models. |
 | `alder-update-core` | core | model | The update protocol as a sans-IO machine: events from bootc and the registry in, commands out. Release metadata. |
-| `alder-kwin` | edge | adapter | The only code that speaks to KWin: the window list and virtual desktops in, model events out; shell actions in, requests out. A thin internal boundary, not a swappable backend. |
+| **`alder-kwin`** | edge | adapter | The only code that speaks to KWin: the window list and virtual desktops in, model events out; shell actions in, requests out. A thin internal boundary, not a swappable backend. |
 | `alder-system` | edge | adapter | D-Bus clients behind ports: NetworkManager, BlueZ, UPower, PipeWire/WirePlumber, logind, the notification bus name, the settings portal, Groves' interface. |
 | `alder-ui` | edge | ui | Presentation shared by the shell and the apps: loading the generated stylesheet, Alder's widgets, icons, layer-shell setup. No decisions. |
-| `alder-taskbar`, `alder-launcher`, `alder-notifyd`, `alder-notifications`, `alder-quick-settings` | edge | app | The shell's processes. Each wires adapters to a model and presents it. |
+| **`alder-taskbar`**, `alder-launcher`, `alder-notifyd`, `alder-notifications`, `alder-quick-settings` | edge | app | The shell's processes. Each wires adapters to a model and presents it. |
 | `alder-update` | edge | app | The update service and its interface: bootc and Flatpak behind ports, driving `alder-update-core`. |
 | `alder-settings`, `alder-welcome`, `alder-installer` | edge | app | Alder's Settings (with the appearance service), first run, the installer's front end. |
 
@@ -99,7 +99,7 @@ Core code that needs the world takes a capability as a parameter (`&dyn Clock`, 
 
 ### The baseline today
 
-The two seeded crates were written before the profile was adopted. `tauten-baseline.json` accepts 15 findings (lossy casts, indexing, arithmetic and one panic in `alder-tokens`; one unchecked addition in `alder-shell-model`). It was 16 when the profile was adopted; reading the v3.1 tokens removed one, and the baseline was tightened to match. Clearing them, and moving the window model's decisions into `alder-kernel`, are Phase 0 issues.
+The two seeded crates were written before the profile was adopted. `tauten-baseline.json` accepts 14 findings (lossy casts, indexing, arithmetic and one panic in `alder-tokens`). It was 16 when the profile was adopted; reading the v3.1 tokens removed one, and the Phase 0 window model (which has no unchecked arithmetic) removed the one in `alder-shell-model`. Clearing them, and moving the window model's decisions into `alder-kernel`, are Phase 0 issues.
 
 ### What the profile does not cover
 

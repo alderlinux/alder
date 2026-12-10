@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# usage: check-no-pkgmgr.sh <release-image>
+# The release image has no package manager (issue 263): none of these commands exist, and rpm and
+# bootc are still there. Run against the image built from image/Containerfile (target: release).
+set -euo pipefail
+img=${1:?usage: check-no-pkgmgr.sh <image>}
+found=$(podman run --rm "$img" sh -c 'command -v dnf dnf5 dnf-3 dnf4 yum rpm-ostree' 2>/dev/null || true)
+if [ -n "$found" ]; then echo "package manager present:"; echo "$found"; exit 1; fi
+podman run --rm "$img" sh -c 'rpm -q rpm >/dev/null && command -v bootc >/dev/null' \
+  || { echo "rpm or bootc is missing"; exit 1; }
+echo "ok: no dnf, yum or rpm-ostree; rpm and bootc present"

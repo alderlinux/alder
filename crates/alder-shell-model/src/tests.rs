@@ -1,375 +1,404 @@
-use super::*;
-use proptest::prelude::*;
+mod unit {
+    use super::super::*;
 
-fn app(n: &str) -> AppId {
-    AppId::new(n)
-}
+    fn win(id: u32, app: &str) -> Window {
+        Window {
+            title: format!("t{id}"),
+            ..Window::new(WindowId(id), AppId::new(app))
+        }
+    }
+    fn active() -> WindowState {
+        WindowState {
+            active: true,
+            ..Default::default()
+        }
+    }
 
-fn win(handle: u64, a: &str, ws: u32, focused: bool) -> Window {
-    Window {
-        handle: WindowHandle(handle),
-        app: app(a),
-        title: format!("{a} #{handle}"),
-        workspace: WorkspaceId(ws),
-        focused,
+    #[test]
+    fn app_id_normalises() {
+        assert_eq!(
+            AppId::new(" org.kde.konsole.desktop ").as_str(),
+            "org.kde.konsole"
+        );
+        assert_eq!(AppId::new(""), AppId::unknown());
+        assert_eq!(AppId::new(".desktop"), AppId::unknown());
+    }
+
+    #[test]
+    fn two_windows_one_icon() {
+        let mut l = WindowList::new();
+        l.apply(WindowEvent::Opened(win(1, "a")));
+        l.apply(WindowEvent::Opened(win(2, "b")));
+        l.apply(WindowEvent::Opened(win(3, "a")));
+        let bar = l.taskbar(&[]);
+        assert_eq!(bar.len(), 2);
+        assert_eq!(bar[0].app.as_str(), "a");
+        assert_eq!(bar[0].windows, vec![WindowId(1), WindowId(3)]);
+    }
+
+    #[test]
+    fn click_unfocused_activates_last_active() {
+        let mut l = WindowList::new();
+        l.apply(WindowEvent::Opened(win(1, "a")));
+        l.apply(WindowEvent::Opened(win(2, "a")));
+        l.apply(WindowEvent::StateChanged(WindowId(1), active()));
+        l.apply(WindowEvent::Opened(win(3, "b")));
+        l.apply(WindowEvent::StateChanged(WindowId(3), active()));
+        let a = &l.taskbar(&[])[0];
+        assert_eq!(a.focused, None);
+        assert_eq!(a.click(), ClickAction::Activate(WindowId(1)));
+    }
+
+    #[test]
+    fn click_focused_single_minimises() {
+        let mut l = WindowList::new();
+        l.apply(WindowEvent::Opened(win(1, "a")));
+        l.apply(WindowEvent::StateChanged(WindowId(1), active()));
+        assert_eq!(
+            l.taskbar(&[])[0].click(),
+            ClickAction::Minimize(WindowId(1))
+        );
+    }
+
+    #[test]
+    fn skip_taskbar_hidden() {
+        let mut l = WindowList::new();
+        let mut w = win(1, "panel");
+        w.state.skip_taskbar = true;
+        l.apply(WindowEvent::Opened(w));
+        assert!(l.taskbar(&[]).is_empty());
+    }
+
+    #[test]
+    fn events_for_unknown_windows_are_ignored() {
+        let mut l = WindowList::new();
+        l.apply(WindowEvent::TitleChanged(WindowId(9), "x".into()));
+        l.apply(WindowEvent::StateChanged(WindowId(9), active()));
+        l.apply(WindowEvent::Closed(WindowId(9)));
+        assert!(l.is_empty());
     }
 }
 
-fn h(n: u64) -> WindowHandle {
-    WindowHandle(n)
-}
+mod props {
+    use super::super::*;
+    use proptest::prelude::*;
+    use std::collections::HashSet;
 
-fn model() -> TaskbarModel {
-    TaskbarModel::new(vec![app("files"), app("web"), app("terminal")])
-}
-
-fn names(m: &TaskbarModel) -> Vec<(String, ItemState)> {
-    m.view().into_iter().map(|i| (i.app.0, i.state)).collect()
-}
-
-#[test]
-fn pins_show_idle_in_pin_order() {
-    let m = model();
-    assert_eq!(
-        names(&m),
-        vec![
-            ("files".into(), ItemState::Idle),
-            ("web".into(), ItemState::Idle),
-            ("terminal".into(), ItemState::Idle)
+    fn arb_state() -> impl Strategy<Value = WindowState> {
+        (
+            any::<bool>(),
+            any::<bool>(),
+            any::<bool>(),
+            prop::bool::weighted(0.2),
+        )
+            .prop_map(
+                |(active, minimized, demands_attention, skip_taskbar)| WindowState {
+                    active,
+                    minimized,
+                    demands_attention,
+                    skip_taskbar,
+                },
+            )
+    }
+    fn arb_app() -> impl Strategy<Value = AppId> {
+        prop::sample::select(vec!["a", "b", "c", "org.x.y.desktop", ""]).prop_map(AppId::new)
+    }
+    fn arb_event() -> impl Strategy<Value = WindowEvent> {
+        let id = (0u32..8).prop_map(WindowId);
+        prop_oneof![
+            (id.clone(), arb_app(), arb_state()).prop_map(|(id, app, state)| {
+                WindowEvent::Opened(Window {
+                    state,
+                    ..Window::new(id, app)
+                })
+            }),
+            id.clone().prop_map(WindowEvent::Closed),
+            (id.clone(), "[a-z]{0,4}").prop_map(|(i, t)| WindowEvent::TitleChanged(i, t)),
+            (id.clone(), arb_app()).prop_map(|(i, a)| WindowEvent::AppChanged(i, a)),
+            (id.clone(), arb_state()).prop_map(|(i, s)| WindowEvent::StateChanged(i, s)),
         ]
-    );
-    assert!(m.view().iter().all(|i| i.pinned && i.windows.is_empty()));
-}
+    }
+    fn run(evs: &[WindowEvent]) -> WindowList {
+        let mut l = WindowList::new();
+        for e in evs {
+            l.apply(e.clone());
+        }
+        l
+    }
 
-#[test]
-fn running_unpinned_apps_follow_pins_in_first_seen_order() {
-    let mut m = model();
-    m.apply(CompositorEvent::WindowOpened(win(1, "zed", 0, false)));
-    m.apply(CompositorEvent::WindowOpened(win(2, "web", 0, false)));
-    m.apply(CompositorEvent::WindowOpened(win(3, "audacity", 0, false)));
-    let order: Vec<_> = m.view().into_iter().map(|i| i.app.0).collect();
-    assert_eq!(order, ["files", "web", "terminal", "zed", "audacity"]);
-    let view = m.view();
-    assert_eq!(view[1].state, ItemState::Running);
-    assert!(!view[3].pinned);
-}
-
-#[test]
-fn focus_comes_only_from_the_compositor() {
-    let mut m = model();
-    m.apply(CompositorEvent::WindowOpened(win(1, "web", 0, false)));
-    // Opening a window does not imply focus; the compositor must say so.
-    assert_eq!(m.view()[1].state, ItemState::Running);
-    m.apply(CompositorEvent::FocusChanged(Some(h(1))));
-    assert_eq!(m.view()[1].state, ItemState::Focused);
-    m.apply(CompositorEvent::FocusChanged(None));
-    assert_eq!(m.view()[1].state, ItemState::Running);
-}
-
-#[test]
-fn only_one_app_is_focused_when_focus_moves() {
-    let mut m = model();
-    m.apply(CompositorEvent::Snapshot(vec![
-        win(1, "web", 0, true),
-        win(2, "files", 0, false),
-    ]));
-    m.apply(CompositorEvent::FocusChanged(Some(h(2))));
-    let focused: Vec<_> = m
-        .view()
-        .into_iter()
-        .filter(|i| i.state == ItemState::Focused)
-        .map(|i| i.app.0)
-        .collect();
-    assert_eq!(focused, ["files"]);
-}
-
-#[test]
-fn closing_the_focused_window_clears_focus() {
-    let mut m = model();
-    m.apply(CompositorEvent::Snapshot(vec![win(1, "web", 0, true)]));
-    m.apply(CompositorEvent::WindowClosed(h(1)));
-    assert_eq!(m.focused_window(), None);
-    assert_eq!(m.view()[1].state, ItemState::Idle);
-}
-
-#[test]
-fn unpinned_item_disappears_when_its_last_window_closes() {
-    let mut m = model();
-    m.apply(CompositorEvent::WindowOpened(win(1, "zed", 0, false)));
-    m.apply(CompositorEvent::WindowOpened(win(2, "zed", 0, false)));
-    m.apply(CompositorEvent::WindowClosed(h(1)));
-    assert_eq!(m.view().last().unwrap().windows, vec![h(2)]);
-    m.apply(CompositorEvent::WindowClosed(h(2)));
-    assert_eq!(m.view().len(), 3);
-}
-
-#[test]
-fn window_changed_updates_fields_and_ignores_unknown_handles() {
-    let mut m = model();
-    m.apply(CompositorEvent::WindowOpened(win(1, "web", 0, false)));
-    m.apply(CompositorEvent::WindowChanged {
-        handle: h(1),
-        title: Some("Docs".into()),
-        workspace: None,
-    });
-    m.apply(CompositorEvent::WindowChanged {
-        handle: h(1),
-        title: None,
-        workspace: Some(WorkspaceId(2)),
-    });
-    m.apply(CompositorEvent::WindowChanged {
-        handle: h(99),
-        title: Some("x".into()),
-        workspace: None,
-    });
-    assert_eq!(m.windows().len(), 1);
-    assert_eq!(m.windows()[0].title, "Docs");
-    assert_eq!(m.windows()[0].workspace, WorkspaceId(2));
-}
-
-#[test]
-fn reopening_a_known_handle_updates_in_place() {
-    let mut m = model();
-    m.apply(CompositorEvent::Snapshot(vec![
-        win(1, "zed", 0, false),
-        win(2, "web", 0, false),
-    ]));
-    m.apply(CompositorEvent::WindowOpened(win(1, "zed", 3, true)));
-    assert_eq!(m.windows().len(), 2);
-    assert_eq!(m.windows()[0].workspace, WorkspaceId(3));
-    assert_eq!(m.focused_window(), Some(h(1)));
-}
-
-#[test]
-fn focus_naming_an_unknown_handle_clears_stale_focus() {
-    let mut m = model();
-    m.apply(CompositorEvent::Snapshot(vec![win(1, "web", 0, true)]));
-    m.apply(CompositorEvent::FocusChanged(Some(h(42))));
-    assert_eq!(m.focused_window(), None);
-    assert_eq!(m.view()[1].state, ItemState::Running);
-    // The matching Opened arriving late restores the truth.
-    m.apply(CompositorEvent::WindowOpened(win(42, "files", 0, true)));
-    assert_eq!(m.view()[0].state, ItemState::Focused);
-}
-
-#[test]
-fn reset_invalidates_all_handles() {
-    let mut m = model();
-    m.apply(CompositorEvent::Snapshot(vec![
-        win(1, "web", 0, true),
-        win(2, "zed", 0, false),
-    ]));
-    let before = m.epoch();
-    m.apply(CompositorEvent::Reset);
-    assert_eq!(m.epoch(), before + 1);
-    assert!(m.windows().is_empty());
-    assert!(
-        m.view()
-            .iter()
-            .all(|i| i.state == ItemState::Idle && i.windows.is_empty())
-    );
-    assert_eq!(m.view().len(), 3, "unpinned apps vanish, pins stay");
-    // Stale events from the dead connection must not resurrect anything.
-    m.apply(CompositorEvent::FocusChanged(Some(h(1))));
-    m.apply(CompositorEvent::WindowClosed(h(2)));
-    m.apply(CompositorEvent::WindowChanged {
-        handle: h(1),
-        title: Some("x".into()),
-        workspace: None,
-    });
-    assert!(m.windows().is_empty());
-    assert_eq!(m.focused_window(), None);
-    assert!(!m.is_live(h(1)));
-    // After reconnecting the compositor may reuse handle numbers for different windows.
-    m.apply(CompositorEvent::Snapshot(vec![win(1, "files", 0, true)]));
-    assert_eq!(m.view()[0].state, ItemState::Focused);
-    assert_eq!(m.view()[1].state, ItemState::Idle);
-}
-
-#[test]
-fn activate_picks_the_right_action() {
-    let mut m = model();
-    assert_eq!(m.activate(&app("web")), Action::Launch(app("web")));
-    m.apply(CompositorEvent::Snapshot(vec![
-        win(1, "web", 0, false),
-        win(2, "files", 0, false),
-        win(3, "files", 1, false),
-    ]));
-    assert_eq!(m.activate(&app("web")), Action::Focus(h(1)));
-    m.apply(CompositorEvent::FocusChanged(Some(h(1))));
-    assert_eq!(m.activate(&app("web")), Action::Minimize(h(1)));
-    assert_eq!(
-        m.activate(&app("files")),
-        Action::ShowWindowList(vec![h(2), h(3)])
-    );
-    // Several windows, one focused: still a list, never "minimize".
-    m.apply(CompositorEvent::FocusChanged(Some(h(3))));
-    assert_eq!(
-        m.activate(&app("files")),
-        Action::ShowWindowList(vec![h(2), h(3)])
-    );
-    assert_eq!(
-        m.activate(&app("terminal")),
-        Action::Launch(app("terminal"))
-    );
-}
-
-#[test]
-fn pin_and_unpin() {
-    let mut m = model();
-    m.apply(CompositorEvent::WindowOpened(win(1, "zed", 0, false)));
-    m.pin(app("zed"));
-    m.pin(app("zed"));
-    assert_eq!(m.view().iter().filter(|i| i.app == app("zed")).count(), 1);
-    assert!(m.view()[3].pinned);
-    m.unpin(&app("zed"));
-    assert!(!m.view()[3].pinned);
-}
-
-#[test]
-fn duplicate_pins_are_shown_once() {
-    let m = TaskbarModel::new(vec![app("a"), app("a")]);
-    assert_eq!(m.view().len(), 1);
-}
-
-// ---- property: observing history == rebuilding from live state ----
-
-/// An abstract compositor action. Indices are reduced modulo the live window count,
-/// so every generated sequence is valid by construction.
-#[derive(Debug, Clone)]
-enum Op {
-    Open { app: usize, ws: u32, focus: bool },
-    Close(usize),
-    Retitle(usize, u8),
-    Move(usize, u32),
-    Focus(Option<usize>),
-    Workspace(u32),
-    Resync,
-    Reset,
-}
-
-fn op_strategy() -> impl Strategy<Value = Op> {
-    prop_oneof![
-        4 => (0..6usize, 0..3u32, any::<bool>()).prop_map(|(app, ws, focus)| Op::Open { app, ws, focus }),
-        3 => any::<usize>().prop_map(Op::Close),
-        1 => (any::<usize>(), any::<u8>()).prop_map(|(i, t)| Op::Retitle(i, t)),
-        1 => (any::<usize>(), 0..3u32).prop_map(|(i, w)| Op::Move(i, w)),
-        3 => proptest::option::of(any::<usize>()).prop_map(Op::Focus),
-        1 => (0..3u32).prop_map(Op::Workspace),
-        1 => Just(Op::Resync),
-        1 => Just(Op::Reset),
-    ]
-}
-
-/// Plays the role of the compositor: owns the ground truth and emits the events a
-/// real one would. The shell model under test only ever sees the events.
-#[derive(Default)]
-struct FakeCompositor {
-    windows: Vec<Window>,
-    next: u64,
-}
-
-impl FakeCompositor {
-    fn step(&mut self, op: &Op) -> CompositorEvent {
-        let pick = |len: usize, i: usize| (len > 0).then(|| i % len);
-        match *op {
-            Op::Open { app, ws, focus } => {
-                let handle = self.next;
-                self.next += 1;
-                let w = win(handle, &format!("app{app}"), ws, focus);
-                if focus {
-                    self.windows.iter_mut().for_each(|w| w.focused = false);
+    proptest! {
+        /// Every listed window is in exactly one group; groups have distinct apps.
+        #[test]
+        fn partition(evs in prop::collection::vec(arb_event(), 0..60)) {
+            let l = run(&evs);
+            let bar = l.taskbar(&[]);
+            let mut seen = HashSet::new();
+            let mut apps = HashSet::new();
+            for item in &bar {
+                prop_assert!(apps.insert(item.app.clone()));
+                prop_assert!(!item.windows.is_empty());
+                for w in &item.windows {
+                    prop_assert!(seen.insert(*w));
+                    let win = l.get(*w).unwrap();
+                    prop_assert_eq!(&win.app, &item.app);
+                    prop_assert!(!win.state.skip_taskbar);
                 }
-                self.windows.push(w.clone());
-                CompositorEvent::WindowOpened(w)
             }
-            Op::Close(i) => match pick(self.windows.len(), i) {
-                Some(i) => CompositorEvent::WindowClosed(self.windows.remove(i).handle),
-                None => CompositorEvent::WindowClosed(h(u64::MAX)),
-            },
-            Op::Retitle(i, t) => match pick(self.windows.len(), i) {
-                Some(i) => {
-                    let w = &mut self.windows[i];
-                    w.title = format!("title {t}");
-                    CompositorEvent::WindowChanged {
-                        handle: w.handle,
-                        title: Some(w.title.clone()),
-                        workspace: None,
+            let listed = l.entries.values().filter(|e| !e.window.state.skip_taskbar).count();
+            prop_assert_eq!(seen.len(), listed);
+        }
+
+        /// The model never has two active windows, and a group's focus is that active window.
+        #[test]
+        fn single_focus(evs in prop::collection::vec(arb_event(), 0..60)) {
+            let l = run(&evs);
+            let active: Vec<_> = l.entries.values().filter(|e| e.window.state.active).collect();
+            prop_assert!(active.len() <= 1, "{:?}", active);
+            let focused: Vec<_> = l.taskbar(&[]).iter().filter_map(|i| i.focused).collect();
+            prop_assert!(focused.len() <= 1);
+        }
+
+        /// Closed windows are gone; a title change never reorders the bar.
+        #[test]
+        fn close_removes_and_titles_do_not_reorder(
+            evs in prop::collection::vec(arb_event(), 0..40), victim in 0u32..8, t in "[a-z]{1,3}"
+        ) {
+            let mut l = run(&evs);
+            let before: Vec<_> = l.taskbar(&[]).iter().map(|i| i.app.clone()).collect();
+            l.apply(WindowEvent::TitleChanged(WindowId(victim), t));
+            let after: Vec<_> = l.taskbar(&[]).iter().map(|i| i.app.clone()).collect();
+            prop_assert_eq!(before, after);
+            l.apply(WindowEvent::Closed(WindowId(victim)));
+            prop_assert!(l.get(WindowId(victim)).is_none());
+            prop_assert!(l.taskbar(&[]).iter().all(|i| !i.windows.contains(&WindowId(victim))));
+        }
+
+        /// A click always targets a window of its own group, and repeated clicks on a focused group
+        /// (applying the result as the compositor would) visit every window of it.
+        #[test]
+        fn click_targets_group_and_cycles(evs in prop::collection::vec(arb_event(), 0..60)) {
+            let mut l = run(&evs);
+            for item in l.taskbar(&[]) {
+                match item.click() {
+                    ClickAction::Activate(w) | ClickAction::Minimize(w) => {
+                        prop_assert!(item.windows.contains(&w));
+                    }
+                    ClickAction::Launch(_) => prop_assert!(false, "running app asked to launch"),
+                }
+            }
+            if let Some(item) = l.taskbar(&[]).into_iter().find(|i| i.windows.len() > 1) {
+                let app = item.app.clone();
+                // First click focuses the group, then each click moves to the next window.
+                let mut visited = HashSet::new();
+                for _ in 0..item.windows.len() + 1 {
+                    let cur = l.taskbar(&[]).into_iter().find(|i| i.app == app).unwrap();
+                    if let ClickAction::Activate(w) = cur.click() {
+                        visited.insert(w);
+                        let mut s = l.get(w).unwrap().state;
+                        s.active = true;
+                        s.minimized = false;
+                        l.apply(WindowEvent::StateChanged(w, s));
                     }
                 }
-                None => CompositorEvent::WorkspaceChanged(WorkspaceId(0)),
-            },
-            Op::Move(i, ws) => match pick(self.windows.len(), i) {
-                Some(i) => {
-                    let w = &mut self.windows[i];
-                    w.workspace = WorkspaceId(ws);
-                    CompositorEvent::WindowChanged {
-                        handle: w.handle,
-                        title: None,
-                        workspace: Some(w.workspace),
-                    }
-                }
-                None => CompositorEvent::WorkspaceChanged(WorkspaceId(0)),
-            },
-            Op::Focus(target) => {
-                let target = target.and_then(|i| pick(self.windows.len(), i));
-                for (n, w) in self.windows.iter_mut().enumerate() {
-                    w.focused = Some(n) == target;
-                }
-                CompositorEvent::FocusChanged(target.map(|i| self.windows[i].handle))
+                prop_assert_eq!(visited.len(), item.windows.len());
             }
-            Op::Workspace(ws) => CompositorEvent::WorkspaceChanged(WorkspaceId(ws)),
-            Op::Resync => CompositorEvent::Snapshot(self.windows.clone()),
-            Op::Reset => {
-                self.windows.clear();
-                CompositorEvent::Reset
-            }
+        }
+
+        /// Replaying the same events gives the same bar (the model is deterministic).
+        #[test]
+        fn deterministic(evs in prop::collection::vec(arb_event(), 0..60)) {
+            prop_assert_eq!(run(&evs).taskbar(&[]), run(&evs).taskbar(&[]));
         }
     }
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(512))]
+mod pins_and_desktops {
+    use super::super::*;
+    use proptest::prelude::*;
+    use std::collections::HashSet;
 
-    #[test]
-    fn replayed_history_equals_rebuild_from_snapshot(ops in proptest::collection::vec(op_strategy(), 0..80)) {
-        let pins = vec![app("app1"), app("app4"), app("pinned-never-run")];
-        let mut observed = TaskbarModel::new(pins.clone());
-        let mut compositor = FakeCompositor::default();
-        for op in &ops {
-            observed.apply(compositor.step(op));
-        }
-
-        // "Restart the shell": a fresh model that only learns the live state.
-        let mut restarted = TaskbarModel::new(pins);
-        restarted.apply(CompositorEvent::Snapshot(compositor.windows.clone()));
-
-        prop_assert_eq!(observed.view(), restarted.view());
-        prop_assert_eq!(observed.windows(), restarted.windows());
-        prop_assert_eq!(observed.focused_window(), restarted.focused_window());
+    fn app(n: &str) -> AppId {
+        AppId::new(n)
+    }
+    fn open(l: &mut WindowList, id: u32, a: &str) {
+        l.apply(WindowEvent::Opened(Window::new(WindowId(id), app(a))));
+    }
+    fn names(l: &WindowList, pins: &[AppId]) -> Vec<String> {
+        l.taskbar(pins).iter().map(|i| i.app.to_string()).collect()
     }
 
     #[test]
-    fn view_invariants_hold(ops in proptest::collection::vec(op_strategy(), 0..80)) {
-        let pins = vec![app("app2"), app("app0")];
-        let mut m = TaskbarModel::new(pins.clone());
-        let mut compositor = FakeCompositor::default();
-        for op in &ops {
-            m.apply(compositor.step(op));
+    fn pins_show_idle_in_pin_order_then_running_apps() {
+        let mut l = WindowList::new();
+        open(&mut l, 1, "z");
+        open(&mut l, 2, "b");
+        let pins = [app("b"), app("a")];
+        assert_eq!(names(&l, &pins), ["b", "a", "z"]);
+        let bar = l.taskbar(&pins);
+        assert!(bar[0].pinned && bar[1].pinned && !bar[2].pinned);
+        assert!(bar[1].windows.is_empty() && bar[1].last_active.is_none());
+    }
+
+    #[test]
+    fn a_duplicate_pin_shows_once() {
+        let l = WindowList::new();
+        assert_eq!(names(&l, &[app("a"), app("a")]), ["a"]);
+    }
+
+    #[test]
+    fn clicking_an_idle_pin_launches() {
+        let l = WindowList::new();
+        assert_eq!(
+            l.taskbar(&[app("a")])[0].click(),
+            ClickAction::Launch(app("a"))
+        );
+    }
+
+    #[test]
+    fn an_unpinned_item_leaves_with_its_last_window() {
+        let mut l = WindowList::new();
+        open(&mut l, 1, "a");
+        assert_eq!(names(&l, &[]), ["a"]);
+        l.apply(WindowEvent::Closed(WindowId(1)));
+        assert!(names(&l, &[]).is_empty());
+        assert_eq!(names(&l, &[app("a")]), ["a"]);
+    }
+
+    #[test]
+    fn a_running_pinned_app_keeps_its_pin_position() {
+        let mut l = WindowList::new();
+        open(&mut l, 1, "x");
+        open(&mut l, 2, "a");
+        assert_eq!(names(&l, &[app("a")]), ["a", "x"]);
+    }
+
+    fn desk(id: u32, pos: u32, name: &str) -> Desktop {
+        Desktop {
+            id: DesktopId(id),
+            name: name.into(),
+            position: pos,
         }
-        let view = m.view();
-        // Pins lead, in pin order.
-        prop_assert_eq!(view.iter().take(2).map(|i| i.app.clone()).collect::<Vec<_>>(), pins);
-        prop_assert!(view.iter().take(2).all(|i| i.pinned));
-        prop_assert!(view.iter().skip(2).all(|i| !i.pinned && !i.windows.is_empty()));
-        // At most one focused item, and only if the compositor says so.
-        let focused = view.iter().filter(|i| i.state == ItemState::Focused).count();
-        prop_assert_eq!(focused, usize::from(compositor.windows.iter().any(|w| w.focused)));
-        // Every live window is shown exactly once.
-        let mut shown: Vec<_> = view.iter().flat_map(|i| i.windows.iter().copied()).collect();
-        let mut live: Vec<_> = compositor.windows.iter().map(|w| w.handle).collect();
-        shown.sort();
-        live.sort();
-        prop_assert_eq!(shown, live);
+    }
+
+    #[test]
+    fn pager_orders_by_position_and_marks_the_current_and_occupied() {
+        let mut ds = Desktops::new();
+        ds.apply(DesktopEvent::Added(desk(7, 1, "Build")));
+        ds.apply(DesktopEvent::Added(desk(3, 0, "Desk")));
+        ds.apply(DesktopEvent::Current(DesktopId(3)));
+        let mut l = WindowList::new();
+        open(&mut l, 1, "a");
+        l.apply(WindowEvent::EnteredDesktop(WindowId(1), DesktopId(7)));
+        let p = pager(&ds, &l);
+        assert_eq!(
+            p.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["Desk", "Build"]
+        );
+        assert_eq!(
+            p.iter().map(|e| e.current).collect::<Vec<_>>(),
+            [true, false]
+        );
+        assert_eq!(
+            p.iter().map(|e| e.occupied).collect::<Vec<_>>(),
+            [false, true]
+        );
+        l.apply(WindowEvent::LeftDesktop(WindowId(1), DesktopId(7)));
+        assert!(pager(&ds, &l).iter().all(|e| !e.occupied));
+    }
+
+    #[test]
+    fn a_window_on_every_desktop_does_not_fill_a_dot() {
+        let mut ds = Desktops::new();
+        ds.apply(DesktopEvent::Added(desk(1, 0, "One")));
+        let mut l = WindowList::new();
+        open(&mut l, 1, "a");
+        assert!(!pager(&ds, &l)[0].occupied);
+    }
+
+    #[test]
+    fn removing_or_naming_an_unknown_desktop_leaves_no_current() {
+        let mut ds = Desktops::new();
+        ds.apply(DesktopEvent::Added(desk(1, 0, "One")));
+        ds.apply(DesktopEvent::Current(DesktopId(1)));
+        assert_eq!(ds.current(), Some(DesktopId(1)));
+        ds.apply(DesktopEvent::Current(DesktopId(9)));
+        assert_eq!(ds.current(), None);
+        ds.apply(DesktopEvent::Current(DesktopId(1)));
+        ds.apply(DesktopEvent::Removed(DesktopId(1)));
+        assert_eq!(ds.current(), None);
+        assert!(pager(&ds, &WindowList::new()).is_empty());
+    }
+
+    fn arb_event() -> impl Strategy<Value = WindowEvent> {
+        let id = (0u32..6).prop_map(WindowId);
+        let desk = (0u32..3).prop_map(DesktopId);
+        let apps = prop::sample::select(vec!["a", "b", "c"]);
+        prop_oneof![
+            (
+                id.clone(),
+                apps,
+                any::<bool>(),
+                any::<bool>(),
+                any::<bool>()
+            )
+                .prop_map(|(id, a, active, min, skip)| {
+                    WindowEvent::Opened(Window {
+                        state: WindowState {
+                            active,
+                            minimized: min,
+                            demands_attention: false,
+                            skip_taskbar: skip,
+                        },
+                        ..Window::new(id, app(a))
+                    })
+                }),
+            id.clone().prop_map(WindowEvent::Closed),
+            (id.clone(), desk.clone()).prop_map(|(i, d)| WindowEvent::EnteredDesktop(i, d)),
+            (id, desk).prop_map(|(i, d)| WindowEvent::LeftDesktop(i, d)),
+        ]
+    }
+
+    /// What a restarted shell can know: everything the taskbar shows except which window of an
+    /// app was active last (the history knows that, a snapshot cannot).
+    fn visible(
+        l: &WindowList,
+        pins: &[AppId],
+    ) -> Vec<(AppId, bool, Vec<WindowId>, Option<WindowId>, bool)> {
+        l.taskbar(pins)
+            .into_iter()
+            .map(|i| (i.app, i.pinned, i.windows, i.focused, i.all_minimized))
+            .collect()
+    }
+
+    proptest! {
+        /// A list rebuilt from `snapshot()` shows the bar a list that watched the history shows.
+        #[test]
+        fn rebuilt_equals_watched(evs in prop::collection::vec(arb_event(), 0..60)) {
+            let pins = [app("c"), app("z")];
+            let mut watched = WindowList::new();
+            for e in evs { watched.apply(e); }
+            let mut rebuilt = WindowList::new();
+            for w in watched.snapshot() { rebuilt.apply(WindowEvent::Opened(w)); }
+            prop_assert_eq!(visible(&watched, &pins), visible(&rebuilt, &pins));
+            prop_assert_eq!(watched.snapshot(), rebuilt.snapshot());
+        }
+
+        /// Pins come first in pin order, once each; every item names one app; an item has windows
+        /// exactly when it has a last-active window.
+        #[test]
+        fn pin_invariants(evs in prop::collection::vec(arb_event(), 0..60)) {
+            let pins = [app("b"), app("z"), app("b")];
+            let mut l = WindowList::new();
+            for e in evs { l.apply(e); }
+            let bar = l.taskbar(&pins);
+            let apps: Vec<_> = bar.iter().map(|i| i.app.clone()).collect();
+            prop_assert_eq!(apps.iter().collect::<HashSet<_>>().len(), apps.len());
+            prop_assert_eq!(&apps[..2], &[app("b"), app("z")][..]);
+            for (n, i) in bar.iter().enumerate() {
+                prop_assert_eq!(i.pinned, n < 2);
+                prop_assert_eq!(i.windows.is_empty(), i.last_active.is_none());
+                prop_assert_eq!(i.windows.is_empty(), matches!(i.click(), ClickAction::Launch(_)));
+            }
+        }
     }
 }

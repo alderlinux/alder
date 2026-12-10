@@ -116,7 +116,7 @@ cargo fmt --check
 cargo test --workspace
 cargo tauten check                  # needs cargo-tauten 0.9.1 and Rust 1.98.0 (rust-toolchain.toml)
 cargo deny check
-podman build -t alder:dev -f image/Containerfile image
+podman build -t alder:dev -f image/Containerfile .
 node tools/build-tokens.mjs         # after editing design/tokens.json
 ```
 

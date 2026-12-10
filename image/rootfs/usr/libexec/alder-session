@@ -1,0 +1,20 @@
+#!/bin/sh
+# Alder session: KWin Wayland, Plasma's services, no plasmashell. Started by the login manager.
+# Everything real happens in systemd user units (alder-workspace.target); this script only sets the
+# session identity, hands the environment to the user manager and waits for the target to end.
+export XDG_CURRENT_DESKTOP=Alder
+export XDG_SESSION_DESKTOP=alder
+export XDG_SESSION_TYPE=wayland
+export XDG_MENU_PREFIX=plasma-
+export KDE_FULL_SESSION=true
+export KDE_SESSION_VERSION=6
+export QT_QPA_PLATFORMTHEME=kde
+export XDG_CONFIG_DIRS="${XDG_CONFIG_DIRS:-/etc/xdg}"
+
+systemctl --user import-environment
+dbus-update-activation-environment --systemd --all 2>/dev/null
+
+systemctl --user start alder-workspace.target || exit 1
+# Stay alive while the session is. The target is BoundTo KWin, so it stops when KWin exits.
+while systemctl --user is-active --quiet alder-workspace.target; do sleep 2; done
+systemctl --user stop alder-workspace.target
