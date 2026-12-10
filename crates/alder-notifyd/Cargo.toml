@@ -11,6 +11,7 @@ tier = "edge"
 layer = "app"
 
 [dependencies]
+gio-unix = "0.22"
 alder-shell-model = { path = "../alder-shell-model" }
 alder-ui = { path = "../alder-ui" }
 alder-tokens = { path = "../alder-tokens" }

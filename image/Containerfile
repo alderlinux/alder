@@ -115,4 +115,12 @@ RUN pm="dnf5 dnf5-plugins dnf5-plugin-* python3-dnf python3-libdnf5 libdnf5-plug
     test -z "$installed" || rpm -e --nodeps $installed; \
     rm -f /usr/bin/dnf /usr/bin/dnf5 /usr/bin/dnf-3 /usr/bin/dnf4 /usr/bin/yum /usr/bin/rpm-ostree; \
     ! command -v dnf dnf5 dnf-3 dnf4 yum rpm-ostree
+# PackageKit, Discover (every part) and the libdnf libraries go with it (#263): Bazaar is the app
+# store, and these could still drive an rpm backend. No --nodeps here: if anything we ship needs
+# one of them, rpm refuses and the build fails, which is the check that nothing pulls them back.
+RUN pk="PackageKit PackageKit-glib PackageKit-Qt6 PackageKit-command-not-found plasma-discover plasma-discover-* libdnf5 libdnf5-cli libdnf python3-libdnf python3-hawkey"; \
+    installed=$(rpm -qa --qf '%{NAME}\n' $pk 2>/dev/null | sort -u); \
+    test -z "$installed" || rpm -e $installed; \
+    rm -f /usr/lib/systemd/system/packagekit*.service /usr/lib/systemd/user/plasma-discover* \
+          /etc/xdg/autostart/org.kde.discover.notifier.desktop
 RUN bootc container lint

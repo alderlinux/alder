@@ -28,9 +28,14 @@ impl Toasts {
             Layer::Overlay,
             &[Edge::Bottom, Edge::Right],
         );
-        window.set_margin(Edge::Bottom, gap);
-        window.set_margin(Edge::Right, gap);
+        // The surface hugs the screen edge and the bar; the gap (token panel-gap) is inside it,
+        // together with room for the shadow, which a layer surface would otherwise clip.
+        let room = 32;
         let column = gtk::Box::new(gtk::Orientation::Vertical, gap);
+        column.set_margin_top(room);
+        column.set_margin_start(room);
+        column.set_margin_end(gap);
+        column.set_margin_bottom(gap);
         window.set_child(Some(&column));
         Self { window, column }
     }
@@ -48,13 +53,28 @@ impl Toasts {
     }
 }
 
+/// The sending app's icon: the `app_icon` argument (a name or a path), else the icon of the
+/// `desktop-entry` hint's .desktop file, else of the one named like `app_name`, else a theme icon
+/// named like the app, else the generic one.
 fn icon(n: &Notification) -> gtk::Image {
+    let theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
+    let has = |name: &str| theme.as_ref().is_some_and(|t| t.has_icon(name));
+    let from_entry = |id: &str| {
+        let info = gio_unix::DesktopAppInfo::new(&format!("{id}.desktop"))?;
+        gtk::gio::prelude::AppInfoExt::icon(&info)
+    };
     let img = if n.icon.starts_with('/') {
         gtk::Image::from_file(&n.icon)
-    } else if !n.icon.is_empty() {
+    } else if !n.icon.is_empty() && has(&n.icon) {
         gtk::Image::from_icon_name(&n.icon)
-    } else if let Some(entry) = &n.desktop_entry {
-        gtk::Image::from_icon_name(entry)
+    } else if let Some(ic) = n.desktop_entry.as_deref().and_then(from_entry) {
+        gtk::Image::from_gicon(&ic)
+    } else if let Some(ic) =
+        from_entry(&n.app_name).or_else(|| from_entry(&n.app_name.to_lowercase()))
+    {
+        gtk::Image::from_gicon(&ic)
+    } else if has(&n.app_name.to_lowercase()) {
+        gtk::Image::from_icon_name(&n.app_name.to_lowercase())
     } else {
         gtk::Image::from_icon_name("dialog-information")
     };

@@ -26,6 +26,7 @@ dependencies = [
  "alder-shell-model",
  "alder-tokens",
  "alder-ui",
+ "gio-unix",
  "gtk4",
  "gtk4-layer-shell",
 ]
