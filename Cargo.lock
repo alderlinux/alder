@@ -12,6 +12,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-lockd"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "glib",
+]
+
+[[package]]
+name = "alder-notifyd"
+version = "0.1.0"
+dependencies = [
+ "alder-shell-model",
+ "alder-tokens",
+ "alder-ui",
+ "gtk4",
+ "gtk4-layer-shell",
+]
+
+[[package]]
 name = "alder-shell-model"
 version = "0.1.0"
 dependencies = [
@@ -35,6 +54,24 @@ name = "alder-tokens"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "alder-ui"
+version = "0.1.0"
+dependencies = [
+ "alder-tokens",
+ "gtk4",
+ "gtk4-layer-shell",
+]
+
+[[package]]
+name = "alder-wallpaper"
+version = "0.1.0"
+dependencies = [
+ "alder-ui",
+ "gtk4",
+ "gtk4-layer-shell",
 ]
 
 [[package]]

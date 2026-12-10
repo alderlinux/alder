@@ -1,0 +1,10 @@
+[Unit]
+Description=Alder wallpaper (background layer surface)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+
+[Service]
+ExecStart=/usr/libexec/alder-wallpaper
+Restart=always
+RestartSec=1
+Slice=session.slice

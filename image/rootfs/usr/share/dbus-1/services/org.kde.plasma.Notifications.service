@@ -1,0 +1,7 @@
+# Alder shadows Plasma's activation file of the same name (the later layer wins, and the package
+# file is replaced on purpose). Plasma's runs `plasma_waitforname org.freedesktop.Notifications`,
+# which waits for plasmashell: with no plasmashell every `notify-send` blocks. In an Alder session the
+# name is served by alder-notifyd; in a stock Plasma session nothing changes.
+[D-BUS Service]
+Name=org.freedesktop.Notifications
+Exec=/usr/libexec/alder-notifyd-activate

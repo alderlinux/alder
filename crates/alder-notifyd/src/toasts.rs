@@ -1,0 +1,157 @@
+//! The presenter: toasts as one layer-shell surface at the bottom right, 8 px above the taskbar.
+//! It maps the model's visible list to widgets and clicks to messages. It keeps nothing it cannot
+//! rebuild from the model.
+
+use alder_shell_model::notify::{Notification, Notifications, Urgency, body_markup};
+use gtk::prelude::*;
+use gtk4 as gtk;
+use gtk4_layer_shell::{Edge, Layer, LayerShell};
+
+use crate::{Shared, dismiss, emit_action, now, refresh};
+
+pub struct Toasts {
+    window: gtk::Window,
+    column: gtk::Box,
+}
+
+impl Toasts {
+    pub fn new(app: &gtk::Application) -> Self {
+        let tokens = alder_tokens::Tokens::load().ok();
+        let gap = tokens.as_ref().map(|t| t.shell("panel-gap")).unwrap_or(8.0) as i32;
+        let window = gtk::Window::new();
+        window.set_application(Some(app));
+        window.add_css_class("alder-surface");
+        // Above windows, below nothing; no exclusive zone, so the bar's zone puts it above the bar.
+        alder_ui::layer_surface(
+            &window,
+            "alder-toasts",
+            Layer::Overlay,
+            &[Edge::Bottom, Edge::Right],
+        );
+        window.set_margin(Edge::Bottom, gap);
+        window.set_margin(Edge::Right, gap);
+        let column = gtk::Box::new(gtk::Orientation::Vertical, gap);
+        window.set_child(Some(&column));
+        Self { window, column }
+    }
+
+    pub fn render(&self, model: &Notifications, shared: &Shared) {
+        while let Some(c) = self.column.first_child() {
+            self.column.remove(&c);
+        }
+        let visible = model.visible();
+        // Newest on top, so the newest is nearest the top of the stack and the oldest nearest the bar.
+        for n in &visible {
+            self.column.append(&toast(n, shared));
+        }
+        self.window.set_visible(!visible.is_empty());
+    }
+}
+
+fn icon(n: &Notification) -> gtk::Image {
+    let img = if n.icon.starts_with('/') {
+        gtk::Image::from_file(&n.icon)
+    } else if !n.icon.is_empty() {
+        gtk::Image::from_icon_name(&n.icon)
+    } else if let Some(entry) = &n.desktop_entry {
+        gtk::Image::from_icon_name(entry)
+    } else {
+        gtk::Image::from_icon_name("dialog-information")
+    };
+    img.set_pixel_size(40);
+    img.add_css_class("app-icon");
+    img.set_valign(gtk::Align::Start);
+    img
+}
+
+fn toast(n: &Notification, shared: &Shared) -> gtk::Widget {
+    let card = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    card.add_css_class("toast");
+    if n.urgency == Urgency::Critical {
+        card.add_css_class("critical");
+    }
+    card.append(&icon(n));
+
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    text.set_hexpand(true);
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let title = gtk::Label::new(Some(&n.summary));
+    title.add_css_class("title");
+    title.set_xalign(0.0);
+    title.set_hexpand(true);
+    title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    let age = gtk::Label::new(Some("now"));
+    age.add_css_class("age");
+    let close = gtk::Button::from_icon_name("window-close-symbolic");
+    close.add_css_class("close");
+    close.set_valign(gtk::Align::Start);
+    head.append(&title);
+    head.append(&age);
+    head.append(&close);
+    text.append(&head);
+
+    if !n.body.is_empty() {
+        let body = gtk::Label::new(None);
+        body.set_markup(&body_markup(&n.body));
+        body.add_css_class("body");
+        body.set_xalign(0.0);
+        body.set_wrap(true);
+        body.set_lines(2);
+        body.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        text.append(&body);
+    }
+
+    // Up to two actions; the `default` action is the card itself.
+    let buttons: Vec<_> = n
+        .actions
+        .iter()
+        .filter(|(k, _)| k != "default")
+        .take(2)
+        .collect();
+    if !buttons.is_empty() {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.set_margin_top(6);
+        for (i, (key, label)) in buttons.iter().enumerate() {
+            let b = gtk::Button::with_label(label);
+            b.add_css_class("action");
+            if i == 0 {
+                b.add_css_class("primary");
+            }
+            let (id, key, shared) = (n.id, key.clone(), shared.clone());
+            b.connect_clicked(move |_| {
+                emit_action(&shared.borrow(), id, &key);
+                dismiss(&shared, id);
+            });
+            row.append(&b);
+        }
+        text.append(&row);
+    }
+    card.append(&text);
+
+    let id = n.id;
+    let has_default = n.actions.iter().any(|(k, _)| k == "default");
+    // Click on the card: its default action if it has one, then dismiss.
+    let click = gtk::GestureClick::new();
+    let s = shared.clone();
+    click.connect_released(move |_, _, _, _| {
+        if has_default {
+            emit_action(&s.borrow(), id, "default");
+        }
+        dismiss(&s, id);
+    });
+    card.add_controller(click);
+    let s = shared.clone();
+    close.connect_clicked(move |_| dismiss(&s, id));
+
+    // Hover pauses the timeout.
+    let motion = gtk::EventControllerMotion::new();
+    let s = shared.clone();
+    motion.connect_enter(move |_, _, _| s.borrow_mut().model.pause(id, now()));
+    let s = shared.clone();
+    motion.connect_leave(move |_| {
+        s.borrow_mut().model.resume(id, now());
+        refresh(&s);
+    });
+    card.add_controller(motion);
+    card.upcast()
+}

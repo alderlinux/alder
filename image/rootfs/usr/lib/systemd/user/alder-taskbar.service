@@ -8,4 +8,3 @@ ExecStart=/usr/libexec/alder-taskbar
 Restart=always
 RestartSec=1
 Slice=session.slice
-Environment=GSK_RENDERER=cairo

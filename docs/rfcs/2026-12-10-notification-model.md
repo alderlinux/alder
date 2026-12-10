@@ -2,7 +2,7 @@
 rfc: "2026-12-10-notification-model"
 title: "Notification model: a service that remembers, a presenter that can restart"
 status: draft
-implementation: not-started
+implementation: partial
 authors: [Claude]
 created: 2026-12-10
 updated: 2026-12-10
@@ -118,3 +118,5 @@ Tracked under the [shell epic, #19](https://github.com/alderlinux/alder/issues/1
 2026-12-10: After the independent review: the presenter is GTK 4 on gtk4-layer-shell; Alder's service owns `org.freedesktop.Notifications` and Plasma's is never started; design v3 redraws the toasts and the notification centre.
 
 2026-12-10: This text drafted. Not yet accepted.
+
+2026-12-10: First implementation (not an acceptance): the decisions are `alder_shell_model::notify` (core, not yet the kernel), property-tested for N1 to N4 and N7 and for the markup subset; N5 and N6 are not tested yet and nothing is proved. `alder-notifyd` is one process that owns the bus name and draws the toasts, with the seam in place for the split into service and presenter. Not built: the notification centre, the count beside the clock, the journal, raw image data hints, the portal path.

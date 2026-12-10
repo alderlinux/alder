@@ -1,0 +1,15 @@
+[package]
+name = "alder-lockd"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Bridges logind's Lock signal (loginctl lock-session, lid, idle) to KWin's screen locker"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[dependencies]
+gio = "0.22"
+glib = "0.22"

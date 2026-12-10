@@ -35,10 +35,14 @@ COPY crates /src/crates
 COPY design /src/design
 WORKDIR /src
 ENV CARGO_HOME=/cargo-home
+# `touch`: COPY keeps the files' own mtimes, and cargo trusts mtimes, so a cached target/ would
+# otherwise skip a source file that is older than the cached build.
 RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
-    cargo build --release --locked -j8 \
-      -p alder-taskbar \
-    && install -D -t /out target/release/alder-taskbar
+    find crates -type f -exec touch {} + \
+    && cargo build --release --locked -j8 \
+      -p alder-taskbar -p alder-notifyd -p alder-wallpaper -p alder-lockd \
+    && install -D -t /out target/release/alder-taskbar target/release/alder-notifyd \
+         target/release/alder-wallpaper target/release/alder-lockd
 
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
@@ -79,6 +83,8 @@ RUN mkdir -p /etc/systemd/system-generators \
 # [seen] Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
 COPY image/rootfs/ /
 COPY --from=build /out/ /usr/libexec/
+# The default wallpaper is the design's own file, not a copy of it.
+COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
 
 # A marker that differs between two builds, so the update drill can tell A from B.
 ARG ALDER_BUILD=dev

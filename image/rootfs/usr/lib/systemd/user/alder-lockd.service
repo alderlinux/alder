@@ -1,0 +1,10 @@
+[Unit]
+Description=Alder lock bridge (logind Lock to KWin's screen locker)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+
+[Service]
+ExecStart=/usr/libexec/alder-lockd
+Restart=always
+RestartSec=1
+Slice=session.slice

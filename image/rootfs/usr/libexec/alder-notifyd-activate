@@ -1,0 +1,7 @@
+#!/bin/sh
+# D-Bus activation for org.freedesktop.Notifications. Alder's own service in an Alder session;
+# Plasma's behaviour (wait for plasmashell to own the name) in any other.
+case "$XDG_CURRENT_DESKTOP" in
+  Alder) exec /usr/libexec/alder-notifyd ;;
+  *) exec /usr/bin/plasma_waitforname org.freedesktop.Notifications ;;
+esac
