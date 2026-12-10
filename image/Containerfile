@@ -66,7 +66,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       xdg-desktop-portal-kde plasma-login-manager \
       plasma-systemsettings plasma-desktop plasma-nm bluedevil plasma-pa \
       NetworkManager NetworkManager-wifi bluez power-profiles-daemon upower \
-      pipewire pipewire-pulseaudio wireplumber xorg-x11-server-Xwayland mesa-dri-drivers \
+      pipewire pipewire-pulseaudio wireplumber xorg-x11-server-Xwayland mesa-dri-drivers mesa-vulkan-drivers libglvnd-gles xsettingsd \
       google-noto-sans-fonts jetbrains-mono-fonts \
       flatpak podman \
     && dnf clean all \
