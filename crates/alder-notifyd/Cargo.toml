@@ -1,0 +1,18 @@
+[package]
+name = "alder-notifyd"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder's notification service: owns org.freedesktop.Notifications and draws the toasts"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[dependencies]
+alder-shell-model = { path = "../alder-shell-model" }
+alder-ui = { path = "../alder-ui" }
+alder-tokens = { path = "../alder-tokens" }
+gtk4 = { version = "0.11", features = ["v4_12"] }
+gtk4-layer-shell = "0.9"

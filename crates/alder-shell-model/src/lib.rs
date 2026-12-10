@@ -14,6 +14,8 @@
 //! is lost, so no handle outlives its connection.
 
 use std::collections::{BTreeMap, BTreeSet};
+
+pub mod notify;
 use std::fmt;
 
 /// Identity of one toplevel window, as the adapter names it for the lifetime of the window.

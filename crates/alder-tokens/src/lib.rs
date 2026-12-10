@@ -48,6 +48,11 @@ impl Rgba {
 pub struct Palette(HashMap<String, Rgba>);
 
 impl Palette {
+    /// The token names in this palette, in no particular order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
     /// Looks a colour up by its token name (`"paper"`, `"accent-soft"`, ...).
     /// Panics on unknown names: that is a typo in the shell, not a runtime condition.
     pub fn get(&self, name: &str) -> Rgba {
@@ -69,6 +74,8 @@ pub struct Tokens {
     radius: HashMap<String, f32>,
     type_scale: HashMap<String, f32>,
     shell: HashMap<String, f32>,
+    space: HashMap<String, f32>,
+    fonts: HashMap<String, String>,
 }
 
 impl Tokens {
@@ -137,6 +144,17 @@ impl Tokens {
             radius: numbers(&root["radius"], "radius")?,
             type_scale: numbers(&root["type"]["scale"], "type.scale")?,
             shell: numbers(&root["shell"], "shell")?,
+            space: numbers(root.get("space").unwrap_or(&Value::Null), "space")?,
+            fonts: root
+                .pointer("/type")
+                .and_then(Value::as_object)
+                .map(|o| {
+                    o.iter()
+                        .filter(|(k, _)| !k.starts_with('$'))
+                        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                        .collect()
+                })
+                .unwrap_or_default(),
         })
     }
 
@@ -163,6 +181,16 @@ impl Tokens {
 
     pub fn shell(&self, name: &str) -> f32 {
         self.shell[name]
+    }
+
+    /// A spacing step in logical pixels (`"1"` is 4, `"2"` is 8, ...).
+    pub fn space(&self, name: &str) -> Option<f32> {
+        self.space.get(name).copied()
+    }
+
+    /// A font family by role: `"ui"`, `"brand"` or `"mono"`.
+    pub fn font(&self, role: &str) -> Option<&str> {
+        self.fonts.get(role).map(String::as_str)
     }
 }
 
@@ -193,6 +221,15 @@ mod tests {
         assert_eq!(t.radius("panel"), 16.0);
         assert_eq!(t.shell("bar-height"), 52.0);
         assert_eq!(t.type_size("body"), 13.0);
+    }
+
+    #[test]
+    fn spacing_and_font_families() {
+        let t = Tokens::load().unwrap();
+        assert_eq!(t.space("2"), Some(8.0));
+        assert_eq!(t.font("ui"), Some("Inter"));
+        assert_eq!(t.font("nope"), None);
+        assert!(t.light.names().any(|n| n == "frost-bar"));
     }
 
     #[test]

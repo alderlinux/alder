@@ -1,0 +1,10 @@
+[Unit]
+Description=Alder notification service (org.freedesktop.Notifications, toasts)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+
+[Service]
+ExecStart=/usr/libexec/alder-notifyd
+Restart=always
+RestartSec=1
+Slice=session.slice
