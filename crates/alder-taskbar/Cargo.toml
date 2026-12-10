@@ -13,6 +13,8 @@ layer = "app"
 [dependencies]
 alder-shell-model = { path = "../alder-shell-model" }
 alder-kwin = { path = "../alder-kwin" }
+alder-ui = { path = "../alder-ui" }
+alder-tokens = { path = "../alder-tokens" }
 gtk4 = { version = "0.11", features = ["v4_12"] }
 glib-unix = "0.22"
 gio-unix = "0.22"

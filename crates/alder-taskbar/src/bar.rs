@@ -1,0 +1,283 @@
+//! The bar's widgets. `refresh` maps the model's views to widgets; clicks go back through the
+//! model's `click()`. The widgets keep no state of their own.
+
+use alder_shell_model::{ClickAction, PagerEntry, TaskbarItem, pager};
+use gtk::prelude::*;
+use gtk::{gio, glib};
+use gtk4 as gtk;
+use gtk4_layer_shell::{Edge, Layer, LayerShell};
+
+use crate::{Shared, launch};
+
+/// Where the Alder mark is installed.
+const MARK: &str = "/usr/share/alder/alder-mark.svg";
+
+pub struct Bar {
+    window: gtk::Window,
+    pager: gtk::Box,
+    tasks: gtk::Box,
+    time: gtk::Label,
+    date: gtk::Label,
+    /// What is on screen now: the shell redraws only when the views change.
+    shown: std::cell::RefCell<(Vec<TaskbarItem>, Vec<PagerEntry>)>,
+}
+
+impl Bar {
+    pub fn new(app: &gtk::Application, _shared: &Shared) -> Self {
+        let tokens = alder_tokens::Tokens::load().ok();
+        let height = tokens
+            .as_ref()
+            .map(|t| t.shell("bar-height"))
+            .unwrap_or(52.0) as i32;
+        let window = gtk::Window::new();
+        window.set_application(Some(app));
+        window.add_css_class("alder-bar");
+        alder_ui::layer_surface(
+            &window,
+            "alder-taskbar",
+            Layer::Top,
+            &[Edge::Left, Edge::Right, Edge::Bottom],
+        );
+        window.auto_exclusive_zone_enable();
+        window.set_default_size(-1, height);
+        window.set_height_request(height);
+
+        let left = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        left.add_css_class("tb-left");
+        left.set_valign(gtk::Align::Center);
+        let mark = gtk::Button::new();
+        mark.add_css_class("tb-btn");
+        mark.add_css_class("tb-mark");
+        let glyph = gtk::Image::from_file(MARK);
+        glyph.set_pixel_size(28);
+        mark.set_child(Some(&glyph));
+        left.append(&mark);
+        let pager = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        pager.add_css_class("pager");
+        pager.set_valign(gtk::Align::Center);
+        left.append(&pager);
+
+        let tasks = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        tasks.add_css_class("tb-center");
+
+        let clock = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        clock.add_css_class("clock");
+        clock.set_valign(gtk::Align::Center);
+        let time = gtk::Label::new(None);
+        time.add_css_class("t");
+        time.set_xalign(1.0);
+        let date = gtk::Label::new(None);
+        date.add_css_class("d");
+        date.set_xalign(1.0);
+        clock.append(&time);
+        clock.append(&date);
+
+        let layout = gtk::CenterBox::new();
+        layout.add_css_class("tb");
+        layout.set_start_widget(Some(&left));
+        layout.set_center_widget(Some(&tasks));
+        layout.set_end_widget(Some(&clock));
+        window.set_child(Some(&layout));
+
+        let bar = Self {
+            window,
+            pager,
+            tasks,
+            time,
+            date,
+            shown: Default::default(),
+        };
+        bar.tick();
+        let (t, d) = (bar.time.clone(), bar.date.clone());
+        // The minute changes once a minute: wake on the minute, not on a poll.
+        schedule_clock(t, d);
+        bar
+    }
+
+    pub fn window(&self) -> &gtk::Window {
+        &self.window
+    }
+
+    pub fn present(&self) {
+        self.window.present();
+    }
+
+    fn tick(&self) {
+        set_clock(&self.time, &self.date);
+    }
+}
+
+fn set_clock(time: &gtk::Label, date: &gtk::Label) {
+    if let Ok(now) = glib::DateTime::now_local() {
+        if let Ok(s) = now.format("%H:%M") {
+            time.set_text(&s);
+        }
+        if let Ok(s) = now.format("%a %-e %b") {
+            date.set_text(&s);
+        }
+    }
+}
+
+fn schedule_clock(time: gtk::Label, date: gtk::Label) {
+    let secs = glib::DateTime::now_local()
+        .map(|n| 60 - n.second() as u32)
+        .unwrap_or(60)
+        .max(1);
+    glib::timeout_add_seconds_local_once(secs, move || {
+        set_clock(&time, &date);
+        schedule_clock(time, date);
+    });
+}
+
+fn icon(item: &TaskbarItem) -> gtk::Image {
+    // The app's desktop file knows the best icon; the window's own icon name is the fallback.
+    let from_desktop =
+        launch::desktop_info(&item.app).and_then(|d| gio::prelude::AppInfoExt::icon(&d));
+    let img = match (from_desktop, &item.icon) {
+        (Some(i), _) => gtk::Image::from_gicon(&i),
+        (None, Some(name)) => gtk::Image::from_icon_name(name),
+        (None, None) => gtk::Image::from_icon_name(&item.app.as_str().to_lowercase()),
+    };
+    img.set_pixel_size(32);
+    img.add_css_class("app-icon");
+    img
+}
+
+fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
+    let overlay = gtk::Overlay::new();
+    let img = icon(item);
+    // The icon sits 3 px above centre (design: margin-top -3) to leave room for the marks.
+    img.set_margin_bottom(6);
+    img.set_halign(gtk::Align::Center);
+    img.set_valign(gtk::Align::Center);
+    overlay.set_child(Some(&img));
+
+    let marks = gtk::Box::new(gtk::Orientation::Horizontal, 3);
+    marks.add_css_class("ind");
+    marks.set_halign(gtk::Align::Center);
+    marks.set_valign(gtk::Align::End);
+    marks.set_margin_bottom(3);
+    for n in 0..item.running_marks() {
+        let m = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        m.add_css_class("mark");
+        if item.running_marks() == 1 {
+            m.add_css_class("only");
+        }
+        if n == 0 && item.focused.is_some() {
+            m.add_css_class("wide");
+        }
+        marks.append(&m);
+    }
+    overlay.add_overlay(&marks);
+
+    let b = gtk::Button::new();
+    b.set_child(Some(&overlay));
+    b.add_css_class("task");
+    if item.focused.is_some() {
+        b.add_css_class("focus");
+    }
+    if item.attention {
+        b.add_css_class("attn");
+    }
+
+    let it = item.clone();
+    let s = shared.clone();
+    b.connect_clicked(move |_| {
+        let action = it.click();
+        eprintln!("click {}: {:?}", it.app, action);
+        match action {
+            ClickAction::Activate(w) => {
+                if let Some(k) = &s.borrow().kwin {
+                    k.activate(w);
+                }
+            }
+            ClickAction::Minimize(w) => {
+                if let Some(k) = &s.borrow().kwin {
+                    k.minimize(w);
+                }
+            }
+            ClickAction::Launch(app) => launch::launch(&app),
+        }
+    });
+    // Middle click opens a new window of the app.
+    let mid = gtk::GestureClick::new();
+    mid.set_button(2);
+    let app = item.app.clone();
+    mid.connect_released(move |_, _, _, _| launch::launch(&app));
+    b.add_controller(mid);
+    b
+}
+
+fn pager_widgets(entries: &[PagerEntry], shared: &Shared) -> Vec<gtk::Widget> {
+    entries
+        .iter()
+        .map(|e| {
+            if e.current {
+                let l = gtk::Label::new(Some(&e.name));
+                l.add_css_class("current");
+                l.set_valign(gtk::Align::Center);
+                l.upcast()
+            } else {
+                let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                dot.add_css_class("dot");
+                if !e.occupied {
+                    dot.add_css_class("vacant");
+                }
+                dot.set_valign(gtk::Align::Center);
+                let b = gtk::Button::new();
+                b.add_css_class("dot-btn");
+                b.set_child(Some(&dot));
+                b.set_tooltip_text(Some(&e.name));
+                let (id, s) = (e.id, shared.clone());
+                b.connect_clicked(move |_| {
+                    if let Some(k) = &s.borrow().kwin {
+                        k.activate_desktop(id);
+                    }
+                });
+                b.upcast()
+            }
+        })
+        .collect()
+}
+
+/// Redraw what changed.
+pub fn refresh(shared: &Shared) {
+    let (items, entries) = {
+        let a = shared.borrow();
+        (a.list.taskbar(&a.pins), pager(&a.desktops, &a.list))
+    };
+    let a = shared.borrow();
+    let Some(bar) = &a.bar else { return };
+    if bar.shown.borrow().0 != items {
+        eprintln!(
+            "window list: {} windows, {} icons: {}",
+            a.list.len(),
+            items.len(),
+            items
+                .iter()
+                .map(|i| format!(
+                    "{}x{}{}",
+                    i.app,
+                    i.windows.len(),
+                    if i.focused.is_some() { "*" } else { "" }
+                ))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        while let Some(c) = bar.tasks.first_child() {
+            bar.tasks.remove(&c);
+        }
+        for item in &items {
+            bar.tasks.append(&task_button(item, shared));
+        }
+    }
+    if bar.shown.borrow().1 != entries {
+        while let Some(c) = bar.pager.first_child() {
+            bar.pager.remove(&c);
+        }
+        for w in pager_widgets(&entries, shared) {
+            bar.pager.append(&w);
+        }
+    }
+    *bar.shown.borrow_mut() = (items, entries);
+}

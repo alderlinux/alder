@@ -108,7 +108,8 @@ fn activate(app: &gtk::Application) {
         toasts: None,
         timer: None,
     }));
-    alder_ui::install_stylesheet(alder_ui::blur_enabled());
+    let blur = alder_ui::blur_enabled();
+    alder_ui::install_stylesheet(blur);
     shared.borrow_mut().toasts = Some(toasts::Toasts::new(app));
     bus::own(&shared);
     // The bus callbacks hold `shared` clones; keep one alive with the application.
