@@ -4,7 +4,7 @@
 - Create from the UI path (pull, create, start, setup marker) for Ubuntu 24.04, Fedora 42, Alpine 3.21, Debian 13-slim.
 - `cargo test -p groves-engine -- --ignored`: create, setup, host user inside, update, stop/start, stats, remove (alpine:3.21).
 - Update check and update, stop, start, delete, error on a missing image, first-run screen.
-- `groves enter <name>`: a shell as the host user, in the grove's home, in `~/Projects`.
+- `groves enter <name>` and `groves run <name> -- cmd`: over Podman's socket (interactive exec with a terminal on a hijacked connection), as the host user, in `~/Projects`; they need no `podman` program, so they work inside the Flatpak sandbox. Tested with an empty `PATH`.
 
 ## Tested without Podman
 - Lifecycle machine: property tests P1 to P8 (not machine-proved).

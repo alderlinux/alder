@@ -14,7 +14,12 @@ path = "src/main.rs"
 [dependencies]
 groves-ui = { path = "../groves-ui" }
 groves-engine = { path = "../groves-engine" }
+rustix = { version = "1", features = ["termios", "stdio"] }
 
 [package.metadata.tauten]
 tier = "edge"
 layer = "app"
+
+[dev-dependencies]
+groves-core = { path = "../groves-core" }
+groves-kernel = { path = "../groves-kernel" }

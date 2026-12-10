@@ -57,6 +57,33 @@ fn create_update_stop_start_remove_a_real_grove() {
         println!("inside: {}", String::from_utf8_lossy(&out.stdout));
         assert_eq!(out.exit_code, 0);
         assert!(String::from_utf8_lossy(&out.stdout).starts_with(&engine.host.user_name));
+        // An interactive shell over the hijacked connection: input, output,
+        // the terminal's size and the exit code all arrive.
+        {
+            use std::io::{Read, Write};
+            let mut spec = engine.enter_spec(&name, None);
+            spec.env.push("TERM=xterm-256color".into());
+            let session = engine.client.exec_tty(&name, &spec, 100, 31)?;
+            let mut input = session.writer()?;
+            // Type only once the shell has shown its prompt: a shell may discard
+            // keystrokes that arrive while it is still starting up.
+            let mut reader = session.reader()?;
+            let mut output = vec![0u8; 4096];
+            let first = reader.read(&mut output).unwrap();
+            output.truncate(first);
+            input
+                .write_all(b"echo answer=$((6*7)); stty size; exit 7\n")
+                .unwrap();
+            reader.read_to_end(&mut output).unwrap();
+            let text = String::from_utf8_lossy(&output).into_owned();
+            println!("terminal: {text:?}");
+            assert!(text.contains("answer=42"), "{text:?}");
+            assert!(
+                text.contains("31 100"),
+                "size reached the terminal: {text:?}"
+            );
+            assert_eq!(session.exit_code()?, 7);
+        }
         let n = engine.check_updates(&name)?;
         println!("updates available: {n:?}");
         let updated = engine.update(&name, &mut |a, b| println!("{a} | {b}"), &mut |_| {})?;

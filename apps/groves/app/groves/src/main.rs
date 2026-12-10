@@ -1,67 +1,40 @@
-//! `groves` starts the app; `groves enter <name>` opens a shell in a grove
-//! (what the terminal buttons run).
+//! `groves` starts the app; `groves enter <name>` opens a shell in a grove and
+//! `groves run <name> -- <command>` runs a command in it (what the terminal
+//! buttons run). Both talk to Podman's socket, so they work in the Flatpak
+//! sandbox, where there is no `podman` program.
 
-use std::os::unix::process::CommandExt;
-use std::process::{Command, ExitCode};
+mod enter;
 
-fn enter(name: &str) -> ExitCode {
-    let Some(paths) = groves_engine::Paths::from_env() else {
-        eprintln!("groves: HOME is not set");
-        return ExitCode::from(2);
-    };
-    let engine = match groves_engine::Engine::connect(paths, None) {
-        Ok(e) => e,
-        Err(e) => {
-            eprintln!("groves: {e}");
-            return ExitCode::from(1);
-        }
-    };
-    if let Err(e) = engine.start(name) {
-        eprintln!("groves: could not start {name}: {e}");
-        return ExitCode::from(1);
-    }
-    // The grove's home is the HOME its container was created with (its own
-    // directory, or the user's home for an adopted box).
-    let home = engine
-        .client
-        .inspect_container(name)
-        .ok()
-        .and_then(|i| i.config.env)
-        .and_then(|env| {
-            env.into_iter()
-                .find_map(|e| e.strip_prefix("HOME=").map(str::to_owned))
-        })
-        .unwrap_or_else(|| engine.host.home.clone());
-    let projects = format!("{home}/Projects");
-    let workdir = if std::path::Path::new(&projects).is_dir() {
-        projects
-    } else {
-        home.clone()
-    };
-    let argv = groves_engine::exec_shell_argv(name, &engine.host.user_name, &home, &workdir);
-    let Some((program, args)) = argv.split_first() else {
-        return ExitCode::from(2);
-    };
-    // Replaces this process; only returns on failure.
-    let err = Command::new(program).args(args).exec();
-    eprintln!("groves: could not run podman: {err}");
-    ExitCode::from(1)
-}
+use std::process::ExitCode;
+
+const USAGE: &str = "usage: groves [enter <name> | run <name> -- <command> [args...]]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("enter") => match args.get(1) {
-            Some(name) => enter(name),
-            None => {
-                eprintln!("usage: groves enter <name>");
-                ExitCode::from(2)
+            Some(name) if args.len() == 2 => enter::enter(name),
+            _ => usage(),
+        },
+        Some("run") => match (args.get(1), args.get(2).map(String::as_str)) {
+            (Some(name), Some("--")) if args.len() > 3 => {
+                enter::run(name, args.get(3..).unwrap_or(&[]))
             }
+            _ => usage(),
         },
         Some("--version") => {
             println!("groves {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        Some("--help" | "-h") => {
+            println!("{USAGE}");
+            ExitCode::SUCCESS
+        }
         _ => groves_ui::run(),
     }
+}
+
+fn usage() -> ExitCode {
+    eprintln!("{USAGE}");
+    ExitCode::from(2)
 }

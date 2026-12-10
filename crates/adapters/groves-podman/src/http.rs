@@ -99,6 +99,55 @@ pub(crate) fn request(
     })
 }
 
+/// Start a request and take over the connection (`Connection: Upgrade`), as
+/// Podman's exec does for a terminal: after the response head (101 or 200)
+/// the socket carries raw bytes both ways. The head is read a byte at a time
+/// so nothing of the stream is consumed with it.
+pub(crate) fn upgrade(socket: &Path, target: &str, body: &[u8]) -> Result<UnixStream, Error> {
+    let mut stream = UnixStream::connect(socket)?;
+    let head = format!(
+        "POST {target} HTTP/1.1\r\nHost: d\r\nConnection: Upgrade\r\nUpgrade: tcp\r\nUser-Agent: groves\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body)?;
+    stream.flush()?;
+    let mut raw = Vec::new();
+    let mut byte = [0u8; 1];
+    while !raw.ends_with(b"\r\n\r\n") {
+        if stream.read(&mut byte)? == 0 {
+            return Err(Error::Protocol(
+                "connection closed before the response".into(),
+            ));
+        }
+        raw.push(byte[0]);
+        if raw.len() > 16 * 1024 {
+            return Err(Error::Protocol("response head too long".into()));
+        }
+    }
+    let text = String::from_utf8_lossy(&raw);
+    let status = text
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+        .ok_or_else(|| Error::Protocol(format!("bad status line {text:?}")))?;
+    if status >= 400 {
+        let mut rest = Vec::new();
+        // Best effort: the error body, if the server sent one before closing.
+        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the error body is best effort"
+        )]
+        let _ = stream.read_to_end(&mut rest);
+        return Err(Error::Api {
+            status,
+            message: String::from_utf8_lossy(&rest).into_owned(),
+        });
+    }
+    Ok(stream)
+}
+
 impl Read for Body {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match &mut self.framing {

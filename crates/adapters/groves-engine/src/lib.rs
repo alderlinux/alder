@@ -2,9 +2,9 @@
 //! decides. It owns the filesystem paths, the bundled Distrobox scripts, the
 //! definition store, the host's launchers and the Podman client.
 //!
-//! Groves never runs the `distrobox` command. Entering a grove with a
-//! terminal runs `podman exec` in a host terminal for now; the embedded
-//! terminal over a hijacked connection is backlog #13 and #21.
+//! Groves never runs the `distrobox` command. Entering a grove is
+//! an exec with a terminal over Podman's socket (`groves enter`, and the
+//! built-in terminal).
 
 mod error;
 mod host;
@@ -16,7 +16,7 @@ mod store;
 
 pub use error::EngineError;
 pub use host::{gather_host, FlatpakMode};
-pub use launch::{exec_shell_argv, open_terminal, open_vscode, which};
+pub use launch::{open_terminal, open_vscode, which};
 pub use ops::{Engine, Snapshot};
 pub use paths::Paths;
 pub use scripts::install_scripts;

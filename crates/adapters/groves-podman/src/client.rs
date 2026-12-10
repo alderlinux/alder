@@ -1,5 +1,5 @@
 use crate::error::Error;
-use crate::http::{encode, request, Line, Response};
+use crate::http::{encode, request, upgrade, Line, Response};
 use groves_core::spec::ContainerSpec;
 use groves_core::wire::{
     ApiError, ContainerInspect, ContainerStats, ContainerSummary, Event, ExecInspect, IdResponse,
@@ -41,8 +41,11 @@ pub struct ExecSpec {
     pub attach_stdout: bool,
     /// Attach stderr.
     pub attach_stderr: bool,
-    /// No terminal here.
+    /// Allocate a terminal (see [`Client::exec_tty`]).
     pub tty: bool,
+    /// Attach stdin (needed for a terminal session).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attach_stdin: bool,
     /// User to run as.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<String>,
@@ -63,6 +66,7 @@ impl ExecSpec {
             attach_stdout: true,
             attach_stderr: true,
             tty: false,
+            attach_stdin: false,
             user: None,
             working_dir: None,
             env: Vec::new(),
@@ -541,6 +545,130 @@ impl Client {
         let inspect: ExecInspect = self.get_json(&format!("/exec/{}/json", encode(&id.id)))?;
         out.exit_code = inspect.exit_code;
         Ok(out)
+    }
+}
+
+/// An interactive exec with a terminal: raw bytes both ways on one socket.
+/// Dropping it (or [`TtySession::close`]) hangs the terminal up.
+#[derive(Debug)]
+pub struct TtySession {
+    id: String,
+    stream: std::os::unix::net::UnixStream,
+    client: Client,
+}
+
+impl TtySession {
+    /// A handle to read the terminal's output from (another thread's).
+    ///
+    /// # Errors
+    ///
+    /// IO errors from duplicating the socket.
+    pub fn reader(&self) -> Result<std::os::unix::net::UnixStream, Error> {
+        Ok(self.stream.try_clone()?)
+    }
+
+    /// A handle to write keystrokes to.
+    ///
+    /// # Errors
+    ///
+    /// IO errors from duplicating the socket.
+    pub fn writer(&self) -> Result<std::os::unix::net::UnixStream, Error> {
+        Ok(self.stream.try_clone()?)
+    }
+
+    /// Tell the terminal its size.
+    ///
+    /// # Errors
+    ///
+    /// API errors, such as the exec having already ended.
+    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), Error> {
+        self.client.resize_exec(&self.id, cols, rows)
+    }
+
+    /// The exit code, once the process has ended.
+    ///
+    /// # Errors
+    ///
+    /// API errors.
+    pub fn exit_code(&self) -> Result<i64, Error> {
+        let inspect: ExecInspect = self
+            .client
+            .get_json(&format!("/exec/{}/json", encode(&self.id)))?;
+        Ok(inspect.exit_code)
+    }
+
+    /// Hang up.
+    pub fn close(&self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a failure to resize only means the program ended at once"
+        )]
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+    }
+}
+
+impl Drop for TtySession {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+impl Client {
+    fn resize_exec(&self, id: &str, cols: u16, rows: u16) -> Result<(), Error> {
+        let mut r = self.send(
+            "POST",
+            &format!("/exec/{}/resize?h={rows}&w={cols}", encode(id)),
+            None,
+            None,
+        )?;
+        r.body.read_all()?;
+        Ok(())
+    }
+
+    /// Run a command in a running container with a terminal and stdin, over
+    /// the hijacked connection (what `podman exec -it` does). The caller pumps
+    /// bytes: [`TtySession::reader`] for output, [`TtySession::writer`] for input.
+    ///
+    /// # Errors
+    ///
+    /// IO and API errors.
+    pub fn exec_tty(
+        &self,
+        container: &str,
+        spec: &ExecSpec,
+        cols: u16,
+        rows: u16,
+    ) -> Result<TtySession, Error> {
+        let mut spec = spec.clone();
+        spec.tty = true;
+        spec.attach_stdin = true;
+        let body = serde_json::to_vec(&spec)?;
+        let mut r = self.send(
+            "POST",
+            &format!("/containers/{}/exec", encode(container)),
+            Some(&body),
+            None,
+        )?;
+        let id: IdResponse = serde_json::from_slice(&r.body.read_all()?)?;
+        let start = serde_json::json!({ "Detach": false, "Tty": true }).to_string();
+        let stream = upgrade(
+            &self.socket,
+            &format!("{API}/exec/{}/start", encode(&id.id)),
+            start.as_bytes(),
+        )?;
+        let session = TtySession {
+            id: id.id,
+            stream,
+            client: self.clone(),
+        };
+        // The exec must be running before it can be resized; a failure here only
+        // means the program ended at once, which the output will show.
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "hanging up an already closed socket is fine"
+        )]
+        let _ = session.resize(cols, rows);
+        Ok(session)
     }
 }
 

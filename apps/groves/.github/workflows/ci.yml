@@ -80,7 +80,11 @@ jobs:
       - name: The runner has the Podman this job is named for
         run: podman --version | tee /dev/stderr | grep -q "version ${{ matrix.podman }}\."
       - name: A real grove through Podman's API with the bundled Distrobox scripts
-        run: cargo test -p groves-engine -- --ignored --nocapture
+        # The engine and the client only: the UI crates need a newer GTK than Ubuntu 24.04 has.
+        run: cargo test -p groves-engine -p groves-podman -- --ignored --nocapture
+      - name: groves run and groves enter, with no podman program on PATH
+        if: matrix.podman == '5.7'
+        run: cargo test -p groves --test cli -- --ignored --nocapture
 
   flatpak:
     runs-on: ubuntu-latest

@@ -394,6 +394,52 @@ impl Engine {
         Ok(done)
     }
 
+    /// The grove's home: the `HOME` its container was made with (its own
+    /// directory, or the user's home for an adopted box).
+    #[must_use]
+    pub fn grove_home_of(&self, name: &str) -> String {
+        self.client
+            .inspect_container(name)
+            .ok()
+            .and_then(|i| i.config.env)
+            .and_then(|env| {
+                env.into_iter()
+                    .find_map(|e| e.strip_prefix("HOME=").map(str::to_owned))
+            })
+            .unwrap_or_else(|| self.host.home.clone())
+    }
+
+    /// What to run to "enter" a grove: the user's login shell (or `command`),
+    /// as the host user, in `~/Projects` when it exists in the grove's home,
+    /// otherwise the home. TERM and a few other variables come from this process.
+    #[must_use]
+    pub fn enter_spec(&self, name: &str, command: Option<Vec<String>>) -> ExecSpec {
+        let home = self.grove_home_of(name);
+        let projects = format!("{home}/Projects");
+        let workdir = if std::path::Path::new(&projects).is_dir() {
+            projects
+        } else {
+            home.clone()
+        };
+        let cmd = command.filter(|c| !c.is_empty()).unwrap_or_else(|| {
+            vec![
+                "sh".into(),
+                "-c".into(),
+                "exec \"$(getent passwd \"$(id -un)\" | cut -d: -f7)\" -l".into(),
+            ]
+        });
+        let mut spec = ExecSpec::new(cmd);
+        spec.user = Some(self.host.user_name.clone());
+        spec.working_dir = Some(workdir);
+        spec.env.push(format!("HOME={home}"));
+        for key in ["TERM", "COLORTERM", "LANG", "WAYLAND_DISPLAY", "DISPLAY"] {
+            if let Ok(val) = std::env::var(key) {
+                spec.env.push(format!("{key}={val}"));
+            }
+        }
+        spec
+    }
+
     /// One stats sample for the named, running containers.
     ///
     /// # Errors
