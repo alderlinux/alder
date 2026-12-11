@@ -14,6 +14,10 @@ podman run --rm "$img" bash -euc '
   grep -q "^Exec=/usr/bin/ghostty" /usr/share/applications/com.mitchellh.ghostty.desktop || fail "Ghostty desktop file does not name /usr/bin/ghostty"
   test -f /usr/share/icons/hicolor/128x128/apps/com.mitchellh.ghostty.png || fail "no Ghostty icon"
   grep -qx "com.mitchellh.ghostty.desktop" /usr/share/xdg-terminals.list || fail "Ghostty is not the default terminal"
+  for th in "Alder Light" "Alder Dark"; do test -s "/usr/share/ghostty/themes/$th" || fail "no Ghostty theme $th"; done
+  # Ghostty itself must accept the seeded configuration and find its themes.
+  d=$(mktemp -d); mkdir -p "$d/ghostty"; cp /usr/share/alder/ghostty/config "$d/ghostty/config"
+  out=$(XDG_CONFIG_HOME=$d ghostty +validate-config 2>&1) || fail "Ghostty rejects the seeded config: $out"
   command -v xdg-terminal-exec >/dev/null || fail "no xdg-terminal-exec"
   command -v code >/dev/null || fail "no code command for Groves"
   command -v gnome-console >/dev/null && fail "GNOME Console is still installed"

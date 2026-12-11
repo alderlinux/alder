@@ -52,6 +52,8 @@ jobs:
       - run: image/check-release.sh
       # The lock screen's QML tokens are generated from design/tokens.json; a stale copy fails here.
       - run: node tools/build-lock-tokens.mjs && git diff --exit-code -- image/rootfs/usr/share/plasma
+      # Ghostty's themes (issue 131) likewise; the generator also fails a colour below its contrast.
+      - run: node tools/build-ghostty-themes.mjs && test -z "$(git status --porcelain image/rootfs/usr/share/ghostty)"
 
   # Tiers, layers and every error-level finding held by tauten-baseline.json,
   # which can only shrink. Pinned cargo-tauten release, digest checked by the
