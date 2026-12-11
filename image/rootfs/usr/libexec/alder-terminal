@@ -1,0 +1,19 @@
+#!/bin/sh
+# What a new Ghostty window or tab runs (Ghostty's `command`, seeded in /usr/share/alder/ghostty/config;
+# issue 184): a shell in the user's default grove, so the read-only host is never the first thing
+# anyone sees. With no default grove, or when it cannot be entered, the host shell, with one line
+# saying why and what to do. The host stays one entry away: "Terminal (Alder system)".
+# POSIX sh on purpose: it runs before anything is set up.
+if name=$(groves default 2>/dev/null) && [ -n "$name" ]; then
+    start=$(date +%s)
+    groves enter "$name"
+    status=$?
+    # A shell that ran for a while ended on its own: that is the user's exit, not a failure.
+    if [ "$status" -eq 0 ] || [ $(($(date +%s) - start)) -ge 3 ]; then
+        exit "$status"
+    fi
+    printf 'Could not open the grove "%s" (see above). This is the Alder system shell.\n' "$name"
+else
+    printf 'No grove yet: create one in Groves. This is the Alder system shell.\n'
+fi
+exec "${SHELL:-/bin/bash}" -l

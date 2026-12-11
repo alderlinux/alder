@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal (Alder system)
+GenericName=Terminal on the host
+Comment=A shell on the read-only Alder system, for bootc and updates. Install tools in a grove.
+Exec=/usr/bin/ghostty -e /usr/bin/bash -l
+Icon=com.mitchellh.ghostty
+Terminal=false
+Categories=System;
+Keywords=terminal;shell;host;system;bootc;
+StartupNotify=true
+StartupWMClass=com.mitchellh.ghostty

@@ -18,6 +18,17 @@ podman run --rm "$img" bash -euc '
   # Ghostty itself must accept the seeded configuration and find its themes.
   d=$(mktemp -d); mkdir -p "$d/ghostty"; cp /usr/share/alder/ghostty/config "$d/ghostty/config"
   out=$(XDG_CONFIG_HOME=$d ghostty +validate-config 2>&1) || fail "Ghostty rejects the seeded config: $out"
+  # Terminals open in the default grove (issue 184): the helper, its seed, the host entry, the keys.
+  test -x /usr/libexec/alder-terminal || fail "no alder-terminal helper"
+  grep -qx "command = /usr/libexec/alder-terminal" /usr/share/alder/ghostty/config || fail "Ghostty does not run the helper"
+  rc=0; groves default >/dev/null 2>&1 || rc=$?   # under set -e a bare non-zero exit would end the check
+  test "$rc" -eq 1 || fail "groves default must exit 1 with no default grove (got $rc)"
+  grep -q "^Name=Terminal (Alder system)" /usr/share/applications/org.alder.TerminalSystem.desktop || fail "no Terminal (Alder system) entry"
+  ! command -v desktop-file-validate >/dev/null || desktop-file-validate /usr/share/applications/org.alder.TerminalSystem.desktop || fail "invalid Terminal (Alder system) entry"
+  grep -q "^_launch=Ctrl+Alt+T" /etc/xdg/kglobalshortcutsrc || fail "no terminal shortcut"
+  # With no default grove the helper falls back to the host shell and says so.
+  out=$(SHELL=/bin/echo /usr/libexec/alder-terminal 2>&1) || fail "alder-terminal fallback failed: $out"
+  echo "$out" | grep -q "No grove yet" || fail "alder-terminal fallback hint missing: $out"
   command -v xdg-terminal-exec >/dev/null || fail "no xdg-terminal-exec"
   command -v code >/dev/null || fail "no code command for Groves"
   command -v gnome-console >/dev/null && fail "GNOME Console is still installed"

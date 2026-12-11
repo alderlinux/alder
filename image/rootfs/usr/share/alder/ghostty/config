@@ -10,3 +10,7 @@ theme = light:Alder Light,dark:Alder Dark
 font-family = JetBrains Mono
 window-padding-x = 12
 window-padding-y = 8
+
+# A new window or tab opens in the default grove (Groves: "groves default"), or on the host with a
+# hint when there is none. "Terminal (Alder system)" in the launcher opens the host directly.
+command = /usr/libexec/alder-terminal
