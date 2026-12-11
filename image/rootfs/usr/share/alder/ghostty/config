@@ -1,0 +1,12 @@
+# Alder's starting Ghostty configuration (issues 131, 136, 184). Ghostty has no system-wide
+# configuration path, so Alder copies this file to ~/.config/ghostty/config the first time a user
+# logs in (image/rootfs/usr/libexec/alder-session) and never touches that copy again: it is the
+# user's. It stays short on purpose. The themes are looked up by name in /usr/share/ghostty/themes
+# (generated from design/tokens.json by tools/build-ghostty-themes.mjs), so an image update
+# improves them without changing this file.
+
+# Follows the system's light or dark appearance, while Ghostty is running.
+theme = light:Alder Light,dark:Alder Dark
+font-family = JetBrains Mono
+window-padding-x = 12
+window-padding-y = 8
