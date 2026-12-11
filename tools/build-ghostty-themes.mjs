@@ -5,8 +5,8 @@
 // (tokens.json color.dark.default). CI regenerates and fails if the committed files differ, and the
 // generator itself fails if a text colour misses its contrast on the theme's background (claim T1
 // extended to the palette): 4.5:1 for the sixteen colours, 3:1 for bright black, the dim one.
-// Colours come from tokens wherever tokens exist. Magenta and cyan have none (the design uses them
-// only in the terminal), so they are the terminal mockup's own (design/mockups/src/terminal.css).
+// Colours come from tokens: the palettes' own, and magenta and cyan from color.terminal (the design
+// uses those two only in the terminal; they are the terminal mockup's).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,11 +72,11 @@ function theme(name, p, extra) {
 }
 
 const titled = (k) => k.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
-const themes = { 'Alder Light': theme('Alder Light', t.color.light, { magenta: '#57448A', cyan: '#2F6F83' }) };
+const themes = { 'Alder Light': theme('Alder Light', t.color.light, { magenta: t.color.terminal.light.magenta, cyan: t.color.terminal.light.cyan }) };
 const def = t.color.dark.default;
 for (const k of Object.keys(t.color.dark).filter((k) => typeof t.color.dark[k] === 'object')) {
   const name = k === def ? 'Alder Dark' : `Alder Dark ${titled(k)}`;
-  themes[name] = theme(name, t.color.dark[k], { magenta: '#A592D8', cyan: '#7FC1C9' });
+  themes[name] = theme(name, t.color.dark[k], { magenta: t.color.terminal.dark.magenta, cyan: t.color.terminal.dark.cyan });
 }
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });

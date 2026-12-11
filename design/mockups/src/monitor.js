@@ -85,7 +85,7 @@
   const grove = (name, d, size) => distro(d, size);
   // A row in "Using the most": [icon html, name html, sub, cpu, cpuPct, mem, memPct]
   const user = ([ic, name, sub, cpu, cp, mem, mp]) => `<div class="li mn-li">${ic}<div class="t"><b>${name}</b><small>${sub}</small></div>
-    ${num(cpu, mini(cp, 'var(--mn-cpu)'), cp < 3 ? 'lo' : '')}${num(mem, mini(mp, 'var(--mn-mem)'), mp < 3 ? 'lo' : '')}</div>`;
+    ${num(cpu, mini(cp, 'var(--chart-processor)'), cp < 3 ? 'lo' : '')}${num(mem, mini(mp, 'var(--chart-memory)'), mp < 3 ? 'lo' : '')}</div>`;
   const gtag = `<span class="tag">${icon('boxes', 11, 2)}Grove</span>`;
 
   function overview(o = {}) {
@@ -109,12 +109,12 @@
     const mem = busy ? [7.1, 5.9, 1.4] : [6.9, 1.2, 1.4];
     const memT = (mem[0] + mem[1] + mem[2]).toFixed(1);
     const tiles = `<div class="mn-tiles">
-      ${tile('var(--mn-cpu)', 'Processor', busy ? '71 °C' : '48 °C', `${busy ? 58 : 7}%`, busy ? '12 cores · 4.1 GHz' : '12 cores · 1.6 GHz', area(cpu, W, H, 'var(--mn-cpu)'))}
-      ${tile('var(--mn-mem)', 'Memory', '32 GB', `${memT} GB<small>in use</small>`, `${(32 - memT).toFixed(1)} GB free · 9.6 GB cache`,
-        `<div class="legend"><div class="mn-stack"><i style="width:${mem[0] / 32 * 100}%;background:var(--mn-mem)"></i><i style="width:${mem[1] / 32 * 100}%;background:var(--mn-mem);opacity:.55"></i><i style="width:${mem[2] / 32 * 100}%;background:var(--mn-mem);opacity:.28"></i></div>
-        <div class="mn-key"><span><i style="background:var(--mn-mem)"></i>Apps <b>${mem[0]}</b></span><span><i style="background:var(--mn-mem);opacity:.55"></i>Groves <b>${mem[1]}</b></span><span><i style="background:var(--mn-mem);opacity:.28"></i>System <b>${mem[2]}</b></span></div></div>`)}
-      ${tile('var(--mn-gpu)', 'Graphics', busy ? '64 °C' : '45 °C', `${busy ? 12 : 4}%`, 'Radeon 890M · 1.1 of 8 GB', area(gpu, W, H, 'var(--mn-gpu)'))}
-      ${tile('var(--mn-net)', 'Network', 'Wi-Fi', `${busy ? '2.4' : '0.3'} MB/s<small>down</small>`, `${busy ? '180' : '24'} KB/s up · Fen 5 GHz`, area(net, W, H, 'var(--mn-net)', { line2: up }))}
+      ${tile('var(--chart-processor)', 'Processor', busy ? '71 °C' : '48 °C', `${busy ? 58 : 7}%`, busy ? '12 cores · 4.1 GHz' : '12 cores · 1.6 GHz', area(cpu, W, H, 'var(--chart-processor)'))}
+      ${tile('var(--chart-memory)', 'Memory', '32 GB', `${memT} GB<small>in use</small>`, `${(32 - memT).toFixed(1)} GB free · 9.6 GB cache`,
+        `<div class="legend"><div class="mn-stack"><i style="width:${mem[0] / 32 * 100}%;background:var(--chart-memory)"></i><i style="width:${mem[1] / 32 * 100}%;background:var(--chart-memory);opacity:.55"></i><i style="width:${mem[2] / 32 * 100}%;background:var(--chart-memory);opacity:.28"></i></div>
+        <div class="mn-key"><span><i style="background:var(--chart-memory)"></i>Apps <b>${mem[0]}</b></span><span><i style="background:var(--chart-memory);opacity:.55"></i>Groves <b>${mem[1]}</b></span><span><i style="background:var(--chart-memory);opacity:.28"></i>System <b>${mem[2]}</b></span></div></div>`)}
+      ${tile('var(--chart-graphics)', 'Graphics', busy ? '64 °C' : '45 °C', `${busy ? 12 : 4}%`, 'Radeon 890M · 1.1 of 8 GB', area(gpu, W, H, 'var(--chart-graphics)'))}
+      ${tile('var(--chart-network)', 'Network', 'Wi-Fi', `${busy ? '2.4' : '0.3'} MB/s<small>down</small>`, `${busy ? '180' : '24'} KB/s up · Fen 5 GHz`, area(net, W, H, 'var(--chart-network)', { line2: up }))}
     </div>`;
     const R = rowsFor(busy);
     const left = `<div class="grp" style="margin-top:22px"><div class="lh"><span class="label">Using the most</span><span class="colh"><span class="label">Processor</span><span class="label">Memory</span></span></div>
@@ -122,8 +122,8 @@
     const lim = (name, d, sub, cpuK, cpuV, cp, memK, memV, mp) => `<div class="li" style="display:block;padding:12px 16px 13px">
       <div style="display:flex;align-items:center;gap:11px">${grove(name, d, 28)}<div class="t" style="flex:1"><b style="display:flex;gap:8px;align-items:center">${name}<span class="pill run" style="height:20px;font-size:11px">Running</span></b></div>
       <span class="tool" style="width:28px;height:28px;margin-right:-8px">${icon('chevron-right', 16, 2)}</span></div>
-      <div class="mn-gl"><div style="--c:var(--mn-cpu)"><div class="kk">${cpuK}<span>${cpuV}</span></div><div class="bar"><b style="width:${cp}%"></b></div></div>
-      <div style="--c:var(--mn-mem)"><div class="kk">${memK}<span>${memV}</span></div><div class="bar"><b style="width:${mp}%"></b></div></div></div></div>`;
+      <div class="mn-gl"><div style="--c:var(--chart-processor)"><div class="kk">${cpuK}<span>${cpuV}</span></div><div class="bar"><b style="width:${cp}%"></b></div></div>
+      <div style="--c:var(--chart-memory)"><div class="kk">${memK}<span>${memV}</span></div><div class="bar"><b style="width:${mp}%"></b></div></div></div></div>`;
     const right = `<div class="grp" style="margin-top:22px"><div class="lh"><span class="label">Groves</span><a>Open Groves${icon('arrow-up-right', 13, 2)}</a></div><div class="list">
       ${busy ? lim('rust', 'fedora', '', 'Processor', '6 of 6 cores', 100, 'Memory', '5.1 of 8 GB', 64) : lim('rust', 'fedora', '', 'Processor', '0.1 of 6 cores', 2, 'Memory', '1.0 of 8 GB', 13)}
       ${lim('work', 'ubuntu', '', 'Processor', '0.1 of 12 cores', 1, 'Memory', busy ? '0.8 GB, no limit' : '0.2 GB, no limit', busy ? 3 : 1)}
@@ -213,11 +213,11 @@
     const rust = series(31, N, .5, .05, .5, .44, .5).map((v, i) => v * build(i));
     const apps = series(32, N, .055, .04, .35, .02, .12), sys = series(33, N, .02, .02, .4, .008, .05);
     const W = 968, H = 250;
-    const leg = (op, label, v) => `<span style="display:inline-flex;align-items:center;gap:7px"><i style="width:10px;height:10px;border-radius:3px;background:var(--mn-cpu);opacity:${op};display:block"></i>${label}<b class="num" style="font-weight:600">${v}</b></span>`;
+    const leg = (op, label, v) => `<span style="display:inline-flex;align-items:center;gap:7px"><i style="width:10px;height:10px;border-radius:3px;background:var(--chart-processor);opacity:${op};display:block"></i>${label}<b class="num" style="font-weight:600">${v}</b></span>`;
     const big = `<div class="card mn-big">
       <div style="display:flex;align-items:center;gap:22px;font-size:12.5px;color:var(--ink-2);margin-bottom:12px">
         ${leg(.75, gchip('rust'), '50%')}${leg(.4, 'Apps', '6%')}${leg(.2, 'System', '2%')}<span style="margin-left:auto" class="faint">Last minute</span></div>
-      <div style="position:relative">${stack([[rust, .5], [apps, .26], [sys, .12]], W, H, 'var(--mn-cpu)', { grid: [.25, .5, .75] })}
+      <div style="position:relative">${stack([[rust, .5], [apps, .26], [sys, .12]], W, H, 'var(--chart-processor)', { grid: [.25, .5, .75] })}
         <span class="axis" style="top:-4px;left:4px;right:auto">100%</span><span class="axis" style="top:${H / 2 - 18}px;left:4px;right:auto">50%</span></div>
       <div class="when"><span>60 s ago</span><span>08:10 · cargo build started</span><span>now</span></div></div>`;
     const stat = (k, v) => `<div><span class="label">${k}</span><b>${v}</b></div>`;
@@ -226,7 +226,7 @@
       const hot = i < 6;
       const v = hot ? series(40 + i, 31, .9, .12, .5, .7, .99).map((x, j) => j < 7 ? .06 : j < 11 ? .06 + (x - .06) * (j - 7) / 4 : x) : series(60 + i, 31, .08 + (i % 3) * .03, .1, .3, .01, .3);
       const now = Math.round(v[v.length - 1] * 100);
-      return `<div class="card mn-core"><div class="top">${hot ? distro('fedora', 14) : ''}<span>Core ${i + 1}</span><b class="num">${now}%</b></div>${area(v, 152, 54, 'var(--mn-cpu)', { fill: hot ? .3 : .18, sw: 1.5, top: 1 })}</div>`;
+      return `<div class="card mn-core"><div class="top">${hot ? distro('fedora', 14) : ''}<span>Core ${i + 1}</span><b class="num">${now}%</b></div>${area(v, 152, 54, 'var(--chart-processor)', { fill: hot ? .3 : .18, sw: 1.5, top: 1 })}</div>`;
     }).join('');
     return `<div class="mn-hero" style="padding-bottom:18px"><span class="mn-mark busy">${icon('cpu', 22)}</span>
         <div><h1>Processor</h1><p>12-core AMD Ryzen. Half of it is the build in <b>rust</b>; the other six cores are almost idle.</p></div>${range()}</div>

@@ -21,6 +21,11 @@ for (const [name, o] of Object.entries(dark)) {
   // The last selector: an element that names its own palette keeps it, whatever palette surrounds it (the pickers).
   block(`.dark-${name}, .dark-${name} .theme-dark, :root .theme-dark.dark-${name}`, o, '');
 }
+// Data colours: the chart series, the editor's syntax and the terminal's own, one set per appearance (shared by the dark palettes).
+const data = (mode) => Object.assign({}, ...['chart', 'syntax', 'terminal'].map((g) =>
+  Object.fromEntries(Object.entries(t.color[g][mode]).map(([k, v]) => [`${g}-${k}`, v]))));
+block(':root, .theme-light', data('light'), '');
+block('.theme-dark', data('dark'), '');
 block(':root', t.color.grove, 'grove-');
 block(':root', t.radius, 'r-');
 block(':root', t.space, 's-');

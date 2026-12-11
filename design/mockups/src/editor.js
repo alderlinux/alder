@@ -142,7 +142,7 @@
   function outline(items, o = {}) {
     return `<div class="ed-side-h"><span class="label">${o.title || 'Outline'}</span><small>${o.count || ''}</small></div><div class="ed-ol">${items.map(it => {
       const [kind, name, depth, cls, tail] = it;
-      const k = typeof kind === 'string' && kind.startsWith('h') ? `<span class="ed-hl">${'#'.repeat(+kind[1])}</span>` : `<span class="ed-kind" style="--k:var(--sx-${kind[1]})">${kind[0]}</span>`;
+      const k = typeof kind === 'string' && kind.startsWith('h') ? `<span class="ed-hl">${'#'.repeat(+kind[1])}</span>` : `<span class="ed-kind" style="--k:var(--syntax-${{ kw: 'keyword', ty: 'type', ma: 'macro' }[kind[1]]})">${kind[0]}</span>`;
       return `<div class="row ${cls || ''} ${kind === 'h1' ? 'h1' : ''}" style="padding-left:${10 + depth * 16}px">${k}<b>${name}</b>${tail ? `<span class="tail">${tail}</span>` : ''}</div>`;
     }).join('')}</div>`;
   }
@@ -296,8 +296,8 @@
     ];
     const col = (sw, title, sub, lines) => `<div class="col"><div class="ch"><i class="sw" style="background:${sw}"></i><b>${title}</b><small>${sub}</small></div>${code(lines, { lang: 'toml' })}</div>`;
     const body = `<div style="flex:1;min-width:0;display:flex;flex-direction:column">
-      <div class="ed-cmp">${col('var(--ed-add)', 'On disk', 'changed by git pull, 40 s ago', DISK)}<i class="rule"></i>${col('var(--sx-ty)', 'Yours', '3 lines not saved yet', MINE)}</div>
-      <div class="ed-cmp-foot"><div class="sum"><span><i style="background:var(--ed-add)"></i>2 lines from the disk</span><span><i style="background:var(--sx-ty)"></i>3 lines of yours</span><span>${icon('circle-check', 15)}No conflicts</span></div>
+      <div class="ed-cmp">${col('var(--ed-add)', 'On disk', 'changed by git pull, 40 s ago', DISK)}<i class="rule"></i>${col('var(--syntax-type)', 'Yours', '3 lines not saved yet', MINE)}</div>
+      <div class="ed-cmp-foot"><div class="sum"><span><i style="background:var(--ed-add)"></i>2 lines from the disk</span><span><i style="background:var(--syntax-type)"></i>3 lines of yours</span><span>${icon('circle-check', 15)}No conflicts</span></div>
         <div style="flex:1"></div><span class="faint" style="font-size:12px;margin-right:4px">Keep both saves the file with all five</span></div></div>`;
     return { tabs, banner, actions: actions(),
       crumb: crumb({ grove: 'rust', path: ['Projects', 'alder', 'Cargo.toml'], meta: ['Comparing with the disk'], save: '' }), body };
