@@ -33,7 +33,7 @@ preinstall unit; the grove is a real Fedora 45 toolbox pulled from registry.fedo
 | `terminal-alder-system.png` | Live: Ctrl+Alt+Shift+T, "Terminal (Alder system)": the host shell, `[alder@alder ~]$`. |
 | `ghostty-host-fallback.png` | Live: a new Ghostty window with no grove yet: the host shell and the hint "No grove yet: create one in Groves." |
 | `launcher-exported-app.png` | Live: Mousepad installed in the grove with `dnf`, exported from Groves' "Export an app...", and found in the launcher as "Mousepad (on rust)" with its icon. |
-| `desktop-day.png`, `wallpaper-dusk.png`, `wallpaper-night.png` | Live: the wallpaper service on the real clock and timezone. Day: Africa/UTC at 10:10. Dusk: `timedatectl set-timezone Asia/Tokyo`, `set-time 16:40` (sunset there is about 16:31). Night: Asia/Tokyo at 19:11. The journal shows `alder-wallpaper: dusk` and `night` as the clock and zone changed. |
+| `desktop-day.png`, `wallpaper-dusk.png`, `wallpaper-night.png` | Live: the wallpaper service on the real clock and timezone. Day: UTC at 10:10. Dusk: `timedatectl set-timezone Asia/Tokyo`, `set-time 16:40` (sunset there is about 16:31). Night: Asia/Tokyo at 19:11. The journal shows `alder-wallpaper: dusk` and `night` as the clock and zone changed. |
 
 What the pass found, and what it could not confirm:
 
