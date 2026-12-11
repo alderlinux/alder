@@ -21,7 +21,8 @@ podman run --rm "$img" bash -euc '
   # Terminals open in the default grove (issue 184): the helper, its seed, the host entry, the keys.
   test -x /usr/libexec/alder-terminal || fail "no alder-terminal helper"
   grep -qx "command = /usr/libexec/alder-terminal" /usr/share/alder/ghostty/config || fail "Ghostty does not run the helper"
-  groves default >/dev/null 2>&1; test $? -eq 1 || fail "groves default must exit 1 with no default grove"
+  rc=0; groves default >/dev/null 2>&1 || rc=$?   # under set -e a bare non-zero exit would end the check
+  test "$rc" -eq 1 || fail "groves default must exit 1 with no default grove (got $rc)"
   grep -q "^Name=Terminal (Alder system)" /usr/share/applications/org.alder.TerminalSystem.desktop || fail "no Terminal (Alder system) entry"
   ! command -v desktop-file-validate >/dev/null || desktop-file-validate /usr/share/applications/org.alder.TerminalSystem.desktop || fail "invalid Terminal (Alder system) entry"
   grep -q "^_launch=Ctrl+Alt+T" /etc/xdg/kglobalshortcutsrc || fail "no terminal shortcut"
