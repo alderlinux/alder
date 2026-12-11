@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Editor, saving a system file, dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="editor.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="editor.js"></script>
+<body><script>
+const { desk } = Alder, E = Editor;
+// Saving /etc/hosts: Editor says what will change and how to undo it before the system asks for a password.
+document.body.innerHTML = desk('dusk', `
+  ${E.app(E.GEOM, E.system())}
+  ${Scenes.bar({ focus: 'editor', time: '20:14' })}
+`, 'dark-charcoal');
+</script></body>
