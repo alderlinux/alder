@@ -1,0 +1,16 @@
+[package]
+name = "alder-daylight"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Which wallpaper mood (day, dusk, night) an instant belongs to: offline sunrise and sunset from a timezone's coordinates, with fixed-hour fallback. Pure; no clock, no files."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"
