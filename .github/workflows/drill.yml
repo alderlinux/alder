@@ -92,10 +92,11 @@ jobs:
           if [ -n "${ALDER_KMOD_KEY_FILE:-}" ]; then flag=--require-project-signature; fi
           image/check-kmods.sh localhost/alder:a-release ${flag:-} 2>&1 | tee "$RUNNER_TEMP/kmods.log"
           podman images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep 'alder:a-release' | tee -a "$RUNNER_TEMP/kmods.log"
-      - name: Image checks on the release image (no package manager, default apps in place)
+      - name: Image checks on the release image (no package manager, default apps and Groves in place)
         run: |
           image/check-no-pkgmgr.sh localhost/alder:a-release
           image/check-apps.sh localhost/alder:a-release
+          image/check-groves.sh localhost/alder:a-release
       - name: A -> B -> A, with the default Flatpaks arriving after first boot
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm" ALDER_DISPLAY=none
