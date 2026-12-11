@@ -1,6 +1,6 @@
 # Image recipe
 
-[`Containerfile`](Containerfile) is the whole operating system definition: Fedora's `bootc` base image; KDE Plasma as Fedora ships it, which brings KWin, Plasma's session services and its login manager; GTK 4, libadwaita and GNOME's everyday apps; Flatpak with Flathub; Podman; and Alder's identity in [`rootfs/`](rootfs/). It is about eighty lines.
+[`Containerfile`](Containerfile) is the whole operating system definition: Fedora's `bootc` base image; the session services of KDE Plasma as an explicit package list (KWin, PowerDevil, KScreen, the lock screen, System Settings and its login manager, no KDE apps); GTK 4, libadwaita and GNOME's everyday apps; Flatpak with Flathub; Podman; and Alder's identity in [`rootfs/`](rootfs/). It is about eighty lines.
 
 Why the OS is built this way is in the [base image RFC](../docs/rfcs/2026-12-10-base-image-and-updates.md). Why KWin is in [the KWin platform RFC](../docs/rfcs/2026-12-10-kwin-platform.md). What goes in and what stays out is in the [default apps RFC](../docs/rfcs/2026-12-10-default-apps.md).
 
@@ -18,7 +18,7 @@ This is the Phase 0 recipe. What Phase 0 delivers from it is drawn in [`p0-1-pla
 | Finding | How it is known |
 | --- | --- |
 | **Fedora 45's KDE login manager is Plasma Login Manager**, unit `plasmalogin.service`, version 6.8.4. SDDM is not installed by the KDE desktop group. Anything written for SDDM (themes, configuration paths) may not apply | The build log of the development image, and the login manager starting in the VM |
-| `dnf install @kde-desktop` on `fedora-bootc:45`, with two font packages, Flatpak, Podman and Distrobox, installs **1,074 packages**: about 1 GiB to download, about 4 GiB installed. KWin and Plasma are 6.8.4 | The build log |
+| The explicit session package set in the `Containerfile` (KWin, Plasma's session services, System Settings, NetworkManager, BlueZ, PipeWire, the GNOME everyday apps, fonts, Flatpak, Podman) comes to about **1,130 installed packages** in a trial on `fedora-bootc:45`; the visible launchers are Files, Text Editor, Image Viewer, Document Viewer, Calculator, System Monitor, Console and System Settings. `@kde-desktop` was 1,074 packages for the group alone plus a dozen KDE apps; its apps are gone, the session is unchanged. KWin and Plasma are 6.8.4 | A trial `dnf install` and the resulting `.desktop` files |
 | `bootc container lint` on that image: **10 checks passed, 1 skipped, 4 warnings** (below) | The build log |
 | **A disk is made with `bootc install to-disk --via-loopback`**, run from the image itself as a privileged container, writing to a raw file. With `--generic-image --filesystem xfs` it made a GPT disk (BIOS boot, a 512 MiB EFI partition, an XFS root); with `--filesystem btrfs` the same layout with a btrfs root (see below), deployed 71 layers (2.8 GB) in about a minute and installed GRUB through bootupd | The installer's log, which ends "Installation complete!" |
 | That disk **boots in QEMU with KVM and UEFI firmware (OVMF)** to the boot menu entry "Alder Linux" and then to Plasma's first-boot setup screen | The serial log and a screenshot of the VM |

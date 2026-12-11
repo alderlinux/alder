@@ -63,6 +63,17 @@ impl Filter {
         }
     }
 
+    /// The chip's symbolic icon.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Filter::All => "system-search-symbolic",
+            Filter::Apps => "view-app-grid-symbolic",
+            Filter::Files => "folder-symbolic",
+            Filter::Settings => "emblem-system-symbolic",
+            Filter::Windows => "focus-windows-symbolic",
+        }
+    }
+
     /// The next chip, wrapping from Windows back to All.
     pub fn next(self) -> Filter {
         step(&Self::ALL, self, false)
@@ -131,6 +142,31 @@ impl Entry {
 pub struct Group {
     pub kind: Kind,
     pub entries: Vec<Entry>,
+}
+
+/// A window title as the launcher shows it: the document's name. Apps decorate titles with
+/// where the file is and which app it is open in ("principles.md (~/) - Text Editor"); the
+/// result row already says the app, and the path is noise.
+pub fn document_name(title: &str, app: &str) -> String {
+    let mut t = title.trim();
+    for sep in [" - ", " \u{2014} ", " \u{2013} "] {
+        if let Some(rest) = t.strip_suffix(app).and_then(|r| r.strip_suffix(sep)) {
+            t = rest.trim_end();
+            break;
+        }
+    }
+    if t.ends_with(')') {
+        if let Some((head, _)) = t.rsplit_once(" (") {
+            if !head.is_empty() {
+                t = head.trim_end();
+            }
+        }
+    }
+    if t.is_empty() {
+        title.trim().to_owned()
+    } else {
+        t.to_owned()
+    }
 }
 
 /// How well `entry` matches `query` (already lower case, trimmed). Higher is better; `None` is no
@@ -264,7 +300,7 @@ impl Surface {
 /// What a fresh session pins, in order: Files, the terminal, Settings (desktop-file ids without
 /// `.desktop`). The taskbar and the grid's Pinned chip read the same list. `from_env` is
 /// `$ALDER_PINS` (comma separated) and overrides, until the pins live in Settings.
-pub const DEFAULT_PINS: &[&str] = &["org.gnome.Nautilus", "org.kde.konsole", "systemsettings"];
+pub const DEFAULT_PINS: &[&str] = &["org.gnome.Nautilus", "org.gnome.Console", "systemsettings"];
 
 pub fn pins(from_env: Option<&str>) -> Vec<String> {
     match from_env {
@@ -401,6 +437,20 @@ pub fn grid(apps: &[GridApp], category: Category, query: &str) -> Vec<GridApp> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn document_names() {
+        use super::document_name as d;
+        assert_eq!(
+            d("principles.md (~/) - Text Editor", "Text Editor"),
+            "principles.md"
+        );
+        assert_eq!(d("context.md - Text Editor", "Text Editor"), "context.md");
+        assert_eq!(d("Inbox (3) - Chrome", "Chrome"), "Inbox");
+        assert_eq!(d("Text Editor", "Text Editor"), "Text Editor");
+        assert_eq!(d("(1)", "X"), "(1)");
+        assert_eq!(d("", "X"), "");
+    }
+
     use super::*;
     use proptest::prelude::*;
 
