@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, a project in list view</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files;
+// A git checkout in list view, with tabs. Files knows a project: its branch and changes, and where to open it.
+// The details pane shows README.md rendered, its change since the last commit, and what it opens with.
+document.body.innerHTML = desk('dawn', `
+  ${F.app({ ...F.GEOM, side: { current: 'projects' } }, {
+    head: F.head({ path: [[icon('house', 15), 'Home'], ['', 'Projects'], ['', 'alder']], view: 'list', pane: true }),
+    tabs: F.tabs([[icon('folder-git-2', 15), 'alder', 1], [icon('download', 15), 'Downloads'], [Alder.distro('fedora', 16), 'rust']]),
+    body: F.projectList(), pane: F.readmePane(),
+    foot: F.foot('<span>7 folders, 7 files</span><span class="faint">·</span><span>4 changed, 1 new</span>', '<span>“README.md” selected, 8.4 KB</span>') })}
+  ${Scenes.bar({ focus: 'files' })}
+`);
+</script></body>

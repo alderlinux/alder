@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, copying with a conflict</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files;
+// Copying a trip's photos from a USB stick. Progress lives in the header's ring and its popover; a conflict never stops
+// the copy: identical files are skipped by checking their content, and only the one that differs asks, side by side.
+document.body.innerHTML = desk('dawn', `
+  ${F.app({ ...F.GEOM, side: { current: 'pictures', usbBusy: true } }, {
+    head: F.head({ path: [[icon('house', 15), 'Home'], ['', 'Pictures'], ['', '2026'], ['', 'Lisbon']], ops: { pct: 34, attn: true } }),
+    body: F.pictures(),
+    foot: F.foot('<span>64 of 214 photos copied</span><span class="faint">·</span><span>1 waiting for you</span>', '<span>212 GB free</span>'),
+    overlay: F.opsPopover() })}
+  ${Scenes.bar({ focus: 'files', st: { files: { progress: 34 } } })}
+`);
+</script></body>

@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, search</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files;
+// Type to search: typing in a folder searches it and everything under it, by name and inside files, as you type.
+// Results are grouped; a grove's files carry its chip. The pane previews the selected result.
+document.body.innerHTML = desk('dawn', `
+  ${F.app({ ...F.GEOM, side: { current: 'projects' } }, {
+    head: F.head({ search: F.searchHead(), pane: true }),
+    body: F.searchBody(), pane: F.jsonPane(),
+    foot: F.foot('<span>26 results</span><span class="faint">·</span><span>5 names, 21 inside files</span>', '<span>Indexed by LocalSearch · Projects and Groves</span>') })}
+  ${Scenes.bar({ focus: 'files' })}
+`);
+</script></body>
