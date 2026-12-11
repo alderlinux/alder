@@ -15,6 +15,7 @@ alder-shell-model = { path = "../alder-shell-model" }
 alder-kwin = { path = "../alder-kwin" }
 alder-ui = { path = "../alder-ui" }
 alder-system = { path = "../alder-system" }
+alder-tray = { path = "../alder-tray" }
 alder-tokens = { path = "../alder-tokens" }
 gtk4 = { version = "0.11", features = ["v4_12"] }
 glib-unix = "0.22"
