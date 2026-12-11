@@ -7,6 +7,9 @@ name = "alder-kwin"
 version = "0.1.0"
 dependencies = [
  "alder-shell-model",
+ "gio",
+ "gio-unix",
+ "glib",
  "wayland-client",
  "wayland-scanner",
 ]

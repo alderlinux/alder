@@ -25,6 +25,8 @@ use wayland_client::{
     protocol::wl_registry::{self, WlRegistry},
 };
 
+pub mod thumbnail;
+
 mod proto {
     use wayland_client;
     use wayland_client::protocol::*;
@@ -123,6 +125,8 @@ struct Pending {
 
 struct State {
     proxies: HashMap<WindowId, OrgKdePlasmaWindow>,
+    /// The compositor's uuid for each window: what KWin's D-Bus interfaces (screenshots) take.
+    uuids: HashMap<WindowId, String>,
     pending: HashMap<WindowId, Pending>,
     /// The compositor names desktops with strings; the model with small handles.
     desktop_ids: HashMap<String, DesktopId>,
@@ -212,7 +216,8 @@ impl Dispatch<OrgKdePlasmaWindowManagement, ()> for State {
                 if state.proxies.contains_key(&wid) {
                     return;
                 }
-                let proxy = mgr.get_window_by_uuid(uuid, qh, wid);
+                let proxy = mgr.get_window_by_uuid(uuid.clone(), qh, wid);
+                state.uuids.insert(wid, uuid);
                 state.proxies.insert(wid, proxy);
                 state.pending.insert(
                     wid,
@@ -283,6 +288,7 @@ impl Dispatch<OrgKdePlasmaWindow, WindowId> for State {
                 let was_pending = state.is_pending(id);
                 state.pending.remove(&id);
                 state.proxies.remove(&id);
+                state.uuids.remove(&id);
                 proxy.destroy();
                 if !was_pending {
                     state.out.push(Event::Window(WindowEvent::Closed(id)));
@@ -444,6 +450,7 @@ pub fn connect() -> Result<KwinWindows, Error> {
         .is_some();
     let mut state = State {
         proxies: HashMap::new(),
+        uuids: HashMap::new(),
         pending: HashMap::new(),
         desktop_ids: HashMap::new(),
         next_desktop: 0,
@@ -529,6 +536,11 @@ impl KwinWindows {
             p.request_activate();
             self.flush();
         }
+    }
+
+    /// KWin's uuid for a window, as its D-Bus interfaces name it (with braces).
+    pub fn uuid(&self, id: WindowId) -> Option<&str> {
+        self.state.uuids.get(&id).map(String::as_str)
     }
 
     pub fn close(&self, id: WindowId) {

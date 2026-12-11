@@ -2,7 +2,7 @@
 """Inject an absolute pointer click through /dev/uinput (run as root inside the VM).
 
 usage: uinput-click.py X Y [W H] [button]     X,Y in pixels of a W x H screen (default 1280x768)
-Creates a virtual absolute pointer, moves to X,Y and clicks (button: left|right|middle, default left).
+Creates a virtual absolute pointer, moves to X,Y and clicks (button: left|right|middle, default left; "move" does not click).
 """
 import fcntl, os, struct, sys, time
 
@@ -16,7 +16,8 @@ MAXV = 32767
 x, y = int(sys.argv[1]), int(sys.argv[2])
 w = int(sys.argv[3]) if len(sys.argv) > 3 else 1280
 h = int(sys.argv[4]) if len(sys.argv) > 4 else 768
-btn = BTN[sys.argv[5] if len(sys.argv) > 5 else "left"]
+which = sys.argv[5] if len(sys.argv) > 5 else "left"
+btn = BTN.get(which)  # "move" only moves the pointer (for hover tests)
 
 fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
 for ev in (EV_KEY, EV_ABS, EV_SYN):
@@ -43,7 +44,8 @@ def sync():
 
 emit(EV_ABS, ABS_X, x * MAXV // w); emit(EV_ABS, ABS_Y, y * MAXV // h); sync()
 time.sleep(0.4)
-emit(EV_KEY, btn, 1); sync(); time.sleep(0.15)
-emit(EV_KEY, btn, 0); sync(); time.sleep(0.4)
+if btn is not None:
+    emit(EV_KEY, btn, 1); sync(); time.sleep(0.15)
+    emit(EV_KEY, btn, 0); sync(); time.sleep(0.4)
 fcntl.ioctl(fd, UI_DEV_DESTROY)
 os.close(fd)

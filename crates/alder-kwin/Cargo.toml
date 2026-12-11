@@ -14,3 +14,6 @@ layer = "adapter"
 alder-shell-model = { path = "../alder-shell-model" }
 wayland-client = "0.31"
 wayland-scanner = "0.31"
+gio = "0.22"
+glib = "0.22"
+gio-unix = "0.22"

@@ -129,6 +129,7 @@ window.alder-bar .clock .d {{ font-size: {clock_d}px; font-weight: 450; color: @
     s.push_str(&quick_settings(t, p, blur));
     s.push_str(&centre(t, p, blur));
     s.push_str(&tray(t, p, blur));
+    s.push_str(&previews(t, p, blur));
     s
 }
 
@@ -416,6 +417,44 @@ popover.qs-menu separator {{ background: @alder-hairline; min-height: 1px; margi
         chip_r = t.radius("chip"),
         sp2 = t.space("2").unwrap_or(0.0),
         sp3 = t.space("3").unwrap_or(0.0),
+        shadow = rgba_alpha(p, "shadow", 0.34),
+        shadow_soft = rgba_alpha(p, "shadow", 0.14),
+    )
+}
+
+/// The hover cards over a taskbar icon (`03-taskbar.png`): a frosted tray of cards, one for each
+/// window, each with its title, a picture of the window and its workspace.
+fn previews(t: &Tokens, p: &Palette, blur: bool) -> String {
+    let c = |name: &str| rgba(p.get(name));
+    let panel = if blur { "frost-panel" } else { "solid-panel" };
+    let card_w = t.shell("preview-card");
+    format!(
+        "
+popover.preview-pop > contents {{ background: {panel_bg}; color: @alder-shell-ink; border-radius: {panel_r}px;
+  border: 1px solid @alder-frost-edge; box-shadow: 0 1px 2px {shadow_soft}, 0 14px 44px -8px {shadow};
+  padding: {sp2}px; }}
+.preview-card {{ min-width: {card_w}px; padding: {sp3}px {sp3}px {sp2}px {sp3}px; border-radius: {card_r}px; }}
+.preview-card:hover {{ background: @alder-fill-2; }}
+.preview-card.focus {{ box-shadow: inset 0 0 0 1px @alder-hairline; }}
+.preview-card .pv-title {{ font-size: {body}px; font-weight: 560; }}
+.preview-card .pv-close {{ opacity: 0; min-width: 0; min-height: 0; padding: 3px; border-radius: {chip_r}px;
+  background: none; border: none; box-shadow: none; color: @alder-ink-2; }}
+.preview-card:hover .pv-close {{ opacity: 1; background: @alder-fill-2; }}
+.preview-card .pv-thumb {{ min-height: {thumb_h}px; border-radius: {tile_r}px; background: @alder-fill-1;
+  box-shadow: inset 0 0 0 1px @alder-hairline; }}
+.preview-card .pv-thumb picture {{ border-radius: {tile_r}px; }}
+.preview-card .pv-foot {{ font-size: {small}px; color: @alder-ink-3; }}
+",
+        panel_bg = c(panel),
+        panel_r = t.radius("panel"),
+        card_r = t.radius("card"),
+        tile_r = t.radius("tile"),
+        chip_r = t.radius("chip"),
+        sp2 = t.space("2").unwrap_or(0.0),
+        sp3 = t.space("3").unwrap_or(0.0),
+        body = t.type_size("body"),
+        small = t.type_size("small"),
+        thumb_h = (card_w * 0.625).round(),
         shadow = rgba_alpha(p, "shadow", 0.34),
         shadow_soft = rgba_alpha(p, "shadow", 0.14),
     )
