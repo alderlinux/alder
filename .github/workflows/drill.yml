@@ -13,16 +13,23 @@ on:
     paths: ['image/**', '.github/workflows/drill.yml']
   workflow_dispatch:
     inputs:
-      unmask_boot_generator:
-        description: 'Negative control: build the images without the /boot generator mask; the drill must fail'
-        type: boolean
-        default: false
+      control:
+        description: 'Negative control: break one thing on purpose; the drill must fail at the named assertion'
+        type: choice
+        default: none
+        options:
+          - none
+          - unmask-gpt-auto   # build without the systemd-gpt-auto-generator mask
+          - no-upgrade        # B is never published: "expected B"
+          - lose-home         # the /var/home marker is deleted: "did not survive"
+          - no-rollback       # bootc rollback skipped: "expected A"
+          - esp-over-boot     # the EFI partition is mounted over /boot: the /boot check
 
 permissions:
   contents: read
 
 concurrency:
-  group: drill-${{ github.ref }}
+  group: drill-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'x' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -50,11 +57,14 @@ jobs:
           sudo apt-get install -y -qq qemu-system-x86 ovmf podman socat openssh-client
       - name: Local registry (the VM reaches it as 10.0.2.2:5000)
         run: docker run -d --name alder-dev-registry -p 127.0.0.1:5000:5000 registry:2
-      - name: Negative control wanted
-        if: ${{ inputs.unmask_boot_generator }}
+      - name: Self-test of the drill's verdicts (canned input, no VM)
+        run: DRILL_SELFTEST=1 ALDER_OUT="$RUNNER_TEMP/selftest" image/vm/drill.sh
+      - name: Control - build without the gpt-auto mask
+        if: ${{ inputs.control == 'unmask-gpt-auto' }}
         run: |
-          sed -i '/systemd-gpt-auto-generator/d' image/Containerfile
-          ! grep -q 'systemd-gpt-auto-generator' image/Containerfile
+          sed -i 's#ln -s /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator#true#' image/Containerfile
+          ! grep -q 'ln -s /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator' image/Containerfile
+          git diff --stat; git diff image/Containerfile
       - name: Build image A and image B (B differs from A by one marker)
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm"
@@ -62,7 +72,11 @@ jobs:
           image/vm/build.sh b
       - name: A -> B -> A
         run: |
-          export ALDER_OUT="$RUNNER_TEMP/vm" ALDER_DISPLAY=none ALDER_DRILL_STRICT=1
+          export ALDER_OUT="$RUNNER_TEMP/vm" ALDER_DISPLAY=none
+          set -o pipefail  # without it, tee would hide the drill's exit status
+          c='${{ inputs.control }}'
+          [ "$c" = unmask-gpt-auto ] && export EXPECT_GPT_AUTO_MASK=absent
+          case "$c" in none|unmask-gpt-auto|"") ;; *) export DRILL_SABOTAGE="$c";; esac
           image/vm/drill.sh 2>&1 | tee "$RUNNER_TEMP/drill.log"
       - name: Keep the evidence
         if: always()

@@ -9,7 +9,14 @@ set -euo pipefail
 A=${A_TAG:-a}; B=${B_TAG:-b}; FILESYSTEM=${FILESYSTEM:-btrfs}
 # zstd compression for btrfs comes from a kernel argument: bootc install does not set mount options.
 KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
-# ALDER_DRILL_STRICT=1 (CI) makes every expectation below fatal; always on, it is the point of the drill.
+# Every expectation below is fatal; that is the point of the drill. DRILL_SABOTAGE=<name> breaks
+# one thing on purpose so the matching assertion can be seen to fail (the CI "control" input):
+#   no-upgrade    never publish B: the machine must still run A, "expected B" fails
+#   lose-home     delete the marker in /var/home before the upgrade: "did not survive" fails
+#   no-rollback   skip bootc rollback: "expected A" fails
+#   esp-over-boot mount the EFI partition over /boot before the restart (the original fault):
+#                 the /boot check fails
+# DRILL_SELFTEST=1 only runs the checks on canned journal text and exits (no VM).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 log() { printf '[drill %(%H:%M:%S)T] %s\n' -1 "$*"; }
 vm_sudo() { "${SSH[@]}" "echo alder | sudo -S -p '' $*"; }
@@ -29,6 +36,31 @@ expect_build() { # expect_build <tag> <what>
   [[ "$("${SSH[@]}" cat /var/home/alder/drill-marker 2>/dev/null)" == drill-home-survives ]] \
     || fail "$2: the file in /var/home did not survive"
 }
+sabotage() { [[ "${DRILL_SABOTAGE:-}" == "$1" ]]; }
+# The journal of the unit that finalises a staged deployment at shutdown, judged. Reads stdin.
+finalize_verdict() {
+  local j; j=$(cat)
+  grep -q 'ostree-finalize-staged.service: Deactivated successfully' <<<"$j" \
+    || { echo "ostree-finalize-staged did not succeed at shutdown"; return 1; }
+  if grep -qiE 'Remounting /boot|Failed to start ostree-finalize-staged|ostree-finalize-staged.service: Failed' <<<"$j"; then
+    echo "ostree-finalize-staged complained about /boot or failed"; return 1
+  fi
+}
+# /boot must be a directory of the root filesystem. systemd-gpt-auto-generator, unmasked, can put
+# the EFI partition (vfat) over it. Reads `findmnt -no FSTYPE,SOURCE /boot` text on stdin.
+boot_verdict() {
+  local f; f=$(cat)
+  if grep -qiE 'vfat|fat32' <<<"$f"; then echo "/boot is the EFI partition: $f"; return 1; fi
+}
+check_boot() { # check_boot <when>
+  local f; f=$("${SSH[@]}" 'findmnt -no FSTYPE,SOURCE /boot; echo "--"; findmnt -no TARGET,FSTYPE,SOURCE /efi /boot/efi 2>&1; true')
+  log "   $1: /boot is: $(sed -n 1p <<<"$f")"
+  sed -n '1,/^--$/p' <<<"$f" | boot_verdict >/dev/null || fail "$1: $(sed -n '1,/^--$/p' <<<"$f" | boot_verdict) ($(sed -n 1p <<<"$f"))"
+}
+# What gpt-auto did on this boot: the evidence, not an assertion.
+gpt_auto_evidence() {
+  "${SSH[@]}" 'ls -l /etc/systemd/system-generators/ 2>&1; echo "- generated mount units:"; ls /run/systemd/generator/*.mount /run/systemd/generator.early/*.mount 2>&1; echo "- gpt-auto log:"; journalctl -b -o cat --no-pager | grep -i "gpt-auto" | head; echo "- boot/efi mounts:"; systemctl list-units --all --no-legend "boot.mount" "efi.mount" "boot-efi.mount" 2>&1; echo "- LoaderDevicePartUUID:"; ls /sys/firmware/efi/efivars/ 2>/dev/null | grep -i LoaderDevicePart || echo none' | sed 's/^/   /'
+}
 start_vm() {
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
   for attempt in 1 2 3 4 5; do
@@ -43,6 +75,19 @@ start_vm() {
   done
   return 1
 }
+
+if [[ "${DRILL_SELFTEST:-0}" == 1 ]]; then
+  ok='ostree-finalize-staged.service: Deactivated successfully.'
+  finalize_verdict <<<"$ok" || fail "selftest: a good journal was rejected"
+  ! finalize_verdict <<<"" >/dev/null || fail "selftest: an empty journal passed"
+  ! finalize_verdict <<<'ostree-finalize-staged[1]: Remounting /boot read-write: Invalid argument
+ostree-finalize-staged.service: Failed with result exit-code' >/dev/null || fail "selftest: the /boot fault passed"
+  ! finalize_verdict <<<"$ok
+Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Remounting /boot after success passed"
+  echo 'btrfs /dev/vda3[/ostree/deploy]' | boot_verdict || fail "selftest: a btrfs /boot was rejected"
+  ! echo 'vfat /dev/vda2' | boot_verdict >/dev/null || fail "selftest: a vfat /boot passed"
+  log "selftest: the journal and /boot verdicts accept good input and reject the fault"; exit 0
+fi
 
 if [[ "${SKIP_INSTALL:-0}" != 1 ]]; then
 log "1. install image A onto a fresh disk (tracking 10.0.2.2:5000/alder:dev)"
@@ -81,31 +126,48 @@ log "   layout:"
 "${SSH[@]}" 'lsblk -f -o NAME,FSTYPE,MOUNTPOINTS' | sed 's/^/   /'
 vm_sudo btrfs subvolume list /sysroot | sed 's/^/   /'
 "${SSH[@]}" 'findmnt -n -o TARGET,SOURCE,OPTIONS /sysroot /var /boot; cat /proc/cmdline' | sed 's/^/   /'
+gpt_auto_evidence
+# A control that did not do what it says proves nothing (run 48653232814's sed left the recipe
+# broken and the mask absent for the wrong reason), so the drill checks the mask is as intended.
+want=${EXPECT_GPT_AUTO_MASK:-present}
+if "${SSH[@]}" 'test "$(readlink /etc/systemd/system-generators/systemd-gpt-auto-generator)" = /dev/null'; then have=present; else have=absent; fi
+[[ "$have" == "$want" ]] || fail "the gpt-auto mask is $have in the image, the run wanted it $want"
+check_boot "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
 
 log "3. publish B as :dev and upgrade"
+if sabotage no-upgrade; then log "   SABOTAGE no-upgrade: B is not published"; else
 podman tag localhost:5000/alder:$B localhost:5000/alder:dev
 podman push -q --tls-verify=false localhost:5000/alder:dev
+fi
 vm_sudo bootc upgrade | tail -3 | sed 's/^/   /'
+if sabotage lose-home; then log "   SABOTAGE lose-home"; "${SSH[@]}" 'rm -f /var/home/alder/drill-marker'; fi
+if sabotage esp-over-boot; then
+  log "   SABOTAGE esp-over-boot"; vm_sudo 'mount /dev/vda2 /boot'
+  check_boot "before the restart"
+fi
 vm_sudo systemctl reboot || true
 sleep 20
 wait_ssh
 log "   running: $(build_marker | head -1)"
+check_boot "image B"
 expect_build "$B" "after the upgrade"
 # The check that would have caught the /boot fault: the previous boot finalised the staged
 # deployment (and it did not fail while remounting /boot).
 fin=$(vm_sudo journalctl -b -1 -u ostree-finalize-staged --no-pager)
 echo "$fin" | tail -3 | sed 's/^/   /'
-echo "$fin" | grep -q 'Deactivated successfully' || fail "ostree-finalize-staged did not succeed at shutdown"
-echo "$fin" | grep -qi 'Remounting /boot' && fail "ostree-finalize-staged complained about /boot"
+msg=$(finalize_verdict <<<"$fin") || fail "$msg"
 
 log "4. roll back to A"
+if sabotage no-rollback; then log "   SABOTAGE no-rollback"; else
 vm_sudo bootc rollback | tail -2 | sed 's/^/   /'
+fi
 vm_sudo systemctl reboot || true
 sleep 20
 wait_ssh
 log "   running: $(build_marker | head -1)"
+check_boot "image A again"
 expect_build "$A" "after the rollback"
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
 log "done; the VM is left running"
