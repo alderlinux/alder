@@ -1,0 +1,211 @@
+use serde::Deserialize;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Policy {
+    pub ring: BTreeMap<String, u8>,
+    pub closed: BTreeMap<String, BTreeSet<String>>,
+    bus: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+pub struct Metadata {
+    pub workspace_root: PathBuf,
+    workspace_members: BTreeSet<String>,
+    packages: Vec<Package>,
+    resolve: Resolve,
+}
+#[derive(Deserialize)]
+struct Package {
+    id: String,
+    name: String,
+    manifest_path: PathBuf,
+    metadata: serde_json::Value,
+}
+#[derive(Deserialize)]
+struct Resolve {
+    nodes: Vec<Node>,
+}
+#[derive(Deserialize)]
+struct Node {
+    id: String,
+    dependencies: Vec<String>,
+}
+
+#[derive(Clone, Default)]
+pub struct Crate {
+    pub name: String,
+    pub tier: String,
+    pub layer: String,
+    pub member: bool,
+    pub mapped: bool,
+    pub(super) app: Option<String>,
+    pub deps: Vec<String>,
+}
+
+// Keys are opaque Cargo package IDs: registry versions and renamed dependencies
+// must not collapse into one node just because they share a package name.
+#[derive(Clone, Default)]
+pub struct Graph(pub BTreeMap<String, Crate>);
+
+fn mapped_crates(doc: &str) -> BTreeSet<&str> {
+    doc.lines()
+        .skip_while(|l| *l != "### `alderlinux/alder`")
+        .skip(1)
+        .take_while(|l| !l.starts_with('#'))
+        .filter_map(|l| l.strip_prefix('|')?.split('|').next())
+        .flat_map(|cell| cell.split(','))
+        .filter_map(|name| name.trim().strip_prefix("**`")?.strip_suffix("`**"))
+        .collect()
+}
+
+impl Graph {
+    pub fn load(data: Metadata, doc: &str) -> Result<Self, String> {
+        let map = mapped_crates(doc);
+        let mut graph = Self::default();
+        for p in data.packages {
+            let field = |key| {
+                p.metadata
+                    .pointer(key)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            let app = p
+                .manifest_path
+                .strip_prefix(data.workspace_root.join("apps"))
+                .ok()
+                .and_then(|path| path.iter().next())
+                .and_then(|s| s.to_str())
+                .map(String::from);
+            graph.0.insert(
+                p.id.clone(),
+                Crate {
+                    mapped: map.contains(p.name.as_str()),
+                    member: data.workspace_members.contains(&p.id),
+                    tier: field("/tauten/tier"),
+                    layer: field("/tauten/layer"),
+                    name: p.name,
+                    app,
+                    deps: Vec::new(),
+                },
+            );
+        }
+        for node in data.resolve.nodes {
+            if node.dependencies.iter().any(|id| !graph.0.contains_key(id)) {
+                return Err("unresolved dependency ID in cargo metadata".into());
+            }
+            graph
+                .0
+                .get_mut(&node.id)
+                .ok_or("unknown package ID in resolve.nodes")?
+                .deps = node.dependencies;
+        }
+        Ok(graph)
+    }
+
+    pub fn check(&self, policy: &Policy) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        let members: BTreeSet<_> = self
+            .0
+            .values()
+            .filter(|c| c.member)
+            .map(|c| &c.name)
+            .collect();
+        for (name, owner) in &policy.bus {
+            if !members.contains(owner) {
+                out.insert(format!("R7 one_owner: {name} names absent owner {owner}"));
+            }
+        }
+        for c in self.0.values().filter(|c| c.member) {
+            let ring = policy.ring.get(&c.layer).copied();
+            let tools = c.layer == "tools" && c.tier == "edge";
+            let placed = matches!(
+                (ring, c.tier.as_str()),
+                (Some(0), "kernel") | (Some(1), "core") | (Some(2..=4), "edge")
+            ) || tools;
+            if !placed || !c.mapped {
+                out.insert(format!(
+                    "R1 every_crate_placed: {} (tier: {}, layer: {}, in crate map: {})",
+                    c.name, c.tier, c.layer, c.mapped
+                ));
+            }
+            for d in c.deps.iter().filter_map(|id| self.0.get(id)) {
+                let mut report = |rule| {
+                    out.insert(format!("{rule}: {} -> {}", c.name, d.name));
+                };
+                if c.tier == "kernel" {
+                    report("R3 kernels_alone");
+                }
+                if !d.member {
+                    continue;
+                }
+                let to = policy.ring.get(&d.layer).copied();
+                if ring.zip(to).is_some_and(|(a, b)| a < b) || (!tools && d.layer == "tools") {
+                    report("R2 inward_only");
+                }
+                if matches!((ring, to), (Some(2), Some(3)) | (Some(3), Some(2))) {
+                    report("R4 pixels_and_world_apart");
+                }
+                if to == Some(4) || (d.app.is_some() && c.app != d.app) {
+                    report("R5 apps_are_leaves");
+                }
+                if policy
+                    .closed
+                    .get(&d.name)
+                    .is_some_and(|allowed| !allowed.contains(&c.name))
+                {
+                    report("R7 one_owner");
+                }
+            }
+            if matches!(c.tier.as_str(), "kernel" | "core") {
+                self.toolkit_deps(c, &mut out);
+            }
+        }
+        out
+    }
+
+    fn toolkit_deps(&self, root: &Crate, out: &mut BTreeSet<String>) {
+        let mut pending: Vec<_> = root.deps.iter().collect();
+        let mut seen = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            if let Some(d) = self.0.get(id) {
+                if toolkit(&d.name) {
+                    out.insert(format!(
+                        "R6 no_toolkit_inside: {} reaches {}",
+                        root.name, d.name
+                    ));
+                }
+                pending.extend(&d.deps);
+            }
+        }
+    }
+}
+
+fn toolkit(name: &str) -> bool {
+    [
+        "gtk4",
+        "glib",
+        "gio",
+        "libadwaita",
+        "relm4",
+        "wayland",
+        "zbus",
+        "dbus",
+        "libdbus",
+    ]
+    .iter()
+    .any(|family| {
+        name == *family
+            || name
+                .strip_prefix(family)
+                .is_some_and(|suffix| suffix.starts_with('-') || suffix.starts_with('_'))
+    })
+}
