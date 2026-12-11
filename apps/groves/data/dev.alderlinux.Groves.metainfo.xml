@@ -52,6 +52,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.1" date="2026-12-11">
+      <description>
+        <p>The prompt names the grove; "groves default" says which grove new terminals open in (set it with "groves default set NAME").</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-11">
       <description>
         <p>First release: create, update, stop and delete groves; built-in terminal; exported apps and commands; limits and history.</p>

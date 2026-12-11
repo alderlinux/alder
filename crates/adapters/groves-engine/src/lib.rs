@@ -23,6 +23,6 @@ pub use ops::{Engine, Snapshot};
 pub use paths::Paths;
 pub use scripts::install_scripts;
 pub use store::{
-    append_history, forget_history, load_default, load_definitions, load_history, save_default,
-    save_definitions,
+    append_history, default_name, forget_history, load_default, load_definitions, load_history,
+    save_default, save_definitions, set_default_by_name,
 };

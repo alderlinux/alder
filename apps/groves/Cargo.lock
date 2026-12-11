@@ -407,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "groves"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "groves-core",
  "groves-engine",
@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "groves-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "groves-kernel",
  "proptest",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "groves-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "groves-core",
  "groves-kernel",
@@ -440,14 +440,14 @@ dependencies = [
 
 [[package]]
 name = "groves-kernel"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "groves-podman"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "groves-core",
  "groves-kernel",
@@ -458,7 +458,7 @@ dependencies = [
 
 [[package]]
 name = "groves-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "groves-core",
  "groves-engine",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "groves-xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
 ]

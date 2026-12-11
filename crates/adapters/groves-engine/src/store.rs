@@ -27,6 +27,35 @@ pub fn load_default(paths: &Paths) -> Option<String> {
     (!id.is_empty()).then(|| id.to_owned())
 }
 
+/// The name of the default grove, if one is chosen and still defined. A default that names a
+/// grove that no longer exists is no default (deleting the default grove clears it, claim P5).
+/// Reads two files; needs no Podman.
+#[must_use]
+pub fn default_name(paths: &Paths) -> Option<String> {
+    let id = load_default(paths)?;
+    load_definitions(paths)
+        .ok()?
+        .into_iter()
+        .find(|d| d.id.as_str() == id)
+        .map(|d| d.name.to_string())
+}
+
+/// Make the grove called `name` the default.
+///
+/// # Errors
+///
+/// [`EngineError::Io`] when the files cannot be read or written. `Ok(false)` when no grove has
+/// that name.
+pub fn set_default_by_name(paths: &Paths, name: &str) -> Result<bool, EngineError> {
+    let found = load_definitions(paths)?
+        .into_iter()
+        .find(|d| d.name.as_str() == name);
+    match found {
+        Some(d) => save_default(paths, Some(d.id.as_str())).map(|()| true),
+        None => Ok(false),
+    }
+}
+
 /// Remember (or, with `None`, forget) the default grove.
 ///
 /// # Errors
@@ -150,6 +179,30 @@ mod tests {
         assert!(load_history(&p, "other").is_empty());
         forget_history(&p, "g1");
         assert!(load_history(&p, "g1").is_empty());
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn the_default_is_a_name_only_while_that_grove_is_defined() {
+        use groves_kernel::{GroveId, GroveName, ImageRef};
+        let (mut p, _) = paths();
+        let root = std::env::temp_dir().join(format!("groves-default-name-{}", std::process::id()));
+        p.config_dir = root.join("config");
+        let def = Definition {
+            id: GroveId::parse("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1").unwrap(),
+            name: GroveName::parse("work").unwrap(),
+            image: ImageRef::parse("registry.fedoraproject.org/fedora-toolbox:45").unwrap(),
+            options: groves_core::definition::Options::default(),
+            adopted: false,
+        };
+        assert_eq!(default_name(&p), None);
+        save_definitions(&p, std::slice::from_ref(&def)).unwrap();
+        assert_eq!(default_name(&p), None, "defined, but not chosen");
+        assert!(!set_default_by_name(&p, "nope").unwrap());
+        assert!(set_default_by_name(&p, "work").unwrap());
+        assert_eq!(default_name(&p).as_deref(), Some("work"));
+        save_definitions(&p, &[]).unwrap();
+        assert_eq!(default_name(&p), None, "the grove was deleted");
         std::fs::remove_dir_all(root).ok();
     }
 }
