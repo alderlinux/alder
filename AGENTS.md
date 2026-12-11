@@ -221,9 +221,10 @@ applies unchanged.
   drawn) is filed as a new issue with what you saw, linked from the one you
   were on; release the claim and move on. A question only the owner can
   settle gets `needs-owner`.
-- **Not in the queue for outside agents:** the image and `image/`, KWin and
-  the shell's crates, `groves-*` crates, `design/` (the design owner's), and
-  whatever another agent's open pull request is changing.
+- **Not for outside agents, unless the issue itself is `astra-ok`:** the
+  image and `image/`, KWin and the shell's crates, `groves-*` crates,
+  `design/` (the design owner's), and whatever another agent's open pull
+  request is changing. The label decides, not the path.
 - The GTK crates need Fedora's libraries. `image/vm/dev-build.sh <cargo args>`
   runs cargo in the Fedora container CI uses, for example
   `image/vm/dev-build.sh test --locked --workspace`.
