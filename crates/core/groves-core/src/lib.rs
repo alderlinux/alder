@@ -15,6 +15,7 @@ pub mod format;
 pub mod history;
 pub mod library;
 pub mod limits;
+pub mod profile;
 pub mod reconcile;
 pub mod series;
 pub mod spec;

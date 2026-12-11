@@ -248,7 +248,28 @@ impl Engine {
     ///
     /// Podman errors.
     pub fn start(&self, name: &str) -> Result<(), EngineError> {
-        Ok(self.client.start_container(name)?)
+        self.client.start_container(name)?;
+        self.seed_shell_profile(name);
+        Ok(())
+    }
+
+    /// Link Alder's shell profile into a grove Groves made (never an adopted
+    /// box), so its prompt says which grove it is. Best effort: a grove that
+    /// cannot take it is still a working grove. See [`groves_core::profile`].
+    pub fn seed_shell_profile(&self, name: &str) {
+        let ours = self
+            .client
+            .inspect_container(name)
+            .ok()
+            .and_then(|c| c.config.labels)
+            .is_some_and(|l| l.contains_key(groves_core::definition::LABEL_ID));
+        if !ours {
+            return;
+        }
+        let mut spec = ExecSpec::new(groves_core::profile::seed_command());
+        spec.user = Some("root".into());
+        // Nothing to show or to fail on: the grove opens either way.
+        drop(self.client.exec(name, &spec, |_, _| {}));
     }
 
     /// Stop.
