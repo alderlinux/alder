@@ -24,7 +24,7 @@ jobs:
     container: quay.io/fedora/fedora:45
     steps:
       - name: System libraries and tools
-        run: dnf -y install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel wayland-devel libxkbcommon-devel glib2-devel rustup curl
+        run: dnf -y install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel rustup curl
       - uses: actions/checkout@v7
       - name: Rust toolchain (rust-toolchain.toml)
         run: |
@@ -63,7 +63,7 @@ jobs:
     container: quay.io/fedora/fedora:45
     steps:
       - name: System libraries and tools
-        run: dnf -y install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel wayland-devel libxkbcommon-devel glib2-devel rustup curl
+        run: dnf -y install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel rustup curl
       - uses: actions/checkout@v7
       - name: Rust 1.98.0 with Clippy
         run: |
