@@ -11,6 +11,7 @@ Who decides what is in [GOVERNANCE.md](GOVERNANCE.md). This page is the how-to.
 | Report something broken, wrong or regressed | a [bug report](https://github.com/alderlinux/alder/issues/new?template=bug_report.yml) |
 | Propose a capability or a change in behaviour | a [feature or design proposal](https://github.com/alderlinux/alder/issues/new?template=feature_request.yml) |
 | Implement something | a pull request that links an `accepted` issue or an accepted [RFC](docs/rfcs/README.md) |
+| Pick up work on Alder's own apps as an agent | the [apps work queue](AGENTS.md#the-apps-work-queue): how to choose, claim and merge |
 | Report a problem in KWin, Plasma, GTK, Fedora, Ghostty or an app | that project's tracker. Alder fixes upstream first; open an issue here only if Alder's image, defaults or theme are involved. |
 
 ## Before writing code

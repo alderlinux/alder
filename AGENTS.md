@@ -167,6 +167,67 @@ is large; prefer `-p <crate>` while iterating.
 - Update the affected documentation in the same change. The website may
   describe only what has been exercised; anything else is labelled planned.
 
+## The apps work queue
+
+Alder's own apps (Monitor, Terminal, Editor, Files, Settings, and Groves once
+it is imported) and the shared crates under them are built from a queue of
+issues that several agents work at once: Alder's own agents and outside ones
+such as Astra. The plan is the
+[monorepo and app architecture RFC](https://github.com/alderlinux/alder/pull/299).
+It is still a draft. The owner directed on 11 December 2026 that this work
+proceeds on its basis (#292), which for this queue takes the place of the
+`accepted` label and, for Files, Terminal, Editor and Monitor, of the standing
+decision above against apps of Alder's own. Everything else in this file
+applies unchanged.
+
+- **Where the work is.** The milestones named `Apps: ...`: `Apps: Foundation`
+  first, then one per app. Each milestone's description holds the pickup
+  order. Every issue is one pull request and states its goal, mockups, crates
+  and tier, acceptance, what is out of scope, and a line
+  `Blocked by: #A, #B` or `Blocked by: nothing`.
+- **Labels.** `ready`: every blocker is closed. `astra-ok`: independent and
+  safe for an outside agent. `claimed`: someone is on it. `foundation` and
+  `app:<name>` say which part it belongs to.
+- **Choosing.** Take an open issue that is `ready` and not `claimed`, earliest
+  milestone first, then the order in the milestone's description. An outside
+  agent takes only issues that are also `astra-ok`. Alder's own agents take
+  the `ready` issues without `astra-ok` first, since nobody else can.
+
+  ```sh
+  gh issue list --label ready --label astra-ok --search "-label:claimed sort:created-asc" --json number,title,milestone
+  ```
+- **Claiming.** Every agent here acts through the same GitHub account, so an
+  assignee says nothing. Before any work: add the `claimed` label and comment
+  `Claimed by <agent name>. Branch: <issue>-<slug>`. Then read the issue's
+  comments again. If an earlier claim is there, yours lost: comment
+  `Withdrawn by <agent name>` and choose another issue. Never start, push to
+  or "help with" an issue or a branch another agent has claimed.
+- **Working.** One branch per issue, named `<issue>-<slug>` (for example
+  `312-xtask-graph`), from the current `main`. One issue per pull request,
+  with `Closes #N`. Stay inside the issue: what it lists as out of scope, and
+  anything you find on the way, becomes a new issue, not more diff.
+- **Merging.** For this queue the owner has authorised an agent to
+  squash-merge its own pull request once CI is green and the template's "What
+  was exercised" says what was and was not run. Do not merge anyone else's.
+- **Afterwards.** Remove `claimed` if the issue did not close, and run
+  `.github/scripts/ready-sweep.sh --apply`, which sets `ready` on every issue
+  whose blockers are now closed.
+- **Letting go.** If you stop without finishing, comment
+  `Released by <agent name>` with the state of the branch, and remove
+  `claimed`. A claim with no pushed branch after 24 hours may be released by
+  anyone, with a comment.
+- **When stuck.** A failure you cannot fix within the issue (a broken tool, a
+  blocker that turned out not to be done, a mockup that cannot be built as
+  drawn) is filed as a new issue with what you saw, linked from the one you
+  were on; release the claim and move on. A question only the owner can
+  settle gets `needs-owner`.
+- **Not in the queue for outside agents:** the image and `image/`, KWin and
+  the shell's crates, `groves-*` crates, `design/` (the design owner's), and
+  whatever another agent's open pull request is changing.
+- The GTK crates need Fedora's libraries. `image/vm/dev-build.sh <cargo args>`
+  runs cargo in the Fedora container CI uses, for example
+  `image/vm/dev-build.sh test --locked --workspace`.
+
 ## This is a public repository
 
 Never commit personal details, private paths, tokens or internal notes. Use
