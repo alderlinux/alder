@@ -44,6 +44,32 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && install -D -t /out target/release/alder-taskbar target/release/alder-launcher target/release/alder-quick-settings target/release/alder-notifyd \
          target/release/alder-wallpaper target/release/alder-lockd
 
+# ---- Stage 1b: Ghostty -------------------------------------------------------------------------
+# Not in Fedora, not on Flathub (default-apps RFC, "How Ghostty enters the image", option A): built
+# here from the signed release tarball with the Zig the release asks for (build.zig.zon). Both
+# downloads are verified before use: the tarball against the minisign key published in Ghostty's
+# PACKAGING.md, Zig against the checksum ziglang.org publishes. Ghostty's own dependencies are
+# fetched by Zig from the hashes in build.zig.zon.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS ghostty
+ARG GHOSTTY_VERSION=1.4.0
+ARG ZIG_VERSION=0.17.1
+ARG ZIG_SHA256=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+RUN dnf -y install gcc gcc-c++ pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
+      libglvnd-devel blueprint-compiler gettext minisign curl xz tar gzip \
+    && dnf clean all
+WORKDIR /build
+RUN curl -fsSLO https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz \
+    && echo "${ZIG_SHA256}  zig-x86_64-linux-${ZIG_VERSION}.tar.xz" | sha256sum -c - \
+    && tar xf zig-x86_64-linux-${ZIG_VERSION}.tar.xz && mv zig-x86_64-linux-${ZIG_VERSION} /opt/zig
+RUN curl -fsSLO https://release.files.ghostty.org/${GHOSTTY_VERSION}/ghostty-${GHOSTTY_VERSION}.tar.gz \
+    && curl -fsSLO https://release.files.ghostty.org/${GHOSTTY_VERSION}/ghostty-${GHOSTTY_VERSION}.tar.gz.minisig \
+    && minisign -Vm ghostty-${GHOSTTY_VERSION}.tar.gz -P RWQlAjJC23149WL2sEpT/l0QKy7hMIFhYdQOFy0Z7z7PbneUgvlsnYcV \
+    && tar xzf ghostty-${GHOSTTY_VERSION}.tar.gz
+WORKDIR /build/ghostty-${GHOSTTY_VERSION}
+RUN --mount=type=cache,target=/zig-cache \
+    ZIG_GLOBAL_CACHE_DIR=/zig-cache DESTDIR=/out /opt/zig/zig build --prefix /usr \
+      -Doptimize=ReleaseFast -Dcpu=baseline -Dinstalled-exe-path=/usr/bin/ghostty
+
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
@@ -74,11 +100,12 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 
 # [seen] The toolkit of Alder's shell, GNOME's everyday apps, the GTK 3 theme and Inter. The
 # everyday set is the default-apps RFC's: Files, Text Editor, Image Viewer, Document Viewer,
-# Calculator, System Monitor, and GNOME Console until Ghostty arrives (RFC: how Ghostty enters the
-# image). Chrome, VS Code and Bazaar are Flatpaks (preinstall.d, issue 138), not packages here.
+# Calculator and System Monitor. The terminal is Ghostty (stage `ghostty`, copied in below); Chrome,
+# VS Code and Bazaar are Flatpaks (preinstall.d, issue 138), not packages here.
+# xdg-terminal-exec is the standard "open the user's terminal" command; Groves falls back to it.
 RUN dnf -y --setopt=install_weak_deps=False install \
       gtk4 libadwaita gtk4-layer-shell \
-      nautilus gnome-text-editor loupe papers gnome-calculator gnome-system-monitor gnome-console \
+      nautilus gnome-text-editor loupe papers gnome-calculator gnome-system-monitor xdg-terminal-exec \
       xdg-desktop-portal-gtk adw-gtk3-theme \
       rsms-inter-fonts google-noto-emoji-fonts \
     && dnf clean all
@@ -107,6 +134,7 @@ RUN mkdir -p /etc/systemd/system-generators \
 # [seen] Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
 COPY image/rootfs/ /
 COPY --from=build /out/ /usr/libexec/
+COPY --from=ghostty /out/usr/ /usr/
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
 COPY design/assets/alder-mark.svg /usr/share/alder/alder-mark.svg
@@ -122,7 +150,7 @@ RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build
 # alder-update) and applied when the user restarts, so the timer that fetches, applies and
 # reboots on its own is masked.
 RUN systemctl set-default graphical.target \
-    && systemctl enable plasmalogin.service \
+    && systemctl enable plasmalogin.service alder-flatpak-preinstall.service \
     && systemctl mask bootc-fetch-apply-updates.timer
 
 # Fail the build if the image is not a well-formed bootc image.

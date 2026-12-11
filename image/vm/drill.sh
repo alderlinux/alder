@@ -44,6 +44,24 @@ start_vm() {
   return 1
 }
 
+# The default apps (issues 138, 144): Ghostty is in the image, and the three Flatpaks arrive by
+# themselves after first boot (alder-flatpak-preinstall.service, from Flathub, over the VM's NAT).
+apps_present() { # apps_present <what>
+  local want="io.github.kolunmi.Bazaar com.google.Chrome com.visualstudio.code" have app
+  for _ in $(seq 1 120); do   # up to 20 minutes: Chrome and VS Code are a few hundred MB each
+    have=$("${SSH[@]}" "flatpak list --system --app --columns=application" 2>/dev/null || true)
+    missing=; for app in $want; do grep -qx "$app" <<<"$have" || missing="$missing $app"; done
+    [[ -z "$missing" ]] && break
+    sleep 10
+  done
+  [[ -z "$missing" ]] || { vm_sudo journalctl -u alder-flatpak-preinstall --no-pager | tail -20; fail "$1: Flatpaks missing:$missing"; }
+  "${SSH[@]}" 'ghostty --version | head -1; test -f /usr/share/applications/com.mitchellh.ghostty.desktop' || fail "$1: Ghostty is not usable"
+  for app in $want; do
+    "${SSH[@]}" "test -f /var/lib/flatpak/exports/share/applications/$app.desktop" || fail "$1: $app exports no desktop file"
+  done
+  log "   Ghostty and $want are installed"
+}
+
 if [[ "${SKIP_INSTALL:-0}" != 1 ]]; then
 log "1. install image A onto a fresh disk (tracking 10.0.2.2:5000/alder:dev)"
 podman tag localhost:5000/alder:$A localhost:5000/alder:dev
@@ -83,6 +101,7 @@ vm_sudo btrfs subvolume list /sysroot | sed 's/^/   /'
 "${SSH[@]}" 'findmnt -n -o TARGET,SOURCE,OPTIONS /sysroot /var /boot; cat /proc/cmdline' | sed 's/^/   /'
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
+apps_present "image A"
 
 log "3. publish B as :dev and upgrade"
 podman tag localhost:5000/alder:$B localhost:5000/alder:dev
@@ -93,6 +112,7 @@ sleep 20
 wait_ssh
 log "   running: $(build_marker | head -1)"
 expect_build "$B" "after the upgrade"
+apps_present "after the upgrade"   # still there: /var survives, and nothing re-installs
 # The check that would have caught the /boot fault: the previous boot finalised the staged
 # deployment (and it did not fail while remounting /boot).
 fin=$(vm_sudo journalctl -b -1 -u ostree-finalize-staged --no-pager)

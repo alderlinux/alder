@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# usage: check-apps.sh <image>
+# The default apps are wired into the image (issues 138, 144): Ghostty is in it and starts, the
+# Flatpak preinstall list and the unit that runs it are in place, and the defaults point at them.
+# What cannot be seen without a boot (the Flatpaks arriving) is checked by image/vm/drill.sh.
+set -euo pipefail
+img=${1:?usage: check-apps.sh <image>}
+podman run --rm "$img" bash -euc '
+  fail() { echo "apps check: $*" >&2; exit 1; }
+  ghostty --version | head -1
+  missing=$(ldd /usr/bin/ghostty | grep "not found" || true)
+  test -z "$missing" || fail "ghostty has unresolved libraries: $missing"
+  test -f /usr/share/applications/com.mitchellh.ghostty.desktop || fail "no Ghostty desktop file"
+  grep -q "^Exec=/usr/bin/ghostty" /usr/share/applications/com.mitchellh.ghostty.desktop || fail "Ghostty desktop file does not name /usr/bin/ghostty"
+  test -f /usr/share/icons/hicolor/128x128/apps/com.mitchellh.ghostty.png || fail "no Ghostty icon"
+  grep -qx "com.mitchellh.ghostty.desktop" /usr/share/xdg-terminals.list || fail "Ghostty is not the default terminal"
+  command -v xdg-terminal-exec >/dev/null || fail "no xdg-terminal-exec"
+  command -v code >/dev/null || fail "no code command for Groves"
+  command -v gnome-console >/dev/null && fail "GNOME Console is still installed"
+  for app in io.github.kolunmi.Bazaar com.google.Chrome com.visualstudio.code; do
+    grep -q "^\[Flatpak Preinstall $app\]" /usr/share/flatpak/preinstall.d/alder.preinstall || fail "$app is not in preinstall.d"
+  done
+  flatpak preinstall --help >/dev/null || fail "this flatpak has no preinstall command"
+  systemctl is-enabled alder-flatpak-preinstall.service >/dev/null || fail "the preinstall unit is not enabled"
+  systemd-analyze verify /usr/lib/systemd/system/alder-flatpak-preinstall.service
+  flatpak remotes --system | grep -q flathub || fail "Flathub is not configured system-wide"
+  ! rpm -q gnome-software plasma-discover >/dev/null 2>&1 || fail "a software centre is installed"
+'
+echo "ok: Ghostty runs, the Flatpak preinstall set and unit are in place, defaults point at them"

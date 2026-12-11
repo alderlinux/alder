@@ -1,0 +1,16 @@
+# The apps that are part of Alder but not part of the image (default-apps RFC, issue 138).
+# `flatpak preinstall` (Flatpak 1.18) installs what is listed here once, on the first run, and does
+# not install again an app the user has removed. Alder's alder-flatpak-preinstall.service runs it.
+#
+# Not in the image on purpose: Chrome and VS Code are proprietary, so each is fetched from Flathub on
+# the user's own machine. Ghostty is in the image (it is not on Flathub). Groves joins this list
+# when dev.alderlinux.Groves is published on Flathub.
+
+[Flatpak Preinstall io.github.kolunmi.Bazaar]
+Branch=stable
+
+[Flatpak Preinstall com.google.Chrome]
+Branch=stable
+
+[Flatpak Preinstall com.visualstudio.code]
+Branch=stable
