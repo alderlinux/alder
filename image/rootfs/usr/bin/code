@@ -1,0 +1,4 @@
+#!/bin/sh
+# `code` for the Flatpak build of VS Code, which has no command on the host's PATH. Groves
+# (also a Flatpak) runs `code --folder-uri ...` through flatpak-spawn --host to open a grove.
+exec flatpak run com.visualstudio.code "$@"

@@ -1,0 +1,26 @@
+[Unit]
+Description=Install Alder's default Flatpak apps (Bazaar, Chrome, VS Code)
+Documentation=https://github.com/alderlinux/alder/issues/138
+ConditionPathExists=/usr/bin/flatpak
+ConditionPathExists=/usr/share/flatpak/preinstall.d
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+# Type=simple, not oneshot: the unit counts as started at once, so graphical.target (and the login
+# screen) never waits for a download. Offline, flatpak fails quickly and the unit tries again every
+# minute until the network is there; the apps then arrive without anyone doing anything.
+Type=simple
+# Flathub is also added when the image is built, but /var is not rewritten by an update, so a
+# machine that was installed before a change gets the remote here. The dash ignores a failure.
+ExecStartPre=-/usr/bin/flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+ExecStart=/usr/bin/flatpak preinstall --system --noninteractive
+Restart=on-failure
+RestartSec=60
+Nice=19
+IOSchedulingClass=idle
+CPUSchedulingPolicy=idle
+
+[Install]
+WantedBy=multi-user.target
