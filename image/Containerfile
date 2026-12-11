@@ -101,7 +101,7 @@ RUN mkdir -p /out/usr/share/backgrounds/alder \
 # disagree. To update Groves, change both and nothing else (the tag, then its commit). Compilers stay in this stage.
 FROM quay.io/fedora/fedora-bootc:${FEDORA} AS groves
 ARG GROVES_REF=refs/tags/v0.1.0
-ARG GROVES_COMMIT=0000000000000000000000000000000000000000
+ARG GROVES_COMMIT=45aa9999f1a56977e47937cae4f40015ac7d539e
 RUN dnf -y install rust cargo gcc pkgconf-pkg-config git-core gtk4-devel libadwaita-devel vte291-gtk4-devel \
     && dnf clean all
 WORKDIR /src
