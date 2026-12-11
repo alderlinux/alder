@@ -9,6 +9,8 @@ export XDG_MENU_PREFIX=plasma-
 export KDE_FULL_SESSION=true
 export KDE_SESSION_VERSION=6
 export QT_QPA_PLATFORMTHEME=kde
+# KWin starts the locker, which loads its screen from the shell package of this name.
+export PLASMA_DEFAULT_SHELL=org.alder.shell
 export XDG_CONFIG_DIRS="${XDG_CONFIG_DIRS:-/etc/xdg}"
 
 systemctl --user import-environment
