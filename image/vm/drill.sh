@@ -128,7 +128,7 @@ if [[ "$FILESYSTEM" == btrfs ]]; then
   log "   giving /var/home its own btrfs subvolume"
   docker run --rm --privileged --pid=host --security-opt label=disable -v /dev:/dev -v "$OUT":/output     localhost:5000/alder:$A bash -euc '
       dev=$(losetup -fP --show /output/alder-dev.raw); trap "umount /run/mp 2>/dev/null; losetup -d $dev" EXIT
-      part=$(blkid -o device -t TYPE=btrfs ${dev}p* | head -1); mkdir -p /run/mp; mount -o compress=zstd:1 "$part" /run/mp
+      part=; for _ in $(seq 1 30); do part=$(blkid -o device -t TYPE=btrfs ${dev}p* 2>/dev/null | head -1); [ -n "$part" ] && break; partprobe $dev 2>/dev/null; sleep 1; done; [ -n "$part" ] || { echo "no btrfs partition on $dev"; exit 1; }; mkdir -p /run/mp; mount -o compress=zstd:1 "$part" /run/mp
       var=$(echo /run/mp/ostree/deploy/*/var)
       mv "$var/home" "$var/home.old"; btrfs subvolume create "$var/home"
       cp -a --reflink=auto "$var/home.old/." "$var/home/"; rm -rf "$var/home.old"
