@@ -93,6 +93,36 @@ COPY design/assets/wallpapers/fen-dawn.svg /in/fen-dawn.svg
 RUN mkdir -p /out/usr/share/backgrounds/alder \
     && rsvg-convert -w 2560 -h 1600 /in/fen-dawn.svg -o /out/usr/share/backgrounds/alder/fen-dawn-lock.png
 
+# ---- Stage 1b: Groves --------------------------------------------------------------------------
+# Groves ships only with Alder (owner decision, 11 December 2026: not on Flathub), so it is part of
+# the OS image: built here from a pinned commit, installed under /usr, updated by `bootc upgrade`
+# and run unsandboxed, which is why it needs no flatpak-spawn to reach the host's terminal, VS Code
+# or Podman. GROVES_COMMIT is the commit the tag GROVES_REF names; the build fails if they
+# disagree. To update Groves, change both and nothing else (the tag, then its commit). Compilers stay in this stage.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS groves
+ARG GROVES_REF=refs/tags/v0.1.0
+ARG GROVES_COMMIT=0000000000000000000000000000000000000000
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config git-core gtk4-devel libadwaita-devel vte291-gtk4-devel \
+    && dnf clean all
+WORKDIR /src
+RUN git init -q . \
+    && git fetch -q --depth 1 https://github.com/alderlinux/groves.git "${GROVES_REF}" \
+    && git checkout -q FETCH_HEAD \
+    && test "$(git rev-parse HEAD)" = "${GROVES_COMMIT}"
+ENV CARGO_HOME=/cargo-home
+RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
+    cargo build --release --locked -j8 -p groves \
+    && install -Dm755 target/release/groves /out/usr/bin/groves \
+    && install -Dm644 data/dev.alderlinux.Groves.desktop /out/usr/share/applications/dev.alderlinux.Groves.desktop \
+    && install -Dm644 data/dev.alderlinux.Groves.metainfo.xml /out/usr/share/metainfo/dev.alderlinux.Groves.metainfo.xml \
+    && install -Dm644 data/dev.alderlinux.Groves.service /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service \
+    && install -Dm644 data/dev.alderlinux.Groves1.xml /out/usr/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps data/icons/hicolor/scalable/apps/*.svg \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/actions data/icons/hicolor/scalable/actions/*.svg \
+    && install -Dm644 LICENSE /out/usr/share/licenses/groves/LICENSE \
+    && install -Dm644 -t /out/usr/share/licenses/groves data/fonts/*-OFL.txt \
+    && sed -i 's|^Exec=groves|Exec=/usr/bin/groves|' /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service
+
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
@@ -107,8 +137,8 @@ FROM quay.io/fedora/fedora-bootc:${FEDORA} AS base
 # and the system services behind the panel: NetworkManager, BlueZ, power-profiles-daemon, UPower,
 # PipeWire. plasma-desktop stays for the input and display pages of System Settings; its launchers
 # are hidden below. Nothing user-facing comes from KDE except System Settings, until Alder Settings.
-# Podman is here for Groves, which arrives as a Flatpak and talks to Podman's socket; Groves
-# never runs the `distrobox` command, so Distrobox is not installed.
+# Podman is here for Groves (stage `groves`), which talks to Podman's socket; Groves never runs
+# the `distrobox` command, so Distrobox is not installed. vte291-gtk4 is its built-in terminal.
 RUN dnf -y --setopt=install_weak_deps=False install \
       kwin plasma-workspace plasma-workspace-wayland powerdevil kscreen kscreenlocker polkit-kde \
       kde-cli-tools kde-gtk-config kwallet-pam kglobalacceld breeze-icon-theme \
@@ -117,7 +147,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       NetworkManager NetworkManager-wifi bluez power-profiles-daemon upower \
       pipewire pipewire-pulseaudio wireplumber xorg-x11-server-Xwayland mesa-dri-drivers mesa-vulkan-drivers libglvnd-gles xsettingsd \
       google-noto-sans-fonts jetbrains-mono-fonts \
-      flatpak podman \
+      flatpak podman vte291-gtk4 \
     && dnf clean all \
     && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
@@ -193,9 +223,16 @@ COPY --from=lockpaper /out/usr/ /usr/
 # The lock screen's clock is set in Fraunces, the brand serif (design/v3.md): the one place in the
 # running desktop that uses it.
 COPY design/fonts/Fraunces-Variable.ttf design/fonts/Fraunces-OFL.txt /usr/share/fonts/alder/
+
+
+COPY --from=groves /out/ /
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
 COPY design/assets/alder-mark.svg /usr/share/alder/alder-mark.svg
+# Groves' icons are new files in hicolor: refresh the cache, or a stale one hides them. Groves
+# talks to the user's Podman socket, so it is on for every user from their first login.
+RUN gtk-update-icon-cache -qf /usr/share/icons/hicolor \
+    && systemctl --global enable podman.socket
 
 # A marker that differs between two builds, so the update drill can tell A from B.
 ARG ALDER_BUILD=dev
