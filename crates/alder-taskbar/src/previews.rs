@@ -1,0 +1,353 @@
+//! The hover cards over a taskbar icon: one card for each window of the app, with its title, a
+//! picture of the window and the workspace it is on (`03-taskbar.png`, "Hover preview").
+//!
+//! When to show and hide is `alder_shell_model::preview` (a sans-IO machine); this file owns the
+//! timer that machine asks for, the popover, and the pictures. The pictures are stills from KWin's
+//! `ScreenShot2`, taken when the cards open and again every second while they stay (not a live
+//! stream: see `alder_kwin::thumbnail`). A window KWin will not capture (minimised, say) shows the
+//! app's icon on the same card, as the mockup's fallback does.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use alder_kwin::thumbnail::{self, Format, Thumbnail};
+use alder_shell_model::preview::{self, Card, Command, Event, Hover};
+use alder_shell_model::{AppId, TaskbarItem, WindowId};
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+use gtk4 as gtk;
+
+use crate::{Shared, bar};
+
+/// What the taskbar keeps for the cards.
+pub struct Previews {
+    popover: gtk::Popover,
+    row: gtk::Box,
+    /// The icon the pointer entered last: where the popover is parented.
+    anchor: Option<gtk::Widget>,
+    slots: HashMap<WindowId, Slot>,
+    /// Windows with a capture in flight: a slow capture is not piled on by the next tick.
+    busy: std::collections::HashSet<WindowId>,
+    conn: Option<gio::DBusConnection>,
+    timer: Option<glib::SourceId>,
+    refresh: Option<glib::SourceId>,
+    /// Bumped when the cards are rebuilt or hidden, so a late picture for old cards is dropped.
+    generation: u64,
+}
+
+struct Slot {
+    stack: gtk::Stack,
+    picture: gtk::Picture,
+}
+
+pub fn now() -> alder_shell_model::notify::Millis {
+    alder_shell_model::notify::Millis(u64::try_from(glib::monotonic_time() / 1000).unwrap_or(0))
+}
+
+impl Previews {
+    pub fn new(shared: &Shared) -> Previews {
+        let popover = gtk::Popover::new();
+        popover.add_css_class("preview-pop");
+        popover.set_position(gtk::PositionType::Top);
+        popover.set_has_arrow(false);
+        popover.set_offset(0, -8);
+        popover.set_autohide(false);
+        popover.set_can_focus(false);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.add_css_class("preview-row");
+        popover.set_child(Some(&row));
+        let motion = gtk::EventControllerMotion::new();
+        let s = shared.clone();
+        motion.connect_enter(move |_, _, _| send(&s, Event::CardsEnter));
+        let s = shared.clone();
+        motion.connect_leave(move |_| send(&s, Event::CardsLeave));
+        row.add_controller(motion);
+        Previews {
+            popover,
+            row,
+            anchor: None,
+            slots: HashMap::new(),
+            busy: Default::default(),
+            conn: gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok(),
+            timer: None,
+            refresh: None,
+            generation: 0,
+        }
+    }
+}
+
+/// The pointer entered the icon `button` of `app` (which has windows).
+pub fn enter(shared: &Shared, app: &AppId, button: &gtk::Button) {
+    if let Some(p) = shared.borrow_mut().previews.as_mut() {
+        p.anchor = Some(button.clone().upcast());
+    }
+    send(shared, Event::Enter(app.clone()));
+}
+
+/// Feed the hover machine, act on what it says, and arm its timer.
+pub fn send(shared: &Shared, event: Event) {
+    let command = {
+        let mut a = shared.borrow_mut();
+        let (next, command) = preview::step(&a.hover, &event, now());
+        a.hover = next;
+        command
+    };
+    match command {
+        Command::Show(app) => show(shared, &app),
+        Command::Hide => hide(shared),
+        Command::None => {}
+    }
+    arm(shared);
+}
+
+fn arm(shared: &Shared) {
+    let mut a = shared.borrow_mut();
+    let deadline = preview::deadline(&a.hover);
+    let Some(p) = a.previews.as_mut() else { return };
+    if let Some(t) = p.timer.take() {
+        t.remove();
+    }
+    if let Some(d) = deadline {
+        let wait = d.0.saturating_sub(now().0);
+        let s = shared.clone();
+        p.timer = Some(glib::timeout_add_local_once(
+            Duration::from_millis(wait),
+            move || {
+                if let Some(p) = s.borrow_mut().previews.as_mut() {
+                    p.timer = None;
+                }
+                send(&s, Event::Tick);
+            },
+        ));
+    }
+}
+
+fn item_for(shared: &Shared, app: &AppId) -> Option<TaskbarItem> {
+    let a = shared.borrow();
+    a.list.taskbar(&a.pins).into_iter().find(|i| &i.app == app)
+}
+
+fn show(shared: &Shared, app: &AppId) {
+    let Some(item) = item_for(shared, app) else {
+        hide(shared);
+        return;
+    };
+    let (cards, anchor) = {
+        let a = shared.borrow();
+        (
+            preview::cards(&item.windows, &a.list, &a.desktops),
+            a.previews.as_ref().and_then(|p| p.anchor.clone()),
+        )
+    };
+    if cards.is_empty() {
+        hide(shared);
+        return;
+    }
+    // Widget calls can deliver pointer events at once (an enter or leave), which come back into
+    // `send`; so no borrow of the shared state is held while they run.
+    let (popover, row) = {
+        let mut a = shared.borrow_mut();
+        let Some(p) = a.previews.as_mut() else { return };
+        p.generation = p.generation.wrapping_add(1);
+        p.slots.clear();
+        if let Some(r) = p.refresh.take() {
+            r.remove();
+        }
+        (p.popover.clone(), p.row.clone())
+    };
+    if let Some(w) = anchor {
+        if popover.parent().as_ref() != Some(&w) {
+            if popover.parent().is_some() {
+                popover.unparent();
+            }
+            popover.set_parent(&w);
+        }
+    }
+    while let Some(c) = row.first_child() {
+        row.remove(&c);
+    }
+    let mut slots = HashMap::new();
+    for card in &cards {
+        let (widget, slot) = card_widget(card, &item, shared);
+        row.append(&widget);
+        slots.insert(card.window, slot);
+    }
+    // The first stills now, then one a second while the cards stay.
+    let s = shared.clone();
+    let refresh = glib::timeout_add_seconds_local(1, move || {
+        capture_all(&s);
+        glib::ControlFlow::Continue
+    });
+    if let Some(p) = shared.borrow_mut().previews.as_mut() {
+        p.slots = slots;
+        p.refresh = Some(refresh);
+    }
+    popover.popup();
+    capture_all(shared);
+}
+
+fn hide(shared: &Shared) {
+    let popover = {
+        let mut a = shared.borrow_mut();
+        let Some(p) = a.previews.as_mut() else { return };
+        p.generation = p.generation.wrapping_add(1);
+        if let Some(r) = p.refresh.take() {
+            r.remove();
+        }
+        p.popover.clone()
+    };
+    popover.popdown();
+}
+
+/// The window list changed: redraw the cards if they are up (a title, a closed window).
+pub fn on_windows_changed(shared: &Shared) {
+    let app = {
+        let a = shared.borrow();
+        match &a.hover {
+            Hover::Shown { app } | Hover::Leaving { app, .. } => Some(app.clone()),
+            _ => None,
+        }
+    };
+    if let Some(app) = app {
+        // The icon buttons were rebuilt: the anchor is a stale widget now.
+        let button = bar::button_for(shared, &app);
+        if let Some(p) = shared.borrow_mut().previews.as_mut() {
+            p.anchor = button.map(|b| b.upcast());
+        }
+        show(shared, &app);
+    }
+}
+
+fn capture_all(shared: &Shared) {
+    let (conn, generation, windows) = {
+        let mut a = shared.borrow_mut();
+        let uuids: HashMap<WindowId, String> = match (&a.kwin, &a.previews) {
+            (Some(k), Some(p)) => p
+                .slots
+                .keys()
+                .filter_map(|w| k.uuid(*w).map(|u| (*w, u.to_owned())))
+                .collect(),
+            _ => return,
+        };
+        let Some(p) = a.previews.as_mut() else { return };
+        let todo: Vec<(WindowId, String)> = uuids
+            .into_iter()
+            .filter(|(w, _)| p.busy.insert(*w))
+            .collect();
+        (p.conn.clone(), p.generation, todo)
+    };
+    let Some(conn) = conn else { return };
+    for (window, uuid) in windows {
+        let (s, conn) = (shared.clone(), conn.clone());
+        glib::spawn_future_local(async move {
+            let shot = thumbnail::capture_window(&conn, &uuid).await;
+            let target = {
+                let mut a = s.borrow_mut();
+                let Some(p) = a.previews.as_mut() else { return };
+                p.busy.remove(&window);
+                if p.generation != generation {
+                    return;
+                }
+                p.slots
+                    .get(&window)
+                    .map(|slot| (slot.picture.clone(), slot.stack.clone()))
+            };
+            if let (Some((picture, stack)), Some(tex)) = (target, shot.as_ref().and_then(texture)) {
+                picture.set_paintable(Some(&tex));
+                stack.set_visible_child_name("pic");
+            }
+        });
+    }
+}
+
+fn texture(t: &Thumbnail) -> Option<gdk::MemoryTexture> {
+    let format = match t.format {
+        // QImage::Format_RGB32 keeps 0xff in the unused byte.
+        Format::Rgb32 => gdk::MemoryFormat::B8g8r8a8,
+        Format::Argb32 => gdk::MemoryFormat::B8g8r8a8,
+        Format::Argb32Premultiplied => gdk::MemoryFormat::B8g8r8a8Premultiplied,
+        Format::Rgba8888Premultiplied => gdk::MemoryFormat::R8g8b8a8Premultiplied,
+    };
+    let bytes = glib::Bytes::from(&t.bytes);
+    Some(gdk::MemoryTexture::new(
+        t.width, t.height, format, &bytes, t.stride,
+    ))
+}
+
+fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget, Slot) {
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    col.add_css_class("preview-card");
+    if card.focused {
+        col.add_css_class("focus");
+    }
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    head.append(&bar::app_icon(item, 16));
+    let title = gtk::Label::new(Some(&card.title));
+    title.add_css_class("pv-title");
+    title.set_xalign(0.0);
+    title.set_hexpand(true);
+    title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    head.append(&title);
+    let close = gtk::Button::from_icon_name("window-close-symbolic");
+    close.add_css_class("pv-close");
+    close.set_tooltip_text(Some("Close"));
+    let (id, s) = (card.window, shared.clone());
+    close.connect_clicked(move |_| {
+        if let Some(k) = &s.borrow().kwin {
+            k.close(id);
+        }
+    });
+    head.append(&close);
+    col.append(&head);
+
+    let card_w = alder_tokens::Tokens::load().map_or(216.0, |t| t.shell("preview-card"));
+    let (w, h) = (card_w as i32, (card_w * 0.625) as i32);
+    let stack = gtk::Stack::new();
+    stack.add_css_class("pv-thumb");
+    stack.set_size_request(w, h);
+    let picture = gtk::Picture::new();
+    picture.set_can_shrink(true);
+    picture.set_content_fit(gtk::ContentFit::Contain);
+    // A window picture is as big as the window and a Picture asks for that much room. A scrolled
+    // window that does not propagate its child's size holds it to the card, and the picture is
+    // drawn scaled to fit, never cropped.
+    let hold = gtk::ScrolledWindow::new();
+    hold.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Never);
+    hold.set_propagate_natural_width(false);
+    hold.set_propagate_natural_height(false);
+    hold.set_min_content_width(w);
+    hold.set_min_content_height(h);
+    hold.set_child(Some(&picture));
+    stack.add_named(&hold, Some("pic"));
+    let fallback = bar::app_icon(item, 48);
+    fallback.set_halign(gtk::Align::Center);
+    fallback.set_valign(gtk::Align::Center);
+    stack.add_named(&fallback, Some("icon"));
+    stack.set_visible_child_name("icon");
+    col.append(&stack);
+
+    let foot = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let note = gtk::Label::new(Some(if card.minimized { "Minimised" } else { "" }));
+    note.add_css_class("pv-foot");
+    note.set_xalign(0.0);
+    note.set_hexpand(true);
+    foot.append(&note);
+    if let Some(d) = &card.desktop {
+        let l = gtk::Label::new(Some(d));
+        l.add_css_class("pv-foot");
+        foot.append(&l);
+    }
+    col.append(&foot);
+
+    // A click on the card goes to that window.
+    let click = gtk::GestureClick::new();
+    let (id, s) = (card.window, shared.clone());
+    click.connect_released(move |_, _, _, _| {
+        if let Some(k) = &s.borrow().kwin {
+            k.activate(id);
+        }
+        send(&s, Event::Click);
+    });
+    col.add_controller(click);
+    (col.upcast(), Slot { stack, picture })
+}

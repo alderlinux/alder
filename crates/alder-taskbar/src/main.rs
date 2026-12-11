@@ -8,6 +8,7 @@
 
 mod bar;
 mod launch;
+mod previews;
 mod tray;
 
 use std::cell::RefCell;
@@ -26,6 +27,8 @@ pub(crate) struct App {
     pub pins: Vec<AppId>,
     pub kwin: Option<KwinWindows>,
     pub bar: Option<bar::Bar>,
+    pub hover: alder_shell_model::preview::Hover,
+    pub previews: Option<previews::Previews>,
 }
 
 pub(crate) type Shared = Rc<RefCell<App>>;
@@ -77,7 +80,11 @@ fn activate(application: &gtk::Application) {
         pins: launch::pins(),
         kwin: None,
         bar: None,
+        hover: alder_shell_model::preview::Hover::Idle,
+        previews: None,
     }));
+    let previews = previews::Previews::new(&shared);
+    shared.borrow_mut().previews = Some(previews);
     let bar = bar::Bar::new(application, &shared);
     shared.borrow_mut().bar = Some(bar);
 

@@ -8,7 +8,7 @@ use gtk::{gio, glib};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
-use crate::{Shared, launch, tray};
+use crate::{Shared, launch, previews, tray};
 
 /// Where the Alder mark is installed.
 const MARK: &str = "/usr/share/alder/alder-mark.svg";
@@ -190,7 +190,8 @@ fn schedule_clock(time: gtk::Label, date: gtk::Label) {
     });
 }
 
-fn icon(item: &TaskbarItem) -> gtk::Image {
+/// The app's icon at `size` px, for the taskbar and the preview cards.
+pub(crate) fn app_icon(item: &TaskbarItem, size: i32) -> gtk::Image {
     // The app's desktop file knows the best icon; the window's own icon name is the fallback.
     let from_desktop =
         launch::desktop_info(&item.app).and_then(|d| gio::prelude::AppInfoExt::icon(&d));
@@ -199,14 +200,14 @@ fn icon(item: &TaskbarItem) -> gtk::Image {
         (None, Some(name)) => gtk::Image::from_icon_name(name),
         (None, None) => gtk::Image::from_icon_name(&item.app.as_str().to_lowercase()),
     };
-    img.set_pixel_size(32);
+    img.set_pixel_size(size);
     img.add_css_class("app-icon");
     img
 }
 
 fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
     let overlay = gtk::Overlay::new();
-    let img = icon(item);
+    let img = app_icon(item, 32);
     // The icon sits 3 px above centre (design: margin-top -3) to leave room for the marks.
     img.set_margin_bottom(6);
     img.set_halign(gtk::Align::Center);
@@ -241,9 +242,20 @@ fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
         b.add_css_class("attn");
     }
 
+    b.set_widget_name(item.app.as_str());
+    if !item.windows.is_empty() {
+        let motion = gtk::EventControllerMotion::new();
+        let (s, app, btn) = (shared.clone(), item.app.clone(), b.clone());
+        motion.connect_enter(move |_, _, _| previews::enter(&s, &app, &btn));
+        let s = shared.clone();
+        motion.connect_leave(move |_| previews::send(&s, alder_shell_model::preview::Event::Leave));
+        b.add_controller(motion);
+    }
+
     let it = item.clone();
     let s = shared.clone();
     b.connect_clicked(move |_| {
+        previews::send(&s, alder_shell_model::preview::Event::Click);
         let action = it.click();
         eprintln!("click {}: {:?}", it.app, action);
         match action {
@@ -301,6 +313,20 @@ fn pager_widgets(entries: &[PagerEntry], shared: &Shared) -> Vec<gtk::Widget> {
         .collect()
 }
 
+/// The icon button of `app` in the bar, if it is there.
+pub(crate) fn button_for(shared: &Shared, app: &alder_shell_model::AppId) -> Option<gtk::Button> {
+    let a = shared.borrow();
+    let bar = a.bar.as_ref()?;
+    let mut child = bar.tasks.first_child();
+    while let Some(w) = child {
+        if w.widget_name() == app.as_str() {
+            return w.downcast::<gtk::Button>().ok();
+        }
+        child = w.next_sibling();
+    }
+    None
+}
+
 /// Redraw what changed.
 pub fn refresh(shared: &Shared) {
     let (items, entries) = {
@@ -309,7 +335,8 @@ pub fn refresh(shared: &Shared) {
     };
     let a = shared.borrow();
     let Some(bar) = &a.bar else { return };
-    if bar.shown.borrow().0 != items {
+    let items_changed = bar.shown.borrow().0 != items;
+    if items_changed {
         eprintln!(
             "window list: {} windows, {} icons: {}",
             a.list.len(),
@@ -341,6 +368,10 @@ pub fn refresh(shared: &Shared) {
         }
     }
     *bar.shown.borrow_mut() = (items, entries);
+    drop(a);
+    if items_changed {
+        previews::on_windows_changed(shared);
+    }
 }
 
 /// The launcher is another process: `org.alder.Launcher`, reached through its exported actions.

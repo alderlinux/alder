@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# click.sh X Y [left|right|middle] : click at screen pixel X,Y (ALDER_W x ALDER_H, default 1280x768) via a uinput absolute pointer
+# click.sh X Y [left|right|middle|move] : click at screen pixel X,Y (ALDER_W x ALDER_H, default 1280x768) via a uinput absolute pointer
 # created inside the VM. (QEMU's HMP mouse_move is relative-only and the guest's pointer acceleration
 # makes it unusable for pixel-exact clicks.) The tool lives in image/dev/ and is copied in on demand;
 # it is never part of an image.
