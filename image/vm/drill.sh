@@ -125,7 +125,7 @@ log "   running: $(build_marker)"
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
 log "   layout:"
 "${SSH[@]}" 'lsblk -f -o NAME,FSTYPE,MOUNTPOINTS' | sed 's/^/   /'
-vm_sudo btrfs subvolume list /sysroot | sed 's/^/   /'
+[[ "$FILESYSTEM" != btrfs ]] || vm_sudo btrfs subvolume list /sysroot | sed 's/^/   /'
 "${SSH[@]}" 'findmnt -n -o TARGET,SOURCE,OPTIONS /sysroot /var /boot; cat /proc/cmdline' | sed 's/^/   /'
 gpt_auto_evidence
 # A control that did not do what it says proves nothing (run 48653232814's sed left the recipe
