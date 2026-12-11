@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Terminal, quick terminal, dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script>
+<body><script>
+const { desk } = Alder, T = Terminal, { s, block, live, link } = T;
+const { files } = AlderApps, { chrome } = ThirdParty, G = Scenes.GEOM;
+// F12 over whatever you are doing: the quick terminal drops from the top edge in the default grove, keeps its tabs
+// between uses and goes away with F12 again. Here: checking a pull request and finding a TODO, without leaving Chrome.
+const body = [
+  block({ g: 'work', dir: 'alder', cmd: 'gh pr checks 291', dur: '1.4 s', out: [
+    `${s('g', '✓')}  image / build             ${s('d', '2m41s')}  ${link('https://github.com/alderlinux/alder/actions/runs/…')}`,
+    `${s('g', '✓')}  design / render --lint    ${s('d', '1m12s')}`,
+    `${s('y', '*')}  tests / cargo test        ${s('d', 'running')}`] }),
+  block({ g: 'work', dir: 'alder', cmd: 'rg -n TODO crates/alder-taskbar', out: [
+    `${s('m', 'crates/alder-taskbar/src/preview.rs')}:${s('g', '88')}:    // ${s('r', 'TODO', 1)}: live thumbnails once KWin exports them (#151)`,
+    `${s('m', 'crates/alder-taskbar/src/model.rs')}:${s('g', '41')}:    // ${s('r', 'TODO', 1)}: remember pins per workspace`] }),
+  live('work', 'alder', { typed: 'gh pr view 291 --web' }),
+].join('');
+document.body.innerHTML = desk('dusk', `
+  ${files({ ...G.files })}
+  ${chrome({ ...G.chrome, y: 150, active: true })}
+  ${T.quick({ x: 224, w: 1280, h: 384 }, { tabs: [{ g: 'work', t: 'alder', on: true }, { g: 'rust', t: 'shell' }], body })}
+  ${T.bar({ time: '20:14', focus: false, n: 2, st: { chrome: { focus: true } } })}
+`, 'dark-charcoal');
+</script></body>
