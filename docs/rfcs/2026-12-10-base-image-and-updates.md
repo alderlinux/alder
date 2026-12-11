@@ -142,6 +142,6 @@ Rollout is Phase 0's M0.1 and M0.2 ([Phase 0 epic, #16](https://github.com/alder
 
 2026-12-10: The A → B → A drill passed in a virtual machine with a development image, after it found that a staged update was dropped when the EFI partition was mounted over `/boot`. The recipe masks `systemd-gpt-auto-generator`.
 
-2026-12-11: The CI drill, run with `systemd-gpt-auto-generator` active on btrfs and on XFS, passes, and shows the EFI partition is never mounted over `/boot`. The mask is removed; the drill asserts that `/boot` is not the EFI partition and that `ostree-finalize-staged` succeeded, and each assertion has been seen to fail ([#281](https://github.com/alderlinux/alder/pull/281)). The 10 December observation was not reproduced.
+2026-12-11: The CI drill, run with `systemd-gpt-auto-generator` active on btrfs and on XFS, passes, and shows the EFI partition is never mounted over `/boot`. The mask is removed; the drill asserts that `/boot` is not the EFI partition and that `ostree-finalize-staged` succeeded, and each assertion has been seen to fail ([#286](https://github.com/alderlinux/alder/pull/286)). The 10 December observation was not reproduced.
 
 2026-12-10: This text drafted from that plan. Not yet accepted.

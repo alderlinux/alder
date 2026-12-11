@@ -96,7 +96,7 @@ RUN for f in kdesystemsettings gnome-system-monitor-kde org.kde.kmenuedit org.kd
 
 # [seen] systemd-gpt-auto-generator is NOT masked. On 10 December 2026 a drill run was read as "the
 # generator mounts the EFI partition over /boot and ostree-finalize-staged then fails"; the mask
-# was added for that. The CI drill (#274, #281) could not reproduce it: with the generator
+# was added for that. The CI drill (#274, #286) could not reproduce it: with the generator
 # active, on btrfs and on XFS, it only adds an idle boot.automount over /boot (it points at the
 # boot.mount ostree already generated), the EFI partition is never mounted, the staged update
 # is finalised and A -> B -> A passes. The drill now asserts both (no vfat on /boot; the finalize
