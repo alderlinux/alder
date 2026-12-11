@@ -2,8 +2,7 @@
 
 Groves is the Alder project's app for development environments: each grove is
 a rootless Podman container shown as a card. It is a standalone GTK 4 and
-libadwaita app in Rust, shipped on Flathub (`dev.alderlinux.Groves`) for any
-distribution. **Status: a first vertical slice** (see docs/status.md for what was run
+libadwaita app in Rust, shipped only as part of Alder Linux (not on Flathub: owner decision, 11 December 2026). **Status: a first vertical slice** (see docs/status.md for what was run
 and what was not). Say exactly which of the two applies wherever it matters.
 
 Read first: [README.md](README.md), [docs/design.md](docs/design.md), the
@@ -30,7 +29,7 @@ an RFC in Alder's registry.
 - **Existing Distrobox boxes are adopted and never changed.**
 - **GTK 4 and libadwaita, through gtk4-rs and Relm4.** The terminal is
   embedded, so the app works with no host terminal.
-- **It ships on its own**, ahead of Alder, on Flathub, for any distribution.
+- **It ships only with Alder**, installed natively (unsandboxed) in the image; Flathub is parked.
   On other desktops it looks like a libadwaita app in the user's theme, with
   Alder's accent and type where libadwaita allows. Podman is the only engine;
   Docker is not supported, and the app says so plainly.

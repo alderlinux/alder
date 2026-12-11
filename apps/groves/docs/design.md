@@ -4,7 +4,7 @@ Groves is the Alder project's app for development environments. A **grove** is o
 
 The name comes from the tree: alders grow in groves. One grove is one environment, and several stand side by side on the same ground without touching it.
 
-Groves is written in Rust with GTK 4 and libadwaita. It talks to Podman through its socket; it does not run the `distrobox` command and does not need it installed. It ships on its own, on Flathub, for any distribution, before Alder exists. On Alder it is preinstalled, the terminal it opens is Ghostty, and the shell names the grove a window runs in.
+Groves is written in Rust with GTK 4 and libadwaita. It talks to Podman through its socket; it does not run the `distrobox` command and does not need it installed. It is built to run on any distribution with Podman, but ships only with Alder (not on Flathub: owner decision, 11 December 2026). On Alder it is preinstalled and installed natively, unsandboxed, the terminal it opens is Ghostty, and the shell names the grove a window runs in.
 
 **Where this text comes from.** It is the Groves specification approved with Alder's [design language v3](https://github.com/alderlinux/alder/blob/main/design/v3.md) on 10 December 2026, whose original is [`design/groves.md`](https://github.com/alderlinux/alder/blob/main/design/groves.md) in Alder's repository. This copy is the one the app is built to. It adds what Groves does on desktops other than Alder, which the original leaves out: the built-in terminal, the command line and the diagnosis screens ([On any desktop](#on-any-desktop)). A change to the words, the states or the flows is made in both.
 
@@ -249,7 +249,7 @@ Groves is an ordinary libadwaita app and follows the desktop it runs on: the use
 
 ## In the shell
 
-A grove is where a window runs, so Alder's shell says so wherever a window is named. This is the part of Groves that only Alder has; on another desktop, Groves from Flathub works without it. It is built in [Alder's repository](https://github.com/alderlinux/alder), and [`design/groves.md`](https://github.com/alderlinux/alder/blob/main/design/groves.md#in-the-shell) there governs it. What it needs from here is the D-Bus interface, and a terminal window for each grove that says which grove it is.
+A grove is where a window runs, so Alder's shell says so wherever a window is named. This is the part of Groves that only Alder has; on another desktop, Groves built from source works without it. It is built in [Alder's repository](https://github.com/alderlinux/alder), and [`design/groves.md`](https://github.com/alderlinux/alder/blob/main/design/groves.md#in-the-shell) there governs it. What it needs from here is the D-Bus interface, and a terminal window for each grove that says which grove it is.
 
 ![Groves in the shell](design/08i-groves-in-the-shell.png)
 
@@ -287,7 +287,7 @@ The mockups are a promise, so each element that rests on something unproven is l
 | Ghostty window radius 14 | libadwaita's `--window-radius` variable in the generated `gtk.css` | libadwaita's own radius, one pixel larger. |
 | Boxes made with Distrobox appearing as cards | Recognising them by the labels Distrobox puts on its containers | They are listed as plain containers under Images, without the Open actions. |
 | Any image, not only the curated ones | Distrobox's first-start scripts keeping the contract Groves records | The curated images only, started by Groves' own init. |
-| Open VS Code and the desktop's own terminal, from the Flatpak | Being allowed to start a program on the host, which Flathub reviews case by case | The built-in terminal. For VS Code, a `vscode://` link opened through the desktop's portal, which is untested. |
+| Open VS Code and the desktop's own terminal, from a sandbox | Being allowed to start a program on the host (native on Alder, `flatpak-spawn` in a local Flatpak) | The built-in terminal. For VS Code, a `vscode://` link opened through the desktop's portal, which is untested. |
 | Frame shape, shadow and window buttons of VS Code and Chrome | The apps themselves | Whatever they draw. These are not acceptance points. |
 
 ## Not drawn yet

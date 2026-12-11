@@ -25,12 +25,20 @@ fn host_has(mode: FlatpakMode, name: &str) -> bool {
     }
 }
 
-fn spawn_detached(mut argv: Vec<String>, mode: FlatpakMode) -> Result<(), EngineError> {
+/// The command line that runs `argv` on the host: as it is for a normal
+/// process (Alder's native install), through `flatpak-spawn --host` from a
+/// sandbox.
+fn on_host(mode: FlatpakMode, mut argv: Vec<String>) -> Vec<String> {
     if mode == FlatpakMode::Yes {
         let mut host = vec!["flatpak-spawn".to_owned(), "--host".to_owned()];
         host.append(&mut argv);
         argv = host;
     }
+    argv
+}
+
+fn spawn_detached(argv: Vec<String>, mode: FlatpakMode) -> Result<(), EngineError> {
+    let argv = on_host(mode, argv);
     let (program, args) = argv
         .split_first()
         .ok_or_else(|| EngineError::Launch("nothing to launch".into()))?;
@@ -108,6 +116,35 @@ pub fn open_vscode(grove: &str, folder: &str, mode: FlatpakMode) -> Result<(), E
     ))
 }
 
+/// Turn on the user's Podman socket now and at every login.
+///
+/// # Errors
+///
+/// [`EngineError::Launch`] with what `systemctl` said, or when it cannot run.
+pub fn enable_podman_socket(mode: FlatpakMode) -> Result<(), EngineError> {
+    let argv = on_host(
+        mode,
+        ["systemctl", "--user", "enable", "--now", "podman.socket"]
+            .map(str::to_owned)
+            .to_vec(),
+    );
+    let (program, args) = argv
+        .split_first()
+        .ok_or_else(|| EngineError::Launch("nothing to run".into()))?;
+    let out = Command::new(program)
+        .args(args)
+        .output()
+        .map_err(|e| EngineError::Launch(format!("Could not run systemctl: {e}")))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(EngineError::Launch(format!(
+            "systemctl said: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
+    }
+}
+
 /// Look at this computer after a failed connect and say which condition it is.
 #[must_use]
 pub fn diagnose(error: &EngineError) -> groves_core::diagnosis::Diagnosis {
@@ -145,4 +182,58 @@ fn rustix_uid() -> u32 {
     std::fs::metadata("/proc/self")
         .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
         .unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn native_runs_commands_as_they_are() {
+        assert_eq!(
+            on_host(FlatpakMode::No, v(&["code", "-n"])),
+            v(&["code", "-n"])
+        );
+    }
+
+    #[test]
+    fn sandbox_goes_through_flatpak_spawn() {
+        assert_eq!(
+            on_host(FlatpakMode::Yes, v(&["code", "-n"])),
+            v(&["flatpak-spawn", "--host", "code", "-n"])
+        );
+    }
+
+    #[test]
+    fn native_enter_runs_this_program_not_flatpak() {
+        let argv = enter_argv("rust", FlatpakMode::No);
+        assert_eq!(argv.len(), 3);
+        assert!(!argv.iter().any(|a| a == "flatpak"));
+        assert_eq!(&argv[1..], &v(&["enter", "rust"])[..]);
+    }
+
+    #[test]
+    fn sandbox_enter_goes_through_flatpak_run() {
+        assert_eq!(
+            enter_argv("rust", FlatpakMode::Yes),
+            v(&[
+                "flatpak",
+                "run",
+                "--command=groves",
+                "dev.alderlinux.Groves",
+                "enter",
+                "rust"
+            ])
+        );
+    }
+
+    #[test]
+    fn native_host_has_looks_at_the_path_only() {
+        assert!(host_has(FlatpakMode::No, "sh"));
+        assert!(!host_has(FlatpakMode::No, "groves-no-such-program"));
+    }
 }

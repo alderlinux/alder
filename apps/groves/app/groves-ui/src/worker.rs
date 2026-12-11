@@ -355,26 +355,12 @@ pub fn save(engine: Arc<Engine>, defs: Vec<Definition>, tx: Tx) {
     });
 }
 
+/// There is no engine yet when this runs (the socket is why), so the mode is detected.
 pub fn enable_socket(tx: Tx) {
-    spawn(move || {
-        let in_flatpak = std::path::Path::new("/.flatpak-info").exists();
-        let mut cmd = if in_flatpak {
-            let mut c = std::process::Command::new("flatpak-spawn");
-            c.args(["--host", "systemctl"]);
-            c
-        } else {
-            std::process::Command::new("systemctl")
-        };
-        let out = cmd
-            .args(["--user", "enable", "--now", "podman.socket"])
-            .output();
-        match out {
-            Ok(o) if o.status.success() => tx.emit(Msg::Retry),
-            Ok(o) => tx.emit(Msg::Toast(format!(
-                "systemctl said: {}",
-                String::from_utf8_lossy(&o.stderr).trim()
-            ))),
-            Err(e) => tx.emit(Msg::Toast(format!("Could not run systemctl: {e}"))),
-        }
-    });
+    spawn(
+        move || match groves_engine::enable_podman_socket(groves_engine::FlatpakMode::detect()) {
+            Ok(()) => tx.emit(Msg::Retry),
+            Err(e) => tx.emit(Msg::Toast(e.to_string())),
+        },
+    );
 }

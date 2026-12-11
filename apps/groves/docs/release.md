@@ -1,8 +1,8 @@
 # Releasing Groves
 
-Groves has its own cadence: a release is a tag, a changelog entry in the metainfo, and a pull
-request to the Flathub repository. Steps 1 to 5 are routine; step 6 is outward-facing and is done by
-the owner or with the owner's say-so.
+Groves has its own cadence: a release is a tag, a changelog entry in the metainfo, and and a
+GitHub release. Alder's image builds Groves from the tag. Flathub is parked (owner decision,
+11 December 2026): see `docs/flathub-submission.md`.
 
 ## Versioning
 
@@ -37,12 +37,10 @@ The definition file carries its own `version`; a build refuses a file with a new
    ```
    Then tag: `git tag -s vX.Y.Z && git push origin vX.Y.Z`. The metainfo's screenshot links point at
    that tag, so the tag must exist before Flathub builds.
-6. **Flathub.** See `docs/flathub-submission.md`. For a new version of an accepted app, change the
-   `groves` module source in the Flathub repository to the new tag and commit
-   (`type: git`, `tag`, `commit`) and keep `cargo-sources.json` in step.
+6. **Release.** Push the tag and create a GitHub release with notes. Alder's `image/Containerfile` pins
+   the tag's commit; bump it there.
 
 ## What is automated
 
 CI runs on every push and pull request: format, clippy, tests, tauten, `cargo deny`, the stylesheet
-and crate-sources checks, a Flatpak build, and the end-to-end tests on Podman 4.9 and 5.7. The pull
-request to Flathub is not automated yet: a dry run is steps 1 to 5.
+and crate-sources checks, a Flatpak build, and the end-to-end tests on Podman 4.9 and 5.7. The tag and release are done by hand.

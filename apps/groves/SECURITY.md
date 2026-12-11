@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-Groves is not released. From its first release on Flathub, the latest release
-will receive fixes.
+Groves is released with Alder Linux. The latest release receives fixes.
 
 ## Reporting a vulnerability
 

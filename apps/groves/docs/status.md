@@ -13,12 +13,12 @@
 
 ## The 0.1 exit test (#36), run on 10 December 2026
 One host only: Ubuntu 24.04 userland on WSL2, Podman 5.7.0, Groves 0.1.0 built locally from `main`
-with `flatpak-builder` (not installed from Flathub, which does not have it yet). The other four hosts of
+with `flatpak-builder` (Groves is not published on Flathub: owner decision, 11 December 2026). The other four hosts of
 the test (Fedora Workstation, Fedora Silverblue, Arch, Debian) are **not run**.
 
 | Line | Result |
 |---|---|
-| Install from Flathub | Not possible yet. Local `flatpak-builder --user --install` builds and installs. |
+| Install from Flathub | Not applicable: parked, Groves ships in the Alder image. Local `flatpak-builder --user --install` builds and installs a sandboxed copy. |
 | Create an Ubuntu grove and watch real progress | Pass. The card shows the apt output line by line with a moving bar. Found a bug: a puller line with a line break overlapped the card's title; fixed in #64. |
 | Open a terminal, install a compiler | Pass through `groves run` inside the sandbox: `sudo apt-get install gcc`, `gcc 13.3.0`. The built-in terminal window was shown earlier (PR #59), not re-driven here. |
 | Close the app and reopen to the same state | Pass. The app was closed while the grove was still being set up; the container finished, and the reopened app showed it Running with its disk, memory and 2 updates. |
