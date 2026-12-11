@@ -300,7 +300,11 @@ impl Surface {
 /// What a fresh session pins, in order: Files, the terminal, Settings (desktop-file ids without
 /// `.desktop`). The taskbar and the grid's Pinned chip read the same list. `from_env` is
 /// `$ALDER_PINS` (comma separated) and overrides, until the pins live in Settings.
-pub const DEFAULT_PINS: &[&str] = &["org.gnome.Nautilus", "org.gnome.Console", "systemsettings"];
+pub const DEFAULT_PINS: &[&str] = &[
+    "org.gnome.Nautilus",
+    "com.mitchellh.ghostty",
+    "systemsettings",
+];
 
 pub fn pins(from_env: Option<&str>) -> Vec<String> {
     match from_env {

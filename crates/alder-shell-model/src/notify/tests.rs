@@ -255,3 +255,66 @@ proptest! {
         prop_assert!(depth.is_empty());
     }
 }
+
+#[test]
+fn history_groups_by_app_newest_first() {
+    let mut n = Notifications::new();
+    n.set_do_not_disturb(true);
+    for (app, summary) in [("Chat", "a1"), ("Mail", "b1"), ("Chat", "a2")] {
+        let mut i = inc(summary);
+        i.app_name = app.into();
+        n.receive(i, at(0));
+    }
+    let h = n.history();
+    let g = group_by_app(&h);
+    assert_eq!(g.len(), 2);
+    assert_eq!(g[0].app_name, "Chat");
+    assert_eq!(g[0].items[0].summary, "a2");
+    assert_eq!(g[0].items[1].summary, "a1");
+    assert_eq!(g[1].app_name, "Mail");
+}
+
+#[test]
+fn groups_follow_their_newest_member() {
+    let mk = |id: u32, app: &str| Notification {
+        id: NotificationId::new(id).unwrap(),
+        app_name: app.into(),
+        desktop_entry: None,
+        icon: String::new(),
+        summary: format!("{app}{id}"),
+        body: String::new(),
+        actions: vec![],
+        urgency: Urgency::Normal,
+        timeout: None,
+    };
+    let list = [mk(5, "Mail"), mk(4, "Chat"), mk(3, "Mail"), mk(2, "Chat")];
+    let refs: Vec<&Notification> = list.iter().collect();
+    let g = group_by_app(&refs);
+    assert_eq!(g.len(), 2);
+    assert_eq!(g[0].app_name, "Mail");
+    assert_eq!(g[0].items.len(), 2);
+    assert_eq!(g[1].items[0].id.get(), 4);
+}
+
+#[test]
+fn age_labels() {
+    assert_eq!(age_label(5), "now");
+    assert_eq!(age_label(120), "2 min");
+    assert_eq!(age_label(7200), "2 h");
+    assert_eq!(age_label(90_000), "Yesterday");
+    assert_eq!(age_label(86_400 * 5), "5 days");
+}
+
+#[test]
+fn restored_history_keeps_ids_and_unread_and_never_collides() {
+    let mut n = Notifications::new();
+    let id7 = NotificationId::new(7).unwrap();
+    n.restore_history(vec![(id7, inc("old"), true), (id7, inc("dup"), false)]);
+    assert_eq!(n.history().len(), 1);
+    assert_eq!(n.unread(), 1);
+    assert!(n.is_unread(id7));
+    let fresh = n.receive(inc("new"), at(0));
+    assert!(fresh.get() > 7);
+    n.mark_all_read();
+    assert!(!n.is_unread(id7));
+}

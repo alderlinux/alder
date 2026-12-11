@@ -21,6 +21,7 @@ on:
           - none
           - no-upgrade        # B is never published: "expected B"
           - lose-home         # the /var/home marker is deleted: "did not survive"
+          - lose-apps         # a preinstalled Flatpak's desktop file is removed: apps_present
           - no-rollback       # bootc rollback skipped: "expected A"
           - esp-over-boot     # the EFI partition is mounted over /boot: the /boot check
 
@@ -69,7 +70,11 @@ jobs:
           export ALDER_OUT="$RUNNER_TEMP/vm"
           image/vm/build.sh a
           image/vm/build.sh b
-      - name: A -> B -> A
+      - name: Image checks on the release image (no package manager, default apps in place)
+        run: |
+          image/check-no-pkgmgr.sh localhost/alder:a-release
+          image/check-apps.sh localhost/alder:a-release
+      - name: A -> B -> A, with the default Flatpaks arriving after first boot
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm" ALDER_DISPLAY=none
           set -o pipefail  # without it, tee would hide the drill's exit status

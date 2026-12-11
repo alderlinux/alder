@@ -8,9 +8,12 @@
 //! Alder's own interface.
 
 mod bus;
+mod centre;
+mod store;
 mod toasts;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use alder_shell_model::notify::{CloseReason, Closed, Millis, NotificationId, Notifications};
@@ -24,6 +27,9 @@ pub(crate) struct State {
     pub model: Notifications,
     pub conn: Option<gio::DBusConnection>,
     pub toasts: Option<toasts::Toasts>,
+    pub centre: Option<Rc<centre::Centre>>,
+    /// Wall-clock second each notification arrived (the model has only a monotonic clock).
+    pub times: HashMap<u32, i64>,
     timer: Option<glib::SourceId>,
 }
 
@@ -51,6 +57,32 @@ pub(crate) fn emit_closed(state: &State, closed: &[Closed]) {
     }
 }
 
+/// Seconds since the epoch: what the centre's ages and the saved history are measured in.
+pub(crate) fn wall_secs() -> i64 {
+    glib::real_time() / 1_000_000
+}
+
+pub(crate) fn emit_reply(state: &State, id: NotificationId, text: &str) {
+    let Some(conn) = &state.conn else { return };
+    let r = conn.emit_signal(
+        None,
+        bus::PATH,
+        bus::IFACE,
+        "NotificationReplied",
+        Some(&(id.get(), text).to_variant()),
+    );
+    if let Err(e) = r {
+        eprintln!("NotificationReplied: {e}");
+    }
+}
+
+/// The user cleared everything in the centre.
+pub(crate) fn clear_all(shared: &Shared) {
+    let closed = shared.borrow_mut().model.clear_all(now());
+    emit_closed(&shared.borrow(), &closed);
+    refresh(shared);
+}
+
 pub(crate) fn emit_action(state: &State, id: NotificationId, key: &str) {
     let Some(conn) = &state.conn else { return };
     let r = conn.emit_signal(
@@ -74,6 +106,14 @@ pub(crate) fn refresh(shared: &Shared) {
     if let Some(t) = &st.toasts {
         t.render(&st.model, shared);
     }
+    {
+        let State { model, times, .. } = &mut *st;
+        times.retain(|id, _| NotificationId::new(*id).is_some_and(|id| model.get(id).is_some()));
+    }
+    if let Some(c) = st.centre.clone() {
+        c.update(&st.model, &st.times, shared);
+    }
+    store::save(&st.model, &st.times);
     if let Some(deadline) = st.model.next_deadline() {
         let wait = deadline.0.saturating_sub(now().0);
         let shared2 = shared.clone();
@@ -106,11 +146,28 @@ fn activate(app: &gtk::Application) {
         model: Notifications::new(),
         conn: None,
         toasts: None,
+        centre: None,
+        times: HashMap::new(),
         timer: None,
     }));
+    {
+        let mut st = shared.borrow_mut();
+        let State { model, times, .. } = &mut *st;
+        store::load(model, times);
+    }
     let blur = alder_ui::blur_enabled();
     alder_ui::install_stylesheet(blur);
     shared.borrow_mut().toasts = Some(toasts::Toasts::new(app));
+    let centre = centre::Centre::new(app, &shared);
+    let toggle = gio::SimpleAction::new("toggle", None);
+    let (c, s) = (centre.clone(), shared.clone());
+    toggle.connect_activate(move |_, _| c.toggle(&s));
+    app.add_action(&toggle);
+    for a in centre.actions() {
+        app.add_action(a);
+    }
+    shared.borrow_mut().centre = Some(centre);
+    refresh(&shared);
     bus::own(&shared);
     // The bus callbacks hold `shared` clones; keep one alive with the application.
     let keep = shared.clone();
@@ -120,7 +177,6 @@ fn activate(app: &gtk::Application) {
 fn main() -> glib::ExitCode {
     let app = gtk::Application::builder()
         .application_id("org.alder.Notifyd")
-        .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_activate(activate);
     // No window is shown until a toast arrives; keep the process alive.

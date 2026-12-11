@@ -37,6 +37,7 @@ const XML: &str = r#"
     </method>
     <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
     <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+    <signal name="NotificationReplied"><arg type="u"/><arg type="s"/></signal>
   </interface>
 </node>"#;
 
@@ -126,7 +127,13 @@ pub fn own(shared: &Shared) {
 fn serve(shared: &Shared, method: &str, params: glib::Variant, inv: gio::DBusMethodInvocation) {
     match method {
         "GetCapabilities" => {
-            let caps = ["body", "body-markup", "actions", "icon-static"];
+            let caps = [
+                "body",
+                "body-markup",
+                "actions",
+                "icon-static",
+                "inline-reply",
+            ];
             inv.return_value(Some(&(caps.to_vec(),).to_variant()));
         }
         "GetServerInformation" => {
@@ -137,6 +144,10 @@ fn serve(shared: &Shared, method: &str, params: glib::Variant, inv: gio::DBusMet
         "Notify" => match params.get::<NotifyArgs>() {
             Some(args) => {
                 let id = shared.borrow_mut().model.receive(parse_notify(args), now());
+                shared
+                    .borrow_mut()
+                    .times
+                    .insert(id.get(), crate::wall_secs());
                 inv.return_value(Some(&(id.get(),).to_variant()));
                 refresh(shared);
             }

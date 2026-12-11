@@ -13,6 +13,7 @@ KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
 # one thing on purpose so the matching assertion can be seen to fail (the CI "control" input):
 #   no-upgrade    never publish B: the machine must still run A, "expected B" fails
 #   lose-home     delete the marker in /var/home before the upgrade: "did not survive" fails
+#   lose-apps     delete a preinstalled app's desktop file before the upgrade: apps_present fails
 #   no-rollback   skip bootc rollback: "expected A" fails
 #   esp-over-boot mount the EFI partition over /boot before the restart (the original fault):
 #                 the /boot check fails
@@ -89,6 +90,23 @@ Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Rem
   ! echo 'vfat /dev/vda2' | boot_verdict >/dev/null || fail "selftest: a vfat /boot passed"
   log "selftest: the journal and /boot verdicts accept good input and reject the fault"; exit 0
 fi
+# The default apps (issues 138, 144): Ghostty is in the image, and the three Flatpaks arrive by
+# themselves after first boot (alder-flatpak-preinstall.service, from Flathub, over the VM's NAT).
+apps_present() { # apps_present <what>
+  local want="io.github.kolunmi.Bazaar com.google.Chrome com.visualstudio.code" have app
+  for _ in $(seq 1 120); do   # up to 20 minutes: Chrome and VS Code are a few hundred MB each
+    have=$("${SSH[@]}" "flatpak list --system --app --columns=application" 2>/dev/null || true)
+    missing=; for app in $want; do grep -qx "$app" <<<"$have" || missing="$missing $app"; done
+    [[ -z "$missing" ]] && break
+    sleep 10
+  done
+  [[ -z "$missing" ]] || { vm_sudo journalctl -u alder-flatpak-preinstall --no-pager | tail -20; fail "$1: Flatpaks missing:$missing"; }
+  "${SSH[@]}" 'ghostty --version | head -1; test -f /usr/share/applications/com.mitchellh.ghostty.desktop' || fail "$1: Ghostty is not usable"
+  for app in $want; do
+    "${SSH[@]}" "test -f /var/lib/flatpak/exports/share/applications/$app.desktop" || fail "$1: $app exports no desktop file"
+  done
+  log "   Ghostty and $want are installed"
+}
 
 if [[ "${SKIP_INSTALL:-0}" != 1 ]]; then
 log "1. install image A onto a fresh disk (tracking 10.0.2.2:5000/alder:dev)"
@@ -131,6 +149,7 @@ gpt_auto_evidence
 check_boot "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
+apps_present "image A"
 
 log "3. publish B as :dev and upgrade"
 if sabotage no-upgrade; then log "   SABOTAGE no-upgrade: B is not published"; else
@@ -139,6 +158,7 @@ podman push -q --tls-verify=false localhost:5000/alder:dev
 fi
 vm_sudo bootc upgrade | tail -3 | sed 's/^/   /'
 if sabotage lose-home; then log "   SABOTAGE lose-home"; "${SSH[@]}" 'rm -f /var/home/alder/drill-marker'; fi
+if sabotage lose-apps; then log "   SABOTAGE lose-apps"; vm_sudo rm -f /var/lib/flatpak/exports/share/applications/com.google.Chrome.desktop; fi
 if sabotage esp-over-boot; then
   log "   SABOTAGE esp-over-boot"; vm_sudo 'mount /dev/vda2 /boot'
   check_boot "before the restart"
@@ -149,6 +169,7 @@ wait_ssh
 log "   running: $(build_marker | head -1)"
 check_boot "image B"
 expect_build "$B" "after the upgrade"
+apps_present "after the upgrade"   # still there: /var survives, and nothing re-installs
 # The check that would have caught the /boot fault: the previous boot finalised the staged
 # deployment (and it did not fail while remounting /boot).
 fin=$(vm_sudo journalctl -b -1 -u ostree-finalize-staged --no-pager)
