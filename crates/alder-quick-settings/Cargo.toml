@@ -18,3 +18,8 @@ alder-tokens = { path = "../alder-tokens" }
 gtk4 = { version = "0.11", features = ["v4_12"] }
 gtk4-layer-shell = "0.9"
 gio-unix = "0.22"
+
+[features]
+# Demo data for design-parity screenshots on a machine without Wi-Fi, Bluetooth or a battery.
+# Off by default and never enabled by the image recipe: a release binary has no fixture code.
+fixture = []

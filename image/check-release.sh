@@ -15,6 +15,11 @@ find rootfs \( -iname '*dev*' -o -iname '*uinput*' -o -iname 'authorized_keys*' 
   | grep . && bad "rootfs holds files that look development-only (above)"
 grep -rnE '10\.0\.2\.2|alder:alder|ssh-(ed25519|rsa)|PRIVATE KEY' rootfs \
   && bad "rootfs holds registry, password or key material (lines above)"
+# Demo-data features of the shell's binaries are cargo features that are off by default; the recipe
+# must never turn one on (`--features`, `--all-features`).
+grep -vE '^\s*#' Containerfile | grep -nE -- '--features|--all-features|ALDER_QS_FIXTURE' \
+  && bad "Containerfile enables a cargo feature or a fixture switch (lines above)"
+grep -rn ALDER_QS_FIXTURE rootfs && bad "rootfs sets a fixture switch (lines above)"
 grep -qx 'image/dev' ../.containerignore || bad ".containerignore must list image/dev"
 [ -L ../.dockerignore ] || [ -f ../.dockerignore ] || bad ".dockerignore missing (docker build must ignore image/dev too)"
 exit "$fail"

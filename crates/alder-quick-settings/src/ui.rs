@@ -23,6 +23,7 @@ struct Readings {
 }
 
 impl Readings {
+    #[cfg(feature = "fixture")]
     fn fixture() -> Readings {
         Readings {
             wifi: Wifi::On {
@@ -134,7 +135,8 @@ impl Panel {
                 &"hidden".to_variant(),
             ),
             sys: System::connect(),
-            fixture: std::env::var("ALDER_QS_FIXTURE").is_ok_and(|v| v == "1"),
+            fixture: cfg!(feature = "fixture")
+                && std::env::var("ALDER_QS_FIXTURE").is_ok_and(|v| v == "1"),
             open: Cell::new(false),
             dragging: Cell::new(false),
             last: RefCell::default(),
@@ -196,11 +198,13 @@ impl Panel {
     }
 
     fn readings(&self) -> Readings {
-        if self.fixture {
-            Readings::fixture()
-        } else {
-            Readings::read(&self.sys)
+        #[cfg(feature = "fixture")]
+        {
+            if self.fixture {
+                return Readings::fixture();
+            }
         }
+        Readings::read(&self.sys)
     }
 
     /// Re-read the machine and redraw, unless closed or mid-drag.

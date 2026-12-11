@@ -3,7 +3,7 @@
 //! A resident service `org.alder.QuickSettings`, like the launcher: the action `toggle` opens and
 //! closes the panel, the read-only `mode` state ("hidden" or "open") lets the taskbar show the
 //! status group pressed. What the tiles say is `alder_shell_model::quick`; the readings come from
-//! `alder-system`. With `ALDER_QS_FIXTURE=1` the panel shows the mockup's state instead of the
+//! `alder-system`. With `ALDER_QS_FIXTURE=1` (and only in a binary built with the `fixture` feature, never in the image) the panel shows the mockup's state instead of the
 //! machine's, for design-parity screenshots on a machine without Wi-Fi or a battery.
 
 mod ui;
