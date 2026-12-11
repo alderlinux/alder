@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Alder"
+            }
+        ],
+        "Description": "Alder's lock screen (the locker loads its screen from the shell package; there is no Plasma shell)",
+        "Id": "org.alder.shell",
+        "License": "GPL-3.0-or-later",
+        "Name": "Alder",
+        "Version": "1.0",
+        "Website": "https://github.com/alderlinux/alder"
+    },
+    "X-Plasma-APIVersion": "2",
+    "Keywords": ""
+}

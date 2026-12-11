@@ -83,6 +83,16 @@ RUN --mount=type=secret,id=alder_kmod_key,required=false \
     --mount=type=secret,id=alder_kmod_cert,required=false \
     /usr/local/bin/alder-build-kmods
 
+# ---- Stage 1d: the lock screen's wallpaper ------------------------------------------------------
+# The locker is Qt, and Qt's SVG renderer ignores the filters the wallpaper's fog and grain are made
+# of, so it would draw a black screen. The desktop's own file is rasterised here instead, once, with
+# librsvg (which is not shipped).
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS lockpaper
+RUN dnf -y install librsvg2-tools && dnf clean all
+COPY design/assets/wallpapers/fen-dawn.svg /in/fen-dawn.svg
+RUN mkdir -p /out/usr/share/backgrounds/alder \
+    && rsvg-convert -w 2560 -h 1600 /in/fen-dawn.svg -o /out/usr/share/backgrounds/alder/fen-dawn-lock.png
+
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
@@ -179,6 +189,10 @@ RUN for f in kdesystemsettings gnome-system-monitor-kde org.kde.kmenuedit org.kd
 COPY image/rootfs/ /
 COPY --from=build /out/ /usr/libexec/
 COPY --from=ghostty /out/usr/ /usr/
+COPY --from=lockpaper /out/usr/ /usr/
+# The lock screen's clock is set in Fraunces, the brand serif (design/v3.md): the one place in the
+# running desktop that uses it.
+COPY design/fonts/Fraunces-Variable.ttf design/fonts/Fraunces-OFL.txt /usr/share/fonts/alder/
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
 COPY design/assets/alder-mark.svg /usr/share/alder/alder-mark.svg
