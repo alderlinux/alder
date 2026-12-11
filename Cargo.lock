@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "alder-daylight"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "alder-kwin"
 version = "0.1.0"
 dependencies = [
@@ -121,6 +128,7 @@ dependencies = [
 name = "alder-wallpaper"
 version = "0.1.0"
 dependencies = [
+ "alder-daylight",
  "alder-ui",
  "gtk4",
  "gtk4-layer-shell",
