@@ -29,6 +29,8 @@ jobs:
   drill:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      HAVE_KEY: ${{ secrets.ALDER_KMOD_KEY != '' && secrets.ALDER_KMOD_CERT != '' }}
     steps:
       - uses: actions/checkout@v7
       - name: Free disk space (two 6.5 GB images, a docker copy and a 30 GB sparse disk)
@@ -55,11 +57,31 @@ jobs:
         run: |
           sed -i '/systemd-gpt-auto-generator/d' image/Containerfile
           ! grep -q 'systemd-gpt-auto-generator' image/Containerfile
+      # The kernel modules (NVIDIA, Broadcom wl) are signed for Secure Boot with the project key
+      # only on pushes to main, where the key secret (see image/README.md, "Secure Boot") can
+      # exist; a pull request signs with a throwaway key made inside the build.
+      - name: Signing key for the kernel modules (main only)
+        if: ${{ github.event_name != 'pull_request' && env.HAVE_KEY == 'true' }}
+        env:
+          KMOD_KEY: ${{ secrets.ALDER_KMOD_KEY }}
+          KMOD_CERT: ${{ secrets.ALDER_KMOD_CERT }}
+        run: |
+          umask 077
+          printf '%s\n' "$KMOD_KEY" > "$RUNNER_TEMP/kmod.key"
+          printf '%s' "$KMOD_CERT" | base64 -d > "$RUNNER_TEMP/kmod.der"
+          echo "ALDER_KMOD_KEY_FILE=$RUNNER_TEMP/kmod.key" >> "$GITHUB_ENV"
+          echo "ALDER_KMOD_CERT_FILE=$RUNNER_TEMP/kmod.der" >> "$GITHUB_ENV"
       - name: Build image A and image B (B differs from A by one marker)
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm"
           image/vm/build.sh a
           image/vm/build.sh b
+      - name: No package manager, and the drivers match the kernel
+        run: |
+          image/check-no-pkgmgr.sh localhost/alder:a-release
+          if [ -n "${ALDER_KMOD_KEY_FILE:-}" ]; then flag=--require-project-signature; fi
+          image/check-kmods.sh localhost/alder:a-release ${flag:-} 2>&1 | tee "$RUNNER_TEMP/kmods.log"
+          podman images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep 'alder:a-release' | tee -a "$RUNNER_TEMP/kmods.log"
       - name: Image checks on the release image (no package manager, default apps in place)
         run: |
           image/check-no-pkgmgr.sh localhost/alder:a-release
@@ -75,6 +97,7 @@ jobs:
           name: drill-logs
           path: |
             ${{ runner.temp }}/drill.log
+            ${{ runner.temp }}/kmods.log
             ${{ runner.temp }}/vm/serial.log
             ${{ runner.temp }}/vm/install.log
           if-no-files-found: warn

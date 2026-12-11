@@ -1,0 +1,52 @@
+#!/bin/sh
+# Stands in for the kernel modules `nouveau` and `nova_core` (see lib/modprobe.d/alder-gpu.conf).
+#
+# Alder ships NVIDIA's open kernel modules in the same image as nouveau. The module's PCI alias
+# is a wildcard for every NVIDIA display device, so udev would load it (and nouveau) for all of
+# them; which cards the driver really supports is in /usr/share/alder/nvidia-open-devids, made at
+# build time from NVIDIA's supported-gpus.json (every chip not on a legacy branch: Turing and
+# newer). nouveau must not take such a card, and must be left alone everywhere else: Maxwell,
+# Pascal and Volta cards, which only NVIDIA's 580 branch supports, keep nouveau.
+#
+# Called by modprobe, once per request to load the module, with the module name and its options.
+# It refuses (exit 0, loads nothing) only when
+#   1. a PCI display device of NVIDIA has a device id on that list, and
+#   2. that module can really load: no Secure Boot lockdown, or its signer is trusted by the kernel.
+# Otherwise it loads the module it stands in for. Exit status is always 0: a failing `install`
+# command would only make udev retry.
+#
+# ALDER_GPU_GUARD_TEST=1 prints the decision instead of acting on it (used by image/check-kmods.sh);
+# ALDER_GPU_SYSFS, ALDER_GPU_LOCKDOWN, ALDER_GPU_KEYS and ALDER_GPU_DEVIDS replace the real inputs.
+mod=${1:-nouveau}; shift 2>/dev/null
+sysfs=${ALDER_GPU_SYSFS:-/sys/bus/pci/devices}
+lockdown=${ALDER_GPU_LOCKDOWN:-/sys/kernel/security/lockdown}
+keys=${ALDER_GPU_KEYS:-/proc/keys}
+devids=${ALDER_GPU_DEVIDS:-/usr/share/alder/nvidia-open-devids}
+
+decide() {
+  [ -r "$devids" ] || { echo "load: no device list"; return; }
+  modinfo -k "$(uname -r)" -n nvidia >/dev/null 2>&1 || [ -n "$ALDER_GPU_GUARD_TEST" ] || { echo "load: no nvidia module"; return; }
+  found=
+  for dev in "$sysfs"/*; do
+    [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] || continue
+    case $(cat "$dev/class" 2>/dev/null) in 0x03*) ;; *) continue ;; esac
+    id=$(cat "$dev/device" 2>/dev/null | sed 's/^0x//' | tr A-F a-f)
+    if [ -n "$id" ] && grep -qx "$id" "$devids"; then found=$dev; break; fi
+  done
+  [ -n "$found" ] || { echo "load: no GPU the nvidia module supports"; return; }
+  if [ -r "$lockdown" ] && ! grep -q '\[none\]' "$lockdown"; then
+    signer=$(modinfo -k "${ALDER_GPU_KVER:-$(uname -r)}" -F signer nvidia 2>/dev/null)
+    if [ -z "$signer" ] || ! grep -qF "$signer" "$keys" 2>/dev/null; then
+      echo "load: Secure Boot does not trust the nvidia module's signer ($signer)"; return
+    fi
+  fi
+  echo "skip: the nvidia module takes $found"
+}
+
+d=$(decide)
+if [ -n "$ALDER_GPU_GUARD_TEST" ]; then echo "$d"; exit 0; fi
+case $d in
+  skip:*) logger -t alder-gpu-guard -p daemon.info "$mod not loaded: ${d#skip: }" 2>/dev/null; exit 0 ;;
+esac
+/usr/sbin/modprobe --ignore-install "$mod" "$@" || true
+exit 0

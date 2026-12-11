@@ -9,9 +9,15 @@ source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 tag=${1:-dev}
 ensure_key
 cd "$REPO"
+# Secure Boot signing of the out-of-tree kernel modules (image/kmods/build.sh): when both files are
+# named, the modules are signed with the project key; otherwise with a throwaway key.
+secrets=()
+if [ -n "${ALDER_KMOD_KEY_FILE:-}" ] && [ -n "${ALDER_KMOD_CERT_FILE:-}" ]; then
+  secrets=(--secret "id=alder_kmod_key,src=$ALDER_KMOD_KEY_FILE" --secret "id=alder_kmod_cert,src=$ALDER_KMOD_CERT_FILE")
+fi
 # The release image has no package manager; the overlay installs packages, so it is built on the
 # stage before the strip (target base), not on the release image.
-podman build -f image/Containerfile --build-arg ALDER_BUILD="$tag" -t "localhost/alder:$tag-release" .
-podman build -f image/Containerfile --target base --build-arg ALDER_BUILD="$tag" -t "localhost/alder:$tag-base" .
+podman build -f image/Containerfile "${secrets[@]}" --build-arg ALDER_BUILD="$tag" -t "localhost/alder:$tag-release" .
+podman build -f image/Containerfile --target base "${secrets[@]}" --build-arg ALDER_BUILD="$tag" -t "localhost/alder:$tag-base" .
 podman build -f image/dev/Containerfile --build-arg BASE="localhost/alder:$tag-base" \
   --build-arg DEV_SSH_PUBKEY="$(cat "$OUT/dev_key.pub")" -t "localhost:5000/alder:$tag" image/dev
