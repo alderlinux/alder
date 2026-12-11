@@ -1,8 +1,6 @@
 /* Monitor (dev.alderlinux.Monitor): Alder's system monitor, a GTK 4 + libadwaita app. Loaded after groves.css,
    whose lists, pills, monograms and buttons it reuses. Data series take the accent pairs that are not copper
    (moss, fen, heather, ochre, slate): copper stays for focus, selection and the primary action. */
-.desk, .theme-light { --mn-cpu: #3E7D5A; --mn-mem: #2F6F83; --mn-gpu: #57448A; --mn-net: #A8751A; --mn-disk: #56636E; }
-.theme-dark { --mn-cpu: #6DB58C; --mn-mem: #74A9CC; --mn-gpu: #A592D8; --mn-net: #E0B04E; --mn-disk: #9AA7B2; }
 
 .mn-body { flex: 1; min-height: 0; overflow: hidden; padding: 10px 32px 0; }
 .mn .side { width: 232px; }
@@ -19,7 +17,7 @@
 .mn-hero .seg { margin-left: auto; margin-top: 2px; flex: none; white-space: nowrap; }
 .mn-mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; margin-top: 1px; }
 .mn-mark.calm { background: var(--ok-soft); color: var(--ok-text); }
-.mn-mark.busy { background: color-mix(in srgb, var(--mn-cpu) 14%, transparent); color: var(--mn-cpu); }
+.mn-mark.busy { background: color-mix(in srgb, var(--chart-processor) 14%, transparent); color: var(--chart-processor); }
 
 /* resource tiles with a full-bleed chart along the bottom */
 .mn-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }

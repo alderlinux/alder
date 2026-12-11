@@ -1,12 +1,9 @@
 /* Terminal (dev.alderlinux.Terminal): Alder's terminal. libghostty draws the cells; this file is everything else.
    Loaded after groves.css (menus, lists, chips) and shell.css (the grove chip). The grid colours are the generated
    "Alder Light" and "Alder Dark" terminal themes: the sixteen ANSI colours taken from the tokens' accent pairs. */
-.tm, .tm-quick { --tm-bg: #FDFBF6; --tm-fg: #1D2320; --tm-sel: #B85C2A26;
-  --c-g: #2F6548; --c-r: #B5443A; --c-b: #2F6A8C; --c-y: #855C0E; --c-m: #57448A; --c-c: #2F6F83; --c-p: #9A4A1E; --c-d: #8B9189; --c-w: #1D2320;
-  --blk-ok: #3E7D5A; --blk-err: #B5443A; --blk-run: #B85C2A; }
-.theme-dark .tm, .tm.theme-dark, .theme-dark .tm-quick { --tm-bg: #1A1917; --tm-fg: #E4DFD5; --tm-sel: #E08A5233;
-  --c-g: #8FCBA6; --c-r: #E0736A; --c-b: #74A9CC; --c-y: #E0B04E; --c-m: #A592D8; --c-c: #7FC1C9; --c-p: #EDA06E; --c-d: #7B766E; --c-w: #F3EFE7;
-  --blk-ok: #6DB58C; --blk-err: #E0736A; --blk-run: #E08A52; }
+.tm, .tm-quick { --tm-bg: var(--terminal-background); --tm-fg: var(--terminal-foreground); --tm-sel: var(--terminal-selection);
+  --c-g: var(--terminal-green); --c-r: var(--terminal-red); --c-b: var(--terminal-blue); --c-y: var(--terminal-yellow); --c-m: var(--terminal-magenta); --c-c: var(--terminal-cyan); --c-p: var(--terminal-prompt); --c-d: var(--terminal-dim); --c-w: var(--terminal-white);
+  --blk-ok: var(--ok); --blk-err: var(--danger); --blk-run: var(--accent); }
 .c-g { color: var(--c-g); } .c-r { color: var(--c-r); } .c-b { color: var(--c-b); } .c-y { color: var(--c-y); } .c-m { color: var(--c-m); }
 .c-c { color: var(--c-c); } .c-p { color: var(--c-p); } .c-d { color: var(--c-d); } .c-w { color: var(--c-w); }
 .tm .b, .tm-quick .b { font-weight: 700; }

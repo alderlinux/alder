@@ -63,8 +63,50 @@ impl Palette {
     }
 }
 
+/// A named group of colours that has one appearance per mode: `color.chart`, `color.syntax` or
+/// `color.terminal`. The dark appearance is shared by every dark palette.
+#[derive(Debug, Clone)]
+pub struct Scheme {
+    /// Names in the order the tokens list them (for the chart: the order series are assigned in).
+    order: Vec<String>,
+    light: Palette,
+    dark: Palette,
+}
+
+impl Scheme {
+    /// The colours for one appearance.
+    pub fn palette(&self, dark: bool) -> &Palette {
+        if dark { &self.dark } else { &self.light }
+    }
+
+    /// The colour called `name` in one appearance, if the group has it.
+    pub fn colour(&self, name: &str, dark: bool) -> Option<Rgba> {
+        self.palette(dark).0.get(name).copied()
+    }
+
+    /// The names, in the tokens' order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.order.iter().map(String::as_str)
+    }
+
+    /// The colours of one appearance in the tokens' order, with their names.
+    pub fn in_order(&self, dark: bool) -> impl Iterator<Item = (&str, Rgba)> {
+        let palette = self.palette(dark);
+        self.order
+            .iter()
+            .filter_map(|name| Some((name.as_str(), *palette.0.get(name)?)))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Tokens {
+    /// `color.chart`: the series palette, in assignment order (processor, memory, graphics,
+    /// network, storage).
+    pub chart: Scheme,
+    /// `color.syntax`: the Editor's colours for code.
+    pub syntax: Scheme,
+    /// `color.terminal`: the Terminal's own colours.
+    pub terminal: Scheme,
     pub light: Palette,
     /// The dark palette used until the user chooses another (`color.dark.default`).
     pub dark: Palette,
@@ -133,7 +175,48 @@ impl Tokens {
         let default_palette = dark_palettes.get(&dark_default).cloned().ok_or(format!(
             "color.dark.default names `{dark_default}`, which is not a palette"
         ))?;
+        let scheme = |group: &str| -> Result<Scheme, String> {
+            let node = root
+                .pointer(&format!("/color/{group}"))
+                .ok_or(format!("missing color.{group}"))?;
+            let light = palette(&node["light"], &format!("{group}.light"))?;
+            let dark = palette(&node["dark"], &format!("{group}.dark"))?;
+            // The tokens list the order explicitly (JSON objects are unordered here); a group
+            // without an `order` is ordered by name.
+            let order: Vec<String> = match node.get("order") {
+                Some(list) => list
+                    .as_array()
+                    .ok_or(format!("color.{group}.order is not a list"))?
+                    .iter()
+                    .map(|v| {
+                        v.as_str()
+                            .map(str::to_owned)
+                            .ok_or(format!("color.{group}.order holds a non-string"))
+                    })
+                    .collect::<Result<_, String>>()?,
+                None => {
+                    let mut names: Vec<String> = light.0.keys().cloned().collect();
+                    names.sort_unstable();
+                    names
+                }
+            };
+            let mut sorted = order.clone();
+            sorted.sort_unstable();
+            let mut have: Vec<String> = light.0.keys().cloned().collect();
+            have.sort_unstable();
+            let mut have_dark: Vec<String> = dark.0.keys().cloned().collect();
+            have_dark.sort_unstable();
+            if sorted != have || sorted != have_dark {
+                return Err(format!(
+                    "color.{group}: light, dark and order do not name the same colours"
+                ));
+            }
+            Ok(Scheme { order, light, dark })
+        };
         Ok(Self {
+            chart: scheme("chart")?,
+            syntax: scheme("syntax")?,
+            terminal: scheme("terminal")?,
             light: palette(
                 root.pointer("/color/light").unwrap_or(&Value::Null),
                 "light",
@@ -245,6 +328,80 @@ mod tests {
             for key in t.light.0.keys() {
                 assert!(dark.0.contains_key(key), "color.dark.{name} lacks `{key}`");
             }
+        }
+    }
+
+    #[test]
+    fn chart_is_an_ordered_series_palette_without_copper() {
+        let t = Tokens::load().unwrap();
+        let series: Vec<&str> = t.chart.names().collect();
+        assert_eq!(
+            series,
+            ["processor", "memory", "graphics", "network", "storage"]
+        );
+        let copper = t.light.get("accent");
+        let copper_dark = t.dark.get("accent");
+        for (name, colour) in t.chart.in_order(false) {
+            assert_ne!(colour, copper, "chart series `{name}` is copper");
+        }
+        for (name, colour) in t.chart.in_order(true) {
+            assert_ne!(colour, copper_dark, "chart series `{name}` is copper");
+        }
+        assert_eq!(
+            t.chart.colour("processor", false),
+            Rgba::from_hex("#3E7D5A")
+        );
+        assert_eq!(t.chart.colour("processor", true), Rgba::from_hex("#6DB58C"));
+        assert_eq!(t.chart.colour("copper", false), None);
+    }
+
+    #[test]
+    fn syntax_and_terminal_hold_the_mockups_values() {
+        let t = Tokens::load().unwrap();
+        assert_eq!(t.syntax.colour("keyword", false), Rgba::from_hex("#57448A"));
+        assert_eq!(t.syntax.colour("comment", true), Rgba::from_hex("#7E786F"));
+        assert_eq!(t.terminal.colour("blue", false), Rgba::from_hex("#2F6A8C"));
+        assert_eq!(t.terminal.colour("cyan", true), Rgba::from_hex("#7FC1C9"));
+        assert_eq!(
+            t.terminal.colour("selection", true).map(|c| c.a),
+            Some(0x33)
+        );
+    }
+
+    #[test]
+    fn a_group_with_mismatched_modes_is_rejected() {
+        let json = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../design/tokens.json"
+        ))
+        .replace("\"storage\": \"#9AA7B2\"", "\"disk\": \"#9AA7B2\"");
+        let err = Tokens::parse(&json).unwrap_err();
+        assert!(err.contains("color.chart"), "{err}");
+    }
+
+    /// A group under `color` that no code reads is a token nobody can use. Every group is either
+    /// read by `Tokens` or named here as not read yet; adding a group to the tokens fails this
+    /// test until one or the other is true.
+    #[test]
+    fn every_colour_group_is_read_or_listed_as_unread() {
+        const READ: &[&str] = &["light", "dark", "chart", "syntax", "terminal"];
+        const NOT_READ_YET: &[&str] = &["light-contrast", "accent", "grove"];
+        let root: Value = serde_json::from_str(TOKENS_JSON).unwrap();
+        let groups = root["color"].as_object().unwrap();
+        for name in groups.keys().filter(|k| !k.starts_with('$')) {
+            assert!(
+                READ.contains(&name.as_str()) || NOT_READ_YET.contains(&name.as_str()),
+                "color.{name} is neither read by Tokens nor listed as unread"
+            );
+        }
+        for name in READ.iter().chain(NOT_READ_YET) {
+            assert!(
+                groups.contains_key(*name),
+                "color.{name} is listed but gone"
+            );
+        }
+        for name in NOT_READ_YET {
+            assert!(!READ.contains(name));
         }
     }
 }

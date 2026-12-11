@@ -3,10 +3,7 @@
    Syntax colours are the accent pairs that are not copper (heather, fen, moss, ochre, clay), light and dark, as
    tokens.json lists them: copper stays for the caret, the selection, "you are here" in the outline and the primary
    action. A colour scheme for GtkSourceView would be generated from the same tokens. */
-.desk, .theme-light { --sx-kw: #57448A; --sx-ty: #2F6F83; --sx-st: #3E7D5A; --sx-nu: #A8751A; --sx-ma: #B5443A; --sx-co: #8B9189;
-  --ed-text: #FDFBF6; --ed-add: #3E7D5A; --ed-mod: #B7801B; --ed-del: #B5443A; }
-.theme-dark { --sx-kw: #B5A5E4; --sx-ty: #7FB4D6; --sx-st: #8CCBA6; --sx-nu: #E0B04E; --sx-ma: #E68A80; --sx-co: #7E786F;
-  --ed-text: #23211F; --ed-add: #6DB58C; --ed-mod: #E0B04E; --ed-del: #E0736A; }
+.desk, .theme-light, .theme-dark { --ed-text: var(--syntax-background); --ed-add: var(--ok); --ed-mod: var(--warn); --ed-del: var(--danger); }
 
 .ed .side { width: 252px; padding: 0 8px 8px; }
 .ed .main { background: var(--ed-text); }
@@ -79,16 +76,16 @@
 .ed-code .ig.on { box-shadow: inset 1px 0 0 var(--hairline-strong); }
 .ed-code .caret { position: absolute; top: 3px; width: 2px; height: 17px; border-radius: 1px; background: var(--accent); }
 .ed-code .sel { position: absolute; top: 0; height: 23px; background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.ed-code .hit { position: absolute; top: 2px; height: 19px; border-radius: 3px; background: color-mix(in srgb, var(--sx-nu) 22%, transparent); }
+.ed-code .hit { position: absolute; top: 2px; height: 19px; border-radius: 3px; background: color-mix(in srgb, var(--syntax-number) 22%, transparent); }
 .ed-code .hit.now { background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 0 1.5px var(--accent); }
 .ed-code .br { box-shadow: inset 0 0 0 1px var(--hairline-strong); border-radius: 2px; }
-.x-k { color: var(--sx-kw); } .x-t { color: var(--sx-ty); } .x-s { color: var(--sx-st); } .x-n { color: var(--sx-nu); } .x-m { color: var(--sx-ma); }
-.x-c { color: var(--sx-co); font-style: italic; } .x-f { color: var(--ink); font-weight: 560; } .x-p { color: var(--ink-3); }
+.x-k { color: var(--syntax-keyword); } .x-t { color: var(--syntax-type); } .x-s { color: var(--syntax-string); } .x-n { color: var(--syntax-number); } .x-m { color: var(--syntax-macro); }
+.x-c { color: var(--syntax-comment); font-style: italic; } .x-f { color: var(--ink); font-weight: 560; } .x-p { color: var(--ink-3); }
 /* markdown in the editor: the markup stays visible, quiet; the text carries the weight */
-.x-mh { color: var(--sx-kw); opacity: .7; } .x-mht { font-weight: 700; color: var(--ink); }
-.x-mb { font-weight: 700; } .x-mm { color: var(--ink-3); } .x-ml { color: var(--sx-ty); } .x-mu { color: var(--ink-3); }
-.x-mc { color: var(--sx-st); background: var(--fill-1); border-radius: 3px; } .x-mq { color: var(--ink-2); font-style: italic; }
-.x-mx { color: var(--sx-st); } .x-mo { color: var(--ink-3); }
+.x-mh { color: var(--syntax-keyword); opacity: .7; } .x-mht { font-weight: 700; color: var(--ink); }
+.x-mb { font-weight: 700; } .x-mm { color: var(--ink-3); } .x-ml { color: var(--syntax-type); } .x-mu { color: var(--ink-3); }
+.x-mc { color: var(--syntax-string); background: var(--fill-1); border-radius: 3px; } .x-mq { color: var(--ink-2); font-style: italic; }
+.x-mx { color: var(--syntax-string); } .x-mo { color: var(--ink-3); }
 
 /* ---------- the markdown preview ---------- */
 .ed-split { width: 1px; flex: none; background: var(--hairline-strong); }
@@ -99,7 +96,7 @@
 .ed-pv h2 { font: 650 17px/1.3 var(--font-ui); letter-spacing: -.012em; margin: 18px 0 6px; display: flex; position: relative; align-items: center; gap: 9px; }
 .ed-pv h2.on::before { content: ""; position: absolute; left: -20px; top: 2px; width: 3px; height: 20px; border-radius: 2px; background: var(--accent); }
 .ed-pv p { margin-top: 6px; }
-.ed-pv a { color: var(--sx-ty); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--sx-ty) 40%, transparent); text-underline-offset: 3px; }
+.ed-pv a { color: var(--syntax-type); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--syntax-type) 40%, transparent); text-underline-offset: 3px; }
 .ed-pv ul { list-style: none; display: grid; gap: 3px; }
 .ed-pv ul li { position: relative; padding-left: 18px; }
 .ed-pv ul li::before { content: ""; position: absolute; left: 4px; top: 10px; width: 5px; height: 5px; border-radius: 9px; background: var(--ink-3); }
@@ -112,7 +109,7 @@
 .ed-pv th { text-align: left; font-size: 11px; font-weight: 620; color: var(--ink-3); letter-spacing: .04em; text-transform: uppercase; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--hairline-strong); }
 .ed-pv td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--hairline); }
 .ed-pv td:last-child, .ed-pv th:last-child { text-align: right; padding-right: 0; }
-.ed-pv blockquote { margin-top: 14px; padding: 10px 14px; border-radius: 9px; background: var(--fill-1); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--sx-kw) 55%, transparent); color: var(--ink-2); }
+.ed-pv blockquote { margin-top: 14px; padding: 10px 14px; border-radius: 9px; background: var(--fill-1); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--syntax-keyword) 55%, transparent); color: var(--ink-2); }
 .ed-pv code { font: 500 .88em var(--font-mono); background: var(--fill-2); padding: 1px 5px; border-radius: 5px; }
 .ed-pv .wrap { position: relative; max-width: 470px; }
 
@@ -164,13 +161,13 @@
 .ed-cmp .ed-code .ln .no { width: 50px; padding-right: 16px; }
 .ed-code .ln.d-add { background: color-mix(in srgb, var(--ed-add) 11%, transparent); }
 .ed-code .ln.d-del { background: color-mix(in srgb, var(--ed-del) 9%, transparent); }
-.ed-code .ln.d-mine { background: color-mix(in srgb, var(--sx-ty) 11%, transparent); }
+.ed-code .ln.d-mine { background: color-mix(in srgb, var(--syntax-type) 11%, transparent); }
 .ed-code .ln.d-gap { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--fill-1) 6px 7px); }
 .ed-code .ln.d-add .no::after { background: var(--ed-add); }
-.ed-code .ln.d-mine .no::after { background: var(--sx-ty); }
+.ed-code .ln.d-mine .no::after { background: var(--syntax-type); }
 .ed-code .w { border-radius: 3px; padding: 1px 0; }
 .ed-code .ln.d-add .w { background: color-mix(in srgb, var(--ed-add) 24%, transparent); }
-.ed-code .ln.d-mine .w { background: color-mix(in srgb, var(--sx-ty) 24%, transparent); }
+.ed-code .ln.d-mine .w { background: color-mix(in srgb, var(--syntax-type) 24%, transparent); }
 .ed-code .ln.fold { height: 30px; align-items: center; color: var(--ink-3); font: 500 12px var(--font-ui); }
 .ed-code .ln.fold .tx { display: flex; align-items: center; gap: 8px; }
 .ed-code .ln.fold .tx::after { content: ""; flex: 1; height: 1px; background: var(--hairline); margin-right: 18px; }
@@ -199,7 +196,7 @@
 .ed-focus .page p { margin-top: 14px; }
 .ed-focus .page h1 { font: 500 40px/1.1 var(--font-brand); letter-spacing: -.022em; font-variation-settings: 'opsz' 72, 'SOFT' 50; position: relative; }
 .ed-focus .page h2 { font: 650 22px/1.3 var(--font-ui); letter-spacing: -.016em; margin-top: 30px; position: relative; }
-.ed-focus .page .hm { position: absolute; right: calc(100% + 14px); font: 500 15px/1 var(--font-mono); color: var(--sx-kw); opacity: .5; top: 9px; }
+.ed-focus .page .hm { position: absolute; right: calc(100% + 14px); font: 500 15px/1 var(--font-mono); color: var(--syntax-keyword); opacity: .5; top: 9px; }
 .ed-focus .page h1 .hm { top: 17px; }
 .ed-focus .page .fade { opacity: .38; }
 .ed-focus .page .caret { display: inline-block; width: 2px; height: 22px; background: var(--accent); vertical-align: -4px; border-radius: 1px; margin: 0 1px; }
