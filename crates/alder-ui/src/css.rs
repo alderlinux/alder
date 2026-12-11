@@ -127,6 +127,7 @@ window.alder-bar .clock .d {{ font-size: {clock_d}px; font-weight: 450; color: @
     ));
     s.push_str(&launcher(t, p, blur));
     s.push_str(&quick_settings(t, p, blur));
+    s.push_str(&centre(t, p, blur));
     s
 }
 
@@ -206,6 +207,102 @@ window.alder-bar .status image {{ color: @alder-ink-2; }}
         on_hover = rgba(p.get("accent-ink").faded(0.12)),
         shadow = rgba(p.get("shadow").faded(0.34)),
         shadow_soft = rgba(p.get("shadow").faded(0.14)),
+    )
+}
+
+/// The notification centre and calendar (`06-notifications.png`): two frosted cards, history
+/// grouped by app in lighter cards inside the first, a Monday-first month grid in the second; and
+/// the count or moon beside the clock in the taskbar.
+fn centre(t: &Tokens, p: &Palette, blur: bool) -> String {
+    let c = |name: &str| rgba(p.get(name));
+    let panel = if blur { "frost-panel" } else { "solid-panel" };
+    let backdrop = if blur {
+        format!("backdrop-filter: blur({}px);", t.shell("blur"))
+    } else {
+        String::new()
+    };
+    format!(
+        "
+.nc-card {{ background: {panel_bg}; {backdrop} color: @alder-shell-ink; border-radius: {panel_r}px;
+  border: 1px solid @alder-frost-edge;
+  box-shadow: 0 1px 2px {shadow_soft}, 0 14px 44px -8px {shadow}; }}
+.nc-head {{ padding: {sp3}px {sp3}px {sp2}px {sp4}px; }}
+.nc-title {{ font-size: {title}px; font-weight: 650; }}
+.nc-pill {{ min-height: 30px; padding: 0 {sp3}px; border-radius: {control_r}px; background: none; border: none;
+  box-shadow: none; color: @alder-ink-2; font-size: {body}px; font-weight: 520; }}
+.nc-pill:hover {{ background: @alder-fill-2; }}
+.nc-pill:checked {{ background: @alder-accent-soft; color: @alder-accent-text; }}
+.nc-pill:disabled {{ opacity: 0.45; }}
+button.nc-pill:last-child {{ background: @alder-fill-2; color: @alder-ink; font-weight: 600; }}
+.nc-list {{ padding: 0 {sp2}px {sp2}px {sp2}px; }}
+.nc-empty {{ color: @alder-ink-3; padding: 28px 0; }}
+.nc-group {{ background: @alder-fill-1; border-radius: {card_r}px; box-shadow: inset 0 0 0 1px @alder-hairline;
+  padding: {sp2}px {sp3}px {sp3}px {sp3}px; }}
+.nc-ghead {{ min-height: 28px; }}
+.nc-app {{ font-size: {small}px; font-weight: 560; color: @alder-ink-2; }}
+.nc-age {{ font-size: {small}px; color: @alder-ink-3; }}
+.nc-item {{ padding-top: {sp1}px; }}
+.nc-ititle {{ font-size: {body_lg}px; font-weight: 620; }}
+.nc-ibody {{ color: @alder-ink-2; font-size: {body}px; }}
+.nc-x {{ opacity: 0; min-width: 0; min-height: 0; padding: 2px; border-radius: {chip_r}px; background: none;
+  border: none; box-shadow: none; color: @alder-ink-3; }}
+.nc-item:hover .nc-x, .nc-quiet:hover .nc-x, .nc-x:focus {{ opacity: 1; }}
+.nc-x:hover {{ background: @alder-fill-2; }}
+.nc-action {{ background: @alder-fill-2; color: @alder-ink; border: none; box-shadow: none; min-height: 0;
+  border-radius: {control_r}px; padding: 5px {sp3}px; font-size: {small}px; font-weight: 600; }}
+.nc-action:hover {{ background: @alder-fill-3; }}
+.nc-action.primary {{ background: @alder-accent; color: @alder-accent-ink; }}
+entry.nc-reply {{ min-height: 30px; border-radius: {pill}px; background: @alder-fill-2; border: none;
+  box-shadow: none; padding: 0 {sp3}px; color: @alder-ink; }}
+.nc-send {{ min-width: 30px; min-height: 30px; padding: 0; border-radius: {pill}px; background: @alder-fill-2;
+  border: none; box-shadow: none; color: @alder-ink-2; }}
+.nc-quiet {{ min-height: 30px; }}
+.nc-qtitle {{ font-size: {body}px; font-weight: 600; }}
+.nc-qbody {{ font-size: {body}px; color: @alder-ink-3; margin-left: 4px; }}
+.nc-foot {{ min-height: 40px; padding: 0 {sp2}px 0 {sp3}px; }}
+.nc-link {{ background: none; border: none; box-shadow: none; min-height: 30px; padding: 0 {sp2}px;
+  border-radius: {control_r}px; color: @alder-ink-2; font-size: {small}px; font-weight: 520; }}
+.nc-link:hover {{ background: @alder-fill-2; }}
+
+.nc-cal {{ padding: {sp4}px {sp4}px {sp3}px {sp4}px; }}
+.nc-day {{ font-size: {heading}px; font-weight: 650; padding-bottom: {sp3}px; }}
+.nc-monthname {{ font-size: {body_lg}px; font-weight: 560; }}
+.nc-nav {{ min-width: 28px; min-height: 28px; padding: 0; background: none; border: none; box-shadow: none;
+  border-radius: {control_r}px; color: @alder-ink-2; }}
+.nc-nav:hover {{ background: @alder-fill-2; }}
+.nc-grid {{ padding-top: {sp2}px; }}
+.nc-dow {{ font-size: {small}px; color: @alder-ink-3; min-height: 26px; }}
+.nc-d {{ min-width: 32px; min-height: 32px; border-radius: {pill}px; font-size: {body_lg}px;
+  font-feature-settings: \"tnum\"; }}
+.nc-d.out {{ color: @alder-ink-3; opacity: 0.6; }}
+.nc-d.today {{ background: @alder-accent; color: @alder-accent-ink; font-weight: 650; }}
+
+/* Beside the clock: the unread count, or the moon while do not disturb is on. */
+window.alder-bar .clock-btn {{ padding: 0 {sp1}px; border-radius: {tile_r}px; min-height: 40px; }}
+window.alder-bar .clock-btn.pressed {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
+window.alder-bar .clock-btn .count {{ min-width: 18px; min-height: 18px; padding: 0 5px; border-radius: {pill}px;
+  background: @alder-accent; color: @alder-accent-ink; font-size: {caption}px; font-weight: 700; margin-left: {sp2}px; }}
+window.alder-bar .clock-btn .moon {{ color: @alder-ink-2; margin-left: {sp2}px; }}
+",
+        panel_bg = c(panel),
+        panel_r = t.radius("panel"),
+        card_r = t.radius("card"),
+        control_r = t.radius("control"),
+        chip_r = t.radius("chip"),
+        tile_r = t.radius("tile"),
+        pill = t.radius("pill"),
+        sp1 = t.space("1").unwrap_or(0.0),
+        sp2 = t.space("2").unwrap_or(0.0),
+        sp3 = t.space("3").unwrap_or(0.0),
+        sp4 = t.space("4").unwrap_or(0.0),
+        small = t.type_size("small"),
+        caption = t.type_size("caption"),
+        body = t.type_size("body"),
+        body_lg = t.type_size("body-lg"),
+        title = t.type_size("title"),
+        heading = t.type_size("heading"),
+        shadow = rgba_alpha(p, "shadow", 0.34),
+        shadow_soft = rgba_alpha(p, "shadow", 0.14),
     )
 }
 

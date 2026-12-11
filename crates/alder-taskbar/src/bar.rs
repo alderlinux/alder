@@ -14,6 +14,8 @@ use crate::{Shared, launch};
 const MARK: &str = "/usr/share/alder/alder-mark.svg";
 const LAUNCHER: &str = "org.alder.Launcher";
 const LAUNCHER_PATH: &str = "/org/alder/Launcher";
+const NOTIFYD: &str = "org.alder.Notifyd";
+const NOTIFYD_PATH: &str = "/org/alder/Notifyd";
 const QUICK_SETTINGS: &str = "org.alder.QuickSettings";
 const QUICK_SETTINGS_PATH: &str = "/org/alder/QuickSettings";
 
@@ -95,8 +97,30 @@ impl Bar {
         wire_status(&status, &status_icons);
         let right = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         right.set_valign(gtk::Align::Center);
+        // The clock is the button that opens the notification centre; the unread count or the
+        // do-not-disturb moon sits beside it and nowhere else.
+        let clock_btn = gtk::Button::new();
+        clock_btn.add_css_class("tb-btn");
+        clock_btn.add_css_class("clock-btn");
+        clock_btn.set_valign(gtk::Align::Center);
+        let clock_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let count = gtk::Label::new(None);
+        count.add_css_class("count");
+        count.set_valign(gtk::Align::Center);
+        count.set_visible(false);
+        let moon = gtk::Image::from_icon_name("weather-clear-night-symbolic");
+        moon.add_css_class("moon");
+        moon.set_valign(gtk::Align::Center);
+        moon.set_pixel_size(14);
+        moon.set_visible(false);
+        clock_row.append(&count);
+        clock_row.append(&moon);
+        clock_row.append(&clock);
+        clock_btn.set_child(Some(&clock_row));
+        clock_btn.set_tooltip_text(Some("Notifications and calendar"));
+        wire_notifications(&clock_btn, &count, &moon);
         right.append(&status);
-        right.append(&clock);
+        right.append(&clock_btn);
 
         let layout = gtk::CenterBox::new();
         layout.add_css_class("tb");
@@ -403,4 +427,51 @@ fn css_classes(b: &gtk::Button, pressed: bool) -> Vec<&'static str> {
         v.push("pressed");
     }
     v
+}
+
+/// The clock button: a click toggles the notification centre (`org.alder.Notifyd`, the same
+/// process as the toasts). The service's read-only states say what to show beside the clock: the
+/// unread `count`, or the moon while `dnd` is on, and `mode` presses the button while open.
+fn wire_notifications(button: &gtk::Button, count: &gtk::Label, moon: &gtk::Image) {
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return;
+    };
+    let group = gio::DBusActionGroup::get(&conn, Some(NOTIFYD), NOTIFYD_PATH);
+    let g = group.clone();
+    button.connect_clicked(move |_| g.activate_action("toggle", None));
+    let sync = {
+        let (group, button, count, moon) =
+            (group.clone(), button.clone(), count.clone(), moon.clone());
+        move || {
+            let n = group
+                .action_state("count")
+                .and_then(|v| v.get::<i32>())
+                .unwrap_or(0);
+            let dnd = group
+                .action_state("dnd")
+                .and_then(|v| v.get::<bool>())
+                .unwrap_or(false);
+            let open = group
+                .action_state("mode")
+                .is_some_and(|v| v.str() == Some("open"));
+            moon.set_visible(dnd);
+            count.set_visible(!dnd && n > 0);
+            count.set_text(&if n > 99 {
+                "99+".to_owned()
+            } else {
+                n.to_string()
+            });
+            if open {
+                button.add_css_class("pressed");
+            } else {
+                button.remove_css_class("pressed");
+            }
+        }
+    };
+    let s = sync.clone();
+    group.connect_action_added(None, move |_, _| s());
+    let s = sync.clone();
+    group.connect_action_state_changed(None, move |_, _, _| s());
+    // Listing the actions describes the group and starts the service if it is not running.
+    group.list_actions();
 }

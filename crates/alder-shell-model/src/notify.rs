@@ -441,6 +441,47 @@ impl Notifications {
             .count()
     }
 
+    /// Put notifications saved by an earlier run back into history, oldest first. They keep their
+    /// ids (an id already in use is skipped) and are unread only if they were.
+    pub fn restore_history(&mut self, saved: Vec<(NotificationId, Incoming, bool)>) {
+        for (id, inc, unread) in saved {
+            if self.entries.contains_key(&id) {
+                continue;
+            }
+            self.seq = self.seq.saturating_add(1);
+            self.last_id = self.last_id.max(id.get());
+            let timeout = inc.timeout_ms.map(|ms| Millis(u64::from(ms)));
+            let n = Notification {
+                id,
+                app_name: inc.app_name,
+                desktop_entry: inc.desktop_entry,
+                icon: inc.icon,
+                summary: inc.summary,
+                body: inc.body,
+                actions: inc.actions,
+                urgency: inc.urgency,
+                timeout,
+            };
+            self.entries.insert(
+                id,
+                Entry {
+                    n,
+                    place: Place::History { unread },
+                    seq: self.seq,
+                },
+            );
+        }
+        self.trim();
+    }
+
+    /// Whether a history entry is unread (for saving).
+    pub fn is_unread(&self, id: NotificationId) -> bool {
+        matches!(
+            self.entries.get(&id).map(|e| &e.place),
+            Some(Place::History { unread: true })
+        )
+    }
+
     /// The user opened the centre: everything in history is read.
     pub fn mark_all_read(&mut self) {
         for e in self.entries.values_mut() {
@@ -450,6 +491,54 @@ impl Notifications {
         }
     }
 }
+
+/// History for the centre: one group per app, groups ordered by their newest notification,
+/// notifications newest first inside a group. The key is the app's identity (`desktop-entry`),
+/// else its display name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group<'a> {
+    pub key: String,
+    pub app_name: &'a str,
+    pub items: Vec<&'a Notification>,
+}
+
+impl Notification {
+    /// The app's identity: the `desktop-entry` hint, else the display name.
+    pub fn app_key(&self) -> &str {
+        self.desktop_entry.as_deref().unwrap_or(&self.app_name)
+    }
+}
+
+/// Group a newest-first list of notifications by app.
+pub fn group_by_app<'a>(newest_first: &[&'a Notification]) -> Vec<Group<'a>> {
+    let mut groups: Vec<Group<'a>> = Vec::new();
+    for n in newest_first {
+        match groups.iter_mut().find(|g| g.key == n.app_key()) {
+            Some(g) => g.items.push(n),
+            None => groups.push(Group {
+                key: n.app_key().to_owned(),
+                app_name: &n.app_name,
+                items: vec![n],
+            }),
+        }
+    }
+    groups
+}
+
+/// How long ago, as the centre says it: "now", "7 min", "3 h", "Yesterday", "5 days".
+pub fn age_label(seconds: u64) -> String {
+    let div = |by: u64| seconds.checked_div(by).unwrap_or(0);
+    match seconds {
+        0..=59 => "now".to_owned(),
+        60..=3599 => format!("{} min", div(60)),
+        3600..=86_399 => format!("{} h", div(3600)),
+        86_400..=172_799 => "Yesterday".to_owned(),
+        _ => format!("{} days", div(86_400)),
+    }
+}
+
+/// A notification older than this goes under "Earlier" in the centre.
+pub const EARLIER_AFTER_SECS: u64 = 86_400;
 
 /// A notification body as Pango markup: `<b>`, `<i>` and `<u>` survive when balanced, the five
 /// XML entities survive, and everything else is text. Always well-formed.

@@ -56,7 +56,7 @@ impl Toasts {
 /// The sending app's icon: the `app_icon` argument (a name or a path), else the icon of the
 /// `desktop-entry` hint's .desktop file, else of the one named like `app_name`, else a theme icon
 /// named like the app, else the generic one.
-fn icon(n: &Notification) -> gtk::Image {
+pub(crate) fn icon(n: &Notification, size: i32) -> gtk::Image {
     let theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
     let has = |name: &str| theme.as_ref().is_some_and(|t| t.has_icon(name));
     let from_entry = |id: &str| {
@@ -78,7 +78,7 @@ fn icon(n: &Notification) -> gtk::Image {
     } else {
         gtk::Image::from_icon_name("dialog-information")
     };
-    img.set_pixel_size(40);
+    img.set_pixel_size(size);
     img.add_css_class("app-icon");
     img.set_valign(gtk::Align::Start);
     img
@@ -90,7 +90,7 @@ fn toast(n: &Notification, shared: &Shared) -> gtk::Widget {
     if n.urgency == Urgency::Critical {
         card.add_css_class("critical");
     }
-    card.append(&icon(n));
+    card.append(&icon(n, 40));
 
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     text.set_hexpand(true);
@@ -125,7 +125,7 @@ fn toast(n: &Notification, shared: &Shared) -> gtk::Widget {
     let buttons: Vec<_> = n
         .actions
         .iter()
-        .filter(|(k, _)| k != "default")
+        .filter(|(k, _)| k != "default" && k != "inline-reply")
         .take(2)
         .collect();
     if !buttons.is_empty() {
