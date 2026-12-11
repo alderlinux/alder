@@ -70,6 +70,19 @@ RUN --mount=type=cache,target=/zig-cache \
     ZIG_GLOBAL_CACHE_DIR=/zig-cache DESTDIR=/out /opt/zig/zig build --prefix /usr \
       -Doptimize=ReleaseFast -Dcpu=baseline -Dinstalled-exe-path=/usr/bin/ghostty
 
+# ---- Stage 1c: out-of-tree kernel modules (NVIDIA, Broadcom wl) --------------------------------
+# Built against the exact kernel of the base image above, in a stage that never reaches the OS
+# image: only the signed RPMs it produces do. The kmod RPMs require `kernel-uname-r` of that
+# kernel, so a mismatch fails the build in `base`, and image/check-kmods.sh checks it again on
+# the finished image. image/kmods/build.sh explains the Secure Boot signing; the key arrives as a
+# build secret (`podman build --secret id=alder_kmod_key,src=... --secret id=alder_kmod_cert,src=...`)
+# and is never written to a layer.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS kmods
+COPY image/kmods/build.sh /usr/local/bin/alder-build-kmods
+RUN --mount=type=secret,id=alder_kmod_key,required=false \
+    --mount=type=secret,id=alder_kmod_cert,required=false \
+    /usr/local/bin/alder-build-kmods
+
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
@@ -109,6 +122,38 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       xdg-desktop-portal-gtk adw-gtk3-theme \
       rsms-inter-fonts google-noto-emoji-fonts \
     && dnf clean all
+
+# [not built] Hardware drivers, one image for everyone (owner decision, 11 December 2026): the
+# NVIDIA driver, Broadcom's wl, the Wi-Fi and Bluetooth firmware and the media codecs people need
+# are part of the image, not a variant of it. Without the hardware they are inert (image/README.md,
+# "Drivers"). Repositories are added here and removed again in the same layer: the release image
+# has no package manager, so a repository file on it could only mislead. The two modprobe files
+# removed here blacklist nouveau and brcmfmac for everybody; image/rootfs/usr/lib/modprobe.d/
+# replaces them with rules that only apply where the proprietary driver will take the hardware.
+#   NVIDIA   negativo17: userspace (GL, Vulkan, EGL-wayland, GBM, VA-API, CUDA libraries, nvidia-smi)
+#            and the open kernel modules, built in the `kmods` stage for this kernel.
+#   wl       RPM Fusion's wl-kmod, built the same way, and broadcom-wl for its metadata.
+#   codecs   RPM Fusion's mesa and ffmpeg codec packages and Intel's media driver.
+COPY --from=kmods /out/rpms/ /tmp/kmod-rpms/
+RUN set -e; fedora=$(rpm -E %fedora); \
+    curl -fsSL https://negativo17.org/repos/fedora-nvidia.repo -o /etc/yum.repos.d/fedora-nvidia.repo; \
+    dnf -y install \
+      "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$fedora.noarch.rpm" \
+      "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$fedora.noarch.rpm"; \
+    dnf -y --setopt=install_weak_deps=False install --allowerasing \
+      /tmp/kmod-rpms/*/kmod-nvidia-*.rpm /tmp/kmod-rpms/*/kmod-wl-*.rpm \
+      nvidia-driver nvidia-driver-cuda nvidia-driver-cuda-libs libva-nvidia-driver broadcom-wl \
+      mesa-va-drivers-freeworld intel-media-driver libavcodec-freeworld \
+      iwlwifi-dvm-firmware iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlegacy-firmware iwlbluetooth-firmware \
+      libertas-firmware atmel-firmware; \
+    mkdir -p /usr/share/alder; \
+    python3 -c 'import json; c=json.load(open("/usr/share/doc/nvidia-driver/supported-gpus.json"))["chips"]; print("\n".join(sorted({x["devid"][2:].lower() for x in c if "legacybranch" not in x})))' \
+      > /usr/share/alder/nvidia-open-devids; \
+    test "$(wc -l < /usr/share/alder/nvidia-open-devids)" -gt 200; \
+    rm -f /usr/lib/modprobe.d/nvidia.conf /usr/lib/modprobe.d/broadcom-wl-blacklist.conf; \
+    rpm -e --nodeps rpmfusion-free-release rpmfusion-nonfree-release; \
+    rm -rf /etc/yum.repos.d/fedora-nvidia.repo /etc/yum.repos.d/rpmfusion* /tmp/kmod-rpms; \
+    dnf clean all
 
 # KDE packages that stay for what they do, not for their launchers, are hidden from every
 # launcher (the shell's search, the grid and any other app list) with NoDisplay.
