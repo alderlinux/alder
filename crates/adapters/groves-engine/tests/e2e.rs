@@ -86,20 +86,20 @@ fn create_update_stop_start_remove_a_real_grove() {
         }
         // Limits can be set and removed on the running grove (Podman 5.0 and newer).
         if groves_core::limits::can_update(engine.client.podman_semver()) {
-            let cgroup = |file: &str| -> String {
+            let cgroup = |file: &str| -> Result<String, groves_engine::EngineError> {
                 let spec = groves_podman::ExecSpec::new(vec![
                     "cat".into(),
                     format!("/sys/fs/cgroup/{file}"),
                 ]);
-                let out = engine.client.exec(&name, &spec, |_, _| {}).unwrap();
-                String::from_utf8_lossy(&out.stdout).trim().to_owned()
+                let out = engine.client.exec(&name, &spec, |_, _| {})?;
+                Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
             };
             engine.change_limits(&def, Some(1), Some(512 * 1024 * 1024))?;
-            assert_eq!(cgroup("memory.max"), "536870912");
-            assert_eq!(cgroup("cpu.max"), "100000 100000");
+            assert_eq!(cgroup("memory.max")?, "536870912");
+            assert_eq!(cgroup("cpu.max")?, "100000 100000");
             engine.change_limits(&def, None, None)?;
-            assert_eq!(cgroup("memory.max"), "max");
-            assert!(cgroup("cpu.max").starts_with("max"));
+            assert_eq!(cgroup("memory.max")?, "max");
+            assert!(cgroup("cpu.max")?.starts_with("max"));
         }
         // Export an app, a command, then take them away again.
         {
@@ -182,6 +182,23 @@ fn create_update_stop_start_remove_a_real_grove() {
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "kept");
         Ok(())
     })();
+    if result.is_err() {
+        // Say why a container stopped (an intermittent failure on CI runners).
+        for args in [
+            vec!["inspect", "--format", "{{json .State}}", name.as_str()],
+            vec!["logs", "--tail", "40", name.as_str()],
+        ] {
+            let out = std::process::Command::new("podman").args(&args).output();
+            if let Ok(o) = out {
+                println!(
+                    "podman {}: {}{}",
+                    args[0],
+                    String::from_utf8_lossy(&o.stdout),
+                    String::from_utf8_lossy(&o.stderr)
+                );
+            }
+        }
+    }
     let _ = engine.remove(&name);
     let kept = root.join("home/Groves").join(&name).join("project-file");
     let survived = result.is_err() || kept.is_file();
