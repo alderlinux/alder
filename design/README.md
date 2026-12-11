@@ -27,7 +27,7 @@ This folder holds Alder's design language: what it is, what each milestone looks
 | Path | Contents |
 | --- | --- |
 | [`tokens.json`](tokens.json) | Version 3.1. Colours (light, four dark palettes, seven accents, the grove colours, frost), radii, spacing, type, motion and the shell's metrics. The source of every value |
-| [`mockups/`](mockups) | 38 images, 3456 x 2160, listed with a sentence each in [v3.md](v3.md#images) |
+| [`mockups/`](mockups) | 43 images, 3456 x 2160, listed with a sentence each in [v3.md](v3.md#images) |
 | [`mockups/src/`](mockups/src) | The pages, the kit and the styles the images are rendered from |
 | [`parity.md`](parity.md) | The points that hold everywhere, and how the points under each image are named |
 | [`fonts/`](fonts) | Inter, JetBrains Mono and Fraunces, variable, with their licences |
@@ -49,7 +49,7 @@ Not drawn in v3, and so not yet a contract: the lock screen and the login screen
 
 ## Regenerating
 
-The images are rendered from HTML by a headless Chromium. Rendering the 38 pages again from the sources here reproduces the committed images byte for byte.
+The images are rendered from HTML by a headless Chromium. Rendering the 43 pages again from the sources here reproduces the committed images byte for byte.
 
 ```sh
 node tools/build-tokens.mjs      # tokens.json -> mockups/src/tokens.css

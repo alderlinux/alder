@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Monitor, ending an app, dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="monitor.js"></script>
+<body><script>
+const { desk } = Alder, M = Monitor;
+// Ending an app is two steps. "End" asks the app to close, as its own window's close would, and the row says "Ending".
+// Only if it is still running after ten seconds does Monitor offer to force it, and says what that costs.
+document.body.innerHTML = desk('dusk', `
+  ${M.app({ ...M.GEOM, current: 'apps', tails: M.TAILS.busy },
+    { title: M.appsTitle(), actions: M.appsActions(), foot: M.appsFoot,
+      body: M.apps({ hover: false, chrome: { sel: true, sub: '<span class="pill busy" style="height:20px;font-size:11px">Ending</span>&nbsp; asked to close 10 s ago · 23 processes' } }),
+      overlay: M.alert('Chrome isn’t closing', 'It was asked to close 10 seconds ago and is still running. Force quit stops its 23 processes at once; anything unsaved in Chrome is lost.', 'Keep waiting', 'Force quit') })}
+  ${Scenes.bar({ extra: [{ app: 'monitor', n: 1, focus: true }], time: '20:14', st: { chrome: { attn: true } } })}
+`, 'dark-charcoal');
+</script></body>
