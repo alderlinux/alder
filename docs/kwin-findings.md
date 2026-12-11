@@ -204,3 +204,9 @@ services started after KWin get it through the manager environment).
 - **Actions over D-Bus are enough for the taskbar.** `gio::DBusActionGroup` on `org.alder.Launcher` gives the bar the toggles and a read-only `mode` state (for the pressed button) with no protocol of our own; listing the actions also activates the service.
 - **Translucent panels need the blur capability, not the global.** `alder_ui::blur_enabled()` now asks `frost::supported()` as well; without it a `frost-panel` surface showed the unblurred window behind it in the VM.
 - **`kcm_*.desktop` files are the System Settings pages** and `AppInfo::all()` returns them; they carry their own `Exec=systemsettings kcm_x`, so opening a settings result is launching its desktop file.
+
+## Findings from the notification centre (KWin 6.8.4, GTK 4.24.2)
+
+- **A parent that claims the click swallows its buttons' clicks.** A `GestureClick` on the card that calls `set_state(Claimed)` in `pressed` (to stop the veil behind it closing the panel) made every button inside it dead under real pointer input: the button hovered but never emitted `clicked`. The centre lets the veil test what was hit (`pick`) instead. Quick settings uses the claiming pattern for its card; its buttons should be checked under real clicks.
+- **A resident presenter exports its state as `GAction`s.** `org.alder.Notifyd` (the same process as the toasts) exports `toggle` plus read-only `mode`, `count` and `dnd`; the taskbar reads them through `gio::DBusActionGroup`, as it does for the launcher and quick settings. `DBusActionGroup` emits `action-added` (not `state-changed`) for the initial state, so the bar syncs on both.
+- **The history survives a `SIGKILL` of the presenter** because it is saved to `$XDG_STATE_HOME/alder/notifications.gv` after every change; systemd restarts the service in a second and it reloads. Ages are wall-clock seconds saved with each entry (the model's clock is monotonic).
