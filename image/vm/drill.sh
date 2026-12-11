@@ -128,11 +128,6 @@ log "   layout:"
 [[ "$FILESYSTEM" != btrfs ]] || vm_sudo btrfs subvolume list /sysroot | sed 's/^/   /'
 "${SSH[@]}" 'findmnt -n -o TARGET,SOURCE,OPTIONS /sysroot /var /boot; cat /proc/cmdline' | sed 's/^/   /'
 gpt_auto_evidence
-# A control that did not do what it says proves nothing (run 48653232814's sed left the recipe
-# broken and the mask absent for the wrong reason), so the drill checks the mask is as intended.
-want=${EXPECT_GPT_AUTO_MASK:-present}
-if "${SSH[@]}" 'test "$(readlink /etc/systemd/system-generators/systemd-gpt-auto-generator)" = /dev/null'; then have=present; else have=absent; fi
-[[ "$have" == "$want" ]] || fail "the gpt-auto mask is $have in the image, the run wanted it $want"
 check_boot "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"

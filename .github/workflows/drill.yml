@@ -19,7 +19,6 @@ on:
         default: none
         options:
           - none
-          - unmask-gpt-auto   # build without the systemd-gpt-auto-generator mask
           - no-upgrade        # B is never published: "expected B"
           - lose-home         # the /var/home marker is deleted: "did not survive"
           - no-rollback       # bootc rollback skipped: "expected A"
@@ -65,12 +64,6 @@ jobs:
         run: docker run -d --name alder-dev-registry -p 127.0.0.1:5000:5000 registry:2
       - name: Self-test of the drill's verdicts (canned input, no VM)
         run: DRILL_SELFTEST=1 ALDER_OUT="$RUNNER_TEMP/selftest" image/vm/drill.sh
-      - name: Control - build without the gpt-auto mask
-        if: ${{ inputs.control == 'unmask-gpt-auto' }}
-        run: |
-          sed -i 's#ln -s /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator#true#' image/Containerfile
-          ! grep -q 'ln -s /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator' image/Containerfile
-          git diff --stat; git diff image/Containerfile
       - name: Build image A and image B (B differs from A by one marker)
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm"
@@ -82,8 +75,7 @@ jobs:
           set -o pipefail  # without it, tee would hide the drill's exit status
           [ -n '${{ inputs.filesystem }}' ] && export FILESYSTEM='${{ inputs.filesystem }}'
           c='${{ inputs.control }}'
-          [ "$c" = unmask-gpt-auto ] && export EXPECT_GPT_AUTO_MASK=absent
-          case "$c" in none|unmask-gpt-auto|"") ;; *) export DRILL_SABOTAGE="$c";; esac
+          case "$c" in none|"") ;; *) export DRILL_SABOTAGE="$c";; esac
           image/vm/drill.sh 2>&1 | tee "$RUNNER_TEMP/drill.log"
       - name: Keep the evidence
         if: always()
