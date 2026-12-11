@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Terminal, new tab</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script>
+<body><script>
+const { desk } = Alder, T = Terminal;
+// The arrow beside + opens the new-tab menu: every grove with its monogram, its state and its key, the default
+// first (Ctrl+T opens it without the menu). A stopped grove starts when it is opened. The pointer is on rust, which
+// offers a split as well as a tab. The host is last and set apart, for bootc and updates.
+document.body.innerHTML = desk('dawn', `
+  ${T.app(T.GEOM, {
+    newOpen: true,
+    tabs: [{ g: 'work', t: 'alder', on: true }, { g: 'work', t: 'hugo server', run: true }, { g: 'rust', t: 'cargo watch' }],
+    body: T.pane({ html: T.session({ still: true }), marks: [[18, 'ok'], [38, 'err'], [62, 'ok'], [80, 'ok'], [90, 'ok']], thumb: [56, 44] }),
+    overlay: T.newMenu({ style: 'left:8px;top:44px' }),
+  })}
+  ${T.bar()}
+`);
+</script></body>
