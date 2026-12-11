@@ -166,15 +166,14 @@ RUN for f in kdesystemsettings gnome-system-monitor-kde org.kde.kmenuedit org.kd
     done \
     && sed -i '/^OnlyShowIn=/d' /usr/share/applications/systemsettings.desktop
 
-# [confirmed] On a disk installed with `bootc install to-disk`, systemd-gpt-auto-generator
-# mounts the EFI partition over /boot. ostree-finalize-staged, which finalises a staged
-# deployment at shutdown, then fails ("Remounting /boot read-write: Invalid argument"), and
-# the staged update is dropped without a word: the machine restarts into the old image.
-# With the generator masked, the A -> B -> A drill passed in a VM on 10 December 2026.
-# The mask is blunt (it turns off every automatic GPT mount); narrowing it to the one mount,
-# and keeping the drill running so this cannot come back unseen, are Phase 0 issues.
-RUN mkdir -p /etc/systemd/system-generators \
-    && ln -s /dev/null /etc/systemd/system-generators/systemd-gpt-auto-generator
+# [seen] systemd-gpt-auto-generator is NOT masked. On 10 December 2026 a drill run was read as "the
+# generator mounts the EFI partition over /boot and ostree-finalize-staged then fails"; the mask
+# was added for that. The CI drill (#274, #286) could not reproduce it: with the generator
+# active, on btrfs and on XFS, it only adds an idle boot.automount over /boot (it points at the
+# boot.mount ostree already generated), the EFI partition is never mounted, the staged update
+# is finalised and A -> B -> A passes. The drill now asserts both (no vfat on /boot; the finalize
+# unit succeeded), so the fault cannot return unseen. Not yet tried: the LUKS2 layout (#253),
+# which adds a /boot partition of its own.
 
 # [seen] Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
 COPY image/rootfs/ /
