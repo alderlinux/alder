@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Monitor, processor</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="monitor.js"></script>
+<body><script>
+const { desk } = Alder, M = Monitor;
+// The processor in detail: the minute stacked by who used it, the twelve cores, and the grove's six marked.
+document.body.innerHTML = desk('dawn', `
+  ${M.app({ ...M.GEOM, current: 'cpu', tails: M.TAILS.busy },
+    { title: '', actions: M.headActions(), body: M.processor() })}
+  ${Scenes.bar({ extra: [{ app: 'monitor', n: 1, focus: true }] })}
+`);
+</script></body>

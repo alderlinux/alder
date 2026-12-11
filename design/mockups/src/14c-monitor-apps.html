@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Monitor, apps and groves</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="monitor.js"></script>
+<body><script>
+const { desk } = Alder, M = Monitor;
+// Apps and groves in one table, by processor. The rust grove is open: the real processes inside it, its limits, its actions.
+document.body.innerHTML = desk('dawn', `
+  ${M.app({ ...M.GEOM, current: 'apps', tails: M.TAILS.busy },
+    { title: M.appsTitle(), actions: M.appsActions(), body: M.apps(), foot: M.appsFoot })}
+  ${Scenes.bar({ extra: [{ app: 'monitor', n: 1, focus: true }] })}
+`);
+</script></body>
