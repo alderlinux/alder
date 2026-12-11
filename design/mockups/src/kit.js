@@ -37,6 +37,12 @@
       far: '#31493E', near: '#080E0B', mist: '#6B5A45', water: ['#7A5238', '#1B2B25'],
       grain: 0.07, stars: true,
     },
+    night: {
+      sky: [['0', '#060B10'], ['0.40', '#0B1620'], ['0.62', '#14242A'], ['0.74', '#243A3C']],
+      sun: '#EDE6D2', glow: '#B9C8C8', glowOpacity: 0.30,
+      far: '#22343A', near: '#05090A', mist: '#3C5258', water: ['#2E4448', '#0B1517'],
+      grain: 0.07, stars: true, moon: true,
+    },
   };
 
   function ridge(r, w, h, base, amp, detail) {
@@ -78,7 +84,7 @@
     const r = rng(seed);
     const id = `wp-${mood}-${seed}`;
     const horizon = h * 0.615;
-    const sunX = w * 0.735, sunY = horizon - h * (mood === 'dawn' ? 0.075 : 0.012), sunR = h * 0.062;
+    const sunX = w * 0.735, sunY = m.moon ? horizon - h * 0.30 : horizon - h * (mood === 'dawn' ? 0.075 : 0.012), sunR = m.moon ? h * 0.045 : h * 0.062;
     const layers = [];
     const defs = [];
     const N = 7;
@@ -111,7 +117,7 @@
           streaks += `<rect x="${sx.toFixed(0)}" y="${sy.toFixed(1)}" width="${sw.toFixed(0)}" height="${lerp(1, 2.6, r()).toFixed(1)}" rx="1.3" fill="${r() > 0.5 ? m.mist : m.near}" opacity="${lerp(0.06, 0.22, r()).toFixed(2)}"/>`;
         }
         // sun path on the water
-        const path = `<ellipse cx="${sunX}" cy="${base + h * 0.03}" rx="${h * 0.05}" ry="${h * 0.06}" fill="${m.glow}" opacity="0.5" filter="url(#${id}-soft)"/>`;
+        const path = `<ellipse cx="${sunX}" cy="${base + h * 0.03}" rx="${h * (m.moon ? 0.03 : 0.05)}" ry="${h * 0.06}" fill="${m.glow}" opacity="${m.moon ? 0.35 : 0.5}" filter="url(#${id}-soft)"/>`;
         layers.push(`<rect x="-20" y="${(base - amp).toFixed(1)}" width="${w + 40}" height="${h * 0.14}" fill="url(#${id}-w)"/>${path}${streaks}`);
         continue;
       }
@@ -120,7 +126,7 @@
     }
     let stars = '';
     if (m.stars) {
-      for (let k = 0; k < 90; k++) stars += `<circle cx="${(r() * w).toFixed(0)}" cy="${(r() * horizon * 0.62).toFixed(0)}" r="${lerp(0.5, 1.3, r()).toFixed(1)}" fill="#F4EEDF" opacity="${lerp(0.15, 0.7, r()).toFixed(2)}"/>`;
+      for (let k = 0; k < (m.moon ? 160 : 90); k++) stars += `<circle cx="${(r() * w).toFixed(0)}" cy="${(r() * horizon * 0.62).toFixed(0)}" r="${lerp(0.5, 1.3, r()).toFixed(1)}" fill="#F4EEDF" opacity="${lerp(0.15, 0.7, r()).toFixed(2)}"/>`;
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice">
   <defs>
@@ -134,7 +140,7 @@
   <rect width="${w}" height="${h}" fill="url(#${id}-sky)"/>
   ${stars}
   <circle cx="${sunX}" cy="${sunY}" r="${h * 0.42}" fill="url(#${id}-glow)"/>
-  <circle cx="${sunX}" cy="${sunY}" r="${sunR}" fill="${m.sun}"/>
+  ${m.moon ? `<mask id="${id}-crescent"><circle cx="${sunX}" cy="${sunY}" r="${sunR}" fill="#fff"/><circle cx="${sunX + sunR * 0.42}" cy="${sunY - sunR * 0.22}" r="${sunR * 0.86}" fill="#000"/></mask><circle cx="${sunX}" cy="${sunY}" r="${sunR}" fill="${m.sun}" mask="url(#${id}-crescent)"/>` : `<circle cx="${sunX}" cy="${sunY}" r="${sunR}" fill="${m.sun}"/>`}
   ${layers.join('\n  ')}
   ${window.ALDER_GRAIN ? `<rect width="${w}" height="${h}" filter="url(#${id}-grain)" style="mix-blend-mode:overlay"/>` : ''}
 </svg>`;

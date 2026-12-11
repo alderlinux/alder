@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Terminal, settings</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script>
+<body><script>
+const { desk } = Alder, T = Terminal;
+// Settings, General: where new tabs open (the default grove, shared with Groves), what happens with no grove,
+// the font and its size, colours from Alder's palettes, the cursor, the command marks and the keys used most.
+document.body.innerHTML = desk('dawn', `
+  ${T.settings(T.GEOM)}
+  ${T.bar()}
+`);
+</script></body>

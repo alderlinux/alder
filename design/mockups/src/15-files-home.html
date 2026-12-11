@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, Home</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files;
+// Home in grid view. Above the folder's own items, the files touched last wherever they are: Continue.
+document.body.innerHTML = desk('dawn', `
+  ${F.app({ ...F.GEOM, side: { current: 'home' } }, {
+    head: F.head({ path: [[icon('house', 15), 'Home']] }),
+    body: F.home(),
+    foot: F.foot('<span>9 folders, 8 files</span><span class="faint">·</span><span>212 GB free of 512 GB</span>', '<span>“Pictures” selected, 1,206 items</span>') })}
+  ${Scenes.bar({ focus: 'files' })}
+`);
+</script></body>

@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Terminal</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script>
+<body><script>
+const { desk } = Alder, T = Terminal;
+// A new window opens in the default grove, work: no host shell on the way. A real session in it: a pull, a failed
+// test with the pointer on the error's path (Ctrl+click opens Editor at the line), the fix passing, the push.
+// Each command is a block in the gutter; the failed one is brick and carries its exit status and time.
+document.body.innerHTML = desk('dawn', `
+  ${T.app(T.GEOM, {
+    tabs: [{ g: 'work', t: 'alder', on: true }, { g: 'work', t: 'hugo server', run: true }, { g: 'rust', t: 'cargo watch' }],
+    body: T.pane({ html: T.SESSION, marks: [[18, 'ok'], [38, 'err'], [62, 'ok'], [80, 'ok'], [90, 'ok']], thumb: [56, 44],
+      over: T.linkTt('left:428px;top:198px') + T.hand('left:318px;top:206px') }),
+  })}
+  ${T.bar()}
+`);
+</script></body>

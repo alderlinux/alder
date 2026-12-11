@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Monitor, overview, dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="monitor.js"></script>
+<body><script>
+const { desk } = Alder, M = Monitor;
+// The same page in the evening, in warm charcoal, when nothing is working hard: the headline says so and stops there.
+document.body.innerHTML = desk('dusk', `
+  ${M.app({ ...M.GEOM, current: 'overview', tails: M.TAILS.calm },
+    { title: '<h2>Overview</h2>', actions: M.headActions(), body: M.overview({ state: 'calm' }) })}
+  ${Scenes.bar({ extra: [{ app: 'monitor', n: 1, focus: true }], time: '20:14' })}
+`, 'dark-charcoal');
+</script></body>

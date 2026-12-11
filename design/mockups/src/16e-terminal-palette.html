@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Terminal, command palette</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script>
+<body><script>
+const { desk } = Alder, T = Terminal;
+const m = t => `<b>${t}</b>`;
+// Ctrl+Shift+P: one search over actions, groves, open tabs and the commands you ran (shell integration keeps them,
+// with the grove they ran in). Typing a grove's name gathers everything about it.
+document.body.innerHTML = desk('dawn', `
+  ${T.app(T.GEOM, {
+    tabs: [{ g: 'work', t: 'alder', on: true }, { g: 'work', t: 'hugo server', run: true }, { g: 'rust', t: 'cargo watch' }],
+    body: T.pane({ html: T.session({ still: true }), marks: [[18, 'ok'], [38, 'err'], [62, 'ok'], [80, 'ok'], [90, 'ok']], thumb: [56, 44] }),
+    overlay: `<div class="tm-scrim"></div>` + T.palette({ q: 'rust', count: '7 results', style: 'left:330px;top:84px', groups: [
+      ['Groves', [
+        ['grove', 'rust', `New tab in ${m('rust')}`, 'Fedora 45 · running', ['Ctrl', 'Alt', '2'], true],
+        ['grove', 'rust', `Split right in ${m('rust')}`, '', ['Alt', '↵']],
+        ['act', 'refresh-cw', `Update ${m('rust')}`, '14 packages · in Groves'],
+      ]],
+      ['Open tabs', [
+        ['tab', 'rust', `${m('rust')} · cargo watch`, 'Tab 3 · watching for 38 min'],
+      ]],
+      ['Commands you ran in rust', [
+        ['hist', 'history', '<span class="mono">cargo build --release</span>', 'Yesterday · 4 min 12 s'],
+        ['hist', 'history', '<span class="mono">cargo clippy --all-targets -p alder-shell-model</span>', 'Yesterday · 9.4 s'],
+        ['hist', 'history', '<span class="mono">sudo dnf install mold</span>', '3 days ago'],
+      ]],
+    ] }),
+  })}
+  ${T.bar()}
+`);
+</script></body>

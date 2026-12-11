@@ -128,6 +128,7 @@ window.alder-bar .clock .d {{ font-size: {clock_d}px; font-weight: 450; color: @
     s.push_str(&launcher(t, p, blur));
     s.push_str(&quick_settings(t, p, blur));
     s.push_str(&centre(t, p, blur));
+    s.push_str(&tray(t, p, blur));
     s
 }
 
@@ -388,4 +389,34 @@ window.alder-bar .tb-btn.pressed {{ background: @alder-fill-2; box-shadow: inset
 
 fn rgba_alpha(p: &Palette, name: &str, factor: f32) -> String {
     crate::rgba(p.get(name).faded(factor))
+}
+
+/// The tray chevron and its popover: icons from status-notifier apps, one small frosted card.
+fn tray(t: &Tokens, p: &Palette, blur: bool) -> String {
+    let c = |name: &str| rgba(p.get(name));
+    let panel = if blur { "frost-panel" } else { "solid-panel" };
+    format!(
+        "
+window.alder-bar .tray-chevron {{ min-width: 26px; padding: 0; border-radius: {tile_r}px; min-height: 40px; }}
+window.alder-bar .tray-chevron image {{ color: @alder-ink-2; }}
+window.alder-bar .tray-chevron.attn image {{ color: @alder-accent; }}
+popover.tray-pop > contents {{ background: {panel_bg}; color: @alder-shell-ink; border-radius: {card_r}px;
+  border: 1px solid @alder-frost-edge; box-shadow: 0 1px 2px {shadow_soft}, 0 14px 44px -8px {shadow}; padding: {sp2}px; }}
+popover.tray-pop .tray-item {{ min-width: 36px; min-height: 36px; padding: 0; background: none; border: none;
+  box-shadow: none; border-radius: {tile_r}px; }}
+popover.tray-pop .tray-item:hover {{ background: @alder-fill-2; }}
+popover.qs-menu modelbutton {{ min-height: 30px; padding: 0 {sp3}px; border-radius: {chip_r}px; color: @alder-ink; }}
+popover.qs-menu modelbutton:hover {{ background: @alder-fill-2; }}
+popover.qs-menu modelbutton:disabled {{ color: @alder-ink-3; }}
+popover.qs-menu separator {{ background: @alder-hairline; min-height: 1px; margin: 4px 0; }}
+",
+        panel_bg = c(panel),
+        card_r = t.radius("card"),
+        tile_r = t.radius("tile"),
+        chip_r = t.radius("chip"),
+        sp2 = t.space("2").unwrap_or(0.0),
+        sp3 = t.space("3").unwrap_or(0.0),
+        shadow = rgba_alpha(p, "shadow", 0.34),
+        shadow_soft = rgba_alpha(p, "shadow", 0.14),
+    )
 }

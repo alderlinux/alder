@@ -1,0 +1,69 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Terminal, splits, dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script>
+<body><script>
+const { desk } = Alder, T = Terminal, { s, block, live, link, hit } = T;
+// Evening, warm charcoal. One tab split three ways: clippy in rust (focused, searching its output for "warning"),
+// a test watcher in rust, and the site's server in work, each pane labelled with its grove. The release build in
+// the second tab finished while it was out of sight: its tab carries a check, and the shell shows a toast.
+const W = t => s('y', t, 1);
+const left = [
+  block({ g: 'rust', dir: 'alder', cmd: 'cargo clippy --all-targets -p alder-shell-model', dur: '9.4 s', out: [
+    `${s('g', '    Checking', 1)} alder-shell-model v0.1.0 (crates/alder-shell-model)`,
+    `${hit(W('warning'))}${s('w', ': this `if` has identical blocks', 1)}`,
+    `   ${s('b', '-->')} crates/alder-shell-model/src/model.rs:142:9`,
+    `    ${s('b', '|')}`,
+    `${s('b', '142')} ${s('b', '|')}         if self.pinned.contains(&app) { order } else { order }`,
+    `    ${s('b', '|')}         ${s('y', '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^', 1)}`,
+    `    ${s('b', '=')} ${s('w', 'help', 1)}: for further information visit ${link('https://rust-lang.github.io/rust-clippy/…')}`,
+    '',
+    `${hit(W('warning'), true)}${s('w', ': redundant clone', 1)}`,
+    `   ${s('b', '-->')} crates/alder-shell-model/src/props.rs:58:43`,
+    `    ${s('b', '|')}`,
+    `${s('b', '58')}  ${s('b', '|')}     let snapshot = history.last().cloned().clone();`,
+    `    ${s('b', '|')}                                           ${s('y', '^^^^^^^^', 1)} ${s('c', 'help: remove this', 1)}`,
+    '',
+    `${hit(W('warning'))}${s('w', ': `alder-shell-model` (lib) generated 2 ', 1)}${hit(s('w', 'warning', 1))}${s('w', 's', 1)}`,
+    `${s('g', '    Finished', 1)} \`dev\` profile [unoptimized + debuginfo] target(s) in 9.38s`] }),
+  block({ g: 'rust', dir: 'alder', cmd: 'git diff --stat', out: [
+    ` crates/alder-shell-model/src/model.rs | 6 ${s('g', '+++')}${s('r', '---')}`,
+    ` 1 file changed, 3 insertions(+), 3 deletions(-)`] }),
+  live('rust', 'alder'),
+].join('');
+const watch = [
+  block({ g: 'rust', dir: 'snap', cmd: 'cargo watch -x test', st: 'run', dur: 'watching · 38 min', out: [
+    s('d', "[Running 'cargo test']"),
+    'running 9 tests',
+    s('g', '.........'),
+    `test result: ${s('g', 'ok')}. 9 passed; 0 failed; finished in 0.07s`,
+    s('d', '[Finished running. Exit status: 0]'),
+    '',
+    s('d', "[Running 'cargo test']"),
+    'running 9 tests',
+    s('g', '.........'),
+    `test result: ${s('g', 'ok')}. 9 passed; 0 failed; finished in 0.06s`,
+    s('d', '[Finished running. Exit status: 0]')] }),
+].join('');
+const hugo = [
+  block({ g: 'work', dir: 'site', cmd: 'hugo server', st: 'run', dur: 'running · 2 h', out: [
+    'Watching for changes in ~/Projects/site/{content,layouts,static}',
+    'Built in 212 ms',
+    `Web Server is available at ${link('http://localhost:1313/')}`,
+    'Press Ctrl+C to stop',
+    '',
+    `Change detected, rebuilding site (#14).`,
+    `${s('d', '2026-12-10 20:11:42')} Source changed /content/notes/terminal.md`,
+    'Total in 38 ms'] }),
+].join('');
+document.body.innerHTML = desk('dusk', `
+  ${T.app({ ...T.GEOM }, {
+    tabs: [{ g: 'rust', t: 'alder', on: true, panes: 3 }, { g: 'rust', t: 'release build', done: true }, { g: 'work', t: 'site' }],
+    body: `${T.pane({ html: left, focus: true, label: ['rust', '~/Projects/alder'], style: 'flex:1.32', marks: [[20, 'hit'], [44, 'hit'], [66, 'hit'], [70, 'hit']], thumb: [52, 48],
+        search: T.search('warning', 2, 4) })}
+      <div class="tm-vsep"></div>
+      <div class="tm-col">${T.pane({ html: watch, dim: true, label: ['rust', '~/Projects/alder/crates/snap'] })}<div class="tm-hsep"></div>${T.pane({ html: hugo, dim: true, label: ['work', '~/Projects/site'] })}</div>`,
+  })}
+  ${Shell.toast({ app: 'terminal', title: 'Release build finished', when: 'now', body: '<span class="mono">cargo build --release</span> took 4 min 12 s, in a tab you weren’t looking at.', actions: ['Show tab', 'Dismiss'], grove: 'rust' })}
+  ${T.bar({ time: '20:14' })}
+`, 'dark-charcoal');
+</script></body>

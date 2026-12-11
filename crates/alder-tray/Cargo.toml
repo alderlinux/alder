@@ -1,0 +1,16 @@
+[package]
+name = "alder-tray"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "StatusNotifier tray for Alder: the watcher (org.kde.StatusNotifierWatcher), the host and dbusmenu, on GIO"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-shell-model = { path = "../alder-shell-model" }
+gio = "0.22"
+glib = "0.22"

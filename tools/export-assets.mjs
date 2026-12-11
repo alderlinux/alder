@@ -14,7 +14,7 @@ const { Alder, ICONS } = ctx.window;
 
 const out = path.join(here, '../design/assets');
 for (const d of ['wallpapers', 'app-icons', 'symbolic']) fs.mkdirSync(path.join(out, d), { recursive: true });
-for (const mood of ['dawn', 'dusk']) fs.writeFileSync(path.join(out, 'wallpapers', `fen-${mood}.svg`), Alder.wallpaper(mood, 3840, 2400, 11) + '\n');
+for (const mood of ['dawn', 'dusk', 'night']) fs.writeFileSync(path.join(out, 'wallpapers', `fen-${mood}.svg`), Alder.wallpaper(mood, 3840, 2400, 11) + '\n');
 for (const k of Object.keys(Alder.APPS)) {
   // Stand-ins for other people's apps are not Alder's artwork, and an alias is a second name for one drawing.
   if (Alder.APPS[k].placeholder || Alder.APPS[k].alias) continue;

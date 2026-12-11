@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "alder-daylight"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "alder-kwin"
 version = "0.1.0"
 dependencies = [
@@ -82,6 +89,7 @@ dependencies = [
  "alder-shell-model",
  "alder-system",
  "alder-tokens",
+ "alder-tray",
  "alder-ui",
  "gio-unix",
  "glib-unix",
@@ -94,6 +102,15 @@ name = "alder-tokens"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "alder-tray"
+version = "0.1.0"
+dependencies = [
+ "alder-shell-model",
+ "gio",
+ "glib",
 ]
 
 [[package]]
@@ -111,6 +128,7 @@ dependencies = [
 name = "alder-wallpaper"
 version = "0.1.0"
 dependencies = [
+ "alder-daylight",
  "alder-ui",
  "gtk4",
  "gtk4-layer-shell",

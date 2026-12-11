@@ -8,6 +8,7 @@
 
 mod bar;
 mod launch;
+mod tray;
 
 use std::cell::RefCell;
 use std::rc::Rc;

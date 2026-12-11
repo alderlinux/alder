@@ -8,7 +8,7 @@ use gtk::{gio, glib};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
-use crate::{Shared, launch};
+use crate::{Shared, launch, tray};
 
 /// Where the Alder mark is installed.
 const MARK: &str = "/usr/share/alder/alder-mark.svg";
@@ -119,6 +119,17 @@ impl Bar {
         clock_btn.set_child(Some(&clock_row));
         clock_btn.set_tooltip_text(Some("Notifications and calendar"));
         wire_notifications(&clock_btn, &count, &moon);
+        // The tray chevron: absent until an app has a visible status-notifier item.
+        let chevron = gtk::Button::new();
+        chevron.add_css_class("tb-btn");
+        chevron.add_css_class("tray-chevron");
+        chevron.set_valign(gtk::Align::Center);
+        let chev_glyph = gtk::Image::from_icon_name("go-up-symbolic");
+        chev_glyph.set_pixel_size(14);
+        chevron.set_child(Some(&chev_glyph));
+        chevron.set_tooltip_text(Some("Tray"));
+        tray::wire(&chevron);
+        right.append(&chevron);
         right.append(&status);
         right.append(&clock_btn);
 

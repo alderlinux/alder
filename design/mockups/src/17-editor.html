@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Editor, a Markdown note with its preview</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="editor.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="editor.js"></script>
+<body><script>
+const { desk } = Alder, E = Editor;
+// A note in ~/Notes, the source beside its preview. The outline follows the caret; everything is saved as you type.
+document.body.innerHTML = desk('dawn', `
+  ${E.app(E.GEOM, E.note())}
+  ${Scenes.bar({ focus: 'editor' })}
+`);
+</script></body>

@@ -116,3 +116,45 @@ bootc upgrade        # stage B
 systemctl reboot
 bootc rollback       # back to A
 ```
+
+## Drivers
+
+Owner decision, 11 December 2026: there is **one image for everyone**. The NVIDIA driver and the proprietary Wi-Fi and Bluetooth drivers and firmware people need are in it; there is no `-nvidia` variant. On a machine without the hardware the modules do not load and nothing runs.
+
+| What | How | Why |
+| --- | --- | --- |
+| NVIDIA kernel modules | NVIDIA's **open** modules (`nvidia`, `nvidia-drm`, `nvidia-modeset`, `nvidia-uvm`, `nvidia-peermem`), built from [negativo17's `nvidia-kmod` SRPM](https://negativo17.org/nvidia-driver/) in the `kmods` stage of the `Containerfile`, against the image's exact kernel | Universal Blue prebuilds kmods in separate images (`ublue-os/akmods-*`) for *their* kernel; Alder uses Fedora's own `fedora-bootc` kernel, which would drift from theirs. Building in our own stage means the kernel and modules cannot disagree. A kmod RPM requires `kernel-uname-r` of one kernel, so a mismatch fails the build, and `check-kmods.sh` checks again on the finished image |
+| NVIDIA userspace | negativo17 `nvidia-driver` (GL, EGL, EGL-wayland, GBM, Vulkan), `nvidia-driver-cuda` and `-cuda-libs` (`nvidia-smi`, `libcuda`, NVML, NVENC/NVDEC), `libva-nvidia-driver` | Same version as the modules (checked). KWin Wayland needs GBM, EGL-wayland and `nvidia-drm.modeset=1`, set in `modprobe.d/alder-gpu.conf` (an option, not a kernel argument: it only applies when the module loads) |
+| Older NVIDIA cards | **Maxwell, Pascal and Volta (GTX 7xx to 10xx, Titan V) keep nouveau** (NVK for Vulkan). The open modules do not support them and NVIDIA's current branch no longer builds for them | The `nouveau` module is not blacklisted. It is replaced by `/usr/libexec/alder-gpu-guard`, which refuses to load nouveau only when an NVIDIA display device matches the `nvidia` module's aliases *and* the module can load (no lockdown, or its signer is in the kernel's keyring). So Turing and newer use `nvidia`; older cards, non-NVIDIA machines and Secure Boot machines that have not enrolled the key keep today's behaviour. The package's own `blacklist nouveau` file is deleted from the image |
+| Containers | The GPU libraries are in the image. `nvidia-container-toolkit` is **not**: it is not in negativo17 or Fedora, only in NVIDIA's own repository | GPU in Groves is a follow-up: add NVIDIA's repository for one package and a CDI-generation unit |
+| Broadcom Wi-Fi | `kmod-wl` built in the same stage from RPM Fusion's `wl-kmod`, plus `broadcom-wl`. ssb, bcma, b43, b43legacy and brcmsmac are blacklisted so `wl` wins. **`brcmfmac` is not**, though the stock package blacklists it: it drives newer chips that `wl` does not | |
+| Wi-Fi and Bluetooth firmware | Fedora's `linux-firmware` subpackages: Intel (`iwlwifi-dvm/mvm/mld`, `iwlegacy`, `iwlbluetooth`), Atheros, Realtek, MediaTek, Broadcom (`brcmfmac`), Marvell/NXP, TI, Atmel, Libertas | The `fedora-bootc` base installs without weak dependencies and lacked the Intel Wi-Fi and Bluetooth ones |
+| Media codecs | RPM Fusion: `mesa-va-drivers-freeworld` (H.264/HEVC VA-API on AMD), `intel-media-driver`, `libavcodec-freeworld` (full codecs for Qt/KDE and native apps) | What Bluefin ships by default |
+
+**Size** (local, uncompressed, release image): 4.35 GB before, 5.93 GB after, **+1.58 GB**. Of that about 1 GB is NVIDIA userspace and firmware (`nvidia-driver-libs` 383 MB, `-cuda-libs` 469 MB, `nvidia-kmod-common`'s GSP firmware 108 MB, `nvidia-driver-common` 133 MB, compressed sizes), about 100 MB is Intel Wi-Fi and Bluetooth firmware, 95 MB is the VA-API drivers. The CUDA libraries are the one piece that could go (they also hold NVDEC/NVENC, which `libva-nvidia-driver` needs). Updates still transfer only changed layers.
+
+Not included: 32-bit libraries (Steam and Wine arrive as Flatpaks, which bring their own NVIDIA GL extension; **its version must match the driver**, which negativo17 may bump before Flathub follows), the closed-module NVIDIA branch, Optimus switching tools.
+
+### Secure Boot
+
+Out-of-tree modules load under Secure Boot only if signed by a key the machine trusts. Every module is signed in the `kmods` stage (`kmods/build.sh`):
+
+- **With the project key**: the build secrets `alder_kmod_key` and `alder_kmod_cert` (`podman build --secret id=alder_kmod_key,src=KEY --secret id=alder_kmod_cert,src=CERT`; `vm/build.sh` takes `ALDER_KMOD_KEY_FILE` and `ALDER_KMOD_CERT_FILE`). The public certificate is shipped at `/usr/share/alder/secureboot/alder-kmod.der`. CI uses it only on pushes to main, from the repository secrets `ALDER_KMOD_KEY` and `ALDER_KMOD_CERT`, and then requires it (`check-kmods.sh --require-project-signature`).
+- **Without them** (pull requests, local builds): a throwaway key made inside the build and discarded. Those modules load with Secure Boot off; with it on, the guard leaves nouveau running, so the machine still gets a desktop.
+
+**Owner action:** run `image/kmods/make-signing-key.sh <empty dir>` once, add the two repository secrets it describes, keep an offline copy of the key. Nothing is committed and no key exists yet.
+
+**User action, once per machine, with Secure Boot on:**
+
+```sh
+sudo mokutil --import /usr/share/alder/secureboot/alder-kmod.der   # choose a one-time password
+systemctl reboot                                                    # at the blue MOK screen: Enroll MOK, enter the password
+```
+
+### Checks
+
+`check-kmods.sh <image>` (CI, in the drill job): one kernel; nvidia and wl modules have that kernel's vermagic and `modinfo` works; modules are signed; kernel modules and userspace are one driver version; Turing and Ada are in the nvidia aliases and Pascal is not; firmware and codec packages are present; nothing blacklists nouveau or brcmfmac; the guard decides correctly on fake devices.
+
+### Needs real hardware
+
+Not testable in CI or a VM: KWin on an NVIDIA GPU (Wayland session, suspend and resume, hybrid laptops), nouveau on a Pascal card, `wl` on a BCM43xx chip, MOK enrolment on a Secure Boot machine, VA-API decode, and the guard's keyring test (`/proc/keys`) under real lockdown.
