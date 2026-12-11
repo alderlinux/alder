@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Editor, Rust in a grove, dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="editor.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="editor.js"></script>
+<body><script>
+const { desk } = Alder, E = Editor;
+// A Rust file in the rust grove, in warm charcoal: the grove's chip on the path, the file's outline, and a hand-over to VS Code for the whole folder.
+document.body.innerHTML = desk('dusk', `
+  ${E.app(E.GEOM, E.rust())}
+  ${Scenes.bar({ focus: 'editor', time: '20:14' })}
+`, 'dark-charcoal');
+</script></body>
