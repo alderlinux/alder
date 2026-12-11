@@ -52,10 +52,10 @@ boot_verdict() {
   local f; f=$(cat)
   if grep -qiE 'vfat|fat32' <<<"$f"; then echo "/boot is the EFI partition: $f"; return 1; fi
 }
-check_boot() { # check_boot <when>
-  local f; f=$("${SSH[@]}" 'findmnt -no FSTYPE,SOURCE /boot; echo "--"; findmnt -no TARGET,FSTYPE,SOURCE /efi /boot/efi 2>&1; true')
-  log "   $1: /boot is: $(sed -n 1p <<<"$f")"
-  sed -n '1,/^--$/p' <<<"$f" | boot_verdict >/dev/null || fail "$1: $(sed -n '1,/^--$/p' <<<"$f" | boot_verdict) ($(sed -n 1p <<<"$f"))"
+check_boot() { # check_boot <when>; judges every mount stacked on /boot
+  local f v; f=$("${SSH[@]}" 'findmnt -no FSTYPE,SOURCE /boot' | paste -sd';')
+  log "   $1: /boot is: $f"
+  v=$(tr ';' '\n' <<<"$f" | boot_verdict) || fail "$1: $v"
 }
 # What gpt-auto did on this boot: the evidence, not an assertion.
 gpt_auto_evidence() {

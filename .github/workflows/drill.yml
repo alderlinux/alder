@@ -25,6 +25,12 @@ on:
           - no-rollback       # bootc rollback skipped: "expected A"
           - esp-over-boot     # the EFI partition is mounted over /boot: the /boot check
 
+      filesystem:
+        description: 'Root filesystem to install (default btrfs, the owner decision); xfs reproduces the 10 December layout'
+        type: choice
+        default: btrfs
+        options: [btrfs, xfs]
+
 permissions:
   contents: read
 
@@ -74,6 +80,7 @@ jobs:
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm" ALDER_DISPLAY=none
           set -o pipefail  # without it, tee would hide the drill's exit status
+          [ -n '${{ inputs.filesystem }}' ] && export FILESYSTEM='${{ inputs.filesystem }}'
           c='${{ inputs.control }}'
           [ "$c" = unmask-gpt-auto ] && export EXPECT_GPT_AUTO_MASK=absent
           case "$c" in none|unmask-gpt-auto|"") ;; *) export DRILL_SABOTAGE="$c";; esac
