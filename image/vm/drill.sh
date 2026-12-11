@@ -53,13 +53,14 @@ boot_verdict() {
   if grep -qiE 'vfat|fat32' <<<"$f"; then echo "/boot is the EFI partition: $f"; return 1; fi
 }
 check_boot() { # check_boot <when>; judges every mount stacked on /boot
-  local f v; f=$("${SSH[@]}" 'findmnt -no FSTYPE,SOURCE /boot' | paste -sd';')
+  local f v; # Reading /boot first wakes an automount (what gpt-auto sets up) so the check sees what a program sees.
+  f=$("${SSH[@]}" 'ls /boot >/dev/null; findmnt -no FSTYPE,SOURCE /boot' | paste -sd';')
   log "   $1: /boot is: $f"
   v=$(tr ';' '\n' <<<"$f" | boot_verdict) || fail "$1: $v"
 }
 # What gpt-auto did on this boot: the evidence, not an assertion.
 gpt_auto_evidence() {
-  "${SSH[@]}" 'ls -l /etc/systemd/system-generators/ 2>&1; echo "- generated mount units:"; ls /run/systemd/generator/*.mount /run/systemd/generator.early/*.mount 2>&1; echo "- gpt-auto log:"; journalctl -b -o cat --no-pager | grep -i "gpt-auto" | head; echo "- boot/efi mounts:"; systemctl list-units --all --no-legend "boot.mount" "efi.mount" "boot-efi.mount" 2>&1; echo "- LoaderDevicePartUUID:"; ls /sys/firmware/efi/efivars/ 2>/dev/null | grep -i LoaderDevicePart || echo none' | sed 's/^/   /'
+  "${SSH[@]}" 'ls -l /etc/systemd/system-generators/ 2>&1; echo "- generated mount units:"; ls /run/systemd/generator/*.mount /run/systemd/generator.early/*.mount 2>&1; echo "- gpt-auto log:"; journalctl -b -o cat --no-pager | grep -i "gpt-auto" | head; echo "- mounts on /boot, /efi:"; grep -E " /(boot|efi)( |/)" /proc/self/mountinfo; echo "- automounts:"; systemctl list-units --all --no-legend "*.automount" 2>&1; ls /run/systemd/generator* | grep -E "boot|efi"; echo "- boot/efi units:"; systemctl list-units --all --no-legend "boot.mount" "efi.mount" "boot-efi.mount" 2>&1; echo "- LoaderDevicePartUUID:"; ls /sys/firmware/efi/efivars/ 2>/dev/null | grep -i LoaderDevicePart || echo none' | sed 's/^/   /'
 }
 start_vm() {
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
