@@ -151,7 +151,7 @@ pub struct ContainerSpec {
     pub hostname: String,
     /// `--privileged`.
     pub privileged: bool,
-    /// `label=disable`.
+    /// `disable`: the API takes the value of `--security-opt label=disable` without the `label=` (Podman 6 rejects it with).
     pub selinux_opts: Vec<String>,
     /// `unconfined`.
     pub apparmor_profile: String,
@@ -357,7 +357,7 @@ pub fn container_spec(def: &Definition, host: &HostContext) -> ContainerSpec {
         image: def.image.to_string(),
         hostname: name,
         privileged: true,
-        selinux_opts: vec!["label=disable".to_owned()],
+        selinux_opts: vec!["disable".to_owned()],
         apparmor_profile: "unconfined".to_owned(),
         pids_limit: -1,
         user: "root:root".to_owned(),

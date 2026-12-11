@@ -72,6 +72,8 @@ fn spec_own_home_and_projects() {
     assert_eq!(s.labels["manager"], "distrobox");
     assert_eq!(s.entrypoint, vec!["/usr/bin/entrypoint"]);
     assert!(s.privileged && s.pids_limit == -1);
+    // The API wants the bare value, not the CLI's `label=disable` (Podman 6 refuses that one).
+    assert_eq!(s.selinux_opts, ["disable"]);
     let json = serde_json::to_value(&s).unwrap();
     assert_eq!(json["userns"]["nsmode"], "keep-id");
     assert_eq!(json["userns"]["value"], "size=65536");
