@@ -315,9 +315,10 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 .alder-pill.accent { background: $accent-soft; color: $accent-text; } .alder-pill.accent .alder-pdot { background: $accent; }
 
 /* ---- keycaps, command palette ---- */
+/* The palette clips its children in code (`set_overflow`): GTK CSS has no `overflow`, see issue 725. */
 .alder-key { min-height: $key-height; min-width: $key-height; padding: 0 $key-pad; border-radius: $key-radius; background: $fill-2;
   box-shadow: inset 0 0 0 1px $hairline; font-size: $fs-caption; font-weight: 600; color: $ink-2; }
-.alder-pal { overflow: hidden; min-width: $pal-width; border-radius: $r-panel; background: $paper-raised; color: $ink; box-shadow: 0 0 0 1px $hairline-strong; }
+.alder-pal { min-width: $pal-width; border-radius: $r-panel; background: $paper-raised; color: $ink; box-shadow: 0 0 0 1px $hairline-strong; }
 .alder-pal entry.alder-pal-field { min-height: $pal-field-height; padding: 0 $pal-field-pad; font-size: $fs-heading; background: none;
   border: none; border-bottom: 1px solid $hairline; border-radius: 0; box-shadow: none; outline: none; color: $ink; }
 .alder-pal .alder-pal-list { padding: $pal-pad; }
@@ -461,6 +462,20 @@ mod tests {
             let frame = css.get(at..).unwrap();
             assert!(!frame.contains('$'), "an unfilled placeholder");
             assert!(!frame.contains('#'), "a hand-written colour");
+        }
+    }
+
+    /// GTK's CSS parser rejects a property it does not know and warns on every app start (#725).
+    /// `overflow` is the one the kit once used; clipping is `Widget::set_overflow`.
+    #[test]
+    fn the_widget_css_uses_no_property_gtk_lacks() {
+        for (_, css) in sheets() {
+            for line in css.lines() {
+                assert!(
+                    !line.contains("overflow:"),
+                    "GTK has no `overflow` in CSS: {line}"
+                );
+            }
         }
     }
 
