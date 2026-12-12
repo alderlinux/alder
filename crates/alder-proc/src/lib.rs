@@ -1,0 +1,49 @@
+//! Processes and cgroups for Monitor and the shell: snapshots, attribution, rates and the ports.
+//!
+//! This is the contract Monitor's model builds against (#351, #354). It depends on no workspace
+//! crate and no toolkit; reading `/proc` is `alder-procfs` (#319), and the series and the End
+//! machine join this crate in #318. **A change to a signature below is a new issue.**
+//!
+//! # Public API
+//!
+//! - Identity: [`Pid`], [`StartTime`], [`ProcessRef`] (pid and start time, so a reused pid is a
+//!   different process: PS2), [`Command`], [`CgroupPath`] (with [`CgroupPathError`]),
+//!   [`AppKey`], [`GroveKey`].
+//! - Quantities: [`Bytes`], [`CpuMicros`], [`Millis`], [`BytesPerSec`], [`CpuLoad`]
+//!   (hundredths of a percent of one core), and [`Usage`].
+//! - Snapshots: [`ProcSnapshot`] (built by [`ProcSnapshot::new`], looked up by
+//!   [`ProcSnapshot::lookup`]) of [`ProcRecord`]s; [`CgroupSnapshot`] of [`CgroupRecord`]s.
+//! - Attribution: [`attribute`]`(snapshot, apps, groves) -> `[`Groups`] of [`Group`]s keyed by
+//!   [`GroupKey`] (`App`, `Grove`, `System`), from [`AppScope`]s and [`GroveCgroup`]s the caller
+//!   passes in; [`app_from_unit`] reads the app from a systemd unit name (PS1).
+//! - Rates: [`rates_between`], [`process_rates`], [`group_rates`] returning [`Rates`], computed
+//!   from two snapshots (no clock is read).
+//! - Ports and fakes: [`Procs`] with [`MemProcs`]; [`Cgroups`] with [`MemCgroups`]; the one
+//!   error enum [`ProcError`].
+//!
+//! # Groves
+//!
+//! A grove is a container's cgroup that the caller passes in. Its processes are attributed to it
+//! by cgroup, wherever they run inside, and the [`Group`] lists them: a grove is never one
+//! opaque number.
+//!
+//! No `unwrap`, `expect`, panicking index or unchecked arithmetic; no filesystem, clock,
+//! environment or process access.
+
+mod attribute;
+mod ports;
+mod rates;
+mod snapshot;
+mod types;
+
+pub use attribute::{AppScope, Group, GroupKey, Groups, GroveCgroup, app_from_unit, attribute};
+pub use ports::{Cgroups, MemCgroups, MemProcs, Procs};
+pub use rates::{Rates, group_rates, process_rates, rates_between};
+pub use snapshot::{CgroupRecord, CgroupSnapshot, ProcRecord, ProcSnapshot, Usage};
+pub use types::{
+    AppKey, Bytes, BytesPerSec, CgroupPath, CgroupPathError, Command, CpuLoad, CpuMicros, GroveKey,
+    Millis, Pid, ProcError, ProcessRef, StartTime,
+};
+
+#[cfg(test)]
+mod tests;

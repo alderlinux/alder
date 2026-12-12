@@ -1,0 +1,17 @@
+[package]
+name = "alder-proc"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Process and cgroup snapshots, attribution to apps, groves and the system, rates, and the ports Procs and Cgroups with in-memory fakes. Pure; reading /proc is alder-procfs."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = []
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"
