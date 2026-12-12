@@ -476,6 +476,7 @@ fn cand(i: &str, title: &str, sub: Option<&str>, kw: &[&str]) -> Candidate {
             lead: Lead::None,
             title: Text::new(title),
             subtitle: sub.map(Text::new),
+            chip: None,
             keys: vec![],
             label: Label::new(title).unwrap(),
             enabled: true,

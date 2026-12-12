@@ -156,6 +156,7 @@ impl Provider for Keymap {
                     lead: Lead::None,
                     title: alder_view::Text::new(c.title().as_str()),
                     subtitle: c.subtitle().cloned(),
+                    chip: None,
                     keys,
                     label: c.title().clone(),
                     enabled: true,
