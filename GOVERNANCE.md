@@ -21,7 +21,7 @@ A [GitHub issue](https://github.com/alderlinux/alder/issues) tracks a problem, t
 | `risk` | A standing risk with a named mitigation. Reviewed at each milestone close. |
 | `spike` | An investigation. The deliverable is a written answer in the issue or a document, not shipped code. |
 | `design-parity` | Builds or changes a surface that has a mockup. Its acceptance criteria include the mockup's parity points ([process](docs/design-parity.md)). |
-| `upstream` | Needs a change, a release or an answer from another project (KWin, Plasma, GTK, Fedora, bootc, Flathub, Podman, Ghostty). Link the upstream issue. |
+| `upstream` | Needs a change, a release or an answer from another project (KWin, Plasma, GTK, Fedora, bootc, Flathub, Podman, VTE). Link the upstream issue. |
 | `papercut` | A small defect found by using Alder. One fifth of each cycle goes to these; the owner picks from the list. |
 | `priority/first` | Pick these up first within the milestone, in the order its description gives. |
 

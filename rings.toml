@@ -30,10 +30,13 @@ alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-
 "org.kde.StatusNotifierHost-<pid>" = "alder-tray"
 
 # Crates that may start a process (std::process::Command), each with its reason; `cargo xtask spawn`
-# fails for any other. The owners are the Launcher adapter, Groves' engine and (when it lands)
-# Terminal's backend. The last two are existing sites to move behind ports.
+# fails for any other. The owners are the Launcher adapter, Groves' engine, Terminal's backend and
+# Files (its RFCs name exactly what each may start). `alder-system` and `alder-appearance` are
+# existing sites to move behind ports.
 [spawn]
 alder-apps-gio = "the Launcher adapter: starts other apps"
 groves-engine = "Groves' engine: flatpak-spawn, podman and the editor launch"
 alder-system = "existing: wpctl for the volume; move behind a port"
 alder-appearance = "existing: the gsettings and portal helpers; move behind a port"
+alder-terminal = "Terminal's backend: the person's shell on the host and `groves enter <name>` in a tab, nothing else (Terminal RFC, question 9)"
+alder-files = "Files: installed thumbnailers, each in a sandbox, and `net usershare`, with fixed argument vectors, nothing else (Files RFC, question 11)"

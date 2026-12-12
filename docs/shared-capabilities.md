@@ -2,7 +2,7 @@
 
 Design principle 8, "One job, one app" ([design/v3.md](../design/v3.md)), says an app hands work to the app that owns it, and that logic two apps need lives in one shared crate. This page lists every capability that two or more parts of Alder need, and names the one stack that provides it: the model that decides, the port, the adapter that touches the world, the `alder-view` value, the kit widget and the command. Groves' "Open in VS Code" and Files' "Open in VS Code" are then the same value from the same function, carried out by the same adapter.
 
-It is the result of an audit on 12 December 2026 of the mockup sources, the shell's crates, Groves as imported (#431, #443) and the apps queue (#311 onwards). The rings are those of the [monorepo and app architecture RFC](https://github.com/alderlinux/alder/pull/299), section 2, which this page extends and does not change. **Nothing new here is built yet**: each row names the issue that builds it.
+It is the result of an audit on 12 December 2026 of the mockup sources, the shell's crates, Groves as imported (#431, #443) and the apps queue (#311 onwards). The rings are those of the [monorepo and app architecture RFC](rfcs/2026-12-11-monorepo-and-app-architecture.md) (accepted by the owner on 12 December 2026), section 2, which this page extends and does not change. Each row names the issue that builds it; whether a row is built is that issue's state, open or closed, and the crate map in [engineering.md](engineering.md) marks in bold the crates that exist.
 
 The rule for adding a row is the RFC's: a second real user, not a guess. What was checked and left out is listed at the end, so it is not re-proposed without a new user.
 
