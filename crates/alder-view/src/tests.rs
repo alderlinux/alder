@@ -372,3 +372,45 @@ fn a_stack_must_fit_the_axis() {
         Err(ViewError::OutOfRange)
     );
 }
+
+#[test]
+fn open_in_refuses_a_repeated_item_and_open_with_a_foreign_selection() {
+    let item = |id: &str| OpenItem {
+        id: ActionId::new(id).unwrap(),
+        job: Job::Terminal,
+        readiness: Readiness::Ready,
+        label: label(id),
+    };
+    assert!(OpenIn::new(None, vec![item("a"), item("b")]).is_ok());
+    assert_eq!(
+        OpenIn::new(None, vec![item("a"), item("a")]),
+        Err(ViewError::DuplicateRow)
+    );
+    let offer = |id: &str| Offer {
+        id: ActionId::new(id).unwrap(),
+        lead: Lead::None,
+        name: Text::new(id),
+        detail: None,
+        label: label(id),
+    };
+    let mut w = OpenWith {
+        title: Text::new("Open with"),
+        label: label("Open with"),
+        query: Text::new(""),
+        placeholder: Text::new("Search apps"),
+        search_label: label("Search apps"),
+        groups: vec![OfferGroup {
+            heading: Text::new("Suggested"),
+            note: None,
+            offers: vec![offer("a")],
+        }],
+        other: None,
+        selected: Some(ActionId::new("a").unwrap()),
+        always: None,
+        cancel: Text::new("Cancel"),
+        open: Text::new("Open"),
+    };
+    assert_eq!(w.check(), Ok(()));
+    w.selected = Some(ActionId::new("z").unwrap());
+    assert_eq!(w.check(), Err(ViewError::UnknownSelection));
+}

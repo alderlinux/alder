@@ -36,6 +36,7 @@
 //! | [`Progress`], [`Meter`], [`Series`] | `.fl-ops`, `.fl-meter`, `.mn-mini`, the charts |
 //! | [`UsageRow`], [`Figure`], [`SegmentedMeter`] | `.mn-tr`, `.mn-mini`, the memory card's bar |
 //! | [`Table`], [`Column`], [`TableRow`] | `.mn-th`, `.mn-tr`, `.mn-sub` |
+//! | [`OpenIn`], [`Job`], [`OpenWith`] | the handoff menus, `openWith` in `files2.js` |
 //! | [`Palette`], [`PaletteGroup`], [`PaletteEntry`], [`Keycap`] | `.fl-pal`, `.fl-pi`, `.kbd` |
 
 #![forbid(unsafe_code)]
@@ -48,6 +49,7 @@ mod dialog;
 mod error;
 mod header;
 mod notice;
+mod open;
 mod palette;
 mod progress;
 mod sidebar;
@@ -62,6 +64,7 @@ pub use dialog::{Confirm, Conflict, Side};
 pub use error::ViewError;
 pub use header::{Crumb, Header, HeaderForm, Tool};
 pub use notice::{Banner, EmptyState, Toast};
+pub use open::{Always, Job, Offer, OfferGroup, OpenIn, OpenItem, OpenWith, Readiness};
 pub use palette::{Hint, Keycap, Palette, PaletteEntry, PaletteGroup};
 pub use progress::{Meter, Progress, ProgressState, Series};
 pub use sidebar::{Brand, Lead, Row, Section, Sidebar, Trailing};

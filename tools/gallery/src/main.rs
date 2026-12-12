@@ -4,6 +4,7 @@
 mod charts;
 mod dialogs;
 mod frame;
+mod open;
 mod pages;
 mod palette;
 mod small;
