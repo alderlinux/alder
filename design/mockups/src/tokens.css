@@ -24,6 +24,7 @@
   --warn: #B7801B;
   --danger: #B5443A;
   --info: #3B6E8F;
+  --info-soft: #3B6E8F1F;
   --ok-soft: #3E7D5A1F;
   --ok-text: #2F6548;
   --warn-soft: #B7801B24;
@@ -64,6 +65,7 @@
   --warn: #E0B04E;
   --danger: #E0736A;
   --info: #74A9CC;
+  --info-soft: #74A9CC29;
   --ok-soft: #6DB58C29;
   --ok-text: #8CCBA6;
   --warn-soft: #E0B04E29;
