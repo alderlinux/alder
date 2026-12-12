@@ -37,6 +37,38 @@ struct Resolve {
 struct Node {
     id: String,
     dependencies: Vec<String>,
+    /// The same edges with their kinds. A package left out of it (an old Cargo) counts as a
+    /// normal dependency.
+    #[serde(default)]
+    deps: Vec<NodeDep>,
+}
+#[derive(Deserialize)]
+struct NodeDep {
+    pkg: String,
+    #[serde(default)]
+    dep_kinds: Vec<DepKind>,
+}
+#[derive(Deserialize)]
+struct DepKind {
+    /// `null` is a normal dependency, `"build"` a build dependency, `"dev"` a dev-dependency.
+    kind: Option<String>,
+}
+
+impl Node {
+    /// What the crate ships with or builds with: an edge that is only a dev-dependency (proptest,
+    /// a test helper) is not part of the architecture the rules are about (#486).
+    fn shipped(&self) -> Vec<String> {
+        self.dependencies
+            .iter()
+            .filter(|id| {
+                self.deps.iter().find(|d| &d.pkg == *id).is_none_or(|d| {
+                    d.dep_kinds.is_empty()
+                        || d.dep_kinds.iter().any(|k| k.kind.as_deref() != Some("dev"))
+                })
+            })
+            .cloned()
+            .collect()
+    }
 }
 
 #[derive(Clone, Default)]
@@ -102,11 +134,12 @@ impl Graph {
             if node.dependencies.iter().any(|id| !graph.0.contains_key(id)) {
                 return Err("unresolved dependency ID in cargo metadata".into());
             }
+            let shipped = node.shipped();
             graph
                 .0
                 .get_mut(&node.id)
                 .ok_or("unknown package ID in resolve.nodes")?
-                .deps = node.dependencies;
+                .deps = shipped;
         }
         Ok(graph)
     }
@@ -216,4 +249,27 @@ fn toolkit(name: &str) -> bool {
                 .strip_prefix(family)
                 .is_some_and(|suffix| suffix.starts_with('-') || suffix.starts_with('_'))
     })
+}
+
+#[cfg(test)]
+mod shipped_tests {
+    use super::Node;
+
+    /// #486: an edge that is only a dev-dependency is not an architecture edge; one that is also
+    /// a normal or build dependency still is; an edge with no kinds (an old Cargo) counts.
+    #[test]
+    fn dev_only_edges_are_not_architecture_edges() {
+        let node: Node = serde_json::from_value(serde_json::json!({
+            "id": "k",
+            "dependencies": ["dev-only", "normal", "build", "both", "unknown"],
+            "deps": [
+                {"pkg": "dev-only", "dep_kinds": [{"kind": "dev"}]},
+                {"pkg": "normal", "dep_kinds": [{"kind": null}]},
+                {"pkg": "build", "dep_kinds": [{"kind": "build"}]},
+                {"pkg": "both", "dep_kinds": [{"kind": "dev"}, {"kind": null}]},
+            ]
+        }))
+        .unwrap();
+        assert_eq!(node.shipped(), ["normal", "build", "both", "unknown"]);
+    }
 }

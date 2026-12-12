@@ -221,7 +221,7 @@ What is not claimed: that the adapter reads what is on a disk (the adapter issue
 | --- | --- | --- |
 | R1 `every_crate_placed` | Every workspace crate declares a tier and a layer, and has a row in the crate map. | Tested (`r1_every_crate_placed_checks_the_tier_as_well_as_the_map`); Tauten checks the declaration too. |
 | R2 `inward_only` | A crate depends only on workspace crates of its own or an inner ring. | Tested (`r2_inward_only`) |
-| R3 `kernels_alone` | A ring 0 crate has no dependency at all: none outside the workspace, none on another kernel. | Tested for the workspace edges (`r3_kernels_alone`); Tauten (TAU-T003, `allowed-deps`) owns third-party ones. |
+| R3 `kernels_alone` | A ring 0 crate has no dependency at all: none outside the workspace, none on another kernel. The rules read the shipped edges: an edge that is only a dev-dependency (`dep_kinds` of Cargo metadata) is not one (#486). | Tested for the workspace edges (`r3_kernels_alone`); Tauten (TAU-T003, `allowed-deps`) owns third-party ones. |
 | R4 `pixels_and_world_apart` | Ring 2 (adapters) and ring 3 (the UI kit) never depend on each other. Only ring 4 holds both. | Tested (`r4_pixels_and_world_apart`) |
 | R5 `apps_are_leaves` | No crate depends on a ring 4 crate, and nothing outside `apps/<name>/` depends on a crate inside it. Crates of one app may depend on each other. | Tested (`r5_apps_are_leaves_and_foreign_app_models_are_private`) |
 | R6 `no_toolkit_inside` | The resolved dependencies of every ring 0 and ring 1 crate contain no `gtk4`, `glib`, `gio`, `libadwaita`, `relm4`, `wayland-*` or D-Bus crate. | Tested (`r6_no_toolkit_inside`) |
