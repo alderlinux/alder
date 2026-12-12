@@ -120,9 +120,45 @@ fn activate(application: &gtk::Application) {
     if let Some(b) = &shared.borrow().bar {
         b.present();
     }
+    open_menu_for_shot(&shared);
     // The closures own the state; keep it for the life of the application.
     let keep = shared.clone();
     application.connect_shutdown(move |_| drop(keep.clone()));
+}
+
+/// `$ALDER_JUMPLIST_OPEN` (an app id) opens that app's jump list a moment after the bar shows.
+/// It exists for `cargo xtask shot`, which has no pointer to right-click with; nothing a person
+/// sets up should use it.
+fn open_menu_for_shot(shared: &Shared) {
+    let Some(id) = std::env::var("ALDER_JUMPLIST_OPEN")
+        .ok()
+        .filter(|v| !v.is_empty())
+    else {
+        return;
+    };
+    let shared = shared.clone();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
+        let app = alder_shell_model::AppId::new(&id);
+        let pins = shared.borrow().pins.clone();
+        let item = shared
+            .borrow()
+            .list
+            .taskbar(&pins)
+            .into_iter()
+            .find(|i| i.app == app);
+        let button = bar::button_for(&shared, &app);
+        let button_found = button.is_some();
+        if let (Some(item), Some(button)) = (item.clone(), button) {
+            jumplist::menu(&shared, &item, &button);
+        } else {
+            tracing::warn!(
+                "no taskbar icon for {id}: item {} button {} pins {:?}",
+                item.is_some(),
+                button_found,
+                pins
+            );
+        }
+    });
 }
 
 fn main() -> glib::ExitCode {

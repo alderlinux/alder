@@ -16,6 +16,9 @@ alder-log = { path = "../alder-log" }
 alder-domain = { path = "../alder-domain" }
 alder-apps-gio = { path = "../alder-apps-gio" }
 alder-apps = { path = "../alder-apps" }
+alder-command = { path = "../alder-command" }
+groves-client = { path = "../adapters/groves-client" }
+groves-core = { path = "../core/groves-core" }
 alder-fileops = { path = "../alder-fileops" }
 alder-fileops-gio = { path = "../alder-fileops-gio" }
 alder-shell-model = { path = "../alder-shell-model" }

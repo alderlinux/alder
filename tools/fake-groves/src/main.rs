@@ -15,6 +15,7 @@ const NAME: &str = "dev.alderlinux.Groves";
 const PATH: &str = "/dev/alderlinux/Groves";
 const INTERFACE: &str = "dev.alderlinux.Groves1";
 
+/// The interface's row: (name, image, state, updates, is_default).
 type Row = (String, String, String, i32, bool);
 
 fn parse(arg: &str, first: bool) -> Option<Row> {
@@ -23,7 +24,7 @@ fn parse(arg: &str, first: bool) -> Option<Row> {
     let state = it.next().filter(|s| !s.is_empty())?;
     let image = it.next().unwrap_or("registry.fedoraproject.org/fedora:45");
     let updates = it.next().and_then(|u| u.parse().ok()).unwrap_or(-1);
-    Some((name.into(), state.into(), image.into(), updates, first))
+    Some((name.into(), image.into(), state.into(), updates, first))
 }
 
 fn fixtures(args: &[String]) -> Vec<Row> {
