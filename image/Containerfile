@@ -127,7 +127,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       NetworkManager NetworkManager-wifi bluez power-profiles-daemon upower \
       pipewire pipewire-pulseaudio wireplumber xorg-x11-server-Xwayland mesa-dri-drivers mesa-vulkan-drivers libglvnd-gles xsettingsd \
       google-noto-sans-fonts jetbrains-mono-fonts \
-      flatpak podman \
+      flatpak podman podman-docker \
     && dnf clean all \
     && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
