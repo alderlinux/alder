@@ -2,7 +2,7 @@
 
 use groves_core::conformance;
 use groves_core::fake::FakeGroves;
-use groves_core::location::{locate, Location, Roots};
+use groves_core::location::{from_inside, inside, locate, Location, Roots};
 use groves_core::port::{Change, GroveState, Groves, PortError, Row};
 use groves_kernel::GroveName;
 use proptest::prelude::*;
@@ -125,6 +125,33 @@ fn model_grove(segments: &[&str]) -> Option<(String, Vec<String>)> {
 }
 
 proptest! {
+    // P3b inside_round_trips: the path inside a grove reads back as the same location, for every
+    // location in a grove; and a path from inside is never a host location of another realm.
+    #[test]
+    fn p3b_inside_round_trips(
+        segs in proptest::collection::vec(
+            prop::sample::select(vec!["home", "u", "Groves", "a", "rust", "x_y", "a-b", "..", ".", "media"]),
+            0..9,
+        ),
+        pick in prop::sample::select(vec!["a", "rust", "a-b"]),
+    ) {
+        let path: PathBuf = std::iter::once("/").chain(segs.iter().copied()).collect();
+        let l = locate(&path, &roots());
+        if let Location::Grove { name, .. } = &l {
+            let inside_path = inside(&l, &roots());
+            prop_assert!(inside_path.is_some());
+            let back = from_inside(name, &inside_path.unwrap_or_default(), &roots());
+            prop_assert_eq!(back, l.clone());
+        }
+        // Whatever a grove names, the answer is that grove's folder or the system realm.
+        let g = GroveName::parse(pick).expect("valid");
+        match from_inside(&g, &path, &roots()) {
+            Location::Grove { name, .. } => prop_assert_eq!(name, g),
+            Location::System => {}
+            other => prop_assert!(false, "{other:?}"),
+        }
+    }
+
     // P9: a path under <root>/<name> is in that grove, and no other path is.
     #[test]
     fn p9_a_path_is_in_a_grove_exactly_when_it_is_under_one(
