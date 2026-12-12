@@ -5,7 +5,7 @@
 //! promises (`data/dev.alderlinux.Groves1.xml`), and reports the first broken
 //! promise as text, so a core crate needs no assertion.
 
-use crate::port::{GroveInfo, Groves, PortError};
+use crate::port::{GroveInfo, GroveResources, GroveState, Groves, PortError};
 use groves_kernel::GroveName;
 use std::path::Path;
 
@@ -85,4 +85,56 @@ pub fn lifecycle(g: &dyn Groves, name: &GroveName) -> Result<(), String> {
     g.start(name).map_err(|e| format!("start failed: {e}"))?;
     let after = seen.borrow().len();
     check(after == before, "a dropped subscription hears nothing")
+}
+
+/// What `Resources` promises (#349, claims GR1, GR2 and the encoding half of GR4): one row for
+/// each listed grove, in order, each once; a cgroup only while the container runs, and then an
+/// absolute path; a limit is never zero (no limit is none, never the computer's size).
+///
+/// # Errors
+///
+/// The first broken promise, in words.
+pub fn resources<T: Groves + GroveResources>(g: &T) -> Result<(), String> {
+    let list = g.list().map_err(|e| format!("list failed: {e}"))?;
+    let rows = g
+        .resources()
+        .map_err(|e| format!("resources failed: {e}"))?;
+    // GR1.
+    check(
+        list.iter()
+            .map(|i| &i.name)
+            .eq(rows.iter().map(|r| &r.name)),
+        "Resources names exactly the groves List names, in the same order, each once",
+    )?;
+    for (info, row) in list.iter().zip(&rows) {
+        // GR2. A grove that is stopped, missing or being deleted has no cgroup.
+        if matches!(
+            info.state,
+            GroveState::Stopped | GroveState::ImageMissing | GroveState::Deleting
+        ) {
+            check(
+                row.cgroup.is_none(),
+                "a grove that is stopped, image-missing or deleting has no cgroup",
+            )?;
+        }
+        if let Some(cgroup) = &row.cgroup {
+            check(
+                cgroup.as_str().starts_with('/')
+                    && !cgroup.as_str().contains("//")
+                    && !cgroup.as_str().ends_with('/'),
+                "a cgroup is an absolute path with no empty segment",
+            )?;
+        }
+        // GR4, the encoding: zero on the wire is none here, so a present limit is not zero.
+        check(
+            row.cpu_limit.is_none_or(|c| c.get() > 0),
+            "a processor limit is never zero",
+        )?;
+        check(
+            row.memory_limit.is_none_or(|m| m.get() > 0),
+            "a memory limit is never zero",
+        )?;
+    }
+    drop(g.watch_resources(Box::new(|_| {})));
+    Ok(())
 }

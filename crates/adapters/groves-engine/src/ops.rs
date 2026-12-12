@@ -556,6 +556,15 @@ impl Engine {
         Ok(self.client.stats_once(names)?)
     }
 
+    /// The container's inspection, for its cgroup and the limits Podman holds (#349).
+    ///
+    /// # Errors
+    ///
+    /// Podman errors.
+    pub fn inspect(&self, name: &str) -> Result<groves_core::wire::ContainerInspect, EngineError> {
+        Ok(self.client.inspect_container(name)?)
+    }
+
     /// The memory a running grove holds against its limit, in bytes: `memory.current` of its
     /// cgroup, read inside it through the Podman API. This is what the kernel compares with
     /// `memory.max`, page cache included, so it is the figure a new limit must be judged

@@ -18,10 +18,11 @@
 <node>
   <interface name="dev.alderlinux.Groves1">
     <!--
-      The interface version: 2. Version 2 removed OpenEditor (#476): opening VS Code in a grove is
+      The interface version: 3. Version 2 removed OpenEditor (#476): opening VS Code in a grove is
       alder-apps' job, for every app. A caller of version 1 that still calls it gets
       org.freedesktop.DBus.Error.UnknownMethod, like any method that does not exist; nothing else
-      changed. Read Version before relying on a method added later.
+      changed. Version 3 added Resources and ResourcesChanged (#349), for Monitor. Read Version
+      before relying on a method added later.
     -->
     <property name="Version" type="u" access="read"/>
 
@@ -92,6 +93,32 @@
       <arg name="settings" type="s" direction="in"/>
     </method>
 
+    <!--
+      Since version 3. For Monitor: where each grove's container runs, and the limits it runs under.
+      One row for each grove List returns, in List's order: (name, cgroup, cpu_limit, memory_limit).
+
+        name          the grove's name, as in List
+        cgroup        the cgroup v2 path of the grove's container, relative to the cgroup mount
+                      and starting with "/", for example
+                      /user.slice/user-1000.slice/user@1000.service/user.slice/libpod-<id>.scope
+                      It is the path Podman reports for the container (State.CgroupPath of its
+                      inspection). Every process of the grove is at or below it and no other
+                      process is: conmon is not (it has a cgroup of its own). "" when the grove has
+                      no running container.
+        cpu_limit     the processor limit in thousandths of a core (6000 is six cores),
+                      or 0 for no limit
+        memory_limit  the memory limit in bytes, or 0 for no limit
+
+      The limits are the ones Groves' own Limits sheet shows: the definition's for a grove Groves
+      made, and what Podman reports for an adopted box. They are never the computer's own size.
+
+      Before Groves has reached Podman the answer is not known, and the call fails with
+      dev.alderlinux.Groves1.Error.NotReady, not with an empty list.
+    -->
+    <method name="Resources">
+      <arg name="groves" type="a(ssut)" direction="out"/>
+    </method>
+
     <!-- A grove appeared or its state or update count changed. -->
     <signal name="GroveChanged">
       <arg name="name" type="s"/>
@@ -102,6 +129,18 @@
     <!-- A grove is gone. -->
     <signal name="GroveRemoved">
       <arg name="name" type="s"/>
+    </signal>
+
+    <!--
+      Since version 3. A grove's cgroup or limits are no longer what Resources last returned: its
+      container started or stopped, was made again, or its limits were changed. The arguments are
+      the grove's new row. A grove that is gone is announced by GroveRemoved only.
+    -->
+    <signal name="ResourcesChanged">
+      <arg name="name" type="s"/>
+      <arg name="cgroup" type="s"/>
+      <arg name="cpu_limit" type="u"/>
+      <arg name="memory_limit" type="t"/>
     </signal>
   </interface>
 </node>

@@ -7,16 +7,19 @@
 
 use crate::definition::Definition;
 use crate::port::{
-    Change, GroveInfo, GroveRecords, GroveState, Groves, PortError, Row, Subscription,
+    Change, ContainerCgroup, GroveInfo, GroveRecords, GroveResources, GroveState, Groves,
+    MilliCores, PortError, Resources, Row, Subscription,
 };
 use crate::record::{rebuild, record_of, Record, RecordError};
 use groves_kernel::GroveId;
 use groves_kernel::GroveName;
 use std::cell::RefCell;
+use std::num::NonZeroU64;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 type Watcher = Rc<dyn Fn(&Change)>;
+type ResourceWatcher = Rc<dyn Fn(&Resources)>;
 
 /// A request the fake received, in the order it arrived.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +43,9 @@ struct Inner {
     next_id: u64,
     definitions: Vec<Definition>,
     left_out: Vec<String>,
+    /// Scripted limits: a grove not listed has none.
+    limits: Vec<(GroveName, Option<MilliCores>, Option<NonZeroU64>)>,
+    resource_watchers: Vec<(u64, ResourceWatcher)>,
 }
 
 /// The fake. Cloning shares the script.
@@ -60,6 +66,28 @@ impl Drop for Guard {
             .watchers
             .retain(|(i, _)| *i != self.id);
     }
+}
+
+struct ResourceGuard {
+    id: u64,
+    inner: Rc<RefCell<Inner>>,
+}
+
+impl Drop for ResourceGuard {
+    fn drop(&mut self) {
+        self.inner
+            .borrow_mut()
+            .resource_watchers
+            .retain(|(i, _)| *i != self.id);
+    }
+}
+
+/// The cgroup the fake gives a grove while it runs.
+fn fake_cgroup(name: &GroveName) -> Option<ContainerCgroup> {
+    ContainerCgroup::parse(&format!(
+        "/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-{name}.scope"
+    ))
+    .ok()
 }
 
 impl FakeGroves {
@@ -127,6 +155,7 @@ impl FakeGroves {
 
     /// Script a change as the service would announce it.
     pub fn set_state(&self, name: &GroveName, state: GroveState, updates: Option<u32>) {
+        let before = self.row(name);
         let change = {
             let mut inner = self.inner.borrow_mut();
             let Some(g) = inner.groves.iter_mut().find(|g| &g.name == name) else {
@@ -141,6 +170,60 @@ impl FakeGroves {
             }
         };
         self.announce(&change);
+        self.announce_resources_if_changed(before);
+    }
+
+    /// Script a grove's limits (the Limits sheet): `None` is no limit. Announced when it changes.
+    pub fn set_limits(
+        &self,
+        name: &GroveName,
+        cpu_limit: Option<MilliCores>,
+        memory_limit: Option<NonZeroU64>,
+    ) {
+        let before = self.row(name);
+        {
+            let mut inner = self.inner.borrow_mut();
+            inner.limits.retain(|(n, _, _)| n != name);
+            inner.limits.push((name.clone(), cpu_limit, memory_limit));
+        }
+        self.announce_resources_if_changed(before);
+    }
+
+    /// The row `Resources` gives for a grove now: a cgroup while its container runs.
+    fn row(&self, name: &GroveName) -> Option<Resources> {
+        let inner = self.inner.borrow();
+        let g = inner.groves.iter().find(|g| &g.name == name)?;
+        let (cpu_limit, memory_limit) = inner
+            .limits
+            .iter()
+            .find(|(n, _, _)| n == name)
+            .map_or((None, None), |(_, c, m)| (*c, *m));
+        let runs = matches!(g.state, GroveState::Running | GroveState::Updating);
+        Some(Resources {
+            name: name.clone(),
+            cgroup: if runs { fake_cgroup(name) } else { None },
+            cpu_limit,
+            memory_limit,
+        })
+    }
+
+    fn announce_resources_if_changed(&self, before: Option<Resources>) {
+        let Some(name) = before.as_ref().map(|r| r.name.clone()) else {
+            return;
+        };
+        let after = self.row(&name);
+        if let Some(after) = after.filter(|a| Some(a) != before.as_ref()) {
+            let watchers: Vec<ResourceWatcher> = self
+                .inner
+                .borrow()
+                .resource_watchers
+                .iter()
+                .map(|(_, w)| Rc::clone(w))
+                .collect();
+            for w in watchers {
+                w(&after);
+            }
+        }
     }
 
     /// Script a grove's removal.
@@ -269,5 +352,33 @@ impl GroveRecords for FakeGroves {
             }
             Err(e) => Err(PortError::Refused(e.to_string())),
         }
+    }
+}
+
+impl GroveResources for FakeGroves {
+    fn resources(&self) -> Result<Vec<Resources>, PortError> {
+        self.take_failure()?;
+        let names: Vec<GroveName> = self
+            .inner
+            .borrow()
+            .groves
+            .iter()
+            .map(|g| g.name.clone())
+            .collect();
+        Ok(names.iter().filter_map(|n| self.row(n)).collect())
+    }
+
+    fn watch_resources(&self, on_change: Box<dyn Fn(&Resources)>) -> Subscription {
+        let id = {
+            let mut inner = self.inner.borrow_mut();
+            inner.next_id = inner.next_id.wrapping_add(1);
+            let id = inner.next_id;
+            inner.resource_watchers.push((id, Rc::from(on_change)));
+            id
+        };
+        Box::new(ResourceGuard {
+            id,
+            inner: Rc::clone(&self.inner),
+        })
     }
 }

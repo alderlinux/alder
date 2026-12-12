@@ -185,3 +185,103 @@ pub fn parse_memory_current(text: &str) -> Option<u64> {
     }
     digits.parse().ok()
 }
+
+/// What `Resources` says of one grove (#349): its cgroup while its container runs, and its limits.
+/// The limits are Groves' own for a grove Groves made (the definition, as the Limits sheet shows
+/// them) and Podman's for an adopted box. Zero is no limit, never the computer's size.
+#[must_use]
+pub fn wire_resources(
+    def: &crate::definition::Definition,
+    running: bool,
+    inspect: Option<&crate::wire::ContainerInspect>,
+) -> (String, u32, u64) {
+    let cgroup = match inspect {
+        Some(i) if running && i.state.running => i.state.cgroup_path.clone(),
+        _ => String::new(),
+    };
+    let (cpu, memory) = if def.adopted {
+        inspect.map_or((0, 0), |i| {
+            let millis = u32::try_from(i.host_config.nano_cpus.checked_div(1_000_000).unwrap_or(0))
+                .unwrap_or(0);
+            (millis, u64::try_from(i.host_config.memory).unwrap_or(0))
+        })
+    } else {
+        (
+            def.options.cpu_limit.map_or(0, |c| c.saturating_mul(1000)),
+            def.options.memory_limit.unwrap_or(0),
+        )
+    };
+    (cgroup, cpu, memory)
+}
+
+#[cfg(test)]
+mod resources_tests {
+    use super::wire_resources;
+    use crate::definition::{Definition, Options};
+    use crate::wire::{ContainerInspect, InspectHostConfig, InspectState};
+    use groves_kernel::{GroveId, GroveName, ImageRef};
+
+    fn def(adopted: bool, options: Options) -> Definition {
+        Definition {
+            id: GroveId::parse(&"ab".repeat(16)).expect("id"),
+            name: GroveName::parse("rust").expect("name"),
+            image: ImageRef::parse("registry.fedoraproject.org/fedora-toolbox:45").expect("image"),
+            options,
+            adopted,
+        }
+    }
+
+    fn inspect(running: bool) -> ContainerInspect {
+        ContainerInspect {
+            state: InspectState {
+                running,
+                cgroup_path: if running {
+                    "/a/libpod-x.scope".into()
+                } else {
+                    String::new()
+                },
+                ..InspectState::default()
+            },
+            host_config: InspectHostConfig {
+                nano_cpus: 2_500_000_000,
+                memory: 1 << 30,
+            },
+            ..ContainerInspect::default()
+        }
+    }
+
+    #[test]
+    fn gr4_a_grove_groves_made_reports_its_own_limits_in_thousandths_and_bytes() {
+        let options = Options {
+            cpu_limit: Some(6),
+            memory_limit: Some(8 << 30),
+            ..Options::default()
+        };
+        let got = wire_resources(&def(false, options), true, Some(&inspect(true)));
+        assert_eq!(got, ("/a/libpod-x.scope".to_owned(), 6000, 8 << 30));
+        let none = wire_resources(&def(false, Options::default()), true, Some(&inspect(true)));
+        assert_eq!(
+            (none.1, none.2),
+            (0, 0),
+            "no limit is zero, whatever Podman says"
+        );
+    }
+
+    #[test]
+    fn gr4_an_adopted_box_reports_what_podman_does() {
+        let got = wire_resources(&def(true, Options::default()), true, Some(&inspect(true)));
+        assert_eq!(got, ("/a/libpod-x.scope".to_owned(), 2500, 1 << 30));
+        assert_eq!(
+            wire_resources(&def(true, Options::default()), true, None),
+            (String::new(), 0, 0)
+        );
+    }
+
+    #[test]
+    fn gr2_a_grove_that_is_not_running_has_no_cgroup() {
+        let stopped = wire_resources(&def(false, Options::default()), false, Some(&inspect(true)));
+        assert_eq!(stopped.0, "");
+        let exited = wire_resources(&def(false, Options::default()), true, Some(&inspect(false)));
+        assert_eq!(exited.0, "");
+    }
+}

@@ -503,3 +503,103 @@ fn groves_made_at_the_same_time_all_come_up() {
         assert!(r.is_ok(), "{}: {r:?}", def.name);
     }
 }
+
+/// GR3 (#349): a process started inside a running grove is at or below the cgroup `Resources`
+/// reports for it, and conmon (outside the grove) is not. The reported path is the one libpod's
+/// inspection gives as `State.CgroupPath`.
+#[test]
+#[ignore = "needs a running rootless Podman and network"]
+fn gr3_a_groves_processes_are_at_or_below_the_cgroup_resources_reports() {
+    let root = std::env::temp_dir().join(format!("groves-e2e-gr3-{}", std::process::id()));
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let paths = Paths {
+        data_dir: root.join("data/groves"),
+        host_data_dir: root.join("data/groves"),
+        config_dir: root.join("config/groves"),
+        home,
+    };
+    let engine = Engine::connect(paths, None).expect("connect");
+    let name = format!("groves-e2e-gr3-{}", std::process::id());
+    let def = Definition {
+        id: GroveId::parse("e2e3000000000000000000000000e2e3").unwrap(),
+        name: GroveName::parse(&name).unwrap(),
+        image: ImageRef::parse(
+            &std::env::var("GROVES_E2E_IMAGE")
+                .unwrap_or_else(|_| "docker.io/library/alpine:3.21".into()),
+        )
+        .unwrap(),
+        options: Options::default(),
+        adopted: false,
+    };
+    let cancel = AtomicBool::new(false);
+    let result = (|| -> Result<(), groves_engine::EngineError> {
+        engine.create(&def, &cancel, &mut |_, _| {})?;
+        let inspect = engine.inspect(&name)?;
+        let (cgroup, cpu, memory) = groves_core::limits::wire_resources(&def, true, Some(&inspect));
+        assert!(
+            groves_core::port::ContainerCgroup::parse(&cgroup).is_ok(),
+            "State.CgroupPath is an absolute cgroup path: {cgroup:?}"
+        );
+        assert_eq!((cpu, memory), (0, 0), "no limits were asked for");
+
+        // A process started inside the grove, kept alive while the host reads where it is. A
+        // grove shares the host's process namespace (Distrobox starts it with `--pid host`), so
+        // `podman top` lists every process of the host: the process is found by its own argument.
+        let marker = format!("{}", 40_000 + std::process::id() % 20_000);
+        let n = name.clone();
+        let m = marker.clone();
+        let runner = std::thread::spawn(move || {
+            podman(&["exec", &n, "sleep", &m]);
+        });
+        let wanted = format!("sleep\0{marker}\0");
+        let mut inside = Vec::new();
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            inside = std::fs::read_dir("/proc")
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+                .filter(|pid| {
+                    std::fs::read(format!("/proc/{pid}/cmdline"))
+                        .is_ok_and(|c| c == wanted.as_bytes())
+                })
+                .collect();
+            if !inside.is_empty() {
+                break;
+            }
+        }
+        assert!(
+            !inside.is_empty(),
+            "the process did not start inside the grove"
+        );
+        let at_or_below = |pid: u32| -> bool {
+            let text = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).unwrap_or_default();
+            text.lines().filter_map(|l| l.strip_prefix("0::")).any(|p| {
+                p == cgroup
+                    || p.strip_prefix(cgroup.as_str())
+                        .is_some_and(|r| r.starts_with('/'))
+            })
+        };
+        for pid in &inside {
+            assert!(at_or_below(*pid), "pid {pid} is not at or below {cgroup}");
+        }
+        let conmon = String::from_utf8_lossy(
+            &podman(&["inspect", "--format", "{{.State.ConmonPid}}", &name]).stdout,
+        )
+        .trim()
+        .parse::<u32>()
+        .expect("conmon's pid");
+        assert!(
+            !at_or_below(conmon),
+            "conmon (pid {conmon}) is outside the grove's cgroup"
+        );
+        // Let the process end by itself: nothing here is stopped by pid.
+        drop(runner);
+        Ok(())
+    })();
+    let _ = engine.remove(&name);
+    let _ = std::fs::remove_dir_all(&root);
+    result.expect("GR3 e2e");
+}

@@ -115,6 +115,14 @@ pub fn measure_disk(engine: Arc<Engine>, tx: Tx, name: String) {
     });
 }
 
+/// Read a running container's inspection: its cgroup and the limits Podman holds (#349).
+pub fn inspect(engine: Arc<Engine>, tx: Tx, id: GroveId, name: String, container_id: String) {
+    spawn(move || {
+        let answer = engine.inspect(&name).ok().map(Box::new);
+        tx.emit(Msg::Inspected(id, container_id, answer));
+    });
+}
+
 pub fn create(
     engine: Arc<Engine>,
     tx: Tx,

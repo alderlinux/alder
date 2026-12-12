@@ -129,7 +129,7 @@ Today `List` returns `(name, image, state, updates, is_default)`. Monitor needs,
     name          the grove's name, as in List
     cgroup        the cgroup v2 path of the grove's container, relative to the cgroup mount
                   and starting with "/", for example
-                  /user.slice/user-1000.slice/user@1000.service/user.slice/libpod-<id>.scope/container
+                  /user.slice/user-1000.slice/user@1000.service/user.slice/libpod-<id>.scope
                   It is the path Podman reports for the container. Every process of the grove
                   is at or below it and no other process is (conmon is not below it).
                   "" when the grove has no running container.
@@ -194,7 +194,7 @@ pub trait GroveResources {
 
 **What Monitor does with it.** At start, and on every `GroveChanged`, `GroveRemoved` and `ResourcesChanged`, Monitor holds the current rows. Groves exits thirty seconds after its last window and job; nothing can change a grove while it is not running, except a container started by hand. So when a sample shows a process in a container's cgroup that no known row covers, Monitor calls `Resources` again (which starts Groves), at most once in ten seconds. If Groves does not answer, that is the state of `14q`.
 
-**"Other".** With no rows, Monitor still has to tell a container's processes from an app's. It recognises a container by the cgroup's name: a segment matching `libpod-<64 hexadecimal digits>.scope`, or `libpod-<64 hexadecimal digits>` under the cgroupfs manager. That is Podman's naming as the drafter remembers it, neither read nor probed for this RFC; it is a named assumption, checked by the same `groves-e2e` test as GR3. A container that is not a grove (someone's `podman run`) is in "Other" whether Groves is reachable or not.
+**"Other".** With no rows, Monitor still has to tell a container's processes from an app's. It recognises a container by the cgroup's name: a segment matching `libpod-<64 hexadecimal digits>.scope` under the systemd cgroup manager, or `<64 hexadecimal digits>` alone under the cgroupfs manager. **Corrected in #349, from Podman 5.7 on a real machine:** the systemd manager names it `libpod-<id>.scope` (conmon is in its own `libpod-conmon-<id>.scope`), but the cgroupfs manager names it by the bare id, with no `libpod-` prefix, so the first text of this paragraph (`libpod-<id>` under both) was wrong. A grove made by Distrobox can have a `container` child below its scope (#672); processes are at the scope or below it. A container that is not a grove (someone's `podman run`) is in "Other" whether Groves is reachable or not.
 
 **Which figure is a grove's total.** A grove's processor, memory and disk totals come from its cgroup (`cpu.stat`, `memory.current`, `io.stat`), because that is what its limit applies to and because memory there counts shared pages once. Its process rows come from `/proc`. An app's totals come from its systemd scope's cgroup in the same way. PS1 is stated over processes and holds for the rows; the cgroup figure is what the group's own line shows. Where the two differ (page cache, shared pages), the group's line is the larger and is the true one for "how close is this grove to its limit".
 
@@ -332,8 +332,8 @@ What would change these: per-app network becoming something people ask for (then
 
 **Not verified, and where each is checked:**
 
-- That Podman's inspect answer carries the container's cgroup as `State.CgroupPath`, relative to the mount, on 4.9 and 5.7, and that every process of a grove is below it: GR3, in `groves-e2e`, by [#349](https://github.com/alderlinux/alder/issues/349).
-- Podman's `libpod-<id>.scope` naming under both cgroup managers: the same test.
+- That Podman's inspect answer carries the container's cgroup as `State.CgroupPath`, relative to the mount, and that every process of a grove is below it, conmon not: **verified** on Podman 5.7 with both managers by hand and by the GR3 test (`gr3_a_groves_processes_are_at_or_below_the_cgroup_resources_reports`), which `groves-e2e` also runs on 4.9 ([#349](https://github.com/alderlinux/alder/issues/349)). A grove shares the host's process namespace (Distrobox starts it with `--pid host`), so `podman top` lists every process of the computer: only the cgroup attributes a process to a grove.
+- Podman's `libpod-<id>.scope` naming: **under the systemd manager only**; under cgroupfs it is the bare id (corrected above).
 - Every source marked † above: [#751](https://github.com/alderlinux/alder/issues/751), on both reference machines and in the VM, recorded under `docs/evidence/`.
 - NVML's presence and licence terms for loading it at run time: before the NVIDIA step.
 - The sampler's cost: before the unit is enabled.

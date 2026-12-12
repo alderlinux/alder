@@ -11,7 +11,8 @@ use gio::{BusType, Cancellable, DBusCallFlags, DBusConnection, DBusSignalFlags};
 use glib::Variant;
 use groves_core::location::Roots;
 use groves_core::port::{
-    Change, GroveInfo, GroveRecords, GroveState, Groves, PortError, Row, Subscription,
+    Change, GroveInfo, GroveRecords, GroveResources, GroveState, Groves, PortError, Resources, Row,
+    Subscription,
 };
 use groves_core::record::Record;
 use groves_kernel::GroveName;
@@ -27,7 +28,7 @@ pub const TIMEOUT_MS: i32 = 5_000;
 
 /// The method signatures this client relies on: name, input, output. A test
 /// compares them with `data/dev.alderlinux.Groves1.xml`.
-pub const METHODS: [(&str, &str, &str); 7] = [
+pub const METHODS: [(&str, &str, &str); 8] = [
     ("List", "", "a(sssib)"),
     ("Start", "s", ""),
     ("Stop", "s", ""),
@@ -35,10 +36,18 @@ pub const METHODS: [(&str, &str, &str); 7] = [
     ("Definitions", "", "a(sss)"),
     ("LeaveOut", "", "as"),
     ("Rebuild", "sss", ""),
+    ("Resources", "", "a(ssut)"),
 ];
 
 /// The signal signatures this client subscribes to.
-pub const SIGNALS: [(&str, &str); 2] = [("GroveChanged", "ssi"), ("GroveRemoved", "s")];
+pub const SIGNALS: [(&str, &str); 3] = [
+    ("GroveChanged", "ssi"),
+    ("GroveRemoved", "s"),
+    ("ResourcesChanged", "ssut"),
+];
+
+/// The first interface version that has `Resources` and `ResourcesChanged` (#349).
+pub const RESOURCES_SINCE: u32 = 3;
 
 const NOT_FOUND: &str = "dev.alderlinux.Groves1.Error.NotFound";
 const NAME_TAKEN: &str = "dev.alderlinux.Groves1.Error.NameTaken";
@@ -113,6 +122,15 @@ impl GroveClient {
     }
 
     fn call(&self, method: &str, params: Option<&Variant>) -> Result<Variant, PortError> {
+        self.call_on(INTERFACE, method, params)
+    }
+
+    fn call_on(
+        &self,
+        interface: &str,
+        method: &str,
+        params: Option<&Variant>,
+    ) -> Result<Variant, PortError> {
         let flags = if self.patience.is_some() {
             DBusCallFlags::NONE
         } else {
@@ -123,7 +141,7 @@ impl GroveClient {
             let reply = self.connection.call_sync(
                 self.destination,
                 OBJECT_PATH,
-                INTERFACE,
+                interface,
                 method,
                 params,
                 None,
@@ -271,6 +289,64 @@ impl Groves for GroveClient {
     }
 }
 
+/// The row a `ResourcesChanged` signal carries: `(name, cgroup, cpu_limit, memory_limit)`.
+/// A signal that is not that, or names no grove, is not an announcement.
+fn changed_row(parameters: &Variant) -> Option<Resources> {
+    let (name, cgroup, cpu, memory) = parameters.get::<(String, String, u32, u64)>()?;
+    Resources::from_wire(&name, &cgroup, cpu, memory).ok()
+}
+
+impl GroveClient {
+    /// The interface version the running Groves serves.
+    fn version(&self) -> Result<u32, PortError> {
+        let reply = self.call_on(
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            Some(&(INTERFACE, "Version").to_variant()),
+        )?;
+        reply
+            .get::<(Variant,)>()
+            .and_then(|(v,)| v.get::<u32>())
+            .ok_or_else(|| PortError::Malformed(format!("Version returned {}", reply.type_())))
+    }
+}
+
+impl GroveResources for GroveClient {
+    fn resources(&self) -> Result<Vec<Resources>, PortError> {
+        // An older Groves has no such method: it reads as "Groves cannot be reached", the state
+        // a caller already draws, and not as a refusal.
+        let version = self.version()?;
+        if version < RESOURCES_SINCE {
+            return Err(PortError::Unavailable(format!(
+                "this Groves serves interface version {version}; Resources came in {RESOURCES_SINCE}"
+            )));
+        }
+        let reply = self.call("Resources", None)?;
+        let (rows,) = reply
+            .get::<(Vec<(String, String, u32, u64)>,)>()
+            .ok_or_else(|| PortError::Malformed(format!("Resources returned {}", reply.type_())))?;
+        rows.into_iter()
+            .map(|(name, cgroup, cpu, memory)| Resources::from_wire(&name, &cgroup, cpu, memory))
+            .collect()
+    }
+
+    fn watch_resources(&self, on_change: Box<dyn Fn(&Resources)>) -> Subscription {
+        Box::new(self.connection.subscribe_to_signal(
+            self.destination,
+            Some(INTERFACE),
+            Some("ResourcesChanged"),
+            Some(OBJECT_PATH),
+            None,
+            DBusSignalFlags::NONE,
+            move |signal| {
+                if let Some(row) = changed_row(signal.parameters) {
+                    on_change(&row);
+                }
+            },
+        ))
+    }
+}
+
 impl GroveRecords for GroveClient {
     fn definitions(&self) -> Result<Vec<Record>, PortError> {
         let reply = self.call("Definitions", None)?;
@@ -362,5 +438,31 @@ impl alder_backup::GroveSource for GroveClient {
             PortError::NameTaken(_) => alder_backup::SourceError::NameTaken(record.name.clone()),
             other => alder_backup::SourceError::Failed(other.to_string()),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gr5_a_resources_changed_signal_is_its_row() {
+        let v = ("rust", "/a/libpod-x.scope", 6000u32, 8u64 << 30).to_variant();
+        let row = changed_row(&v).expect("a row");
+        assert_eq!(row.name.as_str(), "rust");
+        assert_eq!(row.cgroup.expect("cgroup").as_str(), "/a/libpod-x.scope");
+        assert_eq!(row.cpu_limit.map(|c| c.get()), Some(6000));
+        assert_eq!(row.memory_limit.map(|m| m.get()), Some(8 << 30));
+        // A stopped grove: no cgroup, no limit.
+        let stopped = ("rust", "", 0u32, 0u64).to_variant();
+        let row = changed_row(&stopped).expect("a row");
+        assert!(row.cgroup.is_none() && row.cpu_limit.is_none() && row.memory_limit.is_none());
+    }
+
+    #[test]
+    fn a_signal_of_the_wrong_shape_or_naming_no_grove_is_ignored() {
+        assert!(changed_row(&("rust", "/a", 1u32).to_variant()).is_none());
+        assert!(changed_row(&("Not A Name", "", 0u32, 0u64).to_variant()).is_none());
+        assert!(changed_row(&("rust", "relative", 0u32, 0u64).to_variant()).is_none());
     }
 }
