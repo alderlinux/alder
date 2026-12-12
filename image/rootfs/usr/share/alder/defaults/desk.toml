@@ -7,6 +7,12 @@
 # The apps pinned to the taskbar, in order, by application id.
 # pins = ["systemsettings"]
 
+# Whether the taskbar has the grid button that opens the full-screen grid of every app.
+# grid_button = true
+
+# Whether the taskbar's pager names every workspace instead of showing the others as dots.
+# pager_names = false
+
 # [launcher]
 
 # Whether the launcher searches your files.
