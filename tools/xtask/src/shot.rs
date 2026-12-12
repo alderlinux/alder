@@ -14,7 +14,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: cargo xtask shot --out <png> --size <WxH> [--scale N] [--timeout SECS] -- <program> [args...]";
+const USAGE: &str = "usage: cargo xtask shot --out <png> --size <WxH> [--scale N] [--timeout SECS] [--bus] [--with <cmd>]... [--then <cmd>]... [--layer] [--type <text>] -- <program> [args...]
+  --bus          give the session a private D-Bus session bus (needs dbus-daemon)
+  --with <cmd>   start <cmd> (split on spaces) before the program, for the whole shot: a fake service
+  --then <cmd>   start <cmd> 1.5 s after the program: a second run of a resident app opens it
+  --layer        the program draws a layer-shell surface: wait for the picture to change instead of a window
+  --type <text>  type <text> with wtype into the focused surface before the picture";
 
 #[derive(Debug, PartialEq)]
 pub struct Options {
@@ -23,12 +28,23 @@ pub struct Options {
     pub scale: u32,
     pub timeout: Duration,
     pub program: Vec<String>,
+    pub bus: bool,
+    pub with: Vec<Vec<String>>,
+    pub then: Vec<Vec<String>>,
+    pub layer: bool,
+    pub typed: Option<String>,
+}
+
+fn words(cmd: &str) -> Vec<String> {
+    cmd.split_whitespace().map(String::from).collect()
 }
 
 pub fn parse(args: &[String]) -> Result<Options, String> {
     let (mut out, mut size, mut scale, mut timeout) = (None, None, 1, 30);
     let mut it = args.iter();
     let mut program = Vec::new();
+    let (mut bus, mut layer, mut typed) = (false, false, None);
+    let (mut with, mut then) = (Vec::new(), Vec::new());
     while let Some(a) = it.next() {
         let mut value = |what: &str| {
             it.next()
@@ -59,6 +75,11 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                     .parse()
                     .map_err(|e| format!("--timeout is seconds: {e}"))?
             }
+            "--bus" => bus = true,
+            "--layer" => layer = true,
+            "--with" => with.push(words(&value("--with")?)),
+            "--then" => then.push(words(&value("--then")?)),
+            "--type" => typed = Some(value("--type")?),
             "--" => {
                 program = it.cloned().collect();
                 break;
@@ -75,6 +96,11 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         scale,
         timeout: Duration::from_secs(timeout),
         program,
+        bus,
+        with,
+        then,
+        layer,
+        typed,
     })
 }
 
@@ -240,35 +266,92 @@ pub fn run(args: &[String], root: &Path) -> Result<(), Box<dyn Error>> {
         })
     })?;
 
-    let child = Command::new(&o.program[0])
-        .args(&o.program[1..])
-        .env("XDG_RUNTIME_DIR", &runtime)
-        .env("XDG_CONFIG_HOME", dir.join("config"))
-        .env("XDG_CACHE_HOME", dir.join("cache"))
-        .env("XDG_DATA_HOME", dir.join("data"))
-        .env("WAYLAND_DISPLAY", &wayland)
-        .env("GDK_BACKEND", "wayland")
-        .env("GSK_RENDERER", "cairo")
-        .env("GTK_A11Y", "none")
-        .env("NO_AT_BRIDGE", "1")
-        .env("GSETTINGS_BACKEND", "keyfile")
-        .env("LC_ALL", "C.UTF-8")
-        .env("FONTCONFIG_FILE", dir.join("fonts.conf"))
-        .env_remove("DISPLAY")
+    let bus_address = format!("unix:path={}", runtime.join("bus").display());
+    if o.bus {
+        tool("dbus-daemon")?;
+        let daemon = Command::new("dbus-daemon")
+            .args(["--session", "--nofork"])
+            .arg(format!("--address={bus_address}"))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("cannot start dbus-daemon: {e}"))?;
+        session.children.push(daemon);
+        wait_for(deadline, "the private session bus", || {
+            runtime.join("bus").exists().then_some(())
+        })?;
+    }
+    let env = |c: &mut Command| {
+        c.env("XDG_RUNTIME_DIR", &runtime)
+            .env("XDG_CONFIG_HOME", dir.join("config"))
+            .env("XDG_CACHE_HOME", dir.join("cache"))
+            .env("XDG_DATA_HOME", dir.join("data"))
+            .env("WAYLAND_DISPLAY", &wayland)
+            .env("GDK_BACKEND", "wayland")
+            .env("GSK_RENDERER", "cairo")
+            .env("GTK_A11Y", "none")
+            .env("NO_AT_BRIDGE", "1")
+            .env("GSETTINGS_BACKEND", "keyfile")
+            .env("LC_ALL", "C.UTF-8")
+            .env("FONTCONFIG_FILE", dir.join("fonts.conf"))
+            .env_remove("DISPLAY");
+        if o.bus {
+            c.env("DBUS_SESSION_BUS_ADDRESS", &bus_address);
+        }
+    };
+    let baseline = if o.layer {
+        Some(grim(&wayland, &runtime, "-")?)
+    } else {
+        None
+    };
+    for cmd in &o.with {
+        let mut c = Command::new(&cmd[0]);
+        c.args(&cmd[1..]);
+        env(&mut c);
+        let child = c
+            .spawn()
+            .map_err(|e| format!("cannot start `{}`: {e}", cmd[0]))?;
+        session.children.push(child);
+    }
+    if !o.with.is_empty() {
+        sleep(Duration::from_millis(500));
+    }
+    let main_index = session.children.len();
+    let mut main = Command::new(&o.program[0]);
+    main.args(&o.program[1..]);
+    env(&mut main);
+    let child = main
         .spawn()
         .map_err(|e| format!("cannot start `{}`: {e}", o.program[0]))?;
     session.children.push(child);
 
-    // The first window.
+    if !o.then.is_empty() {
+        sleep(Duration::from_millis(1500));
+    }
+    for cmd in &o.then {
+        let mut c = Command::new(&cmd[0]);
+        c.args(&cmd[1..]);
+        env(&mut c);
+        let child = c
+            .spawn()
+            .map_err(|e| format!("cannot start `{}`: {e}", cmd[0]))?;
+        session.children.push(child);
+    }
+
+    // The first window; or, for a layer-shell surface, a picture that is not the empty output.
     wait_for(
         deadline,
         "the program's first window (does it open one?)",
         || {
-            if let Ok(Some(status)) = session.children[1].try_wait() {
+            if let Ok(Some(status)) = session.children[main_index].try_wait() {
                 return Some(Err(format!(
                     "`{}` exited ({status}) before opening a window",
                     o.program[0]
                 )));
+            }
+            if let Some(empty) = &baseline {
+                let now = grim(&wayland, &runtime, "-").ok()?;
+                return (&now != empty).then_some(Ok(()));
             }
             let out = Command::new("swaymsg")
                 .args(["-s"])
@@ -280,6 +363,18 @@ pub fn run(args: &[String], root: &Path) -> Result<(), Box<dyn Error>> {
             has_window(&tree).then_some(Ok(()))
         },
     )??;
+
+    if let Some(text) = &o.typed {
+        tool("wtype")?;
+        sleep(Duration::from_millis(1000));
+        let mut c = Command::new("wtype");
+        c.arg(text);
+        env(&mut c);
+        let status = c.status().map_err(|e| format!("cannot run wtype: {e}"))?;
+        if !status.success() {
+            return Err(format!("wtype failed ({status})").into());
+        }
+    }
 
     // Settled: two pictures 250 ms apart are the same, and at least 500 ms have passed.
     let started = Instant::now();
@@ -324,6 +419,20 @@ mod tests {
         assert_eq!(o.size, (800, 600));
         assert_eq!(o.scale, 2);
         assert_eq!(o.program, ["prog", "--flag", "x"]);
+        assert!(!o.bus && !o.layer && o.with.is_empty() && o.typed.is_none());
+    }
+
+    #[test]
+    fn parses_the_session_steps() {
+        let o = parse(&args(
+            "--out a.png --size 800x600 --bus --layer --with fake-groves --with svc --then prog --type rust -- prog",
+        ))
+        .unwrap();
+        assert!(o.bus && o.layer);
+        assert_eq!(o.with, [vec!["fake-groves"], vec!["svc"]]);
+        assert_eq!(o.then, [vec!["prog"]]);
+        assert_eq!(o.typed.as_deref(), Some("rust"));
+        assert!(parse(&args("--out a --size 8x6 --type")).is_err());
     }
 
     #[test]

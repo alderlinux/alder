@@ -1,0 +1,16 @@
+[package]
+name = "fake-groves"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Dev-only: serves fixture groves over dev.alderlinux.Groves1, so a shot of the launcher (or Files, Monitor, Terminal) can show grove rows without Podman"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "tools"
+
+[dependencies]
+gio = "0.22"
+glib = "0.22"
