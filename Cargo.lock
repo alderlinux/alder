@@ -136,6 +136,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-view"
+version = "0.1.0"
+
+[[package]]
 name = "alder-wallpaper"
 version = "0.1.0"
 dependencies = [
