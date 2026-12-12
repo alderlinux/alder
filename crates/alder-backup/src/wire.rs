@@ -438,6 +438,8 @@ pub fn error_text(e: &BackupError) -> String {
         BackupError::NoSuchBackup(id) => json!({ "error": "no-such-backup", "id": id.get() }),
         BackupError::ChoiceRequired => json!({ "error": "choice-required" }),
         BackupError::Failed(f) => json!({ "error": "failed", "reason": failure_str(*f) }),
+        BackupError::SettingsManaged => json!({ "error": "settings-managed" }),
+        BackupError::SettingsUnwritable => json!({ "error": "settings-unwritable" }),
         BackupError::Unavailable => json!({ "error": "unavailable" }),
     }
     .to_string()
@@ -466,6 +468,8 @@ pub fn error_from(t: &str) -> BackupError {
             BackupError::NoSuchBackup(BackupId::new(i))
         }),
         "choice-required" => BackupError::ChoiceRequired,
+        "settings-managed" => BackupError::SettingsManaged,
+        "settings-unwritable" => BackupError::SettingsUnwritable,
         "failed" => text(o, "reason")
             .and_then(failure_of)
             .map_or(BackupError::Unavailable, BackupError::Failed),

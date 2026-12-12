@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use crate::settings;
 use alder_backup::exclude::{Exclusions, Rule};
 use alder_backup::layout::{CURRENT, MANIFEST, ROOT};
 use alder_backup::manifest::{self, GroveRecord};
@@ -18,11 +19,11 @@ use alder_backup::port::{Backup, Change, GroveSource, Subscription};
 use alder_backup::restore::{Choice, RestorePreview};
 use alder_backup::run::{Event, Meta, State};
 use alder_backup::store::{Walk, drive_observed};
-use alder_backup::wire;
 use alder_backup::{
     BackupError, BackupId, Failure, Found, Job, Location, Settings, Status, Suitability,
 };
 use alder_backup_fs::{FsStore, find, free_space, probe};
+use alder_config::{ConfigStore, Subscription as ConfigChanges};
 use alder_fileops::{Mtime, Name, Path, Volumes};
 
 /// What the engine needs from the machine.
@@ -33,12 +34,9 @@ pub struct Config {
     pub trash: PathBuf,
     /// This computer's name: the folder under `Alder Backup/`.
     pub computer: Name,
-    /// Where the settings are kept: the service's own file.
-    pub settings_file: PathBuf,
 }
 
 struct Shared {
-    settings: Settings,
     /// The status of the last job, while there is one.
     job: Option<Status>,
     cancel: Arc<AtomicBool>,
@@ -52,6 +50,8 @@ struct Shared {
 pub struct Engine {
     config: Config,
     volumes: Box<dyn Volumes>,
+    store: Box<dyn ConfigStore>,
+    changes: ConfigChanges,
     groves: Arc<dyn GroveSource + Send + Sync>,
     shared: Arc<Mutex<Shared>>,
     listeners: RefCell<Vec<(u64, std::rc::Rc<dyn Fn(&Change)>)>>,
@@ -100,18 +100,17 @@ impl Engine {
     pub fn new(
         config: Config,
         volumes: Box<dyn Volumes>,
+        store: Box<dyn ConfigStore>,
         groves: Arc<dyn GroveSource + Send + Sync>,
     ) -> Self {
-        let settings = fs::read_to_string(&config.settings_file)
-            .ok()
-            .and_then(|t| wire::settings_from(&t).ok())
-            .unwrap_or_default();
+        let changes = settings::watch(store.as_ref());
         Self {
             config,
             volumes,
+            store,
+            changes,
             groves,
             shared: Arc::new(Mutex::new(Shared {
-                settings,
                 job: None,
                 cancel: Arc::new(AtomicBool::new(false)),
                 generation: 0,
@@ -140,7 +139,9 @@ impl Engine {
     /// The real folder of a location, if its drive is connected.
     pub fn folder_of(&self, location: &Location) -> Option<PathBuf> {
         let volumes = self.volumes.volumes().ok()?;
-        let volume = volumes.iter().find(|v| v.id == location.volume)?;
+        let volume = volumes
+            .iter()
+            .find(|v| settings::same_volume(v.id, location.volume))?;
         Some(join(
             &join(StdPath::new("/"), &volume.mount),
             &location.folder,
@@ -153,6 +154,9 @@ impl Engine {
 
     /// Calls the listeners for what changed since the last call. The caller is the main thread.
     pub fn pump(&self) {
+        if !self.changes.drain().is_empty() {
+            self.announce(&Change::Settings);
+        }
         let generation = lock(&self.shared).generation;
         let mut seen = self.seen.borrow_mut();
         if generation == *seen {
@@ -175,21 +179,8 @@ impl Engine {
         }
     }
 
-    fn save(&self, settings: &Settings) {
-        if let Some(dir) = self.config.settings_file.parent() {
-            fs::create_dir_all(dir).unwrap_or_default();
-        }
-        let tmp = self.config.settings_file.with_extension("tmp");
-        if fs::write(&tmp, wire::settings_text(settings)).is_ok() {
-            fs::rename(&tmp, &self.config.settings_file).unwrap_or_default();
-        }
-        // The session starts the service only while the switch is on: its unit is conditional on this file.
-        let marker = self.config.settings_file.with_file_name("backup.watch");
-        if settings.when_connected {
-            fs::write(&marker, "").unwrap_or_default();
-        } else {
-            fs::remove_file(&marker).unwrap_or_default();
-        }
+    fn current(&self) -> Settings {
+        settings::read(self.store.as_ref())
     }
 
     fn exclusions_with_groves(&self, base: &Exclusions) -> Exclusions {
@@ -267,19 +258,18 @@ fn failed(job: Job, reason: Failure) -> Status {
 impl Backup for Engine {
     fn settings(&self) -> Result<Settings, BackupError> {
         self.touch();
-        Ok(lock(&self.shared).settings.clone())
+        Ok(self.current())
     }
 
     fn set_settings(&self, settings: Settings) -> Result<(), BackupError> {
         self.touch();
-        let changed = lock(&self.shared).settings.location != settings.location;
+        let changed = self.current().location != settings.location;
         if let (true, Some(location)) = (changed, &settings.location) {
             if let Suitability::Unsuitable(r) = self.check(location)? {
                 return Err(BackupError::Unsuitable(r));
             }
         }
-        self.save(&settings);
-        lock(&self.shared).settings = settings;
+        settings::write(self.store.as_ref(), &settings)?;
         self.announce(&Change::Settings);
         Ok(())
     }
@@ -298,12 +288,12 @@ impl Backup for Engine {
         let s = lock(&self.shared);
         Ok(s.job
             .clone()
-            .unwrap_or_else(|| self.idle_status(&s.settings)))
+            .unwrap_or_else(|| self.idle_status(&self.current())))
     }
 
     fn back_up_now(&self) -> Result<(), BackupError> {
         self.touch();
-        let settings = lock(&self.shared).settings.clone();
+        let settings = self.current();
         let location = settings.location.clone().ok_or(BackupError::NoLocation)?;
         if self.is_running() {
             return Err(BackupError::AlreadyRunning);

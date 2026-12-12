@@ -64,11 +64,11 @@ fn setup(app: &gio::Application, hold: gio::ApplicationHoldGuard) {
         home: glib::home_dir(),
         trash: glib::user_data_dir().join("Trash"),
         computer,
-        settings_file: glib::user_config_dir().join("alder").join("backup.json"),
     };
     let engine = Rc::new(Engine::new(
         config,
         Box::new(GioFs::new()),
+        Box::new(alder_config_gio::Store::open()),
         Arc::new(NoGroves),
     ));
     let exported = Rc::clone(&engine);

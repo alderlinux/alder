@@ -201,6 +201,10 @@ pub enum BackupError {
     ChoiceRequired,
     /// The job failed.
     Failed(Failure),
+    /// The settings file is kept by another tool (a link into a read-only place): nothing was changed.
+    SettingsManaged,
+    /// The settings file cannot be written: nothing was changed.
+    SettingsUnwritable,
     /// The service did not answer.
     Unavailable,
 }
@@ -216,6 +220,10 @@ impl fmt::Display for BackupError {
             BackupError::NoSuchBackup(id) => write!(f, "backup {} not found", id.get()),
             BackupError::ChoiceRequired => f.write_str("files differ: a choice is required"),
             BackupError::Failed(r) => write!(f, "the job failed: {r:?}"),
+            BackupError::SettingsManaged => {
+                f.write_str("the backup settings are kept by another tool")
+            }
+            BackupError::SettingsUnwritable => f.write_str("the backup settings cannot be written"),
             BackupError::Unavailable => f.write_str("the backup service did not answer"),
         }
     }

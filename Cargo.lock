@@ -90,6 +90,8 @@ dependencies = [
  "alder-backup",
  "alder-backup-client",
  "alder-backup-fs",
+ "alder-config",
+ "alder-config-gio",
  "alder-domain",
  "alder-fileops",
  "alder-fileops-gio",

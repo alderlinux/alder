@@ -43,15 +43,25 @@ fn location() -> Location {
     }
 }
 
+fn store(root: &StdPath, who: &str) -> Box<dyn alder_config::ConfigStore> {
+    let user = root.join(format!("{who}-config"));
+    fs::create_dir_all(&user).unwrap();
+    Box::new(alder_config_gio::Store::at(
+        user,
+        root.join("etc"),
+        root.join("defaults"),
+    ))
+}
+
 fn engine(root: &StdPath, home: &str, drive: &StdPath) -> Engine {
     Engine::new(
         Config {
             home: root.join(home),
             trash: root.join(format!("{home}-trash")),
             computer: Name::new("pc").unwrap(),
-            settings_file: root.join(format!("{home}-settings/backup.json")),
         },
         Box::new(drive_at(drive)),
+        store(root, home),
         Arc::new(NoGroves),
     )
 }
@@ -186,9 +196,9 @@ fn a_location_inside_home_and_a_missing_drive_are_refused() {
             home: root.path().join("home"),
             trash: root.path().join("t"),
             computer: Name::new("pc").unwrap(),
-            settings_file: root.path().join("s/backup.json"),
         },
         Box::new(drive_at(&root.path().join("home"))),
+        store(root.path(), "inside"),
         Arc::new(NoGroves),
     );
     let _ = inside;
@@ -209,9 +219,9 @@ fn a_location_inside_home_and_a_missing_drive_are_refused() {
             home: root.path().join("home"),
             trash: root.path().join("t"),
             computer: Name::new("pc").unwrap(),
-            settings_file: root.path().join("g/backup.json"),
         },
         Box::new(Drives(vec![])),
+        store(root.path(), "gone"),
         Arc::new(NoGroves),
     );
     assert_eq!(gone.check(&location()), Err(BackupError::NotConnected));
@@ -244,4 +254,76 @@ fn a_run_that_would_not_fit_is_refused_before_it_copies() {
         "{end:?}"
     );
     assert!(!drive.join("Alder Backup/pc/current").exists());
+}
+
+#[test]
+fn settings_live_in_backup_toml_and_follow_the_file() {
+    let (root, drive) = setup();
+    let e = engine(root.path(), "home", &drive);
+    let file = root.path().join("home-config/backup.toml");
+    let mut s = Settings {
+        location: Some(location()),
+        when_connected: true,
+        ..Settings::default()
+    };
+    s.exclusions
+        .add(alder_backup::Rule::Folder(Path::parse("/Videos").unwrap()));
+    e.set_settings(s.clone()).unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("when_connected = true"), "{text}");
+    assert!(text.contains("/Videos"), "{text}");
+    assert!(!root.path().join("home-config/backup.json").exists());
+    assert_eq!(e.settings().unwrap(), s);
+
+    // An edit by hand shows at once, and is announced.
+    let seen = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counter = std::rc::Rc::clone(&seen);
+    let _watch = e.watch(Box::new(move |c| {
+        if *c == alder_backup::Change::Settings {
+            counter.set(counter.get() + 1);
+        }
+    }));
+    sleep(Duration::from_millis(600));
+    fs::write(
+        &file,
+        text.replace("when_connected = true", "when_connected = false"),
+    )
+    .unwrap();
+    assert!(!e.settings().unwrap().when_connected);
+    let until = Instant::now() + Duration::from_secs(10);
+    while seen.get() == 0 && Instant::now() < until {
+        // The change arrives through the main loop in the service; here the test turns it.
+        glib::MainContext::default().iteration(false);
+        e.pump();
+        sleep(Duration::from_millis(50));
+    }
+    assert!(seen.get() > 0, "no announcement of the edit");
+}
+
+#[test]
+fn a_settings_file_kept_by_another_tool_is_refused_and_untouched() {
+    let (root, drive) = setup();
+    let e = engine(root.path(), "home", &drive);
+    // A link into a folder that is not there: a dotfiles tool's store that is not mounted.
+    let link = root.path().join("home-config/backup.toml");
+    std::os::unix::fs::symlink(root.path().join("no-such-store/backup.toml"), &link).unwrap();
+    let r = e.set_settings(Settings {
+        when_connected: true,
+        ..Settings::default()
+    });
+    assert!(
+        matches!(
+            r,
+            Err(BackupError::SettingsManaged | BackupError::SettingsUnwritable)
+        ),
+        "{r:?}"
+    );
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(!root.path().join("no-such-store").exists());
+    assert!(!e.settings().unwrap().when_connected);
 }
