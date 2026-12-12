@@ -90,6 +90,16 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | PS1 `attribution_partitions` | Every process is attributed to exactly one app, one grove or the system, and the groups' totals sum to the whole. A grove is never one opaque number and never counted twice. | Property-tested (`ps1_attribution_partitions`: generated snapshots and scopes; also checks the deepest matching cgroup wins) |
 | PS2 `stale_pid_inert` | A process is named by PID and start time; a PID that was reused names nothing. | Property-tested (`ps2_stale_pid_inert_for_any_start_time`) for the lookup; the adapter's check is tested with `alder-procfs` |
 
+### Commands and keys
+
+`alder-command`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| KB1 `no_ambiguous_chord` | In one context, at most one enabled command answers a chord. A table or keymap that violates it cannot be built, and an override that would is refused with an error naming the command in the way. | Property-tested (`kb1_no_ambiguous_chord`: random tables and override sequences). Not proved. |
+| KB2 `palette_is_complete` | Every enabled command is in the palette, and the chord shown beside it is the chord that runs it. | Property-tested (`kb2_palette_is_complete`). Not proved. |
+| KB3 `rank_is_a_function` | The same query over the same entries gives the same order, in whatever order they are given; an exact prefix ranks above a subsequence. | Property-tested (`kb3_rank_is_a_function`, `kb3_order_follows_score`) and a golden corpus of queries and orders. Not proved. |
+
 ### Units
 
 `alder_kernel::units`

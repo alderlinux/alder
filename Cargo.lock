@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "alder-command"
+version = "0.1.0"
+dependencies = [
+ "alder-view",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "alder-daylight"
 version = "0.1.0"
 dependencies = [
