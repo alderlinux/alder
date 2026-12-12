@@ -88,8 +88,16 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`15x-files-shared-dark.png`](mockups/15x-files-shared-dark.png) | `DP-FILES-15X-1` to `-3` | 2 S, 1 L | After 1.0 |
 | [`15y-files-shared-by-you.png`](mockups/15y-files-shared-by-you.png) | `DP-FILES-15Y-1` | 1 S | After 1.0 |
 | [`15z-files-share-problems.png`](mockups/15z-files-share-problems.png) | `DP-FILES-15Z-1` to `-5` | 5 S | After 1.0 |
+| [`18-files-compress-menu.png`](mockups/18-files-compress-menu.png) | `DP-FILES-18-1` to `-3` | 3 S | After 1.0 |
+| [`18b-files-compress-dialog.png`](mockups/18b-files-compress-dialog.png) | `DP-FILES-18B-1` to `-4` | 4 S | After 1.0 |
+| [`18c-files-compress-progress-dark.png`](mockups/18c-files-compress-progress-dark.png) | `DP-FILES-18C-1` to `-3` | 2 S, 1 L | After 1.0 |
+| [`18d-files-extract-menu.png`](mockups/18d-files-extract-menu.png) | `DP-FILES-18D-1` to `-2` | 2 S | After 1.0 |
+| [`18e-files-extract-progress.png`](mockups/18e-files-extract-progress.png) | `DP-FILES-18E-1` to `-3` | 3 S | After 1.0 |
+| [`18f-files-extract-conflict-dark.png`](mockups/18f-files-extract-conflict-dark.png) | `DP-FILES-18F-1` to `-3` | 2 S, 1 L | After 1.0 |
+| [`18g-files-extract-password.png`](mockups/18g-files-extract-password.png) | `DP-FILES-18G-1` to `-3` | 3 S | After 1.0 |
+| [`18h-files-extract-damaged-dark.png`](mockups/18h-files-extract-damaged-dark.png) | `DP-FILES-18H-1` to `-3` | 2 S, 1 L | After 1.0 |
 
-That is 236 points: 94 for the milestones, 67 for Monitor and 75 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
+That is 261 points: 94 for the milestones, 67 for Monitor and 100 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
 
 **A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
 

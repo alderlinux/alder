@@ -1,0 +1,22 @@
+/* Files, compressing and extracting (18 to 18h): the Compress dialog, the menus, the operation cards in the header's
+   popover, a password and a damaged archive. Loaded after files2.css; tokens only. Copper is the one primary action of a
+   view; moss says done, warn and danger say what is wrong. */
+.ar-fmt { margin-top: 2px; }
+.ar-fmt .li { min-height: 52px; }
+.ar-fmt .li .t { flex: 1; min-width: 0; } .ar-fmt .li .t b { display: block; font-weight: 560; font-size: 13.5px; }
+.ar-fmt .li .t small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 450; }
+.ar-fmt .li.on { background: var(--accent-soft); }
+.ar-ext { font: 500 12.5px var(--font-mono); color: var(--ink-3); flex: none; }
+.ar-sum { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-card); background: var(--fill-1); margin-bottom: 14px; }
+.ar-sum .t b { display: block; font-weight: 600; font-size: 13.5px; } .ar-sum .t small { color: var(--ink-2); font-size: 12px; }
+.ar-pop { right: 107px; top: 50px; }
+.ar-done-ic { background: var(--ok-soft) !important; color: var(--ok-text) !important; }
+.ar-note { display: flex; gap: 9px; align-items: flex-start; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); margin: 12px 2px 0; }
+.ar-note .i { flex: none; margin-top: 1px; color: var(--ink-3); }
+.ar-note.warn { color: var(--warn-text); } .ar-note.warn .i { color: var(--warn); }
+.ar-note.err { color: var(--danger-text); } .ar-note.err .i { color: var(--danger); }
+.ar-lock { width: 52px; height: 52px; border-radius: var(--r-card); display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2); flex: none; }
+.ar-lock.bad { background: var(--danger-soft); color: var(--danger-text); }
+.ar-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.ar-head .t b { display: block; font-weight: 620; font-size: 14.5px; } .ar-head .t small { color: var(--ink-2); font-size: 12.5px; }
+.ar-list { margin-top: 12px; } .ar-list .li { min-height: 38px; }

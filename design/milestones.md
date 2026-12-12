@@ -1031,6 +1031,58 @@ Drawn in #583 for the file-sharing service the image ships. Pictures is the exam
 - **S** The name is taken: the field is marked, the sentence asks for a different name, and Share waits.
 - **S** Network with nothing shared says what sharing is and how to start, and offers nothing else.
 
+#### Compress and Extract: `18` to `18h`
+
+Drawn in #452, the series continuing Files after `15z` (the single letters ran out). The two flows use Files' own pieces: the menu, the dialog sheet (`15g`), the header ring and its popover and the conflict block of `15d`. Points are `DP-FILES-18-<n>`, `DP-FILES-18B-<n>` and so on. Formats are zip, tar.zst and tar.gz; encrypting an archive is out of scope.
+
+#### `18-files-compress-menu.png`: the selection's menu
+
+- **S** With files selected, the context menu has "Compress…" beside Properties, above Move to Trash; the status line counts the selection.
+- **S** Nothing else changes: the originals stay where they are.
+- **S** The menu names what Delete will do to the selection ("Move 3 items to Trash").
+
+#### `18b-files-compress-dialog.png`: the Compress dialog
+
+- **S** The dialog is titled "Compress 3 items" and says what is in it, by name, with the total size.
+- **S** The name is one field with the extension shown, not typed, so it always matches the format.
+- **S** The format is a choice of three in words: zip (opens everywhere), tar.zst (smaller, Linux and recent Macs) and tar.gz (the long-standing choice). zip is chosen by default.
+- **S** A line says the file is made next to the originals; the footer says archives are not encrypted. Compress is the one copper button.
+
+#### `18c-files-compress-progress-dark.png`: progress, then done
+
+- **S** Compressing shows in the header's ring and its popover, as a copy does: the name, how far, a bar and Cancel.
+- **S** The finished one names the new file and where it is, with Show in folder, and uses the done tone.
+- **L** The popover in warm charcoal.
+
+#### `18d-files-extract-menu.png`: an archive's menu
+
+- **S** An archive's menu has Extract here and Extract to… above Copy, the same two choices as the band of `15j`.
+- **S** Compress… stays available, so an archive can be wrapped again.
+
+#### `18e-files-extract-progress.png`: progress, then done
+
+- **S** Extracting shows the archive's name, where it is going (a folder named for the archive), how much of the size is done and Cancel.
+- **S** The finished one says how many files and folders came out and their size, with Show in folder.
+- **S** Extract here makes a folder named for the archive, never scattering files in the folder it is in.
+
+#### `18f-files-extract-conflict-dark.png`: a file that already exists
+
+- **S** It is the conflict of `15d`: extracting goes on with the others while it asks; identical files are skipped, byte for byte, and only a different one is shown, side by side.
+- **S** Skip, Replace and Keep both are the choices; Keep both is the one copper button. A box applies the answer to the rest of this extract.
+- **L** The popover in warm charcoal.
+
+#### `18g-files-extract-password.png`: an archive that needs a password
+
+- **S** It says which archive needs a password and how many files are locked; the files that are not can be extracted without it.
+- **S** A wrong password is said in words beside the field, which stays; Extract is the one copper button and "Extract without it" is beside it.
+- **S** Cancel leaves nothing behind.
+
+#### `18h-files-extract-damaged-dark.png`: an archive that is damaged
+
+- **S** It keeps what it could extract and says how many files came out of how many, and where they are.
+- **S** The files that could not be read are counted, with a sentence on what to do (download it again, or ask for a new copy).
+- **L** Show the files opens the folder; Close is the one copper button.
+
 **Decided (owner, 12 December 2026; images from #409, PR #434, accepted as drawn):**
 
 - A phone's storage opens by itself once unlocked. MTP is copy-only: nothing is written back.

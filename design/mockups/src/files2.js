@@ -37,14 +37,16 @@
   const PATH = (...p) => [[icon('house', 15), 'Home'], ...p.map(x => Array.isArray(x) ? x : ['', x])];
 
   // ---------- 15g: Properties and permissions ----------
+  // sel: true selects the lease; an array of row numbers selects those rows (18 to 18h).
   function downloads(sel) {
+    const on = (i) => Array.isArray(sel) ? sel.includes(i) : (i === 1 && !!sel);
     const d = (g, n, s, m, x = {}) => ({ g, name: n, cells: [s, m], ...x });
     return table([['Size', 'c'], ['Modified', 'c wd']], [
       d(fi('file-text', '#B5443A'), 'cv-rowan-2026.pdf', '96 KB', '3 Dec'),
-      d(fi('file-text', '#B5443A'), 'lease-renewal-2027.pdf', '214 KB', 'Yesterday, 18:20', { sel }),
-      d(fi('file-text', '#57448A'), 'meeting-notes.md', '4.2 KB', '2 Dec'),
-      d(fi('file-archive', '#56636E'), 'fonts-backup.zip', '86 MB', '30 Nov'),
-      d(fi('file-spreadsheet', '#3E7D5A'), 'budget-2027.ods', '48 KB', '28 Nov'),
+      d(fi('file-text', '#B5443A'), 'lease-renewal-2027.pdf', '214 KB', 'Yesterday, 18:20', { sel: on(1) }),
+      d(fi('file-text', '#57448A'), 'meeting-notes.md', '4.2 KB', '2 Dec', { sel: on(2) }),
+      d(fi('file-archive', '#56636E'), 'fonts-backup.zip', '86 MB', '30 Nov', { sel: on(3) }),
+      d(fi('file-spreadsheet', '#3E7D5A'), 'budget-2027.ods', '48 KB', '28 Nov', { sel: on(4) }),
       d(fi('image', '#2F6F83'), 'rowan.jpg', '2.1 MB', '21 Nov'),
     ]);
   }
