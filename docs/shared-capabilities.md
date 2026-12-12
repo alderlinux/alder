@@ -17,13 +17,14 @@ The rule for adding a row is the RFC's: a second real user, not a guess. What wa
 | [Where a path lives](#where-a-path-lives) | | `groves-core::location` | | grove chip, path bar | F T E M sh | #436, #471 |
 | [Groves: the list, state, start and stop](#groves) | `groves-kernel` | `groves-core::port`; `FakeGroves` | `groves-client` | chip, monogram, status pill | F T E M sh | #436, #346, #345, #349 |
 | [File operations, Trash and volumes](#file-operations-trash-and-volumes) | `alder-fileops-kernel` | `alder-fileops`; ports `Tree`, `Trash`, `Volumes`; `MemFs` | `alder-fileops-gio` | `Conflict`, `Progress`; dialogs, job popover, progress ring | F E G M | #435, #321 to #326, #334, #453 |
-| [Change events](#change-events) | | `alder-fileops`; port `Watch` | `alder-fileops-gio` | `Banner` | F E | #468, #326 |
+| [Change events](#change-events) | | `alder-fileops`; port `Watch` | `alder-fileops-gio` | `Banner` | F E, configuration | #468, #326 |
 | [Recent files](#recent-files) | | `alder-fileops`; port `Recents` | `alder-fileops-gio` | `Row` | F E sh | #469, #470 |
 | [Sizes, rates, durations, ages and "now"](#quantities-and-now) | | `alder-domain::quantity` | | text only | M F G T E sh | #463, #472 |
 | [Commands, keys and ranking](#commands-keys-and-ranking) | | `alder-command` | | `PaletteEntry`; palette, keycaps | all | #315, #316, #333, #466 |
 | [File and content search](#file-and-content-search) | | | `alder-search` | palette | F sh E | #407, #395 |
 | [Toasts in a window](#toasts-and-notifications) | | | | `Toast`; `toast` | F G T E | #314, #330 |
 | [Processes, series and End](#processes) | | `alder-proc`; ports `Procs`, `Cgroups` | `alder-procfs` | `Series`, `Meter`; charts | M G T | #317 to #319, #347 |
+| [Configuration](#configuration) | | `alder-config`; port `ConfigStore`, `FakeConfig` | `alder-config-gio` | `Banner` | all | #592, #593 to #600 |
 | [Appearance](#appearance) | | `alder-appearance` | the Settings portal | `alder-ui::style` | all | #123, #243, #335, #451 |
 | [Logging](#logging) | | none: rings 0 and 1 do not log | `alder-log` | | every binary | #473, #474 |
 | [Home backup](#home-backup) | | `alder-backup`; ports `Backup`, `GroveSource`; `FakeBackup` | `alder-backup-client`; the service `alder-backupd` | the restore dialog | S, Welcome, G | #305, #568 to #570, #572 to #574 |
@@ -55,7 +56,7 @@ As the RFC has it: the kernel's `plan` and `step` (claims F1 to F10), `alder-fil
 
 ### Change events
 
-Port `Watch` in `alder-fileops` (#468): a subscription delivering `Change` values (appeared, changed with its new `Stamp`, renamed, went away, the place went away), scripted in `MemFs`. The GIO monitor of #326 implements it. Files' live folders (#399) and Editor's "changed on disk" (#388) are the two users.
+Port `Watch` in `alder-fileops` (#468): a subscription delivering `Change` values (appeared, changed with its new `Stamp`, renamed, went away, the place went away), scripted in `MemFs`. The GIO monitor of #326 implements it. Files' live folders (#399) and Editor's "changed on disk" (#388) are the first two users; the configuration files are the third (#595).
 
 ### Recent files
 
@@ -81,9 +82,13 @@ A toast inside a window is `alder-view`'s `Toast` and the kit's `toast` (#330). 
 
 `alder-proc` and `alder-procfs` (#317 to #319), claims PS1 to PS4. Unchanged from the RFC.
 
+### Configuration
+
+Decision (owner, 12 December 2026; [RFC](rfcs/2026-12-12-config-in-dotfiles.md)): every setting Alder owns is a TOML file under `~/.config/alder/`, one per area, and there is no GSettings schema or dconf key of Alder's own. `alder-config` (#593) holds the machinery: `Schema` and `Key`, `resolve` over the user's, the administrator's and the image's layers, `Diagnostic`, the comment-preserving `edit`, the reload machine and the port `ConfigStore` with `FakeConfig` (claims CF1 to CF5). The desk's areas live in it (#594). **An app's keys are not shared**: each app declares its own area in its model crate with the same types (`apps/<app>.toml`), so the shared crate never learns them. `alder-config-gio` (#595) is the real files, watched through the `Watch` port. This replaces the monorepo RFC's "each app owns a GSettings schema".
+
 ### Appearance
 
-Written by the appearance service (#123), read through the Settings portal by `alder-ui::style` (#243, #335). An app's own preferences are its own GSettings schema and are not shared (RFC).
+Written by the appearance service (#123), read through the Settings portal by `alder-ui::style` (#243, #335). The service's source is `~/.config/alder/appearance.toml` (#597), and what KDE, KWin and GTK read is derived from Alder's files (#598).
 
 ### Logging
 
@@ -108,4 +113,4 @@ Decision (owner, 12 December 2026): every Alder bus name, application id and des
 | Authorisation (polkit) | One user, Editor's system-file save (#392). | Files writing a protected file, or Monitor ending a root-owned process. |
 | Clipboard and drag-and-drop | GTK's. The one shared piece, "Copy path", is `path_text` (#471). | A file drag between two Alder apps with rules of its own. |
 | System readings (battery, network, sound) | Already one adapter, `alder-system`, with the readings in `alder-domain`. | System information (Settings' About, Monitor's sidebar) is the next second user. |
-| App preferences | Each app's own schema (RFC). | Nothing planned. |
+| App preference keys | The machinery is a stack ([Configuration](#configuration)); the keys stay each app's own, declared in its model crate. | A key two apps must agree on: it then moves to a desk area. |

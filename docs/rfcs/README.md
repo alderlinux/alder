@@ -69,3 +69,4 @@ Creation order.
 | [The polish programme: finish, measured on named hardware](2026-12-10-polish-programme.md) | draft | not-started | [#14](https://github.com/alderlinux/alder/issues/14) |
 | [Back up and restore a grove: one file in a folder you choose](2026-12-11-grove-backup.md) | superseded by [Home backup](2026-12-12-home-backup.md) | n/a | none |
 | [Home backup: a plain copy of Home on a drive you choose, and your groves rebuilt on restore](2026-12-12-home-backup.md) | accepted | not-started | [#305](https://github.com/alderlinux/alder/issues/305) |
+| [Configuration is plain text in ~/.config/alder](2026-12-12-config-in-dotfiles.md) | accepted | not-started | [#592](https://github.com/alderlinux/alder/issues/592) |

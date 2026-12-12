@@ -46,6 +46,13 @@ an RFC.
   repository, on Flathub for any distribution before the OS exists. It talks
   to Podman's API and never runs the `distrobox` command. A grove's home is
   `~/Groves/<name>`. There is no Homebrew and no package manager on the host.
+- **Configuration is plain text** ([RFC](docs/rfcs/2026-12-12-config-in-dotfiles.md),
+  12 December 2026). Every setting Alder owns, the desk's and each Alder
+  app's, is a TOML file under `~/.config/alder/`, read and written through
+  `alder-config`. No GSettings schema and no dconf key of Alder's own. The
+  files KDE, KWin and GTK read are derived from it and never the source. State
+  (window sizes, history, recents) is not configuration and stays under
+  `~/.local/state`.
 - **Rust is a strong preference for what Alder writes**, not a rule about what
   it reuses. The pieces that live inside KWin and Plasma are QML and
   JavaScript, kept small and free of logic; the window decoration (M2) is a
