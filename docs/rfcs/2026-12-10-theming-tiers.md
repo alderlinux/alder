@@ -5,13 +5,13 @@ status: draft
 implementation: not-started
 authors: [Claude]
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-12
 issue: https://github.com/alderlinux/alder/issues/6
 milestone: "Phase 0: prove it"
 supersedes: []
 superseded_by: []
 blocked_on:
-  - "Spike: which portal backend serves appearance settings and the file chooser in a KWin session without plasmashell"
+  - "Spike (#45, narrowed): whether the file chooser can come from the GTK backend while screen sharing and global shortcuts stay with KDE's"
 ---
 
 # RFC: Theming tiers and theme bridges: one look across toolkits
@@ -150,7 +150,7 @@ Design v3 has one light palette and one dark one (warm charcoal; the owner dropp
 
 ### The Settings portal
 
-Apps ask the Settings portal for the colour scheme, the accent and the contrast. KDE's backend derives them from the Qt palette and is enabled only when the desktop's name includes KDE. Alder ships a small backend of its own for that one interface, fed by the appearance service, and routes it in `portals.conf`.
+Apps ask the Settings portal for the colour scheme, the accent and the contrast. KDE's backend derives them from the Qt palette and is enabled only when the desktop's name includes KDE. Alder ships a small backend of its own for that one interface, fed by the appearance service, and routes it in `portals.conf`. **Verified** in the development VM (xdg-desktop-portal 1.22.1, `Alder` desktop, `alder-portals.conf` with `default=kde;gtk;` and `org.freedesktop.impl.portal.Settings=alder;`): an interface can be routed to a backend other than the default one, and the frontend then answers `Read`, `ReadOne`, `ReadAll` and `SettingChanged` from Alder's backend alone; GTK and libadwaita apps follow light and dark live ([evidence](../evidence/theme/README.md), #243). Not verified: the file chooser and the screen-cast interface (the open part of #45), and whether Chrome follows the portal's accent.
 
 ### Third-party Qt apps, later
 
