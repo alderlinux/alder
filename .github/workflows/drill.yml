@@ -6,11 +6,15 @@ name: update drill
 # at shutdown, seen on 10 December 2026) is silent. The images are development images: they carry
 # a throwaway user and a per-run SSH key so the drill can log in; none of that is a release image.
 on:
+  # On a pull request the drill runs only when the image itself changes. A change to a crate, an app
+  # or the design tokens reaches the image through the build, so the drill runs on main after the
+  # merge instead (owner direction, 12 December 2026): crate-only drills were queueing behind each
+  # other while `ci` already builds and tests them. A failure on main is filed and fixed forward.
   pull_request:
-    paths: ['image/**', 'crates/**', 'design/tokens.json', 'design/assets/**', 'Cargo.*', '.github/workflows/drill.yml', '.containerignore']
+    paths: ['image/**', '.github/workflows/drill.yml', '.containerignore']
   push:
     branches: [main]
-    paths: ['image/**', '.github/workflows/drill.yml']
+    paths: ['image/**', 'crates/**', 'apps/**', 'tools/**', 'design/tokens.json', 'design/assets/**', 'Cargo.*', '.github/workflows/drill.yml', '.containerignore']
   workflow_dispatch:
     inputs:
       control:
