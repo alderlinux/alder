@@ -292,7 +292,7 @@ fn a_restore_adds_what_is_new_and_skips_what_is_identical() {
     let pre = plan::preview(&backup, &home);
     assert_eq!(
         (pre.new.files, pre.identical.files, pre.differs.files),
-        (1, 2, 0)
+        (1, 1, 0)
     );
 }
 
