@@ -29,6 +29,16 @@ pub struct OfferInfo {
     pub detail: Option<String>,
 }
 
+/// One grove in the Groves icon's menu (#249): "Open a terminal in" it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroveRow {
+    pub name: String,
+    /// "Running", "Stopped", ...
+    pub state: String,
+    /// The letter of its tile.
+    pub monogram: char,
+}
+
 /// A file the app opened lately.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecentFile {
@@ -46,6 +56,8 @@ pub struct Subject {
     pub actions: Vec<ActionInfo>,
     pub offers: Vec<OfferInfo>,
     pub recents: Vec<RecentFile>,
+    /// The groves, for Groves' own icon; empty for every other app.
+    pub groves: Vec<GroveRow>,
     /// Whether the app has a window now.
     pub running: bool,
     /// Whether the app is pinned.
@@ -55,6 +67,8 @@ pub struct Subject {
 /// One row of the menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row {
+    /// A grove a terminal can be opened in (Groves' icon only).
+    Grove(GroveRow),
     /// "New window".
     NewWindow,
     /// One of the app's own actions.
@@ -78,7 +92,15 @@ fn is_new_window(a: &ActionInfo) -> bool {
 /// [`MAX_RECENTS`] files appear, newest first, and a file that is gone never does.
 pub fn jump_list(subject: &Subject) -> Vec<Row> {
     let mut rows = Vec::new();
-    if subject.running && !subject.actions.iter().any(is_new_window) {
+    let mut seen = BTreeSet::new();
+    for g in &subject.groves {
+        if seen.insert(g.name.clone()) {
+            rows.push(Row::Grove(g.clone()));
+        }
+    }
+    // Groves has one window and its own New grove: no "New window" above its groves.
+    let own_window = !subject.groves.is_empty();
+    if subject.running && !own_window && !subject.actions.iter().any(is_new_window) {
         rows.push(Row::NewWindow);
     }
     let mut seen = BTreeSet::new();
@@ -123,6 +145,7 @@ mod tests {
             actions: vec![],
             offers: vec![],
             recents: vec![],
+            groves: vec![],
             running: false,
             pinned: false,
         }
@@ -189,6 +212,7 @@ mod tests {
         let kinds: Vec<&str> = jump_list(&s)
             .iter()
             .map(|r| match r {
+                Row::Grove(_) => "grove",
                 Row::NewWindow => "new",
                 Row::Action(_) => "action",
                 Row::Offer(_) => "offer",
@@ -198,6 +222,34 @@ mod tests {
             })
             .collect();
         assert_eq!(kinds, ["new", "action", "offer", "recent", "pin"]);
+    }
+
+    #[test]
+    fn the_groves_icon_lists_its_groves_first_then_its_actions_and_has_no_new_window() {
+        let grove = |name: &str, state: &str| GroveRow {
+            name: name.into(),
+            state: state.into(),
+            monogram: 'R',
+        };
+        let s = Subject {
+            running: true,
+            actions: vec![ActionInfo {
+                id: "NewGrove".into(),
+                name: "New grove".into(),
+            }],
+            groves: vec![
+                grove("work", "Running"),
+                grove("rust", "Stopped"),
+                grove("work", "Running"),
+            ],
+            ..subject()
+        };
+        let rows = jump_list(&s);
+        assert!(matches!(&rows[0], Row::Grove(g) if g.name == "work"));
+        assert!(matches!(&rows[1], Row::Grove(g) if g.name == "rust"));
+        assert!(matches!(rows[2], Row::Action(_)));
+        assert!(!rows.iter().any(|r| matches!(r, Row::NewWindow)));
+        assert_eq!(rows.len(), 4); // two groves, one action, the pin
     }
 
     fn arb_recent() -> impl Strategy<Value = RecentFile> {
