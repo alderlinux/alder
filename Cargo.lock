@@ -21,6 +21,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-apps"
+version = "0.1.0"
+dependencies = [
+ "alder-domain",
+ "proptest",
+]
+
+[[package]]
 name = "alder-command"
 version = "0.1.0"
 dependencies = [

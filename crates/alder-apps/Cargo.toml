@@ -1,0 +1,18 @@
+[package]
+name = "alder-apps"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Which apps are installed, who opens what, and how an app is handed work: the model and ports behind Open with, the launcher and Default apps. No I/O."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["alder-domain"]
+
+[dependencies]
+alder-domain = { path = "../alder-domain" }
+
+[dev-dependencies]
+proptest = "1"
