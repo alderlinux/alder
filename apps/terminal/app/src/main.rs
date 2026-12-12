@@ -83,7 +83,7 @@ fn main() -> ExitCode {
             .default_height(640)
             .build();
         let page = adw::StatusPage::new();
-        if let Ok(view) = model::view(&state) {
+        if let Ok(model::WindowView::Empty(view)) = model::view(&state) {
             page.set_icon_name(Some(view.icon.as_str()));
             page.set_title(view.title.as_str());
         }
