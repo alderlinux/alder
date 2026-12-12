@@ -124,6 +124,15 @@ struct InfoVersion {
     version: String,
 }
 
+/// How many times a request that is safe to repeat is sent when Podman keeps closing the
+/// connection before any reply.
+const ATTEMPTS: u32 = 4;
+
+/// The pause before the next attempt: 100, 200, 400 ms.
+fn pause(attempt: u32) -> Duration {
+    Duration::from_millis(100_u64.saturating_mul(1_u64 << attempt.min(6)))
+}
+
 impl Client {
     /// `$XDG_RUNTIME_DIR/podman/podman.sock`, if the variable is set.
     #[must_use]
@@ -167,7 +176,46 @@ impl Client {
         SemVer::parse(&self.version.version).unwrap_or(MIN_PODMAN)
     }
 
+    /// One request. A `GET` is safe to repeat, so it is tried again (up to [`ATTEMPTS`] times,
+    /// with a growing pause) when the connection was closed before any reply; anything else is
+    /// sent once. See [`Self::send_repeating`] and [`Self::create_container`].
     fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+        timeout: Option<Duration>,
+    ) -> Result<Response, Error> {
+        if method == "GET" {
+            self.send_repeating(method, path, body, timeout)
+        } else {
+            self.send_once(method, path, body, timeout)
+        }
+    }
+
+    /// As [`Self::send_once`], but repeated while Podman closes the connection before any reply,
+    /// at most [`ATTEMPTS`] times. Only for requests that are safe to repeat (a `GET`, a start,
+    /// a stop). Any other error, and any reply, ends it.
+    fn send_repeating(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+        timeout: Option<Duration>,
+    ) -> Result<Response, Error> {
+        let mut attempt = 0;
+        loop {
+            match self.send_once(method, path, body, timeout) {
+                Err(Error::NoResponse) if attempt + 1 < ATTEMPTS => {
+                    std::thread::sleep(pause(attempt));
+                    attempt += 1;
+                }
+                other => return other,
+            }
+        }
+    }
+
+    fn send_once(
         &self,
         method: &str,
         path: &str,
@@ -194,8 +242,9 @@ impl Client {
         Ok(serde_json::from_slice(&r.body.read_all()?)?)
     }
 
+    /// A `POST` with no body whose repeat is harmless (start and stop of a container).
     fn post_empty(&self, path: &str) -> Result<(), Error> {
-        let mut r = self.send("POST", path, None, None)?;
+        let mut r = self.send_repeating("POST", path, None, None)?;
         r.body.read_all()?;
         Ok(())
     }
@@ -246,9 +295,29 @@ impl Client {
     /// API errors such as a name already in use (409).
     pub fn create_container(&self, spec: &ContainerSpec) -> Result<String, Error> {
         let body = serde_json::to_vec(spec)?;
-        let mut r = self.send("POST", "/containers/create", Some(&body), None)?;
-        let id: IdResponse = serde_json::from_slice(&r.body.read_all()?)?;
-        Ok(id.id)
+        let mut attempt = 0;
+        loop {
+            match self.send_once("POST", "/containers/create", Some(&body), None) {
+                Ok(mut r) => {
+                    let id: IdResponse = serde_json::from_slice(&r.body.read_all()?)?;
+                    return Ok(id.id);
+                }
+                // No reply: the create may have been carried out. A create is never repeated
+                // blindly (a second one would fail on the name, or worse, make another):
+                // look for the container first. The engine has checked the name was free, so
+                // a container of this name is the one this call made.
+                Err(Error::NoResponse) if attempt + 1 < ATTEMPTS => {
+                    std::thread::sleep(pause(attempt));
+                    attempt += 1;
+                    match self.inspect_container(&spec.name) {
+                        Ok(made) => return Ok(made.id),
+                        Err(e) if e.is_not_found() => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
     }
 
     /// Start. Starting a running container is not an error.

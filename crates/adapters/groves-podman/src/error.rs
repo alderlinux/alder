@@ -17,6 +17,12 @@ pub enum Error {
         /// Podman's message.
         message: String,
     },
+    /// Podman closed or refused the connection before sending any reply (a socket-activated
+    /// service that is still starting does this). Nothing of a reply was seen, so the request
+    /// may or may not have been carried out: only a call that is safe to repeat, or one whose
+    /// effect can be checked, is tried again.
+    #[error("Podman closed the connection without answering")]
+    NoResponse,
     /// The reply was not HTTP or not the shape expected.
     #[error("Podman's reply could not be read: {0}")]
     Protocol(String),
