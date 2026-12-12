@@ -66,7 +66,14 @@ fn main() -> gtk::glib::ExitCode {
         .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_activate(move |app| {
-        let tokens = Tokens::load().expect("the embedded tokens parse");
+        let tokens = match Tokens::load() {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("gallery: the embedded tokens do not parse: {e}");
+                app.quit();
+                return;
+            }
+        };
         let css = gtk::CssProvider::new();
         css.load_from_string(&alder_ui::stylesheet(&tokens, opts.scheme, false));
         if let Some(display) = gtk::gdk::Display::default() {
