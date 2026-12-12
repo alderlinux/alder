@@ -163,6 +163,26 @@ jobs:
       - name: cargo tauten check
         run: .github/scripts/tauten-gate.sh
 
+  # Clippy over the whole workspace, warnings denied: the clean state stays clean. Not affected-only,
+  # because a lint in one crate can come from a change in another.
+  clippy:
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    container: quay.io/fedora/fedora:45
+    steps:
+      - name: System libraries and tools
+        run: dnf -y install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel rustup curl
+      - uses: actions/checkout@v7
+      - name: Rust toolchain (rust-toolchain.toml) with Clippy
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rustup-init -y --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install --component clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
   # Supply chain: advisories, yanked crates, licences, bans and sources, per
   # deny.toml.
   deny:
@@ -175,7 +195,7 @@ jobs:
   # a lane that failed or was cancelled, or a plan that did not run, does not.
   gate:
     if: always()
-    needs: [plan, basics, inner, outer, gallery-shots, shell-profile, release-image-clean, tauten, deny]
+    needs: [plan, basics, inner, outer, gallery-shots, shell-profile, release-image-clean, tauten, clippy, deny]
     runs-on: ubuntu-latest
     steps:
       - name: Every lane passed or was skipped on purpose
