@@ -9,6 +9,7 @@
 //! (theming RFC, claim T4).
 
 pub mod derived;
+pub mod devices;
 
 pub use derived::{Inputs, KdeFile, KeyWrite, derived, set_keys};
 
