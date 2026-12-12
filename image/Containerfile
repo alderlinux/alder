@@ -261,6 +261,14 @@ RUN for f in kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.
 # is finalised and A -> B -> A passes. The drill now asserts both (no vfat on /boot; the finalize
 # unit succeeded), so the fault cannot return unseen. Not yet tried: the LUKS2 layout (#253),
 # which adds a /boot partition of its own.
+# The 10 December fault was real, and it was not the EFI partition over /boot (#502, 12 December
+# 2026). The generator's idle boot.automount over /boot is not ordered against
+# ostree-finalize-staged.service, which is ordered only after boot.mount. Under load the stop
+# jobs race: /boot is unmounted first and the finalize fails with "Remounting /boot read-write:
+# Invalid argument", dropping the staged update (the VM comes back on the old image, one drill
+# in a few). rootfs/usr/lib/systemd/system/ostree-finalize-staged.service.d/ orders the finalize
+# after boot.automount, so it stops first; image/check-finalize-order.sh asserts it. The mask
+# stays off: the drop-in is the fix.
 
 # [seen] Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
 COPY image/rootfs/ /
