@@ -110,8 +110,9 @@ Inside its windows Alder looks like a libadwaita desktop, on purpose. The identi
 
 ## Apps
 
-- **Alder writes** Groves, Settings, Welcome, the update interface and, later, the installer's front end. It writes no file manager, terminal, text editor, browser or store.
-- **Ghostty** is the terminal. **Bazaar** is the app store, with a front page Alder curates. **GNOME's everyday apps** (Files, Text Editor, an image viewer, a document viewer) fill the rest of the desk.
+- **Alder writes** its core apps, in one workspace ([#292](https://github.com/alderlinux/alder/issues/292)): Groves, Files, Terminal (libghostty's core, Alder's renderer), Editor (not an IDE), Monitor and Settings, plus Welcome, the update interface and, later, the installer's front end. It writes no browser and no store.
+- **The apps work together, and nothing is built twice.** Each job has one owner: Terminal runs shells (Groves opens a grove in it, and has no terminal of its own), Files browses, Editor edits, Monitor shows processes and groves, Settings holds every setting. An app that needs another's job calls that app through its command or D-Bus interface; logic two apps need lives in one shared crate ([design principle 8](../design/v3.md#principles)).
+- Until Alder's own app ships, **Ghostty** is the terminal and **GNOME's everyday apps** (Files, Text Editor) stand in; Calendar, Calculator, the image viewer, the video and music players stay GNOME's ([#281](https://github.com/alderlinux/alder/issues/281)), with **Mission Center** as the system monitor. **Bazaar** is the app store, with a front page Alder curates.
 - **Chrome and VS Code** are defaults that cannot be redistributed. They are installed on the user's machine at first run and never baked into the image ([browser](rfcs/2026-12-10-default-browser.md), [VS Code](rfcs/2026-12-10-vscode.md)).
 - **Settings is Alder's own, from M2.** In M1 the Settings on the desk is KDE System Settings in Alder's colours. After that, KDE's modules stay installed as the fallback for hardware pages Alder has not written yet, off the default desk.
 - Everything graphical that is not part of the system is a Flatpak. There is no package manager and no Homebrew on the host.
