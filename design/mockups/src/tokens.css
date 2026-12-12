@@ -194,6 +194,29 @@
   --shell-launcher-top: 132px;
 }
 :root {
+  --app-sidebar-width: 212px;
+  --app-sidebar-pad: 8px;
+  --app-row-height: 32px;
+  --app-row-gap: 1px;
+  --app-row-pad: 10px;
+  --app-row-icon-gap: 10px;
+  --app-caption-pad-top: 12px;
+  --app-caption-pad-bottom: 5px;
+  --app-header-height: 48px;
+  --app-header-pad-start: 12px;
+  --app-header-pad-end: 10px;
+  --app-header-gap: 8px;
+  --app-tool: 32px;
+  --app-window-control: 24px;
+  --app-window-control-gap: 11px;
+  --app-pathbar-height: 34px;
+  --app-pathbar-crumb-height: 26px;
+  --app-crumb-gap: 6px;
+  --app-icon: 16px;
+  --app-icon-sm: 13px;
+  --app-app-icon: 22px;
+}
+:root {
   --fs-caption: 11px;
   --fs-small: 12px;
   --fs-body: 13px;

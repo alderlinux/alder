@@ -198,6 +198,7 @@ version = "0.1.0"
 dependencies = [
  "alder-theme-bridges",
  "alder-tokens",
+ "alder-view",
  "gtk4",
  "gtk4-layer-shell",
  "wayland-client",
@@ -534,6 +535,7 @@ version = "0.1.0"
 dependencies = [
  "alder-tokens",
  "alder-ui",
+ "alder-view",
  "gtk4",
 ]
 

@@ -23,6 +23,7 @@ block(':root', t.color.grove, 'grove-');
 block(':root', t.radius, 'r-');
 block(':root', t.space, 's-');
 block(':root', Object.fromEntries(Object.entries(t.shell).filter(([k]) => !k.endsWith('-ms'))), 'shell-');
+block(':root', t.app, 'app-');
 block(':root', t.type.scale, 'fs-');
 block(':root', Object.fromEntries(Object.entries(t.motion).filter(([, v]) => typeof v === 'string')), 'motion-');
 block(':root', t.elevation, 'shadow-');

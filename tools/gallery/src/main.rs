@@ -1,6 +1,7 @@
 //! `gallery [--scheme light|dark] [--page NAME] [--size WxH]`: one window with the kit's pages.
 //! `cargo xtask shot` photographs it; see docs/design-parity.md.
 
+mod frame;
 mod pages;
 
 use alder_tokens::Tokens;
@@ -83,6 +84,7 @@ fn main() -> gtk::glib::ExitCode {
                 gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
         }
+        alder_ui::widgets::register_dev_icons();
         let cx = Context {
             tokens: &tokens,
             scheme: opts.scheme,

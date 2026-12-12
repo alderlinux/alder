@@ -28,6 +28,7 @@
 //! | Type | Mockup kit |
 //! | --- | --- |
 //! | [`Sidebar`], [`Section`], [`Row`], [`Brand`] | `.side`, `.row`, `h6` (Files, Monitor) |
+//! | [`Header`], [`HeaderForm`], [`Crumb`] | `.head`, `.pathbar` |
 //! | [`Chip`] | `gchip`, `.tag`, `.pill` |
 //! | [`EmptyState`], [`Banner`], [`Toast`] | `.mn-empty`, `.ed-ban`, `Shell.toast` |
 //! | [`Confirm`], [`Conflict`] | `.fl-dlg` |
@@ -41,6 +42,7 @@ mod action;
 mod chip;
 mod dialog;
 mod error;
+mod header;
 mod notice;
 mod palette;
 mod progress;
@@ -52,6 +54,7 @@ pub use action::{Action, Emphasis};
 pub use chip::Chip;
 pub use dialog::{Confirm, Conflict, Side};
 pub use error::ViewError;
+pub use header::{Crumb, Header, HeaderForm, Tool};
 pub use notice::{Banner, EmptyState, Toast};
 pub use palette::{Keycap, PaletteEntry};
 pub use progress::{Meter, Progress, ProgressState, Series};

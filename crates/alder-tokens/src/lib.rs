@@ -138,6 +138,9 @@ pub struct Tokens {
     radius: HashMap<String, f32>,
     type_scale: HashMap<String, f32>,
     shell: HashMap<String, f32>,
+    app: HashMap<String, f32>,
+    /// `color.grove`: one dye per grove, by name (`"ochre"`, `"fen"`, ...). The same in both schemes.
+    pub grove: Palette,
     space: HashMap<String, f32>,
     fonts: HashMap<String, String>,
 }
@@ -263,6 +266,11 @@ impl Tokens {
             radius: numbers(&root["radius"], "radius")?,
             type_scale: numbers(&root["type"]["scale"], "type.scale")?,
             shell: numbers(&root["shell"], "shell")?,
+            app: numbers(root.get("app").unwrap_or(&Value::Null), "app")?,
+            grove: palette(
+                root.pointer("/color/grove").unwrap_or(&Value::Null),
+                "grove",
+            )?,
             space: numbers(root.get("space").unwrap_or(&Value::Null), "space")?,
             fonts: root
                 .pointer("/type")
@@ -296,6 +304,13 @@ impl Tokens {
     /// Font size in logical pixels from the type scale (`"caption"`, `"body"`, ...).
     pub fn type_size(&self, name: &str) -> f32 {
         self.type_scale[name]
+    }
+
+    /// A metric of an app window's frame, in logical pixels, from `design/mockups/src/base.css`
+    /// (`.side`, `.row`, `.head`, `.tool`, `.wc`, `.pathbar`): `"sidebar-width"`, `"row-height"`,
+    /// ... `None` for a name the `app` tokens do not have.
+    pub fn app(&self, name: &str) -> Option<f32> {
+        self.app.get(name).copied()
     }
 
     pub fn shell(&self, name: &str) -> f32 {
@@ -339,6 +354,8 @@ mod tests {
         assert_eq!(t.light.get("accent"), Rgba::from_hex("#B85C2A").unwrap());
         assert_eq!(t.radius("panel"), 16.0);
         assert_eq!(t.shell("bar-height"), 52.0);
+        assert_eq!(t.app("sidebar-width"), Some(212.0));
+        assert_eq!(t.app("row-height"), Some(32.0));
         assert_eq!(t.type_size("body"), 13.0);
     }
 
@@ -414,8 +431,8 @@ mod tests {
     /// test until one or the other is true.
     #[test]
     fn every_colour_group_is_read_or_listed_as_unread() {
-        const READ: &[&str] = &["light", "dark", "chart", "syntax", "terminal"];
-        const NOT_READ_YET: &[&str] = &["light-contrast", "accent", "grove"];
+        const READ: &[&str] = &["light", "dark", "chart", "syntax", "terminal", "grove"];
+        const NOT_READ_YET: &[&str] = &["light-contrast", "accent"];
         let root: Value = serde_json::from_str(TOKENS_JSON).unwrap();
         let groups = root["color"].as_object().unwrap();
         for name in groups.keys().filter(|k| !k.starts_with('$')) {
