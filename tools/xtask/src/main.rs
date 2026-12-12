@@ -80,7 +80,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let graph = Graph::load(metadata, &map)?;
     if self_check {
         plants::run(&graph, &policy)?;
-        println!("self-check: detected all seven planted violations");
+        println!("self-check: detected all eight planted violations");
     } else {
         let findings = graph.check(&policy);
         for finding in &findings {

@@ -7,6 +7,7 @@ fn fixture(name: &str, tier: &str, layer: &str, deps: &[&str]) -> Crate {
         name: name.into(),
         member: true,
         mapped: true,
+        closed_deps: true,
         tier: tier.into(),
         layer: layer.into(),
         deps: deps.iter().map(|s| (*s).into()).collect(),
@@ -56,6 +57,19 @@ pub fn run(graph: &Graph, policy: &Policy) -> Result<(), String> {
         if !copy.check(&policy).contains(&expected) {
             return Err(format!("self-check missed: {expected}"));
         }
+    }
+    // #745: a ring 1 crate with a third-party dependency and no `allowed-deps`.
+    let mut copy = graph.clone();
+    let mut open = fixture("plant-open", "core", "model", &["plant-outside"]);
+    open.closed_deps = false;
+    let mut outside = fixture("plant-outside", "", "", &[]);
+    outside.member = false;
+    copy.0.insert("plant-open".into(), open);
+    copy.0.insert("plant-outside".into(), outside);
+    let expected =
+        "R6 no_toolkit_inside: plant-open has third-party dependencies and no allowed-deps";
+    if !copy.check(policy).contains(expected) {
+        return Err(format!("self-check missed: {expected}"));
     }
     Ok(())
 }
@@ -120,6 +134,25 @@ mod tests {
             g.check(&toml::from_str(POLICY).unwrap())
                 .contains("R6 no_toolkit_inside: a reaches wayland-client")
         );
+    }
+    #[test]
+    fn r6_a_core_crate_with_outside_dependencies_declares_them() {
+        let policy: Policy = toml::from_str(POLICY).unwrap();
+        let mut g = Graph::default();
+        let mut outside = fixture("serde", "", "", &[]);
+        outside.member = false;
+        let mut open = fixture("a", "core", "model", &["serde"]);
+        open.closed_deps = false;
+        g.0.insert("serde".into(), outside);
+        g.0.insert("a".into(), open.clone());
+        assert!(
+            g.check(&policy).contains(
+                "R6 no_toolkit_inside: a has third-party dependencies and no allowed-deps"
+            )
+        );
+        open.closed_deps = true;
+        g.0.insert("a".into(), open);
+        assert!(g.check(&policy).is_empty());
     }
     #[test]
     fn r7_one_owner_allows_named_shell_consumer() {

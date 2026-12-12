@@ -79,6 +79,8 @@ pub struct Crate {
     pub member: bool,
     pub mapped: bool,
     pub(super) app: Option<String>,
+    /// Whether the manifest declares `allowed-deps` in `[package.metadata.tauten]` (TAU-T003).
+    pub closed_deps: bool,
     pub deps: Vec<String>,
 }
 
@@ -124,6 +126,10 @@ impl Graph {
                     member: data.workspace_members.contains(&p.id),
                     tier: field("/tauten/tier"),
                     layer: field("/tauten/layer"),
+                    closed_deps: p
+                        .metadata
+                        .pointer("/tauten/allowed-deps")
+                        .is_some_and(serde_json::Value::is_array),
                     name: p.name,
                     app,
                     deps: Vec::new(),
@@ -205,6 +211,19 @@ impl Graph {
             }
             if matches!(c.tier.as_str(), "kernel" | "core") {
                 self.toolkit_deps(c, &mut out);
+                // Rings 0 and 1 name what they may depend on (#745): Tauten holds a crate to its
+                // `allowed-deps` only when the list is there, so a missing list is the finding.
+                let outside = c
+                    .deps
+                    .iter()
+                    .filter_map(|id| self.0.get(id))
+                    .any(|d| !d.member);
+                if outside && !c.closed_deps {
+                    out.insert(format!(
+                        "R6 no_toolkit_inside: {} has third-party dependencies and no allowed-deps",
+                        c.name
+                    ));
+                }
             }
         }
         out

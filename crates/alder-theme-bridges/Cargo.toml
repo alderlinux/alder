@@ -9,6 +9,7 @@ description = "Tokens in, text out: the Alder stylesheet and the colour files fo
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
+allowed-deps = ["alder-tokens"]
 
 [dependencies]
 alder-tokens = { path = "../alder-tokens" }
