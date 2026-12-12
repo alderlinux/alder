@@ -48,8 +48,10 @@ pub enum Kind {
     App,
     /// A key chord in `alder-command`'s notation.
     Chord,
-    /// A path: not empty, no NUL.
+    /// A path, no NUL; the empty text means none.
     Path,
+    /// A key chord, or the word `none` for a command with no chord.
+    Binding,
     /// A list whose items are all of one kind.
     List(&'static Kind),
     /// A table whose values are all of one kind, merged key by key across layers.
@@ -127,6 +129,7 @@ impl Kind {
             Kind::App => "an application id",
             Kind::Chord => "a key chord",
             Kind::Path => "a path",
+            Kind::Binding => "a key chord, or none",
             Kind::List(_) => "a list",
             Kind::Table(_) => "a table",
         }
@@ -214,7 +217,14 @@ impl Kind {
                 }
             }
             (Kind::Path, Value::Text(t)) => {
-                if !t.is_empty() && !t.contains('\0') {
+                if !t.contains('\0') {
+                    Ok(value.clone())
+                } else {
+                    Err(wrong)
+                }
+            }
+            (Kind::Binding, Value::Text(t)) => {
+                if t == "none" || Chord::parse(t).is_ok() {
                     Ok(value.clone())
                 } else {
                     Err(wrong)
@@ -241,6 +251,7 @@ impl Kind {
                 | Kind::App
                 | Kind::Chord
                 | Kind::Path
+                | Kind::Binding
                 | Kind::List(_)
                 | Kind::Table(_),
                 Value::Bool(_)

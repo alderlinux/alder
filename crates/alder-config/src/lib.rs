@@ -12,11 +12,12 @@
 //! | [`Value`], [`Config`] | A value; the value of every key of a schema |
 //! | [`resolve`], [`Layer`], [`Source`] | Layers (user, admin, image) resolved over the defaults, never failing |
 //! | [`Diagnostic`], [`Reason`], [`Severity`] | What is wrong or noted, with line and column |
-//! | [`edit`], [`unset`] | Change one key of a file's text, nothing else |
+//! | [`edit`], [`unset`], [`render`] | Change one key of a file's text, nothing else; a value as TOML text |
 //! | [`reload`] | The sans-IO machine `step(State, Event) -> (State, Vec<Command>)` |
 //! | [`write::plan`] | Where a write goes; a link is never replaced |
 //! | [`ConfigStore`], [`FakeConfig`], [`conformance`] | The port, its in-memory fake and the suite both pass |
-//! | [`areas::appearance`] | The first real area |
+//! | [`areas`] | The desk's areas: appearance, desk, input, keys and backup |
+//! | [`defaults_file`] | The image's commented default file for a schema |
 //!
 //! # An app declares its own area
 //!
@@ -47,6 +48,7 @@
 pub mod areas;
 mod config;
 pub mod conformance;
+mod defaults;
 mod edit;
 mod fake;
 pub mod reload;
@@ -57,7 +59,8 @@ mod value;
 pub mod write;
 
 pub use config::{Config, Diagnostic, Layer, Origin, Source};
-pub use edit::{EditError, edit, unset};
+pub use defaults::defaults_file;
+pub use edit::{EditError, edit, render, unset};
 pub use fake::FakeConfig;
 pub use resolve::{line_col, nearest, resolve, syntax_problem};
 pub use schema::{Area, Fallback, Key, Schema};

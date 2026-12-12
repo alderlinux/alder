@@ -1,0 +1,42 @@
+# input.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/input.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# [keyboard]
+
+# The keyboard layouts, as "layout" or "layout(variant)", such as "de(nodeadkeys)".
+# layouts = ["us"]
+
+# The shortcut that switches between layouts.
+# switch = "alt_shift"
+
+# Milliseconds a key is held before it repeats.
+# repeat_delay = 600
+
+# Repeats per second while a key is held.
+# repeat_rate = 25.0
+
+# [pointer]
+
+# Pointer speed from -1 (slowest) to 1 (fastest).
+# speed = 0.0
+
+# "adaptive" speeds the pointer up with the hand; "flat" does not.
+# acceleration = "adaptive"
+
+# Swaps the primary and secondary buttons.
+# left_handed = false
+
+# [touchpad]
+
+# Tapping the touchpad clicks.
+# tap_to_click = "default"
+
+# Content follows the fingers, as on a phone.
+# natural_scrolling = "default"
+
+# Touchpad speed from -1 (slowest) to 1 (fastest).
+# speed = 0.0
+
+# The touchpad ignores the palm while you type.
+# disable_while_typing = "default"

@@ -1,0 +1,6 @@
+# keys.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/keys.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# Shortcuts that differ from the defaults: a command id and a chord, or "none" to unbind.
+# [keys]

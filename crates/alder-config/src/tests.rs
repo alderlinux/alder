@@ -674,3 +674,117 @@ fn the_fake_can_fail_a_write_and_say_where_a_file_is() {
     f.put(&SCHEMA, Source::Admin, "name = \"a\"\n");
     assert!(sub.next_within(Duration::from_millis(100)).is_some());
 }
+
+// ---- the desk's areas ---------------------------------------------------------------------
+
+#[test]
+fn every_area_is_well_formed() {
+    let mut names = Vec::new();
+    for schema in areas::all() {
+        names.push(schema.area.name());
+        let mut seen = Vec::new();
+        let mut in_group = false;
+        for k in schema.keys {
+            assert!(!seen.contains(&k.path), "{} is listed twice", k.path);
+            seen.push(k.path);
+            assert!(
+                !k.description.is_empty() && !k.description.contains('\n'),
+                "{}",
+                k.path
+            );
+            assert!(
+                k.kind.coerce(&k.default_value()).is_ok(),
+                "the default of {}.{} does not fit its kind",
+                schema.area.name(),
+                k.path
+            );
+            // Keys outside any table come first, so the generated file can be uncommented.
+            let grouped = k.path.contains('.') || matches!(k.kind, Kind::Table(_));
+            assert!(grouped || !in_group, "{} is after a table", k.path);
+            in_group |= grouped;
+        }
+    }
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), 5);
+}
+
+#[test]
+fn a_file_with_every_default_uncommented_resolves_to_the_defaults_without_diagnostics() {
+    for schema in areas::all() {
+        let text = defaults_file(schema);
+        let uncommented: String = text
+            .lines()
+            .filter(|l| l.starts_with("# ") && (l.contains(" = ") || l.starts_with("# [")))
+            .map(|l| format!("{}\n", l.trim_start_matches("# ")))
+            .collect();
+        let (with, d) = resolve(schema, &user(&uncommented));
+        assert!(d.is_empty(), "{}: {d:?}", schema.area.name());
+        let (without, _) = resolve(schema, &[]);
+        for k in schema.keys {
+            assert_eq!(with.value(k), without.value(k), "{}", k.path);
+        }
+        // The commented file itself is an empty layer.
+        let (_, d) = resolve(schema, &user(&text));
+        assert!(d.is_empty());
+    }
+}
+
+#[test]
+fn the_defaults_file_for_appearance_reads_well() {
+    let t = defaults_file(&areas::appearance::SCHEMA);
+    assert!(t.contains("# The colour style of the desk and every app: \"light\" or \"dark\".\n# style = \"light\"\n"), "{t}");
+    assert!(t.contains("\n# [fonts]\n\n# The font of controls and menus"));
+    assert!(t.contains("# interface = \"Inter 11\"\n"));
+}
+
+#[test]
+fn keys_overrides_have_the_keymaps_shape() {
+    use alder_command::{Chord, Command, CommandId, CommandTable, Context};
+    let table = CommandTable::new(
+        "shell",
+        vec![
+            Command::new(
+                CommandId::new("shell.launcher").unwrap(),
+                "Launcher",
+                Context::new("app").unwrap(),
+            )
+            .unwrap()
+            .with_chord(Chord::parse("Super+Space").unwrap()),
+            Command::new(
+                CommandId::new("shell.lock").unwrap(),
+                "Lock",
+                Context::new("app").unwrap(),
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+    let text = "[keys]\n\"shell.launcher\" = \"Ctrl+Space\"\n\"shell.lock\" = \"none\"\n\"gone.command\" = \"Ctrl+Q\"\n";
+    let (config, d) = resolve(&areas::keys::SCHEMA, &user(text));
+    assert!(d.is_empty(), "{d:?}");
+    let (known, unknown) = areas::keys::overrides(&config, &table);
+    assert_eq!(known.len(), 2);
+    assert_eq!(unknown, ["gone.command"]);
+    let map = areas::keys::keymap(&config, table).unwrap();
+    assert_eq!(
+        map.chord_of(&CommandId::new("shell.launcher").unwrap())
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("Ctrl+Space")
+    );
+    assert!(
+        map.chord_of(&CommandId::new("shell.lock").unwrap())
+            .is_none()
+    );
+    // A chord that is not one is refused, for that key only.
+    let (_, d) = resolve(&areas::keys::SCHEMA, &user("[keys]\n\"a.b\" = \"Hyper\"\n"));
+    assert_eq!(d.len(), 1);
+}
+
+#[test]
+fn the_desks_pins_default_to_what_the_shell_pins_today() {
+    use areas::desk;
+    let (c, _) = resolve(&desk::SCHEMA, &[]);
+    assert_eq!(c.list(&desk::PINS), vec![Value::text("systemsettings")]);
+}

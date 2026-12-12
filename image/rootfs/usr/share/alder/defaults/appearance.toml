@@ -1,0 +1,48 @@
+# appearance.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/appearance.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# The colour style of the desk and every app: "light" or "dark".
+# style = "light"
+
+# The accent colour, by name.
+# accent = "copper"
+
+# The icon theme, by its folder name under /usr/share/icons.
+# icon_theme = "breeze"
+
+# [fonts]
+
+# The font of controls and menus, with its size in points.
+# interface = "Inter 11"
+
+# The font for reading and writing documents, with its size in points.
+# document = "Inter 11"
+
+# The fixed-width font of terminals and code, with its size in points.
+# monospace = "JetBrains Mono 11"
+
+# Scales all text: 1.0 is the sizes above, 1.25 is a quarter larger.
+# scale = 1.0
+
+# How strongly glyph outlines are fitted to the pixel grid.
+# hinting = "slight"
+
+# How glyph edges are smoothed: "rgba" uses the screen's sub-pixels.
+# antialiasing = "grayscale"
+
+# [cursor]
+
+# The cursor theme, by its folder name under /usr/share/icons.
+# theme = "breeze_cursors"
+
+# The cursor's size in pixels.
+# size = 24
+
+# [wallpaper]
+
+# Which of the desk's wallpapers to show: "automatic" follows the time of day.
+# mood = "automatic"
+
+# A picture of your own to show instead (empty: the desk's wallpapers).
+# file = ""

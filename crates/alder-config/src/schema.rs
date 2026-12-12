@@ -75,6 +75,7 @@ impl Key {
                 | Kind::App
                 | Kind::Chord
                 | Kind::Path
+                | Kind::Binding
                 | Kind::List(_) => Value::List(Vec::new()),
             },
         };
