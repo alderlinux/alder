@@ -27,3 +27,8 @@ fn memrecents_passes_the_shared_suite() {
 fn memfs_passes_the_trash_page_suite() {
     assert_eq!(conformance::purging(&make), Ok(()));
 }
+
+#[test]
+fn memfs_passes_the_details_suite() {
+    assert_eq!(conformance::details(&make), Ok(()));
+}
