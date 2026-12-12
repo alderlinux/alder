@@ -92,16 +92,58 @@ pub struct Panel {
     following: RefCell<Option<alder_config_gio::Followed>>,
 }
 
-fn open_settings(page: &str) {
-    let id = if page.is_empty() {
+/// The app a control opens: the Settings app for the gear, a settings page for a tile's arrow.
+fn settings_target(page: &str) -> &str {
+    if page.is_empty() {
         "systemsettings"
     } else {
         page
-    };
+    }
+}
+
+/// Ask `launcher` for the page. Every attempt is logged, and so is every failure: a control that
+/// does nothing must say why (#713).
+fn open_with(launcher: &dyn Launcher, page: &str) {
+    let id = settings_target(page);
     tracing::info!("opening {id}");
-    let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
     if let Err(e) = launcher.launch(&Launch::Activate(AppId::new(id))) {
         tracing::warn!("opening {id} failed: {e}");
+    }
+}
+
+fn open_settings(page: &str) {
+    open_with(
+        &alder_apps_gio::GioLauncher::new(alder_ui::activation_token),
+        page,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alder_apps::open::{FakeLauncher, LaunchError};
+
+    #[test]
+    fn the_gear_opens_settings_and_an_arrow_opens_its_page() {
+        let l = FakeLauncher::new();
+        open_with(&l, "");
+        open_with(&l, "kcm_pulseaudio");
+        assert_eq!(
+            l.launched(),
+            vec![
+                Launch::Activate(AppId::new("systemsettings")),
+                Launch::Activate(AppId::new("kcm_pulseaudio")),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_launch_that_fails_does_not_panic_or_stop_the_next() {
+        let l = FakeLauncher::new();
+        l.fail_next(LaunchError::NotInstalled(AppId::new("systemsettings")));
+        open_with(&l, "");
+        open_with(&l, "");
+        assert_eq!(l.launched().len(), 1);
     }
 }
 
