@@ -245,8 +245,13 @@ impl Store for FsStore {
                 .ok()
                 .ok_or(Fault::WriteFailed),
             RestoreStep::MakeFolder { mode, .. } => {
-                fs::create_dir(&target).map_err(home)?;
-                self.modes.push((target, *mode));
+                match fs::create_dir(&target) {
+                    Ok(()) => self.modes.push((target, *mode)),
+                    // A folder that is already there is present, not an error (#709): what
+                    // it holds is for the plan to decide, and its mode is the user's.
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists && target.is_dir() => {}
+                    Err(e) => return Err(home(e)),
+                }
                 Ok(())
             }
             RestoreStep::AddLink { target: to, .. } => symlink(to, &target).map_err(home),
@@ -284,6 +289,55 @@ fn step_path(step: &BackupStep) -> &Path {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+
+    fn folder_step(path: &str) -> RestoreStep {
+        RestoreStep::MakeFolder {
+            path: Path::parse(path).unwrap(),
+            mode: 0o755,
+        }
+    }
+
+    proptest! {
+        /// #709: making a folder that Home already has is not an error, whatever subset of the
+        /// chain is there, and nothing in it is touched.
+        #[test]
+        fn making_a_folder_that_exists_is_not_an_error(present in 0usize..4) {
+            let dir = tempfile::tempdir().unwrap();
+            let home = dir.path().join("h");
+            fs::create_dir_all(&home).unwrap();
+            let chain = ["/a", "/a/b", "/a/b/c", "/a/b/c/d"];
+            for p in &chain[..present] {
+                fs::create_dir_all(join(&home, &Path::parse(p).unwrap())).unwrap();
+            }
+            fs::write(home.join("a/keep"), "x").ok();
+            let mut store = FsStore::new(
+                home.clone(), dir.path().join("pc"), dir.path().join("t"), Exclusions::defaults(),
+            );
+            for p in chain {
+                prop_assert_eq!(store.restore(&folder_step(p)), Ok(()));
+            }
+            prop_assert!(home.join("a/b/c/d").is_dir());
+            if present > 0 {
+                prop_assert_eq!(fs::read_to_string(home.join("a/keep")).unwrap(), "x");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_where_a_folder_goes_is_still_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("h");
+        fs::create_dir_all(&home).unwrap();
+        fs::write(home.join("a"), "x").unwrap();
+        let mut store = FsStore::new(
+            home,
+            dir.path().join("pc"),
+            dir.path().join("t"),
+            Exclusions::defaults(),
+        );
+        assert_eq!(store.restore(&folder_step("/a")), Err(Fault::WriteFailed));
+    }
 
     #[test]
     fn a_backup_with_something_unreadable_is_named_before_a_restore_writes() {

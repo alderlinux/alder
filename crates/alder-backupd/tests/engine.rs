@@ -432,3 +432,35 @@ fn a_drive_that_is_not_connected_keeps_its_text() {
     let text = fs::read_to_string(&file).unwrap();
     assert!(text.contains("drive = \"3f2a-gone\""), "{text}");
 }
+
+/// #709: a backup made with other exclusions than today's defaults holds a folder the defaults
+/// skip. Restoring it into a Home that has that folder works, and fills it.
+#[test]
+fn a_restore_uses_the_backups_own_exclusions_and_accepts_a_folder_that_exists() {
+    let (root, drive) = setup();
+    let e = engine(root.path(), "home", &drive);
+    e.set_settings(Settings {
+        location: Some(location()),
+        when_connected: false,
+        exclusions: Exclusions::from_rules([]),
+    })
+    .unwrap();
+    put(&root.path().join("home"), ".cache/x", b"kept");
+    put(&root.path().join("home"), "Documents/a.txt", b"alpha");
+    e.back_up_now().unwrap();
+    assert!(matches!(wait_for_end(&e), Status::Done { .. }));
+
+    let other = engine(root.path(), "other", &drive);
+    fs::create_dir_all(root.path().join("other/.cache")).unwrap();
+    let found = other.find(&location()).unwrap();
+    other.restore(found[0].id, None).unwrap();
+    assert!(matches!(wait_for_end(&other), Status::Restored(_)));
+    assert_eq!(
+        fs::read(root.path().join("other/.cache/x")).unwrap(),
+        b"kept"
+    );
+    assert_eq!(
+        fs::read(root.path().join("other/Documents/a.txt")).unwrap(),
+        b"alpha"
+    );
+}

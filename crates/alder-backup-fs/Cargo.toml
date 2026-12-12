@@ -17,4 +17,5 @@ rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 
 [dev-dependencies]
 alder-backup = { path = "../alder-backup" }
+proptest = "1"
 tempfile = "3"

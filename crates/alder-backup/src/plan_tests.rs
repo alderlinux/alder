@@ -147,6 +147,21 @@ proptest! {
         }
     }
 
+    /// #709: a restore never makes a folder that Home already has.
+    #[test]
+    fn restore_does_not_make_a_folder_home_has(
+        backup in listing_strategy(), home in listing_strategy(), choice in choice_strategy(),
+    ) {
+        if let Ok(plan) = plan::restore(&backup, &home, choice) {
+            for step in &plan.steps {
+                if let RestoreStep::MakeFolder { path, .. } = step {
+                    let there = home.get(path).is_some_and(|n| n.kind == NodeKind::Folder);
+                    prop_assert!(!there, "makes {path:?}, which Home has");
+                }
+            }
+        }
+    }
+
     #[test]
     fn hb2_restore_with_differences_needs_the_choice(
         backup in listing_strategy(), home in listing_strategy(),
