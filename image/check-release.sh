@@ -11,7 +11,10 @@ bad() { echo "release check: $*" >&2; fail=1; }
 # Comments may explain the overlay; instructions may not use it.
 grep -vE '^\s*#' Containerfile | grep -nE 'image/dev|alder-dev|10\.0\.2\.2|chpasswd|useradd|authorized_keys|alder-dev-keys|uinput|sshd|COPY \. ' \
   && bad "Containerfile mentions development material (lines above)"
+# `dev.alderlinux.*` is Alder's D-Bus name prefix (#475), not development material: the name is
+# matched only as that exact reverse-DNS prefix, so `alder-dev`, `*-dev*` and `dev-*` still fail.
 find rootfs \( -iname '*dev*' -o -iname '*uinput*' -o -iname 'authorized_keys*' -o -name 'id_*' -o -name '*.pem' \) \
+  ! -name 'dev.alderlinux.*' \
   | grep . && bad "rootfs holds files that look development-only (above)"
 grep -rnE '10\.0\.2\.2|alder:alder|ssh-(ed25519|rsa)|PRIVATE KEY' rootfs \
   && bad "rootfs holds registry, password or key material (lines above)"
