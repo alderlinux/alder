@@ -18,6 +18,8 @@ pub struct EmptyState {
 pub struct Banner {
     /// The role: `Info` for "changed on disk", `Danger` for "Groves isn't running".
     pub tone: Tone,
+    /// The symbolic icon in the tinted square before the words.
+    pub icon: Option<IconName>,
     /// The headline.
     pub title: Text,
     /// The rest of the sentence.

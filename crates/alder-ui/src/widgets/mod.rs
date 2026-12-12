@@ -3,14 +3,20 @@
 //! nothing but the callbacks it is given. Colours, radii, sizes and gaps come from the generated
 //! stylesheet (`alder-theme-bridges`); a widget names a CSS class, never a value.
 
+mod button;
+mod chips;
 mod frame;
 mod header;
 mod icons;
+mod notice;
 mod sidebar;
 
+pub use button::button;
+pub use chips::{chip, monogram, status_pill};
 pub use frame::{WindowAction, app_window};
 pub use header::header;
 pub use icons::{icon, register_dev_icons};
+pub use notice::{banner, empty_state, toast, toast_for};
 pub use sidebar::sidebar;
 
 use std::sync::OnceLock;

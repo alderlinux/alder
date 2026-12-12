@@ -3,6 +3,7 @@
 
 mod frame;
 mod pages;
+mod small;
 
 use alder_tokens::Tokens;
 use alder_ui::Scheme;

@@ -139,6 +139,7 @@ pub struct Tokens {
     type_scale: HashMap<String, f32>,
     shell: HashMap<String, f32>,
     app: HashMap<String, f32>,
+    motion: HashMap<String, String>,
     /// `color.grove`: one dye per grove, by name (`"ochre"`, `"fen"`, ...). The same in both schemes.
     pub grove: Palette,
     space: HashMap<String, f32>,
@@ -267,6 +268,15 @@ impl Tokens {
             type_scale: numbers(&root["type"]["scale"], "type.scale")?,
             shell: numbers(&root["shell"], "shell")?,
             app: numbers(root.get("app").unwrap_or(&Value::Null), "app")?,
+            motion: root
+                .get("motion")
+                .and_then(Value::as_object)
+                .map(|o| {
+                    o.iter()
+                        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                        .collect()
+                })
+                .unwrap_or_default(),
             grove: palette(
                 root.pointer("/color/grove").unwrap_or(&Value::Null),
                 "grove",
@@ -313,6 +323,17 @@ impl Tokens {
         self.app.get(name).copied()
     }
 
+    /// A duration from `motion` (`"fast"`, `"base"`, `"slow"`, `"toast-life"`), parsed from its
+    /// `120ms` or `6s` spelling. `None` for a name that is not a duration.
+    pub fn duration(&self, name: &str) -> Option<std::time::Duration> {
+        let text = self.motion.get(name)?;
+        if let Some(ms) = text.strip_suffix("ms") {
+            return ms.parse().ok().map(std::time::Duration::from_millis);
+        }
+        let secs: u64 = text.strip_suffix('s')?.parse().ok()?;
+        Some(std::time::Duration::from_secs(secs))
+    }
+
     pub fn shell(&self, name: &str) -> f32 {
         self.shell[name]
     }
@@ -355,6 +376,15 @@ mod tests {
         assert_eq!(t.radius("panel"), 16.0);
         assert_eq!(t.shell("bar-height"), 52.0);
         assert_eq!(t.app("sidebar-width"), Some(212.0));
+        assert_eq!(
+            t.duration("fast"),
+            Some(std::time::Duration::from_millis(120))
+        );
+        assert_eq!(
+            t.duration("toast-life"),
+            Some(std::time::Duration::from_secs(6))
+        );
+        assert_eq!(t.duration("ease"), None);
         assert_eq!(t.app("row-height"), Some(32.0));
         assert_eq!(t.type_size("body"), 13.0);
     }
