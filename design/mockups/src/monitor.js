@@ -142,13 +142,13 @@
       [appIcon('chrome', 32), 'Chrome', '14 tabs · 23 processes', '5.2%', 10, '4.2 GB', 52],
       [appIcon('vscode', 32), 'VS Code', '2 windows · 11 processes', '2.1%', 4, '1.6 GB', 20],
       [g('ubuntu'), `work ${gtag}`, '<span class="mono">hugo server</span> · 4 processes', '0.8%', 2, '0.8 GB', 10],
-      [appIcon('ghostty', 32), 'Ghostty', '3 windows', '0.4%', 1, '0.2 GB', 3],
+      [appIcon('terminal', 32), 'Terminal', '3 windows', '0.4%', 1, '0.2 GB', 3],
       [appIcon('files', 32), 'Files', '2 windows', '0.1%', 1, '0.2 GB', 3],
     ] : [
       [appIcon('chrome', 32), 'Chrome', '14 tabs · 23 processes', '3.1%', 6, '4.2 GB', 52],
       [appIcon('vscode', 32), 'VS Code', '2 windows · 11 processes', '1.2%', 3, '1.6 GB', 20],
       [g('fedora'), `rust ${gtag}`, 'rust-analyzer · idle', '0.1%', 1, '1.0 GB', 13],
-      [appIcon('ghostty', 32), 'Ghostty', '3 windows', '0.3%', 1, '0.2 GB', 3],
+      [appIcon('terminal', 32), 'Terminal', '3 windows', '0.3%', 1, '0.2 GB', 3],
       [g('ubuntu'), `work ${gtag}`, '<span class="mono">hugo server</span> · 4 processes', '0.1%', 1, '0.2 GB', 3],
       [appIcon('files', 32), 'Files', '2 windows', '0.1%', 1, '0.2 GB', 3],
     ];
@@ -177,9 +177,9 @@
   const RUST_KIDS = [
     { ic: 'hammer', name: 'rustc', n: '×8', sub: 'Compiling gtk4, zbus and 6 more crates', cpu: '47.2%', mem: '3.4 GB', disk: '36 MB/s' },
     { ic: 'code', name: 'rust-analyzer', sub: 'Indexing ~/Projects/alder · for VS Code', cpu: '2.1%', mem: '1.2 GB', disk: '1.1 MB/s' },
-    { ic: 'package', name: 'cargo build --release', sub: 'Started 08:10 in a Ghostty tab', cpu: '0.4%', mem: '96 MB', net: '0.4 MB/s' },
+    { ic: 'package', name: 'cargo build --release', sub: 'Started 08:10 in a Terminal tab', cpu: '0.4%', mem: '96 MB', net: '0.4 MB/s' },
     { ic: 'layers', name: 'sccache', sub: 'Compiler cache server', cpu: '0.3%', mem: '210 MB', disk: '0.6 MB/s' },
-    { ic: 'square-terminal', name: 'bash, cargo watch', n: '4', sub: 'Shells in two Ghostty tabs', cpu: '0.0%', mem: '38 MB' },
+    { ic: 'square-terminal', name: 'bash, cargo watch', n: '4', sub: 'Shells in two Terminal tabs', cpu: '0.0%', mem: '38 MB' },
   ];
   function apps(o = {}) {
     const rustOpen = o.rustOpen !== false;
@@ -192,7 +192,7 @@
       { ic: appIcon('chrome', 32), name: 'Chrome', sub: '14 tabs · 23 processes', cpu: '5.2%', mem: '4.2 GB', disk: '0.2 MB/s', net: '1.8 MB/s', closed: true, ...(o.chrome || {}) },
       { ic: appIcon('vscode', 32), name: 'VS Code', sub: '2 windows · 11 processes', cpu: '2.1%', mem: '1.6 GB', disk: '0.1 MB/s', closed: true, hover: o.hover !== false, acts: o.hover !== false ? endBtn : '' },
       { ic: distro('ubuntu', 32), name: `work ${gtag}<span class="pill run" style="height:20px;font-size:11px">Running</span>`, sub: '<span class="mono">hugo server</span> · 4 processes · no limits', cpu: '0.8%', mem: '0.8 GB', net: '12 KB/s', closed: true },
-      { ic: appIcon('ghostty', 32), name: 'Ghostty', sub: '3 windows · 2 in groves', cpu: '0.4%', mem: '210 MB', closed: true },
+      { ic: appIcon('terminal', 32), name: 'Terminal', sub: '3 windows · 2 in groves', cpu: '0.4%', mem: '210 MB', closed: true },
       { ic: appIcon('files', 32), name: 'Files', sub: '2 windows', cpu: '0.0%', mem: '180 MB', closed: true },
       { ic: `<span class="gico" style="width:32px;height:32px;border-radius:9px">${icon('cog', 17)}</span>`, name: 'System', sub: 'Alder’s shell, KWin and 38 services · 96 processes', cpu: '1.4%', mem: '1.9 GB', disk: '0.3 MB/s', net: '4 KB/s', closed: true },
     ];

@@ -23,17 +23,18 @@
   .dep code { font: 450 11px/1.4 var(--font-mono); color: var(--ink); }
   .tag { position: absolute; z-index: 70; height: 24px; padding: 0 9px; border-radius: 7px; background: #1C231FCC; color: #F6F2E8; font-size: 11.5px; font-weight: 560; display: flex; align-items: center; white-space: nowrap; }
 </style>
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { icon, mark, appIcon, wallpaper } = Alder, { files } = AlderApps, { taskbar, tasks, task, taskX, preview, pcard } = Shell, { GEOM, term, termWork, termHost } = Scenes;
 const at0 = (g, o = {}) => ({ ...g, x: 0, y: 0, ...o });
 const sect = t => `<div class="sect">${t}</div>`;
 
-// The three windows of Ghostty: two run in groves, one on the host.
-const ghosttyCards = [
-  { app: 'ghostty', title: 'rust: ~/Projects/alder/shell', html: term(at0(GEOM.ghostty)), w: GEOM.ghostty.w, h: GEOM.ghostty.h, grove: 'rust', where: 'Desk', hover: true },
-  { app: 'ghostty', title: 'work: ~/Projects/site', html: termWork({ x: 0, y: 0, w: 664, h: 500 }), w: 664, h: 500, grove: 'work', where: 'Build' },
-  { app: 'ghostty', title: 'alder: ~', html: termHost({ x: 0, y: 0, w: 600, h: 380 }), w: 600, h: 380, where: 'Build' },
+// The three windows of Terminal: two run in groves, one on the host.
+const terminalCards = [
+  { app: 'terminal', title: 'rust: ~/Projects/alder/shell', html: term(at0(GEOM.terminal)), w: GEOM.terminal.w, h: GEOM.terminal.h, grove: 'rust', where: 'Desk', hover: true },
+  { app: 'terminal', title: 'work: ~/Projects/site', html: termWork({ x: 0, y: 0, w: 664, h: 500 }), w: 664, h: 500, grove: 'work', where: 'Build' },
+  { app: 'terminal', title: 'alder: ~', html: termHost({ x: 0, y: 0, w: 600, h: 380 }), w: 600, h: 380, where: 'Build' },
 ];
 
 // pieces of the bar
@@ -64,9 +65,9 @@ document.body.innerHTML = `<div class="board theme-light no-blur">
       ${st({ app: 'bazaar' }, 'Pinned', 'not running')}
       ${st({ app: 'chrome', n: 1 }, 'One window', '')}
       ${st({ app: 'files', n: 2 }, 'Two', '')}
-      ${st({ app: 'ghostty', n: 5 }, 'Three or more', 'three marks at most')}
+      ${st({ app: 'terminal', n: 5 }, 'Three or more', 'three marks at most')}
       ${st({ app: 'vscode', n: 1, focus: true }, 'Focused', 'copper, wide mark')}
-      ${st({ app: 'ghostty', n: 3, focus: true }, 'Focused group', 'the wide mark is the focused window')}
+      ${st({ app: 'terminal', n: 3, focus: true }, 'Focused group', 'the wide mark is the focused window')}
       ${st({ app: 'chat', n: 1, attn: true }, 'Attention', 'tinted until you look')}
       ${st({ app: 'files', n: 1, progress: 62 }, 'Working', 'the app’s own progress')}
     </div>
@@ -83,7 +84,7 @@ document.body.innerHTML = `<div class="board theme-light no-blur">
   <div class="bcard" style="left:56px;top:400px;width:760px;height:326px">
     ${sect('Hover preview: one card for each window')}
     <div style="display:flex;gap:18px;align-items:flex-start">
-      <div class="pz"><div class="preview frost" style="box-shadow:inset 0 0 0 1px var(--hairline)">${pcard({ ...ghosttyCards[0], hover: true })}</div></div>
+      <div class="pz"><div class="preview frost" style="box-shadow:inset 0 0 0 1px var(--hairline)">${pcard({ ...terminalCards[0], hover: true })}</div></div>
       <div class="legend" style="flex:1;padding-top:4px">
         <div><span class="dot">1</span><span><b>Title.</b> App icon and window title. Close appears on the card under the pointer.</span></div>
         <div><span class="dot">2</span><span><b>Live picture.</b> The window itself, scaled to fit, never cropped.</span></div>
@@ -91,7 +92,7 @@ document.body.innerHTML = `<div class="board theme-light no-blur">
         <div><span class="dot">4</span><span><b>Workspace.</b> A click on the card goes there.</span></div>
       </div>
       <div style="width:216px;flex:none">
-        <div class="preview frost" style="position:static;display:inline-flex;box-shadow:inset 0 0 0 1px var(--hairline)">${pcard({ app: 'ghostty', title: 'work: ~/Projects/site', grove: 'work', where: 'Build' })}</div>
+        <div class="preview frost" style="position:static;display:inline-flex;box-shadow:inset 0 0 0 1px var(--hairline)">${pcard({ app: 'terminal', title: 'work: ~/Projects/site', grove: 'work', where: 'Build' })}</div>
         <p class="note" style="margin-top:9px;font-size:12px"><b>Fallback.</b> Without a stream the card shows the icon. Same size, same text.</p>
       </div>
     </div>
@@ -121,8 +122,8 @@ document.body.innerHTML = `<div class="board theme-light no-blur">
 
   <div class="stage theme-light">
     <div class="wall">${wallpaper('dawn')}</div>
-    ${preview({ x: taskX(2), cards: ghosttyCards })}
-    ${taskbar({ tasks: tasks({ files: { focus: true }, ghostty: { hover: true } }) })}
+    ${preview({ x: taskX(2), cards: terminalCards })}
+    ${taskbar({ tasks: tasks({ files: { focus: true }, terminal: { hover: true } }) })}
   </div>
 </div>`;
 </script></body>

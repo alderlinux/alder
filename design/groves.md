@@ -4,7 +4,7 @@ Groves is Alder's app for development environments. The host is an image that ca
 
 The name comes from the tree: alders grow in groves. One grove is one environment, and several stand side by side on the same ground without touching it.
 
-Groves is written in Rust with GTK 4 and libadwaita. It talks to Podman through its socket; it does not run the `distrobox` command and does not need it installed. Version 0.1 is published on Flathub for any distribution and is what Alder's M1 preinstalls. It was first drawn as a plain list; the owner decided on 10 December 2026 that 0.1 ships the cards drawn here, with Open VS Code as best effort. What only Alder's shell adds is in the MVP (M2). See [milestones.md](milestones.md).
+Groves is written in Rust with GTK 4 and libadwaita. It talks to Podman through its socket; it does not run the `distrobox` command and does not need it installed. Version 0.1 is published on Flathub for any distribution and is what Alder's M1 preinstalls. It was first drawn as a plain list; the owner decided on 10 December 2026 that 0.1 ships the cards drawn here, with Open in VS Code as best effort. What only Alder's shell adds is in the MVP (M2). See [milestones.md](milestones.md).
 
 This is the copy the mockups were drawn against, and it governs the part only Alder has: [In the shell](#in-the-shell). The app's own copy, with what Groves does on other desktops (its built-in terminal, the diagnosis screens, the command line), is in [its repository](https://github.com/alderlinux/groves/blob/main/docs/design.md). A change to the words, the states or the flows is made in both.
 
@@ -27,7 +27,7 @@ The mockups use Alder's [v3](v3.md) design language. They were first drawn in th
 | [`08c-grove-create.png`](mockups/08c-grove-create.png) | New grove: distribution, name, options |
 | [`08d-grove-update.png`](mockups/08d-grove-update.png) | Update all in progress, the toast when one grove finishes, and the progress on the taskbar icon |
 | [`08e-groves-launcher.png`](mockups/08e-groves-launcher.png) | A grove as a launcher result, with its actions, and the grove chip on an exported app and a window |
-| [`08f-groves-terminal-code.png`](mockups/08f-groves-terminal-code.png) | Ghostty with a tab in a grove, VS Code attached to the same grove, and the taskbar preview naming the grove of each window |
+| [`08f-groves-terminal-code.png`](mockups/08f-groves-terminal-code.png) | Alder Terminal with a tab in a grove, VS Code attached to the same grove, and the taskbar preview naming the grove of each window |
 | [`08g-groves-first-run.png`](mockups/08g-groves-first-run.png) | No groves yet |
 | [`08h-groves-states.png`](mockups/08h-groves-states.png) | Card anatomy, the menu, and the states |
 | [`08i-groves-in-the-shell.png`](mockups/08i-groves-in-the-shell.png) | Every place the shell names a grove, and what each needs |
@@ -39,7 +39,7 @@ The mockups use Alder's [v3](v3.md) design language. They were first drawn in th
 - The word is new to people, so the interface explains it once, in one sentence, where it first appears: "A grove is its own Linux, such as Ubuntu, Fedora or Arch, with its own packages and tools." After that it is used without explanation. It does not collide with **workspace**, which keeps its meaning of a virtual desktop in the taskbar's pager.
 - Phrases, for consistency: "New grove", "Create grove", "All groves", "3 groves · 1 running", "Open rust in VS Code", "Update rust", "Delete this grove". A grove is referred to by its name alone wherever the context is clear.
 - "Box", "container" and "Distrobox" appear only where a developer needs them: the base image line, the footer (`Podman 6.2.1 · rootless`), the first-run hint and error details.
-- Distribution logos are trademarks. A grove is marked by a **monogram**: one letter on a tile coloured from Alder's accent family (ochre, fen blue, slate, clay, moss, heather). Never copper, which stays reserved for focus and the primary action. Ghostty, VS Code, Chrome and Bazaar are drawn with labelled placeholder icons in the mockups; the real apps bring their own.
+- Distribution logos are trademarks. A grove is marked by a **monogram**: one letter on a tile coloured from Alder's accent family (ochre, fen blue, slate, clay, moss, heather). Never copper, which stays reserved for focus and the primary action. VS Code, Chrome and Bazaar are drawn with labelled placeholder icons in the mockups; the real apps bring their own.
 
 ## Information architecture
 
@@ -74,7 +74,7 @@ A card is 16 px of padding around three rows, 14 px apart: identity (44 px), sta
    - **CPU**: share of the cores it may use, with "of 12 cores" or, with a limit, "of 6 cores". Only while running; a dash when stopped.
    - **Memory**: resident memory, with "no limit" or "of 8 GB". Only while running.
    - **Updates**: "Up to date" or "14 available" as of the last check, with when the grove was last updated. A stopped grove is not checked, so it reads "as of 9 Nov" in a quieter weight.
-6. **Open terminal** and **Open VS Code**: on every card, in this order, in this place. They are enabled whenever the grove can be entered (Stopped, Running, Updating, Error), disabled while Creating and Deleting, and replaced by Recreate when the image is missing. On the focused card the first is copper and `Enter` runs it. Either one starts a stopped grove first.
+6. **Open in Terminal** and **Open in VS Code**: on every card, in this order, in this place. They are enabled whenever the grove can be entered (Stopped, Running, Updating, Error), disabled while Creating and Deleting, and replaced by Recreate when the image is missing. On the focused card the first is copper and `Enter` runs it. Either one starts a stopped grove first.
 7. **Update**: only when there is something to update, with the count.
 8. **More**: Update packages, Stop or Start, Make default for new tabs, Export an app…, Open home in Files, Reset…, Delete….
 
@@ -87,10 +87,10 @@ Groves has seven states. Each has one word on its pill, one dot colour in the si
 | State | Pill | The card shows | Actions |
 | --- | --- | --- | --- |
 | **Creating** | Creating (copper) | Progress in place of the stats: "Downloading debian-toolbox:13, 212 of 388 MB", then the remaining steps | Open actions disabled; Cancel |
-| **Stopped** | Stopped (grey) | Disk and updates; CPU and memory are dashes | Open terminal, Open VS Code (both start it), More |
-| **Running** | Running (green) | All four stats, live | Open terminal, Open VS Code, Update if any, More |
-| **Updating** | Updating (copper) | Progress: "Updating 14 packages, 9 of 14", the package being upgraded | Open terminal, Open VS Code, Show log, More |
-| **Error** | Needs attention (red) | What failed and what was left as it was | Open terminal, Open VS Code, Try again, More |
+| **Stopped** | Stopped (grey) | Disk and updates; CPU and memory are dashes | Open in Terminal, Open in VS Code (both start it), More |
+| **Running** | Running (green) | All four stats, live | Open in Terminal, Open in VS Code, Update if any, More |
+| **Updating** | Updating (copper) | Progress: "Updating 14 packages, 9 of 14", the package being upgraded | Open in Terminal, Open in VS Code, Show log, More |
+| **Error** | Needs attention (red) | What failed and what was left as it was | Open in Terminal, Open in VS Code, Try again, More |
 | **Image missing** | Image missing (ochre) | That the container is not on this computer, that home and Projects are intact, and what Recreate will download | Recreate, Open home, More |
 | **Deleting** | Deleting (grey) | Progress; the card is dimmed | None |
 
@@ -141,11 +141,11 @@ Error carries what failed (creating, starting, updating or deleting) and the cau
 
 ## What each action does
 
-- **Open terminal**: Ghostty, in that grove, in the grove's last directory or `~/Projects`. The tab title is `<grove>: <directory>`.
-- **Open VS Code**: VS Code attached to the grove, opening the folder last used there, otherwise `~/Projects`.
+- **Open in Terminal**: Alder Terminal, in that grove, in the grove's last directory or `~/Projects`. The tab title is `<grove>: <directory>`.
+- **Open in VS Code**: VS Code attached to the grove, opening the folder last used there, otherwise `~/Projects`.
 - **Update**: runs the distribution's own upgrade (`apt`, `dnf`, `pacman`, `zypper`) inside the grove. Open terminals keep running. Progress on the card; a toast when done ("rust is up to date. 14 packages updated in 52 s."); an error stays on the card and in the notification centre. **Update all** does every grove that has updates or has not been checked, one after another.
 - **Stop / Start**: stops or starts the container. Nothing is lost.
-- **Make default for new tabs**: new Ghostty tabs and windows open in this grove. Exactly one grove, or none, is the default. The host shell stays reachable from the launcher ("Terminal on Alder").
+- **Make default for new tabs**: new Terminal tabs and windows open in this grove. Exactly one grove, or none, is the default. The host shell stays reachable from the launcher ("Terminal on Alder").
 - **Export an app…**: lists the graphical apps and commands installed in the grove; an exported app appears in the launcher with the grove chip of its grove, an exported command is on the host's `PATH`.
 - **Open home in Files**: opens `~/Groves/<name>`, or the user's home if the grove shares it.
 - **Reset…**: rebuilds the grove from its base image. The dialog says what goes (installed packages, system changes) and what stays (its home, Projects, its name, its options).
@@ -159,7 +159,7 @@ Each flow is short enough to hold in the head. These carry over whatever the vis
 
 **Create.** New grove (`Ctrl`+`N`, the header button or the first-run button) → choose a distribution → type a name → Create grove. The dialog closes at once and the card appears in the state Creating with progress. When it finishes the card is Running and a toast says so. Cancel is available until then. Three decisions at most; the options have defaults.
 
-**Get in.** From anywhere: `Super`, the grove's name, `Enter`. From Groves: Open terminal or Open VS Code on the card. A stopped grove starts first, and its state becomes Running.
+**Get in.** From anywhere: `Super`, the grove's name, `Enter`. From Groves: Open in Terminal or Open in VS Code on the card. A stopped grove starts first, and its state becomes Running.
 
 **Update.** Update on a card, or Update all in the header → the card shows progress and stays usable → a toast on success, or the card turns to Needs attention with the cause and Try again. Updates run without questions; "Show log" shows the package manager's output.
 
@@ -181,8 +181,8 @@ Each flow is short enough to hold in the head. These carry over whatever the vis
 | Launcher, on a grove | `Ctrl`+`Enter` | Open it in VS Code |
 | Launcher, on a grove | `Ctrl`+`U` | Update it |
 | Groves | Arrow keys | Move focus between cards (copper ring) |
-| Groves, on a card | `Enter` | Open terminal |
-| | `Ctrl`+`Enter` | Open VS Code |
+| Groves, on a card | `Enter` | Open in Terminal |
+| | `Ctrl`+`Enter` | Open in VS Code |
 | | `Space` | Open the detail view; `Alt`+`Left` or `Backspace` goes back |
 | | `Ctrl`+`U` | Update |
 | | `Ctrl`+`E` | Export an app |
@@ -193,13 +193,13 @@ Each flow is short enough to hold in the head. These carry over whatever the vis
 | | `/` or `Ctrl`+`F` | Search groves |
 | New grove | Arrow keys in the grid, `Tab` between parts, `Enter` | Create; `Esc` cancels |
 
-`Tab` order in a card is: Open terminal, Open VS Code, Update, More. The sidebar and the grid are two tab stops.
+`Tab` order in a card is: Open in Terminal, Open in VS Code, Update, More. The sidebar and the grid are two tab stops.
 
 ## How Groves relates to the rest
 
 **Launcher.** A grove is a kind of result, next to apps, files, settings and windows, with its own filter chip ([`08e-groves-launcher.png`](mockups/08e-groves-launcher.png)). Typing its name puts it first. `Enter` opens a terminal, and the other actions are listed under it with their keys. Exported apps are ordinary app results that carry the grove chip. For daily use the launcher is the way into a grove; the Groves window is for looking after them.
 
-**Terminal.** Ghostty is not modified. It is a GTK 4 app and looks like one: libadwaita's header bar, tab bar and window buttons, coloured by the generated Ghostty theme and Alder's GTK colours ([`08f-groves-terminal-code.png`](mockups/08f-groves-terminal-code.png)). Groves starts it with a command that enters the grove, and the grove's shell sets the tab title. There is no "new tab in…" menu inside Ghostty, because Ghostty has none; the default grove covers new tabs and the launcher covers the rest.
+**Terminal.** Alder Terminal is Alder's own app, GTK 4 with VTE, and it knows groves: libadwaita's header bar, tab bar and window buttons, in Alder's colours ([`08f-groves-terminal-code.png`](mockups/08f-groves-terminal-code.png)). Groves starts it with a command that enters the grove, and the grove's shell sets the tab title. Its new-tab menu lists every grove, and the default grove covers new tabs.
 
 **VS Code.** Also unmodified: its own title bar, activity bar and status bar, with a generated Alder colour theme and Alder's fonts. It attaches through the Dev Containers extension with Podman, so its remote indicator at the bottom left reads "Container fedora-toolbox:45 (rust)". That text is the extension's, not Alder's.
 
@@ -237,17 +237,17 @@ The mockups are a promise, so each element that rests on something unproven is l
 | Resource limits (6 of 12 cores, 8 of 32 GB) | `--cpus` and `--memory` on rootless Podman, and `podman update` to change them later | The "Limit resources" option and the "Change" links are not shown; the cells read "no limit". |
 | "14 available" | Running the package manager's check inside a running grove, at start and daily | The cell shows only when the grove was last updated, and Update is always offered, without a count. |
 | "9 of 14" and the package name during an update | Parsing each package manager's progress output | A moving bar without a count, and the last line of output. |
-| Open terminal as a new tab of that grove's Ghostty window | Ghostty offering this over its IPC. Groves keeps one Ghostty window for each grove, so the grove chip on a window stays true | A new Ghostty window each time. |
-| Tab title `rust: ~/Projects/alder/shell` | A small shell snippet added to the grove at creation | Ghostty's default title from the shell, `rowan@rust: ~/…`, which still names the grove. |
-| New tabs open in the default grove | Ghostty's `command` setting pointing at a helper | New tabs open on the host; groves are entered from the launcher or Groves. |
+| Open in Terminal as a new tab of that grove's Terminal window | Terminal accepting a grove and a directory over D-Bus. Groves keeps one Terminal window for each grove, so the grove chip on a window stays true | A new Terminal window each time. |
+| Tab title `rust: ~/Projects/alder/shell` | A small shell snippet added to the grove at creation | The shell's default title, `rowan@rust: ~/…`, which still names the grove. |
+| New tabs open in the default grove | Terminal's own setting for the default grove | New tabs open on the host; groves are entered from the launcher or Groves. |
 | VS Code attached to a grove | Microsoft's VS Code with the Dev Containers extension, configured for Podman | VS Code opens the folder on the host with an integrated terminal profile that enters the grove. The button stays; the status bar then shows no container. |
-| The grove chip on a terminal window | Groves starting Ghostty with an app id that names the grove, and the shell reading it from KWin's window list. Proposed, not built | No chip. The tab title still names the grove. |
+| The grove chip on a terminal window | Groves starting Terminal with an app id that names the grove, and the shell reading it from KWin's window list. Proposed, not built | No chip. The tab title still names the grove. |
 | The grove chip on a VS Code window | The window title, which the Dev Containers extension ends with the container's name. Proposed | No chip on VS Code windows. Not an acceptance point. |
 | The grove chip on an exported app | The desktop entry Groves writes for the app carrying the grove's name in a key of its own | The name as written: "Hotspot (on rust)". |
 | The grove chip on a toast | A hint on Groves' own notifications. For a notice sent from inside a grove, matching the sender's process to a container through its cgroup. Proposed | The chip on Groves' own notices only. |
 | Progress and attention on the taskbar icon | The launcher-entry D-Bus signal that Plasma's task manager also reads, implemented by Alder's shell | No bar on the icon. The card and the toast still say it. |
 | Groves in the taskbar icon's menu | Desktop-file actions for New grove and Update all. The list of groves needs a menu served over D-Bus; the interface is not decided | New grove and Update all only. |
-| Ghostty window radius 14 | libadwaita's `--window-radius` variable in the generated `gtk.css` | libadwaita's own radius, one pixel larger. |
+| Terminal window radius 14 | libadwaita's `--window-radius` variable in the generated `gtk.css` | libadwaita's own radius, one pixel larger. |
 | Boxes made with Distrobox appearing as cards | Recognising them by the labels Distrobox puts on its containers | They are listed as plain containers under Images, without the Open actions. |
 | Frame shape, shadow and window buttons of VS Code and Chrome | The apps themselves | Whatever they draw. These are not acceptance points. |
 

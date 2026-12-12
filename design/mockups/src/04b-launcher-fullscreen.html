@@ -16,11 +16,12 @@
   .fdots i { width: 8px; height: 8px; border-radius: 9px; background: #FFFFFF59; }
   .fdots i.on { background: #fff; }
 </style>
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { desk, icon, appIcon, distro } = Alder, { taskbar, tasks, appName, GROVE } = Shell;
 // Every installed app, by name. An app exported from a grove carries that grove's monogram.
-const ALL = ['bazaar', 'books', 'calc', 'calendar', 'chat', 'chrome', 'clock', 'draw', 'files', 'ghostty', 'groves', 'mail', 'maps', 'music', 'notes', 'passwords', 'photos', 'settings', 'monitor', 'editor', 'video', 'vscode', 'weather'];
+const ALL = ['bazaar', 'books', 'calc', 'calendar', 'chat', 'chrome', 'clock', 'draw', 'files', 'terminal', 'groves', 'mail', 'maps', 'music', 'notes', 'passwords', 'photos', 'settings', 'monitor', 'editor', 'video', 'vscode', 'weather'];
 const cell = (k, name, grove) => `<div class="fa">${grove ? `<span class="wrap">${appIcon(k, 72)}<i>${distro(GROVE[grove], 22)}</i></span>` : appIcon(k, 72)}<span>${name}</span></div>`;
 const cells = ALL.map(k => [appName(k), cell(k, appName(k))]).concat([['Builder', cell('code', 'Builder', 'rust')]]).sort((a, b) => a[0].localeCompare(b[0])).map(c => c[1]).join('');
 const tab = (t, on) => `<span class="${on ? 'on' : ''}">${t}</span>`;

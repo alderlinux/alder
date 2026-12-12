@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Alder v3 — Groves in the launcher</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { desk, icon, appIcon, mark, distro } = Alder, { overview } = Groves, { gchip } = Shell;
 const k = (...keys) => keys.map(x => `<span class="kbd">${x}</span>`).join('');
@@ -13,7 +14,7 @@ document.body.innerHTML = desk('dawn', `
     <div class="chips"><span class="chip on">All</span><span class="chip">${icon('layout-grid', 13)}Apps</span><span class="chip">${icon('file', 13)}Files</span><span class="chip">${icon('settings', 13)}Settings</span><span class="chip">${icon('app-window', 13)}Windows</span><span class="chip">${icon('box', 13)}Groves</span><span class="chip">${icon('zap', 13)}Actions</span></div>
     <div style="height:1px;background:var(--hairline)"></div>
     <div class="sec"><span class="label">Grove</span></div>
-    <div class="res on">${distro('fedora', 30)}<b>rust</b><small>Fedora 45 · Running · 14 updates</small><span class="where">Open terminal ${k('↵')}</span></div>
+    <div class="res on">${distro('fedora', 30)}<b>rust</b><small>Fedora 45 · Running · 14 updates</small><span class="where">Open in Terminal ${k('↵')}</span></div>
     <div class="res sub">${icon('code', 16)}<span>Open rust in VS Code</span><span class="where">${k('Ctrl', '↵')}</span></div>
     <div class="res sub">${icon('refresh-cw', 15)}<span>Update rust</span><span class="where">${k('Ctrl', 'U')}</span></div>
     <div class="res sub">${icon('app-window', 16)}<span>Show rust in Groves</span></div>
@@ -22,8 +23,8 @@ document.body.innerHTML = desk('dawn', `
     <div class="sec" style="padding-top:10px"><span class="label">Files and windows</span></div>
     <div class="res"><span class="ic">${icon('file-text', 16)}</span><b>rust-toolchain.toml</b><small>Projects › alder › shell</small><span class="where">Edited yesterday</span></div>
     <div class="res"><span class="ic">${icon('folder', 16)}</span><b>rustlings</b><small>Projects</small><span class="where">Folder</span></div>
-    <div class="res">${appIcon('ghostty', 30)}<b>rust: ~/Projects/alder/shell</b><small>Ghostty · workspace Desk</small><span class="where">${gchip('rust')}Open window</span></div>
-    <div class="foot"><span>${k('↵')}Open terminal</span><span>${k('Ctrl', '↵')}Open in VS Code</span><span>${k('Ctrl', 'K')}Actions</span><span style="margin-left:auto">${mark(15, 'var(--ink-3)', 'var(--ink-3)')}<span class="faint">A grove’s name is enough to get into it</span></span></div>
+    <div class="res">${appIcon('terminal', 30)}<b>rust: ~/Projects/alder/shell</b><small>Terminal · workspace Desk</small><span class="where">${gchip('rust')}Open window</span></div>
+    <div class="foot"><span>${k('↵')}Open in Terminal</span><span>${k('Ctrl', '↵')}Open in VS Code</span><span>${k('Ctrl', 'K')}Actions</span><span style="margin-left:auto">${mark(15, 'var(--ink-3)', 'var(--ink-3)')}<span class="faint">A grove’s name is enough to get into it</span></span></div>
   </div>
   ${Scenes.bar({ run: ['groves'], launcher: true })}
 `);

@@ -1,10 +1,11 @@
 <!doctype html><meta charset="utf-8"><title>Alder v3 — Toast</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { toast, gchip } = Shell;
 document.body.innerHTML = Scenes.desk('dawn', {
-  over: toast({ app: 'ghostty', title: 'Tests passed', body: 'cargo test finished in the rust grove: 15 passed, none failed.', actions: ['Show', 'Dismiss'], grove: 'rust' }),
+  over: toast({ app: 'terminal', title: 'Tests passed', body: 'cargo test finished in the rust grove: 15 passed, none failed.', actions: ['Show', 'Dismiss'], grove: 'rust' }),
   bar: { badge: 2 },
 });
 </script></body>

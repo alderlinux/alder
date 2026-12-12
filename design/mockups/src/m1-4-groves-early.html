@@ -1,21 +1,20 @@
 <!doctype html><meta charset="utf-8"><title>Alder — M1: Groves 0.1</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="stages.js"></script>
 <body><script>
-const { desk, icon, appIcon, win, winControls, distro, DISTROS } = Alder, { ghostty } = ThirdParty;
-const g = '#8FCBA6', b = '#74A9CC';
-const P = `<span style="color:${g}">rowan@work</span>:<span style="color:${b}">~/Projects/site</span>$ `;
+const { desk, icon, appIcon, win, winControls, distro, DISTROS } = Alder;
 const row = (name, d, pill) => `<div class="li">${distro(d, 34)}<div class="t"><b style="font-size:14px;font-weight:620">${name}</b><small>${DISTROS[d].name} ${DISTROS[d].ver}</small></div>
-  <div class="r"><span class="pill ${pill[0]}">${pill[1]}</span><span class="btn">${icon('square-terminal', 15)}Open terminal</span><span class="btn">${icon('code', 15)}Open VS Code</span><span class="tool">${icon('trash-2', 16)}</span></div></div>`;
+  <div class="r"><span class="pill ${pill[0]}">${pill[1]}</span><span class="btn">${icon('square-terminal', 15)}Open in Terminal</span><span class="btn">${icon('code', 15)}Open in VS Code</span><span class="tool">${icon('trash-2', 16)}</span></div></div>`;
 document.body.innerHTML = desk('dawn', `
   ${win({ x: 150, y: 150, w: 820, h: 318 }, `
     <div class="head" style="height:46px;padding:0 6px 0 8px;position:relative"><span class="btn" style="height:32px;padding:0 12px">${icon('plus', 15, 2)}New grove</span><b style="position:absolute;left:50%;transform:translateX(-50%);font-weight:700;font-size:13.5px">Groves</b><div style="flex:1"></div><span class="tool">${icon('menu', 16)}</span>${winControls()}</div>
     <div style="flex:1;padding:6px 20px 0"><div class="list">${row('work', 'ubuntu', ['run', 'Running'])}${row('rust', 'fedora', ['', 'Stopped'])}${row('sandbox', 'arch', ['', 'Stopped'])}</div>
       <div class="faint" style="font-size:12.5px;margin:14px 2px 0;display:flex;align-items:center;gap:7px">${icon('terminal', 14)}Boxes you already made with Distrobox are listed here too.</div></div>`)}
-  ${ghostty({ x: 760, y: 400, w: 800, h: 440, active: true, tabs: [['work: ~/Projects/site', 1]], lines: [
-    P + 'grep ^PRETTY /etc/os-release', 'PRETTY_NAME="Ubuntu 26.04 LTS"', P + 'sudo apt install -y hugo',
-    'The following NEW packages will be installed:', '  hugo', '0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.', 'Setting up hugo ...', P + 'hugo server',
-    'Web Server is available at http://localhost:1313/ (bind address 127.0.0.1)', 'Press Ctrl+C to stop', '<span style="display:inline-block;width:8px;height:16px;background:#ECE8DF;vertical-align:-3px"></span>'] })}
-  ${Scenes.bar({ only: true, run: ['groves'], focus: 'ghostty', n: { ghostty: 1 }, appsButton: false })}
+  ${Scenes.term({ x: 760, y: 400, w: 800, h: 440, active: true, tabs: [{ g: 'work', t: '~/Projects/site', on: true }], lines: [
+    Terminal.block({ g: 'work', dir: 'site', cmd: 'grep ^PRETTY /etc/os-release', out: ['PRETTY_NAME="Ubuntu 26.04 LTS"'] }),
+    Terminal.block({ g: 'work', dir: 'site', cmd: 'sudo apt install -y hugo', out: ['The following NEW packages will be installed:', '  hugo', '0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.', 'Setting up hugo ...'] }),
+    Terminal.block({ g: 'work', dir: 'site', cmd: 'hugo server', st: 'run', out: ['Web Server is available at http://localhost:1313/ (bind address 127.0.0.1)', 'Press Ctrl+C to stop'] })].join('') })}
+  ${Scenes.bar({ only: true, run: ['groves'], focus: 'terminal', n: { terminal: 1 }, appsButton: false })}
 `);
 </script></body>

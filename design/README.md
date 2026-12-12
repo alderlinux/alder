@@ -63,4 +63,4 @@ node tools/build-diagrams.mjs    # the SVG diagrams
 
 ## Licences
 
-The tokens are MIT. The artwork (the mark, wallpapers, app icons, diagrams and mockups) is CC BY-SA 4.0. The fonts are under the SIL Open Font License and the Lucide icons under the ISC licence; their licence files sit beside them. Chrome, VS Code, Ghostty and KDE's and GNOME's apps appear in the mockups as drawn stand-ins, to show where they sit; their names and marks belong to their owners.
+The tokens are MIT. The artwork (the mark, wallpapers, app icons, diagrams and mockups) is CC BY-SA 4.0. The fonts are under the SIL Open Font License and the Lucide icons under the ISC licence; their licence files sit beside them. Chrome, VS Code, Bazaar, GNOME's everyday apps and KDE's apps appear in the mockups as drawn stand-ins, to show where they sit; their names and marks belong to their owners.

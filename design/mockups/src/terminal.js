@@ -127,7 +127,7 @@
       `${s('y', '4be1a07')} ${s('d', '(')}${s('c', 'HEAD -> ', 1)}${s('g', 'preview-scale', 1)}${s('d', ', ')}${s('r', 'origin/preview-scale', 1)}${s('d', ')')} Preview: scale thumbnails in f64`,
       `${s('y', '062df66')} ${s('d', '(')}${s('r', 'origin/main', 1)}${s('d', ')')} Draw Monitor, Alder's own system monitor (#289)`,
       `${s('y', '9ebf4bf')} Notification centre and calendar behind the clock (#177) (#280)`,
-      `${s('y', '0aead24')} Default apps: Ghostty in the image; Bazaar, Chrome and VS Code preinstalled`] }),
+      `${s('y', '0aead24')} Default apps: Alder's own apps; Bazaar, Chrome and VS Code preinstalled`] }),
     live('work', 'alder'),
   ].join('');
   const SESSION = session();
@@ -143,9 +143,9 @@
   const linkTt = (style, what = 'Open in Editor at line 112') => `<div class="tm-tt" style="${style}">${appIcon('editor', 16)}${what}<span class="kbd">Ctrl</span><span class="faint">click · right-click for more</span></div>`;
   const hand = (style) => `<svg class="tm-ptr" style="${style}" viewBox="0 0 24 24"><path d="M9 11.5V4.8a1.6 1.6 0 0 1 3.2 0v5.4m0-.6V8.4a1.6 1.6 0 0 1 3.2 0v2m0-.4a1.6 1.6 0 0 1 3.2 0v4.6a6.4 6.4 0 0 1-6.4 6.4h-1a6.4 6.4 0 0 1-5.1-2.6l-2.6-3.6a1.6 1.6 0 0 1 2.5-2l1.9 2.1V11.5" fill="#fff" stroke="#1D2320" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
   const GEOM = { x: 214, y: 64, w: 1300, h: 852 };
-  // The taskbar of these pages: Alder's Terminal pinned where Ghostty is today.
+  // The taskbar of these pages: Alder's Terminal, pinned and focused unless o.focus is false.
   function bar(o = {}) {
-    const list = Shell.TASKS.map(t => t.app === 'ghostty' ? { app: 'terminal', n: o.n ?? 2, focus: o.focus !== false, ...(o.term || {}) } : t);
+    const list = Shell.TASKS.map(t => t.app === 'terminal' ? { app: 'terminal', n: o.n ?? 2, focus: o.focus !== false, ...(o.term || {}) } : t);
     return Shell.taskbar({ tasks: Shell.tasks(o.st || {}, list), time: o.time, activeWs: o.activeWs, ws: o.ws });
   }
 

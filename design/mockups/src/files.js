@@ -1,7 +1,7 @@
 // Files (dev.alderlinux.Files): Alder's own file manager, GTK 4 + libadwaita, after 1.0.
 // One story across the pages: Rowan's laptop. ~/Projects/alder is a git checkout with three changes; the groves are
 // real folders, ~/Groves/<name>, which is each grove's home; a USB stick holds a trip's photos on their way to Pictures.
-// The simple Nautilus-like window on the desk (apps.js, AlderApps.files) is the GNOME Files Alder ships until this one.
+// The desk's Files window (apps.js, AlderApps.files) is this app too.
 (function () {
   const { icon, appIcon, win, winControls, distro, wallpaper } = Alder, { gchip } = Shell, { miniDesk } = AlderApps;
 
@@ -183,9 +183,8 @@
       <span class="gico" style="width:36px;height:36px;border-radius:10px;background:var(--accent-soft);color:var(--accent-text)">${icon('git-branch', 18)}</span>
       <div class="t"><b>alder <span class="fl-branch">${icon('git-branch', 12, 2.2)}main</span><span class="fl-ahead">↑2</span></b>
         <small>4 changed, 1 new · last commit 2 hours ago</small></div>
-      <div style="flex:1"></div><span class="fl-openin">Open in</span>
-      <span class="btn sm">${appIcon('ghostty', 18)}Ghostty</span>
-      <span class="btn sm">${appIcon('vscode', 18)}VS Code</span>
+      <div style="flex:1"></div><span class="btn sm">${appIcon('terminal', 18)}Open in Terminal</span>
+      <span class="btn sm">${appIcon('vscode', 18)}Open in VS Code</span>
       <span class="btn sm fl-split"><span>${distro('fedora', 16)}rust</span><i></i>${icon('chevron-down', 13, 2)}</span>
     </div>`;
     const rows = [
@@ -215,7 +214,7 @@
     return `<aside class="fl-pane">
       <div class="pv doc">${md}</div>
       <div class="ttl"><b>README.md</b><small>Markdown document · 8.4 KB</small></div>
-      <div class="fl-acts"><span class="btn primary fl-split"><span>${appIcon('editor', 18)}Open in Text</span><i></i>${icon('chevron-down', 13, 2)}</span>
+      <div class="fl-acts"><span class="btn primary fl-split"><span>${appIcon('editor', 18)}Open in Editor</span><i></i>${icon('chevron-down', 13, 2)}</span>
         <span class="tool">${icon('star', 16)}</span><span class="tool">${icon('share-2', 16)}</span><span class="tool">${icon('ellipsis', 16)}</span></div>
       <div class="fl-gitcard"><div class="h">${gb('m')}<b>Changed, not committed</b><span class="num"><em class="plus">+12</em> <em class="minus">−3</em></span></div>
         <div class="diff"><div class="dl add">+ - M1: the shell, taskbar and launcher</div><div class="dl del">− - M1: the shell</div></div></div>
@@ -229,7 +228,7 @@
       <div class="t"><b>rust <span class="pill run" style="height:20px;font-size:11px">Running</span></b>
       <small>The grove’s home folder: inside <b>rust</b> this is <span class="mono">~</span>. Fedora 45, limited to 6 cores and 8 GB.</small></div>
       <div style="flex:1"></div>
-      <span class="btn sm primary">${icon('square-terminal', 15)}Terminal here</span><span class="btn sm">${icon('code', 15)}VS Code</span><span class="btn sm">${icon('arrow-up-right', 14, 2)}Groves</span></div>`;
+      <span class="btn sm primary">${icon('square-terminal', 15)}Open in Terminal</span><span class="btn sm">${icon('code', 15)}Open in VS Code</span><span class="btn sm">${icon('arrow-up-right', 14, 2)}Groves</span></div>`;
     const F = (g, n, m, x = {}) => ({ art: folder(80, g), name: n, meta: m, ...x });
     const tiles = [
       F('folder-git-2', 'Projects', 'Your ~/Projects', { emblem: icon('link', 11, 2.4) }),
@@ -252,7 +251,7 @@
     return `<div class="menu fl-menu" style="left:${x}px;top:${y}px">
       ${mi(icon('folder-open', 16), 'Open', k('↵'))}${mi(icon('square-plus', 16), 'Open in new tab', k('Ctrl', '↵'))}<hr>
       <div class="fl-mh">${distro('fedora', 14)}In the rust grove</div>
-      ${mi(appIcon('ghostty', 16), 'Open in Ghostty', k('Ctrl', 'Alt', 'T'), 'on')}${mi(appIcon('vscode', 16), 'Open in VS Code')}
+      ${mi(appIcon('terminal', 16), 'Open in Terminal', k('Ctrl', 'Alt', 'T'), 'on')}${mi(appIcon('vscode', 16), 'Open in VS Code')}
       ${mi(icon('boxes', 16), 'Open in another grove', icon('chevron-right', 14, 2))}<hr>
       ${mi(icon('copy', 16), 'Copy path', '<span class="mono" style="font-size:11px">~/scratch</span>')}${mi(icon('star', 16), 'Star')}${mi(icon('pencil', 16), 'Rename…', k('F2'))}<hr>
       ${mi(icon('trash-2', 16), 'Move to Trash', k('Del'), 'danger')}</div>`;
@@ -325,7 +324,7 @@
     return `<aside class="fl-pane">
       <div class="pv code">${J.map(([l]) => `<div>${l}</div>`).join('')}</div>
       <div class="ttl"><b>tokens.json</b><small>JSON · 14 KB · 412 lines</small></div>
-      <div class="fl-acts"><span class="btn primary fl-split"><span>${appIcon('editor', 18)}Open in Text</span><i></i>${icon('chevron-down', 13, 2)}</span>
+      <div class="fl-acts"><span class="btn primary fl-split"><span>${appIcon('editor', 18)}Open in Editor</span><i></i>${icon('chevron-down', 13, 2)}</span>
         <span class="tool">${icon('folder-open', 16)}</span><span class="tool">${icon('ellipsis', 16)}</span></div>
       <div class="fl-kv">${kv('Where', '~/Projects/alder/design')}${kv('Modified', 'Today, 07:31')}${kv('Git', 'Committed, unchanged')}</div>
       <div class="fl-hint">${icon('folder-open', 14)}<span><span class="kbd">Ctrl</span> <span class="kbd">↵</span> opens the folder it is in</span></div>
@@ -340,7 +339,7 @@
       <div class="in">${icon('command', 17)}<span style="color:var(--ink)">open in</span><span class="caret"></span><div style="flex:1"></div><span class="faint" style="font-size:12px">for <b style="color:var(--ink-2);font-weight:600">alder</b></span></div>
       <div class="ls">
         <div class="ph">Actions</div>
-        ${it(appIcon('ghostty', 22), '[Open in] Ghostty', 'On this computer, in ~/Projects/alder', kb('Ctrl', 'Alt', 'T'), 1)}
+        ${it(appIcon('terminal', 22), '[Open in] Terminal', 'On this computer, in ~/Projects/alder', kb('Ctrl', 'Alt', 'T'), 1)}
         ${it(appIcon('vscode', 22), '[Open in] VS Code', 'On this computer', kb('Ctrl', 'Alt', 'C'))}
         ${it(distro('fedora', 22), '[Open in] grove rust: terminal', 'Fedora 45 · the folder is shared with the grove')}
         ${it(distro('fedora', 22), '[Open in] grove rust: VS Code', 'Attaches VS Code to the grove')}
