@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch the folder of shared folders (usershares)
+
+[Path]
+PathChanged=/var/lib/samba/usershares
+Unit=alder-sharing.service
+
+[Install]
+WantedBy=multi-user.target

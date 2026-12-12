@@ -156,6 +156,58 @@ Image size: the old GNOME set (Files, Text Editor, System Monitor and the rest) 
 
 Needs a real desktop: whether every app opens from the launcher with its icon, follows Alder's colours and light/dark, whether the file choosers of the Flatpak apps work with no Files app, the geoclue and location-portal flow, GOA sign-in, and Camera.
 
+## Out of the box
+
+Owner direction, 12 December 2026: **remove every bit of friction.** Image size, patent-encumbered codecs and non-free firmware and drivers do not count against anything. The release image has no package manager, so whatever a person would otherwise install is part of the image. `image/check-media.sh <image>` (CI, in the drill job) asserts each row; `check-apps.sh` asserts the Flatpak side.
+
+| Area | What is in the image | How it is proved |
+| --- | --- | --- |
+| ffmpeg | RPM Fusion's `ffmpeg` and `libavcodec-freeworld`. They replace Fedora's `libavcodec-free` family (the base ships no `ffmpeg-free`); `ffmpegthumbnailer` | `ffmpeg -codecs` shows libx264, libx265, libfdk_aac, aac, mp3, VP9, AV1 and the VA-API and NVENC encoders; Fedora's free libraries are not installed beside them |
+| GStreamer | plugins base, good, good-extras, bad-free, bad-free-extras, bad-freeworld, ugly, libav and OpenH264 (Fedora's `fedora-cisco-openh264` repository, enabled in the base, and `mozilla-openh264`) | `gst-inspect-1.0` shows avdec_h264, avdec_h265, avdec_aac, x264enc, x265enc, openh264, mpeg2dec, mpg123 and lame |
+| Hardware video | `mesa-va-drivers-freeworld` (AMD), `intel-media-driver` (iHD, Broadwell and later), `libva-intel-driver` (i965, older Intel), `libva-nvidia-driver`; `libva-utils`, `vdpauinfo` | the driver files are in the directories libva searches (`dri`, `dri-freeworld`, `dri-nonfree`). Decode on a real GPU is not testable in CI |
+| Images | glycin loaders (HEIF and AVIF, JPEG XL, SVG, image-rs: WebP, TIFF and more) that Loupe and GTK 4 use, `libheif-freeworld` (HEVC, so iPhone HEIC opens), Qt's `kimageformats` and `qtimageformats`, `glycin-thumbnailer`, command-line tools for AVIF, HEIF, JXL and WebP | libheif lists the libde265 and dav1d decoders; the loader files and Qt plugins exist |
+| Flatpak codecs | `org.freedesktop.Platform.codecs-extra` (the extension that replaced `ffmpeg-full` and `openh264` in the 25.08 runtimes), in `preinstall.d` as a runtime on branch `26.08-extra`, the one the media apps use. Flatpak does not fetch it with an app, so it is listed | `check-apps.sh` (the entry and its branch), `vm/drill.sh` (it arrives after first boot) |
+| Disks | `ntfs-3g`, `ntfsprogs`, `exfatprogs`, `dosfstools`, `udftools`, `hfsplus-tools`, `mtools`; `cifs-utils`, `nfs-utils`, `fuse-sshfs` | the mkfs, fsck and mount helpers are on the path |
+| Archives | `7zip` (`7z`), `unrar` (RPM Fusion nonfree), `bsdtar` (libarchive: tar, zip, 7z, rar, iso and more), `zip`, `unzip`, `unar`, `xz`, `zstd` | the commands exist; bsdtar reads a 7z it did not write. Files' Compress and Extract (#452, #453) use libarchive and these |
+| Phones | `gvfs-mtp`, `libmtp`, `gvfs-afc`, `gvfs-gphoto2` (already there), `libimobiledevice`, `usbmuxd`, `ifuse` | the packages, tools and udev rules. Needs a phone to prove more |
+| Printing | `cups`, `cups-filters` with the driverless stack (`cups-filters-driverless`), `cups-browsed` (enabled), `ipp-usb` (USB printers that speak IPP), `cups-pdf`, Gutenprint, HPLIP, Foomatic and its PPD database, `bluez-cups`, `avahi` (enabled) and `nss-mdns` (`.local`), `system-config-printer-udev` | the packages, backends and filters exist; `cups.socket`, `cups.path`, `cups-browsed` and Avahi are enabled; nsswitch has `mdns4_minimal` |
+| Scanning | `sane-backends` with the vendor backends, `sane-airscan` (driverless network scanners), `libsane-hpaio` | the libraries exist and the backends are in `dll.conf` |
+| Bluetooth | `bluez`, `bluez-obexd` (file transfer; the user service is D-Bus activated), `bluez-cups`; PipeWire's BlueZ plugin with SBC, AAC, aptX (`pipewire-codec-aptx`, `libfreeaptx`), LDAC (`libldac`), LC3 and Opus, and the mSBC and CVSD headset profiles; `pipewire-alsa`, `-jack`, `-v4l2`, libcamera | the codec plugins exist; HFP and HSP are WirePlumber's native backend, which stays on |
+| Sharing | `samba`, `samba-client`, `samba-usershares`, `wsdd`; see the next section | `testparm`, the unit files, the on/off script on a fake directory, and a normal user running `net usershare add` |
+| Fonts | Noto Sans CJK and Serif CJK, Noto Color Emoji, Noto Serif and Mono, Liberation (Arial, Times New Roman, Courier New), Carlito (Calibri), Caladea (Cambria), DejaVu, and what the image already had | `fc-match` for each Microsoft name, `fc-list` finds fonts for ja, zh, ko, ar, he, hi, th, ru and el |
+| Firmware | every subpackage of `linux-firmware` (the base installs only the metapackage, which does not pull them): AMD, Intel Wi-Fi, Bluetooth, audio and GPU, Atheros, Realtek, MediaTek, Broadcom, Qualcomm, Marvell, NXP, TI, NVIDIA GSP and the rest; `alsa-sof-firmware`, `alsa-firmware` | the packages and the files under `/usr/lib/firmware` |
+| Updates and power | `fwupd` with its refresh timer enabled; `power-profiles-daemon` (Fedora 45 also has `tuned-ppd`; the shell and System Settings talk to power-profiles-daemon, so there is one); `thermald`; `zram-generator-defaults`; `irqbalance`; `libinput-utils` | the packages, the timer, `powerprofilesctl`, the zram configuration |
+| Network | VPN plugins (OpenVPN, OpenConnect, L2TP, PPTP, with their Plasma pages), WireGuard (built into NetworkManager), `ModemManager`, `NetworkManager-wwan`, `usb_modeswitch` and the provider database for mobile broadband | the packages and plugin files |
+| Command line | bash completion, `man-db`, `rsync`, `nano`, `wl-clipboard` | the packages |
+
+### Sharing a folder from Files
+
+A folder is shared with Samba's **usershares**: a normal user runs `net usershare add <name> <path> <comment> <acl> guest_ok=y`, which writes one small file into `/var/lib/samba/usershares`. No root, no `smb.conf` edit, no restart. Files will do this behind a sheet ([issue](https://github.com/alderlinux/alder/issues?q=is%3Aissue+Share+this+folder)).
+
+- `/etc/samba/smb.conf` serves nothing else: no `[homes]`, no printers, no NetBIOS (SMB 445 only, SMB2 or newer, guests as "Bad User").
+- The directory is mode **1777** (`usr/lib/tmpfiles.d/alder-samba.conf`), so any user may create a share without being in the `usershares` group. The package creates that group and its own mode 1770; there is no step where the image could add a user it never creates to a group. Each share file belongs to its creator (`usershare owner only`).
+- **Nothing listens until there is something to share.** `alder-sharing.path` watches the directory and runs `alder-sharing.service` (`/usr/libexec/alder-sharing-sync`), which starts `smb.service` and `wsdd.service` while any usershare exists and stops them when the last one goes. It runs once at boot too. `smb`, `nmb` and `wsdd` are not enabled.
+- **No firewall is shipped**: `firewalld` is not installed, so there are no ports to open and no zone to configure. The on-demand start is the gate: with nothing shared nothing listens. If a firewall is added later, `alder-sharing-sync` is where its services are opened and closed.
+- `wsdd` makes Windows 10 and 11 list the machine under Network; Macs and Linux see it through Avahi. Windows names the machine by its hostname.
+- The ACL is given as a SID (`S-1-1-0:R` is Everyone), not as a name: resolving "Everyone" needs `smbd` running, and it is not running before the first share. Files must pass the SID.
+- SELinux: sharing a folder in a home directory needs the `samba_export_all_rw` boolean; the sync script sets it at runtime, again on each boot. Not tested here (the build has no SELinux).
+- Not done: a share that asks for a login. Guest shares only for now; read-write for guests needs the folder's permissions to allow the `nobody` user, which is a Files decision (in the issue).
+
+### Not in the image, and why
+
+| Item | Why |
+| --- | --- |
+| Microsoft core fonts (`msttcore-fonts-installer`) | Not packaged in Fedora or RPM Fusion; the installer RPM downloads the fonts from a third-party site (SourceForge) during installation, which makes the build depend on that site. Liberation, Carlito and Caladea are metric-compatible: documents keep their layout |
+| VDPAU drivers (`mesa-vdpau-drivers-freeworld`) | Mesa dropped VDPAU in 25.3; Fedora 45 has no such package. VA-API covers the same hardware. NVIDIA's own VDPAU library comes with its driver |
+| `gstreamer1-vaapi` | Gone in GStreamer 1.28; `gst-va` (in plugins-bad) replaces it and is installed |
+| A second Flatpak codecs branch | A Flatpak ref is one group in a preinstall file and a second file for the same ref replaces the first (tried). The apps on GNOME 50 (Logs, Document Scanner) play no media |
+| Touchpad gestures (`touchegg`) | Needed on X11 only. KWin on Wayland handles multi-finger swipes, pinch and tap itself (libinput); there is nothing to install. Defaults for tap-to-click and natural scrolling are a Settings matter |
+| A host firewall (`firewalld`) | See above. A desktop with no listening service needs none; revisit when something listens by default |
+| Input methods for CJK typing (`fcitx5`, `ibus`) | Not added: they need session environment wiring and a Settings page; filed with the Settings issues |
+| `tuned` and `tuned-ppd` | One power daemon is enough, and the shell is written against power-profiles-daemon |
+
+Needs real hardware, not testable in CI or a VM: VA-API decode and encode on each GPU vendor, a printer, a scanner, an iPhone and an Android phone, Bluetooth pairing, LDAC and aptX negotiation, a Windows machine finding the share, SELinux and the Samba boolean, firmware updates from LVFS.
+
 ## Drivers
 
 Owner decision, 11 December 2026: there is **one image for everyone**. The NVIDIA driver and the proprietary Wi-Fi and Bluetooth drivers and firmware people need are in it; there is no `-nvidia` variant. On a machine without the hardware the modules do not load and nothing runs.
@@ -168,7 +220,7 @@ Owner decision, 11 December 2026: there is **one image for everyone**. The NVIDI
 | Containers | The GPU libraries are in the image. `nvidia-container-toolkit` is **not**: it is not in negativo17 or Fedora, only in NVIDIA's own repository | GPU in Groves is a follow-up: add NVIDIA's repository for one package and a CDI-generation unit |
 | Broadcom Wi-Fi | `kmod-wl` built in the same stage from RPM Fusion's `wl-kmod`, plus `broadcom-wl`. ssb, bcma, b43, b43legacy and brcmsmac are blacklisted so `wl` wins. **`brcmfmac` is not**, though the stock package blacklists it: it drives newer chips that `wl` does not | |
 | Wi-Fi and Bluetooth firmware | Fedora's `linux-firmware` subpackages: Intel (`iwlwifi-dvm/mvm/mld`, `iwlegacy`, `iwlbluetooth`), Atheros, Realtek, MediaTek, Broadcom (`brcmfmac`), Marvell/NXP, TI, Atmel, Libertas | The `fedora-bootc` base installs without weak dependencies and lacked the Intel Wi-Fi and Bluetooth ones |
-| Media codecs | RPM Fusion: `mesa-va-drivers-freeworld` (H.264/HEVC VA-API on AMD), `intel-media-driver`, `libavcodec-freeworld` (full codecs for Qt/KDE and native apps) | What Bluefin ships by default |
+| Media codecs | RPM Fusion: `mesa-va-drivers-freeworld` (H.264/HEVC VA-API on AMD), `intel-media-driver`, `libavcodec-freeworld` (full codecs for Qt/KDE and native apps) | What Bluefin ships by default. The rest of the media stack is in [Out of the box](#out-of-the-box) |
 
 **Size** (local, uncompressed, release image): 4.35 GB before, 5.93 GB after, **+1.58 GB**. Of that about 1 GB is NVIDIA userspace and firmware (`nvidia-driver-libs` 383 MB, `-cuda-libs` 469 MB, `nvidia-kmod-common`'s GSP firmware 108 MB, `nvidia-driver-common` 133 MB, compressed sizes), about 100 MB is Intel Wi-Fi and Bluetooth firmware, 95 MB is the VA-API drivers. The CUDA libraries are the one piece that could go (they also hold NVDEC/NVENC, which `libva-nvidia-driver` needs). Updates still transfer only changed layers.
 

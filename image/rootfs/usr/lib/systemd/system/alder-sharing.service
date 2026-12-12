@@ -1,0 +1,11 @@
+[Unit]
+Description=Serve Alder's shared folders while any exist (Samba, wsdd)
+Documentation=https://github.com/alderlinux/alder/blob/main/image/README.md
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alder-sharing-sync
+
+[Install]
+WantedBy=multi-user.target

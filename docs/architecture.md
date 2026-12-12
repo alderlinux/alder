@@ -14,7 +14,7 @@ This architecture replaced an earlier one on 10 December 2026, after an independ
 | --- | --- | --- | --- |
 | Base OS | Fedora `bootc` image, tracked release by release | A `Containerfile`, a package list, defaults, branding | [Base image and updates](rfcs/2026-12-10-base-image-and-updates.md) |
 | Boot and updates | `bootc` A/B deployments from an OCI registry, signed with cosign. Fedora's signed boot chain now; sealed boot when Fedora ships it | `alder-update`: a small service, a state machine with proved claims, and its interface | [Base image and updates](rfcs/2026-12-10-base-image-and-updates.md), [Releases and signing](rfcs/2026-12-10-releases-and-signing.md) |
-| Kernel and drivers | Fedora's kernel, Mesa and firmware, unmodified | Per-machine tuning on reference hardware | [Polish programme](rfcs/2026-12-10-polish-programme.md) |
+| Kernel and drivers | Fedora's kernel and Mesa, unmodified; every firmware package; NVIDIA and Broadcom drivers in the one image ([Out of the box](#out-of-the-box)) | Per-machine tuning on reference hardware | [Polish programme](rfcs/2026-12-10-polish-programme.md) |
 | Compositor | **KWin**, unmodified, extended through its own extension points. No second compositor | Effects, scripts, the overview and a window decoration; `alder-kwin`, one thin adapter crate | [KWin as the platform](rfcs/2026-12-10-kwin-platform.md) |
 | Session services | Plasma's, without `plasmashell`: PowerDevil, KScreen, the KDE portal backend, the polkit agent, the locker and the login manager; PipeWire, NetworkManager | QML themes for the lock and login screens; a notification service | [KWin as the platform](rfcs/2026-12-10-kwin-platform.md), [Notification model](rfcs/2026-12-10-notification-model.md) |
 | Shell | **Alder's**, GTK 4 on gtk4-layer-shell, in Rust (gtk4-rs, Relm4) | Taskbar, launcher, notifications, quick settings, the wallpaper | [GTK shell](rfcs/2026-12-10-gtk-shell.md) |
@@ -41,6 +41,25 @@ What it costs: Fedora releases every six months and supports each release for ab
 | **NixOS** | Powerful and proven for small teams, with atomic generations and rollback. Rejected because the result is a NixOS configuration more than an appliance image, the learning curve becomes a hiring filter, and it differs from where image-based desktops are converging. Reasonable people would choose it. |
 | **Debian or Ubuntu base** | bootc support is unofficial; Ubuntu's own image-based story is Ubuntu Core and snaps. |
 | **From scratch** | No. |
+
+### Out of the box
+
+Owner direction, 12 December 2026: nothing to install or configure on first boot. The release image has no package manager, so everything a person would otherwise add is baked in, and the image's size, patent-encumbered codecs and non-free firmware and drivers are not reasons to leave anything out. It is one image for every machine. [`image/check-media.sh`](../image/check-media.sh) proves each line below is present; the list of what a container cannot show is in [`image/README.md`](../image/README.md#out-of-the-box).
+
+| Area | In the image |
+| --- | --- |
+| Video and audio | RPM Fusion's full ffmpeg (H.264, H.265, AAC, AV1, MP3, and the rest), GStreamer good, bad, ugly, libav and OpenH264; hardware decode and encode through VA-API for AMD, Intel and NVIDIA |
+| Flatpak apps | The runtime's codecs extension is preinstalled with the apps, so Flathub apps play the same formats |
+| Images | HEIC, AVIF, JPEG XL and WebP through glycin, Qt and the thumbnailers |
+| Disks and archives | NTFS, exFAT, FAT, UDF, HFS+, SMB, NFS and SSHFS; 7z, RAR, zip, tar and the rest |
+| Phones | Android over MTP and iPhone over `usbmuxd` and AFC |
+| Printing and scanning | CUPS with driverless IPP, network and USB printers found by themselves; Gutenprint, HPLIP and Foomatic for the rest; SANE with `sane-airscan` |
+| Bluetooth | BlueZ, file transfer, PipeWire with SBC, AAC, aptX, LDAC and LC3, and headset calls (HFP and HSP) |
+| Sharing | A Samba server that listens only while a folder is shared from Files, and wsdd so Windows lists the machine; `.local` names through Avahi |
+| Fonts | Noto including CJK and colour emoji; Liberation, Carlito and Caladea in place of Arial, Times New Roman, Courier New, Calibri and Cambria |
+| Machine | Every `linux-firmware` package, firmware updates through fwupd, power profiles, thermald, zram swap, VPN and mobile-broadband plugins |
+
+Apps for the parts that have no interface yet (Bluetooth, sharing, printers) are issues in the Settings and Files milestones; until they ship, the services work with the host's own tools.
 
 ### Boot and updates
 

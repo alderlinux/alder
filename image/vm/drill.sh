@@ -100,7 +100,7 @@ apps_present() { # apps_present <what>
   [[ $(wc -w <<<"$want") -ge 18 ]] || fail "$1: the image lists too few preinstalled apps: $want"
   ! grep -qE "MissionCenter|Nautilus|TextEditor" <<<"$want" || fail "$1: the image lists an app that Alder replaces with its own"
   for _ in $(seq 1 180); do   # up to 30 minutes: Chrome and VS Code are a few hundred MB each, GNOME's runtime about a gigabyte
-    have=$("${SSH[@]}" "flatpak list --system --app --columns=application" 2>/dev/null || true)
+    have=$("${SSH[@]}" "flatpak list --system --columns=application" 2>/dev/null || true)
     missing=; for app in $want; do grep -qx "$app" <<<"$have" || missing="$missing $app"; done
     [[ -z "$missing" ]] && break
     # A unit that has restarted five times is not waiting for a download: stop with its first lines.
@@ -111,6 +111,7 @@ apps_present() { # apps_present <what>
   done
   [[ -z "$missing" ]] || { vm_sudo journalctl -u alder-flatpak-preinstall --no-pager | tail -20; fail "$1: Flatpaks missing:$missing"; }
   for app in $want; do
+    [[ $app == org.freedesktop.Platform.* ]] && continue   # runtimes (the codecs extension) export no launcher
     "${SSH[@]}" "test -f /var/lib/flatpak/exports/share/applications/$app.desktop" || fail "$1: $app exports no desktop file"
   done
   log "   $want are installed"

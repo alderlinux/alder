@@ -101,6 +101,7 @@ jobs:
           image/check-no-pkgmgr.sh localhost/alder:a-release
           image/check-apps.sh localhost/alder:a-release
           image/check-groves.sh localhost/alder:a-release
+          image/check-media.sh localhost/alder:a-release
       - name: A -> B -> A, with the default Flatpaks arriving after first boot
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm" ALDER_DISPLAY=none
