@@ -13,7 +13,7 @@ layer = "app"
 [dependencies]
 alder-shell-model = { path = "../alder-shell-model" }
 alder-kwin = { path = "../alder-kwin" }
-alder-ui = { path = "../alder-ui" }
+alder-ui = { path = "../alder-ui", features = ["shell"] }
 alder-system = { path = "../alder-system" }
 alder-tray = { path = "../alder-tray" }
 alder-tokens = { path = "../alder-tokens" }
