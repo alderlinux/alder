@@ -1,3 +1,4 @@
+mod affected;
 mod claims;
 mod graph;
 mod logging;
@@ -13,6 +14,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.first().is_some_and(|c| c == "shot") {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         return shot::run(&args[1..], &root.canonicalize()?);
+    }
+    if let Some((cmd, flags)) = args.split_first()
+        && cmd == "affected"
+    {
+        return affected::run(flags);
     }
     if args.first().is_some_and(|c| c == "claims") {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -30,7 +36,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([

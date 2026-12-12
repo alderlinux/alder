@@ -56,7 +56,7 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`alder-fileops-gio`** | edge | adapter | The real side of `alder-fileops` for local files, through GIO: `GioFs` implements `Tree`, `Trash`, `Volumes` and `Watch`, passes the same conformance suite as `MemFs` on a temporary directory, and lists its named assumptions (atomic `rename`, `fsync`, the freedesktop Trash, inotify's coalescing). No `alder-ui` or `gtk4`; the change monitor runs on its own thread and main context. |
 | **`alder-daylight`** | core | model | Which wallpaper mood (day, dusk, night) an instant belongs to: offline sunrise and sunset from the timezone's coordinates, fixed hours as the fallback, polar day and night. The schedule a later automatic dark mode can share. Sans-IO; property-tested. |
 | **`alder-wallpaper`**, **`alder-lockd`** | edge | app | The wallpaper's background layer surface; the bridge from logind's `Lock` to KWin's screen locker. |
-| **`xtask`** | edge | tools | Workspace maintenance commands. `cargo xtask graph` fails on R1–R7 findings using Cargo's resolved dependencies and `rings.toml`; `--self-check` verifies the detector with planted edges and omissions. `cargo xtask logging [--deny]` lists `println!`, `eprintln!` and `dbg!` outside the entry points in `tools/xtask/print-allowed.toml` (reporting only until #474). `cargo xtask taste tokens` is the token-only lint. `cargo xtask shot` photographs a program's first window in a headless Wayland session (docs/design-parity.md). `cargo xtask claims` checks the claim bookkeeping of verification.md. |
+| **`xtask`** | edge | tools | Workspace maintenance commands. `cargo xtask graph` fails on R1–R7 findings using Cargo's resolved dependencies and `rings.toml`; `--self-check` verifies the detector with planted edges and omissions. `cargo xtask logging [--deny]` lists `println!`, `eprintln!` and `dbg!` outside the entry points in `tools/xtask/print-allowed.toml` (reporting only until #474). `cargo xtask taste tokens` is the token-only lint. `cargo xtask shot` photographs a program's first window in a headless Wayland session (docs/design-parity.md). `cargo xtask claims` checks the claim bookkeeping of verification.md. `cargo xtask affected --base <ref>` (or `--all`, `--github`) prints which CI lanes a change needs. |
 | **`gallery`** | edge | tools | A window that shows what the kit draws: the palette and the type scale, then one page per kit widget, light or dark. A kit issue adds its page to the registry in `tools/gallery/src/pages.rs`. |
 | `alder-settings`, `alder-welcome`, `alder-installer` | edge | app | Alder's Settings (with the appearance service), first run, the installer's front end. |
 | **`groves-kernel`** | kernel | kernel | The lifecycle's `step` and the reconciliation function, over plain data. Proved. |
@@ -109,11 +109,11 @@ Core code that needs the world takes a capability as a parameter (`&dyn Clock`, 
 
 | Check | Where | What fails it |
 | --- | --- | --- |
-| `cargo fmt --check`, `cargo test --workspace` | CI `test` | The usual. |
+| `cargo fmt --check`, `cargo test --workspace` | CI `basics` | The usual. |
 | `cargo tauten check` | CI `tauten`, [script](../.github/scripts/tauten-gate.sh) | A finding `tauten-baseline.json` does not accept; a crate left unchecked. The baseline only shrinks. |
-| `cargo xtask graph` (and `--self-check`) | CI `test`, `rings.toml` | Any ring finding R1 to R7 on the workspace's resolved dependencies, or a planted violation the detector misses. Blocking. |
-| `cargo xtask taste tokens` | CI `test`, [`design/taste-allow.toml`](../design/taste-allow.toml) | A literal colour, radius, duration or font family in the Rust of `alder-ui` and the app crates, in CSS, or in the mockup sources, that the allowlist does not list; an allowlist entry that no longer matches. Generated files and test code are skipped. The list only shrinks. |
-| `cargo xtask claims` | CI `test`, [verification.md](verification.md) | A claim that says it is tested and has no test named with its ID, a claim marked "Not written" that has one, a test named with an ID the document does not list. |
+| `cargo xtask graph` (and `--self-check`) | CI `basics`, `rings.toml` | Any ring finding R1 to R7 on the workspace's resolved dependencies, or a planted violation the detector misses. Blocking. |
+| `cargo xtask taste tokens` | CI `basics`, [`design/taste-allow.toml`](../design/taste-allow.toml) | A literal colour, radius, duration or font family in the Rust of `alder-ui` and the app crates, in CSS, or in the mockup sources, that the allowlist does not list; an allowlist entry that no longer matches. Generated files and test code are skipped. The list only shrinks. |
+| `cargo xtask claims` | CI `basics`, [verification.md](verification.md) | A claim that says it is tested and has no test named with its ID, a claim marked "Not written" that has one, a test named with an ID the document does not list. |
 | `cargo deny check` | CI `deny`, [`deny.toml`](../deny.toml) | A new advisory, a yanked crate, a licence outside the list, a git or registry source that is not listed. |
 | Proof gate (`cargo tauten proofs`) | Local and nightly; added in Phase 0 | Drift between the kernel and its committed translation, a claim that no longer builds, an unexpected axiom, a mutant that survives. |
 | Models (TLC) | Added with the first model | An invariant violated, or a calibrated negative that passes. |
@@ -136,6 +136,21 @@ Every binary logs with `tracing` to the systemd journal, from day one (owner dec
 - **Fields, not formatted text.** `tracing::warn!(file = %path.display(), error = %e, "could not save the history")`. A field is a journal field, so it can be filtered on.
 - **Never logged.** File contents, the clipboard, passwords and tokens, notification bodies, and the full command lines of other people's processes.
 - **Reading a log.** `journalctl --user -t <app id> -f` follows one app; add `-o json` for the fields. `ALDER_LOG=debug` (or `warn,alder_notifyd=debug`) in the app's environment changes the filter; the default is `info`. With no journal (a test, a container) lines go to standard error.
+
+## CI lanes
+
+The `plan` job runs `cargo xtask affected --base origin/<base>`: changed paths map to workspace crates by directory, then to their reverse dependencies from `cargo metadata` (dev-dependencies included). A path outside every crate that some crates read is listed in `EXTRA` (`design/tokens.json`, `apps/groves/data/`); documents, the image and the mockups affect no Rust; any other path, and `Cargo.toml`, `Cargo.lock`, the toolchain file or `ci.yml`, affect everything. A push to `main` runs everything.
+
+| Lane | Runs when | Does |
+| --- | --- | --- |
+| `basics` | Always | `cargo fmt --check`, `xtask graph` (and its self-check), `xtask logging`, `xtask taste tokens`, `xtask claims`. Compiles only `xtask`. |
+| `inner` | An affected crate is ring 0 or 1 (or a tool) and reaches no GUI toolkit | `cargo test -p` the affected ones, on a plain runner with no system libraries. |
+| `outer` | Any other crate is affected | `cargo test -p` them in Fedora 45 with GTK; `--workspace` on `main`. |
+| `tauten`, `gallery-shots` | Any Rust crate is affected; the kit, the tokens or the gallery is affected | As before. |
+| `deny`, `shell-profile`, `release-image-clean` | Always | As before. |
+| `gate` | Always | Passes when every lane above passed or was skipped on purpose; fails on a failure or a cancellation. Branch protection (the owner's setting) should name only `gate`. |
+
+The drill and Groves' end-to-end jobs have their own workflows and path filters.
 
 ## Supply chain
 

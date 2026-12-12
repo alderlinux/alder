@@ -17,9 +17,65 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The shell crates link GTK 4 and gtk4-layer-shell, so the Rust jobs run in the same Fedora the
-  # image is built on: the libraries are the ones the image ships.
-  test:
+  # The plan: which lanes this change needs (`cargo xtask affected`, docs/engineering.md). A pull
+  # request is diffed against its base; a push to main runs everything.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.plan.outputs.rust }}
+      inner: ${{ steps.plan.outputs.inner }}
+      inner_args: ${{ steps.plan.outputs.inner_args }}
+      outer: ${{ steps.plan.outputs.outer }}
+      outer_args: ${{ steps.plan.outputs.outer_args }}
+      gallery: ${{ steps.plan.outputs.gallery }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: Swatinem/rust-cache@v2
+      - id: plan
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            cargo xtask affected --base "origin/${{ github.base_ref }}" --github
+          else
+            cargo xtask affected --all --github
+          fi
+
+  # Always: the checks that need no GTK and compile only `xtask`.
+  basics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - name: Architecture findings (blocking) and the detector's self-check
+        run: |
+          cargo xtask graph
+          cargo xtask graph --self-check
+      - name: Report where the workspace prints instead of logging
+        run: cargo xtask logging
+      - name: No literal colour, radius, duration or font (design/taste-allow.toml only shrinks)
+        run: cargo xtask taste tokens
+      - name: The claims in docs/verification.md match the tests
+        run: cargo xtask claims
+
+  # Ring 0 and 1 crates (and tools) that are affected, and nothing that links a toolkit: a plain
+  # runner, no system libraries.
+  inner:
+    needs: plan
+    if: needs.plan.outputs.inner == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked ${{ needs.plan.outputs.inner_args }}
+
+  # The affected crates of rings 2 to 4 (the whole workspace on main). The shell crates link GTK 4
+  # and gtk4-layer-shell, so this runs in the same Fedora the image is built on: the libraries are
+  # the ones the image ships.
+  outer:
+    needs: plan
+    if: needs.plan.outputs.outer == 'true'
     runs-on: ubuntu-latest
     container: quay.io/fedora/fedora:45
     steps:
@@ -33,21 +89,12 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/rustup" toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check
-      - run: cargo test --locked --workspace
-      - name: Architecture findings (blocking) and the detector's self-check
-        run: |
-          cargo xtask graph
-          cargo xtask graph --self-check
-      - name: Report where the workspace prints instead of logging
-        run: cargo xtask logging
-      - name: No literal colour, radius, duration or font (design/taste-allow.toml only shrinks)
-        run: cargo xtask taste tokens
-      - name: The claims in docs/verification.md match the tests
-        run: cargo xtask claims
+      - run: cargo test --locked ${{ needs.plan.outputs.outer_args }}
 
   # `cargo xtask shot` (docs/design-parity.md): the gallery in light and dark, as artefacts.
   gallery-shots:
+    needs: plan
+    if: needs.plan.outputs.gallery == 'true'
     runs-on: ubuntu-latest
     container: quay.io/fedora/fedora:45
     steps:
@@ -95,6 +142,8 @@ jobs:
   # which can only shrink. Pinned cargo-tauten release, digest checked by the
   # script; the Clippy pass needs the Rust release cargo-tauten is built for.
   tauten:
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
     runs-on: ubuntu-latest
     container: quay.io/fedora/fedora:45
     steps:
@@ -119,3 +168,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
+
+  # The one check branch protection names. A lane that was skipped on purpose (its `if`) passes;
+  # a lane that failed or was cancelled, or a plan that did not run, does not.
+  gate:
+    if: always()
+    needs: [plan, basics, inner, outer, gallery-shots, shell-profile, release-image-clean, tauten, deny]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every lane passed or was skipped on purpose
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "lanes: $RESULTS"
+          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
