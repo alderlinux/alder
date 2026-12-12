@@ -74,3 +74,4 @@ Creation order.
 | [Alder Monitor: a grove is never a black box](2026-12-12-alder-monitor.md) | accepted | not-started | [#288](https://github.com/alderlinux/alder/issues/288) |
 | [Alder Terminal: VTE with Alder's skin, groves first](2026-12-12-alder-terminal.md) | accepted | in-progress | [#297](https://github.com/alderlinux/alder/issues/297) |
 | [Alder Editor: the everyday editor, where no edit is lost](2026-12-12-alder-editor.md) | accepted | in-progress | [#296](https://github.com/alderlinux/alder/issues/296) |
+| [Alder Files: calm, and it knows what a developer's folders are](2026-12-12-alder-files.md) | accepted | in-progress | [#298](https://github.com/alderlinux/alder/issues/298) |
