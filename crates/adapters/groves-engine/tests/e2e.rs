@@ -110,6 +110,12 @@ fn create_update_stop_start_remove_a_real_grove() {
             assert_eq!(cgroup("memory.max")?, "max");
             assert!(cgroup("cpu.max")?.starts_with("max"));
         }
+        if std::env::var_os("GROVES_E2E_PAUSE").is_some() {
+            println!("PAUSED");
+            while !std::path::Path::new("/tmp/resume").exists() {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+        }
         // Export an app, a command, then take them away again.
         {
             let write = groves_podman::ExecSpec::new(vec![

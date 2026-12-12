@@ -1,15 +1,11 @@
 name: diag-tmp
 on:
   pull_request:
-    paths: [".github/workflows/diag-tmp.yml"]
+    paths: [".github/workflows/diag-tmp.yml", "crates/adapters/groves-engine/tests/e2e.rs"]
 jobs:
   diag:
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        skip: ['', '1']
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev pkg-config podman
@@ -17,23 +13,22 @@ jobs:
         with:
           toolchain: "1.98.0"
       - run: systemctl --user start podman.socket
-      - name: run the Ubuntu round trip, timed
+      - name: pause after the limits, experiment, resume
         env:
-          GROVES_E2E_IMAGE: docker.io/library/ubuntu:24.04
-          GROVES_E2E_SKIP_LIMITS: ${{ matrix.skip }}
+          GROVES_E2E_IMAGE: docker.io/library/alpine:3.21
+          GROVES_E2E_PAUSE: "1"
         run: |
-          [ -z "${{ matrix.skip }}" ] && unset GROVES_E2E_SKIP_LIMITS
           (cargo test --locked -p groves-engine --test e2e -- --ignored --nocapture create_update > /tmp/e2e.log 2>&1; echo done > /tmp/e2e.done) &
-          for i in $(seq 1 55); do
-            sleep 20
-            [ -f /tmp/e2e.done ] && break
-            if grep -q "memory.current before" /tmp/e2e.log 2>/dev/null && [ ! -f /tmp/dumped ]; then
-              sleep 25; touch /tmp/dumped
-              c=$(podman ps -q | head -1)
-              podman exec $c sh -c 'echo "--- in container"; cat /proc/self/cgroup; for f in cpu.max cpu.stat memory.max memory.high memory.swap.max; do echo "$f: $(cat /sys/fs/cgroup/$f 2>&1 | tr "\n" " ")"; done'
-              cg=$(podman inspect $c --format '{{.State.CgroupPath}}' 2>&1); echo "--- host cgroup $cg"
-              d=/sys/fs/cgroup$cg; while [ "$d" != "/sys/fs" ] && [ -n "$d" ]; do echo "$d: cpu.max=$(cat $d/cpu.max 2>&1) cpu.stat throttled=$(grep -E 'nr_throttled|throttled_usec' $d/cpu.stat 2>&1 | tr '\n' ' ')"; d=$(dirname $d); done
-            fi
-          done
-          grep -E "updates available|updated|test result|memory.current|terminal:" /tmp/e2e.log | cut -c1-120
-          awk '{print}' /tmp/e2e.log | grep -c .
+          for i in $(seq 1 60); do sleep 5; grep -q PAUSED /tmp/e2e.log 2>/dev/null && break; done
+          c=$(podman ps -q | head -1); n=$(podman inspect $c --format '{{.Name}}'); scope=$(podman inspect $c --format '{{.State.CgroupPath}}')
+          S=/run/user/$(id -u)/podman/podman.sock
+          show(){ echo "## $1"; podman inspect $c --format 'CpuQuota={{.HostConfig.CpuQuota}} CpuPeriod={{.HostConfig.CpuPeriod}} Mem={{.HostConfig.Memory}}'; find /sys/fs/cgroup$scope -name cpu.max | while read f; do echo "$f: $(cat $f)"; done; }
+          show "after the test's set(1 core) and remove(-1)"
+          up(){ curl -s --unix-socket $S -X POST -H 'content-type: application/json' -d "$1" http://d/v5.0.0/libpod/containers/$n/update -w " http=%{http_code}\n"; show "after $1"; }
+          up '{"cpu":{"quota":-1,"period":100000},"memory":{"limit":-1}}'
+          up '{"cpu":{"quota":100000,"period":100000},"memory":{"limit":-1}}'
+          up '{"cpu":{"quota":-1,"period":100000},"memory":{"limit":-1}}'
+          up '{"cpu":{"quota":-1,"period":0},"memory":{"limit":-1}}'
+          touch /tmp/resume
+          for i in $(seq 1 60); do sleep 5; [ -f /tmp/e2e.done ] && break; done
+          tail -5 /tmp/e2e.log | cut -c1-200
