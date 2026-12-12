@@ -106,43 +106,7 @@ fn create_update_stop_start_remove_a_real_grove() {
             assert_eq!(cgroup("cpu.max")?, "100000 100000");
             engine.change_limits(&def, None, None)?;
             assert_eq!(cgroup("memory.max")?, "max");
-            // No CPU limit is a quota of every core. And not only inside the grove: on
-            // Podman 5.7 with systemd the update of "no limit" (-1) left the container's
-            // scope at "1000 100000", one percent of a core, while the grove itself read
-            // "max" (#672). So look at every cgroup of the container, from the host.
-            let cores = std::thread::available_parallelism().map_or(1, usize::from) as u64;
-            let scope = String::from_utf8_lossy(
-                &podman(&["inspect", "--format", "{{.State.CgroupPath}}", &name]).stdout,
-            )
-            .trim()
-            .to_owned();
-            let dir = std::path::PathBuf::from(format!("/sys/fs/cgroup{scope}"));
-            assert!(dir.is_dir(), "the container's cgroup {dir:?}");
-            let mut seen = 0;
-            let mut stack = vec![dir];
-            while let Some(d) = stack.pop() {
-                if let Ok(text) = std::fs::read_to_string(d.join("cpu.max")) {
-                    seen += 1;
-                    let mut parts = text.split_whitespace();
-                    let (quota, period) = (parts.next().unwrap_or(""), parts.next().unwrap_or("1"));
-                    let unthrottled = quota == "max"
-                        || quota.parse::<u64>().unwrap_or(0)
-                            >= cores * period.parse::<u64>().unwrap_or(u64::MAX);
-                    assert!(
-                        unthrottled,
-                        "{d:?} is limited to {text:?} after the limit was removed"
-                    );
-                }
-                if let Ok(entries) = std::fs::read_dir(&d) {
-                    stack.extend(
-                        entries
-                            .flatten()
-                            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-                            .map(|e| e.path()),
-                    );
-                }
-            }
-            assert!(seen > 0, "found no cpu.max under the container's cgroup");
+            assert_cpu_unthrottled(&name);
         }
         // Export an app, a command, then take them away again.
         {
@@ -256,6 +220,120 @@ fn create_update_stop_start_remove_a_real_grove() {
         .inspect_container(&name)
         .unwrap_err()
         .is_not_found());
+}
+
+/// Every `file` (e.g. `cpu.max`) in the container's cgroup on the host and below it, with its
+/// text. On Podman 5.7 with systemd the container has a scope and a `container` child, and the
+/// two can disagree: the grove itself only sees the child (#672).
+fn host_cgroup_files(name: &str, file: &str) -> Vec<(std::path::PathBuf, String)> {
+    let scope = String::from_utf8_lossy(
+        &podman(&["inspect", "--format", "{{.State.CgroupPath}}", name]).stdout,
+    )
+    .trim()
+    .to_owned();
+    let dir = std::path::PathBuf::from(format!("/sys/fs/cgroup{scope}"));
+    assert!(dir.is_dir(), "the container's cgroup {dir:?}");
+    let mut found = Vec::new();
+    let mut stack = vec![dir];
+    while let Some(d) = stack.pop() {
+        if let Ok(text) = std::fs::read_to_string(d.join(file)) {
+            found.push((d.join(file), text.trim().to_owned()));
+        }
+        if let Ok(entries) = std::fs::read_dir(&d) {
+            stack.extend(
+                entries
+                    .flatten()
+                    .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                    .map(|e| e.path()),
+            );
+        }
+    }
+    assert!(
+        !found.is_empty(),
+        "found no {file} under the container's cgroup"
+    );
+    found
+}
+
+/// No CPU limit is a quota of every core (or `max`): in every cgroup of the container.
+fn assert_cpu_unthrottled(name: &str) {
+    let cores = std::thread::available_parallelism().map_or(1, usize::from) as u64;
+    for (path, text) in host_cgroup_files(name, "cpu.max") {
+        let mut parts = text.split_whitespace();
+        let (quota, period) = (parts.next().unwrap_or(""), parts.next().unwrap_or("1"));
+        let unthrottled = quota == "max"
+            || quota.parse::<u64>().unwrap_or(0)
+                >= cores * period.parse::<u64>().unwrap_or(u64::MAX);
+        assert!(
+            unthrottled,
+            "{path:?} is limited to {text:?} after the limit was removed"
+        );
+    }
+}
+
+/// Limits given at creation reach the cgroups on every supported Podman (4.9 has no update
+/// endpoint, so this is the only limits step it can run), and a limit that is removed, where
+/// the Podman can remove one, leaves nothing throttling (#672).
+#[test]
+#[ignore = "needs a running rootless Podman and network"]
+fn limits_reach_the_host_cgroups_and_removing_them_leaves_no_throttle() {
+    let root = std::env::temp_dir().join(format!("groves-e2e-limits-{}", std::process::id()));
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let paths = Paths {
+        data_dir: root.join("data/groves"),
+        host_data_dir: root.join("data/groves"),
+        config_dir: root.join("config/groves"),
+        home,
+    };
+    let engine = Engine::connect(paths, None).expect("connect");
+    let name = format!("groves-e2e-limits-{}", std::process::id());
+    let memory = 1024 * 1024 * 1024_u64;
+    let def = Definition {
+        id: GroveId::parse("e2e2222222222222222222222222e2e2").unwrap(),
+        name: GroveName::parse(&name).unwrap(),
+        image: ImageRef::parse("docker.io/library/alpine:3.21").unwrap(),
+        options: Options {
+            cpu_limit: Some(1),
+            memory_limit: Some(memory),
+            ..Options::default()
+        },
+        adopted: false,
+    };
+    let result = (|| -> Result<(), groves_engine::EngineError> {
+        engine.create(&def, &AtomicBool::new(false), &mut |_, _| {})?;
+        // Set at creation: the container is limited to one core and to the memory asked.
+        let cpu = host_cgroup_files(&name, "cpu.max");
+        assert!(
+            cpu.iter().any(|(_, t)| t == "100000 100000"),
+            "one core is in a cgroup of the container: {cpu:?}"
+        );
+        let mem = host_cgroup_files(&name, "memory.max");
+        assert!(
+            mem.iter().any(|(_, t)| *t == memory.to_string()),
+            "the memory limit is in a cgroup of the container: {mem:?}"
+        );
+        if groves_core::limits::can_update(engine.client.podman_semver()) {
+            engine.change_limits(&def, None, None)?;
+            assert_cpu_unthrottled(&name);
+            for (path, text) in host_cgroup_files(&name, "memory.max") {
+                assert_eq!(text, "max", "{path:?} after the memory limit was removed");
+            }
+        } else {
+            // Podman 4.9: no update endpoint. The engine says so and changes nothing.
+            let refused = engine.change_limits(&def, None, None);
+            assert!(
+                matches!(refused, Err(groves_engine::EngineError::Launch(ref m)) if m.contains("Podman 5.0")),
+                "{refused:?}"
+            );
+            let still = host_cgroup_files(&name, "cpu.max");
+            assert!(still.iter().any(|(_, t)| t == "100000 100000"), "{still:?}");
+        }
+        Ok(())
+    })();
+    let _ = engine.remove(&name);
+    let _ = std::fs::remove_dir_all(&root);
+    result.expect("limits e2e");
 }
 
 fn podman(args: &[&str]) -> std::process::Output {
