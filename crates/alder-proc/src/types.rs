@@ -214,6 +214,9 @@ pub enum ProcError {
     Overflow,
     /// A rate over no elapsed time.
     ZeroElapsed,
+    /// A file the adapter reads was not in the format the kernel documents (the adapter keeps the
+    /// detail; this crate carries only the fact).
+    Malformed,
     /// The adapter could not read (no `/proc`, permission); also what an empty script says.
     Unavailable,
 }
@@ -226,6 +229,7 @@ impl fmt::Display for ProcError {
             }
             ProcError::Overflow => f.write_str("arithmetic overflow"),
             ProcError::ZeroElapsed => f.write_str("no time elapsed between snapshots"),
+            ProcError::Malformed => f.write_str("unexpected format in process information"),
             ProcError::Unavailable => f.write_str("process information unavailable"),
         }
     }

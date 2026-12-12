@@ -1,0 +1,19 @@
+[package]
+name = "alder-procfs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "alder-proc's ports over /proc and cgroup v2: processes, cgroup accounting and signals that check the start time first"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-proc = { path = "../alder-proc" }
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"

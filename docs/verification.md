@@ -89,7 +89,7 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | Claim | Statement | How |
 | --- | --- | --- |
 | PS1 `attribution_partitions` | Every process is attributed to exactly one app, one grove or the system, and the groups' totals sum to the whole. A grove is never one opaque number and never counted twice. | Property-tested (`ps1_attribution_partitions`: generated snapshots and scopes; also checks the deepest matching cgroup wins) |
-| PS2 `stale_pid_inert` | A process is named by PID and start time; a PID that was reused names nothing. | Property-tested (`ps2_stale_pid_inert_for_any_start_time`) for the lookup; the adapter's check is tested with `alder-procfs` |
+| PS2 `stale_pid_inert` | A process is named by PID and start time; a PID that was reused names nothing. | Property-tested (`ps2_stale_pid_inert_for_any_start_time`) for the lookup; at the edge, tested: `alder-procfs` re-reads the start time before it signals, and a test sends to a real child under a fixture `/proc` with a reused start time and shows it receives nothing (`signals_check_the_start_time_first`) |
 | PS3 `force_quit_is_gated` | `Kill` is emitted only after `Terminate` for the same process, ten seconds on the logical clock, the process still present, and a permit from the dialog (`14e`). | Property-tested (`ps3_force_quit_is_gated` over generated event sequences; `ps3_offered_is_what_step_accepts`) |
 | PS4 `stop_grove_is_lifecycle` | Stopping a grove is an event to Groves' machine, never a signal. | By construction: `EndCommand` has only `Terminate` and `Kill`, each naming one `ProcessRef`; `ps4_stop_grove_is_lifecycle` matches it exhaustively, so a new command breaks the build there |
 

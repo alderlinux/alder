@@ -94,6 +94,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-procfs"
+version = "0.1.0"
+dependencies = [
+ "alder-proc",
+ "proptest",
+ "rustix",
+ "tempfile",
+]
+
+[[package]]
 name = "alder-quick-settings"
 version = "0.1.0"
 dependencies = [

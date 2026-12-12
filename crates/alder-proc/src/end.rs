@@ -69,6 +69,16 @@ pub enum EndCommand {
     Kill(ProcessRef),
 }
 
+impl EndCommand {
+    /// The signal to send and whom to send it to, for the [`Signals`](crate::Signals) port.
+    pub fn signal(self) -> (ProcessRef, crate::Signal) {
+        match self {
+            EndCommand::Terminate(process) => (process, crate::Signal::Terminate),
+            EndCommand::Kill(process) => (process, crate::Signal::Kill),
+        }
+    }
+}
+
 /// The next state and the command to carry out, if any. Total: every state and event has a result.
 pub fn step(state: EndState, event: EndEvent) -> (EndState, Option<EndCommand>) {
     match (state, event) {

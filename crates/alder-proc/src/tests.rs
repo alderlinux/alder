@@ -688,4 +688,43 @@ mod series_and_end {
         }
         assert_eq!(signal_target(EndCommand::Kill(pr(1))), pr(1));
     }
+
+    /// The End machine's commands are delivered through the `Signals` port, and only to the
+    /// process they name.
+    #[test]
+    fn end_commands_are_signals() {
+        assert_eq!(
+            EndCommand::Terminate(pr(1)).signal(),
+            (pr(1), Signal::Terminate)
+        );
+        assert_eq!(EndCommand::Kill(pr(2)).signal(), (pr(2), Signal::Kill));
+    }
+}
+
+#[test]
+fn the_fakes_pass_the_conformance_suite() {
+    let world = vec![
+        rec(1, 10, "/system.slice/a.service", usage(10_000, 4096)),
+        rec(2, 20, "/user.slice/b", usage(30_000, 8192)),
+    ];
+    let s = snap(5, world.clone());
+    conformance::procs(&mut MemProcs::new(s.clone()), &world).unwrap();
+    let cs = CgroupSnapshot {
+        at: Millis::new(5),
+        cgroups: vec![CgroupRecord {
+            path: cg("/user.slice"),
+            usage: usage(1, 2),
+            processes: 2,
+        }],
+    };
+    conformance::cgroups(&mut MemCgroups::new(cs.clone()), &cs).unwrap();
+    let live = ProcessRef::new(Pid::new(1), StartTime::new(10));
+    let reused = ProcessRef::new(Pid::new(1), StartTime::new(11));
+    let mut sig = MemSignals::new(s);
+    conformance::signals(&mut sig, live, reused).unwrap();
+    assert_eq!(
+        sig.sent(),
+        [(live, Signal::Terminate)],
+        "the reused pid got nothing"
+    );
 }

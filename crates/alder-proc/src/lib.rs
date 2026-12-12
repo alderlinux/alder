@@ -18,7 +18,9 @@
 //!   passes in; [`app_from_unit`] reads the app from a systemd unit name (PS1).
 //! - Rates: [`rates_between`], [`process_rates`], [`group_rates`] returning [`Rates`], computed
 //!   from two snapshots (no clock is read).
-//! - Ports and fakes: [`Procs`] with [`MemProcs`]; [`Cgroups`] with [`MemCgroups`]; the one
+//! - Ports and fakes: [`Procs`] with [`MemProcs`]; [`Cgroups`] with [`MemCgroups`]; [`Signals`]
+//!   (`send(process, `[`Signal`]`) -> `[`Delivery`]) with [`MemSignals`]; [`conformance`], the
+//!   suite every implementation passes; the one
 //!   error enum [`ProcError`].
 //!
 //! - Series ([`series`]): [`series::Series`] (a fixed-capacity ring for a [`series::Range`]),
@@ -38,6 +40,7 @@
 //! environment or process access.
 
 mod attribute;
+pub mod conformance;
 pub mod end;
 mod ports;
 mod rates;
@@ -46,7 +49,7 @@ mod snapshot;
 mod types;
 
 pub use attribute::{AppScope, Group, GroupKey, Groups, GroveCgroup, app_from_unit, attribute};
-pub use ports::{Cgroups, MemCgroups, MemProcs, Procs};
+pub use ports::{Cgroups, Delivery, MemCgroups, MemProcs, MemSignals, Procs, Signal, Signals};
 pub use rates::{Rates, group_rates, process_rates, rates_between};
 pub use snapshot::{CgroupRecord, CgroupSnapshot, ProcRecord, ProcSnapshot, Usage};
 pub use types::{

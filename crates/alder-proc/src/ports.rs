@@ -2,6 +2,65 @@
 
 use crate::{CgroupSnapshot, ProcError, ProcRecord, ProcSnapshot, ProcessRef};
 
+/// A signal the End machine asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signal {
+    /// `SIGTERM`: please quit.
+    Terminate,
+    /// `SIGKILL`.
+    Kill,
+}
+
+/// What [`Signals::send`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    /// The signal was sent to the process the [`ProcessRef`] names.
+    Sent,
+    /// There is no such process any more, or the pid now belongs to a process with another start
+    /// time (PS2). Nothing was sent.
+    Gone,
+}
+
+/// Sends signals to processes. The only way to affect a process from this crate.
+pub trait Signals {
+    /// Sends `signal` to `process` if, and only if, the pid still names the process that started
+    /// at `process.start`: the adapter reads the start time again immediately before sending.
+    fn send(&mut self, process: ProcessRef, signal: Signal) -> Result<Delivery, ProcError>;
+}
+
+/// A fake [`Signals`] over a scripted [`ProcSnapshot`]: it records what would have been sent,
+/// and sends nothing to a process the snapshot does not contain with that start time.
+#[derive(Clone, Debug)]
+pub struct MemSignals {
+    alive: ProcSnapshot,
+    sent: Vec<(ProcessRef, Signal)>,
+}
+
+impl MemSignals {
+    pub fn new(alive: ProcSnapshot) -> Self {
+        Self {
+            alive,
+            sent: Vec::new(),
+        }
+    }
+
+    /// What was sent, in order.
+    pub fn sent(&self) -> &[(ProcessRef, Signal)] {
+        &self.sent
+    }
+}
+
+impl Signals for MemSignals {
+    fn send(&mut self, process: ProcessRef, signal: Signal) -> Result<Delivery, ProcError> {
+        if self.alive.lookup(process).is_some() {
+            self.sent.push((process, signal));
+            Ok(Delivery::Sent)
+        } else {
+            Ok(Delivery::Gone)
+        }
+    }
+}
+
 /// Reads the processes. The adapter (`alder-procfs`, #319) walks `/proc`.
 pub trait Procs {
     /// Every process now. Each call is a fresh reading.
