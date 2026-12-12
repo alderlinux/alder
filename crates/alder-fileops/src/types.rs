@@ -80,6 +80,16 @@ impl ContentHash {
     pub const fn get(self) -> u64 {
         self.0
     }
+
+    /// The token for these bytes (FNV-1a, 64 bit).
+    pub fn of<I: IntoIterator<Item = u8>>(bytes: I) -> Self {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in bytes {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        Self(h)
+    }
 }
 
 /// What a file looked like when it was read: identity, size, modification time and, where the

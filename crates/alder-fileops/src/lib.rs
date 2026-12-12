@@ -44,6 +44,12 @@
 //!   [`MemFs::outside_remove`], [`MemFs::outside_rename`] (not counted, never failed by injected
 //!   faults).
 //!
+//! The save protocol ([`save`]), F9:
+//! - [`save::load`] returns [`save::Loaded`] (bytes and [`Stamp`]); [`save::save`] and
+//!   [`save::save_new`] write atomically and refuse with a [`save::SaveError`]
+//!   (`Changed { disk }`, `Deleted`, `Failed`) unless the caller holds an
+//!   [`save::OverwritePermit`] for the version now on disk.
+//!
 //! # Rules
 //!
 //! No `unwrap`, `expect`, panicking index or unchecked arithmetic. Nothing here opens a file,
@@ -52,6 +58,7 @@
 
 pub mod memfs;
 pub mod ports;
+pub mod save;
 pub mod types;
 pub mod watch;
 
@@ -68,3 +75,6 @@ mod tests;
 
 #[cfg(test)]
 mod watch_tests;
+
+#[cfg(test)]
+mod save_tests;

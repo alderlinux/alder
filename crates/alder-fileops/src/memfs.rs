@@ -59,13 +59,7 @@ impl Content {
     }
 
     fn hash(&self) -> ContentHash {
-        // FNV-1a, 64 bit.
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in self.bytes() {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        ContentHash::new(h)
+        ContentHash::of(self.bytes())
     }
 
     fn same_bytes(&self, other: &Content) -> bool {

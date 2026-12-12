@@ -115,6 +115,14 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | F4 `keep_both_is_fresh` | The name chosen for "Keep both" exists neither in the destination nor among the plan's other outputs, and is the same for the same inputs. | Property-tested (`f4_keep_both_is_fresh`). Not proved. |
 | F6 `no_self_nesting` | A plan never copies or moves a folder into itself or its descendants. | Property-tested (`f6_no_self_nesting`). Not proved. |
 
+### File operations (`alder-fileops`)
+
+`alder_fileops::save`; the kernel's claims F1 to F8 and F10 follow with `alder-fileops-kernel` (#321, #322) and the undo journal (#325).
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| F9 `save_is_atomic_and_never_stale` | A save is temporary file, sync, rename. Cut at any effect, the file holds the old or the new text. A save is refused when the stamp on disk is not the one opened, unless it carries an `OverwritePermit` for the version on disk. | Fault-tested on `MemFs`, cut after every effect (`f9_cut_after_every_effect`), and property-tested (`f9_save_is_atomic_and_never_stale`, `f9_stale_save_is_refused`). Not proved; the rename's atomicity and the window between the last check and the rename are the adapter's, assumed. |
+
 ### Units
 
 `alder_kernel::units`
