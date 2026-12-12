@@ -15,6 +15,17 @@
 use alder_config::Config;
 use alder_config::areas::input;
 
+/// The device's own defaults (what KWin reports as `default…` and `…EnabledByDefault`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Defaults {
+    pub left_handed: bool,
+    pub acceleration: f64,
+    pub flat: bool,
+    pub tap_to_click: bool,
+    pub natural_scroll: bool,
+    pub disable_while_typing: bool,
+}
+
 /// What a device is and can do, as KWin reports it, with its current values.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
@@ -35,6 +46,7 @@ pub struct Device {
     pub tap_to_click: bool,
     pub natural_scroll: bool,
     pub disable_while_typing: bool,
+    pub defaults: Defaults,
 }
 
 impl Device {
@@ -73,61 +85,104 @@ fn three(config: &Config, key: &alder_config::Key) -> Option<bool> {
     }
 }
 
-/// The key if the person set it.
-fn given(config: &Config, key: &alder_config::Key) -> bool {
-    config.origin(key) != alder_config::Origin::Default
+/// The keys of `input.toml` that [`devices`] applies, by path.
+const KEYS: [&str; 7] = [
+    "pointer.left_handed",
+    "pointer.speed",
+    "pointer.acceleration",
+    "touchpad.speed",
+    "touchpad.tap_to_click",
+    "touchpad.natural_scrolling",
+    "touchpad.disable_while_typing",
+];
+
+/// What `input` sets for `key`: `None` if the person did not set it (or left a three-way key at
+/// `"default"`).
+fn configured(input: &Config, key: &str) -> Option<Prop> {
+    let given = |k: &alder_config::Key| input.origin(k) != alder_config::Origin::Default;
+    match key {
+        "pointer.left_handed" => {
+            given(&input::LEFT_HANDED).then(|| Prop::LeftHanded(input.bool(&input::LEFT_HANDED)))
+        }
+        "pointer.speed" => given(&input::POINTER_SPEED)
+            .then(|| Prop::Acceleration(input.num(&input::POINTER_SPEED).clamp(-1.0, 1.0))),
+        "pointer.acceleration" => given(&input::POINTER_ACCELERATION)
+            .then(|| Prop::Flat(input.text(&input::POINTER_ACCELERATION) == "flat")),
+        "touchpad.speed" => given(&input::TOUCHPAD_SPEED)
+            .then(|| Prop::Acceleration(input.num(&input::TOUCHPAD_SPEED).clamp(-1.0, 1.0))),
+        "touchpad.tap_to_click" => three(input, &input::TAP_TO_CLICK).map(Prop::TapToClick),
+        "touchpad.natural_scrolling" => {
+            three(input, &input::NATURAL_SCROLLING).map(Prop::NaturalScroll)
+        }
+        "touchpad.disable_while_typing" => {
+            three(input, &input::DISABLE_WHILE_TYPING).map(Prop::DisableWhileTyping)
+        }
+        _ => None,
+    }
 }
 
-/// The writes `input` asks for that `devices` do not already have.
-pub fn devices(input: &Config, devices: &[Device]) -> Vec<DeviceWrite> {
+/// The keys Alder sets for `input`: what to remember, so a key that later goes away is reverted.
+pub fn managed(input: &Config) -> std::collections::BTreeSet<String> {
+    KEYS.iter()
+        .filter(|k| configured(input, k).is_some())
+        .map(|k| (*k).to_owned())
+        .collect()
+}
+
+/// The device's default for what `key` sets, and whether `d` can take `key` at all.
+fn applicable(d: &Device, key: &str) -> Option<Prop> {
+    let mouse = d.is_mouse();
+    let df = &d.defaults;
+    match key {
+        "pointer.left_handed" if mouse && d.supports_left_handed => {
+            Some(Prop::LeftHanded(df.left_handed))
+        }
+        "pointer.speed" if mouse && d.supports_acceleration => {
+            Some(Prop::Acceleration(df.acceleration))
+        }
+        "pointer.acceleration" if mouse && d.supports_flat => Some(Prop::Flat(df.flat)),
+        "touchpad.speed" if d.touchpad && d.supports_acceleration => {
+            Some(Prop::Acceleration(df.acceleration))
+        }
+        "touchpad.tap_to_click" if d.touchpad && d.tap_fingers > 0 => {
+            Some(Prop::TapToClick(df.tap_to_click))
+        }
+        "touchpad.natural_scrolling" if d.touchpad && d.supports_natural_scroll => {
+            Some(Prop::NaturalScroll(df.natural_scroll))
+        }
+        "touchpad.disable_while_typing" if d.touchpad && d.supports_disable_while_typing => {
+            Some(Prop::DisableWhileTyping(df.disable_while_typing))
+        }
+        _ => None,
+    }
+}
+
+/// The writes `input` asks for that `devices` do not already have. `previous` is what
+/// [`managed`] said of the configuration applied before: a key in it that `input` no longer sets
+/// goes back to the device's default. Keys Alder never set are never touched.
+pub fn devices(
+    input: &Config,
+    previous: &std::collections::BTreeSet<String>,
+    devices: &[Device],
+) -> Vec<DeviceWrite> {
     let mut out = Vec::new();
     for d in devices {
-        let mut want = Vec::new();
-        if d.is_mouse() {
-            if given(input, &input::LEFT_HANDED) && d.supports_left_handed {
-                want.push(Prop::LeftHanded(input.bool(&input::LEFT_HANDED)));
-            }
-            if given(input, &input::POINTER_SPEED) && d.supports_acceleration {
-                want.push(Prop::Acceleration(
-                    input.num(&input::POINTER_SPEED).clamp(-1.0, 1.0),
-                ));
-            }
-            if given(input, &input::POINTER_ACCELERATION) && d.supports_flat {
-                want.push(Prop::Flat(
-                    input.text(&input::POINTER_ACCELERATION) == "flat",
-                ));
-            }
-        }
-        if d.touchpad {
-            if given(input, &input::TOUCHPAD_SPEED) && d.supports_acceleration {
-                want.push(Prop::Acceleration(
-                    input.num(&input::TOUCHPAD_SPEED).clamp(-1.0, 1.0),
-                ));
-            }
-            if let Some(on) = three(input, &input::TAP_TO_CLICK)
-                && d.tap_fingers > 0
-            {
-                want.push(Prop::TapToClick(on));
-            }
-            if let Some(on) = three(input, &input::NATURAL_SCROLLING)
-                && d.supports_natural_scroll
-            {
-                want.push(Prop::NaturalScroll(on));
-            }
-            if let Some(on) = three(input, &input::DISABLE_WHILE_TYPING)
-                && d.supports_disable_while_typing
-            {
-                want.push(Prop::DisableWhileTyping(on));
-            }
-        }
-        out.extend(
-            want.into_iter()
-                .filter(|p| !has(d, p))
-                .map(|prop| DeviceWrite {
+        for key in KEYS {
+            let Some(default) = applicable(d, key) else {
+                continue;
+            };
+            let prop = match configured(input, key) {
+                Some(p) => p,
+                None if previous.contains(key) => default,
+                None => continue,
+            };
+            if !has(d, &prop) {
+                out.push(DeviceWrite {
                     device: d.id.clone(),
                     prop,
-                }),
-        );
+                });
+            }
+        }
     }
     out
 }
@@ -164,11 +219,16 @@ pub trait InputDevices {
     fn apply(&self, write: &DeviceWrite) -> Result<(), DeviceError>;
 }
 
-/// Apply what `input` asks for; returns how many writes were made. A device that went away
-/// between listing and writing is skipped; any other error stops and is returned.
-pub fn apply_all(port: &dyn InputDevices, input: &Config) -> Result<usize, DeviceError> {
+/// Apply what `input` asks for (and revert what `previous` set and `input` no longer does);
+/// returns how many writes were made. A device that went away between listing and writing is
+/// skipped; any other error stops and is returned.
+pub fn apply_all(
+    port: &dyn InputDevices,
+    input: &Config,
+    previous: &std::collections::BTreeSet<String>,
+) -> Result<usize, DeviceError> {
     let mut done = 0usize;
-    for w in devices(input, &port.list()?) {
+    for w in devices(input, previous, &port.list()?) {
         match port.apply(&w) {
             Ok(()) => done = done.saturating_add(1),
             Err(DeviceError::Gone(_)) => {}
@@ -252,6 +312,14 @@ pub fn sample_mouse(id: &str) -> Device {
         tap_to_click: false,
         natural_scroll: false,
         disable_while_typing: false,
+        defaults: Defaults {
+            left_handed: false,
+            acceleration: 0.0,
+            flat: false,
+            tap_to_click: false,
+            natural_scroll: false,
+            disable_while_typing: false,
+        },
     }
 }
 
@@ -291,7 +359,8 @@ pub fn conformance<P: InputDevices>(
             text,
         }],
     );
-    let n = apply_all(&port, &config).map_err(|e| format!("apply: {e:?}"))?;
+    let none = std::collections::BTreeSet::new();
+    let n = apply_all(&port, &config, &none).map_err(|e| format!("apply: {e:?}"))?;
     if n == 0 {
         return Err("nothing was written".into());
     }
@@ -316,13 +385,13 @@ pub fn conformance<P: InputDevices>(
     if t.left_handed {
         return Err("a mouse key reached a touchpad".into());
     }
-    let again = apply_all(&port, &config).map_err(|e| format!("apply: {e:?}"))?;
+    let again = apply_all(&port, &config, &none).map_err(|e| format!("apply: {e:?}"))?;
     if again != 0 {
         return Err(format!("a second apply wrote {again} properties"));
     }
     // A device plugged in later gets the settings when it is applied.
     plug("m2");
-    apply_all(&port, &config).map_err(|e| format!("apply: {e:?}"))?;
+    apply_all(&port, &config, &none).map_err(|e| format!("apply: {e:?}"))?;
     let late = port
         .list()
         .map_err(|e| format!("list: {e:?}"))?
@@ -330,6 +399,23 @@ pub fn conformance<P: InputDevices>(
         .find(|d| d.id == "m2");
     if !late.is_some_and(|d| d.left_handed) {
         return Err("a device plugged in later did not get the settings".into());
+    }
+    // A key that goes away reverts to the device's default; one Alder never set is not touched.
+    let (empty, _) = resolve(&SCHEMA, &[]);
+    port.apply(&DeviceWrite {
+        device: "t".into(),
+        prop: Prop::Acceleration(0.1),
+    })
+    .map_err(|e| format!("apply: {e:?}"))?;
+    let reverted =
+        apply_all(&port, &empty, &managed(&config)).map_err(|e| format!("apply: {e:?}"))?;
+    if reverted == 0 {
+        return Err("a removed key was not reverted".into());
+    }
+    let back = port.list().map_err(|e| format!("list: {e:?}"))?;
+    let m = back.iter().find(|d| d.id == "m").cloned();
+    if !m.is_some_and(|m| !m.left_handed && !m.flat && m.acceleration.abs() < 1e-6) {
+        return Err("the mouse did not go back to its defaults".into());
     }
     // A device that is gone is reported as gone.
     let gone = DeviceWrite {
