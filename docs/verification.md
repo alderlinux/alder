@@ -133,6 +133,25 @@ Assumed, not shown: that Podman names a container's cgroup `libpod-<id>` (which 
 | KB2 `palette_is_complete` | Every enabled command is in the palette, and the chord shown beside it is the chord that runs it. | Property-tested (`kb2_palette_is_complete`). Not proved. |
 | KB3 `rank_is_a_function` | The same query over the same entries gives the same order, in whatever order they are given; an exact prefix ranks above a subsequence. | Property-tested (`kb3_rank_is_a_function`, `kb3_order_follows_score`) and a golden corpus of queries and orders. Not proved. |
 
+### Terminal: groves first, and what is not marked is not shown
+
+`alder-terminal-model` ([RFC](rfcs/2026-12-12-alder-terminal.md)). The machine's decisions; none is proved. Each row becomes "Property-tested" in the pull request whose test carries its ID.
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| TM1 `tree_is_valid` | Whenever a tab exists exactly one pane is focused; closing any pane leaves a valid tree; closing the last pane closes its tab; closing the last tab asks the window to close. | Not written. Planned: property-tested; the model's tests of #364 take the ID. |
+| TM2 `grove_first` | A new tab that names no place opens in the default grove when Groves reports one, and on the host only when the person chose it, there is no grove, or Groves does not answer; no sequence of port answers gives an error state or no tab. | Not written. Planned: property-tested against the scripted `Groves` fake (#367). |
+| TM3 `host_is_marked` | A session on the host is shown as "Alder (system)" with the lock in every tab, pane label and menu row; a session in a grove never is. | Not written. Planned: property-tested over `view()`. |
+| TM4 `targets_ordered` | The new-tab menu lists the default grove first, the other groves by name and the host last, each once. | Not written. Planned: property-tested (#368). |
+| TM5 `blocks_are_what_was_marked` | For every sequence of marks, well formed or not, a block has a status only if an end mark carried one and a duration only if its start and end were both seen; an end with no start makes no block; no marks, no blocks. | Not written. Planned: property-tested (#372). |
+| TM6 `one_notification` | A finished command raises at most one notification, and only when it ran at least the configured time in a pane that was not visible when it ended. | Not written. Planned: property-tested over a logical clock. |
+| TM7 `path_is_total_and_confined` | The path recogniser returns for every input; a path recognised in a grove's session resolves under that grove's home or is refused. | Not written. Planned: property-tested and fuzzed (#373); rests on P3b. |
+| TM8 `door_is_a_new_tab` | A door produces exactly the events a new tab in that place and folder produces; a refused argument changes nothing. | Not written. Planned: tested per case (#479); rests on OP3. |
+| TM9 `offer_once` | The first-run offer is shown at most once per account, and state that cannot be read counts as "already shown". | Not written. Planned: property-tested (#375). |
+| TM10 `no_silent_kill` | No close command is produced for a session with a running command without the dialog's answer for that close. | Not written. Planned: property-tested (#759). |
+
+Assumed, not proved: that VTE interprets what programs print as a terminal should, that `groves enter` places the child in the grove named, and that the shell sends the marks Alder's profile is written to send.
+
 ### File operations: the kernel (`alder-fileops-kernel`)
 
 `alder_fileops_kernel::{plan, step}`. F9 is the save protocol (#324); F8 is the undo journal (#325).
