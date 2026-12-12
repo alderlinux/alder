@@ -24,10 +24,14 @@ alder-domain = { path = "../alder-domain" }
 alder-fileops = { path = "../alder-fileops" }
 alder-fileops-gio = { path = "../alder-fileops-gio" }
 alder-log = { path = "../alder-log" }
+groves-client = { path = "../adapters/groves-client" }
+groves-core = { path = "../core/groves-core" }
 gio = "0.22"
 glib = "0.22"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3"
+serde_json = "1"
+groves-kernel = { path = "../kernel/groves-kernel" }
 glib = "0.22"

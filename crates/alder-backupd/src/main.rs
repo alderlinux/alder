@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use alder_backup::{Backup, Failure, Status};
 use alder_backup_client::{BUS_NAME, serve};
-use alder_backupd::engine::{Config, Engine, NoGroves};
+use alder_backupd::engine::{Config, Engine};
+use alder_backupd::groves::SessionGroves;
 use alder_fileops::Name;
 use alder_fileops_gio::GioFs;
 use gio::prelude::*;
@@ -71,7 +72,7 @@ fn setup(app: &gio::Application, hold: gio::ApplicationHoldGuard) {
         Box::new(GioFs::new()),
         Box::new(alder_backupd::settings::system_identify),
         Box::new(alder_config_gio::Store::open()),
-        Arc::new(NoGroves),
+        Arc::new(SessionGroves::new(glib::home_dir())),
     ));
     let exported = Rc::clone(&engine);
     let held = RefCell::new(None);

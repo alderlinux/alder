@@ -3,4 +3,5 @@
 //! chosen drive is connected.
 
 pub mod engine;
+pub mod groves;
 pub mod settings;

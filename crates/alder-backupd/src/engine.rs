@@ -62,8 +62,7 @@ pub struct Engine {
     seen: RefCell<u64>,
 }
 
-/// A `GroveSource` for a machine where Groves cannot be asked: no groves, nothing to rebuild.
-/// Used until Groves implements the port (#570); the outcome of a restore then says so by listing none.
+/// A `GroveSource` with no groves and nothing to rebuild: for tests, and a machine without Groves.
 pub struct NoGroves;
 
 impl GroveSource for NoGroves {

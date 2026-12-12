@@ -25,7 +25,8 @@ pub enum Rule {
     Containers,
     /// Installed Flatpak apps (`/.local/share/flatpak`), not their data in `/.var/app`.
     FlatpakApps,
-    /// A folder the user chose, under Home. Everything under it is left out.
+    /// A folder the user chose, under Home, or a single file Groves asks to leave out. Everything
+    /// under a folder is left out.
     Folder(Path),
 }
 
@@ -146,6 +147,14 @@ pub fn excluded(exclusions: &Exclusions, path: &Path, facts: &Facts) -> Option<R
         };
         let whole = k == names.len();
         if whole && facts.kind != EntryKind::Folder {
+            // A name rule counts only for a folder; a chosen path is left out whatever it is,
+            // so Groves can ask for a file such as its definitions to be left out.
+            if exclusions
+                .rules()
+                .any(|r| matches!(r, Rule::Folder(p) if names_match(prefix, p)))
+            {
+                return Some(Rule::Folder(path.clone()));
+            }
             continue;
         }
         if applies(&always, prefix) {

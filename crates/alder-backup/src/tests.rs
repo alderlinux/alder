@@ -680,3 +680,17 @@ fn every_value_of_the_port_round_trips_through_the_wire() {
     assert!(wire::status_from("{").is_err() && wire::settings_from("[]").is_err());
     assert_eq!(wire::error_from("nonsense"), BackupError::Unavailable);
 }
+
+#[test]
+fn a_chosen_path_leaves_out_a_file_too() {
+    let mut ex = Exclusions::defaults();
+    ex.add(Rule::Folder(p("/.config/groves/groves.json")));
+    assert_eq!(
+        excluded(&ex, &p("/.config/groves/groves.json"), &file()),
+        Some(Rule::Folder(p("/.config/groves/groves.json")))
+    );
+    assert_eq!(
+        excluded(&ex, &p("/.config/groves/other.json"), &file()),
+        None
+    );
+}
