@@ -3,7 +3,8 @@
 
 use std::collections::HashMap;
 
-use alder_shell_model::notify::{CloseReason, Incoming, NotificationId, Urgency};
+use alder_shell_model::AppId;
+use alder_shell_model::notify::{CloseReason, Incoming, Millis, NotificationId, Urgency};
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
@@ -67,7 +68,7 @@ pub fn parse_notify(args: NotifyArgs) -> Incoming {
         .filter_map(|c| Some((c.first()?.clone(), c.get(1)?.clone())));
     Incoming {
         app_name,
-        desktop_entry: hint_str("desktop-entry"),
+        desktop_entry: hint_str("desktop-entry").and_then(|s| AppId::parse(&s)),
         replaces: NotificationId::new(replaces),
         // The icon: the `app_icon` argument, else the `image-path` hint.
         icon: if app_icon.is_empty() {
@@ -79,7 +80,7 @@ pub fn parse_notify(args: NotifyArgs) -> Incoming {
         body,
         actions: pairs.collect(),
         urgency,
-        timeout_ms: u32::try_from(timeout).ok(),
+        timeout: u32::try_from(timeout).ok().map(|ms| Millis(u64::from(ms))),
     }
 }
 
@@ -197,9 +198,12 @@ mod tests {
             -1,
         ));
         assert_eq!(inc.urgency, Urgency::Critical);
-        assert_eq!(inc.desktop_entry.as_deref(), Some("org.gnome.Nautilus"));
+        assert_eq!(
+            inc.desktop_entry.as_ref().map(AppId::as_str),
+            Some("org.gnome.Nautilus")
+        );
         assert_eq!(inc.replaces.map(NotificationId::get), Some(7));
         assert_eq!(inc.actions, [("default".to_owned(), "Open".to_owned())]);
-        assert_eq!(inc.timeout_ms, None);
+        assert_eq!(inc.timeout, None);
     }
 }

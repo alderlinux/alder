@@ -26,28 +26,8 @@ pub const MAX_HISTORY: usize = 200;
 /// history-less oblivion only when an app floods the service.
 pub const MAX_WAITING: usize = 100;
 
-/// A logical time in milliseconds, read by the caller from a monotonic clock.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Millis(pub u64);
-
-impl Millis {
-    pub fn plus(self, ms: u64) -> Millis {
-        Millis(self.0.saturating_add(ms))
-    }
-}
-
-/// The bus's notification id. Never 0.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct NotificationId(u32);
-
-impl NotificationId {
-    pub fn new(raw: u32) -> Option<Self> {
-        (raw != 0).then_some(Self(raw))
-    }
-    pub fn get(self) -> u32 {
-        self.0
-    }
-}
+use alder_domain::AppId;
+pub use alder_domain::{Millis, NotificationId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Urgency {
@@ -87,7 +67,7 @@ pub struct Closed {
 pub struct Incoming {
     pub app_name: String,
     /// The `desktop-entry` hint: the app's real identity. `app_name` is display text only.
-    pub desktop_entry: Option<String>,
+    pub desktop_entry: Option<AppId>,
     pub replaces: Option<NotificationId>,
     pub icon: String,
     pub summary: String,
@@ -95,15 +75,15 @@ pub struct Incoming {
     /// `(key, label)` pairs.
     pub actions: Vec<(String, String)>,
     pub urgency: Urgency,
-    /// `None`: the server default. `Some(0)`: never expires.
-    pub timeout_ms: Option<u32>,
+    /// `None`: the server default. `Some(Millis(0))`: never expires.
+    pub timeout: Option<Millis>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notification {
     pub id: NotificationId,
     pub app_name: String,
-    pub desktop_entry: Option<String>,
+    pub desktop_entry: Option<AppId>,
     pub icon: String,
     pub summary: String,
     pub body: String,
@@ -217,7 +197,7 @@ impl Notifications {
 
     /// A notification arrives. Returns its id (the replaced one's, when it replaces a live one).
     pub fn receive(&mut self, inc: Incoming, now: Millis) -> NotificationId {
-        let timeout = inc.timeout_ms.map(|ms| Millis(u64::from(ms)));
+        let timeout = inc.timeout;
         if let Some(id) = inc.replaces.filter(|id| self.entries.contains_key(id)) {
             if let Some(e) = self.entries.get_mut(&id) {
                 e.n = Notification {
@@ -450,7 +430,7 @@ impl Notifications {
             }
             self.seq = self.seq.saturating_add(1);
             self.last_id = self.last_id.max(id.get());
-            let timeout = inc.timeout_ms.map(|ms| Millis(u64::from(ms)));
+            let timeout = inc.timeout;
             let n = Notification {
                 id,
                 app_name: inc.app_name,
@@ -505,7 +485,9 @@ pub struct Group<'a> {
 impl Notification {
     /// The app's identity: the `desktop-entry` hint, else the display name.
     pub fn app_key(&self) -> &str {
-        self.desktop_entry.as_deref().unwrap_or(&self.app_name)
+        self.desktop_entry
+            .as_ref()
+            .map_or(&self.app_name, AppId::as_str)
     }
 }
 

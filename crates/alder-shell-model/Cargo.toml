@@ -11,6 +11,7 @@ tier = "core"
 layer = "model"
 
 [dependencies]
+alder-domain = { path = "../alder-domain" }
 
 [dev-dependencies]
 proptest = "1"

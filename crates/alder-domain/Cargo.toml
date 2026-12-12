@@ -1,0 +1,16 @@
+[package]
+name = "alder-domain"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Nominal types shared by every Alder crate: identifiers, image references, versions and units. Parsing and validation, no I/O."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "domain"
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"
