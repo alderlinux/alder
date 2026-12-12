@@ -1,0 +1,22 @@
+[package]
+name = "groves-core"
+description = "Groves core: Podman wire types, the container specification, reconciliation and view models, all sans-IO"
+version = "0.1.1"
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+groves-kernel = { path = "../../kernel/groves-kernel" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[package.metadata.tauten]
+tier = "core"
+layer = "domain"

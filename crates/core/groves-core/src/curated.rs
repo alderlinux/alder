@@ -1,0 +1,155 @@
+//! The curated list of distributions, and how an image is named on a card.
+//!
+//! The list is a proposal pending the owner's decision (backlog #9): the
+//! image names are the Toolbx project's and are not yet pulled in CI.
+
+use groves_kernel::{GroveName, ImageRef};
+
+/// One of the six colours of the monogram tiles. Never the accent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tile {
+    /// `#B98728`.
+    Ochre,
+    /// `#4A7DA0`.
+    Fen,
+    /// `#5F6D78`.
+    Slate,
+    /// `#B4534A`.
+    Clay,
+    /// `#4E8A6A`.
+    Moss,
+    /// `#6A569C`.
+    Heather,
+}
+
+impl Tile {
+    /// The token name in `tokens.json` (`color.grove.*`).
+    #[must_use]
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::Ochre => "ochre",
+            Self::Fen => "fen",
+            Self::Slate => "slate",
+            Self::Clay => "clay",
+            Self::Moss => "moss",
+            Self::Heather => "heather",
+        }
+    }
+}
+
+/// A distribution offered in the create dialog.
+#[derive(Clone, Copy, Debug)]
+pub struct Distro {
+    /// Words on the card, e.g. `Ubuntu 26.04 LTS`.
+    pub title: &'static str,
+    /// The image to pull.
+    pub image: &'static str,
+    /// Tile colour.
+    pub tile: Tile,
+    /// The name suggested for a first grove.
+    pub suggested: &'static str,
+}
+
+/// Six distributions, in the order of the dialog.
+pub const CURATED: [Distro; 6] = [
+    Distro {
+        title: "Ubuntu 26.04 LTS",
+        image: "quay.io/toolbx/ubuntu-toolbox:26.04",
+        tile: Tile::Ochre,
+        suggested: "work",
+    },
+    Distro {
+        title: "Fedora 45",
+        image: "registry.fedoraproject.org/fedora-toolbox:45",
+        tile: Tile::Fen,
+        suggested: "rust",
+    },
+    Distro {
+        title: "Arch Linux",
+        image: "quay.io/toolbx/arch-toolbox:latest",
+        tile: Tile::Slate,
+        suggested: "sandbox",
+    },
+    Distro {
+        title: "Debian 13",
+        image: "quay.io/toolbx-images/debian-toolbox:13",
+        tile: Tile::Clay,
+        suggested: "data",
+    },
+    Distro {
+        title: "openSUSE Tumbleweed",
+        image: "registry.opensuse.org/opensuse/distrobox:latest",
+        tile: Tile::Moss,
+        suggested: "suse",
+    },
+    Distro {
+        title: "Alpine 3.21",
+        image: "docker.io/library/alpine:3.21",
+        tile: Tile::Heather,
+        suggested: "alpine",
+    },
+];
+
+/// What a card says about an image: the release in words and the tile.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity {
+    /// `Fedora 45`, or the image's own name when it is not recognised.
+    pub title: String,
+    /// The tile colour.
+    pub tile: Tile,
+}
+
+/// Name an image for a card. Curated images use their title; known families
+/// are named from the tag; anything else uses its short name and a colour
+/// taken from the grove's name, so it stays the same.
+#[must_use]
+pub fn identify(image: &ImageRef, name: &GroveName) -> Identity {
+    if let Some(d) = CURATED.iter().find(|d| d.image == image.as_str()) {
+        return Identity {
+            title: d.title.to_owned(),
+            tile: d.tile,
+        };
+    }
+    let short = image.short();
+    let (repo, tag) = short.split_once(':').unwrap_or((short, "latest"));
+    let families: [(&str, &str, Tile); 8] = [
+        ("ubuntu", "Ubuntu", Tile::Ochre),
+        ("fedora", "Fedora", Tile::Fen),
+        ("arch", "Arch Linux", Tile::Slate),
+        ("debian", "Debian", Tile::Clay),
+        ("opensuse", "openSUSE", Tile::Moss),
+        ("alpine", "Alpine", Tile::Heather),
+        ("rocky", "Rocky Linux", Tile::Moss),
+        ("alma", "AlmaLinux", Tile::Fen),
+    ];
+    for (key, title, tile) in families {
+        if repo.starts_with(key) {
+            let words = if tag == "latest" || tag == "rolling" {
+                title.to_owned()
+            } else {
+                format!("{title} {tag}")
+            };
+            return Identity { title: words, tile };
+        }
+    }
+    let palette = [
+        Tile::Ochre,
+        Tile::Fen,
+        Tile::Slate,
+        Tile::Clay,
+        Tile::Moss,
+        Tile::Heather,
+    ];
+    let sum = name
+        .as_str()
+        .bytes()
+        .fold(0usize, |a, b| a.wrapping_add(usize::from(b)));
+    let tile = palette
+        .get(sum.checked_rem(palette.len()).unwrap_or(0))
+        .copied()
+        .unwrap_or(Tile::Slate);
+    Identity {
+        title: short.to_owned(),
+        tile,
+    }
+}

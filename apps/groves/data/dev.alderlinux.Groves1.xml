@@ -1,0 +1,67 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!--
+  dev.alderlinux.Groves1, version 1.
+
+  Served by Groves on the session bus, on the bus name dev.alderlinux.Groves at
+  /dev/alderlinux/Groves, for as long as Groves is running. Starting it by
+  D-Bus activation opens its window (dev.alderlinux.Groves.service). While
+  Groves has not yet reached Podman, List returns an empty list and the
+  methods that need a grove fail with dev.alderlinux.Groves1.Error.NotFound.
+
+  Changes that keep the interface compatible within version 1: new methods,
+  new signals, new properties, new state words. Anything else is
+  dev.alderlinux.Groves2.
+-->
+<node>
+  <interface name="dev.alderlinux.Groves1">
+    <!-- The interface version: 1. -->
+    <property name="Version" type="u" access="read"/>
+
+    <!--
+      Every grove, in the order the window shows them. Each is
+      (name, image, state, updates, is_default):
+        name        the grove's name
+        image       the image reference it was made from
+        state       one of: creating, stopped, running, updating, error,
+                    image-missing, deleting (more may be added)
+        updates     packages with updates waiting, or -1 when not checked
+        is_default  whether new terminal tabs open in it
+    -->
+    <method name="List">
+      <arg name="groves" type="a(sssib)" direction="out"/>
+    </method>
+
+    <!-- Start a stopped grove. -->
+    <method name="Start">
+      <arg name="name" type="s" direction="in"/>
+    </method>
+
+    <!-- Stop a running grove. -->
+    <method name="Stop">
+      <arg name="name" type="s" direction="in"/>
+    </method>
+
+    <!-- Open a terminal inside the grove (starting it first when stopped). -->
+    <method name="OpenTerminal">
+      <arg name="name" type="s" direction="in"/>
+    </method>
+
+    <!-- Open the editor (VS Code, best effort) attached to the grove. -->
+    <method name="OpenEditor">
+      <arg name="name" type="s" direction="in"/>
+    </method>
+
+    <!-- A grove appeared or its state or update count changed. -->
+    <signal name="GroveChanged">
+      <arg name="name" type="s"/>
+      <arg name="state" type="s"/>
+      <arg name="updates" type="i"/>
+    </signal>
+
+    <!-- A grove is gone. -->
+    <signal name="GroveRemoved">
+      <arg name="name" type="s"/>
+    </signal>
+  </interface>
+</node>

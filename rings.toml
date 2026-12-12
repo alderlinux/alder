@@ -9,6 +9,8 @@ ui = 3
 app = 4
 
 [closed]
+groves-podman = ["groves-engine", "groves-ui", "groves"]
+groves-engine = ["groves-ui", "groves"]
 alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-lockd", "alder-wallpaper"]
 
 # Well-known names served by the workspace (not services it only calls).

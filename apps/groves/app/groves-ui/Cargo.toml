@@ -1,0 +1,20 @@
+[package]
+name = "groves-ui"
+description = "Groves user interface: GTK 4, libadwaita and Relm4, presenting view models from groves-core"
+version = "0.1.1"
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }
+groves-core = { path = "../../../../crates/core/groves-core" }
+groves-engine = { path = "../../../../crates/adapters/groves-engine" }
+groves-podman = { path = "../../../../crates/adapters/groves-podman" }
+relm4 = { version = "0.11", features = ["libadwaita", "gnome_48"] }
+vte4 = "0.10"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"

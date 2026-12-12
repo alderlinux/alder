@@ -33,9 +33,10 @@ RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell
 COPY Cargo.toml Cargo.lock rust-toolchain.toml /src/
 COPY crates /src/crates
 # Cargo loads every workspace member's manifest even when building selected packages, so each
-# top-level folder holding a member is copied here (tools/xtask, later tools/gallery; add
-# `COPY apps /src/apps` with the first app). Only the shell binaries reach the image.
+# top-level folder holding a member is copied here (tools/xtask, later tools/gallery, apps/ since
+# Groves was imported). Only the shell binaries reach the image.
 COPY tools /src/tools
+COPY apps /src/apps
 COPY design /src/design
 WORKDIR /src
 ENV CARGO_HOME=/cargo-home
@@ -73,31 +74,32 @@ RUN mkdir -p /out/usr/share/backgrounds/alder \
 
 # ---- Stage 1b: Groves --------------------------------------------------------------------------
 # Groves ships only with Alder (owner decision, 11 December 2026: not on Flathub), so it is part of
-# the OS image: built here from a pinned commit, installed under /usr, updated by `bootc upgrade`
-# and run unsandboxed, which is why it needs no flatpak-spawn to reach the host's terminal, VS Code
-# or Podman. GROVES_COMMIT is the commit the tag GROVES_REF names; the build fails if they
-# disagree. To update Groves, change both and nothing else (the tag, then its commit). Compilers stay in this stage.
+# the OS image: built here from this tree (apps/groves and the groves-* crates; imported with its
+# history in #341), installed under /usr, updated by `bootc upgrade` and run unsandboxed, which is
+# why it needs no flatpak-spawn to reach the host's terminal, VS Code or Podman. Cargo loads every
+# workspace member's manifest, so the workspace's folders are copied whole. Compilers stay in this stage.
 FROM quay.io/fedora/fedora-bootc:${FEDORA} AS groves
-ARG GROVES_REF=refs/tags/v0.1.1
-ARG GROVES_COMMIT=d8422f7e9e347fd86123da0bb4cb9445b111fd9a
-RUN dnf -y install rust cargo gcc pkgconf-pkg-config git-core gtk4-devel libadwaita-devel vte291-gtk4-devel \
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel vte291-gtk4-devel \
+      wayland-devel libxkbcommon-devel glib2-devel \
     && dnf clean all
-WORKDIR /src
-RUN git init -q . \
-    && git fetch -q --depth 1 https://github.com/alderlinux/groves.git "${GROVES_REF}" \
-    && git checkout -q FETCH_HEAD \
-    && test "$(git rev-parse HEAD)" = "${GROVES_COMMIT}"
+COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
+COPY crates /src/crates
+COPY tools /src/tools
+COPY apps /src/apps
+COPY design /src/design
+WORKDIR /src/apps/groves
 ENV CARGO_HOME=/cargo-home
 RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
-    cargo build --release --locked -j8 -p groves \
-    && install -Dm755 target/release/groves /out/usr/bin/groves \
+    find /src/crates /src/apps -type f -exec touch {} + \
+    && cargo build --release --locked -j8 -p groves \
+    && install -Dm755 /src/target/release/groves /out/usr/bin/groves \
     && install -Dm644 data/dev.alderlinux.Groves.desktop /out/usr/share/applications/dev.alderlinux.Groves.desktop \
     && install -Dm644 data/dev.alderlinux.Groves.metainfo.xml /out/usr/share/metainfo/dev.alderlinux.Groves.metainfo.xml \
     && install -Dm644 data/dev.alderlinux.Groves.service /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service \
     && install -Dm644 data/dev.alderlinux.Groves1.xml /out/usr/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml \
     && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps data/icons/hicolor/scalable/apps/*.svg \
     && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/actions data/icons/hicolor/scalable/actions/*.svg \
-    && install -Dm644 LICENSE /out/usr/share/licenses/groves/LICENSE \
+    && install -Dm644 /src/LICENSE /out/usr/share/licenses/groves/LICENSE \
     && install -Dm644 -t /out/usr/share/licenses/groves data/fonts/*-OFL.txt \
     && sed -i 's|^Exec=groves|Exec=/usr/bin/groves|' /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service
 

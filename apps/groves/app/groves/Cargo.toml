@@ -1,0 +1,25 @@
+[package]
+name = "groves"
+description = "Groves: development environments on Podman, for GTK"
+version = "0.1.1"
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "groves"
+path = "src/main.rs"
+
+[dependencies]
+groves-ui = { path = "../groves-ui" }
+groves-engine = { path = "../../../../crates/adapters/groves-engine" }
+rustix = { version = "1", features = ["termios", "stdio"] }
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[dev-dependencies]
+groves-core = { path = "../../../../crates/core/groves-core" }
+groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }

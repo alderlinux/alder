@@ -24,7 +24,7 @@ kernel → domain → model → adapter → ui → app → tools
 
 ## Crate map
 
-Crates in **bold** exist today. The rest are planned; each is created by the issue that first needs it and declares its tier and layer in the same change. Groves has its own workspace in [`alderlinux/groves`](https://github.com/alderlinux/groves) under the same profile; its crates are listed second.
+Crates in **bold** exist today. The rest are planned; each is created by the issue that first needs it and declares its tier and layer in the same change. Groves was imported with its history on 12 December 2026 (#341) and is part of this workspace; its crates are listed second.
 
 ### `alderlinux/alder`
 
@@ -48,18 +48,20 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`alder-wallpaper`**, **`alder-lockd`** | edge | app | The wallpaper's background layer surface; the bridge from logind's `Lock` to KWin's screen locker. |
 | **`xtask`** | edge | tools | Workspace maintenance commands. `cargo xtask graph` reports R1–R7 using Cargo's resolved dependencies and `rings.toml`; `--self-check` verifies the detector with planted edges and omissions. |
 | `alder-settings`, `alder-welcome`, `alder-installer` | edge | app | Alder's Settings (with the appearance service), first run, the installer's front end. |
+| **`groves-kernel`** | kernel | kernel | The lifecycle's `step` and the reconciliation function, over plain data. Proved. |
+| **`groves-core`** | core | domain | `GroveId`, `GroveName`, grove definitions, the curated catalogue, the container specification as a pure function, the lifecycle driver, plans, the VS Code launch command. |
+| **`groves-podman`** | edge | adapter | A typed client for the part of Podman's API Groves uses, over the user's socket. |
+| **`groves-engine`** | edge | adapter | Carries out the lifecycle's commands against Podman, the filesystem and the host's launchers. |
+| **`groves-ui`** | edge | app | The GTK 4, libadwaita and Relm4 interface, its worker and its D-Bus bridge. Layer `app`: it is a ring 4 process that depends on two adapters. |
+| **`groves-xtask`** | edge | tools | Generates Groves' GTK stylesheets from the copied tokens. |
+| **`groves`** | edge | app | The GTK 4 and libadwaita app, the embedded terminal, the D-Bus interface the shell reads, the command-line entry points. |
+| `groves-init` | edge | app | Later: the init program for curated images. Runs inside a grove. |
 
 Not Rust, and outside the profile: `kwin/` (effects, scripts, the overview) and `session/` (the lock and login themes, session units), in QML and JavaScript; and, from M2, the window decoration, a fork of Breeze's in C++, which is the only C++ Alder writes. They hold no logic of their own, and their constants are generated from the tokens.
 
-### `alderlinux/groves`
+### Groves
 
-| Crate | Tier | Layer | What it holds |
-| --- | --- | --- | --- |
-| `groves-kernel` | kernel | kernel | The lifecycle's `step` and the reconciliation function, over plain data. Proved. |
-| `groves-core` | core | model | `GroveId`, `GroveName`, grove definitions, the curated catalogue, the container specification as a pure function, the lifecycle driver, plans, the VS Code launch command. |
-| `groves-podman` | edge | adapter | A typed client for the part of Podman's API Groves uses, over the user's socket. |
-| `groves` | edge | app | The GTK 4 and libadwaita app, the embedded terminal, the D-Bus interface the shell reads, the command-line entry points. |
-| `groves-init` | edge | app | Later: the init program for curated images. Runs inside a grove. |
+Imported from `alderlinux/groves` at `v0.1.1`. The directories are where the architecture RFC puts them: `crates/kernel/groves-kernel`, `crates/core/groves-core`, `crates/adapters/groves-podman` and `groves-engine`, and `apps/groves/` (`app/groves`, `app/groves-ui`, `xtask`, `data`, `docs`). The rest of `crates/` is flat until #340.
 
 Rules that follow from the map:
 
