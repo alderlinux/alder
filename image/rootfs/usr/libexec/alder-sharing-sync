@@ -1,0 +1,14 @@
+#!/bin/sh
+# Starts the Samba server and wsdd while at least one usershare exists, and stops them when the last
+# one is gone, so a machine with nothing shared listens on no file-sharing port. Run by
+# alder-sharing.service at boot and by alder-sharing.path whenever the usershare directory changes.
+# The image ships no host firewall (firewalld is not installed), so there is nothing to open.
+d=${ALDER_USERSHARES:-/var/lib/samba/usershares}
+if [ -n "$(ls -A "$d" 2>/dev/null)" ]; then
+  # Shares may be any folder in a home directory: SELinux's Samba policy forbids that unless this
+  # boolean is on. Runtime only; this unit sets it again at every boot.
+  command -v setsebool >/dev/null && setsebool samba_export_all_rw on 2>/dev/null || true
+  exec systemctl start smb.service wsdd.service
+else
+  exec systemctl stop wsdd.service smb.service
+fi

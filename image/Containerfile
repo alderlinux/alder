@@ -158,6 +158,47 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       rsms-inter-fonts google-noto-emoji-fonts \
     && dnf clean all
 
+# [not built] Everything that should just work on the first boot (owner direction, 12 December 2026:
+# no friction; size, proprietary codecs and non-free firmware do not matter). The release image has
+# no package manager, so nothing here can be added later. What each group is for, and what was
+# left out, is in image/README.md ("Out of the box").
+#   formats   NTFS and exFAT (ntfs-3g, exfatprogs), more file systems, SMB/NFS/SSHFS mounts.
+#   phones    libimobiledevice, usbmuxd and ifuse (iOS, with gvfs-afc); gvfs-mtp is above.
+#   printing  CUPS with the driverless IPP Everywhere stack, cups-browsed, ipp-usb, Gutenprint,
+#             HPLIP and Foomatic for the printers that still need a driver, Avahi and nss-mdns.
+#   scanning  SANE with sane-airscan (network scanners) and the vendor backends.
+#   Bluetooth BlueZ's file transfer (obexd), printers over Bluetooth.
+#   sharing   the Samba server for folders shared from Files (usershares; image/rootfs/etc/samba,
+#             alder-sharing.path) and wsdd, so Windows lists this machine.
+#   fonts     Noto including CJK and colour emoji, Liberation, Carlito and Caladea (metric-compatible
+#             with Arial, Times New Roman, Courier New, Calibri and Cambria), DejaVu. Microsoft's own
+#             fonts are not packaged (their installer downloads from a third-party site at install time).
+#   system    every firmware package of linux-firmware (the base installs the metapackage only),
+#             fwupd, thermald, zram swap, VPN and mobile-broadband plugins, PipeWire's ALSA, JACK and
+#             V4L2 layers, camera and sound firmware.
+RUN dnf -y --setopt=install_weak_deps=False install \
+      ntfs-3g ntfsprogs exfatprogs dosfstools udftools hfsplus-tools mtools cifs-utils nfs-utils fuse-sshfs \
+      libimobiledevice libimobiledevice-utils usbmuxd ifuse libmtp \
+      cups cups-filters cups-filters-driverless cups-browsed cups-pdf cups-pk-helper cups-ipptool ipp-usb ghostscript \
+      gutenprint-cups hplip libsane-hpaio foomatic foomatic-db foomatic-db-ppds system-config-printer-udev bluez-cups \
+      avahi avahi-tools nss-mdns \
+      sane-backends sane-backends-drivers-scanners sane-backends-drivers-cameras sane-airscan \
+      bluez bluez-obexd \
+      pipewire-alsa pipewire-jack-audio-connection-kit pipewire-v4l2 pipewire-plugin-libcamera alsa-utils alsa-ucm alsa-sof-firmware alsa-firmware v4l-utils \
+      samba samba-usershares samba-client wsdd \
+      google-noto-sans-cjk-fonts google-noto-serif-cjk-fonts google-noto-color-emoji-fonts google-noto-serif-fonts google-noto-sans-mono-fonts \
+      liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts liberation-narrow-fonts google-carlito-fonts google-crosextra-caladea-fonts \
+      dejavu-sans-fonts dejavu-serif-fonts dejavu-sans-mono-fonts \
+      amd-gpu-firmware amd-ucode-firmware atheros-firmware brcmfmac-firmware cirrus-audio-firmware dvb-firmware intel-audio-firmware \
+      intel-gpu-firmware intel-npu-firmware intel-vsc-firmware iwlbluetooth-firmware iwlegacy-firmware iwlwifi-dvm-firmware \
+      iwlwifi-mld-firmware iwlwifi-mvm-firmware libertas-firmware mediatek-firmware mrvlprestera-firmware mt7xxx-firmware \
+      nvidia-gpu-firmware nxpwireless-firmware qcom-accel-firmware qcom-firmware qcom-wwan-firmware qed-firmware realtek-firmware tiwilink-firmware \
+      fwupd fwupd-efi power-profiles-daemon thermald zram-generator-defaults irqbalance libinput-utils \
+      plasma-nm-openvpn plasma-nm-openconnect plasma-nm-l2tp plasma-nm-pptp \
+      NetworkManager-wwan NetworkManager-bluetooth ModemManager usb_modeswitch mobile-broadband-provider-info \
+      bash-completion man-db rsync nano wl-clipboard xdg-user-dirs \
+    && dnf clean all
+
 # [not built] Hardware drivers, one image for everyone (owner decision, 11 December 2026): the
 # NVIDIA driver, Broadcom's wl, the Wi-Fi and Bluetooth firmware and the media codecs people need
 # are part of the image, not a variant of it. Without the hardware they are inert (image/README.md,
@@ -168,7 +209,11 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #   NVIDIA   negativo17: userspace (GL, Vulkan, EGL-wayland, GBM, VA-API, CUDA libraries, nvidia-smi)
 #            and the open kernel modules, built in the `kmods` stage for this kernel.
 #   wl       RPM Fusion's wl-kmod, built the same way, and broadcom-wl for its metadata.
-#   codecs   RPM Fusion's mesa and ffmpeg codec packages and Intel's media driver.
+#   codecs   RPM Fusion's full ffmpeg (replacing Fedora's libavcodec-free and friends), the
+#            GStreamer plugin sets (good, bad-freeworld, ugly, libav, OpenH264), the HEIF/AVIF/JXL
+#            and Qt image loaders, VA-API for AMD (mesa freeworld), Intel (media driver and the
+#            legacy driver) and NVIDIA, aptX and LDAC for Bluetooth audio, and unrar. Fedora's
+#            fedora-cisco-openh264 repository is already enabled in the base.
 COPY --from=kmods /out/rpms/ /tmp/kmod-rpms/
 RUN set -e; fedora=$(rpm -E %fedora); \
     curl -fsSL https://negativo17.org/repos/fedora-nvidia.repo -o /etc/yum.repos.d/fedora-nvidia.repo; \
@@ -178,7 +223,13 @@ RUN set -e; fedora=$(rpm -E %fedora); \
     dnf -y --setopt=install_weak_deps=False install --allowerasing \
       /tmp/kmod-rpms/*/kmod-nvidia-*.rpm /tmp/kmod-rpms/*/kmod-wl-*.rpm \
       nvidia-driver nvidia-driver-cuda nvidia-driver-cuda-libs libva-nvidia-driver broadcom-wl \
-      mesa-va-drivers-freeworld intel-media-driver libavcodec-freeworld \
+      mesa-va-drivers-freeworld intel-media-driver libva-intel-driver libva-utils vdpauinfo \
+      ffmpeg libavcodec-freeworld ffmpegthumbnailer libheif-freeworld libheif-tools libavif-tools libjxl-utils libwebp-tools \
+      glycin-loaders glycin-thumbnailer kf6-kimageformats qt6-qtimageformats qt-heif-image-plugin \
+      gstreamer1-plugins-good gstreamer1-plugins-good-extras gstreamer1-plugins-bad-free gstreamer1-plugins-bad-free-extras \
+      gstreamer1-plugins-bad-freeworld gstreamer1-plugins-ugly gstreamer1-plugin-libav gstreamer1-plugin-openh264 \
+      openh264 mozilla-openh264 pipewire-codec-aptx libfreeaptx libldac fdk-aac-free \
+      unrar 7zip bsdtar zip unzip unar \
       iwlwifi-dvm-firmware iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlegacy-firmware iwlbluetooth-firmware \
       libertas-firmware atmel-firmware; \
     mkdir -p /usr/share/alder; \
@@ -241,6 +292,7 @@ RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build
 # reboots on its own is masked.
 RUN systemctl set-default graphical.target \
     && systemctl enable plasmalogin.service alder-flatpak-preinstall.service \
+         cups-browsed.service fwupd-refresh.timer alder-sharing.path alder-sharing.service \
     && systemctl mask bootc-fetch-apply-updates.timer flatpak-add-fedora-repos.service
 
 # Fail the build if the image is not a well-formed bootc image.

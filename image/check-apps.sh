@@ -34,6 +34,12 @@ podman run --rm "$img" bash -euc '
       org.gnome.Logs org.gnome.Connections; do
     grep -q "^\[Flatpak Preinstall $app\]" /usr/share/flatpak/preinstall.d/alder.preinstall || fail "$app is not in preinstall.d"
   done
+  # Flatpak apps get codecs (H.264, H.265, AAC, ...) from the runtime codecs-extra extension, which Flatpak
+  # does not fetch with an app: it is listed as a runtime for the branch the media apps use.
+  grep -A3 "^\[Flatpak Preinstall org.freedesktop.Platform.codecs-extra\]" /usr/share/flatpak/preinstall.d/alder.preinstall | grep -q "^IsRuntime=true" \
+    || fail "the Flatpak codecs extension is not in preinstall.d as a runtime"
+  grep -A3 "^\[Flatpak Preinstall org.freedesktop.Platform.codecs-extra\]" /usr/share/flatpak/preinstall.d/alder.preinstall | grep -q "^Branch=26.08-extra" \
+    || fail "the Flatpak codecs extension is not on the branch of the apps runtime (26.08-extra)"
   flatpak preinstall --help >/dev/null || fail "this flatpak has no preinstall command"
   systemctl is-enabled alder-flatpak-preinstall.service >/dev/null || fail "the preinstall unit is not enabled"
   systemd-analyze verify /usr/lib/systemd/system/alder-flatpak-preinstall.service
