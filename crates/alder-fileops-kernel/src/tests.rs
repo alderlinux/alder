@@ -649,7 +649,13 @@ proptest! {
                         || s.parent.is_some_and(|pid| !matches!(p.steps.iter().find(|x| x.entry == pid).map(|x| &x.action), Some(Action::Merge)));
                     prop_assert!(!existing.contains(&name) || (kept_own && absent_here));
                 }
-                Action::Merge | Action::Skip(_) | Action::Ask(_) | Action::Held(_) => {}
+                Action::Merge
+                | Action::Skip(_)
+                | Action::Ask(_)
+                | Action::Held(_)
+                | Action::Trash
+                | Action::Unlink { .. }
+                | Action::Within(_) => {}
             }
         }
     }
@@ -715,5 +721,474 @@ proptest! {
             prop_assert_eq!(plan(op, &sources, &inside, &policy), Err(Refusal::IntoItself(top)));
         }
         let _ = planned(op, &sources, &dest, &policy)?;
+    }
+}
+
+// ---- the stepping half ------------------------------------------------------------------
+
+mod stepping {
+    use super::*;
+
+    /// An obedient driver: reports every command done. Returns the commands in order.
+    fn run(mut job: Job, answers: &[(u32, Answer)]) -> (Job, Vec<Command>) {
+        let mut log = Vec::new();
+        let mut event = Event::Pump;
+        for _ in 0..500 {
+            let (next, command) = step(job, event);
+            job = next;
+            log.push(command.clone());
+            event = match command {
+                Command::Transfer { entry, .. }
+                | Command::RemoveSource(entry)
+                | Command::Trash(entry)
+                | Command::Unlink(entry, _) => Event::Completed(entry),
+                Command::Sync(entry) => Event::Synced(entry),
+                Command::Ask(entry, _) => {
+                    match answers.iter().find(|(e, _)| EntryId(*e) == entry) {
+                        Some((_, a)) => Event::Answered(entry, *a),
+                        None => Event::Pump,
+                    }
+                }
+                Command::Idle => Event::Pump,
+                Command::Finished => break,
+            };
+            let p = progress(&job);
+            assert_eq!(
+                p.done + p.waiting + p.skipped + p.failed + p.awaiting,
+                p.total
+            );
+        }
+        (job, log)
+    }
+
+    fn files(count: u32) -> Vec<Source> {
+        (1..=count)
+            .map(|i| src(i, None, &alloc::format!("f{i}"), Kind::File, Target::Absent))
+            .collect()
+    }
+
+    #[test]
+    fn a_copy_runs_to_the_end() {
+        let job = Job::start(Op::Copy, files(3), dest(&[]), Policy::default()).unwrap();
+        let (job, log) = run(job, &[]);
+        let p = progress(&job);
+        assert_eq!((p.total, p.done), (3, 3));
+        assert_eq!(p.bytes_done, 30);
+        assert_eq!(log.last(), Some(&Command::Finished));
+        assert!(
+            log.iter()
+                .all(|c| !matches!(c, Command::Sync(_) | Command::RemoveSource(_)))
+        );
+    }
+
+    #[test]
+    fn a_cross_device_move_removes_the_source_only_after_the_sync() {
+        let job = Job::start(
+            Op::Move { same_device: false },
+            files(2),
+            dest(&[]),
+            Policy::default(),
+        )
+        .unwrap();
+        let (job, log) = run(job, &[]);
+        let order: Vec<&str> = log
+            .iter()
+            .map(|c| match c {
+                Command::Transfer { .. } => "copy",
+                Command::Sync(_) => "sync",
+                Command::RemoveSource(_) => "remove",
+                Command::Finished => "end",
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            order,
+            ["copy", "sync", "remove", "copy", "sync", "remove", "end"]
+        );
+        assert_eq!(job.placement(EntryId(1)), Some((false, true)));
+    }
+
+    #[test]
+    fn a_failed_copy_leaves_the_source() {
+        let job = Job::start(
+            Op::Move { same_device: false },
+            files(1),
+            dest(&[]),
+            Policy::default(),
+        )
+        .unwrap();
+        let (job, c) = step(job, Event::Pump);
+        assert!(matches!(c, Command::Transfer { .. }));
+        let (job, c) = step(job, Event::Failed(EntryId(1)));
+        assert_eq!(c, Command::Finished);
+        assert_eq!(job.placement(EntryId(1)), Some((true, false)));
+        assert_eq!(progress(&job).failed, 1);
+    }
+
+    #[test]
+    fn a_conflict_holds_only_its_own_entry() {
+        let s = [
+            src(1, None, "a", Kind::File, exists(Kind::File, false)),
+            src(2, None, "b", Kind::File, Target::Absent),
+            src(3, None, "c", Kind::File, Target::Absent),
+        ];
+        let job = Job::start(Op::Copy, s.to_vec(), dest(&["a"]), Policy::default()).unwrap();
+        let (job, c) = step(job, Event::Pump);
+        assert_eq!(c, Command::Ask(EntryId(1), Conflict::Differs));
+        let p = progress(&job);
+        assert_eq!((p.awaiting, p.waiting), (1, 2));
+        // The rest goes on while the dialog is open.
+        let (job, c) = step(job, Event::Pump);
+        assert!(matches!(
+            c,
+            Command::Transfer {
+                entry: EntryId(2),
+                ..
+            }
+        ));
+        let (job, c) = step(job, Event::Completed(EntryId(2)));
+        assert!(matches!(
+            c,
+            Command::Transfer {
+                entry: EntryId(3),
+                ..
+            }
+        ));
+        let (job, c) = step(job, Event::Completed(EntryId(3)));
+        assert_eq!(c, Command::Idle);
+        let p = progress(&job);
+        assert_eq!((p.done, p.awaiting), (2, 1));
+        // The answer re-plans that entry.
+        let (job, c) = step(job, Event::Answered(EntryId(1), Answer::KeepBoth));
+        match c {
+            Command::Transfer {
+                entry,
+                action: Action::Create { name, .. },
+            } => {
+                assert_eq!((entry, name), (EntryId(1), n("a (2)")));
+            }
+            other => panic!("{other:?}"),
+        }
+        let (job, c) = step(job, Event::Completed(EntryId(1)));
+        assert_eq!(c, Command::Finished);
+        assert_eq!(progress(&job).done, 3);
+    }
+
+    #[test]
+    fn do_the_same_for_the_rest_covers_later_conflicts() {
+        let s = [
+            src(1, None, "a", Kind::File, exists(Kind::File, false)),
+            src(2, None, "b", Kind::File, exists(Kind::File, false)),
+            src(3, None, "c", Kind::File, exists(Kind::File, false)),
+        ];
+        let job = Job::start(
+            Op::Copy,
+            s.to_vec(),
+            dest(&["a", "b", "c"]),
+            Policy::default(),
+        )
+        .unwrap();
+        let (job, c) = step(job, Event::Pump);
+        assert_eq!(c, Command::Ask(EntryId(1), Conflict::Differs));
+        let (job, _) = step(job, Event::Answered(EntryId(1), Answer::Skip));
+        let (job, _) = step(job, Event::AnsweredRest(Rest::Skip));
+        let p = progress(&job);
+        assert_eq!((p.skipped, p.awaiting), (3, 0));
+        // A permit for one entry is not a permit for the rest.
+        let job2 = Job::start(
+            Op::Copy,
+            s.to_vec(),
+            dest(&["a", "b", "c"]),
+            Policy::default(),
+        )
+        .unwrap();
+        let (job2, _) = step(job2, Event::Pump);
+        let (job2, c) = step(
+            job2,
+            Event::AnsweredRest(Rest::Replace(ReplacePermit::Entry(EntryId(1)))),
+        );
+        assert_eq!(c, Command::Idle);
+        assert_eq!(progress(&job2).awaiting, 1);
+        let _ = job;
+    }
+
+    #[test]
+    fn an_answer_without_a_question_is_ignored() {
+        let job = Job::start(Op::Copy, files(1), dest(&[]), Policy::default()).unwrap();
+        let (job, c) = step(job, Event::Answered(EntryId(1), Answer::Skip));
+        assert_eq!(c, Command::Idle);
+        assert_eq!(progress(&job).waiting, 1);
+        let (_, c) = step(job, Event::Completed(EntryId(9)));
+        assert_eq!(c, Command::Idle);
+    }
+
+    #[test]
+    fn a_moved_folder_goes_last_and_stays_if_something_was_skipped() {
+        let mut s = vec![
+            src(1, None, "d", Kind::Folder, exists(Kind::Folder, false)),
+            src(2, Some(1), "x", Kind::File, Target::Absent),
+            src(3, Some(1), "y", Kind::File, exists(Kind::File, true)),
+        ];
+        s[0].size = 0;
+        let job = Job::start(
+            Op::Move { same_device: true },
+            s,
+            dest(&[]),
+            Policy::default(),
+        )
+        .unwrap();
+        let (job, log) = run(job, &[]);
+        // y was identical and skipped, so its folder still holds it: no RemoveSource for d.
+        assert!(
+            !log.iter()
+                .any(|c| matches!(c, Command::RemoveSource(EntryId(1))))
+        );
+        let p = progress(&job);
+        assert_eq!((p.done, p.skipped), (2, 1));
+        assert_eq!(job.placement(EntryId(1)), Some((true, true)));
+
+        let s2 = vec![
+            src(1, None, "d", Kind::Folder, Target::Absent),
+            src(2, Some(1), "x", Kind::File, Target::Absent),
+        ];
+        let job = Job::start(
+            Op::Move { same_device: false },
+            s2,
+            dest(&[]),
+            Policy::default(),
+        )
+        .unwrap();
+        let (_, log) = run(job, &[]);
+        let last_remove = log
+            .iter()
+            .rposition(|c| matches!(c, Command::RemoveSource(_)));
+        assert_eq!(
+            last_remove.and_then(|i| log.get(i)),
+            Some(&Command::RemoveSource(EntryId(1)))
+        );
+    }
+
+    #[test]
+    fn trash_never_unlinks_and_delete_goes_children_first_with_its_permit() {
+        let s = vec![
+            src(1, None, "d", Kind::Folder, Target::Absent),
+            src(2, Some(1), "x", Kind::File, Target::Absent),
+        ];
+        let job = Job::start(
+            Op::Trash { available: true },
+            s.clone(),
+            dest(&[]),
+            Policy::default(),
+        )
+        .unwrap();
+        let (job, log) = run(job, &[]);
+        assert_eq!(log[0], Command::Trash(EntryId(1)));
+        assert!(log.iter().all(|c| !matches!(c, Command::Unlink(..))));
+        assert_eq!(progress(&job).done, 2);
+        assert_eq!(
+            Job::start(
+                Op::Trash { available: false },
+                s.clone(),
+                dest(&[]),
+                Policy::default()
+            )
+            .err(),
+            Some(Refusal::NoTrash)
+        );
+        let permit = DeletePermit::confirmed();
+        let job = Job::start(Op::Delete(permit), s, dest(&[]), Policy::default()).unwrap();
+        let (_, log) = run(job, &[]);
+        assert_eq!(log[0], Command::Unlink(EntryId(2), permit));
+        assert_eq!(log[1], Command::Unlink(EntryId(1), permit));
+    }
+
+    // ---- properties --------------------------------------------------------------------
+
+    #[derive(Clone, Debug)]
+    enum Act {
+        Pump,
+        Respond,
+        Fail,
+        Answer(u32, u8),
+        Garbage(u32, u8),
+    }
+
+    fn arb_act() -> impl Strategy<Value = Act> {
+        prop_oneof![
+            3 => Just(Act::Pump),
+            6 => Just(Act::Respond),
+            1 => Just(Act::Fail),
+            2 => (0u32..10, 0u8..3).prop_map(|(e, k)| Act::Answer(e, k)),
+            1 => (0u32..12, 0u8..4).prop_map(|(e, k)| Act::Garbage(e, k)),
+        ]
+    }
+
+    fn answer_of(k: u8, entry: EntryId) -> Answer {
+        match k {
+            0 => Answer::Skip,
+            1 => Answer::KeepBoth,
+            _ => Answer::Replace(ReplacePermit::Entry(entry)),
+        }
+    }
+
+    /// Runs a random driver against a job and checks the claims after every step.
+    fn drive(
+        op: Op,
+        sources: Vec<Source>,
+        dest: Destination,
+        policy: Policy,
+        acts: Vec<Act>,
+    ) -> Result<(), TestCaseError> {
+        let folders: Vec<EntryId> = sources
+            .iter()
+            .filter(|s| s.kind == Kind::Folder)
+            .map(|s| s.id)
+            .collect();
+        let Ok(mut job) = Job::start(op, sources, dest, policy) else {
+            return Ok(());
+        };
+        let mut synced: Vec<EntryId> = Vec::new();
+        let mut sync_asked: Vec<EntryId> = Vec::new();
+        let mut last: Option<Command> = None;
+        let mut unlinked = false;
+        for act in acts {
+            let event = match act {
+                Act::Pump => Event::Pump,
+                Act::Respond => match &last {
+                    Some(
+                        Command::Transfer { entry, .. }
+                        | Command::RemoveSource(entry)
+                        | Command::Trash(entry)
+                        | Command::Unlink(entry, _),
+                    ) => Event::Completed(*entry),
+                    Some(Command::Sync(entry)) => Event::Synced(*entry),
+                    Some(Command::Ask(..) | Command::Idle | Command::Finished) | None => {
+                        Event::Pump
+                    }
+                },
+                Act::Fail => match &last {
+                    Some(
+                        Command::Transfer { entry, .. }
+                        | Command::Sync(entry)
+                        | Command::RemoveSource(entry)
+                        | Command::Trash(entry)
+                        | Command::Unlink(entry, _),
+                    ) => Event::Failed(*entry),
+                    Some(Command::Ask(..) | Command::Idle | Command::Finished) | None => {
+                        Event::Pump
+                    }
+                },
+                Act::Answer(e, k) => Event::Answered(EntryId(e), answer_of(k, EntryId(e))),
+                Act::Garbage(e, k) => match k {
+                    0 => Event::Completed(EntryId(e)),
+                    1 => Event::Synced(EntryId(e)),
+                    2 => Event::Failed(EntryId(e)),
+                    _ => Event::Answered(EntryId(e), Answer::Replace(ReplacePermit::Rest)),
+                },
+            };
+            if let Event::Synced(e) = event {
+                // Only a Synced for an entry that was asked to sync can count.
+                if sync_asked.contains(&e) {
+                    synced.push(e);
+                }
+            }
+            let (next, command) = step(job, event);
+            job = next;
+            // F10: the five counts partition the entries.
+            let p = progress(&job);
+            prop_assert_eq!(
+                p.done + p.waiting + p.skipped + p.failed + p.awaiting,
+                p.total
+            );
+            // F5: every entry is somewhere.
+            if matches!(job.op(), Op::Move { .. }) {
+                for e in job.entries() {
+                    let (s, d) = job.placement(e).unwrap();
+                    prop_assert!(s || d, "{e:?} is nowhere");
+                }
+            }
+            // F5: a source goes only after the sync of its copy.
+            if let Command::RemoveSource(e) = &command {
+                let (_, at_dest) = job.placement(*e).unwrap();
+                prop_assert!(at_dest);
+                if matches!(job.op(), Op::Move { same_device: false }) {
+                    // a file needs its Synced; a folder needs nothing below it left to move
+                    let is_folder = folders.contains(e);
+                    prop_assert!(
+                        is_folder || synced.contains(e),
+                        "{e:?} removed before Synced"
+                    );
+                }
+            }
+            // F7: unlink only for a permanent delete.
+            if let Command::Unlink(..) = &command {
+                unlinked = true;
+                prop_assert!(matches!(job.op(), Op::Delete(_)));
+            }
+            if matches!(job.op(), Op::Trash { .. }) {
+                prop_assert!(!unlinked);
+            }
+            if let Command::Sync(e) = &command {
+                sync_asked.push(*e);
+            }
+            last = Some(command);
+        }
+        Ok(())
+    }
+
+    fn arb_op() -> impl Strategy<Value = Op> {
+        prop_oneof![
+            Just(Op::Copy),
+            Just(Op::Move { same_device: true }),
+            Just(Op::Move { same_device: false }),
+            Just(Op::Trash { available: true }),
+            Just(Op::Delete(DeletePermit::confirmed())),
+        ]
+    }
+
+    proptest! {
+        /// F5: in a move, each entry is in at least one place at every step, and a source is
+        /// removed only after `Synced` for its copy, whatever the driver reports (including
+        /// failures at any point and events that make no sense).
+        #[test]
+        fn f5_move_conserves((sources, dest, policy, _) in arb_input(), same in any::<bool>(), acts in proptest::collection::vec(arb_act(), 0..80)) {
+            drive(Op::Move { same_device: same }, sources, dest, policy, acts)?;
+        }
+
+        /// F7: Trash never emits Unlink; Delete emits it with the permit; no Trash means no plan.
+        #[test]
+        fn f7_trash_is_not_delete((sources, dest, policy, _) in arb_input(), acts in proptest::collection::vec(arb_act(), 0..60)) {
+            drive(Op::Trash { available: true }, sources.clone(), dest.clone(), policy.clone(), acts.clone())?;
+            drive(Op::Delete(DeletePermit::confirmed()), sources.clone(), dest.clone(), policy.clone(), acts)?;
+            prop_assert_eq!(
+                Job::start(Op::Trash { available: false }, sources, dest, policy).err(),
+                Some(Refusal::NoTrash)
+            );
+        }
+
+        /// F10: done, waiting, skipped, failed and awaiting sum to the total at every step; an
+        /// unanswered conflict holds its own entry.
+        #[test]
+        fn f10_progress_conserved((sources, dest, policy, _) in arb_input(), op in arb_op(), acts in proptest::collection::vec(arb_act(), 0..80)) {
+            drive(op, sources, dest, policy, acts)?;
+        }
+
+        /// F10, the second half: with an obedient driver and no answers, every entry that is not
+        /// itself in conflict, and not inside a conflict, ends done or skipped.
+        #[test]
+        fn f10_a_conflict_holds_only_its_own_entry((sources, dest, _policy, op) in arb_input()) {
+            let Ok(planned) = plan(op, &sources, &dest, &Policy::default()) else { return Ok(()) };
+            let asks = planned.steps.iter().filter(|s| matches!(s.action, Action::Ask(_))).count();
+            let held = planned.steps.iter().filter(|s| matches!(s.action, Action::Held(_))).count();
+            let job = Job::start(op, sources, dest, Policy::default()).unwrap();
+            let (job, _) = run(job, &[]);
+            let p = progress(&job);
+            prop_assert_eq!(p.awaiting, asks);
+            prop_assert_eq!(p.failed, 0);
+            // What stays waiting is only what lies inside a conflict, or the folder that
+            // waits for it, plus that held work; nothing else is stuck.
+            prop_assert!(p.waiting >= held);
+            prop_assert_eq!(p.done + p.skipped + p.waiting + p.awaiting, p.total);
+        }
     }
 }

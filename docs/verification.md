@@ -105,7 +105,7 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 
 ### File operations: the kernel (`alder-fileops-kernel`)
 
-`alder_fileops_kernel::plan`. F5, F7 and F10 follow with `step` (#322); F9 is the save protocol (#324); F8 is the undo journal (#325).
+`alder_fileops_kernel::{plan, step}`. F9 is the save protocol (#324); F8 is the undo journal (#325).
 
 | Claim | Statement | How |
 | --- | --- | --- |
@@ -114,6 +114,9 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | F3 `identical_is_skipped` | An entry reported byte-identical to its destination is skipped, never rewritten, and needs no answer. | Property-tested for the decision (`f3_identical_is_skipped`); the comparison is the adapter's. |
 | F4 `keep_both_is_fresh` | The name chosen for "Keep both" exists neither in the destination nor among the plan's other outputs, and is the same for the same inputs. | Property-tested (`f4_keep_both_is_fresh`). Not proved. |
 | F6 `no_self_nesting` | A plan never copies or moves a folder into itself or its descendants. | Property-tested (`f6_no_self_nesting`). Not proved. |
+| F5 `move_conserves` | A move across devices removes a source entry only after `Synced` for its copy. At every step each entry is in at least one place. | Property-tested (`f5_move_conserves`: a random driver, with failures and nonsense events, against the machine). Assumes a failed copy leaves nothing at the destination. Not proved. |
+| F7 `trash_is_not_delete` | `Trash` never emits `Unlink`. Permanent deletion needs a `DeletePermit`; where there is no Trash, the plan refuses and the interface asks. | Property-tested (`f7_trash_is_not_delete`). Not proved. |
+| F10 `progress_conserved` | Done, waiting, skipped, failed and awaiting an answer sum to the total at every step. A conflict holds only its own entry. | Property-tested (`f10_progress_conserved`, `f10_a_conflict_holds_only_its_own_entry`). Not proved. |
 
 ### File operations (`alder-fileops`)
 

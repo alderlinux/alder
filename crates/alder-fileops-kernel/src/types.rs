@@ -54,9 +54,28 @@ pub struct Destination {
     pub inside_source: Option<EntryId>,
 }
 
+/// Permission to delete permanently. Only the dialog that says "This cannot be undone"
+/// constructs one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeletePermit(());
+
+impl DeletePermit {
+    /// The user confirmed a permanent delete.
+    pub const fn confirmed() -> Self {
+        Self(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
     Copy,
+    /// Move to the Trash. `available` says whether the volume has a Trash; if not, `plan`
+    /// refuses and the interface asks whether to delete permanently (F7).
+    Trash {
+        available: bool,
+    },
+    /// Delete permanently. Needs the permit (F7).
+    Delete(DeletePermit),
     /// A move. `same_device` says whether source and destination are on one filesystem, so a
     /// rename does it; otherwise it is a copy and the source is removed after the copy is synced.
     Move {
@@ -153,6 +172,14 @@ pub enum Action {
         permit: ReplacePermit,
     },
     Skip(SkipReason),
+    /// Move to the Trash (the whole folder, for a folder).
+    Trash,
+    /// Delete this entry permanently. A folder is deleted after what is inside it.
+    Unlink {
+        permit: DeletePermit,
+    },
+    /// Inside a folder that is trashed whole: done when it is.
+    Within(EntryId),
     /// A conflict with no answer yet. The rest of the plan goes on.
     Ask(Conflict),
     /// Inside a folder whose own conflict has no answer yet.
@@ -190,6 +217,8 @@ pub enum Refusal {
     BadAnswer(EntryId),
     /// Replace chosen where nothing can be replaced (a kind mismatch, or no conflict).
     CannotReplace(EntryId),
+    /// F7: there is no Trash here; the caller asks before deleting permanently.
+    NoTrash,
     /// No fresh name could be found (a counter that overflowed).
     NoFreshName(EntryId),
 }
