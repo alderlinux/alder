@@ -48,3 +48,23 @@ pub fn memory(sample: &ContainerStats, host_total: u64) -> Memory {
         limit,
     }
 }
+
+/// A series' samples scaled to `0.0..=1.0` against `ceiling` (or the series' own
+/// maximum when that is larger), so a flat low line stays low.
+#[must_use]
+pub fn scaled(values: &[u64], ceiling: u64) -> Vec<f64> {
+    let top = values.iter().copied().fold(ceiling, u64::max);
+    if top == 0 {
+        return values.iter().map(|_| 0.0).collect();
+    }
+    values
+        .iter()
+        .map(|v| {
+            let millionths = u128::from(*v)
+                .saturating_mul(1_000_000)
+                .checked_div(u128::from(top))
+                .unwrap_or(0);
+            f64::from(u32::try_from(millionths.min(1_000_000)).unwrap_or(1_000_000)) / 1_000_000.0
+        })
+        .collect()
+}

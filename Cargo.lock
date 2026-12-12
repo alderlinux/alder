@@ -857,6 +857,7 @@ dependencies = [
 name = "groves-ui"
 version = "0.1.1"
 dependencies = [
+ "alder-proc",
  "groves-core",
  "groves-engine",
  "groves-kernel",

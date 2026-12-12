@@ -1269,12 +1269,13 @@ struct Extras {
 }
 
 fn refresh_extras(app: &App, g: &crate::app::Grove, ex: &Extras) {
-    // CPU is a percentage; the line is scaled to at least 10 % so idle stays low.
-    ex.cpu.set(g.cpu_series.scaled(10.0));
-    ex.mem.set(
-        g.mem_series
-            .scaled(g.def.options.memory_limit.map_or(0.0, |m| m as f64)),
-    );
+    // CPU samples are tenths of a percent; the line is scaled to at least 10 % so idle stays low.
+    ex.cpu
+        .set(groves_core::stats::scaled(&g.cpu_series.values(), 100));
+    ex.mem.set(groves_core::stats::scaled(
+        &g.mem_series.values(),
+        g.def.options.memory_limit.unwrap_or(0),
+    ));
     if let Some(d) = app.card_input(g).disk {
         let whole = d.grove.saturating_add(d.image);
         ex.bar.set(if whole == 0 {

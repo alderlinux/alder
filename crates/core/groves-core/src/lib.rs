@@ -21,7 +21,6 @@ pub mod location;
 pub mod port;
 pub mod profile;
 pub mod reconcile;
-pub mod series;
 pub mod spec;
 pub mod stats;
 pub mod view;

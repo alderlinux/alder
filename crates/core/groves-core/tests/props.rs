@@ -298,7 +298,6 @@ fn update_outputs_are_parsed() {
 mod detail {
     use groves_core::history::{civil_from_days, parse_log, render_line, when, Entry, Kind, KEEP};
     use groves_core::limits::{can_update, update_body, validate, Refused, MIN_MEMORY};
-    use groves_core::series::Series;
     use groves_core::wire::SemVer;
     use proptest::prelude::*;
 
@@ -340,11 +339,10 @@ mod detail {
         }
 
         #[test]
-        fn series_never_exceeds_its_capacity_and_scales_into_range(cap in 1usize..30, xs in proptest::collection::vec(-1e6f64..1e6, 0..100)) {
-            let mut s = Series::new(cap);
-            for x in &xs { s.push(*x); }
-            prop_assert!(s.values().len() <= cap);
-            prop_assert!(s.scaled(100.0).iter().all(|v| (0.0..=1.0).contains(v)));
+        fn scaled_samples_stay_in_range(xs in proptest::collection::vec(any::<u64>(), 0..100), ceiling in any::<u64>()) {
+            let out = groves_core::stats::scaled(&xs, ceiling);
+            prop_assert_eq!(out.len(), xs.len());
+            prop_assert!(out.iter().all(|v| (0.0..=1.0).contains(v)));
         }
 
         #[test]
