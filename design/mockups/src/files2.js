@@ -188,7 +188,7 @@
     const band = `<div class="fl-band warn" style="margin:14px 22px 14px"><span class="gico" style="width:40px;height:40px;border-radius:11px;background:var(--paper-raised);color:var(--warn-text)">${icon('cloud-off', 20)}</span>
       <div class="t"><b>Connection to nas was lost</b><small>You are looking at what was here at 08:02. Copying to it has paused, nothing was lost.</small></div><div style="flex:1"></div>
       <span class="btn sm">Disconnect</span><span class="btn sm primary">${icon('rotate-cw', 14, 2)}Reconnect</span></div>`;
-    const t = (o) => `<div class="fl-tile dim"><div class="art">${o.art}</div><div class="nm">${o.name}</div><div class="mt">${o.meta}</div></div>`;
+    const t = (o) => `<div class="fl-tile dim lost"><div class="art">${o.art}</div><div class="nm">${o.name}</div><div class="mt">${o.meta}</div></div>`;
     return `<div class="fl-pad" style="padding-top:0">${band}<div class="fl-grid">${[['Lisbon', '214 items'], ['Porto', '96 items'], ['Family', '1,102 items'], ['Scans 2019', '402 items'], ['Wallpapers', '18 items']].map(([n, m]) => t({ art: F.folder(80, ''), name: n, meta: m })).join('')}
       ${[0, 1, 2].map(i => t({ art: `<div class="fl-ph-wrap">${ph(i + 6, 92, 62)}</div>`, name: 'DSC_' + (210 + i) + '.jpg', meta: '3.4 MB' })).join('')}</div></div>`;
   }

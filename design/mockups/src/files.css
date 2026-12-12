@@ -70,6 +70,9 @@
 .fl-tile.sel .mt { color: var(--accent-text); opacity: .85; }
 .fl-tile.dim .art { opacity: .55; }
 .fl-tile.dim .nm { color: var(--ink-2); }
+/* A listing whose connection was lost (15p): plainly out of reach, not just quiet. */
+.fl-tile.lost .art { opacity: .38; filter: grayscale(1); }
+.fl-tile.lost .nm, .fl-tile.lost .mt { color: var(--ink-3); }
 .fl-emb { position: absolute; right: 2px; bottom: 2px; width: 20px; height: 20px; border-radius: 99px; background: var(--paper-raised); color: var(--ink-2); display: grid; place-items: center; box-shadow: 0 0 0 1px var(--hairline-strong), 0 1px 3px #0F1A1426; }
 .fl-star { position: absolute; left: 4px; bottom: 6px; width: 18px; height: 18px; border-radius: 99px; background: var(--paper-raised); color: var(--warn); display: grid; place-items: center; box-shadow: 0 0 0 1px var(--hairline-strong); }
 .fl-star .i { fill: currentColor; }
