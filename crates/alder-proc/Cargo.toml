@@ -12,6 +12,7 @@ layer = "model"
 allowed-deps = []
 
 [dependencies]
+alder-view = { path = "../alder-view" }
 
 [dev-dependencies]
 proptest = "1"

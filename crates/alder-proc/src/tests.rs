@@ -426,3 +426,266 @@ fn fakes_script_snapshots_and_failures() {
     });
     assert_eq!(cgs.snapshot().map(|s| s.at), Ok(Millis::new(1)));
 }
+
+mod series_and_end {
+    use super::*;
+    use crate::end::*;
+    use crate::series::*;
+    use alder_view::{Label, Permille, SeriesSlot, Text};
+
+    fn pr(pid: u32) -> ProcessRef {
+        ProcessRef::new(Pid::new(pid), StartTime::new(1))
+    }
+
+    fn app(id: &str) -> GroupKey {
+        GroupKey::App(AppKey::new(id))
+    }
+
+    #[test]
+    fn a_series_is_a_ring() {
+        let mut s = Series::new(Range::Minute);
+        assert!(s.is_empty());
+        for i in 0..70u64 {
+            s.push(i);
+        }
+        assert_eq!(s.len(), 60);
+        assert_eq!(s.values().first(), Some(&10));
+        assert_eq!(s.latest(), Some(69));
+        assert_eq!(s.peak(), Some(69));
+        assert_eq!(Range::Minute.step(), Millis::new(1_000));
+    }
+
+    #[test]
+    fn stacked_groups_stay_aligned_and_late_groups_are_backfilled() {
+        let mut st = StackedSeries::new(Range::Minute);
+        st.tick(&[(app("a"), 10)]);
+        st.tick(&[(app("a"), 20), (app("b"), 5)]);
+        st.tick(&[(app("b"), 7)]);
+        assert_eq!(st.len(), 3);
+        assert_eq!(st.get(&app("a")).map(Series::values), Some(vec![10, 20, 0]));
+        assert_eq!(st.get(&app("b")).map(Series::values), Some(vec![0, 5, 7]));
+        let stacked = st.stacked();
+        assert_eq!(stacked[0], (app("a"), vec![10, 20, 0]));
+        assert_eq!(stacked[1], (app("b"), vec![10, 25, 7]));
+    }
+
+    #[test]
+    fn the_view_series_are_fractions_of_the_axis() {
+        let mut st = StackedSeries::new(Range::Minute);
+        st.tick(&[(app("a"), 250), (app("b"), 250)]);
+        st.tick(&[(app("a"), 1_000), (app("b"), 1_000)]);
+        let legend = |k: &GroupKey| match k {
+            GroupKey::App(a) if a.as_str() == "a" => Some(Legend {
+                slot: SeriesSlot::Processor,
+                name: Text::new("A"),
+                label: Label::new("A, processor").unwrap(),
+            }),
+            GroupKey::App(_) => Some(Legend {
+                slot: SeriesSlot::Memory,
+                name: Text::new("B"),
+                label: Label::new("B, memory").unwrap(),
+            }),
+            GroupKey::Grove(_) | GroupKey::System => None,
+        };
+        let view = st.to_view(Axis::Fixed(1_000), legend).unwrap();
+        assert_eq!(view.len(), 2);
+        assert_eq!(
+            view[0].points,
+            [Permille::of(250, 1_000).unwrap(), Permille::FULL]
+        );
+        assert_eq!(
+            view[1].points,
+            [Permille::of(500, 1_000).unwrap(), Permille::FULL]
+        );
+        let fit = st.to_view(Axis::Fit, legend).unwrap();
+        assert_eq!(fit[1].points.last(), Some(&Permille::FULL));
+        assert_eq!(
+            fit[1].points.first(),
+            Some(&Permille::of(500, 2_000).unwrap())
+        );
+    }
+
+    fn arb_event() -> impl Strategy<Value = EndEvent> {
+        (0u8..3, 1u32..3, 0u64..40_000, any::<bool>(), 0u8..3).prop_map(
+            |(kind, pid, now, present, permit)| {
+                let process = pr(pid);
+                let now = Millis::new(now);
+                match kind {
+                    0 => EndEvent::EndRequested { process, now },
+                    1 => EndEvent::Observed { now, present },
+                    _ => EndEvent::ForceQuitRequested {
+                        process,
+                        now,
+                        permit: match permit {
+                            0 => None,
+                            1 => Some(ForceQuitPermit::confirmed(process)),
+                            _ => Some(ForceQuitPermit::confirmed(pr(pid.saturating_add(1)))),
+                        },
+                    },
+                }
+            },
+        )
+    }
+
+    proptest! {
+        /// `Kill` only for a process that was sent `Terminate`, at least ten seconds earlier on
+        /// the logical clock, still present at the last observation, with a permit for it.
+        #[test]
+        fn ps3_force_quit_is_gated(events in proptest::collection::vec(arb_event(), 0..40)) {
+            let mut state = EndState::Idle;
+            let mut terminated: Option<(ProcessRef, Millis)> = None;
+            let mut last_present = false;
+            for event in events {
+                if let EndEvent::EndRequested { .. } = event { last_present = true; }
+                if let EndEvent::Observed { present, .. } = event { last_present = present; }
+                let (next, command) = step(state, event);
+                match command {
+                    Some(EndCommand::Terminate(p)) => {
+                        let EndEvent::EndRequested { process, now } = event else {
+                            return Err(TestCaseError::fail("Terminate without End"));
+                        };
+                        prop_assert_eq!(p, process);
+                        terminated = Some((p, now));
+                    }
+                    Some(EndCommand::Kill(p)) => {
+                        let EndEvent::ForceQuitRequested { process, now, permit } = event else {
+                            return Err(TestCaseError::fail("Kill without Force quit"));
+                        };
+                        let (t, since) = terminated.expect("Terminate came first");
+                        prop_assert_eq!(p, t);
+                        prop_assert_eq!(p, process);
+                        prop_assert!(now.get() >= since.get() + 10_000);
+                        prop_assert!(last_present);
+                        prop_assert_eq!(permit, Some(ForceQuitPermit::confirmed(p)));
+                    }
+                    None => {}
+                }
+                state = next;
+            }
+        }
+
+        /// End and Force quit are offered exactly when the machine accepts them.
+        #[test]
+        fn ps3_offered_is_what_step_accepts(events in proptest::collection::vec(arb_event(), 0..30)) {
+            let mut state = EndState::Idle;
+            for event in events {
+                for pid in 1..3 {
+                    let target = pr(pid);
+                    let o = offered(state, target);
+                    let now = match state { EndState::Ending { now, .. } => now, _ => Millis::new(0) };
+                    let end = step(state, EndEvent::EndRequested { process: target, now }).1.is_some();
+                    let fq = step(state, EndEvent::ForceQuitRequested {
+                        process: target, now, permit: Some(ForceQuitPermit::confirmed(target)),
+                    }).1.is_some();
+                    prop_assert_eq!(o, Offered { end, force_quit: fq });
+                    // Force quit is never offered where End has not been sent for that process.
+                    if o.force_quit {
+                        let ending = matches!(state, EndState::Ending { process, .. } if process == target);
+                        prop_assert!(ending);
+                    }
+                }
+                state = step(state, event).0;
+            }
+        }
+    }
+
+    #[test]
+    fn force_quit_appears_after_ten_seconds_and_not_before() {
+        let p = pr(7);
+        let (s, c) = step(
+            EndState::Idle,
+            EndEvent::EndRequested {
+                process: p,
+                now: Millis::new(1_000),
+            },
+        );
+        assert_eq!(c, Some(EndCommand::Terminate(p)));
+        assert_eq!(
+            offered(s, p),
+            Offered {
+                end: false,
+                force_quit: false
+            }
+        );
+        let (s, _) = step(
+            s,
+            EndEvent::Observed {
+                now: Millis::new(10_999),
+                present: true,
+            },
+        );
+        assert!(!offered(s, p).force_quit);
+        let (s, _) = step(
+            s,
+            EndEvent::Observed {
+                now: Millis::new(11_000),
+                present: true,
+            },
+        );
+        assert!(offered(s, p).force_quit);
+        // Without the dialog's permit nothing is sent.
+        let ask = |permit| EndEvent::ForceQuitRequested {
+            process: p,
+            now: Millis::new(11_000),
+            permit,
+        };
+        assert_eq!(step(s, ask(None)), (s, None));
+        // Another process's permit is no permit.
+        assert_eq!(
+            step(s, ask(Some(ForceQuitPermit::confirmed(pr(8))))),
+            (s, None)
+        );
+        let (s2, c) = step(s, ask(Some(ForceQuitPermit::confirmed(p))));
+        assert_eq!(c, Some(EndCommand::Kill(p)));
+        // Kill is sent once.
+        assert_eq!(step(s2, ask(Some(ForceQuitPermit::confirmed(p)))).1, None);
+        let (s3, _) = step(
+            s2,
+            EndEvent::Observed {
+                now: Millis::new(12_000),
+                present: false,
+            },
+        );
+        assert_eq!(s3, EndState::Finished { process: p });
+        assert_eq!(
+            offered(s3, p),
+            Offered {
+                end: true,
+                force_quit: false
+            }
+        );
+    }
+
+    #[test]
+    fn a_process_that_exits_on_its_own_never_offers_force_quit() {
+        let p = pr(7);
+        let (s, _) = step(
+            EndState::Idle,
+            EndEvent::EndRequested {
+                process: p,
+                now: Millis::new(0),
+            },
+        );
+        let (s, _) = step(
+            s,
+            EndEvent::Observed {
+                now: Millis::new(2_000),
+                present: false,
+            },
+        );
+        assert!(!offered(s, p).force_quit);
+    }
+
+    /// PS4: the machine's commands are signals to one process. This match is exhaustive, so a new
+    /// command (one that stops a grove's container, say) breaks the build here and has to be
+    /// argued with the claim.
+    #[test]
+    fn ps4_stop_grove_is_lifecycle() {
+        fn signal_target(c: EndCommand) -> ProcessRef {
+            match c {
+                EndCommand::Terminate(p) | EndCommand::Kill(p) => p,
+            }
+        }
+        assert_eq!(signal_target(EndCommand::Kill(pr(1))), pr(1));
+    }
+}
