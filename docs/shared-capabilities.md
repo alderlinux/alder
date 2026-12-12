@@ -26,6 +26,7 @@ The rule for adding a row is the RFC's: a second real user, not a guess. What wa
 | [Processes, series and End](#processes) | | `alder-proc`; ports `Procs`, `Cgroups` | `alder-procfs` | `Series`, `Meter`; charts | M G T | #317 to #319, #347 |
 | [Appearance](#appearance) | | `alder-appearance` | the Settings portal | `alder-ui::style` | all | #123, #243, #335, #451 |
 | [Logging](#logging) | | none: rings 0 and 1 do not log | `alder-log` | | every binary | #473, #474 |
+| [Home backup](#home-backup) | | `alder-backup`; ports `Backup`, `GroveSource`; `FakeBackup` | `alder-backup-client`; the service `alder-backupd` | the restore dialog | S, Welcome, G | #305, #568 to #570, #572 to #574 |
 | [Bus names](#bus-names) | | | one owner per name in `rings.toml` | | every process | #475, #312 |
 
 ## The contracts
@@ -87,6 +88,10 @@ Written by the appearance service (#123), read through the Settings portal by `a
 ### Logging
 
 Decision (owner, 12 December 2026): `tracing`, to the systemd journal, in every binary from day one. `alder-log` (#473) is one initialiser, `alder_log::init(app_id)`, with a filter from the environment, and a check that forbids `println!` and `eprintln!` outside command-line entry points. Ring 0 and ring 1 crates do not log: they return values and typed errors. #474 replaces today's hand-prefixed `eprintln!` sites and wires the scaffold (#336).
+
+### Home backup
+
+Planned by the [Home backup RFC](rfcs/2026-12-12-home-backup.md) (#305); nothing is built. `alder-backup` (#568) holds what is left out, the manifest, the restore choice and the port `Backup` with `FakeBackup`; #569 adds the plans, the run machine, the client and `alder-backupd`, the one process that copies, on `dev.alderlinux.Backup1`. Settings' Backup page (#572) and Welcome's restore (#573) are the two users and show the same dialog. Groves does not own backup: through `GroveSource` it lists its groves for the manifest and rebuilds one from its record (#570), and nothing else creates a grove. "The drive is connected" is `alder-fileops`' `Volumes`; files replaced by a restore go to its `Trash`.
 
 ### Bus names
 

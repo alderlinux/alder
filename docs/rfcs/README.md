@@ -67,4 +67,5 @@ Creation order.
 | [Notification model: a service that remembers, a presenter that can restart](2026-12-10-notification-model.md) | draft | not-started | [#12](https://github.com/alderlinux/alder/issues/12) |
 | [Releases, channels and signing](2026-12-10-releases-and-signing.md) | draft | not-started | [#13](https://github.com/alderlinux/alder/issues/13) |
 | [The polish programme: finish, measured on named hardware](2026-12-10-polish-programme.md) | draft | not-started | [#14](https://github.com/alderlinux/alder/issues/14) |
-| [Back up and restore a grove: one file in a folder you choose](2026-12-11-grove-backup.md) | accepted | not-started | [#305](https://github.com/alderlinux/alder/issues/305) |
+| [Back up and restore a grove: one file in a folder you choose](2026-12-11-grove-backup.md) | superseded by [Home backup](2026-12-12-home-backup.md) | n/a | none |
+| [Home backup: a plain copy of Home on a drive you choose, and your groves rebuilt on restore](2026-12-12-home-backup.md) | accepted | not-started | [#305](https://github.com/alderlinux/alder/issues/305) |
