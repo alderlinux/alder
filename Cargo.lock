@@ -65,6 +65,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-backup-client"
+version = "0.1.0"
+dependencies = [
+ "alder-backup",
+ "alder-fileops",
+ "gio",
+ "glib",
+]
+
+[[package]]
 name = "alder-backup-fs"
 version = "0.1.0"
 dependencies = [

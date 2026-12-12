@@ -609,3 +609,70 @@ fn a_grove_is_rebuilt_only_under_a_name_nobody_has() {
     );
     assert_eq!(source.rebuilt(), vec![record("web")]);
 }
+
+#[test]
+fn fake_backup_passes_the_conformance_suite() {
+    let failures = crate::conformance::run(&|f| Box::new(FakeBackup::new(f)), &|| {});
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn every_value_of_the_port_round_trips_through_the_wire() {
+    use crate::wire;
+    let s = Settings {
+        location: Some(drive()),
+        when_connected: true,
+        exclusions: Exclusions::from_rules([Rule::Caches, Rule::Folder(p("/a/b"))]),
+    };
+    assert_eq!(wire::settings_from(&wire::settings_text(&s)), Ok(s));
+    let statuses = [
+        Status::NeverBackedUp,
+        Status::LocationNotConnected,
+        Status::Running(Job::Restoring, crate::fake::half_way(Job::Restoring)),
+        Status::Done {
+            at: Mtime::new(9),
+            outcome: Outcome {
+                unreadable: vec![p("/x")],
+                ..Outcome::default()
+            },
+        },
+        Status::Restored(RestoreOutcome {
+            groves: vec![
+                (n("a"), GroveState::Running),
+                (n("b"), GroveState::Skipped),
+                (n("c"), GroveState::Failed("no".into())),
+            ],
+            ..RestoreOutcome::default()
+        }),
+        Status::Failed {
+            job: Job::BackingUp,
+            reason: Failure::LocationFull,
+            progress: None,
+        },
+    ];
+    for st in statuses {
+        assert_eq!(wire::status_from(&wire::status_text(&st)), Ok(st));
+    }
+    for e in [
+        BackupError::NoLocation,
+        BackupError::NotConnected,
+        BackupError::Unsuitable(Reason::ReadOnly),
+        BackupError::AlreadyRunning,
+        BackupError::NotRunning,
+        BackupError::NoSuchBackup(BackupId::new(4)),
+        BackupError::ChoiceRequired,
+        BackupError::Failed(Failure::Io),
+        BackupError::Unavailable,
+    ] {
+        assert_eq!(wire::error_from(&wire::error_text(&e)), e);
+    }
+    for c in [
+        None,
+        Some(choose(Answer::KeepMine)),
+        Some(choose(Answer::UseBackup)),
+    ] {
+        assert_eq!(wire::choice_from(wire::choice_text(c)), Ok(c));
+    }
+    assert!(wire::status_from("{").is_err() && wire::settings_from("[]").is_err());
+    assert_eq!(wire::error_from("nonsense"), BackupError::Unavailable);
+}

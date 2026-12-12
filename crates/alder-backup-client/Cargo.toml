@@ -1,0 +1,19 @@
+[package]
+name = "alder-backup-client"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Home backup over the bus: the Backup port as a client of dev.alderlinux.Backup1, and the matching export for any implementation of the port (the service's and the conformance test's)."
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-backup = { path = "../alder-backup" }
+gio = "0.22"
+glib = "0.22"
+
+[dev-dependencies]
+alder-fileops = { path = "../alder-fileops" }
