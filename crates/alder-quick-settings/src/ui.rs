@@ -118,35 +118,6 @@ fn open_settings(page: &str) {
     );
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use alder_apps::open::{FakeLauncher, LaunchError};
-
-    #[test]
-    fn the_gear_opens_settings_and_an_arrow_opens_its_page() {
-        let l = FakeLauncher::new();
-        open_with(&l, "");
-        open_with(&l, "kcm_pulseaudio");
-        assert_eq!(
-            l.launched(),
-            vec![
-                Launch::Activate(AppId::new("systemsettings")),
-                Launch::Activate(AppId::new("kcm_pulseaudio")),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_launch_that_fails_does_not_panic_or_stop_the_next() {
-        let l = FakeLauncher::new();
-        l.fail_next(LaunchError::NotInstalled(AppId::new("systemsettings")));
-        open_with(&l, "");
-        open_with(&l, "");
-        assert_eq!(l.launched().len(), 1);
-    }
-}
-
 impl Panel {
     pub fn new(app: &gtk::Application) -> Rc<Panel> {
         let tokens = alder_tokens::Tokens::load().ok();
@@ -507,4 +478,33 @@ fn volume_from(v: f64) -> u8 {
     (0..=100u8)
         .find(|n| f64::from(*n) >= v.round())
         .unwrap_or(100)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alder_apps::open::{FakeLauncher, LaunchError};
+
+    #[test]
+    fn the_gear_opens_settings_and_an_arrow_opens_its_page() {
+        let l = FakeLauncher::new();
+        open_with(&l, "");
+        open_with(&l, "kcm_pulseaudio");
+        assert_eq!(
+            l.launched(),
+            vec![
+                Launch::Activate(AppId::new("systemsettings")),
+                Launch::Activate(AppId::new("kcm_pulseaudio")),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_launch_that_fails_does_not_panic_or_stop_the_next() {
+        let l = FakeLauncher::new();
+        l.fail_next(LaunchError::NotInstalled(AppId::new("systemsettings")));
+        open_with(&l, "");
+        open_with(&l, "");
+        assert_eq!(l.launched().len(), 1);
+    }
 }
