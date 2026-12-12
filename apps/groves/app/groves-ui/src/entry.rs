@@ -76,6 +76,18 @@ impl Batch {
     }
 }
 
+/// The signal's arguments: `(s app_uri, a{sv} properties)`, as libunity and Plasma read them.
+#[must_use]
+pub fn payload(entry: Entry) -> glib::Variant {
+    let props = glib::VariantDict::new(None);
+    props.insert("progress-visible", entry.progress.is_some());
+    props.insert("urgent", entry.urgent);
+    if let Some(p) = entry.progress {
+        props.insert("progress", p);
+    }
+    glib::Variant::tuple_from_iter([APP_URI.to_variant(), props.end()])
+}
+
 /// Sends the entry when it changes.
 #[derive(Default)]
 pub struct Sender {
@@ -94,14 +106,7 @@ impl Sender {
             return;
         }
         let Some(conn) = connection else { return };
-        let props = glib::VariantDict::new(None);
-        props.insert("progress-visible", entry.progress.is_some());
-        props.insert("urgent", entry.urgent);
-        if let Some(p) = entry.progress {
-            props.insert("progress", p);
-        }
-        let args = (APP_URI, props.end()).to_variant();
-        match conn.emit_signal(None, PATH, INTERFACE, "Update", Some(&args)) {
+        match conn.emit_signal(None, PATH, INTERFACE, "Update", Some(&payload(entry))) {
             Ok(()) => self.last = Some(entry),
             Err(e) => tracing::warn!("could not send the launcher entry: {e}"),
         }
@@ -126,6 +131,34 @@ mod tests {
         assert_eq!(progress(&[0.5], 2, 1), Some(0.375));
         assert_eq!(progress(&[], 0, 3), None);
         assert_eq!(progress(&[0.0], 0, 0), Some(0.0));
+    }
+
+    #[test]
+    fn the_signal_is_the_unity_form_with_the_groves_desktop_entry() {
+        let v = payload(Entry {
+            progress: Some(0.25),
+            urgent: true,
+        });
+        assert_eq!(v.type_().as_str(), "(sa{sv})");
+        let (uri, props): (String, glib::VariantDict) = v.get().expect("a (sa{sv})");
+        assert_eq!(uri, "application://dev.alderlinux.Groves.desktop");
+        assert_eq!(props.lookup::<f64>("progress").expect("ok"), Some(0.25));
+        assert_eq!(
+            props.lookup::<bool>("progress-visible").expect("ok"),
+            Some(true)
+        );
+        assert_eq!(props.lookup::<bool>("urgent").expect("ok"), Some(true));
+        // Idle: the bar is hidden and carries no value.
+        let idle = payload(Entry {
+            progress: None,
+            urgent: false,
+        });
+        let (_, props): (String, glib::VariantDict) = idle.get().expect("a (sa{sv})");
+        assert_eq!(
+            props.lookup::<bool>("progress-visible").expect("ok"),
+            Some(false)
+        );
+        assert_eq!(props.lookup::<f64>("progress").expect("ok"), None);
     }
 
     fn id(n: u8) -> GroveId {
