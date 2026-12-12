@@ -27,7 +27,7 @@ An image also says what is **not** a point. Software that is not Alder's (Chrome
 
 ## Catching drift in CI
 
-Shell surfaces are rendered offscreen from the same tokens, fonts and icons as the mockups, and compared. How to render a GTK surface offscreen in CI (a headless compositor with a software renderer, or GTK's own render-node tools) is a Phase 0 spike; an earlier offscreen renderer written for another toolkit was removed.
+Shell surfaces are rendered offscreen from the same tokens, fonts and icons as the mockups, and compared. [How a window is photographed](#taking-a-screenshot) is settled for ordinary windows; layer-shell surfaces (#49) are not yet. An earlier offscreen renderer written for another toolkit was removed.
 
 | Check | What it catches | State |
 | --- | --- | --- |
@@ -38,6 +38,23 @@ Shell surfaces are rendered offscreen from the same tokens, fonts and icons as t
 | **Generated files are current**: theme files and token CSS regenerate byte for byte | A theme file edited by hand | Planned |
 
 The reference comparison blocks a merge; the mockup comparison informs the parity review. A render that changes on purpose updates its reference in the same pull request, with the before and after in the description.
+
+## Taking a screenshot
+
+```sh
+cargo build -p gallery
+cargo xtask shot --out shots/gallery-light.png --size 960x720 [--scale 2] -- target/debug/gallery --scheme light
+```
+
+`cargo xtask shot` starts the program in a headless Wayland session and writes a PNG of its first window. It exits non-zero if the program exits first or no window appears within `--timeout` (30 s). `--size` is the window's logical size; the PNG is `size x scale` pixels. Build the program first: the command does not run cargo for it.
+
+**Method (chosen by trying it).** sway on wlroots' headless backend with the pixman renderer (no GPU, no seat) hosts the window, made fullscreen so its size is exact. The program draws with GTK's Cairo renderer (`GSK_RENDERER=cairo`), with fontconfig seeing only the system fonts and `design/fonts`, and a private `XDG_*` tree so no user setting leaks in. grim takes the picture over wlr-screencopy. The window has settled when two pictures 250 ms apart are identical. A window that animates forever never settles and times out: disable the animation for the shot.
+
+**Measured** (Fedora 45 container, the gallery's palette and type pages at 960x720, scale 2): 3.4 to 4.0 s from start to PNG; two runs are byte-identical (same SHA-256). This holds for one machine and one container image; the reference-comparison check will need a tolerance until it has been measured across runners. Issue #49 (layer-shell surfaces) can reuse this session, since sway implements layer-shell; the program must be a layer surface, not an xdg window, and the fullscreen rule does not apply to it.
+
+**Needs** sway and grim. `image/vm/dev-build.sh`'s container has them (`image/vm/dev-build.sh xtask shot ...`). Elsewhere: `dnf install sway grim`, and in a container without file capabilities `setcap -r /usr/bin/sway` (sway ships with `cap_sys_nice`, which a rootless container cannot grant, so it will not start).
+
+**The gallery** (`tools/gallery`, `gallery [--scheme light|dark] [--page NAME] [--size WxH]`) shows the palette's swatches and the type scale from the tokens through `alder_ui::stylesheet`. Each kit widget issue adds a page: a function in its own module and one line in `PAGES` in `tools/gallery/src/pages.rs`. CI renders it in light and dark and uploads the PNGs as the `gallery-shots` artefact.
 
 ## Beyond a still picture
 

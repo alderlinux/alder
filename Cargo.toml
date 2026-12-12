@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/*",
     "tools/xtask",
+    "tools/gallery",
     "crates/kernel/groves-kernel",
     "crates/core/groves-core",
     "crates/adapters/groves-podman",

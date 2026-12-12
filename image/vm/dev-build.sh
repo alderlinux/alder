@@ -4,9 +4,9 @@
 # Output: target/ (git-ignored). cargo-tauten (if installed on the host) is mounted for `tauten check`.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
-podman image exists localhost/alder-buildenv:3 || podman build -t alder-buildenv:3 -f "$VM_DIR/Containerfile.buildenv" "$VM_DIR"
+podman image exists localhost/alder-buildenv:5 || podman build -t alder-buildenv:5 -f "$VM_DIR/Containerfile.buildenv" "$VM_DIR"
 [[ $# -gt 0 ]] || set -- build --release
 extra=()
 [[ -x $HOME/.cargo/bin/cargo-tauten ]] && extra+=(-v "$HOME/.cargo/bin/cargo-tauten:/usr/local/bin/cargo-tauten:ro")
 exec podman run --rm -v "$REPO":/src:Z -w /src -e CARGO_HOME=/src/target/cargo-home "${extra[@]}" \
-  localhost/alder-buildenv:3 cargo "$@"
+  localhost/alder-buildenv:5 cargo "$@"
