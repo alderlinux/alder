@@ -56,6 +56,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-backup"
+version = "0.1.0"
+dependencies = [
+ "alder-fileops",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "alder-command"
 version = "0.1.0"
 dependencies = [
