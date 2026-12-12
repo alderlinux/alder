@@ -77,12 +77,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let root = &metadata.workspace_root;
     let policy: Policy = toml::from_str(&fs::read_to_string(root.join("rings.toml"))?)?;
     let map = fs::read_to_string(root.join("docs/engineering.md"))?;
+    let served = served_names(root)?;
     let graph = Graph::load(metadata, &map)?;
     if self_check {
-        plants::run(&graph, &policy)?;
-        println!("self-check: detected all eight planted violations");
+        plants::run(&graph, &policy, &served)?;
+        println!("self-check: detected every planted violation");
     } else {
-        let findings = graph.check(&policy);
+        let findings = graph.check(&policy, &served);
         for finding in &findings {
             println!("{finding}");
         }
@@ -145,4 +146,32 @@ fn run_spawn(flags: &[String]) -> Result<(), Box<dyn Error>> {
         return Err("a crate that is not in rings.toml [spawn] starts a process".into());
     }
     Ok(())
+}
+
+/// Every bus name a D-Bus service file in the tree names, with the file: the apps' under
+/// `apps/*/data/` and the image's under `usr/share/dbus-1/services/` (#741).
+fn served_names(root: &std::path::Path) -> Result<Vec<(String, String)>, Box<dyn Error>> {
+    let mut dirs = vec![root.join("image/rootfs/usr/share/dbus-1/services")];
+    if let Ok(apps) = fs::read_dir(root.join("apps")) {
+        for app in apps {
+            dirs.push(app?.path().join("data"));
+        }
+    }
+    let mut out = Vec::new();
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().is_some_and(|e| e == "service")
+                && let Some(name) = graph::service_name(&fs::read_to_string(&path)?)
+            {
+                let file = path.strip_prefix(root).unwrap_or(&path);
+                out.push((name.to_owned(), file.to_string_lossy().replace('\\', "/")));
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
 }

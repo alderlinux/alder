@@ -25,7 +25,17 @@ const CASES: [(&str, &str, &str, &str, &str); 7] = [
     ("R7 one_owner", "edge", "app", "edge", "adapter"),
 ];
 
-pub fn run(graph: &Graph, policy: &Policy) -> Result<(), String> {
+pub fn run(graph: &Graph, policy: &Policy, served: &[(String, String)]) -> Result<(), String> {
+    // #741: a service file whose name `[bus]` does not list.
+    let mut with_plant = served.to_vec();
+    with_plant.push((
+        "dev.alderlinux.Plant".into(),
+        "plant/dev.alderlinux.Plant.service".into(),
+    ));
+    let expected = "R7 one_owner: dev.alderlinux.Plant is served (plant/dev.alderlinux.Plant.service) and not listed under [bus]";
+    if !graph.check(policy, &with_plant).contains(expected) {
+        return Err(format!("self-check missed: {expected}"));
+    }
     for (rule, tier, layer, dep_tier, dep_layer) in CASES {
         let mut copy = graph.clone();
         let mut policy = policy.clone();
@@ -54,7 +64,7 @@ pub fn run(graph: &Graph, policy: &Policy) -> Result<(), String> {
         }
         copy.0.insert("plant-caller".into(), caller);
         copy.0.insert("plant-dep".into(), dep);
-        if !copy.check(&policy).contains(&expected) {
+        if !copy.check(&policy, served).contains(&expected) {
             return Err(format!("self-check missed: {expected}"));
         }
     }
@@ -68,7 +78,7 @@ pub fn run(graph: &Graph, policy: &Policy) -> Result<(), String> {
     copy.0.insert("plant-outside".into(), outside);
     let expected =
         "R6 no_toolkit_inside: plant-open has third-party dependencies and no allowed-deps";
-    if !copy.check(policy).contains(expected) {
+    if !copy.check(policy, served).contains(expected) {
         return Err(format!("self-check missed: {expected}"));
     }
     Ok(())
@@ -84,7 +94,7 @@ mod tests {
         let mut g = Graph::default();
         g.0.insert("bad".into(), fixture("bad", "edge", "domain", &[]));
         assert!(
-            g.check(&toml::from_str(POLICY).unwrap())
+            g.check(&toml::from_str(POLICY).unwrap(), &[])
                 .iter()
                 .any(|s| s.starts_with("R1 "))
         );
@@ -93,7 +103,7 @@ mod tests {
         let mut g = Graph::default();
         g.0.insert("a".into(), fixture("a", from.0, from.1, &["b"]));
         g.0.insert("b".into(), fixture("b", to.0, to.1, &[]));
-        g.check(&toml::from_str(POLICY).unwrap())
+        g.check(&toml::from_str(POLICY).unwrap(), &[])
             .iter()
             .any(|s| s.starts_with(rule))
     }
@@ -131,7 +141,7 @@ mod tests {
             },
         );
         assert!(
-            g.check(&toml::from_str(POLICY).unwrap())
+            g.check(&toml::from_str(POLICY).unwrap(), &[])
                 .contains("R6 no_toolkit_inside: a reaches wayland-client")
         );
     }
@@ -146,13 +156,47 @@ mod tests {
         g.0.insert("serde".into(), outside);
         g.0.insert("a".into(), open.clone());
         assert!(
-            g.check(&policy).contains(
+            g.check(&policy, &[]).contains(
                 "R6 no_toolkit_inside: a has third-party dependencies and no allowed-deps"
             )
         );
         open.closed_deps = true;
         g.0.insert("a".into(), open);
-        assert!(g.check(&policy).is_empty());
+        assert!(g.check(&policy, &[]).is_empty());
+    }
+    #[test]
+    fn r7_one_owner_a_served_name_is_listed() {
+        let listed = POLICY.replace("[bus]", "[bus]\n'dev.alderlinux.A'='a'");
+        let policy: Policy = toml::from_str(&listed).unwrap();
+        let mut g = Graph::default();
+        g.0.insert("a".into(), fixture("a", "edge", "app", &[]));
+        let served = |name: &str| vec![(name.to_owned(), "a.service".to_owned())];
+        assert!(g.check(&policy, &served("dev.alderlinux.A")).is_empty());
+        // A name Alder only calls, or someone else's, is not ours to list.
+        assert!(
+            g.check(&policy, &served("org.freedesktop.Notifications"))
+                .is_empty()
+        );
+        for name in ["dev.alderlinux.B", "org.freedesktop.impl.portal.desktop.b"] {
+            assert_eq!(
+                g.check(&policy, &served(name)),
+                [format!(
+                    "R7 one_owner: {name} is served (a.service) and not listed under [bus]"
+                )]
+                .into()
+            );
+        }
+        // A listed name whose owner is not in the workspace.
+        let absent: Policy =
+            toml::from_str(&POLICY.replace("[bus]", "[bus]\n'dev.alderlinux.A'='gone'")).unwrap();
+        assert!(
+            g.check(&absent, &[])
+                .contains("R7 one_owner: dev.alderlinux.A names absent owner gone")
+        );
+        assert_eq!(
+            crate::graph::service_name("[D-BUS Service]\nName=dev.alderlinux.A\nExec=a\n"),
+            Some("dev.alderlinux.A")
+        );
     }
     #[test]
     fn r7_one_owner_allows_named_shell_consumer() {
@@ -168,7 +212,7 @@ mod tests {
         ] {
             graph.0.insert(c.name.clone(), c);
         }
-        assert!(graph.check(&policy).is_empty());
+        assert!(graph.check(&policy, &[]).is_empty());
     }
     #[test]
     fn r5_apps_are_leaves_and_foreign_app_models_are_private() {
@@ -179,7 +223,7 @@ mod tests {
             g.0.insert(name.into(), c);
         }
         assert_eq!(
-            g.check(&toml::from_str(POLICY).unwrap()),
+            g.check(&toml::from_str(POLICY).unwrap(), &[]),
             ["R5 apps_are_leaves: a -> b".to_owned()].into()
         );
     }
@@ -194,7 +238,7 @@ mod tests {
         ] {
             g.0.insert(c.name.clone(), c);
         }
-        assert!(g.check(&toml::from_str(POLICY).unwrap()).is_empty());
+        assert!(g.check(&toml::from_str(POLICY).unwrap(), &[]).is_empty());
     }
     #[test]
     fn r5_allows_crates_of_one_app_to_depend_on_each_other() {
@@ -204,6 +248,6 @@ mod tests {
             c.app = Some("groves".into());
             g.0.insert(name.into(), c);
         }
-        assert!(g.check(&toml::from_str(POLICY).unwrap()).is_empty());
+        assert!(g.check(&toml::from_str(POLICY).unwrap(), &[]).is_empty());
     }
 }

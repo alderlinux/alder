@@ -150,8 +150,17 @@ impl Graph {
         Ok(graph)
     }
 
-    pub fn check(&self, policy: &Policy) -> BTreeSet<String> {
+    /// The ring rules, and the names in `served` (a bus name and the service file that names it)
+    /// against `[bus]`.
+    pub fn check(&self, policy: &Policy, served: &[(String, String)]) -> BTreeSet<String> {
         let mut out = BTreeSet::new();
+        for (name, file) in served {
+            if ours(name) && !policy.bus.contains_key(name) {
+                out.insert(format!(
+                    "R7 one_owner: {name} is served ({file}) and not listed under [bus]"
+                ));
+            }
+        }
         let members: BTreeSet<_> = self
             .0
             .values()
@@ -247,6 +256,19 @@ impl Graph {
             }
         }
     }
+}
+
+/// A name Alder serves under its own prefix, or a portal backend: the ones `[bus]` must list.
+fn ours(name: &str) -> bool {
+    name.starts_with("dev.alderlinux.") || name.starts_with("org.freedesktop.impl.portal.")
+}
+
+/// The `Name=` of a D-Bus service file.
+pub fn service_name(text: &str) -> Option<&str> {
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix("Name="))
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
 }
 
 fn toolkit(name: &str) -> bool {
