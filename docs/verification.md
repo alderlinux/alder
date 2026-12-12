@@ -194,7 +194,7 @@ What is not claimed: that the adapter starts what a plan says (the adapter issue
 | CF3 `edit_is_local` | `edit(text, key, value)` parses, reads back `value` at `key`, and keeps every other line of `text` in order: comments, order, spacing and unknown keys survive. Setting a key to the value it has returns the text unchanged. | Property-tested, with a mutant that rewrites the document (`cf3_the_property_catches_an_edit_that_rewrites`) |
 | CF4 `unknown_kept` | A key the schema does not know is never an error, never removed by an edit, and is reported once. | Property-tested, with a mutant that drops unknown lines (`cf4_the_property_catches_an_edit_that_drops_unknown_keys`) |
 | CF5 `link_never_replaced` | For any chain of links, the write plan contains no step that writes over or beside a link: it writes beside the final target, or returns `Managed`. | Property-tested, with a mutant that writes the link's own path when the target is read-only (`cf5_the_property_catches_a_plan_that_replaces_a_link`) |
-| CF6 `derived_is_a_function` | Derived files are a function of the effective configuration and the tokens: the same input gives the same bytes, and no derived file is an input. | Not written (the derived-file generator, #598) |
+| CF6 `derived_is_a_function` | Derived files are a function of the effective configuration and the tokens: the same input gives the same bytes, and no derived file is an input. | Tested for the appearance service: `cf6_derived_is_a_function` (`alder-appearance-core`) writes the same choice with other spacing, comments, key order and layers and gets the same plan; the carry-over and the managed file are tested in `alder-appearance`. The rest of the derived files are #598 |
 
 What is not claimed: that the adapter reads what is on a disk (the adapter issue's tests do), that a person sees a banner, and what a derived file says.
 
@@ -205,7 +205,7 @@ What is not claimed: that the adapter reads what is on a disk (the adapter issue
 | Claim | Statement | How |
 | --- | --- | --- |
 | T1 contrast | Ink on paper, accent ink on accent, and every text colour on every surface it is used on meet a stated contrast ratio in both palettes. | Tested over the tokens (floats; not kernel). Run today over light, light with more contrast and warm charcoal (4.5:1 for text, 3:1 for the third ink) and every accent. Two pairs miss and are held where they are, issue #446: light `ink-3` on `paper` 2.94:1 and the ochre accent's label 4.02:1. |
-| T2 generation is a function | The same tokens produce byte-identical theme files; committed generated files match (`cargo tauten generated`). | Tested: determinism, and the committed `gtk-4.0/gtk.css` equals the generator's output (`alder-appearance` test, in CI's `cargo test`). `cargo tauten generated` is not wired. |
+| T2 generation is a function (see CF6) | The same tokens produce byte-identical theme files; committed generated files match (`cargo tauten generated`). | Tested: determinism, and the committed `gtk-4.0/gtk.css` equals the generator's output (`alder-appearance` test, in CI's `cargo test`). `cargo tauten generated` is not wired. |
 | T3 no structure | Colour files generated for other people's GTK apps contain only colour definitions. | Tested by parsing the output, for every accent |
 
 ### Architecture: the rings hold

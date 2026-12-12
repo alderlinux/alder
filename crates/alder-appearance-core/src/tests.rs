@@ -32,7 +32,7 @@ fn decide_is_total_over_valid_preferences() {
     let t = tokens();
     for p in every_preference(&t) {
         assert!(p.is_valid(&t));
-        let plan = decide(&t, &p).unwrap_or_else(|| panic!("{p:?}"));
+        let plan = plan(&t, &p).unwrap_or_else(|| panic!("{p:?}"));
         assert_eq!(plan.settings.len(), 3);
     }
 }
@@ -42,14 +42,14 @@ fn unknown_names_have_no_plan() {
     let t = tokens();
     let mut p = Preference::defaults(&t);
     p.accent = "teal".into();
-    assert!(decide(&t, &p).is_none() && !p.is_valid(&t));
+    assert!(plan(&t, &p).is_none() && !p.is_valid(&t));
 }
 
 #[test]
 fn every_file_has_one_owner_and_says_it_is_generated() {
     let t = tokens();
     for p in every_preference(&t) {
-        let plan = decide(&t, &p).unwrap();
+        let plan = plan(&t, &p).unwrap();
         let mut seen = HashSet::new();
         for f in &plan.files {
             assert!(seen.insert((f.root, f.path)), "{} listed twice", f.path);
@@ -79,7 +79,7 @@ fn a_style_change_moves_every_surface_together() {
         style: Style::Dark,
         ..light.clone()
     };
-    let (a, b) = (decide(&t, &light).unwrap(), decide(&t, &dark).unwrap());
+    let (a, b) = (plan(&t, &light).unwrap(), plan(&t, &dark).unwrap());
     // libadwaita: one file with both palettes, so it does not change.
     assert_eq!(a.files[0], b.files[0]);
     // GTK 3, the KDE scheme (and so the decorations), GNOME's setting and the portal all change.
@@ -93,32 +93,51 @@ fn a_style_change_moves_every_surface_together() {
 #[test]
 fn copper_snaps_to_orange_for_gnome_but_the_exact_colour_is_reported() {
     let t = tokens();
-    let plan = decide(&t, &Preference::defaults(&t)).unwrap();
+    let plan = plan(&t, &Preference::defaults(&t)).unwrap();
     assert_eq!(plan.settings[2].value, "orange");
     assert!((plan.portal.accent.0 - 184.0 / 255.0).abs() < 1e-9);
 }
 
 #[test]
-fn state_round_trips_and_is_lenient() {
+fn the_configuration_gives_the_choice_and_a_bad_accent_is_the_default() {
+    use alder_config::areas::appearance::SCHEMA;
+    use alder_config::{Layer, Source, resolve};
     let t = tokens();
-    for p in every_preference(&t) {
-        assert_eq!(Preference::from_state(&p.to_state(), &t), p);
-    }
+    let of = |text: &str| {
+        let (c, _) = resolve(
+            &SCHEMA,
+            &[Layer {
+                source: Source::User,
+                text,
+            }],
+        );
+        Preference::from_config(&c, &t)
+    };
     let d = Preference::defaults(&t);
-    assert_eq!(Preference::from_state("", &t), d);
-    assert_eq!(
-        Preference::from_state("style=neon\naccent=plaid\nfuture-key=1\n\u{0}garbage", &t),
-        d
-    );
-    let p = Preference::from_state("style=dark\nfuture-key=1\n", &t);
-    assert_eq!(p.style, Style::Dark);
+    assert_eq!(of(""), d);
+    assert_eq!(of("style = \"dark\"\n").style, Style::Dark);
+    assert_eq!(of("style = \"neon\"\naccent = \"plaid\"\n"), d);
+}
+
+#[test]
+fn the_old_state_file_carries_over_what_it_can() {
+    let t = tokens();
+    assert!(Carryover::parse("", &t).is_empty());
+    let c = Carryover::parse("style=dark\naccent=plaid\nfuture-key=1\n", &t);
+    assert_eq!(c.style, Some(Style::Dark));
+    assert_eq!(c.accent, None);
+    let d = Preference::defaults(&t);
+    // Where appearance.toml said something, the file wins.
+    assert_eq!(c.onto(&d, true, false).style, Style::Light);
+    assert_eq!(c.onto(&d, false, false).style, Style::Dark);
 }
 
 proptest! {
     #[test]
-    fn from_state_never_panics_and_is_always_valid(s in "\\PC{0,120}") {
+    fn carry_over_never_panics_and_is_always_valid(s in "\\PC{0,120}") {
         let t = tokens();
-        prop_assert!(Preference::from_state(&s, &t).is_valid(&t));
+        let d = Preference::defaults(&t);
+        prop_assert!(Carryover::parse(&s, &t).onto(&d, false, false).is_valid(&t));
     }
 
     #[test]
@@ -126,15 +145,15 @@ proptest! {
         let t = tokens();
         let ps = every_preference(&t);
         let p = &ps[i % ps.len()];
-        prop_assert_eq!(decide(&t, p), decide(&t, p));
+        prop_assert_eq!(plan(&t, p), plan(&t, p));
     }
 }
 
 #[test]
 fn the_portal_reports_the_scheme_and_the_exact_accent() {
     let t = tokens();
-    let light = decide(&t, &Preference::defaults(&t)).unwrap().portal;
-    let dark = decide(
+    let light = plan(&t, &Preference::defaults(&t)).unwrap().portal;
+    let dark = plan(
         &t,
         &Preference {
             style: Style::Dark,
@@ -180,4 +199,45 @@ fn namespace_filters() {
         &f(&["org.freedesktop"]),
         "org.freedesktop.appearance"
     ));
+}
+
+proptest! {
+    /// Claim CF6 (`derived_is_a_function`): what is derived depends on the effective
+    /// configuration and the tokens, and on nothing else: the same choice written with other
+    /// comments, spacing, key order or a layer that says the same gives the same plan.
+    #[test]
+    fn cf6_derived_is_a_function(
+        dark in any::<bool>(),
+        accent in 0usize..16,
+        pad in "[ \\t]{0,3}",
+        note in "[a-z ]{0,20}",
+        reorder in any::<bool>(),
+        twice in any::<bool>(),
+    ) {
+        use alder_config::areas::appearance::SCHEMA;
+        use alder_config::{Layer, Source, resolve};
+        let t = tokens();
+        let names = t.accent_names().0;
+        let name = names[accent % names.len()];
+        let style = if dark { "dark" } else { "light" };
+        let a = format!("style = \"{style}\"\naccent = \"{name}\"\n");
+        let b = if reorder {
+            format!("# {note}\naccent{pad}={pad}\"{name}\"\nstyle{pad}={pad}\"{style}\" # {note}\n")
+        } else {
+            format!("style{pad}={pad}\"{style}\"\n# {note}\naccent{pad}={pad}\"{name}\"\n")
+        };
+        let plan_of = |user: &str, admin: &str| {
+            let layers = [
+                Layer { source: Source::User, text: user },
+                Layer { source: Source::Admin, text: admin },
+            ];
+            let (c, _) = resolve(&SCHEMA, &layers);
+            decide(&t, &c)
+        };
+        let first = plan_of(&a, "");
+        prop_assert_eq!(&first, &plan_of(&b, ""));
+        // The same choice from another layer, shadowed by the user's own.
+        prop_assert_eq!(&first, &plan_of(&b, if twice { "style = \"light\"\n" } else { &a }));
+        prop_assert!(first.is_some());
+    }
 }

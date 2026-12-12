@@ -6,19 +6,7 @@ use alder_config_gio::Store;
 use crate::{Outcome, schema_for};
 
 pub fn message(d: &Diagnostic) -> String {
-    let key = d.key.as_deref().unwrap_or("");
-    match &d.reason {
-        Reason::Syntax(m) => m.clone(),
-        Reason::WrongKind { expected } => format!("{key} must be {expected}"),
-        Reason::OutOfRange { min, max } => format!("{key} must be between {min} and {max}"),
-        Reason::UnknownValue { allowed } => {
-            let shown: Vec<&str> = allowed.iter().take(12).map(String::as_str).collect();
-            format!("{key} is not one of: {}", shown.join(", "))
-        }
-        Reason::UnknownKey { nearest: Some(n) } => format!("unknown key {key} (did you mean {n}?)"),
-        Reason::UnknownKey { nearest: None } => format!("unknown key {key}"),
-        Reason::EarlierName { current } => format!("{key} is an earlier name of {current}"),
-    }
+    d.message()
 }
 
 pub fn severity(d: &Diagnostic) -> &'static str {

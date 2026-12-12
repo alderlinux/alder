@@ -16,6 +16,8 @@ name = "alder-appearance"
 version = "0.1.0"
 dependencies = [
  "alder-appearance-core",
+ "alder-config",
+ "alder-config-gio",
  "alder-domain",
  "alder-log",
  "alder-theme-bridges",
@@ -28,6 +30,7 @@ dependencies = [
 name = "alder-appearance-core"
 version = "0.1.0"
 dependencies = [
+ "alder-config",
  "alder-theme-bridges",
  "proptest",
 ]
