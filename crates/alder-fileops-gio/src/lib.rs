@@ -54,10 +54,12 @@
 pub mod convert;
 pub mod error;
 mod fs;
+mod recents;
 mod trash;
 mod volumes;
 mod watch;
 
 pub use fs::GioFs;
+pub use recents::GioRecents;
 
 pub use alder_fileops::FsError as Error;

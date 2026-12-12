@@ -14,3 +14,11 @@ fn make() -> (MemFs, Path) {
 fn memfs_passes_the_shared_suite() {
     assert_eq!(conformance::all(make, std::thread::sleep), Ok(()));
 }
+
+#[test]
+fn memrecents_passes_the_shared_suite() {
+    assert_eq!(
+        conformance::recents(crate::MemRecents::new, std::thread::sleep),
+        Ok(())
+    );
+}

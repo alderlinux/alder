@@ -89,9 +89,16 @@ impl fmt::Display for RecentsError {
 impl std::error::Error for RecentsError {}
 
 /// The receiving end of a subscription to the list's changes. Dropping it stops it.
-#[derive(Debug)]
 pub struct RecentsEvents {
     events: Receiver<RecentsChange>,
+    /// Whatever the implementation needs dropped with it (a monitor thread's stop signal).
+    _guard: Option<Box<dyn Send>>,
+}
+
+impl fmt::Debug for RecentsEvents {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("RecentsEvents")
+    }
 }
 
 /// The sending end an implementation keeps.
@@ -102,8 +109,20 @@ pub struct RecentsPublisher {
 
 impl RecentsEvents {
     pub fn channel() -> (RecentsPublisher, RecentsEvents) {
+        RecentsEvents::channel_guarded(None)
+    }
+
+    /// A connected pair whose receiving end owns `guard`: dropping it drops the guard, so an
+    /// adapter can stop its monitor with the subscription.
+    pub fn channel_guarded(guard: Option<Box<dyn Send>>) -> (RecentsPublisher, RecentsEvents) {
         let (events, rx) = mpsc::channel();
-        (RecentsPublisher { events }, RecentsEvents { events: rx })
+        (
+            RecentsPublisher { events },
+            RecentsEvents {
+                events: rx,
+                _guard: guard,
+            },
+        )
     }
 
     pub fn next(&self) -> Option<RecentsChange> {
