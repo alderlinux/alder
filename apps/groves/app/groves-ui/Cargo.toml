@@ -10,6 +10,9 @@ publish = false
 [dependencies]
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-proc = { path = "../../../../crates/alder-proc" }
+alder-tokens = { path = "../../../../crates/alder-tokens" }
+alder-ui = { path = "../../../../crates/alder-ui" }
+alder-view = { path = "../../../../crates/alder-view" }
 groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }
 groves-core = { path = "../../../../crates/core/groves-core" }
 groves-engine = { path = "../../../../crates/adapters/groves-engine" }

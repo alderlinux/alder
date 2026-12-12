@@ -3,6 +3,9 @@
 
 use crate::app::{App, Msg, Page, Widgets};
 use crate::detail::{Bar, Spark};
+use alder_view::{
+    Action, ActionId, Chip, Dye, EmptyState, IconName, Label as ViewLabel, Monogram, Text, Toast,
+};
 use groves_core::curated::Tile;
 use groves_core::format;
 use groves_core::view::{Block, CardView, Middle, Pill, Stat, Tone};
@@ -13,7 +16,8 @@ use relm4::{adw, gtk};
 
 /// The fixed frame of the window.
 pub struct Ui {
-    pub toasts: adw::ToastOverlay,
+    /// The window's content, under the slot a toast appears in.
+    pub toasts: gtk::Box,
     pub sidebar_list: gtk::ListBox,
     pub storage_label: gtk::Label,
     pub storage_sub: gtk::Label,
@@ -70,20 +74,29 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
-fn tile_widget(ch: char, tile: Tile, size: &str) -> gtk::Label {
-    let l = gtk::Label::builder()
-        .label(ch.to_string())
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .build();
-    l.add_css_class("groves-tile");
-    l.add_css_class(&format!("tile-{}", tile.token()));
+/// The kit's monogram in a grove's dye, at the size Groves draws it (`""`, `"small"`, `"large"`).
+fn tile_widget(ch: char, tile: Tile, size: &str) -> gtk::Widget {
+    let dye = match tile {
+        Tile::Ochre => Dye::Ochre,
+        Tile::Fen => Dye::Fen,
+        Tile::Slate => Dye::Slate,
+        Tile::Clay => Dye::Clay,
+        Tile::Moss => Dye::Moss,
+        Tile::Heather => Dye::Heather,
+    };
+    let letter = Monogram::new(ch).or_else(|_| Monogram::new('?')).ok();
+    let w = match letter {
+        Some(m) => alder_ui::widgets::monogram(m, dye, size == "small"),
+        None => gtk::Label::new(None).upcast(),
+    };
+    w.add_css_class("groves-tile");
     if !size.is_empty() {
-        l.add_css_class(size);
+        w.add_css_class(size);
     }
-    l
+    w
 }
 
+/// The modifier class of a block's tone (the stats strip's replacement keeps Groves' own look).
 fn tone_class(t: Tone) -> &'static str {
     match t {
         Tone::Neutral => "",
@@ -94,21 +107,19 @@ fn tone_class(t: Tone) -> &'static str {
     }
 }
 
-fn pill_widget(p: &Pill) -> gtk::Box {
-    let b = gtk::Box::builder()
-        .spacing(6)
-        .valign(gtk::Align::Center)
-        .build();
-    b.add_css_class("groves-pill");
-    let class = tone_class(p.tone);
-    if !class.is_empty() {
-        b.add_css_class(class);
+fn view_tone(t: Tone) -> alder_view::Tone {
+    match t {
+        Tone::Neutral => alder_view::Tone::Neutral,
+        Tone::Ok => alder_view::Tone::Ok,
+        Tone::Accent => alder_view::Tone::Accent,
+        Tone::Warn => alder_view::Tone::Warn,
+        Tone::Danger => alder_view::Tone::Danger,
     }
-    let dot = gtk::Box::builder().valign(gtk::Align::Center).build();
-    dot.add_css_class("groves-pill-dot");
-    b.append(&dot);
-    b.append(&gtk::Label::new(Some(p.word)));
-    b
+}
+
+/// The kit's status pill.
+fn pill_widget(p: &Pill) -> gtk::Widget {
+    alder_ui::widgets::status_pill(view_tone(p.tone), &Text::new(p.word))
 }
 
 fn dot_class(state: &State) -> &'static str {
@@ -524,17 +535,23 @@ impl CardWidget {
         let name_row = gtk::Box::builder().spacing(8).build();
         name_row.append(&label(&v.name, &["groves-card-name"]));
         if v.is_default {
-            let chip = gtk::Box::builder().spacing(4).build();
-            chip.add_css_class("groves-chip");
-            chip.append(&gtk::Image::from_icon_name("starred-symbolic"));
-            chip.append(&gtk::Label::new(Some("Default")));
+            let chip = IconName::new("star")
+                .map(|icon| Chip::Tag {
+                    icon: Some(icon),
+                    text: Text::new("Default"),
+                })
+                .unwrap_or(Chip::Tag {
+                    icon: None,
+                    text: Text::new("Default"),
+                });
+            let chip = alder_ui::widgets::chip(&chip);
             name_row.append(&chip);
         }
         names.append(&name_row);
         let sub = gtk::Box::builder().spacing(6).build();
         sub.append(&label(&v.title, &["groves-card-sub"]));
         sub.append(&label("·", &["groves-faint"]));
-        let img = label(&v.image_short, &["groves-card-sub", "groves-mono"]);
+        let img = label(&v.image_short, &["groves-card-sub", "mono", "groves-mono"]);
         img.set_ellipsize(gtk::pango::EllipsizeMode::End);
         sub.append(&img);
         names.append(&sub);
@@ -700,9 +717,17 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .min_sidebar_width(230.0)
         .max_sidebar_width(260.0)
         .build();
-    let toasts = adw::ToastOverlay::new();
-    toasts.set_child(Some(&split));
-    window.set_content(Some(&toasts));
+    // A toast is the kit's, in a slot over the bottom of the window.
+    let toast_slot = gtk::Box::builder()
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::End)
+        .margin_bottom(24)
+        .build();
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&split));
+    overlay.add_overlay(&toast_slot);
+    window.set_content(Some(&overlay));
+    let toasts = toast_slot;
 
     // Sidebar clicks.
     {
@@ -781,31 +806,51 @@ fn status_page(
     buttons: &[Button],
     sender: &ComponentSender<App>,
 ) -> gtk::Widget {
-    let page = adw::StatusPage::builder()
-        .icon_name(icon)
-        .title(title)
-        .description(text)
-        .vexpand(true)
-        .build();
-    let row = gtk::Box::builder()
-        .spacing(12)
-        .halign(gtk::Align::Center)
-        .build();
-    for (text, make, primary) in buttons {
-        let b = gtk::Button::builder().label(*text).build();
-        b.add_css_class("pill");
-        if *primary {
-            b.add_css_class("suggested-action");
+    let actions = buttons
+        .iter()
+        .enumerate()
+        .filter_map(|(n, (words, _, primary))| {
+            let mut a = Action::new(
+                ActionId::new(format!("button-{n}")).ok()?,
+                Text::new(*words),
+                ViewLabel::new(*words).ok()?,
+            );
+            if *primary {
+                a.emphasis = alder_view::Emphasis::Primary;
+            }
+            Some(a)
+        })
+        .collect();
+    let makers: Vec<fn() -> Msg> = buttons.iter().map(|(_, make, _)| *make).collect();
+    let tx = sender.input_sender().clone();
+    empty(icon, title, text, actions, move |id| {
+        let n = id
+            .as_str()
+            .strip_prefix("button-")
+            .and_then(|n| n.parse::<usize>().ok());
+        if let Some(make) = n.and_then(|n| makers.get(n)) {
+            tx.emit(make());
         }
-        let tx = sender.input_sender().clone();
-        let make = *make;
-        b.connect_clicked(move |_| tx.emit(make()));
-        row.append(&b);
-    }
-    if !buttons.is_empty() {
-        page.set_child(Some(&row));
-    }
-    page.upcast()
+    })
+}
+
+/// The kit's empty state: a ring with an icon, a headline, an explanation and the next actions.
+fn empty(
+    icon: &str,
+    title: &str,
+    text: &str,
+    actions: Vec<Action>,
+    on_action: impl Fn(&ActionId) + 'static,
+) -> gtk::Widget {
+    let view = EmptyState {
+        icon: IconName::new(icon).unwrap_or_else(|_| {
+            IconName::new("dialog-information-symbolic").expect("a valid name")
+        }),
+        title: Text::new(title),
+        body: (!text.is_empty()).then(|| Text::new(text)),
+        actions,
+    };
+    alder_ui::widgets::empty_state(&view, on_action)
 }
 
 fn first_run(sender: &ComponentSender<App>) -> gtk::Widget {
@@ -1393,12 +1438,7 @@ fn library_page(title: &str, text: &str, content: Option<gtk::Widget>) -> gtk::W
     page.append(&intro);
     match content {
         Some(c) => page.append(&c),
-        None => page.append(
-            &adw::StatusPage::builder()
-                .title(title)
-                .vexpand(true)
-                .build(),
-        ),
+        None => page.append(&empty("folder-symbolic", title, "", Vec::new(), |_| {})),
     }
     let scroll = gtk::ScrolledWindow::builder()
         .child(&page)
@@ -1559,20 +1599,24 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     };
     if !structure_same || shapes_changed || r.screen.is_none() {
         let child: gtk::Widget = match &screen {
-            Screen::Connecting => adw::StatusPage::builder()
-                .title("Connecting to Podman")
-                .icon_name("network-server-symbolic")
-                .build()
-                .upcast(),
+            Screen::Connecting => empty(
+                "network-server-symbolic",
+                "Connecting to Podman",
+                "",
+                Vec::new(),
+                |_| {},
+            ),
             Screen::Failed(e) => diagnosis(e, sender),
             Screen::FirstRun => first_run(sender),
             Screen::All(..) => {
                 if shown.is_empty() {
-                    adw::StatusPage::builder()
-                        .title("No grove matches")
-                        .icon_name("system-search-symbolic")
-                        .build()
-                        .upcast()
+                    empty(
+                        "system-search-symbolic",
+                        "No grove matches",
+                        "",
+                        Vec::new(),
+                        |_| {},
+                    )
                 } else {
                     cards_page(r, sender, &shown)
                 }
@@ -1725,7 +1769,16 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     if let Some(t) = &app.toast {
         if app.toast_seq != r.toast_seq {
             r.toast_seq = app.toast_seq;
-            ui.toasts.add_toast(adw::Toast::new(t));
+            while let Some(old) = ui.toasts.first_child() {
+                ui.toasts.remove(&old);
+            }
+            let view = Toast {
+                text: Text::new(t.as_str()),
+                tone: alder_view::Tone::Neutral,
+                undo: None,
+            };
+            ui.toasts
+                .append(&alder_ui::widgets::toast(&view, |_| {}, || {}));
         }
     }
 }
