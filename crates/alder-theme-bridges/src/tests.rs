@@ -564,3 +564,20 @@ fn t2_committed_source_schemes_match_the_generator() {
         );
     }
 }
+
+// T1: the taskbar jump list sits on the shell panel and reads in the shell ink, not the app ink,
+// which is dim on the dark panel (#714). The ink on the panel is held to 4.5:1 above.
+#[test]
+fn t1_the_jump_list_uses_the_shell_ink_for_its_rows() {
+    let t = tokens();
+    for (mode, p) in every_palette(&t) {
+        let css = crate::shell::shell_stylesheet(&t, &p, false);
+        let at = css.find("popover.task-menu button {").unwrap_or(0);
+        let rule = css
+            .get(at..)
+            .and_then(|r| r.split('}').next())
+            .unwrap_or_default();
+        assert!(rule.contains("@alder-shell-ink"), "{mode}: {rule}");
+        assert!(css.contains("popover.task-menu separator"), "{mode}");
+    }
+}
