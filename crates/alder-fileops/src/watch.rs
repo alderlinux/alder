@@ -60,9 +60,17 @@ impl Change {
 }
 
 /// The receiving end of a watch. Dropping it stops the watch.
-#[derive(Debug)]
 pub struct Subscription {
     events: Receiver<Change>,
+    /// Whatever the implementation needs dropped when the subscription is (a monitor thread's
+    /// stop signal).
+    _guard: Option<Box<dyn Send>>,
+}
+
+impl std::fmt::Debug for Subscription {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Subscription")
+    }
 }
 
 /// The sending end an implementation of [`Watch`] keeps. [`Publisher::send`] reports whether the
@@ -75,8 +83,20 @@ pub struct Publisher {
 impl Subscription {
     /// A connected pair, for implementations of [`Watch`].
     pub fn channel() -> (Publisher, Subscription) {
+        Subscription::channel_guarded(None)
+    }
+
+    /// A connected pair whose subscription owns `guard`: dropping the subscription drops it, so an
+    /// adapter can stop its monitor the moment the watch is dropped.
+    pub fn channel_guarded(guard: Option<Box<dyn Send>>) -> (Publisher, Subscription) {
         let (events, rx) = mpsc::channel();
-        (Publisher { events }, Subscription { events: rx })
+        (
+            Publisher { events },
+            Subscription {
+                events: rx,
+                _guard: guard,
+            },
+        )
     }
 
     /// The next event if one is waiting; never blocks.

@@ -1,0 +1,20 @@
+[package]
+name = "alder-fileops-gio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The real side of alder-fileops: local files, the Trash, volumes and the change monitor, through GIO"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-fileops = { path = "../alder-fileops" }
+gio = "0.22"
+gio-unix = { version = "0.22", features = ["v2_84"] }
+glib = "0.22"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,347 @@
+//! [`Tree`] over GIO.
+
+use std::io::Read;
+
+use alder_fileops::{
+    Comparison, ContentHash, Entry, EntryKind, FsError, Path, RenameMode, Stamp, Tree, WriteMode,
+};
+use gio::prelude::*;
+
+use crate::convert::{self, ATTRIBUTES};
+use crate::error::map;
+
+/// The adapter. Cheap to create; holds only the cancel switch.
+#[derive(Debug, Default)]
+pub struct GioFs {
+    cancellable: gio::Cancellable,
+    home_trash: Option<std::path::PathBuf>,
+}
+
+impl GioFs {
+    pub fn new() -> GioFs {
+        GioFs::default()
+    }
+
+    /// An adapter whose home Trash is `dir` (with `files/` and `info/` inside) instead of
+    /// `$XDG_DATA_HOME/Trash`. Files on the same filesystem as `dir` are trashed into it; others
+    /// go where `g_file_trash` puts them (the `.Trash-$uid` of their filesystem). Tests use it
+    /// to keep a run away from the user's Trash.
+    pub fn with_home_trash(dir: std::path::PathBuf) -> GioFs {
+        GioFs {
+            cancellable: gio::Cancellable::new(),
+            home_trash: Some(dir),
+        }
+    }
+
+    pub(crate) fn home_trash(&self) -> std::path::PathBuf {
+        self.home_trash
+            .clone()
+            .unwrap_or_else(|| glib::user_data_dir().join("Trash"))
+    }
+
+    /// Makes the call in flight, and every later one, fail with [`FsError::Interrupted`] until
+    /// [`reset`](GioFs::reset). Safe to call from another thread through a [`Canceller`].
+    pub fn cancel(&self) {
+        self.cancellable.cancel();
+    }
+
+    /// A handle that cancels from another thread.
+    pub fn canceller(&self) -> Canceller {
+        Canceller(self.cancellable.clone())
+    }
+
+    /// Clears a cancellation.
+    pub fn reset(&mut self) {
+        self.cancellable = gio::Cancellable::new();
+    }
+
+    pub(crate) fn token(&self) -> Option<&gio::Cancellable> {
+        Some(&self.cancellable)
+    }
+
+    fn query(&self, path: &Path) -> Result<gio::FileInfo, FsError> {
+        convert::file(path)
+            .query_info(
+                ATTRIBUTES,
+                gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                self.token(),
+            )
+            .map_err(|e| map(&e, path))
+    }
+
+    /// The folder `path` goes in, which must exist and be a folder.
+    fn parent_folder(&self, path: &Path) -> Result<(), FsError> {
+        let Some(parent) = path.parent() else {
+            return Err(FsError::IsRoot);
+        };
+        if parent.is_root() {
+            return Ok(());
+        }
+        let info = self.query(&parent)?;
+        match convert::entry(&info).map(|e| e.kind) {
+            Some(EntryKind::Folder) => Ok(()),
+            Some(EntryKind::File | EntryKind::Link) | None => Err(FsError::NotAFolder(parent)),
+        }
+    }
+
+    fn exists(&self, path: &Path) -> Result<Option<Entry>, FsError> {
+        match self.query(path) {
+            Ok(info) => Ok(convert::entry(&info)),
+            Err(FsError::NotFound(_)) => Ok(None),
+            Err(FsError::NotAFolder(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn free_space(&self, path: &Path) -> Option<u64> {
+        let info = convert::file(path)
+            .query_filesystem_info("filesystem:free", self.token())
+            .ok()?;
+        info.has_attribute("filesystem::free")
+            .then(|| info.attribute_uint64("filesystem::free"))
+    }
+
+    fn write_all(&self, out: &gio::OutputStream, data: &[u8], path: &Path) -> Result<(), FsError> {
+        let (written, error) = out
+            .write_all(data, self.token())
+            .map_err(|e| map(&e, path))?;
+        if let Some(e) = error {
+            return Err(map(&e, path));
+        }
+        if written != data.len() {
+            return Err(FsError::Io);
+        }
+        out.flush(self.token()).map_err(|e| map(&e, path))
+    }
+}
+
+/// Cancels the calls of one [`GioFs`] from another thread.
+#[derive(Clone, Debug)]
+pub struct Canceller(gio::Cancellable);
+
+impl Canceller {
+    pub fn cancel(&self) {
+        self.0.cancel();
+    }
+}
+
+impl Tree for GioFs {
+    fn list(&self, dir: &Path) -> Result<Vec<Entry>, FsError> {
+        let info = if dir.is_root() {
+            None
+        } else {
+            Some(self.query(dir)?)
+        };
+        if let Some(info) = info
+            && convert::entry(&info).map(|e| e.kind) != Some(EntryKind::Folder)
+        {
+            return Err(FsError::NotAFolder(dir.clone()));
+        }
+        let enumerator = convert::file(dir)
+            .enumerate_children(
+                ATTRIBUTES,
+                gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                self.token(),
+            )
+            .map_err(|e| map(&e, dir))?;
+        let mut entries = Vec::new();
+        for info in enumerator {
+            let info = info.map_err(|e| map(&e, dir))?;
+            if let Some(entry) = convert::entry(&info) {
+                entries.push(entry);
+            }
+        }
+        entries.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(entries)
+    }
+
+    fn stat(&self, path: &Path) -> Result<Entry, FsError> {
+        if path.is_root() {
+            return Err(FsError::IsRoot);
+        }
+        let info = self.query(path)?;
+        convert::entry(&info).ok_or_else(convert::unrepresentable)
+    }
+
+    fn read(&self, path: &Path) -> Result<Vec<u8>, FsError> {
+        if self.stat(path)?.kind != EntryKind::File {
+            return Err(FsError::NotAFile(path.clone()));
+        }
+        let (bytes, _etag) = convert::file(path)
+            .load_contents(self.token())
+            .map_err(|e| map(&e, path))?;
+        Ok(bytes.to_vec())
+    }
+
+    fn create_folder(&mut self, path: &Path) -> Result<Entry, FsError> {
+        if path.is_root() {
+            return Err(FsError::IsRoot);
+        }
+        self.parent_folder(path)?;
+        convert::file(path)
+            .make_directory(self.token())
+            .map_err(|e| map(&e, path))?;
+        self.stat(path)
+    }
+
+    fn write(&mut self, path: &Path, data: &[u8], mode: WriteMode) -> Result<Stamp, FsError> {
+        if path.is_root() {
+            return Err(FsError::IsRoot);
+        }
+        self.parent_folder(path)?;
+        let existing = self.exists(path)?;
+        let file = convert::file(path);
+        match (existing, mode) {
+            (Some(_), WriteMode::CreateNew) => return Err(FsError::Exists(path.clone())),
+            (Some(entry), WriteMode::Overwrite) => {
+                if entry.kind != EntryKind::File {
+                    return Err(FsError::NotAFile(path.clone()));
+                }
+                // Refuse before truncating if the growth cannot fit (named assumption 7).
+                let growth = u64::try_from(data.len())
+                    .unwrap_or(u64::MAX)
+                    .saturating_sub(entry.size.bytes());
+                if let Some(free) = self.free_space(path)
+                    && growth > free
+                {
+                    return Err(FsError::NoSpace(path.clone()));
+                }
+                let io = file
+                    .open_readwrite(self.token())
+                    .map_err(|e| map(&e, path))?;
+                io.truncate(0, self.token()).map_err(|e| map(&e, path))?;
+                self.write_all(&io.output_stream(), data, path)?;
+                io.close(self.token()).map_err(|e| map(&e, path))?;
+            }
+            (None, WriteMode::CreateNew | WriteMode::Overwrite) => {
+                let out = file
+                    .create(gio::FileCreateFlags::NONE, self.token())
+                    .map_err(|e| map(&e, path))?;
+                let written = self
+                    .write_all(out.upcast_ref(), data, path)
+                    .and_then(|()| out.close(self.token()).map_err(|e| map(&e, path)));
+                if let Err(e) = written {
+                    // A partial new file is not left behind.
+                    if let Err(_cleanup) = file.delete(gio::Cancellable::NONE) {}
+                    return Err(e);
+                }
+            }
+        }
+        let mut stamp = self.stat(path)?.stamp;
+        stamp.hash = Some(ContentHash::of(data.iter().copied()));
+        Ok(stamp)
+    }
+
+    fn sync(&mut self, path: &Path) -> Result<(), FsError> {
+        let entry = self.stat(path)?;
+        let target = std::path::PathBuf::from(path.to_string());
+        let opened = std::fs::File::open(&target);
+        let file = opened.map_err(|e| io_error(&e, path))?;
+        let _ = entry;
+        file.sync_all().map_err(|e| io_error(&e, path))
+    }
+
+    fn rename(&mut self, from: &Path, to: &Path, mode: RenameMode) -> Result<Stamp, FsError> {
+        if from.is_root() || to.is_root() {
+            return Err(FsError::IsRoot);
+        }
+        let source = self.stat(from)?;
+        if from == to {
+            return Ok(source.stamp);
+        }
+        self.parent_folder(to)?;
+        if source.kind == EntryKind::Folder && to.starts_with(from) {
+            return Err(FsError::IntoItself(to.clone()));
+        }
+        let mut flags =
+            gio::FileCopyFlags::NOFOLLOW_SYMLINKS | gio::FileCopyFlags::NO_FALLBACK_FOR_MOVE;
+        if let Some(there) = self.exists(to)? {
+            match mode {
+                RenameMode::NoReplace => return Err(FsError::Exists(to.clone())),
+                RenameMode::ReplaceFile => {
+                    if source.kind == EntryKind::Folder {
+                        return Err(FsError::Exists(to.clone()));
+                    }
+                    if there.kind == EntryKind::Folder {
+                        return Err(FsError::NotAFile(to.clone()));
+                    }
+                    flags |= gio::FileCopyFlags::OVERWRITE;
+                }
+            }
+        }
+        convert::file(from)
+            .move_(
+                &convert::file(to),
+                flags,
+                self.token(),
+                None::<&mut dyn FnMut(i64, i64)>,
+            )
+            .map_err(|e| map(&e, to))?;
+        Ok(self.stat(to)?.stamp)
+    }
+
+    fn remove(&mut self, path: &Path) -> Result<(), FsError> {
+        if path.is_root() {
+            return Err(FsError::IsRoot);
+        }
+        self.stat(path)?;
+        convert::file(path)
+            .delete(self.token())
+            .map_err(|e| map(&e, path))
+    }
+
+    fn compare(&self, a: &Path, b: &Path) -> Result<Comparison, FsError> {
+        let (left, right) = (self.stat(a)?, self.stat(b)?);
+        for (entry, path) in [(&left, a), (&right, b)] {
+            if entry.kind != EntryKind::File {
+                return Err(FsError::NotAFile(path.clone()));
+            }
+        }
+        if left.size != right.size {
+            return Ok(Comparison::Different);
+        }
+        let open = |path: &Path| {
+            convert::file(path)
+                .read(self.token())
+                .map(|stream| stream.into_read())
+                .map_err(|e| map(&e, path))
+        };
+        let (mut x, mut y) = (open(a)?, open(b)?);
+        let (mut bx, mut by) = (vec![0u8; 64 * 1024], vec![0u8; 64 * 1024]);
+        loop {
+            let nx = fill(&mut x, &mut bx).map_err(|e| io_error(&e, a))?;
+            let ny = fill(&mut y, &mut by).map_err(|e| io_error(&e, b))?;
+            if nx != ny || bx.get(..nx) != by.get(..ny) {
+                return Ok(Comparison::Different);
+            }
+            if nx == 0 {
+                return Ok(Comparison::Identical);
+            }
+        }
+    }
+}
+
+/// Reads until `buf` is full or the stream ends; returns how many bytes.
+fn fill(reader: &mut impl Read, buf: &mut [u8]) -> std::io::Result<usize> {
+    let mut filled = 0;
+    while let Some(rest) = buf.get_mut(filled..) {
+        if rest.is_empty() {
+            break;
+        }
+        let n = reader.read(rest)?;
+        if n == 0 {
+            break;
+        }
+        filled = filled.saturating_add(n);
+    }
+    Ok(filled)
+}
+
+fn io_error(error: &std::io::Error, path: &Path) -> FsError {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => FsError::NotFound(path.clone()),
+        std::io::ErrorKind::PermissionDenied => FsError::PermissionDenied(path.clone()),
+        std::io::ErrorKind::Interrupted => FsError::Interrupted,
+        _ => FsError::Io,
+    }
+}

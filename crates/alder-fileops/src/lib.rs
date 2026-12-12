@@ -61,6 +61,7 @@
 //! reads a clock or an environment variable, or starts a process. The adapter's behaviour is
 //! pinned by the same words as `MemFs`'s: the method documentation of [`ports`].
 
+pub mod conformance;
 pub mod memfs;
 pub mod ports;
 pub mod recents;
@@ -81,6 +82,9 @@ pub use types::{
     PathError, RenameMode, Size, Stamp, TrashId, TrashItem, Volume, VolumeId, WriteMode,
 };
 pub use watch::{Change, Publisher, Subscription, Watch};
+
+#[cfg(test)]
+mod conformance_tests;
 
 #[cfg(test)]
 mod tests;
