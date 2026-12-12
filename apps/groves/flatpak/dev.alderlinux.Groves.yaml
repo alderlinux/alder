@@ -1,0 +1,114 @@
+# Flatpak manifest for Groves. Every permission below has a sentence saying why;
+# a new permission is a reviewed change (AGENTS.md). Built locally with
+# `flatpak-builder --user --install` (docs/flathub.md).
+app-id: dev.alderlinux.Groves
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: groves
+finish-args:
+  # Display. Wayland first, X11 only where there is no Wayland.
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Reach the user's Podman: its socket is $XDG_RUNTIME_DIR/podman/podman.sock.
+  # This is the core of the app; Podman does the pulling, so no network is needed here.
+  - --filesystem=xdg-run/podman
+  # Each grove's own home, ~/Groves/<name>, is created and opened here.
+  - --filesystem=~/Groves:create
+  # ~/Projects is shared into every grove; Groves creates it if it is missing.
+  - --filesystem=~/Projects:create
+  # Host spawn, for two conveniences only: opening the host's terminal in a grove
+  # and opening VS Code attached to it. Draws a Flathub linter warning, as in
+  # BoxBuddy, DistroShelf and Podman Desktop. Also turns on podman.socket on request.
+  - --talk-name=org.freedesktop.Flatpak
+  # Exporting an app from a grove writes one launcher entry and its icon on the
+  # host. Create-only, and only these two directories: BoxBuddy asks for the
+  # whole home folder for the same job. Groves removes only files it wrote.
+  - --filesystem=xdg-data/applications:create
+  - --filesystem=xdg-data/icons:create
+  # Exporting a command writes a small wrapper script here. This is the one
+  # permission a reviewer may question; if it is refused, the command export
+  # is dropped (the app export does not depend on it); without the permission
+  # Groves reports that the folder is not writable.
+  - --filesystem=~/.local/bin:create
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/groves/cargo
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - '*.a'
+modules:
+  # The built-in terminal is VTE (GTK 4), which the GNOME runtime does not ship.
+  # Its two header-only/shared dependencies are not in the runtime either.
+  - name: fast_float
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DFASTFLOAT_TEST=OFF
+    sources:
+      - type: git
+        url: https://github.com/fastfloat/fast_float.git
+        tag: v8.1.0
+        commit: 88b1e5321c6918cbe091afd76728296290668403
+  - name: simdutf
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DSIMDUTF_TESTS=OFF
+      - -DSIMDUTF_BENCHMARKS=OFF
+      - -DSIMDUTF_TOOLS=OFF
+    sources:
+      - type: git
+        url: https://github.com/simdutf/simdutf.git
+        tag: v8.2.0
+        commit: fd476229424b40ae71a58dd5a205795c3d76b5f1
+  - name: vte
+    buildsystem: meson
+    config-opts:
+      - -Dgtk3=false
+      - -Dgtk4=true
+      - -Dgir=false
+      - -Dvapi=false
+      - -Ddocs=false
+      - -D_systemd=false
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/vte/0.84/vte-0.84.3.tar.xz
+        sha256: eb3cfccf16d394956ab3f339115aa20b0c736ffbd279daf980a660deb70f985d
+        x-checker-data:
+          type: gnome
+          name: vte
+          stable-only: true
+  - name: groves
+    buildsystem: simple
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml
+      - cargo --offline build --release --locked -p groves
+      - install -Dm755 target/release/groves /app/bin/groves
+      - install -Dm644 data/dev.alderlinux.Groves.desktop /app/share/applications/dev.alderlinux.Groves.desktop
+      - install -Dm644 data/dev.alderlinux.Groves.metainfo.xml /app/share/metainfo/dev.alderlinux.Groves.metainfo.xml
+      - install -Dm644 data/icons/hicolor/scalable/apps/dev.alderlinux.Groves.svg /app/share/icons/hicolor/scalable/apps/dev.alderlinux.Groves.svg
+      # Inter and JetBrains Mono (SIL OFL 1.1), so the look does not depend on host fonts.
+      - install -Dm644 data/dev.alderlinux.Groves.service /app/share/dbus-1/services/dev.alderlinux.Groves.service
+      - install -Dm644 data/dev.alderlinux.Groves1.xml /app/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml
+      - install -Dm644 data/fonts/Inter-Variable.ttf /app/share/fonts/groves/Inter-Variable.ttf
+      - install -Dm644 data/fonts/JetBrainsMono-Variable.ttf /app/share/fonts/groves/JetBrainsMono-Variable.ttf
+      - install -Dm644 data/fonts/Inter-OFL.txt /app/share/licenses/dev.alderlinux.Groves/Inter-OFL.txt
+      - install -Dm644 data/fonts/JetBrainsMono-OFL.txt /app/share/licenses/dev.alderlinux.Groves/JetBrainsMono-OFL.txt
+      - install -Dm644 data/icons/hicolor/scalable/actions/code-symbolic.svg /app/share/icons/hicolor/scalable/actions/code-symbolic.svg
+      - install -Dm644 data/icons/hicolor/scalable/actions/groves-layers-symbolic.svg /app/share/icons/hicolor/scalable/actions/groves-layers-symbolic.svg
+      - install -Dm644 data/icons/hicolor/scalable/actions/groves-window-symbolic.svg /app/share/icons/hicolor/scalable/actions/groves-window-symbolic.svg
+    sources:
+      - type: dir
+        path: ..
+        skip: [target, .git, .sysroot, .flatpak-builder]
+      # Every crate in Cargo.lock, in the form flatpak-builder-tools' flatpak-cargo-generator.py
+      # writes. Regenerate it whenever Cargo.lock changes.
+      - cargo-sources.json

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Groves
+Comment=Development environments, each one a card
+Exec=groves
+Icon=dev.alderlinux.Groves
+Terminal=false
+Categories=Development;System;GTK;
+Keywords=distrobox;podman;container;toolbox;environment;
+StartupNotify=true

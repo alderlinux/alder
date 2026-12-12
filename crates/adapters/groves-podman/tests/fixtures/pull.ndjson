@@ -1,0 +1,6 @@
+{"stream":"Trying to pull docker.io/library/alpine:3.21...\n"}
+{"stream":"Getting image source signatures\n"}
+{"stream":"Copying blob sha256:871d48e9bf6b789a439a4a19c1e152009924d818e60f7c51e498573223cd7cda\n"}
+{"stream":"Copying config sha256:e50d940e9d2c4d81e5b3506b2ed87bfc7e91267b36ff016eb4b4cb21c39a3331\n"}
+{"stream":"Writing manifest to image destination\n"}
+{"images":["e50d940e9d2c4d81e5b3506b2ed87bfc7e91267b36ff016eb4b4cb21c39a3331"],"id":"e50d940e9d2c4d81e5b3506b2ed87bfc7e91267b36ff016eb4b4cb21c39a3331"}

@@ -1,0 +1,326 @@
+//! Against a real rootless Podman and the bundled Distrobox scripts. Run with
+//! `cargo test -p groves-engine -- --ignored --nocapture`. Uses a throwaway
+//! home under the system temp directory and removes everything it creates.
+
+use groves_core::definition::{Definition, Options};
+use groves_engine::{Engine, Paths};
+use groves_kernel::{GroveId, GroveName, ImageRef};
+use std::sync::atomic::AtomicBool;
+
+#[test]
+#[ignore = "needs a running rootless Podman and network"]
+fn create_update_stop_start_remove_a_real_grove() {
+    let root = std::env::temp_dir().join(format!("groves-e2e-{}", std::process::id()));
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let paths = Paths {
+        data_dir: root.join("data/groves"),
+        host_data_dir: root.join("data/groves"),
+        config_dir: root.join("config/groves"),
+        home,
+    };
+    let engine = Engine::connect(paths, None).expect("connect");
+    let name = format!("groves-e2e-{}", std::process::id());
+    let def = Definition {
+        id: GroveId::parse("e2e0000000000000000000000000e2e0").unwrap(),
+        name: GroveName::parse(&name).unwrap(),
+        image: ImageRef::parse(
+            &std::env::var("GROVES_E2E_IMAGE")
+                .unwrap_or_else(|_| "docker.io/library/alpine:3.21".into()),
+        )
+        .unwrap(),
+        options: Options::default(),
+        adopted: false,
+    };
+    let cancel = AtomicBool::new(false);
+    let mut last = String::new();
+    let result = (|| -> Result<(), groves_engine::EngineError> {
+        engine.create(&def, &cancel, &mut |a, b| {
+            if a != last {
+                println!("{a}: {b}");
+                last = a;
+            }
+        })?;
+        let snap = engine.snapshot(std::slice::from_ref(&def))?;
+        let obs = &snap.reconciled.groves[0];
+        let c = obs.container.as_ref().expect("container exists");
+        assert!(c.is_running(), "state {}", c.state);
+        assert_eq!(c.label("manager"), Some("distrobox"));
+        // The user inside is the host user, with the grove's own home.
+        let mut spec = groves_podman::ExecSpec::new(vec![
+            "sh".into(),
+            "-c".into(),
+            "id -un; echo $HOME; ls $HOME".into(),
+        ]);
+        spec.user = Some(engine.host.user_name.clone());
+        let out = engine.client.exec(&name, &spec, |_, _| {})?;
+        println!("inside: {}", String::from_utf8_lossy(&out.stdout));
+        assert_eq!(out.exit_code, 0);
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with(&engine.host.user_name));
+        // An interactive shell over the hijacked connection: input, output,
+        // the terminal's size and the exit code all arrive.
+        {
+            use std::io::{Read, Write};
+            let mut spec = engine.enter_spec(&name, None);
+            spec.env.push("TERM=xterm-256color".into());
+            let session = engine.client.exec_tty(&name, &spec, 100, 31)?;
+            let mut input = session.writer()?;
+            // Type only once the shell has shown its prompt: a shell may discard
+            // keystrokes that arrive while it is still starting up.
+            let mut reader = session.reader()?;
+            let mut output = vec![0u8; 4096];
+            let first = reader.read(&mut output).unwrap();
+            output.truncate(first);
+            input
+                .write_all(b"echo answer=$((6*7)); stty size; exit 7\n")
+                .unwrap();
+            reader.read_to_end(&mut output).unwrap();
+            let text = String::from_utf8_lossy(&output).into_owned();
+            println!("terminal: {text:?}");
+            assert!(text.contains("answer=42"), "{text:?}");
+            assert!(
+                text.contains("31 100"),
+                "size reached the terminal: {text:?}"
+            );
+            assert_eq!(session.exit_code()?, 7);
+        }
+        // Limits can be set and removed on the running grove (Podman 5.0 and newer).
+        if groves_core::limits::can_update(engine.client.podman_semver()) {
+            let cgroup = |file: &str| -> Result<String, groves_engine::EngineError> {
+                let spec = groves_podman::ExecSpec::new(vec![
+                    "cat".into(),
+                    format!("/sys/fs/cgroup/{file}"),
+                ]);
+                let out = engine.client.exec(&name, &spec, |_, _| {})?;
+                Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+            };
+            engine.change_limits(&def, Some(1), Some(512 * 1024 * 1024))?;
+            assert_eq!(cgroup("memory.max")?, "536870912");
+            assert_eq!(cgroup("cpu.max")?, "100000 100000");
+            engine.change_limits(&def, None, None)?;
+            assert_eq!(cgroup("memory.max")?, "max");
+            assert!(cgroup("cpu.max")?.starts_with("max"));
+        }
+        // Export an app, a command, then take them away again.
+        {
+            let write = groves_podman::ExecSpec::new(vec![
+                "sh".into(),
+                "-c".into(),
+                "mkdir -p /usr/share/applications /usr/share/icons/hicolor/scalable/apps; printf '[Desktop Entry]\\nType=Application\\nName=Probe\\nComment=A test app\\nExec=probe %%U\\nIcon=probe\\n' > /usr/share/applications/probe.desktop; printf '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"/>' > /usr/share/icons/hicolor/scalable/apps/probe.svg".into(),
+            ]);
+            let mut root = write;
+            root.user = Some("root".into());
+            assert_eq!(engine.client.exec(&name, &root, |_, _| {})?.exit_code, 0);
+            let apps = engine.list_apps(&name)?;
+            let probe = apps
+                .iter()
+                .find(|a| a.id == "probe")
+                .expect("the app is listed");
+            assert_eq!(
+                (probe.name.as_str(), probe.icon.as_str()),
+                ("Probe", "probe")
+            );
+            engine.export_app(&name, probe)?;
+            engine.export_command(&name, "ls")?;
+            assert!(engine
+                .export_command(&name, "no-such-command-here")
+                .is_err());
+            assert!(engine.export_command(&name, "../ls").is_err());
+            let found = engine.list_exports();
+            assert!(found.iter().any(|e| matches!(e, groves_engine::Export::App(x) if x.name == "Probe" && x.grove == name)), "{found:?}");
+            assert!(found.iter().any(
+                |e| matches!(e, groves_engine::Export::Command { command, .. } if command == "ls")
+            ));
+            let icon = engine.paths.data_dir.parent().unwrap().join(format!(
+                "icons/hicolor/scalable/apps/dev.alderlinux.groves.{name}.probe.svg"
+            ));
+            assert!(icon.is_file(), "icon copied to {icon:?}");
+            // A file Groves did not write is never overwritten or removed.
+            let foreign = engine.paths.home.join(".local/bin/foreign");
+            std::fs::create_dir_all(foreign.parent().unwrap()).unwrap();
+            std::fs::write(&foreign, "#!/bin/sh\necho mine\n").unwrap();
+            assert!(
+                engine.export_command(&name, "ls").is_ok(),
+                "its own wrapper may be rewritten"
+            );
+            std::fs::copy(&foreign, engine.paths.home.join(".local/bin/cat")).unwrap();
+            assert!(engine.export_command(&name, "cat").is_err());
+            assert_eq!(
+                std::fs::read_to_string(engine.paths.home.join(".local/bin/cat")).unwrap(),
+                "#!/bin/sh\necho mine\n"
+            );
+            engine.unexport_all(&name);
+            assert!(engine.list_exports().iter().all(|e| e.grove() != name));
+            assert!(!icon.exists());
+            assert!(foreign.exists() && engine.paths.home.join(".local/bin/cat").exists());
+        }
+        // A file in the grove's home must survive the update, a stop and start, and the delete.
+        let mut write = groves_podman::ExecSpec::new(vec![
+            "sh".into(),
+            "-c".into(),
+            "echo kept > $HOME/project-file".into(),
+        ]);
+        write.user = Some(engine.host.user_name.clone());
+        assert_eq!(engine.client.exec(&name, &write, |_, _| {})?.exit_code, 0);
+        let n = engine.check_updates(&name)?;
+        println!("updates available: {n:?}");
+        let updated = engine.update(&name, &mut |a, b| println!("{a} | {b}"), &mut |_| {})?;
+        println!("updated {updated}");
+        engine.stop(&name)?;
+        let c = engine.client.inspect_container(&name)?;
+        assert!(!c.state.running);
+        engine.start(&name)?;
+        let stats = engine.stats(std::slice::from_ref(&name))?;
+        println!("stats: {stats:?}");
+        let mut read = groves_podman::ExecSpec::new(vec![
+            "sh".into(),
+            "-c".into(),
+            "cat $HOME/project-file".into(),
+        ]);
+        read.user = Some(engine.host.user_name.clone());
+        let out = engine.client.exec(&name, &read, |_, _| {})?;
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "kept");
+        Ok(())
+    })();
+    if result.is_err() {
+        // Say why a container stopped (an intermittent failure on CI runners).
+        for args in [
+            vec!["inspect", "--format", "{{json .State}}", name.as_str()],
+            vec!["logs", "--tail", "40", name.as_str()],
+        ] {
+            let out = std::process::Command::new("podman").args(&args).output();
+            if let Ok(o) = out {
+                println!(
+                    "podman {}: {}{}",
+                    args[0],
+                    String::from_utf8_lossy(&o.stdout),
+                    String::from_utf8_lossy(&o.stderr)
+                );
+            }
+        }
+    }
+    let _ = engine.remove(&name);
+    let kept = root.join("home/Groves").join(&name).join("project-file");
+    let survived = result.is_err() || kept.is_file();
+    let _ = std::fs::remove_dir_all(&root);
+    result.expect("e2e");
+    assert!(
+        survived,
+        "the file in the grove's home is still on the host after the grove is deleted"
+    );
+    assert!(engine
+        .client
+        .inspect_container(&name)
+        .unwrap_err()
+        .is_not_found());
+}
+
+fn podman(args: &[&str]) -> std::process::Output {
+    std::process::Command::new("podman")
+        .args(args)
+        .output()
+        .expect("podman")
+}
+
+/// Data safety: creating a grove whose name is taken by a container Groves did
+/// not make fails, and the other container is left exactly as it was.
+#[test]
+#[ignore = "needs a running rootless Podman and network"]
+fn a_taken_name_is_refused_and_the_other_container_survives() {
+    let root = std::env::temp_dir().join(format!("groves-e2e-taken-{}", std::process::id()));
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let paths = Paths {
+        data_dir: root.join("data/groves"),
+        host_data_dir: root.join("data/groves"),
+        config_dir: root.join("config/groves"),
+        home,
+    };
+    let engine = Engine::connect(paths, None).expect("connect");
+    let name = format!("groves-test-taken-{}", std::process::id());
+    let image = "docker.io/library/alpine:3.21";
+    assert!(podman(&["pull", "-q", image]).status.success());
+    assert!(podman(&["create", "--name", &name, image, "sleep", "600"])
+        .status
+        .success());
+    let def = Definition {
+        id: GroveId::parse("e2e1111111111111111111111111e2e1").unwrap(),
+        name: GroveName::parse(&name).unwrap(),
+        image: ImageRef::parse(image).unwrap(),
+        options: Options::default(),
+        adopted: false,
+    };
+    let before = engine.client.inspect_container(&name).unwrap().id;
+    let err = engine
+        .create(&def, &AtomicBool::new(false), &mut |_, _| {})
+        .unwrap_err();
+    assert!(
+        matches!(err, groves_engine::EngineError::NameTaken(_)),
+        "{err}"
+    );
+    // Removing is refused too: it carries no Distrobox label.
+    assert!(engine.remove(&name).is_err());
+    let after = engine.client.inspect_container(&name).unwrap().id;
+    podman(&["rm", "-f", &name]);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(before, after, "the unrelated container is untouched");
+}
+
+/// A box made outside Groves (labelled the way Distrobox labels it) appears,
+/// can be started, stopped and updated, and its definition does not change.
+#[test]
+#[ignore = "needs a running rootless Podman and network"]
+fn an_existing_distrobox_box_is_adopted_and_left_unchanged() {
+    let root = std::env::temp_dir().join(format!("groves-e2e-adopt-{}", std::process::id()));
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let paths = Paths {
+        data_dir: root.join("data/groves"),
+        host_data_dir: root.join("data/groves"),
+        config_dir: root.join("config/groves"),
+        home,
+    };
+    let engine = Engine::connect(paths, None).expect("connect");
+    let name = format!("groves-test-adopt-{}", std::process::id());
+    let image = "docker.io/library/alpine:3.21";
+    assert!(podman(&["pull", "-q", image]).status.success());
+    assert!(podman(&[
+        "create",
+        "--name",
+        &name,
+        "--label",
+        "manager=distrobox",
+        image,
+        "sleep",
+        "600"
+    ])
+    .status
+    .success());
+    let fingerprint = |e: &Engine| {
+        let c = e.client.inspect_container(&name).unwrap();
+        (c.image_name, c.config.labels, c.config.cmd)
+    };
+    let before = fingerprint(&engine);
+    let result = (|| -> Result<(), groves_engine::EngineError> {
+        let snap = engine.snapshot(&[])?;
+        let obs = snap
+            .reconciled
+            .groves
+            .iter()
+            .find(|o| o.def.name.as_str() == name)
+            .expect("the box is adopted");
+        assert!(obs.def.adopted);
+        assert!(engine
+            .rebuild(&obs.def, &AtomicBool::new(false), &mut |_, _| {})
+            .is_err());
+        engine.start(&name)?;
+        engine.check_updates(&name)?;
+        engine.stop(&name)?;
+        Ok(())
+    })();
+    let after = fingerprint(&engine);
+    podman(&["rm", "-f", &name]);
+    let _ = std::fs::remove_dir_all(&root);
+    result.expect("actions");
+    assert_eq!(before, after);
+}

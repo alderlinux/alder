@@ -1,0 +1,4 @@
+{"name":"groves-fixture","image":"docker.io/library/alpine:3.21","hostname":"groves-fixture","command":["sleep","600"],
+ "labels":{"manager":"distrobox","dev.alderlinux.groves.id":"0123456789abcdef0123456789abcdef"},
+ "env":{"HOME":"/root"},"annotations":{"run.oci.keep_original_groups":"1"},
+ "userns":{"nsmode":"keep-id","value":"size=65536"},"remove":false}

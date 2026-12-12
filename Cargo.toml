@@ -1,6 +1,17 @@
 [workspace]
 resolver = "2"
-members = ["crates/*"]
+members = [
+    "crates/*",
+    "crates/kernel/groves-kernel",
+    "crates/core/groves-core",
+    "crates/adapters/groves-podman",
+    "crates/adapters/groves-engine",
+    "apps/groves/app/groves-ui",
+    "apps/groves/app/groves",
+    "apps/groves/xtask",
+]
+# `crates/*` is today's flat layout; the ring directories hold Groves until #340 re-lays the rest out.
+exclude = ["crates/kernel", "crates/core", "crates/adapters"]
 
 [workspace.package]
 version = "0.1.0"

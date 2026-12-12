@@ -1,0 +1,231 @@
+//! The D-Bus interface `dev.alderlinux.Groves1` (see
+//! `data/dev.alderlinux.Groves1.xml`): the list of groves, change signals and
+//! four methods. It is served on the application's own session-bus
+//! connection, so no extra bus name or permission is needed.
+
+use crate::app::Msg;
+use groves_kernel::{GroveId, State};
+use relm4::gtk::gio;
+use relm4::gtk::glib;
+use relm4::gtk::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// The interface description, the single source for the introspection data.
+pub const XML: &str = include_str!("../../../data/dev.alderlinux.Groves1.xml");
+/// The object path.
+pub const PATH: &str = "/dev/alderlinux/Groves";
+/// The interface name.
+pub const INTERFACE: &str = "dev.alderlinux.Groves1";
+/// The methods the dispatcher implements (a test compares them with the XML).
+pub const METHODS: &[&str] = &["List", "Start", "Stop", "OpenTerminal", "OpenEditor"];
+/// The signals the bridge emits.
+const CHANGED: &str = "GroveChanged";
+const REMOVED: &str = "GroveRemoved";
+pub const SIGNALS: &[&str] = &[CHANGED, REMOVED];
+
+/// The state as a word of the interface.
+#[must_use]
+pub fn state_word(s: &State) -> &'static str {
+    match s {
+        State::Creating => "creating",
+        State::Stopped => "stopped",
+        State::Running => "running",
+        State::Updating(_) => "updating",
+        State::Error(..) => "error",
+        State::ImageMissing => "image-missing",
+        State::Deleting => "deleting",
+    }
+}
+
+/// One grove as the interface shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub id: GroveId,
+    pub name: String,
+    pub image: String,
+    pub state: &'static str,
+    pub updates: i32,
+    pub is_default: bool,
+}
+
+/// Owns the registration and the last published list.
+#[derive(Default)]
+pub struct Bridge {
+    connection: Option<gio::DBusConnection>,
+    shared: Rc<RefCell<Vec<Entry>>>,
+}
+
+impl Bridge {
+    /// Register the object on the application's connection (once it has one).
+    pub fn register(&mut self, sender: &relm4::Sender<Msg>) {
+        let Some(conn) = relm4::main_application().dbus_connection() else {
+            eprintln!("no session bus: the D-Bus interface is not served");
+            return;
+        };
+        let Ok(node) = gio::DBusNodeInfo::for_xml(XML) else {
+            eprintln!("the interface description does not parse");
+            return;
+        };
+        let Some(info) = node.lookup_interface(INTERFACE) else {
+            return;
+        };
+        let shared = self.shared.clone();
+        let tx = sender.clone();
+        let registered = conn
+            .register_object(PATH, &info)
+            .method_call(move |_, _, _, _, method, params, invocation| {
+                call(&shared, &tx, method, &params, invocation);
+            })
+            .property(|_, _, _, _, name| match name {
+                "Version" => 1u32.to_variant(),
+                _ => ().to_variant(),
+            })
+            .build();
+        match registered {
+            Ok(_) => self.connection = Some(conn),
+            Err(e) => eprintln!("could not serve {INTERFACE}: {e}"),
+        }
+    }
+
+    /// Publish the current list and emit a signal for each difference.
+    pub fn publish(&mut self, now: Vec<Entry>) {
+        let before = self.shared.replace(now.clone());
+        let Some(conn) = &self.connection else {
+            return;
+        };
+        let emit = |name: &str, args: glib::Variant| {
+            debug_assert!(SIGNALS.contains(&name), "{name} is not in the description");
+            if let Err(e) = conn.emit_signal(None, PATH, INTERFACE, name, Some(&args)) {
+                eprintln!("could not emit {name}: {e}");
+            }
+        };
+        for e in &now {
+            let same = before
+                .iter()
+                .find(|b| b.id == e.id)
+                .is_some_and(|b| b.state == e.state && b.updates == e.updates && b.name == e.name);
+            if !same {
+                emit(CHANGED, (e.name.as_str(), e.state, e.updates).to_variant());
+            }
+        }
+        for b in &before {
+            if !now.iter().any(|e| e.id == b.id) {
+                emit(REMOVED, (b.name.as_str(),).to_variant());
+            }
+        }
+    }
+}
+
+fn call(
+    shared: &Rc<RefCell<Vec<Entry>>>,
+    tx: &relm4::Sender<Msg>,
+    method: &str,
+    params: &glib::Variant,
+    invocation: gio::DBusMethodInvocation,
+) {
+    if !METHODS.contains(&method) {
+        invocation.return_dbus_error(
+            "org.freedesktop.DBus.Error.UnknownMethod",
+            &format!("no method {method}"),
+        );
+        return;
+    }
+    if method == "List" {
+        let rows: Vec<(String, String, String, i32, bool)> = shared
+            .borrow()
+            .iter()
+            .map(|e| {
+                (
+                    e.name.clone(),
+                    e.image.clone(),
+                    e.state.to_owned(),
+                    e.updates,
+                    e.is_default,
+                )
+            })
+            .collect();
+        invocation.return_value(Some(&(rows,).to_variant()));
+        return;
+    }
+    let Some((name,)) = params.get::<(String,)>() else {
+        invocation.return_dbus_error(
+            "org.freedesktop.DBus.Error.InvalidArgs",
+            "expected one string: the grove's name",
+        );
+        return;
+    };
+    let Some(entry) = shared.borrow().iter().find(|e| e.name == name).cloned() else {
+        invocation.return_dbus_error(
+            "dev.alderlinux.Groves1.Error.NotFound",
+            &format!("there is no grove called {name}"),
+        );
+        return;
+    };
+    let msg = match method {
+        "Start" => Msg::Start(entry.id),
+        "Stop" => Msg::Stop(entry.id),
+        "OpenTerminal" => Msg::OpenTerminal(entry.id),
+        "OpenEditor" => Msg::OpenCode(entry.id),
+        other => {
+            invocation.return_dbus_error(
+                "org.freedesktop.DBus.Error.UnknownMethod",
+                &format!("no method {other}"),
+            );
+            return;
+        }
+    };
+    tx.emit(msg);
+    invocation.return_value(None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(tag: &str) -> Vec<String> {
+        let open = format!("<{tag} name=\"");
+        XML.split(&open)
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next().map(str::to_owned))
+            .collect()
+    }
+
+    /// The description in the repository and the dispatcher agree.
+    #[test]
+    fn the_description_matches_the_implementation() {
+        let node = gio::DBusNodeInfo::for_xml(XML).expect("the description parses");
+        let iface = node
+            .lookup_interface(INTERFACE)
+            .expect("the interface is described");
+        let (mut methods, mut signals) = (names("method"), names("signal"));
+        methods.sort();
+        signals.sort();
+        let mut implemented: Vec<String> = METHODS.iter().map(|s| (*s).to_owned()).collect();
+        let mut emitted: Vec<String> = SIGNALS.iter().map(|s| (*s).to_owned()).collect();
+        implemented.sort();
+        emitted.sort();
+        assert_eq!(methods, implemented);
+        assert_eq!(signals, emitted);
+        for m in METHODS {
+            assert!(iface.lookup_method(m).is_some(), "{m}");
+        }
+        for s in SIGNALS {
+            assert!(iface.lookup_signal(s).is_some(), "{s}");
+        }
+        assert!(iface.lookup_property("Version").is_some());
+    }
+
+    #[test]
+    fn every_state_has_a_word_in_the_description() {
+        for s in [
+            State::Creating,
+            State::Stopped,
+            State::Running,
+            State::ImageMissing,
+            State::Deleting,
+        ] {
+            assert!(XML.contains(state_word(&s)), "{s:?}");
+        }
+    }
+}

@@ -1,0 +1,95 @@
+name: groves-e2e
+
+# Groves' tests against real rootless Podman, imported from the groves repository's
+# `ci` workflow (#341). They run only when a `groves-*` crate or Groves' own tree
+# changes; everything else about Groves (format, tests, Tauten, deny) is in `ci`.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/*/groves-*/**"
+      - "apps/groves/**"
+      - "Cargo.lock"
+      - ".github/workflows/groves-e2e.yml"
+  pull_request:
+    paths:
+      - "crates/*/groves-*/**"
+      - "apps/groves/**"
+      - "Cargo.lock"
+      - ".github/workflows/groves-e2e.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: groves-e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RUST_VERSION: "1.98.0"
+
+jobs:
+  # The generated stylesheet matches the tokens it is generated from.
+  stylesheet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run --locked -p groves-xtask -- css --check
+
+  # Both ends of the supported range, on real rootless Podman: Ubuntu 24.04 ships 4.9
+  # (no `keep-id:size`, the engine falls back to plain `keep-id`) and 26.04 ships 5.7.
+  e2e:
+    name: e2e (${{ matrix.os }}, Podman ${{ matrix.podman }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            podman: "4.9"
+          - os: ubuntu-26.04
+            podman: "5.7"
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev pkg-config podman
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - run: systemctl --user start podman.socket
+      - name: The runner has the Podman this job is named for
+        run: podman --version | tee /dev/stderr | grep -q "version ${{ matrix.podman }}\."
+      - name: A real grove through Podman's API with the bundled Distrobox scripts
+        # The engine and the client only: the UI crates need a newer GTK than Ubuntu 24.04 has.
+        run: cargo test --locked -p groves-engine -p groves-podman -- --ignored --nocapture
+      - name: groves run and groves enter, with no podman program on PATH
+        if: matrix.podman == '5.7'
+        run: cargo test --locked -p groves --test cli -- --ignored --nocapture
+
+  # The round trip (create, enter, update, stop and start, delete; a file in the home survives)
+  # on each curated base distribution.
+  distros:
+    name: round trip (${{ matrix.name }})
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Ubuntu 24.04, image: "docker.io/library/ubuntu:24.04"}
+          - {name: Fedora 42, image: "registry.fedoraproject.org/fedora-toolbox:42"}
+          - {name: Arch, image: "docker.io/library/archlinux:latest"}
+          - {name: Debian 13, image: "docker.io/library/debian:13-slim"}
+          - {name: Alpine 3.21, image: "docker.io/library/alpine:3.21"}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev pkg-config podman
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - run: systemctl --user start podman.socket
+      - run: cargo test --locked -p groves-engine --test e2e -- --ignored --nocapture create_update
+        env:
+          GROVES_E2E_IMAGE: ${{ matrix.image }}
