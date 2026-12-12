@@ -30,6 +30,4 @@ memory. The Flatpak also installs them to `/app/share/fonts`. Inter's optical-si
 fontconfig, which does not select the Display cut by itself, so large text may differ slightly.
 
 ## Tokens
-`data/design/tokens.json` is v3.1. The generated dark stylesheet uses the palette named by
-`color.dark.default` (charcoal). Graphite, blue-black, true-dark and the seven accents are not
-generated; choosing them is Settings' job.
+The stylesheet is generated from the workspace's `design/tokens.json` (the file `alder-tokens` reads), with its one dark palette, warm charcoal. The accents other than copper are not generated; choosing them is Settings' job.
