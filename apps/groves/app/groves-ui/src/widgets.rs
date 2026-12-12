@@ -1507,8 +1507,12 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     let screen = match &app.connection {
         crate::app::Connection::Connecting => Screen::Connecting,
         crate::app::Connection::Failed(e) => Screen::Failed(e.clone()),
-        crate::app::Connection::Ready(_) if app.groves.is_empty() => Screen::FirstRun,
-        crate::app::Connection::Ready(_) => match &page {
+        crate::app::Connection::Ready(_) | crate::app::Connection::Fixture
+            if app.groves.is_empty() =>
+        {
+            Screen::FirstRun
+        }
+        crate::app::Connection::Ready(_) | crate::app::Connection::Fixture => match &page {
             Page::All => Screen::All(
                 shown.iter().map(|(i, _)| i.clone()).collect(),
                 query.clone(),
@@ -1622,7 +1626,10 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     ui.title.set_label(&title);
     ui.back.set_visible(is_detail);
     ui.header_actions.set_visible(
-        matches!(app.connection, crate::app::Connection::Ready(_)) && !app.groves.is_empty(),
+        matches!(
+            app.connection,
+            crate::app::Connection::Ready(_) | crate::app::Connection::Fixture
+        ) && !app.groves.is_empty(),
     );
     if r.header_for.as_ref() != Some(&page) {
         r.header_for = Some(page.clone());
