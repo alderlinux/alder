@@ -102,3 +102,53 @@ pub fn signals<S: Signals>(
 pub fn world_of(snapshot: &ProcSnapshot) -> Vec<ProcRecord> {
     snapshot.records().to_vec()
 }
+
+/// The whole-machine port: two readings taken in order. Counters do not decrease, time does not
+/// go backwards, every temperature is in range, and the graphics clients name no pid with a
+/// start time other than the one `procs` (a snapshot of the same instant) holds.
+pub fn machine<M: crate::machine::Machine>(
+    machine: &mut M,
+    procs: &ProcSnapshot,
+) -> Result<(), String> {
+    use crate::machine::{Millidegrees, clients_agree};
+    let a = machine.read().map_err(|e| format!("read: {e}"))?;
+    let b = machine.read().map_err(|e| format!("read: {e}"))?;
+    if b.at < a.at {
+        return Err("a reading's time went backwards".to_owned());
+    }
+    if b.processor.total.total < a.processor.total.total
+        || b.processor.total.busy < a.processor.total.busy
+    {
+        return Err("the machine's processor time decreased".to_owned());
+    }
+    for (i, (x, y)) in a.processor.cores.iter().zip(&b.processor.cores).enumerate() {
+        if y.total < x.total || y.busy < x.busy {
+            return Err(format!("core {i}'s time decreased"));
+        }
+    }
+    if let (Some(x), Some(y)) = (a.storage, b.storage)
+        && (y.read < x.read || y.written < x.written)
+    {
+        return Err("a storage counter decreased".to_owned());
+    }
+    for y in &b.network {
+        if let Some(x) = a.network.iter().find(|x| x.name == y.name)
+            && (y.received < x.received || y.sent < x.sent)
+        {
+            return Err(format!("{}'s network counter decreased", y.name));
+        }
+    }
+    for r in [&a, &b] {
+        for t in &r.temperatures {
+            if Millidegrees::new(t.value.get()).is_none() {
+                return Err("a temperature is out of range".to_owned());
+            }
+        }
+        if let Some(g) = &r.graphics
+            && !clients_agree(g, procs)
+        {
+            return Err("a graphics client names a pid with another start time".to_owned());
+        }
+    }
+    Ok(())
+}

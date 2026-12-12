@@ -30,6 +30,12 @@
 //!   [`end::EndCommand`] (`Terminate` and `Kill`, both naming a [`ProcessRef`]),
 //!   [`end::ForceQuitPermit`], [`end::offered`].
 //!
+//! - Whole machine ([`machine`], #750): the port [`machine::Machine`] with [`machine::MemMachine`],
+//!   [`machine::MachineReading`] and its parts, the pure [`machine::use_between`],
+//!   [`machine::core_uses`], [`machine::machine_use`], [`machine::network_rates`] and
+//!   [`machine::disk_rates`]; [`Procs::details`] and [`Cgroups::cpusets`] (default: nothing
+//!   known). An absent source is `None` or an empty list, never zero (MN2).
+//!
 //! # Groves
 //!
 //! A grove is a container's cgroup that the caller passes in. Its processes are attributed to it
@@ -42,6 +48,7 @@
 mod attribute;
 pub mod conformance;
 pub mod end;
+pub mod machine;
 mod ports;
 mod rates;
 pub mod series;
@@ -59,3 +66,6 @@ pub use types::{
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod machine_tests;

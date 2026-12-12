@@ -1,5 +1,6 @@
 //! The ports, and the in-memory fakes that tests and app fixtures script.
 
+use crate::machine::{CgroupCpusets, ProcessDetails};
 use crate::{CgroupSnapshot, ProcError, ProcRecord, ProcSnapshot, ProcessRef};
 
 /// A signal the End machine asks for.
@@ -71,12 +72,24 @@ pub trait Procs {
     fn find(&mut self, process: ProcessRef) -> Result<Option<ProcRecord>, ProcError> {
         Ok(self.snapshot()?.lookup(process).cloned())
     }
+
+    /// Owner and thread count of the processes, keyed by process. By default nothing is known
+    /// (an empty map); a process missing from it has no known owner, never owner zero.
+    fn details(&mut self) -> Result<ProcessDetails, ProcError> {
+        Ok(ProcessDetails::new())
+    }
 }
 
 /// Reads cgroup accounting.
 pub trait Cgroups {
     /// The cgroups of interest now. Each call is a fresh reading.
     fn snapshot(&mut self) -> Result<CgroupSnapshot, ProcError>;
+
+    /// The cores each cgroup may use (`cpuset.cpus.effective`), where known. By default nothing
+    /// is known; a cgroup missing from the map has no known limit on cores.
+    fn cpusets(&mut self) -> Result<CgroupCpusets, ProcError> {
+        Ok(CgroupCpusets::new())
+    }
 }
 
 /// A scripted [`Procs`]: each call returns the next snapshot; after the last, the last again.
@@ -87,6 +100,7 @@ pub struct MemProcs {
     script: Vec<ProcSnapshot>,
     next: usize,
     failure: Option<ProcError>,
+    details: ProcessDetails,
 }
 
 impl MemProcs {
@@ -99,6 +113,7 @@ impl MemProcs {
             script,
             next: 0,
             failure: None,
+            details: ProcessDetails::new(),
         }
     }
 
@@ -107,12 +122,17 @@ impl MemProcs {
         self.script.push(snapshot);
     }
 
+    /// What [`Procs::details`] returns.
+    pub fn set_details(&mut self, details: ProcessDetails) {
+        self.details = details;
+    }
+
     pub fn fail_next(&mut self, error: ProcError) {
         self.failure = Some(error);
     }
 }
 
-fn advance<T: Clone>(script: &[T], next: &mut usize) -> Option<T> {
+pub(crate) fn advance<T: Clone>(script: &[T], next: &mut usize) -> Option<T> {
     let item = script.get(*next).or_else(|| script.last())?.clone();
     *next = next.saturating_add(1);
     Some(item)
@@ -125,6 +145,10 @@ impl Procs for MemProcs {
         }
         advance(&self.script, &mut self.next).ok_or(ProcError::Unavailable)
     }
+
+    fn details(&mut self) -> Result<ProcessDetails, ProcError> {
+        Ok(self.details.clone())
+    }
 }
 
 /// A scripted [`Cgroups`], like [`MemProcs`].
@@ -133,6 +157,7 @@ pub struct MemCgroups {
     script: Vec<CgroupSnapshot>,
     next: usize,
     failure: Option<ProcError>,
+    cpusets: CgroupCpusets,
 }
 
 impl MemCgroups {
@@ -145,11 +170,17 @@ impl MemCgroups {
             script,
             next: 0,
             failure: None,
+            cpusets: CgroupCpusets::new(),
         }
     }
 
     pub fn push(&mut self, snapshot: CgroupSnapshot) {
         self.script.push(snapshot);
+    }
+
+    /// What [`Cgroups::cpusets`] returns.
+    pub fn set_cpusets(&mut self, cpusets: CgroupCpusets) {
+        self.cpusets = cpusets;
     }
 
     pub fn fail_next(&mut self, error: ProcError) {
@@ -163,5 +194,9 @@ impl Cgroups for MemCgroups {
             return Err(e);
         }
         advance(&self.script, &mut self.next).ok_or(ProcError::Unavailable)
+    }
+
+    fn cpusets(&mut self) -> Result<CgroupCpusets, ProcError> {
+        Ok(self.cpusets.clone())
     }
 }

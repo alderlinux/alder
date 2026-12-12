@@ -28,7 +28,7 @@ impl Rates {
     }
 }
 
-fn per_second(delta: u64, elapsed: Millis) -> Result<u64, ProcError> {
+pub(crate) fn per_second(delta: u64, elapsed: Millis) -> Result<u64, ProcError> {
     let scaled = u128::from(delta)
         .checked_mul(1000)
         .ok_or(ProcError::Overflow)?;
