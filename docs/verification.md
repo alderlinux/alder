@@ -117,7 +117,6 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | F6 `no_self_nesting` | A plan never copies or moves a folder into itself or its descendants. | Property-tested (`f6_no_self_nesting`). Not proved. |
 | F5 `move_conserves` | A move across devices removes a source entry only after `Synced` for its copy. At every step each entry is in at least one place. | Property-tested (`f5_move_conserves`: a random driver, with failures and nonsense events, against the machine). Assumes a failed copy leaves nothing at the destination. Not proved. |
 | F7 `trash_is_not_delete` | `Trash` never emits `Unlink`. Permanent deletion needs a `DeletePermit`; where there is no Trash, the plan refuses and the interface asks. | Property-tested (`f7_trash_is_not_delete`). Not proved. |
-| F8 `undo_is_inverse` | For trash, rename and same-device move, the recorded undo applied to the result restores names and places. Undo refuses when a stamp no longer matches; it never guesses. | Not written (the undo journal, #325). |
 | F10 `progress_conserved` | Done, waiting, skipped, failed and awaiting an answer sum to the total at every step. A conflict holds only its own entry. | Property-tested (`f10_progress_conserved`, `f10_a_conflict_holds_only_its_own_entry`). Not proved. |
 
 ### File operations (`alder-fileops`)
