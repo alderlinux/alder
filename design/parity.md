@@ -29,8 +29,26 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`m3-1-installer.png`](mockups/m3-1-installer.png) | `DP-M3-1-1` to `-7` | 6 S, 1 L | 1.0 |
 | [`m3-2-first-run.png`](mockups/m3-2-first-run.png) | `DP-M3-2-1` to `-5` | 4 S, 1 L | 1.0 |
 | [`m3-3-accessibility.png`](mockups/m3-3-accessibility.png) | `DP-M3-3-1` to `-7` | 6 S, 1 L | 1.0 |
+| Monitor, every page | `DP-MON-1` to `-5` | 4 S, 1 L | Apps: Monitor |
+| [`14`](mockups/14-monitor-overview.png) and [`14b`](mockups/14b-monitor-overview-dark.png) | `DP-14-1` to `-5` | 4 S, 1 L | Apps: Monitor |
+| [`14c-monitor-apps.png`](mockups/14c-monitor-apps.png) | `DP-14C-1` to `-5` | 5 S | Apps: Monitor |
+| [`14d-monitor-processor.png`](mockups/14d-monitor-processor.png) | `DP-14D-1` to `-3` | 3 S | Apps: Monitor |
+| [`14e-monitor-end-dark.png`](mockups/14e-monitor-end-dark.png) | `DP-14E-1` to `-3` | 3 S | Apps: Monitor |
+| [`14f-monitor-memory.png`](mockups/14f-monitor-memory.png) | `DP-14F-1` to `-4` | 3 S, 1 L | Apps: Monitor |
+| [`14g-monitor-graphics-dark.png`](mockups/14g-monitor-graphics-dark.png) | `DP-14G-1` to `-4` | 4 S | Apps: Monitor |
+| [`14h-monitor-storage.png`](mockups/14h-monitor-storage.png) | `DP-14H-1` to `-4` | 4 S | Apps: Monitor |
+| [`14i-monitor-network.png`](mockups/14i-monitor-network.png) | `DP-14I-1` to `-3` | 3 S | Apps: Monitor |
+| [`14j-monitor-power-dark.png`](mockups/14j-monitor-power-dark.png) | `DP-14J-1` to `-4` | 4 S | Apps: Monitor |
+| [`14k-monitor-startup.png`](mockups/14k-monitor-startup.png) | `DP-14K-1` to `-4` | 4 S | Apps: Monitor |
+| [`14l-monitor-search.png`](mockups/14l-monitor-search.png) | `DP-14L-1` to `-4` | 4 S | Apps: Monitor |
+| [`14m-monitor-all-processes.png`](mockups/14m-monitor-all-processes.png) | `DP-14M-1` to `-4` | 4 S | Apps: Monitor |
+| [`14n-monitor-processor-hour.png`](mockups/14n-monitor-processor-hour.png) | `DP-14N-1` to `-3` | 3 S | Apps: Monitor |
+| [`14o-monitor-memory-day-dark.png`](mockups/14o-monitor-memory-day-dark.png) | `DP-14O-1` to `-3` | 2 S, 1 L | Apps: Monitor |
+| [`14p-monitor-loading.png`](mockups/14p-monitor-loading.png) | `DP-14P-1` to `-3` | 3 S | Apps: Monitor |
+| [`14q-monitor-groves-down.png`](mockups/14q-monitor-groves-down.png) | `DP-14Q-1` to `-4` | 4 S | Apps: Monitor |
+| [`14r-monitor-no-results-dark.png`](mockups/14r-monitor-no-results-dark.png) | `DP-14R-1` to `-2` | 2 S | Apps: Monitor |
 
-That is 94 points. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
+That is 161 points. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
 
 **A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
 
@@ -44,7 +62,7 @@ The points for the first images of Alder's apps are under [Alder's own apps](mil
 - **The lock screen and the login screen.** v3 does not draw them. They are drawn, and given points, before they are built in M1.
 - **The frame of a KDE or X11 window.** Not drawn; `DP-V3-10` states what it must match.
 - **Several monitors.** Not drawn or specified.
-- **Empty, waiting, offline and failed states**, except Groves' (`08h-groves-states.png`) and the taskbar preview's fallback (`03-taskbar.png`).
+- **Empty, waiting, offline and failed states**, except Groves' (`08h-groves-states.png`), the taskbar preview's fallback (`03-taskbar.png`) and Monitor's (`14p` to `14r`).
 - **The Groves screens `08` to `08h`.** The Groves specification is their contract; their points are written in the Groves repository.
 
 ## Everywhere

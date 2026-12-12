@@ -562,6 +562,167 @@ The first images of each of Alder's own apps (see [v3.md](v3.md#images)); points
 
 **Depends on:** GtkSourceView 5 for text and syntax; `GtkSourceFileLoader` for encodings; a polkit helper for administrator saves; Groves' folders for grove chips.
 
+### Monitor (`dev.alderlinux.Monitor`), after 1.0
+
+![Monitor: overview](mockups/14-monitor-overview.png)
+
+Alder's own system monitor, a GTK 4 and libadwaita app. Points are `DP-<image>-<n>` as in [parity.md](parity.md): `DP-14-1`,
+`DP-14B-1`, and so on. Every image is also checked against the points that hold everywhere. These images are drawn
+for 1.0 and after; none is owed to a milestone yet, and they are given here so the app's issues can copy them.
+Numbers in the images are example data for one story: a 12-core laptop with 32 GB, a build in the `rust` grove.
+
+**Points that hold on every page of Monitor** (`DP-MON-1` to `-5`):
+
+- **S** The sidebar lists Overview, Apps & groves, then under "Performance" Processor, Memory, Graphics,
+  Storage, Network and Power, then Startup apps. The current page is the only copper row. Each Performance row
+  shows its live figure on the right; Apps & groves and Startup apps show a count.
+- **S** A performance page has the same order: the headline (a sentence that says what is happening, with the
+  range switch at its right), the large chart, a strip of five figures, then the lists. The range switch is
+  1 min, 1 hour, 1 day; it is on every Performance page and keeps its value when the page changes.
+- **S** Charts take their colour from the resource (`chart-processor`, `chart-memory`, `chart-graphics`,
+  `chart-storage`, `chart-network`), never copper. A dashed line is the second series of a chart.
+- **S** A grove is listed like an app, with its chip, and its processes are the real ones read from its cgroup.
+- **L** Cards are radius 12, the window 14, controls 9; figures use tabular numerals; the window's content
+  never touches the window's edge by less than 32 px.
+
+#### `14-monitor-overview.png` and `14b-monitor-overview-dark.png`: Overview (`DP-14-1` to `-5`)
+
+- **S** One headline says what is happening; when nothing is working hard it says "Everything's running
+  smoothly" and nothing else is raised.
+- **S** Four tiles: Processor, Memory, Graphics, Network. Each has its figure, one line of detail and a chart of the
+  last minute; Memory has a stacked bar of Apps, Groves and System instead.
+- **S** "Using the most" lists six apps and groves by use, with processor and memory beside bars; "Groves" shows
+  each running grove against its limits, and "Open Groves" opens Groves.
+- **S** "This laptop" lists storage, temperature and battery on three rows.
+- **L** The headline mark is moss when calm and the processor colour when busy; it is never copper.
+
+#### `14c-monitor-apps.png`: Apps & groves
+
+- **S** One tree table of apps and groves, sorted by processor, with columns Processor, Memory, Disk, Network.
+- **S** A group opens in place into its processes, on a sunken band indented under the parent. A grove's footer
+  says how many processes are in its cgroup and offers Open in Groves and Stop grove.
+- **S** Hovering a row shows End and a menu button on it; no row shows them otherwise.
+- **S** The footer counts apps, running and stopped groves and processes, and says "Updated every second".
+- **S** The search field and the By app / All processes switch are in the header.
+
+#### `14d-monitor-processor.png`: Processor
+
+- **S** The minute is stacked by who used it: the grove (with its chip), Apps, System; each has its share in the
+  legend.
+- **S** Five figures: in use, speed, temperature, processes with threads, uptime.
+- **S** Twelve cores, six to a row, each with its own chart; the cores a grove is limited to are marked with
+  the grove's mark, and the line below says which.
+
+#### `14e-monitor-end-dark.png`: ending an app
+
+- **S** End asks the app to close, as its window's close would, and the row says "Ending" with how long ago.
+- **S** Only if the app is still running after ten seconds does Monitor offer Force quit, in an alert that says
+  what that costs (how many processes stop, that unsaved work is lost). Keep waiting is the first button.
+- **S** Force quit is the only red button in Monitor.
+
+#### `14f-monitor-memory.png`: Memory
+
+- **S** The minute is stacked in three layers: Apps, Groves, System, with the 32 GB and 16 GB lines labelled.
+- **S** Five figures: In use, Available, Cache ("can be freed"), Compressed swap, Pressure ("None" until the
+  kernel reports some).
+- **S** "Using the most" lists the biggest users with memory beside a bar; "Groves against their limits" shows
+  each grove's use against its limit, or "no limit", with one sentence on what the limit does.
+- **L** Layers are one hue at three opacities (1, .6, .3 of the chart's colour).
+
+#### `14g-monitor-graphics-dark.png`: Graphics
+
+- **S** One chart of graphics use with a dashed line for video memory; five figures: in use, memory, speed,
+  temperature, driver.
+- **S** "Using the graphics" lists the shell and KWin, then apps, each with a percentage and memory.
+- **S** On a GPU that shares system memory, a note says so and says that Memory counts it as in use.
+- **S** On a computer with no readable GPU the page is not in the sidebar.
+
+#### `14h-monitor-storage.png`: Storage
+
+- **S** One chart of writing (solid) and reading (dashed) in MB/s.
+- **S** "Drives" lists every mounted drive with its model, size, health and a bar split into Apps, Groves, Your
+  files, System and free, with a key below; free space is the figure on the right.
+- **S** "Writing the most" lists the processes that write, with their grove's chip where they run in one.
+- **S** A removable drive says it is mounted and where, and that it is ejected from Files; Monitor never
+  ejects or formats.
+
+#### `14i-monitor-network.png`: Network
+
+- **S** One chart of down (solid) and up (dashed); five figures: connection, signal, link speed, address, today.
+- **S** "Using the network" lists apps and groves with down and up columns.
+- **S** With several connections the connection figure becomes a menu; the chart follows the one chosen.
+
+#### `14j-monitor-power-dark.png`: Power
+
+- **S** The chart is the draw in watts. Five figures: Battery, Time left, Health, Charge limit, Power mode.
+- **S** "Using the most power" lists estimates and says that they are estimates.
+- **S** The note under it offers a different power mode and states what it costs; it never changes the mode
+  without a click.
+- **S** On a computer with no battery the page is "Power" with the draw only, and the battery figures are gone.
+
+#### `14k-monitor-startup.png`: Startup apps
+
+- **S** Two groups: Apps and Groves. Each row has its name, one line saying what it does, its impact (None,
+  Low, Medium, High) and a switch. High is the only impact written in the warning colour.
+- **S** The switch changes what starts at the next sign-in; nothing is stopped or uninstalled.
+- **S** The note says the shell and KWin always start and are not listed, and states the sign-in time with and
+  without the heaviest items.
+- **S** A grove's row says so in its chip and "Set in Groves" opens Groves.
+
+#### `14l-monitor-search.png`: search results
+
+- **S** Typing in the header search replaces the table with results in two groups: "Apps and groves", then
+  "Processes", each with its count; the match is marked in every name.
+- **S** The field has the copper ring while it has focus; Escape clears it and returns the table.
+- **S** The footer counts the matches. A grove row opens to its page in Apps & groves.
+- **S** Search matches names, commands and the folders a process started in; it does not search files.
+
+#### `14m-monitor-all-processes.png`: All processes
+
+- **S** A flat list: Name, PID, Owner, Processor, Memory, Disk, by processor, with the arrow on the sorted column.
+- **S** A process in a grove carries the grove's chip; one outside has none.
+- **S** The selected row is the only copper row and offers End; a root-owned process offers it only after asking
+  for authorisation.
+- **S** The footer says how many processes and threads there are.
+
+#### `14n-monitor-processor-hour.png`: the hour range
+
+- **S** The chart shows the last hour with the times along the bottom; the stacked layers are the same as the
+  minute's.
+- **S** The five figures change to ones that mean something over an hour: in use now, average, peak with its
+  time, busiest, longest above 90%.
+- **S** Per-core charts exist only on the minute range, and a note says so.
+
+#### `14o-monitor-memory-day-dark.png`: the day range
+
+- **S** The chart covers 24 hours. A time the computer was asleep is a hatched band labelled "Asleep", not a
+  drop to zero, and the figures count it separately.
+- **S** History is kept for 7 days, on this computer only, and the page says so and offers Clear history.
+- **L** The hatch uses `hairline-strong`; the label sits on a raised pill.
+
+#### `14p-monitor-loading.png`: loading
+
+- **S** Before the first reading the page shows the shape of the page in `fill-2` blocks: no spinner, no
+  invented number, the sidebar rows with no figures.
+- **S** The headline says "Reading this computer…" and the page fills in within a second; a page that takes
+  longer than five seconds becomes the failed state.
+- **S** Blocks do not move.
+
+#### `14q-monitor-groves-down.png`: Groves not running
+
+- **S** One red band at the top of the page says that Groves is not running, what Monitor cannot know as a
+  result, and offers Open Groves.
+- **S** The processes of its containers are still counted, in one row named "Other" with a "Not named" pill; its
+  limits are not shown. Every app is listed as usual.
+- **S** The sidebar and the footer stop saying how many groves are running.
+- **S** The band disappears by itself when Groves returns; nothing else changes.
+
+#### `14r-monitor-no-results-dark.png`: no results
+
+- **S** A search with no match shows one centred message that names the text searched, says what Monitor
+  searches and what it does not, and offers Clear the search and Search files in Files.
+- **S** The footer says "0 matches".
+
 ---
 
 ## The earlier milestone images

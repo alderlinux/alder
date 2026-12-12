@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Monitor, storage</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="monitor2.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="monitor.js"></script><script src="monitor2.js"></script>
+<body><script>
+const { desk } = Alder, M = Monitor, N = Monitor2;
+// Storage: reads and writes, each drive with what fills it, who writes the most.
+document.body.innerHTML = desk('dawn', `
+  ${M.app({ ...M.GEOM, current: 'disk', tails: M.TAILS.busy },
+    { title: '', actions: M.headActions(), body: N.storage() })}
+  ${Scenes.bar({ extra: [{ app: 'monitor', n: 1, focus: true }] })}
+`);
+</script></body>
