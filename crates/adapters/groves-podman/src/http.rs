@@ -7,6 +7,16 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
+/// An IO error from connecting, writing the request or reading the first byte of the reply:
+/// if the peer went away (refused, reset, closed), no reply was seen ([`Error::NoResponse`]).
+fn before_any_reply(e: std::io::Error) -> Error {
+    use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionRefused, ConnectionReset};
+    match e.kind() {
+        BrokenPipe | ConnectionAborted | ConnectionRefused | ConnectionReset => Error::NoResponse,
+        _ => Error::Io(e),
+    }
+}
+
 /// A response whose body is still on the wire.
 pub(crate) struct Response {
     pub status: u16,
@@ -32,7 +42,7 @@ pub(crate) fn request(
     body: Option<&[u8]>,
     read_timeout: Option<Duration>,
 ) -> Result<Response, Error> {
-    let mut stream = UnixStream::connect(socket)?;
+    let mut stream = UnixStream::connect(socket).map_err(before_any_reply)?;
     stream.set_read_timeout(read_timeout)?;
     let mut head = format!(
         "{method} {target} HTTP/1.1\r\nHost: d\r\nConnection: close\r\nUser-Agent: groves\r\n"
@@ -44,14 +54,21 @@ pub(crate) fn request(
         ));
     }
     head.push_str("\r\n");
-    stream.write_all(head.as_bytes())?;
+    stream
+        .write_all(head.as_bytes())
+        .map_err(before_any_reply)?;
     if let Some(b) = body {
-        stream.write_all(b)?;
+        stream.write_all(b).map_err(before_any_reply)?;
     }
-    stream.flush()?;
+    stream.flush().map_err(before_any_reply)?;
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
-    reader.read_line(&mut line)?;
+    // An end of file or a reset before the first byte is "no reply", not a bad one.
+    match reader.read_line(&mut line) {
+        Ok(0) => return Err(Error::NoResponse),
+        Ok(_) => {}
+        Err(e) => return Err(before_any_reply(e)),
+    }
     let status = line
         .split_whitespace()
         .nth(1)
