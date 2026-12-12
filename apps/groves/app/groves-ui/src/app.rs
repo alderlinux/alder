@@ -105,6 +105,8 @@ pub enum Msg {
     Stop(GroveId),
     Update(GroveId),
     UpdateAll,
+    /// "Update all" from the taskbar icon's menu: waits for the list when it is not read yet.
+    UpdateAllAsked,
     Cancel(GroveId),
     TryAgain(GroveId),
     Dismiss(GroveId),
@@ -201,6 +203,11 @@ pub struct App {
     dbus: crate::dbus::Bridge,
     /// Held while a grove is being made, updated or deleted, so Groves does not exit mid-job.
     busy_hold: Option<gtk::gio::ApplicationHoldGuard>,
+    /// The jobs of the running batch, and what was last sent to the taskbar's icon (#249).
+    batch: crate::entry::Batch,
+    entry: crate::entry::Sender,
+    /// "Update all" asked by the icon's menu before the list was read: done when it arrives.
+    pending_update_all: bool,
     running_names: Arc<Mutex<Vec<String>>>,
     stop: Arc<AtomicBool>,
 }
@@ -522,6 +529,9 @@ impl SimpleComponent for App {
             refresh_again: false,
             dbus: crate::dbus::Bridge::default(),
             busy_hold: None,
+            batch: crate::entry::Batch::default(),
+            entry: crate::entry::Sender::default(),
+            pending_update_all: false,
             running_names: Arc::new(Mutex::new(Vec::new())),
             stop: Arc::new(AtomicBool::new(false)),
         };
@@ -573,6 +583,54 @@ impl SimpleComponent for App {
 }
 
 impl App {
+    /// The taskbar's icon: a bar for the jobs under way, attention for a grove that needs the user.
+    /// When the last job of a batch ends with no window open, a notification says so.
+    fn publish_entry(&mut self) {
+        let busy_now = |g: &&Grove| matches!(g.state, State::Creating | State::Updating(_));
+        let running: Vec<f64> = self
+            .groves
+            .iter()
+            .filter(busy_now)
+            .map(|g| {
+                g.progress
+                    .as_ref()
+                    .and_then(|(_, b)| crate::entry::fraction(b))
+                    .unwrap_or(0.0)
+            })
+            .collect();
+        let queued = u32::try_from(self.update_queue.len()).unwrap_or(u32::MAX);
+        let ids = self
+            .groves
+            .iter()
+            .filter(busy_now)
+            .map(|g| g.def.id.clone());
+        let before = self.batch.finished();
+        let finished = self.batch.step(ids.collect(), queued);
+        let entry = crate::entry::Entry {
+            progress: crate::entry::progress(&running, queued, finished),
+            urgent: self
+                .groves
+                .iter()
+                .any(|g| matches!(g.state, State::Error(..))),
+        };
+        let app = relm4::main_application();
+        self.entry.send(app.dbus_connection().as_ref(), entry);
+        let ended = running.is_empty() && queued == 0 && finished > before;
+        let window_open = app
+            .windows()
+            .iter()
+            .any(gtk::prelude::WidgetExt::is_visible);
+        if ended && !window_open {
+            let words = match (finished, self.toast.clone()) {
+                (1, Some(t)) => t,
+                (n, _) => format!("{n} groves are done"),
+            };
+            let note = gtk::gio::Notification::new("Groves");
+            note.set_body(Some(&words));
+            app.send_notification(Some("jobs-done"), &note);
+        }
+    }
+
     fn publish_dbus(&mut self) {
         let busy = self.groves.iter().any(|g| {
             matches!(
@@ -600,6 +658,7 @@ impl App {
             })
             .collect();
         self.dbus.publish(entries);
+        self.publish_entry();
         let engine = self.engine();
         self.dbus.set_records(crate::dbus::Records {
             defs: self.groves.iter().map(|g| g.def.clone()).collect(),
@@ -656,6 +715,9 @@ impl App {
                 self.merge(snap, &sender);
                 if let Some(name) = self.pending_show.take() {
                     sender.input(Msg::ShowGrove(name));
+                }
+                if std::mem::take(&mut self.pending_update_all) {
+                    sender.input(Msg::UpdateAll);
                 }
                 if let Some(engine) = self.engine() {
                     worker::load_exports(engine, tx.clone());
@@ -1049,6 +1111,13 @@ impl App {
             Msg::Start(id) => self.do_event(&id, Event::Start, &sender),
             Msg::Stop(id) => self.do_event(&id, Event::Stop, &sender),
             Msg::Update(id) => self.do_event(&id, Event::Update, &sender),
+            Msg::UpdateAllAsked => {
+                if matches!(self.connection, Connection::Ready(_)) && !self.groves.is_empty() {
+                    sender.input(Msg::UpdateAll);
+                } else {
+                    self.pending_update_all = true;
+                }
+            }
             Msg::UpdateAll => {
                 self.update_queue = self
                     .groves
@@ -1592,6 +1661,8 @@ fn autocreate_hook(sender: &ComponentSender<App>) {
 /// Groves' door (#476): `groves --grove NAME`, and the application's `show-grove` action, raise the
 /// window on that grove's page. A name that is not a grove raises the window where it was.
 const SHOW_GROVE: &str = "show-grove";
+const UPDATE_ALL: &str = "update-all";
+const NEW_GROVE: &str = "new-grove";
 
 fn door(sender: &ComponentSender<App>) {
     use gtk::gio::prelude::*;
@@ -1604,6 +1675,19 @@ fn door(sender: &ComponentSender<App>) {
         }
     });
     app.add_action(&action);
+    // The icon's menu (#249): the desktop file runs `gapplication action ... update-all`. Neither
+    // shows the window except New grove, which needs the user.
+    let update_all = gtk::gio::SimpleAction::new(UPDATE_ALL, None);
+    let s = sender.input_sender().clone();
+    update_all.connect_activate(move |_, _| s.emit(Msg::UpdateAllAsked));
+    app.add_action(&update_all);
+    let new_grove = gtk::gio::SimpleAction::new(NEW_GROVE, None);
+    let s = sender.input_sender().clone();
+    new_grove.connect_activate(move |_, _| {
+        relm4::main_application().activate();
+        s.emit(Msg::NewGrove(None));
+    });
+    app.add_action(&new_grove);
 }
 
 /// Read the command line as a door. The first process to run is the application and the others

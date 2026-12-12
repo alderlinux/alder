@@ -417,6 +417,7 @@ popover.task-menu button {{ min-height: 30px; padding: 0 {sp3}px; border-radius:
 popover.task-menu button label {{ color: @alder-shell-ink; }}
 popover.task-menu button:hover {{ background: @alder-fill-2; }}
 popover.task-menu button:disabled label {{ opacity: 0.6; }}
+popover.task-menu .task-menu-head {{ color: @alder-shell-ink; opacity: 0.6; font-weight: 600; padding: {sp2}px {sp3}px; }}
 popover.task-menu separator {{ background: @alder-shell-ink; opacity: 0.22; min-height: 1px; margin: 4px 0; }}
 popover.qs-menu modelbutton {{ min-height: 30px; padding: 0 {sp3}px; border-radius: {chip_r}px; color: @alder-ink; }}
 popover.qs-menu modelbutton:hover {{ background: @alder-fill-2; }}

@@ -6,6 +6,7 @@ mod app;
 mod dbus;
 mod detail;
 mod dialogs;
+mod entry;
 mod fonts;
 mod open;
 mod style;

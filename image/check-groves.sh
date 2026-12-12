@@ -22,6 +22,10 @@ podman run --rm "$img" bash -euc '
   test -f /usr/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml || fail "no D-Bus interface file"
   test -L /etc/systemd/user/sockets.target.wants/podman.socket || fail "podman.socket (user) is not enabled by default"
   command -v podman >/dev/null || fail "no podman"
+  # The taskbar icon's menu (#249): the desktop file's actions run gapplication, which must exist.
+  command -v gapplication >/dev/null || fail "no gapplication for the icon menu's actions"
+  grep -q "^Actions=NewGrove;UpdateAll;" $d || fail "desktop file has no New grove and Update all actions"
+  grep -q "^Exec=gapplication action dev.alderlinux.Groves update-all" $d || fail "Update all does not run the update-all action"
   command -v code >/dev/null || fail "Groves finds no code on the PATH"
   ! command -v flatpak-spawn >/dev/null || echo "note: flatpak-spawn present (not needed by Groves)"
   # The icon cache must be newer than the icon, or the launcher draws a blank.
