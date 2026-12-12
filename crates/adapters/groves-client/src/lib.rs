@@ -50,6 +50,9 @@ pub struct GroveClient {
     timeout_ms: i32,
     /// The bus name calls go to; `None` on a peer-to-peer connection, which has no bus.
     destination: Option<&'static str>,
+    /// `Some`: the bus starts Groves when it is not running, and a call that fails only because
+    /// Groves has not finished starting is tried again for this long.
+    patience: Option<std::time::Duration>,
 }
 
 impl GroveClient {
@@ -66,6 +69,7 @@ impl GroveClient {
             roots,
             timeout_ms: TIMEOUT_MS,
             destination: Some(BUS_NAME),
+            patience: None,
         })
     }
 
@@ -77,6 +81,7 @@ impl GroveClient {
             roots,
             timeout_ms: TIMEOUT_MS,
             destination: Some(BUS_NAME),
+            patience: None,
         }
     }
 
@@ -90,6 +95,15 @@ impl GroveClient {
         }
     }
 
+    /// The same client for a caller that needs Groves and may wait for it (Home backup): the bus
+    /// starts Groves if it is not running, and a call that fails only because Groves has not yet
+    /// exported its object or reached Podman is tried again for up to `patience`.
+    #[must_use]
+    pub fn with_autostart(mut self, patience: std::time::Duration) -> Self {
+        self.patience = Some(patience);
+        self
+    }
+
     /// The same client with calls that give up after `ms` milliseconds instead of
     /// [`TIMEOUT_MS`]: for a caller that must not wait, such as a launcher opening.
     #[must_use]
@@ -99,24 +113,60 @@ impl GroveClient {
     }
 
     fn call(&self, method: &str, params: Option<&Variant>) -> Result<Variant, PortError> {
-        self.connection
-            .call_sync(
+        let flags = if self.patience.is_some() {
+            DBusCallFlags::NONE
+        } else {
+            DBusCallFlags::NO_AUTO_START
+        };
+        let started = std::time::Instant::now();
+        loop {
+            let reply = self.connection.call_sync(
                 self.destination,
                 OBJECT_PATH,
                 INTERFACE,
                 method,
                 params,
                 None,
-                DBusCallFlags::NO_AUTO_START,
+                flags,
                 self.timeout_ms,
                 Cancellable::NONE,
-            )
-            .map_err(|e| map_error(&e))
+            );
+            match reply {
+                Ok(v) => return Ok(v),
+                Err(e) => match self.patience {
+                    Some(wait) if is_starting(&e) && started.elapsed() < wait => {
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                    }
+                    _ => return Err(map_error(&e)),
+                },
+            }
+        }
     }
 
     fn by_name(&self, method: &str, name: &GroveName) -> Result<(), PortError> {
         self.call(method, Some(&(name.as_str(),).to_variant()))
             .map(|_| ())
+    }
+}
+
+/// Groves owns its bus name before it exports its object and before it reaches Podman: until
+/// then a call fails with one of these, and the same call a moment later works.
+fn is_starting(e: &glib::Error) -> bool {
+    let mut plain = e.clone();
+    let remote = gio::DBusError::remote_error(e);
+    gio::DBusError::strip_remote_error(&mut plain);
+    match remote.as_deref() {
+        Some(
+            "org.freedesktop.DBus.Error.UnknownObject"
+            | "org.freedesktop.DBus.Error.UnknownInterface"
+            | "dev.alderlinux.Groves1.Error.NotReady",
+        ) => true,
+        // GDBus answers a call to an object path that has no interface yet this way; a method
+        // that does not exist is "No such method", and that one is final.
+        Some("org.freedesktop.DBus.Error.UnknownMethod") => {
+            plain.message().starts_with("No such interface")
+        }
+        _ => false,
     }
 }
 
