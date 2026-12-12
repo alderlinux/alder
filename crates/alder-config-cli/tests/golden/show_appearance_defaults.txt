@@ -1,0 +1,21 @@
+style = "dark"  # user
+accent = "ochre"  # admin
+# icon_theme = "breeze"  # default
+
+[fonts]
+interface = "Inter 12"  # user
+# document = "Inter 11"  # default
+# monospace = "JetBrains Mono 11"  # default
+# scale = 1.0  # default
+# hinting = "slight"  # default
+# antialiasing = "grayscale"  # default
+
+[cursor]
+# theme = "breeze_cursors"  # default
+size = 32  # admin
+
+[wallpaper]
+mood = "dusk"  # image
+# file = ""  # default
+
+exit 0

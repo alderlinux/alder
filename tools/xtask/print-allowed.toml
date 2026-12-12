@@ -6,5 +6,6 @@ allowed = [
     "tools/gallery/", # a developer tool: its output is its interface
     "crates/alder-appearance/src/main.rs", # `alder-appearance set|sync|generate`: a command-line tool; `serve` logs
     "apps/groves/app/groves/", # `groves enter|run|default`: stdout and usage are the interface; the window logs
+    "crates/alder-config-cli/src/main.rs", # `alder-config check|show|path|derived`: a command-line tool; its output is its interface
     "apps/groves/xtask/", # a developer tool
 ]

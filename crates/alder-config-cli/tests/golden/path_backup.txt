@@ -1,0 +1,5 @@
+backup.toml
+  path:   $ROOT/user/backup.toml
+  state:  absent (the defaults apply)
+  Settings can write it: yes, by creating it
+exit 0

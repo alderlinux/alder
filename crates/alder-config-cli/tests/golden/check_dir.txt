@@ -1,0 +1,4 @@
+$ROOT/dotfiles/desk.toml:2:9: error: windows.focus is not one of: click, follows_mouse, under_mouse, strictly_under_mouse
+$ROOT/dotfiles/desk.toml:3:11: note: unknown key windows.snaping (did you mean windows.snapping?)
+$ROOT/dotfiles/desk.toml:4:16: error: windows.buttons_left is not one of: menu, on_all_desktops, keep_above, keep_below, shade, help, minimize, maximize, close
+exit 1

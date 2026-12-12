@@ -1,0 +1,2 @@
+$ROOT/user/apps/terminal.toml:1:13: note: unknown key font_size
+exit 0

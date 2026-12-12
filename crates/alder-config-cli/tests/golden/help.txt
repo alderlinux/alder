@@ -1,0 +1,24 @@
+alder-config: look at Alder's settings files. It never changes one: an editor does that.
+
+usage:
+  alder-config check [--dir DIR] [FILE|AREA...]
+      Print each problem as path:line:column: severity: reason. Severity is error or note
+      (an unknown key or an earlier name is a note). Exit 0 when there is no error, 1 when
+      there is one. With no argument, every file in the settings folder. With --dir, check
+      that folder instead (a repository's copy, before it is in place).
+  alder-config show [AREA] [--defaults] [--origin]
+      The effective configuration as TOML: the keys that differ from their default. With
+      --defaults, every key, those at their default commented out. With --origin, the layer
+      each value came from (user, admin, image or default).
+  alder-config path [AREA]
+      The settings file's path, whether it is a link and where it leads, and whether Settings
+      can write it.
+  alder-config derived
+      Every file and key Alder generates from the settings, and the area each comes from.
+      Keep the settings in a repository, not these.
+  alder-config --help
+
+AREA is a file name without .toml, such as appearance or apps/terminal.
+The settings folder is $XDG_CONFIG_HOME/alder (or ~/.config/alder), then /etc/alder, then
+/usr/share/alder/defaults.
+exit 0

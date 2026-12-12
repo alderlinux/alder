@@ -105,6 +105,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-config-cli"
+version = "0.1.0"
+dependencies = [
+ "alder-config",
+ "alder-config-gio",
+ "alder-domain",
+ "alder-log",
+ "tempfile",
+]
+
+[[package]]
 name = "alder-config-gio"
 version = "0.1.0"
 dependencies = [

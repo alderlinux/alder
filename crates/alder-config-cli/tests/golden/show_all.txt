@@ -1,0 +1,26 @@
+# appearance.toml
+style = "dark"
+accent = "ochre"
+
+[fonts]
+interface = "Inter 12"
+
+[cursor]
+size = 32
+
+[wallpaper]
+mood = "dusk"
+
+# desk.toml
+[taskbar]
+pins = ["org.kde.dolphin", "firefox"]
+
+# input.toml
+
+# keys.toml
+[keys]
+"shell.lock" = "none"
+
+# backup.toml
+
+exit 0

@@ -1,0 +1,13 @@
+style = "dark"  # user
+accent = "ochre"  # admin
+
+[fonts]
+interface = "Inter 12"  # user
+
+[cursor]
+size = 32  # admin
+
+[wallpaper]
+mood = "dusk"  # image
+
+exit 0

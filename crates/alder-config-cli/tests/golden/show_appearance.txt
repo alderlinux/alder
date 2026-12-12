@@ -1,0 +1,13 @@
+style = "dark"
+accent = "ochre"
+
+[fonts]
+interface = "Inter 12"
+
+[cursor]
+size = 32
+
+[wallpaper]
+mood = "dusk"
+
+exit 0

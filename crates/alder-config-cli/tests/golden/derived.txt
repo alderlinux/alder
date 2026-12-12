@@ -1,0 +1,9 @@
+Generated from your settings at sign-in and on every change. Keep the settings, not these.
+
+~/.config/gtk-4.0/gtk.css                               appearance: accent
+~/.config/gtk-3.0/gtk.css                               appearance: style, accent
+~/.local/share/color-schemes/AlderLight.colors          appearance: accent
+~/.local/share/color-schemes/AlderDark.colors           appearance: accent
+gsettings org.gnome.desktop.interface color-scheme      appearance: style
+gsettings org.gnome.desktop.interface gtk-theme         appearance: style
+exit 0
