@@ -53,6 +53,12 @@ pub enum Msg {
     PodmanChanged,
     Snapshot(Result<(Vec<Definition>, Snapshot), String>),
     Stats(Vec<ContainerStats>),
+    /// A running container's inspection (its id, and the answer), for `Resources` (#349).
+    Inspected(
+        GroveId,
+        String,
+        Option<Box<groves_core::wire::ContainerInspect>>,
+    ),
     Disk {
         name: String,
         rw: Option<u64>,
@@ -140,6 +146,11 @@ pub struct Grove {
     history_loaded: bool,
     /// Its disk use was asked for (the first answer must not wait for the periodic sweep).
     disk_asked: bool,
+    /// The running container's inspection, for `Resources` (#349): its cgroup and Podman's limits.
+    /// Kept with the container's id, so a container made again is read again.
+    inspected: Option<(String, groves_core::wire::ContainerInspect)>,
+    /// The id of the container whose inspection is being read.
+    inspect_asked: Option<String>,
     /// A reset is under way (its Created event is a Reset in the history).
     resetting: bool,
     /// Recent CPU percent and memory bytes, for the detail view's lines.
@@ -166,6 +177,8 @@ impl Grove {
             history: Vec::new(),
             history_loaded: false,
             disk_asked: false,
+            inspected: None,
+            inspect_asked: None,
             resetting: false,
             cpu_series: Series::new(Range::Minute),
             mem_series: Series::new(Range::Minute),
@@ -373,6 +386,32 @@ impl App {
                         sender.input_sender().clone(),
                         g.def.name.to_string(),
                     );
+                }
+                // Where a running container runs, for Monitor (#349).
+                let running_id = g
+                    .container
+                    .as_ref()
+                    .filter(|c| c.is_running())
+                    .map(|c| c.id.clone());
+                match running_id {
+                    Some(cid)
+                        if g.inspected.as_ref().map(|(i, _)| i) != Some(&cid)
+                            && g.inspect_asked.as_ref() != Some(&cid) =>
+                    {
+                        g.inspect_asked = Some(cid.clone());
+                        worker::inspect(
+                            engine.clone(),
+                            sender.input_sender().clone(),
+                            g.def.id.clone(),
+                            g.def.name.to_string(),
+                            cid,
+                        );
+                    }
+                    Some(_) => {}
+                    None => {
+                        g.inspected = None;
+                        g.inspect_asked = None;
+                    }
                 }
                 if !matches!(g.state, State::Running) {
                     g.cpu_series = Series::new(Range::Minute);
@@ -597,6 +636,14 @@ impl App {
                     .updates
                     .map_or(-1, |(n, _)| i32::try_from(n).unwrap_or(i32::MAX)),
                 is_default: self.default_grove.as_ref() == Some(&g.def.id),
+                resources: groves_core::limits::wire_resources(
+                    &g.def,
+                    matches!(g.state, State::Running | State::Updating(_)),
+                    g.inspected
+                        .as_ref()
+                        .filter(|(cid, _)| g.container.as_ref().is_some_and(|c| &c.id == cid))
+                        .map(|(_, i)| i),
+                ),
             })
             .collect();
         self.dbus.publish(entries);
@@ -690,6 +737,17 @@ impl App {
                             g.mem_series.push(m.used);
                         }
                         g.prev_stats = Some(s);
+                    }
+                }
+            }
+            Msg::Inspected(id, container_id, inspect) => {
+                if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
+                    if g.inspect_asked.as_ref() == Some(&container_id) {
+                        g.inspect_asked = None;
+                    }
+                    // An answer for a container that is no longer the grove's is not kept.
+                    if g.container.as_ref().is_some_and(|c| c.id == container_id) {
+                        g.inspected = inspect.map(|i| (container_id, *i));
                     }
                 }
             }

@@ -29,11 +29,13 @@ pub const METHODS: &[&str] = &[
     "Definitions",
     "LeaveOut",
     "Rebuild",
+    "Resources",
 ];
 /// The signals the bridge emits.
 const CHANGED: &str = "GroveChanged";
 const REMOVED: &str = "GroveRemoved";
-pub const SIGNALS: &[&str] = &[CHANGED, REMOVED];
+const RESOURCES_CHANGED: &str = "ResourcesChanged";
+pub const SIGNALS: &[&str] = &[CHANGED, REMOVED, RESOURCES_CHANGED];
 
 /// The state as a word of the interface.
 #[must_use]
@@ -58,6 +60,8 @@ pub struct Entry {
     pub state: &'static str,
     pub updates: i32,
     pub is_default: bool,
+    /// `(cgroup, cpu_limit, memory_limit)` as `Resources` says them (#349).
+    pub resources: (String, u32, u64),
 }
 
 /// What `Definitions`, `LeaveOut` and `Rebuild` answer from (Home backup, #570).
@@ -109,7 +113,7 @@ impl Bridge {
                 call(&shared, &records, &tx, method, &params, invocation);
             })
             .property(|_, _, _, _, name| match name {
-                "Version" => 2u32.to_variant(),
+                "Version" => 3u32.to_variant(),
                 _ => ().to_variant(),
             })
             .build();
@@ -125,27 +129,67 @@ impl Bridge {
         let Some(conn) = &self.connection else {
             return;
         };
-        let emit = |name: &str, args: glib::Variant| {
+        for a in announcements(&before, &now) {
+            let (name, args) = match &a {
+                Announcement::Changed(n, state, updates) => {
+                    (CHANGED, (n.as_str(), *state, *updates).to_variant())
+                }
+                Announcement::Removed(n) => (REMOVED, (n.as_str(),).to_variant()),
+                Announcement::Resources(n, (cgroup, cpu, memory)) => (
+                    RESOURCES_CHANGED,
+                    (n.as_str(), cgroup.as_str(), *cpu, *memory).to_variant(),
+                ),
+            };
             debug_assert!(SIGNALS.contains(&name), "{name} is not in the description");
             if let Err(e) = conn.emit_signal(None, PATH, INTERFACE, name, Some(&args)) {
                 tracing::warn!("could not emit {name}: {e}");
             }
-        };
-        for e in &now {
-            let same = before
-                .iter()
-                .find(|b| b.id == e.id)
-                .is_some_and(|b| b.state == e.state && b.updates == e.updates && b.name == e.name);
-            if !same {
-                emit(CHANGED, (e.name.as_str(), e.state, e.updates).to_variant());
-            }
-        }
-        for b in &before {
-            if !now.iter().any(|e| e.id == b.id) {
-                emit(REMOVED, (b.name.as_str(),).to_variant());
-            }
         }
     }
+}
+
+/// A signal to emit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Announcement {
+    /// `GroveChanged`: name, state, updates.
+    Changed(String, &'static str, i32),
+    /// `GroveRemoved`.
+    Removed(String),
+    /// `ResourcesChanged`: name and the new row (cgroup, processor limit, memory limit).
+    Resources(String, (String, u32, u64)),
+}
+
+/// What changed between two publications, in the order the signals are sent: changed groves, then
+/// changed resources, then removals. A grove whose row of `Resources` is not what it was (its
+/// container started, stopped or was made again, or its limits changed) is announced with its new
+/// row, and so is a grove that was not there (#349, claim GR5).
+#[must_use]
+pub fn announcements(before: &[Entry], now: &[Entry]) -> Vec<Announcement> {
+    let mut out = Vec::new();
+    for e in now {
+        let same = before
+            .iter()
+            .find(|b| b.id == e.id)
+            .is_some_and(|b| b.state == e.state && b.updates == e.updates && b.name == e.name);
+        if !same {
+            out.push(Announcement::Changed(e.name.clone(), e.state, e.updates));
+        }
+    }
+    for e in now {
+        let same = before
+            .iter()
+            .find(|b| b.id == e.id)
+            .is_some_and(|b| b.resources == e.resources && b.name == e.name);
+        if !same {
+            out.push(Announcement::Resources(e.name.clone(), e.resources.clone()));
+        }
+    }
+    for b in before {
+        if !now.iter().any(|e| e.id == b.id) {
+            out.push(Announcement::Removed(b.name.clone()));
+        }
+    }
+    out
 }
 
 fn call(
@@ -163,6 +207,30 @@ fn call(
             "org.freedesktop.DBus.Error.UnknownMethod",
             &format!("no method {method}"),
         );
+        return;
+    }
+    if method == "Resources" {
+        // The rows follow List; before Groves has reached Podman they are not known.
+        if !records.borrow().ready {
+            invocation.return_dbus_error(
+                "dev.alderlinux.Groves1.Error.NotReady",
+                "Groves has not reached Podman yet",
+            );
+            return;
+        }
+        let rows: Vec<(String, String, u32, u64)> = shared
+            .borrow()
+            .iter()
+            .map(|e| {
+                (
+                    e.name.clone(),
+                    e.resources.0.clone(),
+                    e.resources.1,
+                    e.resources.2,
+                )
+            })
+            .collect();
+        invocation.return_value(Some(&(rows,).to_variant()));
         return;
     }
     if matches!(method, "Definitions" | "LeaveOut" | "Rebuild") {
@@ -305,6 +373,59 @@ mod tests {
     }
 
     /// The description in the repository and the dispatcher agree.
+    fn entry(name: &str, state: &'static str, resources: (&str, u32, u64)) -> Entry {
+        let n = u8::try_from(name.len()).unwrap_or(1);
+        Entry {
+            id: GroveId::parse(&format!("{n:02x}").repeat(16)).expect("id"),
+            name: name.to_owned(),
+            image: String::new(),
+            state,
+            updates: -1,
+            is_default: false,
+            resources: (resources.0.to_owned(), resources.1, resources.2),
+        }
+    }
+
+    /// GR5: a row that is no longer what `Resources` returned is announced with its new values,
+    /// and a row that is the same is not.
+    #[test]
+    fn gr5_a_changed_row_of_resources_is_announced_with_the_new_values() {
+        let stopped = entry("rust", "stopped", ("", 0, 0));
+        let running = entry("rust", "running", ("/a/libpod-x.scope", 0, 0));
+        let limited = entry("rust", "running", ("/a/libpod-x.scope", 6000, 8 << 30));
+        assert_eq!(
+            announcements(
+                std::slice::from_ref(&stopped),
+                std::slice::from_ref(&stopped)
+            ),
+            vec![]
+        );
+        let started = announcements(&[stopped], std::slice::from_ref(&running));
+        assert!(started.contains(&Announcement::Resources(
+            "rust".into(),
+            ("/a/libpod-x.scope".into(), 0, 0)
+        )));
+        // Only the limits changed: no GroveChanged, one ResourcesChanged.
+        assert_eq!(
+            announcements(&[running], &[limited]),
+            vec![Announcement::Resources(
+                "rust".into(),
+                ("/a/libpod-x.scope".into(), 6000, 8 << 30)
+            )]
+        );
+    }
+
+    #[test]
+    fn gr5_a_new_grove_is_announced_and_a_gone_one_only_by_removed() {
+        let there = entry("rust", "running", ("/a", 0, 0));
+        let new = announcements(&[], std::slice::from_ref(&there));
+        assert!(new.contains(&Announcement::Resources("rust".into(), ("/a".into(), 0, 0))));
+        assert_eq!(
+            announcements(&[there], &[]),
+            vec![Announcement::Removed("rust".into())]
+        );
+    }
+
     #[test]
     fn the_description_matches_the_implementation() {
         let node = gio::DBusNodeInfo::for_xml(XML).expect("the description parses");
