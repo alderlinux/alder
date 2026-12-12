@@ -43,6 +43,8 @@ jobs:
         run: cargo xtask logging
       - name: No literal colour, radius, duration or font (design/taste-allow.toml only shrinks)
         run: cargo xtask taste tokens
+      - name: The claims in docs/verification.md match the tests
+        run: cargo xtask claims
 
   # `cargo xtask shot` (docs/design-parity.md): the gallery in light and dark, as artefacts.
   gallery-shots:

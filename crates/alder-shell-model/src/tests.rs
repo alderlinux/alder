@@ -395,7 +395,7 @@ mod pins_and_desktops {
         /// Pins come first in pin order, once each; every item names one app; an item has windows
         /// exactly when it has a last-active window.
         #[test]
-        fn pin_invariants(evs in prop::collection::vec(arb_event(), 0..60)) {
+        fn s5_pinned_order_stable(evs in prop::collection::vec(arb_event(), 0..60)) {
             let pins = [app("b"), app("z"), app("b")];
             let mut l = WindowList::new();
             for e in evs { l.apply(e); }
