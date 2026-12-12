@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — the login screen, a session menu</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="lock.css"><script src="icons.js"></script><script src="kit.js"></script><script src="lock.js"></script>
+<body><script>
+// The login screen in warm charcoal with Caps Lock on and the session menu open.
+document.body.innerHTML = Alder.desk('dusk', Lock.login('caps', { layouts: true, overlay: Lock.sessionMenu() }));
+</script></body>
