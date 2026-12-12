@@ -1,5 +1,5 @@
 use alder_command::{Candidate, Chord, Command, CommandError, CommandId, Context, Provider};
-use alder_view::{ActionId, IconName, Lead, PaletteEntry, Text};
+use alder_view::{ActionId, Chip, IconName, Lead, PaletteEntry, Text};
 use groves_core::port::GroveInfo;
 
 use super::offer::{Offer, OpenLabel, Snapshot, offers};
@@ -132,6 +132,14 @@ impl Provider for OpenProvider {
                     title: Text::new(o.label.text()),
                     subtitle: o.detail.text().map(Text::new),
                     keys,
+                    chip: match &o.place {
+                        // A neutral tag with the grove's name: its dye is Groves' to say.
+                        Place::Grove(g) => Some(Chip::Tag {
+                            icon: None,
+                            text: Text::new(g.to_string()),
+                        }),
+                        Place::Host => None,
+                    },
                     label: action.label,
                     enabled: true,
                 },
