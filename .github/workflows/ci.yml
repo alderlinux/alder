@@ -141,6 +141,8 @@ jobs:
       - run: node tools/build-lock-tokens.mjs && git diff --exit-code -- image/rootfs/usr/share/plasma
       # The mockups' tokens.css (the Terminal's colours included) is generated from the same file.
       - run: node tools/build-tokens.mjs && git diff --exit-code -- design/mockups/src/tokens.css
+      # The Alder icon theme's folder icons (and their drawing sheet) are generated from the same file.
+      - run: node tools/build-folder-icons.mjs --check
 
   # Tiers, layers and every error-level finding held by tauten-baseline.json,
   # which can only shrink. Pinned cargo-tauten release, digest checked by the
