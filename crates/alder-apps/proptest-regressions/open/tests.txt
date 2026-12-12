@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a48fede96269e3d2636e7705950f7757a35a0d8a949a40e4b39b689c758b64f9 # shrinks to t = Path(PathTarget { path: "/home/u/Groves/rust", location: Grove { name: GroveName("rust"), path: "" }, kind: Folder, at: None, mime: None }), pick = 1
