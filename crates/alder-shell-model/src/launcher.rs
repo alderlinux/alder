@@ -123,6 +123,21 @@ pub struct Entry {
     pub window: Option<WindowId>,
 }
 
+impl alder_command::Ranked for Entry {
+    fn title(&self) -> &str {
+        &self.name
+    }
+    fn detail(&self) -> Option<&str> {
+        Some(&self.detail)
+    }
+    fn keywords(&self) -> &[String] {
+        &self.keywords
+    }
+    fn tiebreak(&self) -> &str {
+        &self.key
+    }
+}
+
 impl Entry {
     pub fn new(kind: Kind, key: &str, name: &str) -> Self {
         Entry {
@@ -169,44 +184,6 @@ pub fn document_name(title: &str, app: &str) -> String {
     }
 }
 
-/// How well `entry` matches `query` (already lower case, trimmed). Higher is better; `None` is no
-/// match. An empty query matches everything equally.
-pub fn score(query: &str, entry: &Entry) -> Option<u32> {
-    if query.is_empty() {
-        return Some(0);
-    }
-    let name = entry.name.to_lowercase();
-    let best_name = if name == query {
-        Some(1000)
-    } else if name.starts_with(query) {
-        Some(800)
-    } else if name
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|w| w.starts_with(query))
-    {
-        Some(600)
-    } else if name.contains(query) {
-        Some(400)
-    } else if is_subsequence(query, &name) {
-        Some(100)
-    } else {
-        None
-    };
-    let secondary = entry
-        .keywords
-        .iter()
-        .map(String::as_str)
-        .chain(std::iter::once(entry.detail.as_str()))
-        .any(|k| k.to_lowercase().contains(query))
-        .then_some(200);
-    best_name.max(secondary)
-}
-
-fn is_subsequence(needle: &str, hay: &str) -> bool {
-    let mut chars = hay.chars();
-    needle.chars().all(|n| chars.any(|h| h == n))
-}
-
 /// The grouped results for a query under a filter.
 ///
 /// Within a group: better score first, then name, then key, so the order is total and the same
@@ -223,20 +200,12 @@ pub fn search(entries: &[Entry], query: &str, filter: Filter) -> Vec<Group> {
         .into_iter()
         .filter(|k| filter.admits(*k))
         .filter_map(|kind| {
-            let mut hits: Vec<(u32, &Entry)> = entries
-                .iter()
-                .filter(|e| e.kind == kind)
-                .filter_map(|e| score(&q, e).map(|s| (s, e)))
-                .collect();
-            hits.sort_by(|a, b| {
-                b.0.cmp(&a.0)
-                    .then_with(|| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()))
-                    .then_with(|| a.1.key.cmp(&b.1.key))
-            });
+            let of_kind: Vec<&Entry> = entries.iter().filter(|e| e.kind == kind).collect();
+            let mut hits = alder_command::rank(&q, &of_kind);
             hits.truncate(limit);
             (!hits.is_empty()).then(|| Group {
                 kind,
-                entries: hits.into_iter().map(|(_, e)| e.clone()).collect(),
+                entries: hits.into_iter().map(|e| Entry::clone(e)).collect(),
             })
         })
         .collect()
@@ -401,6 +370,13 @@ pub struct GridApp {
     pub category: Option<Category>,
     pub pinned: bool,
     pub from_grove: bool,
+}
+
+/// Whether `needle`'s letters occur in `hay` in order. The grid's name filter; search
+/// results are ranked by `alder-command`.
+fn is_subsequence(needle: &str, hay: &str) -> bool {
+    let mut chars = hay.chars();
+    needle.chars().all(|n| chars.any(|h| h == n))
 }
 
 /// The apps the grid shows for a category chip and a search box, by name, case-insensitively.
@@ -613,7 +589,7 @@ mod tests {
                 prop_assert!(!grp.entries.is_empty() && grp.entries.len() <= GROUP_LIMIT);
                 for en in &grp.entries {
                     prop_assert_eq!(en.kind, grp.kind);
-                    prop_assert!(score(&q, en).is_some());
+                    prop_assert!(alder_command::score(&q, en).is_some());
                 }
             }
         }

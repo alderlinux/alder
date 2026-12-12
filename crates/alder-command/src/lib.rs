@@ -40,7 +40,7 @@ pub use chord::Chord;
 pub use command::{Command, CommandId, CommandTable, Context, FILE_VERSION};
 pub use error::{ChordError, CommandError};
 pub use keymap::Keymap;
-pub use rank::{Candidate, Provider, rank, score, search};
+pub use rank::{Candidate, Provider, Ranked, rank, score, search};
 
 #[cfg(test)]
 mod tests;
