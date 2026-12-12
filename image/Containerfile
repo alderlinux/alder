@@ -129,14 +129,29 @@ RUN dnf -y --setopt=install_weak_deps=False install \
     && dnf clean all \
     && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
-# [seen] The toolkit of Alder's shell, GNOME's everyday apps, the GTK 3 theme and Inter. The
-# everyday set is the default-apps RFC's: Files, Text Editor, Image Viewer, Document Viewer,
-# Calculator and System Monitor. There is no terminal until Alder Terminal ships (#297); Chrome,
-# VS Code and Bazaar are Flatpaks (preinstall.d, issue 138), not packages here.
-# xdg-terminal-exec is the standard "open the user's terminal" command; Alder Terminal will register with it.
+# [not built in this combination] The toolkit of Alder's shell, the GNOME apps that need the host,
+# the services GNOME's apps expect, the GTK 3 theme and Inter. GNOME's everyday suite (#281) is
+# split like Bluefin's: what needs the host or must work before the first network connection is a
+# package here; the rest is a Flathub Flatpak in preinstall.d and updates on its own (the table is
+# in image/README.md, "GNOME's everyday apps").
+#   packages  Disks, Image Viewer, Document Viewer, Calculator.
+#   services  what the Flatpak apps reach over D-Bus without GNOME Shell: gvfs (Files, mounts,
+#             MTP, SMB, cloud accounts), evolution-data-server (Calendar, Contacts), GNOME Online
+#             Accounts, geoclue (Weather, Maps; its demo agent authorises apps in a session that is
+#             not GNOME Shell), localsearch/tinysparql (Music, Files search), gnome-keyring (the
+#             secrets those accounts need).
+# Not installed, on purpose: Alder ships no stand-in for an app it will own. Files (Nautilus), Text
+# Editor, System Monitor (and Mission Center) and any terminal are left out until Alder's own Files,
+# Editor, Monitor and Terminal (#298, #296, #288, #297) ship; GNOME Software (Bazaar is the store),
+# Tweaks, Refine and Extensions (Alder Settings, #283) are left out for good.
+# Chrome, VS Code and Bazaar are Flatpaks (preinstall.d, issue 138). xdg-terminal-exec is the
+# standard "open the user's terminal" command; Alder Terminal will register with it.
 RUN dnf -y --setopt=install_weak_deps=False install \
       gtk4 libadwaita gtk4-layer-shell \
-      nautilus gnome-text-editor loupe papers gnome-calculator gnome-system-monitor xdg-terminal-exec \
+      gnome-disk-utility loupe papers gnome-calculator xdg-terminal-exec \
+      gvfs-fuse gvfs-mtp gvfs-smb gvfs-goa gvfs-gphoto2 gvfs-afc gvfs-nfs \
+      evolution-data-server gnome-online-accounts gnome-online-accounts-gtk gnome-keyring \
+      geoclue2 geoclue2-demos localsearch tinysparql \
       xdg-desktop-portal-gtk adw-gtk3-theme \
       rsms-inter-fonts google-noto-emoji-fonts \
     && dnf clean all
@@ -174,10 +189,11 @@ RUN set -e; fedora=$(rpm -E %fedora); \
     dnf clean all
 
 # KDE packages that stay for what they do, not for their launchers, are hidden from every
-# launcher (the shell's search, the grid and any other app list) with NoDisplay.
+# launcher (the shell's search, the grid and any other app list) with NoDisplay. The emoji picker
+# and the font viewer and installer are covered by GNOME's Characters and Fonts (#281).
 # KDE System Settings itself stays: it is the Settings app until Alder Settings exists, so it
 # loses its OnlyShowIn=KDE (the Alder session's desktop is "Alder").
-RUN for f in kdesystemsettings gnome-system-monitor-kde org.kde.kmenuedit org.kde.plasma.emojier; do \
+RUN for f in kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.kfontview org.kde.kfontinst; do \
       d=/usr/share/applications/$f.desktop; \
       test -f "$d" || continue; \
       sed -i '/^NoDisplay=/d; /^\[Desktop Entry\]/a NoDisplay=true' "$d"; \
@@ -223,7 +239,7 @@ RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build
 # reboots on its own is masked.
 RUN systemctl set-default graphical.target \
     && systemctl enable plasmalogin.service alder-flatpak-preinstall.service \
-    && systemctl mask bootc-fetch-apply-updates.timer
+    && systemctl mask bootc-fetch-apply-updates.timer flatpak-add-fedora-repos.service
 
 # Fail the build if the image is not a well-formed bootc image.
 # ---- Stage 3: the release image ---------------------------------------------------------------

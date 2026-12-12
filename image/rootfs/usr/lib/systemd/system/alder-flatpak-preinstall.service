@@ -1,5 +1,5 @@
 [Unit]
-Description=Install Alder's default Flatpak apps (Bazaar, Chrome, VS Code)
+Description=Install Alder's default Flatpak apps (Bazaar, Chrome, VS Code, GNOME's everyday apps)
 Documentation=https://github.com/alderlinux/alder/issues/138
 ConditionPathExists=/usr/bin/flatpak
 ConditionPathExists=/usr/share/flatpak/preinstall.d
@@ -14,6 +14,13 @@ StartLimitIntervalSec=0
 Type=simple
 # Flathub is also added when the image is built, but /var is not rewritten by an update, so a
 # machine that was installed before a change gets the remote here. The dash ignores a failure.
+# Fedora's own Flatpak remotes (oci+https://registry.fedoraproject.org) are not Alder's. A ref that
+# both remotes carry (GNOME's apps) would resolve to Fedora's build, which needs an OCI
+# authenticator on the session bus that a system service does not have ("Cannot autolaunch D-Bus
+# without X11 $DISPLAY", seen in the drill on 11 December 2026). The unit that adds them is masked
+# in the image; this removes them from machines that have them already.
+ExecStartPre=-/usr/bin/flatpak remote-delete --system --force fedora
+ExecStartPre=-/usr/bin/flatpak remote-delete --system --force fedora-testing
 ExecStartPre=-/usr/bin/flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 ExecStart=/usr/bin/flatpak preinstall --system --noninteractive
 Restart=on-failure

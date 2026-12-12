@@ -93,11 +93,20 @@ fi
 # The default apps (issues 138, 144): the three Flatpaks arrive by
 # themselves after first boot (alder-flatpak-preinstall.service, from Flathub, over the VM's NAT).
 apps_present() { # apps_present <what>
-  local want="io.github.kolunmi.Bazaar com.google.Chrome com.visualstudio.code" have app
-  for _ in $(seq 1 120); do   # up to 20 minutes: Chrome and VS Code are a few hundred MB each
+  # What the image lists (Bazaar, Chrome, VS Code and GNOME's everyday apps, #281), read from the VM
+  # itself, so the list lives in one place. The count guards against an empty list passing.
+  local want have app
+  want=$("${SSH[@]}" "sed -n 's/^\[Flatpak Preinstall \(.*\)\]\$/\1/p' /usr/share/flatpak/preinstall.d/*.preinstall" | tr '\n' ' ')
+  [[ $(wc -w <<<"$want") -ge 18 ]] || fail "$1: the image lists too few preinstalled apps: $want"
+  ! grep -qE "MissionCenter|Nautilus|TextEditor" <<<"$want" || fail "$1: the image lists an app that Alder replaces with its own"
+  for _ in $(seq 1 180); do   # up to 30 minutes: Chrome and VS Code are a few hundred MB each, GNOME's runtime about a gigabyte
     have=$("${SSH[@]}" "flatpak list --system --app --columns=application" 2>/dev/null || true)
     missing=; for app in $want; do grep -qx "$app" <<<"$have" || missing="$missing $app"; done
     [[ -z "$missing" ]] && break
+    # A unit that has restarted five times is not waiting for a download: stop with its first lines.
+    n=$("${SSH[@]}" "systemctl show -p NRestarts --value alder-flatpak-preinstall" 2>/dev/null || echo 0)
+    [[ "${n:-0}" -ge 5 ]] && { vm_sudo journalctl -u alder-flatpak-preinstall --no-pager | head -40
+      fail "$1: alder-flatpak-preinstall keeps failing (restarted $n times)"; }
     sleep 10
   done
   [[ -z "$missing" ]] || { vm_sudo journalctl -u alder-flatpak-preinstall --no-pager | tail -20; fail "$1: Flatpaks missing:$missing"; }
