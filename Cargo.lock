@@ -946,19 +946,15 @@ name = "groves-ui"
 version = "0.1.1"
 dependencies = [
  "alder-proc",
+ "alder-tokens",
+ "alder-ui",
+ "alder-view",
  "groves-core",
  "groves-engine",
  "groves-kernel",
  "groves-podman",
  "relm4",
  "tracing",
-]
-
-[[package]]
-name = "groves-xtask"
-version = "0.1.1"
-dependencies = [
- "serde_json",
 ]
 
 [[package]]

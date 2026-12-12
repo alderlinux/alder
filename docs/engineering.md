@@ -68,7 +68,6 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`groves-client`** | edge | adapter | The client of `dev.alderlinux.Groves1` behind `groves-core`'s `Groves` port: the one way the shell and every app learn about groves. Open to the shell and the apps (`rings.toml`). |
 | **`groves-engine`** | edge | adapter | Carries out the lifecycle's commands against Podman, the filesystem and the host's launchers. |
 | **`groves-ui`** | edge | app | The GTK 4, libadwaita and Relm4 interface, its worker and its D-Bus bridge. Layer `app`: it is a ring 4 process that depends on two adapters. |
-| **`groves-xtask`** | edge | tools | Generates Groves' GTK stylesheets from the copied tokens. |
 | **`groves`** | edge | app | The GTK 4 and libadwaita app, the embedded terminal, the D-Bus interface the shell reads, the command-line entry points. |
 | `groves-init` | edge | app | Later: the init program for curated images. Runs inside a grove. |
 
