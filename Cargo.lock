@@ -103,6 +103,10 @@ dependencies = [
  "alder-log",
  "gio",
  "glib",
+ "groves-client",
+ "groves-core",
+ "groves-kernel",
+ "serde_json",
  "tempfile",
  "tracing",
 ]
