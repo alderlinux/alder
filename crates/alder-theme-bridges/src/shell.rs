@@ -410,6 +410,14 @@ popover.tray-pop > contents {{ background: {panel_bg}; color: @alder-shell-ink; 
 popover.tray-pop .tray-item {{ min-width: 36px; min-height: 36px; padding: 0; background: none; border: none;
   box-shadow: none; border-radius: {tile_r}px; }}
 popover.tray-pop .tray-item:hover {{ background: @alder-fill-2; }}
+popover.task-menu > contents {{ background: {panel_bg}; color: @alder-shell-ink; border-radius: {card_r}px;
+  border: 1px solid @alder-frost-edge; box-shadow: 0 1px 2px {shadow_soft}, 0 14px 44px -8px {shadow}; padding: {sp2}px; }}
+popover.task-menu button {{ min-height: 30px; padding: 0 {sp3}px; border-radius: {chip_r}px; border: none;
+  background: none; box-shadow: none; color: @alder-shell-ink; }}
+popover.task-menu button label {{ color: @alder-shell-ink; }}
+popover.task-menu button:hover {{ background: @alder-fill-2; }}
+popover.task-menu button:disabled label {{ opacity: 0.6; }}
+popover.task-menu separator {{ background: @alder-shell-ink; opacity: 0.22; min-height: 1px; margin: 4px 0; }}
 popover.qs-menu modelbutton {{ min-height: 30px; padding: 0 {sp3}px; border-radius: {chip_r}px; color: @alder-ink; }}
 popover.qs-menu modelbutton:hover {{ background: @alder-fill-2; }}
 popover.qs-menu modelbutton:disabled {{ color: @alder-ink-3; }}

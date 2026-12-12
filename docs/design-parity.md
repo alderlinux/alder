@@ -89,3 +89,5 @@ What CI cannot see is everything outside Alder's own surfaces: other people's ap
 - **The design owner** owns `design/`, the mockups and the parity points, and signs off the parity review.
 - **Whoever builds a surface** owns the screenshot-next-to-mockup evidence and raises a disagreement with the mockup as soon as they find it, instead of quietly shipping something else.
 - **Whoever closes a milestone** runs the parity review and records it on the milestone's tracking issue.
+
+For a dark shot of any shell popover, start the appearance service with a style first: a script that writes `style = "dark"` to `$XDG_CONFIG_HOME/alder/appearance.toml` (the shot sets that variable itself) and then runs `alder-appearance serve`, passed as a `--with`. Shots of the jump list after #714: `docs/evidence/shell/2026-12-12-jump-list-{light,dark}-after-714.png`; the row text is the shell ink (`shell-ink` on the panel is held to 4.5:1 in every palette by `t1_text_meets_its_contrast_in_every_palette`).
