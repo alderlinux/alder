@@ -1,5 +1,6 @@
 mod affected;
 mod claims;
+mod config_defaults;
 mod graph;
 mod logging;
 mod plants;
@@ -30,6 +31,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         return taste::run(&args[1..], &root.canonicalize()?);
     }
     if let Some((cmd, flags)) = args.split_first()
+        && cmd == "config-defaults"
+    {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return config_defaults::run(flags, &root.canonicalize()?);
+    }
+    if let Some((cmd, flags)) = args.split_first()
         && cmd == "spawn"
     {
         return run_spawn(flags);
@@ -42,7 +49,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | config-defaults [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([

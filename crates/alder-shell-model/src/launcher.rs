@@ -607,6 +607,22 @@ mod tests {
     }
 
     #[test]
+    fn the_default_pins_are_the_desks_configured_default() {
+        use alder_config::Value;
+        use alder_config::{areas::desk, resolve};
+        let (c, _) = resolve(&desk::SCHEMA, &[]);
+        let configured: Vec<String> = c
+            .list(&desk::PINS)
+            .into_iter()
+            .filter_map(|v| match v {
+                Value::Text(t) => Some(t),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(configured, DEFAULT_PINS);
+    }
+
+    #[test]
     fn grid_filters_and_sorts() {
         let app = |n: &str, c, pinned| GridApp {
             key: n.into(),

@@ -40,6 +40,11 @@ fn to_toml(v: &Value) -> toml_edit::Value {
     }
 }
 
+/// A value as TOML text (an inline form): `"dark"`, `3`, `["a", "b"]`, `{ x = 1 }`.
+pub fn render(value: &Value) -> String {
+    to_toml(value).to_string().trim().to_owned()
+}
+
 fn parse(text: &str) -> Result<DocumentMut, EditError> {
     text.parse::<DocumentMut>().map_err(|e| {
         let (line, column) = e.span().map_or((1, 1), |s| line_col(text, s.start));

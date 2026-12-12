@@ -17,4 +17,5 @@ alder-view = { path = "../alder-view" }
 alder-domain = { path = "../alder-domain" }
 
 [dev-dependencies]
+alder-config = { path = "../alder-config" }
 proptest = "1"

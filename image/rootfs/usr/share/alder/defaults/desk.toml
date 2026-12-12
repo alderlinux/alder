@@ -1,0 +1,44 @@
+# desk.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/desk.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# [taskbar]
+
+# The apps pinned to the taskbar, in order, by application id.
+# pins = ["systemsettings"]
+
+# [launcher]
+
+# Whether the launcher searches your files.
+# files = true
+
+# Whether the launcher lists open windows.
+# windows = true
+
+# Whether the launcher lists your groves and what each can open.
+# groves = true
+
+# [quick_settings]
+
+# The tiles of the quick settings panel, in order.
+# tiles = ["wifi", "bluetooth", "power_profile"]
+
+# [windows]
+
+# The title-bar buttons on the left, in order.
+# buttons_left = ["menu", "on_all_desktops"]
+
+# The title-bar buttons on the right, in order.
+# buttons_right = ["minimize", "maximize", "close"]
+
+# What double-clicking a title bar does.
+# double_click = "maximize"
+
+# What middle-clicking a title bar does.
+# middle_click = "none"
+
+# How a window gets focus: by a click, or by the pointer.
+# focus = "click"
+
+# Whether dragging a window to a screen edge tiles it.
+# snapping = true

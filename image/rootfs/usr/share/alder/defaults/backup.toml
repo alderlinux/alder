@@ -1,0 +1,22 @@
+# backup.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/backup.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# Back up when the drive is connected.
+# when_connected = false
+
+# [location]
+
+# The drive that holds the backup, by the number Settings shows (0: none chosen).
+# volume = 0
+
+# The folder on that drive, from the drive's own root (empty: none chosen).
+# folder = ""
+
+# [exclude]
+
+# What is left out of the backup, by rule.
+# rules = ["caches", "trash", "tagged_cache_folders", "node_modules", "flatpak_apps"]
+
+# Folders of your own to leave out, from your home folder (such as "/Videos").
+# folders = []
