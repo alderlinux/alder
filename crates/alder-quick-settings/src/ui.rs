@@ -243,10 +243,10 @@ impl Panel {
     /// Change something, then show what the machine now says (a moment later: NetworkManager and
     /// BlueZ answer a property write before the state settles).
     fn act(self: &Rc<Self>, f: impl FnOnce(&System) + 'static) {
-        if !self.fixture {
-            if let Some(s) = &self.sys {
-                f(s);
-            }
+        if !self.fixture
+            && let Some(s) = &self.sys
+        {
+            f(s);
         }
         let p = self.clone();
         glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || p.refresh());
@@ -446,10 +446,10 @@ impl Panel {
             let pc = self.clone();
             b.connect_clicked(move |_| {
                 pc.set_open(false);
-                if !pc.fixture {
-                    if let Some(s) = &pc.sys {
-                        f(s);
-                    }
+                if !pc.fixture
+                    && let Some(s) = &pc.sys
+                {
+                    f(s);
                 }
             });
             list.append(&b);

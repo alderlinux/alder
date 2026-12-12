@@ -200,8 +200,8 @@ proptest! {
                     let deadline = n.next_deadline();
                     let closed = n.tick(at(now));
                     // N3: nothing leaves before its deadline, and each leaves once.
-                    if let Some(d) = deadline {
-                        if d.0 > now { prop_assert!(closed.is_empty()); }
+                    if let Some(d) = deadline && d.0 > now {
+                        prop_assert!(closed.is_empty());
                     }
                     let mut seen = std::collections::BTreeSet::new();
                     for c in &closed {

@@ -241,3 +241,204 @@ proptest! {
         prop_assert!(first.is_some());
     }
 }
+
+mod derived_tests {
+    use super::*;
+    use crate::derived::{KdeFile, KeyWrite, kde_font, set_keys, split_font};
+    use alder_config::areas::{appearance, desk, input};
+    use alder_config::{Layer, Source, resolve};
+
+    fn config(schema: &alder_config::Schema, text: &str) -> alder_config::Config {
+        resolve(
+            schema,
+            &[Layer {
+                source: Source::User,
+                text,
+            }],
+        )
+        .0
+    }
+
+    fn plan_of(a: &str, d: &str, i: &str) -> Plan {
+        let (a, d, i) = (
+            config(&appearance::SCHEMA, a),
+            config(&desk::SCHEMA, d),
+            config(&input::SCHEMA, i),
+        );
+        decide_all(
+            &tokens(),
+            &Inputs {
+                appearance: &a,
+                desk: &d,
+                input: &i,
+            },
+        )
+        .unwrap()
+    }
+
+    fn value(p: &Plan, file: KdeFile, group: &str, key: &str) -> String {
+        p.keys
+            .iter()
+            .find(|k| k.file == file && k.group == group && k.key == key)
+            .map(|k| k.value.clone())
+            .unwrap_or_else(|| panic!("{group}/{key} missing"))
+    }
+
+    #[test]
+    fn with_no_file_the_plan_is_the_desks_defaults() {
+        let p = plan_of("", "", "");
+        assert_eq!(
+            value(&p, KdeFile::Kdeglobals, "General", "font"),
+            "Inter,11,-1,5,50,0,0,0,0,0"
+        );
+        assert_eq!(
+            value(&p, KdeFile::Kdeglobals, "General", "fixed"),
+            "JetBrains Mono,11,-1,5,50,0,0,0,1,0"
+        );
+        assert_eq!(value(&p, KdeFile::Kdeglobals, "Icons", "Theme"), "breeze");
+        assert_eq!(
+            value(&p, KdeFile::Kcminputrc, "Mouse", "cursorTheme"),
+            "breeze_cursors"
+        );
+        assert_eq!(value(&p, KdeFile::Kcminputrc, "Mouse", "cursorSize"), "24");
+        assert_eq!(
+            value(&p, KdeFile::Kwinrc, "org.kde.kdecoration2", "ButtonsOnLeft"),
+            "MS"
+        );
+        assert_eq!(
+            value(
+                &p,
+                KdeFile::Kwinrc,
+                "org.kde.kdecoration2",
+                "ButtonsOnRight"
+            ),
+            "IAX"
+        );
+        assert_eq!(
+            value(&p, KdeFile::Kwinrc, "Windows", "FocusPolicy"),
+            "ClickToFocus"
+        );
+        assert_eq!(value(&p, KdeFile::Kxkbrc, "Layout", "LayoutList"), "us");
+        assert!(p.files.iter().any(|f| f.path == "gtk-4.0/settings.ini"));
+        assert!(
+            p.settings
+                .iter()
+                .any(|s| s.key == "cursor-size" && s.value == "24")
+        );
+    }
+
+    #[test]
+    fn a_choice_reaches_every_format() {
+        let p = plan_of(
+            "icon_theme = \"papirus\"\n[fonts]\ninterface = \"Cantarell 13\"\n[cursor]\nsize = 32\n",
+            "[windows]\nfocus = \"follows_mouse\"\nbuttons_right = [\"close\"]\n",
+            "[keyboard]\nlayouts = [\"us\", \"de(nodeadkeys)\"]\nswitch = \"super_space\"\n",
+        );
+        assert_eq!(
+            value(&p, KdeFile::Kdeglobals, "General", "font"),
+            "Cantarell,13,-1,5,50,0,0,0,0,0"
+        );
+        assert_eq!(value(&p, KdeFile::Kcminputrc, "Mouse", "cursorSize"), "32");
+        assert_eq!(
+            value(&p, KdeFile::Kwinrc, "Windows", "FocusPolicy"),
+            "FocusFollowsMouse"
+        );
+        assert_eq!(
+            value(
+                &p,
+                KdeFile::Kwinrc,
+                "org.kde.kdecoration2",
+                "ButtonsOnRight"
+            ),
+            "X"
+        );
+        assert_eq!(value(&p, KdeFile::Kxkbrc, "Layout", "LayoutList"), "us,de");
+        assert_eq!(
+            value(&p, KdeFile::Kxkbrc, "Layout", "VariantList"),
+            ",nodeadkeys"
+        );
+        assert_eq!(
+            value(&p, KdeFile::Kxkbrc, "Layout", "Options"),
+            "grp:win_space_toggle"
+        );
+        let ini = &p
+            .files
+            .iter()
+            .find(|f| f.path == "gtk-3.0/settings.ini")
+            .unwrap()
+            .text;
+        assert!(ini.starts_with(alder_theme_bridges::GENERATED_INI_COMMENT));
+        assert!(
+            ini.contains("gtk-font-name=Cantarell 13")
+                && ini.contains("gtk-icon-theme-name=papirus")
+        );
+        assert!(ini.contains("gtk-decoration-layout=icon:close"), "{ini}");
+        assert!(
+            p.settings
+                .iter()
+                .any(|s| s.key == "icon-theme" && s.value == "papirus")
+        );
+    }
+
+    #[test]
+    fn fonts_are_split_and_formatted() {
+        assert_eq!(split_font("Inter 11"), ("Inter".into(), "11".into()));
+        assert_eq!(
+            split_font("Noto Sans 10.5"),
+            ("Noto Sans".into(), "10.5".into())
+        );
+        assert_eq!(split_font("Fira Code"), ("Fira Code".into(), "11".into()));
+        assert_eq!(kde_font("Inter 11", false), "Inter,11,-1,5,50,0,0,0,0,0");
+    }
+
+    fn kw(group: &'static str, key: &'static str, value: &str) -> KeyWrite {
+        KeyWrite {
+            file: KdeFile::Kwinrc,
+            group,
+            key,
+            value: value.into(),
+        }
+    }
+
+    #[test]
+    fn set_keys_changes_only_the_named_keys() {
+        let text = "# mine\n[Desktops]\nNumber=2\n\n[Windows]\nFocusPolicy=ClickToFocus\nOther=1\n\n[Tiling]\nx=y\n";
+        let w = [
+            kw("Windows", "FocusPolicy", "FocusFollowsMouse"),
+            kw("Windows", "New", "1"),
+            kw("Fresh", "k", "v"),
+        ];
+        let refs: Vec<&KeyWrite> = w.iter().collect();
+        let out = set_keys(text, &refs);
+        assert_eq!(
+            out,
+            "# mine\n[Desktops]\nNumber=2\n\n[Windows]\nFocusPolicy=FocusFollowsMouse\nOther=1\nNew=1\n\n[Tiling]\nx=y\n\n[Fresh]\nk=v\n"
+        );
+        assert_eq!(set_keys(&out, &refs), out);
+        assert_eq!(set_keys("", &refs[2..]), "[Fresh]\nk=v\n");
+    }
+
+    proptest! {
+        /// Lines that are not a named key are never touched, whatever the file holds.
+        #[test]
+        fn set_keys_keeps_every_other_line(lines in proptest::collection::vec("[a-zA-Z=\\[\\] #]{0,12}", 0..10)) {
+            let text = lines.join("\n");
+            let w = kw("Windows", "FocusPolicy", "X");
+            let out = set_keys(&text, &[&w]);
+            for l in text.lines().filter(|l| !l.split_once('=').is_some_and(|(k, _)| k.trim() == "FocusPolicy")) {
+                prop_assert!(out.lines().any(|o| o == l), "lost {l:?}");
+            }
+            prop_assert_eq!(set_keys(&out, &[&w]), out);
+        }
+    }
+
+    #[test]
+    fn every_derived_target_names_its_source() {
+        assert!(
+            crate::derived()
+                .iter()
+                .all(|r| !r.from.is_empty() && !r.target.is_empty())
+        );
+        assert!(crate::derived().iter().any(|r| r.owns == "named keys"));
+    }
+}

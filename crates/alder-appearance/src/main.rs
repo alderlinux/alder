@@ -19,8 +19,9 @@ fn run(args: &[String]) -> Result<(), Error> {
     match arg(0) {
         Some("serve") => service::serve(tokens),
         Some("sync") => {
-            let (pref, _) = service::load(&alder_config_gio::Store::open(), &tokens);
-            service::apply(&tokens, &pref)
+            let store = alder_config_gio::Store::open();
+            let (pref, _) = service::load(&store, &tokens);
+            service::apply(&store, &tokens, &pref)
         }
         Some("set") => match (arg(1), arg(2)) {
             (Some(what), Some(value)) => service::ask(what, value).map_err(Error::Other),

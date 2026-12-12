@@ -131,6 +131,7 @@ dependencies = [
 name = "alder-config-cli"
 version = "0.1.0"
 dependencies = [
+ "alder-appearance-core",
  "alder-config",
  "alder-config-gio",
  "alder-domain",

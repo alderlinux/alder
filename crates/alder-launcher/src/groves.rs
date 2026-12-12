@@ -61,6 +61,7 @@ impl Loader {
     }
 
     /// What to show now.
+    #[cfg(test)]
     pub fn rows(&self) -> &GroveRows {
         &self.rows
     }

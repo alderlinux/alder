@@ -207,9 +207,11 @@ pub fn stored_with_differences(
     }
 }
 
+type Listener = (u64, Rc<dyn Fn(&Change)>);
+
 struct State {
     fixture: Fixture,
-    listeners: Vec<(u64, Rc<dyn Fn(&Change)>)>,
+    listeners: Vec<Listener>,
     next_listener: u64,
 }
 
@@ -263,10 +265,10 @@ impl Backup for FakeBackup {
     }
 
     fn set_settings(&self, settings: Settings) -> Result<(), BackupError> {
-        if let Some(location) = &settings.location {
-            if let Suitability::Unsuitable(r) = self.check(location)? {
-                return Err(BackupError::Unsuitable(r));
-            }
+        if let Some(location) = &settings.location
+            && let Suitability::Unsuitable(r) = self.check(location)?
+        {
+            return Err(BackupError::Unsuitable(r));
         }
         self.state.borrow_mut().fixture.settings = settings;
         self.announce(&Change::Settings);

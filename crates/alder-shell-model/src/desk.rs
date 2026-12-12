@@ -208,7 +208,7 @@ mod tests {
         /// whatever was written to the file in between.
         #[test]
         fn the_taskbar_shown_follows_the_last_good_pins(edits in proptest::collection::vec(edit(), 0..12)) {
-            let mut state = State::new(SCHEMA.clone());
+            let mut state = State::new(SCHEMA);
             let mut shown = default_desk();
             let mut good: Vec<String> = shown.pins().to_vec();
             let list = WindowList::new();

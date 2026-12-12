@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use alder_config::{Diagnostic, Layer, Reason, Severity, Source, resolve};
+use alder_config::{Diagnostic, Layer, Severity, Source, resolve};
 use alder_config_gio::Store;
 
 use crate::{Outcome, schema_for};

@@ -83,7 +83,7 @@ pub fn probe(folder: &StdPath, home: &StdPath) -> Result<Suitability, Fault> {
 /// Free bytes on the filesystem holding `folder` (or its nearest existing parent): a run is
 /// refused when it copies more than this.
 pub fn free_space(folder: &StdPath) -> Result<Size, Fault> {
-    let st = statvfs(&nearest_existing(folder))
+    let st = statvfs(nearest_existing(folder))
         .ok()
         .ok_or(Fault::LocationRemoved)?;
     Ok(Size::new(st.f_bavail.saturating_mul(st.f_frsize)))

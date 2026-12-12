@@ -25,8 +25,6 @@ use std::time::{Duration, Instant};
 
 pub const APP_ID: &str = "dev.alderlinux.Groves";
 
-/// Samples kept for the sparklines: two minutes at one every two seconds.
-
 /// Where the main pane is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {

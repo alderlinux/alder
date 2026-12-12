@@ -155,13 +155,13 @@ fn show(shared: &Shared, app: &AppId) {
         }
         (p.popover.clone(), p.row.clone())
     };
-    if let Some(w) = anchor {
-        if popover.parent().as_ref() != Some(&w) {
-            if popover.parent().is_some() {
-                popover.unparent();
-            }
-            popover.set_parent(&w);
+    if let Some(w) = anchor
+        && popover.parent().as_ref() != Some(&w)
+    {
+        if popover.parent().is_some() {
+            popover.unparent();
         }
+        popover.set_parent(&w);
     }
     while let Some(c) = row.first_child() {
         row.remove(&c);

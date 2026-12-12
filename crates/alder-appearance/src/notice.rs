@@ -48,16 +48,15 @@ impl Notice {
         let shown: std::rc::Rc<Cell<u32>> = std::rc::Rc::default();
         if let Some(conn) = &conn {
             let id = shown.clone();
-            // The subscription lives as long as the connection.
-            let _subscription = conn.signal_subscribe(
+            let subscription = conn.subscribe_to_signal(
                 Some(NOTIFICATIONS),
                 Some(NOTIFICATIONS),
                 Some("ActionInvoked"),
                 Some(NOTIFICATIONS_PATH),
                 None,
                 gio::DBusSignalFlags::NONE,
-                move |_, _, _, _, _, args| {
-                    let got = args.get::<(u32, String)>();
+                move |signal| {
+                    let got = signal.parameters.get::<(u32, String)>();
                     if let Some((n, key)) = got
                         && n == id.get()
                         && key == OPEN_SETTINGS
@@ -66,6 +65,8 @@ impl Notice {
                     }
                 },
             );
+            // Held for the life of the process.
+            std::mem::forget(subscription);
         }
         Notice {
             shown,

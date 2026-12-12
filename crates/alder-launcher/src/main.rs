@@ -102,15 +102,17 @@ fn register_global_shortcut(conn: &gio::DBusConnection, ui: &Rc<ui::Launcher>) {
         return;
     }
     let ui = ui.clone();
-    conn.signal_subscribe(
+    let subscription = conn.subscribe_to_signal(
         Some("org.kde.kglobalaccel"),
         Some("org.kde.kglobalaccel.Component"),
         Some("globalShortcutPressed"),
         Some("/component/alder_launcher"),
         None,
         gio::DBusSignalFlags::NONE,
-        move |_, _, _, _, _, _| ui.toggle(Surface::Search),
+        move |_| ui.toggle(Surface::Search),
     );
+    // Held for the life of the process.
+    std::mem::forget(subscription);
     tracing::info!("Super toggles the launcher");
 }
 

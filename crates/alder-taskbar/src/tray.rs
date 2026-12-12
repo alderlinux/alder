@@ -53,7 +53,7 @@ pub fn wire(chevron: &gtk::Button) {
     };
     let r = redraw.clone();
     // The host calls back from the main loop, never from inside `start`, so the slot is set.
-    *slot.borrow_mut() = Host::start(move || r());
+    *slot.borrow_mut() = Host::start(r);
     let p = popover.clone();
     chevron.connect_clicked(move |_| {
         if p.is_visible() {

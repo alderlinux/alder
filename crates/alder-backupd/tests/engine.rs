@@ -113,11 +113,7 @@ fn back_up_change_back_up_and_restore_into_a_fresh_home() {
         panic!("not done")
     };
     assert_eq!(outcome.copied.files, 1);
-    assert_eq!(
-        e.back_up_now().is_ok(),
-        true,
-        "a finished run can be repeated"
-    );
+    assert!(e.back_up_now().is_ok(), "a finished run can be repeated");
     wait_for_end(&e);
 
     put(&root.path().join("home"), "Documents/b.txt", b"beta");

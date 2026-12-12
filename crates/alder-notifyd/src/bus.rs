@@ -64,8 +64,10 @@ pub fn parse_notify(args: NotifyArgs) -> Incoming {
         .unwrap_or(Urgency::Normal);
     // `actions` is a flat list: key, label, key, label, ...
     let pairs = actions
-        .chunks_exact(2)
-        .filter_map(|c| Some((c.first()?.clone(), c.get(1)?.clone())));
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[key, label]| (key.clone(), label.clone()));
     Incoming {
         app_name,
         desktop_entry: hint_str("desktop-entry").and_then(|s| AppId::parse(&s)),

@@ -239,14 +239,15 @@ fn watch_system_bus(state: &Rc<State>) {
             return;
         };
         let s = state.clone();
-        let sleep = conn.signal_subscribe(
+        let sleep = conn.subscribe_to_signal(
             Some("org.freedesktop.login1"),
             Some("org.freedesktop.login1.Manager"),
             Some("PrepareForSleep"),
             Some("/org/freedesktop/login1"),
             None,
             gio::DBusSignalFlags::NONE,
-            move |_, _, _, _, _, args| {
+            move |signal| {
+                let args = signal.parameters;
                 // (b): true as the machine goes to sleep, false as it wakes.
                 if args.child_value(0).get::<bool>() == Some(false) {
                     s.evaluate();
@@ -254,14 +255,14 @@ fn watch_system_bus(state: &Rc<State>) {
             },
         );
         let s = state.clone();
-        let tz = conn.signal_subscribe(
+        let tz = conn.subscribe_to_signal(
             Some("org.freedesktop.timedate1"),
             Some("org.freedesktop.DBus.Properties"),
             Some("PropertiesChanged"),
             Some("/org/freedesktop/timedate1"),
             None,
             gio::DBusSignalFlags::NONE,
-            move |_, _, _, _, _, _| s.evaluate(),
+            move |_| s.evaluate(),
         );
         // The subscriptions live as long as the process.
         std::mem::forget((conn, sleep, tz));

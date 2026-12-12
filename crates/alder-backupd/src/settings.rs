@@ -55,12 +55,11 @@ pub fn read(store: &dyn ConfigStore) -> Settings {
         .collect();
     rules.push(Rule::Containers);
     for v in config.list(&FOLDERS) {
-        if let Value::Text(t) = v {
-            if let Ok(p) = Path::parse(&t) {
-                if !p.is_root() {
-                    rules.push(Rule::Folder(p));
-                }
-            }
+        if let Value::Text(t) = v
+            && let Ok(p) = Path::parse(&t)
+            && !p.is_root()
+        {
+            rules.push(Rule::Folder(p));
         }
     }
     Settings {

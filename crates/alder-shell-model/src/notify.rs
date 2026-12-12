@@ -167,10 +167,10 @@ impl Notifications {
     fn fresh_id(&mut self) -> NotificationId {
         loop {
             self.last_id = self.last_id.wrapping_add(1);
-            if let Some(id) = NotificationId::new(self.last_id) {
-                if !self.entries.contains_key(&id) {
-                    return id;
-                }
+            if let Some(id) = NotificationId::new(self.last_id)
+                && !self.entries.contains_key(&id)
+            {
+                return id;
             }
         }
     }
@@ -334,33 +334,31 @@ impl Notifications {
 
     /// The pointer rests on a toast: its timer stops.
     pub fn pause(&mut self, id: NotificationId, now: Millis) {
-        if let Some(e) = self.entries.get_mut(&id) {
-            if let Place::Visible {
+        if let Some(e) = self.entries.get_mut(&id)
+            && let Place::Visible {
                 deadline: Some(d),
                 paused: None,
             } = e.place
-            {
-                let left = d.0.saturating_sub(now.0);
-                e.place = Place::Visible {
-                    deadline: Some(d),
-                    paused: Some(left),
-                };
-            }
+        {
+            let left = d.0.saturating_sub(now.0);
+            e.place = Place::Visible {
+                deadline: Some(d),
+                paused: Some(left),
+            };
         }
     }
 
     /// The pointer leaves: the timer resumes with the time that was left.
     pub fn resume(&mut self, id: NotificationId, now: Millis) {
-        if let Some(e) = self.entries.get_mut(&id) {
-            if let Place::Visible {
+        if let Some(e) = self.entries.get_mut(&id)
+            && let Place::Visible {
                 paused: Some(left), ..
             } = e.place
-            {
-                e.place = Place::Visible {
-                    deadline: Some(now.plus(left)),
-                    paused: None,
-                };
-            }
+        {
+            e.place = Place::Visible {
+                deadline: Some(now.plus(left)),
+                paused: None,
+            };
         }
     }
 

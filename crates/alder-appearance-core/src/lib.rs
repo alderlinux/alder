@@ -8,6 +8,10 @@
 //! reaches the shell, libadwaita and GTK 3 apps, the window decorations and the portal in one step
 //! (theming RFC, claim T4).
 
+pub mod derived;
+
+pub use derived::{Inputs, KdeFile, KeyWrite, derived, set_keys};
+
 use alder_theme_bridges::{
     Choice, Mode, Tokens, colour_scheme, gtk3_css, gtk4_css, palette, scheme_name,
 };
@@ -222,6 +226,8 @@ pub struct Plan {
     /// The KDE colour scheme to make current: its file's base name, as `kdeglobals` names it.
     pub kde_scheme: String,
     pub portal: PortalValues,
+    /// Named keys to set in KDE's shared files (fonts, icons, cursor, windows, keyboard).
+    pub keys: Vec<KeyWrite>,
 }
 
 /// GNOME's nine named accents with libadwaita's colours: the portal's accent is snapped to one of
@@ -348,7 +354,49 @@ pub fn plan(tokens: &Tokens, pref: &Preference) -> Option<Plan> {
             accent: (unit(accent.r), unit(accent.g), unit(accent.b)),
             contrast: 0,
         },
+        keys: Vec::new(),
     })
+}
+
+/// Everything that follows from the settings: [`plan`] for the colours, and the fonts, icon
+/// theme, cursor, window behaviour and keyboard in the formats KDE, KWin and GTK read. A function
+/// of the three areas' configurations and the tokens, and of nothing on disk (claim CF6).
+pub fn decide_all(tokens: &Tokens, inputs: &Inputs<'_>) -> Option<Plan> {
+    use alder_config::areas::appearance as a;
+    let pref = Preference::from_config(inputs.appearance, tokens);
+    let mut p = plan(tokens, &pref)?;
+    let dark = pref.style == Style::Dark;
+    for dir in ["gtk-4.0", "gtk-3.0"] {
+        p.files.push(File {
+            root: Root::Config,
+            path: if dir == "gtk-4.0" {
+                "gtk-4.0/settings.ini"
+            } else {
+                "gtk-3.0/settings.ini"
+            },
+            text: derived::gtk_settings_ini(inputs, dark),
+        });
+    }
+    let cfg = inputs.appearance;
+    let font = |k: &alder_config::Key| {
+        let (family, size) = derived::split_font(&cfg.text(k));
+        format!("{family} {size}")
+    };
+    let gnome = |key: &'static str, value: String| Setting {
+        schema: "org.gnome.desktop.interface",
+        key,
+        value,
+    };
+    p.settings.extend([
+        gnome("font-name", font(&a::FONT_INTERFACE)),
+        gnome("document-font-name", font(&a::FONT_DOCUMENT)),
+        gnome("monospace-font-name", font(&a::FONT_MONOSPACE)),
+        gnome("icon-theme", cfg.text(&a::ICON_THEME)),
+        gnome("cursor-theme", cfg.text(&a::CURSOR_THEME)),
+        gnome("cursor-size", cfg.int(&a::CURSOR_SIZE).to_string()),
+    ]);
+    p.keys = derived::key_writes(inputs);
+    Some(p)
 }
 
 #[cfg(test)]

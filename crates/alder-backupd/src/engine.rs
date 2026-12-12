@@ -46,6 +46,8 @@ struct Shared {
     last_use: Instant,
 }
 
+type Listener = (u64, std::rc::Rc<dyn Fn(&Change)>);
+
 /// The real [`Backup`].
 pub struct Engine {
     config: Config,
@@ -54,7 +56,7 @@ pub struct Engine {
     changes: ConfigChanges,
     groves: Arc<dyn GroveSource + Send + Sync>,
     shared: Arc<Mutex<Shared>>,
-    listeners: RefCell<Vec<(u64, std::rc::Rc<dyn Fn(&Change)>)>>,
+    listeners: RefCell<Vec<Listener>>,
     next_listener: RefCell<u64>,
     seen: RefCell<u64>,
 }
@@ -264,10 +266,10 @@ impl Backup for Engine {
     fn set_settings(&self, settings: Settings) -> Result<(), BackupError> {
         self.touch();
         let changed = self.current().location != settings.location;
-        if let (true, Some(location)) = (changed, &settings.location) {
-            if let Suitability::Unsuitable(r) = self.check(location)? {
-                return Err(BackupError::Unsuitable(r));
-            }
+        if let (true, Some(location)) = (changed, &settings.location)
+            && let Suitability::Unsuitable(r) = self.check(location)?
+        {
+            return Err(BackupError::Unsuitable(r));
         }
         settings::write(self.store.as_ref(), &settings)?;
         self.announce(&Change::Settings);

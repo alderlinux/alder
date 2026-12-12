@@ -69,10 +69,10 @@ pub fn save(model: &Notifications, times: &HashMap<u32, i64>) {
         .collect();
     let file: File = (model.do_not_disturb(), rows);
     let p = path();
-    if let Some(dir) = p.parent() {
-        if let Err(e) = std::fs::create_dir_all(dir) {
-            tracing::warn!(dir = %dir.display(), error = %e, "could not create the history directory");
-        }
+    if let Some(dir) = p.parent()
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        tracing::warn!(dir = %dir.display(), error = %e, "could not create the history directory");
     }
     let bytes = file.to_variant().data_as_bytes();
     if let Err(e) = glib::file_set_contents(&p, &bytes) {

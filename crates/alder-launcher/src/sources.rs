@@ -125,7 +125,7 @@ pub fn scan_files(home: &Path, depth: usize, cap: usize) -> Vec<(PathBuf, System
             break;
         }
     }
-    found.sort_by(|a, b| b.1.cmp(&a.1));
+    found.sort_by_key(|f| std::cmp::Reverse(f.1));
     found.truncate(cap);
     found
 }

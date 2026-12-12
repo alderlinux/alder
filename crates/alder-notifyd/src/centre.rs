@@ -471,7 +471,7 @@ fn quiet_row(n: &Notification, age: u64, shared: &Shared) -> gtk::Widget {
     t.add_css_class("nc-qtitle");
     t.set_ellipsize(gtk::pango::EllipsizeMode::End);
     row.append(&t);
-    let b = gtk::Label::new(Some(&n.body.lines().next().unwrap_or("").to_owned()));
+    let b = gtk::Label::new(Some(n.body.lines().next().unwrap_or("")));
     b.add_css_class("nc-qbody");
     b.set_ellipsize(gtk::pango::EllipsizeMode::End);
     b.set_hexpand(true);

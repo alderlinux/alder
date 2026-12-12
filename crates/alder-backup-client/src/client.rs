@@ -126,15 +126,16 @@ impl Backup for Client {
     }
 
     fn watch(&self, on_change: Box<dyn Fn(&Change)>) -> Subscription {
-        let id = self.connection.signal_subscribe(
+        let subscription = self.connection.subscribe_to_signal(
             self.name.as_deref(),
             Some(INTERFACE),
             Some("Changed"),
             Some(OBJECT_PATH),
             None,
             DBusSignalFlags::NONE,
-            move |_, _, _, _, _, args| {
-                if let Some(change) = args
+            move |signal| {
+                if let Some(change) = signal
+                    .parameters
                     .child_value(0)
                     .get::<String>()
                     .and_then(|t| wire::change_from(&t))
@@ -143,22 +144,9 @@ impl Backup for Client {
                 }
             },
         );
-        Box::new(Unsubscribe {
-            connection: self.connection.clone(),
-            id: Some(id),
-        })
+        Box::new(Unsubscribe(subscription))
     }
 }
 
-struct Unsubscribe {
-    connection: DBusConnection,
-    id: Option<gio::SignalSubscriptionId>,
-}
-
-impl Drop for Unsubscribe {
-    fn drop(&mut self) {
-        if let Some(id) = self.id.take() {
-            self.connection.signal_unsubscribe(id);
-        }
-    }
-}
+/// Unsubscribes when dropped.
+struct Unsubscribe(#[expect(dead_code, reason = "held for its Drop")] gio::SignalSubscription);

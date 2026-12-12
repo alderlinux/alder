@@ -155,10 +155,6 @@ impl Bar {
         bar
     }
 
-    pub fn window(&self) -> &gtk::Window {
-        &self.window
-    }
-
     pub fn present(&self) {
         self.window.present();
     }
@@ -445,7 +441,7 @@ fn wire_status(button: &gtk::Button, icons: &gtk::Box) {
         let d = draw.clone();
         s.watch(move || {
             let d = d.clone();
-            glib::idle_add_local_once(move || d());
+            glib::idle_add_local_once(d);
         });
     }
     let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {

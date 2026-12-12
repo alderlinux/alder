@@ -130,10 +130,12 @@ fn setup(app: &gio::Application, hold: gio::ApplicationHoldGuard) {
     glib::timeout_add_local(Duration::from_millis(250), move || {
         engine.pump();
         let running = engine.is_running();
-        if was_running.get() && !running && started_by_drive.replace(false) {
-            if let Ok(status) = engine.status() {
-                notify(&app, &status);
-            }
+        if was_running.get()
+            && !running
+            && started_by_drive.replace(false)
+            && let Ok(status) = engine.status()
+        {
+            notify(&app, &status);
         }
         was_running.set(running);
         let keep = engine.settings().is_ok_and(|s| s.when_connected);

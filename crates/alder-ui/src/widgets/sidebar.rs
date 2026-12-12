@@ -113,10 +113,8 @@ fn row(
     // A trailing button is its own focus target, so it sits beside the row's button, not in it.
     let tail = trailing(&r.trailing, on_action);
     let nested = matches!(r.trailing, Trailing::Action(_));
-    if !nested {
-        if let Some(t) = &tail {
-            inner.append(t);
-        }
+    if !nested && let Some(t) = &tail {
+        inner.append(t);
     }
     button.set_child(Some(&inner));
     name(&button, &r.label);
