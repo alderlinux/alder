@@ -62,7 +62,7 @@ Port `Recents` in `alder-fileops` (#469): `list`, `note_opened`, `forget`, `clea
 
 ### Quantities and "now"
 
-`alder-domain::quantity` (#463): `Timestamp`, `Rate`, `Percent` beside `Bytes` and `Millis`, and pure functions `size`, `size_of`, `rate`, `duration`, `remaining`, `age`, `day_and_time`, each with a `Form` (`Prose` or `Compact`) and one English `Display`. Decisions (owner, 12 December 2026): one English rendering now and gettext later; "Today, 08:02" with the comma; spelled out in prose ("40 minutes ago"), short in compact meters and columns ("40 min ago"); sizes are decimal. There is no clock port: "now" is a parameter of every model's events, and ring 4 reads the clock. #472 removes the three existing copies.
+`alder-domain::quantity` (#463; [the rule is written in the module's documentation](../crates/alder-domain/src/quantity/mod.rs)): `Timestamp`, `Rate`, `Percent` beside `Bytes` and `Millis`, and pure functions `size`, `size_of`, `rate`, `duration`, `remaining`, `age`, `day_and_time`, each with a `Form` (`Prose` or `Compact`) and one English `Display`. Decisions (owner, 12 December 2026): one English rendering now and gettext later; "Today, 08:02" with the comma; spelled out in prose ("40 minutes ago"), short in compact meters and columns ("40 min ago"); sizes are decimal. There is no clock port: "now" is a parameter of every model's events, and ring 4 reads the clock. #472 removes the three existing copies.
 
 ### Commands, keys and ranking
 
