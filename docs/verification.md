@@ -123,6 +123,33 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 
 Assumed, not shown: that Podman names a container's cgroup `libpod-<id>` (which is how "Other" is recognised when Groves cannot be reached), and each kernel file the RFC marks as not probed (#751 probes them).
 
+### Editor: no edit is lost, and a system file is written only as it was shown
+
+`alder-editor-model`, and for AD the privileged helper (`alder-admin`, `alder-admind`). Stated in the [Alder Editor RFC](rfcs/2026-12-12-alder-editor.md); nothing is written, so every row is not run. Editor also relies on F9 and KB1 to KB3 as stated on this page. Tracked in the issues of the `Apps: Editor` milestone (ED) and #763 (AD).
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| ED1 `no_edit_closed_away` | A document with edits that are in no file is removed only by a command that keeps its text or by the person discarding it; exactly one document is current when any is open. | Not written. Planned: property-tested (#380). |
+| ED2 `loss_is_bounded` | Whenever Editor is killed, the text recovered is the text as it was no more than ten seconds before. | Not written. Planned: fault-tested on `MemFs`, cut after every effect (#386). |
+| ED3 `drafts_read_anything` | `drafts::read` is total over arbitrary bytes, refuses what it does not understand with a typed value, and never causes a draft to be deleted or rewritten. | Not written. Planned: property-tested and fuzzed. |
+| ED4 `draft_goes_only_when_safe` | A draft is removed only after its text is in its file with a stamp the save returned, or after the person discarded the document. | Not written. Planned: property-tested. |
+| ED5 `merge_only_disjoint` | The comparison merges by itself only when no change on disk overlaps a change in Editor, and the result holds every change of both sides. | Not written. Planned: property-tested (#388). |
+| ED6 `route_is_total` | `write_route` gives every path exactly one route; nothing at or below `/usr` is writable by any route; `Administrator` is only a regular file strictly below `/etc`. | Not written. Planned: property-tested. |
+| ED7 `confirmed_is_written` | A save as administrator is commanded only with the dialog's permit, which names the path and the hashes of the bytes opened and the bytes shown; an edit after the dialog voids it. | Not written. Planned: property-tested. |
+| ED8 `system_file_not_autosaved` | No event sequence without the dialog's permit produces a write to a path whose route is `Administrator`. | Not written. Planned: property-tested. |
+| ED9 `bytes_round_trip` | Decoding a file and encoding it again with no edit gives the same bytes, for every encoding offered; a file that cannot be reproduced opens read-only. | Not written. Planned: property-tested for the codecs; tested at the edge (#382). |
+| ED10 `kind_is_total` | `classify` gives every file exactly one kind: text, large or binary; large and binary are never editable without an explicit choice. | Not written. Planned: property-tested. |
+| ED11 `override_is_exact` | `override_place` maps a path under `/usr` to at most one override path, from a closed table, never under `/usr`. | Not written. Planned: property-tested. |
+| AD1 `only_below_etc` | `admit` accepts only an absolute, normalised path strictly below `/etc`, and is total. | Not written. Planned: property-tested, with a mutant. |
+| AD2 `no_link_followed` | A write never passes through a symbolic link, in the folder path or at the file. | Not written. Planned: tested against a fixture root with planted links. |
+| AD3 `nothing_without_authority` | No file is opened for writing and no signal is sent before polkit has answered yes for this call. | Not written. Planned: by construction, and tested with a fake authority. |
+| AD4 `stale_is_refused` | A write whose expected hash is not the hash on disk is refused, and nothing changes. | Not written. Planned: tested. |
+| AD5 `old_or_new` | Cut at any effect, the file holds the old bytes or the new, with the owner, group and mode it had. | Not written. Planned: fault-tested on an in-memory tree. |
+| AD6 `one_process_only` | A signal goes only to the process whose PID and start time were named, never to PID 1, a kernel thread or the helper. | Not written. Planned: tested with a reused PID. |
+| AD7 `two_methods` | The service exposes `WriteFile`, `SignalProcess` and `Version`, and nothing else. | Not written. Planned: a test compares the served interface with the XML. |
+
+Assumed, not shown: that `openat2` refuses links as documented, and that polkit's answer is the administrator's.
+
 ### Commands and keys
 
 `alder-command`
