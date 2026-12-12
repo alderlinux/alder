@@ -65,6 +65,39 @@ impl Setup {
         }
     }
 
+    /// For the VS Code on this machine: asks Flatpak whether it is the Flatpak build.
+    #[must_use]
+    pub fn detect(paths: &Paths) -> Self {
+        let flatpak = std::process::Command::new("flatpak")
+            .args(["info", FLATPAK_ID])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        Self::new(paths, flatpak)
+    }
+
+    /// Record the user's agreement and do what is missing, running the real commands.
+    ///
+    /// # Errors
+    ///
+    /// [`EngineError::Launch`] with what failed.
+    pub fn set_up(&self) -> Result<(), EngineError> {
+        self.record_consent()?;
+        self.apply(self.missing(), &mut |argv| {
+            let (program, args) = argv.split_first().ok_or("nothing to run")?;
+            let out = std::process::Command::new(program)
+                .args(args)
+                .output()
+                .map_err(|e| e.to_string())?;
+            if out.status.success() {
+                Ok(())
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
+            }
+        })
+    }
+
     /// What is missing, from the files.
     #[must_use]
     pub fn missing(&self) -> Need {

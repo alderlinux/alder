@@ -273,21 +273,11 @@ pub fn launch(
     });
 }
 
-/// Is VS Code here the Flatpak?
-fn code_is_flatpak() -> bool {
-    std::process::Command::new("flatpak")
-        .args(["info", groves_engine::VSCODE_FLATPAK_ID])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
-}
-
 /// Ask what VS Code still needs before it can attach to a grove, and whether the user agreed to
 /// that before (#308). Reads files and asks Flatpak, so it runs off the main thread.
 pub fn check_code(engine: Arc<Engine>, tx: Tx, id: GroveId, token: Option<String>) {
     spawn(move || {
-        let setup = groves_engine::VscodeSetup::new(&engine.paths, code_is_flatpak());
+        let setup = groves_engine::VscodeSetup::detect(&engine.paths);
         tx.emit(Msg::CodeChecked(
             id,
             setup.missing(),
@@ -300,24 +290,8 @@ pub fn check_code(engine: Arc<Engine>, tx: Tx, id: GroveId, token: Option<String
 /// Set VS Code up for groves: the extension and the way to Podman. The user has agreed.
 pub fn prepare_code(engine: Arc<Engine>, tx: Tx, id: GroveId, token: Option<String>) {
     spawn(move || {
-        let setup = groves_engine::VscodeSetup::new(&engine.paths, code_is_flatpak());
-        let result = setup
-            .record_consent()
-            .and_then(|()| {
-                setup.apply(setup.missing(), &mut |argv| {
-                    let (program, args) = argv.split_first().ok_or("nothing to run")?;
-                    let out = std::process::Command::new(program)
-                        .args(args)
-                        .output()
-                        .map_err(|e| e.to_string())?;
-                    if out.status.success() {
-                        Ok(())
-                    } else {
-                        Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
-                    }
-                })
-            })
-            .map_err(|e| e.to_string());
+        let setup = groves_engine::VscodeSetup::detect(&engine.paths);
+        let result = setup.set_up().map_err(|e| e.to_string());
         tx.emit(Msg::CodePrepared(id, result, token));
     });
 }
