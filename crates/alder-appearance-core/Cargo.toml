@@ -9,8 +9,10 @@ description = "The appearance decision as a pure function: which files and setti
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
+allowed-deps = ["alder-config", "alder-theme-bridges"]
 
 [dependencies]
+alder-config = { path = "../alder-config" }
 alder-theme-bridges = { path = "../alder-theme-bridges" }
 
 [dev-dependencies]

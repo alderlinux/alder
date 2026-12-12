@@ -1,11 +1,16 @@
-//! The service: carry out a [`Plan`], keep the choice, answer `dev.alderlinux.Appearance1`.
+//! The service: carry out a [`Plan`], follow `appearance.toml`, answer `dev.alderlinux.Appearance1`.
 
 use std::cell::RefCell;
 use std::fs;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 
-use alder_appearance_core::{Plan, Preference, Root, Style, decide};
+use alder_appearance_core::{Carryover, Plan, Preference, Root, Style, plan};
+use alder_config::areas::appearance;
+use alder_config::{
+    Config, ConfigStore, Diagnostic, Key, Origin, Severity, Source, StoreError, Value,
+};
+use alder_config_gio::{Followed, Store};
 use alder_theme_bridges::Tokens;
 use gio::prelude::*;
 
@@ -27,22 +32,47 @@ const XML: &str = r#"<node>
   </interface>
 </node>"#;
 
-/// The user's choice, read from the saved state (defaults when there is none).
-pub fn load(tokens: &Tokens) -> Preference {
-    let text = state_path()
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
-    Preference::from_state(&text, tokens)
+/// The user's choice and the problems with their file, read from `appearance.toml`.
+///
+/// If the file gives neither style nor accent and the old state file exists, its values are used
+/// for this session and written to `appearance.toml` once; the state file is left alone and never
+/// written again. If `appearance.toml` is managed (a link into a dotfiles tool) the values are
+/// used and nothing is written.
+pub fn load(store: &Store, tokens: &Tokens) -> (Preference, Vec<Diagnostic>) {
+    let old = state_path().and_then(|p| fs::read_to_string(p).ok());
+    load_with(store, tokens, old.as_deref())
 }
 
-fn save(pref: &Preference) {
-    let Some(path) = state_path() else { return };
-    let tmp = path.with_extension("new");
-    let ok = path.parent().is_some_and(|d| fs::create_dir_all(d).is_ok())
-        && fs::write(&tmp, pref.to_state()).is_ok()
-        && fs::rename(&tmp, &path).is_ok();
-    if !ok {
-        tracing::warn!("could not save {}", path.display());
+/// [`load`], with the old state file's text (if there is one) given.
+pub fn load_with(
+    store: &Store,
+    tokens: &Tokens,
+    old_state: Option<&str>,
+) -> (Preference, Vec<Diagnostic>) {
+    let (config, diagnostics) = store.get(&appearance::SCHEMA);
+    let mut pref = Preference::from_config(&config, tokens);
+    let given = |key| config.origin(key) != Origin::Default;
+    if !given(&appearance::STYLE) && !given(&appearance::ACCENT) {
+        let old = old_state
+            .map(|t| Carryover::parse(t, tokens))
+            .unwrap_or_default();
+        if !old.is_empty() {
+            pref = old.onto(&pref, false, false);
+            if let Some(style) = old.style {
+                carry(store, &appearance::STYLE, style.as_str());
+            }
+            if let Some(accent) = &old.accent {
+                carry(store, &appearance::ACCENT, accent);
+            }
+        }
+    }
+    (pref, diagnostics)
+}
+
+fn carry(store: &Store, key: &Key, value: &str) {
+    match store.set(&appearance::SCHEMA, key, Value::Text(value.to_owned())) {
+        Ok(_) => tracing::info!("carried {} over to appearance.toml", key.path),
+        Err(e) => tracing::info!("kept {} for this session only: {e:?}", key.path),
     }
 }
 
@@ -119,7 +149,7 @@ fn write_settings(plan: &Plan) {
 
 /// Carry out everything that follows from `pref`.
 pub fn apply(tokens: &Tokens, pref: &Preference) -> Result<(), Error> {
-    let plan = decide(tokens, pref).ok_or(Error::UnknownChoice)?;
+    let plan = plan(tokens, pref).ok_or(Error::UnknownChoice)?;
     let errors = write_files(&plan);
     write_settings(&plan);
     // Plasma's own tool makes the scheme current and tells KWin and the services to reload it.
@@ -147,12 +177,17 @@ struct State {
     tokens: Tokens,
     pref: Preference,
     conn: Option<gio::DBusConnection>,
+    store: Rc<Store>,
+    /// The notification about a mistake in the file, while there is one.
+    notice: crate::notice::Notice,
+    /// Keeps the service following `appearance.toml`.
+    following: Option<Followed>,
 }
 
 type Shared = Rc<RefCell<State>>;
 
 fn portal_values(s: &State) -> Option<alder_appearance_core::PortalValues> {
-    decide(&s.tokens, &s.pref).map(|p| p.portal)
+    plan(&s.tokens, &s.pref).map(|p| p.portal)
 }
 
 fn emit(shared: &Shared) {
@@ -177,23 +212,13 @@ fn emit(shared: &Shared) {
     }
 }
 
-fn set(shared: &Shared, method: &str, value: &str) -> Result<(), String> {
-    let mut next = shared.borrow().pref.clone();
-    match method {
-        "SetStyle" => {
-            next.style = Style::parse(value).ok_or(format!("`{value}` is not light or dark"))?
-        }
-        "SetAccent" => next.accent = value.to_owned(),
-        _ => return Err(format!("no method {method}")),
-    }
-    if !next.is_valid(&shared.borrow().tokens) {
-        return Err(format!("`{value}` is not defined by the tokens"));
-    }
+/// Take a new effective configuration: apply the plan if the choice changed, and tell the bus.
+fn take(shared: &Shared, config: &Config) -> Result<(), String> {
+    let next = Preference::from_config(config, &shared.borrow().tokens);
     if next == shared.borrow().pref {
         return Ok(());
     }
     apply(&shared.borrow().tokens, &next).map_err(|e| e.to_string())?;
-    save(&next);
     let before = portal_values(&shared.borrow());
     shared.borrow_mut().pref = next;
     emit(shared);
@@ -204,9 +229,75 @@ fn set(shared: &Shared, method: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Apply the saved choice, then own the bus name and serve until killed.
+/// What the bus methods answer when `appearance.toml` cannot be written.
+fn refusal(e: &StoreError) -> (&'static str, String) {
+    match e {
+        StoreError::Managed { link, target } => (
+            "dev.alderlinux.Appearance1.Error.Managed",
+            format!("{link} is managed by a dotfiles tool ({target}); nothing was changed"),
+        ),
+        StoreError::Unwritable(path) => (
+            "dev.alderlinux.Appearance1.Error.Managed",
+            format!("{path} cannot be written; nothing was changed"),
+        ),
+        StoreError::Edit(_) | StoreError::Io(_) => (
+            "dev.alderlinux.Appearance1.Error.Failed",
+            format!("appearance.toml could not be written: {e:?}"),
+        ),
+    }
+}
+
+/// `SetStyle` and `SetAccent`: an edit of `appearance.toml`, the one path every change takes.
+fn set(shared: &Shared, method: &str, value: &str) -> Result<(), (&'static str, String)> {
+    const INVALID: &str = "dev.alderlinux.Appearance1.Error.Invalid";
+    let key = match method {
+        "SetStyle" => {
+            if Style::parse(value).is_none() {
+                return Err((INVALID, format!("`{value}` is not light or dark")));
+            }
+            &appearance::STYLE
+        }
+        "SetAccent" => {
+            let known = shared.borrow().tokens.accent(value).is_some();
+            if !known {
+                return Err((INVALID, format!("`{value}` is not defined by the tokens")));
+            }
+            &appearance::ACCENT
+        }
+        _ => return Err((INVALID, format!("no method {method}"))),
+    };
+    let store = shared.borrow().store.clone();
+    store
+        .set(&appearance::SCHEMA, key, Value::Text(value.to_owned()))
+        .map_err(|e| refusal(&e))?;
+    let (config, _) = store.get(&appearance::SCHEMA);
+    take(shared, &config).map_err(|e| ("dev.alderlinux.Appearance1.Error.Failed", e))
+}
+
+/// The file changed: apply the choice it now gives, and say what is wrong with it, if anything.
+fn changed(shared: &Shared, config: &Config, diagnostics: &[Diagnostic]) {
+    if let Err(e) = take(shared, config) {
+        tracing::warn!("{e}");
+    }
+    report(shared, diagnostics);
+}
+
+fn report(shared: &Shared, diagnostics: &[Diagnostic]) {
+    let store = shared.borrow().store.clone();
+    let file = store.file(&appearance::SCHEMA, Source::User);
+    let mistakes: Vec<Diagnostic> = diagnostics
+        .iter()
+        .filter(|d| d.severity() == Severity::Error)
+        .cloned()
+        .collect();
+    let text = crate::notice::describe(&file.to_string_lossy(), &mistakes);
+    shared.borrow_mut().notice.show(text);
+}
+
+/// Apply the choice in `appearance.toml`, then follow the file, own the bus name and serve until killed.
 pub fn serve(tokens: Tokens) -> Result<(), Error> {
-    let pref = load(&tokens);
+    let store = Rc::new(Store::open());
+    let (pref, diagnostics) = load(&store, &tokens);
     // Files first: the session waits for the name, so apps find them in place.
     if let Err(e) = apply(&tokens, &pref) {
         tracing::warn!("{e}");
@@ -216,7 +307,16 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
         tokens,
         pref,
         conn: None,
+        store: store.clone(),
+        notice: crate::notice::Notice::new(),
+        following: None,
     }));
+    report(&shared, &diagnostics);
+    let follower = shared.clone();
+    let following = store.follow(&appearance::SCHEMA, move |update| {
+        changed(&follower, &update.config, &update.diagnostics);
+    });
+    shared.borrow_mut().following = Some(following);
     let node = gio::DBusNodeInfo::for_xml(XML).map_err(|e| Error::Other(e.to_string()))?;
     let iface = node
         .lookup_interface(IFACE)
@@ -240,7 +340,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
                 let value = params.get::<(String,)>().map(|(v,)| v).unwrap_or_default();
                 match set(&calls, method, &value) {
                     Ok(()) => inv.return_value(None),
-                    Err(e) => inv.return_dbus_error("dev.alderlinux.Appearance1.Error.Invalid", &e),
+                    Err((name, why)) => inv.return_dbus_error(name, &why),
                 }
             })
             .property(move |_c, _sender, _path, _i, name| {
@@ -293,4 +393,9 @@ pub fn ask(what: &str, value: &str) -> Result<(), String> {
     )
     .map(|_| ())
     .map_err(|e| e.to_string())
+}
+
+/// Open Settings, for the notification's action.
+pub fn open_settings() {
+    background("systemsettings", &["kcm_colors"]);
 }

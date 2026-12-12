@@ -45,6 +45,25 @@ impl Diagnostic {
     pub fn severity(&self) -> Severity {
         self.reason.severity()
     }
+
+    /// What is wrong, in a sentence a person can act on.
+    pub fn message(&self) -> String {
+        let key = self.key.as_deref().unwrap_or("");
+        match &self.reason {
+            Reason::Syntax(m) => m.clone(),
+            Reason::WrongKind { expected } => format!("{key} must be {expected}"),
+            Reason::OutOfRange { min, max } => format!("{key} must be between {min} and {max}"),
+            Reason::UnknownValue { allowed } => {
+                let shown: Vec<&str> = allowed.iter().take(12).map(String::as_str).collect();
+                format!("{key} is not one of: {}", shown.join(", "))
+            }
+            Reason::UnknownKey { nearest: Some(n) } => {
+                format!("unknown key {key} (did you mean {n}?)")
+            }
+            Reason::UnknownKey { nearest: None } => format!("unknown key {key}"),
+            Reason::EarlierName { current } => format!("{key} is an earlier name of {current}"),
+        }
+    }
 }
 
 /// The value of every key of a schema, and where each came from.

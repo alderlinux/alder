@@ -1,5 +1,7 @@
 use super::*;
-use alder_theme_bridges::Tokens;
+use alder_theme_bridges::{
+    EARLIER_FIRST_LINES, GENERATED_FIRST_LINE, GENERATED_INI_COMMENT, Tokens,
+};
 use std::fs;
 
 fn scratch(name: &str) -> PathBuf {
@@ -85,4 +87,78 @@ fn t2_committed_files_match_the_generator() {
             path.display()
         );
     }
+}
+
+#[test]
+fn files_written_with_an_earlier_first_line_are_ours_and_are_replaced_not_backed_up() {
+    let dir = scratch("earlier");
+    let path = dir.join("gtk.css");
+    for line in EARLIER_FIRST_LINES
+        .iter()
+        .copied()
+        .chain([GENERATED_FIRST_LINE, GENERATED_INI_COMMENT])
+    {
+        fs::write(&path, format!("{line}\nold\n")).unwrap();
+        assert!(is_ours(&fs::read_to_string(&path).unwrap()));
+        assert_eq!(
+            install(&path, &format!("{GENERATED_FIRST_LINE}\nnew\n")).unwrap(),
+            Outcome::Written
+        );
+    }
+    assert!(!dir.join("gtk.css.alder-backup").exists());
+}
+
+#[test]
+fn a_generated_file_names_its_source() {
+    assert!(GENERATED_FIRST_LINE.contains("~/.config/alder/appearance.toml"));
+    assert!(GENERATED_INI_COMMENT.contains("~/.config/alder/appearance.toml"));
+}
+
+fn store_in(dir: &Path) -> alder_config_gio::Store {
+    alder_config_gio::Store::at(dir.join("user"), dir.join("admin"), dir.join("image"))
+}
+
+#[test]
+fn the_old_state_file_is_carried_over_once_and_then_the_file_rules() {
+    use alder_appearance_core::Style;
+    let dir = scratch("carry");
+    let store = store_in(&dir);
+    let tokens = Tokens::load().unwrap();
+    let file = dir.join("user/appearance.toml");
+    let (pref, bad) = service::load_with(&store, &tokens, Some("style=dark\n"));
+    assert_eq!((pref.style, bad.is_empty()), (Style::Dark, true));
+    assert!(
+        fs::read_to_string(&file)
+            .unwrap()
+            .contains("style = \"dark\"")
+    );
+    // The file now gives a style: the old state file is not read again.
+    fs::write(&file, "style = \"light\"\n").unwrap();
+    let (pref, _) = service::load_with(&store, &tokens, Some("style=dark\n"));
+    assert_eq!(pref.style, Style::Light);
+}
+
+#[test]
+fn a_managed_file_is_used_but_not_written_and_a_mistake_changes_nothing() {
+    use alder_appearance_core::Style;
+    let dir = scratch("managed");
+    let store = store_in(&dir);
+    let tokens = Tokens::load().unwrap();
+    fs::create_dir_all(dir.join("user")).unwrap();
+    fs::create_dir_all(dir.join("store")).unwrap();
+    // A link to a file that is not there: a dotfiles tool's store that is not mounted.
+    std::os::unix::fs::symlink(
+        dir.join("store/appearance.toml"),
+        dir.join("user/appearance.toml"),
+    )
+    .unwrap();
+    let (pref, _) = service::load_with(&store, &tokens, Some("style=dark\n"));
+    assert_eq!(pref.style, Style::Dark);
+    assert!(!dir.join("store/appearance.toml").exists());
+    // A value the schema refuses is a diagnostic, and the choice is the default.
+    fs::remove_file(dir.join("user/appearance.toml")).unwrap();
+    fs::write(dir.join("user/appearance.toml"), "style = \"neon\"\n").unwrap();
+    let (pref, bad) = service::load_with(&store, &tokens, None);
+    assert_eq!(pref.style, Style::Light);
+    assert_eq!(bad.len(), 1);
 }

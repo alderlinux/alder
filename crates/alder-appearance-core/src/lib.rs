@@ -1,7 +1,8 @@
 //! The appearance decision. Core tier, sans-IO.
 //!
-//! The user chooses a style (light or dark) and an accent; dark is warm charcoal, the only dark theme. [`decide`] says, as a
-//! plain value, everything that follows: the generated colour files, the GNOME interface settings,
+//! The user chooses a style (light or dark) and an accent, in `~/.config/alder/appearance.toml`
+//! (dark is warm charcoal, the only dark theme). [`decide`] takes the effective configuration
+//! and says, as a plain value, everything that follows: the generated colour files, the GNOME interface settings,
 //! the KDE colour scheme and what the Settings portal reports. The appearance service
 //! (`alder-appearance`) carries the [`Plan`] out and nothing else writes those files, so a change
 //! reaches the shell, libadwaita and GTK 3 apps, the window decorations and the portal in one step
@@ -68,40 +69,65 @@ impl Preference {
         }
     }
 
-    /// Read the saved state. Lenient on purpose: an unknown key is ignored (a newer image may have
-    /// written it) and a missing or unknown value falls back to the default, so an old or damaged
-    /// file never stops the session from starting.
-    pub fn from_state(text: &str, tokens: &Tokens) -> Self {
+    /// The choice in a configuration of the `appearance` area (`alder_config::areas::appearance`).
+    /// An accent the tokens do not define is the default accent: the file's other keys still
+    /// apply.
+    pub fn from_config(config: &alder_config::Config, tokens: &Tokens) -> Self {
+        use alder_config::areas::appearance;
         let mut p = Self::defaults(tokens);
+        if appearance::style(config) == alder_config::areas::appearance::Style::Dark {
+            p.style = Style::Dark;
+        }
+        let accent = appearance::accent(config);
+        if tokens.accent(&accent).is_some() {
+            p.accent = accent;
+        }
+        p
+    }
+}
+
+/// What the old state file (`~/.local/state/alder/appearance`, `style=` and `accent=` lines)
+/// said: read once to carry a choice over to `appearance.toml`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Carryover {
+    pub style: Option<Style>,
+    pub accent: Option<String>,
+}
+
+impl Carryover {
+    /// Lenient: unknown keys and values are ignored, so a damaged file carries over what it can.
+    pub fn parse(text: &str, tokens: &Tokens) -> Self {
+        let mut out = Self::default();
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
             };
             let v = v.trim();
             match k.trim() {
-                "style" => {
-                    if let Some(s) = Style::parse(v) {
-                        p.style = s;
-                    }
-                }
-                "accent" => {
-                    if tokens.accent(v).is_some() {
-                        p.accent = v.to_owned();
-                    }
-                }
+                "style" => out.style = Style::parse(v).or(out.style),
+                "accent" if tokens.accent(v).is_some() => out.accent = Some(v.to_owned()),
                 _ => {}
             }
         }
-        p
+        out
     }
 
-    /// The saved state, version 1.
-    pub fn to_state(&self) -> String {
-        format!(
-            "# Alder appearance, state version 1. Written by alder-appearance.\nstyle={}\naccent={}\n",
-            self.style.as_str(),
-            self.accent
-        )
+    /// Whether the file said anything worth carrying.
+    pub fn is_empty(&self) -> bool {
+        self.style.is_none() && self.accent.is_none()
+    }
+
+    /// `pref` with what the old file said where `appearance.toml` said nothing (`style_set` and
+    /// `accent_set` say which keys the file gave).
+    pub fn onto(&self, pref: &Preference, style_set: bool, accent_set: bool) -> Preference {
+        let mut p = pref.clone();
+        if !style_set && let Some(s) = self.style {
+            p.style = s;
+        }
+        if !accent_set && let Some(a) = &self.accent {
+            p.accent = a.clone();
+        }
+        p
     }
 }
 
@@ -255,8 +281,14 @@ fn unit(v: u8) -> f64 {
     f64::from(v) / 255.0
 }
 
-/// Decide. `None` for an accent the tokens do not define.
-pub fn decide(tokens: &Tokens, pref: &Preference) -> Option<Plan> {
+/// Decide, from the effective `appearance` configuration. Total: an accent the tokens do not
+/// define is the default one (see [`Preference::from_config`]).
+pub fn decide(tokens: &Tokens, config: &alder_config::Config) -> Option<Plan> {
+    plan(tokens, &Preference::from_config(config, tokens))
+}
+
+/// What follows from a choice. `None` for an accent the tokens do not define.
+pub fn plan(tokens: &Tokens, pref: &Preference) -> Option<Plan> {
     let choice = pref.choice();
     let mode = pref.style.mode();
     let accent = palette(tokens, mode, &choice)?.get("accent");

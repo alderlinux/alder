@@ -16,5 +16,7 @@ alder-log = { path = "../alder-log" }
 alder-domain = { path = "../alder-domain" }
 alder-appearance-core = { path = "../alder-appearance-core" }
 alder-theme-bridges = { path = "../alder-theme-bridges" }
+alder-config = { path = "../alder-config" }
+alder-config-gio = { path = "../alder-config-gio" }
 gio = "0.22"
 glib = "0.22"
