@@ -21,6 +21,13 @@
 //! - Ports and fakes: [`Procs`] with [`MemProcs`]; [`Cgroups`] with [`MemCgroups`]; the one
 //!   error enum [`ProcError`].
 //!
+//! - Series ([`series`]): [`series::Series`] (a fixed-capacity ring for a [`series::Range`]),
+//!   [`series::StackedSeries`] (one aligned ring per group; `tick`, `stacked`, `to_view` giving
+//!   `alder_view::Series` values from an [`series::Axis`] and a [`series::Legend`]).
+//! - The End machine ([`end`], PS3 and PS4): [`end::step`], [`end::EndState`], [`end::EndEvent`],
+//!   [`end::EndCommand`] (`Terminate` and `Kill`, both naming a [`ProcessRef`]),
+//!   [`end::ForceQuitPermit`], [`end::offered`].
+//!
 //! # Groves
 //!
 //! A grove is a container's cgroup that the caller passes in. Its processes are attributed to it
@@ -31,8 +38,10 @@
 //! environment or process access.
 
 mod attribute;
+pub mod end;
 mod ports;
 mod rates;
+pub mod series;
 mod snapshot;
 mod types;
 
