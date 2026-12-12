@@ -39,6 +39,8 @@ jobs:
         run: |
           cargo xtask graph
           cargo xtask graph --self-check
+      - name: No literal colour, radius, duration or font (design/taste-allow.toml only shrinks)
+        run: cargo xtask taste tokens
 
   # `cargo xtask shot` (docs/design-parity.md): the gallery in light and dark, as artefacts.
   gallery-shots:
