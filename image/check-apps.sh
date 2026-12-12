@@ -26,6 +26,12 @@ podman run --rm "$img" bash -euc '
   echo "$out" | grep -q "No grove yet" || fail "alder-terminal fallback hint missing: $out"
   command -v xdg-terminal-exec >/dev/null || fail "no xdg-terminal-exec"
   command -v code >/dev/null || fail "no code command for Groves"
+  # podman-docker (#720): tools that expect `docker` (a VS Code that is not the Flatpak, Dev Containers,
+  # scripts) get Podman. nodocker keeps it from printing the emulation notice on every call. Groves does
+  # not use it: it talks to the user podman.socket (check-groves.sh), which this leaves alone.
+  test -x /usr/bin/docker || fail "no docker command (podman-docker)"
+  docker --version | grep -qi podman || fail "docker is not Podman: $(docker --version)"
+  test -e /etc/containers/nodocker || fail "docker would print the Podman emulation notice"
   command -v gnome-console >/dev/null && fail "GNOME Console is still installed"
   for app in io.github.kolunmi.Bazaar com.google.Chrome com.visualstudio.code \
       org.gnome.Calendar org.gnome.Contacts org.gnome.clocks org.gnome.Weather org.gnome.Maps \

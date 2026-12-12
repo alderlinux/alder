@@ -589,7 +589,7 @@ pub fn confirm_code_setup(sender: &ComponentSender<App>, id: groves_kernel::Grov
     let dialog = adw::AlertDialog::builder()
         .heading("Set up VS Code for groves?")
         .body(
-            "VS Code reaches a grove through Microsoft's Dev Containers extension. Groves will install it into VS Code from the Visual Studio Marketplace, and give VS Code a small helper that passes its container commands to Podman.\n\nThis is done once. Nothing in your VS Code settings changes.",
+            "VS Code reaches a grove through Microsoft's Dev Containers extension. Groves will install it into VS Code from the Visual Studio Marketplace, and give VS Code a small helper that passes its container commands to Podman.\n\nThis is done once. Nothing in your VS Code settings changes. VS Code will also ask once whether to trust the container; that is its own question, and \"Got It\" answers it.",
         )
         .build();
     dialog.add_response("cancel", "Cancel");
