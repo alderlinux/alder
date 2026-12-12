@@ -240,6 +240,51 @@ pub fn search(entries: &[Entry], query: &str, filter: Filter) -> Vec<Group> {
         .collect()
 }
 
+/// Most pinned apps the launcher's start page shows (two rows of seven, as in `04-launcher`).
+pub const HOME_PINNED: usize = 14;
+/// Most lines under "Pick up where you left off".
+pub const HOME_RECENT: usize = 3;
+
+/// What the launcher shows before anything is typed (`04-launcher`): the pinned apps, the same
+/// list as the taskbar's pins, then the few things most likely to be wanted back.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Home {
+    pub pinned: Vec<Entry>,
+    pub recent: Vec<Entry>,
+}
+
+impl Home {
+    /// Every entry in display order, for the arrow keys and Enter.
+    pub fn flat(&self) -> Vec<&Entry> {
+        self.pinned.iter().chain(self.recent.iter()).collect()
+    }
+}
+
+/// The start page. `pins` are desktop-file ids (with or without `.desktop`) in the order the user
+/// pinned them; a pin that names no installed app is skipped, and an app is never listed twice.
+/// "Pick up where you left off" is open windows first, then files, in the order `entries` has
+/// them (the caller lists files newest first), folders left out.
+pub fn home(entries: &[Entry], pins: &[crate::AppId]) -> Home {
+    let mut pinned: Vec<Entry> = Vec::new();
+    for pin in pins {
+        let found = entries
+            .iter()
+            .find(|e| e.kind == Kind::App && crate::AppId::new(&e.key) == *pin);
+        if let Some(e) = found
+            && !pinned.iter().any(|p| p.key == e.key)
+            && pinned.len() < HOME_PINNED
+        {
+            pinned.push(e.clone());
+        }
+    }
+    let windows = entries.iter().filter(|e| e.kind == Kind::Window);
+    let files = entries
+        .iter()
+        .filter(|e| e.kind == Kind::File && e.trailing != "Folder");
+    let recent = windows.chain(files).take(HOME_RECENT).cloned().collect();
+    Home { pinned, recent }
+}
+
 /// The result `Enter` opens: the first of the first group.
 pub fn first(groups: &[Group]) -> Option<&Entry> {
     groups.first().and_then(|g| g.entries.first())
@@ -425,6 +470,58 @@ pub fn grid(apps: &[GridApp], category: Category, query: &str) -> Vec<GridApp> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::AppId;
+    use proptest::prelude::*;
+
+    fn app(id: &str) -> Entry {
+        Entry::new(Kind::App, &format!("{id}.desktop"), id)
+    }
+
+    #[test]
+    fn pins_keep_their_order_and_skip_what_is_not_installed() {
+        let entries = [app("files"), app("editor"), app("chrome")];
+        let h = home(
+            &entries,
+            &[
+                AppId::new("chrome"),
+                AppId::new("gone"),
+                AppId::new("files"),
+            ],
+        );
+        let keys: Vec<&str> = h.pinned.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!(keys, ["chrome.desktop", "files.desktop"]);
+    }
+
+    #[test]
+    fn recent_is_windows_then_files_and_never_a_folder() {
+        let mut folder = Entry::new(Kind::File, "/a", "a");
+        folder.trailing = "Folder".into();
+        let file = Entry::new(Kind::File, "/b.md", "b.md");
+        let win = Entry::new(Kind::Window, "w", "rust: ~");
+        let h = home(&[folder, file.clone(), win.clone()], &[]);
+        assert_eq!(h.recent, [win, file]);
+    }
+
+    proptest! {
+        // However many pins and apps there are, nothing is listed twice and the page stays small.
+        #[test]
+        fn the_start_page_is_bounded_and_without_repeats(
+            ids in proptest::collection::vec("[a-z]{1,4}", 0..30),
+            pins in proptest::collection::vec("[a-z]{1,4}", 0..40),
+        ) {
+            let entries: Vec<Entry> = ids.iter().map(|i| app(i)).collect();
+            let pins: Vec<AppId> = pins.iter().map(|p| AppId::new(p)).collect();
+            let h = home(&entries, &pins);
+            prop_assert!(h.pinned.len() <= HOME_PINNED && h.recent.len() <= HOME_RECENT);
+            let mut keys: Vec<&String> = h.pinned.iter().map(|e| &e.key).collect();
+            let n = keys.len();
+            keys.sort();
+            keys.dedup();
+            prop_assert_eq!(keys.len(), n);
+        }
+    }
+
     #[test]
     fn document_names() {
         use super::document_name as d;
