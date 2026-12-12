@@ -215,6 +215,38 @@
   --app-icon: 16px;
   --app-icon-sm: 13px;
   --app-app-icon: 22px;
+  --app-mono: 18px;
+  --app-mono-sm: 14px;
+  --app-mono-radius: 5px;
+  --app-mono-font: 10px;
+  --app-mono-sm-font: 8px;
+  --app-empty-icon: 28px;
+  --app-chip-height: 20px;
+  --app-chip-pad-start: 3px;
+  --app-chip-pad-end: 8px;
+  --app-chip-gap: 5px;
+  --app-pill-height: 24px;
+  --app-pill-pad-start: 9px;
+  --app-pill-pad-end: 10px;
+  --app-pill-gap: 6px;
+  --app-pill-dot: 7px;
+  --app-tag-height: 19px;
+  --app-tag-pad: 7px;
+  --app-tag-gap: 4px;
+  --app-empty-ring: 64px;
+  --app-empty-ring-radius: 20px;
+  --app-empty-gap: 18px;
+  --app-empty-text-max: 460px;
+  --app-banner-icon: 30px;
+  --app-banner-pad-v: 10px;
+  --app-banner-pad-start: 18px;
+  --app-banner-pad-end: 14px;
+  --app-banner-gap: 12px;
+  --app-toast-pad-v: 13px;
+  --app-toast-pad-h: 14px;
+  --app-toast-gap: 12px;
+  --app-button-height: 32px;
+  --app-button-pad: 14px;
 }
 :root {
   --fs-caption: 11px;

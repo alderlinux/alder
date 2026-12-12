@@ -18,6 +18,13 @@ fn fill(template: &str, values: &[(&str, String)]) -> String {
     out
 }
 
+/// The opacity of the info colour behind an info banner's icon and strip (`color-mix(... 7%)` in
+/// `editor.css`, rounded up to the nearest step the tokens use for washes).
+const INFO_WASH: f32 = 0.12;
+
+/// The opacity of the card shadow's soft edge (`elevation.card`: `#0F1A140F`).
+const CARD_SHADOW: f32 = 0.06;
+
 /// `letter-spacing: .04em` of `.side h6` in `base.css`, in em.
 const CAPTION_TRACKING_EM: f32 = 0.04;
 
@@ -54,6 +61,38 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("window-control", a("window-control")),
         ("pathbar-height", a("pathbar-height")),
         ("pathbar-crumb-height", a("pathbar-crumb-height")),
+        ("mono", a("mono")),
+        ("mono-font", a("mono-font")),
+        ("mono-sm-font", a("mono-sm-font")),
+        ("empty-icon", a("empty-icon")),
+        ("mono-sm", a("mono-sm")),
+        ("mono-radius", a("mono-radius")),
+        ("chip-height", a("chip-height")),
+        ("chip-pad-start", a("chip-pad-start")),
+        ("chip-pad-end", a("chip-pad-end")),
+        ("chip-gap", a("chip-gap")),
+        ("pill-height", a("pill-height")),
+        ("pill-pad-start", a("pill-pad-start")),
+        ("pill-pad-end", a("pill-pad-end")),
+        ("pill-gap", a("pill-gap")),
+        ("pill-dot", a("pill-dot")),
+        ("tag-height", a("tag-height")),
+        ("tag-pad", a("tag-pad")),
+        ("tag-gap", a("tag-gap")),
+        ("empty-ring", a("empty-ring")),
+        ("empty-ring-radius", a("empty-ring-radius")),
+        ("empty-gap", a("empty-gap")),
+        ("empty-text-max", a("empty-text-max")),
+        ("banner-icon", a("banner-icon")),
+        ("banner-pad-v", a("banner-pad-v")),
+        ("banner-pad-start", a("banner-pad-start")),
+        ("banner-pad-end", a("banner-pad-end")),
+        ("banner-gap", a("banner-gap")),
+        ("toast-pad-v", a("toast-pad-v")),
+        ("toast-pad-h", a("toast-pad-h")),
+        ("toast-gap", a("toast-gap")),
+        ("button-height", a("button-height")),
+        ("button-pad", a("button-pad")),
         ("r-window", px(t.radius("window"))),
         ("r-control", px(t.radius("control"))),
         ("r-chip", px(t.radius("chip"))),
@@ -62,11 +101,33 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("fs-small", px(t.type_size("small"))),
         ("fs-body", px(t.type_size("body"))),
         ("fs-body-lg", px(t.type_size("body-lg"))),
+        ("fs-heading", px(t.type_size("heading"))),
         (
             "caption-tracking",
             format!("{:.2}px", t.type_size("caption") * CAPTION_TRACKING_EM),
         ),
         ("paper-raised", rgba(p.get("paper-raised"))),
+        ("ok-soft", rgba(p.get("ok-soft"))),
+        ("ok-text", rgba(p.get("ok-text"))),
+        ("warn-soft", rgba(p.get("warn-soft"))),
+        ("warn-text", rgba(p.get("warn-text"))),
+        ("danger-soft", rgba(p.get("danger-soft"))),
+        ("danger-text", rgba(p.get("danger-text"))),
+        ("info-soft", rgba(p.get("info").faded(INFO_WASH))),
+        ("r-card", px(t.radius("card"))),
+        ("r-panel", px(t.radius("panel"))),
+        (
+            "card-shadow",
+            format!(
+                "0 0 0 1px {}, 0 1px 2px {}",
+                rgba(p.get("hairline")),
+                rgba(p.get("shadow").faded(CARD_SHADOW))
+            ),
+        ),
+        (
+            "motion-base",
+            format!("{}ms", t.duration("base").map_or(0, |d| d.as_millis())),
+        ),
         ("ink", rgba(p.get("ink"))),
         ("ink-2", rgba(p.get("ink-2"))),
         ("ink-3", rgba(p.get("ink-3"))),
@@ -95,7 +156,7 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
 const TEMPLATE: &str = "
 /* ---- the kit: app window frame, sidebar, header ---- */
 .alder-app { background: $paper; color: $ink; border-radius: $r-window; }
-.alder-app .alder-main { background: $paper; }
+.alder-main { background: $paper; color: $ink; }
 
 .alder-side { background: $paper-side; min-width: $sidebar-width; padding: $sidebar-pad;
   border-right: 1px solid $hairline; }
@@ -124,11 +185,6 @@ button.alder-wc:focus-visible { outline: 2px solid $accent; outline-offset: -2px
 .alder-row .alder-dot.info { background: $info; }
 .alder-row .alder-dot.accent { background: $accent; }
 
-.alder-mono { min-width: 18px; min-height: 18px; border-radius: $r-chip; color: $paper-raised; font-weight: 700; font-size: $fs-caption; }
-.alder-mono.ochre { background: @alder-grove-ochre; } .alder-mono.fen { background: @alder-grove-fen; }
-.alder-mono.slate { background: @alder-grove-slate; } .alder-mono.clay { background: @alder-grove-clay; }
-.alder-mono.moss { background: @alder-grove-moss; } .alder-mono.heather { background: @alder-grove-heather; }
-
 .alder-header { min-height: $header-height; padding: 0 $header-pad-end 0 $header-pad-start; }
 .alder-header .alder-title { font-weight: 620; font-size: $fs-body-lg; }
 button.alder-tool { min-width: $tool; min-height: $tool; padding: 0; border-radius: $r-control; background: transparent;
@@ -146,6 +202,60 @@ button.alder-crumb.cur { color: $ink; font-weight: 700; }
 button.alder-wc { min-width: $window-control; min-height: $window-control; padding: 0; border-radius: $r-pill;
   background: $fill-2; color: $ink; box-shadow: none; border: none; margin-left: $window-control-gap; }
 .alder-app:backdrop button.alder-wc { background: $fill-1; color: $ink-3; }
+
+/* ---- monogram, chips, pills ---- */
+.alder-mono { min-width: $mono; min-height: $mono; border-radius: $mono-radius; color: $paper-raised; font-weight: 680;
+  font-size: $mono-font; box-shadow: inset 0 0 0 1px $hairline; }
+.alder-mono.small { min-width: $mono-sm; min-height: $mono-sm; font-size: $mono-sm-font; }
+.alder-mono.ochre { background: @alder-grove-ochre; } .alder-mono.fen { background: @alder-grove-fen; }
+.alder-mono.slate { background: @alder-grove-slate; } .alder-mono.clay { background: @alder-grove-clay; }
+.alder-mono.moss { background: @alder-grove-moss; } .alder-mono.heather { background: @alder-grove-heather; }
+.alder-chip { min-height: $chip-height; padding: 0 $chip-pad-end 0 $chip-pad-start; border-radius: $r-chip; background: $fill-2;
+  color: $ink; font-size: $fs-small; font-weight: 580; }
+.alder-chip .alder-mono { margin-right: $chip-gap; }
+.alder-tag { min-height: $tag-height; padding: 0 $tag-pad; border-radius: $r-chip; background: $fill-2; color: $ink-2;
+  font-size: $fs-caption; font-weight: 600; }
+.alder-tag image { margin-right: $tag-gap; }
+.alder-pill { min-height: $pill-height; padding: 0 $pill-pad-end 0 $pill-pad-start; border-radius: $r-pill; font-size: $fs-small;
+  font-weight: 570; background: $fill-2; color: $ink-2; }
+.alder-pill .alder-pdot { min-width: $pill-dot; min-height: $pill-dot; border-radius: $r-pill; background: $ink-3; margin-right: $pill-gap; }
+.alder-pill.ok { background: $ok-soft; color: $ok-text; } .alder-pill.ok .alder-pdot { background: $ok; }
+.alder-pill.warn { background: $warn-soft; color: $warn-text; } .alder-pill.warn .alder-pdot { background: $warn; }
+.alder-pill.danger { background: $danger-soft; color: $danger-text; } .alder-pill.danger .alder-pdot { background: $danger; }
+.alder-pill.info { background: $info-soft; color: $info; } .alder-pill.info .alder-pdot { background: $info; }
+.alder-pill.accent { background: $accent-soft; color: $accent-text; } .alder-pill.accent .alder-pdot { background: $accent; }
+
+/* ---- buttons, empty state, banner, toast ---- */
+button.alder-btn { min-height: $button-height; padding: 0 $button-pad; border-radius: $r-control; background: $fill-2; color: $ink;
+  box-shadow: none; border: none; font-weight: 560; }
+button.alder-btn:hover { background: $fill-3; }
+button.alder-btn.primary { background: $accent; color: $accent-ink; }
+button.alder-btn.danger { background: $danger-soft; color: $danger-text; }
+button.alder-btn.sm { min-height: $pathbar-crumb-height; padding: 0 $row-pad; }
+button.alder-btn:focus-visible { outline: 2px solid $accent; outline-offset: 2px; }
+button.alder-btn:disabled { opacity: 0.5; }
+button.alder-btn image { margin-right: $tag-gap; }
+
+.alder-empty .alder-ring { min-width: $empty-ring; min-height: $empty-ring; border-radius: $empty-ring-radius; background: $fill-2; color: $ink-2; }
+.alder-empty .alder-ring image { -gtk-icon-size: $empty-icon; }
+.alder-empty .alder-headline { font-size: $fs-heading; font-weight: 600; margin-top: $empty-gap; }
+.alder-empty .alder-body { font-size: $fs-body-lg; color: $ink-2; margin-top: $sidebar-pad; }
+.alder-empty .alder-acts { margin-top: $empty-gap; }
+
+.alder-banner { padding: $banner-pad-v $banner-pad-end $banner-pad-v $banner-pad-start; border-bottom: 1px solid $hairline;
+  background: $fill-1; color: $ink; }
+.alder-banner .alder-bicon { min-width: $banner-icon; min-height: $banner-icon; border-radius: $r-control; background: $fill-2; color: $ink-2; }
+.alder-banner .alder-btitle { font-weight: 620; }
+.alder-banner .alder-bdetail { color: $ink-2; font-size: $fs-small; }
+.alder-banner.ok { background: $ok-soft; } .alder-banner.ok .alder-bicon { background: $ok-soft; color: $ok-text; }
+.alder-banner.warn { background: $warn-soft; } .alder-banner.warn .alder-bicon { background: $warn-soft; color: $warn-text; }
+.alder-banner.danger { background: $danger-soft; } .alder-banner.danger .alder-bicon { background: $danger-soft; color: $danger-text; }
+.alder-banner.info { background: $info-soft; } .alder-banner.info .alder-bicon { background: $info-soft; color: $info; }
+.alder-banner.accent { background: $accent-soft; } .alder-banner.accent .alder-bicon { background: $accent-soft; color: $accent-text; }
+
+.alder-toast { padding: $toast-pad-v $toast-pad-h; border-radius: $r-card; background: $paper-raised; color: $ink;
+  box-shadow: $card-shadow; font-weight: 560; }
+.alder-toast.danger { color: $danger-text; } .alder-toast.warn { color: $warn-text; } .alder-toast.ok { color: $ok-text; }
 ";
 
 #[cfg(test)]
@@ -181,6 +291,19 @@ mod tests {
             let frame = css.get(at..).unwrap();
             assert!(!frame.contains('$'), "an unfilled placeholder");
             assert!(!frame.contains('#'), "a hand-written colour");
+        }
+    }
+
+    /// A grove dye is a style of the monogram only: no other class uses it.
+    #[test]
+    fn a_dye_is_used_by_monograms_only() {
+        let t = Tokens::load().unwrap();
+        let css = stylesheet(&t, Scheme::Light, false);
+        for line in css
+            .lines()
+            .filter(|l| l.contains("@alder-grove-") && !l.starts_with("@define-color"))
+        {
+            assert!(line.trim_start().starts_with(".alder-mono"), "{line}");
         }
     }
 

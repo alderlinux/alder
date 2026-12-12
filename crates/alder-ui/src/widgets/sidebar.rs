@@ -1,21 +1,10 @@
 use std::rc::Rc;
 
-use alder_view::{ActionId, Dye, Lead, Row, RowId, Sidebar, Tone, Trailing};
+use alder_view::{ActionId, Lead, Row, RowId, Sidebar, Tone, Trailing};
 use gtk4 as gtk;
 use gtk4::prelude::*;
 
 use super::{icon, metric, name};
-
-fn dye_class(dye: Dye) -> &'static str {
-    match dye {
-        Dye::Ochre => "ochre",
-        Dye::Fen => "fen",
-        Dye::Slate => "slate",
-        Dye::Clay => "clay",
-        Dye::Moss => "moss",
-        Dye::Heather => "heather",
-    }
-}
 
 fn tone_class(tone: Tone) -> &'static str {
     match tone {
@@ -37,13 +26,7 @@ fn lead(l: &Lead) -> Option<gtk::Widget> {
             image.set_pixel_size(metric("app-icon"));
             Some(image.upcast())
         }
-        Lead::Grove(m, dye) => {
-            let tile = gtk::Label::new(Some(&m.letter().to_string()));
-            tile.add_css_class("alder-mono");
-            tile.set_valign(gtk::Align::Center);
-            tile.add_css_class(dye_class(*dye));
-            Some(tile.upcast())
-        }
+        Lead::Grove(m, dye) => Some(super::monogram(*m, *dye, false)),
     }
 }
 
