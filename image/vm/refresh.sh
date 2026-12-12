@@ -38,7 +38,7 @@ bad=0
 fail() { echo "STALE: $*" >&2; bad=1; }
 command -v ghostty >/dev/null 2>&1 && fail "ghostty is installed"
 ls /usr/share/applications 2>/dev/null | grep -qi ghostty && fail "a Ghostty desktop entry is present"
-[ -x /usr/bin/alder-backupd ] || fail "alder-backupd is missing"
+[ -x /usr/libexec/alder-backupd ] || fail "alder-backupd is missing"
 [ -f /usr/lib/systemd/user/alder-backupd.service ] || fail "alder-backupd.service is missing"
 if grep -rl 'org\.alder\.' /usr/lib/systemd/user /usr/share/dbus-1/services 2>/dev/null | grep -q .; then
   fail "units or bus files still name org.alder.* ($(grep -rl 'org\.alder\.' /usr/lib/systemd/user /usr/share/dbus-1/services | tr '\n' ' '))"
