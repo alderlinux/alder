@@ -54,6 +54,41 @@
       <arg name="name" type="s" direction="in"/>
     </method>
 
+    <!--
+      Home backup (alder-backupd) asks these three; all answer with no window.
+
+      Definitions: one record for each grove Groves made, (name, image, settings). settings is
+      JSON text in Groves' own versioned form, {"version": 1, "options": {...}}; the options are
+      as groves.json holds them. An adopted Distrobox box is not listed. Backup carries the
+      settings and never reads them. Before Groves has reached Podman the list is not known,
+      and the call fails with dev.alderlinux.Groves1.Error.NotReady, not with an empty list.
+    -->
+    <method name="Definitions">
+      <arg name="records" type="a(sss)" direction="out"/>
+    </method>
+
+    <!--
+      LeaveOut: paths under Home (a leading / is Home, /.config/groves/groves.json) that
+      Groves rebuilds itself and asks a backup to skip. A grove's home is never among them.
+    -->
+    <method name="LeaveOut">
+      <arg name="paths" type="as" direction="out"/>
+    </method>
+
+    <!--
+      Rebuild: create the grove a record describes, from its image, over a home that is there
+      or not (a new grove goes through creating to running as any other does). It never
+      replaces: a name that is in use fails with dev.alderlinux.Groves1.Error.NameTaken, a
+      record newer than this Groves reads or a name or image that is not valid with
+      dev.alderlinux.Groves1.Error.Refused, and before Groves has reached Podman with
+      dev.alderlinux.Groves1.Error.NotReady.
+    -->
+    <method name="Rebuild">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="image" type="s" direction="in"/>
+      <arg name="settings" type="s" direction="in"/>
+    </method>
+
     <!-- A grove appeared or its state or update count changed. -->
     <signal name="GroveChanged">
       <arg name="name" type="s"/>

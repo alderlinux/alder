@@ -1004,10 +1004,13 @@ dependencies = [
 name = "groves-client"
 version = "0.1.0"
 dependencies = [
+ "alder-backup",
+ "alder-fileops",
  "gio",
  "glib",
  "groves-core",
  "groves-kernel",
+ "serde_json",
 ]
 
 [[package]]
@@ -1065,6 +1068,7 @@ dependencies = [
  "groves-kernel",
  "groves-podman",
  "relm4",
+ "serde_json",
  "tracing",
 ]
 

@@ -5,6 +5,8 @@
 //! with or without a window (`crate::app::keep_serving`).
 
 use crate::app::Msg;
+use groves_core::definition::Definition;
+use groves_core::record::{rebuild, record_of, RecordError};
 use groves_kernel::{GroveId, State};
 use relm4::gtk::gio;
 use relm4::gtk::glib;
@@ -19,7 +21,16 @@ pub const PATH: &str = "/dev/alderlinux/Groves";
 /// The interface name.
 pub const INTERFACE: &str = "dev.alderlinux.Groves1";
 /// The methods the dispatcher implements (a test compares them with the XML).
-pub const METHODS: &[&str] = &["List", "Start", "Stop", "OpenTerminal", "OpenEditor"];
+pub const METHODS: &[&str] = &[
+    "List",
+    "Start",
+    "Stop",
+    "OpenTerminal",
+    "OpenEditor",
+    "Definitions",
+    "LeaveOut",
+    "Rebuild",
+];
 /// The signals the bridge emits.
 const CHANGED: &str = "GroveChanged";
 const REMOVED: &str = "GroveRemoved";
@@ -50,11 +61,30 @@ pub struct Entry {
     pub is_default: bool,
 }
 
+/// What `Definitions`, `LeaveOut` and `Rebuild` answer from (Home backup, #570).
+#[derive(Default)]
+pub struct Records {
+    /// Every grove's definition, adopted boxes included (they are not listed as records).
+    pub defs: Vec<Definition>,
+    /// Paths under Home a backup leaves out, `/` being Home.
+    pub left_out: Vec<String>,
+    /// Whether Groves has reached Podman: a rebuild is refused before that.
+    pub ready: bool,
+}
+
 /// Owns the registration and the last published list.
 #[derive(Default)]
 pub struct Bridge {
     connection: Option<gio::DBusConnection>,
     shared: Rc<RefCell<Vec<Entry>>>,
+    records: Rc<RefCell<Records>>,
+}
+
+impl Bridge {
+    /// Publish what the backup methods answer from.
+    pub fn set_records(&mut self, records: Records) {
+        self.records.replace(records);
+    }
 }
 
 impl Bridge {
@@ -72,11 +102,12 @@ impl Bridge {
             return;
         };
         let shared = self.shared.clone();
+        let records = self.records.clone();
         let tx = sender.clone();
         let registered = conn
             .register_object(PATH, &info)
             .method_call(move |_, _, _, _, method, params, invocation| {
-                call(&shared, &tx, method, &params, invocation);
+                call(&shared, &records, &tx, method, &params, invocation);
             })
             .property(|_, _, _, _, name| match name {
                 "Version" => 1u32.to_variant(),
@@ -120,6 +151,7 @@ impl Bridge {
 
 fn call(
     shared: &Rc<RefCell<Vec<Entry>>>,
+    records: &Rc<RefCell<Records>>,
     tx: &relm4::Sender<Msg>,
     method: &str,
     params: &glib::Variant,
@@ -132,6 +164,10 @@ fn call(
             "org.freedesktop.DBus.Error.UnknownMethod",
             &format!("no method {method}"),
         );
+        return;
+    }
+    if matches!(method, "Definitions" | "LeaveOut" | "Rebuild") {
+        backup_call(records, tx, method, params, invocation);
         return;
     }
     if method == "List" {
@@ -180,6 +216,82 @@ fn call(
     };
     tx.emit(msg);
     invocation.return_value(None);
+}
+
+/// Home backup's three methods (#570).
+fn backup_call(
+    records: &Rc<RefCell<Records>>,
+    tx: &relm4::Sender<Msg>,
+    method: &str,
+    params: &glib::Variant,
+    invocation: gio::DBusMethodInvocation,
+) {
+    let r = records.borrow();
+    match method {
+        "Definitions" if !r.ready => invocation.return_dbus_error(
+            "dev.alderlinux.Groves1.Error.NotReady",
+            "Groves has not reached Podman yet, so its list of groves is not known",
+        ),
+        "Definitions" => {
+            let rows: Vec<(String, String, String)> = r
+                .defs
+                .iter()
+                .filter_map(record_of)
+                .map(|rec| (rec.name, rec.image, rec.settings.to_string()))
+                .collect();
+            invocation.return_value(Some(&(rows,).to_variant()));
+        }
+        "LeaveOut" => invocation.return_value(Some(&(r.left_out.clone(),).to_variant())),
+        _ => {
+            let Some((name, image, settings)) = params.get::<(String, String, String)>() else {
+                invocation.return_dbus_error(
+                    "org.freedesktop.DBus.Error.InvalidArgs",
+                    "expected a name, an image and settings",
+                );
+                return;
+            };
+            if !r.ready {
+                invocation.return_dbus_error(
+                    "dev.alderlinux.Groves1.Error.NotReady",
+                    "Groves has not reached Podman yet",
+                );
+                return;
+            }
+            let Ok(settings) = serde_json::from_str(&settings) else {
+                invocation.return_dbus_error(
+                    "org.freedesktop.DBus.Error.InvalidArgs",
+                    "the settings are not JSON",
+                );
+                return;
+            };
+            let record = groves_core::record::Record {
+                name: name.clone(),
+                image,
+                settings,
+            };
+            let Some(fresh) = crate::app::new_id() else {
+                invocation.return_dbus_error(
+                    "dev.alderlinux.Groves1.Error.Refused",
+                    "could not make an identity for the grove",
+                );
+                return;
+            };
+            match rebuild(&record, &r.defs, fresh) {
+                Ok(def) => {
+                    tx.emit(Msg::Rebuild(def));
+                    invocation.return_value(None);
+                }
+                Err(RecordError::Refused(groves_kernel::rebuild::Refusal::NameTaken)) => {
+                    invocation.return_dbus_error(
+                        "dev.alderlinux.Groves1.Error.NameTaken",
+                        &format!("a grove called {name} exists"),
+                    );
+                }
+                Err(e) => invocation
+                    .return_dbus_error("dev.alderlinux.Groves1.Error.Refused", &e.to_string()),
+            }
+        }
+    }
 }
 
 #[cfg(test)]

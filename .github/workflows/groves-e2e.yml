@@ -59,7 +59,7 @@ jobs:
         if: matrix.podman == '5.7'
         run: |
           sudo apt-get install -y xvfb dbus-daemon dbus-user-session
-          dbus-run-session -- xvfb-run -a cargo test --locked -p groves --test service -- --ignored --nocapture
+          dbus-run-session -- xvfb-run -a cargo test --locked -p groves --test service -- --ignored --nocapture --test-threads=1
 
   # The round trip (create, enter, update, stop and start, delete; a file in the home survives)
   # on each curated base distribution.

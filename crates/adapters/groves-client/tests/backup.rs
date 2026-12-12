@@ -1,0 +1,209 @@
+//! The client implements Home backup's `GroveSource` over `Groves1` (#570), tested against a
+//! service on a private peer-to-peer connection (no bus daemon) answering from `FakeGroves`.
+
+use alder_backup::{GroveRecord, GroveSettings, GroveSource, SourceError};
+use gio::prelude::*;
+use groves_client::GroveClient;
+use groves_core::definition::{Definition, Options};
+use groves_core::fake::FakeGroves;
+use groves_core::location::Roots;
+use groves_core::port::{GroveRecords, PortError};
+use groves_kernel::{GroveId, GroveName, ImageRef};
+use serde_json::json;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+
+const XML: &str = include_str!("../../../../apps/groves/data/dev.alderlinux.Groves1.xml");
+
+fn def(n: u8, name: &str, adopted: bool, options: Options) -> Definition {
+    Definition {
+        id: GroveId::parse(&format!("{n:02x}").repeat(16)).unwrap(),
+        name: GroveName::parse(name).unwrap(),
+        image: ImageRef::parse("docker.io/library/alpine:3.21").unwrap(),
+        options,
+        adopted,
+    }
+}
+
+/// The service: the three backup methods over a `FakeGroves`, on its own main context.
+fn serve(context: glib::MainContext, stop: Arc<AtomicBool>, address: mpsc::Sender<String>) {
+    context
+        .with_thread_default(|| {
+            let fake = FakeGroves::default().with_definitions(
+                vec![
+                    def(
+                        1,
+                        "work",
+                        false,
+                        Options {
+                            cpu_limit: Some(2),
+                            ..Options::default()
+                        },
+                    ),
+                    def(2, "adopted-box", true, Options::default()),
+                ],
+                vec!["/.config/groves/groves.json".to_owned()],
+            );
+            let node = gio::DBusNodeInfo::for_xml(XML).unwrap();
+            let info = node.lookup_interface("dev.alderlinux.Groves1").unwrap();
+            let server = gio::DBusServer::new_sync(
+                "unix:tmpdir=/tmp",
+                gio::DBusServerFlags::AUTHENTICATION_ALLOW_ANONYMOUS,
+                &gio::dbus_generate_guid(),
+                None::<&gio::DBusAuthObserver>,
+                gio::Cancellable::NONE,
+            )
+            .unwrap();
+            let kept: Rc<RefCell<Vec<gio::DBusConnection>>> = Rc::default();
+            let keep = kept.clone();
+            server.connect_new_connection(move |_, conn| {
+                let fake = fake.clone();
+                let registered = conn
+                    .register_object("/dev/alderlinux/Groves", &info)
+                    .method_call(move |_, _, _, _, method, params, invocation| {
+                        answer(&fake, method, &params, invocation);
+                    })
+                    .build();
+                if registered.is_ok() {
+                    keep.borrow_mut().push(conn.clone());
+                }
+                true
+            });
+            server.start();
+            address.send(server.client_address().to_string()).unwrap();
+            while !stop.load(Ordering::Relaxed) {
+                context.iteration(true);
+            }
+            drop(kept);
+        })
+        .unwrap();
+}
+
+fn answer(
+    fake: &FakeGroves,
+    method: &str,
+    params: &glib::Variant,
+    invocation: gio::DBusMethodInvocation,
+) {
+    use glib::prelude::ToVariant;
+    match method {
+        "Definitions" => {
+            let rows: Vec<(String, String, String)> = fake
+                .definitions()
+                .unwrap()
+                .into_iter()
+                .map(|r| (r.name, r.image, r.settings.to_string()))
+                .collect();
+            invocation.return_value(Some(&(rows,).to_variant()));
+        }
+        "LeaveOut" => {
+            invocation.return_value(Some(&(fake.leave_out().unwrap(),).to_variant()));
+        }
+        "Rebuild" => {
+            let (name, image, settings) = params.get::<(String, String, String)>().unwrap();
+            let record = groves_core::record::Record {
+                name,
+                image,
+                settings: serde_json::from_str(&settings).unwrap(),
+            };
+            match fake.rebuild(&record) {
+                Ok(()) => invocation.return_value(None),
+                Err(PortError::NameTaken(n)) => invocation.return_dbus_error(
+                    "dev.alderlinux.Groves1.Error.NameTaken",
+                    &format!("a grove called {n} exists"),
+                ),
+                Err(e) => invocation
+                    .return_dbus_error("dev.alderlinux.Groves1.Error.Refused", &e.to_string()),
+            }
+        }
+        other => invocation.return_dbus_error(
+            "org.freedesktop.DBus.Error.UnknownMethod",
+            &format!("no method {other}"),
+        ),
+    }
+}
+
+fn record(name: &str, version: u32) -> GroveRecord {
+    GroveRecord {
+        name: alder_fileops::Name::new(name).unwrap(),
+        image: "docker.io/library/fedora:42".to_owned(),
+        settings: GroveSettings::new(
+            json!({"version": version, "options": {"own_home": true, "share_projects": true,
+            "default_for_tabs": false, "cpu_limit": 4, "memory_limit": null}}),
+        ),
+    }
+}
+
+#[test]
+fn backup_reads_and_rebuilds_groves_over_the_interface() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = mpsc::channel();
+    let context = glib::MainContext::new();
+    let service = {
+        let (stop, context) = (stop.clone(), context.clone());
+        std::thread::spawn(move || serve(context, stop, tx))
+    };
+    let address = rx.recv().unwrap();
+    let connection = gio::DBusConnection::for_address_sync(
+        &address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT,
+        None,
+        gio::Cancellable::NONE,
+    )
+    .unwrap();
+    let roots = Roots {
+        home: "/home/u".into(),
+        groves: "/home/u/Groves".into(),
+    };
+    let client = GroveClient::with_peer_connection(connection, roots);
+
+    // The grove Groves made is a record; the adopted box is not.
+    let records = GroveSource::records(&client).unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].name.as_str(), "work");
+    assert_eq!(records[0].settings.json()["options"]["cpu_limit"], 2);
+    assert_eq!(records[0].settings.json()["version"], 1);
+
+    // What backup is asked to skip, as paths under Home; a grove's home is not among them.
+    let left_out = GroveSource::leave_out(&client).unwrap();
+    assert_eq!(left_out.len(), 1);
+    assert!(!format!("{:?}", left_out[0]).contains("Groves"));
+
+    // A name in use is refused, and nothing changes.
+    assert_eq!(
+        GroveSource::rebuild(&client, &record("work", 1)),
+        Err(SourceError::NameTaken(
+            alder_fileops::Name::new("work").unwrap()
+        ))
+    );
+    assert_eq!(GroveSource::records(&client).unwrap().len(), 1);
+
+    // A new name is rebuilt with its settings; rebuilding it again is refused.
+    GroveSource::rebuild(&client, &record("rebuilt", 1)).unwrap();
+    let after = GroveSource::records(&client).unwrap();
+    assert_eq!(after.len(), 2);
+    let rebuilt = after.iter().find(|r| r.name.as_str() == "rebuilt").unwrap();
+    assert_eq!(rebuilt.settings.json()["options"]["cpu_limit"], 4);
+    assert!(matches!(
+        GroveSource::rebuild(&client, &record("rebuilt", 1)),
+        Err(SourceError::NameTaken(_))
+    ));
+
+    // A record newer than Groves reads, or a name that is a path, is refused in Groves' words.
+    assert!(matches!(
+        GroveSource::rebuild(&client, &record("newer", 2)),
+        Err(SourceError::Failed(_))
+    ));
+    assert!(matches!(
+        GroveSource::rebuild(&client, &record("a b", 1)),
+        Err(SourceError::Failed(_)) | Err(SourceError::NameTaken(_))
+    ));
+    assert_eq!(GroveSource::records(&client).unwrap().len(), 2);
+
+    stop.store(true, Ordering::Relaxed);
+    context.wakeup();
+    drop(client);
+    service.join().unwrap();
+}

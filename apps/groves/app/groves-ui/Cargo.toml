@@ -8,6 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+serde_json = "1"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-proc = { path = "../../../../crates/alder-proc" }
 alder-tokens = { path = "../../../../crates/alder-tokens" }

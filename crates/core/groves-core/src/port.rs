@@ -160,6 +160,9 @@ pub enum PortError {
     /// `dev.alderlinux.Groves1.Error.NotFound`: there is no such grove.
     #[error("there is no grove called {0}")]
     NotFound(String),
+    /// `dev.alderlinux.Groves1.Error.NameTaken`: a grove of that name exists, so it was not rebuilt.
+    #[error("a grove called {0} exists")]
+    NameTaken(String),
     /// The service refused the call, with its words.
     #[error("Groves refused: {0}")]
     Refused(String),
@@ -170,6 +173,33 @@ pub enum PortError {
 
 /// What a watcher holds on to: dropping it stops the watch.
 pub type Subscription = Box<dyn Any>;
+
+/// What Home backup asks of Groves (#570): the groves as records, the paths a backup leaves out,
+/// and the rebuild of one record. Answered without a window (#345).
+pub trait GroveRecords {
+    /// One record for each grove Groves made; an adopted Distrobox box is not listed.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError`] when the service cannot be asked or answers wrongly.
+    fn definitions(&self) -> Result<Vec<crate::record::Record>, PortError>;
+
+    /// Paths under Home, `/` being Home (`/.config/groves/groves.json`), that Groves rebuilds
+    /// itself. A grove's home is never among them.
+    ///
+    /// # Errors
+    ///
+    /// As [`GroveRecords::definitions`].
+    fn leave_out(&self) -> Result<Vec<String>, PortError>;
+
+    /// Create the grove a record describes, over a home that is there or not. Never replaces.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::NameTaken`] when a grove of that name exists, [`PortError::Refused`] for
+    /// any other refusal, or as [`GroveRecords::definitions`].
+    fn rebuild(&self, record: &crate::record::Record) -> Result<(), PortError>;
+}
 
 /// Every other Alder process asks about groves through this, and nothing else.
 pub trait Groves {
