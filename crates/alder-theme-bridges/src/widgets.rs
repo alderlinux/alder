@@ -293,7 +293,7 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 /* ---- keycaps, command palette ---- */
 .alder-key { min-height: $key-height; min-width: $key-height; padding: 0 $key-pad; border-radius: $key-radius; background: $fill-2;
   box-shadow: inset 0 0 0 1px $hairline; font-size: $fs-caption; font-weight: 600; color: $ink-2; }
-.alder-pal { min-width: $pal-width; border-radius: $r-panel; background: $paper-raised; color: $ink; box-shadow: 0 0 0 1px $hairline-strong; }
+.alder-pal { overflow: hidden; min-width: $pal-width; border-radius: $r-panel; background: $paper-raised; color: $ink; box-shadow: 0 0 0 1px $hairline-strong; }
 .alder-pal entry.alder-pal-field { min-height: $pal-field-height; padding: 0 $pal-field-pad; font-size: $fs-heading; background: none;
   border: none; border-bottom: 1px solid $hairline; border-radius: 0; box-shadow: none; outline: none; color: $ink; }
 .alder-pal .alder-pal-list { padding: $pal-pad; }

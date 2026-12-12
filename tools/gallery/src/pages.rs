@@ -52,11 +52,11 @@ pub const PAGES: &[Page] = &[
         build: crate::usage::usage_table,
     },
     Page {
-        name: "palette",
+        name: "command-palette",
         build: crate::palette::results,
     },
     Page {
-        name: "palette-empty",
+        name: "command-palette-empty",
         build: crate::palette::none,
     },
     Page {

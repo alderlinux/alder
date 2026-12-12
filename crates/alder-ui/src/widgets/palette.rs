@@ -128,6 +128,17 @@ pub fn palette(
     field.set_text(view.query.as_str());
     field.set_placeholder_text(Some(view.placeholder.as_str()));
     name(&field, &view.field_label);
+    // The field takes focus when the window shows, and GTK selects its text then: put the caret
+    // at the end instead, so the next key adds to the query rather than replacing it.
+    let weak = field.downgrade();
+    field.connect_map(move |_| {
+        let weak = weak.clone();
+        gtk::glib::idle_add_local_once(move || {
+            if let Some(f) = weak.upgrade() {
+                f.grab_focus_without_selecting();
+            }
+        });
+    });
     field.connect_changed(move |f| on_query(f.text().as_str()));
     let chosen = view.selected.clone();
     let cb = Rc::clone(&on_activate);
@@ -174,6 +185,7 @@ pub fn palette(
             list.append(&entry_row(e, on, &on_activate));
         }
     }
+    list.set_visible(!view.groups.is_empty());
     whole.append(&list);
     if !view.hints.is_empty() {
         whole.append(&footer(&view.hints));
