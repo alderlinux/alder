@@ -1,6 +1,6 @@
 # Image recipe
 
-[`Containerfile`](Containerfile) is the whole operating system definition: Fedora's `bootc` base image; the session services of KDE Plasma as an explicit package list (KWin, PowerDevil, KScreen, the lock screen, System Settings and its login manager, no KDE apps); GTK 4, libadwaita and GNOME's everyday apps; Flatpak with Flathub; Podman; and Alder's identity in [`rootfs/`](rootfs/). It is about eighty lines.
+[`Containerfile`](Containerfile) is the whole operating system definition: Fedora's `bootc` base image; the session services of KDE Plasma as an explicit package list (KWin, PowerDevil, KScreen, the lock screen, System Settings and its login manager, no KDE apps); GTK 4, libadwaita and GNOME's everyday apps (the host-side ones as packages, the rest as preinstalled Flatpaks, [below](#gnomes-everyday-apps)); Flatpak with Flathub; Podman; and Alder's identity in [`rootfs/`](rootfs/). It is about eighty lines.
 
 Why the OS is built this way is in the [base image RFC](../docs/rfcs/2026-12-10-base-image-and-updates.md). Why KWin is in [the KWin platform RFC](../docs/rfcs/2026-12-10-kwin-platform.md). What goes in and what stays out is in the [default apps RFC](../docs/rfcs/2026-12-10-default-apps.md).
 
@@ -119,6 +119,42 @@ bootc upgrade        # stage B
 systemctl reboot
 bootc rollback       # back to A
 ```
+
+## GNOME's everyday apps
+
+Issue #281. Alder ships GNOME's everyday suite so a fresh install is complete, minus every app Alder will own: **Alder ships no stand-in** (owner decision, 12 December 2026), so Files (Nautilus), Text Editor, System Monitor and Mission Center, and any terminal are left out until Alder Files, Editor, Monitor and Terminal ship (#298, #296, #288, #297); the image may simply lack them meanwhile. The split of the rest follows Bluefin's: an app is a **package** when it needs the host or must work before the first network connection, and a **preinstalled Flathub Flatpak** (`rootfs/usr/share/flatpak/preinstall.d/alder.preinstall`, installed once after first boot by `alder-flatpak-preinstall.service`, never reinstalled after a user removes it) otherwise, so it updates independently of the image.
+
+| Need | App | Delivery | Why |
+| --- | --- | --- | --- |
+| Files, text, system monitor, terminal | none: Alder's own apps will cover them | not shipped | No stand-ins (#298, #296, #288, #297). File choosers do not need Files: the portal's (KDE's, GTK's as fallback) and GTK's own dialog work without it; nothing in the image depends on Nautilus (checked: it is not pulled in) |
+| Disks | Disks (`org.gnome.DiskUtility`) | image package | Talks to the host's udisks and needs real device access |
+| Images | Image Viewer (Loupe) | image package | Already shipped (#139); works offline from the first boot |
+| Documents | Document Viewer (Papers) | image package | Same |
+| Calculator | Calculator | image package | Same |
+| Calendar, contacts | Calendar, Contacts | Flatpak | Update independently; they reach the host's evolution-data-server |
+| Everyday tools | Clocks, Weather, Maps, Characters, Fonts | Flatpak | Weather and Maps use the host's geoclue |
+| Video, music | Video Player (Showtime), Music, Audio Player (Decibels) | Flatpak | Music uses the host's localsearch |
+| Camera, scanning | Camera (Snapshot), Document Scanner (Simple Scan) | Flatpak | Camera goes through PipeWire and the camera portal |
+| System | Disk Usage Analyzer (Baobab), Logs | Flatpak | Logs reads the journal through its Flatpak permission |
+| Remote desktop | Connections | Flatpak | |
+| Store | Bazaar | Flatpak | #138 |
+
+Left out on purpose: GNOME Software (Bazaar is the store), Tweaks, Refine and Extensions (one place for settings, #283), Console and Ptyxis, Nautilus, Text Editor, System Monitor and Mission Center (Alder's own apps). `image/check-apps.sh` asserts that none of them is installed, listed for preinstall or has a launcher. KDE's own apps were already left out of the package list (#278); of what `plasma-desktop` still brings, the font viewer and installer join the emoji picker in the hidden list (Fonts and Characters cover them), and the checker fails if any KDE launcher is visible. The launcher's default pins no longer name Files.
+
+Services these apps expect from GNOME Shell's session, and what the image does about each:
+
+| Service | Used by | Provided by | Outside GNOME |
+| --- | --- | --- | --- |
+| gvfs (fuse, MTP, SMB, NFS, GOA, gphoto2, AFC) | Files, every chooser | gvfs packages, D-Bus activated | Works as is |
+| evolution-data-server | Calendar, Contacts (their Flatpaks talk to the host's `org.gnome.evolution.dataserver.*`), later the clock's calendar (#177, #236) | package, user units activated on demand | Works; it asks for secrets through the Secret Service |
+| GNOME Online Accounts | Calendar, Contacts, Files (cloud) | `gnome-online-accounts` and its `-gtk` launcher | Adding an account has no GNOME Settings page to start from; until Alder Settings (#283) offers it, accounts are added from Calendar's and Contacts' own dialogs or `gnome-online-accounts-gtk` |
+| Secret Service | GOA, EDS | `gnome-keyring` | Plasma's KWallet can also answer; two providers racing for `org.freedesktop.secrets` is the thing to watch on a real desktop |
+| geoclue | Weather, Maps | `geoclue2` with its demo agent | GNOME Shell is the authorising agent; here `geoclue-demo-agent` autostarts (`NotShowIn=GNOME`, so it runs in Alder's session) and approves every request, so the location portal's own prompt is the only gate |
+| localsearch (tinysparql) | Music, Files search | package, user units activated on demand | Works; indexes `~/Music` and the other XDG folders by default |
+
+Image size: the old GNOME set (Files, Text Editor, System Monitor and the rest) installs 750 packages and 2.45 GiB under `/usr` including the base; this one installs 796 packages and 2.72 GiB, a delta of **+46 packages and +283 MiB installed** (measured with `dnf install` on `fedora-bootc:45`, Containerfile package lists only). The Flatpaks are not in the image: about 1 GB of GNOME runtime and apps is downloaded to `/var` after first boot.
+
+Needs a real desktop: whether every app opens from the launcher with its icon, follows Alder's colours and light/dark, whether the file choosers of the Flatpak apps work with no Files app, the geoclue and location-portal flow, GOA sign-in, and Camera.
 
 ## Drivers
 

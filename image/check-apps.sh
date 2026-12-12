@@ -27,13 +27,48 @@ podman run --rm "$img" bash -euc '
   command -v xdg-terminal-exec >/dev/null || fail "no xdg-terminal-exec"
   command -v code >/dev/null || fail "no code command for Groves"
   command -v gnome-console >/dev/null && fail "GNOME Console is still installed"
-  for app in io.github.kolunmi.Bazaar com.google.Chrome com.visualstudio.code; do
+  for app in io.github.kolunmi.Bazaar com.google.Chrome com.visualstudio.code \
+      org.gnome.Calendar org.gnome.Contacts org.gnome.clocks org.gnome.Weather org.gnome.Maps \
+      org.gnome.Characters org.gnome.font-viewer org.gnome.Showtime org.gnome.Music org.gnome.Decibels \
+      org.gnome.Snapshot org.gnome.SimpleScan org.gnome.baobab \
+      org.gnome.Logs org.gnome.Connections; do
     grep -q "^\[Flatpak Preinstall $app\]" /usr/share/flatpak/preinstall.d/alder.preinstall || fail "$app is not in preinstall.d"
   done
   flatpak preinstall --help >/dev/null || fail "this flatpak has no preinstall command"
   systemctl is-enabled alder-flatpak-preinstall.service >/dev/null || fail "the preinstall unit is not enabled"
   systemd-analyze verify /usr/lib/systemd/system/alder-flatpak-preinstall.service
+  systemctl is-enabled flatpak-add-fedora-repos.service 2>&1 | grep -qE "^masked" || fail "Fedora Flatpak remotes would be added at boot"
   flatpak remotes --system | grep -q flathub || fail "Flathub is not configured system-wide"
   ! rpm -q gnome-software plasma-discover >/dev/null 2>&1 || fail "a software centre is installed"
+  # GNOME everyday apps (#281): the ones that are packages are there with their launchers visible...
+  for app in org.gnome.DiskUtility org.gnome.Loupe org.gnome.Papers org.gnome.Calculator; do
+    f=/usr/share/applications/$app.desktop
+    test -f "$f" || fail "no launcher for $app"
+    ! grep -qE "^(NoDisplay|Hidden)=true" "$f" || fail "$app is hidden from the launcher"
+    ! grep -q "^OnlyShowIn=" "$f" || fail "$app is limited to some desktops"
+  done
+  # ...and so are the services the Flatpak ones reach over D-Bus (gvfs, EDS, GOA, geoclue, localsearch, keyring).
+  for u in /usr/libexec/gvfsd /usr/libexec/evolution-calendar-factory /usr/libexec/evolution-addressbook-factory \
+      /usr/libexec/evolution-source-registry /usr/libexec/goa-daemon /usr/libexec/geoclue \
+      /usr/libexec/localsearch-3 /usr/bin/gnome-keyring-daemon; do
+    test -x "$u" || fail "service binary missing: $u"
+  done
+  for u in /usr/lib/systemd/user/gvfs-daemon.service /usr/lib/systemd/user/localsearch-3.service; do test -f "$u" || fail "missing $u"; done
+  # geoclue needs an agent outside GNOME Shell: its demo agent autostarts, and not only under GNOME.
+  grep -q "^Exec=/usr/libexec/geoclue-2.0/demos/agent" /etc/xdg/autostart/geoclue-demo-agent.desktop || fail "no geoclue agent autostart"
+  ! grep -qE "^OnlyShowIn=" /etc/xdg/autostart/geoclue-demo-agent.desktop || fail "the geoclue agent is limited to some desktops"
+  # ...nothing of what the owner left out (Files, Editor, Monitor and the terminal wait for the Alder apps), and no KDE launcher but Settings in the launchers.
+  for pkg in gnome-software gnome-tweaks refine gnome-shell gnome-shell-extension-prefs gnome-extensions-app \
+      gnome-console gnome-terminal gnome-system-monitor ptyxis nautilus gnome-text-editor kate konsole dolphin gwenview okular ark kcalc; do
+    ! rpm -q "$pkg" >/dev/null 2>&1 || fail "$pkg is installed"
+  done
+  for d in org.gnome.Software org.gnome.tweaks org.gnome.Tweaks org.gnome.Extensions org.gnome.Console \
+      org.gnome.Terminal org.gnome.SystemMonitor gnome-system-monitor-kde org.gnome.Nautilus org.gnome.TextEditor org.gnome.Ptyxis io.missioncenter.MissionCenter; do
+    test ! -e /usr/share/applications/$d.desktop || fail "$d has a launcher"
+  done
+  for f in /usr/share/applications/org.kde.*.desktop /usr/share/applications/kcm_*.desktop /usr/share/applications/k*.desktop; do
+    test -f "$f" || continue
+    grep -qE "^(NoDisplay|Hidden)=true" "$f" || fail "KDE launcher is shown: $f"
+  done
 '
-echo "ok: no Ghostty, the Flatpak preinstall set and unit are in place, defaults point at them"
+echo "ok: no Ghostty, the Flatpak preinstall set (GNOME everyday apps) and unit are in place, the host-side GNOME apps and services are there, the excluded apps are not"
