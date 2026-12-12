@@ -770,6 +770,8 @@ pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> 
         ],
         "the oldest go first",
     )?;
+    // From here only the states that hold `b` can announce it: drop what is still queued.
+    events.drain();
     let mut aged = RecentsPolicy::keep_last(100);
     aged.max_age = Some(1500);
     ok(
@@ -784,7 +786,12 @@ pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> 
         ],
         "entries older than the limit go",
     )?;
-    // Forget and clear.
+    // Forget and clear. A subscriber may see only the states the file passes through that it
+    // reads (an entry added and removed before it looks produces no event), so wait until it has
+    // seen `b` before `b` goes: then `Forgotten(b)` is promised, whatever the timing.
+    await_recents(&events, &pause, "a noted file", |c| {
+        *c == RecentsChange::Noted(b.clone())
+    })?;
     same(r.forget(&b), Ok(()), "forget")?;
     await_recents(&events, &pause, "a forgotten file", |c| {
         *c == RecentsChange::Forgotten(b.clone())
@@ -800,8 +807,8 @@ pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> 
         "forgotten",
     )?;
     same(r.clear(), Ok(()), "clear")?;
-    await_recents(&events, &pause, "a cleared list", |c| {
-        matches!(c, RecentsChange::Cleared | RecentsChange::Forgotten(_))
+    await_recents(&events, &pause, "a cleared list", |ch| {
+        *ch == RecentsChange::Cleared || *ch == RecentsChange::Forgotten(c.clone())
     })?;
     same(listed(&r, 10)?, Vec::new(), "cleared")
 }
