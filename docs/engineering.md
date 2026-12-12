@@ -42,6 +42,7 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`alder-ui`** | edge | ui | Presentation shared by the shell and the apps: loading the generated stylesheet, Alder's widgets, icons, layer-shell setup. No decisions. |
 | **`alder-taskbar`**, **`alder-launcher`**, **`alder-quick-settings`**, **`alder-notifyd`**, `alder-notifications` | edge | app | The shell's processes. Each wires adapters to a model and presents it. |
 | `alder-update` | edge | app | The update service and its interface: bootc and Flatpak behind ports, driving `alder-update-core`. |
+| **`alder-proc`** | core | model | Processes and cgroups for Monitor and the shell: snapshots, attribution of every process to one app, one grove or the system (PS1), rates from two snapshots, and the ports `Procs` and `Cgroups` with scripted fakes. The series and the End machine join it later. |
 | **`alder-daylight`** | core | model | Which wallpaper mood (day, dusk, night) an instant belongs to: offline sunrise and sunset from the timezone's coordinates, fixed hours as the fallback, polar day and night. The schedule a later automatic dark mode can share. Sans-IO; property-tested. |
 | **`alder-wallpaper`**, **`alder-lockd`** | edge | app | The wallpaper's background layer surface; the bridge from logind's `Lock` to KWin's screen locker. |
 | `alder-settings`, `alder-welcome`, `alder-installer` | edge | app | Alder's Settings (with the appearance service), first run, the installer's front end. |

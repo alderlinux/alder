@@ -56,6 +56,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-proc"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "alder-quick-settings"
 version = "0.1.0"
 dependencies = [

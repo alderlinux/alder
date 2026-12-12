@@ -81,6 +81,15 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | N6 `presenter_restart` | A presenter rebuilt from the service's state shows what one that watched every signal shows. | Proved, as S1 |
 | N7 `ids_fresh` | An allocated ID is never 0 and never one still in use. | Proved |
 
+### Processes (`alder-proc`)
+
+`alder_proc::{attribute, ProcSnapshot::lookup}`; the rest of PS follows with the End machine (#318).
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| PS1 `attribution_partitions` | Every process is attributed to exactly one app, one grove or the system, and the groups' totals sum to the whole. A grove is never one opaque number and never counted twice. | Property-tested (`ps1_attribution_partitions`: generated snapshots and scopes; also checks the deepest matching cgroup wins) |
+| PS2 `stale_pid_inert` | A process is named by PID and start time; a PID that was reused names nothing. | Property-tested (`ps2_stale_pid_inert_for_any_start_time`) for the lookup; the adapter's check is tested with `alder-procfs` |
+
 ### Units
 
 `alder_kernel::units`
