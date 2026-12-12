@@ -106,7 +106,7 @@ impl Launcher {
 
         // ---- the centred panel ----
         let entry = gtk::Entry::new();
-        entry.set_placeholder_text(Some("Search apps, files, settings and windows"));
+        entry.set_placeholder_text(Some("Search apps, files, settings, windows and actions"));
         entry.add_css_class("lq-entry");
         entry.set_hexpand(true);
         let glass = gtk::Image::from_icon_name("system-search-symbolic");
@@ -128,7 +128,7 @@ impl Launcher {
             b.append(&gtk::Label::new(Some(t)));
             foot.append(&b);
         }
-        let hint = gtk::Label::new(Some("Apps, files, settings and open windows"));
+        let hint = gtk::Label::new(Some("Apps, files, settings, open windows and actions"));
         hint.set_hexpand(true);
         hint.set_xalign(1.0);
         foot.append(&hint);
@@ -509,6 +509,7 @@ impl Launcher {
         let mut v = s.apps.entries.clone();
         v.extend(s.files.iter().cloned());
         v.extend(s.groves.entries.iter().cloned());
+        v.extend(launcher::actions());
         v.extend(sources::windows(&s.list, &s.desktops, &names));
         v
     }
@@ -521,6 +522,12 @@ impl Launcher {
                 None => gtk::Image::from_icon_name("application-x-executable"),
             },
             Kind::Grove => gtk::Image::from_icon_name("package-x-generic-symbolic"),
+            Kind::Action => gtk::Image::from_icon_name(match e.key.as_str() {
+                "lock" => "system-lock-screen-symbolic",
+                "sleep" => "weather-clear-night-symbolic",
+                "restart" => "system-reboot-symbolic",
+                _ => "system-log-out-symbolic",
+            }),
             Kind::Offer => gtk::Image::from_icon_name(
                 s.groves
                     .offers
@@ -724,6 +731,7 @@ impl Launcher {
         if on {
             let t = gtk::Label::new(Some(match e.kind {
                 Kind::Window => "Open window",
+                Kind::Action => "Run",
                 Kind::Grove => "Open in Terminal",
                 Kind::App | Kind::Setting | Kind::File | Kind::Offer => "Open",
             }));
@@ -872,8 +880,25 @@ impl Launcher {
                     k.activate(w);
                 }
             }
+            Kind::Action => run_action(&e.key),
         }
         self.set_surface(Surface::Hidden);
+    }
+}
+
+/// Carry out a desk action through the system service, the way the quick settings' power menu does.
+fn run_action(key: &str) {
+    let Some(sys) = alder_system::System::connect() else {
+        tracing::warn!("action {key}: the system services are not reachable");
+        return;
+    };
+    tracing::info!("action {key}");
+    match key {
+        "lock" => sys.lock(),
+        "sleep" => sys.suspend(),
+        "restart" => sys.reboot(),
+        "log-out" => sys.log_out(),
+        other => tracing::warn!("action {other}: not an action"),
     }
 }
 

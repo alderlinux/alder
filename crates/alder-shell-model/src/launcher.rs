@@ -22,6 +22,8 @@ pub enum Kind {
     Setting,
     File,
     Window,
+    /// A desk action: lock, sleep, restart, sign out.
+    Action,
     /// A handoff offered for a grove ("Open in Terminal"). Last, so that a query for an app never
     /// opens one on Enter.
     Offer,
@@ -35,6 +37,7 @@ impl Kind {
             Kind::Setting => "Settings",
             Kind::File => "Files",
             Kind::Window => "Windows",
+            Kind::Action => "Actions",
             Kind::Offer => "Open",
         }
     }
@@ -50,16 +53,18 @@ pub enum Filter {
     Settings,
     Windows,
     Groves,
+    Actions,
 }
 
 impl Filter {
-    pub const ALL: [Filter; 6] = [
+    pub const ALL: [Filter; 7] = [
         Filter::All,
         Filter::Apps,
         Filter::Files,
         Filter::Settings,
         Filter::Windows,
         Filter::Groves,
+        Filter::Actions,
     ];
 
     pub fn label(self) -> &'static str {
@@ -70,6 +75,7 @@ impl Filter {
             Filter::Settings => "Settings",
             Filter::Windows => "Windows",
             Filter::Groves => "Groves",
+            Filter::Actions => "Actions",
         }
     }
 
@@ -82,10 +88,11 @@ impl Filter {
             Filter::Settings => "emblem-system-symbolic",
             Filter::Windows => "focus-windows-symbolic",
             Filter::Groves => "package-x-generic-symbolic",
+            Filter::Actions => "system-run-symbolic",
         }
     }
 
-    /// The next chip, wrapping from Groves back to All.
+    /// The next chip, wrapping from the last back to All.
     pub fn next(self) -> Filter {
         step(&Self::ALL, self, false)
     }
@@ -102,6 +109,7 @@ impl Filter {
             Filter::Settings => kind == Kind::Setting,
             Filter::Windows => kind == Kind::Window,
             Filter::Groves => matches!(kind, Kind::Grove | Kind::Offer),
+            Filter::Actions => kind == Kind::Action,
         }
     }
 }
@@ -223,6 +231,7 @@ pub fn search(entries: &[Entry], query: &str, filter: Filter) -> Vec<Group> {
         Kind::Setting,
         Kind::File,
         Kind::Window,
+        Kind::Action,
         Kind::Offer,
     ];
     kinds
@@ -283,6 +292,36 @@ pub fn home(entries: &[Entry], pins: &[crate::AppId]) -> Home {
         .filter(|e| e.kind == Kind::File && e.trailing != "Folder");
     let recent = windows.chain(files).take(HOME_RECENT).cloned().collect();
     Home { pinned, recent }
+}
+
+/// The desk actions the launcher offers (`04-launcher`: "Actions"). The key is what the edge
+/// carries out; the keywords find an action by the other names people use for it.
+pub fn actions() -> Vec<Entry> {
+    let rows: [(&str, &str, &str, &[&str]); 4] = [
+        ("lock", "Lock", "lock screen", &["lock", "screen", "secure"]),
+        (
+            "sleep",
+            "Sleep",
+            "suspend",
+            &["sleep", "suspend", "standby"],
+        ),
+        ("restart", "Restart", "reboot", &["restart", "reboot"]),
+        (
+            "log-out",
+            "Sign out",
+            "log out",
+            &["sign", "out", "log", "logout"],
+        ),
+    ];
+    rows.into_iter()
+        .map(|(key, name, detail, words)| {
+            let mut e = Entry::new(Kind::Action, key, name);
+            e.detail = detail.to_owned();
+            e.keywords = words.iter().map(|w| (*w).to_owned()).collect();
+            e.trailing = "Run".to_owned();
+            e
+        })
+        .collect()
 }
 
 /// The result `Enter` opens: the first of the first group.
@@ -479,6 +518,22 @@ mod tests {
     }
 
     #[test]
+    fn the_four_actions_are_found_by_their_other_names() {
+        let entries = actions();
+        for (query, key) in [
+            ("reboot", "restart"),
+            ("suspend", "sleep"),
+            ("logout", "log-out"),
+            ("lock", "lock"),
+        ] {
+            let hits = search(&entries, query, Filter::All);
+            assert_eq!(first(&hits).map(|e| e.key.as_str()), Some(key), "{query}");
+        }
+        assert!(search(&entries, "", Filter::Apps).is_empty());
+        assert_eq!(search(&entries, "", Filter::Actions).len(), 1);
+    }
+
+    #[test]
     fn pins_keep_their_order_and_skip_what_is_not_installed() {
         let entries = [app("files"), app("editor"), app("chrome")];
         let h = home(
@@ -627,13 +682,13 @@ mod tests {
     fn tab_visits_every_chip_once_and_wraps() {
         let mut f = Filter::All;
         let mut seen = vec![f];
-        for _ in 0..5 {
+        for _ in 1..Filter::ALL.len() {
             f = f.next();
             seen.push(f);
         }
         assert_eq!(seen, Filter::ALL);
         assert_eq!(f.next(), Filter::All);
-        assert_eq!(Filter::All.previous(), Filter::Groves);
+        assert_eq!(Filter::All.previous(), Filter::Actions);
     }
 
     #[test]
