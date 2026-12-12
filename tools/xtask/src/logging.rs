@@ -3,7 +3,7 @@
 //! Alder logs through `alder-log` (`tracing`, to the journal). `println!`, `print!`, `eprintln!`,
 //! `eprint!` and `dbg!` are for command-line entry points only, which are listed in
 //! `tools/xtask/print-allowed.toml` and nowhere else. This reports every other use. It reports
-//! only (exit 0) until the sites are replaced (#474); `--deny` makes a finding an error.
+//! only (exit 0); `--deny` makes a finding an error, and CI passes it (#474).
 
 use serde::Deserialize;
 use std::{error::Error, fs, path::Path};
@@ -76,13 +76,13 @@ fn walk(
     Ok(())
 }
 
-/// Every printing site under `crates/` and `tools/` that the allow list does not cover.
+/// Every printing site under `crates/`, `apps/` and `tools/` that the allow list does not cover.
 pub fn find(root: &Path) -> Result<Vec<Site>, Box<dyn Error>> {
     let list: Allowed = toml::from_str(&fs::read_to_string(
         root.join("tools/xtask/print-allowed.toml"),
     )?)?;
     let mut sites = Vec::new();
-    for top in ["crates", "tools"] {
+    for top in ["crates", "apps", "tools"] {
         walk(&root.join(top), root, &list.allowed, &mut sites)?;
     }
     Ok(sites)

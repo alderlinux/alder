@@ -31,7 +31,11 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
-        _ => groves_ui::run(),
+        _ => {
+            // The window is the one mode that logs: the commands above print for their caller.
+            let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Groves"));
+            groves_ui::run()
+        }
     }
 }
 

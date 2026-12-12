@@ -363,7 +363,7 @@ impl Launcher {
         let mut k = match alder_kwin::connect() {
             Ok(k) => k,
             Err(e) => {
-                eprintln!("alder-launcher: window list unavailable: {e}");
+                tracing::warn!("window list unavailable: {e}");
                 return;
             }
         };
@@ -382,7 +382,7 @@ impl Launcher {
             glib::IOCondition::IN | glib::IOCondition::ERR | glib::IOCondition::HUP,
             move |_, cond| {
                 if cond.intersects(glib::IOCondition::ERR | glib::IOCondition::HUP) {
-                    eprintln!("alder-launcher: compositor connection lost; exiting");
+                    tracing::error!("compositor connection lost; exiting");
                     std::process::exit(1);
                 }
                 let evs = l.st.borrow_mut().kwin.as_mut().map(|k| k.dispatch());
@@ -394,7 +394,7 @@ impl Launcher {
                         }
                     }
                     Some(Err(e)) => {
-                        eprintln!("alder-launcher: window list: {e}");
+                        tracing::warn!("window list: {e}");
                         std::process::exit(1);
                     }
                     None => {}
@@ -638,7 +638,7 @@ impl Launcher {
                 if let Err(err) =
                     gio::AppInfo::launch_default_for_uri(&f.uri(), None::<&gio::AppLaunchContext>)
                 {
-                    eprintln!("alder-launcher: open {}: {err}", e.key);
+                    tracing::warn!("open {}: {err}", e.key);
                 }
             }
             Kind::Window => {
@@ -660,12 +660,12 @@ fn apply(s: &mut State, ev: Event) {
 
 fn launch(desktop_id: &str) {
     let Some(info) = gio_unix::DesktopAppInfo::new(desktop_id) else {
-        eprintln!("alder-launcher: no desktop file {desktop_id}");
+        tracing::warn!("no desktop file {desktop_id}");
         return;
     };
     let ctx = gdk::Display::default().map(|d| d.app_launch_context());
     if let Err(e) = info.launch(&[], ctx.as_ref()) {
-        eprintln!("alder-launcher: launch {desktop_id}: {e}");
+        tracing::warn!("launch {desktop_id}: {e}");
     }
 }
 

@@ -99,38 +99,37 @@ fn lock(session: &gio::DBusConnection) {
         gio::Cancellable::NONE,
     );
     match r {
-        Ok(_) => eprintln!("alder-lockd: locked through KWin"),
-        Err(e) => eprintln!("alder-lockd: ScreenSaver.Lock failed: {e}"),
+        Ok(_) => tracing::info!("locked through KWin"),
+        Err(e) => tracing::warn!("ScreenSaver.Lock failed: {e}"),
     }
 }
 
 fn main() -> std::process::ExitCode {
+    // Logging comes first, so everything after it can be diagnosed. It fails only if a logger is
+    // already installed, which a fresh process cannot have.
+    let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Lockd"));
     let (system, session) = match (
         gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE),
         gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE),
     ) {
         (Ok(a), Ok(b)) => (a, b),
         (a, b) => {
-            eprintln!(
-                "alder-lockd: cannot reach the buses: {:?} {:?}",
-                a.err(),
-                b.err()
-            );
+            tracing::error!("cannot reach the buses: {:?} {:?}", a.err(), b.err());
             return std::process::ExitCode::FAILURE;
         }
     };
     let ours = match our_session_path(&system) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("alder-lockd: logind does not know this session: {e}");
+            tracing::error!("logind does not know this session: {e}");
             return std::process::ExitCode::FAILURE;
         }
     };
     if ours.is_empty() {
-        eprintln!("alder-lockd: this user has no graphical session on logind");
+        tracing::warn!("this user has no graphical session on logind");
         return std::process::ExitCode::FAILURE;
     }
-    eprintln!("alder-lockd: bridging Lock on {ours}");
+    tracing::info!("bridging Lock on {ours}");
     let _sub = system.subscribe_to_signal(
         Some(LOGIND),
         Some(SESSION_IFACE),

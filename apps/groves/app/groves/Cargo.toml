@@ -12,6 +12,9 @@ name = "groves"
 path = "src/main.rs"
 
 [dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+alder-log = { path = "../../../../crates/alder-log" }
+alder-domain = { path = "../../../../crates/alder-domain" }
 groves-ui = { path = "../groves-ui" }
 groves-engine = { path = "../../../../crates/adapters/groves-engine" }
 rustix = { version = "1", features = ["termios", "stdio"] }

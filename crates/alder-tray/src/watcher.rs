@@ -37,7 +37,7 @@ type Shared = Rc<RefCell<State>>;
 fn emit(conn: &gio::DBusConnection, signal: &str, arg: Option<&str>) {
     let params = arg.map(|a| (a,).to_variant());
     if let Err(e) = conn.emit_signal(None, PATH, NAME, signal, params.as_ref()) {
-        eprintln!("alder-tray: {signal}: {e}");
+        tracing::warn!("{signal}: {e}");
     }
 }
 
@@ -45,7 +45,7 @@ fn emit(conn: &gio::DBusConnection, signal: &str, arg: Option<&str>) {
 /// is owned by the caller (so it can decide what to do when it is taken); this serves the object.
 pub fn serve(conn: &gio::DBusConnection) -> bool {
     let Ok(node) = gio::DBusNodeInfo::for_xml(XML) else {
-        eprintln!("alder-tray: watcher interface XML does not parse");
+        tracing::error!("watcher interface XML does not parse");
         return false;
     };
     let Some(iface) = node.lookup_interface(NAME) else {
@@ -99,7 +99,7 @@ pub fn serve(conn: &gio::DBusConnection) -> bool {
     match reg {
         Ok(_) => true,
         Err(e) => {
-            eprintln!("alder-tray: register {PATH}: {e}");
+            tracing::warn!("register {PATH}: {e}");
             false
         }
     }

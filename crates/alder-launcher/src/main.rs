@@ -33,7 +33,7 @@ const SHORTCUT_XML: &str = r#"
 
 fn register_shortcut(app: &gtk::Application, ui: &Rc<ui::Launcher>) {
     let Some(conn) = app.dbus_connection() else {
-        eprintln!("alder-launcher: no session bus; the Super shortcut is unavailable");
+        tracing::warn!("no session bus; the Super shortcut is unavailable");
         return;
     };
     let Ok(node) = gio::DBusNodeInfo::for_xml(SHORTCUT_XML) else {
@@ -55,7 +55,7 @@ fn register_shortcut(app: &gtk::Application, ui: &Rc<ui::Launcher>) {
         })
         .build();
     if let Err(e) = reg {
-        eprintln!("alder-launcher: register {SHORTCUT_PATH}: {e}");
+        tracing::warn!("register {SHORTCUT_PATH}: {e}");
     }
 }
 
@@ -88,7 +88,7 @@ fn register_global_shortcut(conn: &gio::DBusConnection, ui: &Rc<ui::Launcher>) {
     };
     let ids = action.to_vec();
     if let Err(e) = call("doRegister", (ids.clone(),).to_variant()) {
-        eprintln!("alder-launcher: kglobalaccel doRegister: {e}");
+        tracing::warn!("kglobalaccel doRegister: {e}");
         return;
     }
     // `a(ai)`: a list of sequences, each a struct holding an array of up to four key codes.
@@ -97,7 +97,7 @@ fn register_global_shortcut(conn: &gio::DBusConnection, ui: &Rc<ui::Launcher>) {
         "setShortcutKeys",
         (ids, keys, SET_PRESENT_NO_AUTOLOAD).to_variant(),
     ) {
-        eprintln!("alder-launcher: kglobalaccel setShortcutKeys: {e}");
+        tracing::warn!("kglobalaccel setShortcutKeys: {e}");
         return;
     }
     let ui = ui.clone();
@@ -110,10 +110,13 @@ fn register_global_shortcut(conn: &gio::DBusConnection, ui: &Rc<ui::Launcher>) {
         gio::DBusSignalFlags::NONE,
         move |_, _, _, _, _, _| ui.toggle(Surface::Search),
     );
-    eprintln!("alder-launcher: Super toggles the launcher");
+    tracing::info!("Super toggles the launcher");
 }
 
 fn main() -> glib::ExitCode {
+    // Logging comes first, so everything after it can be diagnosed. It fails only if a logger is
+    // already installed, which a fresh process cannot have.
+    let _sink = alder_log::init(&alder_domain::AppId::new(APP_ID));
     // A service: no window opens at start; `activate` (a second `alder-launcher` run) toggles the panel.
     let app = gtk::Application::builder()
         .application_id(APP_ID)

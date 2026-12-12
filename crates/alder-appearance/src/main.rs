@@ -43,6 +43,9 @@ fn run(args: &[String]) -> Result<(), Error> {
 }
 
 fn main() -> ExitCode {
+    // Logging comes first, so everything after it can be diagnosed. It fails only if a logger is
+    // already installed, which a fresh process cannot have.
+    let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Appearance"));
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,

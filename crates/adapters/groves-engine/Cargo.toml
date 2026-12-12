@@ -9,6 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 groves-kernel = { path = "../../kernel/groves-kernel" }
 groves-core = { path = "../../core/groves-core" }
 groves-podman = { path = "../groves-podman" }

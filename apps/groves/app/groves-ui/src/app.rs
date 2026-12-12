@@ -292,7 +292,7 @@ impl App {
         let entry = Entry { at, kind };
         if let Some(engine) = self.engine() {
             if let Err(e) = groves_engine::append_history(&engine.paths, id.as_str(), &entry) {
-                eprintln!("could not write the history: {e}");
+                tracing::warn!("could not write the history: {e}");
             }
         }
         if let Some(g) = self.groves.iter_mut().find(|g| &g.def.id == id) {
@@ -572,7 +572,7 @@ impl App {
                 &engine.paths,
                 self.default_grove.as_ref().map(GroveId::as_str),
             ) {
-                eprintln!("could not remember the default grove: {e}");
+                tracing::warn!("could not remember the default grove: {e}");
             }
         }
     }
@@ -1229,7 +1229,7 @@ fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App
                 if let Some(renderer) = native.renderer() {
                     let texture = renderer.render_texture(node, None);
                     if texture.save_to_png(&path).is_err() {
-                        eprintln!("could not write {path}");
+                        tracing::warn!("could not write {path}");
                     }
                 }
             }

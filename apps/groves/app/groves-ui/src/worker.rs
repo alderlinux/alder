@@ -45,7 +45,7 @@ pub fn watch_events(engine: Arc<Engine>, tx: Tx, stop: Arc<AtomicBool>) {
                 t.emit(Msg::PodmanChanged);
                 true
             }) {
-                eprintln!("the event stream ended: {e}");
+                tracing::warn!("the event stream ended: {e}");
             }
             // Podman restarted or the stream broke: wait, then reconnect.
             std::thread::sleep(Duration::from_secs(2));
@@ -199,7 +199,7 @@ pub fn update(
 pub fn stop_after_update(engine: Arc<Engine>, name: String) {
     spawn(move || {
         if let Err(e) = engine.stop(&name) {
-            eprintln!("could not stop {name} after its update: {e}");
+            tracing::warn!("could not stop {name} after its update: {e}");
         }
     });
 }

@@ -11,6 +11,9 @@ tier = "edge"
 layer = "app"
 
 [dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+alder-log = { path = "../alder-log" }
+alder-domain = { path = "../alder-domain" }
 alder-daylight = { path = "../alder-daylight" }
 alder-ui = { path = "../alder-ui", features = ["shell"] }
 gtk4 = { version = "0.11", features = ["v4_12"] }

@@ -49,7 +49,7 @@ fn watch(shared: &Shared, fd: std::os::fd::RawFd) {
         glib::IOCondition::IN | glib::IOCondition::ERR | glib::IOCondition::HUP,
         move |_, cond| {
             if cond.intersects(glib::IOCondition::ERR | glib::IOCondition::HUP) {
-                eprintln!("compositor connection lost; exiting");
+                tracing::error!("compositor connection lost; exiting");
                 std::process::exit(1);
             }
             let events = s.borrow_mut().kwin.as_mut().map(|k| k.dispatch());
@@ -61,7 +61,7 @@ fn watch(shared: &Shared, fd: std::os::fd::RawFd) {
                     bar::refresh(&s);
                 }
                 Some(Err(e)) => {
-                    eprintln!("window list: {e}");
+                    tracing::warn!("window list: {e}");
                     std::process::exit(1);
                 }
                 None => {}
@@ -90,9 +90,10 @@ fn activate(application: &gtk::Application) {
 
     match alder_kwin::connect() {
         Ok(mut k) => {
-            eprintln!(
+            tracing::info!(
                 "window list: bound org_kde_plasma_window_management v{} (desktops: {})",
-                k.version, k.has_desktops
+                k.version,
+                k.has_desktops
             );
             for ev in k.take_events() {
                 shared.borrow_mut().apply(ev);
@@ -101,7 +102,7 @@ fn activate(application: &gtk::Application) {
             shared.borrow_mut().kwin = Some(k);
             watch(&shared, fd);
         }
-        Err(e) => eprintln!("window list unavailable: {e}"),
+        Err(e) => tracing::warn!("window list unavailable: {e}"),
     }
     bar::refresh(&shared);
     if let Some(b) = &shared.borrow().bar {
@@ -113,6 +114,9 @@ fn activate(application: &gtk::Application) {
 }
 
 fn main() -> glib::ExitCode {
+    // Logging comes first, so everything after it can be diagnosed. It fails only if a logger is
+    // already installed, which a fresh process cannot have.
+    let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Taskbar"));
     let application = gtk::Application::builder()
         .application_id("dev.alderlinux.Taskbar")
         .flags(gio::ApplicationFlags::NON_UNIQUE)

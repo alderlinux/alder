@@ -16,9 +16,12 @@ name = "alder-appearance"
 version = "0.1.0"
 dependencies = [
  "alder-appearance-core",
+ "alder-domain",
+ "alder-log",
  "alder-theme-bridges",
  "gio",
  "glib",
+ "tracing",
 ]
 
 [[package]]
@@ -112,6 +115,7 @@ dependencies = [
  "gio",
  "gio-unix",
  "glib",
+ "tracing",
  "wayland-client",
  "wayland-scanner",
 ]
@@ -122,6 +126,7 @@ version = "0.1.0"
 dependencies = [
  "alder-domain",
  "alder-kwin",
+ "alder-log",
  "alder-shell-model",
  "alder-tokens",
  "alder-ui",
@@ -129,14 +134,18 @@ dependencies = [
  "glib-unix",
  "gtk4",
  "gtk4-layer-shell",
+ "tracing",
 ]
 
 [[package]]
 name = "alder-lockd"
 version = "0.1.0"
 dependencies = [
+ "alder-domain",
+ "alder-log",
  "gio",
  "glib",
+ "tracing",
 ]
 
 [[package]]
@@ -186,6 +195,8 @@ dependencies = [
 name = "alder-quick-settings"
 version = "0.1.0"
 dependencies = [
+ "alder-domain",
+ "alder-log",
  "alder-shell-model",
  "alder-system",
  "alder-tokens",
@@ -193,6 +204,7 @@ dependencies = [
  "gio-unix",
  "gtk4",
  "gtk4-layer-shell",
+ "tracing",
 ]
 
 [[package]]
@@ -211,13 +223,16 @@ dependencies = [
  "alder-shell-model",
  "gio",
  "glib",
+ "tracing",
 ]
 
 [[package]]
 name = "alder-taskbar"
 version = "0.1.0"
 dependencies = [
+ "alder-domain",
  "alder-kwin",
+ "alder-log",
  "alder-shell-model",
  "alder-system",
  "alder-tokens",
@@ -227,6 +242,7 @@ dependencies = [
  "glib-unix",
  "gtk4",
  "gtk4-layer-shell",
+ "tracing",
 ]
 
 [[package]]
@@ -251,6 +267,7 @@ dependencies = [
  "alder-shell-model",
  "gio",
  "glib",
+ "tracing",
 ]
 
 [[package]]
@@ -262,6 +279,7 @@ dependencies = [
  "alder-view",
  "gtk4",
  "gtk4-layer-shell",
+ "tracing",
  "wayland-client",
  "wayland-protocols",
 ]
@@ -275,9 +293,12 @@ name = "alder-wallpaper"
 version = "0.1.0"
 dependencies = [
  "alder-daylight",
+ "alder-domain",
+ "alder-log",
  "alder-ui",
  "gtk4",
  "gtk4-layer-shell",
+ "tracing",
 ]
 
 [[package]]
@@ -849,12 +870,15 @@ dependencies = [
 name = "groves"
 version = "0.1.1"
 dependencies = [
+ "alder-domain",
+ "alder-log",
  "groves-client",
  "groves-core",
  "groves-engine",
  "groves-kernel",
  "groves-ui",
  "rustix",
+ "tracing",
 ]
 
 [[package]]
@@ -888,6 +912,7 @@ dependencies = [
  "groves-podman",
  "serde_json",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
@@ -918,6 +943,7 @@ dependencies = [
  "groves-kernel",
  "groves-podman",
  "relm4",
+ "tracing",
 ]
 
 [[package]]

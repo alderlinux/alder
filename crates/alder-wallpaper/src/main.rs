@@ -119,7 +119,7 @@ impl State {
         if stack.child_by_name(name).is_none() {
             let file = gio::File::for_path(self.file_for(mood));
             if !file.query_exists(gio::Cancellable::NONE) {
-                eprintln!("alder-wallpaper: {} does not exist", file.parse_name());
+                tracing::warn!("{} does not exist", file.parse_name());
             }
             let picture = gtk::Picture::for_file(&file);
             picture.set_content_fit(gtk::ContentFit::Cover);
@@ -135,7 +135,7 @@ impl State {
         };
         let mood = self.mood(*choice);
         if self.shown.get() != Some(mood) {
-            eprintln!("alder-wallpaper: {mood}");
+            tracing::info!("{mood}");
             self.show(mood);
         }
     }
@@ -174,7 +174,7 @@ fn watch_system_bus(state: &Rc<State>) {
     let state = state.clone();
     gio::bus_get(gio::BusType::System, gio::Cancellable::NONE, move |conn| {
         let Ok(conn) = conn else {
-            eprintln!("alder-wallpaper: no system bus; relying on the 30 s tick");
+            tracing::warn!("no system bus; relying on the 30 s tick");
             return;
         };
         let s = state.clone();
@@ -210,7 +210,7 @@ fn watch_system_bus(state: &Rc<State>) {
 fn activate(app: &gtk::Application, state: &Rc<State>) {
     alder_ui::install_stylesheet(false);
     let Some(display) = gdk::Display::default() else {
-        eprintln!("alder-wallpaper: no display");
+        tracing::warn!("no display");
         return;
     };
     let monitors = display.monitors();
@@ -251,6 +251,9 @@ fn activate(app: &gtk::Application, state: &Rc<State>) {
 }
 
 fn main() -> glib::ExitCode {
+    // Logging comes first, so everything after it can be diagnosed. It fails only if a logger is
+    // already installed, which a fresh process cannot have.
+    let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Wallpaper"));
     let state = Rc::new(State {
         source: Source::from_env(),
         stacks: RefCell::new(Vec::new()),

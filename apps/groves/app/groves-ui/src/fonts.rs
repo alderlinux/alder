@@ -48,6 +48,6 @@ pub fn install() {
             Ok(())
         });
     if let Err(e) = result {
-        eprintln!("could not install the bundled fonts: {e}");
+        tracing::warn!("could not install the bundled fonts: {e}");
     }
 }
