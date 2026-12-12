@@ -32,6 +32,6 @@ pub fn launch(app: &AppId) {
                 tracing::warn!("launch {app}: {e}");
             }
         }
-        Err(e) => eprintln!("launch {app}: {e}"),
+        Err(e) => tracing::warn!("launch {app}: {e}"),
     }
 }
