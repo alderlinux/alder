@@ -1,0 +1,106 @@
+# Shared capabilities: one stack per job
+
+Design principle 8, "One job, one app" ([design/v3.md](../design/v3.md)), says an app hands work to the app that owns it, and that logic two apps need lives in one shared crate. This page lists every capability that two or more parts of Alder need, and names the one stack that provides it: the model that decides, the port, the adapter that touches the world, the `alder-view` value, the kit widget and the command. Groves' "Open in VS Code" and Files' "Open in VS Code" are then the same value from the same function, carried out by the same adapter.
+
+It is the result of an audit on 12 December 2026 of the mockup sources, the shell's crates, Groves as imported (#431, #443) and the apps queue (#311 onwards). The rings are those of the [monorepo and app architecture RFC](https://github.com/alderlinux/alder/pull/299), section 2, which this page extends and does not change. **Nothing new here is built yet**: each row names the issue that builds it.
+
+The rule for adding a row is the RFC's: a second real user, not a guess. What was checked and left out is listed at the end, so it is not re-proposed without a new user.
+
+`G` Groves, `F` Files, `T` Terminal, `E` Editor, `M` Monitor, `S` Settings, `sh` the shell.
+
+## The table
+
+| Capability | Ring 0 kernel | Ring 1 model, port and fake | Ring 2 adapter | Ring 3 `alder-view` and kit | Used by | Issues |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Open and handoff](#open-and-handoff) | | `alder-apps::open`, `door`; port `Launcher`, `FakeLauncher` | `alder-apps-gio` | `OpenIn`, `OpenWith`; `open_in`, `open_with` | G F T E M S sh | #462, #466, #464, #465; movers #467, #476; doors #477 to #481 |
+| [Installed apps](#installed-apps) | | `alder-apps::catalog`; port `Apps`, `FakeApps` | `alder-apps-gio` | `Row` | sh F M S G | #461, #464, #467 |
+| [Where a path lives](#where-a-path-lives) | | `groves-core::location` | | grove chip, path bar | F T E M sh | #436, #471 |
+| [Groves: the list, state, start and stop](#groves) | `groves-kernel` | `groves-core::port`; `FakeGroves` | `groves-client` | chip, monogram, status pill | F T E M sh | #436, #346, #345, #349 |
+| [File operations, Trash and volumes](#file-operations-trash-and-volumes) | `alder-fileops-kernel` | `alder-fileops`; ports `Tree`, `Trash`, `Volumes`; `MemFs` | `alder-fileops-gio` | `Conflict`, `Progress`; dialogs, job popover, progress ring | F E G M | #435, #321 to #326, #334, #453 |
+| [Change events](#change-events) | | `alder-fileops`; port `Watch` | `alder-fileops-gio` | `Banner` | F E | #468, #326 |
+| [Recent files](#recent-files) | | `alder-fileops`; port `Recents` | `alder-fileops-gio` | `Row` | F E sh | #469, #470 |
+| [Sizes, rates, durations, ages and "now"](#quantities-and-now) | | `alder-domain::quantity` | | text only | M F G T E sh | #463, #472 |
+| [Commands, keys and ranking](#commands-keys-and-ranking) | | `alder-command` | | `PaletteEntry`; palette, keycaps | all | #315, #316, #333, #466 |
+| [File and content search](#file-and-content-search) | | | `alder-search` | palette | F sh E | #407, #395 |
+| [Toasts in a window](#toasts-and-notifications) | | | | `Toast`; `toast` | F G T E | #314, #330 |
+| [Processes, series and End](#processes) | | `alder-proc`; ports `Procs`, `Cgroups` | `alder-procfs` | `Series`, `Meter`; charts | M G T | #317 to #319, #347 |
+| [Appearance](#appearance) | | `alder-appearance` | the Settings portal | `alder-ui::style` | all | #123, #243, #335, #451 |
+| [Logging](#logging) | | none: rings 0 and 1 do not log | `alder-log` | | every binary | #473, #474 |
+| [Bus names](#bus-names) | | | one owner per name in `rings.toml` | | every process | #475, #312 |
+
+## The contracts
+
+### Open and handoff
+
+*What opens where, with which app.* New crate `alder-apps` (ring 1, model), modules `open` and `door` (#462). Types: `Target` (a path as a `Location` with file or folder and an optional line and column, a URL, an app, a grove, a Settings page); `Role` (`Terminal`, `Editor`, `Code`, `Files`, `Browser`, `Groves`, `Monitor`, `Settings`), resolved to an app through the catalogue, never a product name in code; `Place` (the host, shown as "Alder (system)", or a grove); `Offer`, with a label from a closed enum. Two pure, total functions: `offers(target, apps, groves) -> Vec<Offer>` and `plan(offer, apps, groves) -> Result<Vec<Step>, Refused>`, where `Step` is `StartGrove(name)` or `Launch(..)` and `Launch` is a closed set (activate an app by its door, spawn an argument vector, show items in the file manager, open a URL). Port `Launcher`, with a recording `FakeLauncher`. `door` holds each Alder app's way in (Editor: files at a line; Terminal: a place and a folder; Files: show items or open a folder; Monitor: a grove or an app; Settings: a page; Groves: a grove) as one typed value that the caller formats and the receiving app parses. Provisional claims, property-tested: OP1 `plan_total`, OP2 `grove_stays_grove`, OP3 `door_round_trips`, OP4 `one_label`. Commands: `OpenProvider` (#466) turns offers into `alder-command` palette entries with the shared chords. Adapter: `alder-apps-gio` (#464) is the one place that starts another app's process. Kit: `open_in` and `open_with` (#465).
+
+Decisions (owner, 12 December 2026). **A label names the job, never the product**: "Open in Terminal", "Open in Editor", "Open in VS Code", "Show in Files", "Open in Monitor", "Open in Groves", "Open in Settings". **`alder-apps` owns launching VS Code and a terminal in a grove for every app**; the Groves port has no `OpenEditor`, and Groves' own buttons run the same plan (#476). `alder-apps` may depend on `groves-core` for `Location` and the grove types for now; revisit at the re-layout (#340).
+
+### Installed apps
+
+`alder-apps::catalog` (#461): `AppEntry` (`AppId`, names, keywords, icon name, categories, MIME types, actions, and `Origin`: host, Flatpak or the grove that exported it), `MimeType`, and the port `Apps` (the list, handlers and the default for a MIME type, setting a default, the default terminal, startup apps, changes) with `FakeApps`. It is the launcher's list, Files' Open with, Monitor's app names and Settings' Default apps and startup apps (#420), and how the launcher learns that an app came from a grove (#467).
+
+### Where a path lives
+
+`Location` and `locate(path, &Roots)` in `groves-core` (#436): the realms are a grove's home, home, a device, a network place and the system. #471 adds the other direction and the text: `inside`, `from_inside` and `path_text(location, seen_from)`, for Terminal's Ctrl+click on a path printed inside a grove (#373) and for "Copy path". Every app shows a path through `Location`, with the kit's chip and path bar (#329, #330).
+
+### Groves
+
+The `Groves` port in `groves-core` (#436): `list`, `default_grove`, `start`, `stop`, `open_terminal`, `watch`; `GroveInfo`, `GroveState`, `Change`, `PortError`; `FakeGroves`. `groves-client` (#346) is the real side. Only Groves talks to Podman (RFC, R7).
+
+### File operations, Trash and volumes
+
+As the RFC has it: the kernel's `plan` and `step` (claims F1 to F10), `alder-fileops`' job machine, save protocol and undo journal, and the ports `Tree`, `Trash` and `Volumes` with `MemFs` (#435). Monitor's Storage page and Groves' storage line read `Volumes`; they do not eject ("Eject in Files" is a handoff).
+
+### Change events
+
+Port `Watch` in `alder-fileops` (#468): a subscription delivering `Change` values (appeared, changed with its new `Stamp`, renamed, went away, the place went away), scripted in `MemFs`. The GIO monitor of #326 implements it. Files' live folders (#399) and Editor's "changed on disk" (#388) are the two users.
+
+### Recent files
+
+Port `Recents` in `alder-fileops` (#469): `list`, `note_opened`, `forget`, `clear`, changes; the adapter is the desktop's recent-files list (#470), so a file opened in any app is in Files' Continue row, the launcher's "Pick up where you left off" and Editor's quick open. How long entries are kept and what is never recorded are the Files RFC's (#395).
+
+### Quantities and "now"
+
+`alder-domain::quantity` (#463): `Timestamp`, `Rate`, `Percent` beside `Bytes` and `Millis`, and pure functions `size`, `size_of`, `rate`, `duration`, `remaining`, `age`, `day_and_time`, each with a `Form` (`Prose` or `Compact`) and one English `Display`. Decisions (owner, 12 December 2026): one English rendering now and gettext later; "Today, 08:02" with the comma; spelled out in prose ("40 minutes ago"), short in compact meters and columns ("40 min ago"); sizes are decimal. There is no clock port: "now" is a parameter of every model's events, and ring 4 reads the clock. #472 removes the three existing copies.
+
+### Commands, keys and ranking
+
+`alder-command` (#315): `CommandId`, `Chord`, `Context`, `CommandTable`, `Keymap`, `Provider`, and the one ranking function (KB1 to KB3). The launcher (#316) and every palette (#333) use it. How a match is marked in a result is the kit palette's, once, not each app's.
+
+### File and content search
+
+One index behind one adapter, `alder-search`, created by the first of Files' search (#407), the launcher's files provider and Editor's quick open that ships. Unchanged from the RFC.
+
+### Toasts and notifications
+
+A toast inside a window is `alder-view`'s `Toast` and the kit's `toast` (#330). A desktop notification is sent through `GApplication`, the protocol every app uses (RFC: no private side door); there is no shared crate for it.
+
+### Processes
+
+`alder-proc` and `alder-procfs` (#317 to #319), claims PS1 to PS4. Unchanged from the RFC.
+
+### Appearance
+
+Written by the appearance service (#123), read through the Settings portal by `alder-ui::style` (#243, #335). An app's own preferences are its own GSettings schema and are not shared (RFC).
+
+### Logging
+
+Decision (owner, 12 December 2026): `tracing`, to the systemd journal, in every binary from day one. `alder-log` (#473) is one initialiser, `alder_log::init(app_id)`, with a filter from the environment, and a check that forbids `println!` and `eprintln!` outside command-line entry points. Ring 0 and ring 1 crates do not log: they return values and typed errors. #474 replaces today's hand-prefixed `eprintln!` sites and wires the scaffold (#336).
+
+### Bus names
+
+Decision (owner, 12 December 2026): every Alder bus name, application id and desktop-entry id is under `dev.alderlinux.*`. The shell's `org.alder.*` names move (#475). Each name has one owning crate (R7, `rings.toml`).
+
+## Checked, and not a stack
+
+| Candidate | Why not | What would change it |
+| --- | --- | --- |
+| Spawning and supervising subprocesses | After the handoff stack there are three spawn sites, each with one owner: the `Launcher` adapter, Terminal's backend, Groves' engine. | A second crate that supervises long-lived children. |
+| Thumbnails | Only Files draws them (#403); the port stays in its model. | The launcher or a kit dialog drawing a thumbnail. |
+| File-type icons | An icon name per entry kind, chosen by each app from the tokens' icon set. | A third list that must agree with Files' and Editor's. |
+| Git status | Files only (#404). Editor's folder view is in scope but has no git dimming for now (owner, #444). | Editor dimming ignored files: the port then moves to a shared crate. |
+| Authorisation (polkit) | One user, Editor's system-file save (#392). | Files writing a protected file, or Monitor ending a root-owned process. |
+| Clipboard and drag-and-drop | GTK's. The one shared piece, "Copy path", is `path_text` (#471). | A file drag between two Alder apps with rules of its own. |
+| System readings (battery, network, sound) | Already one adapter, `alder-system`, with the readings in `alder-domain`. | System information (Settings' About, Monitor's sidebar) is the next second user. |
+| App preferences | Each app's own schema (RFC). | Nothing planned. |
