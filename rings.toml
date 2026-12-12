@@ -15,8 +15,15 @@ groves-podman = ["groves-engine", "groves-ui", "groves"]
 groves-engine = ["groves-ui", "groves"]
 alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-lockd", "alder-wallpaper"]
 
-# Well-known names served by the workspace (not services it only calls).
+# Well-known names served by the workspace (not services it only calls). `cargo xtask graph` reads
+# the `Name=` of every D-Bus service file under `apps/*/data/` and the image's
+# `usr/share/dbus-1/services/`, and fails for a `dev.alderlinux.*` or portal name not listed here.
+# The taskbar and the wallpaper are not here: their application ids are non-unique
+# (`ApplicationFlags::NON_UNIQUE`), so they own no name.
 [bus]
+"dev.alderlinux.Groves" = "groves"
+"dev.alderlinux.Appearance1" = "alder-appearance"
+"org.freedesktop.impl.portal.desktop.alder" = "alder-appearance"
 "dev.alderlinux.Launcher" = "alder-launcher"
 "dev.alderlinux.Editor" = "alder-editor"
 "dev.alderlinux.Files" = "alder-files"
