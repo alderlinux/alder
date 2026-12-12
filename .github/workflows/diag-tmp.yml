@@ -20,6 +20,12 @@ jobs:
           cargo test --locked -p groves-engine --test e2e --no-run 2>&1 | tail -2
           (cargo test --locked -p groves-engine --test e2e -- --ignored --nocapture create_update > /tmp/e2e.log 2>&1; echo done > /tmp/e2e.done) &
           sleep 100
+          for i in 1 2 3; do sleep 20; a=$(pgrep -f "apt-get update -qq" | tail -1); [ -n "$a" ] && break; done
+          echo "##### apt pid $a"; sudo apt-get install -y strace >/dev/null 2>&1
+          for pp in $a $(pgrep -P $a); do echo "--- $pp"; tr '\0' ' ' < /proc/$pp/cmdline | cut -c1-200; echo; sudo cat /proc/$pp/stack 2>&1 | head -5; sudo ls -l /proc/$pp/fd 2>&1 | head -12; done
+          sudo timeout 8 strace -f -tt -p $a 2>&1 | head -40
+          ss -tnp 2>/dev/null | head -20
+          c=$(podman ps -q | head -1); podman exec $c sh -c 'cat /etc/resolv.conf; cat /etc/apt/sources.list.d/* 2>/dev/null | head -12; ip route 2>&1 | head; getent hosts archive.ubuntu.com; echo ---; time apt-get -o Debug::Acquire::http=true update 2>&1 | head -30' 2>&1 | head -60
           for i in $(seq 1 14); do
             echo "##### sample $i $(date +%T)"; tail -2 /tmp/e2e.log | cut -c1-150
             ps -eo pid,ppid,stat,etime,pcpu,wchan:18,args --sort=-pcpu | head -8 | cut -c1-170
