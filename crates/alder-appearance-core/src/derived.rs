@@ -79,7 +79,7 @@ pub fn derived() -> &'static [Row] {
 const WHOLE: &str = "whole file";
 const KEYS: &str = "named keys";
 
-static ROWS: [Row; 17] = [
+static ROWS: [Row; 18] = [
     row(
         "~/.config/gtk-4.0/gtk.css",
         "CSS",
@@ -182,6 +182,12 @@ static ROWS: [Row; 17] = [
         "appearance: fonts.*, icon_theme, cursor.*",
         KEYS,
     ),
+    row(
+        "gsettings org.gnome.desktop.wm.preferences button-layout",
+        "GSettings",
+        "desk: windows.buttons_left, windows.buttons_right",
+        KEYS,
+    ),
 ];
 
 /// A font as `Family Size` split into its family and size; the size is the last word if it is a
@@ -245,7 +251,7 @@ fn buttons(config: &Config, key: &alder_config::Key) -> String {
 }
 
 /// GTK's `gtk-decoration-layout`: `left:right`, in GTK's names.
-fn decoration_layout(config: &Config) -> String {
+pub(crate) fn decoration_layout(config: &Config) -> String {
     let word = |n: &str| match n {
         "menu" => Some("icon"),
         "minimize" => Some("minimize"),
