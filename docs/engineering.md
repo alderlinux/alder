@@ -76,6 +76,8 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`groves-ui`** | edge | app | The GTK 4, libadwaita and Relm4 interface, its worker and its D-Bus bridge. Layer `app`: it is a ring 4 process that depends on two adapters. |
 | **`groves`** | edge | app | The GTK 4 and libadwaita app, the embedded terminal, the D-Bus interface the shell reads, the command-line entry points. |
 | `groves-init` | edge | app | Later: the init program for curated images. Runs inside a grove. |
+| **`alder-editor-model`** | core | model | Alder Editor's state, `step` and `view`, as plain data, with the `fixtures` module (scaffold: the empty editor). No GTK. |
+| **`alder-editor`** | edge | app | The Editor app: an `AdwApplication` (`dev.alderlinux.Editor`) with one window in Alder's colours; `--scheme`, and with the `fixture` feature `--fixture`. Data in `apps/editor/data/`. |
 
 Not Rust, and outside the profile: `kwin/` (effects, scripts, the overview) and `session/` (the lock and login themes, session units), in QML and JavaScript; and, from M2, the window decoration, a fork of Breeze's in C++, which is the only C++ Alder writes. They hold no logic of their own, and their constants are generated from the tokens.
 

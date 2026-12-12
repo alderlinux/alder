@@ -1,0 +1,24 @@
+[package]
+name = "alder-editor"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder Editor: the text editor on the desk (scaffold)"
+
+[[bin]]
+name = "alder-editor"
+path = "src/main.rs"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[features]
+# `--fixture <name>`: show a model fixture instead of the machine's state. Off by default.
+fixture = []
+
+[dependencies]
+alder-editor-model = { path = "../model" }
+alder-ui = { path = "../../../crates/alder-ui" }
+libadwaita = { version = "0.9", features = ["v1_5"] }

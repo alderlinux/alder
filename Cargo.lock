@@ -171,6 +171,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-editor"
+version = "0.1.0"
+dependencies = [
+ "alder-editor-model",
+ "alder-ui",
+ "libadwaita",
+]
+
+[[package]]
+name = "alder-editor-model"
+version = "0.1.0"
+dependencies = [
+ "alder-view",
+]
+
+[[package]]
 name = "alder-fileops"
 version = "0.1.0"
 dependencies = [
