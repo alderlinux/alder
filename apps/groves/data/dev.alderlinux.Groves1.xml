@@ -5,7 +5,9 @@
 
   Served by Groves on the session bus, on the bus name dev.alderlinux.Groves at
   /dev/alderlinux/Groves, for as long as Groves is running. Starting it by
-  D-Bus activation opens its window (dev.alderlinux.Groves.service). While
+  D-Bus activation does not open its window (dev.alderlinux.Groves.service): Groves
+  answers without one, and exits after thirty seconds with no window and no job
+  running. Opening the app while it runs shows the same state in the same process. While
   Groves has not yet reached Podman, List returns an empty list and the
   methods that need a grove fail with dev.alderlinux.Groves1.Error.NotFound.
 

@@ -1,7 +1,8 @@
 //! The D-Bus interface `dev.alderlinux.Groves1` (see
 //! `data/dev.alderlinux.Groves1.xml`): the list of groves, change signals and
 //! four methods. It is served on the application's own session-bus
-//! connection, so no extra bus name or permission is needed.
+//! connection, so no extra bus name or permission is needed. It is served
+//! with or without a window (`crate::app::keep_serving`).
 
 use crate::app::Msg;
 use groves_kernel::{GroveId, State};
@@ -124,6 +125,8 @@ fn call(
     params: &glib::Variant,
     invocation: gio::DBusMethodInvocation,
 ) {
+    // A call is activity: it restarts the idle timer (a hold taken and let go).
+    drop(relm4::main_application().hold());
     if !METHODS.contains(&method) {
         invocation.return_dbus_error(
             "org.freedesktop.DBus.Error.UnknownMethod",

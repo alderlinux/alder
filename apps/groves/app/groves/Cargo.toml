@@ -23,3 +23,4 @@ layer = "app"
 [dev-dependencies]
 groves-core = { path = "../../../../crates/core/groves-core" }
 groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }
+groves-client = { path = "../../../../crates/adapters/groves-client" }

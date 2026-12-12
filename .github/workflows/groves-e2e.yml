@@ -66,6 +66,11 @@ jobs:
       - name: groves run and groves enter, with no podman program on PATH
         if: matrix.podman == '5.7'
         run: cargo test --locked -p groves --test cli -- --ignored --nocapture
+      - name: Groves answers on the bus with no window, and exits when idle (#345)
+        if: matrix.podman == '5.7'
+        run: |
+          sudo apt-get install -y xvfb dbus-daemon dbus-user-session
+          dbus-run-session -- xvfb-run -a cargo test --locked -p groves --test service -- --ignored --nocapture
 
   # The round trip (create, enter, update, stop and start, delete; a file in the home survives)
   # on each curated base distribution.

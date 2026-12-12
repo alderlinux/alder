@@ -836,6 +836,7 @@ dependencies = [
 name = "groves"
 version = "0.1.1"
 dependencies = [
+ "groves-client",
  "groves-core",
  "groves-engine",
  "groves-kernel",
