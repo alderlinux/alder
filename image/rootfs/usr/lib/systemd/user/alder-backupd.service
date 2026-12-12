@@ -6,3 +6,5 @@ Type=dbus
 BusName=dev.alderlinux.Backup1
 ExecStart=/usr/libexec/alder-backupd
 Slice=session.slice
+Restart=on-failure
+RestartSec=2
