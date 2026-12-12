@@ -29,6 +29,7 @@
 
 pub mod exclude;
 pub mod fake;
+pub mod layout;
 pub mod listing;
 pub mod manifest;
 pub mod memstore;

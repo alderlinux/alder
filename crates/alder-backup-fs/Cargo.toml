@@ -1,0 +1,19 @@
+[package]
+name = "alder-backup-fs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The real filesystem under Home backup: walking Home and a backup, hard links, copies that are synced and renamed, the folder exchange that commits a run, the Trash, and the probe that decides whether a location can hold a backup."
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-backup = { path = "../alder-backup" }
+alder-fileops = { path = "../alder-fileops" }
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+
+[dev-dependencies]
+alder-backup = { path = "../alder-backup" }
