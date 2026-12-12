@@ -688,6 +688,17 @@ mod series_and_end {
         }
         assert_eq!(signal_target(EndCommand::Kill(pr(1))), pr(1));
     }
+
+    /// The End machine's commands are delivered through the `Signals` port, and only to the
+    /// process they name.
+    #[test]
+    fn end_commands_are_signals() {
+        assert_eq!(
+            EndCommand::Terminate(pr(1)).signal(),
+            (pr(1), Signal::Terminate)
+        );
+        assert_eq!(EndCommand::Kill(pr(2)).signal(), (pr(2), Signal::Kill));
+    }
 }
 
 #[test]
