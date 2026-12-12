@@ -103,6 +103,18 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | KB2 `palette_is_complete` | Every enabled command is in the palette, and the chord shown beside it is the chord that runs it. | Property-tested (`kb2_palette_is_complete`). Not proved. |
 | KB3 `rank_is_a_function` | The same query over the same entries gives the same order, in whatever order they are given; an exact prefix ranks above a subsequence. | Property-tested (`kb3_rank_is_a_function`, `kb3_order_follows_score`) and a golden corpus of queries and orders. Not proved. |
 
+### File operations: the kernel (`alder-fileops-kernel`)
+
+`alder_fileops_kernel::plan`. F5, F7 and F10 follow with `step` (#322); F9 is the save protocol (#324); F8 is the undo journal (#325).
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| F1 `plan_total` | For every operation, source set, destination and policy, `plan` returns a plan or a typed refusal; one step per source entry. | Property-tested (`f1_plan_total` over arbitrary, including malformed, input; `f1_well_formed_input_always_plans`). Not proved: the Lean proof waits for the proof toolchain (#78). |
+| F2 `no_silent_overwrite` | No step replaces an existing destination entry unless it carries a `ReplacePermit` for that entry; no new name lands on a taken one. | Property-tested (`f2_no_silent_overwrite`). Not proved. |
+| F3 `identical_is_skipped` | An entry reported byte-identical to its destination is skipped, never rewritten, and needs no answer. | Property-tested for the decision (`f3_identical_is_skipped`); the comparison is the adapter's. |
+| F4 `keep_both_is_fresh` | The name chosen for "Keep both" exists neither in the destination nor among the plan's other outputs, and is the same for the same inputs. | Property-tested (`f4_keep_both_is_fresh`). Not proved. |
+| F6 `no_self_nesting` | A plan never copies or moves a folder into itself or its descendants. | Property-tested (`f6_no_self_nesting`). Not proved. |
+
 ### Units
 
 `alder_kernel::units`
