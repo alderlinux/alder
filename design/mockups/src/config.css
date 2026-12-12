@@ -1,0 +1,22 @@
+/* Settings pages whose file has a mistake or is managed by another tool (13g to 13l): the page's banner and the
+   read-only look of its controls. Loaded after backup.css; tokens only. The banner is the kit's Banner: a strip across
+   the top of the page, an icon in the role's colour, a title and a sentence, and the actions. */
+.cfg-ban { flex: none; display: flex; align-items: center; gap: var(--app-banner-gap, 12px); padding: var(--app-banner-pad-v, 10px) var(--app-banner-pad-end, 14px) var(--app-banner-pad-v, 10px) var(--app-banner-pad-start, 18px); border-bottom: 1px solid var(--hairline); font-size: 13px; }
+.cfg-ban .gico { width: var(--app-banner-icon, 30px); height: var(--app-banner-icon, 30px); }
+.cfg-ban .tt { min-width: 0; line-height: 1.4; }
+.cfg-ban .tt b { font-weight: 620; display: block; }
+.cfg-ban .tt small { color: var(--ink-2); font-size: 12.5px; display: block; }
+.cfg-ban .acts { margin-left: auto; display: flex; gap: 8px; flex: none; }
+.cfg-ban .mono { font: 500 12px var(--font-mono); }
+.cfg-ban.warn { background: color-mix(in srgb, var(--warn) 9%, var(--paper)); }
+.cfg-ban.warn .gico { background: var(--warn-soft); color: var(--warn-text); }
+.cfg-ban.err { background: color-mix(in srgb, var(--danger) 8%, var(--paper)); }
+.cfg-ban.err .gico { background: var(--danger-soft); color: var(--danger-text); }
+.cfg-ban.lock { background: var(--fill-1); }
+.cfg-ban.lock .gico { background: var(--fill-2); color: var(--ink-2); }
+/* controls that cannot write: the same page, dimmed, with no hover */
+.cfg-ro .pick, .cfg-ro .swc, .cfg-ro .switch, .cfg-ro .li .r { opacity: .5; }
+.cfg-ro .pick.on { box-shadow: 0 0 0 2px var(--ink-3); }
+.cfg-ro .swc.on { box-shadow: none; }
+.cfg-ro .switch.on { background: var(--ink-3); }
+.cfg-note { margin: 10px 4px 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); display: flex; gap: 8px; }

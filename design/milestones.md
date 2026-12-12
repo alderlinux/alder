@@ -381,6 +381,34 @@ Home backup, drawn from the [RFC](../docs/rfcs/2026-12-12-home-backup.md); examp
 - **S** Nothing else on Welcome changes: the apps, the other four rows, the switch and Done.
 - **L** `m2-2c` is the same in warm charcoal.
 
+### Settings, a file with a mistake or one managed elsewhere: `13g` to `13l`
+
+The two states every settings page can be in when its file is not plain, from the [configuration RFC](../docs/rfcs/2026-12-12-config-in-dotfiles.md). Drawn on Appearance; every page and every app's preferences page reuses the banners as drawn. Points are `DP-13G-<n>` and so on.
+
+#### `13g-settings-file-error.png` and `13i-settings-file-error-dark.png`: a value is wrong
+
+- **S** A banner across the top of the page, under the header bar, in the warning tone: the file, the line, and the reason in a sentence ("“orange” is not an accent. Accents are copper, ochre, ...").
+- **S** The sentence says what still works: the key keeps the value it had, the rest of the file applies. No sentence blames the person.
+- **S** The controls show the last good values and stay usable; using one writes the file, which is how the value is mended without leaving Settings. The banner has one action, Open in Editor.
+- **S** A notification is raised once while the file stays wrong: the file named in its title, the line and the reason in its body, and one action, Open Settings.
+- **L** `13i` is the same in warm charcoal; the banner's ground is a mix of the warning role and the paper, never a literal colour.
+
+#### `13h-settings-file-managed.png` and `13j-settings-file-managed-dark.png`: a managed file
+
+- **S** The banner is neutral (the lock tone): "This file is managed by a dotfiles tool", the file's link and its target as a path, and where to change it. Its one action is Show in Files.
+- **S** The controls are read only and look it: dimmed, no hover, the chosen value still visible. Nothing is written.
+- **S** The page does not offer to replace the link with a file; that choice is the owner's open question 1 in the RFC and the default, read only, is what is drawn.
+- **L** `13j` is the same in warm charcoal.
+
+#### `13k-settings-file-unreadable.png`: a file that does not parse at all
+
+- **S** The banner is in the danger tone: "appearance.toml cannot be read", the line and the reason, that the settings Alder had before the mistake stay in force, and that nothing on the page can be changed until the file can be read. Its one action is Open in Editor.
+- **S** The controls are dimmed as for a managed file, because no write can succeed until the file parses.
+
+#### `13l-settings-about-folder.png`: the settings folder
+
+- **S** About has one row for the files behind every page, "Open the settings folder", with a sentence that they are plain text in `~/.config/alder`, one for each part of the desk; the row opens the folder in Files.
+
 ### `m2-3-maximised.png`: a maximised window
 
 ![M2: a maximised window](mockups/m2-3-maximised.png)

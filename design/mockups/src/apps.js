@@ -108,6 +108,7 @@
         </aside>
         <div class="main">
           <div class="head" style="height:46px;padding:0 6px 0 8px;position:relative"><b style="position:absolute;left:50%;transform:translateX(-50%);font-weight:700;font-size:13.5px">${o.current}</b><div style="flex:1"></div>${winControls()}</div>
+          ${o.banner || ''}
           <div class="pg" style="flex:1;overflow:hidden">${page}</div>
         </div>
       </div>`);

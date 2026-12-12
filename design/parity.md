@@ -25,6 +25,10 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | The v3 set: `02` to `10b`, `13`, `13b` | `DP-V3-1` to `-10` | 7 S, 3 L | M2 |
 | [`m2-1-system-updates.png`](mockups/m2-1-system-updates.png) | `DP-M2-1-1` to `-8` | 7 S, 1 L | M2 |
 | [`m2-2-welcome.png`](mockups/m2-2-welcome.png) | `DP-M2-2-1` to `-5` | 4 S, 1 L | M2 |
+| [`13g`](mockups/13g-settings-file-error.png) and [`13i`](mockups/13i-settings-file-error-dark.png) | `DP-13G-1` to `-5` | 4 S, 1 L | Apps: Settings |
+| [`13h`](mockups/13h-settings-file-managed.png) and [`13j`](mockups/13j-settings-file-managed-dark.png) | `DP-13H-1` to `-4` | 3 S, 1 L | Apps: Settings |
+| [`13k-settings-file-unreadable.png`](mockups/13k-settings-file-unreadable.png) | `DP-13K-1` to `-2` | 2 S | Apps: Settings |
+| [`13l-settings-about-folder.png`](mockups/13l-settings-about-folder.png) | `DP-13L-1` | 1 S | Apps: Settings |
 | [`13c`](mockups/13c-settings-backup.png) and [`13d`](mockups/13d-settings-backup-dark.png) | `DP-13C-1` to `-7` | 6 S, 1 L | Apps: Settings |
 | [`13e-settings-backup-states.png`](mockups/13e-settings-backup-states.png) | `DP-13E-1` to `-7` | 7 S | Apps: Settings |
 | [`13f-settings-restore.png`](mockups/13f-settings-restore.png) | `DP-13F-1` to `-6` | 6 S | Apps: Settings |
