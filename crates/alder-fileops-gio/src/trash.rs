@@ -6,7 +6,10 @@
 use std::collections::BTreeSet;
 use std::path::{Path as StdPath, PathBuf};
 
-use alder_fileops::{EntryKind, FsError, Mtime, Path, Size, Trash, TrashId, TrashItem, Tree};
+use alder_fileops::{
+    DeletePermit, EntryKind, ExpiryPermit, FsError, Mtime, Path, Size, Trash, TrashId, TrashItem,
+    TrashPlace, Tree,
+};
 use gio::prelude::*;
 
 use crate::convert;
@@ -133,6 +136,8 @@ fn item_of(fs: &GioFs, found: &Found) -> Option<TrashItem> {
             entry.size
         },
         deleted: found.deleted,
+        // Only the home Trash is read until #784.
+        place: TrashPlace::Computer,
     })
 }
 
@@ -289,5 +294,22 @@ impl Trash for GioFs {
 
     fn count(&self) -> Result<usize, FsError> {
         Ok(self.items()?.len())
+    }
+
+    // The next four are the contract of #780; the real implementation is #784.
+    fn restore_to(&mut self, _id: TrashId, _folder: &Path) -> Result<Path, FsError> {
+        Err(FsError::Io)
+    }
+
+    fn purge(&mut self, _id: TrashId, _permit: DeletePermit) -> Result<(), FsError> {
+        Err(FsError::Io)
+    }
+
+    fn empty(&mut self, _permit: DeletePermit) -> Result<(), FsError> {
+        Err(FsError::Io)
+    }
+
+    fn purge_expired(&mut self, _permit: ExpiryPermit) -> Result<(), FsError> {
+        Err(FsError::Io)
     }
 }

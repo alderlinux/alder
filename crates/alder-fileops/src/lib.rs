@@ -24,7 +24,10 @@
 //! Ports ([`ports`]):
 //! - [`Tree`]: `list`, `stat`, `read`, `create_folder`, `write`, `sync`, `rename`, `remove`,
 //!   `compare`;
-//! - [`Trash`]: `trash`, `restore`, `items`, `count`;
+//! - [`Trash`]: `trash`, `restore`, `restore_to`, `items`, `count`, `purge`, `empty` (both need the
+//!   kernel's `DeletePermit`) and `purge_expired` (needs an [`ExpiryPermit`]); the 30-day rule is
+//!   [`trash::expires`] and [`trash::expired`], and each [`TrashItem`] says whose Trash it is in
+//!   ([`TrashPlace`]) (#780);
 //! - [`Volumes`]: `volumes`, `eject`; and [`volume_of`] to pick the volume holding a path.
 //!
 //! The in-memory implementation ([`memfs`]):
@@ -76,9 +79,11 @@ pub mod ports;
 pub mod recents;
 mod recents_mem;
 pub mod save;
+pub mod trash;
 pub mod types;
 pub mod watch;
 
+pub use alder_fileops_kernel::DeletePermit;
 pub use memfs::{BuildError, FileSpec, MemFs, MemFsBuilder, VolumeSpec};
 pub use ports::{Trash, Tree, Volumes, volume_of};
 pub use recents::{
@@ -86,6 +91,7 @@ pub use recents::{
     RecentsPublisher,
 };
 pub use recents_mem::MemRecents;
+pub use trash::{ExpiryPermit, TRASH_DAYS, TrashPlace, expired, expires};
 pub use types::{
     Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, JobId, Mtime, Name, Path,
     PathError, RenameMode, Size, Stamp, TrashId, TrashItem, Volume, VolumeId, WriteMode,
@@ -101,6 +107,9 @@ mod job_tests;
 mod journal_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod trash_tests;
 
 #[cfg(test)]
 mod watch_tests;

@@ -14,17 +14,23 @@
 use std::fmt::Debug;
 use std::time::Duration;
 
+use alder_fileops_kernel::DeletePermit;
+
 use crate::recents::{Noted, Recents, RecentsChange, RecentsEvents, RecentsPolicy};
 use crate::save::{self, SaveError};
 use crate::{
-    Change, Comparison, EntryKind, FsError, Mtime, Name, Path, RenameMode, Subscription, Trash,
-    Tree, Volumes, Watch, WriteMode,
+    Change, Comparison, EntryKind, ExpiryPermit, FsError, Mtime, Name, Path, RenameMode,
+    Subscription, Trash, Tree, Volumes, Watch, WriteMode,
 };
 
 /// A suite's result: `Err` carries what disagreed.
 pub type Verdict = Result<(), String>;
 
-/// Runs every suite, each on a fresh implementation. `pause` waits the given time (a real
+/// Runs every suite that every adapter passes today, each on a fresh implementation. The
+/// contracts of #780 to #783 have their own suites ([`purging`], and the others as they land),
+/// which the real adapter joins to this list when it implements them (#784).
+///
+/// `pause` waits the given time (a real
 /// adapter delivers events asynchronously; [`MemFs`](crate::MemFs) at once), so this crate needs
 /// no clock of its own: tests pass `std::thread::sleep`.
 pub fn all<F, M, P>(make: M, pause: P) -> Verdict
@@ -490,6 +496,124 @@ pub fn trashing<F: Tree + Trash, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
         FsError::IsRoot,
         "trash of the root",
     )
+}
+
+/// The Trash page's operations (#780), not yet in [`all`]: purge, empty, restore elsewhere and the expiry permit.
+pub fn purging<F: Tree + Trash, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
+    let permit = DeletePermit::confirmed();
+    let (mut fs, root) = make();
+    let start = ok(fs.count(), "count")?;
+
+    // Purge removes one item for good.
+    let a = put(&mut fs, &root, "a.txt", "a")?;
+    let item = ok(fs.trash(&a), "trash")?;
+    same(fs.count(), Ok(start.saturating_add(1)), "one more")?;
+    same(fs.purge(item.id, permit), Ok(()), "purge")?;
+    check(
+        !ok(fs.items(), "items")?.iter().any(|i| i.id == item.id),
+        "purged items are not listed",
+    )?;
+    same(fs.count(), Ok(start), "the Trash is as it was")?;
+    refuses(
+        fs.restore(item.id),
+        FsError::NotInTrash(item.id),
+        "restore after purge",
+    )?;
+    refuses(
+        fs.purge(item.id, permit),
+        FsError::NotInTrash(item.id),
+        "purge twice",
+    )?;
+    refuses(
+        fs.stat(&a),
+        FsError::NotFound(a.clone()),
+        "and it is not back",
+    )?;
+
+    // Restore elsewhere keeps the name, in the folder the caller names.
+    let x = put(&mut fs, &root, "x.txt", "first")?;
+    let first = ok(fs.trash(&x), "trash x")?;
+    let dst = dir(&mut fs, &root, "dst")?;
+    let landed = dst.join(&n("x.txt")?);
+    same(
+        fs.restore_to(first.id, &dst),
+        Ok(landed.clone()),
+        "restore_to",
+    )?;
+    same(text(&fs, &landed)?, "first".to_owned(), "its content")?;
+    refuses(
+        fs.stat(&x),
+        FsError::NotFound(x.clone()),
+        "not at the old place",
+    )?;
+    same(fs.count(), Ok(start), "it left the Trash")?;
+    refuses(
+        fs.restore_to(first.id, &dst),
+        FsError::NotInTrash(first.id),
+        "restore_to twice",
+    )?;
+
+    // A taken name changes nothing.
+    let x = put(&mut fs, &root, "x.txt", "second")?;
+    let second = ok(fs.trash(&x), "trash x again")?;
+    refuses(
+        fs.restore_to(second.id, &dst),
+        FsError::Exists(landed.clone()),
+        "restore_to onto a taken name",
+    )?;
+    same(
+        text(&fs, &landed)?,
+        "first".to_owned(),
+        "the file there is untouched",
+    )?;
+    same(
+        fs.count(),
+        Ok(start.saturating_add(1)),
+        "the item stays in the Trash",
+    )?;
+    let ghost = root.join(&n("ghost")?);
+    refuses(
+        fs.restore_to(second.id, &ghost),
+        FsError::NotFound(ghost),
+        "restore_to a missing folder",
+    )?;
+    refuses(
+        fs.restore_to(second.id, &landed),
+        FsError::NotAFolder(landed.clone()),
+        "restore_to a file",
+    )?;
+    same(fs.count(), Ok(start.saturating_add(1)), "still there")?;
+
+    // Expiry: a permit exists only for an item past 30 days.
+    check(
+        ExpiryPermit::for_item(&second, second.deleted).is_none(),
+        "no expiry permit for an item trashed just now",
+    )?;
+    let later = Mtime::new(
+        second
+            .deleted
+            .millis()
+            .saturating_add(crate::TRASH_DAYS * 86_400_000),
+    );
+    let Some(expiry) = ExpiryPermit::for_item(&second, later) else {
+        return Err("an item 30 days old is expired".to_owned());
+    };
+    same(fs.purge_expired(expiry), Ok(()), "purge_expired")?;
+    same(fs.count(), Ok(start), "expired item is gone")?;
+    refuses(
+        fs.purge_expired(expiry),
+        FsError::NotInTrash(second.id),
+        "purge_expired twice",
+    )?;
+
+    // Empty leaves nothing.
+    for name in ["e1", "e2", "e3"] {
+        let p = put(&mut fs, &root, name, name)?;
+        ok(fs.trash(&p), "trash")?;
+    }
+    same(fs.empty(permit), Ok(()), "empty")?;
+    same(fs.count(), Ok(0), "empty leaves the Trash empty")?;
+    same(fs.empty(permit), Ok(()), "emptying an empty Trash")
 }
 
 pub fn volumes<F: Tree + Volumes, M: Fn() -> (F, Path)>(make: &M) -> Verdict {

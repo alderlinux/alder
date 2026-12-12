@@ -24,6 +24,10 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use alder_fileops_kernel::DeletePermit;
+use groves_core::kernel::GroveName;
+
+use crate::trash::{ExpiryPermit, TrashPlace};
 use crate::watch::{Change, Publisher, Subscription, Watch};
 use crate::{
     Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, Mtime, Name, Path, PathError,
@@ -137,6 +141,7 @@ struct VolumeRec {
 #[derive(Clone, Debug)]
 struct TrashRec {
     original: Path,
+    place: TrashPlace,
     deleted: Mtime,
     /// The trashed subtree, paths relative to `original` (the first is `original` itself).
     nodes: Vec<(Path, Node)>,
@@ -169,6 +174,8 @@ pub struct MemFs {
     applied: u32,
     fault: Fault,
     watchers: Vec<(Path, Publisher)>,
+    /// The folder holding every grove's home (`~/Groves`), if the fixture has groves.
+    groves: Option<Path>,
 }
 
 impl Default for MemFs {
@@ -184,6 +191,7 @@ impl Default for MemFs {
             applied: 0,
             fault: Fault::None,
             watchers: Vec::new(),
+            groves: None,
         }
     }
 }
@@ -346,6 +354,22 @@ impl MemFs {
             .range(path.clone()..)
             .nth(1)
             .is_some_and(|(p, _)| p.is_below(path))
+    }
+
+    /// Whose Trash an item that was at `path` goes to: the drive holding it, else the grove
+    /// whose home is above it, else this computer.
+    fn trash_place(&self, path: &Path) -> TrashPlace {
+        if let Some(label) = self.volume_rec(path).map(|v| v.label.clone()) {
+            return TrashPlace::Drive(label);
+        }
+        if let Some(root) = &self.groves
+            && path.is_below(root)
+            && let Some(name) = path.names().get(root.names().len())
+            && let Ok(grove) = GroveName::parse(name.as_str())
+        {
+            return TrashPlace::Grove(grove);
+        }
+        TrashPlace::Computer
     }
 
     fn volume_rec(&self, path: &Path) -> Option<&VolumeRec> {
@@ -559,6 +583,7 @@ impl Trash for MemFs {
         if self.volume_rec(path).is_some_and(|v| !v.has_trash) {
             return Err(FsError::NoTrash(path.clone()));
         }
+        let place = self.trash_place(path);
         let id = TrashId::new(self.next_trash);
         let next = self.next_trash.checked_add(1).ok_or(FsError::Io)?;
         self.begin_effect()?;
@@ -574,11 +599,13 @@ impl Trash for MemFs {
             kind: node.kind,
             size: node.size(),
             deleted: self.clock,
+            place: place.clone(),
         };
         self.trash.insert(
             id,
             TrashRec {
                 original: path.clone(),
+                place,
                 deleted: self.clock,
                 nodes,
             },
@@ -621,6 +648,7 @@ impl Trash for MemFs {
                     kind: root.kind,
                     size: root.size(),
                     deleted: rec.deleted,
+                    place: rec.place.clone(),
                 })
             })
             .collect())
@@ -628,6 +656,61 @@ impl Trash for MemFs {
 
     fn count(&self) -> Result<usize, FsError> {
         Ok(self.trash.len())
+    }
+
+    fn restore_to(&mut self, id: TrashId, folder: &Path) -> Result<Path, FsError> {
+        let rec = self.trash.get(&id).ok_or(FsError::NotInTrash(id))?;
+        let original = rec.original.clone();
+        let name = Self::name_of(&original)?;
+        let target = folder.join(&name);
+        self.check_parent(&target)?;
+        if self.nodes.contains_key(&target) {
+            return Err(FsError::Exists(target));
+        }
+        self.begin_effect()?;
+        if let Some(rec) = self.trash.remove(&id) {
+            for (path, node) in rec.nodes {
+                if let Some(moved) = path.rebase(&original, &target) {
+                    self.nodes.insert(moved, node);
+                }
+            }
+        }
+        if let Some(node) = self.nodes.get(&target) {
+            let stamp = node.stamp(false);
+            self.announce(Change::Appeared {
+                path: target.clone(),
+                stamp,
+            });
+        }
+        Ok(target)
+    }
+
+    fn purge(&mut self, id: TrashId, _permit: DeletePermit) -> Result<(), FsError> {
+        if !self.trash.contains_key(&id) {
+            return Err(FsError::NotInTrash(id));
+        }
+        self.begin_effect()?;
+        self.trash.remove(&id);
+        Ok(())
+    }
+
+    fn empty(&mut self, _permit: DeletePermit) -> Result<(), FsError> {
+        let ids: Vec<TrashId> = self.trash.keys().copied().collect();
+        for id in ids {
+            self.begin_effect()?;
+            self.trash.remove(&id);
+        }
+        Ok(())
+    }
+
+    fn purge_expired(&mut self, permit: ExpiryPermit) -> Result<(), FsError> {
+        let id = permit.id();
+        if !self.trash.contains_key(&id) {
+            return Err(FsError::NotInTrash(id));
+        }
+        self.begin_effect()?;
+        self.trash.remove(&id);
+        Ok(())
     }
 }
 
@@ -902,11 +985,21 @@ impl MemFsBuilder {
             fs.trash.insert(
                 trash_id,
                 TrashRec {
+                    place: fs.trash_place(&original),
                     original: original.clone(),
                     deleted: fs.clock,
                     nodes: vec![(original, node)],
                 },
             );
+            Ok(())
+        })
+    }
+
+    /// The folder that holds every grove's home (`~/Groves`): an item trashed from
+    /// `<folder>/<name>/...` is in grove `<name>`'s Trash. Set it before `trashed`.
+    pub fn groves(self, folder: &str) -> Self {
+        self.step(|fs| {
+            fs.groves = Some(Self::parse(folder)?);
             Ok(())
         })
     }

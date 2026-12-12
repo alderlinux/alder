@@ -22,3 +22,8 @@ fn memrecents_passes_the_shared_suite() {
         Ok(())
     );
 }
+
+#[test]
+fn memfs_passes_the_trash_page_suite() {
+    assert_eq!(conformance::purging(&make), Ok(()));
+}
