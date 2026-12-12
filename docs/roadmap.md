@@ -97,7 +97,7 @@ What it looks like: the whole of design v3. [`02-desk`](../design/mockups/02-des
 
 - **Shell:** live pictures in previews; the grid button and the full-screen app grid; the launcher's pinned apps; the notification centre and calendar behind the clock; do not disturb; the full quick settings panel with the media card; on-screen displays; multi-monitor behaviour.
 - **KWin:** the overview, as an effect in QML; Alder's window decoration, forked from Breeze's, so a KDE or X11 window matches a libadwaita one.
-- **Dark:** one switch, four palettes (warm charcoal by default), seven accents.
+- **Dark:** one switch, one dark theme (warm charcoal), seven accents.
 - **Groves on Alder, complete:** the grove chip on previews, in the overview, on launcher results and on toasts; groves in the launcher; progress and a menu on the Groves icon; a default grove for new terminal tabs; the first grove from Welcome.
 - **Updates as a product:** the update notification, Settings → System Updates with one-click rollback, release notes.
 - **Settings and Welcome:** Alder's own Settings replaces KDE's on the desk, with Appearance first, and covers what a laptop user changes in the first month; Welcome installs the browser and editor.

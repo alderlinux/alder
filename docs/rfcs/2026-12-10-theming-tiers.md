@@ -22,7 +22,7 @@ No desktop controls the pixels of other people's apps. Alder decides what it pro
 
 With the shell and Alder's apps in GTK 4 ([GTK shell](2026-12-10-gtk-shell.md)), most of the default desk is one toolkit family: Alder's own surfaces, GNOME's everyday apps, Ghostty and Bazaar are all GTK 4 and libadwaita. The theming problem becomes smaller than it was, and one new part appears: the few surfaces that KWin and Plasma's services draw in Qt.
 
-**The promise:** Alder's shell and apps look exactly like the mockups. libadwaita, GTK 4 and GTK 3 apps get Alder's surface colours, accent, fonts, icons and cursor, in light and in each of the four dark palettes (M1 ships light only; dark is M2). The KDE-drawn pieces a user meets (window decorations, the lock and login screens, the authentication and portal dialogs) are in Alder's colours and type. Electron and Chromium apps follow light and dark and run natively on Wayland. Third-party Qt apps are a small, later item.
+**The promise:** Alder's shell and apps look exactly like the mockups. libadwaita, GTK 4 and GTK 3 apps get Alder's surface colours, accent, fonts, icons and cursor, in light and in dark (warm charcoal) (M1 ships light only; dark is M2). The KDE-drawn pieces a user meets (window decorations, the lock and login screens, the authentication and portal dialogs) are in Alder's colours and type. Electron and Chromium apps follow light and dark and run natively on Wayland. Third-party Qt apps are a small, later item.
 
 **The constraint:** colours, fonts, icons and cursors only. Alder never restyles the structure of another app's widgets.
 
@@ -108,7 +108,7 @@ Acceptance tests:
 | Output | Consumed by |
 | --- | --- |
 | The Alder stylesheet | Alder's shell and apps, loaded by `alder-ui` |
-| libadwaita colour definitions, for light and for each dark palette (named colours and variables, including the accent) | Every libadwaita and GTK 4 app, through the user's `gtk-4.0/gtk.css` |
+| libadwaita colour definitions, for light and for light and dark (named colours and variables, including the accent) | Every libadwaita and GTK 4 app, through the user's `gtk-4.0/gtk.css` |
 | The same colours for GTK 3 | adw-gtk3 apps |
 | A KDE colour scheme and font settings | KWin's decorations, the authentication and portal dialogs, and any Qt app |
 | Decoration colours and metrics; QML constants for the lock and login screens and KWin effects | `kwin/` and `session/` |
@@ -144,9 +144,9 @@ Nothing to do for Wayland: current Electron and Chrome default to it. Alder chec
 
 Alder's decoration for KWin takes its radius, shadow, button shapes and colours from the tokens and is matched against a libadwaita header bar in screenshots. Without it the desk shows two kinds of window. KWin's simpler theme format has no corner radius, so it is a KDecoration3 plugin in C++, forked from Breeze's, and it is M2 work. Until then KDE and X11 windows have Breeze's frame in Alder's colours, from the generated colour scheme.
 
-### Dark palettes and accents
+### Dark and accents
 
-Design v3 has one light palette and four dark ones (warm charcoal, the default; graphite; blue-black; true dark), and seven accents with copper the default. All are in `tokens.json`, every bridge emits each, and the appearance service switches between them. libadwaita snaps an accent it is told through the Settings portal to the nearest of its nine named accents, so Alder's exact accent reaches libadwaita apps through the generated `gtk.css`, not through the portal alone.
+Design v3 has one light palette and one dark one (warm charcoal; the owner dropped the other dark palettes on 12 December 2026), and seven accents with copper the default. All are in `tokens.json`, every bridge emits each, and the appearance service switches between light and dark and sets the accent. libadwaita snaps an accent it is told through the Settings portal to the nearest of its nine named accents, so Alder's exact accent reaches libadwaita apps through the generated `gtk.css`, not through the portal alone.
 
 ### The Settings portal
 
@@ -174,7 +174,7 @@ Everything here is configuration and generated files. A user can turn the recolo
 
 1. **Phase 0:** the Alder stylesheet and the libadwaita colours from the tokens, written to the user's `gtk.css` by a tool in the image; the themed locker and login (a gate); the portal spike.
 2. **M1, light only:** the appearance service and Alder's Settings portal backend; GTK 3; fonts, icons, cursor; Ghostty and VS Code themes; Chromium defaults; the KDE colour scheme, which also colours Breeze's window frame.
-3. **M2:** dark in four palettes and the accents, switched from Alder's Settings; Alder's window decoration; the "looks right" matrix; Bazaar's front page curated from its results.
+3. **M2:** dark and the accents, switched from Alder's Settings; Alder's window decoration; the "looks right" matrix; Bazaar's front page curated from its results.
 4. **After the MVP:** third-party Qt apps.
 
 Tracked by the [theme bridges epic, #21](https://github.com/alderlinux/alder/issues/21).
@@ -195,6 +195,6 @@ Tracked by the [theme bridges epic, #21](https://github.com/alderlinux/alder/iss
 
 2026-12-10: Owner, after the independent review: GTK 4 becomes the toolkit of the shell and of Alder's apps, GNOME's everyday apps replace the restyled COSMIC apps, and KWin's decoration theme, locker and login are Alder's to theme. The tiers were redrawn to match; "Qt is low priority" now means third-party Qt apps.
 
-2026-12-10: Owner approved design language v3: four dark palettes with warm charcoal the default; seven accents, copper the default; frost with an opaque fallback and a switch.
+2026-12-10: Owner approved design language v3: one dark theme, warm charcoal (superseded 2026-12-12: the other three dark palettes were dropped); seven accents, copper the default; frost with an opaque fallback and a switch.
 
 2026-12-10: This text drafted. Not yet accepted.

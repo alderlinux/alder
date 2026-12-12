@@ -258,7 +258,7 @@ The mockups cover the overview, one grove, creation, updating, the launcher, the
 - The Export, Reset and Delete dialogs. They follow the form of New grove: a title, one sentence, the choices, Cancel and one named action.
 - The two Library pages, Exported apps and Images.
 - The update log.
-- Groves in the dark style. Every colour used is a token with a value in each of the four dark palettes, and the state colours have dark variants in `tokens.json`.
+- Groves in the dark style. Every colour used is a token with a value in the dark theme, and the state colours have dark variants in `tokens.json`.
 - The Groves filter of the launcher, and the overview with several grove windows.
 
 ## Not in the first version

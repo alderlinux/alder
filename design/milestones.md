@@ -51,7 +51,7 @@ logical, and go down the list.
 | Settings | KDE System Settings | KDE System Settings in Alder's colours | Alder's Settings; KDE's for pages not yet written | Alder's Settings for everything a user needs |
 | Apps | Dolphin, Konsole, then GNOME apps | GNOME apps, Ghostty, VS Code, Chrome | The same, plus Welcome | The same |
 | Groves | None | 0.1: a list, open terminal, open VS Code | All of [groves.md](groves.md) | The same |
-| Light and dark | Whatever each toolkit does | Light | Light, and dark in four palettes | Adds high contrast |
+| Light and dark | Whatever each toolkit does | Light | Light, and dark (warm charcoal) | Adds high contrast |
 | Install | `bootc switch` from Fedora | The same | A disk image | The installer |
 
 ## Depends on, across milestones
@@ -268,7 +268,7 @@ are the ones that decide whether the milestone is met.
 
 **In it:** everything in M1 in its full form, and: live pictures in previews; the grid button and the
 full-screen app grid; the notification centre and calendar; the overview; the full quick settings panel with
-media; dark, in four palettes; Alder's Settings with Appearance and System Updates; Welcome; Groves in full,
+media; dark (warm charcoal); Alder's Settings with Appearance and System Updates; Welcome; Groves in full,
 with the grove chip throughout the shell; Alder's window decoration.
 
 **Not yet:** the installer, first-run setup, high contrast and the screen reader path.
@@ -284,8 +284,8 @@ with the grove chip throughout the shell; Alder's window decoration.
 | [`06-notifications.png`](mockups/06-notifications.png), [`06b-toast.png`](mockups/06b-toast.png) | The centre and calendar behind the clock; a toast with actions and a grove chip |
 | [`07-overview.png`](mockups/07-overview.png) | Workspaces along the top, the current one's windows below |
 | [`08-groves.png`](mockups/08-groves.png) to [`08i-groves-in-the-shell.png`](mockups/08i-groves-in-the-shell.png) | Groves, as specified in [groves.md](groves.md) |
-| [`10-desk-dark.png`](mockups/10-desk-dark.png), [`10b-quick-settings-dark.png`](mockups/10b-quick-settings-dark.png), [`09-dark-options.png`](mockups/09-dark-options.png) | Dark: the default palette on the desk, and all four side by side |
-| [`13-settings-appearance.png`](mockups/13-settings-appearance.png), [`13b-settings-appearance-dark.png`](mockups/13b-settings-appearance-dark.png) | Choosing the style, the dark palette and the accent |
+| [`10-desk-dark.png`](mockups/10-desk-dark.png), [`10b-quick-settings-dark.png`](mockups/10b-quick-settings-dark.png) | Dark: warm charcoal on the desk |
+| [`13-settings-appearance.png`](mockups/13-settings-appearance.png), [`13b-settings-appearance-dark.png`](mockups/13b-settings-appearance-dark.png) | Choosing the style and the accent |
 
 Points across those images:
 
@@ -299,8 +299,8 @@ Points across those images:
 - **S** The pager, or a three-finger swipe up, opens the overview. Dragging a window onto a workspace moves it.
 - **S** Dark is one switch: Alder's apps, GNOME apps, the taskbar and the panels change together, and Chrome
   and VS Code follow where they read the system's colour scheme.
-- **S** Choosing a dark palette in Settings changes every dark surface at once, without signing out.
-- **L** The four dark palettes are exactly `color.dark` in `tokens.json`; warm charcoal is the default.
+- **S** Choosing dark in Settings changes every dark surface at once, without signing out.
+- **L** The dark theme is exactly `color.dark` in `tokens.json`: warm charcoal, the only dark theme.
 - **L** Panels are 392 px wide, radius 16, and float 8 px above the taskbar. The taskbar itself has no radius.
 - **L** KDE and X11 windows have Alder's decoration: radius 14, the same three buttons as libadwaita's.
 
@@ -387,8 +387,8 @@ The live session started from the USB drive. The taskbar is the ordinary one wit
 
 - **S** First-run setup is one frosted panel over the wallpaper, with no taskbar until it is finished.
 - **S** Five steps, shown as dots; the current one is wide. Back and Continue are at the bottom right.
-- **S** The appearance step offers Light, Dark and Follow the sun, each with a small picture of the desk; the
-  four dark palettes; and the accent. A choice applies to the panel at once.
+- **S** The appearance step offers Light, Dark and Follow the sun, each with a small picture of the desk; and
+  the accent. A choice applies to the panel at once.
 - **S** Everything on this step can be changed later in Settings, Appearance, and the panel says so.
 - **L** The title is in the brand serif. The pictures are drawn from the tokens, not screenshots.
 

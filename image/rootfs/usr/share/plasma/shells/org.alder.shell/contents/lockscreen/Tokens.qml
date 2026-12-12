@@ -25,7 +25,7 @@ QtObject {
         readonly property color frostEdge: "#A6FFFFFF"
         readonly property color scrim: "#471C231F"
     }
-    readonly property var dark: QtObject {  // charcoal
+    readonly property var dark: QtObject {  // warm charcoal
         readonly property color paper: "#201E1C"
         readonly property color paperRaised: "#2A2826"
         readonly property color ink: "#EFEBE3"

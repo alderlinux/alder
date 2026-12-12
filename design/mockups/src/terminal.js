@@ -157,7 +157,7 @@
     const drop = (html, cls = '') => `<span class="ts-drop ${cls}">${html}${icon('chevron-down', 14, 2)}</span>`;
     const sw = on => `<span class="switch ${on ? 'on' : ''}"></span>`;
     const keys = (...k) => `<span class="tail">${k.map(x => `<span class="kbd">${x}</span>`).join('')}</span>`;
-    // a theme card: a few lines of a session in that palette
+    // a theme card: a few lines of a session in that theme
     const pv = (bg, fg, g, b, d, r) => `<div style="background:${bg};color:${fg};height:100%;padding:8px 9px"><span style="color:${d}">[</span><span style="color:${g}">rowan@work</span> <span style="color:${b}">alder</span><span style="color:${d}">]$</span> cargo t
 <span style="color:${g};font-weight:700">  Finished</span> test in 6.1s
 test result: <span style="color:${g}">ok</span>. 24 passed
@@ -168,10 +168,7 @@ test result: <span style="color:${g}">ok</span>. 24 passed
     const themes = `<div class="ts-themes">
       ${th('Match the desk', '', `<div style="position:relative;height:100%">${pv(...L)}<div style="position:absolute;inset:0;clip-path:polygon(62% 0,100% 0,100% 100%,38% 100%)">${pv(...C)}</div></div>`, true)}
       ${th('Alder Light', '', pv(...L))}
-      ${th('Warm charcoal', '', pv(...C))}
-      ${th('Graphite', '', pv('#1C1C1D', '#E6E6E4', '#8FCBA6', '#7FB0D3', '#767675', '#E0736A'))}
-      ${th('Blue-black', '', pv('#13171D', '#E2E6EB', '#8FCBA6', '#7FB4E0', '#6E7885', '#E0736A'))}
-      ${th('True dark', '', pv('#0A0A0B', '#F1EFEB', '#94D4AE', '#7DB6DC', '#6E6C68', '#EE7B70'))}
+      ${th('Alder Dark', '', pv(...C))}
     </div>`;
     const left = `
       <div class="grp"><span class="label">New tabs and windows</span><div class="list">
@@ -193,7 +190,7 @@ test result: <span style="color:${g}">ok</span>. 24 passed
         ${row('Blink', 'Stops after 10 seconds without typing', sw(false))}
       </div></div>`;
     const right = `
-      <div class="grp"><span class="label">Colours</span><p class="sub" style="margin-top:2px">Alder’s palettes, made into terminal themes. The sixteen colours keep their meaning in each.</p>${themes}</div>
+      <div class="grp"><span class="label">Colours</span><p class="sub" style="margin-top:2px">Alder’s light and dark, made into terminal themes. The sixteen colours keep their meaning in each.</p>${themes}</div>
       <div class="grp"><span class="label">Commands</span><div class="list">
         ${row('Mark each command in the gutter', 'Its status, and the time it took when over a second', sw(true))}
         ${row('Tell me when a hidden command finishes', 'A notification, if it ran 10 seconds or longer', sw(true))}
