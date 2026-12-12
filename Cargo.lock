@@ -340,6 +340,8 @@ dependencies = [
  "alder-config",
  "alder-config-gio",
  "alder-domain",
+ "alder-fileops",
+ "alder-fileops-gio",
  "alder-kwin",
  "alder-log",
  "alder-shell-model",

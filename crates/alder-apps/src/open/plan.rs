@@ -21,6 +21,13 @@ pub enum Launch {
     Door(Door),
     /// Start (or bring forward) an app, with nothing to open.
     Activate(AppId),
+    /// Run one of an app's desktop actions (`[Desktop Action id]`): "New Window".
+    Action {
+        /// The app.
+        app: AppId,
+        /// The action's id, as the entry's `Actions=` lists it.
+        action: String,
+    },
     /// Open items with an app (it appears as that app's "open" request).
     OpenWith {
         /// The app.

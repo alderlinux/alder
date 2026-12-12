@@ -40,50 +40,35 @@ fn set(shared: &Shared, configured: Vec<String>) {
     a.configured = configured;
 }
 
-/// The right-click menu of `app`'s icon: pin it or take it off, writing `desk.toml`.
-pub fn menu(shared: &Shared, app: &AppId, button: &gtk::Button) {
-    let (configured, fixed) = {
-        let a = shared.borrow();
-        (a.configured.clone(), a.pins_fixed)
-    };
-    if fixed {
-        return;
-    }
-    let is_pinned = configured.iter().any(|p| p == app.as_str());
-    let popover = gtk::Popover::new();
-    popover.set_parent(button);
-    popover.add_css_class("task-menu");
-    let item = gtk::Button::with_label(if is_pinned {
-        "Unpin from taskbar"
+/// Whether the pins come from `$ALDER_PINS`, so the menu cannot change them.
+pub fn fixed(shared: &Shared) -> bool {
+    shared.borrow().pins_fixed
+}
+
+/// Whether `app` is in the configured pins.
+pub fn is_pinned(shared: &Shared, app: &AppId) -> bool {
+    shared.borrow().configured.iter().any(|p| p == app.as_str())
+}
+
+/// Pins `app`, or unpins it, writing `desk.toml`. On a refusal the button says why.
+pub fn toggle(shared: &Shared, app: &AppId, was_pinned: bool, b: &gtk::Button, pop: &gtk::Popover) {
+    let name = app.as_str();
+    let next = if was_pinned {
+        unpinned(&shared.borrow().configured, name)
     } else {
-        "Pin to taskbar"
-    });
-    item.add_css_class("flat");
-    let (s, name, pop) = (shared.clone(), app.as_str().to_owned(), popover.clone());
-    item.connect_clicked(move |b| {
-        let next = if is_pinned {
-            unpinned(&s.borrow().configured, &name)
-        } else {
-            pinned(&s.borrow().configured, &name)
-        };
-        let store = s.borrow().store.clone();
-        let value = Value::List(next.into_iter().map(Value::Text).collect());
-        match store.set(&desk::SCHEMA, &desk::PINS, value) {
-            Ok(_) => pop.popdown(),
-            Err(e) => {
-                tracing::warn!("pin: {e:?}");
-                // The menu item stays, and says why nothing happened.
-                b.set_label(&refusal(&e));
-                b.set_sensitive(false);
-            }
+        pinned(&shared.borrow().configured, name)
+    };
+    let store = shared.borrow().store.clone();
+    let value = Value::List(next.into_iter().map(Value::Text).collect());
+    match store.set(&desk::SCHEMA, &desk::PINS, value) {
+        Ok(_) => pop.popdown(),
+        Err(e) => {
+            tracing::warn!("pin: {e:?}");
+            // The row stays, and says why nothing happened.
+            b.set_label(&refusal(&e));
+            b.set_sensitive(false);
         }
-    });
-    popover.set_child(Some(&item));
-    popover.connect_closed(|p| {
-        let p = p.clone();
-        gtk::glib::idle_add_local_once(move || p.unparent());
-    });
-    popover.popup();
+    }
 }
 
 /// What the menu says when the write was refused.
