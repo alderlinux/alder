@@ -1,0 +1,27 @@
+[package]
+name = "alder-files"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder Files: the file browser on the desk (scaffold)"
+
+[[bin]]
+name = "alder-files"
+path = "src/main.rs"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[features]
+# `--fixture <name>`: show a model fixture instead of the machine's state. Off by default.
+fixture = []
+
+[dependencies]
+alder-files-model = { path = "../model" }
+alder-domain = { path = "../../../crates/alder-domain" }
+alder-log = { path = "../../../crates/alder-log" }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+alder-ui = { path = "../../../crates/alder-ui" }
+libadwaita = { version = "0.9", features = ["v1_5"] }
