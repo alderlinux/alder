@@ -730,7 +730,7 @@ fn connect_groves(home: &std::path::Path) -> Option<GroveClient> {
 /// The tile of a grove: its letter in its dye.
 fn grove_tile(c: &GroveChip) -> gtk::Widget {
     match Monogram::new(c.monogram) {
-        Ok(m) => alder_ui::widgets::monogram(m, c.dye, false),
+        Ok(m) => alder_ui::widgets::monogram(m, c.dye, alder_ui::widgets::MonogramSize::Row),
         Err(_) => gtk::Label::new(None).upcast(),
     }
 }
