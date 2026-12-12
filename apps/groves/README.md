@@ -35,7 +35,7 @@ The existing front ends for Distrobox run its command and read its output, so th
 
 | Release | What it does |
 | --- | --- |
-| **0.1**, first release (in the Alder image) | Create a grove from the curated list or any image; open it in the built-in terminal; the seven states; update; delete; adopt existing Distrobox boxes; plain diagnosis screens when Podman is missing or misconfigured |
+| **0.1**, first release (in the Alder image) | Create a grove from the curated list or any image; open it in the desk's terminal; the seven states; update; delete; adopt existing Distrobox boxes; plain diagnosis screens when Podman is missing or misconfigured |
 | **1.0** | Export apps to the host; open VS Code attached; a fast init of its own for curated images; reset and recovery; resource limits; translations; an accessibility pass |
 
 The estimate, from an independent review and with no measurement behind it: three to four months for one experienced engineer to 0.1.

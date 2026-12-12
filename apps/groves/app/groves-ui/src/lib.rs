@@ -8,7 +8,6 @@ mod detail;
 mod dialogs;
 mod fonts;
 mod style;
-mod terminal;
 mod widgets;
 mod worker;
 

@@ -87,8 +87,6 @@ pub enum Msg {
     LimitsDone(GroveId, Result<(), String>, Option<u32>, Option<u64>),
     // Actions.
     OpenTerminal(GroveId),
-    OpenBuiltin(GroveId),
-    BuiltinTerminal(String),
     OpenCode(GroveId),
     OpenHome(GroveId),
     Start(GroveId),
@@ -439,8 +437,7 @@ impl App {
         let tx = sender.input_sender().clone();
         let go = move |engine: Arc<Engine>, tx: relm4::Sender<Msg>| match kind {
             Open::Code => worker::launch_code(engine, tx, name, folder),
-            Open::Terminal => worker::launch_terminal(engine, tx, name, false),
-            Open::Builtin => worker::launch_terminal(engine, tx, name, true),
+            Open::Terminal => worker::launch_terminal(engine, tx, name),
         };
         if matches!(g.state, State::Stopped) {
             // Either Open action starts a stopped grove first.
@@ -674,7 +671,6 @@ impl App {
                             "delete" => sender.input(Msg::AskDelete(id)),
                             "confirmdelete" => sender.input(Msg::ConfirmDelete(id, false)),
                             "terminal" => sender.input(Msg::OpenTerminal(id)),
-                            "builtin" => sender.input(Msg::OpenBuiltin(id)),
                             "limits" => sender.input(Msg::AskLimits(id)),
                             "export" => sender.input(Msg::AskExport(id)),
                             "reset" => sender.input(Msg::AskReset(id)),
@@ -849,13 +845,7 @@ impl App {
                 Err(e) => self.toast = Some(format!("Could not change the limits: {e}")),
             },
             Msg::OpenTerminal(id) => self.open(&id, Open::Terminal, &sender),
-            Msg::OpenBuiltin(id) => self.open(&id, Open::Builtin, &sender),
             Msg::OpenCode(id) => self.open(&id, Open::Code, &sender),
-            Msg::BuiltinTerminal(name) => {
-                if let Some(engine) = self.engine() {
-                    crate::terminal::open(&engine, &name);
-                }
-            }
             Msg::OpenHome(id) => {
                 if let (Some(e), Some(g)) =
                     (self.engine(), self.groves.iter().find(|g| g.def.id == id))
@@ -1059,7 +1049,6 @@ impl App {
 #[derive(Clone, Copy)]
 enum Open {
     Terminal,
-    Builtin,
     Code,
 }
 
@@ -1187,17 +1176,7 @@ fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App
         };
         let last = n.saturating_add(1) == count;
         gtk::glib::timeout_add_local_once(Duration::from_millis(delay), move || {
-            // `GROVES_SCREENSHOT_OF=terminal` draws the built-in terminal's window instead.
-            let target: gtk::Window =
-                if std::env::var("GROVES_SCREENSHOT_OF").as_deref() == Ok("terminal") {
-                    gtk::Window::list_toplevels()
-                        .into_iter()
-                        .filter_map(|w| w.downcast::<gtk::Window>().ok())
-                        .find(|w| w.has_css_class("groves-terminal-window"))
-                        .unwrap_or_else(|| window.clone().upcast())
-                } else {
-                    window.clone().upcast()
-                };
+            let target: gtk::Window = window.clone().upcast();
             let (w, h) = (target.width(), target.height());
             let paintable = gtk::WidgetPaintable::new(Some(&target));
             let snapshot = gtk::Snapshot::new();
