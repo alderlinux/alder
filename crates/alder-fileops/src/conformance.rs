@@ -690,7 +690,7 @@ fn await_recents<P: Fn(Duration)>(
 /// The suite for [`Recents`]. `make` returns a fresh, empty list.
 pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> Verdict {
     let mut r = make();
-    let (files, editor) = (app("org.alder.Files"), app("org.alder.Editor"));
+    let (files, editor) = (app("dev.alderlinux.Files"), app("dev.alderlinux.Editor"));
     let keep = RecentsPolicy::keep_last(100);
     let (a, b, c) = (
         pth("/home/me/a.txt")?,
@@ -715,14 +715,14 @@ pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> 
     same(
         listed(&r, 10)?,
         vec![
-            triple("/home/me/b.txt", 2000, "org.alder.Editor"),
-            triple("/home/me/a.txt", 1000, "org.alder.Files"),
+            triple("/home/me/b.txt", 2000, "dev.alderlinux.Editor"),
+            triple("/home/me/a.txt", 1000, "dev.alderlinux.Files"),
         ],
         "newest first, with the app that opened it",
     )?;
     same(
         listed(&r, 1)?,
-        vec![triple("/home/me/b.txt", 2000, "org.alder.Editor")],
+        vec![triple("/home/me/b.txt", 2000, "dev.alderlinux.Editor")],
         "a limit",
     )?;
     // Noting again keeps one entry, with the later time and the latest app.
@@ -733,8 +733,8 @@ pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> 
     same(
         listed(&r, 10)?,
         vec![
-            triple("/home/me/a.txt", 3000, "org.alder.Editor"),
-            triple("/home/me/b.txt", 2000, "org.alder.Editor"),
+            triple("/home/me/a.txt", 3000, "dev.alderlinux.Editor"),
+            triple("/home/me/b.txt", 2000, "dev.alderlinux.Editor"),
         ],
         "one entry per path",
     )?;
@@ -765,8 +765,8 @@ pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> 
     same(
         listed(&r, 10)?,
         vec![
-            triple("/home/me/c.txt", 5000, "org.alder.Files"),
-            triple("/home/me/a.txt", 3000, "org.alder.Editor"),
+            triple("/home/me/c.txt", 5000, "dev.alderlinux.Files"),
+            triple("/home/me/a.txt", 3000, "dev.alderlinux.Editor"),
         ],
         "the oldest go first",
     )?;
@@ -779,8 +779,8 @@ pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> 
     same(
         listed(&r, 10)?,
         vec![
-            triple("/home/me/b.txt", 6000, "org.alder.Files"),
-            triple("/home/me/c.txt", 5000, "org.alder.Files"),
+            triple("/home/me/b.txt", 6000, "dev.alderlinux.Files"),
+            triple("/home/me/c.txt", 5000, "dev.alderlinux.Files"),
         ],
         "entries older than the limit go",
     )?;
@@ -796,7 +796,7 @@ pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> 
     )?;
     same(
         listed(&r, 10)?,
-        vec![triple("/home/me/c.txt", 5000, "org.alder.Files")],
+        vec![triple("/home/me/c.txt", 5000, "dev.alderlinux.Files")],
         "forgotten",
     )?;
     same(r.clear(), Ok(()), "clear")?;
