@@ -34,6 +34,10 @@ That is 94 points. Each is owed by exactly one issue; the backlog's generator re
 
 **A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
 
+### Alder's own apps
+
+The points for the first images of Alder's apps are under [Alder's own apps](milestones.md#alders-own-apps-after-10) in milestones.md. Editor: `DP-17-1` to `DP-17P-n` (`17` to `17p`, sixteen images; the IDs use the image's letter in capitals, e.g. `DP-17D-2`). They are owed by the Editor milestone's issues, which copy the points they build into their acceptance.
+
 ### What does not have points yet
 
 - **The M2 images one by one.** `DP-V3-*` are the ten points that decide M2 across the whole v3 set. [v3.md](v3.md) describes each image element by element, and each gets its own five to ten points in milestones.md before M2 starts.

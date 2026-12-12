@@ -376,6 +376,232 @@
       <div style="position:absolute;right:8px;top:12px;z-index:3;opacity:.55">${winControls()}</div>${p.body}</div>`);
   }
 
+  // ======================= the missing views and states (17h to 17p) =======================
+
+  // ---------- 17h: the Folder view of the sidebar ----------
+  // A tree of the folder the open file lives in. Quiet: one weight, copper only on the file you are in.
+  // item: [depth, kind ('d' open folder, 'D' closed, 'f' file), name, { on, open, dot, ign, ic }]
+  function tree(items) {
+    return `<div class="ed-tree">${items.map(([d, k, name, o = {}]) => `<div class="row ${o.on ? 'on' : ''} ${o.open ? 'open' : ''} ${o.ign ? 'ign' : ''}" style="padding-left:${8 + d * 16}px">
+      <span class="chev">${k === 'f' ? '' : icon(k === 'd' ? 'chevron-down' : 'chevron-right', 14, 2)}</span>${icon(o.ic || (k === 'f' ? 'file' : k === 'd' ? 'folder-open' : 'folder'), 15)}<b>${name}</b>${o.dot ? '<i class="dot"></i>' : ''}${o.tail ? `<span class="tail">${o.tail}</span>` : ''}</div>`).join('')}</div>`;
+  }
+  function folder() {
+    const r = rust();
+    const side = `${sideHead('Folder')}
+      <div class="ed-root">${gchip('rust')}<b>alder</b><span class="tool sm" style="margin-left:auto">${icon('ellipsis', 16)}</span></div>
+      <div class="field ed-filter">${icon('list-filter', 14)}<span>Filter files</span><span class="kbd" style="margin-left:auto">Ctrl P</span></div>
+      ${tree([
+        [0, 'd', 'crates'], [1, 'd', 'alder-shell-model'], [2, 'd', 'src'],
+        [3, 'f', 'model.rs', { on: true, open: true, ic: 'file-code' }], [3, 'f', 'event.rs', { open: true, ic: 'file-code' }], [3, 'f', 'lib.rs', { ic: 'file-code' }],
+        [2, 'f', 'Cargo.toml', { open: true, dot: true }],
+        [1, 'D', 'alder-bar'], [1, 'D', 'alder-launcher'], [1, 'D', 'alder-settings'],
+        [0, 'D', 'design'], [0, 'D', 'docs'],
+        [0, 'D', 'target', { ign: true, tail: 'ignored' }],
+        [0, 'f', 'Cargo.toml', { open: true, dot: true }], [0, 'f', 'Cargo.lock', { ic: 'lock' }], [0, 'f', 'README.md', { ic: 'file-text' }], [0, 'f', 'LICENSE'],
+      ])}
+      <div class="ed-side-foot"><div class="gnote">${icon('boxes', 15)}<span><span class="mono">~/Groves/rust/Projects/alder</span><br>14 folders, 212 files. Hidden files and what <span class="mono">.gitignore</span> names are dimmed, not hidden.</span></div></div>`;
+    return { ...r, side };
+  }
+
+  // ---------- 17i: the main menu ----------
+  function menu() {
+    const mi = (ic, t, keys, o = {}) => `<div class="mi ${o.on ? 'on' : ''}">${ic ? icon(ic, 16) : '<span style="width:16px"></span>'}${t}<span class="tail">${(keys || []).map(k => `<span class="kbd">${k}</span>`).join('')}${o.sub ? icon('chevron-right', 14, 2) : ''}${o.check ? icon('check', 15, 2.2) : ''}</span></div>`;
+    return `<div class="menu ed-menu">
+      ${mi('plus', 'New document', ['Ctrl', 'N'])}${mi('app-window', 'New window', ['Ctrl', 'Shift', 'N'])}
+      ${mi('folder-open', 'Open…', ['Ctrl', 'O'])}${mi('folder-tree', 'Open folder…', ['Ctrl', 'Shift', 'O'])}${mi('clock', 'Open recent', [], { sub: true })}
+      <hr>
+      ${mi('copy', 'Save as…', ['Ctrl', 'Shift', 'S'])}${mi('rotate-ccw', 'Revert to the saved file')}
+      <hr>
+      ${mi('hash', 'Line numbers', [], { check: true })}${mi('type', 'Wrap long lines', [], { check: true })}${mi('columns-2', 'Preview Markdown', ['Ctrl', 'Shift', 'M'], { check: true })}
+      ${mi('panel-right', 'Split view', ['Ctrl', '\\'])}${mi('focus', 'Focus mode', ['F11'])}
+      <hr>
+      ${mi('settings', 'Preferences', ['Ctrl', ','], { on: true })}${mi('keyboard', 'Keyboard shortcuts', ['Ctrl', '?'])}${mi('info', 'About Editor')}</div>`;
+  }
+  function menuPage() {
+    const n = note();
+    return { ...n, actions: `<span class="tool on">${icon('columns-2', 17)}</span><span class="tool">${icon('search', 17)}</span><span class="tool on">${icon('menu', 17)}</span>`, overlay: menu() };
+  }
+
+  // ---------- 17j: Preferences ----------
+  function prefs(o) {
+    const NAV = [['editor', 'pencil', 'Editing'], ['look', 'palette', 'Fonts and colours'], ['files', 'files', 'Files'], ['keys', 'keyboard', 'Keyboard']];
+    const row = (t, sub, ctl) => `<div class="ep-row"><div class="t"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</div>${ctl}</div>`;
+    const drop = h => `<span class="ep-drop">${h}${icon('chevron-down', 14, 2)}</span>`;
+    const sw = on => `<span class="switch ${on ? 'on' : ''}"></span>`;
+    const step = v => `<span class="ep-step"><span>${icon('minus', 14, 2)}</span><b>${v}</b><span>${icon('plus', 14, 2)}</span></span>`;
+    const sample = `<div class="ep-sample"><span class="x-c">// Fonts and colours follow the desk, light or dark</span>
+<span class="x-k">pub fn</span> <span class="x-f">scale</span>(card: <span class="x-t">f64</span>, thumb: <span class="x-t">f64</span>) -> <span class="x-t">f64</span> {
+    card / thumb <span class="x-c">// 216 / 1728</span>
+}</div>`;
+    const left = `
+      <div class="grp"><span class="label">Text</span><div class="list">
+        ${row('Font', '', drop('JetBrains Mono'))}${row('Size', 'Ctrl + and Ctrl − change it for one window', step('13'))}${row('Line height', '', drop('Comfortable'))}${sample}
+      </div></div>
+      <div class="grp"><span class="label">Colours</span><div class="list">
+        ${row('Syntax colours', 'Made from Alder’s palette; follows light and dark', drop('Alder'))}
+        ${row('Highlight the current line', '', sw(true))}${row('Show indent guides and matching brackets', '', sw(true))}</div></div>`;
+    const right = `
+      <div class="grp"><span class="label">Editing</span><div class="list">
+        ${row('Line numbers', '', sw(true))}${row('Wrap long lines', 'Markdown and plain text always wrap', sw(false))}
+        ${row('Tab width', '', step('4'))}${row('Insert spaces instead of tabs', 'Files that already use tabs keep them', sw(true))}${row('Right margin', 'A faint line at 100 columns', sw(false))}</div></div>
+      <div class="grp"><span class="label">Files</span><div class="list">
+        ${row('Save as you type', 'A saved file is written a moment after you stop; nothing asks', sw(true))}
+        ${row('Keep documents that have no file', 'Until you save or close them on purpose', sw(true))}
+        ${row('Strip trailing spaces when saving', '', sw(false))}${row('End files with a newline', '', sw(true))}
+        ${row('Open files as', 'When a file is not valid UTF-8, Editor asks', drop('UTF-8'))}</div></div>`;
+    return win({ x: o.x, y: o.y, w: o.w, h: o.h, active: true, cls: 'ed ed-pref' }, `<div class="split">
+      <aside class="side" style="width:220px"><div style="height:40px;display:flex;align-items:center;gap:9px;padding:0 6px 0 8px;margin-bottom:4px">${appIcon('editor', 22)}<b style="font-weight:640;font-size:13.5px">Editor</b></div>
+        ${NAV.map(n => `<div class="row ${n[0] === 'editor' ? 'on' : ''}">${icon(n[1], 16)}<span>${n[2]}</span></div>`).join('')}</aside>
+      <div class="main"><div class="head gv-head"><h2>Editing</h2><div style="flex:1"></div><span class="tool">${icon('search', 17)}</span>
+        <span style="width:1px;height:18px;background:var(--hairline-strong);margin:0 4px"></span>${winControls()}</div>
+        <div class="ep-body"><div>${left}</div><div>${right}</div></div></div></div>`);
+  }
+
+  // ---------- 17k: a read-only file of the system ----------
+  function readonly() {
+    const SSHD = [
+      '[Unit]', 'Description=OpenSSH server daemon', 'Documentation=man:sshd(8) man:sshd_config(5)', 'After=network.target sshd-keygen.target', 'Wants=sshd-keygen.target', '',
+      '[Service]', 'Type=notify', 'EnvironmentFile=-/etc/sysconfig/sshd', 'ExecStart=/usr/sbin/sshd -D $OPTIONS', 'ExecReload=/bin/kill -HUP $MAINPID', 'KillMode=process', 'Restart=on-failure', 'RestartSec=42s', '',
+      '[Install]', 'WantedBy=multi-user.target',
+    ];
+    const tabs = [{ name: 'sshd.service', ic: 'lock', on: true }, { name: 'Lisbon in March.md' }];
+    const banner = `<div class="ed-ban lock"><span class="gico">${icon('lock', 16)}</span>
+      <div class="tt"><b>This file is part of Alder and can’t be changed</b><small><span class="mono">/usr</span> is read-only, and each update replaces it. To change how it behaves, put your change in <span class="mono">/etc</span>, which updates keep.</small></div>
+      <div class="acts"><span class="btn sm">Save a copy…</span><span class="btn sm primary">${icon('pencil', 14)}Make an override in /etc</span></div></div>`;
+    return { tabs, banner, actions: actions(),
+      crumb: crumb({ host: 'System', hostIcon: 'lock', path: ['usr', 'lib', 'systemd', 'system', 'sshd.service'], meta: ['systemd unit', 'Ln 1, Col 1', 'Read-only'], save: `<span class="st">${icon('lock', 13)}Can’t be edited</span>` }),
+      body: code(SSHD, { lang: 'toml', style: '' }) };
+  }
+
+  // ---------- 17l: a very large file ----------
+  function large() {
+    const L = (t, c) => ({ t, cls: c });
+    const base = 18204320;
+    const rows = [
+      '2026-12-09T22:14:03.118Z INFO  alder-bar: model rebuilt, 41 windows',
+      '2026-12-09T22:14:03.121Z DEBUG kwin: focus changed, id=0x4a00012',
+      '2026-12-09T22:14:03.121Z DEBUG alder-bar: apply Focused { id: Some(WindowId(74)) }',
+      '2026-12-09T22:14:03.402Z INFO  groves: rust cgroup sample, cpu=312ms mem=5.1G',
+      '2026-12-09T22:14:03.402Z INFO  groves: work cgroup sample, cpu=3ms mem=0.8G',
+      '2026-12-09T22:14:04.017Z WARN  alder-bar: stale handle after reset, id=0x4a00009',
+      '2026-12-09T22:14:04.017Z DEBUG alder-bar: ignoring Closed for unknown window',
+      '2026-12-09T22:14:04.230Z INFO  alder-launcher: index ready, 2,114 entries',
+      '2026-12-09T22:14:05.118Z DEBUG kwin: focus changed, id=0x4a00031',
+      '2026-12-09T22:14:05.118Z DEBUG alder-bar: apply Focused { id: Some(WindowId(81)) }',
+      '2026-12-09T22:14:05.402Z INFO  groves: rust cgroup sample, cpu=298ms mem=5.1G',
+      '2026-12-09T22:14:05.402Z INFO  groves: work cgroup sample, cpu=2ms mem=0.8G',
+      '2026-12-09T22:14:06.044Z ERROR zbus: connection reset by peer, retrying in 200ms',
+      '2026-12-09T22:14:06.246Z INFO  zbus: reconnected',
+      '2026-12-09T22:14:06.247Z DEBUG alder-bar: resync, snapshot of 41 windows',
+      '2026-12-09T22:14:06.250Z INFO  alder-bar: model rebuilt, 41 windows',
+      '2026-12-09T22:14:07.118Z DEBUG kwin: focus changed, id=0x4a00012',
+      '2026-12-09T22:14:07.402Z INFO  groves: rust cgroup sample, cpu=305ms mem=5.2G',
+      '2026-12-09T22:14:07.402Z INFO  groves: work cgroup sample, cpu=3ms mem=0.8G',
+      '2026-12-09T22:14:08.011Z DEBUG alder-bar: apply Opened { id: WindowId(82), app: "files" }',
+      '2026-12-09T22:14:08.019Z DEBUG kwin: window mapped, id=0x4a00044',
+      '2026-12-09T22:14:08.402Z INFO  groves: rust cgroup sample, cpu=311ms mem=5.2G',
+    ].map((t, i) => ({ t, no: (base + i).toLocaleString('en-US') }));
+    const code1 = code(rows, { lang: 'plain', cur: 12, noCaret: true }).replace('class="ed-code"', 'class="ed-code wide"').replace(/(ERROR|WARN)/g, '<span class="lg-$1">$1</span>');
+    const banner = `<div class="ed-ban info"><span class="gico">${icon('hourglass', 16)}</span>
+      <div class="tt"><b>A large file: 2.4 GB, 31 million lines</b><small>Opened for reading, straight from the disk. Syntax colours, the outline and editing are off so it stays fast; search still covers the whole file.</small></div>
+      <div class="acts"><span class="btn sm">Open with…</span><span class="btn sm">Edit anyway</span></div></div>`;
+    const tabs = [{ name: 'alder-shell.log', ic: 'scroll-text', on: true }, { name: 'Lisbon in March.md' }];
+    const sb = `<div class="ed-sbar"><i style="top:58%"></i></div>`;
+    const jump = `<div class="ed-jump"><span>${icon('arrow-down-to-line', 14)}Jump to the end</span><span class="kbd">Ctrl</span><span class="kbd">End</span></div>`;
+    return { tabs, banner, actions: actions({ find: false }),
+      crumb: crumb({ host: 'Home', hostIcon: 'house', path: ['.local', 'state', 'alder', 'alder-shell.log'], meta: ['Plain text', 'Ln 18,204,332', '2.4 GB'], save: `<span class="st">${icon('eye', 13)}Read only</span>` }),
+      body: `${code1}${sb}${jump}` };
+  }
+
+  // ---------- 17m: a binary file ----------
+  function binary() {
+    const bytes = [];
+    const put = (at, arr) => arr.forEach((b, i) => bytes[at + i] = b);
+    const asc = s => [...s].map(c => c.charCodeAt(0));
+    put(0, asc('SQLite format 3\0'));
+    put(16, [0x10, 0x00, 0x01, 0x01, 0x00, 0x40, 0x20, 0x20, 0x00, 0x00, 0x00, 0x1A, 0x00, 0x00, 0x00, 0x04]);
+    put(32, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 4]);
+    put(48, [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+    put(64, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x2E, 0x7A]);
+    put(0x1000 - 16, asc('\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0'));
+    const rowHex = (off) => { const r = []; for (let i = 0; i < 16; i++) r.push(bytes[off + i] ?? 0); return r; };
+    const line = (off, r) => `<div class="hx ${r.some(b => b) ? '' : 'z'}"><span class="o">${off.toString(16).padStart(8, '0')}</span><span class="b">${r.map((b, i) => `<i class="${b ? '' : 'nz'} ${i === 8 ? 'gap' : ''}">${b.toString(16).padStart(2, '0')}</i>`).join('')}</span><span class="a">${r.map(b => b >= 32 && b < 127 ? esc(String.fromCharCode(b)) : '<u>·</u>').join('')}</span></div>`;
+    const tail = asc('\x0d\x01\x08\x2fCREATE TABLE notes(id INTEGER PRIMARY KEY, title TEXT, body TEXT, edited INT)\0\0\0\0\0\0\0');
+    const rows = [];
+    for (let o = 0; o < 80; o += 16) rows.push(line(o, rowHex(o)));
+    rows.push(`<div class="hx fold"><span>${icon('chevrons-up-down', 13, 2)}4,016 bytes, all zero</span></div>`);
+    for (let i = 0; i < 6; i++) { const r = Array.from({ length: 16 }, (_, k) => tail[i * 16 + k] ?? 0); rows.push(line(0xFB0 + 16 * 0 + i * 16 + 0x1000 - 0xFB0, r)); }
+    rows.push(line(0x1060, new Array(16).fill(0)));
+    rows.push(`<div class="hx fold"><span>${icon('chevrons-up-down', 13, 2)}Up to 0x2000, 8,192 bytes in all</span></div>`);
+    const tabs = [{ name: 'notes.db', ic: 'binary', on: true }, { name: 'Lisbon in March.md' }];
+    const banner = `<div class="ed-ban info"><span class="gico">${icon('binary', 16)}</span>
+      <div class="tt"><b>This isn’t a text file</b><small>It holds bytes that aren’t text (a SQLite database, 8 KB). Editor shows them as they are and won’t change them.</small></div>
+      <div class="acts"><span class="btn sm">Open with…</span><span class="btn sm">Read as text anyway</span></div></div>`;
+    return { tabs, banner, actions: actions(),
+      crumb: crumb({ host: 'Home', hostIcon: 'house', path: ['Documents', 'notes.db'], meta: ['Bytes', '8,192 bytes', 'Offset 0x00000000'], save: `<span class="st">${icon('eye', 13)}Read only</span>` }),
+      body: `<div class="ed-hex"><div class="hh"><span class="o">Offset</span><span class="b">${Array.from({ length: 16 }, (_, i) => `<i class="${i === 8 ? 'gap' : ''}">${i.toString(16).toUpperCase().padStart(2, '0')}</i>`).join('')}</span><span class="a">Text</span></div>${rows.join('')}</div>` };
+  }
+
+  // ---------- 17n: an encoding that is not UTF-8 ----------
+  function encoding() {
+    const CSV = [
+      'Date;Where;What;Amount', '2026-03-13;Café São Jorge;Lunch;€ 14,20', '2026-03-13;Mercado da Ribeira;Pastéis de nata;€ 6,80', '2026-03-14;Elétrico 28;Day ticket;€ 6,80',
+      '2026-03-14;Cervejaria Ramiro;Prawns, steak roll;€ 52,00', '2026-03-15;Livraria Bertrand;Postcards;€ 9,50', '2026-03-15;Pastelaria Alfama;Bica e pão com chouriço;€ 4,60', '2026-03-16;Aerobus;Airport;€ 4,00', '',
+    ];
+    const tabs = [{ name: 'Lisbon-expenses.csv', ic: 'table', on: true }, { name: 'Lisbon in March.md' }];
+    const banner = `<div class="ed-ban warn"><span class="gico">${icon('languages', 16)}</span>
+      <div class="tt"><b>This file isn’t UTF-8</b><small>Reading it as UTF-8 would damage <em>é</em>, <em>ã</em> and <em>€</em>. Editor chose Windows-1252 from the bytes. Check the text, or choose another.</small></div>
+      <div class="acts"><span class="btn sm primary">Looks right</span></div></div>`;
+    const cand = (name, sub, line, o = {}) => `<div class="ec ${o.on ? 'on' : ''}"><span class="rd ${o.on ? 'on' : ''}">${o.on ? icon('check', 10, 3) : ''}</span><div class="t"><b>${name}${o.guess ? '<span class="chip">Guessed</span>' : ''}</b><small>${sub}</small><code class="${o.bad ? 'bad' : ''}">${line}</code></div></div>`;
+    const pop = `<div class="menu ed-enc">
+      <div class="eh"><b>Read this file as</b><small>The second line of the file, in each</small></div>
+      ${cand('Windows-1252', 'Western European, Microsoft', 'Café São Jorge · € 14,20', { on: true, guess: true })}
+      ${cand('UTF-8', 'Unicode, the default', 'Caf<u>�</u> S<u>�</u>o Jorge · <u>�</u> 14,20', { bad: true })}
+      ${cand('ISO-8859-15', 'Western European, with €', 'Café São Jorge · <u>▯</u> 14,20', { bad: true })}
+      ${cand('Mac Roman', 'Western European, Apple', 'Café São Jorge · <u>Ä</u> 14,20', { bad: true })}
+      <div class="mi">${icon('search', 15)}More encodings…</div><hr>
+      <div class="ef"><div class="t"><b>Save as UTF-8</b><small>Convert the file when saved. Other programs that read it may expect Windows-1252.</small></div><span class="switch"></span></div></div>`;
+    return { tabs, banner, actions: actions(),
+      crumb: crumb({ host: 'Documents', hostIcon: 'folder', path: ['Lisbon', 'Lisbon-expenses.csv'], meta: ['CSV', 'Ln 2, Col 18', '<span class="encb on">Windows-1252' + icon('chevron-down', 12, 2) + '</span>'], save: 'saved' }),
+      body: code(CSV, { lang: 'plain', cur: 1, col: 17 }), overlay: pop };
+  }
+
+  // ---------- 17o: split view ----------
+  function split() {
+    const A = [
+      'pub struct BarModel {', '    windows: BTreeMap<WindowId, Window>,', '    focused: Option<WindowId>,', '    pinned: Vec<AppId>,', '}', '',
+      'impl BarModel {', '    pub fn apply(&mut self, event: CompositorEvent) {', '        match event {', '            CompositorEvent::Opened { id, app, .. } => {',
+      '                self.windows.insert(id, Window::new(app));', '            }', '            CompositorEvent::Closed { id } => {', '                self.windows.remove(&id);', '            }', '            CompositorEvent::Focused { id } => {',
+      '                self.focused = id;', '            }', '        }', '    }', '}', '',
+    ];
+    const B = [
+      '/// What KWin tells the bar, one fact at a time.', '#[derive(Debug, Clone)]', 'pub enum CompositorEvent {', '    Opened { id: WindowId, app: AppId, title: String },', '    Closed { id: WindowId },',
+      '    Focused { id: Option<WindowId> },', '    Snapshot(Snapshot),', '}', '', 'pub struct Snapshot {', '    pub windows: Vec<(WindowId, Window)>,', '    pub focused: Option<WindowId>,', '}', '', 'impl Snapshot {',
+      '    /// Never trust a snapshot older than the last reset.', '    pub fn is_stale(&self, reset: u64) -> bool {', '        self.epoch < reset', '    }', '}', '', '',
+    ];
+    const pane = (tabN, ic, path, lines, o) => `<div class="ed-pane ${o.on ? 'on' : ''}"><div class="ph">${icon(ic, 14)}<b>${tabN}</b><span>${path}</span>${o.dot ? '<i class="dot"></i>' : ''}<span class="tool sm" style="margin-left:auto">${icon('x', 14, 2)}</span></div>
+      ${code(lines, { lang: 'rust', guides: true, cur: o.cur, col: o.col, noCaret: !o.on, hits: o.hits })}</div>`;
+    const hits = [];
+    A.forEach((l, i) => { const k = l.indexOf('focused'); if (k >= 0 && false) hits.push([i, k, k + 7]); });
+    const tabs = [{ name: 'model.rs', ic: 'file-code', on: true, grove: 'rust' }, { name: 'event.rs', ic: 'file-code' }];
+    const actionsS = `<span class="tool on">${icon('panel-right', 17)}</span><span class="tool">${icon('search', 17)}</span><span class="tool">${icon('menu', 17)}</span>`;
+    return { tabs, actions: actionsS,
+      crumb: crumb({ grove: 'rust', path: ['Projects', 'alder', 'crates', 'alder-shell-model', 'src'], meta: ['Two files side by side', 'Rust', 'Spaces: 4'], save: 'saved' }),
+      body: `${pane('model.rs', 'file-code', 'Ln 17, Col 26', A, { on: true, cur: 16, col: 25 })}<div class="ed-split"></div>${pane('event.rs', 'file-code', 'Ln 6, Col 1', B, { cur: 5 })}` };
+  }
+
+  // ---------- 17p: a save that failed ----------
+  function failed() {
+    const n = note();
+    const tabs = [{ name: 'Lisbon in March.md', on: true, dot: true, ic: 'triangle-alert' }, { name: 'Groceries.md' }, { name: 'Untitled 1', ic: 'file', dot: true }];
+    const banner = `<div class="ed-ban err"><span class="gico">${icon('usb', 16)}</span>
+      <div class="tt"><b>Couldn’t save Lisbon in March.md</b><small>The drive “Rowan’s stick” was removed. Your 12 unsaved lines are kept safe in Editor and nothing is lost; Editor tries again when the drive is back.</small></div>
+      <div class="acts"><span class="btn sm">Save as…</span><span class="btn sm primary">Save a copy in Documents</span></div></div>`;
+    return { ...n, tabs, banner, side: undefined, actions: actions({ preview: 'on' }),
+      crumb: crumb({ host: 'Rowan’s stick', hostIcon: 'usb', path: ['Trips', 'Lisbon in March.md'], meta: ['Markdown', 'Ln 20, Col 25'], save: `<span class="st fail">${icon('circle-alert', 14)}Not saved</span>` }),
+      body: n.body };
+  }
+
   const GEOM = { x: 214, y: 76, w: 1300, h: 828 };
-  window.Editor = { app, bare, code, crumb, outline, note, rust, palette, changed, system, find, focus, actions, GEOM };
+  window.Editor = { app, bare, code, crumb, outline, note, rust, palette, changed, system, find, focus, actions, tree, folder, menu, menuPage, prefs, readonly, large, binary, encoding, split, failed, GEOM };
 })();
