@@ -61,7 +61,7 @@ Each is tracked as an issue labelled `risk` and reviewed when a milestone closes
 - **A source-built OS.** Alder derives from a Fedora `bootc` base.
 - **A compositor, a toolkit, or a second compositor backend.**
 - **Plasma's shell, and a second desktop layout.** One desktop model until 1.0.
-- **Alder's own Files, terminal, text editor, browser or store.** GNOME's Files and Text Editor, Ghostty, Chrome, Bazaar.
+- **Alder's own Files, text editor, browser or store.** GNOME's Files and Text Editor, Chrome, Bazaar. Alder writes its own Terminal (#297).
 - **Broad hardware support as a promise.** Two or three reference machines are tuned and measured. Others run untuned.
 - **Homebrew or any package manager on the host.** Command-line tools live in groves.
 - **uutils as a requirement, systemd-homed.** Neither blocks a desktop.

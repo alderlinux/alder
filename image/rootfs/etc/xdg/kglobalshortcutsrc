@@ -1,5 +1,0 @@
-[services][com.mitchellh.ghostty.desktop]
-_launch=Ctrl+Alt+T
-
-[services][org.alder.TerminalSystem.desktop]
-_launch=Ctrl+Alt+Shift+T

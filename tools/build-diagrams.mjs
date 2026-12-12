@@ -87,7 +87,7 @@ function legend(right) {
   const rows = [
     ['Apps', ['What people install', 'and work in'], [
       ['Flatpak apps', 'Flathub: browsers, GTK and Electron apps, each sandboxed', 'up', 2],
-      ['GNOME apps, Ghostty, Bazaar', 'Files, Text Editor, the terminal and the store, in Alder’s colours', 'up', 2.2],
+      ['GNOME apps, Bazaar', 'Files, Text Editor, the terminal and the store, in Alder’s colours', 'up', 2.2],
       ['Alder apps', 'Settings, Welcome, updates, installer. GTK 4 and libadwaita', 'alder', 1.8],
       ['Groves', 'development environments on rootless Podman. On Flathub first', 'alder', 1.7]]],
     ['Shell', ['Everything on screen', 'that is not an app'], [
@@ -98,7 +98,7 @@ function legend(right) {
       ['KWin effects, decoration', 'window motion, title bars, overview look', 'alder', 1.25],
       ['Lock and login', 'QML themes for KDE’s locker and login', 'alder', 1.1]]],
     ['Design system', ['One look, shared by', 'every toolkit'], [
-      ['alder-theme-bridges', 'tokens.json → stylesheet, GTK and KDE colours, QML constants, Ghostty and VS Code themes', 'alder', 2.4],
+      ['alder-theme-bridges', 'tokens.json → stylesheet, GTK and KDE colours, QML constants, VS Code theme', 'alder', 2.4],
       ['GTK 4 + libadwaita', 'the toolkit of the shell and the apps, through gtk4-rs and Relm4, with gtk4-layer-shell', 'up', 2.1],
       ['Appearance service', 'one writer applies style and accent everywhere', 'alder', 1.6]]],
     ['Session services', ['Long-lived and', 'restartable'], [
@@ -227,7 +227,7 @@ function legend(right) {
     ['Image and release', [[0, 2, 'A→B→A', 'alder'], [2, 6, 'CI, signing, installer image, background staging', 'alder'], [6, 10, 'update UI, rollback, release notes', 'alder'], [10, 24, 'installer, first run, sealed boot when upstream is ready', 'alder']]],
     ['Shell', [[0, 2, 'taskbar gate', 'alder'], [2, 6, 'taskbar, launcher, toasts, quick settings', 'alder'], [6, 10, 'notification centre, live previews, app grid', 'alder'], [10, 24, 'gestures, session restore, docking, every keyboard path', 'alder']]],
     ['KWin and design system', [[0, 2, 'effect, lock', 'alder'], [2, 6, 'stylesheet, bridges, effects, frost', 'alder'], [6, 24, 'overview, decoration, dark, the “looks right” matrix, every state drawn', 'alder']]],
-    ['Apps and settings', [[2, 6, 'Ghostty, Bazaar, GNOME apps', 'alder'], [6, 10, 'Alder’s Settings, Welcome', 'alder'], [10, 24, 'Settings complete, curated Flatpak set, third-party Qt', 'alder']]],
+    ['Apps and settings', [[2, 6, 'Bazaar, GNOME apps', 'alder'], [6, 10, 'Alder’s Settings, Welcome', 'alder'], [10, 24, 'Settings complete, curated Flatpak set, third-party Qt', 'alder']]],
     ['Polish', [[0, 2, 'text lab, rig', 'alder'], [2, 6, 'first laptop tuned', 'alder'], [6, 10, 'budgets met on two machines', 'alder'], [10, 24, 'accessibility, input methods, translations, third machine, docs', 'alder']]],
   ];
   let y = top + 92;

@@ -1,8 +1,9 @@
 #!/bin/sh
-# What a new Ghostty window or tab runs (Ghostty's `command`, seeded in /usr/share/alder/ghostty/config;
-# issue 184): a shell in the user's default grove, so the read-only host is never the first thing
-# anyone sees. With no default grove, or when it cannot be entered, the host shell, with one line
-# saying why and what to do. The host stays one entry away: "Terminal (Alder system)".
+# What a new terminal window or tab runs (issue 184): a shell in the user's default grove, so the
+# read-only host is never the first thing anyone sees. With no default grove, or when it cannot be
+# entered, the host shell, with one line saying why and what to do.
+# No caller yet: the image ships no terminal until Alder Terminal (#297, #367) does, and that is
+# what will run this.
 # POSIX sh on purpose: it runs before anything is set up.
 if name=$(groves default 2>/dev/null) && [ -n "$name" ]; then
     start=$(date +%s)

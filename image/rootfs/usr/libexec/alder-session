@@ -13,13 +13,6 @@ export QT_QPA_PLATFORMTHEME=kde
 export PLASMA_DEFAULT_SHELL=org.alder.shell
 export XDG_CONFIG_DIRS="${XDG_CONFIG_DIRS:-/etc/xdg}"
 
-# Ghostty reads only the user's own configuration (no system-wide path): give a user who has none
-# Alder's starting file once. It is theirs from then on; the themes it names come from /usr.
-if [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/ghostty" ]; then
-    mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/ghostty" &&
-        cp /usr/share/alder/ghostty/config "${XDG_CONFIG_HOME:-$HOME/.config}/ghostty/config"
-fi
-
 systemctl --user import-environment
 dbus-update-activation-environment --systemd --all 2>/dev/null
 
