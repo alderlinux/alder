@@ -119,7 +119,7 @@
   --terminal-selection: #B85C2A26;
   --terminal-green: #2F6548;
   --terminal-red: #B5443A;
-  --terminal-blue: #2F6A8C;
+  --terminal-blue: #3B6E8F;
   --terminal-yellow: #855C0E;
   --terminal-magenta: #57448A;
   --terminal-cyan: #2F6F83;
@@ -140,10 +140,10 @@
   --syntax-macro: #E68A80;
   --syntax-comment: #7E786F;
   --syntax-background: #23211F;
-  --terminal-background: #1A1917;
-  --terminal-foreground: #E4DFD5;
+  --terminal-background: #181715;
+  --terminal-foreground: #EFEBE3;
   --terminal-selection: #E08A5233;
-  --terminal-green: #8FCBA6;
+  --terminal-green: #8CCBA6;
   --terminal-red: #E0736A;
   --terminal-blue: #74A9CC;
   --terminal-yellow: #E0B04E;

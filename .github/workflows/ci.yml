@@ -139,6 +139,8 @@ jobs:
       - run: image/check-release.sh
       # The lock screen's QML tokens are generated from design/tokens.json; a stale copy fails here.
       - run: node tools/build-lock-tokens.mjs && git diff --exit-code -- image/rootfs/usr/share/plasma
+      # The mockups' tokens.css (the Terminal's colours included) is generated from the same file.
+      - run: node tools/build-tokens.mjs && git diff --exit-code -- design/mockups/src/tokens.css
 
   # Tiers, layers and every error-level finding held by tauten-baseline.json,
   # which can only shrink. Pinned cargo-tauten release, digest checked by the
