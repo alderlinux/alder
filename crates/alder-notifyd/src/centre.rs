@@ -86,7 +86,7 @@ fn open_notification_settings() {
     let ctx = gdk::Display::default().map(|d| d.app_launch_context());
     if let Some(info) = gio_unix::DesktopAppInfo::new("kcm_notifications.desktop") {
         if let Err(e) = info.launch(&[], ctx.as_ref()) {
-            eprintln!("notification centre: settings: {e}");
+            tracing::warn!(error = %e, "could not open the notification settings");
         }
     }
 }

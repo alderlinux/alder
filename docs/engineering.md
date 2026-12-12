@@ -43,6 +43,7 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`alder-apps`** | core | model | Which apps are installed and who opens what. `catalog` (#461): `AppEntry`, `MimeType`, `Origin`, the `Apps` port, `FakeApps` and its conformance suite, `parse_entry` for desktop entries. Later modules: `open` and `door` (#462). Depends on `alder-domain` only. |
 | **`alder-shell-model`** | core | model | What the shell shows, with no toolkit and no compositor: the window list, the taskbar, the pager, launcher results, notification presentation, quick settings. Interns domain values and calls the kernel. Produces plain-data view models. |
 | `alder-update-core` | core | model | The update protocol as a sans-IO machine: events from bootc and the registry in, commands out. Release metadata. |
+| **`alder-log`** | edge | adapter | The one logging initialiser (#473): `alder_log::init(&AppId)` installs `tracing` with a journald layer (identifier is the app id) and a filter from `ALDER_LOG`, or standard error with a one-time warning if there is no journal. Rings 0 and 1 do not log. |
 | **`alder-kwin`** | edge | adapter | The only code that speaks to KWin: the window list and virtual desktops in, model events out; shell actions in, requests out. A thin internal boundary, not a swappable backend. |
 | **`alder-procfs`** | edge | adapter | `/proc` and cgroup v2 behind `alder-proc`'s ports `Procs`, `Cgroups` and `Signals`: parsers that never panic, and a signal that is sent only after the pid's start time is read again (PS2). Passes the conformance suite the fakes pass. |
 | **`alder-system`** | edge | adapter | D-Bus clients behind ports: NetworkManager, BlueZ, UPower, PipeWire/WirePlumber, logind, the notification bus name, the settings portal, Groves' interface. |
@@ -55,7 +56,7 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`alder-fileops`** | core | model | File operations, contract first: the nominal types (`Path`, `Name`, `Stamp`, `EntryId`, `JobId`, `Entry`, `FsError`), the ports `Tree`, `Trash` and `Volumes`, and `MemFs`, the in-memory filesystem with failure injection that app fixtures and the save protocol's fault tests build on. The job machine, the undo journal and the save protocol join it later. |
 | **`alder-daylight`** | core | model | Which wallpaper mood (day, dusk, night) an instant belongs to: offline sunrise and sunset from the timezone's coordinates, fixed hours as the fallback, polar day and night. The schedule a later automatic dark mode can share. Sans-IO; property-tested. |
 | **`alder-wallpaper`**, **`alder-lockd`** | edge | app | The wallpaper's background layer surface; the bridge from logind's `Lock` to KWin's screen locker. |
-| **`xtask`** | edge | tools | Workspace maintenance commands. `cargo xtask graph` fails on R1–R7 findings using Cargo's resolved dependencies and `rings.toml`; `--self-check` verifies the detector with planted edges and omissions. `cargo xtask taste tokens` is the token-only lint. `cargo xtask shot` photographs a program's first window in a headless Wayland session (docs/design-parity.md). |
+| **`xtask`** | edge | tools | Workspace maintenance commands. `cargo xtask graph` fails on R1–R7 findings using Cargo's resolved dependencies and `rings.toml`; `--self-check` verifies the detector with planted edges and omissions. `cargo xtask logging [--deny]` lists `println!`, `eprintln!` and `dbg!` outside the entry points in `tools/xtask/print-allowed.toml` (reporting only until #474). `cargo xtask taste tokens` is the token-only lint. `cargo xtask shot` photographs a program's first window in a headless Wayland session (docs/design-parity.md). |
 | **`gallery`** | edge | tools | A window that shows what the kit draws: the palette and the type scale, then one page per kit widget, light or dark. A kit issue adds its page to the registry in `tools/gallery/src/pages.rs`. |
 | `alder-settings`, `alder-welcome`, `alder-installer` | edge | app | Alder's Settings (with the appearance service), first run, the installer's front end. |
 | **`groves-kernel`** | kernel | kernel | The lifecycle's `step` and the reconciliation function, over plain data. Proved. |
@@ -125,6 +126,15 @@ The two seeded crates were written before the profile was adopted. `tauten-basel
 ### What the profile does not cover
 
 GTK, Relm4 and QML code cannot be proved and is only partly testable. It is checked three other ways: offscreen renders compared with the mockups, measurements on reference hardware, and the rule that it holds no decisions. The honest boundary is stated in [verification.md](verification.md).
+
+## Logging
+
+Every binary logs with `tracing` to the systemd journal, from day one (owner decision, 12 December 2026). The crate is `alder-log` (#473); a binary calls `alder_log::init(&AppId)` first in `main` and then uses `tracing::{error, warn, info, debug}`. Rings 0 and 1 do not log and do not depend on `tracing`: they return values and typed errors, and rings 2 and 4 log them. `println!`, `eprintln!` and `dbg!` belong only to command-line entry points whose output is their interface, listed in `tools/xtask/print-allowed.toml`; `cargo xtask logging` reports the rest.
+
+- **Levels.** `error`: the user lost something, or a service Alder needs is gone. `warn`: degraded; carried on without something. `info`: lifecycle, one line per event. `debug`: per request or per frame; off unless asked for.
+- **Fields, not formatted text.** `tracing::warn!(file = %path.display(), error = %e, "could not save the history")`. A field is a journal field, so it can be filtered on.
+- **Never logged.** File contents, the clipboard, passwords and tokens, notification bodies, and the full command lines of other people's processes.
+- **Reading a log.** `journalctl --user -t <app id> -f` follows one app; add `-o json` for the fields. `ALDER_LOG=debug` (or `warn,alder_notifyd=debug`) in the app's environment changes the filter; the default is `info`. With no journal (a test, a container) lines go to standard error.
 
 ## Supply chain
 

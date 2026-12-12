@@ -71,12 +71,12 @@ pub fn save(model: &Notifications, times: &HashMap<u32, i64>) {
     let p = path();
     if let Some(dir) = p.parent() {
         if let Err(e) = std::fs::create_dir_all(dir) {
-            eprintln!("notification history: {}: {e}", dir.display());
+            tracing::warn!(dir = %dir.display(), error = %e, "could not create the history directory");
         }
     }
     let bytes = file.to_variant().data_as_bytes();
     if let Err(e) = glib::file_set_contents(&p, &bytes) {
-        eprintln!("notification history: {}: {e}", p.display());
+        tracing::warn!(file = %p.display(), error = %e, "could not save the history");
     }
 }
 
@@ -88,7 +88,7 @@ pub fn load(model: &mut Notifications, times: &mut HashMap<u32, i64>) {
     let ty = File::static_variant_type();
     let v = glib::Variant::from_bytes_with_type(&glib::Bytes::from_owned(bytes), &ty);
     let Some((dnd, rows)) = v.get::<File>() else {
-        eprintln!("notification history: unreadable, starting empty");
+        tracing::warn!("the saved history is unreadable; starting empty");
         return;
     };
     model.set_do_not_disturb(dnd);

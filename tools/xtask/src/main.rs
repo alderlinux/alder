@@ -1,4 +1,5 @@
 mod graph;
+mod logging;
 mod plants;
 mod shot;
 mod taste;
@@ -16,10 +17,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         return taste::run(&args[1..], &root.canonicalize()?);
     }
+    if let Some((cmd, flags)) = args.split_first()
+        && cmd == "logging"
+    {
+        return run_logging(flags);
+    }
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask taste tokens | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask taste tokens | logging [--deny] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([
@@ -53,6 +59,29 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err(format!("{} architecture finding(s)", findings.len()).into());
         }
         println!("no architecture findings");
+    }
+    Ok(())
+}
+
+/// Reports where the workspace prints instead of logging.
+fn run_logging(flags: &[String]) -> Result<(), Box<dyn Error>> {
+    let deny = match flags {
+        [] => false,
+        [flag] if flag == "--deny" => true,
+        _ => return Err("usage: cargo xtask logging [--deny]".into()),
+    };
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sites = logging::find(&fs::canonicalize(root)?)?;
+    for site in &sites {
+        println!("{}:{}: {}", site.file, site.line, site.text);
+    }
+    println!(
+        "{} printing site(s) outside the allowed entry points{}",
+        sites.len(),
+        if deny { "" } else { "; reporting only" }
+    );
+    if deny && !sites.is_empty() {
+        return Err("printing outside the allowed entry points".into());
     }
     Ok(())
 }

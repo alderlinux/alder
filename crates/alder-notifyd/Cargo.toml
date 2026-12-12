@@ -12,8 +12,11 @@ layer = "app"
 
 [dependencies]
 gio-unix = "0.22"
+alder-domain = { path = "../alder-domain" }
+alder-log = { path = "../alder-log" }
 alder-shell-model = { path = "../alder-shell-model" }
 alder-ui = { path = "../alder-ui" }
 alder-tokens = { path = "../alder-tokens" }
 gtk4 = { version = "0.11", features = ["v4_12"] }
 gtk4-layer-shell = "0.9"
+tracing = { version = "0.1", default-features = false, features = ["std"] }
