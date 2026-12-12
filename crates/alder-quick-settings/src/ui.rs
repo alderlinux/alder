@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use alder_apps::open::{Launch, Launcher};
 use alder_domain::AppId;
+use alder_shell_model::desk::QuickTile;
 use alder_shell_model::quick::{
     Battery, Bluetooth, Profile, Tile, Volume, Wifi, bluetooth_tile, profile_tile, wifi_tile,
 };
@@ -73,6 +74,9 @@ impl Readings {
     }
 }
 
+/// A tile as drawn: which, how it looks, what a press does, and the Settings page behind it.
+type Offer = (QuickTile, Tile, Box<dyn Fn(&Rc<Panel>)>, &'static str);
+
 pub struct Panel {
     window: gtk::Window,
     body: gtk::Box,
@@ -83,6 +87,9 @@ pub struct Panel {
     /// A slider drag in progress: do not rebuild the widgets under the user's finger.
     dragging: Cell<bool>,
     last: RefCell<Option<Readings>>,
+    /// The tiles shown and their order, from `desk.toml` (`[quick_settings] tiles`).
+    tiles: RefCell<Vec<QuickTile>>,
+    following: RefCell<Option<alder_config_gio::Followed>>,
 }
 
 fn open_settings(page: &str) {
@@ -138,7 +145,10 @@ impl Panel {
             open: Cell::new(false),
             dragging: Cell::new(false),
             last: RefCell::default(),
+            tiles: RefCell::default(),
+            following: RefCell::default(),
         });
+        p.follow_tiles();
 
         // A click outside the panel closes it; one on the panel does not.
         let inside = gtk::GestureClick::new();
@@ -206,6 +216,21 @@ impl Panel {
     }
 
     /// Re-read the machine and redraw, unless closed or mid-drag.
+    /// Read the tiles from `desk.toml` and follow the file: an open panel redraws.
+    fn follow_tiles(self: &Rc<Self>) {
+        use alder_config::{ConfigStore, areas::desk};
+        let store = alder_config_gio::Store::open();
+        let (config, _diagnostics) = store.get(&desk::SCHEMA);
+        *self.tiles.borrow_mut() = alder_shell_model::desk::tiles(&config);
+        let p = Rc::downgrade(self);
+        let followed = store.follow(&desk::SCHEMA, move |update| {
+            let Some(p) = p.upgrade() else { return };
+            *p.tiles.borrow_mut() = alder_shell_model::desk::tiles(&update.config);
+            p.refresh();
+        });
+        *self.following.borrow_mut() = Some(followed);
+    }
+
     fn refresh(self: &Rc<Self>) {
         if !self.open.get() || self.dragging.get() {
             return;
@@ -252,18 +277,21 @@ impl Panel {
         } else {
             offered
         };
-        let tiles: [(Tile, Box<dyn Fn(&Rc<Panel>)>, &str); 3] = [
+        let mut all: Vec<Offer> = vec![
             (
+                QuickTile::Wifi,
                 wifi_tile(&r.wifi),
                 Box::new(move |p| p.act(move |s| s.set_wifi(!wifi_on))),
                 "kcm_networkmanagement",
             ),
             (
+                QuickTile::Bluetooth,
                 bluetooth_tile(&r.bluetooth),
                 Box::new(move |p| p.act(move |s| s.set_bluetooth(!bt_on))),
                 "kcm_bluetooth",
             ),
             (
+                QuickTile::PowerProfile,
                 profile_tile(cur),
                 Box::new(move |p| {
                     if let Some(c) = cur {
@@ -274,6 +302,13 @@ impl Panel {
                 "kcm_powerdevilprofilesconfig",
             ),
         ];
+        let mut tiles = Vec::new();
+        for wanted in self.tiles.borrow().iter() {
+            if let Some(at) = all.iter().position(|t| t.0 == *wanted) {
+                let (_, tile, on_toggle, page) = all.remove(at);
+                tiles.push((tile, on_toggle, page));
+            }
+        }
         for (i, (tile, on_toggle, page)) in tiles.into_iter().enumerate() {
             let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
             let t = gtk::Box::new(gtk::Orientation::Horizontal, 0);

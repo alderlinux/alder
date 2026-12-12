@@ -9,11 +9,15 @@
 //! suspend, and when the timezone changes (timedated's property change, or `/etc/localtime`
 //! moving), so a changed clock or zone is picked up at once and never later than 30 s.
 //!
-//! Environment:
+//! What is shown comes from `~/.config/alder/appearance.toml`, `[wallpaper]`: `mood`
+//! (`automatic`, `dawn`, `dusk` or `night`) and `file` (a picture of your own, which turns the
+//! schedule off). The file is followed while the shell runs: a change crossfades to the new
+//! picture, a mistake in the file changes nothing (alder-config keeps the last good value).
+//!
+//! Environment, for tests and fixtures only (they win over the file and stop it being followed):
 //! - `ALDER_WALLPAPER=<file>` pins that single picture and turns the schedule off.
-//! - `ALDER_WALLPAPER_MOOD=auto|dawn|dusk|night` is the hook for Settings (#283, #148):
-//!   `Choice::Automatic` or one mood pinned. Settings will set it (or replace this read) later.
-//! - `ALDER_WALLPAPER_DIR=<dir>` replaces /usr/share/backgrounds/alder.
+//! - `ALDER_WALLPAPER_MOOD=auto|dawn|dusk|night` pins `Choice::Automatic` or one mood.
+//! - `ALDER_WALLPAPER_DIR=<dir>` replaces /usr/share/backgrounds/alder (also with the file).
 //!
 //! If the picture cannot be loaded the surface is the paper colour from the tokens, never black.
 
@@ -21,6 +25,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use alder_config::ConfigStore as _;
 use alder_daylight::{Choice, Mood, Place, Schedule, UnixSecs, place_for_zone};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -32,22 +37,39 @@ const CROSSFADE_MS: u32 = 1500;
 const TICK_SECONDS: u32 = 30;
 
 /// What is drawn: one picture, or the scheduled moods.
+#[derive(Clone, Debug, PartialEq)]
 enum Source {
     Pinned(PathBuf),
     Moods { dir: PathBuf, choice: Choice },
 }
 
+fn wallpaper_dir() -> PathBuf {
+    std::env::var_os("ALDER_WALLPAPER_DIR")
+        .map_or_else(|| PathBuf::from(DEFAULT_DIR), PathBuf::from)
+}
+
 impl Source {
-    fn from_env() -> Source {
+    /// The environment's choice, if it makes one (tests and fixtures only).
+    fn from_env() -> Option<Source> {
         if let Some(file) = std::env::var_os("ALDER_WALLPAPER") {
+            return Some(Source::Pinned(PathBuf::from(file)));
+        }
+        let mood = std::env::var("ALDER_WALLPAPER_MOOD").ok()?;
+        let choice = Choice::parse(&mood).unwrap_or_default();
+        Some(Source::Moods {
+            dir: wallpaper_dir(),
+            choice,
+        })
+    }
+
+    /// What `appearance.toml` says.
+    fn from_config(config: &alder_config::Config, dir: PathBuf) -> Source {
+        use alder_config::areas::appearance;
+        let file = config.text(&appearance::WALLPAPER_FILE);
+        if !file.is_empty() {
             return Source::Pinned(PathBuf::from(file));
         }
-        let dir = std::env::var_os("ALDER_WALLPAPER_DIR")
-            .map_or_else(|| PathBuf::from(DEFAULT_DIR), PathBuf::from);
-        let choice = std::env::var("ALDER_WALLPAPER_MOOD")
-            .ok()
-            .and_then(|v| Choice::parse(&v))
-            .unwrap_or_default();
+        let choice = Choice::parse(&config.text(&appearance::WALLPAPER_MOOD)).unwrap_or_default();
         Source::Moods { dir, choice }
     }
 }
@@ -67,7 +89,9 @@ fn place_of(zone: &str) -> Option<Place> {
 }
 
 struct State {
-    source: Source,
+    source: RefCell<Source>,
+    /// Bumped when the source changes, so the pictures of the old one are not reused.
+    epoch: Cell<u32>,
     stacks: RefCell<Vec<gtk::Stack>>,
     shown: Cell<Option<Mood>>,
     /// The zone name the cached place was resolved for.
@@ -100,10 +124,48 @@ impl State {
     }
 
     fn file_for(&self, mood: Mood) -> PathBuf {
-        match &self.source {
+        match &*self.source.borrow() {
             Source::Pinned(file) => file.clone(),
             Source::Moods { dir, .. } => dir.join(format!("fen-{mood}.svg")),
         }
+    }
+
+    fn first_mood(&self) -> Mood {
+        let choice = match &*self.source.borrow() {
+            Source::Moods { choice, .. } => Some(*choice),
+            Source::Pinned(_) => None,
+        };
+        choice.map_or(Mood::Dawn, |c| self.mood(c))
+    }
+
+    /// The source changed: crossfade to its picture, and drop the old pictures once they have
+    /// faded out.
+    fn replace_source(self: &Rc<Self>, source: Source) {
+        if *self.source.borrow() == source {
+            return;
+        }
+        *self.source.borrow_mut() = source;
+        let old = self.epoch.get();
+        self.epoch.set(old.wrapping_add(1));
+        let mood = self.first_mood();
+        self.show(mood);
+        let state = self.clone();
+        glib::timeout_add_local_once(
+            std::time::Duration::from_millis(u64::from(CROSSFADE_MS) + 200),
+            move || {
+                let keep = format!("{}-", state.epoch.get());
+                for stack in state.stacks.borrow().iter() {
+                    let mut child = stack.first_child();
+                    while let Some(w) = child {
+                        child = w.next_sibling();
+                        let stale = stack.page(&w).name().is_some_and(|n| !n.starts_with(&keep));
+                        if stale {
+                            stack.remove(&w);
+                        }
+                    }
+                }
+            },
+        );
     }
 
     /// Show `mood` on every stack, crossfading from what was there.
@@ -115,7 +177,8 @@ impl State {
     }
 
     fn show_on(&self, stack: &gtk::Stack, mood: Mood) {
-        let name = mood.name();
+        let name = format!("{}-{}", self.epoch.get(), mood.name());
+        let name = name.as_str();
         if stack.child_by_name(name).is_none() {
             let file = gio::File::for_path(self.file_for(mood));
             if !file.query_exists(gio::Cancellable::NONE) {
@@ -130,10 +193,11 @@ impl State {
 
     /// Re-read the clock and zone, and change the picture if the mood moved.
     fn evaluate(&self) {
-        let Source::Moods { choice, .. } = &self.source else {
-            return;
+        let choice = match &*self.source.borrow() {
+            Source::Moods { choice, .. } => *choice,
+            Source::Pinned(_) => return,
         };
-        let mood = self.mood(*choice);
+        let mood = self.mood(choice);
         if self.shown.get() != Some(mood) {
             tracing::info!("{mood}");
             self.show(mood);
@@ -158,10 +222,7 @@ fn surface(app: &gtk::Application, monitor: &gdk::Monitor, state: &Rc<State>) {
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
     stack.set_transition_duration(CROSSFADE_MS);
     // The first picture appears at once; only a later change fades.
-    let mood = state.shown.get().unwrap_or_else(|| match &state.source {
-        Source::Moods { choice, .. } => state.mood(*choice),
-        Source::Pinned(_) => Mood::Dawn,
-    });
+    let mood = state.shown.get().unwrap_or_else(|| state.first_mood());
     state.show_on(&stack, mood);
     state.stacks.borrow_mut().push(stack.clone());
     window.set_child(Some(&stack));
@@ -232,7 +293,7 @@ fn activate(app: &gtk::Application, state: &Rc<State>) {
             }
         }
     });
-    if matches!(state.source, Source::Moods { .. }) {
+    {
         let s = state.clone();
         glib::timeout_add_seconds_local(TICK_SECONDS, move || {
             s.evaluate();
@@ -254,8 +315,15 @@ fn main() -> glib::ExitCode {
     // Logging comes first, so everything after it can be diagnosed. It fails only if a logger is
     // already installed, which a fresh process cannot have.
     let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Wallpaper"));
+    let fixed = Source::from_env();
+    let store = alder_config_gio::Store::open();
+    let (config, _diagnostics) = store.get(&alder_config::areas::appearance::SCHEMA);
+    let source = fixed
+        .clone()
+        .unwrap_or_else(|| Source::from_config(&config, wallpaper_dir()));
     let state = Rc::new(State {
-        source: Source::from_env(),
+        source: RefCell::new(source),
+        epoch: Cell::new(0),
         stacks: RefCell::new(Vec::new()),
         shown: Cell::new(None),
         zone: RefCell::new(None),
@@ -265,6 +333,60 @@ fn main() -> glib::ExitCode {
         .application_id("dev.alderlinux.Wallpaper")
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
-    app.connect_activate(move |app| activate(app, &state));
+    let following = RefCell::new(None);
+    app.connect_activate(move |app| {
+        activate(app, &state);
+        if fixed.is_none() {
+            let s = state.clone();
+            *following.borrow_mut() = Some(store.follow(
+                &alder_config::areas::appearance::SCHEMA,
+                move |update| {
+                    s.replace_source(Source::from_config(&update.config, wallpaper_dir()))
+                },
+            ));
+        }
+    });
     app.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alder_config::areas::appearance;
+    use alder_config::{Layer, Source as Layered, resolve};
+
+    fn from_text(text: &str) -> Source {
+        let layers = [Layer {
+            source: Layered::User,
+            text,
+        }];
+        let (config, _) = resolve(&appearance::SCHEMA, &layers);
+        Source::from_config(&config, PathBuf::from("/d"))
+    }
+
+    #[test]
+    fn a_fresh_desk_follows_the_schedule() {
+        assert_eq!(
+            from_text(""),
+            Source::Moods {
+                dir: PathBuf::from("/d"),
+                choice: Choice::Automatic
+            }
+        );
+    }
+
+    #[test]
+    fn a_mood_in_the_file_is_pinned_and_a_file_wins_over_it() {
+        assert_eq!(
+            from_text("[wallpaper]\nmood = \"dusk\"\n"),
+            Source::Moods {
+                dir: PathBuf::from("/d"),
+                choice: Choice::Fixed(Mood::Dusk)
+            }
+        );
+        assert_eq!(
+            from_text("[wallpaper]\nmood = \"dusk\"\nfile = \"/p/me.png\"\n"),
+            Source::Pinned(PathBuf::from("/p/me.png"))
+        );
+    }
 }

@@ -1,7 +1,7 @@
 //! `desk.toml`: the taskbar, the launcher, the quick settings and how windows behave.
 //!
-//! Every default is what a fresh desk does today: the taskbar pins are the shell's
-//! `DEFAULT_PINS`, and the window behaviour is KWin's own (#120 lists what Alder changes; until
+//! Every default is what a fresh desk does today: the taskbar pins are Settings alone,
+//! and the window behaviour is KWin's own (#120 lists what Alder changes; until
 //! it does, these are KWin's).
 
 use crate::schema::{Area, Fallback, Key, Schema};

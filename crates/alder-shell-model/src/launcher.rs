@@ -296,24 +296,6 @@ impl Surface {
     }
 }
 
-/// What a fresh session pins, in order: Settings (desktop-file ids without `.desktop`); Files and
-/// the terminal join when Alder Files and Alder Terminal ship (#298, #297). The taskbar and the
-/// grid's Pinned chip read the same list. `from_env` is `$ALDER_PINS` (comma separated) and
-/// overrides, until the pins live in Settings.
-pub const DEFAULT_PINS: &[&str] = &["systemsettings"];
-
-pub fn pins(from_env: Option<&str>) -> Vec<String> {
-    match from_env {
-        Some(s) => s
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect(),
-        None => DEFAULT_PINS.iter().map(|s| (*s).to_owned()).collect(),
-    }
-}
-
 /// The full-screen grid's category chips, in display order (`04b-launcher-fullscreen.png`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Category {
@@ -598,28 +580,6 @@ mod tests {
         assert_eq!(Search.toggled(Search), Hidden);
         assert_eq!(Search.toggled(Grid), Grid);
         assert_eq!(Grid.toggled(Grid), Hidden);
-    }
-
-    #[test]
-    fn pins_default_and_override() {
-        assert_eq!(pins(None).len(), DEFAULT_PINS.len());
-        assert_eq!(pins(Some(" a, b ,,c")), ["a", "b", "c"]);
-    }
-
-    #[test]
-    fn the_default_pins_are_the_desks_configured_default() {
-        use alder_config::Value;
-        use alder_config::{areas::desk, resolve};
-        let (c, _) = resolve(&desk::SCHEMA, &[]);
-        let configured: Vec<String> = c
-            .list(&desk::PINS)
-            .into_iter()
-            .filter_map(|v| match v {
-                Value::Text(t) => Some(t),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(configured, DEFAULT_PINS);
     }
 
     #[test]

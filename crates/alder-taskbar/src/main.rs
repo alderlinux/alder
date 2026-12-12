@@ -8,6 +8,7 @@
 
 mod bar;
 mod launch;
+mod pinning;
 mod previews;
 mod tray;
 
@@ -24,7 +25,13 @@ use gtk4 as gtk;
 pub(crate) struct App {
     pub list: WindowList,
     pub desktops: Desktops,
+    /// The pins that name an installed app, in order: what the bar shows.
     pub pins: Vec<AppId>,
+    /// The configured pins as written, installed or not: what a pin or unpin edits.
+    pub configured: Vec<String>,
+    /// `$ALDER_PINS` is set: the pins are fixed (tests and fixtures only) and the menu is off.
+    pub pins_fixed: bool,
+    pub store: Rc<alder_config_gio::Store>,
     pub kwin: Option<KwinWindows>,
     pub bar: Option<bar::Bar>,
     pub hover: alder_shell_model::preview::Hover,
@@ -77,12 +84,16 @@ fn activate(application: &gtk::Application) {
     let shared: Shared = Rc::new(RefCell::new(App {
         list: WindowList::new(),
         desktops: Desktops::new(),
-        pins: launch::pins(),
+        pins: Vec::new(),
+        configured: Vec::new(),
+        pins_fixed: false,
+        store: Rc::new(alder_config_gio::Store::open()),
         kwin: None,
         bar: None,
         hover: alder_shell_model::preview::Hover::Idle,
         previews: None,
     }));
+    let _following = pinning::follow(&shared);
     let previews = previews::Previews::new(&shared);
     shared.borrow_mut().previews = Some(previews);
     let bar = bar::Bar::new(application, &shared);

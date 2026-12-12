@@ -9,13 +9,13 @@ description = "Compositor-agnostic model of what the Alder shell shows: windows,
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-command", "alder-domain", "alder-view"]
+allowed-deps = ["alder-command", "alder-config", "alder-domain", "alder-view"]
 
 [dependencies]
 alder-command = { path = "../alder-command" }
 alder-view = { path = "../alder-view" }
+alder-config = { path = "../alder-config" }
 alder-domain = { path = "../alder-domain" }
 
 [dev-dependencies]
-alder-config = { path = "../alder-config" }
 proptest = "1"

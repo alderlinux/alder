@@ -17,6 +17,8 @@ alder-domain = { path = "../alder-domain" }
 alder-apps-gio = { path = "../alder-apps-gio" }
 alder-apps = { path = "../alder-apps" }
 alder-shell-model = { path = "../alder-shell-model" }
+alder-config = { path = "../alder-config" }
+alder-config-gio = { path = "../alder-config-gio" }
 alder-system = { path = "../alder-system" }
 alder-ui = { path = "../alder-ui", features = ["shell"] }
 alder-tokens = { path = "../alder-tokens" }

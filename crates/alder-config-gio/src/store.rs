@@ -12,7 +12,7 @@ use alder_config::{
 };
 
 use crate::trace::{self, Trace, to_path};
-use crate::watch;
+use crate::watch::{self, Followed};
 
 /// The three directories and the place for the lock.
 #[derive(Clone, Debug)]
@@ -210,6 +210,15 @@ fn write_atomic(target: &Path, text: &str) -> std::io::Result<()> {
         tracing::debug!("could not sync {}", dir.display());
     }
     outcome
+}
+
+impl Store {
+    /// Calls `f` on the thread-default GLib main context for every change of `schema`, until the
+    /// result is dropped (see [`ConfigStore::watch`] for what counts as a change). Read the
+    /// area with `get` after this returns: what changed in between is delivered too.
+    pub fn follow<F: Fn(alder_config::Update) + 'static>(&self, schema: &Schema, f: F) -> Followed {
+        watch::follow(self, schema, f)
+    }
 }
 
 impl ConfigStore for Store {

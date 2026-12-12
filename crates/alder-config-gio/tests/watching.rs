@@ -165,3 +165,24 @@ fn a_broken_file_is_reported_once_and_mending_it_clears_it() {
     let u = expect_size(&sub, 5);
     assert!(u.diagnostics.is_empty());
 }
+
+#[test]
+fn follow_calls_back_on_the_callers_main_context() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let d = Disk::new();
+    put(&d.file(), &sized(3));
+    let seen: Rc<RefCell<Vec<i64>>> = Rc::default();
+    let s2 = seen.clone();
+    let _followed = d
+        .store
+        .follow(schema(), move |u| s2.borrow_mut().push(u.config.int(&SIZE)));
+    put(&d.file(), &sized(4));
+    let ctx = glib::MainContext::default();
+    let end = std::time::Instant::now() + Duration::from_secs(8);
+    while seen.borrow().is_empty() && std::time::Instant::now() < end {
+        ctx.iteration(false);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(*seen.borrow(), [4]);
+}
