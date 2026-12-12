@@ -2,6 +2,7 @@
 //! `cargo xtask shot` photographs it; see docs/design-parity.md.
 
 mod charts;
+mod dialogs;
 mod frame;
 mod pages;
 mod palette;

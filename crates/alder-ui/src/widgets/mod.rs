@@ -6,6 +6,7 @@
 mod button;
 mod chart;
 mod chips;
+mod dialog;
 mod frame;
 mod header;
 mod icons;
@@ -18,6 +19,7 @@ mod usage;
 pub use button::button;
 pub use chart::{area, core_grid, sparkline, stacked_area};
 pub use chips::{chip, monogram, status_pill};
+pub use dialog::{confirm, conflict, job_popover, progress_ring};
 pub use frame::{WindowAction, app_window};
 pub use header::header;
 pub use icons::{icon, register_dev_icons};
