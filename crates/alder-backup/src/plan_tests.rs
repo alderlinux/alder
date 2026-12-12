@@ -109,9 +109,11 @@ fn leaks(plan: &BackupPlan, home: &Listing, ex: &Exclusions) -> bool {
             in_tagged_cache: tagged.iter().any(|t| s.path().starts_with(t)),
         };
         excluded(ex, s.path(), &facts).is_some()
+            // A chosen path is left out whatever it is (a file too, #689), and everything under it:
+            // checked here from the rule's own text, not through `excluded`.
             || ex
                 .rules()
-                .any(|r| matches!(r, Rule::Folder(f) if s.path().starts_with(f) && s.path() != f))
+                .any(|r| matches!(r, Rule::Folder(f) if s.path().starts_with(f)))
     })
 }
 
