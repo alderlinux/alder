@@ -74,6 +74,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-config"
+version = "0.1.0"
+dependencies = [
+ "alder-command",
+ "alder-domain",
+ "alder-fileops",
+ "alder-tokens",
+ "proptest",
+ "toml_edit",
+]
+
+[[package]]
 name = "alder-daylight"
 version = "0.1.0"
 dependencies = [
@@ -1705,6 +1717,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 
