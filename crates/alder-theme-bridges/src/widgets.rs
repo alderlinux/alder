@@ -61,6 +61,21 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("window-control", a("window-control")),
         ("pathbar-height", a("pathbar-height")),
         ("pathbar-crumb-height", a("pathbar-crumb-height")),
+        ("meter-height", a("meter-height")),
+        ("meter-width", a("meter-width")),
+        ("seg-height", a("seg-height")),
+        ("seg-gap", a("seg-gap")),
+        ("table-head-height", a("table-head-height")),
+        ("table-pad-start", a("table-pad-start")),
+        ("table-pad-end", a("table-pad-end")),
+        ("table-name-inset", a("table-name-inset")),
+        ("usage-row-height", a("usage-row-height")),
+        ("usage-row-pad-v", a("usage-row-pad-v")),
+        ("usage-child-height", a("usage-child-height")),
+        ("usage-child-inset", a("usage-child-inset")),
+        ("usage-gap", a("usage-gap")),
+        ("usage-col-width", a("usage-col-width")),
+        ("usage-chev", a("usage-chev")),
         ("mono", a("mono")),
         ("mono-font", a("mono-font")),
         ("mono-sm-font", a("mono-sm-font")),
@@ -146,9 +161,44 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("warn", rgba(p.get("warn"))),
         ("danger", rgba(p.get("danger"))),
         ("info", rgba(p.get("info"))),
+        ("paper-sunken", rgba(p.get("paper-sunken"))),
+        (
+            "font-mono",
+            t.font("mono").unwrap_or("monospace").to_owned(),
+        ),
     ];
     s.push_str(&fill(TEMPLATE, &vals));
+    s.push_str(&tints(t, p));
     s
+}
+
+/// The colour of a meter or a bar, by the classes `tone-*`, `dye-*` and `series-*`: a role from the
+/// palette, a grove's dye, or a chart slot's colour in the appearance in use.
+fn tints(t: &Tokens, p: &Palette) -> String {
+    let dark = crate::colour::luminance(p.get("paper")) < 0.5;
+    let mut colours: Vec<(String, String)> = vec![
+        ("tone-neutral".to_owned(), rgba(p.get("ink-3"))),
+        ("tone-ok".to_owned(), rgba(p.get("ok"))),
+        ("tone-warn".to_owned(), rgba(p.get("warn"))),
+        ("tone-danger".to_owned(), rgba(p.get("danger"))),
+        ("tone-info".to_owned(), rgba(p.get("info"))),
+        ("tone-accent".to_owned(), rgba(p.get("accent"))),
+    ];
+    let mut dyes: Vec<&str> = t.grove.names().collect();
+    dyes.sort_unstable();
+    for name in dyes {
+        colours.push((format!("dye-{name}"), rgba(t.grove.get(name))));
+    }
+    for (name, c) in t.chart.in_order(dark) {
+        colours.push((format!("series-{name}"), rgba(c)));
+    }
+    let mut out = String::new();
+    for (class, colour) in colours {
+        out.push_str(&format!(
+            "progressbar.{class} > trough > progress, .alder-seg.{class} {{ background-color: {colour}; background-image: none; }}\n"
+        ));
+    }
+    out
 }
 
 /// The frame of an app window (`base.css`: `.win`, `.split`, `.side`, `.row`, `.head`, `.tool`,
@@ -252,6 +302,30 @@ button.alder-btn image { margin-right: $tag-gap; }
 .alder-banner.danger { background: $danger-soft; } .alder-banner.danger .alder-bicon { background: $danger-soft; color: $danger-text; }
 .alder-banner.info { background: $info-soft; } .alder-banner.info .alder-bicon { background: $info-soft; color: $info; }
 .alder-banner.accent { background: $accent-soft; } .alder-banner.accent .alder-bicon { background: $accent-soft; color: $accent-text; }
+
+/* ---- meters, usage rows, tables ---- */
+progressbar.alder-meter > trough { min-height: $meter-height; min-width: $meter-width; border-radius: $meter-height; background: $fill-2; background-image: none; border: none; box-shadow: none; outline: none; }
+progressbar.alder-meter > trough > progress { min-height: $meter-height; border-radius: $meter-height; background-image: none; border: none; box-shadow: none; }
+.alder-segbar { min-height: $seg-height; border-radius: $seg-height; background: $fill-3; }
+.alder-seg { min-height: $seg-height; border-radius: $seg-height; margin-right: $seg-gap; }
+.alder-usage { min-height: $usage-row-height; padding: $usage-row-pad-v $table-pad-end $usage-row-pad-v $table-pad-start; }
+.alder-usage.child { min-height: $usage-child-height; padding-left: $usage-child-inset; background: $paper-sunken; }
+.alder-usage .alder-utitle { font-weight: 580; }
+.alder-usage .alder-udetail { color: $ink-2; font-size: $fs-small; }
+.alder-usage.child .alder-utitle { font-family: $font-mono; font-weight: 520; }
+.alder-usage .alder-fig { font-weight: 520; }
+.alder-usage .alder-fig.low { color: $ink-3; font-weight: 450; }
+.alder-usage .alder-fig.high { font-weight: 650; }
+.alder-usage .alder-figsub { color: $ink-3; font-size: $fs-caption; }
+.alder-th { min-height: $table-head-height; padding: 0 $table-pad-end 0 $table-name-inset; }
+button.alder-th-col { background: none; box-shadow: none; border: none; padding: 0; min-height: 0; font-size: $fs-caption;
+  font-weight: 620; color: $ink-3; letter-spacing: $caption-tracking; }
+button.alder-th-col.on { color: $ink; }
+button.alder-th-col:focus-visible { outline: 2px solid $accent; outline-offset: 2px; }
+listview.alder-rows > row { padding: 0; border-top: 1px solid $hairline; background: transparent; }
+listview.alder-rows > row:hover { background: $fill-1; }
+listview.alder-rows > row:focus-visible { outline: 2px solid $accent; outline-offset: -2px; }
+button.alder-chev { background: none; box-shadow: none; border: none; padding: 0; min-width: $usage-chev; min-height: $usage-chev; color: $ink-3; }
 
 .alder-toast { padding: $toast-pad-v $toast-pad-h; border-radius: $r-card; background: $paper-raised; color: $ink;
   box-shadow: $card-shadow; font-weight: 560; }

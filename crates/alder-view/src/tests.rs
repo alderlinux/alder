@@ -210,3 +210,89 @@ fn views_compare_and_clone() {
     let _ = format!("{:?}", ViewError::NoChoices);
     assert!(!ViewError::NoChoices.to_string().is_empty());
 }
+
+fn usage(id: &str, figures: usize) -> UsageRow {
+    UsageRow {
+        id: RowId::new(id).unwrap(),
+        lead: Lead::None,
+        title: Text::new(id),
+        chip: None,
+        detail: None,
+        figures: (0..figures)
+            .map(|_| Figure {
+                text: Text::new("1"),
+                sub: None,
+                level: Level::Normal,
+                meter: None,
+            })
+            .collect(),
+        label: label(id),
+    }
+}
+
+fn column(title: &str) -> Column {
+    Column {
+        title: Text::new(title),
+        sortable: true,
+        label: label(title),
+    }
+}
+
+fn top(row: UsageRow, children: Vec<UsageRow>) -> TableRow {
+    TableRow {
+        row,
+        children,
+        expanded: false,
+    }
+}
+
+#[test]
+fn a_table_has_one_figure_per_column_and_unique_ids() {
+    let cols = || vec![column("Memory"), column("Processor")];
+    assert!(
+        Table::new(
+            label("T"),
+            cols(),
+            vec![top(usage("a", 2), vec![usage("b", 2)])],
+            None
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        Table::new(label("T"), cols(), vec![top(usage("a", 1), vec![])], None),
+        Err(ViewError::ColumnMismatch)
+    );
+    assert_eq!(
+        Table::new(
+            label("T"),
+            cols(),
+            vec![top(usage("a", 2), vec![usage("a", 2)])],
+            None
+        ),
+        Err(ViewError::DuplicateRow)
+    );
+    let sort = |column| {
+        Some(Sort {
+            column,
+            descending: true,
+        })
+    };
+    assert!(Table::new(label("T"), cols(), vec![], sort(1)).is_ok());
+    assert_eq!(
+        Table::new(label("T"), cols(), vec![], sort(2)),
+        Err(ViewError::UnknownSelection)
+    );
+}
+
+#[test]
+fn segments_may_not_overfill_the_bar() {
+    let seg = |n| Segment {
+        share: Permille::new(n).unwrap(),
+        tint: Tint::Series(SeriesSlot::Memory),
+    };
+    assert!(SegmentedMeter::new(vec![seg(600), seg(400)], label("M")).is_ok());
+    assert_eq!(
+        SegmentedMeter::new(vec![seg(600), seg(401)], label("M")),
+        Err(ViewError::OutOfRange)
+    );
+}

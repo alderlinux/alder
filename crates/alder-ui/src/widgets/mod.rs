@@ -8,16 +8,20 @@ mod chips;
 mod frame;
 mod header;
 mod icons;
+mod meter;
 mod notice;
 mod sidebar;
+mod usage;
 
 pub use button::button;
 pub use chips::{chip, monogram, status_pill};
 pub use frame::{WindowAction, app_window};
 pub use header::header;
 pub use icons::{icon, register_dev_icons};
+pub use meter::{meter, segmented_meter};
 pub use notice::{banner, empty_state, toast, toast_for};
 pub use sidebar::sidebar;
+pub use usage::{table, usage_row};
 
 use std::sync::OnceLock;
 

@@ -5,7 +5,12 @@ use gtk4::prelude::*;
 /// A symbolic icon from the icon theme (`house` is `house-symbolic`). An unknown name draws
 /// GTK's missing-image glyph, which is visible, not silent.
 pub fn icon(name: &IconName) -> gtk::Image {
-    let image = gtk::Image::from_icon_name(&format!("{}-symbolic", name.as_str()));
+    named(name.as_str())
+}
+
+/// [`icon`] for a name the kit itself uses (a chevron, a sort arrow), which needs no validation.
+pub(crate) fn named(name: &str) -> gtk::Image {
+    let image = gtk::Image::from_icon_name(&format!("{name}-symbolic"));
     image.set_pixel_size(super::metric("icon"));
     image.add_css_class("alder-icon");
     image.set_valign(gtk::Align::Center);

@@ -24,6 +24,8 @@ pub enum ViewError {
     SameAction,
     /// A [`Conflict`](crate::Conflict) offered no way to resolve it.
     NoChoices,
+    /// A table row did not have one figure for each column.
+    ColumnMismatch,
 }
 
 impl fmt::Display for ViewError {
@@ -39,6 +41,7 @@ impl fmt::Display for ViewError {
             Self::UnknownSelection => "the selected row is not in the sidebar",
             Self::SameAction => "a confirmation's two buttons need different actions",
             Self::NoChoices => "a conflict needs at least one way to resolve it",
+            Self::ColumnMismatch => "a table row needs one figure for each column",
         };
         f.write_str(what)
     }

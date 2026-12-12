@@ -40,6 +40,18 @@ pub const PAGES: &[Page] = &[
         build: crate::frame::monitor,
     },
     Page {
+        name: "meters",
+        build: crate::usage::meters,
+    },
+    Page {
+        name: "usage-rows",
+        build: crate::usage::usage_rows,
+    },
+    Page {
+        name: "usage-table",
+        build: crate::usage::usage_table,
+    },
+    Page {
         name: "chips",
         build: crate::small::chips,
     },
