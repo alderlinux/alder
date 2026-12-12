@@ -7,4 +7,5 @@ allowed = [
     "crates/alder-appearance/src/main.rs", # `alder-appearance set|sync|generate`: a command-line tool; `serve` logs
     "apps/groves/app/groves/", # `groves enter|run|default`: stdout and usage are the interface; the window logs
     "apps/groves/xtask/", # a developer tool
+    "crates/alder-backupd/src/main.rs", # `alder-backupd volumes`: lists volume ids for a developer; the service logs
 ]

@@ -84,6 +84,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-backupd"
+version = "0.1.0"
+dependencies = [
+ "alder-backup",
+ "alder-backup-client",
+ "alder-backup-fs",
+ "alder-domain",
+ "alder-fileops",
+ "alder-fileops-gio",
+ "alder-log",
+ "gio",
+ "glib",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "alder-command"
 version = "0.1.0"
 dependencies = [

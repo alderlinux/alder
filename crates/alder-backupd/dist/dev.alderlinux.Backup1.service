@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=dev.alderlinux.Backup1
+Exec=/usr/libexec/alder-backupd
+SystemdService=alder-backupd.service

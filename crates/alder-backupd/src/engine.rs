@@ -1,0 +1,490 @@
+//! The engine behind the port: [`Engine`] implements `alder_backup::Backup` over the real
+//! filesystem. A run goes on in its own thread, so a backup outlives the window that asked for it;
+//! the service reads its status and announces changes from the main thread with [`Engine::pump`].
+
+use std::cell::RefCell;
+use std::fs;
+use std::path::{Path as StdPath, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use alder_backup::exclude::{Exclusions, Rule};
+use alder_backup::layout::{CURRENT, MANIFEST, ROOT};
+use alder_backup::manifest::{self, GroveRecord};
+use alder_backup::plan;
+use alder_backup::port::{Backup, Change, GroveSource, Subscription};
+use alder_backup::restore::{Choice, RestorePreview};
+use alder_backup::run::{Event, Meta, State};
+use alder_backup::store::{Walk, drive_observed};
+use alder_backup::wire;
+use alder_backup::{
+    BackupError, BackupId, Failure, Found, Job, Location, Settings, Status, Suitability,
+};
+use alder_backup_fs::{FsStore, find, free_space, probe};
+use alder_fileops::{Mtime, Name, Path, Volumes};
+
+/// What the engine needs from the machine.
+pub struct Config {
+    /// Home, as a real path.
+    pub home: PathBuf,
+    /// The user's Trash folder (the one holding `files` and `info`).
+    pub trash: PathBuf,
+    /// This computer's name: the folder under `Alder Backup/`.
+    pub computer: Name,
+    /// Where the settings are kept: the service's own file.
+    pub settings_file: PathBuf,
+}
+
+struct Shared {
+    settings: Settings,
+    /// The status of the last job, while there is one.
+    job: Option<Status>,
+    cancel: Arc<AtomicBool>,
+    generation: u64,
+    /// The backups the last `find` returned, by id.
+    found: Vec<PathBuf>,
+    last_use: Instant,
+}
+
+/// The real [`Backup`].
+pub struct Engine {
+    config: Config,
+    volumes: Box<dyn Volumes>,
+    groves: Arc<dyn GroveSource + Send + Sync>,
+    shared: Arc<Mutex<Shared>>,
+    listeners: RefCell<Vec<(u64, std::rc::Rc<dyn Fn(&Change)>)>>,
+    next_listener: RefCell<u64>,
+    seen: RefCell<u64>,
+}
+
+/// A `GroveSource` for a machine where Groves cannot be asked: no groves, nothing to rebuild.
+/// Used until Groves implements the port (#570); the outcome of a restore then says so by listing none.
+pub struct NoGroves;
+
+impl GroveSource for NoGroves {
+    fn records(&self) -> Result<Vec<GroveRecord>, alder_backup::SourceError> {
+        Ok(Vec::new())
+    }
+    fn leave_out(&self) -> Result<Vec<Path>, alder_backup::SourceError> {
+        Ok(Vec::new())
+    }
+    fn rebuild(&self, record: &GroveRecord) -> Result<(), alder_backup::SourceError> {
+        Err(alder_backup::SourceError::Failed(format!(
+            "Groves cannot be asked to rebuild {} yet",
+            record.name
+        )))
+    }
+}
+
+fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
+    shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn millis_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+fn join(base: &StdPath, path: &Path) -> PathBuf {
+    path.names()
+        .iter()
+        .fold(base.to_path_buf(), |p, n| p.join(n.as_str()))
+}
+
+impl Engine {
+    pub fn new(
+        config: Config,
+        volumes: Box<dyn Volumes>,
+        groves: Arc<dyn GroveSource + Send + Sync>,
+    ) -> Self {
+        let settings = fs::read_to_string(&config.settings_file)
+            .ok()
+            .and_then(|t| wire::settings_from(&t).ok())
+            .unwrap_or_default();
+        Self {
+            config,
+            volumes,
+            groves,
+            shared: Arc::new(Mutex::new(Shared {
+                settings,
+                job: None,
+                cancel: Arc::new(AtomicBool::new(false)),
+                generation: 0,
+                found: Vec::new(),
+                last_use: Instant::now(),
+            })),
+            listeners: RefCell::new(Vec::new()),
+            next_listener: RefCell::new(0),
+            seen: RefCell::new(0),
+        }
+    }
+
+    fn touch(&self) {
+        lock(&self.shared).last_use = Instant::now();
+    }
+
+    /// How long since a call, for the service's idle exit.
+    pub fn idle_for(&self) -> std::time::Duration {
+        lock(&self.shared).last_use.elapsed()
+    }
+
+    pub fn is_running(&self) -> bool {
+        matches!(lock(&self.shared).job, Some(Status::Running(..)))
+    }
+
+    /// The real folder of a location, if its drive is connected.
+    pub fn folder_of(&self, location: &Location) -> Option<PathBuf> {
+        let volumes = self.volumes.volumes().ok()?;
+        let volume = volumes.iter().find(|v| v.id == location.volume)?;
+        Some(join(
+            &join(StdPath::new("/"), &volume.mount),
+            &location.folder,
+        ))
+    }
+
+    fn backup_dir(&self, folder: &StdPath) -> PathBuf {
+        folder.join(ROOT).join(self.config.computer.as_str())
+    }
+
+    /// Calls the listeners for what changed since the last call. The caller is the main thread.
+    pub fn pump(&self) {
+        let generation = lock(&self.shared).generation;
+        let mut seen = self.seen.borrow_mut();
+        if generation == *seen {
+            return;
+        }
+        *seen = generation;
+        drop(seen);
+        self.announce(&Change::Status);
+    }
+
+    fn announce(&self, change: &Change) {
+        let listeners: Vec<_> = self
+            .listeners
+            .borrow()
+            .iter()
+            .map(|(_, f)| std::rc::Rc::clone(f))
+            .collect();
+        for f in listeners {
+            f(change);
+        }
+    }
+
+    fn save(&self, settings: &Settings) {
+        if let Some(dir) = self.config.settings_file.parent() {
+            fs::create_dir_all(dir).unwrap_or_default();
+        }
+        let tmp = self.config.settings_file.with_extension("tmp");
+        if fs::write(&tmp, wire::settings_text(settings)).is_ok() {
+            fs::rename(&tmp, &self.config.settings_file).unwrap_or_default();
+        }
+        // The session starts the service only while the switch is on: its unit is conditional on this file.
+        let marker = self.config.settings_file.with_file_name("backup.watch");
+        if settings.when_connected {
+            fs::write(&marker, "").unwrap_or_default();
+        } else {
+            fs::remove_file(&marker).unwrap_or_default();
+        }
+    }
+
+    fn exclusions_with_groves(&self, base: &Exclusions) -> Exclusions {
+        let mut all = base.clone();
+        for p in self.groves.leave_out().unwrap_or_default() {
+            if !p.is_root() {
+                all.add(Rule::Folder(p));
+            }
+        }
+        all
+    }
+
+    /// What the page shows when no job has run since the service started.
+    fn idle_status(&self, settings: &Settings) -> Status {
+        let Some(location) = &settings.location else {
+            return Status::NeverBackedUp;
+        };
+        let Some(folder) = self.folder_of(location) else {
+            return Status::LocationNotConnected;
+        };
+        let manifest_file = self.backup_dir(&folder).join(CURRENT).join(MANIFEST);
+        fs::read(manifest_file)
+            .ok()
+            .and_then(|b| manifest::parse(&b).ok())
+            .map_or(Status::NeverBackedUp, |m| Status::Done {
+                at: m.created,
+                outcome: m.outcome,
+            })
+    }
+
+    fn start<F>(&self, job: Job, work: F)
+    where
+        F: FnOnce(&Arc<Mutex<Shared>>, &Arc<AtomicBool>) -> Status + Send + 'static,
+    {
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut s = lock(&self.shared);
+            s.cancel = Arc::clone(&cancel);
+            s.job = Some(Status::Running(
+                job,
+                alder_backup::Progress {
+                    phase: alder_backup::Phase::Scanning,
+                    done: alder_backup::Counts::default(),
+                    expected: None,
+                },
+            ));
+            s.generation = s.generation.saturating_add(1);
+        }
+        let shared = Arc::clone(&self.shared);
+        thread::spawn(move || {
+            let end = work(&shared, &cancel);
+            let mut s = lock(&shared);
+            s.job = Some(end);
+            s.generation = s.generation.saturating_add(1);
+        });
+    }
+}
+
+fn publish(shared: &Mutex<Shared>, state: &State) {
+    if let Some(status) = state.status() {
+        let mut s = lock(shared);
+        s.job = Some(status);
+        s.generation = s.generation.saturating_add(1);
+    }
+}
+
+fn failed(job: Job, reason: Failure) -> Status {
+    Status::Failed {
+        job,
+        reason,
+        progress: None,
+    }
+}
+
+impl Backup for Engine {
+    fn settings(&self) -> Result<Settings, BackupError> {
+        self.touch();
+        Ok(lock(&self.shared).settings.clone())
+    }
+
+    fn set_settings(&self, settings: Settings) -> Result<(), BackupError> {
+        self.touch();
+        let changed = lock(&self.shared).settings.location != settings.location;
+        if let (true, Some(location)) = (changed, &settings.location) {
+            if let Suitability::Unsuitable(r) = self.check(location)? {
+                return Err(BackupError::Unsuitable(r));
+            }
+        }
+        self.save(&settings);
+        lock(&self.shared).settings = settings;
+        self.announce(&Change::Settings);
+        Ok(())
+    }
+
+    fn check(&self, location: &Location) -> Result<Suitability, BackupError> {
+        self.touch();
+        let folder = self.folder_of(location).ok_or(BackupError::NotConnected)?;
+        probe(&folder, &self.config.home).map_err(|f| match f {
+            alder_backup::run::Fault::LocationFull => BackupError::Failed(Failure::LocationFull),
+            _ => BackupError::NotConnected,
+        })
+    }
+
+    fn status(&self) -> Result<Status, BackupError> {
+        self.touch();
+        let s = lock(&self.shared);
+        Ok(s.job
+            .clone()
+            .unwrap_or_else(|| self.idle_status(&s.settings)))
+    }
+
+    fn back_up_now(&self) -> Result<(), BackupError> {
+        self.touch();
+        let settings = lock(&self.shared).settings.clone();
+        let location = settings.location.clone().ok_or(BackupError::NoLocation)?;
+        if self.is_running() {
+            return Err(BackupError::AlreadyRunning);
+        }
+        let folder = self.folder_of(&location).ok_or(BackupError::NotConnected)?;
+        let backup_dir = self.backup_dir(&folder);
+        let home = self.config.home.clone();
+        let trash = self.config.trash.clone();
+        let computer = self.config.computer.clone();
+        let exclusions = self.exclusions_with_groves(&settings.exclusions);
+        let groves = Arc::clone(&self.groves);
+        let home_path = Path::parse(&home.to_string_lossy()).unwrap_or_default();
+        self.start(Job::BackingUp, move |shared, cancel| {
+            let records = groves.records().unwrap_or_default();
+            if let Err(e) = fs::create_dir_all(&backup_dir) {
+                tracing::warn!("cannot make {}: {e}", backup_dir.display());
+                return failed(Job::BackingUp, Failure::LocationRemoved);
+            }
+            let mut store = FsStore::new(home, backup_dir, trash, exclusions.clone());
+            let (Ok(now), Ok(last)) = (store.home(), store.last()) else {
+                return failed(Job::BackingUp, Failure::Io);
+            };
+            let plan = plan::backup(&now, &last, &exclusions);
+            match free_space(&folder) {
+                Ok(room) if room < plan.bytes_to_copy() => {
+                    return failed(Job::BackingUp, Failure::LocationFull);
+                }
+                Ok(_) => {}
+                Err(_) => return failed(Job::BackingUp, Failure::LocationRemoved),
+            }
+            let meta = Meta {
+                created: Mtime::new(millis_now()),
+                computer,
+                home: home_path,
+                groves: records,
+                exclusions,
+            };
+            let start = Event::StartBackup { plan, meta };
+            let ended = drive_observed(
+                &mut store,
+                groves.as_ref(),
+                start,
+                &|| cancel.load(Ordering::Relaxed),
+                None,
+                &mut |state| publish(shared, state),
+            );
+            ended
+                .state
+                .status()
+                .unwrap_or_else(|| failed(Job::BackingUp, Failure::Io))
+        });
+        Ok(())
+    }
+
+    fn cancel(&self) -> Result<(), BackupError> {
+        self.touch();
+        let s = lock(&self.shared);
+        if matches!(s.job, Some(Status::Running(..))) {
+            s.cancel.store(true, Ordering::Relaxed);
+            Ok(())
+        } else {
+            Err(BackupError::NotRunning)
+        }
+    }
+
+    fn find(&self, location: &Location) -> Result<Vec<Found>, BackupError> {
+        self.touch();
+        let folder = self.folder_of(location).ok_or(BackupError::NotConnected)?;
+        let found = find(&folder);
+        lock(&self.shared).found = found.iter().map(|(_, dir)| dir.clone()).collect();
+        Ok(found.into_iter().map(|(f, _)| f).collect())
+    }
+
+    fn preview_restore(&self, id: BackupId) -> Result<RestorePreview, BackupError> {
+        self.touch();
+        let dir = self.backup_of(id)?;
+        let store = FsStore::new(
+            self.config.home.clone(),
+            dir.clone(),
+            PathBuf::new(),
+            Exclusions::defaults(),
+        );
+        let (backup, home) = (
+            store.last().ok().ok_or(BackupError::Failed(Failure::Io))?,
+            store.home().ok().ok_or(BackupError::Failed(Failure::Io))?,
+        );
+        let mut preview = plan::preview(&backup, &home);
+        let taken: Vec<Name> = self
+            .groves
+            .records()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| r.name)
+            .collect();
+        for record in manifest_groves(&dir) {
+            if taken.contains(&record.name) {
+                preview.name_taken.push(record.name);
+            } else {
+                preview.rebuilt.push(record.name);
+            }
+        }
+        Ok(preview)
+    }
+
+    fn restore(&self, id: BackupId, choice: Option<Choice>) -> Result<(), BackupError> {
+        self.touch();
+        let dir = self.backup_of(id)?;
+        if self.is_running() {
+            return Err(BackupError::AlreadyRunning);
+        }
+        let mut store = FsStore::new(
+            self.config.home.clone(),
+            dir.clone(),
+            self.config.trash.clone(),
+            Exclusions::defaults(),
+        );
+        let (backup, home) = (
+            store.last().ok().ok_or(BackupError::Failed(Failure::Io))?,
+            store.home().ok().ok_or(BackupError::Failed(Failure::Io))?,
+        );
+        let plan = plan::restore(&backup, &home, choice)
+            .ok()
+            .ok_or(BackupError::ChoiceRequired)?;
+        let records = manifest_groves(&dir);
+        let groves = Arc::clone(&self.groves);
+        let taken: Vec<Name> = groves
+            .records()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| r.name)
+            .collect();
+        self.start(Job::Restoring, move |shared, cancel| {
+            let start = Event::StartRestore {
+                plan,
+                groves: records,
+                taken,
+            };
+            let ended = drive_observed(
+                &mut store,
+                groves.as_ref(),
+                start,
+                &|| cancel.load(Ordering::Relaxed),
+                None,
+                &mut |state| publish(shared, state),
+            );
+            ended
+                .state
+                .status()
+                .unwrap_or_else(|| failed(Job::Restoring, Failure::Io))
+        });
+        Ok(())
+    }
+
+    fn watch(&self, on_change: Box<dyn Fn(&Change)>) -> Subscription {
+        let id = {
+            let mut n = self.next_listener.borrow_mut();
+            *n = n.saturating_add(1);
+            *n
+        };
+        self.listeners
+            .borrow_mut()
+            .push((id, std::rc::Rc::from(on_change)));
+        Box::new(())
+    }
+}
+
+impl Engine {
+    fn backup_of(&self, id: BackupId) -> Result<PathBuf, BackupError> {
+        let index = usize::try_from(id.get()).unwrap_or(usize::MAX);
+        lock(&self.shared)
+            .found
+            .get(index)
+            .cloned()
+            .ok_or(BackupError::NoSuchBackup(id))
+    }
+}
+
+fn manifest_groves(dir: &StdPath) -> Vec<GroveRecord> {
+    fs::read(dir.join(CURRENT).join(MANIFEST))
+        .ok()
+        .and_then(|b| manifest::parse(&b).ok())
+        .map(|m| m.groves)
+        .unwrap_or_default()
+}

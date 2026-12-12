@@ -1,0 +1,8 @@
+[Unit]
+Description=Alder backup (copies Home to a drive and back)
+
+[Service]
+Type=dbus
+BusName=dev.alderlinux.Backup1
+ExecStart=/usr/libexec/alder-backupd
+Slice=session.slice
