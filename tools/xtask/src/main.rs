@@ -4,6 +4,7 @@ mod graph;
 mod logging;
 mod plants;
 mod shot;
+mod spawn;
 mod taste;
 
 use graph::{Graph, Metadata, Policy};
@@ -29,6 +30,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         return taste::run(&args[1..], &root.canonicalize()?);
     }
     if let Some((cmd, flags)) = args.split_first()
+        && cmd == "spawn"
+    {
+        return run_spawn(flags);
+    }
+    if let Some((cmd, flags)) = args.split_first()
         && cmd == "logging"
     {
         return run_logging(flags);
@@ -36,7 +42,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([
@@ -93,6 +99,28 @@ fn run_logging(flags: &[String]) -> Result<(), Box<dyn Error>> {
     );
     if deny && !sites.is_empty() {
         return Err("printing outside the allowed entry points".into());
+    }
+    Ok(())
+}
+
+/// Reports which crates start a process without being listed in `rings.toml` `[spawn]`.
+fn run_spawn(flags: &[String]) -> Result<(), Box<dyn Error>> {
+    let deny = match flags {
+        [] => false,
+        [flag] if flag == "--deny" => true,
+        _ => return Err("usage: cargo xtask spawn [--deny]".into()),
+    };
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sites = spawn::find(&fs::canonicalize(root)?)?;
+    for site in &sites {
+        println!(
+            "{}:{}: {} starts a process",
+            site.file, site.line, site.krate
+        );
+    }
+    println!("{} unlisted spawn site(s)", sites.len());
+    if deny && !sites.is_empty() {
+        return Err("a crate that is not in rings.toml [spawn] starts a process".into());
     }
     Ok(())
 }

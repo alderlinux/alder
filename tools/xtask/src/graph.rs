@@ -10,6 +10,9 @@ pub struct Policy {
     pub ring: BTreeMap<String, u8>,
     pub closed: BTreeMap<String, BTreeSet<String>>,
     bus: BTreeMap<String, String>,
+    /// Crates that may start a process, each with its reason (`cargo xtask spawn`).
+    #[serde(default, rename = "spawn")]
+    _spawn: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
