@@ -10,5 +10,5 @@ exec qemu-system-x86_64 \
   -drive file=alder-dev.raw,format=raw,if=virtio,cache=unsafe \
   -device virtio-vga -display "${ALDER_DISPLAY:-gtk}" \
   -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22 \
-  -serial file:serial.log -monitor unix:monitor.sock,server,nowait \
+  -pidfile qemu.pid -serial file:serial.log -monitor unix:monitor.sock,server,nowait \
   "$@"

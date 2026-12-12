@@ -12,10 +12,11 @@ case "${1:-}" in
         "$VM_DIR/run-vm.sh" -device qemu-xhci -device usb-tablet >"$OUT/qemu.log" 2>&1 &
       fi
       sleep 12
-      pgrep -f '^qemu-system-x86_64 -name alder-dev' >/dev/null && exit 0
+      [ -n "$(vm_pid)" ] && exit 0
       echo "QEMU did not start (attempt $attempt): $(tail -1 "$OUT/qemu.log")" >&2
     done; exit 1 ;;
-  stop) pkill -f '^qemu-system-x86_64 -name alder-dev' || true ;;
+  # Only the QEMU whose pid file is in this VM's $OUT; another lane's VM is never touched.
+  stop) pid=$(vm_pid); [ -z "$pid" ] || kill "$pid" ;;
   ssh) shift; "${SSH[@]}" "$@" ;;
   sudo) shift; "${SSH[@]}" "echo alder | sudo -S -p '' $*" ;;
   wait) for _ in $(seq 1 120); do "${SSH[@]}" true 2>/dev/null && exit 0; sleep 5; done; exit 1 ;;

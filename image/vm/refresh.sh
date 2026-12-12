@@ -9,7 +9,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 tag=${1:-main-$(git -C "$REPO" rev-parse --short HEAD)}
-if pgrep -f '^qemu-system' >/dev/null && ! pgrep -f '^qemu-system-x86_64 -name alder-dev' >/dev/null; then
+if pgrep -f '^qemu-system' >/dev/null && [ -z "$(vm_pid)" ]; then
   echo "another QEMU is running; wait for it" >&2; exit 1
 fi
 "$VM_DIR/build.sh" "$tag"
@@ -19,7 +19,7 @@ if ! curl -fs http://127.0.0.1:5000/v2/ >/dev/null; then
   for _ in $(seq 1 20); do curl -fs http://127.0.0.1:5000/v2/ >/dev/null && break; sleep 1; done
 fi
 "$VM_DIR/vmctl.sh" push "$tag"
-pgrep -f '^qemu-system-x86_64 -name alder-dev' >/dev/null || ALDER_DISPLAY=${ALDER_DISPLAY:-none} "$VM_DIR/vmctl.sh" start
+[ -n "$(vm_pid)" ] || ALDER_DISPLAY=${ALDER_DISPLAY:-none} "$VM_DIR/vmctl.sh" start
 "$VM_DIR/vmctl.sh" wait
 before=$("${SSH[@]}" cat /proc/sys/kernel/random/boot_id)
 "$VM_DIR/vmctl.sh" switch "$tag"

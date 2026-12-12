@@ -102,7 +102,7 @@ start_vm() {
       "$VM_DIR/run-vm.sh" >"$OUT/qemu.log" 2>&1 &
     fi
     sleep 15
-    if pgrep -f '^qemu-system-x86_64 -name alder-dev' >/dev/null; then return 0; fi
+    if [ -n "$(vm_pid)" ]; then return 0; fi
     log "   QEMU did not start (attempt $attempt): $(tail -1 "$OUT/qemu.log")"
   done
   return 1
