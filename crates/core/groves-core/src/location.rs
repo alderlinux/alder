@@ -175,6 +175,88 @@ pub fn locate(path: &Path, roots: &Roots) -> Location {
     Location::System
 }
 
+/// Who is looking at a path: the host, or a process inside a grove.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// A process on the host.
+    Host,
+    /// A process inside this grove.
+    Grove(GroveName),
+}
+
+/// How [`path_text`] writes the home directory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathForm {
+    /// The whole path: `/home/u/Groves/rust/src`. What to put on the clipboard.
+    Absolute,
+    /// The home directory as `~`: `~/Groves/rust/src`. What to show.
+    Tilde,
+}
+
+/// The path of a [`Location::Grove`] as a process inside that grove sees it; `None` for any other
+/// location (a grove does not see them under a name this crate can state).
+///
+/// A grove's home is bind-mounted onto itself (`spec::container_spec`: the home is both source
+/// and destination, whether the grove has its own home or shares the host's), so the path inside
+/// is the path on the host: `<groves>/<name>/<path>`. Total.
+#[must_use]
+pub fn inside(location: &Location, roots: &Roots) -> Option<PathBuf> {
+    match location {
+        Location::Grove { name, path } => Some(roots.groves.join(name.as_str()).join(path)),
+        Location::Home { .. }
+        | Location::Device { .. }
+        | Location::Network { .. }
+        | Location::System => None,
+    }
+}
+
+/// What a path named by a process inside `grove` is, for the host: the inverse of [`inside`].
+/// Total.
+///
+/// Only the grove's own home is known to be the same place on the host, so a path under
+/// `<groves>/<grove>` is [`Location::Grove`] and every other path (the grove's own `/usr`, a
+/// relative path, another grove's folder, the host's home that the grove may not share) is
+/// [`Location::System`]: never a path on the host that merely looks alike (claim P3b
+/// `inside_round_trips`).
+#[must_use]
+pub fn from_inside(grove: &GroveName, path: &Path, roots: &Roots) -> Location {
+    match locate(path, roots) {
+        Location::Grove { name, path } if &name == grove => Location::Grove { name, path },
+        Location::Grove { .. }
+        | Location::Home { .. }
+        | Location::Device { .. }
+        | Location::Network { .. }
+        | Location::System => Location::System,
+    }
+}
+
+/// The text of a location for the clipboard or the screen, as seen from `seen_from`. `None` for a
+/// location that does not keep its whole path ([`Location::Device`], [`Location::Network`] and
+/// [`Location::System`]): the caller holds the original path and shows that.
+///
+/// A grove's folder is written the same from the host and from inside that grove; from another
+/// grove it is written as the host path too, which is the path to paste into the host. With
+/// [`PathForm::Tilde`] a path under the home reads `~/...`. Total.
+#[must_use]
+pub fn path_text(
+    location: &Location,
+    roots: &Roots,
+    _seen_from: &Place,
+    form: PathForm,
+) -> Option<String> {
+    let full = match location {
+        Location::Grove { .. } => inside(location, roots)?,
+        Location::Home { path } => roots.home.join(path),
+        Location::Device { .. } | Location::Network { .. } | Location::System => return None,
+    };
+    let text = match (form, full.strip_prefix(&roots.home)) {
+        (PathForm::Tilde, Ok(rest)) if rest.as_os_str().is_empty() => "~".to_owned(),
+        (PathForm::Tilde, Ok(rest)) => format!("~/{}", rest.to_string_lossy()),
+        (PathForm::Absolute, _) | (PathForm::Tilde, Err(_)) => full.to_string_lossy().into_owned(),
+    };
+    Some(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,5 +334,71 @@ mod tests {
             }
         );
         assert_eq!(locate(Path::new("/../../usr"), &r), Location::System);
+    }
+
+    #[test]
+    fn inside_and_back() {
+        let r = roots();
+        let l = locate(Path::new("/home/u/Groves/rust/src/main.rs"), &r);
+        let inside_path = inside(&l, &r);
+        assert_eq!(
+            inside_path.as_deref(),
+            Some(Path::new("/home/u/Groves/rust/src/main.rs"))
+        );
+        assert_eq!(
+            from_inside(
+                &name("rust"),
+                inside_path.as_deref().unwrap_or(Path::new("")),
+                &r
+            ),
+            l
+        );
+        // Not this grove's: the system realm, never a host path.
+        assert_eq!(
+            from_inside(&name("go"), Path::new("/home/u/Groves/rust/x"), &r),
+            Location::System
+        );
+        assert_eq!(
+            from_inside(&name("rust"), Path::new("/usr/bin"), &r),
+            Location::System
+        );
+        assert_eq!(
+            from_inside(&name("rust"), Path::new("/home/u/Documents"), &r),
+            Location::System
+        );
+        assert_eq!(
+            from_inside(&name("rust"), Path::new("rel"), &r),
+            Location::System
+        );
+        assert_eq!(inside(&Location::System, &r), None);
+    }
+
+    #[test]
+    fn path_text_for_the_clipboard_and_the_screen() {
+        let r = roots();
+        let host = Place::Host;
+        let g = locate(Path::new("/home/u/Groves/rust/src"), &r);
+        assert_eq!(
+            path_text(&g, &r, &host, PathForm::Absolute).as_deref(),
+            Some("/home/u/Groves/rust/src")
+        );
+        assert_eq!(
+            path_text(&g, &r, &host, PathForm::Tilde).as_deref(),
+            Some("~/Groves/rust/src")
+        );
+        let h = locate(Path::new("/home/u"), &r);
+        assert_eq!(
+            path_text(&h, &r, &Place::Grove(name("rust")), PathForm::Tilde).as_deref(),
+            Some("~")
+        );
+        let d = locate(Path::new("/home/u/Documents/a b.txt"), &r);
+        assert_eq!(
+            path_text(&d, &r, &host, PathForm::Tilde).as_deref(),
+            Some("~/Documents/a b.txt")
+        );
+        assert_eq!(
+            path_text(&Location::System, &r, &host, PathForm::Absolute),
+            None
+        );
     }
 }
