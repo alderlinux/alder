@@ -70,6 +70,7 @@
 
 pub mod conformance;
 pub mod job;
+pub mod journal;
 pub mod memfs;
 pub mod ports;
 pub mod recents;
@@ -96,6 +97,8 @@ mod conformance_tests;
 
 #[cfg(test)]
 mod job_tests;
+#[cfg(test)]
+mod journal_tests;
 #[cfg(test)]
 mod tests;
 
