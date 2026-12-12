@@ -106,23 +106,18 @@
   const miniDesk = mood => `<div class="mini-desk">${wallpaper(mood, 432, 270, 11).replace('<svg ', '<svg style="position:absolute;inset:0;width:100%;height:100%" ')}
     <div class="mw"><i></i><b></b><b style="width:38%"></b><em></em></div><div class="mb"><u></u><u></u><u class="on"></u><u></u><u></u></div></div>`;
 
-  // Settings > Appearance. o.style: 'light' | 'dark' | 'auto', o.palette: a key of color.dark, o.accent
-  const PALETTES = [['charcoal', 'Warm charcoal'], ['graphite', 'Graphite'], ['blue-black', 'Blue-black'], ['true-dark', 'True dark']];
+  // Settings > Appearance. o.style: 'light' | 'dark' | 'auto', o.accent
   const ACCENTS = [['copper', '#B85C2A', '#E08A52'], ['ochre', '#A8751A', '#E0B04E'], ['moss', '#3E7D5A', '#6DB58C'], ['fen', '#2F6F83', '#74A9CC'], ['heather', '#57448A', '#A592D8'], ['clay', '#B5443A', '#E0736A'], ['slate', '#56636E', '#9AA7B2']];
   function appearance(o = {}) {
-    const style = o.style || 'light', pal = o.palette || 'charcoal', acc = o.accent || 'copper', dark = style === 'dark';
+    const style = o.style || 'light', acc = o.accent || 'copper', dark = style === 'dark';
     const ck = on => `<span class="radio ${on ? 'on' : ''}">${on ? icon('check', 10, 3.4) : ''}</span>`;
     const st = (key, label, note, pv) => `<div class="pick ${style === key ? 'on' : ''}"><div class="pv">${pv}</div><div class="cap">${ck(style === key)}<span>${label}</span><small>${note}</small></div></div>`;
-    const darkPv = `<div class="theme-dark dark-${pal}" style="position:absolute;inset:0">${miniDesk('dusk')}</div>`;
+    const darkPv = `<div class="theme-dark" style="position:absolute;inset:0">${miniDesk('dusk')}</div>`;
     const lightPv = `<div class="theme-light" style="position:absolute;inset:0">${miniDesk('dawn')}</div>`;
-    const pl = ([key, label]) => `<div class="pick ${pal === key ? 'on' : ''}"><div class="pv theme-dark dark-${key}" style="height:84px"><div class="sw4"><i></i><div><b></b><b style="width:52%"></b><em></em><u></u></div></div></div>
-      <div class="cap">${ck(pal === key)}<span>${label}</span>${key === 'charcoal' ? '<small>Default</small>' : ''}</div></div>`;
     return `<div class="clamp">
       <div class="grp" style="margin-top:6px"><h3>Style</h3>
         <div class="picks" style="grid-template-columns:repeat(3,1fr)">${st('light', 'Light', '', lightPv)}${st('dark', 'Dark', '', darkPv)}
           ${st('auto', 'Follow the sun', 'Dark at 16:12', `${lightPv}<div style="position:absolute;inset:0;clip-path:polygon(56% 0,100% 0,100% 100%,44% 100%)">${darkPv}</div>`)}</div></div>
-      <div class="grp"><h3>Dark palette</h3><p class="sub">The colours of the dark style. Windows, the taskbar and the panels all follow it.</p>
-        <div class="picks" style="grid-template-columns:repeat(4,1fr)">${PALETTES.map(pl).join('')}</div></div>
       <div class="grp"><h3>Accent</h3><div class="list">
         <div class="li"><div class="t"><b>Accent colour</b><small>For focus, selection and the main action. Copper is Alder’s own.</small></div>
           <div class="r" style="gap:9px">${ACCENTS.map(([k, l, d]) => `<span class="swc ${acc === k ? 'on' : ''}" style="background:${dark ? d : l};--c:${dark ? d : l}">${acc === k ? icon('check', 13, 3) : ''}</span>`).join('')}</div></div>
@@ -143,5 +138,5 @@
       <div style="flex:1;display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:44px;gap:6px;padding:8px 12px 12px;align-content:end">${keys.map(([k, c, span]) => `<div class="adw-key ${c || ''}" style="${span ? `grid-row:span ${span};height:auto` : ''}">${k}</div>`).join('')}</div>`);
   }
 
-  window.AlderApps = { files, editor, folder, doc, thumb, settings, appearance, miniDesk, calc, PALETTES, ACCENTS };
+  window.AlderApps = { files, editor, folder, doc, thumb, settings, appearance, miniDesk, calc, ACCENTS };
 })();

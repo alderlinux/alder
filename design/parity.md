@@ -94,7 +94,7 @@ The points for the first images of Alder's apps are under [Alder's own apps](mil
 | DP-ALL-2 | The accent appears only on selection, focus and the primary action. The one exception is a quick-settings tile that is on. | M1 |
 | DP-ALL-3 | Inter for the interface and JetBrains Mono for code, at the sizes in the tokens. The serif appears only on the lock-screen clock, in first-run setup, in Welcome and on the website. | M1 |
 | DP-ALL-4 | Text has one texture across Alder's surfaces, GTK apps, the terminal and Chromium on the reference panels, checked against the text lab's golden photographs. | M1 |
-| DP-ALL-5 | Dark is the same layout in each of the four dark palettes; nothing is light-only. | M2 (M1 ships light only) |
+| DP-ALL-5 | Dark is the same layout as light; nothing is light-only. | M2 (M1 ships light only) |
 | DP-ALL-6 | Radii come from the tokens: chip 7, control 9, tile 10, card 12, window 14, panel 16, launcher 24; the taskbar is square. An inner radius is the outer radius minus the gap. | M1 |
 | DP-ALL-7 | Motion uses the tokens' durations and curves, in the shell and in KWin's effects alike: 120 ms for hover and press, 200 ms for panels and previews, 320 ms for the workspace slide and the overview. With reduced motion every movement is a 120 ms fade. | M1 (first effects), 1.0 (everywhere) |
 | DP-ALL-8 | Every surface's empty, loading, failed and offline states are drawn and built. | M2 |
