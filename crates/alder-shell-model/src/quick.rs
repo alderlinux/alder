@@ -144,6 +144,47 @@ pub fn dark_style_tile(dark: Option<bool>) -> Tile {
     }
 }
 
+/// The Do not disturb tile: copper while toasts are held back. `None` when the notification
+/// service is not running, which draws it disabled.
+pub fn dnd_tile(on: Option<bool>) -> Tile {
+    Tile {
+        icon: "notifications-disabled-symbolic",
+        label: "Do not disturb".into(),
+        active: on == Some(true),
+        available: on.is_some(),
+    }
+}
+
+/// What the compositor says about its Night light.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NightLight {
+    /// No Night light to ask (not KWin, or the screen has no colour control).
+    Absent,
+    /// Set up but switched off in Settings.
+    Off,
+    /// Warming the screen now or when the evening comes.
+    On,
+    /// Set up, and held off from the panel until it is tapped again.
+    Paused,
+}
+
+/// The Night light tile: copper while it is on. Tapping an `Off` one has nothing to switch (the
+/// schedule lives in Settings), so only `On` and `Paused` are tappable.
+pub fn night_light_tile(n: NightLight) -> Tile {
+    Tile {
+        icon: "night-light-symbolic",
+        label: match n {
+            NightLight::Absent => "No Night light",
+            NightLight::Off => "Night light off",
+            NightLight::On => "Night light",
+            NightLight::Paused => "Night light paused",
+        }
+        .into(),
+        active: n == NightLight::On,
+        available: matches!(n, NightLight::On | NightLight::Paused),
+    }
+}
+
 /// The power-mode tile is never copper: a mode is a choice, not an on/off switch.
 pub fn profile_tile(p: Option<Profile>) -> Tile {
     match p {
@@ -257,6 +298,22 @@ pub fn status_icons(wifi: &Wifi, volume: Volume, battery: Option<Battery>) -> Ve
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn dnd_and_night_light_are_copper_only_when_on_and_tappable_only_when_there() {
+        assert!(dnd_tile(Some(true)).active && dnd_tile(Some(true)).available);
+        assert!(!dnd_tile(Some(false)).active && dnd_tile(Some(false)).available);
+        assert!(!dnd_tile(None).available);
+        for (n, active, available) in [
+            (NightLight::Absent, false, false),
+            (NightLight::Off, false, false),
+            (NightLight::On, true, true),
+            (NightLight::Paused, false, true),
+        ] {
+            let t = night_light_tile(n);
+            assert_eq!((t.active, t.available), (active, available), "{n:?}");
+        }
+    }
 
     #[test]
     fn tiles_say_what_the_mockup_says() {

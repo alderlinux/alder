@@ -73,7 +73,7 @@ windows = true
 groves = true
 
 [quick_settings]
-tiles = ["wifi", "bluetooth", "dark_style", "power_profile"]
+tiles = ["wifi", "bluetooth", "do_not_disturb", "night_light", "dark_style", "power_profile"]
 
 [windows]
 buttons_left = ["menu", "on_all_desktops"]
@@ -93,7 +93,7 @@ snapping = true
 | `launcher.recents` | true or false | `true` | Whether the launcher's start page shows the files you opened recently, from the desktop's recent-files list. Off, the start page shows only open windows. |  |
 | `launcher.windows` | true or false | `true` | Whether the launcher lists open windows. |  |
 | `launcher.groves` | true or false | `true` | Whether the launcher lists your groves and what each can open. |  |
-| `quick_settings.tiles` | list of one of `wifi`, `bluetooth`, `dark_style`, `power_profile` | `["wifi", "bluetooth", "dark_style", "power_profile"]` | The tiles of the quick settings panel, in order. |  |
+| `quick_settings.tiles` | list of one of `wifi`, `bluetooth`, `do_not_disturb`, `night_light`, `dark_style`, `power_profile` | `["wifi", "bluetooth", "do_not_disturb", "night_light", "dark_style", "power_profile"]` | The tiles of the quick settings panel, in order. |  |
 | `windows.buttons_left` | list of one of `menu`, `on_all_desktops`, `keep_above`, `keep_below`, `shade`, `help`, `minimize`, `maximize`, `close` | `["menu", "on_all_desktops"]` | The title-bar buttons on the left, in order. |  |
 | `windows.buttons_right` | list of one of `menu`, `on_all_desktops`, `keep_above`, `keep_below`, `shade`, `help`, `minimize`, `maximize`, `close` | `["minimize", "maximize", "close"]` | The title-bar buttons on the right, in order. |  |
 | `windows.double_click` | one of `maximize`, `minimize`, `shade`, `lower`, `none` | `"maximize"` | What double-clicking a title bar does. |  |
