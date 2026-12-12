@@ -99,6 +99,30 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | PS3 `force_quit_is_gated` | `Kill` is emitted only after `Terminate` for the same process, ten seconds on the logical clock, the process still present, and a permit from the dialog (`14e`). | Property-tested (`ps3_force_quit_is_gated` over generated event sequences; `ps3_offered_is_what_step_accepts`) |
 | PS4 `stop_grove_is_lifecycle` | Stopping a grove is an event to Groves' machine, never a signal. | By construction: `EndCommand` has only `Terminate` and `Kill`, each naming one `ProcessRef`; `ps4_stop_grove_is_lifecycle` matches it exhaustively, so a new command breaks the build there |
 
+### Monitor: what is absent is never shown as zero, and a grove's limits are Groves' own
+
+`alder-monitor-model` and, for GR, the Groves port (`groves_core::port::GroveResources`), its fake, `groves-client` and Groves' D-Bus bridge. Stated in the [Alder Monitor RFC](rfcs/2026-12-12-alder-monitor.md); nothing is written, so every row is not run. PS1 to PS4 above are the claims Monitor carries from `alder-proc`. Tracked in #349 (GR) and the issues of the `Apps: Monitor` milestone (MN).
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| GR1 `resources_cover_list` | `Resources` names exactly the groves `List` names, in the same order, each once. | Not written. Planned: the conformance suite, against the fake and the real service. |
+| GR2 `cgroup_means_running` | A grove has a cgroup only while its container runs, and a cgroup is an absolute cgroup v2 path with no empty segment. | Not written. Planned: the conformance suite; the parser property-tested. |
+| GR3 `cgroup_holds_the_grove` | Every process started inside a running grove is at or below the cgroup `Resources` reports, and no process outside the grove is. | Not written. Planned: tested in `groves-e2e` against Podman 4.9 and 5.7; a named assumption against the fake. |
+| GR4 `limits_are_groves_own` | The limits reported are the ones Groves' Limits sheet shows; no limit is `0`, never the computer's size. | Not written. Planned: tested in Groves' bridge; the encoding in the conformance suite. |
+| GR5 `changes_are_announced` | Whenever a grove's cgroup or limits differ from what `Resources` last returned, `ResourcesChanged` is emitted with the new values. | Not written. Planned: tested with the fake's script and in the bridge. |
+| MN1 `one_headline` | For every reading there is exactly one headline. | Not written. Planned: property-tested (#351). |
+| MN2 `absent_is_not_zero` | A quantity whose source gave nothing produces no figure, no chart point and no row that reads as zero; a page whose defining source is absent is not in the sidebar. | Not written. Planned: property-tested. |
+| MN3 `limit_only_from_groves` | A limit is shown for a grove only if `Resources` reported it; use against a memory limit is the cgroup's `memory.current`. | Not written. Planned: property-tested. |
+| MN4 `groves_down_counts_all` | With Groves unreachable, every process is still in exactly one group, container processes are in "Other", and the groups sum to the whole. | Not written. Planned: property-tested. |
+| MN5 `end_route_is_by_owner` | End for a process the user owns goes to the unprivileged signal port; for any other owner, to the privileged port only. PS3 applies to both. | Not written. Planned: property-tested. |
+| MN6 `mode_needs_a_click` | The command that changes the power mode is produced only by the event of the person choosing it. | Not written. Planned: by construction, with a property test. |
+| MN7 `history_reads_anything` | `history::read` is total over arbitrary bytes, ignores what it does not know, returns `Newer` for a later shape, and never causes a file to be deleted or rewritten. | Not written. Planned: property-tested and fuzzed. |
+| MN8 `asleep_is_a_gap` | A suspension is one `Asleep` span; no sample is invented inside it and none reads as zero. | Not written. Planned: property-tested. |
+| MN9 `history_is_bounded` | `prune` removes every file older than seven days and none newer. | Not written. Planned: property-tested. |
+| MN10 `estimates_never_exceed` | The power attributed to apps and groves sums to no more than the measured draw, and exists only when a draw was measured. | Not written. Planned: property-tested. |
+
+Assumed, not shown: that Podman names a container's cgroup `libpod-<id>` (which is how "Other" is recognised when Groves cannot be reached), and each kernel file the RFC marks as not probed (#751 probes them).
+
 ### Commands and keys
 
 `alder-command`
