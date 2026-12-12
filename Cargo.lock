@@ -337,6 +337,7 @@ dependencies = [
  "proptest",
  "rustix",
  "tempfile",
+ "tracing",
 ]
 
 [[package]]

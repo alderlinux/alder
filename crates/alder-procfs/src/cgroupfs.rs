@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use alder_proc::machine::CgroupCpusets;
 use alder_proc::{
     Bytes, CgroupPath, CgroupRecord, CgroupSnapshot, Cgroups, Millis, ProcError, Usage,
 };
@@ -141,7 +142,44 @@ fn read_cgroup(dir: &Path, path: &CgroupPath) -> Result<Option<CgroupRecord>, Pr
     }))
 }
 
+impl CgroupFs {
+    /// `cpuset.cpus.effective` of every cgroup at and below the base that has the file.
+    fn walk_cpusets(&self, path: &CgroupPath, depth: usize, out: &mut CgroupCpusets) {
+        let dir = self.dir_of(path);
+        if let Ok(text) = fs::read_to_string(dir.join("cpuset.cpus.effective"))
+            && let Some(set) = crate::machine_parse::cpu_list(&text)
+        {
+            out.insert(path.clone(), set);
+        }
+        if depth >= MAX_DEPTH {
+            return;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            return;
+        };
+        let mut names: Vec<String> = entries
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect();
+        names.sort();
+        for name in names {
+            let mut segments = path.segments().to_vec();
+            segments.push(name);
+            if let Ok(child) = CgroupPath::parse(&format!("/{}", segments.join("/"))) {
+                self.walk_cpusets(&child, depth.saturating_add(1), out);
+            }
+        }
+    }
+}
+
 impl Cgroups for CgroupFs {
+    fn cpusets(&mut self) -> Result<CgroupCpusets, ProcError> {
+        let mut out = CgroupCpusets::new();
+        self.walk_cpusets(&self.base.clone(), 0, &mut out);
+        Ok(out)
+    }
+
     fn snapshot(&mut self) -> Result<CgroupSnapshot, ProcError> {
         let at = (self.clock)();
         let mut cgroups = Vec::new();

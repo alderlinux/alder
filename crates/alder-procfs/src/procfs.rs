@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use alder_proc::machine::{ProcessDetail, ProcessDetails};
 use alder_proc::{
     Bytes, Command, CpuMicros, Delivery, Millis, Pid, ProcError, ProcRecord, ProcSnapshot,
     ProcessRef, Procs, Signal, Signals, Usage,
@@ -161,10 +162,44 @@ impl Procs for ProcFs {
         ProcSnapshot::new(at, records)
     }
 
+    fn details(&mut self) -> Result<ProcessDetails, ProcError> {
+        let entries = fs::read_dir(&self.root).map_err(unavailable)?;
+        let mut out = ProcessDetails::new();
+        for entry in entries.filter_map(Result::ok) {
+            let Some(pid) = entry
+                .file_name()
+                .to_str()
+                .and_then(|n| n.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            // A process that exited, or whose status is unreadable, has no known owner.
+            if let Some((process, detail)) = self.read_detail(pid) {
+                out.insert(process, detail);
+            }
+        }
+        Ok(out)
+    }
+
     fn find(&mut self, process: ProcessRef) -> Result<Option<ProcRecord>, ProcError> {
         Ok(self
             .read_process(process.pid.get())?
             .filter(|r| r.process == process))
+    }
+}
+
+impl ProcFs {
+    fn read_detail(&self, pid: u32) -> Option<(ProcessRef, ProcessDetail)> {
+        let dir = self.root.join(pid.to_string());
+        let start = parse::stat(&fs::read_to_string(dir.join("stat")).ok()?)
+            .ok()?
+            .start;
+        let (owner, threads) =
+            crate::machine_parse::status_detail(&fs::read_to_string(dir.join("status")).ok()?)?;
+        Some((
+            ProcessRef::new(Pid::new(pid), start),
+            ProcessDetail { owner, threads },
+        ))
     }
 }
 
