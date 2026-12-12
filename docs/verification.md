@@ -134,14 +134,14 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 
 | Claim | Statement | How |
 | --- | --- | --- |
-| HB1 `excluded_never_copied` | No step of a backup plan has a source at or under a left-out path, and container storage cannot be taken off the list. | Not written (the RFC states it as: Property-tested). |
+| HB1 `excluded_never_copied` | No step of a backup plan has a source at or under a left-out path, and container storage cannot be taken off the list. | Property-tested for the rules (`hb1_excluded_is_closed_under_descent`, `hb1_containers_always_excluded`, each with a mutant that fails it); the plan-level part, that no step has a source at a left-out path, comes with the plans (#569). |
 | HB2 `restore_never_overwrites_unasked` | A restore writes to an existing path only under a `Choice` made in the dialog, after moving that path to the Trash; no restore plan has a removal. | Not written (the RFC states it as: Property-tested; the constructor is compiler-enforced). |
 | HB3 `last_good_survives` | Cut after any effect of a backup run, the location holds a complete backup: the earlier one or the new one. | Not written (the RFC states it as: Fault-tested at every effect; tested on real filesystems). |
 | HB4 `round_trip` | Back up then restore into an empty Home gives the same tree, less what was left out. | Not written (the RFC states it as: Property-tested). |
 | HB5 `each_side_is_read_only_in_its_turn` | A backup writes nothing under Home; a restore writes nothing outside Home and the Trash. | Not written (the RFC states it as: By construction; property-tested). |
 | HB6 `unchanged_is_not_copied` | A second run over an unchanged Home copies no file. | Not written (the RFC states it as: Property-tested). |
 | HB7 `groves_rebuilt_never_replaced` | A grove is rebuilt only under a name no grove has, with no removal and no write into a home. | Not written (the RFC states it as: Property-tested). |
-| HB8 `manifest_round_trips` | The manifest reads back as written; arbitrary bytes never panic the reader. | Not written (the RFC states it as: Property-tested). |
+| HB8 `manifest_round_trips` | The manifest reads back as written; arbitrary bytes never panic the reader. | Property-tested (`hb8_manifest_round_trips`, `hb8_parse_never_panics_on_arbitrary_bytes`, `hb8_parse_never_panics_on_nearly_right_text`, with a mutant that fails the round trip). Not proved. |
 
 Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the backup's filesystem and that `fsync` does what it says.
 

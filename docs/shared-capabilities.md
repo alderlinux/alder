@@ -96,7 +96,7 @@ Decision (owner, 12 December 2026): `tracing`, to the systemd journal, in every 
 
 ### Home backup
 
-Planned by the [Home backup RFC](rfcs/2026-12-12-home-backup.md) (#305); nothing is built. `alder-backup` (#568) holds what is left out, the manifest, the restore choice and the port `Backup` with `FakeBackup`; #569 adds the plans, the run machine, the client and `alder-backupd`, the one process that copies, on `dev.alderlinux.Backup1`. Settings' Backup page (#572) and Welcome's restore (#573) are the two users and show the same dialog. Groves does not own backup: through `GroveSource` it lists its groves for the manifest and rebuilds one from its record (#570), and nothing else creates a grove. "The drive is connected" is `alder-fileops`' `Volumes`; files replaced by a restore go to its `Trash`.
+Planned by the [Home backup RFC](rfcs/2026-12-12-home-backup.md) (#305). `alder-backup` (#568, built) holds what is left out, the manifest, the restore choice and the port `Backup` with `FakeBackup`; #569 adds the plans, the run machine, the client and `alder-backupd`, the one process that copies, on `dev.alderlinux.Backup1`. Settings' Backup page (#572) and Welcome's restore (#573) are the two users and show the same dialog. Groves does not own backup: through `GroveSource` it lists its groves for the manifest and rebuilds one from its record (#570), and nothing else creates a grove. "The drive is connected" is `alder-fileops`' `Volumes`; files replaced by a restore go to its `Trash`.
 
 ### Bus names
 

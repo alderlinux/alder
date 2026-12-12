@@ -1,0 +1,19 @@
+[package]
+name = "alder-backup"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Home backup, contract first: the types, what is left out, the manifest, the restore choice, the ports Backup and GroveSource and their fakes. No I/O."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["alder-fileops", "serde_json"]
+
+[dependencies]
+alder-fileops = { path = "../alder-fileops" }
+serde_json = "1"
+
+[dev-dependencies]
+proptest = "1"
