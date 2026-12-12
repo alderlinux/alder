@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 /// `set -x` trace also contains the word.
 const SETUP_COMPLETE: &str = "container_setup_done";
 const SETUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// How long `wait_running` waits for Podman to report a started container as running.
+const RUNNING_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// What Podman reports, reconciled with the definitions.
 #[derive(Clone, Debug)]
@@ -249,8 +251,27 @@ impl Engine {
     /// Podman errors.
     pub fn start(&self, name: &str) -> Result<(), EngineError> {
         self.client.start_container(name)?;
+        self.wait_running(name);
         self.seed_shell_profile(name);
         Ok(())
+    }
+
+    /// Wait (a few seconds at most) until Podman reports the container running. A start
+    /// can return before the state says so, and an exec in that gap is refused with "can
+    /// only create exec sessions on running containers" (#581). A container that never
+    /// gets there (it exited at once) is left to the caller's next call to report.
+    pub fn wait_running(&self, name: &str) {
+        let deadline = Instant::now() + RUNNING_TIMEOUT;
+        loop {
+            match self.client.inspect_container(name) {
+                Ok(c) if c.state.running => return,
+                Ok(_) | Err(_) => {}
+            }
+            if Instant::now() > deadline {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 
     /// Link Alder's shell profile into a grove Groves made (never an adopted
