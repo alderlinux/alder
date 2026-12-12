@@ -409,6 +409,53 @@ The two states every settings page can be in when its file is not plain, from th
 
 - **S** About has one row for the files behind every page, "Open the settings folder", with a sentence that they are plain text in `~/.config/alder`, one for each part of the desk; the row opens the folder in Files.
 
+### Settings, the hardware pages: `13m` to `13v`
+
+Bluetooth, Sharing, Printers and Firmware, drawn in #585 for the services the image carries. Sidebar: Sharing (after Bluetooth) and Printers (after Sound) are in the first group, Firmware follows System Updates; the other Settings images show the new rows. Points are `DP-13M-<n>` and so on. Copper is a page's one primary action. Example data only.
+
+#### `13m-settings-bluetooth.png`: the page
+
+- **S** The adapter switch is first, with a line that the computer is visible while the page is open.
+- **S** "Your devices" lists paired devices with their connection state ("Connected · Music") and battery; a low battery is in the warning colour; each row opens the device's page.
+- **S** "Nearby" lists devices found while the page is open, with a "Looking…" mark and Pair on each row. The page has no copper button.
+
+#### `13n-settings-bluetooth-device-dark.png`: a headset
+
+- **S** A device's page names the device and its state, with Rename… and Send a file….
+- **S** For audio: "Use for" Music or Calls, and a note that calls use a different profile with lower quality.
+- **S** The codec in use is stated ("In use now: LDAC"), and a choice lists Automatic (selected), LDAC, AAC, aptX, SBC and LC3; a codec the device does not support is dimmed and says so.
+- **S** Forget is the last row, in the danger colour, and says the device must be paired again.
+
+#### `13o-settings-bluetooth-pair.png`: pairing
+
+- **S** Pairing opens a sheet over the page: "Pair with <device>?", the number to compare in large figures, and the note that it must be the same on the device. Pair is copper; Cancel is beside it.
+
+#### `13p-settings-bluetooth-pin-and-files.png`: a PIN, and a file from a phone
+
+- **S** A device that asks for a PIN: the sheet shows the PIN to type on the device and says it waits; only Cancel.
+- **S** A file from a phone arrives as a notification: who and what (name and size) and where it is saved; Accept (copper) and Decline.
+- **S** While it arrives, the notification shows the progress in bytes and Cancel; when it is done it says where the file is and offers Show in Files.
+
+#### `13q-settings-sharing.png`: Sharing
+
+- **S** The computer's name, the one other machines see, with Rename… and the name as it is reached.
+- **S** File sharing is one switch that stops all sharing, with the count; each shared folder is listed with its address, its access in words and Stop sharing.
+- **S** A line says how to share another folder: from Files. Remote desktop is held, dimmed, as "Not yet".
+
+#### `13r-settings-printers.png`, `13s-settings-printer-dark.png`, `13t-settings-printers-states.png`: Printers
+
+- **S** Printers lists those added, with the default marked, where each is, its state and the toner where reported; "Found" lists printers on the network and by USB with Add; one that needs a driver says Alder installs it.
+- **S** A printer's page: state, Print a test page (copper), the default switch, ink and toner levels with a low level in the warning colour, the queue with Cancel on each job, and Remove.
+- **S** A printer that needs a driver shows the install's progress and says nothing is asked of the person. A printer that cannot be reached says what to check and that jobs wait; it offers Try again and Remove.
+- **S** With no printers the page says what to do, and that most are added with one click.
+
+#### `13u-settings-firmware.png`, `13v-settings-firmware-current-dark.png`: Firmware
+
+- **S** Firmware sits beside System Updates and says its updates come from each device's maker.
+- **S** Each device with an update shows its name and the versions, what it changes, and Install; "Install all" is the one copper button. An update that needs a restart says it finishes then and that nothing changes until then.
+- **S** The page says when it last looked. With nothing to install it says "Everything is up to date", when it last looked, and Check now, and lists the devices checked.
+- **S** After an update that needs a restart, the device's row (`13t`) says the firmware is ready and offers Restart now.
+
 ### `m2-3-maximised.png`: a maximised window
 
 ![M2: a maximised window](mockups/m2-3-maximised.png)

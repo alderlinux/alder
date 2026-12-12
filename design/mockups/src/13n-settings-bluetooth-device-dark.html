@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Settings, Bluetooth, a headset</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="files2.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="backup.css"><link rel="stylesheet" href="devices.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="backup.js"></script><script src="devices.js"></script>
+<body><script>
+const { desk } = Alder, { settings } = AlderApps;
+// One device: rename, send a file, the codec in use and the choice of codec, the profile, Forget.
+document.body.innerHTML = desk('dusk', `
+  ${settings({ x: 264, y: 120, w: 1200, h: 760, current: 'Bluetooth' }, Dev.deviceAudio() + '')}
+  ${Scenes.bar({ only: true, focus: 'settings', time: '20:14' })}
+`);
+</script></body>

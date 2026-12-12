@@ -94,9 +94,9 @@
   // o.current, o.accessibility (1.0 adds the page), o.badge: false
   function settings(o, page) {
     const cats = [
-      ['wifi', 'Network'], ['bluetooth', 'Bluetooth'], ['monitor', 'Displays'], ['volume-2', 'Sound'], ['battery-medium', 'Power'], null,
+      ['wifi', 'Network'], ['bluetooth', 'Bluetooth'], ['share-2', 'Sharing'], ['monitor', 'Displays'], ['volume-2', 'Sound'], ['printer', 'Printers'], ['battery-medium', 'Power'], null,
       ['palette', 'Appearance'], ['panel-bottom', 'Desk & Taskbar'], ['bell', 'Notifications'], ['app-window', 'Windows & Workspaces'], ['keyboard', 'Keyboard'], ['mouse', 'Mouse & Touchpad'], null,
-      ['layout-grid', 'Apps'], ['shield', 'Privacy & Security'], ['users', 'Accounts'], ['hard-drive', 'Backup'], ['refresh-cw', 'System Updates', o.badge === false ? '' : '1'], ['info', 'About'],
+      ['layout-grid', 'Apps'], ['shield', 'Privacy & Security'], ['users', 'Accounts'], ['hard-drive', 'Backup'], ['refresh-cw', 'System Updates', o.badge === false ? '' : '1'], ['cpu', 'Firmware'], ['info', 'About'],
     ];
     if (o.accessibility) cats.splice(cats.findIndex(c => c && c[1] === 'Mouse & Touchpad') + 1, 0, ['accessibility', 'Accessibility']);
     return win({ x: o.x, y: o.y, w: o.w, h: o.h, active: o.active !== false }, `

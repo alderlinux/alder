@@ -25,6 +25,13 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | The v3 set: `02` to `10b`, `13`, `13b` | `DP-V3-1` to `-10` | 7 S, 3 L | M2 |
 | [`m2-1-system-updates.png`](mockups/m2-1-system-updates.png) | `DP-M2-1-1` to `-8` | 7 S, 1 L | M2 |
 | [`m2-2-welcome.png`](mockups/m2-2-welcome.png) | `DP-M2-2-1` to `-5` | 4 S, 1 L | M2 |
+| [`13m-settings-bluetooth.png`](mockups/13m-settings-bluetooth.png) | `DP-13M-1` to `-3` | 3 S | Apps: Settings |
+| [`13n-settings-bluetooth-device-dark.png`](mockups/13n-settings-bluetooth-device-dark.png) | `DP-13N-1` to `-4` | 4 S | Apps: Settings |
+| [`13o-settings-bluetooth-pair.png`](mockups/13o-settings-bluetooth-pair.png) | `DP-13O-1` | 1 S | Apps: Settings |
+| [`13p-settings-bluetooth-pin-and-files.png`](mockups/13p-settings-bluetooth-pin-and-files.png) | `DP-13P-1` to `-3` | 3 S | Apps: Settings |
+| [`13q-settings-sharing.png`](mockups/13q-settings-sharing.png) | `DP-13Q-1` to `-3` | 3 S | Apps: Settings |
+| Printers: [`13r`](mockups/13r-settings-printers.png), [`13s`](mockups/13s-settings-printer-dark.png), [`13t`](mockups/13t-settings-printers-states.png) | `DP-PRINTERS-1` to `-4` | 4 S | Apps: Settings |
+| [`13u`](mockups/13u-settings-firmware.png) and [`13v`](mockups/13v-settings-firmware-current-dark.png) | `DP-FIRMWARE-1` to `-4` | 4 S | Apps: Settings |
 | [`13g`](mockups/13g-settings-file-error.png) and [`13i`](mockups/13i-settings-file-error-dark.png) | `DP-13G-1` to `-5` | 4 S, 1 L | Apps: Settings |
 | [`13h`](mockups/13h-settings-file-managed.png) and [`13j`](mockups/13j-settings-file-managed-dark.png) | `DP-13H-1` to `-4` | 3 S, 1 L | Apps: Settings |
 | [`13k-settings-file-unreadable.png`](mockups/13k-settings-file-unreadable.png) | `DP-13K-1` to `-2` | 2 S | Apps: Settings |
