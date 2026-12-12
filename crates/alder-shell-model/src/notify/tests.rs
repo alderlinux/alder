@@ -298,11 +298,11 @@ fn groups_follow_their_newest_member() {
 
 #[test]
 fn age_labels() {
-    assert_eq!(age_label(5), "now");
-    assert_eq!(age_label(120), "2 min");
-    assert_eq!(age_label(7200), "2 h");
-    assert_eq!(age_label(90_000), "Yesterday");
-    assert_eq!(age_label(86_400 * 5), "5 days");
+    assert_eq!(age_label(5), "just now");
+    assert_eq!(age_label(120), "2 min ago");
+    assert_eq!(age_label(7200), "2 h ago");
+    assert_eq!(age_label(90_000), "yesterday");
+    assert_eq!(age_label(86_400 * 5), "5 days ago");
 }
 
 #[test]

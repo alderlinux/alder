@@ -379,14 +379,14 @@ mod detail {
     fn dates_in_words() {
         // 2026-12-10 08:02 UTC.
         let now = 1_796_889_720;
-        assert_eq!(when(now, now, 0), "Today 08:02");
-        assert_eq!(when(now, now - 86_400, 0), "Yesterday");
+        assert_eq!(when(now, now, 0), "Today, 08:02");
+        assert_eq!(when(now, now - 86_400, 0), "Yesterday, 08:02");
         assert_eq!(when(now, now - 7 * 86_400, 0), "3 Dec");
         assert_eq!(when(now, now - 400 * 86_400, 0), "5 Nov 2025");
         // A local zone five hours ahead of UTC shows 04:32 UTC as 09:32.
         assert_eq!(
             when(now, now - 8 * 3600 - 30 * 60 + 5 * 3600, 5 * 3600),
-            "Today 09:32"
+            "Today, 09:32"
         );
         assert_eq!(civil_from_days(0), (1970, 1, 1));
     }
