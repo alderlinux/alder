@@ -27,6 +27,8 @@ pub struct Bar {
     date: gtk::Label,
     /// What is on screen now: the shell redraws only when the views change.
     shown: std::cell::RefCell<(Vec<TaskbarItem>, Vec<PagerEntry>)>,
+    /// The progress and counts the icons were last drawn with.
+    shown_progress: std::cell::RefCell<alder_shell_model::progress::Entries>,
 }
 
 impl Bar {
@@ -147,6 +149,7 @@ impl Bar {
             time,
             date,
             shown: Default::default(),
+            shown_progress: Default::default(),
         };
         bar.tick();
         let (t, d) = (bar.time.clone(), bar.date.clone());
@@ -201,7 +204,11 @@ pub(crate) fn app_icon(item: &TaskbarItem, size: i32) -> gtk::Image {
     img
 }
 
-fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
+fn task_button(
+    item: &TaskbarItem,
+    entry: Option<&alder_shell_model::progress::Entry>,
+    shared: &Shared,
+) -> gtk::Button {
     let overlay = gtk::Overlay::new();
     let img = app_icon(item, 32);
     // The icon sits 3 px above centre (design: margin-top -3) to leave room for the marks.
@@ -226,7 +233,27 @@ fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
         }
         marks.append(&m);
     }
-    overlay.add_overlay(&marks);
+    // An app that reports progress gets a thin bar in place of its marks.
+    if let Some(fraction) = entry.and_then(|e| e.progress) {
+        let bar = gtk::ProgressBar::new();
+        bar.add_css_class("tb-progress");
+        bar.set_fraction(fraction);
+        bar.set_hexpand(false);
+        bar.set_width_request(24);
+        bar.set_halign(gtk::Align::Center);
+        bar.set_valign(gtk::Align::End);
+        bar.set_margin_bottom(3);
+        overlay.add_overlay(&bar);
+    } else {
+        overlay.add_overlay(&marks);
+    }
+    if let Some(n) = entry.and_then(|e| e.count) {
+        let badge = gtk::Label::new(Some(&n.to_string()));
+        badge.add_css_class("tb-count");
+        badge.set_halign(gtk::Align::End);
+        badge.set_valign(gtk::Align::Start);
+        overlay.add_overlay(&badge);
+    }
 
     let b = gtk::Button::new();
     b.set_child(Some(&overlay));
@@ -234,7 +261,7 @@ fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
     if item.focused.is_some() {
         b.add_css_class("focus");
     }
-    if item.attention {
+    if item.attention || entry.is_some_and(|e| e.urgent) {
         b.add_css_class("attn");
     }
 
@@ -334,13 +361,18 @@ pub(crate) fn button_for(shared: &Shared, app: &alder_shell_model::AppId) -> Opt
 
 /// Redraw what changed.
 pub fn refresh(shared: &Shared) {
-    let (items, entries) = {
+    let (items, entries, progress) = {
         let a = shared.borrow();
-        (a.list.taskbar(&a.pins), pager(&a.desktops, &a.list))
+        (
+            a.list.taskbar(&a.pins),
+            pager(&a.desktops, &a.list),
+            a.progress.clone(),
+        )
     };
     let a = shared.borrow();
     let Some(bar) = &a.bar else { return };
     let items_changed = bar.shown.borrow().0 != items;
+    let progress_changed = *bar.shown_progress.borrow() != progress;
     if items_changed {
         tracing::debug!(
             "window list: {} windows, {} icons: {}",
@@ -357,11 +389,14 @@ pub fn refresh(shared: &Shared) {
                 .collect::<Vec<_>>()
                 .join(" ")
         );
+    }
+    if items_changed || progress_changed {
         while let Some(c) = bar.tasks.first_child() {
             bar.tasks.remove(&c);
         }
         for item in &items {
-            bar.tasks.append(&task_button(item, shared));
+            bar.tasks
+                .append(&task_button(item, progress.get(&item.app), shared));
         }
     }
     if bar.shown.borrow().1 != entries {
@@ -373,6 +408,7 @@ pub fn refresh(shared: &Shared) {
         }
     }
     *bar.shown.borrow_mut() = (items, entries);
+    *bar.shown_progress.borrow_mut() = progress;
     drop(a);
     if items_changed {
         previews::on_windows_changed(shared);

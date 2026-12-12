@@ -9,6 +9,7 @@
 mod bar;
 mod jumplist;
 mod launch;
+mod launcher_entry;
 mod pinning;
 mod previews;
 mod tray;
@@ -37,6 +38,8 @@ pub(crate) struct App {
     pub bar: Option<bar::Bar>,
     pub hover: alder_shell_model::preview::Hover,
     pub previews: Option<previews::Previews>,
+    /// Progress and counts apps report through the launcher-entry signal.
+    pub progress: alder_shell_model::progress::Entries,
 }
 
 pub(crate) type Shared = Rc<RefCell<App>>;
@@ -93,8 +96,10 @@ fn activate(application: &gtk::Application) {
         bar: None,
         hover: alder_shell_model::preview::Hover::Idle,
         previews: None,
+        progress: alder_shell_model::progress::Entries::new(),
     }));
     let _following = pinning::follow(&shared);
+    launcher_entry::watch(&shared);
     let previews = previews::Previews::new(&shared);
     shared.borrow_mut().previews = Some(previews);
     let bar = bar::Bar::new(application, &shared);

@@ -111,6 +111,11 @@ window.alder-bar .task .mark {{ min-width: 4px; min-height: 3px; border-radius: 
 window.alder-bar .task .mark.only {{ min-width: 6px; }}
 window.alder-bar .task.focus .mark, window.alder-bar .task.attn .mark {{ background: @alder-accent; }}
 window.alder-bar .task .mark.wide {{ min-width: 16px; }}
+window.alder-bar .task .tb-progress {{ min-width: 24px; min-height: 3px; }}
+window.alder-bar .task .tb-progress trough {{ min-width: 24px; min-height: 3px; border-radius: 3px; background: @alder-fill-2; border: none; }}
+window.alder-bar .task .tb-progress progress {{ min-height: 3px; border-radius: 3px; background: @alder-accent; border: none; }}
+window.alder-bar .task .tb-count {{ min-width: 14px; min-height: 14px; padding: 0 3px; border-radius: 7px; margin: 3px 2px 0 0;
+  background: @alder-accent; color: @alder-accent-ink; font-size: 10px; font-weight: 600; }}
 
 /* The clock: time over date, right aligned. */
 window.alder-bar .clock {{ padding: 0 10px 0 11px; }}

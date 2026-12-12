@@ -21,6 +21,7 @@ pub mod jump;
 pub mod launcher;
 pub mod notify;
 pub mod preview;
+pub mod progress;
 pub mod quick;
 pub mod tray;
 
