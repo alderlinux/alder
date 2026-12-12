@@ -1,0 +1,20 @@
+[package]
+name = "alder-apps-gio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The real side of the Apps and Launcher ports: reads desktop entries, defaults and autostart, and starts another app's process."
+
+# Creates authority (the filesystem, the session bus, other processes), so an edge crate.
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-apps = { path = "../alder-apps" }
+alder-domain = { path = "../alder-domain" }
+gio = "0.22"
+gio-unix = "0.22"
+glib = "0.22"
+tracing = { version = "0.1", default-features = false, features = ["std"] }

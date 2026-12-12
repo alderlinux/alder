@@ -41,6 +41,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-apps-gio"
+version = "0.1.0"
+dependencies = [
+ "alder-apps",
+ "alder-domain",
+ "gio",
+ "gio-unix",
+ "glib",
+ "tracing",
+]
+
+[[package]]
 name = "alder-command"
 version = "0.1.0"
 dependencies = [
