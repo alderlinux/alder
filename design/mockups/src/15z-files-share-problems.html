@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><meta name="alder-size" content="1728x1260"><title>Alder v3 — Files, sharing: what goes wrong, and the empty list</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="share.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="files2.js"></script><script src="share.js"></script>
+<body><script>
+const { icon, appIcon } = Alder, S = Share;
+const cell = (title, text, html) => `<div class="sh-cell"><div class="cap"><b>${title}</b><span>${text}</span></div><div class="stage">${html}</div></div>`;
+document.body.innerHTML = `<div class="board theme-light sh-board">
+  <div style="display:flex;align-items:flex-end;gap:18px">${appIcon('files', 52)}
+    <div><h1>Sharing a folder: what goes wrong</h1><p class="lede" style="margin-top:6px">Each sentence says what happened and how to fix it. Nothing is shared until it works.</p></div></div>
+  <div class="stamp">ALDER v3 · 15z<br>design/milestones.md</div>
+  <div class="sh-cols">
+    ${cell('The folder cannot be read by other people', 'Offers to open it up, in words, never octal.', S.problem('unreadable'))}
+    ${cell('The folder is inside a grove', 'Says shared folders belong to the computer, and what to do instead.', S.problem('grove'))}
+    ${cell('Sharing did not start', 'Nothing was shared; try again.', S.problem('off'))}
+    ${cell('The name is taken', 'The field marks the problem; Share waits.', S.problem('taken'))}
+    ${cell('Network, with nothing shared', 'Says what sharing is, and offers nothing else.', '<div class="list" style="padding:0">' + S.networkShared(true).replace('fl-pad', 'fl-pad" style="padding:10px 0 4px') + '</div>')}
+  </div></div>`;
+</script></body>

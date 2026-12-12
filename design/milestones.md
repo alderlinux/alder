@@ -951,6 +951,39 @@ Images `15` to `15u` in [`mockups/`](mockups). Light is the hero; the dark ones 
 - **S** A search field filters the list; Other application… opens the full list.
 - **S** "Always use this app for <type>" is a switch beside Open; off by default.
 
+#### Sharing a folder: `15v` to `15z`
+
+Drawn in #583 for the file-sharing service the image ships. Pictures is the example folder; Rowan's laptop is `rowans-laptop`. Copper is the sheet's one primary action; moss says a folder is shared.
+
+#### `15v-files-share-menu.png`: the Share entry
+
+- **S** A folder's menu has Share… with Properties, between Rename… and Move to Trash, which stays last and in the danger colour. Share is a row in Properties too.
+
+#### `15w-files-share-sheet.png`: the Share sheet
+
+- **S** Share… opens a sheet over the window titled with the folder's name: the share name (the folder's name by default), who can open it, and the address.
+- **S** Who can open it is "Anyone on this network", with two choices in words, "Can view" (selected) and "Can view and change". A line says what that means: anyone on the network can open these files without a password.
+- **S** The address is shown in both forms, with Copy for each: `smb://<computer>/<name>` for Mac and Linux, `\\<computer>\<name>` for Windows; before sharing it is dimmed.
+- **S** Share is the one copper button; Cancel is beside it.
+
+#### `15x-files-shared-dark.png`: a folder that is shared
+
+- **S** The sheet in its other state is titled "<name> is shared", carries a "Shared" pill, the access choice, the address, Stop sharing (danger text) and Done (copper).
+- **S** A shared folder carries a small moss mark on its tile, "shared" in its caption, and the same mark on its sidebar row.
+- **L** The mark and the pill use the `ok` role; never copper.
+
+#### `15y-files-shared-by-you.png`: Network, Shared by you
+
+- **S** Network gains a first group, "Shared by you": each shared folder with its address and access in words, and Stop sharing on its row; the header counts them. The groups below are as in `15n`.
+
+#### `15z-files-share-problems.png`: what goes wrong, and the empty list
+
+- **S** A folder other people cannot read: the sheet says so, names the permission in words ("Everyone else has No access; sharing needs Read only", never octal) and offers Allow read only. Nothing is shared until it is allowed.
+- **S** A folder inside a grove: the sheet says shared folders belong to the computer and what to do instead; it offers only Close.
+- **S** Sharing did not start: says nothing was shared and offers Try again.
+- **S** The name is taken: the field is marked, the sentence asks for a different name, and Share waits.
+- **S** Network with nothing shared says what sharing is and how to start, and offers nothing else.
+
 **Decided (owner, 12 December 2026; images from #409, PR #434, accepted as drawn):**
 
 - A phone's storage opens by itself once unlocked. MTP is copy-only: nothing is written back.

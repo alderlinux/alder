@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, Network, Shared by you</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="share.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="files2.js"></script><script src="share.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, G = Files2, S = Share;
+// Network gains a first group, "Shared by you": every shared folder, each with Stop sharing.
+document.body.innerHTML = desk('dawn', `
+  ${G.app({ ...F.GEOM, side: { current: 'none' } }, {
+    head: F.head({ path: [[icon('server', 15), 'Network']] }), body: S.networkShared(false),
+    foot: F.foot('<span>2 shared</span><span class="faint">·</span><span>2 connected</span>', '<span>Connect to server  <span class="kbd">Ctrl</span> <span class="kbd">L</span></span>') })}
+  ${Scenes.bar({ focus: 'files' })}
+`);
+</script></body>

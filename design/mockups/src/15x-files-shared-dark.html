@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, a folder that is shared</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="share.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="files2.js"></script><script src="share.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, S = Share;
+// The other state of the sheet: the address, the access, Stop sharing. A shared folder carries a mark in the listing and on its sidebar row.
+document.body.innerHTML = desk('dusk', `
+  ${S.sideApp({ ...F.GEOM, side: { current: 'pictures' } }, {
+    shared: true,
+    head: F.head({ path: [[icon('house', 15), 'Home']] }), body: S.home({ shared: true }),
+    foot: F.foot('<span>1 selected</span>', '<span>212 GB free</span>'),
+    overlay: S.after() })}
+  ${Scenes.bar({ focus: 'files', time: '20:14' })}
+`);
+</script></body>

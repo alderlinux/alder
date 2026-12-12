@@ -76,6 +76,11 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`15s-files-phone-dark.png`](mockups/15s-files-phone-dark.png) | `DP-FILES-15S-1` to `-2` | 2 S | After 1.0 |
 | [`15t-files-narrow.png`](mockups/15t-files-narrow.png) | `DP-FILES-15T-1` to `-3` | 3 S | After 1.0 |
 | [`15u-files-open-with-dark.png`](mockups/15u-files-open-with-dark.png) | `DP-FILES-15U-1` to `-3` | 3 S | After 1.0 |
+| [`15v-files-share-menu.png`](mockups/15v-files-share-menu.png) | `DP-FILES-15V-1` | 1 S | After 1.0 |
+| [`15w-files-share-sheet.png`](mockups/15w-files-share-sheet.png) | `DP-FILES-15W-1` to `-4` | 4 S | After 1.0 |
+| [`15x-files-shared-dark.png`](mockups/15x-files-shared-dark.png) | `DP-FILES-15X-1` to `-3` | 2 S, 1 L | After 1.0 |
+| [`15y-files-shared-by-you.png`](mockups/15y-files-shared-by-you.png) | `DP-FILES-15Y-1` | 1 S | After 1.0 |
+| [`15z-files-share-problems.png`](mockups/15z-files-share-problems.png) | `DP-FILES-15Z-1` to `-5` | 5 S | After 1.0 |
 
 That is 236 points: 94 for the milestones, 67 for Monitor and 75 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
 
