@@ -33,6 +33,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-fileops-kernel"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "alder-kwin"
 version = "0.1.0"
 dependencies = [
