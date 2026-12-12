@@ -1,0 +1,22 @@
+[package]
+name = "alder-config"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder's configuration contract: typed schemas, layered resolution, comment-preserving edits, the reload machine, the write plan and the ConfigStore port with its fake. No I/O."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["alder-domain", "alder-tokens", "alder-fileops", "alder-command", "toml_edit"]
+
+[dependencies]
+alder-domain = { path = "../alder-domain" }
+alder-tokens = { path = "../alder-tokens" }
+alder-fileops = { path = "../alder-fileops" }
+alder-command = { path = "../alder-command" }
+toml_edit = "0.25"
+
+[dev-dependencies]
+proptest = "1"

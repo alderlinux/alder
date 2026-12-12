@@ -183,6 +183,21 @@ Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the ba
 
 What is not claimed: that the adapter starts what a plan says (the adapter issue), or that `groves enter` honours a folder.
 
+### Configuration
+
+`alder-config`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| CF1 `resolve_total` | For any layers, valid or not, `resolve` returns a value of the key's kind for every key of the schema: the highest layer's valid value, else the default. It never fails and never panics on arbitrary bytes. | Property-tested, with a mutant that does not check the value against its kind (`cf1_the_property_catches_an_unchecked_resolve`), and a no-panic property over arbitrary bytes |
+| CF2 `last_good` | In the reload machine, a text that does not parse never changes the effective configuration; an invalid value never changes its key. Every such event yields a diagnostic with a line. | Property-tested, with a mutant that takes a broken text as "the file is gone" (`cf2_the_property_catches_a_machine_that_forgets`) |
+| CF3 `edit_is_local` | `edit(text, key, value)` parses, reads back `value` at `key`, and keeps every other line of `text` in order: comments, order, spacing and unknown keys survive. Setting a key to the value it has returns the text unchanged. | Property-tested, with a mutant that rewrites the document (`cf3_the_property_catches_an_edit_that_rewrites`) |
+| CF4 `unknown_kept` | A key the schema does not know is never an error, never removed by an edit, and is reported once. | Property-tested, with a mutant that drops unknown lines (`cf4_the_property_catches_an_edit_that_drops_unknown_keys`) |
+| CF5 `link_never_replaced` | For any chain of links, the write plan contains no step that writes over or beside a link: it writes beside the final target, or returns `Managed`. | Property-tested, with a mutant that writes the link's own path when the target is read-only (`cf5_the_property_catches_a_plan_that_replaces_a_link`) |
+| CF6 `derived_is_a_function` | Derived files are a function of the effective configuration and the tokens: the same input gives the same bytes, and no derived file is an input. | Not written (the derived-file generator, #598) |
+
+What is not claimed: that the adapter reads what is on a disk (the adapter issue's tests do), that a person sees a banner, and what a derived file says.
+
 ### Themes
 
 `alder-theme-bridges`
