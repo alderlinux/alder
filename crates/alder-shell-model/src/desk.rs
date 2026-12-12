@@ -17,6 +17,7 @@ use alder_config::{Config, Value};
 pub enum QuickTile {
     Wifi,
     Bluetooth,
+    DarkStyle,
     PowerProfile,
 }
 
@@ -26,6 +27,7 @@ impl QuickTile {
         match id {
             "wifi" => Some(QuickTile::Wifi),
             "bluetooth" => Some(QuickTile::Bluetooth),
+            "dark_style" => Some(QuickTile::DarkStyle),
             "power_profile" => Some(QuickTile::PowerProfile),
             _ => None,
         }
@@ -155,6 +157,7 @@ mod tests {
             [
                 QuickTile::Wifi,
                 QuickTile::Bluetooth,
+                QuickTile::DarkStyle,
                 QuickTile::PowerProfile
             ]
         );

@@ -21,7 +21,7 @@
 # [quick_settings]
 
 # The tiles of the quick settings panel, in order.
-# tiles = ["wifi", "bluetooth", "power_profile"]
+# tiles = ["wifi", "bluetooth", "dark_style", "power_profile"]
 
 # [windows]
 

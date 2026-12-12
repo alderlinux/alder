@@ -7,7 +7,8 @@ use alder_apps::open::{Launch, Launcher};
 use alder_domain::AppId;
 use alder_shell_model::desk::QuickTile;
 use alder_shell_model::quick::{
-    Battery, Bluetooth, Profile, Tile, Volume, Wifi, bluetooth_tile, profile_tile, wifi_tile,
+    Battery, Bluetooth, Profile, Tile, Volume, Wifi, bluetooth_tile, dark_style_tile, profile_tile,
+    wifi_tile,
 };
 use alder_system::System;
 use gtk::prelude::*;
@@ -90,6 +91,8 @@ pub struct Panel {
     /// The tiles shown and their order, from `desk.toml` (`[quick_settings] tiles`).
     tiles: RefCell<Vec<QuickTile>>,
     following: RefCell<Option<alder_config_gio::Followed>>,
+    /// Whether the desk is dark, as the appearance service says; `None` when it is not running.
+    dark: Cell<Option<bool>>,
 }
 
 /// The app a control opens: the Settings app for the gear, a settings page for a tile's arrow.
@@ -161,7 +164,9 @@ impl Panel {
             last: RefCell::default(),
             tiles: RefCell::default(),
             following: RefCell::default(),
+            dark: Cell::new(None),
         });
+        p.follow_style();
         p.follow_tiles();
 
         // A click outside the panel closes it; one on the panel does not.
@@ -202,6 +207,17 @@ impl Panel {
             });
         }
         p
+    }
+
+    /// Follow the desk's style for the Dark style tile: asked once, then told when it changes.
+    fn follow_style(self: &Rc<Self>) {
+        self.dark
+            .set(alder_ui::appearance::current().map(|a| a.dark()));
+        let pc = self.clone();
+        alder_ui::appearance::watch(move |a| {
+            pc.dark.set(Some(a.dark()));
+            pc.refresh();
+        });
     }
 
     pub fn mode_action(&self) -> &gio::SimpleAction {
@@ -285,9 +301,11 @@ impl Panel {
         let grid = gtk::Grid::new();
         grid.set_column_homogeneous(true);
         grid.set_column_spacing(10);
+        grid.set_row_spacing(14);
         let wifi_on = matches!(r.wifi, Wifi::On { .. });
         let bt_on = matches!(r.bluetooth, Bluetooth::On { .. });
         let cur = r.profile;
+        let dark = self.dark.get();
         let offered = self
             .sys
             .as_ref()
@@ -310,6 +328,18 @@ impl Panel {
                 bluetooth_tile(&r.bluetooth),
                 Box::new(move |p| p.act(move |s| s.set_bluetooth(!bt_on))),
                 "kcm_bluetooth",
+            ),
+            (
+                QuickTile::DarkStyle,
+                dark_style_tile(dark),
+                Box::new(move |_| {
+                    alder_ui::appearance::set_style(if dark == Some(true) {
+                        "light"
+                    } else {
+                        "dark"
+                    });
+                }),
+                "kcm_colors",
             ),
             (
                 QuickTile::PowerProfile,
@@ -365,7 +395,15 @@ impl Panel {
             label.set_max_width_chars(14);
             col.append(&t);
             col.append(&label);
-            grid.attach(&col, i32::try_from(i).unwrap_or(0), 0, 1, 1);
+            // Three to a row (05-quick-settings): a fourth starts the next row.
+            let (row, column) = (i / 3, i % 3);
+            grid.attach(
+                &col,
+                i32::try_from(column).unwrap_or(0),
+                i32::try_from(row).unwrap_or(0),
+                1,
+                1,
+            );
         }
         content.append(&grid);
 
