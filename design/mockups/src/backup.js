@@ -23,7 +23,7 @@
       case 'skipped': return row(glyph('circle-check', 'ok'), 'Last backup: Today, 08:02', '48,208 files, 31.4 GB.', now()) +
         `<div class="li tight" style="min-height:44px">${glyph('triangle-alert', 'warn')}<div class="t bk-st"><b>2 files could not be read</b><small>They were skipped. The rest was copied.</small></div><div class="r" style="color:var(--ink-3)"><span class="num" style="font-weight:600;color:var(--ink-2)">Show the list</span>${icon('chevron-right', 16, 2)}</div></div>`;
       case 'failed': return row(glyph('circle-alert', 'err'), 'The last backup did not finish', `${DRIVE} was removed while it was copying. <b style="font-weight:600;color:var(--ink)">Your last backup, from Today, 08:02, is intact.</b>`, now(true));
-      case 'unreadable': return row(glyph('circle-alert', 'err'), 'Nothing was copied', 'Alder can’t read some of the files in this backup. They belong to another account on this drive. Open the drive as that account, or change who owns the Alder Backup folder.', now(true));
+      case 'unreadable': return row(glyph('circle-alert', 'err'), 'Nothing was copied', 'Alder can’t read <span class="mono" style="font-size:12px">.config/groves</span> in this backup. It belongs to another account on this drive. Open the drive as that account, or change who owns the Alder Backup folder.', now(true));
       default: return '';
     }
   };
@@ -40,6 +40,10 @@
 
   const managed = () => `<div class="list"><div class="li" style="background:var(--fill-1)">${glyph('info')}<div class="t bk-st"><b>Not saved</b><small>“Back up when this drive is connected” did not change. The file that holds it is kept by a dotfiles tool, so it is read only here.</small></div><div class="r"><span class="btn">Show in Files</span></div></div>
     <div class="li">${glyph('usb')}<div class="t bk-st"><b>Back up when this drive is connected</b><small>Plugging in ${DRIVE} starts a backup.</small></div><div class="r"><span class="switch" style="opacity:.45"></span></div></div></div>`;
+
+  // The file that holds a setting cannot be written (not kept elsewhere: it is Alder's own and cannot be saved).
+  const unwritable = () => `<div class="list"><div class="li" style="background:var(--fill-1)">${glyph('circle-alert', 'warn')}<div class="t bk-st"><b>Not saved</b><small>“Back up when this drive is connected” did not change, because the file that holds it cannot be written. Check that you own the settings folder, then try again.</small></div><div class="r"><span class="btn">Open the settings folder</span></div></div>
+    <div class="li">${glyph('usb')}<div class="t bk-st"><b>Back up when this drive is connected</b><small>Plugging in ${DRIVE} starts a backup.</small></div><div class="r"><span class="switch"></span></div></div></div>`;
 
   const quiet = `<div class="bk-quiet">${icon('info', 14, 2)}<span>This copy is not encrypted. Anyone with the drive can read it, unless the drive itself is encrypted.</span></div>`;
 
@@ -111,5 +115,5 @@
       <div class="li tight" style="min-height:44px"><div class="t bk-st"><b>data</b><small>Skipped: a grove with this name already exists.</small></div><div class="r"><span class="pill plain" style="background:var(--fill-2);color:var(--ink-2)">Skipped</span></div></div>
     </div>`, `<span class="btn primary">Done</span>`, '');
 
-  window.Backup = { page, top, status, emptyState, unusable, managed, leftOut, step1, step2, step3, step4, dlg, PATH, DRIVE, COMPUTER };
+  window.Backup = { page, top, status, emptyState, unusable, managed, unwritable, leftOut, step1, step2, step3, step4, dlg, PATH, DRIVE, COMPUTER };
 })();

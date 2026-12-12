@@ -363,7 +363,9 @@ Home backup, drawn from the [RFC](../docs/rfcs/2026-12-12-home-backup.md); examp
 - **S** Finished with files that could not be read: the count is a row that opens the list; the rest was copied.
 - **S** Failed because the drive was removed: says so and that the last backup, with its time, is intact.
 - **S** A drive that cannot be used is refused with the reason (exFAT cannot keep links and permissions) and the way out: Open Disks, or Choose another.
-- **S** A backup this account cannot read, and a setting kept by another tool, use the words of #662: the first says nothing was copied and what to do; the second says which setting did not change and that its file is kept elsewhere, and offers Show in Files.
+- **S** A backup this account cannot read uses the words of #662: it says nothing was copied, names the file or folder it could not read inside the backup (`.config/groves`), says it belongs to another account on the drive, and what to do (open the drive as that account, or change who owns the Alder Backup folder).
+- **S** A setting kept by another tool says which setting did not change and that its file is kept elsewhere, and offers Show in Files.
+- **S** A setting that cannot be saved (its file cannot be written) says which setting did not change and what to check, and offers to open the settings folder.
 
 #### `13f-settings-restore.png`: restoring, four steps in one dialog
 

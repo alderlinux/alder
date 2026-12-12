@@ -37,7 +37,7 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`13k-settings-file-unreadable.png`](mockups/13k-settings-file-unreadable.png) | `DP-13K-1` to `-2` | 2 S | Apps: Settings |
 | [`13l-settings-about-folder.png`](mockups/13l-settings-about-folder.png) | `DP-13L-1` | 1 S | Apps: Settings |
 | [`13c`](mockups/13c-settings-backup.png) and [`13d`](mockups/13d-settings-backup-dark.png) | `DP-13C-1` to `-7` | 6 S, 1 L | Apps: Settings |
-| [`13e-settings-backup-states.png`](mockups/13e-settings-backup-states.png) | `DP-13E-1` to `-7` | 7 S | Apps: Settings |
+| [`13e-settings-backup-states.png`](mockups/13e-settings-backup-states.png) | `DP-13E-1` to `-9` | 9 S | Apps: Settings |
 | [`13f-settings-restore.png`](mockups/13f-settings-restore.png) | `DP-13F-1` to `-6` | 6 S | Apps: Settings |
 | [`m2-2b`](mockups/m2-2b-welcome-restore.png) and [`m2-2c`](mockups/m2-2c-welcome-restore-dark.png) | `DP-M2-2B-1` to `-4` | 3 S, 1 L | M2 |
 | [`m2-3-maximised.png`](mockups/m2-3-maximised.png) | `DP-M2-3-1` to `-4` | 3 S, 1 L | M2 |
@@ -97,7 +97,7 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`18g-files-extract-password.png`](mockups/18g-files-extract-password.png) | `DP-FILES-18G-1` to `-3` | 3 S | After 1.0 |
 | [`18h-files-extract-damaged-dark.png`](mockups/18h-files-extract-damaged-dark.png) | `DP-FILES-18H-1` to `-3` | 2 S, 1 L | After 1.0 |
 
-That is 261 points: 94 for the milestones, 67 for Monitor and 100 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
+That is 263 points: 94 for the milestones, 67 for Monitor and 100 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
 
 **A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
 
