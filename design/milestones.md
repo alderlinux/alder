@@ -67,7 +67,7 @@ logical, and go down the list.
 | Alder's colours in KDE apps | A generated KDE colour scheme and font in `kdeglobals` | Standard KDE mechanism | Breeze colours. KDE apps are not in the default set after Phase 0 |
 | Window frames of KDE and X11 apps | Alder's KWin decoration: a fork of Breeze's, in C++, because the simpler theme format has no corner radius | Not started. M2 | Breeze's frame in Alder's colours, as in `m1-3` |
 | Wallpaper | KWin draws none without Plasma's shell. Alder's shell draws it as a background layer surface | M1 | A plain colour from the tokens |
-| Lock screen and login | KWin's locker and Plasma Login Manager (Fedora 45's KDE login manager; not SDDM), both themed in QML | Phase 0 gate. Not drawn | The stock screens with Alder's wallpaper |
+| Lock screen and login | KWin's locker and Plasma Login Manager (Fedora 45's KDE login manager; not SDDM), both themed in QML | Phase 0 gate. Drawn in `19` to `19f` | The stock screens with Alder's wallpaper |
 | Overview | A KWin effect written in QML | M2 | KWin's own overview with Alder's colours |
 | Updates page | `bootc status` and `bootc upgrade` over D-Bus or their JSON output | M2 | The toast and the terminal, as in M1 |
 
@@ -86,8 +86,8 @@ image; the generated GTK colours.
 **Not yet:** any of the v3 shell. No launcher, no notifications, no wallpaper, no quick settings, no previews.
 The bar has no design: it is stock GTK widgets in a row.
 
-**Gates not drawn:** the lock screen and login screen themed, a first KWin effect, and the text lab's
-photographs of real screens. They are checked on the reference laptop and recorded with photographs.
+**Gates not drawn:** a first KWin effect, and the text lab's
+photographs of real screens (the lock and login screens are drawn in `19` to `19f`). They are checked on the reference laptop and recorded with photographs.
 
 ### `p0-1-plasma.png`: the image boots, and updates itself
 
@@ -457,6 +457,57 @@ Bluetooth, Sharing, Printers and Firmware, drawn in #585 for the services the im
 - **S** Each device with an update shows its name and the versions, what it changes, and Install; "Install all" is the one copper button. An update that needs a restart says it finishes then and that nothing changes until then.
 - **S** The page says when it last looked. With nothing to install it says "Everything is up to date", when it last looked, and Check now, and lists the devices checked.
 - **S** After an update that needs a restart, the device's row (`13t`) says the firmware is ready and offers Restart now.
+
+### Lock screen and login screen: `19` to `19f`
+
+Drawn in #242, as they will be built: the locker takes its screen from the shell package and the login manager from its own theme, so both draw from the tokens and the same parts, and neither can blur the wallpaper (docs/kwin-findings.md). The clock is the one place the brand serif is used on the desk. Points are `DP-19-<n>` and so on; the images use the series after Editor's, `19`.
+
+#### `19-lock-screen.png`: the lock screen, at rest
+
+- **S** The wallpaper is dimmed with the scrim token, not blurred; no windows, bar or notices show.
+- **S** The clock is large, in the brand serif (Fraunces), with the date under it in Inter.
+- **S** One frost-panel card holds the avatar (the account's initial in the brand colour), the name, one password field and one round unlock arrow.
+- **S** The field has the focus (the copper ring) and the word "Password"; the arrow is dimmed until there is something to send, and the line under says "Type your password to unlock."
+- **S** No power or session controls: they belong to the login screen.
+- **S** The wallpaper is the same picture as the desk's, so nothing flashes between desk and lock.
+
+#### `19b-lock-screen-wrong-dark.png`: a wrong password, in warm charcoal
+
+- **S** The field turns red and a line says "That password is not right. Try again." in the danger text colour; the dots stay and the field keeps its focus.
+- **S** The clock, the name and the card do not move.
+- **S** With two or more keyboard layouts, a layout chip appears at the bottom right with the layout in use.
+- **L** The same screen in warm charcoal: the wallpaper at dusk, the card in the dark frost, the avatar in the soft brand colour.
+- **S** The arrow stays copper, the one primary colour on the screen.
+
+#### `19c-login-screen.png`: the login screen
+
+- **S** It is the lock screen with the same clock, avatar, name, field and arrow, so the two read as one.
+- **S** The session chip sits at the bottom left ("Alder"); the keyboard layout chip, when there are two layouts, beside it.
+- **S** Three round buttons at the bottom right: sleep, restart and shut down, each opens nothing until used.
+- **S** The wallpaper is dimmed the same way; the card is at the same height as on the lock screen.
+- **S** The field's line says "Type your password to unlock." as on the lock screen.
+
+#### `19d-login-screen-dark.png`: Caps Lock and the session menu
+
+- **S** Caps Lock says so in the warning colour before it costs a try.
+- **S** The session chip opens a list above itself: Alder (marked) and Alder, text only.
+- **L** The screen in warm charcoal.
+- **S** The layout chip appears beside the session chip when there is more than one layout.
+
+#### `19e-lock-screen-states.png`: typing, checking, a mistake
+
+- **S** Typing: dots, a caret, "Press Enter to unlock." and the arrow turns copper.
+- **S** Checking: the arrow rests and the line says "Checking…"; nothing else moves.
+- **S** A wrong password: the field's ring and the line turn to the danger colour; a new try replaces the old one.
+- **S** Caps Lock is on: the line is in the warning colour with the warning icon.
+
+#### `19f-login-screen-controls.png`: session, layout, power, and what a theme cannot change
+
+- **S** The session list shows Alder (marked) and Alder, text only.
+- **S** The layout list shows each layout, the one in use marked; the chip is shown only with more than one.
+- **S** Sleep, restart and shut down are named in their list; nothing happens until one is chosen.
+- **S** The wallpaper is dimmed and not blurred; it is one still picture.
+- **S** The lock screen and login screen show the same card, so nothing flashes between them; power and sessions are the login manager's and the lock screen has neither.
 
 ### `m2-3-maximised.png`: a maximised window
 

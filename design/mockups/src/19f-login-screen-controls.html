@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — the login screen, its controls</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="lock.css"><script src="icons.js"></script><script src="kit.js"></script><script src="lock.js"></script>
+<body><script>
+const L = Lock, { icon } = Alder;
+const cell = (title, text, html) => `<div class="lk-cell"><div class="cap"><b>${title}</b><span>${text}</span></div>${html}</div>`;
+const dock = (...c) => `<div class="lk-dock" style="left:20px;right:20px;bottom:18px">${c.join('')}</div>`;
+const chip = L.chip, round = L.round;
+const mi = (ic, t, on) => `<div class="mi ${on ? 'on' : ''}">${icon(ic, 17, 1.9)}${t}${on ? '<span class="ck">' + icon('check', 16, 2.4) + '</span>' : ''}</div>`;
+const note = (items) => `<div class="lk-stage" style="background:var(--paper-side);padding:22px 26px"><div style="display:grid;gap:12px;font-size:13px;line-height:1.5;color:var(--ink-2)">${items.map(t => `<div style="display:flex;gap:10px">${icon('circle-check', 16, 2)}<span>${t}</span></div>`).join('')}</div></div>`;
+document.body.innerHTML = `<div class="board theme-light" style="padding:36px 52px 0">
+  <div><h1>The login screen: session, keyboard layout, power</h1><p class="lede" style="margin-top:6px">The login screen is the lock screen with three more controls at the bottom edge. Each opens a small list above itself.</p></div>
+  <div class="stamp">ALDER v3 · 19f<br>design/milestones.md</div>
+  <div class="lk-cols">
+    ${cell('The session', 'Alder, or Alder with no desktop (a text login). The chosen one is marked.', L.stage('dawn', dock(chip('monitor', 'Alder'), chip('keyboard', 'English (US)')) + L.menu(20, 66, true, mi('monitor', 'Alder', 1) + mi('terminal', 'Alder, text only'))))}
+    ${cell('The keyboard layout', 'Shown only when there is more than one. It changes the field at once.', L.stage('dusk', dock(chip('monitor', 'Alder'), chip('keyboard', 'English (US)')) + L.menu(117, 66, true, mi('keyboard', 'English (US)', 1) + mi('keyboard', 'Arabic') + mi('keyboard', 'German'))))}
+    ${cell('Sleep, restart, shut down', 'Three round buttons at the right edge; each is named in its list and nothing happens until it is chosen.', L.stage('dawn', dock('<span style="flex:1"></span>', round('moon'), round('rotate-cw'), round('power')) + L.menu(510, 66, true, mi('moon', 'Sleep') + mi('rotate-cw', 'Restart') + mi('power', 'Shut down'))))}
+    ${cell('What a theme cannot change', 'The login manager and the locker take Alder\'s look through their own themes; the rest is theirs.', note([
+      'The wallpaper is dimmed with the scrim, not blurred: a blur needs effects that the screen cannot rely on.',
+      'The wallpaper is one picture drawn once; it does not move.',
+      'The lock screen and the login screen are two programs and show the same card, so nothing flashes between them.',
+      'Power and sessions are the login manager\'s; the lock screen has neither.']))}
+  </div></div>`;
+</script></body>

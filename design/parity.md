@@ -44,6 +44,12 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`m3-1-installer.png`](mockups/m3-1-installer.png) | `DP-M3-1-1` to `-7` | 6 S, 1 L | 1.0 |
 | [`m3-2-first-run.png`](mockups/m3-2-first-run.png) | `DP-M3-2-1` to `-5` | 4 S, 1 L | 1.0 |
 | [`m3-3-accessibility.png`](mockups/m3-3-accessibility.png) | `DP-M3-3-1` to `-7` | 6 S, 1 L | 1.0 |
+| [`19-lock-screen.png`](mockups/19-lock-screen.png) | `DP-19-1` to `-6` | 6 S | M1 |
+| [`19b-lock-screen-wrong-dark.png`](mockups/19b-lock-screen-wrong-dark.png) | `DP-19B-1` to `-5` | 4 S, 1 L | M1 |
+| [`19c-login-screen.png`](mockups/19c-login-screen.png) | `DP-19C-1` to `-5` | 5 S | M1 |
+| [`19d-login-screen-dark.png`](mockups/19d-login-screen-dark.png) | `DP-19D-1` to `-4` | 3 S, 1 L | M1 |
+| [`19e-lock-screen-states.png`](mockups/19e-lock-screen-states.png) | `DP-19E-1` to `-4` | 4 S | M1 |
+| [`19f-login-screen-controls.png`](mockups/19f-login-screen-controls.png) | `DP-19F-1` to `-5` | 5 S | M1 |
 | Monitor, every page | `DP-MON-1` to `-5` | 4 S, 1 L | Apps: Monitor |
 | [`14`](mockups/14-monitor-overview.png) and [`14b`](mockups/14b-monitor-overview-dark.png) | `DP-14-1` to `-5` | 4 S, 1 L | Apps: Monitor |
 | [`14c-monitor-apps.png`](mockups/14c-monitor-apps.png) | `DP-14C-1` to `-5` | 5 S | Apps: Monitor |
@@ -97,7 +103,7 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`18g-files-extract-password.png`](mockups/18g-files-extract-password.png) | `DP-FILES-18G-1` to `-3` | 3 S | After 1.0 |
 | [`18h-files-extract-damaged-dark.png`](mockups/18h-files-extract-damaged-dark.png) | `DP-FILES-18H-1` to `-3` | 2 S, 1 L | After 1.0 |
 
-That is 263 points: 94 for the milestones, 67 for Monitor and 100 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
+That is 292 points: 123 for the milestones, 67 for Monitor and 100 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
 
 **A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
 
