@@ -8,7 +8,7 @@ After=basic.target
 
 [Service]
 Type=dbus
-BusName=dev.alderlinux.Appearance1
+BusName=org.alder.Appearance1
 ExecStart=/usr/libexec/alder-appearance serve
 Restart=always
 RestartSec=1

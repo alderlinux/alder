@@ -1,4 +1,4 @@
-//! The service: carry out a [`Plan`], keep the choice, answer `dev.alderlinux.Appearance1`.
+//! The service: carry out a [`Plan`], keep the choice, answer `org.alder.Appearance1`.
 
 use std::cell::RefCell;
 use std::fs;
@@ -11,12 +11,12 @@ use gio::prelude::*;
 
 use crate::{Error, Outcome, config_dir, data_dir, install, state_path};
 
-pub const NAME: &str = "dev.alderlinux.Appearance1";
-pub const PATH: &str = "/dev/alderlinux/Appearance1";
-const IFACE: &str = "dev.alderlinux.Appearance1";
+pub const NAME: &str = "org.alder.Appearance1";
+pub const PATH: &str = "/org/alder/Appearance1";
+const IFACE: &str = "org.alder.Appearance1";
 
 const XML: &str = r#"<node>
-  <interface name="dev.alderlinux.Appearance1">
+  <interface name="org.alder.Appearance1">
     <method name="SetStyle"><arg type="s" name="style" direction="in"/></method>
     <method name="SetAccent"><arg type="s" name="name" direction="in"/></method>
     <property name="Style" type="s" access="read"/>
@@ -223,7 +223,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
                 let value = params.get::<(String,)>().map(|(v,)| v).unwrap_or_default();
                 match set(&calls, method, &value) {
                     Ok(()) => inv.return_value(None),
-                    Err(e) => inv.return_dbus_error("dev.alderlinux.Appearance1.Error.Invalid", &e),
+                    Err(e) => inv.return_dbus_error("org.alder.Appearance1.Error.Invalid", &e),
                 }
             })
             .property(move |_c, _sender, _path, _i, name| {

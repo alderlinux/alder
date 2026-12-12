@@ -1,4 +1,4 @@
-//! Following the appearance service (`dev.alderlinux.Appearance1`): the shell reads the choice
+//! Following the appearance service (`org.alder.Appearance1`): the shell reads the choice
 //! once and repaints when it changes. The service decides; this only listens.
 
 use gtk::gio;
@@ -6,9 +6,9 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-const NAME: &str = "dev.alderlinux.Appearance1";
-const PATH: &str = "/dev/alderlinux/Appearance1";
-const IFACE: &str = "dev.alderlinux.Appearance1";
+const NAME: &str = "org.alder.Appearance1";
+const PATH: &str = "/org/alder/Appearance1";
+const IFACE: &str = "org.alder.Appearance1";
 
 /// The user's choice as the service names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
