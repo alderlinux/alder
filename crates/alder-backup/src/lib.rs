@@ -27,6 +27,7 @@
 //! | [`GroveSource`], [`SourceError`] | what backup asks of Groves: `records`, `leave_out`, `rebuild` |
 //! | [`FakeBackup`], [`Fixture`], [`FakeGroveSource`] | the in-memory ports, scripted from a literal description; see [`fake`] for the states |
 
+pub mod conformance;
 pub mod exclude;
 pub mod fake;
 pub mod layout;
@@ -39,6 +40,7 @@ pub mod restore;
 pub mod run;
 pub mod store;
 pub mod types;
+pub mod wire;
 
 pub use exclude::{ExcludeError, Exclusions, Facts, Rule, excluded};
 pub use fake::{FakeBackup, FakeGroveSource, Fixture, Stored};

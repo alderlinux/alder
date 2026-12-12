@@ -75,11 +75,11 @@ impl fmt::Display for ManifestError {
 
 impl std::error::Error for ManifestError {}
 
-fn counts_json(c: &Counts) -> Value {
+pub(crate) fn counts_json(c: &Counts) -> Value {
     json!({ "files": c.files, "bytes": c.bytes.bytes() })
 }
 
-fn rule_json(rule: &Rule) -> Value {
+pub(crate) fn rule_json(rule: &Rule) -> Value {
     match rule {
         Rule::Caches => json!("caches"),
         Rule::Trash => json!("trash"),
@@ -122,37 +122,46 @@ pub fn render(m: &Manifest) -> String {
     serde_json::to_string_pretty(&root).unwrap_or_default()
 }
 
-fn field<'a>(obj: &'a Map<String, Value>, key: &'static str) -> Result<&'a Value, ManifestError> {
+pub(crate) fn field<'a>(
+    obj: &'a Map<String, Value>,
+    key: &'static str,
+) -> Result<&'a Value, ManifestError> {
     obj.get(key).ok_or(ManifestError::Missing(key))
 }
 
-fn text<'a>(obj: &'a Map<String, Value>, key: &'static str) -> Result<&'a str, ManifestError> {
+pub(crate) fn text<'a>(
+    obj: &'a Map<String, Value>,
+    key: &'static str,
+) -> Result<&'a str, ManifestError> {
     field(obj, key)?.as_str().ok_or(ManifestError::Invalid(key))
 }
 
-fn number(obj: &Map<String, Value>, key: &'static str) -> Result<u64, ManifestError> {
+pub(crate) fn number(obj: &Map<String, Value>, key: &'static str) -> Result<u64, ManifestError> {
     field(obj, key)?.as_u64().ok_or(ManifestError::Invalid(key))
 }
 
-fn object<'a>(
+pub(crate) fn object<'a>(
     value: &'a Value,
     key: &'static str,
 ) -> Result<&'a Map<String, Value>, ManifestError> {
     value.as_object().ok_or(ManifestError::Invalid(key))
 }
 
-fn list<'a>(obj: &'a Map<String, Value>, key: &'static str) -> Result<&'a [Value], ManifestError> {
+pub(crate) fn list<'a>(
+    obj: &'a Map<String, Value>,
+    key: &'static str,
+) -> Result<&'a [Value], ManifestError> {
     field(obj, key)?
         .as_array()
         .map(Vec::as_slice)
         .ok_or(ManifestError::Invalid(key))
 }
 
-fn path(text: &str, key: &'static str) -> Result<Path, ManifestError> {
+pub(crate) fn path(text: &str, key: &'static str) -> Result<Path, ManifestError> {
     Path::parse(text).ok().ok_or(ManifestError::Invalid(key))
 }
 
-fn counts(obj: &Map<String, Value>, key: &'static str) -> Result<Counts, ManifestError> {
+pub(crate) fn counts(obj: &Map<String, Value>, key: &'static str) -> Result<Counts, ManifestError> {
     let c = object(field(obj, key)?, key)?;
     Ok(Counts {
         files: number(c, "files")?,
@@ -160,7 +169,7 @@ fn counts(obj: &Map<String, Value>, key: &'static str) -> Result<Counts, Manifes
     })
 }
 
-fn rule(value: &Value) -> Result<Rule, ManifestError> {
+pub(crate) fn rule(value: &Value) -> Result<Rule, ManifestError> {
     const BAD: ManifestError = ManifestError::Invalid("exclusions");
     if let Some(name) = value.as_str() {
         return match name {
