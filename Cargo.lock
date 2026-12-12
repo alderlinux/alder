@@ -108,6 +108,7 @@ dependencies = [
 name = "alder-launcher"
 version = "0.1.0"
 dependencies = [
+ "alder-domain",
  "alder-kwin",
  "alder-shell-model",
  "alder-tokens",
@@ -856,6 +857,7 @@ dependencies = [
 name = "groves-core"
 version = "0.1.1"
 dependencies = [
+ "alder-domain",
  "groves-kernel",
  "proptest",
  "serde",

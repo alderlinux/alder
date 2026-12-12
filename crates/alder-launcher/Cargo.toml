@@ -11,6 +11,7 @@ tier = "edge"
 layer = "app"
 
 [dependencies]
+alder-domain = { path = "../alder-domain" }
 alder-shell-model = { path = "../alder-shell-model" }
 alder-kwin = { path = "../alder-kwin" }
 alder-ui = { path = "../alder-ui" }

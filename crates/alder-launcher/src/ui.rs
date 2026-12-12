@@ -411,9 +411,10 @@ impl Launcher {
             let h = home.clone();
             let found = gio::spawn_blocking(move || sources::scan_files(&h, 3, 400)).await;
             if let Ok(found) = found {
+                let now = std::time::SystemTime::now();
                 l.st.borrow_mut().files = found
                     .into_iter()
-                    .map(|(p, m, d)| sources::file_entry(&home, &p, m, d))
+                    .map(|(p, m, d)| sources::file_entry(&home, &p, now, m, d))
                     .collect();
                 if l.st.borrow().surface == Surface::Search {
                     l.render_results();

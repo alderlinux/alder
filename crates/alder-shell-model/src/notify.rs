@@ -27,6 +27,7 @@ pub const MAX_HISTORY: usize = 200;
 pub const MAX_WAITING: usize = 100;
 
 use alder_domain::AppId;
+use alder_domain::quantity::{self, Form, Timestamp};
 pub use alder_domain::{Millis, NotificationId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -507,16 +508,11 @@ pub fn group_by_app<'a>(newest_first: &[&'a Notification]) -> Vec<Group<'a>> {
     groups
 }
 
-/// How long ago, as the centre says it: "now", "7 min", "3 h", "Yesterday", "5 days".
+/// How long ago, as the centre says it: "just now", "7 min ago", "3 h ago", "yesterday",
+/// "5 days ago". The rule is `alder_domain::quantity::age`.
 pub fn age_label(seconds: u64) -> String {
-    let div = |by: u64| seconds.checked_div(by).unwrap_or(0);
-    match seconds {
-        0..=59 => "now".to_owned(),
-        60..=3599 => format!("{} min", div(60)),
-        3600..=86_399 => format!("{} h", div(3600)),
-        86_400..=172_799 => "Yesterday".to_owned(),
-        _ => format!("{} days", div(86_400)),
-    }
+    let now = Timestamp(seconds.saturating_mul(1000));
+    quantity::age(now, Timestamp(0), Form::Compact).to_string()
 }
 
 /// A notification older than this goes under "Earlier" in the centre.

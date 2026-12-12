@@ -2,6 +2,7 @@
 //! home directory, and KWin's window list. Edge code; it only collects. What a query finds is
 //! `alder_shell_model::launcher`.
 
+use alder_domain::quantity::{self, Form, Timestamp};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -120,21 +121,26 @@ pub fn scan_files(home: &Path, depth: usize, cap: usize) -> Vec<(PathBuf, System
     found
 }
 
-/// "Edited 12 min ago" and friends.
-pub fn age(modified: SystemTime) -> String {
-    let secs = SystemTime::now()
-        .duration_since(modified)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    match secs {
-        0..=59 => "Edited just now".into(),
-        60..=3599 => format!("Edited {} min ago", secs / 60),
-        3600..=86399 => format!("Edited {} h ago", secs / 3600),
-        _ => format!("Edited {} d ago", secs / 86400),
-    }
+/// "Edited 12 min ago" and friends. `now` is passed in: this reads no clock. The rule is
+/// `alder_domain::quantity::age`.
+pub fn age(now: SystemTime, modified: SystemTime) -> String {
+    let ms = |t: SystemTime| {
+        let d = t.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+        Timestamp(u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+    };
+    format!(
+        "Edited {}",
+        quantity::age(ms(now), ms(modified), Form::Compact)
+    )
 }
 
-pub fn file_entry(home: &Path, path: &Path, modified: SystemTime, is_dir: bool) -> Entry {
+pub fn file_entry(
+    home: &Path,
+    path: &Path,
+    now: SystemTime,
+    modified: SystemTime,
+    is_dir: bool,
+) -> Entry {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -153,7 +159,7 @@ pub fn file_entry(home: &Path, path: &Path, modified: SystemTime, is_dir: bool) 
     e.trailing = if is_dir {
         "Folder".into()
     } else {
-        age(modified)
+        age(now, modified)
     };
     e
 }

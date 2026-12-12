@@ -1,6 +1,7 @@
 //! A grove's history: what happened to it and when, kept as a JSON-lines log
 //! per grove. Pure: parsing, rendering and the words; the engine stores it.
 
+use alder_domain::quantity::{self, Timestamp, UtcOffset};
 use serde::{Deserialize, Serialize};
 
 /// The most entries kept per grove.
@@ -105,10 +106,6 @@ pub fn finding_is_news(history: &[Entry], count: u32) -> bool {
     !matches!(latest, Some(Entry { kind: Kind::UpdatesFound { count: c }, .. }) if *c == count)
 }
 
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
 /// Days since 1970-01-01 to (year, month 1..=12, day 1..=31), proleptic Gregorian.
 /// Hinnant's civil-from-days; every step saturates, which only matters for
 /// days billions of years away.
@@ -148,33 +145,12 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     )
 }
 
-/// "Today 08:02", "Yesterday", "3 Dec", or "3 Dec 2025" for another year.
-/// `offset` is the local time zone's offset from UTC in seconds.
+/// "Today, 08:02", "Yesterday, 08:02", "3 Dec" or "3 Dec 2025" for another year. `offset` is the
+/// local time zone's offset from UTC in seconds. See `alder_domain::quantity::day_and_time`.
 #[must_use]
 pub fn when(now: u64, at: u64, offset: i64) -> String {
-    let local = |t: u64| i64::try_from(t).unwrap_or(i64::MAX).saturating_add(offset);
-    let (now_l, at_l) = (local(now), local(at));
-    let (today, day) = (now_l.div_euclid(86_400), at_l.div_euclid(86_400));
-    if day == today {
-        let secs = at_l.rem_euclid(86_400);
-        return format!(
-            "Today {:02}:{:02}",
-            secs.div_euclid(3600),
-            secs.rem_euclid(3600).div_euclid(60)
-        );
-    }
-    if day == today.saturating_sub(1) {
-        return "Yesterday".to_owned();
-    }
-    let (y, m, d) = civil_from_days(day);
-    let (ny, _, _) = civil_from_days(today);
-    let month = MONTHS
-        .get(usize::try_from(m.saturating_sub(1)).unwrap_or(0))
-        .copied()
-        .unwrap_or("");
-    if y == ny {
-        format!("{d} {month}")
-    } else {
-        format!("{d} {month} {y}")
-    }
+    let minutes = i32::try_from(offset.div_euclid(60)).unwrap_or(0);
+    let offset = UtcOffset::from_minutes(minutes).unwrap_or(UtcOffset::UTC);
+    let ms = |t: u64| Timestamp(t.saturating_mul(1000));
+    quantity::day_and_time(ms(now), ms(at), offset).to_string()
 }

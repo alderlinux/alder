@@ -3,6 +3,9 @@
 //! battery line, the power profiles. Pure: the edge reads NetworkManager, BlueZ, PipeWire,
 //! power-profiles-daemon and UPower and hands the readings here.
 
+use alder_domain::Millis;
+use alder_domain::quantity::{self, Form};
+
 /// Wi-Fi as NetworkManager reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Wifi {
@@ -212,18 +215,16 @@ impl Battery {
                 },
             );
         }
-        let mins = self.seconds.checked_div(60).unwrap_or(0);
-        let (h, m) = (
-            mins.checked_div(60).unwrap_or(0),
-            mins.checked_rem(60).unwrap_or(0),
+        let left = quantity::remaining(
+            Millis(u64::from(self.seconds).saturating_mul(1000)),
+            Form::Compact,
         );
-        let span = match (h, m) {
-            (0, m) => format!("{m} min"),
-            (h, 0) => format!("{h} h"),
-            (h, m) => format!("{h} h {m} min"),
-        };
-        let tail = if self.charging { "until full" } else { "left" };
-        (pct, format!("about {span} {tail}"))
+        if self.charging {
+            let about = if left.about { "about " } else { "" };
+            (pct, format!("{about}{} until full", left.span))
+        } else {
+            (pct, left.to_string())
+        }
     }
 }
 
@@ -274,7 +275,7 @@ mod tests {
             charging: true,
             seconds: 45 * 60,
         };
-        assert_eq!(c.lines().1, "about 45 min until full");
+        assert_eq!(c.lines().1, "45 min until full");
         assert_eq!(
             Battery {
                 percent: 9,
