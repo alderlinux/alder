@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, Starred, in dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script><script src="files2.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, G = Files2;
+// Starred, in warm charcoal: folders, files and groves you pinned, wherever they are. A star outlives its file:
+// what is on a stick that is unplugged, or has gone, stays listed and says why.
+document.body.innerHTML = desk('dusk', `
+  ${G.app({ ...F.GEOM, side: { current: 'starred' } }, {
+    head: F.head({ path: [[icon('star', 15), 'Starred']] }), body: G.starred(),
+    foot: F.foot('<span>6 starred</span><span class="faint">·</span><span>2 not available</span>', '<span>Remove a star with the star key</span>') })}
+  ${Scenes.bar({ focus: 'files', time: '20:14' })}
+`, 'dark-charcoal');
+</script></body>

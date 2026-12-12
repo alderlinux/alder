@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, Trash, in dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script><script src="files2.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, G = Files2;
+// The Trash in warm charcoal: where each item came from, how long it has left, a grove's own Trash with its chip,
+// and Restore for the selection. Restoring to a folder that is gone asks where.
+document.body.innerHTML = desk('dusk', `
+  ${G.app({ ...F.GEOM, side: { current: 'trash' } }, {
+    head: F.head({ path: [[icon('trash-2', 15), 'Trash']], view: 'list' }), body: G.trash(), foot: G.trashFoot })}
+  ${Scenes.bar({ focus: 'files', time: '20:14' })}
+`, 'dark-charcoal');
+</script></body>

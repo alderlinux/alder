@@ -47,8 +47,29 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`14p-monitor-loading.png`](mockups/14p-monitor-loading.png) | `DP-14P-1` to `-3` | 3 S | Apps: Monitor |
 | [`14q-monitor-groves-down.png`](mockups/14q-monitor-groves-down.png) | `DP-14Q-1` to `-4` | 4 S | Apps: Monitor |
 | [`14r-monitor-no-results-dark.png`](mockups/14r-monitor-no-results-dark.png) | `DP-14R-1` to `-2` | 2 S | Apps: Monitor |
+| [`15-files-home.png`](mockups/15-files-home.png) | `DP-FILES-15-1` to `-5` | 4 S, 1 L | After 1.0 |
+| [`15b-files-project-list.png`](mockups/15b-files-project-list.png) | `DP-FILES-15B-1` to `-6` | 5 S, 1 L | After 1.0 |
+| [`15c-files-grove-dark.png`](mockups/15c-files-grove-dark.png) | `DP-FILES-15C-1` to `-5` | 4 S, 1 L | After 1.0 |
+| [`15d-files-copy-conflict.png`](mockups/15d-files-copy-conflict.png) | `DP-FILES-15D-1` to `-5` | 5 S | After 1.0 |
+| [`15e-files-search.png`](mockups/15e-files-search.png) | `DP-FILES-15E-1` to `-4` | 4 S | After 1.0 |
+| [`15f-files-palette-dark.png`](mockups/15f-files-palette-dark.png) | `DP-FILES-15F-1` to `-3` | 3 S | After 1.0 |
+| [`15g-files-properties.png`](mockups/15g-files-properties.png) | `DP-FILES-15G-1` to `-5` | 5 S | After 1.0 |
+| [`15h-files-rename.png`](mockups/15h-files-rename.png) | `DP-FILES-15H-1` to `-4` | 4 S | After 1.0 |
+| [`15i-files-drag.png`](mockups/15i-files-drag.png) | `DP-FILES-15I-1` to `-4` | 3 S, 1 L | After 1.0 |
+| [`15j-files-archive.png`](mockups/15j-files-archive.png) | `DP-FILES-15J-1` to `-3` | 3 S | After 1.0 |
+| [`15k-files-trash-dark.png`](mockups/15k-files-trash-dark.png) | `DP-FILES-15K-1` to `-5` | 5 S | After 1.0 |
+| [`15l-files-recents.png`](mockups/15l-files-recents.png) | `DP-FILES-15L-1` to `-3` | 3 S | After 1.0 |
+| [`15m-files-starred-dark.png`](mockups/15m-files-starred-dark.png) | `DP-FILES-15M-1` to `-3` | 3 S | After 1.0 |
+| [`15n-files-network.png`](mockups/15n-files-network.png) | `DP-FILES-15N-1` to `-3` | 3 S | After 1.0 |
+| [`15o-files-network-failed-dark.png`](mockups/15o-files-network-failed-dark.png) | `DP-FILES-15O-1` to `-3` | 3 S | After 1.0 |
+| [`15p-files-network-lost.png`](mockups/15p-files-network-lost.png) | `DP-FILES-15P-1` to `-2` | 2 S | After 1.0 |
+| [`15q-files-empty.png`](mockups/15q-files-empty.png) | `DP-FILES-15Q-1` to `-2` | 2 S | After 1.0 |
+| [`15r-files-phone-locked.png`](mockups/15r-files-phone-locked.png) | `DP-FILES-15R-1` to `-2` | 2 S | After 1.0 |
+| [`15s-files-phone-dark.png`](mockups/15s-files-phone-dark.png) | `DP-FILES-15S-1` to `-2` | 2 S | After 1.0 |
+| [`15t-files-narrow.png`](mockups/15t-files-narrow.png) | `DP-FILES-15T-1` to `-3` | 3 S | After 1.0 |
+| [`15u-files-open-with-dark.png`](mockups/15u-files-open-with-dark.png) | `DP-FILES-15U-1` to `-3` | 3 S | After 1.0 |
 
-That is 161 points. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
+That is 236 points: 94 for the milestones, 67 for Monitor and 75 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
 
 **A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
 

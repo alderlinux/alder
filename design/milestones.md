@@ -723,6 +723,150 @@ Numbers in the images are example data for one story: a 12-core laptop with 32 G
   searches and what it does not, and offers Clear the search and Search files in Files.
 - **S** The footer says "0 matches".
 
+Files points are named `DP-FILES-<image>-<n>` (for example `DP-FILES-15G-2`), counted as in [parity.md](parity.md).
+
+### Files (`dev.alderlinux.Files`)
+
+Images `15` to `15u` in [`mockups/`](mockups). Light is the hero; the dark ones are in warm charcoal. Points that hold on every Files image: the sidebar is Home, Recents, Starred, Projects, Downloads, Pictures; Groves; Devices; Network; Trash at the foot. The header has back and forward, the path bar, search, grid and list, the details pane and the menu. Copper marks the selection, the drop target and the primary action only. A grove's files carry its chip.
+
+#### `15-files-home.png`: Home
+
+- **S** Home opens on "Continue", four cards for the files touched last, wherever they are, each with where and when.
+- **S** "In Home" is a grid, folders first, sorted by name; the sort and its direction are in the section header.
+- **S** The Groves folder is drawn in the teal grove tint; a git checkout is marked in the grid as a repository count.
+- **S** A starred folder carries a small star at its corner.
+- **L** The selected tile has a copper-soft ground and a copper name pill; hover is `fill-1`.
+
+#### `15b-files-project-list.png`: a project
+
+- **S** A folder that is a git checkout shows a project row above its files: branch, commits ahead, the changed and new counts, the last commit's age.
+- **S** The row offers Open in Ghostty, Open in VS Code and a split button for each running grove. Nothing else is offered there.
+- **S** Each file has a git badge: M changed (ochre), A or U new (moss), D deleted (clay); a folder with changes inside shows a dot.
+- **S** A path ignored by git is greyed and says why. Tabs share the width; the current one has a close button.
+- **S** The details pane previews the file, names it, offers Open in the default app, star, share and more, and states the git change with its diff.
+- **L** The list rows are 40 px high and sit on one raised card; the pane is on `paper-side`.
+
+#### `15c-files-grove-dark.png`: a grove's home
+
+- **S** A grove's home is `~/Groves/<name>`. Above its files is a band with the grove's monogram, its state, what the folder is inside the grove, and Terminal here, VS Code and Groves.
+- **S** A folder shared in from the host carries a link emblem. Hidden files are counted in the section header, not shown.
+- **S** A folder's menu opens it in the grove's terminal or editor, or on the host, in a separate "In the rust grove" group, with the keys.
+- **S** Move to Trash is the last item, in the danger colour.
+- **L** The grove's folder and monogram use that grove's colour from the tokens; never copper.
+
+#### `15d-files-copy-conflict.png`: copying with a conflict
+
+- **S** Progress is in the header's ring and in the taskbar icon, and the ring's popover lists each operation with Pause and Cancel.
+- **S** A conflict never stops the copy: identical files are skipped by their content and counted; only the file that differs asks, with both versions side by side.
+- **S** The choices are Skip, Replace and Keep both; Keep both is the primary action. "Do the same for the rest" is a checkbox.
+- **S** The footer counts copied files and the ones waiting for the user. Files still to arrive are ghost tiles with their own progress.
+- **S** A finished operation stays in the popover with Undo.
+
+#### `15e-files-search.png`: search
+
+- **S** Typing in a folder searches it and everything under it, by name and inside files, as you type; the scope chip says where and can be removed.
+- **S** Results are grouped under Names and Inside files; a match is highlighted and a file's line is quoted.
+- **S** A grove's result carries its chip and its path inside the grove. The pane previews the selected result.
+- **S** "Search everywhere", or in a named grove, is offered at the end of the list.
+
+#### `15f-files-palette-dark.png`: the command palette
+
+- **S** Ctrl+K opens a field with every action by name; typing narrows the list and marks the match.
+- **S** Open in lists the terminal and editor on this computer, then each grove's terminal and editor; a stopped grove says it will start first.
+- **S** The footer shows the keys: choose, run, Tab for more on a grove, Esc.
+
+#### `15g-files-properties.png`: Properties and permissions
+
+- **S** Properties is a dialog over the window, titled with the file's name. It states the type and size (in bytes too), then where, modified, created, last opened and the app it opens with, which can be changed there.
+- **S** Permissions are three rows in words: Owner (you), Group, Everyone else, each Read and write, Read only or No access. Never octal.
+- **S** "Allow running as a program" is a switch, off for documents.
+- **S** A note says a grove sees the same owner and permissions and can never have more access than the file has here.
+- **S** The only copper control is the Close button.
+
+#### `15h-files-rename.png`: batch rename
+
+- **S** Rename with two or more files selected opens a dialog with three modes: Number, Replace text, Date. The name field holds the typed text and a Number token.
+- **S** Start at, Digits and the order are set beside it. Every old and new name is previewed live; extensions are kept.
+- **S** A name that is already taken is marked in the preview, and the Rename button is disabled with a sentence saying how to fix it. Nothing changes until Rename is pressed.
+- **S** One Undo in the header ring restores every name.
+
+#### `15i-files-drag.png`: drag and drop
+
+- **S** While files are dragged, a folder that can take them gets a copper ring and its name in a copper pill; folders that cannot (read only) fade and show a lock.
+- **S** The pointer carries a stack of up to three thumbnails with a count and a label that says what will happen: Move to X, or Copy to X when Ctrl is held, with that hint under it.
+- **S** The files being dragged stay in place, softened, until the drop. Dragging onto a sidebar place or a tab behaves the same.
+- **L** The drop ring is 2 px `accent`, the tile ground `accent-soft`.
+
+#### `15j-files-archive.png`: an archive
+
+- **S** An archive opens like a folder, read only, with the archive's name in the path bar and a band that says it is read only and how many files it holds, packed and extracted.
+- **S** The band has Extract to… and Extract here; Extract here is primary. The footer says how much space extraction needs and how much is free.
+- **S** A file that needs a password shows a lock and says so before it is opened. Opening a file extracts it to a temporary folder; changes are not written back.
+
+#### `15k-files-trash-dark.png`: Trash
+
+- **S** The Trash lists each item with where it was deleted from, when and its size. A band states the count, the total size and the 30-day rule, with Empty Trash….
+- **S** Selecting items replaces the footer's text with what Restore will do, and offers Restore (primary) and Delete permanently….
+- **S** A grove's Trash items are listed here with the grove's chip. An item with a few days left says so.
+- **S** Restoring to a folder that no longer exists asks where to put the item.
+- **S** Empty Trash and Delete permanently both ask before they act.
+
+#### `15l-files-recents.png`: Recents
+
+- **S** Recents lists files opened in the last 30 days, grouped Today, Yesterday, Earlier this week, with where each lives and when it was opened. It is a list, newest first.
+- **S** A grove's file carries the grove's chip. A file that has moved or been deleted is greyed and says "Moved or deleted"; one opened as administrator says so.
+- **S** Any type and Any place filter the list. Clear history… is in the header row; groves marked private are not recorded.
+
+#### `15m-files-starred-dark.png`: Starred
+
+- **S** Starred shows what you starred, folders, files and groves, wherever they are, with a star on each.
+- **S** A starred item that cannot be reached stays, in its own group "Not available now", dimmed, with the reason: the device is unplugged, or it was moved or deleted.
+- **S** The star can be removed from any item, reachable or not.
+
+#### `15n-files-network.png`: network servers
+
+- **S** Network groups Connected, Found on this network and Bookmarks. A connected server is marked in moss; one that is not reachable is dimmed and says so.
+- **S** Connect to server (Ctrl+L) is a dialog: an address field, the five accepted schemes, recent servers, and a switch to remember the server. The password stays in the keyring.
+- **S** Connect is the one copper button.
+
+#### `15o-files-network-failed-dark.png`: a server that does not answer
+
+- **S** A first connection that fails ends within 20 seconds: no spinner remains. The page names the server, what was tried, the likely causes and the network you are on.
+- **S** Three actions: Edit address…, Disconnect, Try again (primary). The sidebar row and the status line carry the same warning.
+- **S** A wrong password asks again for credentials instead; it is not shown as an unreachable server.
+
+#### `15p-files-network-lost.png`: a lost connection
+
+- **S** When a connection drops while a folder is open, the listing stays, dimmed, as it was; a warn band says the connection was lost, as of when, and that nothing was lost.
+- **S** Disconnect and Reconnect (primary) are in the band. A copy to that server pauses and resumes on reconnect; the ring in the header carries the attention dot.
+
+#### `15q-files-empty.png`: an empty folder
+
+- **S** An empty folder says so, explains drag and paste, and offers New folder and New document.
+- **S** When a removable device holds files that are not in this folder's place, one line offers to copy them here, once.
+
+#### `15r-files-phone-locked.png`: a phone that is locked
+
+- **S** A phone appears under Devices when it is plugged in. While it is locked or not set to transfer files, its page says so, gives three steps and waits; the sidebar row shows a spinner.
+- **S** Files opens the phone's storage by itself when the phone allows it, without a click.
+
+#### `15s-files-phone-dark.png`: a phone's photos
+
+- **S** The phone's storage is browsed like a folder. A band says it shares files by copying and that nothing changed here is written back.
+- **S** A selection offers Copy to Pictures (primary) and Delete from phone…, which asks. The footer counts the selection and its size.
+
+#### `15t-files-narrow.png`: the narrow layout
+
+- **S** Under 640 px the window shows one page at a time. The folder page's header has the sidebar button at the left; the button shows the places page at full width.
+- **S** The folder is a list with two lines to a row, whatever the view setting; the footer keeps its count and one action.
+- **S** Nothing is hidden for good: every place and action in the wide layout is reachable from the narrow one.
+
+#### `15u-files-open-with-dark.png`: Open with
+
+- **S** Open with… lists apps that handle the type: the default is marked, then the others on this computer, then, under "In a grove", the same apps attached to a running grove.
+- **S** A search field filters the list; Other application… opens the full list.
+- **S** "Always use this app for <type>" is a switch beside Open; off by default.
+
 ---
 
 ## The earlier milestone images
