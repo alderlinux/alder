@@ -31,4 +31,4 @@ mod trace;
 mod watch;
 
 pub use store::Store;
-pub use watch::SETTLE;
+pub use watch::{Followed, SETTLE};

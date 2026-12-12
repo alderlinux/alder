@@ -207,6 +207,8 @@ dependencies = [
  "alder-apps",
  "alder-apps-gio",
  "alder-command",
+ "alder-config",
+ "alder-config-gio",
  "alder-domain",
  "alder-kwin",
  "alder-log",
@@ -286,6 +288,8 @@ version = "0.1.0"
 dependencies = [
  "alder-apps",
  "alder-apps-gio",
+ "alder-config",
+ "alder-config-gio",
  "alder-domain",
  "alder-log",
  "alder-shell-model",
@@ -325,6 +329,8 @@ version = "0.1.0"
 dependencies = [
  "alder-apps",
  "alder-apps-gio",
+ "alder-config",
+ "alder-config-gio",
  "alder-domain",
  "alder-kwin",
  "alder-log",
@@ -387,6 +393,8 @@ version = "0.1.0"
 name = "alder-wallpaper"
 version = "0.1.0"
 dependencies = [
+ "alder-config",
+ "alder-config-gio",
  "alder-daylight",
  "alder-domain",
  "alder-log",

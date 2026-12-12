@@ -8,7 +8,7 @@ use gtk::{gio, glib};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
-use crate::{Shared, launch, previews, tray};
+use crate::{Shared, launch, pinning, previews, tray};
 
 /// Where the Alder mark is installed.
 const MARK: &str = "/usr/share/alder/alder-mark.svg";
@@ -278,6 +278,15 @@ fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
     let app = item.app.clone();
     mid.connect_released(move |_, _, _, _| launch::launch(&app));
     b.add_controller(mid);
+    // Right click offers to pin the app to the bar or take it off.
+    let menu = gtk::GestureClick::new();
+    menu.set_button(3);
+    let (s, app, btn) = (shared.clone(), item.app.clone(), b.clone());
+    menu.connect_pressed(move |g, _, _, _| {
+        g.set_state(gtk::EventSequenceState::Claimed);
+        pinning::menu(&s, &app, &btn);
+    });
+    b.add_controller(menu);
     b
 }
 

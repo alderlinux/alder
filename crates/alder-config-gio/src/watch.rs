@@ -9,7 +9,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use alder_config::reload::{Command, Event, State, step};
-use alder_config::{Publisher, Schema, Source, Subscription, Update};
+use alder_config::{ConfigStore, Publisher, Schema, Source, Subscription, Update};
 use gio::prelude::*;
 
 use crate::store::Store;
@@ -185,4 +185,45 @@ fn schedule(w: &Rc<RefCell<Watcher>>) {
             refresh(&w2);
         }
     });
+}
+
+/// Stops a [`follow`](crate::Store::follow) when dropped.
+pub struct Followed {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Drop for Followed {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Calls `f` on the thread-default GLib main context for every update of `schema`, until the
+/// returned [`Followed`] is dropped. The watch itself runs on a thread of its own; only `f`, which
+/// need not be `Send`, runs on the caller's loop.
+pub(crate) fn follow<F: Fn(Update) + 'static>(store: &Store, schema: &Schema, f: F) -> Followed {
+    let mut sub = store.watch(schema);
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = stop.clone();
+    glib::spawn_future_local(async move {
+        while !flag.load(std::sync::atomic::Ordering::Relaxed) {
+            // The wait is on a pool thread; the subscription goes there and comes back.
+            let waited = gio::spawn_blocking(move || {
+                let update = sub.next_within(Duration::from_millis(300));
+                (sub, update)
+            })
+            .await;
+            let Ok((back, update)) = waited else {
+                tracing::warn!("the configuration follower stopped");
+                return;
+            };
+            sub = back;
+            if let Some(update) = update
+                && !flag.load(std::sync::atomic::Ordering::Relaxed)
+            {
+                f(update);
+            }
+        }
+    });
+    Followed { stop }
 }

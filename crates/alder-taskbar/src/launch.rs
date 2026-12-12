@@ -1,4 +1,4 @@
-//! Pins and launching: reading the user's pinned apps and starting an app. Edge code; the decision
+//! Launching: which pins are installed, and starting an app. Edge code; the decision
 //! to launch is the model's (`ClickAction::Launch`).
 
 use alder_apps::open::{Launch, LaunchError, Launcher};
@@ -11,9 +11,9 @@ pub fn desktop_info(app: &AppId) -> Option<gio_unix::DesktopAppInfo> {
     })
 }
 
-pub fn pins() -> Vec<AppId> {
-    alder_shell_model::launcher::pins(std::env::var("ALDER_PINS").ok().as_deref())
-        .iter()
+/// The pins that name an installed app.
+pub fn installed(pins: &[String]) -> Vec<AppId> {
+    pins.iter()
         .map(|s| AppId::new(s))
         .filter(|a| desktop_info(a).is_some())
         .collect()

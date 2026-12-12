@@ -38,6 +38,8 @@ struct State {
     /// The entries on screen in order, for the arrow keys and Enter.
     flat: Vec<Entry>,
     grid: Vec<GridApp>,
+    /// The pinned apps, from `desk.toml` (or `$ALDER_PINS`, for tests and fixtures only).
+    pins: Vec<String>,
 }
 
 pub struct Launcher {
@@ -51,6 +53,8 @@ pub struct Launcher {
     flow: gtk::FlowBox,
     mode: gio::SimpleAction,
     st: RefCell<State>,
+    /// Keeps the launcher following `desk.toml` for as long as it runs.
+    following: RefCell<Option<alder_config_gio::Followed>>,
 }
 
 fn chip(label: &str, on: bool) -> gtk::Button {
@@ -203,8 +207,11 @@ impl Launcher {
                 kwin: None,
                 flat: Vec::new(),
                 grid: Vec::new(),
+                pins: Vec::new(),
             }),
+            following: RefCell::new(None),
         });
+        l.follow_pins();
         l.wire(&panel, &panel_page, &grid_page);
         l.connect_kwin();
         l
@@ -384,9 +391,37 @@ impl Launcher {
         });
     }
 
+    /// Read the pins from `desk.toml` and follow the file: the Pinned chip changes with the
+    /// taskbar, with no restart. `$ALDER_PINS` fixes them instead (tests and fixtures only).
+    fn follow_pins(self: &Rc<Self>) {
+        use alder_config::{ConfigStore, areas::desk};
+        if let Some(fixed) =
+            alder_shell_model::desk::pins_override(std::env::var("ALDER_PINS").ok().as_deref())
+        {
+            self.st.borrow_mut().pins = fixed;
+            return;
+        }
+        let store = alder_config_gio::Store::open();
+        let (config, _diagnostics) = store.get(&desk::SCHEMA);
+        self.st.borrow_mut().pins = alder_shell_model::desk::pins(&config);
+        let l = Rc::downgrade(self);
+        let followed = store.follow(&desk::SCHEMA, move |update| {
+            let Some(l) = l.upgrade() else { return };
+            l.st.borrow_mut().pins = alder_shell_model::desk::pins(&update.config);
+            l.rebuild_apps();
+            let surface = l.st.borrow().surface;
+            if surface == Surface::Search {
+                l.render_results();
+            } else if surface == Surface::Grid {
+                l.render_grid();
+            }
+        });
+        *self.following.borrow_mut() = Some(followed);
+    }
+
     /// The app list, with the grove chips of the groves known now.
     fn rebuild_apps(&self) {
-        let pins = launcher::pins(std::env::var("ALDER_PINS").ok().as_deref());
+        let pins = self.st.borrow().pins.clone();
         let apps = alder_apps_gio::GioApps::new(alder_apps_gio::Dirs::from_environment());
         let mut s = self.st.borrow_mut();
         let infos = s.groves.infos.clone();
