@@ -1,66 +1,306 @@
-//! Alder Terminal's model.
-//!
-//! The terminal's whole state is one value, changed by [`step`], which takes an [`Event`] and
-//! returns the next [`State`] and the [`Command`] the app must carry out. [`view`] says what
-//! the window shows, as `alder-view` data. Nothing here touches a toolkit or the machine, so
-//! every behaviour is a test of plain values.
+//! Terminal's toolkit-free window model. Only the driver starts a session; the reducer
+//! knows a target by its supplied identity and presentation, not how to reach it.
 
 pub mod fixtures;
+mod tree;
+mod view;
+use alder_view::{Dye, Monogram, Text};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+pub use tree::Tree;
+pub use view::{TabView, WindowView, view};
 
-use alder_view::{EmptyState, IconName, Text, ViewError};
+/// Stable within this window, including across closes and delayed backend events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PaneId(u64);
+/// Stable even after the original pane closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TabId(PaneId);
 
-/// Everything the terminal holds. The scaffold holds nothing yet: no shell is running.
+/// The host, or an opaque grove supplied with its display details.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// Alder (system).
+    Host,
+    /// A named grove. No host path or command is derived here.
+    Grove {
+        /// Name supplied by Groves.
+        name: Text,
+        /// Distribution's letter.
+        monogram: Monogram,
+        /// Token for the grove's colour.
+        dye: Dye,
+    },
+}
+
+/// The way two panes share their space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    /// Left and right.
+    Horizontal,
+    /// Top and bottom.
+    Vertical,
+}
+
+/// What a hidden tab places after its title.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Activity {
+    /// No mark.
+    #[default]
+    Quiet,
+    /// Activity dot.
+    Running,
+    /// Completed in the background; cleared when the tab is visited.
+    Finished,
+}
+
+/// What the session backend has reported about a leaf.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Session {
+    /// Stable handle used by backend events.
+    pub id: PaneId,
+    /// Where this session runs.
+    pub target: Target,
+    /// Last reported title.
+    pub title: Text,
+    /// Last reported directory, in the target's namespace.
+    pub directory: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Tab {
+    root: Tree,
+    selected: PaneId,
+    activity: Activity,
+}
+
+/// Tabs in insertion order. Each remembers its selected leaf; only the active tab has focus.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct State {}
-
-/// Something that happened to the terminal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Event {
-    /// The window appeared.
-    Started,
+pub struct State {
+    tabs: BTreeMap<TabId, Tab>,
+    active: Option<TabId>,
+    sequence: u64,
+    groves: Vec<Target>,
 }
 
-/// What the app must do after a [`step`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Command {
-    /// Nothing.
-    None,
+impl State {
+    /// New-tab targets in supplied grove order, then the host, even with no groves.
+    pub fn targets(&self) -> impl Iterator<Item = &Target> {
+        self.groves.iter().chain(std::iter::once(&Target::Host))
+    }
+    /// The focused leaf across the entire window.
+    pub fn focused(&self) -> Option<PaneId> {
+        self.tabs.get(&self.active?).map(|t| t.selected)
+    }
+    /// The layout and sessions of one tab, independent of its visibility.
+    pub fn tree(&self, id: TabId) -> Option<&Tree> {
+        self.tabs.get(&id).map(|t| &t.root)
+    }
+    fn owner(&self, id: PaneId) -> Option<TabId> {
+        self.tabs
+            .iter()
+            .find(|(_, t)| t.root.get(id).is_some())
+            .map(|(id, _)| *id)
+    }
+    fn fresh(&mut self) -> Option<PaneId> {
+        self.sequence = self.sequence.checked_add(1)?;
+        Some(PaneId(self.sequence))
+    }
+    fn activate(&mut self, id: TabId) {
+        if let Some(t) = self.tabs.get_mut(&id) {
+            self.active = Some(id);
+            if t.activity == Activity::Finished {
+                t.activity = Activity::Quiet;
+            }
+        }
+    }
+    fn after_close(&mut self, id: TabId) -> Command {
+        if self.active == Some(id) {
+            self.active = None;
+            if let Some(next) = self
+                .tabs
+                .range(id..)
+                .next()
+                .or_else(|| self.tabs.last_key_value())
+                .map(|(id, _)| *id)
+            {
+                self.activate(next);
+            }
+        }
+        if self.tabs.is_empty() {
+            Command::CloseWindow
+        } else {
+            Command::None
+        }
+    }
+    fn event(&mut self, event: Event) -> Command {
+        match event {
+            Event::Started => (),
+            Event::TargetsChanged(targets) => {
+                self.groves = targets.into_iter().filter(|t| *t != Target::Host).collect()
+            }
+            Event::NewTab(target) => {
+                let Some(id) = self.fresh() else {
+                    return Command::IdExhausted;
+                };
+                let session = Session::new(id, target.clone());
+                self.tabs.insert(
+                    TabId(id),
+                    Tab {
+                        root: Tree::Pane(session),
+                        selected: id,
+                        activity: Activity::Quiet,
+                    },
+                );
+                self.activate(TabId(id));
+                return Command::Start(id, target);
+            }
+            Event::Split { pane, axis, target } => {
+                let Some(owner) = self.owner(pane) else {
+                    return Command::None;
+                };
+                let Some(id) = self.fresh() else {
+                    return Command::IdExhausted;
+                };
+                if let Some(tab) = self.tabs.get_mut(&owner) {
+                    tab.root.split(pane, axis, Session::new(id, target.clone()));
+                    tab.selected = id;
+                    self.activate(owner);
+                    return Command::Start(id, target);
+                }
+            }
+            Event::CloseTab(id) => {
+                if self.tabs.remove(&id).is_some() {
+                    return self.after_close(id);
+                }
+            }
+            Event::ClosePane(id) | Event::SessionExited(id) => {
+                if let Some(owner) = self.owner(id)
+                    && let Some(tab) = self.tabs.remove(&owner)
+                {
+                    let Some(root) = tab.root.without(id) else {
+                        return self.after_close(owner);
+                    };
+                    let selected = if tab.selected == id {
+                        root.first().id
+                    } else {
+                        tab.selected
+                    };
+                    self.tabs.insert(
+                        owner,
+                        Tab {
+                            root,
+                            selected,
+                            activity: tab.activity,
+                        },
+                    );
+                }
+            }
+            Event::FocusTab(id) => self.activate(id),
+            Event::FocusPane(id) => {
+                if let Some(owner) = self.owner(id)
+                    && let Some(tab) = self.tabs.get_mut(&owner)
+                {
+                    tab.selected = id;
+                    self.activate(owner);
+                }
+            }
+            Event::Title(id, title) => {
+                if let Some(session) = self.session_mut(id) {
+                    session.title = title;
+                }
+            }
+            Event::Directory(id, dir) => {
+                if let Some(session) = self.session_mut(id) {
+                    session.directory = Some(dir);
+                }
+            }
+            Event::CommandStarted(id) | Event::CommandFinished(id) => {
+                if let Some(owner) = self.owner(id)
+                    && let Some(tab) = self.tabs.get_mut(&owner)
+                {
+                    tab.activity = if matches!(event, Event::CommandStarted(_)) {
+                        Activity::Running
+                    } else if self.active != Some(owner) {
+                        Activity::Finished
+                    } else {
+                        Activity::Quiet
+                    };
+                }
+            }
+        }
+        Command::None
+    }
+    fn session_mut(&mut self, id: PaneId) -> Option<&mut Session> {
+        self.tabs.values_mut().find_map(|t| t.root.get_mut(id))
+    }
 }
-
-/// The next state and the command to carry out. Total: every event has an answer.
-pub fn step(state: State, event: Event) -> (State, Command) {
-    match event {
-        Event::Started => (state, Command::None),
+impl Session {
+    fn new(id: PaneId, target: Target) -> Self {
+        Self {
+            id,
+            target,
+            title: Text::new(""),
+            directory: None,
+        }
     }
 }
 
-/// What the window shows: the empty state of a terminal with no shell running. Refuses only if a
-/// literal here is not a valid view name, which a test rules out.
-pub fn view(state: &State) -> Result<EmptyState, ViewError> {
-    let State {} = state;
-    Ok(EmptyState {
-        icon: IconName::new("utilities-terminal-symbolic")?,
-        title: Text::new("No shell running"),
-        body: None,
-        actions: Vec::new(),
-    })
+/// User actions and reports from a session (stale IDs are harmless).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// Window activation; does not implicitly start a shell.
+    Started,
+    /// Replace the available grove targets, preserving their supplied order.
+    TargetsChanged(Vec<Target>),
+    /// Append and activate a tab.
+    NewTab(Target),
+    /// Remove a tab and every session it owns.
+    CloseTab(TabId),
+    /// Close a single session.
+    ClosePane(PaneId),
+    /// Split a leaf and focus the new session.
+    Split {
+        /// Existing leaf to divide.
+        pane: PaneId,
+        /// Direction of subdivision.
+        axis: Axis,
+        /// Target for the new session.
+        target: Target,
+    },
+    /// Recall the tab's selected pane.
+    FocusTab(TabId),
+    /// Activate the pane and its containing tab.
+    FocusPane(PaneId),
+    /// A session reported a title.
+    Title(PaneId, Text),
+    /// A session reported its working directory.
+    Directory(PaneId, PathBuf),
+    /// The session ended: remove its pane.
+    SessionExited(PaneId),
+    /// Shell integration reported activity.
+    CommandStarted(PaneId),
+    /// Shell integration reported completion.
+    CommandFinished(PaneId),
+}
+/// Effects in addition to reconciling the window and dropping the sessions no longer present.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// No further work.
+    None,
+    /// Start a backend session reporting events with this pane's id.
+    Start(PaneId, Target),
+    /// The last tab was closed.
+    CloseWindow,
+    /// There is no unused pane identity left.
+    IdExhausted,
+}
+
+/// Advance one event; no backend, toolkit, clock or filesystem is consulted.
+pub fn step(mut state: State, event: Event) -> (State, Command) {
+    let command = state.event(event);
+    (state, command)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_empty_model_says_no_shell_is_running() {
-        let v = view(&fixtures::empty());
-        assert_eq!(v.as_ref().map(|v| v.title.as_str()), Ok("No shell running"));
-        assert_eq!(v.map(|v| v.actions.len()), Ok(0));
-    }
-
-    #[test]
-    fn starting_changes_nothing_and_asks_for_nothing() {
-        let (next, command) = step(fixtures::empty(), Event::Started);
-        assert_eq!(next, fixtures::empty());
-        assert_eq!(command, Command::None);
-    }
-}
+mod tests;

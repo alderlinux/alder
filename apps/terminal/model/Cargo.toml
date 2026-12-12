@@ -13,3 +13,6 @@ allowed-deps = ["alder-view"]
 
 [dependencies]
 alder-view = { path = "../../../crates/alder-view" }
+
+[dev-dependencies]
+proptest = "1"
