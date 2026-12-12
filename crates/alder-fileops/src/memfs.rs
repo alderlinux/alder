@@ -24,6 +24,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::watch::{Change, Publisher, Subscription, Watch};
 use crate::{
     Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, Mtime, Name, Path, PathError,
     RenameMode, Size, Stamp, Trash, TrashId, TrashItem, Tree, Volume, VolumeId, Volumes, WriteMode,
@@ -173,6 +174,7 @@ pub struct MemFs {
     clock: Mtime,
     applied: u32,
     fault: Fault,
+    watchers: Vec<(Path, Publisher)>,
 }
 
 impl Default for MemFs {
@@ -187,6 +189,7 @@ impl Default for MemFs {
             clock: Mtime::new(1_000),
             applied: 0,
             fault: Fault::None,
+            watchers: Vec::new(),
         }
     }
 }
@@ -237,6 +240,39 @@ impl MemFs {
     /// Removes any injected failure (the "reboot").
     pub fn clear_fault(&mut self) {
         self.fault = Fault::None;
+    }
+
+    /// Tells every live subscription the change concerns; forgets the dropped ones.
+    fn announce(&mut self, change: Change) {
+        self.watchers
+            .retain(|(place, publisher)| !change.concerns(place) || publisher.send(change.clone()));
+    }
+
+    /// Runs one effect as "another program": it cannot be failed or counted by the injected
+    /// faults, and it announces its changes like any other.
+    fn as_another_program<R>(&mut self, f: impl FnOnce(&mut MemFs) -> R) -> R {
+        let fault = std::mem::replace(&mut self.fault, Fault::None);
+        let applied = self.applied;
+        let result = f(self);
+        self.fault = fault;
+        self.applied = applied;
+        result
+    }
+
+    /// Another program writes `data` to `path` (creating or replacing the file), as a user
+    /// editing it elsewhere would. Announces [`Change::Appeared`] or [`Change::Changed`].
+    pub fn outside_write(&mut self, path: &Path, data: &[u8]) -> Result<Stamp, FsError> {
+        self.as_another_program(|fs| fs.write(path, data, WriteMode::Overwrite))
+    }
+
+    /// Another program removes a file or an empty folder.
+    pub fn outside_remove(&mut self, path: &Path) -> Result<(), FsError> {
+        self.as_another_program(|fs| fs.remove(path))
+    }
+
+    /// Another program renames `from` to `to`, replacing a file there.
+    pub fn outside_rename(&mut self, from: &Path, to: &Path) -> Result<Stamp, FsError> {
+        self.as_another_program(|fs| fs.rename(from, to, RenameMode::ReplaceFile))
     }
 
     fn fresh_id(&mut self) -> Result<EntryId, FsError> {
@@ -399,6 +435,10 @@ impl Tree for MemFs {
         };
         let entry = node.entry(name);
         self.nodes.insert(path.clone(), node);
+        self.announce(Change::Appeared {
+            path: path.clone(),
+            stamp: entry.stamp,
+        });
         Ok(entry)
     }
 
@@ -432,6 +472,12 @@ impl Tree for MemFs {
         };
         let stamp = node.stamp(true);
         self.nodes.insert(path.clone(), node);
+        let path = path.clone();
+        self.announce(if existing.is_some() {
+            Change::Changed { path, stamp }
+        } else {
+            Change::Appeared { path, stamp }
+        });
         Ok(stamp)
     }
 
@@ -478,6 +524,10 @@ impl Tree for MemFs {
                 self.nodes.insert(dest, node);
             }
         }
+        self.announce(Change::Renamed {
+            from: from.clone(),
+            to: to.clone(),
+        });
         Ok(source.stamp(false))
     }
 
@@ -491,6 +541,7 @@ impl Tree for MemFs {
         }
         self.begin_effect()?;
         self.nodes.remove(path);
+        self.announce(Change::Gone { path: path.clone() });
         Ok(())
     }
 
@@ -522,6 +573,7 @@ impl Trash for MemFs {
         for (p, _) in &nodes {
             self.nodes.remove(p);
         }
+        self.announce(Change::Gone { path: path.clone() });
         let item = TrashItem {
             id,
             original: path.clone(),
@@ -552,6 +604,13 @@ impl Trash for MemFs {
             for (path, node) in rec.nodes {
                 self.nodes.insert(path, node);
             }
+        }
+        if let Some(node) = self.nodes.get(&original) {
+            let stamp = node.stamp(false);
+            self.announce(Change::Appeared {
+                path: original.clone(),
+                stamp,
+            });
         }
         Ok(original)
     }
@@ -610,6 +669,7 @@ impl Volumes for MemFs {
         }
         self.trash.retain(|_, t| !t.original.is_below(&mount));
         self.volumes.retain(|v| v.id != id);
+        self.announce(Change::PlaceGone { place: mount });
         Ok(())
     }
 }
@@ -870,5 +930,16 @@ impl MemFsBuilder {
             Some(e) => Err(e),
             None => Ok(self.fs),
         }
+    }
+}
+
+impl Watch for MemFs {
+    fn watch(&mut self, place: &Path) -> Result<Subscription, FsError> {
+        if !place.is_root() {
+            self.node(place)?;
+        }
+        let (publisher, subscription) = Subscription::channel();
+        self.watchers.push((place.clone(), publisher));
+        Ok(subscription)
     }
 }
