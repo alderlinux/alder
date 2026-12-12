@@ -193,6 +193,8 @@ pub enum RestoreStep {
     /// Nothing is written.
     Skip {
         path: Path,
+        /// The size, for a file; `None` for anything else.
+        size: Option<Size>,
         why: SkipWhy,
     },
     /// Move what is in Home at `path` to the Trash. Always directly before the `Add`,
@@ -272,6 +274,7 @@ pub fn restore(
         if kept.is_some_and(|k| node.path.starts_with(k)) {
             steps.push(RestoreStep::Skip {
                 path: node.path.clone(),
+                size: file_size(node),
                 why: SkipWhy::Kept,
             });
             continue;
@@ -280,6 +283,7 @@ pub fn restore(
         match difference(node, home.get(&node.path)) {
             Difference::Identical => steps.push(RestoreStep::Skip {
                 path,
+                size: file_size(node),
                 why: SkipWhy::Identical,
             }),
             Difference::New => steps.push(write(node)),
@@ -293,6 +297,7 @@ pub fn restore(
                     kept = Some(&node.path);
                     steps.push(RestoreStep::Skip {
                         path,
+                        size: file_size(node),
                         why: SkipWhy::Kept,
                     });
                 }
@@ -320,4 +325,8 @@ fn write(node: &Node) -> RestoreStep {
             mode: node.mode,
         },
     }
+}
+
+fn file_size(node: &Node) -> Option<Size> {
+    (node.kind == NodeKind::File).then_some(node.size)
 }
