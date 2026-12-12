@@ -91,3 +91,5 @@ What CI cannot see is everything outside Alder's own surfaces: other people's ap
 - **Whoever closes a milestone** runs the parity review and records it on the milestone's tracking issue.
 
 For a dark shot of any shell popover, start the appearance service with a style first: a script that writes `style = "dark"` to `$XDG_CONFIG_HOME/alder/appearance.toml` (the shot sets that variable itself) and then runs `alder-appearance serve`, passed as a `--with`. Shots of the jump list after #714: `docs/evidence/shell/2026-12-12-jump-list-{light,dark}-after-714.png`; the row text is the shell ink (`shell-ink` on the panel is held to 4.5:1 in every palette by `t1_text_meets_its_contrast_in_every_palette`).
+
+Quick settings gear (#713), VM check on the rebuilt image: the panel's body had a click gesture that claimed every press, which cancelled the buttons' own click, so the gear and the arrows did nothing and logged nothing. The panel now closes on a click outside by where the click landed. With the fix the gear starts System Settings: `docs/evidence/shell/2026-12-12-quick-settings-gear-opens-settings-vm.png`.
