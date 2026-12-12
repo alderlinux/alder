@@ -31,9 +31,12 @@ pub mod exclude;
 pub mod fake;
 pub mod listing;
 pub mod manifest;
+pub mod memstore;
 pub mod plan;
 pub mod port;
 pub mod restore;
+pub mod run;
+pub mod store;
 pub mod types;
 
 pub use exclude::{ExcludeError, Exclusions, Facts, Rule, excluded};
@@ -48,5 +51,7 @@ pub use types::{
 
 #[cfg(test)]
 mod plan_tests;
+#[cfg(test)]
+mod run_tests;
 #[cfg(test)]
 mod tests;
