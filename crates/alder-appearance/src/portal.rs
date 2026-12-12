@@ -122,7 +122,7 @@ fn emit(conn: &gio::DBusConnection, namespace: &str, key: &str, value: &Variant)
     // A `Variant` boxes itself as the `v` argument; wrapping it again would send `vv`.
     let body = (namespace, key, value.clone()).to_variant();
     if let Err(e) = conn.emit_signal(None, PATH, IFACE, "SettingChanged", Some(&body)) {
-        eprintln!("alder-appearance: SettingChanged {namespace} {key}: {e}");
+        tracing::warn!("SettingChanged {namespace} {key}: {e}");
     }
 }
 
@@ -140,10 +140,10 @@ pub fn announce(conn: &gio::DBusConnection, before: &PortalValues, after: &Porta
 pub fn serve(conn: &gio::DBusConnection, current: impl Fn() -> PortalValues + 'static) {
     let node = match gio::DBusNodeInfo::for_xml(XML) {
         Ok(n) => n,
-        Err(e) => return eprintln!("alder-appearance: portal interface: {e}"),
+        Err(e) => return tracing::error!("portal interface: {e}"),
     };
     let Some(iface) = node.lookup_interface(IFACE) else {
-        return eprintln!("alder-appearance: portal interface missing from its own XML");
+        return tracing::error!("portal interface missing from its own XML");
     };
     let current = Rc::new(current);
     let reg = conn
@@ -179,7 +179,7 @@ pub fn serve(conn: &gio::DBusConnection, current: impl Fn() -> PortalValues + 's
         .property(|_c, _sender, _path, _i, _name| 2u32.to_variant())
         .build();
     if let Err(e) = reg {
-        return eprintln!("alder-appearance: register {PATH}: {e}");
+        return tracing::error!("register {PATH}: {e}");
     }
     // GSettings changes in the pass-through schemas reach the portal's clients too.
     let watchers: Rc<RefCell<Vec<gio::Settings>>> = Rc::default();
@@ -194,10 +194,8 @@ pub fn serve(conn: &gio::DBusConnection, current: impl Fn() -> PortalValues + 's
         conn,
         NAME,
         gio::BusNameOwnerFlags::NONE,
-        |_, name| eprintln!("alder-appearance: owns {name}"),
-        |_, name| {
-            eprintln!("alder-appearance: could not own {name}; the Settings portal is not Alder's")
-        },
+        |_, name| tracing::info!("owns {name}"),
+        |_, name| tracing::warn!("could not own {name}; the Settings portal is not Alder's"),
     );
 }
 
