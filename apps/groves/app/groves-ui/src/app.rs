@@ -67,6 +67,8 @@ pub enum Msg {
     // Dialogs.
     NewGrove(Option<usize>),
     Create(CreateRequest),
+    /// A rebuild from a record (Home backup): create this grove over its home.
+    Rebuild(Definition),
     AskDelete(GroveId),
     ConfirmDelete(GroveId, bool),
     AskReset(GroveId),
@@ -580,6 +582,14 @@ impl App {
             })
             .collect();
         self.dbus.publish(entries);
+        let engine = self.engine();
+        self.dbus.set_records(crate::dbus::Records {
+            defs: self.groves.iter().map(|g| g.def.clone()).collect(),
+            left_out: groves_engine::Paths::from_env()
+                .map(|p| left_out(&p))
+                .unwrap_or_default(),
+            ready: engine.is_some() || matches!(self.connection, Connection::Fixture),
+        });
     }
 
     fn save_default(&self) {
@@ -736,7 +746,33 @@ impl App {
                 preset,
                 self.groves.iter().map(|g| g.def.name.to_string()).collect(),
             ),
-            Msg::Create(req) => self.create(req, &sender),
+            Msg::Create(req) => {
+                if let Some(id) = new_id() {
+                    let def = Definition {
+                        id,
+                        name: req.name,
+                        image: req.image,
+                        options: req.options,
+                        adopted: false,
+                    };
+                    self.create_with(def, &sender);
+                } else {
+                    self.toast = Some("Could not make an identity for the grove".into());
+                }
+            }
+            Msg::Rebuild(def) => {
+                // The caller checked the name against the groves it knew; check again, for a
+                // second request that arrived before the first was drawn.
+                let taken = self
+                    .groves
+                    .iter()
+                    .any(|g| g.def.name == def.name || g.def.id == def.id);
+                if taken {
+                    tracing::warn!("a rebuild of {} found the name taken", def.name);
+                } else {
+                    self.create_with(def, &sender);
+                }
+            }
             Msg::AskDelete(id) => {
                 if let Some(g) = self.groves.iter().find(|g| g.def.id == id) {
                     dialogs::confirm_delete(&sender, &g.def);
@@ -1117,19 +1153,9 @@ enum Open {
 }
 
 impl App {
-    fn create(&mut self, req: CreateRequest, sender: &ComponentSender<Self>) {
+    fn create_with(&mut self, def: Definition, sender: &ComponentSender<Self>) {
         let Some(engine) = self.engine() else { return };
-        let Some(id) = new_id() else {
-            self.toast = Some("Could not make an identity for the grove".into());
-            return;
-        };
-        let def = Definition {
-            id: id.clone(),
-            name: req.name,
-            image: req.image,
-            options: req.options,
-            adopted: false,
-        };
+        let id = def.id.clone();
         let mut g = Grove::new(def.clone(), None);
         g.state = State::Creating;
         g.progress = Some((
@@ -1168,7 +1194,7 @@ impl App {
 }
 
 /// 128 random bits as 32 lower-case hex digits, from the system's source.
-fn new_id() -> Option<GroveId> {
+pub fn new_id() -> Option<GroveId> {
     use std::io::Read;
     let mut bytes = [0u8; 16];
     std::fs::File::open("/dev/urandom")
@@ -1272,6 +1298,17 @@ fn build_fixture() -> Option<Vec<Grove>> {
     rust.updates = Some((0, Instant::now()));
     rust.history_loaded = true;
     Some(vec![work, play, rust])
+}
+
+/// What a backup is asked to skip because Groves rebuilds it (Home backup, #570): the definitions
+/// file and the file naming the default grove, as paths under Home (`/` is Home). Both name
+/// groves by an identity that a rebuilt grove does not have. A grove's home is never listed.
+fn left_out(paths: &groves_engine::Paths) -> Vec<String> {
+    [paths.definitions(), paths.default_grove()]
+        .iter()
+        .filter_map(|p| p.strip_prefix(&paths.home).ok())
+        .map(|rel| format!("/{}", rel.display()))
+        .collect()
 }
 
 /// How long Groves stays up with no window and nothing to do, in milliseconds.

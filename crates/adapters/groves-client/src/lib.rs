@@ -10,7 +10,10 @@ use gio::prelude::*;
 use gio::{BusType, Cancellable, DBusCallFlags, DBusConnection, DBusSignalFlags};
 use glib::Variant;
 use groves_core::location::Roots;
-use groves_core::port::{Change, GroveInfo, GroveState, Groves, PortError, Row, Subscription};
+use groves_core::port::{
+    Change, GroveInfo, GroveRecords, GroveState, Groves, PortError, Row, Subscription,
+};
+use groves_core::record::Record;
 use groves_kernel::GroveName;
 
 /// The well-known bus name.
@@ -24,23 +27,29 @@ pub const TIMEOUT_MS: i32 = 5_000;
 
 /// The method signatures this client relies on: name, input, output. A test
 /// compares them with `data/dev.alderlinux.Groves1.xml`.
-pub const METHODS: [(&str, &str, &str); 4] = [
+pub const METHODS: [(&str, &str, &str); 7] = [
     ("List", "", "a(sssib)"),
     ("Start", "s", ""),
     ("Stop", "s", ""),
     ("OpenTerminal", "s", ""),
+    ("Definitions", "", "a(sss)"),
+    ("LeaveOut", "", "as"),
+    ("Rebuild", "sss", ""),
 ];
 
 /// The signal signatures this client subscribes to.
 pub const SIGNALS: [(&str, &str); 2] = [("GroveChanged", "ssi"), ("GroveRemoved", "s")];
 
 const NOT_FOUND: &str = "dev.alderlinux.Groves1.Error.NotFound";
+const NAME_TAKEN: &str = "dev.alderlinux.Groves1.Error.NameTaken";
 
 /// A connection to the session bus and what is needed to read groves.
 pub struct GroveClient {
     connection: DBusConnection,
     roots: Roots,
     timeout_ms: i32,
+    /// The bus name calls go to; `None` on a peer-to-peer connection, which has no bus.
+    destination: Option<&'static str>,
 }
 
 impl GroveClient {
@@ -56,6 +65,7 @@ impl GroveClient {
             connection,
             roots,
             timeout_ms: TIMEOUT_MS,
+            destination: Some(BUS_NAME),
         })
     }
 
@@ -66,6 +76,17 @@ impl GroveClient {
             connection,
             roots,
             timeout_ms: TIMEOUT_MS,
+            destination: Some(BUS_NAME),
+        }
+    }
+
+    /// Use a peer-to-peer connection straight to a service (a test with no bus daemon): calls
+    /// carry no bus name.
+    #[must_use]
+    pub fn with_peer_connection(connection: DBusConnection, roots: Roots) -> Self {
+        Self {
+            destination: None,
+            ..Self::with_connection(connection, roots)
         }
     }
 
@@ -80,7 +101,7 @@ impl GroveClient {
     fn call(&self, method: &str, params: Option<&Variant>) -> Result<Variant, PortError> {
         self.connection
             .call_sync(
-                Some(BUS_NAME),
+                self.destination,
                 OBJECT_PATH,
                 INTERFACE,
                 method,
@@ -106,6 +127,7 @@ fn map_error(e: &glib::Error) -> PortError {
     let words = plain.message().to_owned();
     match remote.as_deref() {
         Some(NOT_FOUND) => PortError::NotFound(words),
+        Some(NAME_TAKEN) => PortError::NameTaken(words),
         Some(
             "org.freedesktop.DBus.Error.ServiceUnknown"
             | "org.freedesktop.DBus.Error.NameHasNoOwner"
@@ -196,5 +218,99 @@ impl Groves for GroveClient {
             },
         );
         Box::new((changed, removed))
+    }
+}
+
+impl GroveRecords for GroveClient {
+    fn definitions(&self) -> Result<Vec<Record>, PortError> {
+        let reply = self.call("Definitions", None)?;
+        let (rows,) = reply
+            .get::<(Vec<(String, String, String)>,)>()
+            .ok_or_else(|| {
+                PortError::Malformed(format!("Definitions returned {}", reply.type_()))
+            })?;
+        rows.into_iter()
+            .map(|(name, image, settings)| {
+                let settings = serde_json::from_str(&settings).map_err(|e| {
+                    PortError::Malformed(format!("the settings of {name} are not JSON: {e}"))
+                })?;
+                Ok(Record {
+                    name,
+                    image,
+                    settings,
+                })
+            })
+            .collect()
+    }
+
+    fn leave_out(&self) -> Result<Vec<String>, PortError> {
+        let reply = self.call("LeaveOut", None)?;
+        let (paths,) = reply
+            .get::<(Vec<String>,)>()
+            .ok_or_else(|| PortError::Malformed(format!("LeaveOut returned {}", reply.type_())))?;
+        Ok(paths)
+    }
+
+    fn rebuild(&self, record: &Record) -> Result<(), PortError> {
+        self.call(
+            "Rebuild",
+            Some(
+                &(
+                    record.name.as_str(),
+                    record.image.as_str(),
+                    record.settings.to_string().as_str(),
+                )
+                    .to_variant(),
+            ),
+        )
+        .map(|_| ())
+        // The service's words are not the name; the caller knows which name it asked for.
+        .map_err(|e| match e {
+            PortError::NameTaken(_) => PortError::NameTaken(record.name.clone()),
+            other => other,
+        })
+    }
+}
+
+/// What Home backup asks of Groves, answered over the bus: `alder-backupd` holds one of these.
+impl alder_backup::GroveSource for GroveClient {
+    fn records(&self) -> Result<Vec<alder_backup::GroveRecord>, alder_backup::SourceError> {
+        let failed = |e: PortError| alder_backup::SourceError::Failed(e.to_string());
+        self.definitions()
+            .map_err(failed)?
+            .into_iter()
+            .map(|r| {
+                let name = alder_fileops::Name::new(&r.name)
+                    .map_err(|e| alder_backup::SourceError::Failed(format!("{}: {e:?}", r.name)))?;
+                Ok(alder_backup::GroveRecord {
+                    name,
+                    image: r.image,
+                    settings: alder_backup::GroveSettings::new(r.settings),
+                })
+            })
+            .collect()
+    }
+
+    fn leave_out(&self) -> Result<Vec<alder_fileops::Path>, alder_backup::SourceError> {
+        GroveRecords::leave_out(self)
+            .map_err(|e| alder_backup::SourceError::Failed(e.to_string()))?
+            .into_iter()
+            .map(|p| {
+                alder_fileops::Path::parse(&p)
+                    .map_err(|e| alder_backup::SourceError::Failed(format!("{p}: {e:?}")))
+            })
+            .collect()
+    }
+
+    fn rebuild(&self, record: &alder_backup::GroveRecord) -> Result<(), alder_backup::SourceError> {
+        let wire = Record {
+            name: record.name.as_str().to_owned(),
+            image: record.image.clone(),
+            settings: record.settings.json().clone(),
+        };
+        GroveRecords::rebuild(self, &wire).map_err(|e| match e {
+            PortError::NameTaken(_) => alder_backup::SourceError::NameTaken(record.name.clone()),
+            other => alder_backup::SourceError::Failed(other.to_string()),
+        })
     }
 }

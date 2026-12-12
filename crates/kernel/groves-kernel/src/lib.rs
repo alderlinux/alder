@@ -15,6 +15,7 @@ extern crate alloc;
 pub mod actions;
 pub mod ids;
 pub mod lifecycle;
+pub mod rebuild;
 
 pub use actions::{offered, Actions};
 pub use ids::{GroveId, GroveName, IdError, ImageDigest, ImageRef};

@@ -5,7 +5,12 @@
 //! stopped, and each change is announced to the watchers. A test scripts
 //! faults with [`FakeGroves::fail_next`].
 
-use crate::port::{Change, GroveInfo, GroveState, Groves, PortError, Row, Subscription};
+use crate::definition::Definition;
+use crate::port::{
+    Change, GroveInfo, GroveRecords, GroveState, Groves, PortError, Row, Subscription,
+};
+use crate::record::{rebuild, record_of, Record, RecordError};
+use groves_kernel::GroveId;
 use groves_kernel::GroveName;
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -33,6 +38,8 @@ struct Inner {
     terminals: Vec<GroveName>,
     watchers: Vec<(u64, Watcher)>,
     next_id: u64,
+    definitions: Vec<Definition>,
+    left_out: Vec<String>,
 }
 
 /// The fake. Cloning shares the script.
@@ -71,6 +78,24 @@ impl FakeGroves {
                 ..Inner::default()
             })),
         }
+    }
+
+    /// Script the definitions Home backup sees (what `definitions` returns and `rebuild` checks
+    /// names against), and the paths it is asked to leave out.
+    #[must_use]
+    pub fn with_definitions(self, definitions: Vec<Definition>, left_out: Vec<String>) -> Self {
+        {
+            let mut inner = self.inner.borrow_mut();
+            inner.definitions = definitions;
+            inner.left_out = left_out;
+        }
+        self
+    }
+
+    /// The definitions now, including those a rebuild added.
+    #[must_use]
+    pub fn definitions_now(&self) -> Vec<Definition> {
+        self.inner.borrow().definitions.clone()
     }
 
     /// A fake whose service is not there: every call fails with
@@ -205,5 +230,44 @@ impl Groves for FakeGroves {
             id,
             inner: Rc::clone(&self.inner),
         })
+    }
+}
+
+impl GroveRecords for FakeGroves {
+    fn definitions(&self) -> Result<Vec<Record>, PortError> {
+        self.take_failure()?;
+        Ok(self
+            .inner
+            .borrow()
+            .definitions
+            .iter()
+            .filter_map(record_of)
+            .collect())
+    }
+
+    fn leave_out(&self) -> Result<Vec<String>, PortError> {
+        self.take_failure()?;
+        Ok(self.inner.borrow().left_out.clone())
+    }
+
+    fn rebuild(&self, record: &Record) -> Result<(), PortError> {
+        self.take_failure()?;
+        let (existing, n) = {
+            let mut inner = self.inner.borrow_mut();
+            inner.next_id = inner.next_id.wrapping_add(1);
+            (inner.definitions.clone(), inner.next_id)
+        };
+        let fresh = GroveId::parse(&format!("{:032x}", u128::from(n) | (1 << 100)))
+            .map_err(|e| PortError::Refused(e.to_string()))?;
+        match rebuild(record, &existing, fresh) {
+            Ok(def) => {
+                self.inner.borrow_mut().definitions.push(def);
+                Ok(())
+            }
+            Err(RecordError::Refused(groves_kernel::rebuild::Refusal::NameTaken)) => {
+                Err(PortError::NameTaken(record.name.clone()))
+            }
+            Err(e) => Err(PortError::Refused(e.to_string())),
+        }
     }
 }
