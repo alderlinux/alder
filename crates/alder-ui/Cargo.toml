@@ -13,6 +13,7 @@ layer = "ui"
 [dependencies]
 alder-theme-bridges = { path = "../alder-theme-bridges" }
 alder-tokens = { path = "../alder-tokens" }
+alder-view = { path = "../alder-view" }
 gtk4 = { version = "0.11", features = ["v4_12"] }
 gtk4-layer-shell = "0.9"
 wayland-client = "0.31"

@@ -11,6 +11,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 pub mod appearance;
 pub mod frost;
+pub mod widgets;
 
 /// How the shell is coloured. Dark is one switch, and there is one dark theme: `color.dark`, warm charcoal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

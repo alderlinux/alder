@@ -31,6 +31,14 @@ pub const PAGES: &[Page] = &[
         name: "type",
         build: type_scale,
     },
+    Page {
+        name: "frame-files",
+        build: crate::frame::files,
+    },
+    Page {
+        name: "frame-monitor",
+        build: crate::frame::monitor,
+    },
 ];
 
 fn column() -> gtk::Box {
