@@ -377,7 +377,7 @@ impl Backup for Engine {
             Exclusions::defaults(),
         );
         let (backup, home) = (
-            store.last().ok().ok_or(BackupError::Failed(Failure::Io))?,
+            store.last().map_err(unreadable_or_io)?,
             store.home().ok().ok_or(BackupError::Failed(Failure::Io))?,
         );
         let mut preview = plan::preview(&backup, &home);
@@ -411,7 +411,7 @@ impl Backup for Engine {
             Exclusions::defaults(),
         );
         let (backup, home) = (
-            store.last().ok().ok_or(BackupError::Failed(Failure::Io))?,
+            store.last().map_err(unreadable_or_io)?,
             store.home().ok().ok_or(BackupError::Failed(Failure::Io))?,
         );
         let plan = plan::restore(&backup, &home, choice)
