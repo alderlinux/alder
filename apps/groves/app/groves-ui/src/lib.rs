@@ -7,6 +7,7 @@ mod dbus;
 mod detail;
 mod dialogs;
 mod fonts;
+mod open;
 mod style;
 mod widgets;
 mod worker;

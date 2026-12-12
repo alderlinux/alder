@@ -17,7 +17,12 @@
 -->
 <node>
   <interface name="dev.alderlinux.Groves1">
-    <!-- The interface version: 1. -->
+    <!--
+      The interface version: 2. Version 2 removed OpenEditor (#476): opening VS Code in a grove is
+      alder-apps' job, for every app. A caller of version 1 that still calls it gets
+      org.freedesktop.DBus.Error.UnknownMethod, like any method that does not exist; nothing else
+      changed. Read Version before relying on a method added later.
+    -->
     <property name="Version" type="u" access="read"/>
 
     <!--
@@ -44,13 +49,11 @@
       <arg name="name" type="s" direction="in"/>
     </method>
 
-    <!-- Open a terminal inside the grove (starting it first when stopped). -->
+    <!--
+      Open a terminal inside the grove (starting it first when stopped). It is the same plan as
+      Groves' own "Open in Terminal" button: alder-apps' offer, carried out by its launcher.
+    -->
     <method name="OpenTerminal">
-      <arg name="name" type="s" direction="in"/>
-    </method>
-
-    <!-- Open the editor (VS Code, best effort) attached to the grove. -->
-    <method name="OpenEditor">
       <arg name="name" type="s" direction="in"/>
     </method>
 

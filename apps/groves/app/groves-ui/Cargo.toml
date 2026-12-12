@@ -10,6 +10,8 @@ publish = false
 [dependencies]
 serde_json = "1"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
+alder-apps = { path = "../../../../crates/alder-apps" }
+alder-apps-gio = { path = "../../../../crates/alder-apps-gio" }
 alder-proc = { path = "../../../../crates/alder-proc" }
 alder-tokens = { path = "../../../../crates/alder-tokens" }
 alder-ui = { path = "../../../../crates/alder-ui" }
@@ -19,6 +21,9 @@ groves-core = { path = "../../../../crates/core/groves-core" }
 groves-engine = { path = "../../../../crates/adapters/groves-engine" }
 groves-podman = { path = "../../../../crates/adapters/groves-podman" }
 relm4 = { version = "0.11", features = ["libadwaita", "gnome_48"] }
+
+[dev-dependencies]
+alder-domain = { path = "../../../../crates/alder-domain" }
 
 [package.metadata.tauten]
 tier = "edge"

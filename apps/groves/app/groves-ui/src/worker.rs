@@ -3,6 +3,7 @@
 
 use crate::app::Msg;
 use groves_core::definition::{Definition, LABEL_MANAGER, MANAGER_DISTROBOX};
+use groves_core::location::Roots;
 use groves_engine::{Engine, EngineError};
 use groves_kernel::GroveId;
 use relm4::Sender;
@@ -243,18 +244,26 @@ pub fn remove(
     });
 }
 
-/// Open the desk's terminal inside the grove (it runs `groves enter <name>`). When no terminal is
-/// installed a toast says so.
-pub fn launch_terminal(engine: Arc<Engine>, tx: Tx, name: String) {
-    spawn(
-        move || match groves_engine::open_terminal(&name, engine.mode) {
-            Ok(_) => {}
-            Err(groves_engine::EngineError::NoTerminal) => {
-                tx.emit(Msg::Toast("No terminal installed yet".into()))
+/// Carry out an `alder-apps` offer for a grove: what is installed is read now, the plan comes
+/// from [`crate::open::launches`], and the adapter's launcher starts it. A refusal or a failed
+/// launch is a toast in the words of the typed error.
+pub fn launch(tx: Tx, job: crate::open::Job, subject: crate::open::Subject, roots: Roots) {
+    spawn(move || {
+        use alder_apps::open::{Launcher, Snapshot};
+        use alder_apps_gio::{Dirs, GioApps, GioLauncher};
+        let apps = GioApps::new(Dirs::from_environment());
+        let snapshot = Snapshot::read(&apps, &[]).unwrap_or_default();
+        let plan = match crate::open::launches(job, &subject, &roots, &snapshot) {
+            Ok(plan) => plan,
+            Err(words) => return tx.emit(Msg::Toast(words)),
+        };
+        let launcher = GioLauncher::without_token();
+        for step in &plan {
+            if let Err(e) = launcher.launch(step) {
+                return tx.emit(Msg::Toast(crate::open::failed(job, &e)));
             }
-            Err(e) => tx.emit(Msg::Toast(e.to_string())),
-        },
-    );
+        }
+    });
 }
 
 /// Change a grove's limits, then report what was asked for.
@@ -339,14 +348,6 @@ pub fn unexport(engine: Arc<Engine>, tx: Tx, item: groves_engine::Export) {
             tx.emit(Msg::Toast(format!("Could not remove it: {e}")));
         }
         tx.emit(Msg::Exports(engine.list_exports()));
-    });
-}
-
-pub fn launch_code(engine: Arc<Engine>, tx: Tx, name: String, folder: String) {
-    spawn(move || {
-        if let Err(e) = groves_engine::open_vscode(&name, &folder, engine.mode) {
-            tx.emit(Msg::Toast(e.to_string()));
-        }
     });
 }
 
