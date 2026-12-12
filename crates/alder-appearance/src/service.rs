@@ -456,8 +456,10 @@ fn applied_keys() -> std::collections::BTreeSet<String> {
 
 fn remember_applied(keys: &std::collections::BTreeSet<String>) {
     let path = applied_path();
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+    if let Some(dir) = path.parent()
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        tracing::info!("could not make {}: {e}", dir.display());
     }
     let text: Vec<&str> = keys.iter().map(String::as_str).collect();
     if let Err(e) = std::fs::write(&path, text.join("\n")) {
