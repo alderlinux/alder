@@ -68,6 +68,14 @@ pub const PAGES: &[Page] = &[
         build: crate::charts::cores,
     },
     Page {
+        name: "dialogs",
+        build: crate::dialogs::dialogs,
+    },
+    Page {
+        name: "jobs",
+        build: crate::dialogs::jobs,
+    },
+    Page {
         name: "chips",
         build: crate::small::chips,
     },

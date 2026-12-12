@@ -95,6 +95,20 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("core-pad-top", a("core-pad-top")),
         ("core-pad-h", a("core-pad-h")),
         ("core-gap", a("core-gap")),
+        ("dlg-width", a("dlg-width")),
+        ("dlg-head-height", a("dlg-head-height")),
+        ("dlg-pad", a("dlg-pad")),
+        ("dlg-body-top", a("dlg-body-top")),
+        ("dlg-body-bottom", a("dlg-body-bottom")),
+        ("dlg-act-top", a("dlg-act-top")),
+        ("dlg-act-bottom", a("dlg-act-bottom")),
+        ("dlg-btn-height", a("dlg-btn-height")),
+        ("dlg-btn-pad", a("dlg-btn-pad")),
+        ("dlg-side-pad", a("dlg-side-pad")),
+        ("ring-size", a("ring-size")),
+        ("ring-dot", a("ring-dot")),
+        ("pop-width", a("pop-width")),
+        ("pop-pad", a("pop-pad")),
         ("mono", a("mono")),
         ("mono-font", a("mono-font")),
         ("mono-sm-font", a("mono-sm-font")),
@@ -314,6 +328,25 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 .alder-core { min-height: $core-height; border-radius: $r-card; background: $paper-raised; box-shadow: inset 0 0 0 1px $hairline; }
 .alder-core .alder-core-top { padding: $core-pad-top $core-pad-h 0 $core-pad-h; color: $ink-3; font-size: $fs-small; }
 .alder-core .alder-core-load { color: $ink; font-weight: 600; font-size: $fs-body; }
+
+/* ---- dialogs, job popover ---- */
+.alder-dlg { min-width: $dlg-width; border-radius: $r-panel; background: $paper-raised; color: $ink; box-shadow: 0 0 0 1px $hairline-strong; }
+.alder-dlg .alder-dh { min-height: $dlg-head-height; padding: 0 $dlg-pad; border-bottom: 1px solid $hairline; font-weight: 650; font-size: $fs-body-lg; }
+.alder-dlg .alder-db { padding: $dlg-body-top $dlg-pad $dlg-body-bottom $dlg-pad; color: $ink-2; }
+.alder-dlg .alder-da { padding: $dlg-act-top $dlg-pad $dlg-act-bottom $dlg-pad; }
+.alder-dlg button.alder-btn { min-height: $dlg-btn-height; padding: 0 $dlg-btn-pad; }
+.alder-dlg .alder-side-box { padding: $dlg-side-pad; border-radius: $r-control; background: $fill-1; box-shadow: inset 0 0 0 1px $hairline; }
+.alder-dlg .alder-side-box.incoming { background: $accent-soft; }
+.alder-dlg .alder-side-head { font-weight: 620; color: $ink; }
+.alder-dlg .alder-side-detail { color: $ink-2; font-size: $fs-small; }
+.alder-ring { min-width: $ring-size; min-height: $ring-size; color: $ink-3; }
+.alder-ring.attention { color: $warn; }
+.alder-pop { min-width: $pop-width; padding: $pop-pad; border-radius: $r-panel; background: $paper-raised; color: $ink; box-shadow: 0 0 0 1px $hairline-strong; }
+.alder-pop .alder-pjob { font-weight: 560; }
+.alder-pop .alder-pdetail { color: $ink-2; font-size: $fs-small; }
+progressbar.alder-jobbar > trough { min-height: $meter-height; border-radius: $meter-height; background: $fill-2; border: none; box-shadow: none; background-image: none; }
+progressbar.alder-jobbar > trough > progress { min-height: $meter-height; border-radius: $meter-height; background-color: $accent; background-image: none; border: none; }
+progressbar.alder-jobbar.attention > trough > progress { background-color: $warn; }
 
 /* ---- buttons, empty state, banner, toast ---- */
 button.alder-btn { min-height: $button-height; padding: 0 $button-pad; border-radius: $r-control; background: $fill-2; color: $ink;
