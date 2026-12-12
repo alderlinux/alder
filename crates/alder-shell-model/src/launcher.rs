@@ -332,6 +332,47 @@ pub fn flatten(groups: &[Group]) -> Vec<&Entry> {
 }
 
 /// Where the selection goes after `delta` steps (wrapping) in a list of `len` results.
+/// Where the arrow keys move the selection in the grid of apps, which is `columns` wide and has
+/// `len` tiles. Left and right step one tile, up and down one row; the selection stops at the
+/// ends instead of wrapping, and down from a short last row lands on the last tile.
+pub fn grid_move(selected: usize, len: usize, columns: usize, step: GridStep) -> usize {
+    let Some(last) = len.checked_sub(1) else {
+        return 0;
+    };
+    let selected = selected.min(last);
+    let columns = columns.max(1);
+    match step {
+        GridStep::Left => selected.saturating_sub(1),
+        GridStep::Right => selected.saturating_add(1).min(last),
+        GridStep::Up => {
+            if selected < columns {
+                selected
+            } else {
+                selected.saturating_sub(columns)
+            }
+        }
+        GridStep::Down => {
+            let below = selected.saturating_add(columns);
+            if below <= last {
+                below
+            } else if selected.checked_div(columns) == last.checked_div(columns) {
+                selected
+            } else {
+                last
+            }
+        }
+    }
+}
+
+/// An arrow key in the grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GridStep {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
 pub fn move_selection(selected: usize, len: usize, delta: isize) -> usize {
     let Some(last) = len.checked_sub(1) else {
         return 0;
@@ -555,6 +596,41 @@ mod tests {
         assert_eq!(h.recent, [win, file]);
         // Recents off: only windows.
         assert_eq!(home(&[], &[], &[]).recent, []);
+    }
+
+    proptest! {
+        // However the arrows are pressed, the selection is always a tile that exists.
+        #[test]
+        fn the_grid_selection_never_leaves_the_grid(
+            len in 0usize..200,
+            columns in 0usize..12,
+            start in 0usize..300,
+            steps in proptest::collection::vec(0u8..4, 0..40),
+        ) {
+            let mut at = start;
+            for s in steps {
+                let step = [GridStep::Left, GridStep::Right, GridStep::Up, GridStep::Down][usize::from(s)];
+                at = grid_move(at, len, columns, step);
+                prop_assert!(len == 0 && at == 0 || at < len);
+            }
+        }
+    }
+
+    #[test]
+    fn the_grid_arrows_step_by_tile_and_by_row() {
+        // 7 tiles, 3 wide: rows 0-2, 3-5, 6.
+        assert_eq!(grid_move(0, 7, 3, GridStep::Right), 1);
+        assert_eq!(grid_move(0, 7, 3, GridStep::Left), 0);
+        assert_eq!(grid_move(1, 7, 3, GridStep::Down), 4);
+        assert_eq!(
+            grid_move(4, 7, 3, GridStep::Down),
+            6,
+            "down from a short row lands on the last"
+        );
+        assert_eq!(grid_move(6, 7, 3, GridStep::Down), 6);
+        assert_eq!(grid_move(4, 7, 3, GridStep::Up), 1);
+        assert_eq!(grid_move(1, 7, 3, GridStep::Up), 1);
+        assert_eq!(grid_move(5, 0, 3, GridStep::Right), 0);
     }
 
     proptest! {
