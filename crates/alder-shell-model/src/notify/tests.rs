@@ -11,7 +11,7 @@ fn inc(summary: &str) -> Incoming {
         body: String::new(),
         actions: vec![],
         urgency: Urgency::Normal,
-        timeout_ms: None,
+        timeout: None,
     }
 }
 fn at(ms: u64) -> Millis {
@@ -57,7 +57,7 @@ fn critical_stays_until_dismissed_and_zero_timeout_never_expires() {
     c.urgency = Urgency::Critical;
     let a = n.receive(c, at(0));
     let mut z = inc("z");
-    z.timeout_ms = Some(0);
+    z.timeout = Some(Millis(0));
     let b = n.receive(z, at(0));
     assert!(n.tick(at(10_000_000)).is_empty());
     assert_eq!(n.next_deadline(), None);
@@ -171,7 +171,7 @@ proptest! {
                 Op::Receive { urgency, timeout, replaces } => {
                     let mut i = inc("s");
                     i.urgency = Urgency::from_hint(urgency);
-                    i.timeout_ms = timeout;
+                    i.timeout = timeout.map(|ms| Millis(u64::from(ms)));
                     i.replaces = replaces.and_then(|k| ids.get(k).copied());
                     let was_alive = i.replaces.is_some_and(|r| alive.contains(&r));
                     let dnd = n.do_not_disturb();

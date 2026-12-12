@@ -6,9 +6,9 @@
 //! cards show. Nothing here reads a clock or draws.
 //!
 //! Rules:
-//! 1. Resting on an icon for [`SHOW_DELAY_MS`] shows its cards; leaving before that shows nothing.
+//! 1. Resting on an icon for [`SHOW_DELAY`] shows its cards; leaving before that shows nothing.
 //! 2. With cards showing, moving to another icon switches at once: no second delay.
-//! 3. Leaving the icon and the cards hides them after [`HIDE_GRACE_MS`], so the pointer can cross
+//! 3. Leaving the icon and the cards hides them after [`HIDE_GRACE`], so the pointer can cross
 //!    the gap between the icon and its cards.
 //! 4. A click on an icon hides the cards (the click did something).
 
@@ -16,8 +16,8 @@ use crate::notify::Millis;
 use crate::{AppId, Desktops, Window, WindowId, WindowList};
 
 /// Token `shell.preview-delay-ms`.
-pub const SHOW_DELAY_MS: u64 = 350;
-pub const HIDE_GRACE_MS: u64 = 200;
+pub const SHOW_DELAY: Millis = Millis(350);
+pub const HIDE_GRACE: Millis = Millis(200);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hover {
@@ -66,7 +66,7 @@ pub fn step(state: &Hover, event: &Event, now: Millis) -> (Hover, Command) {
         (H::Idle, E::Enter(app)) => (
             H::Waiting {
                 app: app.clone(),
-                at: now.plus(SHOW_DELAY_MS),
+                at: now.after(SHOW_DELAY),
             },
             C::None,
         ),
@@ -79,7 +79,7 @@ pub fn step(state: &Hover, event: &Event, now: Millis) -> (Hover, Command) {
         (H::Waiting { .. }, E::Enter(app)) => (
             H::Waiting {
                 app: app.clone(),
-                at: now.plus(SHOW_DELAY_MS),
+                at: now.after(SHOW_DELAY),
             },
             C::None,
         ),
@@ -90,7 +90,7 @@ pub fn step(state: &Hover, event: &Event, now: Millis) -> (Hover, Command) {
         (H::Shown { app }, E::Leave | E::CardsLeave) => (
             H::Leaving {
                 app: app.clone(),
-                at: now.plus(HIDE_GRACE_MS),
+                at: now.after(HIDE_GRACE),
             },
             C::None,
         ),
@@ -171,6 +171,7 @@ fn card(w: &Window, desktops: &Desktops) -> Card {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Epoch;
 
     fn app(s: &str) -> AppId {
         AppId::new(s)
@@ -252,7 +253,7 @@ mod tests {
     fn cards_follow_the_windows() {
         use crate::{WindowEvent, WindowState};
         let mut list = WindowList::new();
-        let ids = [WindowId(1), WindowId(2), WindowId(3)];
+        let ids = [1, 2, 3].map(|n| WindowId::new(Epoch::FIRST, n));
         for (i, id) in ids.iter().enumerate() {
             let mut w = Window::new(*id, app("konsole"));
             w.title = format!("shell {i}");

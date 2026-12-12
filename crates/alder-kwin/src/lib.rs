@@ -15,9 +15,10 @@
 
 use std::collections::HashMap;
 use std::os::fd::{AsRawFd, RawFd};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use alder_shell_model::{
-    AppId, Desktop, DesktopEvent, DesktopId, Window, WindowEvent, WindowId, WindowState,
+    AppId, Desktop, DesktopEvent, DesktopId, Epoch, Window, WindowEvent, WindowId, WindowState,
 };
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle,
@@ -123,7 +124,13 @@ struct Pending {
     mapped: bool,
 }
 
+/// Each connection a process makes gets the next epoch.
+static NEXT_EPOCH: AtomicU32 = AtomicU32::new(1);
+
 struct State {
+    /// The connection these handles belong to. A handle from another epoch finds nothing in the
+    /// maps below, so a request built from it does nothing.
+    epoch: Epoch,
     proxies: HashMap<WindowId, OrgKdePlasmaWindow>,
     /// The compositor's uuid for each window: what KWin's D-Bus interfaces (screenshots) take.
     uuids: HashMap<WindowId, String>,
@@ -141,7 +148,7 @@ impl State {
         if let Some(id) = self.desktop_ids.get(name) {
             return *id;
         }
-        let id = DesktopId(self.next_desktop);
+        let id = DesktopId::new(self.epoch, self.next_desktop);
         self.next_desktop = self.next_desktop.wrapping_add(1);
         self.desktop_ids.insert(name.to_owned(), id);
         id
@@ -212,7 +219,7 @@ impl Dispatch<OrgKdePlasmaWindowManagement, ()> for State {
             // `return` after the success path, so it goes on to create a second, temporary resource
             // under the same object id and sends `unmapped` for it. See FINDINGS.md.
             E::WindowWithUuid { id, uuid } => {
-                let wid = WindowId(id);
+                let wid = WindowId::new(state.epoch, id);
                 if state.proxies.contains_key(&wid) {
                     return;
                 }
@@ -449,6 +456,7 @@ pub fn connect() -> Result<KwinWindows, Error> {
         })
         .is_some();
     let mut state = State {
+        epoch: Epoch::new(NEXT_EPOCH.fetch_add(1, Ordering::Relaxed)),
         proxies: HashMap::new(),
         uuids: HashMap::new(),
         pending: HashMap::new(),

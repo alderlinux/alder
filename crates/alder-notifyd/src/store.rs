@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use alder_shell_model::AppId;
 use alder_shell_model::notify::{Incoming, NotificationId, Notifications, Urgency};
 use gtk::glib;
 use gtk::prelude::*;
@@ -52,7 +53,10 @@ pub fn save(model: &Notifications, times: &HashMap<u32, i64>) {
             (
                 n.id.get(),
                 n.app_name.clone(),
-                n.desktop_entry.clone().unwrap_or_default(),
+                n.desktop_entry
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
                 n.icon.clone(),
                 n.summary.clone(),
                 n.body.clone(),
@@ -98,14 +102,14 @@ pub fn load(model: &mut Notifications, times: &mut HashMap<u32, i64>) {
                     id,
                     Incoming {
                         app_name,
-                        desktop_entry: (!entry.is_empty()).then_some(entry),
+                        desktop_entry: AppId::parse(&entry),
                         replaces: None,
                         icon,
                         summary,
                         body,
                         actions,
                         urgency: Urgency::from_hint(urgency),
-                        timeout_ms: None,
+                        timeout: None,
                     },
                     unread,
                 ))

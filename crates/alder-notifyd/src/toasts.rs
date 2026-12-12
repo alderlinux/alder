@@ -67,7 +67,12 @@ pub(crate) fn icon(n: &Notification, size: i32) -> gtk::Image {
         gtk::Image::from_file(&n.icon)
     } else if !n.icon.is_empty() && has(&n.icon) {
         gtk::Image::from_icon_name(&n.icon)
-    } else if let Some(ic) = n.desktop_entry.as_deref().and_then(from_entry) {
+    } else if let Some(ic) = n
+        .desktop_entry
+        .as_ref()
+        .map(|a| a.as_str())
+        .and_then(from_entry)
+    {
         gtk::Image::from_gicon(&ic)
     } else if let Some(ic) =
         from_entry(&n.app_name).or_else(|| from_entry(&n.app_name.to_lowercase()))
