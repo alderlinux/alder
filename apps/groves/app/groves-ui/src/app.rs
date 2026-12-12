@@ -506,10 +506,10 @@ impl SimpleComponent for App {
         };
         let mut model = model;
         model.dbus.register(sender.input_sender());
-        if std::env::var_os("GROVES_FIXTURE").is_some() {
+        if let Some(which) = fixture() {
             model.connection = Connection::Fixture;
             // `GROVES_FIXTURE=empty` is a first run: no groves.
-            if std::env::var("GROVES_FIXTURE").as_deref() != Ok("empty") {
+            if which != "empty" {
                 model.groves = fixture_groves();
             }
             model.default_grove = model.groves.first().map(|g| g.def.id.clone());
@@ -1141,6 +1141,15 @@ fn new_id() -> Option<GroveId> {
         .ok()?;
     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     GroveId::parse(&hex).ok()
+}
+
+/// `GROVES_FIXTURE`, in a debug build only: a release Groves never draws made-up groves.
+pub fn fixture() -> Option<String> {
+    if cfg!(debug_assertions) {
+        std::env::var("GROVES_FIXTURE").ok()
+    } else {
+        None
+    }
 }
 
 /// Development aid: `GROVES_FIXTURE=1` shows these groves with no Podman, for `cargo xtask shot`
