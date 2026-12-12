@@ -27,7 +27,7 @@ Each claim names the function it is about, what it says in plain words, and how 
 | S2 `stale_handle_inert` | After a connection reset, no action the model returns names a window handle from the old connection. | Proved |
 | S3 `apply_total` | `apply` returns for every state and event, including events naming unknown windows; it never panics. | Proved (totality; subsumes the arithmetic and indexing findings) |
 | S4 `focus_unique` | At most one app is shown focused, and it owns the focused window. | Proved |
-| S5 `pinned_order_stable` | Opening and closing windows never reorders pinned apps. | Property-tested |
+| S5 `pinned_order_stable` | Opening and closing windows never reorders pinned apps. | Property-tested (`s5_pinned_order_stable`) |
 
 ### Updates: A → B → A never strands the machine
 
@@ -61,7 +61,7 @@ What is assumed, not proved: that bootc does what its commands say, that the reg
 | P8 `adopted_is_untouched` | No plan changes the definition, mounts or home of a container Groves did not create. | Proved |
 | P9 `location_in_grove_iff_under_root` | `groves_core::locate` is total (it reads no filesystem and never fails), and a path is in a grove exactly when, after `.` and `..` are resolved, it lies under `<groves root>/<name>` for a valid grove name; every other path is in no grove. | Property-tested against an independent model (`tests/port.rs`, `p9_`); not proved. The RFC calls this claim P3, which this table already uses for `home_is_confined`. |
 | E1 `spec_is_total` | Every valid grove definition maps to exactly one container specification, and the mapping never fails. | Proved |
-| E2 `spec_matches_reference` | For the same options, the specification Groves sends equals what Distrobox's `create` would pass to Podman, for the fields in the contract list. | Differential test against a recorded reference |
+| E2 `spec_matches_reference` | For the same options, the specification Groves sends equals what Distrobox's `create` would pass to Podman, for the fields in the contract list. | Not written. Planned: a differential test against a recorded reference. |
 | E3 `reconcile_is_idempotent` | Reconciling definitions with Podman's report twice gives the same result as once, and never emits a destructive request. | Proved |
 | E4 `events_converge` | A model that missed events and then reconciles equals one that saw them all. | Proved, as S1 |
 | The round trip | Create, enter, update, reset and delete against real Podman, on each supported distribution, checking the home and a project file survive. | Tested in CI |
@@ -116,6 +116,7 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | F6 `no_self_nesting` | A plan never copies or moves a folder into itself or its descendants. | Property-tested (`f6_no_self_nesting`). Not proved. |
 | F5 `move_conserves` | A move across devices removes a source entry only after `Synced` for its copy. At every step each entry is in at least one place. | Property-tested (`f5_move_conserves`: a random driver, with failures and nonsense events, against the machine). Assumes a failed copy leaves nothing at the destination. Not proved. |
 | F7 `trash_is_not_delete` | `Trash` never emits `Unlink`. Permanent deletion needs a `DeletePermit`; where there is no Trash, the plan refuses and the interface asks. | Property-tested (`f7_trash_is_not_delete`). Not proved. |
+| F8 `undo_is_inverse` | For trash, rename and same-device move, the recorded undo applied to the result restores names and places. Undo refuses when a stamp no longer matches; it never guesses. | Not written (the undo journal, #325). |
 | F10 `progress_conserved` | Done, waiting, skipped, failed and awaiting an answer sum to the total at every step. A conflict holds only its own entry. | Property-tested (`f10_progress_conserved`, `f10_a_conflict_holds_only_its_own_entry`). Not proved. |
 
 ### File operations (`alder-fileops`)
@@ -160,6 +161,24 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | T1 contrast | Ink on paper, accent ink on accent, and every text colour on every surface it is used on meet a stated contrast ratio in both palettes. | Tested over the tokens (floats; not kernel). Run today over light, light with more contrast and warm charcoal (4.5:1 for text, 3:1 for the third ink) and every accent. Two pairs miss and are held where they are, issue #446: light `ink-3` on `paper` 2.94:1 and the ochre accent's label 4.02:1. |
 | T2 generation is a function | The same tokens produce byte-identical theme files; committed generated files match (`cargo tauten generated`). | Tested: determinism, and the committed `gtk-4.0/gtk.css` equals the generator's output (`alder-appearance` test, in CI's `cargo test`). `cargo tauten generated` is not wired. |
 | T3 no structure | Colour files generated for other people's GTK apps contain only colour definitions. | Tested by parsing the output, for every accent |
+
+### Architecture: the rings hold
+
+`cargo xtask graph` over the resolved dependencies and [`rings.toml`](../rings.toml) ([the RFC](https://github.com/alderlinux/alder/pull/299)). It is blocking in CI, and `--self-check` plants each violation and requires the detector to name it.
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| R1 `every_crate_placed` | Every workspace crate declares a tier and a layer, and has a row in the crate map. | Tested (`r1_every_crate_placed_checks_the_tier_as_well_as_the_map`); Tauten checks the declaration too. |
+| R2 `inward_only` | A crate depends only on workspace crates of its own or an inner ring. | Tested (`r2_inward_only`) |
+| R3 `kernels_alone` | A ring 0 crate has no dependency at all: none outside the workspace, none on another kernel. | Tested for the workspace edges (`r3_kernels_alone`); Tauten (TAU-T003, `allowed-deps`) owns third-party ones. |
+| R4 `pixels_and_world_apart` | Ring 2 (adapters) and ring 3 (the UI kit) never depend on each other. Only ring 4 holds both. | Tested (`r4_pixels_and_world_apart`) |
+| R5 `apps_are_leaves` | No crate depends on a ring 4 crate, and nothing outside `apps/<name>/` depends on a crate inside it. Crates of one app may depend on each other. | Tested (`r5_apps_are_leaves_and_foreign_app_models_are_private`) |
+| R6 `no_toolkit_inside` | The resolved dependencies of every ring 0 and ring 1 crate contain no `gtk4`, `glib`, `gio`, `libadwaita`, `relm4`, `wayland-*` or D-Bus crate. | Tested (`r6_no_toolkit_inside`) |
+| R7 `one_owner` | Each D-Bus name has exactly one owning crate, and a crate listed as closed is used only by its listed consumers. Persisted shapes and generated files are not checked yet. | Tested (`r7_one_owner_allows_named_shell_consumer`) for names and closed consumers. |
+| R8 `rollback_safe_state` | Every persisted shape says what the previous image does with bytes the next image wrote. The A to B to A drill writes each app's state under B and starts the app under A. | Not written (needs `tauten-persisted.lock` and the drill's app state). |
+| R9 `kit_is_complete` | Every `alder-ui` widget has a gallery entry with a fixture for each of its states and a committed reference render in light and the default dark. | Not written (`xtask gallery --check`, with the kit catalogue). |
+
+`cargo xtask claims` checks this document's bookkeeping: a claim that says it is tested has a test whose name starts with its lower-cased ID, a claim marked "Not written" has none, a test named with an ID this document does not list fails, and "Proved" or "Modelled" claims are not checked until the proof records (#78) exist.
 
 ## What proofs do not reach
 
