@@ -165,14 +165,21 @@ impl Panel {
         p.follow_tiles();
 
         // A click outside the panel closes it; one on the panel does not.
-        let inside = gtk::GestureClick::new();
-        inside.connect_pressed(|g, _, _, _| {
-            g.set_state(gtk::EventSequenceState::Claimed);
-        });
-        p.body.add_controller(inside);
+        // The veil closes the panel on a click outside it. The test is where the click landed: a
+        // gesture on the panel that claimed the sequence would also cancel the buttons' own
+        // click, so the gear and the arrows never fired (#713).
         let outside = gtk::GestureClick::new();
         let pc = p.clone();
-        outside.connect_released(move |_, _, _, _| pc.set_open(false));
+        let veil_for = veil.clone();
+        outside.connect_released(move |_, _, x, y| {
+            let on_panel = pc
+                .body
+                .compute_bounds(&veil_for)
+                .is_some_and(|b| b.contains_point(&gtk::graphene::Point::new(x as f32, y as f32)));
+            if !on_panel {
+                pc.set_open(false);
+            }
+        });
         veil.add_controller(outside);
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
