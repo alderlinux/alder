@@ -33,6 +33,8 @@
 //! | [`EmptyState`], [`Banner`], [`Toast`] | `.mn-empty`, `.ed-ban`, `Shell.toast` |
 //! | [`Confirm`], [`Conflict`] | `.fl-dlg` |
 //! | [`Progress`], [`Meter`], [`Series`] | `.fl-ops`, `.fl-meter`, `.mn-mini`, the charts |
+//! | [`UsageRow`], [`Figure`], [`SegmentedMeter`] | `.mn-tr`, `.mn-mini`, the memory card's bar |
+//! | [`Table`], [`Column`], [`TableRow`] | `.mn-th`, `.mn-tr`, `.mn-sub` |
 //! | [`PaletteEntry`], [`Keycap`] | `.fl-pi`, `.kbd` |
 
 #![forbid(unsafe_code)]
@@ -49,6 +51,7 @@ mod progress;
 mod sidebar;
 mod style;
 mod text;
+mod usage;
 
 pub use action::{Action, Emphasis};
 pub use chip::Chip;
@@ -61,6 +64,7 @@ pub use progress::{Meter, Progress, ProgressState, Series};
 pub use sidebar::{Brand, Lead, Row, Section, Sidebar, Trailing};
 pub use style::{Dye, SeriesSlot, Tint, Tone};
 pub use text::{ActionId, IconName, Label, Monogram, Permille, RowId, Text};
+pub use usage::{Column, Figure, Level, Segment, SegmentedMeter, Sort, Table, TableRow, UsageRow};
 
 #[cfg(test)]
 mod tests;

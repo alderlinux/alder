@@ -17,7 +17,7 @@ fn tone_class(tone: Tone) -> &'static str {
     }
 }
 
-fn lead(l: &Lead) -> Option<gtk::Widget> {
+pub(super) fn lead(l: &Lead) -> Option<gtk::Widget> {
     match l {
         Lead::None => None,
         Lead::Icon(i) => Some(icon(i).upcast()),
