@@ -29,6 +29,21 @@ pub static PINS: Key = Key {
     earlier: &[],
 };
 
+pub static GRID_BUTTON: Key = Key {
+    path: "taskbar.grid_button",
+    kind: Kind::Bool,
+    fallback: Fallback::Bool(true),
+    description: "Whether the taskbar has the grid button that opens the full-screen grid of every app.",
+    earlier: &[],
+};
+pub static PAGER_NAMES: Key = Key {
+    path: "taskbar.pager_names",
+    kind: Kind::Bool,
+    fallback: Fallback::Bool(false),
+    description: "Whether the taskbar's pager names every workspace instead of showing the others as dots.",
+    earlier: &[],
+};
+
 pub static LAUNCHER_FILES: Key = Key {
     path: "launcher.files",
     kind: Kind::Bool,
@@ -112,8 +127,10 @@ pub static SNAPPING: Key = Key {
     earlier: &[],
 };
 
-static KEYS: [Key; 11] = [
+static KEYS: [Key; 13] = [
     PINS,
+    GRID_BUTTON,
+    PAGER_NAMES,
     LAUNCHER_FILES,
     LAUNCHER_WINDOWS,
     LAUNCHER_GROVES,

@@ -22,6 +22,7 @@ const QUICK_SETTINGS_PATH: &str = "/dev/alderlinux/QuickSettings";
 pub struct Bar {
     window: gtk::Window,
     pager: gtk::Box,
+    grid: gtk::Button,
     tasks: gtk::Box,
     time: gtk::Label,
     date: gtk::Label,
@@ -29,6 +30,8 @@ pub struct Bar {
     shown: std::cell::RefCell<(Vec<TaskbarItem>, Vec<PagerEntry>)>,
     /// The progress and counts the icons were last drawn with.
     shown_progress: std::cell::RefCell<alder_shell_model::progress::Entries>,
+    /// Whether the pager was last drawn with names.
+    shown_names: std::cell::Cell<bool>,
 }
 
 impl Bar {
@@ -70,6 +73,7 @@ impl Bar {
         grid.set_tooltip_text(Some("All apps"));
         left.append(&grid);
         wire_launcher(&mark, &grid);
+        let grid_for_bar = grid.clone();
         let pager = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         pager.add_css_class("pager");
         pager.set_valign(gtk::Align::Center);
@@ -145,11 +149,13 @@ impl Bar {
         let bar = Self {
             window,
             pager,
+            grid: grid_for_bar,
             tasks,
             time,
             date,
             shown: Default::default(),
             shown_progress: Default::default(),
+            shown_names: Default::default(),
         };
         bar.tick();
         let (t, d) = (bar.time.clone(), bar.date.clone());
@@ -313,7 +319,7 @@ fn task_button(
     b
 }
 
-fn pager_widgets(entries: &[PagerEntry], shared: &Shared) -> Vec<gtk::Widget> {
+fn pager_widgets(entries: &[PagerEntry], names: bool, shared: &Shared) -> Vec<gtk::Widget> {
     entries
         .iter()
         .map(|e| {
@@ -322,6 +328,19 @@ fn pager_widgets(entries: &[PagerEntry], shared: &Shared) -> Vec<gtk::Widget> {
                 l.add_css_class("current");
                 l.set_valign(gtk::Align::Center);
                 l.upcast()
+            } else if names {
+                // The option: every workspace by name.
+                let b = gtk::Button::with_label(&e.name);
+                b.add_css_class("dot-btn");
+                b.add_css_class("named");
+                b.set_valign(gtk::Align::Center);
+                let (id, s) = (e.id, shared.clone());
+                b.connect_clicked(move |_| {
+                    if let Some(k) = &s.borrow().kwin {
+                        k.activate_desktop(id);
+                    }
+                });
+                b.upcast()
             } else {
                 let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
                 dot.add_css_class("dot");
@@ -399,14 +418,17 @@ pub fn refresh(shared: &Shared) {
                 .append(&task_button(item, progress.get(&item.app), shared));
         }
     }
-    if bar.shown.borrow().1 != entries {
+    let names = a.pager_names;
+    bar.grid.set_visible(a.grid_button);
+    if bar.shown.borrow().1 != entries || bar.shown_names.get() != names {
         while let Some(c) = bar.pager.first_child() {
             bar.pager.remove(&c);
         }
-        for w in pager_widgets(&entries, shared) {
+        for w in pager_widgets(&entries, names, shared) {
             bar.pager.append(&w);
         }
     }
+    bar.shown_names.set(names);
     *bar.shown.borrow_mut() = (items, entries);
     *bar.shown_progress.borrow_mut() = progress;
     drop(a);
