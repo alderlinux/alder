@@ -203,6 +203,27 @@ Assumed, not proved: that VTE interprets what programs print as a terminal shoul
 | F8 `undo_is_inverse` | The recorded undo of a Trash, a rename or a same-device move, applied to the result, restores names, places, identities and times. It refuses with a typed error when anything it depends on changed (the moved entry's stamp, the old place being free, its folder, the item in the Trash), checks everything before the first effect so a refusal changes nothing, and never guesses. | Property-tested (`f8_undo_is_inverse`, `f8_a_refused_undo_changes_nothing`) on `MemFs`. A disk error half-way through a multi-item undo leaves what was put back and keeps the rest in the journal (`UndoError::Failed`); that is example-tested, not a property. Not proved. |
 | F9 `save_is_atomic_and_never_stale` | A save is temporary file, sync, rename. Cut at any effect, the file holds the old or the new text. A save is refused when the stamp on disk is not the one opened, unless it carries an `OverwritePermit` for the version on disk. | Fault-tested on `MemFs`, cut after every effect (`f9_cut_after_every_effect`), and property-tested (`f9_save_is_atomic_and_never_stale`, `f9_stale_save_is_refused`). Not proved; the rename's atomicity and the window between the last check and the rename are the adapter's, assumed. |
 
+### Files: archives, and the browser's own decisions
+
+[RFC](rfcs/2026-12-12-alder-files.md). F1 to F10 above are final as recorded. F11 to F13 belong to the archive job kinds (#738); FL1 to FL9 to `alder-files-model`. None is proved. Each row becomes "Property-tested" in the pull request whose test carries its ID.
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| F11 `extract_is_confined` | No step of an extract plan writes outside the destination folder: an entry whose path is absolute, contains `..`, or passes through a link that leaves the destination is refused with a typed reason, and the rest is still extracted. | Not written. Planned: property-tested over generated listings; the adapter tested with crafted archives (#738). |
+| F12 `archive_is_whole_or_absent` | Cut or cancelled after any effect, a compress job leaves no file under the archive's final name unless it is complete, and an extract job leaves no entry half-written under its final name. | Not written. Planned: fault-tested on `MemFs`, cut after every effect (#738). |
+| F13 `archive_undo_is_only_its_own` | Undoing a compress removes the archive it made and nothing else; undoing an extract removes only entries that job created, while their stamp is the one it wrote. | Not written. Planned: property-tested (#738). |
+| FL1 `history_round_trips` | In every tab, Back then Forward returns to the same place, and a tab's history is its own. | Not written. Planned: property-tested (#397, #405). |
+| FL2 `selection_is_listed` | The selection names only entries of the current listing, and no command is built from an entry that is not listed. | Not written. Planned: property-tested (#397). |
+| FL3 `sort_is_total` | For each sort the order is total and a function of the listing; the default is name, folders first, case-insensitive. | Not written. Planned: property-tested (#397). |
+| FL4 `places_follow_groves` | The sidebar's Groves section is exactly the port's list; with Groves unavailable it is absent and every other place is unchanged. | Not written. Planned: property-tested against the scripted fake (#401). |
+| FL5 `destroying_needs_the_dialog` | A job request carries a `ReplacePermit` or a `DeletePermit` only as the answer to the dialog's question for that entry. | Not written. Planned: property-tested on the model (#402); that only the dialogs construct a permit waits for #740. |
+| FL6 `git_is_read_only` | Reading a checkout's status runs no program the repository names and writes nothing under it. | Not written. Planned: tested with a repository whose configuration names a hook, a filter and an `fsmonitor` (#404). |
+| FL7 `share_is_what_was_asked` | A share command is produced only for a valid, unused name and a folder outside every grove; the access level maps to exactly one ACL, given as a SID; permissions change only after the sheet's question was answered yes. | Not written. Planned: property-tested against the `Sharing` fake (#584). |
+| FL8 `search_says_what_it_missed` | The hits together with the places reported as not covered account for every folder under the query's root. | Not written. Planned: property-tested on the fake (#768). |
+| FL9 `recents_leave_out` | Nothing in the Trash, under a hidden folder or in a temporary folder is noted as recent or shown in Continue or Recents, and nothing older than the configured days is shown. | Not written. Planned: property-tested. |
+
+Assumed, not proved: that the index returns what it indexed, that `net usershare` writes what it reports, and of the git library, everything beyond what FL6's test plants.
+
 ### Home backup: a backup never loses the last one, a restore never replaces unasked
 
 `alder_backup::{exclude, plan, run, manifest}`; Groves' `groves_kernel::rebuild::plan`. Stated in the [Home backup RFC](rfcs/2026-12-12-home-backup.md); nothing is written, so every row is not run. Tracked in #568, #569 and #570.
