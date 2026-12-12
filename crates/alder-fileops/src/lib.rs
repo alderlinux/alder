@@ -1,0 +1,56 @@
+//! File operations for Alder's apps: the nominal types, the ports and an in-memory filesystem.
+//!
+//! This is the contract that Files' and Editor's models are written against (#380, #397), that
+//! the save protocol (#324) and the GIO adapter (#326) implement, and that the job machine
+//! (#323) will wrap. It depends on no workspace crate and no toolkit; the filesystem, the clock
+//! and the environment arrive as parameters (the ports). **A change to a signature below is a
+//! new issue, not a drive-by.**
+//!
+//! # Public API
+//!
+//! Types ([`types`]):
+//! - identities: [`JobId`], [`EntryId`], [`TrashId`], [`VolumeId`];
+//! - quantities: [`Size`] (bytes), [`Mtime`] (milliseconds since the epoch), [`ContentHash`];
+//! - [`Stamp`] (identity, size, modification time and, where computed, a hash;
+//!   [`Stamp::matches`]);
+//! - places: [`Name`] (one component), [`Path`] (absolute and normalised; [`Path::parse`],
+//!   [`join`](Path::join), [`parent`](Path::parent), [`name`](Path::name),
+//!   [`starts_with`](Path::starts_with), [`is_below`](Path::is_below),
+//!   [`rebase`](Path::rebase)), with [`PathError`];
+//! - what a listing returns: [`Entry`] (name, [`EntryKind`], size, modification time, stamp);
+//! - [`Comparison`], [`WriteMode`], [`RenameMode`], [`TrashItem`], [`Volume`];
+//! - [`FsError`], the one error enum of all three ports.
+//!
+//! Ports ([`ports`]):
+//! - [`Tree`]: `list`, `stat`, `read`, `create_folder`, `write`, `sync`, `rename`, `remove`,
+//!   `compare`;
+//! - [`Trash`]: `trash`, `restore`, `items`, `count`;
+//! - [`Volumes`]: `volumes`, `eject`; and [`volume_of`] to pick the volume holding a path.
+//!
+//! The in-memory implementation ([`memfs`]):
+//! - [`MemFs`] implements all three ports. [`MemFs::build`] takes a literal description
+//!   ([`MemFsBuilder`]: `folder`, `file` with a [`FileSpec`], `link`, `volume` with a
+//!   [`VolumeSpec`], `trashed`, `clock`), reporting a [`BuildError`].
+//! - Failure injection: [`MemFs::fail_after`] (one failure after N applied effects),
+//!   [`MemFs::cut_after`] (a power cut: everything fails with [`FsError::Interrupted`] from
+//!   there), [`MemFs::clear_fault`], and [`MemFs::effects_applied`] to count.
+//!
+//! # Rules
+//!
+//! No `unwrap`, `expect`, panicking index or unchecked arithmetic. Nothing here opens a file,
+//! reads a clock or an environment variable, or starts a process. The adapter's behaviour is
+//! pinned by the same words as `MemFs`'s: the method documentation of [`ports`].
+
+pub mod memfs;
+pub mod ports;
+pub mod types;
+
+pub use memfs::{BuildError, FileSpec, MemFs, MemFsBuilder, VolumeSpec};
+pub use ports::{Trash, Tree, Volumes, volume_of};
+pub use types::{
+    Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, JobId, Mtime, Name, Path,
+    PathError, RenameMode, Size, Stamp, TrashId, TrashItem, Volume, VolumeId, WriteMode,
+};
+
+#[cfg(test)]
+mod tests;
