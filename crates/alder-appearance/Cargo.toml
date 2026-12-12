@@ -4,11 +4,14 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Writes Alder's generated theme files into the user's configuration: the one writer of ~/.config/gtk-4.0/gtk.css"
+description = "The appearance service: the one writer of Alder's generated theme files, GNOME interface settings and KDE colour scheme"
 
 [package.metadata.tauten]
 tier = "edge"
 layer = "app"
 
 [dependencies]
+alder-appearance-core = { path = "../alder-appearance-core" }
 alder-theme-bridges = { path = "../alder-theme-bridges" }
+gio = "0.22"
+glib = "0.22"
