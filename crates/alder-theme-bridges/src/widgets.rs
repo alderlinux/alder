@@ -407,9 +407,11 @@ button.alder-th-col { background: none; box-shadow: none; border: none; padding:
   font-weight: 620; color: $ink-3; letter-spacing: $caption-tracking; }
 button.alder-th-col.on { color: $ink; }
 button.alder-th-col:focus-visible { outline: 2px solid $accent; outline-offset: 2px; }
+listview.alder-rows { background: $paper; color: $ink; }
 listview.alder-rows > row { padding: 0; border-top: 1px solid $hairline; background: transparent; }
 listview.alder-rows > row:hover { background: $fill-1; }
 listview.alder-rows > row:focus-visible { outline: 2px solid $accent; outline-offset: -2px; }
+listview.alder-rows .selected { background: $accent-soft; }
 button.alder-chev { background: none; box-shadow: none; border: none; padding: 0; min-width: $usage-chev; min-height: $usage-chev; color: $ink-3; }
 
 .alder-toast { padding: $toast-pad-v $toast-pad-h; border-radius: $r-card; background: $paper-raised; color: $ink;

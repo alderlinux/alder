@@ -118,6 +118,8 @@ pub struct Table {
     pub rows: Vec<TableRow>,
     /// What they are in order of, for the header's arrow.
     pub sort: Option<Sort>,
+    /// The row the app has selected, drawn in the accent. The app owns which; the widget owns how it looks.
+    pub selected: Option<RowId>,
 }
 
 impl Table {
@@ -150,6 +152,22 @@ impl Table {
             columns,
             rows,
             sort,
+            selected: None,
         })
+    }
+
+    /// Selects a row, top-level or child. Refuses an id that is not a row with
+    /// [`ViewError::UnknownSelection`].
+    pub fn with_selected(mut self, id: RowId) -> Result<Self, ViewError> {
+        let known = self
+            .rows
+            .iter()
+            .flat_map(|r| std::iter::once(&r.row).chain(r.children.iter()))
+            .any(|r| r.id == id);
+        if !known {
+            return Err(ViewError::UnknownSelection);
+        }
+        self.selected = Some(id);
+        Ok(self)
     }
 }

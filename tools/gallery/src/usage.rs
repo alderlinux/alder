@@ -214,7 +214,8 @@ fn processes() -> Result<Table, ViewError> {
             column: 0,
             descending: true,
         }),
-    )
+    )?
+    .with_selected(RowId::new("cargo")?)
 }
 
 pub fn usage_table(_: &Context) -> gtk::Widget {
