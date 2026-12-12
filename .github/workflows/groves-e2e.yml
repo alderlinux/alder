@@ -9,13 +9,11 @@ on:
     paths:
       - "crates/*/groves-*/**"
       - "apps/groves/**"
-      - "Cargo.lock"
       - ".github/workflows/groves-e2e.yml"
   pull_request:
     paths:
       - "crates/*/groves-*/**"
       - "apps/groves/**"
-      - "Cargo.lock"
       - ".github/workflows/groves-e2e.yml"
 
 permissions:
