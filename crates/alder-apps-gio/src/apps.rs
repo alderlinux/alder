@@ -23,6 +23,10 @@ pub struct Dirs {
     pub config_home: PathBuf,
     /// The system configuration directories (`$XDG_CONFIG_DIRS`), most specific first.
     pub config_dirs: Vec<PathBuf>,
+    /// The desktops this session is (`$XDG_CURRENT_DESKTOP`, split on `:`). An entry that says
+    /// `OnlyShowIn` without one of them, or `NotShowIn` with one, is not shown. Empty: no entry
+    /// is hidden by this.
+    pub desktops: Vec<String>,
 }
 
 impl Dirs {
@@ -46,10 +50,20 @@ impl Dirs {
             .unwrap_or_else(|| vec!["/etc/xdg".into()]);
         let mut applications = vec![data_home.join("applications")];
         applications.extend(data_dirs.iter().map(|d| d.join("applications")));
+        let desktops = env("XDG_CURRENT_DESKTOP")
+            .map(|v| {
+                v.to_string_lossy()
+                    .split(':')
+                    .filter(|d| !d.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
         Self {
             applications,
             config_home,
             config_dirs,
+            desktops,
         }
     }
 
@@ -160,6 +174,7 @@ impl GioApps {
                         continue;
                     };
                     if let Some(mut entry) = parse_entry(&rel, &text) {
+                        entry.shown = entry.shown && files::shown_in(&text, &self.dirs.desktops);
                         let flatpak = path.components().any(|c| c.as_os_str() == "exports");
                         if flatpak && entry.origin == Origin::Host {
                             entry.origin = Origin::Flatpak;

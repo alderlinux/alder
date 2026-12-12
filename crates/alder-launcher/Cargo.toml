@@ -13,6 +13,8 @@ layer = "app"
 [dependencies]
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-log = { path = "../alder-log" }
+alder-apps-gio = { path = "../alder-apps-gio" }
+alder-apps = { path = "../alder-apps" }
 alder-domain = { path = "../alder-domain" }
 alder-shell-model = { path = "../alder-shell-model" }
 alder-kwin = { path = "../alder-kwin" }

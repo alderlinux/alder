@@ -11,6 +11,8 @@ tier = "edge"
 layer = "app"
 
 [dependencies]
+alder-apps-gio = { path = "../alder-apps-gio" }
+alder-apps = { path = "../alder-apps" }
 gio-unix = "0.22"
 alder-domain = { path = "../alder-domain" }
 alder-log = { path = "../alder-log" }

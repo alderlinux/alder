@@ -124,6 +124,8 @@ dependencies = [
 name = "alder-launcher"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
  "alder-domain",
  "alder-kwin",
  "alder-log",
@@ -162,6 +164,8 @@ dependencies = [
 name = "alder-notifyd"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
  "alder-domain",
  "alder-log",
  "alder-shell-model",
@@ -195,6 +199,8 @@ dependencies = [
 name = "alder-quick-settings"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
  "alder-domain",
  "alder-log",
  "alder-shell-model",
@@ -230,6 +236,8 @@ dependencies = [
 name = "alder-taskbar"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
  "alder-domain",
  "alder-kwin",
  "alder-log",

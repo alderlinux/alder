@@ -87,6 +87,7 @@ fn build(f: &Fixture) -> (Tmp, GioApps) {
         applications: vec![apps],
         config_home: config,
         config_dirs: Vec::new(),
+        desktops: Vec::new(),
     };
     (tmp, GioApps::new(dirs))
 }
@@ -122,6 +123,7 @@ fn a_system_autostart_entry_is_switched_off_by_a_hiding_file() {
         applications: vec![tmp.0.join("data/applications")],
         config_home: tmp.0.join("config2"),
         config_dirs: vec![tmp.0.join("etc")],
+        desktops: Vec::new(),
     });
     let id = AppId::new("org.example.Notes");
     assert_eq!(apps.startup().map(|v| v.len()), Ok(1));
@@ -158,6 +160,7 @@ fn the_first_directory_wins_and_flatpak_exports_are_marked() {
         applications: vec![user, exports],
         config_home: tmp.0.join("c"),
         config_dirs: Vec::new(),
+        desktops: Vec::new(),
     });
     let list = apps.list().unwrap_or_default();
     let names: Vec<(&str, &Origin)> = list.iter().map(|e| (e.name.as_str(), &e.origin)).collect();

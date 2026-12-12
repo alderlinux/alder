@@ -3,6 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use alder_apps::open::{Launch, Launcher};
+use alder_domain::AppId;
 use alder_shell_model::quick::{
     Battery, Bluetooth, Profile, Tile, Volume, Wifi, bluetooth_tile, profile_tile, wifi_tile,
 };
@@ -84,18 +86,14 @@ pub struct Panel {
 }
 
 fn open_settings(page: &str) {
-    let ctx = gdk::Display::default().map(|d| d.app_launch_context());
     let id = if page.is_empty() {
-        "systemsettings.desktop".to_owned()
+        "systemsettings"
     } else {
-        format!("{page}.desktop")
+        page
     };
-    if let Some(info) = gio_unix::DesktopAppInfo::new(&id) {
-        if let Err(e) = info.launch(&[], ctx.as_ref()) {
-            tracing::warn!("{id}: {e}");
-        }
-    } else {
-        tracing::warn!("no desktop file {id}");
+    let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
+    if let Err(e) = launcher.launch(&Launch::Activate(AppId::new(id))) {
+        tracing::warn!("{id}: {e}");
     }
 }
 
