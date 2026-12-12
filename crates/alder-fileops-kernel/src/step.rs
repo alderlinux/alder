@@ -19,7 +19,7 @@ use alloc::vec::Vec;
 use crate::plan::plan;
 use crate::types::{
     Action, Answer, Conflict, DeletePermit, Destination, EntryId, Op, Plan, Policy, Refusal,
-    Source, Transfer,
+    ReplacePermit, Rest, Source, Transfer,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +81,9 @@ pub enum Event {
     Failed(EntryId),
     /// The user answered a conflict.
     Answered(EntryId, Answer),
+    /// The user ticked "do the same for the rest": the answer for every later conflict. Sent
+    /// after the `Answered` of the conflict that was on screen.
+    AnsweredRest(Rest),
 }
 
 /// What the driver must do next.
@@ -524,6 +527,14 @@ pub fn step(mut job: Job, event: Event) -> (Job, Command) {
             }
             pump(job)
         }
+        Event::AnsweredRest(rest) => {
+            if matches!(rest, Rest::Replace(permit) if permit != ReplacePermit::Rest) {
+                return (job, Command::Idle);
+            }
+            let mut policy = job.policy.clone();
+            policy.rest = Some(rest);
+            replan(job, policy)
+        }
         Event::Answered(entry, answer) => {
             let Some(n) = index_of(&job, entry) else {
                 return (job, Command::Idle);
@@ -533,19 +544,25 @@ pub fn step(mut job: Job, event: Event) -> (Job, Command) {
             }
             let mut policy = job.policy.clone();
             policy.answers.push((entry, answer));
-            match plan(job.op, &job.sources, &job.dest, &policy) {
-                Err(_) => (job, Command::Idle),
-                Ok(replanned) => {
-                    job.policy = policy;
-                    for (item, step) in job.items.iter_mut().zip(replanned.steps) {
-                        if matches!(item.phase, Phase::Waiting | Phase::Awaiting(_)) {
-                            item.action = step.action;
-                            item.phase = Phase::Waiting;
-                        }
-                    }
-                    pump(job)
+            replan(job, policy)
+        }
+    }
+}
+
+/// Plans again with `policy` and updates every entry that has not started; entries in flight or
+/// finished keep what they have. A policy the plan refuses is not adopted.
+fn replan(mut job: Job, policy: Policy) -> (Job, Command) {
+    match plan(job.op, &job.sources, &job.dest, &policy) {
+        Err(_) => (job, Command::Idle),
+        Ok(replanned) => {
+            job.policy = policy;
+            for (item, step) in job.items.iter_mut().zip(replanned.steps) {
+                if matches!(item.phase, Phase::Waiting | Phase::Awaiting(_)) {
+                    item.action = step.action;
+                    item.phase = Phase::Waiting;
                 }
             }
+            pump(job)
         }
     }
 }

@@ -875,6 +875,44 @@ mod stepping {
     }
 
     #[test]
+    fn do_the_same_for_the_rest_covers_later_conflicts() {
+        let s = [
+            src(1, None, "a", Kind::File, exists(Kind::File, false)),
+            src(2, None, "b", Kind::File, exists(Kind::File, false)),
+            src(3, None, "c", Kind::File, exists(Kind::File, false)),
+        ];
+        let job = Job::start(
+            Op::Copy,
+            s.to_vec(),
+            dest(&["a", "b", "c"]),
+            Policy::default(),
+        )
+        .unwrap();
+        let (job, c) = step(job, Event::Pump);
+        assert_eq!(c, Command::Ask(EntryId(1), Conflict::Differs));
+        let (job, _) = step(job, Event::Answered(EntryId(1), Answer::Skip));
+        let (job, _) = step(job, Event::AnsweredRest(Rest::Skip));
+        let p = progress(&job);
+        assert_eq!((p.skipped, p.awaiting), (3, 0));
+        // A permit for one entry is not a permit for the rest.
+        let job2 = Job::start(
+            Op::Copy,
+            s.to_vec(),
+            dest(&["a", "b", "c"]),
+            Policy::default(),
+        )
+        .unwrap();
+        let (job2, _) = step(job2, Event::Pump);
+        let (job2, c) = step(
+            job2,
+            Event::AnsweredRest(Rest::Replace(ReplacePermit::Entry(EntryId(1)))),
+        );
+        assert_eq!(c, Command::Idle);
+        assert_eq!(progress(&job2).awaiting, 1);
+        let _ = job;
+    }
+
+    #[test]
     fn an_answer_without_a_question_is_ignored() {
         let job = Job::start(Op::Copy, files(1), dest(&[]), Policy::default()).unwrap();
         let (job, c) = step(job, Event::Answered(EntryId(1), Answer::Skip));
