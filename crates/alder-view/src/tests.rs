@@ -302,6 +302,7 @@ fn entry(id: &str) -> PaletteEntry {
         id: ActionId::new(id).unwrap(),
         lead: Lead::None,
         title: Text::new(id),
+        marks: Marks::none(),
         subtitle: None,
         chip: None,
         keys: vec![],

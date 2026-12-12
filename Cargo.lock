@@ -582,6 +582,7 @@ dependencies = [
 name = "gallery"
 version = "0.1.0"
 dependencies = [
+ "alder-command",
  "alder-tokens",
  "alder-ui",
  "alder-view",

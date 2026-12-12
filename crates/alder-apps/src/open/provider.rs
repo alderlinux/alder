@@ -130,6 +130,7 @@ impl Provider for OpenProvider {
                     id: ActionId::new(entry_id(o))?,
                     lead: Lead::Icon(icon),
                     title: Text::new(o.label.text()),
+                    marks: alder_view::Marks::none(),
                     subtitle: o.detail.text().map(Text::new),
                     keys,
                     chip: match &o.place {

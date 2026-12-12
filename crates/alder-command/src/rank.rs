@@ -151,5 +151,64 @@ pub fn search(
     for p in providers {
         all.extend(p.candidates()?);
     }
-    Ok(rank(query, &all).into_iter().take(limit).cloned().collect())
+    Ok(rank(query, &all)
+        .into_iter()
+        .take(limit)
+        .cloned()
+        .map(|mut c| {
+            let ranges = marks(query, c.entry.title.as_str());
+            // `marks` only returns ranges inside the title on character boundaries.
+            if let Ok(m) = alder_view::Marks::new(&c.entry.title, ranges) {
+                c.entry.marks = m;
+            }
+            c
+        })
+        .collect())
+}
+
+/// The byte ranges of `title` that `query` matched, merged where they touch: the whole run of an
+/// exact, prefix, word-prefix or substring match, or each letter of a subsequence match. Empty for
+/// an empty query or no match in the title (a keyword or subtitle hit marks nothing).
+pub fn marks(query: &str, title: &str) -> Vec<(usize, usize)> {
+    let q: Vec<char> = normal(query).chars().collect();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let lower = |c: char| c.to_lowercase().next().unwrap_or(c);
+    let chars: Vec<(usize, usize, char)> = title
+        .char_indices()
+        .map(|(at, c)| (at, at.saturating_add(c.len_utf8()), lower(c)))
+        .collect();
+    let window_at = |i: usize| {
+        i.checked_add(q.len())
+            .and_then(|end| chars.get(i..end))
+            .filter(|w| w.iter().map(|(_, _, c)| *c).eq(q.iter().copied()))
+    };
+    let starts_word = |i: usize| match i.checked_sub(1) {
+        None => true,
+        Some(before) => chars
+            .get(before)
+            .is_some_and(|(_, _, c)| !c.is_alphanumeric()),
+    };
+    let found = (0..chars.len())
+        .find(|i| window_at(*i).is_some() && starts_word(*i))
+        .or_else(|| (0..chars.len()).find(|i| window_at(*i).is_some()))
+        .and_then(window_at);
+    if let (Some(a), Some(b)) = (found.and_then(<[_]>::first), found.and_then(<[_]>::last)) {
+        return vec![(a.0, b.1)];
+    }
+    // A subsequence: each matched letter on its own, adjacent ones merged.
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    let mut wanted = q.iter();
+    let mut next = wanted.next();
+    for (from, to, c) in &chars {
+        if next == Some(c) {
+            match out.last_mut() {
+                Some(last) if last.1 == *from => last.1 = *to,
+                _ => out.push((*from, *to)),
+            }
+            next = wanted.next();
+        }
+    }
+    if next.is_some() { Vec::new() } else { out }
 }

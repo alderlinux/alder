@@ -155,6 +155,7 @@ impl Provider for Keymap {
                     id: ActionId::new(c.id().as_str())?,
                     lead: Lead::None,
                     title: alder_view::Text::new(c.title().as_str()),
+                    marks: alder_view::Marks::none(),
                     subtitle: c.subtitle().cloned(),
                     chip: None,
                     keys,
