@@ -85,8 +85,8 @@ fn enter_argv(grove: &str, mode: FlatpakMode) -> Vec<String> {
 ///
 /// # Errors
 ///
-/// [`EngineError::NoTerminal`] when no terminal is installed (the app then
-/// uses its built-in one), [`EngineError::Launch`] when it cannot start.
+/// [`EngineError::NoTerminal`] when no terminal is installed (the app says so
+/// in a toast), [`EngineError::Launch`] when it cannot start.
 pub fn open_terminal(grove: &str, mode: FlatpakMode) -> Result<String, EngineError> {
     let argv = enter_argv(grove, mode);
     let cmd = terminal_command(&|n| host_has(mode, n), &argv).ok_or(EngineError::NoTerminal)?;

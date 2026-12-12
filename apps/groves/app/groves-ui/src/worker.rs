@@ -242,20 +242,19 @@ pub fn remove(
     });
 }
 
-/// Open the host's terminal inside the grove; with `builtin`, or when the host
-/// has none (or Groves may not start one), the built-in terminal.
-pub fn launch_terminal(engine: Arc<Engine>, tx: Tx, name: String, builtin: bool) {
-    spawn(move || {
-        if builtin {
-            tx.emit(Msg::BuiltinTerminal(name));
-            return;
-        }
-        match groves_engine::open_terminal(&name, engine.mode) {
+/// Open the desk's terminal inside the grove (it runs `groves enter <name>`). When no terminal is
+/// installed a toast says so.
+pub fn launch_terminal(engine: Arc<Engine>, tx: Tx, name: String) {
+    spawn(
+        move || match groves_engine::open_terminal(&name, engine.mode) {
             Ok(_) => {}
-            Err(groves_engine::EngineError::NoTerminal) => tx.emit(Msg::BuiltinTerminal(name)),
+            Err(groves_engine::EngineError::NoTerminal) => tx.emit(Msg::Toast(
+                "No terminal was found on this system, so there is nothing to open the grove in."
+                    .into(),
+            )),
             Err(e) => tx.emit(Msg::Toast(e.to_string())),
-        }
-    });
+        },
+    );
 }
 
 /// Change a grove's limits, then report what was asked for.
