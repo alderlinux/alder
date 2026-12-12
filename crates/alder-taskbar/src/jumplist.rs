@@ -28,6 +28,8 @@ const READ: usize = 60;
 
 /// How long a worker waits for Groves: slow is no offers.
 const ASK_TIMEOUT_MS: i32 = 500;
+/// How long a cold Groves is given to come up.
+const COLD_START_SECS: u64 = 6;
 
 /// What the right-click needs from the disk and from Groves. Read on a worker.
 struct Gathered {
@@ -62,7 +64,13 @@ fn grove_offers(
             return (Vec::new(), Vec::new());
         }
     };
-    let client = client.with_timeout(ASK_TIMEOUT_MS);
+    // A grove app is a reason to want Groves: the bus starts it when it is not running, and the
+    // question is asked again for a few seconds while it comes up (found in the VM: asked
+    // without autostart, a cold Groves never answered, so the menu had no Open in rows). This
+    // runs on a worker, so the wait is the menu appearing a moment late, never a frozen bar.
+    let client = client
+        .with_timeout(ASK_TIMEOUT_MS)
+        .with_autostart(std::time::Duration::from_secs(COLD_START_SECS));
     let infos = match groves_core::port::Groves::list(&client) {
         Ok(i) => i,
         Err(e) => {
