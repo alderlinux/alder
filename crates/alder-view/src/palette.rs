@@ -1,5 +1,7 @@
 use crate::sidebar::Lead;
-use crate::{ActionId, Label, Text, ViewError};
+use std::collections::BTreeSet;
+
+use crate::{ActionId, Chip, Label, Text, ViewError};
 
 /// One key as printed on a keycap ("Ctrl", "Shift", "P", "↵").
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,10 +35,83 @@ pub struct PaletteEntry {
     pub title: Text,
     /// A second line ("On this computer, in ~/Projects/alder").
     pub subtitle: Option<Text>,
+    /// A chip after the title (the grove a file or command belongs to).
+    pub chip: Option<Chip>,
     /// The chord that runs it without the palette, one cap per key. Empty if it has none.
     pub keys: Vec<Keycap>,
     /// The name assistive technology reads. Required.
     pub label: Label,
     /// A disabled entry is shown but cannot be run.
     pub enabled: bool,
+}
+
+/// A run of entries under one caption ("Files", "Commands").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaletteGroup {
+    /// The caption, shown in small capitals; none for an ungrouped list.
+    pub caption: Option<Text>,
+    /// The entries, best first. The caller ranked them.
+    pub entries: Vec<PaletteEntry>,
+}
+
+/// One hint of the footer ("↑↓ to move").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hint {
+    /// The keys.
+    pub keys: Vec<Keycap>,
+    /// What they do.
+    pub text: Text,
+}
+
+/// A command palette: the field, the ranked groups, which entry is chosen, and the footer.
+/// The query and the ranking belong to the app; this only shows them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Palette {
+    /// The dialog's name ("Command palette"). Required.
+    pub label: Label,
+    /// What the field says now.
+    pub query: Text,
+    /// What the empty field says ("Type a command or a file name").
+    pub placeholder: Text,
+    /// The name of the field for assistive technology. Required.
+    pub field_label: Label,
+    /// The groups, in order.
+    pub groups: Vec<PaletteGroup>,
+    /// The chosen entry (Enter runs it); none when nothing matches.
+    pub selected: Option<ActionId>,
+    /// The footer's hints.
+    pub hints: Vec<Hint>,
+}
+
+impl Palette {
+    /// Refuses a repeated entry id with [`ViewError::DuplicateRow`] and a `selected` that is not
+    /// an entry with [`ViewError::UnknownSelection`].
+    pub fn new(
+        label: Label,
+        field_label: Label,
+        query: Text,
+        placeholder: Text,
+        groups: Vec<PaletteGroup>,
+        selected: Option<ActionId>,
+        hints: Vec<Hint>,
+    ) -> Result<Self, ViewError> {
+        let mut seen = BTreeSet::new();
+        for e in groups.iter().flat_map(|g| g.entries.iter()) {
+            if !seen.insert(&e.id) {
+                return Err(ViewError::DuplicateRow);
+            }
+        }
+        if selected.as_ref().is_some_and(|id| !seen.contains(id)) {
+            return Err(ViewError::UnknownSelection);
+        }
+        Ok(Self {
+            label,
+            query,
+            placeholder,
+            field_label,
+            groups,
+            selected,
+            hints,
+        })
+    }
 }

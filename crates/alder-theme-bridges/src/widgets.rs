@@ -76,6 +76,21 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("usage-gap", a("usage-gap")),
         ("usage-col-width", a("usage-col-width")),
         ("usage-chev", a("usage-chev")),
+        ("key-height", a("key-height")),
+        ("key-pad", a("key-pad")),
+        ("key-radius", a("key-radius")),
+        ("key-gap", a("key-gap")),
+        ("pal-width", a("pal-width")),
+        ("pal-field-height", a("pal-field-height")),
+        ("pal-field-pad", a("pal-field-pad")),
+        ("pal-pad", a("pal-pad")),
+        ("pal-row-height", a("pal-row-height")),
+        ("pal-row-pad-v", a("pal-row-pad-v")),
+        ("pal-row-pad-h", a("pal-row-pad-h")),
+        ("pal-row-radius", a("pal-row-radius")),
+        ("pal-row-gap", a("pal-row-gap")),
+        ("pal-foot-height", a("pal-foot-height")),
+        ("pal-foot-gap", a("pal-foot-gap")),
         ("mono", a("mono")),
         ("mono-font", a("mono-font")),
         ("mono-sm-font", a("mono-sm-font")),
@@ -274,6 +289,23 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 .alder-pill.danger { background: $danger-soft; color: $danger-text; } .alder-pill.danger .alder-pdot { background: $danger; }
 .alder-pill.info { background: $info-soft; color: $info; } .alder-pill.info .alder-pdot { background: $info; }
 .alder-pill.accent { background: $accent-soft; color: $accent-text; } .alder-pill.accent .alder-pdot { background: $accent; }
+
+/* ---- keycaps, command palette ---- */
+.alder-key { min-height: $key-height; min-width: $key-height; padding: 0 $key-pad; border-radius: $key-radius; background: $fill-2;
+  box-shadow: inset 0 0 0 1px $hairline; font-size: $fs-caption; font-weight: 600; color: $ink-2; }
+.alder-pal { overflow: hidden; min-width: $pal-width; border-radius: $r-panel; background: $paper-raised; color: $ink; box-shadow: 0 0 0 1px $hairline-strong; }
+.alder-pal entry.alder-pal-field { min-height: $pal-field-height; padding: 0 $pal-field-pad; font-size: $fs-heading; background: none;
+  border: none; border-bottom: 1px solid $hairline; border-radius: 0; box-shadow: none; outline: none; color: $ink; }
+.alder-pal .alder-pal-list { padding: $pal-pad; }
+.alder-pal .alder-pcap { font-size: $fs-caption; font-weight: 620; color: $ink-3; letter-spacing: $caption-tracking;
+  padding: $sidebar-pad $pal-row-pad-h $caption-pad-bottom $pal-row-pad-h; }
+.alder-pal .alder-pi { min-height: $pal-row-height; padding: $pal-row-pad-v $pal-row-pad-h; border-radius: $pal-row-radius; }
+.alder-pal .alder-pi.on { background: $accent-soft; }
+.alder-pal .alder-pi.off { opacity: 0.5; }
+.alder-pal .alder-pi .alder-ptitle { font-weight: 540; }
+.alder-pal .alder-pi .alder-psub { color: $ink-2; font-size: $fs-small; }
+.alder-pal .alder-pfoot { min-height: $pal-foot-height; padding: 0 $pal-foot-gap; background: $paper-side; color: $ink-3;
+  font-size: $fs-small; border-top: 1px solid $hairline; }
 
 /* ---- buttons, empty state, banner, toast ---- */
 button.alder-btn { min-height: $button-height; padding: 0 $button-pad; border-radius: $r-control; background: $fill-2; color: $ink;

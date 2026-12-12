@@ -3,6 +3,7 @@
 
 mod frame;
 mod pages;
+mod palette;
 mod small;
 mod usage;
 

@@ -35,7 +35,7 @@
 //! | [`Progress`], [`Meter`], [`Series`] | `.fl-ops`, `.fl-meter`, `.mn-mini`, the charts |
 //! | [`UsageRow`], [`Figure`], [`SegmentedMeter`] | `.mn-tr`, `.mn-mini`, the memory card's bar |
 //! | [`Table`], [`Column`], [`TableRow`] | `.mn-th`, `.mn-tr`, `.mn-sub` |
-//! | [`PaletteEntry`], [`Keycap`] | `.fl-pi`, `.kbd` |
+//! | [`Palette`], [`PaletteGroup`], [`PaletteEntry`], [`Keycap`] | `.fl-pal`, `.fl-pi`, `.kbd` |
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -59,7 +59,7 @@ pub use dialog::{Confirm, Conflict, Side};
 pub use error::ViewError;
 pub use header::{Crumb, Header, HeaderForm, Tool};
 pub use notice::{Banner, EmptyState, Toast};
-pub use palette::{Keycap, PaletteEntry};
+pub use palette::{Hint, Keycap, Palette, PaletteEntry, PaletteGroup};
 pub use progress::{Meter, Progress, ProgressState, Series};
 pub use sidebar::{Brand, Lead, Row, Section, Sidebar, Trailing};
 pub use style::{Dye, SeriesSlot, Tint, Tone};

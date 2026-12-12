@@ -10,6 +10,7 @@ mod header;
 mod icons;
 mod meter;
 mod notice;
+mod palette;
 mod sidebar;
 mod usage;
 
@@ -20,6 +21,7 @@ pub use header::header;
 pub use icons::{icon, register_dev_icons};
 pub use meter::{meter, segmented_meter};
 pub use notice::{banner, empty_state, toast, toast_for};
+pub use palette::{keycap, keycaps, palette};
 pub use sidebar::sidebar;
 pub use usage::{table, usage_row};
 

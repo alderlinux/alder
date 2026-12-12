@@ -296,3 +296,46 @@ fn segments_may_not_overfill_the_bar() {
         Err(ViewError::OutOfRange)
     );
 }
+
+fn entry(id: &str) -> PaletteEntry {
+    PaletteEntry {
+        id: ActionId::new(id).unwrap(),
+        lead: Lead::None,
+        title: Text::new(id),
+        subtitle: None,
+        chip: None,
+        keys: vec![],
+        label: label(id),
+        enabled: true,
+    }
+}
+
+#[test]
+fn a_palette_selects_one_of_its_entries() {
+    let groups = || {
+        vec![PaletteGroup {
+            caption: None,
+            entries: vec![entry("a"), entry("b")],
+        }]
+    };
+    let make = |groups, selected: Option<&str>| {
+        Palette::new(
+            label("Palette"),
+            label("Query"),
+            Text::new(""),
+            Text::new("Type"),
+            groups,
+            selected.map(|s| ActionId::new(s).unwrap()),
+            vec![],
+        )
+    };
+    assert!(make(groups(), Some("b")).is_ok());
+    assert!(make(groups(), None).is_ok());
+    assert_eq!(make(groups(), Some("z")), Err(ViewError::UnknownSelection));
+    let mut dup = groups();
+    dup.push(PaletteGroup {
+        caption: None,
+        entries: vec![entry("a")],
+    });
+    assert_eq!(make(dup, None), Err(ViewError::DuplicateRow));
+}

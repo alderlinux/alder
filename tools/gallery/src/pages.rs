@@ -52,6 +52,14 @@ pub const PAGES: &[Page] = &[
         build: crate::usage::usage_table,
     },
     Page {
+        name: "command-palette",
+        build: crate::palette::results,
+    },
+    Page {
+        name: "command-palette-empty",
+        build: crate::palette::none,
+    },
+    Page {
         name: "chips",
         build: crate::small::chips,
     },
