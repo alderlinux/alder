@@ -415,3 +415,29 @@ fn open_in_refuses_a_repeated_item_and_open_with_a_foreign_selection() {
     w.selected = Some(ActionId::new("z").unwrap());
     assert_eq!(w.check(), Err(ViewError::UnknownSelection));
 }
+
+#[test]
+fn a_table_selects_one_of_its_rows() {
+    let table = || {
+        Table::new(
+            label("T"),
+            vec![column("Memory")],
+            vec![top(usage("a", 1), vec![usage("b", 1)])],
+            None,
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        table()
+            .with_selected(RowId::new("b").unwrap())
+            .unwrap()
+            .selected,
+        Some(RowId::new("b").unwrap())
+    );
+    assert_eq!(
+        table()
+            .with_selected(RowId::new("z").unwrap())
+            .map(|t| t.selected),
+        Err(ViewError::UnknownSelection)
+    );
+}

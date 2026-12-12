@@ -158,6 +158,7 @@ pub fn table(
     }
     let factory = gtk::SignalListItemFactory::new();
     let toggle = Rc::clone(&on_toggle);
+    let selected = view.selected.clone();
     factory.connect_bind(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
@@ -168,6 +169,9 @@ pub fn table(
         let entry = obj.borrow::<Entry>();
         let row = usage_row(&entry.row, entry.child);
         let outer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        if selected.as_ref() == Some(&entry.row.id) {
+            outer.add_css_class("selected");
+        }
         if entry.has_children {
             let chev = gtk::Button::new();
             chev.add_css_class("alder-chev");
