@@ -249,3 +249,5 @@ systemctl reboot                                                    # at the blu
 ### Needs real hardware
 
 Not testable in CI or a VM: KWin on an NVIDIA GPU (Wayland session, suspend and resume, hybrid laptops), nouveau on a Pascal card, `wl` on a BCM43xx chip, MOK enrolment on a Secure Boot machine, VA-API decode, and the guard's keyring test (`/proc/keys`) under real lockdown.
+
+**The Home backup service** (#569, #574): `alder-backupd` is built with the other services (stage `build`) and installed in `/usr/libexec`. Its D-Bus file (`dev.alderlinux.Backup1`) starts `alder-backupd.service` on the first call; `alder-backupd-watch.service`, wanted by `alder-workspace.target`, starts it with the session only while `when_connected = true` is in `~/.config/alder/backup.toml` (an `ExecCondition`, so nothing is enabled by writing to `/etc` or `/var`). `image/check-backup.sh <image>` tests the files, the condition on five spellings of the file, the binary's libraries and that nothing lives under `/etc` or `/var` (CI, in the drill job). The Settings page is #572.
