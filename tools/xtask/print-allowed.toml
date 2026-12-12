@@ -3,4 +3,5 @@
 # for a binary whose output is its interface; say which in a comment.
 allowed = [
     "tools/xtask/", # the build tool's own reports
+    "tools/gallery/", # a developer tool: its output is its interface
 ]
