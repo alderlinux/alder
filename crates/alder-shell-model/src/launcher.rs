@@ -536,9 +536,6 @@ mod tests {
         assert_eq!(d("", "X"), "");
     }
 
-    use super::*;
-    use proptest::prelude::*;
-
     fn e(kind: Kind, name: &str) -> Entry {
         Entry::new(kind, name, name)
     }
