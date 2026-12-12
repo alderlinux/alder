@@ -338,6 +338,8 @@ fn a_palette_selects_one_of_its_entries() {
         entries: vec![entry("a")],
     });
     assert_eq!(make(dup, None), Err(ViewError::DuplicateRow));
+}
+
 #[test]
 fn a_stack_must_fit_the_axis() {
     let layer = |points: &[u16]| Layer {
