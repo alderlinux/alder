@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, extracting, with a conflict</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="files2.css"><link rel="stylesheet" href="archives.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="files2.js"></script><script src="archives.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, G = Files2, A = Arch;
+// A file that already exists asks the way a copy does (15d): identical ones are skipped, a different one is shown side by side.
+document.body.innerHTML = desk('dusk', `
+  ${G.app({ ...F.GEOM, side: { current: 'downloads' } }, {
+    head: F.head({ path: G.PATH('Downloads'), view: 'list', ops: { pct: 41, attn: true } }), body: A.list('zip'),
+    foot: F.foot('<span><b>1 selected</b>, 86 MB</span>', '<span>212 GB free</span>'),
+    overlay: A.pop(A.extractConflict()) })}
+  ${Scenes.bar({ focus: 'files', time: '20:14', st: { files: { progress: 41 } } })}
+`);
+</script></body>
