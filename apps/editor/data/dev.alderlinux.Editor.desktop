@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Editor
+Comment=Edit text files
+Exec=alder-editor %U
+Icon=dev.alderlinux.Editor
+Terminal=false
+Categories=Utility;TextEditor;GTK;
+MimeType=text/plain;
+StartupNotify=true
