@@ -29,7 +29,9 @@
 
 pub mod exclude;
 pub mod fake;
+pub mod listing;
 pub mod manifest;
+pub mod plan;
 pub mod port;
 pub mod restore;
 pub mod types;
@@ -44,5 +46,7 @@ pub use types::{
     Progress, Reason, RestoreOutcome, Settings, Status, Suitability,
 };
 
+#[cfg(test)]
+mod plan_tests;
 #[cfg(test)]
 mod tests;
