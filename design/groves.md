@@ -6,7 +6,7 @@ The name comes from the tree: alders grow in groves. One grove is one environmen
 
 Groves is written in Rust with GTK 4 and libadwaita. It talks to Podman through its socket; it does not run the `distrobox` command and does not need it installed. Version 0.1 is published on Flathub for any distribution and is what Alder's M1 preinstalls. It was first drawn as a plain list; the owner decided on 10 December 2026 that 0.1 ships the cards drawn here, with Open in VS Code as best effort. What only Alder's shell adds is in the MVP (M2). See [milestones.md](milestones.md).
 
-This is the copy the mockups were drawn against, and it governs the part only Alder has: [In the shell](#in-the-shell). The app's own copy, with what Groves does on other desktops (its built-in terminal, the diagnosis screens, the command line), is in [its repository](https://github.com/alderlinux/groves/blob/main/docs/design.md). A change to the words, the states or the flows is made in both.
+This is the copy the mockups were drawn against, and it governs the part only Alder has: [In the shell](#in-the-shell). The app's own copy, with what Groves does on other desktops (its built-in terminal, the diagnosis screens, the command line), is in [its repository](https://github.com/alderlinux/alder/blob/main/apps/groves/docs/design.md). A change to the words, the states or the flows is made in both.
 
 The mockups are the contract: what they show is what gets built. Where an element depends on something not yet proven, the [Depends on](#depends-on) table says so and names the fallback.
 

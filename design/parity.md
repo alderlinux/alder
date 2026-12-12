@@ -21,7 +21,7 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`m1-1-desk.png`](mockups/m1-1-desk.png) | `DP-M1-1-1` to `-10` | 8 S, 2 L | M1 |
 | [`m1-2-launcher.png`](mockups/m1-2-launcher.png) | `DP-M1-2-1` to `-6` | 5 S, 1 L | M1 |
 | [`m1-3-quick-settings.png`](mockups/m1-3-quick-settings.png) | `DP-M1-3-1` to `-6` | 4 S, 2 L | M1 |
-| [`m1-4-groves-early.png`](mockups/m1-4-groves-early.png) | `DP-M1-4-1` to `-7` | 7 S | M1; six of them are owed in the [Groves repository](https://github.com/alderlinux/groves) |
+| [`m1-4-groves-early.png`](mockups/m1-4-groves-early.png) | `DP-M1-4-1` to `-7` | 7 S | M1; six of them are owed in the [Groves repository](https://github.com/alderlinux/alder/tree/main/apps/groves) |
 | The v3 set: `02` to `10b`, `13`, `13b` | `DP-V3-1` to `-10` | 7 S, 3 L | M2 |
 | [`m2-1-system-updates.png`](mockups/m2-1-system-updates.png) | `DP-M2-1-1` to `-8` | 7 S, 1 L | M2 |
 | [`m2-2-welcome.png`](mockups/m2-2-welcome.png) | `DP-M2-2-1` to `-5` | 4 S, 1 L | M2 |

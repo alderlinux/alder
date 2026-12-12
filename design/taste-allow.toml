@@ -4,12 +4,6 @@
 # Every entry carries a reason. Regenerate counts with: cargo xtask taste tokens --print-allow
 
 [[allow]]
-file = "apps/groves/app/groves-ui/src/terminal.rs"
-kind = "colour"
-count = 21
-reason = "Imported with Groves (#341): its terminal palette is written out here and moves to the terminal scheme in alder-tokens when Groves reads the tokens."
-
-[[allow]]
 file = "design/mockups/src/01-design-language.html"
 kind = "colour"
 count = 1

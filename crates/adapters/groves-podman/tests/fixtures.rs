@@ -267,7 +267,7 @@ fn sample_spec_for(keep_id: groves_core::wire::KeepId) -> groves_core::spec::Con
 }
 
 /// Podman 4.9 rejects `keep-id:size=...` ("unknown option specified: size"), so the engine
-/// asks the connected Podman's version and sends plain `keep-id` there (alderlinux/groves#16).
+/// asks the connected Podman's version and sends plain `keep-id` there (groves#16, closed).
 #[test]
 fn podman_4_9_gets_plain_keep_id() {
     use groves_core::wire::KeepId;

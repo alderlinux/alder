@@ -6,7 +6,7 @@ toolkit, and an Alder layer on top: the shell (taskbar, launcher,
 notifications, quick settings), KWin effects and a window decoration, the lock
 and login themes, the theme bridges, `alder-update`, Settings, Welcome and the
 installer's front end. Groves, the app for development environments, lives in
-[`alderlinux/groves`](https://github.com/alderlinux/groves) and ships first.
+[`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves) and ships first.
 **Status: pre-alpha, Phase 0.** Nothing has been booted or run in a real
 session yet; say so wherever it matters.
 

@@ -47,7 +47,7 @@ What is assumed, not proved: that bootc does what its commands say, that the reg
 
 ### Groves: resetting a grove never deletes your work
 
-`groves_kernel::{step, reconcile}`, plans and the container specification in `groves-core`, in [`alderlinux/groves`](https://github.com/alderlinux/groves). The claims are stated in the [Groves](rfcs/2026-12-10-groves.md) and [Groves engine](rfcs/2026-12-10-groves-engine.md) RFCs and tracked in Groves' own repository.
+`groves_kernel::{step, reconcile}`, plans and the container specification in `groves-core`, in [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves). The claims are stated in the [Groves](rfcs/2026-12-10-groves.md) and [Groves engine](rfcs/2026-12-10-groves-engine.md) RFCs and tracked in Groves' own repository.
 
 | Claim | Statement | How |
 | --- | --- | --- |

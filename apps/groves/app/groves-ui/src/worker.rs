@@ -248,10 +248,9 @@ pub fn launch_terminal(engine: Arc<Engine>, tx: Tx, name: String) {
     spawn(
         move || match groves_engine::open_terminal(&name, engine.mode) {
             Ok(_) => {}
-            Err(groves_engine::EngineError::NoTerminal) => tx.emit(Msg::Toast(
-                "No terminal was found on this system, so there is nothing to open the grove in."
-                    .into(),
-            )),
+            Err(groves_engine::EngineError::NoTerminal) => {
+                tx.emit(Msg::Toast("No terminal installed yet".into()))
+            }
             Err(e) => tx.emit(Msg::Toast(e.to_string())),
         },
     );

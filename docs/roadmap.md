@@ -6,7 +6,7 @@ Each phase ends in something a person can use, and each has an exit test: an act
 
 | Milestone | Where | Ends when |
 | --- | --- | --- |
-| [Groves 0.1](#groves-ships-first) | [`alderlinux/groves`](https://github.com/alderlinux/groves) | Groves is on Flathub and works on five distributions. |
+| [Groves 0.1](#groves-ships-first) | [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves) | Groves is on Flathub and works on five distributions. |
 | [Phase 0: prove it](#phase-0-prove-it-6-to-8-weeks) | here | The five gates are answered, and the update drill passes. |
 | [M1: alpha, the author lives in it](#m1-alpha-the-author-lives-in-it) | here | The author uses Alder as their only desktop for two weeks, on the first reference laptop. |
 | [M2: public beta (MVP)](#m2-public-beta-the-mvp) | here | A stranger installs it on a reference machine and is still using it a week later; every budget is met on two machines. |

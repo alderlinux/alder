@@ -34,7 +34,7 @@ small team, and it is the one Alder writes.
 | **Toolkit** | GTK 4 and libadwaita, from Rust through gtk4-rs and Relm4. The shell's surfaces are layer-shell windows. |
 | **What Alder writes** | The shell (taskbar, launcher, notifications, quick settings); KWin effects and scripts, the overview and a window decoration; the lock and login themes; the bridges that carry one set of design tokens into every toolkit; `alder-update` (image and app updates with a rollback you can see); Settings, Welcome and the installer's front end. Rust, except the small QML pieces that live inside KWin and the window decoration, which KWin requires in C++. |
 | **Apps** | Flatpak for everything graphical. Alder Terminal, GTK 4 and VTE, is the terminal; it is being built. [Bazaar](https://gitlab.gnome.org/World/bazaar) is the app store, with a front page Alder curates. GNOME's everyday apps fill the rest of the desk. Chrome and VS Code are offered at first run. Alder writes no file manager, text editor, browser or store. |
-| **Development** | The host is immutable and has no package manager to break. Work happens in **groves**: Ubuntu, Fedora, Arch or Debian environments on rootless Podman, each a card in [Groves](https://github.com/alderlinux/groves) with a terminal, an editor and an update button. **Groves ships first**, on Flathub, for any distribution. |
+| **Development** | The host is immutable and has no package manager to break. Work happens in **groves**: Ubuntu, Fedora, Arch or Debian environments on rootless Podman, each a card in [Groves](https://github.com/alderlinux/alder/tree/main/apps/groves) with a terminal, an editor and an update button. **Groves ships first**, on Flathub, for any distribution. |
 | **Finish** | Two or three reference machines, tuned and measured: text, colour, latency, motion, sound, touchpad. A milestone that misses a budget on them does not close. |
 
 ![What Alder builds and what it reuses](design/diagrams/01-build-vs-reuse.svg)
@@ -70,7 +70,7 @@ are the contract for what ships ([design parity](docs/design-parity.md)).
 | [`alder-tokens`](crates/alder-tokens) | The tokens as typed Rust values. |
 | A KWin session without Plasma's shell, a GTK taskbar on it | **Gates 1 and 2 passed in a VM on 10 December 2026** ([findings](docs/kwin-findings.md)). Software rendering only; no real GPU or panel. |
 | Themed lock and login, a KWin effect, the text lab | Not started. These are the other [Phase 0 gates](docs/roadmap.md#the-five-gates). |
-| Groves | Not started. Specified in its [RFCs](docs/rfcs/2026-12-10-groves.md) and its [repository](https://github.com/alderlinux/groves). |
+| Groves | Not started. Specified in its [RFCs](docs/rfcs/2026-12-10-groves.md) and its [source](apps/groves). |
 
 ## Repository map
 
@@ -86,8 +86,7 @@ Planned, created by the issues that first need them: `kwin/` (effects, scripts,
 the overview, the decoration) and `session/` (the lock and login themes,
 session units).
 
-Related repositories: [`alderlinux/groves`](https://github.com/alderlinux/groves)
-(the Groves app) and
+Related repository:
 [`alderlinux/alderlinux.github.io`](https://github.com/alderlinux/alderlinux.github.io)
 (the website, [alderlinux.dev](https://alderlinux.dev)).
 
@@ -107,7 +106,7 @@ The toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
 
 Work is tracked in [issues](https://github.com/alderlinux/alder/issues) grouped
 into [milestones](https://github.com/alderlinux/alder/milestones) that match
-the roadmap's phases. Groves has [its own tracker](https://github.com/alderlinux/groves/issues). Decisions that are costly to reverse are
+the roadmap's phases. Groves' issues carry the [`app:groves` label](https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves). Decisions that are costly to reverse are
 [RFCs](docs/rfcs/README.md). Start with [CONTRIBUTING.md](CONTRIBUTING.md) and
 [GOVERNANCE.md](GOVERNANCE.md); report vulnerabilities through
 [SECURITY.md](SECURITY.md).

@@ -81,7 +81,7 @@ No network permission: Podman pulls images. Exporting apps to the host (`xdg-dat
 
 ## Taking part
 
-Work is tracked in [issues](https://github.com/alderlinux/groves/issues) grouped into [milestones](https://github.com/alderlinux/groves/milestones). The rules are Alder's: [governance](https://github.com/alderlinux/alder/blob/main/GOVERNANCE.md), [contributing](https://github.com/alderlinux/alder/blob/main/CONTRIBUTING.md). Report vulnerabilities through [SECURITY.md](SECURITY.md).
+Work is tracked in [issues](https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves) grouped into [milestones](https://github.com/alderlinux/alder/milestones). The rules are Alder's: [governance](https://github.com/alderlinux/alder/blob/main/GOVERNANCE.md), [contributing](https://github.com/alderlinux/alder/blob/main/CONTRIBUTING.md). Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
 ## Licences
 

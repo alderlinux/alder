@@ -21,7 +21,7 @@ This architecture replaced an earlier one on 10 December 2026, after an independ
 | Alder's apps | GTK 4 and libadwaita, in Rust | Groves, Settings, Welcome, the update interface, the installer's front end | [GTK shell](rfcs/2026-12-10-gtk-shell.md) |
 | Look across toolkits | One generator, one writer; colours, fonts, icons and cursors only for other people's apps | `alder-theme-bridges` and the appearance service | [Theming tiers](rfcs/2026-12-10-theming-tiers.md) |
 | Apps | Flatpak from Flathub; Bazaar is the store; Alder Terminal is the terminal, and there is none until it ships; GNOME's everyday apps; Chrome and VS Code installed on the user's machine, never baked in | Curation and defaults | [Default apps](rfcs/2026-12-10-default-apps.md), [Default browser](rfcs/2026-12-10-default-browser.md), [VS Code](rfcs/2026-12-10-vscode.md) |
-| Development | Groves: Ubuntu, Fedora, Arch or Debian environments on rootless Podman | **Groves**, a standalone app in [`alderlinux/groves`](https://github.com/alderlinux/groves), shipped on Flathub before the OS | [Groves](rfcs/2026-12-10-groves.md), [Groves engine](rfcs/2026-12-10-groves-engine.md) |
+| Development | Groves: Ubuntu, Fedora, Arch or Debian environments on rootless Podman | **Groves**, an app in [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves), shipped in the Alder image (Flathub is parked) | [Groves](rfcs/2026-12-10-groves.md), [Groves engine](rfcs/2026-12-10-groves-engine.md) |
 | Finish | Named reference machines, budgets and golden samples | The polish programme | [Polish programme](rfcs/2026-12-10-polish-programme.md) |
 | Engineering | Tauten for the toolkit-free core crates; toolkits at the edge | The crate map in [engineering.md](engineering.md) | [Engineering discipline](rfcs/2026-12-10-engineering-discipline.md) |
 
@@ -123,7 +123,7 @@ A grove is its own Linux in a rootless Podman container, with its own packages a
 
 Groves is a real application, not a wrapper: it talks to Podman's API over its socket, sees events as they happen, and never runs the `distrobox` command. Inside a grove it reuses Distrobox's first-start scripts at first, so any image works and existing Distrobox boxes can be adopted; later its own init program starts curated images in seconds.
 
-**Groves ships first**, as a Flatpak on Flathub (`dev.alderlinux.Groves`) for any distribution, ahead of the operating system. It needs nothing else in this architecture, it proves the engineering method and the design language on something small, and it earns an audience a year before an installer could. It lives in [`alderlinux/groves`](https://github.com/alderlinux/groves).
+**Groves ships first**, as a Flatpak on Flathub (`dev.alderlinux.Groves`) for any distribution, ahead of the operating system. It needs nothing else in this architecture, it proves the engineering method and the design language on something small, and it earns an audience a year before an installer could. It lives in [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves).
 
 Bazaar is for apps; Groves is for development environments.
 

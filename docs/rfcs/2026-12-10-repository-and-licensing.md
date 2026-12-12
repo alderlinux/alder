@@ -27,7 +27,7 @@ Four public repositories under the `alderlinux` organisation:
 | Repository | Holds |
 | --- | --- |
 | [`alderlinux/alder`](https://github.com/alderlinux/alder) | The operating system: the Rust workspace (`crates/`), the KWin and session pieces (`kwin/`, `session/`), the image recipe (`image/`), the design tokens, mockups and assets (`design/`), the documents and every RFC (`docs/`), design tooling (`tools/`), and the issue tracker for the OS and the website. |
-| [`alderlinux/groves`](https://github.com/alderlinux/groves) | Groves, the development-environment app: its own Rust workspace, Flatpak manifest, releases and issue tracker. It ships on Flathub for any distribution, ahead of the OS. |
+| [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves) | Groves, the development-environment app: its own Rust workspace, Flatpak manifest, releases and issue tracker. It ships on Flathub for any distribution, ahead of the OS. |
 | [`alderlinux/alderlinux.github.io`](https://github.com/alderlinux/alderlinux.github.io) | The website, published at alderlinux.dev by GitHub Pages. |
 | [`alderlinux/.github`](https://github.com/alderlinux/.github) | The organisation profile. |
 
@@ -123,3 +123,5 @@ Remaining: the owner's confirmation (question 1); a `NOTICE`-style list of third
 2026-12-10: Owner: Groves lives in `alderlinux/groves`, separate from the OS monorepo, with its own release cadence and the Flathub app ID `dev.alderlinux.Groves`.
 
 2026-12-10: Owner asked for a public home on GitHub with a sensible, small set of repositories, and for the licence reasoning to be checked. This draft and the repositories were created together. Not yet accepted.
+
+2026-12-12: Owner: Groves lives only in this repository, under `apps/groves`; `alderlinux/groves` is deleted (#342). The decision of 2026-12-10 that it has its own repository is withdrawn.
