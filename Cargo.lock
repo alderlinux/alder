@@ -187,7 +187,9 @@ dependencies = [
 name = "alder-editor-model"
 version = "0.1.0"
 dependencies = [
+ "alder-fileops",
  "alder-view",
+ "proptest",
 ]
 
 [[package]]
