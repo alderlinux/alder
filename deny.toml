@@ -48,3 +48,12 @@ unknown-git = "deny"
 # Everything comes from crates.io today. A git source is a reviewed change
 # with its reason.
 allow-git = []
+
+# Logging (alder-log, #473), the one place these are used. Added with their reasons:
+#   tracing             the instrumentation API every binary logs through (rings 2 and 4 only).
+#   tracing-journald    the journald layer: structured fields become journal fields, and the
+#                       application id is the journal identifier. No journal-specific code of ours.
+#   tracing-subscriber  the registry and the `ALDER_LOG` directive filter (`env-filter`), and the
+#                       standard-error formatter used when there is no journal. Default features
+#                       are off; `env-filter` brings `regex` and `matchers` (MIT or Apache-2.0).
+# No new licence and no new source: the allow list above is unchanged.

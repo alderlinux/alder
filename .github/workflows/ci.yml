@@ -39,6 +39,8 @@ jobs:
         run: |
           cargo xtask graph
           cargo xtask graph --self-check
+      - name: Report where the workspace prints instead of logging
+        run: cargo xtask logging
       - name: No literal colour, radius, duration or font (design/taste-allow.toml only shrinks)
         run: cargo xtask taste tokens
 

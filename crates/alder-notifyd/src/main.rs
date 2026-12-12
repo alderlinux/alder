@@ -52,7 +52,7 @@ pub(crate) fn emit_closed(state: &State, closed: &[Closed]) {
             Some(&(c.id.get(), c.reason as u32).to_variant()),
         );
         if let Err(e) = r {
-            eprintln!("NotificationClosed: {e}");
+            tracing::warn!(error = %e, "could not emit NotificationClosed");
         }
     }
 }
@@ -72,7 +72,7 @@ pub(crate) fn emit_reply(state: &State, id: NotificationId, text: &str) {
         Some(&(id.get(), text).to_variant()),
     );
     if let Err(e) = r {
-        eprintln!("NotificationReplied: {e}");
+        tracing::warn!(error = %e, "could not emit NotificationReplied");
     }
 }
 
@@ -93,7 +93,7 @@ pub(crate) fn emit_action(state: &State, id: NotificationId, key: &str) {
         Some(&(id.get(), key).to_variant()),
     );
     if let Err(e) = r {
-        eprintln!("ActionInvoked: {e}");
+        tracing::warn!(error = %e, "could not emit ActionInvoked");
     }
 }
 
@@ -174,10 +174,14 @@ fn activate(app: &gtk::Application) {
     app.connect_shutdown(move |_| drop(keep.clone()));
 }
 
+/// The application id, which is also the journal identifier (`journalctl --user -t`).
+const APP_ID: &str = "org.alder.Notifyd";
+
 fn main() -> glib::ExitCode {
-    let app = gtk::Application::builder()
-        .application_id("org.alder.Notifyd")
-        .build();
+    // Logging comes first, so everything after it can be diagnosed.
+    // It fails only if a logger is already installed, which a fresh process cannot have.
+    let _sink = alder_log::init(&alder_domain::AppId::new(APP_ID));
+    let app = gtk::Application::builder().application_id(APP_ID).build();
     app.connect_activate(activate);
     // No window is shown until a toast arrives; keep the process alive.
     let hold = app.hold();

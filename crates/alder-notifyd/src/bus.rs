@@ -90,12 +90,12 @@ pub fn own(shared: &Shared) {
     let node = match gio::DBusNodeInfo::for_xml(XML) {
         Ok(n) => n,
         Err(e) => {
-            eprintln!("notification interface XML: {e}");
+            tracing::error!(error = %e, "the notification interface XML does not parse");
             return;
         }
     };
     let Some(iface) = node.lookup_interface(IFACE) else {
-        eprintln!("notification interface missing from its own XML");
+        tracing::error!("the notification interface is missing from its own XML");
         return;
     };
     let on_acquired = move |conn: gio::DBusConnection, _: &str| {
@@ -109,7 +109,7 @@ pub fn own(shared: &Shared) {
             })
             .build();
         if let Err(e) = reg {
-            eprintln!("register {PATH}: {e}");
+            tracing::error!(path = PATH, error = %e, "could not register the object");
         }
     };
     gio::bus_own_name(
@@ -117,9 +117,9 @@ pub fn own(shared: &Shared) {
         NAME,
         gio::BusNameOwnerFlags::REPLACE | gio::BusNameOwnerFlags::ALLOW_REPLACEMENT,
         on_acquired,
-        |_, name| eprintln!("alder-notifyd: owns {name}"),
+        |_, name| tracing::info!(name, "owns the bus name"),
         |_, name| {
-            eprintln!("alder-notifyd: lost {name}; exiting");
+            tracing::error!(name, "lost the bus name; exiting");
             std::process::exit(1);
         },
     );

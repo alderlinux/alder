@@ -1,0 +1,19 @@
+[package]
+name = "alder-log"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The one logging initialiser: tracing to the systemd journal, a filter from ALDER_LOG, standard error when there is no journal."
+
+# Creates authority (the journal socket, the environment), so it is an edge crate; rings 0 and 1
+# do not log and do not depend on `tracing`.
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-domain = { path = "../alder-domain" }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-journald = "0.3"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry", "fmt", "env-filter", "ansi"] }
