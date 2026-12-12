@@ -8,7 +8,7 @@ This folder holds Alder's design language: what it is, what each milestone looks
 | --- | --- |
 | [`v3.md`](v3.md) | The language: the taskbar, the launcher, quick settings, notifications, the overview, type, colour, material and motion; what each element needs from KWin and GTK; and the [decisions](v3.md#decisions) |
 | [`milestones.md`](milestones.md) | What Alder looks like at Phase 0, M1, M2 and 1.0, image by image, with the acceptance points for each |
-| [`groves.md`](groves.md) | The Groves specification as the design wrote it. The copy the app is built to is in [its repository](https://github.com/alderlinux/groves/blob/main/docs/design.md); this one governs what Alder's shell shows of a grove |
+| [`groves.md`](groves.md) | The Groves specification as the design wrote it. The copy the app is built to is in [its repository](https://github.com/alderlinux/alder/blob/main/apps/groves/docs/design.md); this one governs what Alder's shell shows of a grove |
 
 ## The language in one screen
 

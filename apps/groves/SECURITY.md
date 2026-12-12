@@ -7,7 +7,7 @@ Groves is released with Alder Linux. The latest release receives fixes.
 ## Reporting a vulnerability
 
 Report privately through GitHub's
-[security advisory form](https://github.com/alderlinux/groves/security/advisories/new).
+[security advisory form](https://github.com/alderlinux/alder/security/advisories/new).
 Please do not open a public issue.
 
 Include the version or the source commit, the distribution and Podman

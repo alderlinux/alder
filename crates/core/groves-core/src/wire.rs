@@ -341,7 +341,7 @@ pub const MIN_PODMAN: SemVer = SemVer {
 /// create`, and `podman pod create` commands now supports a new option,
 /// `--userns=keep-id:size=`, to configure the size of the user namespace" (containers/podman
 /// #24837). Releases 4.3 to 5.3 take `keep-id:uid=,gid=` only, so 4.9 answers "unknown
-/// option specified: size" (alderlinux/groves#16).
+/// option specified: size" (groves#16, closed).
 pub const KEEP_ID_SIZE_SINCE: SemVer = SemVer {
     major: 5,
     minor: 4,

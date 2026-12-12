@@ -157,7 +157,7 @@ The `Engine` port in `groves-core` is the seam: the client, the scripts and the 
 5. The Flatpak manifest and the diagnosis screens; submission to Flathub; domain verification for `dev.alderlinux.Groves`.
 6. After 0.1: export from the host side, VS Code, `groves-init`, limits.
 
-Tracked in [`alderlinux/groves`](https://github.com/alderlinux/groves/issues).
+Tracked in [`app:groves` issues](https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves).
 
 ## Unresolved questions
 

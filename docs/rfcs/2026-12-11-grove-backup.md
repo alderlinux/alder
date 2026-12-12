@@ -29,7 +29,7 @@ A grove can be copied to a folder the user picks, such as an external drive, and
 
 Today a grove's home is one folder on one disk, and the only way to move a grove to another computer is to know which files to copy. [#305](https://github.com/alderlinux/alder/issues/305) asked for much more (automatic backups of the whole home, btrfs snapshots as the source, waiting for a drive to return, restoring the container's installed tools separately); this is the smallest part of it that is useful alone. An issue is not enough because the file is a format Alder persists and Restore is a new action in Groves ([registry](README.md)).
 
-**Outside this RFC:** backing up the whole home, local snapshots ([#255](https://github.com/alderlinux/alder/issues/255), [groves#53](https://github.com/alderlinux/groves/issues/53)), and everything under "Not in v1" below.
+**Outside this RFC:** backing up the whole home, local snapshots ([#255](https://github.com/alderlinux/alder/issues/255), [#550](https://github.com/alderlinux/alder/issues/550)), and everything under "Not in v1" below.
 
 ## Observable behaviour
 
@@ -122,10 +122,10 @@ Not verified: that `tar` and `zstd` (which builds libzstd from C) pass Groves' `
 Steps, each one pull request, in order:
 
 1. [#309](https://github.com/alderlinux/alder/issues/309): the two mockups. Not blocked.
-2. [groves#73](https://github.com/alderlinux/groves/issues/73): the kernel functions with BK1, BK2, BK5.
-3. [groves#74](https://github.com/alderlinux/groves/issues/74): the archive, with BK3, BK4.
-4. [groves#75](https://github.com/alderlinux/groves/issues/75): the engine operations and the two commands; the round trip on real Podman.
-5. [groves#76](https://github.com/alderlinux/groves/issues/76): the dialogs.
+2. [#553](https://github.com/alderlinux/alder/issues/553): the kernel functions with BK1, BK2, BK5.
+3. [#554](https://github.com/alderlinux/alder/issues/554): the archive, with BK3, BK4.
+4. [#555](https://github.com/alderlinux/alder/issues/555): the engine operations and the two commands; the round trip on real Podman.
+5. [#556](https://github.com/alderlinux/alder/issues/556): the dialogs.
 
 Steps 2 to 5 are unblocked by the owner's acceptance. Done is the acceptance paragraph above, by hand, on an Alder image.
 
@@ -137,7 +137,7 @@ Answered on 2026-12-12 as proposed, except question 5, which is still open.
 2. **Copy a running grove as it is, or stop it first?** *Answer: as it is, with a warning in the dialog.*
 3. **Leave out installed packages?** *Answer: yes, left out; they come back from the image.*
 4. **Should Projects be offered too?** *Answer: no, Projects are left out.*
-5. **Which milestone?** *Open.* Everything is in Later. Groves 1.0 already holds Reset and Recreate ([groves#41](https://github.com/alderlinux/groves/issues/41)), which this does not depend on.
+5. **Which milestone?** *Open.* Everything is in Later. Groves 1.0 already holds Reset and Recreate ([#538](https://github.com/alderlinux/alder/issues/538)), which this does not depend on.
 
 ## Decision log
 

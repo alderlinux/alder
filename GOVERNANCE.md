@@ -41,4 +41,4 @@ Alder reuses KWin, Plasma's services, GTK, Fedora, bootc, Flatpak and others unm
 
 ## Groves
 
-Groves has its own repository, [`alderlinux/groves`](https://github.com/alderlinux/groves), with its own issues, milestones (`Groves 0.1: first Flathub release`, `Groves 1.0`, `Later`) and releases, under the same rules and the same owner. Its RFCs are in this repository's registry. Work that puts Groves on Alder (preinstalling it, the launcher and taskbar integration) is tracked here under `area/groves`.
+Groves lives in this repository, under [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves) (imported with its history on 12 December 2026; the standalone `alderlinux/groves` repository is gone). Its issues carry `app:groves` and `area/groves` and sit in the milestones `Groves 0.1: first release (in Alder)`, `Groves 1.0` and `Later`, under the same rules and the same owner. Its RFCs are in this repository's registry. Work that puts Groves on Alder (preinstalling it, the launcher and taskbar integration) is tracked here under `area/groves`.

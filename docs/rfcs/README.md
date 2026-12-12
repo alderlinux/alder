@@ -44,7 +44,7 @@ This workflow follows the one used in the owner's other projects (issues and mil
 
 The first RFCs were drafted together on 10 December 2026 from the project's founding plan and the owner's decisions of 9 and 10 December. Later the same day an independent review of the plan changed the desktop platform and the toolkit; the owner approved it, one RFC was rejected ([COSMIC as the platform](2026-12-10-cosmic-platform.md)) and four were added. Each RFC records, in its decision log, which parts the owner has already decided as direction and which are the drafter's proposal. **All but the rejected one are `draft` until the owner accepts them** ([owner questions, #15](https://github.com/alderlinux/alder/issues/15)).
 
-RFCs for Groves live here too, so the project has one registry; Groves' own work is tracked in [`alderlinux/groves`](https://github.com/alderlinux/groves/issues).
+RFCs for Groves live here too, so the project has one registry; Groves' work is tracked here, under the [`app:groves` label](https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves).
 
 ## Registry
 

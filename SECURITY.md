@@ -30,8 +30,7 @@ In scope:
 
 Out of scope here, and reported to their own projects: the kernel, Fedora
 packages, KWin and Plasma's services, GTK, Flatpak apps, Ghostty, and
-software installed inside a grove. Groves itself is reported at
-[alderlinux/groves](https://github.com/alderlinux/groves/security). If you are unsure where a problem belongs, report it here and
+software installed inside a grove. Groves itself is reported here too. If you are unsure where a problem belongs, report it here and
 we will route it.
 
 What Alder promises and what it does not is stated in

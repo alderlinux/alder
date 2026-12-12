@@ -9,8 +9,8 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <url type="homepage">https://alderlinux.dev/groves</url>
-  <url type="bugtracker">https://github.com/alderlinux/groves/issues</url>
-  <url type="vcs-browser">https://github.com/alderlinux/groves</url>
+  <url type="bugtracker">https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves</url>
+  <url type="vcs-browser">https://github.com/alderlinux/alder/tree/main/apps/groves</url>
   <content_rating type="oars-1.1"/>
   <branding>
     <color type="primary" scheme_preference="light">#9FCBC5</color>
@@ -35,19 +35,19 @@
   </keywords>
   <screenshots>
     <screenshot type="default">
-      <image type="source">https://raw.githubusercontent.com/alderlinux/groves/v0.1.0/docs/screenshots/groves-all.png</image>
+      <image type="source">https://raw.githubusercontent.com/alderlinux/alder/groves-v0.1.0/apps/groves/docs/screenshots/groves-all.png</image>
       <caption>Every grove is a card showing its state, its disk and its updates</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/alderlinux/groves/v0.1.0/docs/screenshots/groves-detail.png</image>
+      <image type="source">https://raw.githubusercontent.com/alderlinux/alder/groves-v0.1.0/apps/groves/docs/screenshots/groves-detail.png</image>
       <caption>One grove: usage, limits, exported apps, maintenance and history</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/alderlinux/groves/v0.1.0/docs/screenshots/groves-new.png</image>
+      <image type="source">https://raw.githubusercontent.com/alderlinux/alder/groves-v0.1.0/apps/groves/docs/screenshots/groves-new.png</image>
       <caption>Creating a grove from a short list of distributions</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/alderlinux/groves/v0.1.0/docs/screenshots/groves-terminal.png</image>
+      <image type="source">https://raw.githubusercontent.com/alderlinux/alder/groves-v0.1.0/apps/groves/docs/screenshots/groves-terminal.png</image>
       <caption>The built-in terminal, inside a grove</caption>
     </screenshot>
   </screenshots>
