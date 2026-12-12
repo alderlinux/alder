@@ -4,6 +4,7 @@
 //! No decisions live here. A colour, a radius, a size or a font in the stylesheet is a token; none
 //! is written by hand (AGENTS.md: never hard-code a value that a token holds).
 
+use alder_theme_bridges::libadwaita::definitions_for;
 use alder_theme_bridges::{Choice, Mode, palette, shell_stylesheet};
 use alder_tokens::{Palette, Tokens};
 use gtk4 as gtk;
@@ -52,6 +53,87 @@ pub fn stylesheet_for(tokens: &Tokens, a: &appearance::Appearance, blur: bool) -
             blur,
         ),
     }
+}
+
+/// Which scheme an app is painted in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppScheme {
+    /// Follow the system: the appearance service's style (see [`appearance`]), light when it is not
+    /// running, repainted when the user changes it. What an app does unless it is told otherwise.
+    System,
+    /// Always light.
+    Light,
+    /// Always dark: warm charcoal, the one dark theme (there is no choice of palette).
+    Dark,
+}
+
+/// An app's whole stylesheet for one appearance: libadwaita's named colours (the window and view
+/// backgrounds, the header bar, the sidebar, accent and status colours, all from the palette) and
+/// then the kit's own CSS ([`stylesheet_for`]). The light and the dark sheet select different
+/// `paper` tokens, so the window background differs.
+pub fn app_stylesheet(tokens: &Tokens, a: &appearance::Appearance) -> String {
+    let mode = if a.dark() { Mode::Dark } else { Mode::Light };
+    let choice = Choice {
+        accent: a.accent.clone(),
+    };
+    let names = palette(tokens, mode, &choice)
+        .map(|p| definitions_for(&p))
+        .unwrap_or_default();
+    format!("{names}\n{}", stylesheet_for(tokens, a, false))
+}
+
+/// The one supported call for a GTK app to install Alder's styling on the default display:
+///
+/// ```ignore
+/// gtk::init()?;
+/// alder_ui::install_app_stylesheet(alder_ui::AppScheme::System);
+/// ```
+///
+/// Call it once, after GTK is initialised and before the first window is shown. It paints the
+/// ordinary libadwaita window background and the kit's widgets in light or in warm charcoal and
+/// also tells GTK which of the two it is, so stock widgets match. `AppScheme::System` follows the
+/// user's choice and repaints when it changes; `Light` and `Dark` are fixed (an app's `--scheme`
+/// flag, a screenshot). Returns false when there is no display or the tokens do not parse.
+/// Not for the shell's own surfaces: they call [`install_stylesheet`].
+pub fn install_app_stylesheet(scheme: AppScheme) -> bool {
+    let Ok(tokens) = Tokens::load() else {
+        eprintln!("alder-ui: the embedded tokens do not parse");
+        return false;
+    };
+    let Some(display) = gtk::gdk::Display::default() else {
+        eprintln!("alder-ui: no display");
+        return false;
+    };
+    let accent = Choice::defaults(&tokens).accent;
+    let fixed = |style: &str| appearance::Appearance {
+        style: style.into(),
+        accent: accent.clone(),
+    };
+    let initial = match scheme {
+        AppScheme::System => appearance::current().unwrap_or_else(|| fixed("light")),
+        AppScheme::Light => fixed("light"),
+        AppScheme::Dark => fixed("dark"),
+    };
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_icon_theme_name(Some("Alder"));
+        settings.set_gtk_application_prefer_dark_theme(initial.dark());
+    }
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(&app_stylesheet(&tokens, &initial));
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    if scheme == AppScheme::System {
+        appearance::watch(move |a| {
+            if let Some(settings) = gtk::Settings::default() {
+                settings.set_gtk_application_prefer_dark_theme(a.dark());
+            }
+            provider.load_from_string(&app_stylesheet(&tokens, &a));
+        });
+    }
+    true
 }
 
 /// Load the stylesheet for the default display, in the user's style and accent, and repaint when
@@ -127,6 +209,33 @@ mod tests {
         let dark = stylesheet(&t, Scheme::Dark, true);
         assert!(dark.contains(&rgba(t.dark.get("paper"))));
         assert_ne!(light, dark);
+    }
+
+    #[test]
+    fn light_and_dark_app_sheets_select_their_own_paper() {
+        let t = Tokens::load().unwrap();
+        let accent = Choice::defaults(&t).accent;
+        let sheet = |style: &str| {
+            app_stylesheet(
+                &t,
+                &appearance::Appearance {
+                    style: style.into(),
+                    accent: accent.clone(),
+                },
+            )
+        };
+        let (light, dark) = (sheet("light"), sheet("dark"));
+        let define = |p: &Palette| {
+            format!(
+                "@define-color window_bg_color {};",
+                alder_theme_bridges::css(p.get("paper"))
+            )
+        };
+        assert!(light.contains(&define(&t.light)), "light window background");
+        assert!(dark.contains(&define(&t.dark)), "dark window background");
+        assert_ne!(t.light.get("paper"), t.dark.get("paper"));
+        assert!(!light.contains(&define(&t.dark)));
+        assert!(!dark.contains(&define(&t.light)));
     }
 
     #[test]
