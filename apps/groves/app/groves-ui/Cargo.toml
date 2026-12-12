@@ -8,6 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+alder-proc = { path = "../../../../crates/alder-proc" }
 groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }
 groves-core = { path = "../../../../crates/core/groves-core" }
 groves-engine = { path = "../../../../crates/adapters/groves-engine" }

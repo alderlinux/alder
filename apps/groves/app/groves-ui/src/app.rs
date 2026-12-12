@@ -2,10 +2,10 @@
 //! lifecycle machine and the engine.
 
 use crate::{dialogs, style, widgets, worker};
+use alder_proc::series::{Range, Series};
 use groves_core::definition::{Definition, Options};
 use groves_core::history::{Entry, Kind};
 use groves_core::reconcile::{initial_state, sync_event};
-use groves_core::series::Series;
 use groves_core::stats::{cpu_tenths_percent, memory, Memory};
 use groves_core::view::{card, CardInput, CardView, Disk, Updates};
 use groves_core::wire::{ContainerStats, ContainerSummary};
@@ -26,7 +26,6 @@ use std::time::{Duration, Instant};
 pub const APP_ID: &str = "dev.alderlinux.Groves";
 
 /// Samples kept for the sparklines: two minutes at one every two seconds.
-const SERIES_LEN: usize = 60;
 
 /// Where the main pane is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,8 +154,8 @@ impl Grove {
             history_loaded: false,
             disk_asked: false,
             resetting: false,
-            cpu_series: Series::new(SERIES_LEN),
-            mem_series: Series::new(SERIES_LEN),
+            cpu_series: Series::new(Range::Minute),
+            mem_series: Series::new(Range::Minute),
         }
     }
 }
@@ -357,8 +356,8 @@ impl App {
                     );
                 }
                 if !matches!(g.state, State::Running) {
-                    g.cpu_series.clear();
-                    g.mem_series.clear();
+                    g.cpu_series = Series::new(Range::Minute);
+                    g.mem_series = Series::new(Range::Minute);
                 }
             }
         }
@@ -623,10 +622,10 @@ impl App {
                         }
                         g.memory = Some(memory(&s, host_mem));
                         if let Some(t) = g.cpu_tenths {
-                            g.cpu_series.push(f64::from(t) / 10.0);
+                            g.cpu_series.push(u64::from(t));
                         }
                         if let Some(m) = g.memory {
-                            g.mem_series.push(m.used as f64);
+                            g.mem_series.push(m.used);
                         }
                         g.prev_stats = Some(s);
                     }
@@ -833,8 +832,8 @@ impl App {
                     if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
                         g.def.options.cpu_limit = cpu;
                         g.def.options.memory_limit = memory;
-                        g.cpu_series.clear();
-                        g.mem_series.clear();
+                        g.cpu_series = Series::new(Range::Minute);
+                        g.mem_series = Series::new(Range::Minute);
                     }
                     if let Some(engine) = self.engine() {
                         worker::save(engine, self.defs_to_save(), tx.clone());
