@@ -96,17 +96,3 @@ jobs:
       - run: cargo test --locked -p groves-engine --test e2e -- --ignored --nocapture create_update
         env:
           GROVES_E2E_IMAGE: ${{ matrix.image }}
-
-  diag:
-    name: diag apt timing
-    runs-on: ubuntu-26.04
-    timeout-minutes: 25
-    steps:
-      - run: sudo apt-get update && sudo apt-get install -y podman
-      - run: |
-          for img in docker.io/library/ubuntu:24.04 docker.io/library/debian:13-slim; do
-            echo "=== $img default"; time podman run --rm $img sh -c 'apt-get update 2>&1 | tail -15'
-            echo "=== $img ipv4"; time podman run --rm $img sh -c 'apt-get -o Acquire::ForceIPv4=true update 2>&1 | tail -5'
-            echo "=== $img sources"; podman run --rm $img sh -c 'cat /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null | head -20'
-          done
-          cat /etc/resolv.conf; ip -6 addr | head -5; curl -m 10 -sI http://archive.ubuntu.com | head -1

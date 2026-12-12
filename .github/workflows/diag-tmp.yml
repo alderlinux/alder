@@ -1,0 +1,32 @@
+name: diag-tmp
+on:
+  pull_request:
+    paths: [".github/workflows/diag-tmp.yml"]
+jobs:
+  diag:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev pkg-config podman
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.98.0"
+      - run: systemctl --user start podman.socket
+      - name: run the Ubuntu round trip and watch it
+        env:
+          GROVES_E2E_IMAGE: docker.io/library/ubuntu:24.04
+        run: |
+          cargo test --locked -p groves-engine --test e2e --no-run 2>&1 | tail -2
+          (cargo test --locked -p groves-engine --test e2e -- --ignored --nocapture create_update > /tmp/e2e.log 2>&1; echo done > /tmp/e2e.done) &
+          sleep 100
+          for i in $(seq 1 14); do
+            echo "##### sample $i $(date +%T)"; tail -2 /tmp/e2e.log | cut -c1-150
+            ps -eo pid,ppid,stat,etime,pcpu,wchan:18,args --sort=-pcpu | head -8 | cut -c1-170
+            for p in $(pgrep -f "apt|dpkg" | head -3); do echo "pid $p: $(grep 'open files' /proc/$p/limits) fds=$(ls /proc/$p/fd 2>/dev/null | wc -l) $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-100)"; done
+            [ -f /tmp/e2e.done ] && break
+            sleep 30
+          done
+          podman exec $(podman ps -q | head -1) sh -c 'ulimit -n' 2>&1 | head -2
+          ulimit -n; cat /proc/self/limits | grep "open files"
+          tail -5 /tmp/e2e.log | cut -c1-200
