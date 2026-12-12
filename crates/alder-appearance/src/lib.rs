@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 
 use alder_theme_bridges::is_generated_line;
 
+pub mod kwin_input;
 pub mod notice;
 pub mod portal;
 pub mod service;

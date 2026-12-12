@@ -10,6 +10,9 @@ description = "The appearance service: the one writer of Alder's generated theme
 tier = "edge"
 layer = "app"
 
+[dev-dependencies]
+tempfile = "3"
+
 [dependencies]
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-log = { path = "../alder-log" }

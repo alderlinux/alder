@@ -438,6 +438,44 @@ fn set(shared: &Shared, method: &str, value: &str) -> Result<(), (&'static str, 
     take(shared, &config).map_err(|e| ("dev.alderlinux.Appearance1.Error.Failed", e))
 }
 
+/// Set what `input.toml` asks of every pointer and touchpad KWin has (#669).
+fn apply_devices(store: &Store) {
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return;
+    };
+    let port = crate::kwin_input::KwinDevices::new(conn, Some("org.kde.KWin"));
+    let (config, _) = store.get(&alder_config::areas::input::SCHEMA);
+    match alder_appearance_core::devices::apply_all(&port, &config) {
+        Ok(0) => {}
+        Ok(n) => tracing::info!("set {n} input device properties"),
+        Err(e) => tracing::info!("input devices: {e:?}"),
+    }
+}
+
+/// Apply again whenever KWin announces a device, so one plugged in later gets the settings.
+fn watch_devices(store: Rc<Store>) {
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return;
+    };
+    let subscription = conn.subscribe_to_signal(
+        Some("org.kde.KWin"),
+        Some("org.kde.KWin.InputDeviceManager"),
+        Some("deviceAdded"),
+        Some(crate::kwin_input::MANAGER_PATH),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |_| {
+            let store = store.clone();
+            // The device's properties are there a moment after the announcement.
+            glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+                apply_devices(&store);
+            });
+        },
+    );
+    // Held for the life of the process.
+    std::mem::forget(subscription);
+}
+
 /// The file changed: apply the choice it now gives, and say what is wrong with it, if anything.
 fn changed(shared: &Shared, config: &Config, diagnostics: &[Diagnostic]) {
     if let Err(e) = take(shared, config) {
@@ -487,6 +525,8 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
         changed(&follower, &update.config, &update.diagnostics);
     });
     shared.borrow_mut().following.push(following);
+    apply_devices(&store);
+    watch_devices(store.clone());
     // The desk's and the input's areas feed the same plan: a change there is derived too.
     for schema in [
         &alder_config::areas::desk::SCHEMA,
@@ -499,6 +539,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
             if let Err(e) = take(&follower, &config) {
                 tracing::warn!("{e}");
             }
+            apply_devices(&store);
         });
         shared.borrow_mut().following.push(followed);
     }

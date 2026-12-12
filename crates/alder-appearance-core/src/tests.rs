@@ -447,3 +447,146 @@ mod derived_tests {
         assert!(crate::derived().iter().any(|r| r.owns == "named keys"));
     }
 }
+
+mod device_tests {
+    use crate::devices::*;
+    use alder_config::areas::input::SCHEMA;
+    use alder_config::{Layer, Source, resolve};
+    use proptest::prelude::*;
+
+    fn config(text: &str) -> alder_config::Config {
+        resolve(
+            &SCHEMA,
+            &[Layer {
+                source: Source::User,
+                text,
+            }],
+        )
+        .0
+    }
+
+    #[test]
+    fn the_fake_passes_the_conformance_suite() {
+        let r = conformance(|| {
+            let fake = std::rc::Rc::new(FakeDevices::new(vec![
+                sample_mouse("m"),
+                sample_touchpad("t"),
+            ]));
+            let plugger = fake.clone();
+            (
+                RcPort(fake),
+                Box::new(move |id: &str| plugger.plug(sample_mouse(id))) as Box<dyn Fn(&str)>,
+            )
+        });
+        assert_eq!(r, Ok(()));
+    }
+
+    struct RcPort(std::rc::Rc<FakeDevices>);
+    impl InputDevices for RcPort {
+        fn list(&self) -> Result<Vec<Device>, DeviceError> {
+            self.0.list()
+        }
+        fn apply(&self, w: &DeviceWrite) -> Result<(), DeviceError> {
+            self.0.apply(w)
+        }
+    }
+
+    #[test]
+    fn a_fresh_desk_writes_nothing() {
+        let all = [sample_mouse("m"), sample_touchpad("t")];
+        assert!(devices(&config(""), &all).is_empty());
+    }
+
+    #[test]
+    fn default_writes_nothing_and_a_set_key_does() {
+        let all = [sample_touchpad("t")];
+        assert!(devices(&config("[touchpad]\ntap_to_click = \"default\"\n"), &all).is_empty());
+        assert_eq!(
+            devices(&config("[touchpad]\ntap_to_click = \"on\"\n"), &all),
+            vec![DeviceWrite {
+                device: "t".into(),
+                prop: Prop::TapToClick(true)
+            }]
+        );
+    }
+
+    fn arb_device() -> impl Strategy<Value = Device> {
+        (
+            "[a-z0-9]{1,6}",
+            any::<(bool, bool, bool, bool, bool, bool)>(),
+            0i32..4,
+            any::<(bool, bool, bool, bool, bool)>(),
+            -1.0f64..1.0,
+        )
+            .prop_map(|(id, f, tap, c, acc)| Device {
+                id,
+                pointer: f.0,
+                touchpad: f.1,
+                supports_left_handed: f.2,
+                supports_acceleration: f.3,
+                supports_flat: f.4,
+                supports_natural_scroll: f.5,
+                supports_disable_while_typing: c.0,
+                tap_fingers: tap,
+                left_handed: c.1,
+                acceleration: acc,
+                flat: c.2,
+                tap_to_click: c.3,
+                natural_scroll: c.4,
+                disable_while_typing: !c.4,
+            })
+    }
+
+    /// Distinct ids, so "the device" is unambiguous.
+    fn numbered(ds: Vec<Device>) -> Vec<Device> {
+        ds.into_iter()
+            .enumerate()
+            .map(|(i, d)| Device {
+                id: format!("event{i}"),
+                ..d
+            })
+            .collect()
+    }
+
+    const FULL: &str = "[pointer]\nleft_handed = true\nspeed = 0.3\nacceleration = \"flat\"\n[touchpad]\ntap_to_click = \"on\"\nnatural_scrolling = \"off\"\ndisable_while_typing = \"on\"\nspeed = 0.7\n";
+
+    proptest! {
+        /// Claim: a device never gets a write for a capability it lacks, a touchpad key never
+        /// goes to a mouse, a mouse key never to a touchpad, and nothing goes to a keyboard.
+        #[test]
+        fn writes_respect_capabilities_and_kinds(ds in proptest::collection::vec(arb_device(), 0..6)) {
+            let ds = numbered(ds);
+            let ws = devices(&config(FULL), &ds);
+            for w in &ws {
+                let d = ds.iter().find(|d| d.id == w.device).unwrap();
+                prop_assert!(d.pointer || d.touchpad);
+                match w.prop {
+                    Prop::LeftHanded(_) => prop_assert!(d.is_mouse() && d.supports_left_handed),
+                    Prop::Flat(_) => prop_assert!(d.is_mouse() && d.supports_flat),
+                    Prop::Acceleration(v) => {
+                        prop_assert!(d.supports_acceleration && (-1.0..=1.0).contains(&v));
+                    }
+                    Prop::TapToClick(_) => prop_assert!(d.touchpad && d.tap_fingers > 0),
+                    Prop::NaturalScroll(_) => prop_assert!(d.touchpad && d.supports_natural_scroll),
+                    Prop::DisableWhileTyping(_) => {
+                        prop_assert!(d.touchpad && d.supports_disable_while_typing);
+                    }
+                }
+            }
+        }
+
+        /// Claim: the same input gives the same writes, and applying them leaves nothing to write.
+        #[test]
+        fn deciding_is_stable_and_applying_finishes_the_job(ds in proptest::collection::vec(arb_device(), 0..6)) {
+            let ds = numbered(ds);
+            let c = config(FULL);
+            let ws = devices(&c, &ds);
+            prop_assert_eq!(&ws, &devices(&c, &ds));
+            {
+                let fake = FakeDevices::new(ds);
+                apply_all(&fake, &c).unwrap();
+                prop_assert!(devices(&c, &fake.list().unwrap()).is_empty());
+            }
+        }
+    }
+}

@@ -79,7 +79,7 @@ pub fn derived() -> &'static [Row] {
 const WHOLE: &str = "whole file";
 const KEYS: &str = "named keys";
 
-static ROWS: [Row; 18] = [
+static ROWS: [Row; 19] = [
     row(
         "~/.config/gtk-4.0/gtk.css",
         "CSS",
@@ -186,6 +186,12 @@ static ROWS: [Row; 18] = [
         "gsettings org.gnome.desktop.wm.preferences button-layout",
         "GSettings",
         "desk: windows.buttons_left, windows.buttons_right",
+        KEYS,
+    ),
+    row(
+        "KWin InputDevice properties (pointer and touchpad, live, per device)",
+        "D-Bus",
+        "input: pointer.*, touchpad.*",
         KEYS,
     ),
 ];

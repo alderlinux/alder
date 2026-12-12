@@ -23,6 +23,7 @@ dependencies = [
  "alder-theme-bridges",
  "gio",
  "glib",
+ "tempfile",
  "tracing",
 ]
 
