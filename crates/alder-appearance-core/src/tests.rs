@@ -650,3 +650,36 @@ mod device_tests {
         }
     }
 }
+
+#[test]
+fn auto_is_dark_exactly_when_the_sun_says_night() {
+    use alder_config::{Layer, Source, resolve};
+    let t = tokens();
+    let text = |s: &str| {
+        let layers = [Layer {
+            source: Source::User,
+            text: s,
+        }];
+        resolve(&alder_config::areas::appearance::SCHEMA, &layers).0
+    };
+    let auto = text("style = \"auto\"\n");
+    assert_eq!(
+        Preference::from_config_at(&auto, &t, true).style,
+        Style::Dark
+    );
+    assert_eq!(
+        Preference::from_config_at(&auto, &t, false).style,
+        Style::Light
+    );
+    // A fixed style ignores the sun.
+    let dark = text("style = \"dark\"\n");
+    let light = text("style = \"light\"\n");
+    assert_eq!(
+        Preference::from_config_at(&dark, &t, false).style,
+        Style::Dark
+    );
+    assert_eq!(
+        Preference::from_config_at(&light, &t, true).style,
+        Style::Light
+    );
+}

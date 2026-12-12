@@ -733,7 +733,7 @@ fn a_file_with_every_default_uncommented_resolves_to_the_defaults_without_diagno
 #[test]
 fn the_defaults_file_for_appearance_reads_well() {
     let t = defaults_file(&areas::appearance::SCHEMA);
-    assert!(t.contains("# The colour style of the desk and every app: \"light\" or \"dark\".\n# style = \"light\"\n"), "{t}");
+    assert!(t.contains("# The colour style of the desk and every app: \"light\", \"dark\", or \"auto\" to follow the sun (dark from an hour before sunset to sunrise).\n# style = \"light\"\n"), "{t}");
     assert!(t.contains("\n# [fonts]\n\n# The font of controls and menus"));
     assert!(t.contains("# interface = \"Inter 11\"\n"));
 }
@@ -787,4 +787,16 @@ fn the_desks_pins_default_to_what_the_shell_pins_today() {
     use areas::desk;
     let (c, _) = resolve(&desk::SCHEMA, &[]);
     assert_eq!(c.list(&desk::PINS), vec![Value::text("systemsettings")]);
+}
+
+#[test]
+fn auto_is_a_style_that_follows_the_sun() {
+    use crate::areas::appearance::*;
+    let (c, d) = resolve(&SCHEMA, &user("style = \"auto\"\n"));
+    assert!(d.is_empty(), "{d:?}");
+    assert!(follows_sun(&c));
+    // Until the sun says otherwise it is light.
+    assert_eq!(style(&c), Style::Light);
+    let (c, _) = resolve(&SCHEMA, &user("style = \"dark\"\n"));
+    assert!(!follows_sun(&c));
 }

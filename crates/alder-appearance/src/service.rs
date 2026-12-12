@@ -52,7 +52,7 @@ pub fn load_with(
     old_state: Option<&str>,
 ) -> (Preference, Vec<Diagnostic>) {
     let (config, diagnostics) = store.get(&appearance::SCHEMA);
-    let mut pref = Preference::from_config(&config, tokens);
+    let mut pref = Preference::from_config_at(&config, tokens, crate::sun::night_now());
     let given = |key| config.origin(key) != Origin::Default;
     if !given(&appearance::STYLE) && !given(&appearance::ACCENT) {
         let old = old_state
@@ -374,7 +374,7 @@ fn emit(shared: &Shared) {
 
 /// Take a new effective configuration: apply the plan if the choice changed, and tell the bus.
 fn take(shared: &Shared, config: &Config) -> Result<(), String> {
-    let next = Preference::from_config(config, &shared.borrow().tokens);
+    let next = Preference::from_config_at(config, &shared.borrow().tokens, crate::sun::night_now());
     let store = shared.borrow().store.clone();
     let planned = plan_for(&store, &shared.borrow().tokens, &next).map_err(|e| e.to_string())?;
     let before_plan = shared.borrow().applied.clone();
@@ -391,6 +391,22 @@ fn take(shared: &Shared, config: &Config) -> Result<(), String> {
         crate::portal::announce(conn, &before, &after);
     }
     Ok(())
+}
+
+/// With `style = "auto"`, switch when the sun's answer changed since the style was last applied.
+fn sun_tick(shared: &Shared) {
+    let store = shared.borrow().store.clone();
+    let (config, _) = store.get(&appearance::SCHEMA);
+    if !appearance::follows_sun(&config) {
+        return;
+    }
+    let night = crate::sun::night_now();
+    let want = Preference::from_config_at(&config, &shared.borrow().tokens, night).style;
+    if want != shared.borrow().pref.style
+        && let Err(e) = take(shared, &config)
+    {
+        tracing::warn!("{e}");
+    }
 }
 
 /// What the bus methods answer when `appearance.toml` cannot be written.
@@ -416,8 +432,8 @@ fn set(shared: &Shared, method: &str, value: &str) -> Result<(), (&'static str, 
     const INVALID: &str = "dev.alderlinux.Appearance1.Error.Invalid";
     let key = match method {
         "SetStyle" => {
-            if Style::parse(value).is_none() {
-                return Err((INVALID, format!("`{value}` is not light or dark")));
+            if Style::parse(value).is_none() && value != "auto" {
+                return Err((INVALID, format!("`{value}` is not light, dark or auto")));
             }
             &appearance::STYLE
         }
@@ -627,6 +643,12 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
             std::process::exit(1);
         },
     );
+    // `style = "auto"` changes with the sun: look once a minute, and again when a day-part moves.
+    let sun = shared.clone();
+    glib::timeout_add_seconds_local(60, move || {
+        sun_tick(&sun);
+        glib::ControlFlow::Continue
+    });
     glib::MainLoop::new(None, false).run();
     Ok(())
 }
