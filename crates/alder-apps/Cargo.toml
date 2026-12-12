@@ -9,11 +9,12 @@ description = "Which apps are installed, who opens what, and how an app is hande
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-domain", "alder-view", "groves-core"]
+allowed-deps = ["alder-domain", "alder-view", "alder-command", "groves-core"]
 
 [dependencies]
 alder-domain = { path = "../alder-domain" }
 alder-view = { path = "../alder-view" }
+alder-command = { path = "../alder-command" }
 groves-core = { path = "../core/groves-core" }
 
 [dev-dependencies]

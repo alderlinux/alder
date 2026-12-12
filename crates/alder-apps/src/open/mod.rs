@@ -7,11 +7,13 @@
 mod launcher;
 mod offer;
 mod plan;
+mod provider;
 mod target;
 
 pub use launcher::{FakeLauncher, LaunchError, Launcher, RunError, run};
 pub use offer::{Detail, Offer, OpenLabel, Snapshot, What, offers};
 pub use plan::{CODE_COMMAND, Launch, Refused, Step, plan};
+pub use provider::{OpenProvider, command, commands, entry_id};
 pub use target::{EntryKind, PathTarget, Role, Target, Url};
 
 #[cfg(test)]

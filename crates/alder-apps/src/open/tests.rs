@@ -486,3 +486,94 @@ fn any_door() -> impl Strategy<Value = Door> {
         grove.prop_map(Door::Groves),
     ]
 }
+
+// ---- the palette provider -----------------------------------------------------------------------
+
+mod provider {
+    use super::*;
+    use alder_command::{CommandTable, Context, Provider, search};
+
+    fn context() -> Context {
+        Context::new("files").unwrap_or_else(|_| panic!("context"))
+    }
+
+    #[test]
+    fn the_shared_commands_fit_an_apps_table_with_their_chords() {
+        let cmds = commands(&context()).unwrap_or_default();
+        assert_eq!(cmds.len(), OpenLabel::ALL.len());
+        // KB1: the table is refused if two commands answer one chord in one context.
+        assert!(CommandTable::new("dev.alderlinux.Files", cmds.clone()).is_ok());
+        let chords: Vec<(&str, String)> = cmds
+            .iter()
+            .filter_map(|c| c.chord().map(|k| (c.id().as_str(), k.to_string())))
+            .collect();
+        assert_eq!(
+            chords,
+            [
+                ("open.terminal", "Ctrl+Alt+T".to_owned()),
+                ("open.code", "Ctrl+Alt+C".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn rows_for_a_folder_in_a_grove_carry_the_details_and_run_back_to_the_offer() {
+        let p = OpenProvider::new(&folder("/home/u/Groves/web/src"), &snapshot(), &groves());
+        let rows = p.candidates().unwrap_or_default();
+        let titles: Vec<&str> = rows.iter().map(|c| c.entry.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            ["Open in Terminal", "Open in VS Code", "Show in Files"]
+        );
+        let subtitles: Vec<Option<&str>> = rows
+            .iter()
+            .map(|c| c.entry.subtitle.as_ref().map(|s| s.as_str()))
+            .collect();
+        assert_eq!(subtitles[0], Some("web is stopped; starts it first"));
+        assert_eq!(subtitles[2], None);
+        let keys: Vec<usize> = rows.iter().map(|c| c.entry.keys.len()).collect();
+        assert!(keys[0] > 0 && keys[1] > 0 && keys[2] == 0, "{keys:?}");
+        let first = rows
+            .first()
+            .map(|c| c.entry.id.clone())
+            .unwrap_or_else(|| panic!("a row"));
+        assert_eq!(first.as_str(), "open.terminal@web");
+        let offer = p.run(&first).unwrap_or_else(|| panic!("an offer"));
+        assert_eq!(offer.label, OpenLabel::Terminal);
+        // Running launches nothing: the offer goes to the plan.
+        assert!(plan(offer, &snapshot(), &groves()).is_ok());
+    }
+
+    #[test]
+    fn the_query_open_in_finds_the_rows() {
+        let p = OpenProvider::new(&folder("/home/u/Documents"), &snapshot(), &groves());
+        let found = search("open in", &[&p as &dyn Provider], 10).unwrap_or_default();
+        assert!(found.len() >= 2, "{found:?}");
+        let terminal = search("terminal", &[&p as &dyn Provider], 10).unwrap_or_default();
+        assert!(
+            terminal
+                .iter()
+                .any(|c| c.entry.title.as_str() == "Open in Terminal")
+        );
+    }
+
+    #[test]
+    fn a_chord_is_on_one_row_per_label() {
+        // The same folder, offered on the host and in a grove, would be two Terminal rows.
+        let p = OpenProvider::from_offers({
+            let mut v = offers(&folder("/home/u/Documents"), &snapshot(), &groves());
+            v.extend(offers(
+                &folder("/home/u/Groves/rust"),
+                &snapshot(),
+                &groves(),
+            ));
+            v
+        });
+        let rows = p.candidates().unwrap_or_default();
+        let with_keys = rows
+            .iter()
+            .filter(|c| c.entry.title.as_str() == "Open in Terminal" && !c.entry.keys.is_empty())
+            .count();
+        assert_eq!(with_keys, 1);
+    }
+}
