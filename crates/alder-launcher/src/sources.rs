@@ -4,6 +4,7 @@
 
 use alder_apps::{Apps as AppsPort, IconName, Origin};
 use alder_domain::quantity::{self, Form, Timestamp};
+use groves_core::port::GroveInfo;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -45,7 +46,7 @@ fn gicon(icon: &IconName) -> gio::Icon {
 
 /// Apps and System Settings pages, from the `Apps` port. A page is a `kcm_*` entry; it opens with
 /// its own `Exec`. Keys are `<id>.desktop`, as the launcher has always kept them.
-pub fn apps(pins: &[String], source: &dyn AppsPort) -> Apps {
+pub fn apps(pins: &[String], source: &dyn AppsPort, groves: &[GroveInfo]) -> Apps {
     let mut out = Apps::default();
     let Ok(list) = source.list() else {
         return out;
@@ -82,6 +83,7 @@ pub fn apps(pins: &[String], source: &dyn AppsPort) -> Apps {
             e.detail = name.clone();
             e.keywords.push(name.clone());
         }
+        e.chip = crate::groves::chip_of_app(&app.origin, groves);
         e.trailing = "Open".into();
         out.entries.push(e);
         let cats: Vec<&str> = app.categories.iter().map(String::as_str).collect();
@@ -221,7 +223,7 @@ mod tests {
         let mut rust = app("code", "Code");
         rust.origin = Origin::Grove(GroveName::parse("rust").unwrap_or_else(|| panic!("a name")));
         let host = app("org.example.Notes", "Notes");
-        let got = apps(&[], &FakeApps::with_entries(vec![rust, host]));
+        let got = apps(&[], &FakeApps::with_entries(vec![rust, host]), &[]);
         let from_grove: Vec<(&str, bool)> = got
             .grid
             .iter()
@@ -239,7 +241,7 @@ mod tests {
         hidden.shown = false;
         let mut page = app("kcm_fonts", "Fonts");
         page.shown = false;
-        let got = apps(&[], &FakeApps::with_entries(vec![hidden, page]));
+        let got = apps(&[], &FakeApps::with_entries(vec![hidden, page]), &[]);
         assert!(got.grid.is_empty());
         assert_eq!(got.entries.len(), 1);
         assert_eq!(got.entries[0].kind, Kind::Setting);
@@ -251,6 +253,7 @@ mod tests {
         let got = apps(
             &["org.example.Notes".to_owned()],
             &FakeApps::with_entries(vec![app("org.example.Notes", "Notes")]),
+            &[],
         );
         assert!(got.grid[0].pinned);
     }

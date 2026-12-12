@@ -5,17 +5,22 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use alder_apps::open::{Launch, Launcher as LaunchPort};
+use alder_apps::open::{Launch, Launcher as LaunchPort, plan, run};
 use alder_kwin::{Event, KwinWindows};
+use alder_shell_model::launcher::GroveChip;
 use alder_shell_model::launcher::{
     self, Category, Entry, Filter, GridApp, Group, Kind, Surface, grid, move_selection, search,
 };
 use alder_shell_model::{Desktops, WindowList};
+use alder_view::{Chip, Monogram, Text};
+use groves_client::GroveClient;
+use groves_core::location::Roots;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+use crate::groves::{self, GroveRows};
 use crate::sources::{self, Apps};
 
 /// Everything that changes while the launcher is used.
@@ -25,6 +30,7 @@ struct State {
     category: Category,
     selected: usize,
     apps: Apps,
+    groves: GroveRows,
     files: Vec<Entry>,
     list: WindowList,
     desktops: Desktops,
@@ -190,6 +196,7 @@ impl Launcher {
                 category: Category::All,
                 selected: 0,
                 apps: Apps::default(),
+                groves: GroveRows::default(),
                 files: Vec::new(),
                 list: WindowList::new(),
                 desktops: Desktops::new(),
@@ -354,10 +361,14 @@ impl Launcher {
     fn reload(&self) {
         let pins = launcher::pins(std::env::var("ALDER_PINS").ok().as_deref());
         let mut s = self.st.borrow_mut();
-        s.apps = sources::apps(
-            &pins,
-            &alder_apps_gio::GioApps::new(alder_apps_gio::Dirs::from_environment()),
-        );
+        let apps = alder_apps_gio::GioApps::new(alder_apps_gio::Dirs::from_environment());
+        let home = glib::home_dir();
+        // Groves is asked, not started: with it off the bus there are simply no grove rows.
+        s.groves = match connect_groves(&home) {
+            Some(client) => groves::load(&client, &apps, &home),
+            None => GroveRows::default(),
+        };
+        s.apps = sources::apps(&pins, &apps, &s.groves.infos);
         s.filter = Filter::All;
         s.category = Category::All;
         s.selected = 0;
@@ -443,6 +454,7 @@ impl Launcher {
             .collect();
         let mut v = s.apps.entries.clone();
         v.extend(s.files.iter().cloned());
+        v.extend(s.groves.entries.iter().cloned());
         v.extend(sources::windows(&s.list, &s.desktops, &names));
         v
     }
@@ -454,6 +466,13 @@ impl Launcher {
                 Some(i) => gtk::Image::from_gicon(i),
                 None => gtk::Image::from_icon_name("application-x-executable"),
             },
+            Kind::Grove => gtk::Image::from_icon_name("package-x-generic-symbolic"),
+            Kind::Offer => gtk::Image::from_icon_name(
+                s.groves
+                    .offers
+                    .get(&e.key)
+                    .map_or("go-next-symbolic", |o| o.label.icon()),
+            ),
             Kind::File => gtk::Image::from_icon_name(if e.trailing == "Folder" {
                 "folder-symbolic"
             } else {
@@ -539,12 +558,17 @@ impl Launcher {
         ic.set_size_request(30, 30);
         ic.set_halign(gtk::Align::Center);
         ic.set_valign(gtk::Align::Center);
-        let img = self.icon_for(e);
-        img.set_halign(gtk::Align::Center);
-        if !matches!(e.kind, Kind::App | Kind::Window) {
-            ic.add_css_class("ic");
+        match (e.kind, &e.chip) {
+            (Kind::Grove, Some(c)) => ic.append(&grove_tile(c)),
+            _ => {
+                let img = self.icon_for(e);
+                img.set_halign(gtk::Align::Center);
+                if !matches!(e.kind, Kind::App | Kind::Window) {
+                    ic.add_css_class("ic");
+                }
+                ic.append(&img);
+            }
         }
-        ic.append(&img);
         row.append(&ic);
         let name = gtk::Label::new(Some(&e.name));
         name.add_css_class("name");
@@ -558,11 +582,16 @@ impl Launcher {
         let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
         row.append(&spacer);
+        // The grove chip, where an exported app or a grove's handoff says which grove it is for.
+        // A grove's own row says it with its tile instead.
+        if let (Some(c), false) = (&e.chip, e.kind == Kind::Grove) {
+            row.append(&grove_chip(c));
+        }
         if on {
-            let t = gtk::Label::new(Some(if e.kind == Kind::Window {
-                "Open window"
-            } else {
-                "Open"
+            let t = gtk::Label::new(Some(match e.kind {
+                Kind::Window => "Open window",
+                Kind::Grove => "Open in Terminal",
+                Kind::App | Kind::Setting | Kind::File | Kind::Offer => "Open",
             }));
             t.add_css_class("where");
             row.append(&t);
@@ -629,6 +658,39 @@ impl Launcher {
         c
     }
 
+    /// Carries out the offer behind `key`: the plan checks the grove again, starts it if it is
+    /// stopped, and the launcher port starts the app.
+    fn hand_off(&self, key: &str) {
+        let (offer, snapshot, infos) = {
+            let s = self.st.borrow();
+            let Some(offer) = s.groves.offers.get(key) else {
+                tracing::warn!("no handoff for {key}");
+                return;
+            };
+            (
+                offer.clone(),
+                s.groves.snapshot.clone(),
+                s.groves.infos.clone(),
+            )
+        };
+        let steps = match plan(&offer, &snapshot, &infos) {
+            Ok(steps) => steps,
+            Err(e) => {
+                tracing::warn!("{key}: {e}");
+                return;
+            }
+        };
+        let home = glib::home_dir();
+        let Some(client) = connect_groves(&home) else {
+            tracing::warn!("{key}: Groves is not running");
+            return;
+        };
+        let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
+        if let Err(e) = run(&steps, &client, &launcher) {
+            tracing::warn!("{key}: {e}");
+        }
+    }
+
     fn open_app(self: &Rc<Self>, key: &str) {
         launch(key);
         self.set_surface(Surface::Hidden);
@@ -637,6 +699,8 @@ impl Launcher {
     fn open(self: &Rc<Self>, e: &Entry) {
         match e.kind {
             Kind::App | Kind::Setting => launch(&e.key),
+            Kind::Offer => self.hand_off(&e.key),
+            Kind::Grove => self.hand_off(&format!("open.terminal@{}", e.key)),
             Kind::File => {
                 let f = gio::File::for_path(&e.key);
                 if let Err(err) =
@@ -652,6 +716,34 @@ impl Launcher {
             }
         }
         self.set_surface(Surface::Hidden);
+    }
+}
+
+fn connect_groves(home: &std::path::Path) -> Option<GroveClient> {
+    let roots = Roots {
+        home: home.to_path_buf(),
+        groves: home.join("Groves"),
+    };
+    GroveClient::connect(roots).ok()
+}
+
+/// The tile of a grove: its letter in its dye.
+fn grove_tile(c: &GroveChip) -> gtk::Widget {
+    match Monogram::new(c.monogram) {
+        Ok(m) => alder_ui::widgets::monogram(m, c.dye, false),
+        Err(_) => gtk::Label::new(None).upcast(),
+    }
+}
+
+/// The grove chip of the kit: the small tile, then the name.
+fn grove_chip(c: &GroveChip) -> gtk::Widget {
+    match Monogram::new(c.monogram) {
+        Ok(monogram) => alder_ui::widgets::chip(&Chip::Grove {
+            monogram,
+            dye: c.dye,
+            name: Text::new(c.name.clone()),
+        }),
+        Err(_) => gtk::Label::new(Some(&c.name)).upcast(),
     }
 }
 

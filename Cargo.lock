@@ -126,14 +126,18 @@ version = "0.1.0"
 dependencies = [
  "alder-apps",
  "alder-apps-gio",
+ "alder-command",
  "alder-domain",
  "alder-kwin",
  "alder-log",
  "alder-shell-model",
  "alder-tokens",
  "alder-ui",
+ "alder-view",
  "gio-unix",
  "glib-unix",
+ "groves-client",
+ "groves-core",
  "gtk4",
  "gtk4-layer-shell",
  "tracing",
@@ -219,6 +223,7 @@ version = "0.1.0"
 dependencies = [
  "alder-command",
  "alder-domain",
+ "alder-view",
  "proptest",
 ]
 
