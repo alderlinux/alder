@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Settings, Backup, the states of the page</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="files2.css"><link rel="stylesheet" href="stages.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="backup.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="stages.js"></script><script src="backup.js"></script>
+<body><script>
+const { icon, appIcon } = Alder, B = Backup;
+const cell = (title, text, html) => `<div class="bk-cell"><div class="cap"><b>${title}</b><span>${text}</span></div><div class="pg">${html}</div></div>`;
+document.body.innerHTML = `<div class="board theme-light bk-board">
+  <div style="display:flex;align-items:flex-end;gap:18px">
+    ${appIcon('settings', 52)}
+    <div><h1>Settings, Backup: the states of the page</h1><p class="lede" style="margin-top:6px">Each state says what happened, what is safe and what to do. The last good backup is always named.</p></div>
+  </div>
+  <div class="stamp">ALDER v3 · 13e<br>docs/rfcs/2026-12-12-home-backup.md</div>
+  <div class="bk-cols">
+    ${cell('Not set up yet', 'The first thing the page says.', B.emptyState())}
+    ${cell('Running', 'Files and bytes, and Cancel. Nothing else changes.', B.top('running'))}
+    ${cell('The drive is not connected', 'Back up now waits; the last backup is named.', B.top('absent'))}
+    ${cell('Finished, with files that could not be read', 'A count that opens the list. The rest was copied.', B.top('skipped'))}
+    ${cell('Failed: the drive was removed', 'The earlier backup is intact, and the page says so.', B.top('failed'))}
+    ${cell('A drive that cannot be used', 'Refused when chosen, with the reason and the way out.', B.unusable())}
+    ${cell('A backup this account cannot read', 'Found before anything is written; nothing was copied.', B.top('unreadable'))}
+    ${cell('A setting kept by another tool', 'Says which setting did not change, and where it lives.', B.managed())}
+  </div></div>`;
+</script></body>

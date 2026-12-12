@@ -25,6 +25,10 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | The v3 set: `02` to `10b`, `13`, `13b` | `DP-V3-1` to `-10` | 7 S, 3 L | M2 |
 | [`m2-1-system-updates.png`](mockups/m2-1-system-updates.png) | `DP-M2-1-1` to `-8` | 7 S, 1 L | M2 |
 | [`m2-2-welcome.png`](mockups/m2-2-welcome.png) | `DP-M2-2-1` to `-5` | 4 S, 1 L | M2 |
+| [`13c`](mockups/13c-settings-backup.png) and [`13d`](mockups/13d-settings-backup-dark.png) | `DP-13C-1` to `-7` | 6 S, 1 L | Apps: Settings |
+| [`13e-settings-backup-states.png`](mockups/13e-settings-backup-states.png) | `DP-13E-1` to `-7` | 7 S | Apps: Settings |
+| [`13f-settings-restore.png`](mockups/13f-settings-restore.png) | `DP-13F-1` to `-6` | 6 S | Apps: Settings |
+| [`m2-2b`](mockups/m2-2b-welcome-restore.png) and [`m2-2c`](mockups/m2-2c-welcome-restore-dark.png) | `DP-M2-2B-1` to `-4` | 3 S, 1 L | M2 |
 | [`m2-3-maximised.png`](mockups/m2-3-maximised.png) | `DP-M2-3-1` to `-4` | 3 S, 1 L | M2 |
 | [`m3-1-installer.png`](mockups/m3-1-installer.png) | `DP-M3-1-1` to `-7` | 6 S, 1 L | 1.0 |
 | [`m3-2-first-run.png`](mockups/m3-2-first-run.png) | `DP-M3-2-1` to `-5` | 4 S, 1 L | 1.0 |
