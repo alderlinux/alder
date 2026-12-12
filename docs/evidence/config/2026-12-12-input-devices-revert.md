@@ -14,3 +14,17 @@ Tests: `removing_every_key_reverts_what_alder_set` (apply A, then empty, equals 
 `keys_alder_never_set_are_left_alone`, and the shared conformance suite, which also runs against the
 KWin adapter through the stub bus.
 Not run: a live apply in the VM (the dev VM was in use by another lane).
+
+## Live check, dev VM (12 December 2026)
+
+KWin 6.8.4 in the dev VM, `alder-appearance serve` started by hand, a hot-plugged `usb-mouse` (`event5`) and the USB tablet (`event4`). Baseline: every device at its defaults (`leftHanded` false, `pointerAcceleration` 0.0, flat profile false). `input.toml` held `left_handed = true`, `speed = 0.5`, `acceleration = "flat"`.
+
+| Step | Result |
+| --- | --- |
+| Service starts | `event5`: left-handed, 0.5, flat. `event4` (supports left-handed only): left-handed. `input-applied` lists the three keys. |
+| `input.toml` cut to `speed = 0.5` while the service runs | `event5`: left-handed false, flat false, speed 0.5 stays. `input-applied` is `pointer.speed`. |
+| File emptied while the service runs | `input-applied` is empty. |
+| Keys restored, service stopped, file emptied while it is off, service started | Both devices back at defaults (`pointerAcceleration` 0.0, not left-handed): the remembered key set reverted what was set before the restart. |
+| `leftHanded` set by hand on `event5` with an empty `input.toml`, service restarted | Still true: a key Alder never set is left alone. |
+
+Not exercised: a touchpad (the VM has none), so the touchpad keys are covered by the conformance suite and the stub bus only.
