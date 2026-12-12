@@ -4,6 +4,7 @@ members = [
     "crates/*",
     "tools/xtask",
     "tools/gallery",
+    "tools/fake-groves",
     "crates/kernel/groves-kernel",
     "crates/core/groves-core",
     "crates/adapters/groves-podman",

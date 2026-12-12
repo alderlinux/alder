@@ -52,6 +52,16 @@ cargo xtask shot --out shots/gallery-light.png --size 960x720 [--scale 2] -- tar
 
 **Measured** (Fedora 45 container, the gallery's palette and type pages at 960x720, scale 2): 3.4 to 4.0 s from start to PNG; two runs are byte-identical (same SHA-256). This holds for one machine and one container image; the reference-comparison check will need a tolerance until it has been measured across runners. Issue #49 (layer-shell surfaces) can reuse this session, since sway implements layer-shell; the program must be a layer surface, not an xdg window, and the fullscreen rule does not apply to it.
 
+**A session with a service, a bus and a typed query.** `--bus` gives the shot a private session bus (dbus-daemon, so nothing of the developer's own bus is used); `--with <cmd>` starts a fake service on it first; `--then <cmd>` runs a command 1.5 s after the program (a resident app is opened by activating it); `--type <text>` types into the focused surface with wtype; `--layer` waits for the output to change instead of for a window, for layer-shell surfaces. The product has no fixture mode: its data comes from a fake on the bus. `tools/fake-groves` (dev-only, in no image) serves `dev.alderlinux.Groves1` with two fixture groves (`rust`, running, 14 updates; `web`, stopped) or with the groves given as `name:state[:image[:updates]]` arguments, and is the fake for the launcher, Files, Monitor and Terminal. The launcher, as in #626:
+
+```sh
+image/vm/dev-build.sh build -p alder-launcher -p fake-groves
+image/vm/dev-build.sh xtask shot --out shots/launcher-rust.png --size 1280x800 --bus --layer \
+  --with target/debug/fake-groves --type rust \
+  --then "gdbus call --session --dest dev.alderlinux.Launcher --object-path /dev/alderlinux/Launcher --method org.gtk.Actions.Activate toggle-search [] {}" \
+  -- target/debug/alder-launcher
+```
+
 **Needs** sway and grim. `image/vm/dev-build.sh`'s container has them (`image/vm/dev-build.sh xtask shot ...`). Elsewhere: `dnf install sway grim`, and in a container without file capabilities `setcap -r /usr/bin/sway` (sway ships with `cap_sys_nice`, which a rootless container cannot grant, so it will not start).
 
 **The gallery** (`tools/gallery`, `gallery [--scheme light|dark] [--page NAME] [--size WxH]`) shows the palette's swatches and the type scale from the tokens through `alder_ui::stylesheet`. Each kit widget issue adds a page: a function in its own module and one line in `PAGES` in `tools/gallery/src/pages.rs`. CI renders it in light and dark and uploads the PNGs as the `gallery-shots` artefact.
