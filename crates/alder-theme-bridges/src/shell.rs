@@ -353,6 +353,11 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 .lpanel .res .name {{ font-weight: 560; font-size: {body_lg}px; }}
 .lpanel .res .detail {{ color: @alder-ink-3; font-size: 12.5px; margin-left: 4px; }}
 .lpanel .res .where {{ color: @alder-ink-3; font-size: {small}px; }}
+.lpanel .home-pins {{ padding: 4px 10px 8px 10px; }}
+.lpanel .home-tile {{ padding: 10px 4px 8px 4px; border-radius: 12px; }}
+.lpanel .home-tile.on {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
+.lpanel .home-tile label {{ font-size: 12.5px; font-weight: 500; }}
+.lpanel .all-apps {{ color: @alder-ink-2; font-size: 12.5px; padding: 0 22px 0 0; margin-top: 8px; }}
 .lpanel .empty {{ color: @alder-ink-3; padding: 22px; }}
 .lpanel .lfoot {{ min-height: 44px; padding: 0 18px; border-top: 1px solid @alder-hairline;
   background: @alder-fill-1; color: @alder-ink-2; font-size: {small}px; }}

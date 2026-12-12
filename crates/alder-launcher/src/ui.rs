@@ -555,8 +555,27 @@ impl Launcher {
         let q = self.entry.text().to_string();
         let filter = self.st.borrow().filter;
         let entries = self.all_entries();
-        let groups: Vec<Group> = search(&entries, &q, filter);
-        let flat: Vec<Entry> = launcher::flatten(&groups).into_iter().cloned().collect();
+        // Before anything is typed, under All: the start page of `04-launcher`.
+        let at_home = q.trim().is_empty() && filter == Filter::All;
+        let pins: Vec<alder_shell_model::AppId> = self
+            .st
+            .borrow()
+            .pins
+            .iter()
+            .map(|p| alder_shell_model::AppId::new(p))
+            .collect();
+        let home = launcher::home(&entries, &pins);
+        let mut groups: Vec<Group> = search(&entries, &q, filter);
+        if at_home {
+            // The groves stay below the start page; apps and the rest are in Pinned and the grid.
+            groups.retain(|g| matches!(g.kind, Kind::Grove | Kind::Offer));
+        }
+        let mut flat: Vec<Entry> = if at_home {
+            home.flat().into_iter().cloned().collect()
+        } else {
+            Vec::new()
+        };
+        flat.extend(launcher::flatten(&groups).into_iter().cloned());
         let selected = {
             let mut s = self.st.borrow_mut();
             s.selected = s.selected.min(flat.len().saturating_sub(1));
@@ -585,6 +604,42 @@ impl Launcher {
             self.results.remove(&c);
         }
         let mut index = 0usize;
+        if at_home && !home.pinned.is_empty() {
+            let head = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let h = gtk::Label::new(Some("PINNED"));
+            h.add_css_class("sec");
+            h.set_xalign(0.0);
+            h.set_hexpand(true);
+            head.append(&h);
+            let all = gtk::Button::with_label("All apps \u{203a}");
+            all.add_css_class("flat");
+            all.add_css_class("all-apps");
+            let l = self.clone();
+            all.connect_clicked(move |_| l.toggle(Surface::Grid));
+            head.append(&all);
+            self.results.append(&head);
+            let tiles = gtk::FlowBox::new();
+            tiles.add_css_class("home-pins");
+            tiles.set_selection_mode(gtk::SelectionMode::None);
+            tiles.set_max_children_per_line(7);
+            tiles.set_min_children_per_line(7);
+            tiles.set_homogeneous(true);
+            for e in &home.pinned {
+                tiles.append(&self.pinned_tile(e, index == selected));
+                index += 1;
+            }
+            self.results.append(&tiles);
+        }
+        if at_home && !home.recent.is_empty() {
+            let h = gtk::Label::new(Some("PICK UP WHERE YOU LEFT OFF"));
+            h.add_css_class("sec");
+            h.set_xalign(0.0);
+            self.results.append(&h);
+            for e in &home.recent {
+                self.results.append(&self.row(e, index == selected));
+                index += 1;
+            }
+        }
         for g in &groups {
             let h = gtk::Label::new(Some(&g.kind.heading().to_uppercase()));
             h.add_css_class("sec");
@@ -595,11 +650,36 @@ impl Launcher {
                 index += 1;
             }
         }
-        if groups.is_empty() {
+        if flat.is_empty() {
             let l = gtk::Label::new(Some("Nothing found"));
             l.add_css_class("empty");
             self.results.append(&l);
         }
+    }
+
+    /// A pinned app on the start page: its icon over its name, as in `04-launcher`.
+    fn pinned_tile(self: &Rc<Self>, e: &Entry, on: bool) -> gtk::Box {
+        let tile = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        tile.add_css_class("home-tile");
+        if on {
+            tile.add_css_class("on");
+        }
+        let img = self.icon_for(e);
+        img.set_pixel_size(40);
+        img.set_halign(gtk::Align::Center);
+        tile.append(&img);
+        let name = gtk::Label::new(Some(&e.name));
+        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        name.set_max_width_chars(10);
+        tile.append(&name);
+        let click = gtk::GestureClick::new();
+        let (l, e) = (self.clone(), e.clone());
+        click.connect_released(move |g, _, _, _| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+            l.open(&e);
+        });
+        tile.add_controller(click);
+        tile
     }
 
     fn row(self: &Rc<Self>, e: &Entry, on: bool) -> gtk::Box {
