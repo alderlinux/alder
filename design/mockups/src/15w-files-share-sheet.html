@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, the Share sheet</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="share.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="files2.js"></script><script src="share.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, S = Share;
+// Share opens a sheet over the window: the name, who may open it, what that means, the address in both forms. Share is the one copper button.
+document.body.innerHTML = desk('dawn', `
+  ${S.sideApp({ ...F.GEOM, side: { current: 'pictures' } }, {
+    shared: false,
+    head: F.head({ path: [[icon('house', 15), 'Home']] }), body: S.home({ shared: false }),
+    foot: F.foot('<span>1 selected</span>', '<span>212 GB free</span>'),
+    overlay: S.before() })}
+  ${Scenes.bar({ focus: 'files' })}
+`);
+</script></body>
