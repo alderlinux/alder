@@ -2,7 +2,7 @@
 # Copy the line you want to change into ~/.config/alder/appearance.toml and remove the leading "# ".
 # Generated from the schema by `cargo xtask config-defaults`; do not edit.
 
-# The colour style of the desk and every app: "light" or "dark".
+# The colour style of the desk and every app: "light", "dark", or "auto" to follow the sun (dark from an hour before sunset to sunrise).
 # style = "light"
 
 # The accent colour, by name.

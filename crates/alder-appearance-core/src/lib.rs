@@ -78,9 +78,20 @@ impl Preference {
     /// An accent the tokens do not define is the default accent: the file's other keys still
     /// apply.
     pub fn from_config(config: &alder_config::Config, tokens: &Tokens) -> Self {
+        Self::from_config_at(config, tokens, false)
+    }
+
+    /// The same, with the sun's answer: `style = "auto"` is dark while `night` is true (the edge
+    /// knows the clock and the place; this stays a function of its arguments).
+    pub fn from_config_at(config: &alder_config::Config, tokens: &Tokens, night: bool) -> Self {
         use alder_config::areas::appearance;
         let mut p = Self::defaults(tokens);
-        if appearance::style(config) == alder_config::areas::appearance::Style::Dark {
+        let dark = if appearance::follows_sun(config) {
+            night
+        } else {
+            appearance::style(config) == alder_config::areas::appearance::Style::Dark
+        };
+        if dark {
             p.style = Style::Dark;
         }
         let accent = appearance::accent(config);

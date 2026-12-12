@@ -18,6 +18,7 @@ dependencies = [
  "alder-appearance-core",
  "alder-config",
  "alder-config-gio",
+ "alder-daylight",
  "alder-domain",
  "alder-log",
  "alder-theme-bridges",

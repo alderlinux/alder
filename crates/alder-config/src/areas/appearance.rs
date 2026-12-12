@@ -10,12 +10,12 @@ use crate::value::Kind;
 
 pub const AREA: Area = Area::new("appearance");
 
-/// `style`: `"light"` or `"dark"`.
+/// `style`: `"light"`, `"dark"`, or `"auto"` (follow the sun: dark from an hour before sunset to sunrise).
 pub static STYLE: Key = Key {
     path: "style",
-    kind: Kind::OneOf(&["light", "dark"]),
+    kind: Kind::OneOf(&["light", "dark", "auto"]),
     fallback: Fallback::Text("light"),
-    description: "The colour style of the desk and every app: \"light\" or \"dark\".",
+    description: "The colour style of the desk and every app: \"light\", \"dark\", or \"auto\" to follow the sun (dark from an hour before sunset to sunrise).",
     earlier: &[],
 };
 
@@ -140,6 +140,11 @@ pub fn style(config: &Config) -> Style {
         "dark" => Style::Dark,
         _ => Style::Light,
     }
+}
+
+/// Whether the style follows the sun (`style = "auto"`).
+pub fn follows_sun(config: &Config) -> bool {
+    config.text(&STYLE) == "auto"
 }
 
 /// The accent's name in a configuration of this area.

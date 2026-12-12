@@ -27,6 +27,7 @@ pub mod kwin_input;
 pub mod notice;
 pub mod portal;
 pub mod service;
+pub mod sun;
 
 #[derive(Debug)]
 pub enum Error {

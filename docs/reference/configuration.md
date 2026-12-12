@@ -42,7 +42,7 @@ file = ""
 
 | Key | Type | Default | What it does | Earlier names |
 | --- | --- | --- | --- | --- |
-| `style` | one of `light`, `dark` | `"light"` | The colour style of the desk and every app: "light" or "dark". |  |
+| `style` | one of `light`, `dark`, `auto` | `"light"` | The colour style of the desk and every app: "light", "dark", or "auto" to follow the sun (dark from an hour before sunset to sunrise). |  |
 | `accent` | the name of an accent | `"copper"` | The accent colour, by name. |  |
 | `icon_theme` | text | `"breeze"` | The icon theme, by its folder name under /usr/share/icons. |  |
 | `fonts.interface` | font, `Family Size` | `"Inter 11"` | The font of controls and menus, with its size in points. |  |
