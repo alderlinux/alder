@@ -10,8 +10,8 @@
 //! ([`WindowList::snapshot`] and the property test `rebuilt_equals_watched`).
 //!
 //! Handles ([`WindowId`], [`DesktopId`]) are issued by the adapter for one compositor connection
-//! and mean nothing after it ends. The shell process exits and is restarted when the connection
-//! is lost, so no handle outlives its connection.
+//! and carry its [`Epoch`]; they mean nothing after it ends. The shell process exits and is
+//! restarted when the connection is lost, so no handle outlives its connection.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,59 +21,8 @@ pub mod notify;
 pub mod preview;
 pub mod quick;
 pub mod tray;
-use std::fmt;
 
-/// Identity of one toplevel window, as the adapter names it for the lifetime of the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct WindowId(pub u32);
-
-impl fmt::Display for WindowId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "w{}", self.0)
-    }
-}
-
-/// Identity of one virtual desktop (a workspace), as the adapter names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct DesktopId(pub u32);
-
-impl fmt::Display for DesktopId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "d{}", self.0)
-    }
-}
-
-/// Identity of an application: the desktop-file id without its `.desktop` suffix
-/// (`org.kde.konsole`). Windows with the same `AppId` share one taskbar icon.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct AppId(String);
-
-impl AppId {
-    /// Normalise what a client reports: trim, drop a trailing `.desktop`. An empty id becomes
-    /// [`AppId::unknown`].
-    pub fn new(raw: &str) -> Self {
-        let t = raw.trim();
-        let t = t.strip_suffix(".desktop").unwrap_or(t);
-        if t.is_empty() {
-            Self::unknown()
-        } else {
-            AppId(t.to_owned())
-        }
-    }
-    /// Windows that report no application id.
-    pub fn unknown() -> Self {
-        AppId(String::from("(unknown)"))
-    }
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for AppId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+pub use alder_domain::{AppId, DesktopId, Epoch, OutputId, WindowId};
 
 /// The window states the taskbar cares about.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

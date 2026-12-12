@@ -17,4 +17,4 @@ vte4 = "0.10"
 
 [package.metadata.tauten]
 tier = "edge"
-layer = "ui"
+layer = "app"

@@ -1,0 +1,23 @@
+# Placement is derived from each manifest, not a second per-crate list. Tools
+# are checked for placement and closed-consumer edges but are not a product ring.
+[ring]
+kernel = 0
+domain = 1
+model = 1
+adapter = 2
+ui = 3
+app = 4
+
+[closed]
+groves-podman = ["groves-engine", "groves-ui", "groves"]
+groves-engine = ["groves-ui", "groves"]
+alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-lockd", "alder-wallpaper"]
+
+# Well-known names served by the workspace (not services it only calls).
+[bus]
+"org.alder.Launcher" = "alder-launcher"
+"org.alder.QuickSettings" = "alder-quick-settings"
+"org.alder.Notifyd" = "alder-notifyd"
+"org.freedesktop.Notifications" = "alder-notifyd"
+"org.kde.StatusNotifierWatcher" = "alder-tray"
+"org.kde.StatusNotifierHost-<pid>" = "alder-tray"

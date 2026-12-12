@@ -1,5 +1,5 @@
-// Terminal (dev.alderlinux.Terminal): Alder's own terminal, after 1.0. The cell grid is libghostty's (libghostty-vt
-// for parsing and state, drawn by Alder's renderer); everything around it is Alder's GTK 4 + libadwaita: the window,
+// Terminal (dev.alderlinux.Terminal): Alder's own terminal, after 1.0. The cell grid is VTE's (vte4, GTK 4, drawn
+// through GSK); everything around it is Alder's GTK 4 + libadwaita: the window,
 // tabs, splits, the new-tab menu, the command palette, search, settings and the quick terminal.
 // One story across the pages: "work" (Ubuntu) is the default grove, so a new window opens there; "rust" (Fedora)
 // carries the builds; the host, "Alder (system)", is a read-only image and only one quiet entry away.
@@ -162,8 +162,8 @@
 <span style="color:${g};font-weight:700">  Finished</span> test in 6.1s
 test result: <span style="color:${g}">ok</span>. 24 passed
 <span style="color:${r};font-weight:700">error</span>: 1 warning</div>`;
-    const L = ['#FDFBF6', '#1D2320', '#2F6548', '#2F6A8C', '#8B9189', '#B5443A'];
-    const C = ['#1A1917', '#E4DFD5', '#8FCBA6', '#74A9CC', '#7B766E', '#E0736A'];
+    const L = ['#FDFBF6', '#1D2320', '#2F6548', '#3B6E8F', '#8B9189', '#B5443A'];
+    const C = ['#181715', '#EFEBE3', '#8CCBA6', '#74A9CC', '#7B766E', '#E0736A'];
     const th = (name, sub, body, on, split) => `<div class="ts-th ${on ? 'on' : ''}"><div class="pv ${split ? 'split' : ''}" style="padding:0">${body}</div><div class="cap">${on ? `<span class="radio on">${icon('check', 10, 3)}</span>` : ''}${name}<small>${sub}</small></div></div>`;
     const themes = `<div class="ts-themes">
       ${th('Match the desk', '', `<div style="position:relative;height:100%">${pv(...L)}<div style="position:absolute;inset:0;clip-path:polygon(62% 0,100% 0,100% 100%,38% 100%)">${pv(...C)}</div></div>`, true)}
@@ -185,7 +185,7 @@ test result: <span style="color:${g}">ok</span>. 24 passed
         ${row('Size', 'Ctrl + and Ctrl − change it for one window', `<span class="ts-step"><span>${icon('minus', 14, 2)}</span><b>13.5</b><span>${icon('plus', 14, 2)}</span></span>`)}
         ${row('Ligatures', '', sw(true))}
         <div class="ts-font"><span style="color:var(--ink-3)">// JetBrains Mono, 13.5, ligatures on</span>
-<span style="color:#9A4A1E">fn</span> <span style="color:#57448A">scale</span>(card: <span style="color:#2F6A8C">f64</span>, thumb: <span style="color:#2F6A8C">f64</span>) -> <span style="color:#2F6A8C">f64</span> { card / thumb }
+<span style="color:#9A4A1E">fn</span> <span style="color:#57448A">scale</span>(card: <span style="color:#3B6E8F">f64</span>, thumb: <span style="color:#3B6E8F">f64</span>) -> <span style="color:#3B6E8F">f64</span> { card / thumb }
 <span style="color:#9A4A1E">if</span> a != b && c >= d => <span style="color:#2F6548">"0O 1lI |"</span></div>
       </div></div>
       <div class="grp"><span class="label">Cursor</span><div class="list">

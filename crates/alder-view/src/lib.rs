@@ -1,0 +1,63 @@
+//! The kit's vocabulary as plain data.
+//!
+//! Every Alder app draws a sidebar, rows, a grove chip, empty states, toasts, banners,
+//! dialogs, meters and charts. This crate describes each of them as a value. An app's
+//! model produces the value, a test fixture can hold it, and `alder-ui` draws it
+//! without knowing any domain. Nothing here draws, reads the world, or names a toolkit.
+//!
+//! # Rules every type follows
+//!
+//! - **Colour is never a value.** A view names a role ([`Tone`]), a grove dye ([`Dye`]) or a
+//!   chart series slot ([`SeriesSlot`]), and `alder-ui` looks the colour up in the tokens.
+//!   [`Tint`] is the three together, for a meter that may take any of them.
+//! - **Anything focusable carries a [`Label`]**, the name assistive technology reads. A
+//!   `Label` cannot be empty, so a view without one cannot be built.
+//! - **Words are supplied, never assembled.** User-visible text is a [`Text`] the caller
+//!   builds (with its own translation, plural and number rules). This crate never
+//!   concatenates, formats or pluralises.
+//! - **Ratios are [`Permille`]**, an integer from 0 to 1000, so a view is `Eq` and
+//!   comparable in a test with no floating-point noise.
+//! - **Enums are closed.** A consumer matches every variant; adding one is a compile error
+//!   in each place that must learn of it.
+//! - **A constructor that can refuse returns a [`ViewError`].** Types without a
+//!   cross-field rule have public fields; types with one ([`Sidebar`], [`Confirm`],
+//!   [`Conflict`]) are built through `new`.
+//!
+//! # Where each component comes from
+//!
+//! | Type | Mockup kit |
+//! | --- | --- |
+//! | [`Sidebar`], [`Section`], [`Row`], [`Brand`] | `.side`, `.row`, `h6` (Files, Monitor) |
+//! | [`Chip`] | `gchip`, `.tag`, `.pill` |
+//! | [`EmptyState`], [`Banner`], [`Toast`] | `.mn-empty`, `.ed-ban`, `Shell.toast` |
+//! | [`Confirm`], [`Conflict`] | `.fl-dlg` |
+//! | [`Progress`], [`Meter`], [`Series`] | `.fl-ops`, `.fl-meter`, `.mn-mini`, the charts |
+//! | [`PaletteEntry`], [`Keycap`] | `.fl-pi`, `.kbd` |
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+mod action;
+mod chip;
+mod dialog;
+mod error;
+mod notice;
+mod palette;
+mod progress;
+mod sidebar;
+mod style;
+mod text;
+
+pub use action::{Action, Emphasis};
+pub use chip::Chip;
+pub use dialog::{Confirm, Conflict, Side};
+pub use error::ViewError;
+pub use notice::{Banner, EmptyState, Toast};
+pub use palette::{Keycap, PaletteEntry};
+pub use progress::{Meter, Progress, ProgressState, Series};
+pub use sidebar::{Brand, Lead, Row, Section, Sidebar, Trailing};
+pub use style::{Dye, SeriesSlot, Tint, Tone};
+pub use text::{ActionId, IconName, Label, Monogram, Permille, RowId, Text};
+
+#[cfg(test)]
+mod tests;

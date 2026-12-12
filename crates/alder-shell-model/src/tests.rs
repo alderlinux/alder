@@ -1,10 +1,20 @@
+use super::{DesktopId, Epoch, WindowId};
+
+fn wid(n: u32) -> WindowId {
+    WindowId::new(Epoch::FIRST, n)
+}
+fn did(n: u32) -> DesktopId {
+    DesktopId::new(Epoch::FIRST, n)
+}
+
 mod unit {
     use super::super::*;
+    use super::wid;
 
     fn win(id: u32, app: &str) -> Window {
         Window {
             title: format!("t{id}"),
-            ..Window::new(WindowId(id), AppId::new(app))
+            ..Window::new(wid(id), AppId::new(app))
         }
     }
     fn active() -> WindowState {
@@ -33,7 +43,7 @@ mod unit {
         let bar = l.taskbar(&[]);
         assert_eq!(bar.len(), 2);
         assert_eq!(bar[0].app.as_str(), "a");
-        assert_eq!(bar[0].windows, vec![WindowId(1), WindowId(3)]);
+        assert_eq!(bar[0].windows, vec![wid(1), wid(3)]);
     }
 
     #[test]
@@ -41,23 +51,20 @@ mod unit {
         let mut l = WindowList::new();
         l.apply(WindowEvent::Opened(win(1, "a")));
         l.apply(WindowEvent::Opened(win(2, "a")));
-        l.apply(WindowEvent::StateChanged(WindowId(1), active()));
+        l.apply(WindowEvent::StateChanged(wid(1), active()));
         l.apply(WindowEvent::Opened(win(3, "b")));
-        l.apply(WindowEvent::StateChanged(WindowId(3), active()));
+        l.apply(WindowEvent::StateChanged(wid(3), active()));
         let a = &l.taskbar(&[])[0];
         assert_eq!(a.focused, None);
-        assert_eq!(a.click(), ClickAction::Activate(WindowId(1)));
+        assert_eq!(a.click(), ClickAction::Activate(wid(1)));
     }
 
     #[test]
     fn click_focused_single_minimises() {
         let mut l = WindowList::new();
         l.apply(WindowEvent::Opened(win(1, "a")));
-        l.apply(WindowEvent::StateChanged(WindowId(1), active()));
-        assert_eq!(
-            l.taskbar(&[])[0].click(),
-            ClickAction::Minimize(WindowId(1))
-        );
+        l.apply(WindowEvent::StateChanged(wid(1), active()));
+        assert_eq!(l.taskbar(&[])[0].click(), ClickAction::Minimize(wid(1)));
     }
 
     #[test]
@@ -72,15 +79,16 @@ mod unit {
     #[test]
     fn events_for_unknown_windows_are_ignored() {
         let mut l = WindowList::new();
-        l.apply(WindowEvent::TitleChanged(WindowId(9), "x".into()));
-        l.apply(WindowEvent::StateChanged(WindowId(9), active()));
-        l.apply(WindowEvent::Closed(WindowId(9)));
+        l.apply(WindowEvent::TitleChanged(wid(9), "x".into()));
+        l.apply(WindowEvent::StateChanged(wid(9), active()));
+        l.apply(WindowEvent::Closed(wid(9)));
         assert!(l.is_empty());
     }
 }
 
 mod props {
     use super::super::*;
+    use super::wid;
     use proptest::prelude::*;
     use std::collections::HashSet;
 
@@ -104,7 +112,7 @@ mod props {
         prop::sample::select(vec!["a", "b", "c", "org.x.y.desktop", ""]).prop_map(AppId::new)
     }
     fn arb_event() -> impl Strategy<Value = WindowEvent> {
-        let id = (0u32..8).prop_map(WindowId);
+        let id = (0u32..8).prop_map(|n| WindowId::new(Epoch::FIRST, n));
         prop_oneof![
             (id.clone(), arb_app(), arb_state()).prop_map(|(id, app, state)| {
                 WindowEvent::Opened(Window {
@@ -165,12 +173,12 @@ mod props {
         ) {
             let mut l = run(&evs);
             let before: Vec<_> = l.taskbar(&[]).iter().map(|i| i.app.clone()).collect();
-            l.apply(WindowEvent::TitleChanged(WindowId(victim), t));
+            l.apply(WindowEvent::TitleChanged(wid(victim), t));
             let after: Vec<_> = l.taskbar(&[]).iter().map(|i| i.app.clone()).collect();
             prop_assert_eq!(before, after);
-            l.apply(WindowEvent::Closed(WindowId(victim)));
-            prop_assert!(l.get(WindowId(victim)).is_none());
-            prop_assert!(l.taskbar(&[]).iter().all(|i| !i.windows.contains(&WindowId(victim))));
+            l.apply(WindowEvent::Closed(wid(victim)));
+            prop_assert!(l.get(wid(victim)).is_none());
+            prop_assert!(l.taskbar(&[]).iter().all(|i| !i.windows.contains(&wid(victim))));
         }
 
         /// A click always targets a window of its own group, and repeated clicks on a focused group
@@ -214,6 +222,7 @@ mod props {
 
 mod pins_and_desktops {
     use super::super::*;
+    use super::{did, wid};
     use proptest::prelude::*;
     use std::collections::HashSet;
 
@@ -221,7 +230,7 @@ mod pins_and_desktops {
         AppId::new(n)
     }
     fn open(l: &mut WindowList, id: u32, a: &str) {
-        l.apply(WindowEvent::Opened(Window::new(WindowId(id), app(a))));
+        l.apply(WindowEvent::Opened(Window::new(wid(id), app(a))));
     }
     fn names(l: &WindowList, pins: &[AppId]) -> Vec<String> {
         l.taskbar(pins).iter().map(|i| i.app.to_string()).collect()
@@ -259,7 +268,7 @@ mod pins_and_desktops {
         let mut l = WindowList::new();
         open(&mut l, 1, "a");
         assert_eq!(names(&l, &[]), ["a"]);
-        l.apply(WindowEvent::Closed(WindowId(1)));
+        l.apply(WindowEvent::Closed(wid(1)));
         assert!(names(&l, &[]).is_empty());
         assert_eq!(names(&l, &[app("a")]), ["a"]);
     }
@@ -274,7 +283,7 @@ mod pins_and_desktops {
 
     fn desk(id: u32, pos: u32, name: &str) -> Desktop {
         Desktop {
-            id: DesktopId(id),
+            id: did(id),
             name: name.into(),
             position: pos,
         }
@@ -285,10 +294,10 @@ mod pins_and_desktops {
         let mut ds = Desktops::new();
         ds.apply(DesktopEvent::Added(desk(7, 1, "Build")));
         ds.apply(DesktopEvent::Added(desk(3, 0, "Desk")));
-        ds.apply(DesktopEvent::Current(DesktopId(3)));
+        ds.apply(DesktopEvent::Current(did(3)));
         let mut l = WindowList::new();
         open(&mut l, 1, "a");
-        l.apply(WindowEvent::EnteredDesktop(WindowId(1), DesktopId(7)));
+        l.apply(WindowEvent::EnteredDesktop(wid(1), did(7)));
         let p = pager(&ds, &l);
         assert_eq!(
             p.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
@@ -302,7 +311,7 @@ mod pins_and_desktops {
             p.iter().map(|e| e.occupied).collect::<Vec<_>>(),
             [false, true]
         );
-        l.apply(WindowEvent::LeftDesktop(WindowId(1), DesktopId(7)));
+        l.apply(WindowEvent::LeftDesktop(wid(1), did(7)));
         assert!(pager(&ds, &l).iter().all(|e| !e.occupied));
     }
 
@@ -319,19 +328,19 @@ mod pins_and_desktops {
     fn removing_or_naming_an_unknown_desktop_leaves_no_current() {
         let mut ds = Desktops::new();
         ds.apply(DesktopEvent::Added(desk(1, 0, "One")));
-        ds.apply(DesktopEvent::Current(DesktopId(1)));
-        assert_eq!(ds.current(), Some(DesktopId(1)));
-        ds.apply(DesktopEvent::Current(DesktopId(9)));
+        ds.apply(DesktopEvent::Current(did(1)));
+        assert_eq!(ds.current(), Some(did(1)));
+        ds.apply(DesktopEvent::Current(did(9)));
         assert_eq!(ds.current(), None);
-        ds.apply(DesktopEvent::Current(DesktopId(1)));
-        ds.apply(DesktopEvent::Removed(DesktopId(1)));
+        ds.apply(DesktopEvent::Current(did(1)));
+        ds.apply(DesktopEvent::Removed(did(1)));
         assert_eq!(ds.current(), None);
         assert!(pager(&ds, &WindowList::new()).is_empty());
     }
 
     fn arb_event() -> impl Strategy<Value = WindowEvent> {
-        let id = (0u32..6).prop_map(WindowId);
-        let desk = (0u32..3).prop_map(DesktopId);
+        let id = (0u32..6).prop_map(|n| WindowId::new(Epoch::FIRST, n));
+        let desk = (0u32..3).prop_map(|n| DesktopId::new(Epoch::FIRST, n));
         let apps = prop::sample::select(vec!["a", "b", "c"]);
         prop_oneof![
             (

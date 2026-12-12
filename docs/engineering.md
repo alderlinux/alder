@@ -31,9 +31,10 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | Crate | Tier | Layer | What it holds |
 | --- | --- | --- | --- |
 | `alder-kernel` | kernel | kernel | The decisions, as total functions: the window model's reducer and the taskbar's view of it, the update machine's `step`, notification grouping and expiry, pixel and scale arithmetic. Works over interned integers and fixed-size data. Proved ([verification](verification.md)). |
-| `alder-domain` | core | domain | Nominal types shared by everything: `AppId`, `WindowId`, `DesktopId`, `OutputId`, `NotificationId`, `ImageDigest`, `ImageRef`, `Version`, `Logical<T>`, `Physical<T>`, `Scale`, `Bytes`, `Millis`. Parsing and validation, no IO. |
+| **`alder-domain`** | core | domain | Nominal types shared by everything: `AppId`, `WindowId`, `DesktopId`, `OutputId`, `NotificationId`, `ImageDigest`, `ImageRef`, `Version`, `Logical<T>`, `Physical<T>`, `Scale`, `Bytes`, `Millis`. Parsing and validation, no IO. A window, desktop or output handle carries the `Epoch` of the connection that issued it; `alder-shell-model` re-exports the ids. |
 | **`alder-tokens`** | core | domain | `design/tokens.json` as typed values. MIT. |
 | `alder-theme-bridges` | core | model | Tokens in, text out: the Alder stylesheet, libadwaita and GTK 3 colour definitions, the KDE colour scheme, decoration and QML constants, the Ghostty themes, the VS Code colour theme, motion constants. Pure generation; the generated files are checked in CI. |
+| **`alder-view`** | core | domain | The kit's vocabulary as plain data: `Chip`, `Sidebar`, `Row`, `EmptyState`, `Toast`, `Banner`, `Confirm`, `Conflict`, `Progress`, `Series`, `Meter`, `PaletteEntry`, `Action`, with `Tone`, `Dye` and `SeriesSlot` for colour. Every focusable thing carries a required `Label`. No dependency, no toolkit. |
 | **`alder-shell-model`** | core | model | What the shell shows, with no toolkit and no compositor: the window list, the taskbar, the pager, launcher results, notification presentation, quick settings. Interns domain values and calls the kernel. Produces plain-data view models. |
 | `alder-update-core` | core | model | The update protocol as a sans-IO machine: events from bootc and the registry in, commands out. Release metadata. |
 | **`alder-kwin`** | edge | adapter | The only code that speaks to KWin: the window list and virtual desktops in, model events out; shell actions in, requests out. A thin internal boundary, not a swappable backend. |
@@ -44,24 +45,22 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | `alder-update` | edge | app | The update service and its interface: bootc and Flatpak behind ports, driving `alder-update-core`. |
 | **`alder-daylight`** | core | model | Which wallpaper mood (day, dusk, night) an instant belongs to: offline sunrise and sunset from the timezone's coordinates, fixed hours as the fallback, polar day and night. The schedule a later automatic dark mode can share. Sans-IO; property-tested. |
 | **`alder-wallpaper`**, **`alder-lockd`** | edge | app | The wallpaper's background layer surface; the bridge from logind's `Lock` to KWin's screen locker. |
+| **`xtask`** | edge | tools | Workspace maintenance commands. `cargo xtask graph` reports R1–R7 using Cargo's resolved dependencies and `rings.toml`; `--self-check` verifies the detector with planted edges and omissions. |
 | `alder-settings`, `alder-welcome`, `alder-installer` | edge | app | Alder's Settings (with the appearance service), first run, the installer's front end. |
+| **`groves-kernel`** | kernel | kernel | The lifecycle's `step` and the reconciliation function, over plain data. Proved. |
+| **`groves-core`** | core | domain | `GroveId`, `GroveName`, grove definitions, the curated catalogue, the container specification as a pure function, the lifecycle driver, plans, the VS Code launch command. |
+| **`groves-podman`** | edge | adapter | A typed client for the part of Podman's API Groves uses, over the user's socket. |
+| **`groves-engine`** | edge | adapter | Carries out the lifecycle's commands against Podman, the filesystem and the host's launchers. |
+| **`groves-ui`** | edge | app | The GTK 4, libadwaita and Relm4 interface, its worker and its D-Bus bridge. Layer `app`: it is a ring 4 process that depends on two adapters. |
+| **`groves-xtask`** | edge | tools | Generates Groves' GTK stylesheets from the copied tokens. |
+| **`groves`** | edge | app | The GTK 4 and libadwaita app, the embedded terminal, the D-Bus interface the shell reads, the command-line entry points. |
+| `groves-init` | edge | app | Later: the init program for curated images. Runs inside a grove. |
 
 Not Rust, and outside the profile: `kwin/` (effects, scripts, the overview) and `session/` (the lock and login themes, session units), in QML and JavaScript; and, from M2, the window decoration, a fork of Breeze's in C++, which is the only C++ Alder writes. They hold no logic of their own, and their constants are generated from the tokens.
 
 ### Groves
 
 Imported from `alderlinux/groves` at `v0.1.1`. The directories are where the architecture RFC puts them: `crates/kernel/groves-kernel`, `crates/core/groves-core`, `crates/adapters/groves-podman` and `groves-engine`, and `apps/groves/` (`app/groves`, `app/groves-ui`, `xtask`, `data`, `docs`). The rest of `crates/` is flat until #340.
-
-| Crate | Tier | Layer | What it holds |
-| --- | --- | --- | --- |
-| `groves-kernel` | kernel | kernel | The lifecycle's `step` and the reconciliation function, over plain data. Proved. |
-| `groves-core` | core | model | `GroveId`, `GroveName`, grove definitions, the curated catalogue, the container specification as a pure function, the lifecycle driver, plans, the VS Code launch command. |
-| `groves-podman` | edge | adapter | A typed client for the part of Podman's API Groves uses, over the user's socket. |
-| `groves-engine` | edge | adapter | Carries out the lifecycle's commands against Podman, the filesystem and the host's launchers. |
-| `groves-ui` | edge | ui | The GTK 4, libadwaita and Relm4 interface, its worker and its D-Bus bridge. Declared layer `ui` until the layer declaration moves to `app` with `rings.toml`. |
-| `groves-xtask` | edge | tools | Generates Groves' GTK stylesheets from the copied tokens. |
-| `groves` | edge | app | The GTK 4 and libadwaita app, the embedded terminal, the D-Bus interface the shell reads, the command-line entry points. |
-| `groves-init` | edge | app | Later: the init program for curated images. Runs inside a grove. |
 
 Rules that follow from the map:
 
