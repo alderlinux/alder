@@ -36,11 +36,12 @@ pub fn terminal_command(installed: &dyn Fn(&str) -> bool, argv: &[String]) -> Op
 }
 
 /// `vscode-remote://attached-container+<hex>/<path>`: VS Code attached to a
-/// running container. The hex is the container name wrapped as JSON.
+/// running container. The hex is the container name wrapped as JSON, without the leading slash
+/// Docker reports: Podman does not know a container by `/name`, Docker takes both (#308).
 /// Best effort: two encodings circulate (RFC, "Not verified").
 #[must_use]
 pub fn vscode_folder_uri(container: &str, folder: &str) -> String {
-    let json = format!("{{\"containerName\":\"/{container}\"}}");
+    let json = format!("{{\"containerName\":\"{container}\"}}");
     let mut hex = String::new();
     for b in json.bytes() {
         hex.push_str(&format!("{b:02x}"));

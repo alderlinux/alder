@@ -450,7 +450,7 @@ proptest! {
 
 fn hex_of(container: &str) -> String {
     // The container name inside the VS Code URI is hex of its JSON; find it by encoding.
-    let json = format!("{{\"containerName\":\"/{container}\"}}");
+    let json = format!("{{\"containerName\":\"{container}\"}}");
     json.bytes().map(|b| format!("{b:02x}")).collect()
 }
 
