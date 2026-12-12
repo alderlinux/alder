@@ -10,6 +10,7 @@
 //! What a query finds is `alder_shell_model::launcher`. This crate collects entries, draws the
 //! answer and carries out the choice.
 
+mod groves;
 mod sources;
 mod ui;
 

@@ -16,19 +16,26 @@ pub const FILTERED_LIMIT: usize = 8;
 /// What kind of thing a result is. The declaration order is the order of the groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
+    /// A grove, by name (`08e`: the first group when the query is its name).
+    Grove,
     App,
     Setting,
     File,
     Window,
+    /// A handoff offered for a grove ("Open in Terminal"). Last, so that a query for an app never
+    /// opens one on Enter.
+    Offer,
 }
 
 impl Kind {
     pub fn heading(self) -> &'static str {
         match self {
+            Kind::Grove => "Grove",
             Kind::App => "Apps",
             Kind::Setting => "Settings",
             Kind::File => "Files",
             Kind::Window => "Windows",
+            Kind::Offer => "Open",
         }
     }
 }
@@ -42,15 +49,17 @@ pub enum Filter {
     Files,
     Settings,
     Windows,
+    Groves,
 }
 
 impl Filter {
-    pub const ALL: [Filter; 5] = [
+    pub const ALL: [Filter; 6] = [
         Filter::All,
         Filter::Apps,
         Filter::Files,
         Filter::Settings,
         Filter::Windows,
+        Filter::Groves,
     ];
 
     pub fn label(self) -> &'static str {
@@ -60,6 +69,7 @@ impl Filter {
             Filter::Files => "Files",
             Filter::Settings => "Settings",
             Filter::Windows => "Windows",
+            Filter::Groves => "Groves",
         }
     }
 
@@ -71,10 +81,11 @@ impl Filter {
             Filter::Files => "folder-symbolic",
             Filter::Settings => "emblem-system-symbolic",
             Filter::Windows => "focus-windows-symbolic",
+            Filter::Groves => "package-x-generic-symbolic",
         }
     }
 
-    /// The next chip, wrapping from Windows back to All.
+    /// The next chip, wrapping from Groves back to All.
     pub fn next(self) -> Filter {
         step(&Self::ALL, self, false)
     }
@@ -90,6 +101,7 @@ impl Filter {
             Filter::Files => kind == Kind::File,
             Filter::Settings => kind == Kind::Setting,
             Filter::Windows => kind == Kind::Window,
+            Filter::Groves => matches!(kind, Kind::Grove | Kind::Offer),
         }
     }
 }
@@ -121,6 +133,16 @@ pub struct Entry {
     pub trailing: String,
     /// Set for windows: what to activate.
     pub window: Option<WindowId>,
+    /// The grove this is in or about, drawn as the grove chip (`08e`).
+    pub chip: Option<GroveChip>,
+}
+
+/// A grove as the chip shows it: the tile's letter and colour, then the name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroveChip {
+    pub name: String,
+    pub monogram: char,
+    pub dye: alder_view::Dye,
 }
 
 impl alder_command::Ranked for Entry {
@@ -148,6 +170,7 @@ impl Entry {
             keywords: Vec::new(),
             trailing: String::new(),
             window: None,
+            chip: None,
         }
     }
 }
@@ -195,7 +218,14 @@ pub fn search(entries: &[Entry], query: &str, filter: Filter) -> Vec<Group> {
     } else {
         FILTERED_LIMIT
     };
-    let kinds = [Kind::App, Kind::Setting, Kind::File, Kind::Window];
+    let kinds = [
+        Kind::Grove,
+        Kind::App,
+        Kind::Setting,
+        Kind::File,
+        Kind::Window,
+        Kind::Offer,
+    ];
     kinds
         .into_iter()
         .filter(|k| filter.admits(*k))
@@ -437,7 +467,14 @@ mod tests {
 
     fn arb_entry() -> impl Strategy<Value = Entry> {
         (
-            prop::sample::select(vec![Kind::App, Kind::Setting, Kind::File, Kind::Window]),
+            prop::sample::select(vec![
+                Kind::Grove,
+                Kind::App,
+                Kind::Setting,
+                Kind::File,
+                Kind::Window,
+                Kind::Offer,
+            ]),
             "[a-zA-Z ]{1,10}",
             "[a-z0-9]{1,6}",
         )
@@ -460,6 +497,34 @@ mod tests {
         assert_eq!(first(&g).unwrap().name, "Text Editor");
         // textures (prefix) ranks above context.md (substring).
         assert_eq!(g[2].entries[0].name, "textures");
+    }
+
+    #[test]
+    fn a_groves_name_finds_the_grove_first_and_its_offers_last() {
+        let chip = GroveChip {
+            name: "rust".into(),
+            monogram: 'F',
+            dye: alder_view::Dye::Fen,
+        };
+        let mut grove = e(Kind::Grove, "rust");
+        grove.chip = Some(chip.clone());
+        let mut offer = e(Kind::Offer, "Open in Terminal");
+        offer.keywords = vec!["rust".into()];
+        offer.chip = Some(chip);
+        let entries = vec![offer, e(Kind::App, "Rustdesk"), grove];
+        let kinds: Vec<_> = search(&entries, "rust", Filter::All)
+            .iter()
+            .map(|g| g.kind)
+            .collect();
+        assert_eq!(kinds, [Kind::Grove, Kind::App, Kind::Offer]);
+        // A query for the job never makes an offer the Enter target while an app matches.
+        let by_job = vec![e(Kind::App, "Terminal"), e(Kind::Offer, "Open in Terminal")];
+        let g = search(&by_job, "terminal", Filter::All);
+        assert_eq!(first(&g).map(|e| e.kind), Some(Kind::App));
+        // The Groves chip shows both kinds and nothing else.
+        let only = search(&entries, "", Filter::Groves);
+        let kinds: Vec<_> = only.iter().map(|g| g.kind).collect();
+        assert_eq!(kinds, [Kind::Grove, Kind::Offer]);
     }
 
     #[test]
@@ -487,13 +552,13 @@ mod tests {
     fn tab_visits_every_chip_once_and_wraps() {
         let mut f = Filter::All;
         let mut seen = vec![f];
-        for _ in 0..4 {
+        for _ in 0..5 {
             f = f.next();
             seen.push(f);
         }
         assert_eq!(seen, Filter::ALL);
         assert_eq!(f.next(), Filter::All);
-        assert_eq!(Filter::All.previous(), Filter::Windows);
+        assert_eq!(Filter::All.previous(), Filter::Groves);
     }
 
     #[test]

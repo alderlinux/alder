@@ -11,6 +11,10 @@ tier = "edge"
 layer = "app"
 
 [dependencies]
+alder-command = { path = "../alder-command" }
+alder-view = { path = "../alder-view" }
+groves-client = { path = "../adapters/groves-client" }
+groves-core = { path = "../core/groves-core" }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-log = { path = "../alder-log" }
 alder-apps-gio = { path = "../alder-apps-gio" }
