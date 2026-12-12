@@ -413,7 +413,7 @@ fn cf4_the_property_catches_an_edit_that_drops_unknown_keys() {
 
 // ---- CF5 link_never_replaced --------------------------------------------------------------
 
-type PlanFn = fn(&Path, &[Link], &Facts) -> WritePlan;
+type PlanFn = fn(&Path, &[Link], &Path, &Facts) -> WritePlan;
 
 fn chain(len: usize) -> Vec<Link> {
     (0..len)
@@ -424,33 +424,38 @@ fn chain(len: usize) -> Vec<Link> {
         .collect()
 }
 
-/// No plan writes beside, creates over or removes a link; a link that cannot be written is
-/// reported managed.
+/// No plan writes beside, creates over or removes a link; a link that cannot be written, or
+/// leads nowhere, is reported managed.
 fn cf5_holds(plan: PlanFn, len: usize, facts: Facts) -> bool {
     let file = p("/l/0");
+    let target = p("/real/file");
     let links = chain(len);
-    match plan(&file, &links, &facts) {
-        WritePlan::WriteBeside(t) | WritePlan::CreateFolderThenWrite(t) => {
-            len == 0
-                || (!links.iter().any(|l| l.link == t)
-                    && matches!(plan(&file, &links, &facts), WritePlan::WriteBeside(_)))
+    match plan(&file, &links, &target, &facts) {
+        WritePlan::WriteBeside(t) => {
+            !links.iter().any(|l| l.link == t)
+                && (len == 0 || (t == target && !facts.dangling && facts.target_writable))
         }
+        WritePlan::CreateFolderThenWrite(_) | WritePlan::Unwritable(_) => len == 0,
         WritePlan::Managed { link, .. } => len > 0 && link == file,
-        WritePlan::Unwritable(_) => len == 0,
     }
 }
 
-fn mutant_plan_replaces_link(file: &Path, chain: &[Link], facts: &Facts) -> WritePlan {
+fn mutant_plan_replaces_link(
+    file: &Path,
+    chain: &[Link],
+    target: &Path,
+    facts: &Facts,
+) -> WritePlan {
     // An unwritable target is worked around by writing the file itself: a link is replaced.
     if !chain.is_empty() && !facts.target_writable {
         return WritePlan::WriteBeside(file.clone());
     }
-    plan(file, chain, facts)
+    plan(file, chain, target, facts)
 }
 
 fn facts() -> impl Strategy<Value = Facts> {
     (any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>()).prop_map(|(a, b, c, d)| Facts {
-        target_exists: a,
+        dangling: a,
         target_writable: b,
         folder_exists: c,
         folder_writable: d,
@@ -467,7 +472,7 @@ proptest! {
 #[test]
 fn cf5_the_property_catches_a_plan_that_replaces_a_link() {
     let f = Facts {
-        target_exists: true,
+        dangling: false,
         target_writable: false,
         folder_exists: true,
         folder_writable: true,
@@ -479,49 +484,56 @@ fn cf5_the_property_catches_a_plan_that_replaces_a_link() {
 #[test]
 fn cf5_the_plan_for_each_shape() {
     let all = Facts {
-        target_exists: true,
+        dangling: false,
         target_writable: true,
         folder_exists: true,
         folder_writable: true,
     };
     let file = p("/h/alder/a.toml");
-    assert_eq!(plan(&file, &[], &all), WritePlan::WriteBeside(file.clone()));
+    let real = p("/store/a.toml");
+    assert_eq!(
+        plan(&file, &[], &file, &all),
+        WritePlan::WriteBeside(file.clone())
+    );
     let nothing = Facts {
-        target_exists: false,
         folder_exists: false,
         ..all
     };
     assert_eq!(
-        plan(&file, &[], &nothing),
+        plan(&file, &[], &file, &nothing),
         WritePlan::CreateFolderThenWrite(file.clone())
-    );
-    let link = [Link {
-        link: file.clone(),
-        target: p("/store/a.toml"),
-    }];
-    assert_eq!(
-        plan(&file, &link, &all),
-        WritePlan::WriteBeside(p("/store/a.toml"))
     );
     let ro = Facts {
         target_writable: false,
         ..all
     };
     assert_eq!(
-        plan(&file, &link, &ro),
-        WritePlan::Managed {
-            link: file.clone(),
-            target: p("/store/a.toml")
-        }
+        plan(&file, &[], &file, &ro),
+        WritePlan::Unwritable(file.clone())
     );
+    let link = [Link {
+        link: file.clone(),
+        target: real.clone(),
+    }];
+    assert_eq!(
+        plan(&file, &link, &real, &all),
+        WritePlan::WriteBeside(real.clone())
+    );
+    let managed = WritePlan::Managed {
+        link: file.clone(),
+        target: real.clone(),
+    };
+    assert_eq!(plan(&file, &link, &real, &ro), managed);
     let dangling = Facts {
-        target_exists: false,
+        dangling: true,
         ..all
     };
-    assert!(matches!(
-        plan(&file, &link, &dangling),
-        WritePlan::Managed { .. }
-    ));
+    assert_eq!(plan(&file, &link, &real, &dangling), managed);
+    let no_folder = Facts {
+        folder_exists: false,
+        ..all
+    };
+    assert_eq!(plan(&file, &link, &real, &no_folder), managed);
 }
 
 // ---- nothing panics -----------------------------------------------------------------------
