@@ -56,7 +56,6 @@ pub fn install() {
 /// The rules only Groves needs.
 fn groves_rules(t: &Tokens) -> String {
     let card = t.radius("card");
-    let tile = t.radius("tile");
     let control = t.radius("control");
     let chip = t.radius("chip");
     let pill = t.radius("pill");
@@ -74,11 +73,6 @@ fn groves_rules(t: &Tokens) -> String {
         r#"
 /* the family is the kit's `.mono` */
 .groves-mono {{ font-size: {small}px; }}
-
-/* The kit's monogram at the sizes a grove's tile is drawn: the card's, the sidebar's, the page's */
-.alder-mono.groves-tile {{ border-radius: {tile}px; min-width: 44px; min-height: 44px; font-size: {title}px; }}
-.alder-mono.groves-tile.small {{ border-radius: {chip}px; min-width: 24px; min-height: 24px; font-size: {small}px; }}
-.alder-mono.groves-tile.large {{ min-width: 56px; min-height: 56px; font-size: {heading}px; }}
 
 /* Sidebar */
 .groves-sidebar {{ background: @sidebar_bg_color; border-right: 1px solid @sidebar_border_color; }}

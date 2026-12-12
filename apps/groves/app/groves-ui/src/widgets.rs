@@ -74,7 +74,7 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
-/// The kit's monogram in a grove's dye, at the size Groves draws it (`""`, `"small"`, `"large"`).
+/// The kit's monogram in a grove's dye: the card's size (`""`), the sidebar's (`"small"`) or the page's (`"large"`).
 fn tile_widget(ch: char, tile: Tile, size: &str) -> gtk::Widget {
     let dye = match tile {
         Tile::Ochre => Dye::Ochre,
@@ -85,15 +85,15 @@ fn tile_widget(ch: char, tile: Tile, size: &str) -> gtk::Widget {
         Tile::Heather => Dye::Heather,
     };
     let letter = Monogram::new(ch).or_else(|_| Monogram::new('?')).ok();
-    let w = match letter {
-        Some(m) => alder_ui::widgets::monogram(m, dye, size == "small"),
-        None => gtk::Label::new(None).upcast(),
+    let size = match size {
+        "small" => alder_ui::widgets::MonogramSize::Small,
+        "large" => alder_ui::widgets::MonogramSize::Page,
+        _ => alder_ui::widgets::MonogramSize::Card,
     };
-    w.add_css_class("groves-tile");
-    if !size.is_empty() {
-        w.add_css_class(size);
+    match letter {
+        Some(m) => alder_ui::widgets::monogram(m, dye, size),
+        None => gtk::Label::new(None).upcast(),
     }
-    w
 }
 
 /// The modifier class of a block's tone (the stats strip's replacement keeps Groves' own look).
