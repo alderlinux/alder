@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::trash::TrashPlace;
+
 /// Identity of a job (a copy, a move, a Trash, a save). Allocated by whoever starts the job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct JobId(u64);
@@ -333,6 +335,8 @@ pub struct TrashItem {
     pub kind: EntryKind,
     pub size: Size,
     pub deleted: Mtime,
+    /// Whose Trash it is in: this computer, a drive or a grove.
+    pub place: TrashPlace,
 }
 
 /// Identity of a mounted volume.

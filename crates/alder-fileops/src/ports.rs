@@ -9,6 +9,9 @@
 //! - Effects are not retried and nothing is asked: a refusal is a typed [`FsError`].
 //! - Listings and Trash items are in a stable order: by [`Name`](crate::Name), by [`TrashId`].
 
+use alder_fileops_kernel::DeletePermit;
+
+use crate::trash::ExpiryPermit;
 use crate::{
     Comparison, Entry, FsError, Path, RenameMode, Stamp, TrashId, TrashItem, Volume, VolumeId,
     WriteMode,
@@ -83,6 +86,24 @@ pub trait Trash {
 
     /// How many items are in the Trash. Always `items()?.len()`.
     fn count(&self) -> Result<usize, FsError>;
+
+    /// Puts an item into `folder`, under its original name, whatever became of its original
+    /// folder (#780). [`FsError::NotInTrash`] for an unknown id; [`FsError::NotFound`] or
+    /// [`FsError::NotAFolder`] for `folder`; [`FsError::Exists`] if that name is taken there. A
+    /// failing call changes nothing and the item stays in the Trash.
+    fn restore_to(&mut self, id: TrashId, folder: &Path) -> Result<Path, FsError>;
+
+    /// Removes one item from the Trash for good. [`FsError::NotInTrash`] for an unknown id. The
+    /// permit is the kernel's (F7): only a dialog's handler has one.
+    fn purge(&mut self, id: TrashId, permit: DeletePermit) -> Result<(), FsError>;
+
+    /// Removes every item from the Trash for good, in the order of [`items`](Trash::items). A
+    /// failure part of the way stops there: what was removed is gone, the rest stays listed.
+    fn empty(&mut self, permit: DeletePermit) -> Result<(), FsError>;
+
+    /// Removes one item that has passed the 30-day limit; the permit exists only for an expired
+    /// item ([`ExpiryPermit::for_item`]). [`FsError::NotInTrash`] for an unknown id.
+    fn purge_expired(&mut self, permit: ExpiryPermit) -> Result<(), FsError>;
 }
 
 /// Mounted volumes.

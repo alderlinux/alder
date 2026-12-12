@@ -55,6 +55,8 @@ The `Groves` port in `groves-core` (#436): `list`, `default_grove`, `start`, `st
 
 As the RFC has it: the kernel's `plan` and `step` (claims F1 to F10), `alder-fileops`' job machine, save protocol and undo journal, and the ports `Tree`, `Trash` and `Volumes` with `MemFs` (#435). Monitor's Storage page and Groves' storage line read `Volumes`; they do not eject ("Eject in Files" is a handoff).
 
+`Trash` holds everything the Trash page draws (#780): `restore` (`NotFound` when the original folder is gone, which is the app's cue to ask), `restore_to` a folder the person names, `purge` and `empty` (each needs the kernel's `DeletePermit`, so only a dialog's handler reaches them), each item's `TrashPlace` (this computer, a drive, or a grove, for the grove's chip), and the 30-day rule: `trash::expires` (days left) and `trash::expired` (the ids past 30 days). Files clears expired items at start and once a day while it runs, with an `ExpiryPermit` that exists only for an expired item and cannot stand in for a delete; nothing runs when Files is closed. F14 `trash_is_not_lost_by_accident` is the claim.
+
 ### Change events
 
 Port `Watch` in `alder-fileops` (#468): a subscription delivering `Change` values (appeared, changed with its new `Stamp`, renamed, went away, the place went away), scripted in `MemFs`. The GIO monitor of #326 implements it. Files' live folders (#399) and Editor's "changed on disk" (#388) are the first two users; the configuration files are the third (#595).
