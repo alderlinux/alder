@@ -1,0 +1,19 @@
+[package]
+name = "alder-command"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Commands, chords, contexts, the keymap and the one ranking function: the machinery behind the launcher and every app's command palette. No toolkit."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["alder-view", "serde_json"]
+
+[dependencies]
+alder-view = { path = "../alder-view" }
+serde_json = "1"
+
+[dev-dependencies]
+proptest = "1"

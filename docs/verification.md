@@ -92,6 +92,16 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | PS3 `force_quit_is_gated` | `Kill` is emitted only after `Terminate` for the same process, ten seconds on the logical clock, the process still present, and a permit from the dialog (`14e`). | Property-tested (`ps3_force_quit_is_gated` over generated event sequences; `ps3_offered_is_what_step_accepts`) |
 | PS4 `stop_grove_is_lifecycle` | Stopping a grove is an event to Groves' machine, never a signal. | By construction: `EndCommand` has only `Terminate` and `Kill`, each naming one `ProcessRef`; `ps4_stop_grove_is_lifecycle` matches it exhaustively, so a new command breaks the build there |
 
+### Commands and keys
+
+`alder-command`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| KB1 `no_ambiguous_chord` | In one context, at most one enabled command answers a chord. A table or keymap that violates it cannot be built, and an override that would is refused with an error naming the command in the way. | Property-tested (`kb1_no_ambiguous_chord`: random tables and override sequences). Not proved. |
+| KB2 `palette_is_complete` | Every enabled command is in the palette, and the chord shown beside it is the chord that runs it. | Property-tested (`kb2_palette_is_complete`). Not proved. |
+| KB3 `rank_is_a_function` | The same query over the same entries gives the same order, in whatever order they are given; an exact prefix ranks above a subsequence. | Property-tested (`kb3_rank_is_a_function`, `kb3_order_follows_score`) and a golden corpus of queries and orders. Not proved. |
+
 ### Units
 
 `alder_kernel::units`
