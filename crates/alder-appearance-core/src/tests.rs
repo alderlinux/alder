@@ -494,20 +494,35 @@ mod device_tests {
     #[test]
     fn a_fresh_desk_writes_nothing() {
         let all = [sample_mouse("m"), sample_touchpad("t")];
-        assert!(devices(&config(""), &all).is_empty());
+        assert!(devices(&config(""), &none(), &all).is_empty());
     }
 
     #[test]
     fn default_writes_nothing_and_a_set_key_does() {
         let all = [sample_touchpad("t")];
-        assert!(devices(&config("[touchpad]\ntap_to_click = \"default\"\n"), &all).is_empty());
+        assert!(
+            devices(
+                &config("[touchpad]\ntap_to_click = \"default\"\n"),
+                &none(),
+                &all
+            )
+            .is_empty()
+        );
         assert_eq!(
-            devices(&config("[touchpad]\ntap_to_click = \"on\"\n"), &all),
+            devices(
+                &config("[touchpad]\ntap_to_click = \"on\"\n"),
+                &none(),
+                &all
+            ),
             vec![DeviceWrite {
                 device: "t".into(),
                 prop: Prop::TapToClick(true)
             }]
         );
+    }
+
+    fn none() -> std::collections::BTreeSet<String> {
+        std::collections::BTreeSet::new()
     }
 
     fn arb_device() -> impl Strategy<Value = Device> {
@@ -534,6 +549,14 @@ mod device_tests {
                 tap_to_click: c.3,
                 natural_scroll: c.4,
                 disable_while_typing: !c.4,
+                defaults: Defaults {
+                    left_handed: c.3,
+                    acceleration: -acc,
+                    flat: c.0,
+                    tap_to_click: c.4,
+                    natural_scroll: c.1,
+                    disable_while_typing: c.2,
+                },
             })
     }
 
@@ -556,7 +579,7 @@ mod device_tests {
         #[test]
         fn writes_respect_capabilities_and_kinds(ds in proptest::collection::vec(arb_device(), 0..6)) {
             let ds = numbered(ds);
-            let ws = devices(&config(FULL), &ds);
+            let ws = devices(&config(FULL), &none(), &ds);
             for w in &ws {
                 let d = ds.iter().find(|d| d.id == w.device).unwrap();
                 prop_assert!(d.pointer || d.touchpad);
@@ -580,13 +603,50 @@ mod device_tests {
         fn deciding_is_stable_and_applying_finishes_the_job(ds in proptest::collection::vec(arb_device(), 0..6)) {
             let ds = numbered(ds);
             let c = config(FULL);
-            let ws = devices(&c, &ds);
-            prop_assert_eq!(&ws, &devices(&c, &ds));
+            let ws = devices(&c, &none(), &ds);
+            prop_assert_eq!(&ws, &devices(&c, &none(), &ds));
             {
                 let fake = FakeDevices::new(ds);
-                apply_all(&fake, &c).unwrap();
-                prop_assert!(devices(&c, &fake.list().unwrap()).is_empty());
+                apply_all(&fake, &c, &none()).unwrap();
+                prop_assert!(devices(&c, &none(), &fake.list().unwrap()).is_empty());
             }
+        }
+
+        /// Claim: on a desk whose devices sit at their defaults, applying A and then an empty
+        /// configuration leaves the devices exactly as applying the empty configuration on a fresh
+        /// desk does (untouched), whatever keys A set.
+        #[test]
+        fn removing_every_key_reverts_what_alder_set(ds in proptest::collection::vec(arb_device(), 0..6)) {
+            let ds: Vec<Device> = numbered(ds)
+                .into_iter()
+                .map(|d| Device {
+                    left_handed: d.defaults.left_handed,
+                    acceleration: d.defaults.acceleration,
+                    flat: d.defaults.flat,
+                    tap_to_click: d.defaults.tap_to_click,
+                    natural_scroll: d.defaults.natural_scroll,
+                    disable_while_typing: d.defaults.disable_while_typing,
+                    ..d
+                })
+                .collect();
+            let a = config(FULL);
+            let empty = config("");
+            let used = FakeDevices::new(ds.clone());
+            apply_all(&used, &a, &none()).unwrap();
+            apply_all(&used, &empty, &managed(&a)).unwrap();
+            let fresh = FakeDevices::new(ds);
+            apply_all(&fresh, &empty, &none()).unwrap();
+            prop_assert_eq!(used.list().unwrap(), fresh.list().unwrap());
+        }
+
+        /// Claim: a key Alder never set is never written, whatever the device holds.
+        #[test]
+        fn keys_alder_never_set_are_left_alone(ds in proptest::collection::vec(arb_device(), 0..6)) {
+            let ds = numbered(ds);
+            prop_assert!(devices(&config(""), &none(), &ds).is_empty());
+            let only = config("[pointer]\nleft_handed = true\n");
+            let ws = devices(&only, &managed(&only), &ds);
+            prop_assert!(ws.iter().all(|w| matches!(w.prop, Prop::LeftHanded(_))));
         }
     }
 }

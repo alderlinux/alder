@@ -4,7 +4,9 @@
 
 use std::collections::HashMap;
 
-use alder_appearance_core::devices::{Device, DeviceError, DeviceWrite, InputDevices, Prop};
+use alder_appearance_core::devices::{
+    Defaults, Device, DeviceError, DeviceWrite, InputDevices, Prop,
+};
 use gio::prelude::*;
 use glib::Variant;
 
@@ -111,6 +113,14 @@ pub fn device_from(id: &str, p: &HashMap<String, Variant>) -> Device {
         tap_to_click: b("tapToClick"),
         natural_scroll: b("naturalScroll"),
         disable_while_typing: b("disableWhileTyping"),
+        defaults: Defaults {
+            left_handed: b("leftHandedEnabledByDefault"),
+            acceleration: f("defaultPointerAcceleration"),
+            flat: b("defaultPointerAccelerationProfileFlat"),
+            tap_to_click: b("tapToClickEnabledByDefault"),
+            natural_scroll: b("naturalScrollEnabledByDefault"),
+            disable_while_typing: b("disableWhileTypingEnabledByDefault"),
+        },
     }
 }
 

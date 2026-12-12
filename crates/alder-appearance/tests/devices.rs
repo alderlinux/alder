@@ -27,6 +27,12 @@ const XML: &str = r#"<node>
     <property name="tapToClick" type="b" access="readwrite"/>
     <property name="naturalScroll" type="b" access="readwrite"/>
     <property name="disableWhileTyping" type="b" access="readwrite"/>
+    <property name="leftHandedEnabledByDefault" type="b" access="read"/>
+    <property name="defaultPointerAcceleration" type="d" access="read"/>
+    <property name="defaultPointerAccelerationProfileFlat" type="b" access="read"/>
+    <property name="tapToClickEnabledByDefault" type="b" access="read"/>
+    <property name="naturalScrollEnabledByDefault" type="b" access="read"/>
+    <property name="disableWhileTypingEnabledByDefault" type="b" access="read"/>
   </interface>
   <interface name="org.kde.KWin.InputDeviceManager">
     <property name="devicesSysNames" type="as" access="read"/>
@@ -58,6 +64,12 @@ fn get(devices: &Shared, id: &str, name: &str) -> Variant {
         "tapToClick" => d.tap_to_click.to_variant(),
         "naturalScroll" => d.natural_scroll.to_variant(),
         "disableWhileTyping" => d.disable_while_typing.to_variant(),
+        "leftHandedEnabledByDefault" => d.defaults.left_handed.to_variant(),
+        "defaultPointerAcceleration" => d.defaults.acceleration.to_variant(),
+        "defaultPointerAccelerationProfileFlat" => d.defaults.flat.to_variant(),
+        "tapToClickEnabledByDefault" => d.defaults.tap_to_click.to_variant(),
+        "naturalScrollEnabledByDefault" => d.defaults.natural_scroll.to_variant(),
+        "disableWhileTypingEnabledByDefault" => d.defaults.disable_while_typing.to_variant(),
         _ => false.to_variant(),
     }
 }

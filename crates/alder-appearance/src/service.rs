@@ -438,6 +438,35 @@ fn set(shared: &Shared, method: &str, value: &str) -> Result<(), (&'static str, 
     take(shared, &config).map_err(|e| ("dev.alderlinux.Appearance1.Error.Failed", e))
 }
 
+/// Where the keys Alder last set on devices are remembered, so a key removed while the service
+/// was off still reverts at the next start.
+fn applied_path() -> std::path::PathBuf {
+    let base = std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/state")))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("alder").join("input-applied")
+}
+
+fn applied_keys() -> std::collections::BTreeSet<String> {
+    std::fs::read_to_string(applied_path())
+        .map(|t| t.lines().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+fn remember_applied(keys: &std::collections::BTreeSet<String>) {
+    let path = applied_path();
+    if let Some(dir) = path.parent()
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        tracing::info!("could not make {}: {e}", dir.display());
+    }
+    let text: Vec<&str> = keys.iter().map(String::as_str).collect();
+    if let Err(e) = std::fs::write(&path, text.join("\n")) {
+        tracing::info!("could not remember the applied input keys: {e}");
+    }
+}
+
 /// Set what `input.toml` asks of every pointer and touchpad KWin has (#669).
 fn apply_devices(store: &Store) {
     let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
@@ -445,9 +474,14 @@ fn apply_devices(store: &Store) {
     };
     let port = crate::kwin_input::KwinDevices::new(conn, Some("org.kde.KWin"));
     let (config, _) = store.get(&alder_config::areas::input::SCHEMA);
-    match alder_appearance_core::devices::apply_all(&port, &config) {
-        Ok(0) => {}
-        Ok(n) => tracing::info!("set {n} input device properties"),
+    let before = applied_keys();
+    match alder_appearance_core::devices::apply_all(&port, &config, &before) {
+        Ok(n) => {
+            if n > 0 {
+                tracing::info!("set {n} input device properties");
+            }
+            remember_applied(&alder_appearance_core::devices::managed(&config));
+        }
         Err(e) => tracing::info!("input devices: {e:?}"),
     }
 }
