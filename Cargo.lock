@@ -51,6 +51,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-fileops-gio"
+version = "0.1.0"
+dependencies = [
+ "alder-fileops",
+ "gio",
+ "gio-unix",
+ "glib",
+ "tempfile",
+]
+
+[[package]]
 name = "alder-fileops-kernel"
 version = "0.1.0"
 dependencies = [
