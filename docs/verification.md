@@ -133,9 +133,9 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 
 | Claim | Statement | How |
 | --- | --- | --- |
-| T1 contrast | Ink on paper, accent ink on accent, and every text colour on every surface it is used on meet a stated contrast ratio in both palettes. | Tested over the tokens (floats; not kernel) |
-| T2 generation is a function | The same tokens produce byte-identical theme files; committed generated files match (`cargo tauten generated`). | Checked in CI |
-| T3 no structure | Colour files generated for other people's GTK apps contain only colour definitions. | Tested by parsing the output |
+| T1 contrast | Ink on paper, accent ink on accent, and every text colour on every surface it is used on meet a stated contrast ratio in both palettes. | Tested over the tokens (floats; not kernel). Run today over light, light with more contrast and warm charcoal (4.5:1 for text, 3:1 for the third ink) and every accent. Two pairs miss and are held where they are, issue #446: light `ink-3` on `paper` 2.94:1 and the ochre accent's label 4.02:1. |
+| T2 generation is a function | The same tokens produce byte-identical theme files; committed generated files match (`cargo tauten generated`). | Tested: determinism, and the committed `gtk-4.0/gtk.css` equals the generator's output (`alder-appearance` test, in CI's `cargo test`). `cargo tauten generated` is not wired. |
+| T3 no structure | Colour files generated for other people's GTK apps contain only colour definitions. | Tested by parsing the output, for every accent |
 
 ## What proofs do not reach
 

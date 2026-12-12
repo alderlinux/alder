@@ -4,11 +4,11 @@
 //! No decisions live here. A colour, a radius, a size or a font in the stylesheet is a token; none
 //! is written by hand (AGENTS.md: never hard-code a value that a token holds).
 
-use alder_tokens::{Palette, Rgba, Tokens};
+use alder_theme_bridges::shell_stylesheet;
+use alder_tokens::{Palette, Tokens};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-mod css;
 pub mod frost;
 
 /// How the shell is coloured. Dark is one switch, and there is one dark theme: `color.dark`, warm charcoal.
@@ -18,16 +18,7 @@ pub enum Scheme {
     Dark,
 }
 
-/// `rgba(r, g, b, a)` for GTK's CSS, from a token colour.
-pub fn rgba(c: Rgba) -> String {
-    format!(
-        "rgba({}, {}, {}, {:.3})",
-        c.r,
-        c.g,
-        c.b,
-        f32::from(c.a) / 255.0
-    )
-}
+pub use alder_theme_bridges::rgba;
 
 /// The whole shell stylesheet for one colour scheme. Blur on: panels and the bar are the frosted
 /// tokens (`frost-*`), drawn over whatever the compositor blurs behind them. Blur off: the opaque
@@ -37,7 +28,7 @@ pub fn stylesheet(tokens: &Tokens, scheme: Scheme, blur: bool) -> String {
         Scheme::Light => &tokens.light,
         Scheme::Dark => &tokens.dark,
     };
-    css::build(tokens, palette, blur)
+    shell_stylesheet(tokens, palette, blur)
 }
 
 /// Load the stylesheet for the default display. Returns false when there is no display or the

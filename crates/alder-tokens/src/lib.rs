@@ -53,6 +53,25 @@ impl Palette {
         self.0.keys().map(String::as_str)
     }
 
+    /// A colour by token name, if the palette has it.
+    pub fn try_get(&self, name: &str) -> Option<Rgba> {
+        self.0.get(name).copied()
+    }
+
+    /// This palette with `name` set to `colour`.
+    #[must_use]
+    pub fn with(mut self, name: &str, colour: Rgba) -> Self {
+        self.0.insert(name.to_owned(), colour);
+        self
+    }
+
+    /// This palette with every colour `over` defines replacing its own.
+    #[must_use]
+    pub fn overlaid(mut self, over: &Palette) -> Self {
+        self.0.extend(over.0.iter().map(|(k, v)| (k.clone(), *v)));
+        self
+    }
+
     /// Looks a colour up by its token name (`"paper"`, `"accent-soft"`, ...).
     /// Panics on unknown names: that is a typo in the shell, not a runtime condition.
     pub fn get(&self, name: &str) -> Rgba {
@@ -108,6 +127,12 @@ pub struct Tokens {
     /// `color.terminal`: the Terminal's own colours.
     pub terminal: Scheme,
     pub light: Palette,
+    /// `color.light-contrast`: the colours that change in light when the user asks for more
+    /// contrast. Only the names it lists differ from [`Tokens::light`].
+    pub light_contrast: Palette,
+    /// `color.accent`: each accent as its `[light, dark]` pair, by name.
+    accents: HashMap<String, (Rgba, Rgba)>,
+    accent_default: String,
     /// `color.dark`: the one dark theme, warm charcoal.
     pub dark: Palette,
     radius: HashMap<String, f32>,
@@ -192,6 +217,33 @@ impl Tokens {
             }
             Ok(Scheme { order, light, dark })
         };
+        let accent_node = root
+            .pointer("/color/accent")
+            .and_then(Value::as_object)
+            .ok_or("missing color.accent")?;
+        let accent_default = accent_node
+            .get("default")
+            .and_then(Value::as_str)
+            .ok_or("color.accent.default is not a string")?
+            .to_owned();
+        let accents = accent_node
+            .iter()
+            .filter_map(|(name, v)| v.as_array().map(|pair| (name, pair)))
+            .map(|(name, pair)| {
+                let hex = |i: usize| {
+                    pair.get(i)
+                        .and_then(Value::as_str)
+                        .and_then(Rgba::from_hex)
+                        .ok_or(format!("color.accent.{name}[{i}] is not a colour"))
+                };
+                Ok((name.clone(), (hex(0)?, hex(1)?)))
+            })
+            .collect::<Result<HashMap<_, _>, String>>()?;
+        if !accents.contains_key(&accent_default) {
+            return Err(format!(
+                "color.accent.default names `{accent_default}`, which is not an accent"
+            ));
+        }
         Ok(Self {
             chart: scheme("chart")?,
             syntax: scheme("syntax")?,
@@ -200,6 +252,13 @@ impl Tokens {
                 root.pointer("/color/light").unwrap_or(&Value::Null),
                 "light",
             )?,
+            light_contrast: palette(
+                root.pointer("/color/light-contrast")
+                    .unwrap_or(&Value::Null),
+                "light-contrast",
+            )?,
+            accents,
+            accent_default,
             dark: palette(root.pointer("/color/dark").unwrap_or(&Value::Null), "dark")?,
             radius: numbers(&root["radius"], "radius")?,
             type_scale: numbers(&root["type"]["scale"], "type.scale")?,
@@ -216,6 +275,18 @@ impl Tokens {
                 })
                 .unwrap_or_default(),
         })
+    }
+
+    /// An accent's `[light, dark]` colours by name (`"copper"`, `"ochre"`, ...).
+    pub fn accent(&self, name: &str) -> Option<(Rgba, Rgba)> {
+        self.accents.get(name).copied()
+    }
+
+    /// The names of the accents, sorted, and the name of the default one.
+    pub fn accent_names(&self) -> (Vec<&str>, &str) {
+        let mut names: Vec<&str> = self.accents.keys().map(String::as_str).collect();
+        names.sort_unstable();
+        (names, &self.accent_default)
     }
 
     pub fn radius(&self, name: &str) -> f32 {
