@@ -13,6 +13,8 @@ allowed-deps = []
 
 [dependencies]
 alder-domain = { path = "../alder-domain" }
+alder-fileops-kernel = { path = "../alder-fileops-kernel" }
+alder-view = { path = "../alder-view" }
 
 [dev-dependencies]
 proptest = "1"

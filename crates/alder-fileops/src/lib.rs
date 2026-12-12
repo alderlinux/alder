@@ -55,6 +55,13 @@
 //! kept are the caller's), [`Noted`], [`RecentsChange`], [`RecentsError`]; implemented by
 //! [`MemRecents`], built from a literal list, which records [`MemRecents::calls`].
 //!
+//! The job machine ([`job`], #323): [`job::prepare`] (a [`job::Request`] to a [`job::Prepared`]
+//! through the ports), [`job::JobMachine`] and [`job::step`] (events in, [`job::JobCommand`]s
+//! out, plain data), [`job::execute`] and [`job::run`] (through [`Tree`] and [`Trash`]),
+//! [`job::Tape`] and [`job::replay`], and the views: [`job::question_view`] (the kit's conflict
+//! dialog, its choices the kernel's), [`job::decision`] (the only maker of a replace permit) and
+//! [`job::progress_view`].
+//!
 //! # Rules
 //!
 //! No `unwrap`, `expect`, panicking index or unchecked arithmetic. Nothing here opens a file,
@@ -62,6 +69,7 @@
 //! pinned by the same words as `MemFs`'s: the method documentation of [`ports`].
 
 pub mod conformance;
+pub mod job;
 pub mod memfs;
 pub mod ports;
 pub mod recents;
@@ -86,6 +94,8 @@ pub use watch::{Change, Publisher, Subscription, Watch};
 #[cfg(test)]
 mod conformance_tests;
 
+#[cfg(test)]
+mod job_tests;
 #[cfg(test)]
 mod tests;
 
