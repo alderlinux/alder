@@ -102,12 +102,17 @@ Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the lo
 
 ```
 <location>/Alder Backup/<computer name>/
-├─ backup.json     {"format": 1, "created": …, "computer": …, "home": …, "groves": [{name, image, settings}], "exclusions": …, "outcome": …}
-├─ Home/           Home as it was: ordinary files and folders, opened with any file manager
-└─ .incoming/      a run in progress; removed at the start of the next run
+├─ Home            a link to current/Home: the stable name a person browses
+├─ current/        the last complete backup
+│  ├─ backup.json  {"format": 1, "created": …, "computer": …, "home": …, "groves": [{name, image, settings}], "exclusions": …, "outcome": …}
+│  └─ Home/        Home as it was: ordinary files and folders, opened with any file manager
+└─ .incoming/      a run in progress, then the replaced tree; removed at the start of the next run
 ```
 
-**Incremental, and never half-updated.** A run builds a new tree in `.incoming/`. A file whose size and modification time match the last backup's becomes a hard link to it and costs nothing; anything else is copied (temporary name, sync, rename). When the tree is complete, the new manifest is written and the two trees change places in one step; then the old tree is removed. Updating `Home/` in place would be simpler and cannot give HB3: a failed run would leave a mix of two days. The hard links are why the location must be a filesystem that keeps links and permissions, which a faithful copy of a developer's Home needs anyway. The manifest is written last, so its presence means the copy beside it is whole.
+**Layout decision (12 December 2026, accepted by the coordinator on the engine's evidence).** The first sketch had `backup.json` and `Home/` side by side under the computer's folder. Two files cannot change in one step, so a cut between the manifest and the swap left a manifest that did not describe the tree (HB3). The unit that swaps is therefore the whole folder: `current/` holds `backup.json` and `Home/`, `.incoming/` is built beside it and the two are exchanged. What a person opens is `Alder Backup/<computer>/Home`, a link that never moves (`current/Home` is where it points); Settings' copy says "your files are in Alder Backup / <computer> / Home on the drive". `format` 1 is unchanged.
+
+
+**Incremental, and never half-updated.** A run builds a new tree in `.incoming/`. A file whose size and modification time match the last backup's becomes a hard link to it and costs nothing; anything else is copied (temporary name, sync, rename). When the tree is complete, the new manifest is written into it and `.incoming/` and `current/` change places in one step (`renameat2` with `RENAME_EXCHANGE`); then the old tree is removed. Updating `Home/` in place would be simpler and cannot give HB3: a failed run would leave a mix of two days. The hard links are why the location must be a filesystem that keeps links and permissions, which a faithful copy of a developer's Home needs anyway. The manifest is written last, so its presence means the copy beside it is whole.
 
 **The manifest** lists each grove as Groves reports it: name, image, and Groves' own versioned settings record, which backup carries and never interprets. It is the only invented format, and it is one small JSON file with a `format` number.
 

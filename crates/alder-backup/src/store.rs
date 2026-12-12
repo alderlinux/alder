@@ -8,6 +8,7 @@ use crate::plan::RestoreStep;
 use crate::port::{GroveSource, SourceError};
 use crate::run::{BackupCommand, Command, Event, Fault, RestoreCommand, State, step};
 use crate::types::GroveState;
+use crate::types::Status;
 
 /// The effects of a run. Each call is one effect, and it either happened or it did not (the
 /// adapter's assumption for a rename, an exchange and a sync).
@@ -15,6 +16,11 @@ pub trait Store {
     fn backup(&mut self, command: &BackupCommand) -> Result<(), Fault>;
     /// Only [`RestoreCommand::Step`]; a rebuild goes to the [`GroveSource`].
     fn restore(&mut self, step: &RestoreStep) -> Result<(), Fault>;
+    /// Called once when a restore has ended without failing: the place to do what had to wait
+    /// until every file was in (a read-only folder's mode). Failing it fails nothing: the files are in.
+    fn finish(&mut self) -> Result<(), Fault> {
+        Ok(())
+    }
 }
 
 /// What a run reads before it plans: three walks.
@@ -54,6 +60,9 @@ pub fn drive(
     let mut effects = 0usize;
     loop {
         let Some(command) = commands.pop() else {
+            if matches!(state, State::Ended(Status::Restored(_))) {
+                store.finish().unwrap_or_default();
+            }
             return Driven { state, effects };
         };
         if limit.is_some_and(|l| effects >= l) {

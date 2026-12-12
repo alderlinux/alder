@@ -1,0 +1,236 @@
+//! [`FsStore`]: a run carried out on real directories.
+
+use std::cell::RefCell;
+use std::fs;
+use std::io;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path as StdPath, PathBuf};
+
+use alder_backup::exclude::Exclusions;
+use alder_backup::layout::{CURRENT, HOME, INCOMING, MANIFEST};
+use alder_backup::listing::Listing;
+use alder_backup::plan::{BackupStep, RestoreStep};
+use alder_backup::run::{BackupCommand, Fault};
+use alder_backup::store::{Store, Walk};
+use alder_fileops::Path;
+use rustix::fs::{CWD, RenameFlags, renameat_with};
+
+use crate::copy::{Side, copy_file, write_fault};
+use crate::trash::move_to_trash;
+use crate::walk::walk;
+
+/// Home, and one computer's folder on a location (`<location>/Alder Backup/<computer>`).
+pub struct FsStore {
+    home: PathBuf,
+    backup: PathBuf,
+    trash: PathBuf,
+    exclusions: Exclusions,
+    /// Folder modes to set once the folder is full: a read-only folder cannot be filled.
+    modes: Vec<(PathBuf, u32)>,
+    skipped: RefCell<Vec<String>>,
+}
+
+fn join(base: &StdPath, path: &Path) -> PathBuf {
+    path.names()
+        .iter()
+        .fold(base.to_path_buf(), |p, n| p.join(n.as_str()))
+}
+
+fn sync_dir(dir: &StdPath) -> io::Result<()> {
+    fs::File::open(dir)?.sync_all()
+}
+
+fn sync_tree(dir: &StdPath) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            sync_tree(&entry.path())?;
+        }
+    }
+    sync_dir(dir)
+}
+
+fn remove_tree(dir: &StdPath) -> io::Result<()> {
+    match fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => {
+            // Folders restored read-only must be opened up to be removed.
+            make_writable(dir);
+            fs::remove_dir_all(dir)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn make_writable(dir: &StdPath) {
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap_or_default();
+    if let Ok(rd) = fs::read_dir(dir) {
+        for e in rd.flatten() {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                make_writable(&e.path());
+            }
+        }
+    }
+}
+
+impl FsStore {
+    /// `home` is Home, `backup` the computer's folder on the location, `trash` the user's Trash
+    /// folder (the one holding `files` and `info`), `exclusions` what a walk of Home does not enter.
+    pub fn new(home: PathBuf, backup: PathBuf, trash: PathBuf, exclusions: Exclusions) -> Self {
+        Self {
+            home,
+            backup,
+            trash,
+            exclusions,
+            modes: Vec::new(),
+            skipped: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn incoming_home(&self) -> PathBuf {
+        self.backup.join(INCOMING).join(HOME)
+    }
+
+    fn current_home(&self) -> PathBuf {
+        self.backup.join(CURRENT).join(HOME)
+    }
+
+    /// Names the walks could not take (not UTF-8, or a folder that could not be read).
+    pub fn skipped(&self) -> Vec<String> {
+        self.skipped.borrow().clone()
+    }
+
+    fn exchange(&self) -> Result<(), Fault> {
+        let incoming = self.backup.join(INCOMING);
+        let current = self.backup.join(CURRENT);
+        let swapped = if current.exists() {
+            renameat_with(CWD, &incoming, CWD, &current, RenameFlags::EXCHANGE)
+                .map_err(io::Error::from)
+        } else {
+            fs::rename(&incoming, &current)
+        };
+        swapped.map_err(|e| write_fault(&e, Fault::LocationFull, Fault::LocationRemoved))?;
+        // The name a person browses: it never moves, the folder it points into is what swaps.
+        let stable = self.backup.join(HOME);
+        if stable.symlink_metadata().is_err() {
+            symlink(format!("{CURRENT}/{HOME}"), &stable).unwrap_or_default();
+        }
+        sync_dir(&self.backup).unwrap_or_default();
+        Ok(())
+    }
+
+    fn commit(&mut self) -> Result<(), Fault> {
+        let gone = |e: io::Error| write_fault(&e, Fault::LocationFull, Fault::LocationRemoved);
+        let mut modes = std::mem::take(&mut self.modes);
+        modes.sort_by_key(|(p, _)| std::cmp::Reverse(p.as_os_str().len()));
+        for (dir, mode) in modes {
+            fs::set_permissions(&dir, fs::Permissions::from_mode(mode)).map_err(gone)?;
+        }
+        sync_tree(&self.backup.join(INCOMING)).map_err(gone)?;
+        self.exchange()
+    }
+}
+
+impl Walk for FsStore {
+    fn home(&self) -> Result<Listing, Fault> {
+        walk(&self.home, Some(&self.exclusions), &self.skipped)
+            .ok()
+            .ok_or(Fault::WriteFailed)
+    }
+
+    fn last(&self) -> Result<Listing, Fault> {
+        match walk(&self.current_home(), None, &RefCell::new(Vec::new())) {
+            Ok(l) => Ok(l),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Listing::default()),
+            Err(_) => Err(Fault::LocationRemoved),
+        }
+    }
+}
+
+impl Store for FsStore {
+    fn backup(&mut self, command: &BackupCommand) -> Result<(), Fault> {
+        let dest = |e: io::Error| write_fault(&e, Fault::LocationFull, Fault::LocationRemoved);
+        match command {
+            BackupCommand::Prepare => {
+                self.modes.clear();
+                remove_tree(&self.backup.join(INCOMING)).map_err(dest)?;
+                fs::create_dir_all(self.incoming_home()).map_err(dest)
+            }
+            BackupCommand::Step(step) => {
+                let target = join(&self.incoming_home(), step_path(step));
+                match step {
+                    BackupStep::MakeFolder { mode, .. } => {
+                        fs::create_dir(&target).map_err(dest)?;
+                        self.modes.push((target, *mode));
+                        Ok(())
+                    }
+                    BackupStep::Link { path, .. } => {
+                        fs::hard_link(join(&self.current_home(), path), &target).map_err(dest)
+                    }
+                    BackupStep::Copy {
+                        path, mtime, mode, ..
+                    } => copy_file(&join(&self.home, path), &target, *mode, mtime.millis())
+                        .map_err(|side| match side {
+                            Side::Source(_) => Fault::Unreadable(path.clone()),
+                            Side::Destination(e) => dest(e),
+                        }),
+                    BackupStep::StoreLink { target: to, .. } => symlink(to, &target).map_err(dest),
+                }
+            }
+            BackupCommand::WriteManifest { text } => {
+                let file = self.backup.join(INCOMING).join(MANIFEST);
+                fs::write(&file, text).map_err(dest)?;
+                fs::File::open(&file)
+                    .and_then(|f| f.sync_all())
+                    .map_err(dest)
+            }
+            BackupCommand::Commit => self.commit(),
+            BackupCommand::RemoveOld | BackupCommand::Discard => {
+                remove_tree(&self.backup.join(INCOMING)).map_err(dest)
+            }
+        }
+    }
+
+    fn restore(&mut self, step: &RestoreStep) -> Result<(), Fault> {
+        let home = |e: io::Error| write_fault(&e, Fault::HomeFull, Fault::WriteFailed);
+        let target = join(&self.home, step.path());
+        match step {
+            RestoreStep::Skip { .. } => Ok(()),
+            RestoreStep::MoveToTrash { .. } => move_to_trash(&self.trash, &target)
+                .ok()
+                .ok_or(Fault::WriteFailed),
+            RestoreStep::MakeFolder { mode, .. } => {
+                fs::create_dir(&target).map_err(home)?;
+                self.modes.push((target, *mode));
+                Ok(())
+            }
+            RestoreStep::AddLink { target: to, .. } => symlink(to, &target).map_err(home),
+            RestoreStep::Add {
+                path, mtime, mode, ..
+            } => copy_file(
+                &join(&self.current_home(), path),
+                &target,
+                *mode,
+                mtime.millis(),
+            )
+            .map_err(|side| match side {
+                Side::Source(_) => Fault::Unreadable(path.clone()),
+                Side::Destination(e) => home(e),
+            }),
+        }
+    }
+
+    fn finish(&mut self) -> Result<(), Fault> {
+        let mut modes = std::mem::take(&mut self.modes);
+        modes.sort_by_key(|(p, _)| std::cmp::Reverse(p.as_os_str().len()));
+        for (dir, mode) in modes {
+            fs::set_permissions(&dir, fs::Permissions::from_mode(mode))
+                .ok()
+                .ok_or(Fault::WriteFailed)?;
+        }
+        Ok(())
+    }
+}
+
+fn step_path(step: &BackupStep) -> &Path {
+    step.path()
+}

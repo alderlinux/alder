@@ -37,6 +37,9 @@ pub enum Reason {
     /// It treats two names that differ only by case as one.
     CaseInsensitive,
     ReadOnly,
+    /// It cannot swap two folders in one step (`renameat2` with `RENAME_EXCHANGE`), which is how a
+    /// run replaces the last backup without ever leaving a half-updated one.
+    CannotSwapFolders,
     /// It is inside Home: the backup would back itself up.
     InsideHome,
 }
