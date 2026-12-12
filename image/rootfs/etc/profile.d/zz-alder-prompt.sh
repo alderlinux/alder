@@ -6,8 +6,8 @@
 #     [user@alder dir]$        on the host
 #     [user@rust dir]$         in a grove (Groves sets CONTAINER_ID to the grove's name)
 # Brackets and "$" are dim, user@host is green, the directory is blue. The colours are the terminal
-# palette's (bright black, green, blue), so Ghostty's "Alder Light" and "Alder Dark" themes decide the
-# exact shade: ink-3, ok-text and info of design/tokens.json, in whichever appearance is active.
+# palette's (bright black, green, blue), so the terminal's "Alder Light" and "Alder Dark" themes decide
+# the exact shade: ink-3, ok-text and info of design/tokens.json, in whichever appearance is active.
 
 case $- in *i*) ;; *) return 0 2>/dev/null || exit 0 ;; esac
 [ -n "${BASH_VERSION:-}" ] || return 0 2>/dev/null
@@ -39,8 +39,8 @@ if [ "${TERM:-dumb}" != dumb ] && [ -z "${NO_COLOR:-}" ]; then
 fi
 
 # --- terminal integration ---
-# Ghostty's and VTE's own shell integration already send OSC 7 and the OSC 133 marks; sending them
-# twice would give every prompt two marks. Where neither is active (a grove entered with
+# VTE's own shell integration already sends OSC 7 and the OSC 133 marks; sending them twice would
+# give every prompt two marks. Where it is not active (a grove entered with
 # `groves enter`, a plain ssh, another terminal) the marks come from here.
 __alder_marks=1
 [ -z "${GHOSTTY_SHELL_FEATURES:-}" ] && [ -z "${VTE_VERSION:-}" ] || __alder_marks=
