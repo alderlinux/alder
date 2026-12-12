@@ -7,6 +7,7 @@
 //! font is a token, through `alder-ui`'s stylesheet.
 
 mod bar;
+mod jumplist;
 mod launch;
 mod pinning;
 mod previews;

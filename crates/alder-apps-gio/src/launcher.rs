@@ -129,6 +129,14 @@ impl Launcher for GioLauncher {
                 self.spawn(&argv, None)
             }
             Launch::Activate(app) => self.open(app, &[]),
+            Launch::Action { app, action } => {
+                let info = Self::info(app)?;
+                if !info.list_actions().iter().any(|a| a.as_str() == action) {
+                    return Err(LaunchError::Failed(format!("{app} has no action {action}")));
+                }
+                info.launch_action(action, Some(&self.context()));
+                Ok(())
+            }
             Launch::OpenWith { app, paths } => self.open(app, paths),
             Launch::Spawn { argv, cwd } => {
                 let argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
@@ -164,6 +172,19 @@ impl Launcher for GioLauncher {
 mod tests {
     use super::*;
     use alder_apps::open::Url;
+
+    #[test]
+    fn an_action_of_an_app_that_is_not_installed_is_not_installed() {
+        let l = GioLauncher::without_token();
+        let app = AppId::new("org.example.NoSuchAppAnywhere");
+        assert_eq!(
+            l.launch(&Launch::Action {
+                app: app.clone(),
+                action: "new-window".into()
+            }),
+            Err(LaunchError::NotInstalled(app))
+        );
+    }
 
     #[test]
     fn an_app_that_is_not_installed_is_not_installed() {
