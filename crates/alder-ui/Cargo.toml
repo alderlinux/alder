@@ -11,6 +11,7 @@ tier = "edge"
 layer = "ui"
 
 [dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-theme-bridges = { path = "../alder-theme-bridges" }
 alder-tokens = { path = "../alder-tokens" }
 alder-view = { path = "../alder-view" }

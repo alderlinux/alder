@@ -4,4 +4,7 @@
 allowed = [
     "tools/xtask/", # the build tool's own reports
     "tools/gallery/", # a developer tool: its output is its interface
+    "crates/alder-appearance/src/main.rs", # `alder-appearance set|sync|generate`: a command-line tool; `serve` logs
+    "apps/groves/app/groves/", # `groves enter|run|default`: stdout and usage are the interface; the window logs
+    "apps/groves/xtask/", # a developer tool
 ]

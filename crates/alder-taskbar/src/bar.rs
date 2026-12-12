@@ -257,7 +257,7 @@ fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
     b.connect_clicked(move |_| {
         previews::send(&s, alder_shell_model::preview::Event::Click);
         let action = it.click();
-        eprintln!("click {}: {:?}", it.app, action);
+        tracing::debug!("click {}: {:?}", it.app, action);
         match action {
             ClickAction::Activate(w) => {
                 if let Some(k) = &s.borrow().kwin {
@@ -337,7 +337,7 @@ pub fn refresh(shared: &Shared) {
     let Some(bar) = &a.bar else { return };
     let items_changed = bar.shown.borrow().0 != items;
     if items_changed {
-        eprintln!(
+        tracing::debug!(
             "window list: {} windows, {} icons: {}",
             a.list.len(),
             items.len(),
@@ -381,7 +381,7 @@ fn wire_launcher(mark: &gtk::Button, grid: &gtk::Button) {
     let conn = match gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("launcher: no session bus: {e}");
+            tracing::warn!("no session bus: {e}");
             return;
         }
     };

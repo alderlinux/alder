@@ -98,11 +98,11 @@ pub fn app_stylesheet(tokens: &Tokens, a: &appearance::Appearance) -> String {
 /// Not for the shell's own surfaces: they call [`install_stylesheet`].
 pub fn install_app_stylesheet(scheme: AppScheme) -> bool {
     let Ok(tokens) = Tokens::load() else {
-        eprintln!("alder-ui: the embedded tokens do not parse");
+        tracing::error!("the embedded tokens do not parse");
         return false;
     };
     let Some(display) = gtk::gdk::Display::default() else {
-        eprintln!("alder-ui: no display");
+        tracing::error!("no display");
         return false;
     };
     let accent = Choice::defaults(&tokens).accent;
@@ -142,11 +142,11 @@ pub fn install_app_stylesheet(scheme: AppScheme) -> bool {
 /// tokens do not parse (the surface then runs unstyled, which is visible, not silent).
 pub fn install_stylesheet(blur: bool) -> bool {
     let Ok(tokens) = Tokens::load() else {
-        eprintln!("alder-ui: the embedded tokens do not parse");
+        tracing::error!("the embedded tokens do not parse");
         return false;
     };
     let Some(display) = gtk::gdk::Display::default() else {
-        eprintln!("alder-ui: no display");
+        tracing::error!("no display");
         return false;
     };
     // The shell's icons come from the Alder theme: Adwaita's symbolic set first, then whatever

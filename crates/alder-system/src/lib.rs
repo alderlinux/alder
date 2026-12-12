@@ -380,7 +380,7 @@ pub fn parse_wpctl_volume(out: &str) -> Option<Volume> {
 /// Run a `wpctl` command; a failure is logged, the panel re-reads the volume afterwards.
 fn run(status: std::io::Result<std::process::ExitStatus>) {
     if let Err(e) = status {
-        eprintln!("wpctl: {e}");
+        tracing::warn!("wpctl: {e}");
     }
 }
 

@@ -8,6 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-proc = { path = "../../../../crates/alder-proc" }
 groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }
 groves-core = { path = "../../../../crates/core/groves-core" }

@@ -134,7 +134,7 @@ pub fn load_history(paths: &Paths, id: &str) -> Vec<Entry> {
 pub fn forget_history(paths: &Paths, id: &str) {
     if let Err(e) = std::fs::remove_file(paths.history(id)) {
         if e.kind() != std::io::ErrorKind::NotFound {
-            eprintln!("could not remove the history of {id}: {e}");
+            tracing::warn!("could not remove the history of {id}: {e}");
         }
     }
 }

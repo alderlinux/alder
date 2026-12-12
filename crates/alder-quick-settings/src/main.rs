@@ -18,6 +18,9 @@ use gtk4 as gtk;
 pub(crate) const APP_ID: &str = "dev.alderlinux.QuickSettings";
 
 fn main() -> glib::ExitCode {
+    // Logging comes first, so everything after it can be diagnosed. It fails only if a logger is
+    // already installed, which a fresh process cannot have.
+    let _sink = alder_log::init(&alder_domain::AppId::new(APP_ID));
     let app = gtk::Application::builder()
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::IS_SERVICE)

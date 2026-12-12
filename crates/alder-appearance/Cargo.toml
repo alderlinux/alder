@@ -11,6 +11,9 @@ tier = "edge"
 layer = "app"
 
 [dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+alder-log = { path = "../alder-log" }
+alder-domain = { path = "../alder-domain" }
 alder-appearance-core = { path = "../alder-appearance-core" }
 alder-theme-bridges = { path = "../alder-theme-bridges" }
 gio = "0.22"

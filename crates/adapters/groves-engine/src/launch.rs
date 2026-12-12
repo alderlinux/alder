@@ -52,7 +52,7 @@ fn spawn_detached(argv: Vec<String>, mode: FlatpakMode) -> Result<(), EngineErro
     // Reap it when it ends, so it never lingers as a zombie.
     std::thread::spawn(move || {
         if let Err(e) = child.wait() {
-            eprintln!("waiting for the launched program failed: {e}");
+            tracing::warn!("waiting for the launched program failed: {e}");
         }
     });
     Ok(())

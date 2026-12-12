@@ -11,6 +11,7 @@ tier = "edge"
 layer = "adapter"
 
 [dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-shell-model = { path = "../alder-shell-model" }
 gio = "0.22"
 glib = "0.22"

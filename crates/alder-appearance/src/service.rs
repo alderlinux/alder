@@ -42,7 +42,7 @@ fn save(pref: &Preference) {
         && fs::write(&tmp, pref.to_state()).is_ok()
         && fs::rename(&tmp, &path).is_ok();
     if !ok {
-        eprintln!("alder-appearance: could not save {}", path.display());
+        tracing::warn!("could not save {}", path.display());
     }
 }
 
@@ -58,11 +58,11 @@ fn background(program: &str, args: &[&str]) {
         Ok(mut child) => {
             std::thread::spawn(move || {
                 if let Err(e) = child.wait() {
-                    eprintln!("alder-appearance: waiting for a helper: {e}");
+                    tracing::warn!("waiting for a helper: {e}");
                 }
             });
         }
-        Err(e) => eprintln!("alder-appearance: {program}: {e}"),
+        Err(e) => tracing::warn!("{program}: {e}"),
     }
 }
 
@@ -84,9 +84,9 @@ fn write_files(plan: &Plan) -> Vec<Error> {
         let path = base.join(f.path);
         match install(&path, &f.text) {
             Ok(Outcome::Unchanged) => {}
-            Ok(Outcome::Written) => eprintln!("alder-appearance: wrote {}", path.display()),
-            Ok(Outcome::WrittenAfterBackup { backup }) => eprintln!(
-                "alder-appearance: wrote {}; your own file is kept at {}",
+            Ok(Outcome::Written) => tracing::info!("wrote {}", path.display()),
+            Ok(Outcome::WrittenAfterBackup { backup }) => tracing::info!(
+                "wrote {}; your own file is kept at {}",
                 path.display(),
                 backup.display()
             ),
@@ -111,7 +111,7 @@ fn write_settings(plan: &Plan) {
         if settings.string(s.key) != s.value
             && let Err(e) = settings.set_string(s.key, &s.value)
         {
-            eprintln!("alder-appearance: {}.{}: {e}", s.schema, s.key);
+            tracing::warn!("{}.{}: {e}", s.schema, s.key);
         }
     }
     gio::Settings::sync();
@@ -156,7 +156,7 @@ fn emit(shared: &Shared) {
     let Some(conn) = &s.conn else { return };
     let body = (s.pref.style.as_str(), s.pref.accent.as_str());
     if let Err(e) = conn.emit_signal(None, PATH, IFACE, "Changed", Some(&body.to_variant())) {
-        eprintln!("alder-appearance: Changed: {e}");
+        tracing::warn!("Changed: {e}");
     }
     let changed = glib::VariantDict::new(None);
     changed.insert("Style", s.pref.style.as_str());
@@ -169,7 +169,7 @@ fn emit(shared: &Shared) {
         "PropertiesChanged",
         Some(&props),
     ) {
-        eprintln!("alder-appearance: PropertiesChanged: {e}");
+        tracing::warn!("PropertiesChanged: {e}");
     }
 }
 
@@ -200,7 +200,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
     let pref = load(&tokens);
     // Files first: the session waits for the name, so apps find them in place.
     if let Err(e) = apply(&tokens, &pref) {
-        eprintln!("alder-appearance: {e}");
+        tracing::warn!("{e}");
     }
     flatpak_access();
     let shared: Shared = Rc::new(RefCell::new(State {
@@ -236,7 +236,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
             })
             .build();
         if let Err(e) = reg {
-            eprintln!("alder-appearance: register {PATH}: {e}");
+            tracing::warn!("register {PATH}: {e}");
         }
     };
     gio::bus_own_name(
@@ -244,9 +244,9 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
         NAME,
         gio::BusNameOwnerFlags::NONE,
         on_acquired,
-        |_, name| eprintln!("alder-appearance: owns {name}"),
+        |_, name| tracing::info!("owns {name}"),
         |_, name| {
-            eprintln!("alder-appearance: lost {name}; exiting");
+            tracing::error!("lost {name}; exiting");
             std::process::exit(1);
         },
     );

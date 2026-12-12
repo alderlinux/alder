@@ -61,11 +61,11 @@ impl Bridge {
     /// Register the object on the application's connection (once it has one).
     pub fn register(&mut self, sender: &relm4::Sender<Msg>) {
         let Some(conn) = relm4::main_application().dbus_connection() else {
-            eprintln!("no session bus: the D-Bus interface is not served");
+            tracing::warn!("no session bus: the D-Bus interface is not served");
             return;
         };
         let Ok(node) = gio::DBusNodeInfo::for_xml(XML) else {
-            eprintln!("the interface description does not parse");
+            tracing::warn!("the interface description does not parse");
             return;
         };
         let Some(info) = node.lookup_interface(INTERFACE) else {
@@ -85,7 +85,7 @@ impl Bridge {
             .build();
         match registered {
             Ok(_) => self.connection = Some(conn),
-            Err(e) => eprintln!("could not serve {INTERFACE}: {e}"),
+            Err(e) => tracing::warn!("could not serve {INTERFACE}: {e}"),
         }
     }
 
@@ -98,7 +98,7 @@ impl Bridge {
         let emit = |name: &str, args: glib::Variant| {
             debug_assert!(SIGNALS.contains(&name), "{name} is not in the description");
             if let Err(e) = conn.emit_signal(None, PATH, INTERFACE, name, Some(&args)) {
-                eprintln!("could not emit {name}: {e}");
+                tracing::warn!("could not emit {name}: {e}");
             }
         };
         for e in &now {

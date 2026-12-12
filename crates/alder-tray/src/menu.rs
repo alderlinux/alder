@@ -74,7 +74,7 @@ pub async fn fetch(conn: &gio::DBusConnection, bus_name: &str, path: &str) -> Ve
         )
         .await
     {
-        eprintln!("dbusmenu {bus_name}: AboutToShow: {e}");
+        tracing::warn!("dbusmenu {bus_name}: AboutToShow: {e}");
     }
     let params = (0i32, -1i32, Vec::<String>::new()).to_variant();
     let reply = conn
@@ -94,7 +94,7 @@ pub async fn fetch(conn: &gio::DBusConnection, bus_name: &str, path: &str) -> Ve
             .map(|root| root.children)
             .unwrap_or_default(),
         Err(e) => {
-            eprintln!("dbusmenu {bus_name}: GetLayout: {e}");
+            tracing::warn!("dbusmenu {bus_name}: GetLayout: {e}");
             Vec::new()
         }
     }
@@ -116,7 +116,7 @@ pub fn click(conn: &gio::DBusConnection, bus_name: &str, path: &str, id: i32) {
         gio::Cancellable::NONE,
         |r| {
             if let Err(e) = r {
-                eprintln!("dbusmenu: Event: {e}");
+                tracing::warn!("dbusmenu: Event: {e}");
             }
         },
     );

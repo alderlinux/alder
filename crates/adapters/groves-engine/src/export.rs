@@ -279,7 +279,7 @@ impl Engine {
         for item in self.list_exports() {
             if item.grove() == grove {
                 if let Err(e) = self.unexport(&item) {
-                    eprintln!("could not remove an export of {grove}: {e}");
+                    tracing::warn!("could not remove an export of {grove}: {e}");
                 }
             }
         }
@@ -298,7 +298,7 @@ impl Engine {
                 let p = size.path().join("apps").join(format!("{icon_name}.{ext}"));
                 if p.is_file() {
                     if let Err(e) = std::fs::remove_file(&p) {
-                        eprintln!("could not remove {}: {e}", p.display());
+                        tracing::warn!("could not remove {}: {e}", p.display());
                     }
                 }
             }

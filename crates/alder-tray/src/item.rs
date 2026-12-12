@@ -164,7 +164,7 @@ impl Item {
         match reply {
             Ok(r) => Some(parse_properties(&r.get::<(HashMap<String, Variant>,)>()?.0)),
             Err(e) => {
-                eprintln!("tray item {}{}: {e}", key.bus_name, key.path);
+                tracing::warn!("tray item {}{}: {e}", key.bus_name, key.path);
                 None
             }
         }
@@ -192,7 +192,7 @@ impl Item {
             gio::Cancellable::NONE,
             move |r| {
                 if let Err(e) = r {
-                    eprintln!("tray item: {m}: {e}");
+                    tracing::warn!("tray item: {m}: {e}");
                 }
             },
         );

@@ -514,7 +514,7 @@ impl KwinWindows {
 
     fn flush(&self) {
         if let Err(e) = self.conn.flush() {
-            eprintln!("window list: flush failed: {e}");
+            tracing::warn!("window list: flush failed: {e}");
         }
     }
 

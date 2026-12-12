@@ -22,11 +22,11 @@ pub fn pins() -> Vec<AppId> {
 
 pub fn launch(app: &AppId) {
     let Some(info) = desktop_info(app) else {
-        eprintln!("launch {app}: no desktop file");
+        tracing::warn!("launch {app}: no desktop file");
         return;
     };
     let ctx = gdk::Display::default().map(|d| d.app_launch_context());
     if let Err(e) = info.launch(&[], ctx.as_ref()) {
-        eprintln!("launch {app}: {e}");
+        tracing::warn!("launch {app}: {e}");
     }
 }

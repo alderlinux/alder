@@ -126,7 +126,7 @@ impl Engine {
         if result.is_err() && made.get() {
             // Remove only what this attempt made; the home stays.
             if let Err(cleanup) = self.client.remove_container(name, true) {
-                eprintln!("could not remove the half-made container {name}: {cleanup}");
+                tracing::warn!("could not remove the half-made container {name}: {cleanup}");
             }
         }
         result

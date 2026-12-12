@@ -52,8 +52,8 @@ jobs:
         run: |
           cargo xtask graph
           cargo xtask graph --self-check
-      - name: Report where the workspace prints instead of logging
-        run: cargo xtask logging
+      - name: No println, eprintln or dbg outside the command-line entry points (tools/xtask/print-allowed.toml)
+        run: cargo xtask logging --deny
       - name: No literal colour, radius, duration or font (design/taste-allow.toml only shrinks)
         run: cargo xtask taste tokens
       - name: The claims in docs/verification.md match the tests

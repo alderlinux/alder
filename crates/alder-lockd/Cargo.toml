@@ -11,5 +11,8 @@ tier = "edge"
 layer = "app"
 
 [dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+alder-log = { path = "../alder-log" }
+alder-domain = { path = "../alder-domain" }
 gio = "0.22"
 glib = "0.22"

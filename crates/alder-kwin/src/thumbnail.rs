@@ -84,7 +84,7 @@ pub async fn capture_window(conn: &gio::DBusConnection, uuid: &str) -> Option<Th
     let (reply, _) = match reply {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("thumbnail {uuid}: {e}");
+            tracing::warn!("thumbnail {uuid}: {e}");
             return None;
         }
     };

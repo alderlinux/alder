@@ -32,7 +32,7 @@ impl Host {
         let conn = match gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("tray: no session bus: {e}");
+                tracing::warn!("no session bus: {e}");
                 return None;
             }
         };
@@ -51,8 +51,8 @@ impl Host {
             let host = host.clone();
             move |owned: bool| {
                 if !started.replace(true) {
-                    eprintln!(
-                        "tray: {} {NAME}",
+                    tracing::info!(
+                        "{} {NAME}",
                         if owned {
                             "serving"
                         } else {
@@ -121,7 +121,7 @@ impl Host {
             )
             .await
         {
-            eprintln!("tray: RegisterStatusNotifierHost: {e}");
+            tracing::warn!("RegisterStatusNotifierHost: {e}");
         }
         for (signal, add) in [
             ("StatusNotifierItemRegistered", true),
@@ -168,7 +168,7 @@ impl Host {
                     self.add(&e);
                 }
             }
-            Err(e) => eprintln!("tray: RegisteredStatusNotifierItems: {e}"),
+            Err(e) => tracing::warn!("RegisteredStatusNotifierItems: {e}"),
         }
     }
 
@@ -191,7 +191,7 @@ impl Host {
                     let status = item.data().status;
                     host.inner.items.borrow_mut().insert(key.clone(), item);
                     host.inner.tray.borrow_mut().set_status(&key, status);
-                    eprintln!("tray: item {}{} ({:?})", key.bus_name, key.path, status);
+                    tracing::debug!("item {}{} ({:?})", key.bus_name, key.path, status);
                     (host.inner.changed)();
                 }
                 None => {
@@ -205,7 +205,7 @@ impl Host {
         let key = ItemKey::parse_listed(entry);
         self.inner.tray.borrow_mut().unregister(&key);
         if self.inner.items.borrow_mut().remove(&key).is_some() {
-            eprintln!("tray: item {}{} gone", key.bus_name, key.path);
+            tracing::info!("item {}{} gone", key.bus_name, key.path);
             (self.inner.changed)();
         }
     }
@@ -226,6 +226,6 @@ async fn load_kded_module(conn: &gio::DBusConnection) {
         )
         .await;
     if let Err(e) = reply {
-        eprintln!("tray: kded loadModule(statusnotifierwatcher): {e}");
+        tracing::warn!("kded loadModule(statusnotifierwatcher): {e}");
     }
 }
