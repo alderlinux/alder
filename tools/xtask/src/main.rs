@@ -1,6 +1,7 @@
 mod graph;
 mod plants;
 mod shot;
+mod taste;
 
 use graph::{Graph, Metadata, Policy};
 use std::{env, error::Error, fs, process::Command};
@@ -11,10 +12,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         return shot::run(&args[1..], &root.canonicalize()?);
     }
+    if args.first().is_some_and(|c| c == "taste") {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return taste::run(&args[1..], &root.canonicalize()?);
+    }
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask taste tokens | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([

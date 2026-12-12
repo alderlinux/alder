@@ -1,0 +1,382 @@
+# Literal colours, radii, durations and font families the lint (cargo xtask taste tokens) accepts today.
+# One entry per file and kind with the exact count found. A new literal fails the lint; an entry that
+# no longer matches (found fewer than listed) fails it too, so the numbers and the list only shrink.
+# Every entry carries a reason. Regenerate counts with: cargo xtask taste tokens --print-allow
+
+[[allow]]
+file = "apps/groves/app/groves-ui/src/terminal.rs"
+kind = "colour"
+count = 21
+reason = "Imported with Groves (#341): its terminal palette is written out here and moves to the terminal scheme in alder-tokens when Groves reads the tokens."
+
+[[allow]]
+file = "design/mockups/src/01-design-language.html"
+kind = "colour"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/01-design-language.html"
+kind = "radius"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/03-taskbar.html"
+kind = "colour"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/03-taskbar.html"
+kind = "radius"
+count = 4
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/04b-launcher-fullscreen.html"
+kind = "colour"
+count = 15
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/04b-launcher-fullscreen.html"
+kind = "radius"
+count = 4
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/07-overview.html"
+kind = "colour"
+count = 18
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/07-overview.html"
+kind = "radius"
+count = 5
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/08g-groves-first-run.html"
+kind = "colour"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/08h-groves-states.html"
+kind = "radius"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/08i-groves-in-the-shell.html"
+kind = "colour"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/08i-groves-in-the-shell.html"
+kind = "radius"
+count = 3
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/11-compare-desk.html"
+kind = "colour"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/11-compare-desk.html"
+kind = "radius"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/12-compare-taskbar.html"
+kind = "colour"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/12-compare-taskbar.html"
+kind = "radius"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/16f-terminal-quick-dark.html"
+kind = "colour"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/apps.js"
+kind = "colour"
+count = 29
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/apps.js"
+kind = "radius"
+count = 4
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/base.css"
+kind = "colour"
+count = 24
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/base.css"
+kind = "radius"
+count = 20
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/base.css"
+kind = "font"
+count = 3
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/board.css"
+kind = "colour"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/board.css"
+kind = "radius"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/editor.css"
+kind = "colour"
+count = 12
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/editor.css"
+kind = "radius"
+count = 36
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/editor.js"
+kind = "radius"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/files.css"
+kind = "colour"
+count = 23
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/files.css"
+kind = "radius"
+count = 40
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/files.js"
+kind = "colour"
+count = 9
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/files2.css"
+kind = "radius"
+count = 9
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/files2.js"
+kind = "colour"
+count = 27
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/files2.js"
+kind = "radius"
+count = 5
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/groves.css"
+kind = "colour"
+count = 5
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/groves.css"
+kind = "radius"
+count = 13
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/groves.js"
+kind = "radius"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/kit.js"
+kind = "colour"
+count = 172
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/m2-1-system-updates.html"
+kind = "colour"
+count = 1
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/m2-2-welcome.html"
+kind = "colour"
+count = 3
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/monitor.css"
+kind = "colour"
+count = 4
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/monitor.css"
+kind = "radius"
+count = 9
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/monitor.js"
+kind = "radius"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/monitor2.css"
+kind = "radius"
+count = 4
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/monitor2.js"
+kind = "radius"
+count = 16
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/p0-1-plasma.html"
+kind = "colour"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/p0-2-first-bar.html"
+kind = "colour"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/p0-3-theme.html"
+kind = "colour"
+count = 7
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/shell.css"
+kind = "colour"
+count = 27
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/shell.css"
+kind = "radius"
+count = 20
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/shell.js"
+kind = "colour"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/shell.js"
+kind = "radius"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/stages.css"
+kind = "colour"
+count = 56
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/stages.css"
+kind = "radius"
+count = 17
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/stages.js"
+kind = "colour"
+count = 39
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/terminal.css"
+kind = "colour"
+count = 8
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/terminal.css"
+kind = "radius"
+count = 36
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/terminal.js"
+kind = "colour"
+count = 25
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/terminal.js"
+kind = "radius"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/thirdparty.css"
+kind = "colour"
+count = 18
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/thirdparty.css"
+kind = "radius"
+count = 13
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/thirdparty.js"
+kind = "colour"
+count = 4
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
+
+[[allow]]
+file = "design/mockups/src/thirdparty.js"
+kind = "radius"
+count = 2
+reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
