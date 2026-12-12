@@ -20,7 +20,7 @@ This architecture replaced an earlier one on 10 December 2026, after an independ
 | Shell | **Alder's**, GTK 4 on gtk4-layer-shell, in Rust (gtk4-rs, Relm4) | Taskbar, launcher, notifications, quick settings, the wallpaper | [GTK shell](rfcs/2026-12-10-gtk-shell.md) |
 | Alder's apps | GTK 4 and libadwaita, in Rust | Groves, Settings, Welcome, the update interface, the installer's front end | [GTK shell](rfcs/2026-12-10-gtk-shell.md) |
 | Look across toolkits | One generator, one writer; colours, fonts, icons and cursors only for other people's apps | `alder-theme-bridges` and the appearance service | [Theming tiers](rfcs/2026-12-10-theming-tiers.md) |
-| Apps | Flatpak from Flathub; Bazaar is the store; Ghostty is the terminal; GNOME's everyday apps; Chrome and VS Code installed on the user's machine, never baked in | Curation and defaults | [Default apps](rfcs/2026-12-10-default-apps.md), [Default browser](rfcs/2026-12-10-default-browser.md), [VS Code](rfcs/2026-12-10-vscode.md) |
+| Apps | Flatpak from Flathub; Bazaar is the store; Alder Terminal is the terminal, and there is none until it ships; GNOME's everyday apps; Chrome and VS Code installed on the user's machine, never baked in | Curation and defaults | [Default apps](rfcs/2026-12-10-default-apps.md), [Default browser](rfcs/2026-12-10-default-browser.md), [VS Code](rfcs/2026-12-10-vscode.md) |
 | Development | Groves: Ubuntu, Fedora, Arch or Debian environments on rootless Podman | **Groves**, a standalone app in [`alderlinux/groves`](https://github.com/alderlinux/groves), shipped on Flathub before the OS | [Groves](rfcs/2026-12-10-groves.md), [Groves engine](rfcs/2026-12-10-groves-engine.md) |
 | Finish | Named reference machines, budgets and golden samples | The polish programme | [Polish programme](rfcs/2026-12-10-polish-programme.md) |
 | Engineering | Tauten for the toolkit-free core crates; toolkits at the edge | The crate map in [engineering.md](engineering.md) | [Engineering discipline](rfcs/2026-12-10-engineering-discipline.md) |
@@ -96,7 +96,7 @@ A shell on a compositor it cannot change controls one row. KWin is complete, and
 
 **Choice: GTK 4 for the shell and for Alder's apps, in Rust through gtk4-rs and Relm4; libadwaita for the apps.**
 
-One toolkit, one stylesheet, one text renderer. The shell's buttons are the apps' buttons, and Alder's apps are siblings of Ghostty, Bazaar and GNOME's apps on the same desk. Input methods and screen-reader support are mature. Styling is CSS generated from the tokens.
+One toolkit, one stylesheet, one text renderer. The shell's buttons are the apps' buttons, and Alder's apps are siblings of Bazaar and GNOME's apps on the same desk. Input methods and screen-reader support are mature. Styling is CSS generated from the tokens.
 
 The cost: GTK was not designed as a shell toolkit. gtk4-layer-shell hooks into GTK's Wayland calls and rests on one maintainer. And Rust written against a C object system is less pleasant than a native Rust toolkit, which is one more reason every decision lives in toolkit-free crates and the GTK code only presents.
 
@@ -112,7 +112,7 @@ Inside its windows Alder looks like a libadwaita desktop, on purpose. The identi
 
 - **Alder writes** its core apps, in one workspace ([#292](https://github.com/alderlinux/alder/issues/292)): Groves, Files, Terminal (on VTE, GTK 4's terminal widget; it will be the one terminal on the desk), Editor (not an IDE), Monitor and Settings, plus Welcome, the update interface and, later, the installer's front end. It writes no browser and no store.
 - **The apps work together, and nothing is built twice.** Each job has one owner: Terminal runs shells (Groves opens a grove in it, and has no terminal of its own), Files browses, Editor edits, Monitor shows processes and groves, Settings holds every setting. An app that needs another's job calls that app through its command or D-Bus interface; logic two apps need lives in one shared crate ([design principle 8](../design/v3.md#principles)).
-- Alder Terminal is the terminal (Ghostty leaves the image); until the other apps ship, **GNOME's everyday apps** (Files, Text Editor) stand in; Calendar, Calculator, the image viewer, the video and music players stay GNOME's ([#281](https://github.com/alderlinux/alder/issues/281)), with **Mission Center** as the system monitor. **Bazaar** is the app store, with a front page Alder curates.
+- Alder ships **no Ghostty** (owner decision, 12 December 2026): **Alder Terminal** (GTK 4 and VTE, [#297](https://github.com/alderlinux/alder/issues/297)) is the only terminal, and the image has none until it ships. Until Alder's own apps ship, **GNOME's everyday apps** (Files, Text Editor) stand in; Calendar, Calculator, the image viewer, the video and music players stay GNOME's ([#281](https://github.com/alderlinux/alder/issues/281)), with **Mission Center** as the system monitor. **Bazaar** is the app store, with a front page Alder curates.
 - **Chrome and VS Code** are defaults that cannot be redistributed. They are installed on the user's machine at first run and never baked into the image ([browser](rfcs/2026-12-10-default-browser.md), [VS Code](rfcs/2026-12-10-vscode.md)).
 - **Settings is Alder's own, from M2.** In M1 the Settings on the desk is KDE System Settings in Alder's colours. After that, KDE's modules stay installed as the fallback for hardware pages Alder has not written yet, off the default desk.
 - Everything graphical that is not part of the system is a Flatpak. There is no package manager and no Homebrew on the host.
@@ -132,7 +132,7 @@ Bazaar is for apps; Groves is for development environments.
 | Tier | Apps | What Alder controls |
 | --- | --- | --- |
 | **Native** | Alder's shell and apps | Everything |
-| **Siblings** | libadwaita, GTK 4 and GTK 3 apps: GNOME's apps, Ghostty, Bazaar | Light/dark, accent, surface colours, fonts, icons, cursor |
+| **Siblings** | libadwaita, GTK 4 and GTK 3 apps: GNOME's apps, Bazaar | Light/dark, accent, surface colours, fonts, icons, cursor |
 | **Alder's KDE-drawn surfaces** | Window decorations, lock and login screens, authentication and portal dialogs | Colours, type and metrics |
 | **Tolerated** | Electron and Chromium apps | Light/dark, native Wayland, text tuned to match GTK; a theme for VS Code |
 | **Tolerated, later** | Third-party Qt apps | Palette, fonts, icons. Low priority, outside the MVP |
@@ -158,7 +158,7 @@ Rust is a strong preference, not a requirement.
 | The toolkit under them | GTK 4 and libadwaita (C), through gtk4-rs |
 | Pieces that live inside KWin and Plasma: effects, scripts, the overview, the lock and login screens | QML and JavaScript, small and without logic |
 | The window decoration (M2) | C++: a fork of Breeze's KDecoration3 plugin, because KWin's simpler theme format cannot round a corner. Alder's only C++ |
-| Reused: kernel, systemd, Mesa, PipeWire, KWin, Plasma's services, Qt, Flatpak, Podman, Ghostty (Zig), Bazaar, GNOME's apps | C, C++, Go, Zig, and staying that way |
+| Reused: kernel, systemd, Mesa, PipeWire, KWin, Plasma's services, Qt, Flatpak, Podman, Bazaar, GNOME's apps | C, C++, Go, and staying that way |
 | Design tooling under `tools/` | JavaScript; not part of the product |
 
 ## Licences

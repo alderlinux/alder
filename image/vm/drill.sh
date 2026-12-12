@@ -90,7 +90,7 @@ Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Rem
   ! echo 'vfat /dev/vda2' | boot_verdict >/dev/null || fail "selftest: a vfat /boot passed"
   log "selftest: the journal and /boot verdicts accept good input and reject the fault"; exit 0
 fi
-# The default apps (issues 138, 144): Ghostty is in the image, and the three Flatpaks arrive by
+# The default apps (issues 138, 144): the three Flatpaks arrive by
 # themselves after first boot (alder-flatpak-preinstall.service, from Flathub, over the VM's NAT).
 apps_present() { # apps_present <what>
   local want="io.github.kolunmi.Bazaar com.google.Chrome com.visualstudio.code" have app
@@ -101,11 +101,10 @@ apps_present() { # apps_present <what>
     sleep 10
   done
   [[ -z "$missing" ]] || { vm_sudo journalctl -u alder-flatpak-preinstall --no-pager | tail -20; fail "$1: Flatpaks missing:$missing"; }
-  "${SSH[@]}" 'ghostty --version | head -1; test -f /usr/share/applications/com.mitchellh.ghostty.desktop' || fail "$1: Ghostty is not usable"
   for app in $want; do
     "${SSH[@]}" "test -f /var/lib/flatpak/exports/share/applications/$app.desktop" || fail "$1: $app exports no desktop file"
   done
-  log "   Ghostty and $want are installed"
+  log "   $want are installed"
 }
 
 if [[ "${SKIP_INSTALL:-0}" != 1 ]]; then

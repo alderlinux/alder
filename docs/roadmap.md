@@ -44,7 +44,7 @@ The goal is to answer, as cheaply as possible, the questions that could invalida
 | **2. The taskbar** | Can a GTK surface be the taskbar on KWin? | A GTK 4 layer-shell surface lists KWin's real windows, shows the focused one, activates on click and reserves its edge. `kill -9` it: windows stay, audio plays, it is back within two seconds showing the right state. |
 | **3. Lock and login** | Can the lock and login screens be Alder's? | Both are themed from the tokens, at the same scale and with the same type, and the screen never flashes another look between firmware logo and desktop. |
 | **4. An effect** | Can Alder own window motion? | One KWin effect written by Alder (window open and close) runs with the motion tokens' curve and duration and misses no frame on the reference laptop. |
-| **5. Text** | Is text as good as the best platform's on this panel? | The text lab exists; the first photographs of GTK, Chromium, Ghostty and Qt text on the reference panel, at its default scale, are in the repository beside the same text on the reference platform, and the differences are listed. |
+| **5. Text** | Is text as good as the best platform's on this panel? | The text lab exists; the first photographs of GTK, Chromium and Qt text on the reference panel, at its default scale, are in the repository beside the same text on the reference platform, and the differences are listed. |
 
 ### What Phase 0 looks like
 
@@ -80,9 +80,9 @@ What it looks like: [`m1-1-desk`](../design/mockups/m1-1-desk.png), [`m1-2-launc
 - **KWin:** effects for window open, close, minimise and maximise and for the workspace switch; the gesture following the fingers; Alder's defaults. KDE and X11 windows keep Breeze's frame in Alder's colours.
 - **Lock and login:** drawn first (v3 does not draw them), then built.
 - **Not yet, by design:** live pictures in previews, the notification centre and calendar, Alder's overview, the pinned grid and the full-screen app grid, Alder's own Settings, dark, Alder's window decoration.
-- **Design system:** `alder-ui` and the stylesheet, the icon set, the appearance service and the bridges for libadwaita, GTK 3, the KDE-drawn surfaces, Ghostty and VS Code, all generated from the tokens.
-- **Apps:** Ghostty in the image; Bazaar as the store; GNOME's everyday apps; the browser and VS Code installed at first run. Settings is KDE System Settings, in Alder's colours.
-- **Groves on Alder:** preinstalled, Podman's socket enabled, a grove opens in Ghostty, one window for each grove.
+- **Design system:** `alder-ui` and the stylesheet, the icon set, the appearance service and the bridges for libadwaita, GTK 3, the KDE-drawn surfaces and VS Code, all generated from the tokens.
+- **Apps:** no terminal until Alder Terminal ships (the "Apps: Terminal" milestone, Ghostty is not shipped); Bazaar as the store; GNOME's everyday apps; the browser and VS Code installed at first run. Settings is KDE System Settings, in Alder's colours.
+- **Groves on Alder:** preinstalled, Podman's socket enabled, a grove opens in Alder Terminal once it ships, one window for each grove.
 - **Image:** CI on every merge, signed digests, a `:stable` tag, an installer image, background staging of updates.
 - **Polish:** integer scale and greyscale text by default; Chromium tuned to match; a colour profile, touchpad tuning and speaker tuning for the first laptop; the seams from firmware to desktop; the defaults document; the hardware checklist.
 - **Machines:** the first reference laptop, and one desktop.

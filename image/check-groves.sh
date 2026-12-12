@@ -22,7 +22,7 @@ podman run --rm "$img" bash -euc '
   test -f /usr/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml || fail "no D-Bus interface file"
   test -L /etc/systemd/user/sockets.target.wants/podman.socket || fail "podman.socket (user) is not enabled by default"
   command -v podman >/dev/null || fail "no podman"
-  command -v ghostty >/dev/null && command -v code >/dev/null || fail "Groves finds no ghostty or code on the PATH"
+  command -v code >/dev/null || fail "Groves finds no code on the PATH"
   ! command -v flatpak-spawn >/dev/null || echo "note: flatpak-spawn present (not needed by Groves)"
   # The icon cache must be newer than the icon, or the launcher draws a blank.
   test /usr/share/icons/hicolor/icon-theme.cache -nt /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Groves.svg || fail "icon cache is older than the Groves icon"

@@ -3,7 +3,7 @@
 # not install again an app the user has removed. Alder's alder-flatpak-preinstall.service runs it.
 #
 # Not in the image on purpose: Chrome and VS Code are proprietary, so each is fetched from Flathub on
-# the user's own machine. Ghostty is in the image (it is not on Flathub). Groves joins this list
+# the user's own machine. Groves joins this list
 # when dev.alderlinux.Groves is published on Flathub.
 
 [Flatpak Preinstall io.github.kolunmi.Bazaar]
