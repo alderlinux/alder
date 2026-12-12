@@ -22,7 +22,7 @@ pub fn install() {
         AppScheme::System
     };
     alder_ui::install_app_stylesheet(scheme);
-    if std::env::var_os("GROVES_FIXTURE").is_some() {
+    if crate::app::fixture().is_some() {
         // A screenshot runs where the installed Alder icon theme is not: the kit's development copy
         // (which inherits Adwaita) stands in for it.
         alder_ui::widgets::register_dev_icons();
