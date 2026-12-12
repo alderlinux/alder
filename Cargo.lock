@@ -782,6 +782,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "groves-client"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "glib",
+ "groves-core",
+ "groves-kernel",
+]
+
+[[package]]
 name = "groves-core"
 version = "0.1.1"
 dependencies = [
