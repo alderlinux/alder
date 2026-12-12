@@ -25,8 +25,6 @@ use std::time::{Duration, Instant};
 
 pub const APP_ID: &str = "dev.alderlinux.Groves";
 
-/// Samples kept for the sparklines: two minutes at one every two seconds.
-
 /// Where the main pane is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -164,6 +162,8 @@ impl Grove {
 pub enum Connection {
     Connecting,
     Ready(Arc<Engine>),
+    /// `GROVES_FIXTURE`: made-up groves and no engine, so a screenshot needs no Podman.
+    Fixture,
     Failed(groves_core::diagnosis::Diagnosis),
 }
 
@@ -506,7 +506,21 @@ impl SimpleComponent for App {
         };
         let mut model = model;
         model.dbus.register(sender.input_sender());
-        worker::connect(sender.input_sender().clone());
+        if let Some(which) = fixture() {
+            model.connection = Connection::Fixture;
+            // `GROVES_FIXTURE=empty` is a first run: no groves.
+            if which != "empty" {
+                model.groves = fixture_groves();
+            }
+            model.default_grove = model.groves.first().map(|g| g.def.id.clone());
+            // Nothing else will say the model changed, so the window is drawn once from here.
+            sender.input(Msg::Search(String::new()));
+            if let Ok(name) = std::env::var("GROVES_SHOW") {
+                sender.input(Msg::ShowNamed(name));
+            }
+        } else {
+            worker::connect(sender.input_sender().clone());
+        }
         autocreate_hook(&sender);
         screenshot_hook(&root, &sender);
         keep_serving(&root);
@@ -1127,6 +1141,95 @@ fn new_id() -> Option<GroveId> {
         .ok()?;
     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     GroveId::parse(&hex).ok()
+}
+
+/// `GROVES_FIXTURE`, in a debug build only: a release Groves never draws made-up groves.
+pub fn fixture() -> Option<String> {
+    if cfg!(debug_assertions) {
+        std::env::var("GROVES_FIXTURE").ok()
+    } else {
+        None
+    }
+}
+
+/// Development aid: `GROVES_FIXTURE=1` shows these groves with no Podman, for `cargo xtask shot`
+/// (docs/design-parity.md). Nothing acts on them: there is no engine.
+fn fixture_groves() -> Vec<Grove> {
+    let def = |n: u8, name: &str, image: &str, options: Options| Definition {
+        id: GroveId::parse(&format!("{n:02x}").repeat(16)).expect("a fixture id"),
+        name: GroveName::parse(name).expect("a fixture name"),
+        image: ImageRef::parse(image).expect("a fixture image"),
+        options,
+        adopted: false,
+    };
+    let gib = 1u64 << 30;
+    let mut work = Grove::new(
+        def(
+            0xa1,
+            "work",
+            "registry.fedoraproject.org/fedora-toolbox:42",
+            Options::default(),
+        ),
+        None,
+    );
+    work.state = State::Running;
+    work.cpu_tenths = Some(124);
+    work.memory = Some(Memory {
+        used: gib * 3 / 2,
+        limit: None,
+    });
+    work.disk_rw = Some(gib * 4);
+    work.updates = Some((12, Instant::now()));
+    for i in 0..40u64 {
+        work.cpu_series.push(40 + (i * 37 % 90));
+        work.mem_series.push(gib + i * (gib / 80));
+    }
+    work.history_loaded = true;
+    work.history = vec![
+        Entry {
+            at: 1_765_000_000,
+            kind: Kind::Updated { packages: 12 },
+        },
+        Entry {
+            at: 1_764_000_000,
+            kind: Kind::Created {
+                image: "registry.fedoraproject.org/fedora-toolbox:42".into(),
+            },
+        },
+    ];
+    let mut play = Grove::new(
+        def(
+            0xb2,
+            "playground",
+            "docker.io/library/ubuntu:24.04",
+            Options::default(),
+        ),
+        None,
+    );
+    play.state = State::Stopped;
+    let mut rust = Grove::new(
+        def(
+            0xc3,
+            "rust-dev",
+            "docker.io/library/archlinux:latest",
+            Options {
+                cpu_limit: Some(4),
+                memory_limit: Some(gib * 8),
+                ..Options::default()
+            },
+        ),
+        None,
+    );
+    rust.state = State::Running;
+    rust.cpu_tenths = Some(31);
+    rust.memory = Some(Memory {
+        used: gib * 2,
+        limit: Some(gib * 8),
+    });
+    rust.disk_rw = Some(gib * 9 / 2);
+    rust.updates = Some((0, Instant::now()));
+    rust.history_loaded = true;
+    vec![work, play, rust]
 }
 
 /// How long Groves stays up with no window and nothing to do, in milliseconds.

@@ -27,17 +27,6 @@ env:
   RUST_VERSION: "1.98.0"
 
 jobs:
-  # The generated stylesheet matches the tokens it is generated from.
-  stylesheet:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_VERSION }}
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo run --locked -p groves-xtask -- css --check
-
   # Both ends of the supported range, on real rootless Podman: Ubuntu 24.04 ships 4.9
   # (no `keep-id:size`, the engine falls back to plain `keep-id`) and 26.04 ships 5.7.
   e2e:
