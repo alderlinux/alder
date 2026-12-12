@@ -106,7 +106,43 @@ fn create_update_stop_start_remove_a_real_grove() {
             assert_eq!(cgroup("cpu.max")?, "100000 100000");
             engine.change_limits(&def, None, None)?;
             assert_eq!(cgroup("memory.max")?, "max");
-            assert!(cgroup("cpu.max")?.starts_with("max"));
+            // No CPU limit is a quota of every core. And not only inside the grove: on
+            // Podman 5.7 with systemd the update of "no limit" (-1) left the container's
+            // scope at "1000 100000", one percent of a core, while the grove itself read
+            // "max" (#672). So look at every cgroup of the container, from the host.
+            let cores = std::thread::available_parallelism().map_or(1, usize::from) as u64;
+            let scope = String::from_utf8_lossy(
+                &podman(&["inspect", "--format", "{{.State.CgroupPath}}", &name]).stdout,
+            )
+            .trim()
+            .to_owned();
+            let dir = std::path::PathBuf::from(format!("/sys/fs/cgroup{scope}"));
+            assert!(dir.is_dir(), "the container's cgroup {dir:?}");
+            let mut seen = 0;
+            let mut stack = vec![dir];
+            while let Some(d) = stack.pop() {
+                if let Ok(text) = std::fs::read_to_string(d.join("cpu.max")) {
+                    seen += 1;
+                    let mut parts = text.split_whitespace();
+                    let (quota, period) = (parts.next().unwrap_or(""), parts.next().unwrap_or("1"));
+                    let unthrottled = quota == "max"
+                        || quota.parse::<u64>().unwrap_or(0)
+                            >= cores * period.parse::<u64>().unwrap_or(u64::MAX);
+                    assert!(
+                        unthrottled,
+                        "{d:?} is limited to {text:?} after the limit was removed"
+                    );
+                }
+                if let Ok(entries) = std::fs::read_dir(&d) {
+                    stack.extend(
+                        entries
+                            .flatten()
+                            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                            .map(|e| e.path()),
+                    );
+                }
+            }
+            assert!(seen > 0, "found no cpu.max under the container's cgroup");
         }
         // Export an app, a command, then take them away again.
         {

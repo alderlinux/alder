@@ -467,7 +467,7 @@ impl Engine {
             .map_err(|e| EngineError::Launch(e.to_string()))?;
         Ok(self.client.update_container(
             def.name.as_str(),
-            &groves_core::limits::update_body(cpu, memory),
+            &groves_core::limits::update_body(cpu, memory, self.info.cpus),
         )?)
     }
 

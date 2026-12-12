@@ -72,14 +72,20 @@ pub fn validate(
     Ok(())
 }
 
-/// The body of `POST /libpod/containers/{name}/update`. A missing limit is
-/// sent as -1, which is what removes one (0 is refused by the runtime).
-#[must_use]
-pub fn update_body(cpu: Option<u32>, memory: Option<u64>) -> ResourceLimits {
+/// The CPU period every limit is expressed in, in microseconds.
+pub const CPU_PERIOD: u64 = 100_000;
+
+/// The body of `POST /libpod/containers/{name}/update`.
+///
+/// No memory limit is sent as -1, which removes it. No CPU limit is **not** sent as -1: on
+/// Podman 5.7 with systemd cgroups that updates the container's inner cgroup to `max` but
+/// leaves its scope at `1000 100000`, one percent of a core (#672). It is sent as a quota
+/// of every core the computer has, which the machine cannot exceed, so nothing throttles.
+pub fn update_body(cpu: Option<u32>, memory: Option<u64>, host_cores: u32) -> ResourceLimits {
     ResourceLimits {
         cpu: Some(CpuLimit {
-            quota: cpu.map_or(-1, |c| i64::from(c).saturating_mul(100_000)),
-            period: 100_000,
+            quota: i64::from(cpu.unwrap_or(host_cores).max(1)).saturating_mul(100_000),
+            period: CPU_PERIOD,
         }),
         memory: Some(MemoryLimit {
             limit: memory.map_or(-1, |m| i64::try_from(m).unwrap_or(i64::MAX)),
