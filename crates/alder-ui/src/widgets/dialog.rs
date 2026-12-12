@@ -11,7 +11,7 @@ use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
 
 use super::button::button;
-use super::{metric, name};
+use super::{metric, metric_f, name};
 
 fn shell(title: &str) -> (gtk::Box, gtk::Box) {
     let dialog = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -147,7 +147,7 @@ mod imp {
                     f32::from(c.a) / 255.0,
                 )
             });
-            let width = metric("ring-stroke") as f32;
+            let width = metric_f("ring-stroke");
             let r = (side - width) / 2.0;
             let (cx, cy) = (widget.width() as f32 / 2.0, widget.height() as f32 / 2.0);
             let track = gsk::PathBuilder::new();
