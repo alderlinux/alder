@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "alder-appearance"
+version = "0.1.0"
+dependencies = [
+ "alder-theme-bridges",
+]
+
+[[package]]
 name = "alder-command"
 version = "0.1.0"
 dependencies = [
@@ -134,6 +141,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-theme-bridges"
+version = "0.1.0"
+dependencies = [
+ "alder-tokens",
+ "proptest",
+]
+
+[[package]]
 name = "alder-tokens"
 version = "0.1.0"
 dependencies = [
@@ -153,6 +168,7 @@ dependencies = [
 name = "alder-ui"
 version = "0.1.0"
 dependencies = [
+ "alder-theme-bridges",
  "alder-tokens",
  "gtk4",
  "gtk4-layer-shell",

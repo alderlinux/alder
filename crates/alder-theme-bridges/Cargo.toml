@@ -1,0 +1,17 @@
+[package]
+name = "alder-theme-bridges"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Tokens in, text out: the Alder stylesheet and the colour files for other people's GTK apps. Pure generation, no I/O."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+
+[dependencies]
+alder-tokens = { path = "../alder-tokens" }
+
+[dev-dependencies]
+proptest = "1"

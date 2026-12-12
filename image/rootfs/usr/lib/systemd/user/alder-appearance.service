@@ -1,0 +1,12 @@
+[Unit]
+Description=Alder appearance (writes the generated theme files for GTK apps)
+PartOf=graphical-session.target
+# Apps started in the session must find the files already there: the workspace waits for this.
+Before=alder-workspace.target
+After=basic.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/alder-appearance sync
+Slice=session.slice

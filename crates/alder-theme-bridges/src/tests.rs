@@ -1,0 +1,389 @@
+use super::*;
+
+fn tokens() -> Tokens {
+    Tokens::load().unwrap()
+}
+
+/// Every palette the user can end up with, by a name for messages.
+fn every_palette(t: &Tokens) -> Vec<(String, Palette)> {
+    let default = Choice::defaults(t);
+    let mut out = vec![
+        (
+            "light".to_owned(),
+            palette(t, Mode::Light, &default).unwrap(),
+        ),
+        (
+            "light-contrast".to_owned(),
+            palette(t, Mode::Light, &default)
+                .unwrap()
+                .overlaid(&t.light_contrast),
+        ),
+    ];
+    out.push(("dark".to_owned(), palette(t, Mode::Dark, &default).unwrap()));
+    out
+}
+
+/// What the eye sees: a translucent colour painted on the paper.
+fn seen(p: &Palette, name: &str, on: &str) -> Rgba {
+    composite(p.get(name), p.get(on))
+}
+
+/// Pairs known to miss their bar, filed as #446 (the tokens are the design owner's). Each is
+/// held at the ratio shown or better, so it cannot get worse unnoticed; delete the entry when the
+/// tokens are fixed.
+const KNOWN: &[(&str, f32)] = &[
+    ("light: ink-3 on paper", 2.9),
+    ("ochre Light: ink on accent", 4.0),
+];
+
+fn known_floor(what: &str) -> Option<f32> {
+    KNOWN
+        .iter()
+        .find(|(k, _)| *k == what)
+        .map(|(_, floor)| *floor)
+}
+
+// T1: contrast. The bars are WCAG 2.x: 4.5:1 for text people read, 3:1 for the third ink, which
+// is for placeholders, timestamps and other text that is never the only carrier of meaning.
+#[test]
+fn t1_text_meets_its_contrast_in_every_palette() {
+    let t = tokens();
+    let surfaces = ["paper", "paper-raised", "paper-side", "paper-sunken"];
+    let mut failures = Vec::new();
+    for (mode, p) in every_palette(&t) {
+        let mut check = |what: String, fg: Rgba, bg: Rgba, need: f32| {
+            let got = contrast(fg, bg);
+            let key = format!("{mode}: {what}");
+            let need = known_floor(&key).unwrap_or(need);
+            if got < need {
+                failures.push(format!("{key} is {got:.2}:1, needs {need}"));
+            }
+        };
+        for s in surfaces {
+            let bg = p.get(s);
+            check(format!("ink on {s}"), p.get("ink"), bg, 4.5);
+            check(format!("ink-2 on {s}"), p.get("ink-2"), bg, 4.5);
+            check(format!("accent-text on {s}"), p.get("accent-text"), bg, 4.5);
+            for kind in ["ok", "warn", "danger"] {
+                check(
+                    format!("{kind}-text on {s}"),
+                    p.get(&format!("{kind}-text")),
+                    bg,
+                    4.5,
+                );
+            }
+        }
+        for s in ["paper", "paper-raised"] {
+            check(format!("ink-3 on {s}"), p.get("ink-3"), p.get(s), 3.0);
+        }
+        check(
+            "accent-ink on accent".into(),
+            p.get("accent-ink"),
+            p.get("accent"),
+            4.5,
+        );
+        check(
+            "accent-ink on accent-hover".into(),
+            p.get("accent-ink"),
+            p.get("accent-hover"),
+            4.5,
+        );
+        check(
+            "accent-text on accent-soft".into(),
+            p.get("accent-text"),
+            seen(&p, "accent-soft", "paper"),
+            4.5,
+        );
+        for kind in ["ok", "warn", "danger"] {
+            check(
+                format!("{kind}-text on {kind}-soft"),
+                p.get(&format!("{kind}-text")),
+                seen(&p, &format!("{kind}-soft"), "paper"),
+                4.5,
+            );
+        }
+        check(
+            "shell-ink on solid-bar".into(),
+            p.get("shell-ink"),
+            p.get("solid-bar"),
+            4.5,
+        );
+        check(
+            "shell-ink on solid-panel".into(),
+            p.get("shell-ink"),
+            p.get("solid-panel"),
+            4.5,
+        );
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn t1_every_accent_reads_in_both_modes() {
+    let t = tokens();
+    let (names, _) = t.accent_names();
+    for name in names {
+        for mode in [Mode::Light, Mode::Dark] {
+            let choice = Choice {
+                accent: name.to_owned(),
+                ..Choice::defaults(&t)
+            };
+            let p = palette(&t, mode, &choice).unwrap();
+            let on = contrast(p.get("accent-ink"), p.get("accent"));
+            let text = contrast(p.get("accent-text"), p.get("paper"));
+            let need = known_floor(&format!("{name} {mode:?}: ink on accent")).unwrap_or(4.5);
+            assert!(
+                on >= need,
+                "{name} {mode:?}: ink on accent {on:.2}, needs {need}"
+            );
+            assert!(
+                text >= 4.5,
+                "{name} {mode:?}: accent text on paper {text:.2}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_default_accent_is_the_tokens_own() {
+    let t = tokens();
+    let c = Choice::defaults(&t);
+    assert_eq!(c.accent, "copper");
+    assert_eq!(
+        palette(&t, Mode::Light, &c).unwrap().get("accent"),
+        t.light.get("accent")
+    );
+    assert_eq!(
+        palette(&t, Mode::Dark, &c).unwrap().get("accent-text"),
+        t.dark.get("accent-text")
+    );
+}
+
+#[test]
+fn unknown_names_are_none_not_a_panic() {
+    let t = tokens();
+    let bad_accent = Choice {
+        accent: "teal".into(),
+        ..Choice::defaults(&t)
+    };
+    assert!(gtk4_css(&t, &bad_accent).is_none());
+    assert!(!bad_accent.is_known(&t));
+}
+
+// T2: a function of the tokens and the choice.
+#[test]
+fn t2_generation_is_deterministic() {
+    let t = tokens();
+    let c = Choice::defaults(&t);
+    assert_eq!(gtk4_css(&t, &c), gtk4_css(&tokens(), &c));
+    assert_eq!(
+        shell_stylesheet(&t, &t.light, true),
+        shell_stylesheet(&tokens(), &t.light, true)
+    );
+}
+
+#[test]
+fn the_first_line_says_it_is_generated() {
+    let t = tokens();
+    let css = gtk4_css(&t, &Choice::defaults(&t)).unwrap();
+    assert_eq!(css.lines().next(), Some(GENERATED_FIRST_LINE));
+    assert!(
+        GENERATED_FIRST_LINE.contains("Generated") && GENERATED_FIRST_LINE.contains("Do not edit")
+    );
+}
+
+// T3: only colour definitions, and the queries that choose between them.
+#[test]
+fn t3_the_gtk_file_has_no_structure() {
+    let t = tokens();
+    {
+        for accent in t.accent_names().0 {
+            let c = Choice {
+                accent: accent.to_owned(),
+            };
+            let css = gtk4_css(&t, &c).unwrap();
+            let mut depth = 0u32;
+            for (n, line) in css.lines().enumerate().skip(1) {
+                let l = line.trim();
+                let ok = l.is_empty()
+                    || (l.starts_with("@define-color ")
+                        && l.ends_with(';')
+                        && l.split_whitespace().count() >= 3
+                        && !l.contains(['{', '}']))
+                    || l == "@media (prefers-contrast: more) {"
+                    || l == "@media (prefers-color-scheme: dark) {"
+                    || l == "}";
+                assert!(
+                    ok,
+                    "{accent} line {}: `{l}` is not a colour definition",
+                    n + 1
+                );
+                if l.ends_with('{') {
+                    assert_eq!(depth, 0, "media queries do not nest");
+                    depth = 1;
+                }
+                if l == "}" {
+                    assert_eq!(depth, 1, "unbalanced brace");
+                    depth = 0;
+                }
+            }
+            assert_eq!(depth, 0);
+            assert!(
+                !css.contains("px") && !css.contains("font"),
+                "no sizes, no fonts"
+            );
+        }
+    }
+}
+
+// DP-P0-3-1 and DP-P0-3-2: no Adwaita blue; the surfaces are the paper's.
+#[test]
+fn the_light_file_is_copper_on_paper() {
+    let t = tokens();
+    let css = gtk4_css(&t, &Choice::defaults(&t)).unwrap();
+    let light = css.split("@media").next().unwrap();
+    for (name, hex) in [
+        ("accent_bg_color", "#b85c2a"),
+        ("window_bg_color", "#f7f4ed"),
+        ("sidebar_bg_color", "#f1ede4"),
+        ("card_bg_color", "#fdfbf6"),
+        ("window_fg_color", "#1d2320"),
+        ("view_fg_color", "#1d2320"),
+    ] {
+        assert!(
+            light.contains(&format!("@define-color {name} {hex};")),
+            "{name} should be {hex}"
+        );
+    }
+    for blue in ["#3584e4", "#1c71d8", "#62a0ea", "#99c1f1", "#1a5fb4"] {
+        assert!(!css.contains(blue), "Adwaita blue {blue} left in the file");
+    }
+}
+
+#[test]
+fn dark_is_warm_charcoal_under_the_media_query() {
+    let t = tokens();
+    let default = gtk4_css(&t, &Choice::defaults(&t)).unwrap();
+    let dark = default
+        .split("@media (prefers-color-scheme: dark) {")
+        .nth(1)
+        .unwrap();
+    assert!(dark.contains(&format!(
+        "@define-color window_bg_color {};",
+        css(t.dark.get("paper"))
+    )));
+}
+
+#[test]
+fn a_chosen_accent_reaches_both_modes() {
+    let t = tokens();
+    let c = Choice {
+        accent: "fen".into(),
+        ..Choice::defaults(&t)
+    };
+    let css = gtk4_css(&t, &c).unwrap();
+    let (light, dark) = t.accent("fen").unwrap();
+    assert!(css.contains(&format!(
+        "@define-color accent_bg_color {};",
+        crate::css(light)
+    )));
+    assert!(css.contains(&format!(
+        "@define-color accent_bg_color {};",
+        crate::css(dark)
+    )));
+    assert!(!css.contains("#b85c2a"));
+}
+
+#[test]
+fn the_shell_stylesheet_uses_tokens_and_no_stray_hex() {
+    let t = tokens();
+    let light = shell_stylesheet(&t, &t.light, true);
+    assert!(light.contains(&rgba(t.light.get("accent"))));
+    assert!(light.contains("Inter"));
+    assert!(
+        !light.contains('#'),
+        "colours come out as rgba() from tokens, never hand-written hex"
+    );
+    let dark = shell_stylesheet(&t, &t.dark, true);
+    assert!(dark.contains(&rgba(t.dark.get("paper"))));
+    assert_ne!(light, dark);
+}
+
+#[test]
+fn blur_off_swaps_frost_for_solid() {
+    let t = tokens();
+    let frost = shell_stylesheet(&t, &t.light, true);
+    let solid = shell_stylesheet(&t, &t.light, false);
+    let line = |name: &str| {
+        format!(
+            ".alder-bar-bg {{ background: {}; }}",
+            rgba(t.light.get(name))
+        )
+    };
+    assert!(frost.contains(&line("frost-bar")));
+    assert!(solid.contains(&line("solid-bar")));
+    assert!(!solid.contains(&line("frost-bar")));
+}
+
+#[test]
+fn contrast_arithmetic() {
+    let black = Rgba {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 255,
+    };
+    let white = Rgba {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    };
+    assert!((contrast(black, white) - 21.0).abs() < 0.01);
+    assert!((contrast(white, white) - 1.0).abs() < 0.001);
+    assert_eq!(
+        mix(black, white, 500),
+        Rgba {
+            r: 128,
+            g: 128,
+            b: 128,
+            a: 255
+        }
+    );
+    assert_eq!(composite(Rgba { a: 0, ..black }, white), white);
+    assert_eq!(composite(Rgba { a: 255, ..black }, white), black);
+}
+
+#[cfg(test)]
+mod props {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn any_rgba() -> impl Strategy<Value = Rgba> {
+        (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(r, g, b)| Rgba { r, g, b, a: 255 })
+    }
+
+    proptest! {
+        #[test]
+        fn contrast_is_symmetric_and_bounded(a in any_rgba(), b in any_rgba()) {
+            let (x, y) = (contrast(a, b), contrast(b, a));
+            prop_assert!((x - y).abs() < 1e-4);
+            prop_assert!((1.0..=21.001).contains(&x));
+        }
+
+        #[test]
+        fn mix_stays_between(a in any_rgba(), b in any_rgba(), p in 0u16..=1000) {
+            let m = mix(a, b, p);
+            prop_assert!(m.r >= a.r.min(b.r) && m.r <= a.r.max(b.r));
+            prop_assert!(m.g >= a.g.min(b.g) && m.g <= a.g.max(b.g));
+            prop_assert!(m.b >= a.b.min(b.b) && m.b <= a.b.max(b.b));
+        }
+
+        #[test]
+        fn accent_derivation_always_reads(accent in any_rgba()) {
+            let t = tokens();
+            let p = with_accent(t.light.clone(), accent);
+            prop_assert!(contrast(p.get("accent-text"), p.get("paper")) >= 4.5);
+        }
+    }
+}

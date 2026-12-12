@@ -3,9 +3,12 @@
 
 use alder_tokens::{Palette, Tokens};
 
-use crate::rgba;
+use crate::colour::rgba;
 
-pub(crate) fn build(t: &Tokens, p: &Palette, blur: bool) -> String {
+/// The whole shell stylesheet for one palette. Blur on: panels and the bar are the frosted tokens
+/// (`frost-*`), drawn over whatever the compositor blurs behind them. Blur off: the opaque
+/// `solid-*` tokens.
+pub fn shell_stylesheet(t: &Tokens, p: &Palette, blur: bool) -> String {
     let c = |name: &str| rgba(p.get(name));
     let font = t.font("ui").unwrap_or("sans-serif");
     let mono = t.font("mono").unwrap_or("monospace");
@@ -389,7 +392,7 @@ window.alder-bar .tb-btn.pressed {{ background: @alder-fill-2; box-shadow: inset
 }
 
 fn rgba_alpha(p: &Palette, name: &str, factor: f32) -> String {
-    crate::rgba(p.get(name).faded(factor))
+    rgba(p.get(name).faded(factor))
 }
 
 /// The tray chevron and its popover: icons from status-notifier apps, one small frosted card.

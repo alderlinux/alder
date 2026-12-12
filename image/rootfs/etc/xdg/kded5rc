@@ -1,0 +1,5 @@
+# kded keeps its settings in kded5rc to this day. Plasma's `gtkconfig` module writes
+# ~/.config/gtk-4.0/gtk.css and colors.css from the KDE colour scheme; Alder's appearance service
+# is the only writer of those files (theming RFC, claim T4), so the module stays off.
+[Module-gtkconfig]
+autoload=false
