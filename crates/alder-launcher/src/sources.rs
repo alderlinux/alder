@@ -173,6 +173,30 @@ pub fn file_entry(
     e
 }
 
+/// The desktop's recent files as entries, newest first as `recents` has them: files that are
+/// gone are left out, as are folders and anything under a hidden folder.
+pub fn recent_entries(
+    home: &Path,
+    recents: &[alder_fileops::Recent],
+    now: SystemTime,
+) -> Vec<Entry> {
+    recents
+        .iter()
+        .filter(|r| r.present)
+        .filter_map(|r| {
+            let path = PathBuf::from(r.path.to_string());
+            let hidden = path
+                .components()
+                .any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
+            if hidden || path.is_dir() {
+                return None;
+            }
+            let at = SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(r.opened.millis());
+            Some(file_entry(home, &path, now, at, false))
+        })
+        .collect()
+}
+
 /// Open windows as entries: the title, the app and the workspace it is on.
 pub fn windows(
     list: &WindowList,
@@ -213,6 +237,31 @@ mod tests {
     use super::*;
     use alder_apps::{AppEntry, FakeApps, GroveName};
     use alder_domain::AppId;
+
+    fn recent(path: &str, opened: u64, present: bool) -> alder_fileops::Recent {
+        alder_fileops::Recent {
+            path: alder_fileops::Path::parse(path).unwrap_or_else(|_| panic!("a path")),
+            opened: alder_fileops::Mtime::new(opened),
+            app: AppId::new("editor"),
+            present,
+        }
+    }
+
+    #[test]
+    fn recent_files_keep_their_order_and_leave_out_the_gone_and_the_hidden() {
+        let home = Path::new("/home/u");
+        let list = [
+            recent("/home/u/notes/a.md", 3_000, true),
+            recent("/home/u/notes/gone.md", 2_000, false),
+            recent("/home/u/.cache/x.bin", 1_500, true),
+            recent("/home/u/b.md", 1_000, true),
+        ];
+        let got = recent_entries(home, &list, SystemTime::UNIX_EPOCH);
+        let names: Vec<&str> = got.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["a.md", "b.md"]);
+        assert_eq!(got[0].key, "/home/u/notes/a.md");
+        assert_eq!(got[0].detail, "notes");
+    }
 
     fn app(id: &str, name: &str) -> AppEntry {
         AppEntry::new(AppId::new(id), name)

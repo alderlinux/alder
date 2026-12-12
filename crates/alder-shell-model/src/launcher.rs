@@ -271,9 +271,9 @@ impl Home {
 
 /// The start page. `pins` are desktop-file ids (with or without `.desktop`) in the order the user
 /// pinned them; a pin that names no installed app is skipped, and an app is never listed twice.
-/// "Pick up where you left off" is open windows first, then files, in the order `entries` has
-/// them (the caller lists files newest first), folders left out.
-pub fn home(entries: &[Entry], pins: &[crate::AppId]) -> Home {
+/// "Pick up where you left off" is the open windows of `entries` first, then `recents` (the
+/// desktop's recent-files list, newest first, already without folders and missing files).
+pub fn home(entries: &[Entry], recents: &[Entry], pins: &[crate::AppId]) -> Home {
     let mut pinned: Vec<Entry> = Vec::new();
     for pin in pins {
         let found = entries
@@ -287,10 +287,7 @@ pub fn home(entries: &[Entry], pins: &[crate::AppId]) -> Home {
         }
     }
     let windows = entries.iter().filter(|e| e.kind == Kind::Window);
-    let files = entries
-        .iter()
-        .filter(|e| e.kind == Kind::File && e.trailing != "Folder");
-    let recent = windows.chain(files).take(HOME_RECENT).cloned().collect();
+    let recent = windows.chain(recents).take(HOME_RECENT).cloned().collect();
     Home { pinned, recent }
 }
 
@@ -538,6 +535,7 @@ mod tests {
         let entries = [app("files"), app("editor"), app("chrome")];
         let h = home(
             &entries,
+            &[],
             &[
                 AppId::new("chrome"),
                 AppId::new("gone"),
@@ -549,13 +547,14 @@ mod tests {
     }
 
     #[test]
-    fn recent_is_windows_then_files_and_never_a_folder() {
-        let mut folder = Entry::new(Kind::File, "/a", "a");
-        folder.trailing = "Folder".into();
+    fn recent_is_windows_then_the_recent_files_and_not_the_home_scan() {
+        let scanned = Entry::new(Kind::File, "/a", "a");
         let file = Entry::new(Kind::File, "/b.md", "b.md");
         let win = Entry::new(Kind::Window, "w", "rust: ~");
-        let h = home(&[folder, file.clone(), win.clone()], &[]);
+        let h = home(&[scanned, win.clone()], std::slice::from_ref(&file), &[]);
         assert_eq!(h.recent, [win, file]);
+        // Recents off: only windows.
+        assert_eq!(home(&[], &[], &[]).recent, []);
     }
 
     proptest! {
@@ -567,7 +566,7 @@ mod tests {
         ) {
             let entries: Vec<Entry> = ids.iter().map(|i| app(i)).collect();
             let pins: Vec<AppId> = pins.iter().map(|p| AppId::new(p)).collect();
-            let h = home(&entries, &pins);
+            let h = home(&entries, &[], &pins);
             prop_assert!(h.pinned.len() <= HOME_PINNED && h.recent.len() <= HOME_RECENT);
             let mut keys: Vec<&String> = h.pinned.iter().map(|e| &e.key).collect();
             let n = keys.len();

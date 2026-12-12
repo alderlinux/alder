@@ -32,6 +32,9 @@ struct State {
     apps: Apps,
     groves: Loader,
     files: Vec<Entry>,
+    /// The desktop's recent files (`launcher.recents`), for the start page.
+    recent: Vec<Entry>,
+    recents_on: bool,
     list: WindowList,
     desktops: Desktops,
     kwin: Option<KwinWindows>,
@@ -202,6 +205,8 @@ impl Launcher {
                 apps: Apps::default(),
                 groves: Loader::default(),
                 files: Vec::new(),
+                recent: Vec::new(),
+                recents_on: true,
                 list: WindowList::new(),
                 desktops: Desktops::new(),
                 kwin: None,
@@ -404,10 +409,12 @@ impl Launcher {
         let store = alder_config_gio::Store::open();
         let (config, _diagnostics) = store.get(&desk::SCHEMA);
         self.st.borrow_mut().pins = alder_shell_model::desk::pins(&config);
+        self.st.borrow_mut().recents_on = config.bool(&desk::LAUNCHER_RECENTS);
         let l = Rc::downgrade(self);
         let followed = store.follow(&desk::SCHEMA, move |update| {
             let Some(l) = l.upgrade() else { return };
             l.st.borrow_mut().pins = alder_shell_model::desk::pins(&update.config);
+            l.st.borrow_mut().recents_on = update.config.bool(&desk::LAUNCHER_RECENTS);
             l.rebuild_apps();
             let surface = l.st.borrow().surface;
             if surface == Surface::Search {
@@ -479,6 +486,22 @@ impl Launcher {
             let home = glib::home_dir();
             let h = home.clone();
             let found = gio::spawn_blocking(move || sources::scan_files(&h, 3, 400)).await;
+            let h = home.clone();
+            let recents = gio::spawn_blocking(move || {
+                use alder_fileops::Recents;
+                let list = alder_fileops_gio::GioRecents::new().list(30);
+                match list {
+                    Ok(list) => sources::recent_entries(&h, &list, std::time::SystemTime::now()),
+                    Err(e) => {
+                        tracing::warn!("recent files: {e}");
+                        Vec::new()
+                    }
+                }
+            })
+            .await;
+            if let Ok(recents) = recents {
+                l.st.borrow_mut().recent = recents;
+            }
             if let Ok(found) = found {
                 let now = std::time::SystemTime::now();
                 l.st.borrow_mut().files = found
@@ -571,7 +594,15 @@ impl Launcher {
             .iter()
             .map(|p| alder_shell_model::AppId::new(p))
             .collect();
-        let home = launcher::home(&entries, &pins);
+        let recents = {
+            let s = self.st.borrow();
+            if s.recents_on {
+                s.recent.clone()
+            } else {
+                Vec::new()
+            }
+        };
+        let home = launcher::home(&entries, &recents, &pins);
         let mut groups: Vec<Group> = search(&entries, &q, filter);
         if at_home {
             // The groves stay below the start page; apps and the rest are in Pinned and the grid.

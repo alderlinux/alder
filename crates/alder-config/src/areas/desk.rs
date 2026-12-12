@@ -51,6 +51,13 @@ pub static LAUNCHER_FILES: Key = Key {
     description: "Whether the launcher searches your files.",
     earlier: &[],
 };
+pub static LAUNCHER_RECENTS: Key = Key {
+    path: "launcher.recents",
+    kind: Kind::Bool,
+    fallback: Fallback::Bool(true),
+    description: "Whether the launcher's start page shows the files you opened recently, from the desktop's recent-files list. Off, the start page shows only open windows.",
+    earlier: &[],
+};
 pub static LAUNCHER_WINDOWS: Key = Key {
     path: "launcher.windows",
     kind: Kind::Bool,
@@ -127,11 +134,12 @@ pub static SNAPPING: Key = Key {
     earlier: &[],
 };
 
-static KEYS: [Key; 13] = [
+static KEYS: [Key; 14] = [
     PINS,
     GRID_BUTTON,
     PAGER_NAMES,
     LAUNCHER_FILES,
+    LAUNCHER_RECENTS,
     LAUNCHER_WINDOWS,
     LAUNCHER_GROVES,
     QUICK_TILES,

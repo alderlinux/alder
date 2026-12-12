@@ -68,6 +68,7 @@ pager_names = false
 
 [launcher]
 files = true
+recents = true
 windows = true
 groves = true
 
@@ -89,6 +90,7 @@ snapping = true
 | `taskbar.grid_button` | true or false | `true` | Whether the taskbar has the grid button that opens the full-screen grid of every app. |  |
 | `taskbar.pager_names` | true or false | `false` | Whether the taskbar's pager names every workspace instead of showing the others as dots. |  |
 | `launcher.files` | true or false | `true` | Whether the launcher searches your files. |  |
+| `launcher.recents` | true or false | `true` | Whether the launcher's start page shows the files you opened recently, from the desktop's recent-files list. Off, the start page shows only open windows. |  |
 | `launcher.windows` | true or false | `true` | Whether the launcher lists open windows. |  |
 | `launcher.groves` | true or false | `true` | Whether the launcher lists your groves and what each can open. |  |
 | `quick_settings.tiles` | list of one of `wifi`, `bluetooth`, `dark_style`, `power_profile` | `["wifi", "bluetooth", "dark_style", "power_profile"]` | The tiles of the quick settings panel, in order. |  |

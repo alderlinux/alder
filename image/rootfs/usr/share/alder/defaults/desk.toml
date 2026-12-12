@@ -18,6 +18,9 @@
 # Whether the launcher searches your files.
 # files = true
 
+# Whether the launcher's start page shows the files you opened recently, from the desktop's recent-files list. Off, the start page shows only open windows.
+# recents = true
+
 # Whether the launcher lists open windows.
 # windows = true
 
