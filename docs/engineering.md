@@ -176,5 +176,5 @@ The drill and Groves' end-to-end jobs have their own workflows and path filters.
 
 - Dependencies come from crates.io. No git source is allowed.
 - rustls only. No OpenSSL in anything Alder writes.
-- A `kernel` crate has no dependencies. A `core` crate lists the ones it may use (`allowed-deps`), so a new dependency in the middle of the system is a visible, reviewed change.
+- A `kernel` crate has no dependencies. A `core` crate lists the ones it may use (`allowed-deps`), so a new dependency in the middle of the system is a visible, reviewed change. Every ring 1 crate declares the list, empty or not; `cargo xtask graph` fails for a ring 0 or ring 1 crate that has a third-party dependency and no list (#745), and Tauten holds a crate to the list it declares (TAU-T003). The root manifest declares no ban list of its own: Tauten's built-in list of authority types (TAU-A001) covers files, processes and clocks in `kernel` and `core` crates, and `cargo xtask spawn` covers `std::process::Command` everywhere else.
 - State that outlives a run (notification history, grove definitions, the update record) is declared as a persisted shape, so a change to its format is a decision with a migration, not an accident.

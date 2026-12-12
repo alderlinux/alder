@@ -9,6 +9,7 @@ description = "Which wallpaper mood (day, dusk, night) an instant belongs to: of
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
+allowed-deps = []
 
 [dependencies]
 

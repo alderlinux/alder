@@ -9,6 +9,7 @@ description = "Alder design tokens, parsed from design/tokens.json"
 [package.metadata.tauten]
 tier = "core"
 layer = "domain"
+allowed-deps = ["serde_json"]
 
 [dependencies]
 serde_json = "1"
