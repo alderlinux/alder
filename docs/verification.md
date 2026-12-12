@@ -151,6 +151,19 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | Q8 `remaining_never_short` | Below an hour, the time left shown is at least the time left. | Property-tested |
 | Q9 `dates_are_dates` | Any instant more than a year before now prints as a date with a valid day. | Property-tested; the calendar conversion is checked by the example table (1970-01-01, 2000-02-29, year boundaries), not by an independent reference |
 
+### Open and handoff: an offer stays where it was made
+
+`alder_apps::{open, door}`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| OP1 `plan_total` | `offers` and `plan` return for every target, catalogue and set of groves, and every offer has a kit action. | Property-tested (and no panicking operation in the crate: Tauten reports none) |
+| OP2 `grove_stays_grove` | A plan for an offer placed in a grove starts and enters that grove and no other, and accepts only a path that grove holds. | Property-tested |
+| OP3 `door_round_trips` | `parse(door.app(), door.to_args())` is the same door, for every door; a command line that is not a door is an error. | Property-tested |
+| OP4 `one_label` | An offer's action says exactly its label's words, the labels are unique, and none names a product other than the one the owner named. | Property-tested for the action text; tested for uniqueness |
+
+What is not claimed: that the adapter starts what a plan says (the adapter issue), or that `groves enter` honours a folder.
+
 ### Themes
 
 `alder-theme-bridges`
