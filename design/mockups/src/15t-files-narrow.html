@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, the narrow layout</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script><script src="files2.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, G = Files2;
+// Below 640 px wide the window shows one page at a time: the folder, or, from the sidebar button, the places. The
+// list view takes over from the grid, with two lines to a row; the footer keeps its one action.
+document.body.innerHTML = desk('dawn', `
+  ${G.narrowWin(250, 120, 'main')}${G.narrowWin(740, 120, 'side')}
+  <span class="fl-bp" style="left:250px;top:76px">A window under 640 px: the folder</span><span class="fl-bp" style="left:740px;top:76px">The sidebar button shows the places, full width</span>
+  ${Scenes.bar({ focus: 'files' })}
+`);
+</script></body>

@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, a phone that is locked</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script><script src="files2.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, G = Files2;
+// A phone is plugged in but locked. Files says why the folder is empty, what to do on the phone in three steps, and
+// waits; it opens the phone's storage by itself once it is unlocked.
+document.body.innerHTML = desk('dawn', `
+  ${G.app({ ...F.GEOM, side: { current: 'phone', phone: 'wait' } }, {
+    head: F.head({ path: [[icon('smartphone', 15), 'Pixel 9']] }), body: G.phoneLocked(),
+    foot: F.foot('<span>Pixel 9 · connected by USB, locked</span>', '') })}
+  ${Scenes.bar({ focus: 'files' })}
+`);
+</script></body>
