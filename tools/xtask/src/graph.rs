@@ -138,11 +138,13 @@ impl Graph {
                 let mut report = |rule| {
                     out.insert(format!("{rule}: {} -> {}", c.name, d.name));
                 };
-                if c.tier == "kernel" {
-                    report("R3 kernels_alone");
-                }
                 if !d.member {
                     continue;
+                }
+                // A kernel has no workspace dependency; third-party ones are Tauten's
+                // (`allowed-deps`, TAU-T003), so a dev-dependency such as proptest is not ours.
+                if c.tier == "kernel" {
+                    report("R3 kernels_alone");
                 }
                 let to = policy.ring.get(&d.layer).copied();
                 if ring.zip(to).is_some_and(|(a, b)| a < b) || (!tools && d.layer == "tools") {
@@ -151,7 +153,10 @@ impl Graph {
                 if matches!((ring, to), (Some(2), Some(3)) | (Some(3), Some(2))) {
                     report("R4 pixels_and_world_apart");
                 }
-                if to == Some(4) || (d.app.is_some() && c.app != d.app) {
+                // An app may be several crates (a binary and its UI library); the rule is about
+                // crossing the app's directory, so an edge inside one `apps/<name>/` is fine.
+                let same_app = c.app.is_some() && c.app == d.app;
+                if !same_app && (to == Some(4) || d.app.is_some()) {
                     report("R5 apps_are_leaves");
                 }
                 if policy

@@ -35,7 +35,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo test --locked --workspace
-      - name: Report architecture findings and verify the detector
+      - name: Architecture findings (blocking) and the detector's self-check
         run: |
           cargo xtask graph
           cargo xtask graph --self-check

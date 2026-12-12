@@ -150,4 +150,27 @@ mod tests {
             ["R5 apps_are_leaves: a -> b".to_owned()].into()
         );
     }
+    #[test]
+    fn r3_ignores_third_party_dependencies_of_a_kernel() {
+        let mut g = Graph::default();
+        let mut outside = fixture("proptest", "core", "model", &[]);
+        outside.member = false;
+        for c in [
+            outside,
+            fixture("kernel", "kernel", "kernel", &["proptest"]),
+        ] {
+            g.0.insert(c.name.clone(), c);
+        }
+        assert!(g.check(&toml::from_str(POLICY).unwrap()).is_empty());
+    }
+    #[test]
+    fn r5_allows_crates_of_one_app_to_depend_on_each_other() {
+        let mut g = Graph::default();
+        for (name, deps) in [("bin", vec!["ui"]), ("ui", vec![])] {
+            let mut c = fixture(name, "edge", "app", &deps);
+            c.app = Some("groves".into());
+            g.0.insert(name.into(), c);
+        }
+        assert!(g.check(&toml::from_str(POLICY).unwrap()).is_empty());
+    }
 }
