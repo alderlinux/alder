@@ -1,0 +1,17 @@
+[package]
+name = "alder-fileops"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "File operations for Alder's apps: the nominal types, the ports (Tree, Trash, Volumes) and MemFs, the in-memory filesystem tests and fixtures build on."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = []
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"
