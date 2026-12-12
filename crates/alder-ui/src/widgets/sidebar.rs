@@ -26,7 +26,7 @@ pub(super) fn lead(l: &Lead) -> Option<gtk::Widget> {
             image.set_pixel_size(metric("app-icon"));
             Some(image.upcast())
         }
-        Lead::Grove(m, dye) => Some(super::monogram(*m, *dye, false)),
+        Lead::Grove(m, dye) => Some(super::monogram(*m, *dye, super::MonogramSize::Row)),
     }
 }
 

@@ -107,6 +107,11 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("pop-pad", a("pop-pad")),
         ("ow-width", a("ow-width")),
         ("mono", a("mono")),
+        ("mono-ink", rgba(t.light.get("paper-raised"))),
+        ("mono-md", a("mono-md")),
+        ("mono-lg", a("mono-lg")),
+        ("mono-xl", a("mono-xl")),
+        ("r-tile", px(t.radius("tile"))),
         ("mono-font", a("mono-font")),
         ("mono-sm-font", a("mono-sm-font")),
         ("empty-icon", a("empty-icon")),
@@ -146,6 +151,7 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("fs-small", px(t.type_size("small"))),
         ("fs-body", px(t.type_size("body"))),
         ("fs-body-lg", px(t.type_size("body-lg"))),
+        ("fs-title", px(t.type_size("title"))),
         ("fs-heading", px(t.type_size("heading"))),
         (
             "caption-tracking",
@@ -284,9 +290,12 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 .alder-app:backdrop button.alder-wc { background: $fill-1; color: $ink-3; }
 
 /* ---- monogram, chips, pills ---- */
-.alder-mono { min-width: $mono; min-height: $mono; border-radius: $mono-radius; color: $paper-raised; font-weight: 680;
+.alder-mono { min-width: $mono; min-height: $mono; border-radius: $mono-radius; color: $mono-ink; font-weight: 680;
   font-size: $mono-font; box-shadow: inset 0 0 0 1px $hairline; }
 .alder-mono.small { min-width: $mono-sm; min-height: $mono-sm; font-size: $mono-sm-font; }
+.alder-mono.md { min-width: $mono-md; min-height: $mono-md; border-radius: $r-chip; font-size: $fs-small; }
+.alder-mono.lg { min-width: $mono-lg; min-height: $mono-lg; border-radius: $r-tile; font-size: $fs-title; }
+.alder-mono.xl { min-width: $mono-xl; min-height: $mono-xl; border-radius: $r-tile; font-size: $fs-heading; }
 .alder-mono.ochre { background: @alder-grove-ochre; } .alder-mono.fen { background: @alder-grove-fen; }
 .alder-mono.slate { background: @alder-grove-slate; } .alder-mono.clay { background: @alder-grove-clay; }
 .alder-mono.moss { background: @alder-grove-moss; } .alder-mono.heather { background: @alder-grove-heather; }
