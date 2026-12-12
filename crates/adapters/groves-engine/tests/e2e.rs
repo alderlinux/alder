@@ -94,8 +94,15 @@ fn create_update_stop_start_remove_a_real_grove() {
                 let out = engine.client.exec(&name, &spec, |_, _| {})?;
                 Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
             };
-            engine.change_limits(&def, Some(1), Some(512 * 1024 * 1024))?;
-            assert_eq!(cgroup("memory.max")?, "536870912");
+            // A limit below what the grove already uses (caches included) makes the kernel
+            // reclaim and, when it cannot, OOM-kill the container: that is what killed the Arch
+            // grove right here (#552; `OOMKilled: true`, 12 s after the start, straight after
+            // this call). So the test sets a limit with room above the current use.
+            let used: u64 = cgroup("memory.current")?.parse().unwrap_or(0);
+            println!("memory.current before the limit: {used}");
+            let limit = (used / (1024 * 1024) + 512) * 1024 * 1024;
+            engine.change_limits(&def, Some(1), Some(limit))?;
+            assert_eq!(cgroup("memory.max")?, limit.to_string());
             assert_eq!(cgroup("cpu.max")?, "100000 100000");
             engine.change_limits(&def, None, None)?;
             assert_eq!(cgroup("memory.max")?, "max");
