@@ -13,6 +13,9 @@ use crate::menu;
 const IFACE: &str = "org.kde.StatusNotifierItem";
 const TIMEOUT_MS: i32 = 2000;
 
+/// What an item calls when its status changes.
+pub type Changed = Rc<dyn Fn(&ItemKey, Status)>;
+
 /// A picture sent as pixels: ARGB32 in network byte order, as the protocol defines it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pixmap {
@@ -108,7 +111,7 @@ impl Item {
     pub async fn connect(
         conn: &gio::DBusConnection,
         key: ItemKey,
-        changed: Rc<dyn Fn(&ItemKey, Status)>,
+        changed: Changed,
     ) -> Option<Rc<Item>> {
         let data = Self::read(conn, &key).await?;
         let item = Rc::new(Item {
@@ -125,14 +128,14 @@ impl Item {
             "NewToolTip",
         ] {
             let (weak, changed) = (Rc::downgrade(&item), changed.clone());
-            conn.signal_subscribe(
+            let subscription = conn.subscribe_to_signal(
                 Some(&key.bus_name),
                 Some(IFACE),
                 Some(signal),
                 Some(&key.path),
                 None,
                 gio::DBusSignalFlags::NONE,
-                move |_, _, _, _, _, _| {
+                move |_| {
                     let (weak, changed) = (weak.clone(), changed.clone());
                     glib::spawn_future_local(async move {
                         let Some(item) = weak.upgrade() else { return };
@@ -144,6 +147,8 @@ impl Item {
                     });
                 },
             );
+            // Held for the life of the process.
+            std::mem::forget(subscription);
         }
         Some(item)
     }

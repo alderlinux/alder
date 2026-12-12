@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use alder_shell_model::tray::{ItemKey, Status, Tray};
+use alder_shell_model::tray::{ItemKey, Tray};
 use glib::variant::ToVariant;
 
 use crate::item::Item;
@@ -128,15 +128,20 @@ impl Host {
             ("StatusNotifierItemUnregistered", false),
         ] {
             let host = self.clone();
-            conn.signal_subscribe(
+            let subscription = conn.subscribe_to_signal(
                 None,
                 Some(NAME),
                 Some(signal),
                 Some(PATH),
                 None,
                 gio::DBusSignalFlags::NONE,
-                move |_, _, _, _, _, params| {
-                    let entry = params.child_value(0).str().unwrap_or_default().to_owned();
+                move |signal| {
+                    let entry = signal
+                        .parameters
+                        .child_value(0)
+                        .str()
+                        .unwrap_or_default()
+                        .to_owned();
                     if add {
                         host.add(&entry);
                     } else {
@@ -144,6 +149,8 @@ impl Host {
                     }
                 },
             );
+            // Held for the life of the process.
+            std::mem::forget(subscription);
         }
         let listed = conn
             .call_future(
@@ -179,7 +186,7 @@ impl Host {
         }
         let host = self.clone();
         glib::spawn_future_local(async move {
-            let on_change: Rc<dyn Fn(&ItemKey, Status)> = {
+            let on_change: crate::item::Changed = {
                 let host = host.clone();
                 Rc::new(move |k, status| {
                     host.inner.tray.borrow_mut().set_status(k, status);

@@ -32,7 +32,7 @@ enum Kind {
 }
 
 #[derive(Clone, Debug, Default)]
-struct Spec {
+pub(crate) struct Spec {
     kind: Kind,
     bands: Vec<Band>,
     guides: Vec<f32>,
@@ -54,7 +54,7 @@ mod imp {
 
     #[derive(Default)]
     pub struct Plot {
-        pub spec: RefCell<Spec>,
+        pub(crate) spec: RefCell<Spec>,
     }
 
     #[glib::object_subclass]

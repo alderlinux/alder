@@ -10,7 +10,9 @@ const XML: &str = include_str!("../../../../apps/groves/data/dev.alderlinux.Grov
 /// `(member, "in" or "out" signature)` per method and signal, read from the
 /// description without an XML library: comments are dropped, then tags are
 /// walked in order.
-fn described() -> (Vec<(String, String, String)>, Vec<(String, String)>) {
+type Described = (Vec<(String, String, String)>, Vec<(String, String)>);
+
+fn described() -> Described {
     let mut text = XML.to_owned();
     while let Some(s) = text.find("<!--") {
         let e = text[s..].find("-->").map_or(text.len(), |e| s + e + 3);

@@ -87,17 +87,14 @@ pub fn month_grid(facts: Facts) -> Vec<[Cell; 7]> {
         });
     }
     let mut next = 0u32;
-    while cells.len() % 7 != 0 {
+    while !cells.len().is_multiple_of(7) {
         next = next.saturating_add(1);
         cells.push(Cell {
             day: next,
             spill: Spill::After,
         });
     }
-    cells
-        .chunks_exact(7)
-        .filter_map(|w| <[Cell; 7]>::try_from(w).ok())
-        .collect()
+    cells.as_chunks::<7>().0.to_vec()
 }
 
 #[cfg(test)]

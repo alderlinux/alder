@@ -53,13 +53,13 @@ fn path_field(crumbs: &[Crumb], on_crumb: &Rc<dyn Fn(usize)>) -> gtk::Box {
     field.set_valign(gtk::Align::Center);
     let last = crumbs.len().saturating_sub(1);
     for (i, c) in crumbs.iter().enumerate() {
-        if i > 0 {
-            if let Ok(chevron) = IconName::new("chevron-right") {
-                let sep = icon(&chevron);
-                sep.add_css_class("alder-sep");
-                sep.set_pixel_size(metric("icon-sm"));
-                field.append(&sep);
-            }
+        if i > 0
+            && let Ok(chevron) = IconName::new("chevron-right")
+        {
+            let sep = icon(&chevron);
+            sep.add_css_class("alder-sep");
+            sep.set_pixel_size(metric("icon-sm"));
+            field.append(&sep);
         }
         field.append(&crumb(c, i == last, i, on_crumb));
     }

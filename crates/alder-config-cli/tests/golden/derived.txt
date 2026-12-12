@@ -1,9 +1,20 @@
 Generated from your settings at sign-in and on every change. Keep the settings, not these.
 
-~/.config/gtk-4.0/gtk.css                               appearance: accent
-~/.config/gtk-3.0/gtk.css                               appearance: style, accent
-~/.local/share/color-schemes/AlderLight.colors          appearance: accent
-~/.local/share/color-schemes/AlderDark.colors           appearance: accent
-gsettings org.gnome.desktop.interface color-scheme      appearance: style
-gsettings org.gnome.desktop.interface gtk-theme         appearance: style
+~/.config/gtk-4.0/gtk.css                                               whole file (CSS): appearance: accent
+~/.config/gtk-3.0/gtk.css                                               whole file (CSS): appearance: style, accent
+~/.config/gtk-4.0/settings.ini                                          whole file (INI): appearance: style, icon_theme, fonts.*, cursor.*; desk: windows.buttons_*
+~/.config/gtk-3.0/settings.ini                                          whole file (INI): appearance: style, icon_theme, fonts.*, cursor.*; desk: windows.buttons_*
+~/.local/share/color-schemes/AlderLight.colors                          whole file (INI): appearance: accent
+~/.local/share/color-schemes/AlderDark.colors                           whole file (INI): appearance: accent
+kdeglobals [General] font, menuFont, toolBarFont, fixed; [WM] activeFont, inactiveFontnamed keys (INI): appearance: fonts.interface, fonts.monospace
+kdeglobals [General] XftAntialias, XftHintStyle                         named keys (INI): appearance: fonts.antialiasing, fonts.hinting
+kdeglobals [Icons] Theme                                                named keys (INI): appearance: icon_theme
+kcminputrc [Mouse] cursorTheme, cursorSize                              named keys (INI): appearance: cursor.theme, cursor.size
+kcminputrc [Keyboard] RepeatDelay, RepeatRate                           named keys (INI): input: keyboard.repeat_delay, keyboard.repeat_rate
+kxkbrc [Layout] Use, LayoutList, VariantList, Options                   named keys (INI): input: keyboard.layouts, keyboard.switch
+kwinrc [org.kde.kdecoration2] ButtonsOnLeft, ButtonsOnRight             named keys (INI): desk: windows.buttons_left, windows.buttons_right
+kwinrc [Windows] FocusPolicy, TitlebarDoubleClickCommand, CommandTitlebarWheelnamed keys (INI): desk: windows.focus, windows.double_click, windows.middle_click
+kwinrc [Windows] ElectricBorderMaximize, ElectricBorderTiling           named keys (INI): desk: windows.snapping
+gsettings org.gnome.desktop.interface color-scheme, gtk-theme, accent-colornamed keys (GSettings): appearance: style, accent
+gsettings org.gnome.desktop.interface font-name, document-font-name, monospace-font-name, icon-theme, cursor-theme, cursor-sizenamed keys (GSettings): appearance: fonts.*, icon_theme, cursor.*
 exit 0

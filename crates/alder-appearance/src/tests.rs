@@ -162,3 +162,38 @@ fn a_managed_file_is_used_but_not_written_and_a_mistake_changes_nothing() {
     assert_eq!(pref.style, Style::Light);
     assert_eq!(bad.len(), 1);
 }
+
+#[test]
+fn cf6_no_derived_file_is_an_input() {
+    let dir = scratch("cf6");
+    let store = store_in(&dir);
+    let tokens = Tokens::load().unwrap();
+    fs::create_dir_all(dir.join("user")).unwrap();
+    fs::write(
+        dir.join("user/appearance.toml"),
+        "style = \"dark\"\n[fonts]\ninterface = \"Cantarell 13\"\n",
+    )
+    .unwrap();
+    let (pref, _) = service::load_with(&store, &tokens, None);
+    let first = service::plan_for(&store, &tokens, &pref).unwrap();
+    // Every derived file is present, and altered.
+    for rel in [
+        "gtk-3.0/settings.ini",
+        "gtk-4.0/settings.ini",
+        "gtk-4.0/gtk.css",
+        "kdeglobals",
+        "kwinrc",
+        "kcminputrc",
+        "kxkbrc",
+    ] {
+        let path = dir.join("user").join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            path,
+            "[General]\nfont=Comic Sans,40\ngtk-font-name=Wingdings 99\n",
+        )
+        .unwrap();
+    }
+    let second = service::plan_for(&store, &tokens, &pref).unwrap();
+    assert_eq!(first, second);
+}

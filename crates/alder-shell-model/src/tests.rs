@@ -369,10 +369,9 @@ mod pins_and_desktops {
 
     /// What a restarted shell can know: everything the taskbar shows except which window of an
     /// app was active last (the history knows that, a snapshot cannot).
-    fn visible(
-        l: &WindowList,
-        pins: &[AppId],
-    ) -> Vec<(AppId, bool, Vec<WindowId>, Option<WindowId>, bool)> {
+    type Seen = (AppId, bool, Vec<WindowId>, Option<WindowId>, bool);
+
+    fn visible(l: &WindowList, pins: &[AppId]) -> Vec<Seen> {
         l.taskbar(pins)
             .into_iter()
             .map(|i| (i.app, i.pinned, i.windows, i.focused, i.all_minimized))

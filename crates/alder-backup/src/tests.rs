@@ -168,7 +168,7 @@ fn closed_under_descent(
     below: &[Name],
     tagged_below: bool,
 ) -> bool {
-    let tagged_above = tagged_below && below.len() % 2 == 0;
+    let tagged_above = tagged_below && below.len().is_multiple_of(2);
     let above = folder(tagged_above);
     if f(ex, folder_path, &above).is_none() {
         return true;

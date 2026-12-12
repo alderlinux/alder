@@ -18,6 +18,7 @@ path = "src/main.rs"
 [dependencies]
 alder-config = { path = "../alder-config" }
 alder-config-gio = { path = "../alder-config-gio" }
+alder-appearance-core = { path = "../alder-appearance-core" }
 alder-domain = { path = "../alder-domain" }
 alder-log = { path = "../alder-log" }
 

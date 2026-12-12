@@ -5,7 +5,7 @@
 use alder_shell_model::notify::{Notification, Notifications, Urgency, body_markup};
 use gtk::prelude::*;
 use gtk4 as gtk;
-use gtk4_layer_shell::{Edge, Layer, LayerShell};
+use gtk4_layer_shell::{Edge, Layer};
 
 use crate::{Shared, dismiss, emit_action, now, refresh};
 

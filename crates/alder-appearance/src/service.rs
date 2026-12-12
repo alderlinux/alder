@@ -5,7 +5,9 @@ use std::fs;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 
-use alder_appearance_core::{Carryover, Plan, Preference, Root, Style, plan};
+use alder_appearance_core::{
+    Carryover, Inputs, KdeFile, Plan, Preference, Root, Style, decide_all, plan, set_keys,
+};
 use alder_config::areas::appearance;
 use alder_config::{
     Config, ConfigStore, Diagnostic, Key, Origin, Severity, Source, StoreError, Value,
@@ -138,8 +140,15 @@ fn write_settings(plan: &Plan) {
             continue;
         }
         let settings = gio::Settings::new(s.schema);
-        if settings.string(s.key) != s.value
-            && let Err(e) = settings.set_string(s.key, &s.value)
+        // A number key (the cursor size) takes a number, not its text.
+        let want = match schema.key(s.key).value_type().as_str() {
+            "i" => s.value.parse::<i32>().ok().map(|n| n.to_variant()),
+            "u" => s.value.parse::<u32>().ok().map(|n| n.to_variant()),
+            _ => Some(s.value.to_variant()),
+        };
+        let Some(want) = want else { continue };
+        if settings.value(s.key) != want
+            && let Err(e) = settings.set_value(s.key, &want)
         {
             tracing::warn!("{}.{}: {e}", s.schema, s.key);
         }
@@ -147,17 +156,145 @@ fn write_settings(plan: &Plan) {
     gio::Settings::sync();
 }
 
-/// Carry out everything that follows from `pref`.
-pub fn apply(tokens: &Tokens, pref: &Preference) -> Result<(), Error> {
-    let plan = plan(tokens, pref).ok_or(Error::UnknownChoice)?;
-    let errors = write_files(&plan);
-    write_settings(&plan);
+/// The plan for `pref` (the colours) and the other areas of `store` (fonts, icons, cursor, windows,
+/// keyboard). Nothing derived is read: only the configurations.
+pub fn plan_for(store: &Store, tokens: &Tokens, pref: &Preference) -> Result<Plan, Error> {
+    let (appearance_config, _) = store.get(&appearance::SCHEMA);
+    let (desk_config, _) = store.get(&alder_config::areas::desk::SCHEMA);
+    let (input_config, _) = store.get(&alder_config::areas::input::SCHEMA);
+    let inputs = Inputs {
+        appearance: &appearance_config,
+        desk: &desk_config,
+        input: &input_config,
+    };
+    let mut all = decide_all(tokens, &inputs).ok_or(Error::UnknownChoice)?;
+    // `pref` may carry a choice that could not be written to a managed file: its colours win.
+    let colours = plan(tokens, pref).ok_or(Error::UnknownChoice)?;
+    let (files, settings) = (colours.files.len(), colours.settings.len());
+    all.files.splice(..files, colours.files);
+    all.settings.splice(..settings, colours.settings);
+    all.kde_scheme = colours.kde_scheme;
+    all.portal = colours.portal;
+    Ok(all)
+}
+
+/// Where a shared KDE file is: in the configuration folder.
+fn kde_path(file: KdeFile) -> Option<std::path::PathBuf> {
+    config_dir().map(|d| d.join(file.name()))
+}
+
+/// Set the plan's named keys in KDE's shared files, and nothing else in them. A link is written
+/// through to its target, never replaced. Returns the files that changed.
+fn write_keys(plan: &Plan) -> Vec<KdeFile> {
+    let mut changed = Vec::new();
+    let mut files: Vec<KdeFile> = plan.keys.iter().map(|k| k.file).collect();
+    files.dedup();
+    files.sort_by_key(|f| f.name());
+    files.dedup();
+    for file in files {
+        let Some(path) = kde_path(file) else { continue };
+        let target = fs::canonicalize(&path).unwrap_or(path);
+        let old = fs::read_to_string(&target).unwrap_or_default();
+        let writes: Vec<_> = plan.keys.iter().filter(|k| k.file == file).collect();
+        let new = set_keys(&old, &writes);
+        if new == old {
+            continue;
+        }
+        let tmp = target.with_extension("alder-new");
+        let done = fs::write(&tmp, &new).and_then(|()| fs::rename(&tmp, &target));
+        match done {
+            Ok(()) => changed.push(file),
+            Err(e) => tracing::warn!("{}: {e}", target.display()),
+        }
+    }
+    changed
+}
+
+/// Tell KWin and running KDE apps that these files changed (the probe: KWin picks `kwinrc` up
+/// only on `reconfigure`).
+fn announce(changed: &[KdeFile]) {
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return;
+    };
+    if changed.contains(&KdeFile::Kwinrc)
+        || changed.contains(&KdeFile::Kcminputrc)
+        || changed.contains(&KdeFile::Kxkbrc)
+    {
+        conn.call(
+            Some("org.kde.KWin"),
+            "/KWin",
+            "org.kde.KWin",
+            "reconfigure",
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            2000,
+            gio::Cancellable::NONE,
+            |reply| {
+                if let Err(e) = reply {
+                    tracing::warn!("KWin reconfigure: {e}");
+                }
+            },
+        );
+    }
+    // KGlobalSettings change types: fonts 1, icons 4, cursor 5.
+    let kinds: &[i32] = if changed.contains(&KdeFile::Kdeglobals) {
+        &[1, 4]
+    } else {
+        &[]
+    };
+    let cursor: &[i32] = if changed.contains(&KdeFile::Kcminputrc) {
+        &[5]
+    } else {
+        &[]
+    };
+    for kind in kinds.iter().chain(cursor) {
+        if let Err(e) = conn.emit_signal(
+            None,
+            "/KGlobalSettings",
+            "org.kde.KGlobalSettings",
+            "notifyChange",
+            Some(&(*kind, 0i32).to_variant()),
+        ) {
+            tracing::warn!("notifyChange: {e}");
+        }
+    }
+}
+
+/// Carry out a plan: the generated files, the GNOME keys, the named keys in KDE's files, and the
+/// KDE colour scheme if it differs from `before`.
+pub fn apply_plan(plan: &Plan, before: Option<&Plan>) -> Result<(), Error> {
+    if before == Some(plan) {
+        return Ok(());
+    }
+    let errors = write_files(plan);
+    write_settings(plan);
+    let changed = write_keys(plan);
+    if !changed.is_empty() {
+        announce(&changed);
+    }
     // Plasma's own tool makes the scheme current and tells KWin and the services to reload it.
-    background("plasma-apply-colorscheme", &[&plan.kde_scheme]);
+    let colours = |p: &Plan| {
+        (
+            p.kde_scheme.clone(),
+            p.files
+                .iter()
+                .find(|f| f.root == Root::Data)
+                .map(|f| f.text.clone()),
+        )
+    };
+    if before.is_none_or(|b| colours(b) != colours(plan)) {
+        background("plasma-apply-colorscheme", &[&plan.kde_scheme]);
+    }
     match errors.into_iter().next() {
         Some(e) => Err(e),
         None => Ok(()),
     }
+}
+
+/// Carry out everything that follows from `pref` and the other areas of `store`.
+pub fn apply(store: &Store, tokens: &Tokens, pref: &Preference) -> Result<(), Error> {
+    apply_plan(&plan_for(store, tokens, pref)?, None)
 }
 
 /// Make the GTK files readable inside Flatpak sandboxes, read-only. Idempotent.
@@ -180,8 +317,10 @@ struct State {
     store: Rc<Store>,
     /// The notification about a mistake in the file, while there is one.
     notice: crate::notice::Notice,
-    /// Keeps the service following `appearance.toml`.
-    following: Option<Followed>,
+    /// Keeps the service following the areas it derives from.
+    following: Vec<Followed>,
+    /// The plan last carried out.
+    applied: Option<Plan>,
 }
 
 type Shared = Rc<RefCell<State>>;
@@ -215,10 +354,14 @@ fn emit(shared: &Shared) {
 /// Take a new effective configuration: apply the plan if the choice changed, and tell the bus.
 fn take(shared: &Shared, config: &Config) -> Result<(), String> {
     let next = Preference::from_config(config, &shared.borrow().tokens);
+    let store = shared.borrow().store.clone();
+    let planned = plan_for(&store, &shared.borrow().tokens, &next).map_err(|e| e.to_string())?;
+    let before_plan = shared.borrow().applied.clone();
+    apply_plan(&planned, before_plan.as_ref()).map_err(|e| e.to_string())?;
+    shared.borrow_mut().applied = Some(planned);
     if next == shared.borrow().pref {
         return Ok(());
     }
-    apply(&shared.borrow().tokens, &next).map_err(|e| e.to_string())?;
     let before = portal_values(&shared.borrow());
     shared.borrow_mut().pref = next;
     emit(shared);
@@ -299,7 +442,12 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
     let store = Rc::new(Store::open());
     let (pref, diagnostics) = load(&store, &tokens);
     // Files first: the session waits for the name, so apps find them in place.
-    if let Err(e) = apply(&tokens, &pref) {
+    let first = plan_for(&store, &tokens, &pref);
+    if let Err(e) = first
+        .as_ref()
+        .map_err(ToString::to_string)
+        .and_then(|p| apply_plan(p, None).map_err(|e| e.to_string()))
+    {
         tracing::warn!("{e}");
     }
     flatpak_access();
@@ -309,14 +457,30 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
         conn: None,
         store: store.clone(),
         notice: crate::notice::Notice::new(),
-        following: None,
+        following: Vec::new(),
+        applied: first.ok(),
     }));
     report(&shared, &diagnostics);
     let follower = shared.clone();
     let following = store.follow(&appearance::SCHEMA, move |update| {
         changed(&follower, &update.config, &update.diagnostics);
     });
-    shared.borrow_mut().following = Some(following);
+    shared.borrow_mut().following.push(following);
+    // The desk's and the input's areas feed the same plan: a change there is derived too.
+    for schema in [
+        &alder_config::areas::desk::SCHEMA,
+        &alder_config::areas::input::SCHEMA,
+    ] {
+        let follower = shared.clone();
+        let followed = store.follow(schema, move |_| {
+            let store = follower.borrow().store.clone();
+            let (config, _) = store.get(&appearance::SCHEMA);
+            if let Err(e) = take(&follower, &config) {
+                tracing::warn!("{e}");
+            }
+        });
+        shared.borrow_mut().following.push(followed);
+    }
     let node = gio::DBusNodeInfo::for_xml(XML).map_err(|e| Error::Other(e.to_string()))?;
     let iface = node
         .lookup_interface(IFACE)

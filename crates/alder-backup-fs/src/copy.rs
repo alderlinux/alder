@@ -9,6 +9,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use alder_backup::run::Fault;
 
 /// Which side of a copy failed.
+#[expect(dead_code, reason = "the error says which side failed, for the log")]
 pub(crate) enum Side {
     Source(io::Error),
     Destination(io::Error),

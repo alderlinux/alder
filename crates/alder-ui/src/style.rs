@@ -81,14 +81,14 @@ pub fn watch(on_change: impl Fn(Appearance) + 'static) {
     let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
         return;
     };
-    let id = conn.signal_subscribe(
+    let id = conn.subscribe_to_signal(
         Some(PORTAL),
         Some(IFACE),
         Some("SettingChanged"),
         Some(PATH),
         Some(NAMESPACE),
         gio::DBusSignalFlags::MATCH_ARG0_NAMESPACE,
-        move |_conn, _sender, _path, _iface, _signal, _params| {
+        move |_| {
             if let Ok(tokens) = Tokens::load()
                 && let Some(a) = current(&tokens)
             {
@@ -96,6 +96,7 @@ pub fn watch(on_change: impl Fn(Appearance) + 'static) {
             }
         },
     );
+    // Held for the life of the process.
     std::mem::forget(id);
 }
 

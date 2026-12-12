@@ -178,10 +178,11 @@ impl System {
                     "org.bluez.Adapter1" if powered.is_none() => {
                         powered = get("Powered").and_then(|v| v.get::<bool>());
                     }
-                    "org.bluez.Device1" if device.is_none() => {
-                        if get("Connected").and_then(|v| v.get::<bool>()) == Some(true) {
-                            device = get("Alias").and_then(|v| v.get::<String>());
-                        }
+                    "org.bluez.Device1"
+                        if device.is_none()
+                            && get("Connected").and_then(|v| v.get::<bool>()) == Some(true) =>
+                    {
+                        device = get("Alias").and_then(|v| v.get::<String>());
                     }
                     _ => {}
                 }
@@ -350,14 +351,14 @@ impl System {
     pub fn watch(&self, changed: impl Fn() + Clone + 'static) {
         for dest in [NM, BLUEZ, PPD, UPOWER] {
             let cb = changed.clone();
-            let id = self.conn.signal_subscribe(
+            let id = self.conn.subscribe_to_signal(
                 Some(dest),
                 Some(PROPS),
                 Some("PropertiesChanged"),
                 None,
                 None,
                 gio::DBusSignalFlags::NONE,
-                move |_, _, _, _, _, _| cb(),
+                move |_| cb(),
             );
             // Held for the life of the process.
             std::mem::forget(id);

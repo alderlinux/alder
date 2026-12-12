@@ -126,7 +126,6 @@ fn t1_every_accent_reads_in_both_modes() {
         for mode in [Mode::Light, Mode::Dark] {
             let choice = Choice {
                 accent: name.to_owned(),
-                ..Choice::defaults(&t)
             };
             let p = palette(&t, mode, &choice).unwrap();
             let on = contrast(p.get("accent-ink"), p.get("accent"));
@@ -164,7 +163,6 @@ fn unknown_names_are_none_not_a_panic() {
     let t = tokens();
     let bad_accent = Choice {
         accent: "teal".into(),
-        ..Choice::defaults(&t)
     };
     assert!(gtk4_css(&t, &bad_accent).is_none());
     assert!(!bad_accent.is_known(&t));
@@ -285,7 +283,6 @@ fn a_chosen_accent_reaches_both_modes() {
     let t = tokens();
     let c = Choice {
         accent: "fen".into(),
-        ..Choice::defaults(&t)
     };
     let css = gtk4_css(&t, &c).unwrap();
     let (light, dark) = t.accent("fen").unwrap();
@@ -430,15 +427,5 @@ fn the_kde_scheme_wears_the_paper_and_the_accent() {
             .unwrap()
             .contains("Name=Alder Dark")
     );
-    assert!(
-        colour_scheme(
-            &t,
-            &Choice {
-                accent: "x".into(),
-                ..c
-            },
-            Mode::Dark
-        )
-        .is_none()
-    );
+    assert!(colour_scheme(&t, &Choice { accent: "x".into() }, Mode::Dark).is_none());
 }

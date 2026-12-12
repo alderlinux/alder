@@ -29,6 +29,10 @@ use wayland_client::{
 pub mod thumbnail;
 
 mod proto {
+    #[expect(
+        clippy::single_component_path_imports,
+        reason = "the generated code names it as `super::wayland_client`"
+    )]
     use wayland_client;
     use wayland_client::protocol::*;
 
@@ -41,6 +45,10 @@ mod proto {
     wayland_scanner::generate_client_code!("protocols/plasma-window-management.xml");
 }
 mod vd {
+    #[expect(
+        clippy::single_component_path_imports,
+        reason = "the generated code names it as `super::wayland_client`"
+    )]
     use wayland_client;
 
     pub mod __interfaces {
@@ -162,10 +170,9 @@ impl State {
             .pending
             .get(&id)
             .is_some_and(|p| p.got_initial && p.mapped)
+            && let Some(p) = self.pending.remove(&id)
         {
-            if let Some(p) = self.pending.remove(&id) {
-                self.out.push(Event::Window(WindowEvent::Opened(p.window)));
-            }
+            self.out.push(Event::Window(WindowEvent::Opened(p.window)));
         }
     }
     fn emit(&mut self, id: WindowId, ev: WindowEvent) {
@@ -213,29 +220,26 @@ impl Dispatch<OrgKdePlasmaWindowManagement, ()> for State {
         qh: &QueueHandle<Self>,
     ) {
         use org_kde_plasma_window_management::Event as E;
-        match event {
+        if let E::WindowWithUuid { id, uuid } = event {
             // Bound at version >= 13, so the server sends `window_with_uuid`. We must fetch the
             // window with `get_window_by_uuid`: KWin 6.8's `get_window` (by internal id) is missing a
             // `return` after the success path, so it goes on to create a second, temporary resource
             // under the same object id and sends `unmapped` for it. See FINDINGS.md.
-            E::WindowWithUuid { id, uuid } => {
-                let wid = WindowId::new(state.epoch, id);
-                if state.proxies.contains_key(&wid) {
-                    return;
-                }
-                let proxy = mgr.get_window_by_uuid(uuid.clone(), qh, wid);
-                state.uuids.insert(wid, uuid);
-                state.proxies.insert(wid, proxy);
-                state.pending.insert(
-                    wid,
-                    Pending {
-                        window: Window::new(wid, AppId::unknown()),
-                        got_initial: false,
-                        mapped: mgr.version() < 21,
-                    },
-                );
+            let wid = WindowId::new(state.epoch, id);
+            if state.proxies.contains_key(&wid) {
+                return;
             }
-            _ => {}
+            let proxy = mgr.get_window_by_uuid(uuid.clone(), qh, wid);
+            state.uuids.insert(wid, uuid);
+            state.proxies.insert(wid, proxy);
+            state.pending.insert(
+                wid,
+                Pending {
+                    window: Window::new(wid, AppId::unknown()),
+                    got_initial: false,
+                    mapped: mgr.version() < 21,
+                },
+            );
         }
     }
 
@@ -350,10 +354,10 @@ impl Dispatch<OrgKdePlasmaVirtualDesktopManagement, ()> for State {
 impl State {
     fn drop_desktop(&mut self, id: DesktopId) {
         self.desktop_proxies.remove(&id);
-        if let Some(d) = self.desktops.remove(&id) {
-            if d.announced {
-                self.out.push(Event::Desktop(DesktopEvent::Removed(id)));
-            }
+        if let Some(d) = self.desktops.remove(&id)
+            && d.announced
+        {
+            self.out.push(Event::Desktop(DesktopEvent::Removed(id)));
         }
     }
 }

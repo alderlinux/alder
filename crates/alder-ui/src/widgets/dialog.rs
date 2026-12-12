@@ -39,6 +39,8 @@ fn actions(dialog: &gtk::Box) -> gtk::Box {
 
 /// A question with two answers. Emits the chosen action's id and nothing else; the app turns the
 /// answer into whatever it permits. Destructive styling comes from the view's `Emphasis::Danger`.
+type Answer = Rc<dyn Fn(&ActionId, bool)>;
+
 pub fn confirm(view: &Confirm, on_answer: impl Fn(&ActionId) + 'static) -> gtk::Widget {
     let on_answer: Rc<dyn Fn(&ActionId)> = Rc::new(on_answer);
     let (dialog, body) = shell(view.title().as_str());
@@ -92,7 +94,7 @@ pub fn conflict(view: &Conflict, on_answer: impl Fn(&ActionId, bool) + 'static) 
         let t = Rc::clone(&ticked);
         check.connect_toggled(move |c| t.set(c.is_active()));
     }
-    let answer: Rc<dyn Fn(&ActionId, bool)> = Rc::new(on_answer);
+    let answer: Answer = Rc::new(on_answer);
     let row = actions(&dialog);
     for choice in view.choices() {
         let a = Rc::clone(&answer);

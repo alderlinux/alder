@@ -193,12 +193,11 @@ pub fn document_name(title: &str, app: &str) -> String {
             break;
         }
     }
-    if t.ends_with(')') {
-        if let Some((head, _)) = t.rsplit_once(" (") {
-            if !head.is_empty() {
-                t = head.trim_end();
-            }
-        }
+    if t.ends_with(')')
+        && let Some((head, _)) = t.rsplit_once(" (")
+        && !head.is_empty()
+    {
+        t = head.trim_end();
     }
     if t.is_empty() {
         title.trim().to_owned()

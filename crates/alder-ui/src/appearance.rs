@@ -54,18 +54,19 @@ pub fn watch(on_change: impl Fn(Appearance) + 'static) {
     let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
         return;
     };
-    let id = conn.signal_subscribe(
+    let id = conn.subscribe_to_signal(
         Some(NAME),
         Some(IFACE),
         Some("Changed"),
         Some(PATH),
         None,
         gio::DBusSignalFlags::NONE,
-        move |_conn, _sender, _path, _iface, _signal, params| {
-            if let Some((style, accent)) = params.get::<(String, String)>() {
+        move |signal| {
+            if let Some((style, accent)) = signal.parameters.get::<(String, String)>() {
                 on_change(Appearance { style, accent });
             }
         },
     );
+    // Held for the life of the process.
     std::mem::forget(id);
 }
