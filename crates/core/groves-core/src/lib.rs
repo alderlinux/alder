@@ -7,14 +7,18 @@
 //! parameters and events.
 #![forbid(unsafe_code)]
 
+pub mod conformance;
 pub mod curated;
 pub mod definition;
 pub mod diagnosis;
 pub mod export;
+pub mod fake;
 pub mod format;
 pub mod history;
 pub mod library;
 pub mod limits;
+pub mod location;
+pub mod port;
 pub mod profile;
 pub mod reconcile;
 pub mod series;
