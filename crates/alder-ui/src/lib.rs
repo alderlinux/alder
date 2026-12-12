@@ -197,6 +197,19 @@ pub fn blur_enabled() -> bool {
     wanted && frost::supported()
 }
 
+/// An `xdg-activation` token for an app the shell is about to start, so the compositor lets it
+/// take focus. `None` when there is no display or the compositor gives none.
+pub fn activation_token() -> Option<String> {
+    use gtk::prelude::DisplayExt;
+    let context = gtk::gdk::Display::default()?.app_launch_context();
+    gtk::gio::prelude::AppLaunchContextExt::startup_notify_id(
+        &context,
+        None::<&gtk::gio::AppInfo>,
+        &[],
+    )
+    .map(|id| id.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

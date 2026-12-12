@@ -135,9 +135,57 @@ pub fn exec_argv(exec: &str) -> Vec<String> {
     args
 }
 
+/// Whether the entry's `OnlyShowIn` and `NotShowIn` allow it in a session that is all of
+/// `desktops` (the first group only). With no desktops named, nothing is hidden. Total.
+#[must_use]
+pub fn shown_in(text: &str, desktops: &[String]) -> bool {
+    if desktops.is_empty() {
+        return true;
+    }
+    let only = list_of(text, "OnlyShowIn");
+    let not = list_of(text, "NotShowIn");
+    let any = |names: &[String]| desktops.iter().any(|d| names.iter().any(|n| n == d));
+    (only.is_empty() || any(&only)) && !any(&not)
+}
+
+fn list_of(text: &str, key: &str) -> Vec<String> {
+    let mut in_entry = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_entry = line == "[Desktop Entry]";
+        } else if in_entry
+            && let Some((k, v)) = line.split_once('=')
+            && k.trim() == key
+        {
+            return v
+                .split(';')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_show_in_and_not_show_in_follow_the_session() {
+        let kde = ["KDE".to_owned()];
+        let entry = |extra: &str| {
+            format!("[Desktop Entry]\nName=A\n{extra}\n[Desktop Action x]\nOnlyShowIn=Never;\n")
+        };
+        assert!(shown_in(&entry(""), &kde));
+        assert!(shown_in(&entry("OnlyShowIn=GNOME;KDE;"), &kde));
+        assert!(!shown_in(&entry("OnlyShowIn=GNOME;"), &kde));
+        assert!(!shown_in(&entry("NotShowIn=KDE;"), &kde));
+        assert!(shown_in(&entry("NotShowIn=GNOME;"), &kde));
+        assert!(shown_in(&entry("OnlyShowIn=GNOME;"), &[]));
+    }
 
     #[test]
     fn ids() {

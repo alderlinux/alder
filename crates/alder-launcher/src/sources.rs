@@ -2,6 +2,7 @@
 //! home directory, and KWin's window list. Edge code; it only collects. What a query finds is
 //! `alder_shell_model::launcher`.
 
+use alder_apps::{Apps as AppsPort, IconName, Origin};
 use alder_domain::quantity::{self, Form, Timestamp};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -32,58 +33,64 @@ fn page_aliases(id: &str) -> &'static [&'static str] {
     }
 }
 
-/// Apps and System Settings pages. A page is a `kcm_*.desktop` file; it opens with its own `Exec`.
-pub fn apps(pins: &[String]) -> Apps {
+/// A desktop entry's icon for GTK: a path is a file icon, anything else a themed one.
+fn gicon(icon: &IconName) -> gio::Icon {
+    let name = icon.as_str();
+    if name.starts_with('/') {
+        gio::FileIcon::new(&gio::File::for_path(name)).upcast()
+    } else {
+        gio::ThemedIcon::new(name).upcast()
+    }
+}
+
+/// Apps and System Settings pages, from the `Apps` port. A page is a `kcm_*` entry; it opens with
+/// its own `Exec`. Keys are `<id>.desktop`, as the launcher has always kept them.
+pub fn apps(pins: &[String], source: &dyn AppsPort) -> Apps {
     let mut out = Apps::default();
-    for info in gio::AppInfo::all() {
-        let Some(id) = info.id().map(|s| s.to_string()) else {
-            continue;
-        };
-        let desktop = gio_unix::DesktopAppInfo::new(&id);
-        let name = info.display_name().to_string();
-        let is_page = id.starts_with("kcm_");
-        if !is_page && !info.should_show() {
+    let Ok(list) = source.list() else {
+        return out;
+    };
+    for app in list {
+        let short = app.id.as_str().to_owned();
+        let id = format!("{short}.desktop");
+        let is_page = short.starts_with("kcm_");
+        if !is_page && !app.shown {
             continue;
         }
-        let mut keywords: Vec<String> = Vec::new();
-        let mut cats: Vec<String> = Vec::new();
-        if let Some(d) = &desktop {
-            keywords.extend(d.keywords().iter().map(|k| k.to_string()));
-            if let Some(g) = d.generic_name() {
-                keywords.push(g.to_string());
-            }
-            if let Some(c) = d.categories() {
-                cats = c
-                    .split(';')
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned)
-                    .collect();
-            }
-        }
-        keywords.push(id.trim_end_matches(".desktop").to_owned());
+        let mut keywords = app.keywords.clone();
+        keywords.extend(app.generic_name.clone());
+        keywords.push(short.clone());
         keywords.extend(page_aliases(&id).iter().map(|k| (*k).to_owned()));
-        if let Some(icon) = info.icon() {
-            out.icons.insert(id.clone(), icon);
+        if let Some(icon) = &app.icon {
+            out.icons.insert(id.clone(), gicon(icon));
         }
         if is_page {
-            let mut e = Entry::new(Kind::Setting, &id, &name);
+            let mut e = Entry::new(Kind::Setting, &id, &app.name);
             e.detail = "System Settings".into();
             e.keywords = keywords;
             out.entries.push(e);
             continue;
         }
-        let mut e = Entry::new(Kind::App, &id, &name);
+        let grove = match &app.origin {
+            Origin::Grove(name) => Some(name.to_string()),
+            Origin::Host | Origin::Flatpak => None,
+        };
+        let mut e = Entry::new(Kind::App, &id, &app.name);
         e.keywords = keywords;
+        if let Some(name) = &grove {
+            // The grove an app came from, where the mockup puts its chip.
+            e.detail = name.clone();
+            e.keywords.push(name.clone());
+        }
         e.trailing = "Open".into();
         out.entries.push(e);
-        let cat_refs: Vec<&str> = cats.iter().map(String::as_str).collect();
-        let short = id.trim_end_matches(".desktop");
+        let cats: Vec<&str> = app.categories.iter().map(String::as_str).collect();
         out.grid.push(GridApp {
-            key: id.clone(),
-            name,
-            category: Category::of(&cat_refs),
-            pinned: pins.iter().any(|p| p == short),
-            from_grove: false,
+            key: id,
+            name: app.name,
+            category: Category::of(&cats),
+            pinned: pins.iter().any(|p| p == &short),
+            from_grove: grove.is_some(),
         });
     }
     out
@@ -197,4 +204,54 @@ pub fn windows(
             e
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alder_apps::{AppEntry, FakeApps, GroveName};
+    use alder_domain::AppId;
+
+    fn app(id: &str, name: &str) -> AppEntry {
+        AppEntry::new(AppId::new(id), name)
+    }
+
+    #[test]
+    fn an_app_from_a_grove_is_in_from_groves_and_says_which() {
+        let mut rust = app("code", "Code");
+        rust.origin = Origin::Grove(GroveName::parse("rust").unwrap_or_else(|| panic!("a name")));
+        let host = app("org.example.Notes", "Notes");
+        let got = apps(&[], &FakeApps::with_entries(vec![rust, host]));
+        let from_grove: Vec<(&str, bool)> = got
+            .grid
+            .iter()
+            .map(|a| (a.name.as_str(), a.from_grove))
+            .collect();
+        assert_eq!(from_grove, [("Code", true), ("Notes", false)]);
+        let code = got.entries.iter().find(|e| e.name == "Code");
+        assert_eq!(code.map(|e| e.detail.as_str()), Some("rust"));
+        assert_eq!(code.map(|e| e.key.as_str()), Some("code.desktop"));
+    }
+
+    #[test]
+    fn hidden_apps_are_left_out_but_settings_pages_stay() {
+        let mut hidden = app("helper", "Helper");
+        hidden.shown = false;
+        let mut page = app("kcm_fonts", "Fonts");
+        page.shown = false;
+        let got = apps(&[], &FakeApps::with_entries(vec![hidden, page]));
+        assert!(got.grid.is_empty());
+        assert_eq!(got.entries.len(), 1);
+        assert_eq!(got.entries[0].kind, Kind::Setting);
+        assert!(got.entries[0].keywords.iter().any(|k| k == "typography"));
+    }
+
+    #[test]
+    fn pins_are_matched_by_the_id_without_the_suffix() {
+        let got = apps(
+            &["org.example.Notes".to_owned()],
+            &FakeApps::with_entries(vec![app("org.example.Notes", "Notes")]),
+        );
+        assert!(got.grid[0].pinned);
+    }
 }

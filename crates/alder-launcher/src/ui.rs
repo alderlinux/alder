@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use alder_apps::open::{Launch, Launcher as LaunchPort};
 use alder_kwin::{Event, KwinWindows};
 use alder_shell_model::launcher::{
     self, Category, Entry, Filter, GridApp, Group, Kind, Surface, grid, move_selection, search,
@@ -353,7 +354,10 @@ impl Launcher {
     fn reload(&self) {
         let pins = launcher::pins(std::env::var("ALDER_PINS").ok().as_deref());
         let mut s = self.st.borrow_mut();
-        s.apps = sources::apps(&pins);
+        s.apps = sources::apps(
+            &pins,
+            &alder_apps_gio::GioApps::new(alder_apps_gio::Dirs::from_environment()),
+        );
         s.filter = Filter::All;
         s.category = Category::All;
         s.selected = 0;
@@ -659,12 +663,9 @@ fn apply(s: &mut State, ev: Event) {
 }
 
 fn launch(desktop_id: &str) {
-    let Some(info) = gio_unix::DesktopAppInfo::new(desktop_id) else {
-        tracing::warn!("no desktop file {desktop_id}");
-        return;
-    };
-    let ctx = gdk::Display::default().map(|d| d.app_launch_context());
-    if let Err(e) = info.launch(&[], ctx.as_ref()) {
+    let id = desktop_id.trim_end_matches(".desktop");
+    let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
+    if let Err(e) = launcher.launch(&Launch::Activate(alder_domain::AppId::new(id))) {
         tracing::warn!("launch {desktop_id}: {e}");
     }
 }
