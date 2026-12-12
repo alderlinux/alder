@@ -298,8 +298,8 @@ fn update_outputs_are_parsed() {
 mod detail {
     use groves_core::history::{civil_from_days, parse_log, render_line, when, Entry, Kind, KEEP};
     use groves_core::limits::{
-        can_update, needs_warning, submit, update_body, validate, Refused, Submitted, Warning,
-        MIN_MEMORY,
+        can_update, needs_warning, parse_memory_current, submit, update_body, validate, Refused,
+        Submitted, Warning, MIN_MEMORY,
     };
     use groves_core::wire::SemVer;
     use proptest::prelude::*;
@@ -477,6 +477,23 @@ mod detail {
                     prop_assert_eq!(calls, vec![(cpu, limit)]);
                 }
             }
+        }
+
+        // GL3: the text of memory.current reads back as the number written; nothing else is a
+        // number (and a failed read is never zero).
+        #[test]
+        fn gl3_memory_current_reads_back_exactly(n in any::<u64>(), junk in "\\PC{0,12}") {
+            prop_assert_eq!(parse_memory_current(&format!("{n}\n")), Some(n));
+            prop_assert_eq!(parse_memory_current(&n.to_string()), Some(n));
+            if junk.bytes().any(|b| !b.is_ascii_digit()) && junk != "\n" {
+                let text = format!("{junk}\n");
+                prop_assert_eq!(parse_memory_current(&text), None);
+            }
+            prop_assert_eq!(parse_memory_current(""), None);
+            prop_assert_eq!(parse_memory_current("\n"), None);
+            prop_assert_eq!(parse_memory_current("-1\n"), None);
+            prop_assert_eq!(parse_memory_current("+5\n"), None);
+            prop_assert_eq!(parse_memory_current("18446744073709551616"), None);
         }
 
         // GL2: removing the CPU limit never throttles: its quota is at least that of any limit

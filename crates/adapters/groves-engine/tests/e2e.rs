@@ -328,6 +328,17 @@ fn limits_reach_the_host_cgroups_and_removing_them_leaves_no_throttle() {
             mem.iter().any(|(_, t)| *t == memory.to_string()),
             "the memory limit is in a cgroup of the container: {mem:?}"
         );
+        // The figure the Limits sheet judges a new limit by is the cgroup's own (#681).
+        let used = engine.memory_in_use(&name)?;
+        let host: Vec<u64> = host_cgroup_files(&name, "memory.current")
+            .iter()
+            .filter_map(|(_, t)| t.parse().ok())
+            .collect();
+        let slack = 64 * 1024 * 1024;
+        assert!(
+            used > 0 && host.iter().any(|h| h.abs_diff(used) < slack),
+            "memory_in_use {used} against the host's memory.current {host:?}"
+        );
         if groves_core::limits::can_update(engine.client.podman_semver()) {
             engine.change_limits(&def, None, None)?;
             assert_cpu_unthrottled(&name);
