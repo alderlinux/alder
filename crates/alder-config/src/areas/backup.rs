@@ -9,6 +9,14 @@ use crate::value::Kind;
 
 pub const AREA: Area = Area::new("backup");
 
+pub static DRIVE: Key = Key {
+    path: "location.drive",
+    kind: Kind::Text,
+    fallback: Fallback::Text(""),
+    description: "The drive that holds the backup: its filesystem UUID, as `lsblk -f` shows it (or `id:` and the drive's own number in hex when it has none). Empty: none chosen.",
+    earlier: &[],
+};
+/// The first spelling of the drive, a number. Read once and replaced by [`DRIVE`] at the next write.
 pub static VOLUME: Key = Key {
     path: "location.volume",
     kind: Kind::Int {
@@ -16,7 +24,7 @@ pub static VOLUME: Key = Key {
         max: i64::MAX,
     },
     fallback: Fallback::Int(0),
-    description: "The drive that holds the backup, by the number Settings shows (0: none chosen).",
+    description: "Replaced by `location.drive`; an old file with this number is read once and rewritten (0: none chosen).",
     earlier: &[],
 };
 pub static FOLDER: Key = Key {
@@ -60,6 +68,6 @@ pub static FOLDERS: Key = Key {
     earlier: &[],
 };
 
-static KEYS: [Key; 5] = [WHEN_CONNECTED, VOLUME, FOLDER, RULES, FOLDERS];
+static KEYS: [Key; 6] = [WHEN_CONNECTED, DRIVE, VOLUME, FOLDER, RULES, FOLDERS];
 
 pub static SCHEMA: Schema = Schema::new(AREA, &KEYS);

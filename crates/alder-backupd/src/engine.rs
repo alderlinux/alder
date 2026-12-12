@@ -50,6 +50,7 @@ struct Shared {
 pub struct Engine {
     config: Config,
     volumes: Box<dyn Volumes>,
+    identify: Box<settings::Identify>,
     store: Box<dyn ConfigStore>,
     changes: ConfigChanges,
     groves: Arc<dyn GroveSource + Send + Sync>,
@@ -100,6 +101,7 @@ impl Engine {
     pub fn new(
         config: Config,
         volumes: Box<dyn Volumes>,
+        identify: Box<settings::Identify>,
         store: Box<dyn ConfigStore>,
         groves: Arc<dyn GroveSource + Send + Sync>,
     ) -> Self {
@@ -107,6 +109,7 @@ impl Engine {
         Self {
             config,
             volumes,
+            identify,
             store,
             changes,
             groves,
@@ -139,9 +142,7 @@ impl Engine {
     /// The real folder of a location, if its drive is connected.
     pub fn folder_of(&self, location: &Location) -> Option<PathBuf> {
         let volumes = self.volumes.volumes().ok()?;
-        let volume = volumes
-            .iter()
-            .find(|v| settings::same_volume(v.id, location.volume))?;
+        let volume = volumes.iter().find(|v| v.id == location.volume)?;
         Some(join(
             &join(StdPath::new("/"), &volume.mount),
             &location.folder,
@@ -179,8 +180,12 @@ impl Engine {
         }
     }
 
+    fn mounted(&self) -> Vec<alder_fileops::Volume> {
+        self.volumes.volumes().unwrap_or_default()
+    }
+
     fn current(&self) -> Settings {
-        settings::read(self.store.as_ref())
+        settings::read(self.store.as_ref(), &self.mounted(), self.identify.as_ref())
     }
 
     fn exclusions_with_groves(&self, base: &Exclusions) -> Exclusions {
@@ -269,7 +274,12 @@ impl Backup for Engine {
                 return Err(BackupError::Unsuitable(r));
             }
         }
-        settings::write(self.store.as_ref(), &settings)?;
+        settings::write(
+            self.store.as_ref(),
+            &settings,
+            &self.mounted(),
+            self.identify.as_ref(),
+        )?;
         self.announce(&Change::Settings);
         Ok(())
     }
