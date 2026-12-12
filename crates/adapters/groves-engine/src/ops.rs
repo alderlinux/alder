@@ -525,4 +525,25 @@ impl Engine {
     pub fn stats(&self, names: &[String]) -> Result<Vec<ContainerStats>, EngineError> {
         Ok(self.client.stats_once(names)?)
     }
+
+    /// The memory a running grove holds against its limit, in bytes: `memory.current` of its
+    /// cgroup, read inside it through the Podman API. This is what the kernel compares with
+    /// `memory.max`, page cache included, so it is the figure a new limit must be judged
+    /// against (Podman's stats figure leaves some of that out, #681).
+    ///
+    /// # Errors
+    ///
+    /// Podman errors, or the file could not be read or parsed.
+    pub fn memory_in_use(&self, name: &str) -> Result<u64, EngineError> {
+        let spec = ExecSpec::new(vec!["cat".into(), "/sys/fs/cgroup/memory.current".into()]);
+        let out = self.client.exec(name, &spec, |_, _| {})?;
+        if out.exit_code != 0 {
+            return Err(EngineError::Launch(format!(
+                "could not read memory.current: exit {}",
+                out.exit_code
+            )));
+        }
+        groves_core::limits::parse_memory_current(&String::from_utf8_lossy(&out.stdout))
+            .ok_or_else(|| EngineError::Launch("memory.current is not a number".into()))
+    }
 }

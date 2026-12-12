@@ -4,6 +4,7 @@
 use crate::app::Msg;
 use groves_core::definition::{Definition, LABEL_MANAGER, MANAGER_DISTROBOX};
 use groves_engine::{Engine, EngineError};
+use groves_kernel::GroveId;
 use relm4::Sender;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -270,6 +271,12 @@ pub fn change_limits(
             .map_err(|e| e.to_string());
         tx.emit(Msg::LimitsDone(def.id, result, cpu, memory));
     });
+}
+
+/// Read the memory a running grove holds against its limit, for the Limits sheet. `None` when it
+/// cannot be read: the sheet then treats the use as unknown, never as zero.
+pub fn memory_in_use(engine: Arc<Engine>, tx: Tx, id: GroveId, name: String) {
+    spawn(move || tx.emit(Msg::LimitsUse(id, engine.memory_in_use(&name).ok())));
 }
 
 /// Read the exports from the host's files.

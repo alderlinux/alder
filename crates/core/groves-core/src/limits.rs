@@ -173,3 +173,15 @@ pub fn submit(
     change(cpu, memory);
     Submitted::Applied
 }
+
+/// The bytes a cgroup's `memory.current` file holds: decimal digits and a newline. Anything
+/// else (empty, a sign, text, a number too big) is `None`, never zero: an unreadable use is
+/// reported as unknown, so the warning is never understated (#681).
+#[must_use]
+pub fn parse_memory_current(text: &str) -> Option<u64> {
+    let digits = text.strip_suffix('\n').unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}

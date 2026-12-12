@@ -82,6 +82,8 @@ pub enum Msg {
     Unexport(groves_engine::Export),
     Exports(Vec<groves_engine::Export>),
     AskLimits(GroveId),
+    /// What the grove holds against its limit now (`None`: unreadable), for the Limits sheet.
+    LimitsUse(GroveId, Option<u64>),
     /// Screenshot aid: the stop-it question of the Limits sheet, for the first grove.
     ShowLimitsWarning,
     ChangeLimits(GroveId, Option<u32>, Option<u64>),
@@ -881,6 +883,23 @@ impl App {
                 }
             }
             Msg::AskLimits(id) => {
+                let running = self
+                    .groves
+                    .iter()
+                    .find(|g| g.def.id == id)
+                    .is_some_and(|g| g.container.as_ref().is_some_and(|c| c.is_running()));
+                if let (Some(e), Some(g)) =
+                    (self.engine(), self.groves.iter().find(|g| g.def.id == id))
+                {
+                    if running {
+                        // Judged against memory.current, read now, not the stats figure.
+                        worker::memory_in_use(e, tx.clone(), id.clone(), g.def.name.to_string());
+                    } else {
+                        sender.input(Msg::LimitsUse(id, Some(0)));
+                    }
+                }
+            }
+            Msg::LimitsUse(id, used) => {
                 if let (Some(e), Some(g)) =
                     (self.engine(), self.groves.iter().find(|g| g.def.id == id))
                 {
@@ -891,7 +910,7 @@ impl App {
                         e.info.cpus,
                         e.info.mem_total,
                         running,
-                        g.memory.map(|m| m.used),
+                        used,
                     );
                 }
             }
