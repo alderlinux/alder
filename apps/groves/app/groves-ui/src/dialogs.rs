@@ -3,6 +3,7 @@
 use crate::app::{App, CreateRequest, Msg};
 use groves_core::curated::CURATED;
 use groves_core::definition::{Definition, Options};
+use groves_core::limits::{submit, Submitted};
 use groves_kernel::{GroveName, ImageRef};
 use relm4::adw::prelude::*;
 use relm4::prelude::*;
@@ -23,11 +24,17 @@ fn parent() -> Option<gtk::Widget> {
 }
 
 /// Change limits: a cap on cores and on memory, each optional.
+///
+/// A memory limit below what a running grove uses would get it killed by the kernel, so the
+/// sheet says so plainly and asks a second time ([`groves_core::limits::submit`]); it never
+/// kills silently (#655). `used` is the grove's memory in use now, `None` when unknown.
 pub fn change_limits(
     sender: &ComponentSender<App>,
     def: &Definition,
     host_cores: u32,
     host_mem: u64,
+    running: bool,
+    used: Option<u64>,
 ) {
     const GB: f64 = 1024.0 * 1024.0 * 1024.0;
     let dialog = adw::AlertDialog::builder()
@@ -72,16 +79,81 @@ pub fn change_limits(
     dialog.set_close_response("cancel");
     let tx = sender.input_sender().clone();
     let id = def.id.clone();
+    let name = def.name.to_string();
     dialog.connect_response(None, move |_, response| {
         if response == "apply" {
             let cpu = cpu_on
                 .is_active()
                 .then(|| u32::try_from(cores.value_as_int()).unwrap_or(1));
             let mem = mem_on.is_active().then(|| (gb.value() * GB) as u64);
-            tx.emit(Msg::ChangeLimits(id.clone(), cpu, mem));
+            let send = |cpu, mem| tx.emit(Msg::ChangeLimits(id.clone(), cpu, mem));
+            if let Submitted::NeedsConfirmation(warning) =
+                submit(running, used, cpu, mem, false, send)
+            {
+                let ask = LimitsAsk {
+                    id: id.clone(),
+                    name: name.clone(),
+                    cpu,
+                    mem,
+                    running,
+                    used,
+                };
+                confirm_limits(&tx, &ask, warning);
+            }
         }
     });
     dialog.present(parent().as_ref());
+}
+
+/// What the Limits sheet was asked to apply, kept for the second question.
+#[derive(Clone)]
+pub struct LimitsAsk {
+    /// The grove.
+    pub id: groves_kernel::GroveId,
+    /// Its name, for the heading.
+    pub name: String,
+    /// The cores asked for.
+    pub cpu: Option<u32>,
+    /// The memory asked for, in bytes.
+    pub mem: Option<u64>,
+    /// Whether the grove is running.
+    pub running: bool,
+    /// Its memory in use, when known.
+    pub used: Option<u64>,
+}
+
+/// The second question of the Limits sheet: a limit below what a running grove uses will stop
+/// it. Cancel is the default; only the destructive answer sends the change.
+pub fn confirm_limits(
+    tx: &relm4::Sender<Msg>,
+    ask: &LimitsAsk,
+    warning: groves_core::limits::Warning,
+) {
+    let LimitsAsk {
+        id,
+        name,
+        cpu,
+        mem,
+        running,
+        used,
+    } = ask.clone();
+    let sure = adw::AlertDialog::builder()
+        .heading(format!("Set this limit and stop {name}?"))
+        .body(warning.message())
+        .build();
+    sure.add_response("cancel", "Cancel");
+    sure.add_response("confirm", "Set limit and stop it");
+    sure.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
+    sure.set_default_response(Some("cancel"));
+    sure.set_close_response("cancel");
+    let tx = tx.clone();
+    sure.connect_response(None, move |_, response| {
+        if response == "confirm" {
+            let send = |cpu, mem| tx.emit(Msg::ChangeLimits(id.clone(), cpu, mem));
+            submit(running, used, cpu, mem, true, send);
+        }
+    });
+    sure.present(parent().as_ref());
 }
 
 /// Export: the apps installed in the grove, then a command by name. Apps that
