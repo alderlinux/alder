@@ -49,8 +49,8 @@ One file of tokens is the source of every colour, radius, size and duration.
 [Design language v3](design/v3.md), approved on 10 December 2026: one docked
 taskbar with an icon for each app, and the panels that open from it (the
 launcher, quick settings, the notification centre), frosted over the
-wallpaper, set in Inter, with the light theme as the hero and four dark
-palettes. [What each milestone looks like](design/milestones.md) is drawn
+wallpaper, set in Inter, with the light theme as the hero and one dark
+theme, warm charcoal. [What each milestone looks like](design/milestones.md) is drawn
 image by image, with the points that decide whether it was met. The mockups
 are the contract for what ships ([design parity](docs/design-parity.md)).
 

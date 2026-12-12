@@ -11,8 +11,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 mod css;
 pub mod frost;
 
-/// How the shell is coloured. Dark is one switch; the palette is `color.dark.default` until the
-/// appearance service (M1) lets the user choose.
+/// How the shell is coloured. Dark is one switch, and there is one dark theme: `color.dark`, warm charcoal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scheme {
     Light,

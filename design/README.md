@@ -17,7 +17,7 @@ This folder holds Alder's design language: what it is, what each milestone looks
 - **One docked taskbar**, full width, 52 px high: the Alder mark, the app grid button, the pager; one icon for each app, with a mark for each window; the tray chevron, the status group and the clock. Previews on hover.
 - **Panels open from it** and float 8 px above it: the launcher (centred), quick settings (above the status group), the notification centre and calendar (above the clock), toasts.
 - **Frost**: shell surfaces let the wallpaper through, blurred. Without blur they are the same colours, opaque. Windows are never translucent.
-- **Light is the hero.** Dark comes in four palettes: warm charcoal (the default), graphite, blue-black and true dark. Seven accents; copper is the default.
+- **Light is the hero.** Dark is one theme, warm charcoal. Seven accents; copper is the default.
 - **Inter** for the interface, **JetBrains Mono** for code. The serif, Fraunces, is for the brand only: the lock-screen clock, first-run setup, Welcome and the website.
 - **Other people's apps keep their own frames**, in Alder's colours where they take them.
 - **A window that runs in a grove says so**, with the grove chip.
@@ -26,7 +26,7 @@ This folder holds Alder's design language: what it is, what each milestone looks
 
 | Path | Contents |
 | --- | --- |
-| [`tokens.json`](tokens.json) | Version 3.2. Colours (light, four dark palettes, seven accents, the grove colours, the chart, syntax and terminal colours, frost), radii, spacing, type, motion and the shell's metrics. The source of every value |
+| [`tokens.json`](tokens.json) | Version 3.2. Colours (light, dark, seven accents, the grove colours, the chart, syntax and terminal colours, frost), radii, spacing, type, motion and the shell's metrics. The source of every value |
 | [`mockups/`](mockups) | 100 images, 3456 x 2160, listed with a sentence each in [v3.md](v3.md#images) |
 | [`mockups/src/`](mockups/src) | The pages, the kit and the styles the images are rendered from |
 | [`parity.md`](parity.md) | The points that hold everywhere, and how the points under each image are named |

@@ -12,16 +12,9 @@ const block = (sel, obj, prefix) => {
   lines.push('}');
 };
 block(':root, .theme-light', t.color.light, '');
-const dark = t.color.dark;
-block('.theme-dark', dark[dark.default], '');
+block('.theme-dark', t.color.dark, '');
 block('.theme-contrast', t.color['light-contrast'], ''); // overrides on top of light
-// The four dark palettes: a class beside .theme-dark (on the desk or any ancestor), also reaching dark windows inside it.
-for (const [name, o] of Object.entries(dark)) {
-  if (name.startsWith('$') || typeof o !== 'object') continue;
-  // The last selector: an element that names its own palette keeps it, whatever palette surrounds it (the pickers).
-  block(`.dark-${name}, .dark-${name} .theme-dark, :root .theme-dark.dark-${name}`, o, '');
-}
-// Data colours: the chart series, the editor's syntax and the terminal's own, one set per appearance (shared by the dark palettes).
+// Data colours: the chart series, the editor's syntax and the terminal's own, one set per appearance.
 const data = (mode) => Object.assign({}, ...['chart', 'syntax', 'terminal'].map((g) =>
   Object.fromEntries(Object.entries(t.color[g][mode]).map(([k, v]) => [`${g}-${k}`, v]))));
 block(':root, .theme-light', data('light'), '');

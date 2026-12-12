@@ -1,8 +1,8 @@
 // Emits Ghostty's "Alder Light" and "Alder Dark" themes from design/tokens.json (issue 131).
 //   node tools/build-ghostty-themes.mjs
 // Ghostty reads themes from $PREFIX/share/ghostty/themes, so they are installed under
-// /usr/share/ghostty/themes. One theme per dark palette; "Alder Dark" is the default one
-// (tokens.json color.dark.default). CI regenerates and fails if the committed files differ, and the
+// /usr/share/ghostty/themes. Two themes: "Alder Light" and "Alder Dark"
+// (the one dark theme, warm charcoal). CI regenerates and fails if the committed files differ, and the
 // generator itself fails if a text colour misses its contrast on the theme's background (claim T1
 // extended to the palette): 4.5:1 for the sixteen colours, 3:1 for bright black, the dim one.
 // Colours come from tokens: the palettes' own, and magenta and cyan from color.terminal (the design
@@ -71,13 +71,8 @@ function theme(name, p, extra) {
   ].join('\n');
 }
 
-const titled = (k) => k.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 const themes = { 'Alder Light': theme('Alder Light', t.color.light, { magenta: t.color.terminal.light.magenta, cyan: t.color.terminal.light.cyan }) };
-const def = t.color.dark.default;
-for (const k of Object.keys(t.color.dark).filter((k) => typeof t.color.dark[k] === 'object')) {
-  const name = k === def ? 'Alder Dark' : `Alder Dark ${titled(k)}`;
-  themes[name] = theme(name, t.color.dark[k], { magenta: t.color.terminal.dark.magenta, cyan: t.color.terminal.dark.cyan });
-}
+themes['Alder Dark'] = theme('Alder Dark', t.color.dark, { magenta: t.color.terminal.dark.magenta, cyan: t.color.terminal.dark.cyan });
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 for (const [name, text] of Object.entries(themes)) fs.writeFileSync(path.join(outDir, name), text);

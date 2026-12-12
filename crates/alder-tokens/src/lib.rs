@@ -64,7 +64,7 @@ impl Palette {
 }
 
 /// A named group of colours that has one appearance per mode: `color.chart`, `color.syntax` or
-/// `color.terminal`. The dark appearance is shared by every dark palette.
+/// `color.terminal`.
 #[derive(Debug, Clone)]
 pub struct Scheme {
     /// Names in the order the tokens list them (for the chart: the order series are assigned in).
@@ -108,11 +108,8 @@ pub struct Tokens {
     /// `color.terminal`: the Terminal's own colours.
     pub terminal: Scheme,
     pub light: Palette,
-    /// The dark palette used until the user chooses another (`color.dark.default`).
+    /// `color.dark`: the one dark theme, warm charcoal.
     pub dark: Palette,
-    /// Every dark palette the user can choose, by name (`"charcoal"`, `"graphite"`, ...).
-    dark_palettes: HashMap<String, Palette>,
-    dark_default: String,
     radius: HashMap<String, f32>,
     type_scale: HashMap<String, f32>,
     shell: HashMap<String, f32>,
@@ -157,24 +154,6 @@ impl Tokens {
                 })
                 .collect()
         };
-        // `color.dark` holds several complete palettes and names the default one.
-        let dark = root
-            .pointer("/color/dark")
-            .and_then(Value::as_object)
-            .ok_or("missing color.dark")?;
-        let dark_default = dark
-            .get("default")
-            .and_then(Value::as_str)
-            .ok_or("color.dark.default is not a string")?
-            .to_owned();
-        let dark_palettes = dark
-            .iter()
-            .filter(|(_, v)| v.is_object())
-            .map(|(name, v)| Ok((name.clone(), palette(v, &format!("dark.{name}"))?)))
-            .collect::<Result<HashMap<_, _>, String>>()?;
-        let default_palette = dark_palettes.get(&dark_default).cloned().ok_or(format!(
-            "color.dark.default names `{dark_default}`, which is not a palette"
-        ))?;
         let scheme = |group: &str| -> Result<Scheme, String> {
             let node = root
                 .pointer(&format!("/color/{group}"))
@@ -221,9 +200,7 @@ impl Tokens {
                 root.pointer("/color/light").unwrap_or(&Value::Null),
                 "light",
             )?,
-            dark: default_palette,
-            dark_palettes,
-            dark_default,
+            dark: palette(root.pointer("/color/dark").unwrap_or(&Value::Null), "dark")?,
             radius: numbers(&root["radius"], "radius")?,
             type_scale: numbers(&root["type"]["scale"], "type.scale")?,
             shell: numbers(&root["shell"], "shell")?,
@@ -239,18 +216,6 @@ impl Tokens {
                 })
                 .unwrap_or_default(),
         })
-    }
-
-    /// A dark palette by name, if the tokens define it.
-    pub fn dark_palette(&self, name: &str) -> Option<&Palette> {
-        self.dark_palettes.get(name)
-    }
-
-    /// The names of the dark palettes, sorted, and the name of the default one.
-    pub fn dark_palette_names(&self) -> (Vec<&str>, &str) {
-        let mut names: Vec<&str> = self.dark_palettes.keys().map(String::as_str).collect();
-        names.sort_unstable();
-        (names, &self.dark_default)
     }
 
     pub fn radius(&self, name: &str) -> f32 {
@@ -316,18 +281,12 @@ mod tests {
     }
 
     #[test]
-    fn four_dark_palettes_and_charcoal_is_the_default() {
+    fn one_dark_theme_and_it_is_warm_charcoal() {
         let t = Tokens::load().unwrap();
-        let (names, default) = t.dark_palette_names();
-        assert_eq!(names, ["blue-black", "charcoal", "graphite", "true-dark"]);
-        assert_eq!(default, "charcoal");
         assert_eq!(t.dark.get("paper"), Rgba::from_hex("#201E1C").unwrap());
-        // Every dark palette defines every colour the light one does.
-        for name in names {
-            let dark = t.dark_palette(name).unwrap();
-            for key in t.light.0.keys() {
-                assert!(dark.0.contains_key(key), "color.dark.{name} lacks `{key}`");
-            }
+        // The dark theme defines every colour the light one does.
+        for key in t.light.0.keys() {
+            assert!(t.dark.0.contains_key(key), "color.dark lacks `{key}`");
         }
     }
 

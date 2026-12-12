@@ -102,12 +102,6 @@ button { font: inherit; color: inherit; border: 0; background: none; }
 .mini-desk .mb { position: absolute; left: 0; right: 0; bottom: 0; height: 11px; background: var(--solid-bar); box-shadow: 0 -0.5px 0 #00000030; display: flex; justify-content: center; align-items: center; gap: 3px; }
 .mini-desk .mb u { width: 6px; height: 6px; border-radius: 2px; background: var(--ink-3); display: block; }
 .mini-desk .mb u.on { background: var(--accent); }
-.sw4 { position: absolute; inset: 0; background: var(--paper); display: flex; }
-.sw4 > i { width: 26%; background: var(--paper-side); box-shadow: 1px 0 0 var(--hairline); }
-.sw4 > div { flex: 1; padding: 12px 12px 0; display: grid; gap: 6px; align-content: start; }
-.sw4 b { height: 5px; width: 78%; border-radius: 4px; background: var(--ink); opacity: .7; display: block; }
-.sw4 em { height: 12px; width: 34%; border-radius: 4px; background: var(--accent); display: block; margin-top: 3px; }
-.sw4 u { position: absolute; right: 10px; bottom: 9px; width: 34%; height: 26px; border-radius: 5px; background: var(--paper-raised); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .pick .pv.theme-dark { box-shadow: inset 0 0 0 1px #FFFFFF1F; }
 .swc { width: 26px; height: 26px; border-radius: 99px; display: grid; place-items: center; color: #fff; flex: none; }
 .theme-dark .swc { color: #1F130B; }
