@@ -28,6 +28,7 @@ The rule for adding a row is the RFC's: a second real user, not a guess. What wa
 | [Appearance](#appearance) | | `alder-appearance` | the Settings portal | `alder-ui::style` | all | #123, #243, #335, #451 |
 | [Logging](#logging) | | none: rings 0 and 1 do not log | `alder-log` | | every binary | #473, #474 |
 | [Home backup](#home-backup) | | `alder-backup`; ports `Backup`, `GroveSource`; `FakeBackup` | `alder-backup-client`; the service `alder-backupd` | the restore dialog | S, Welcome, G | #305, #568 to #570, #572 to #574 |
+| [Authorisation](#authorisation) | | `alder-admin`; port `Admin`, `FakeAdmin` | `alder-admin-client`; the service `alder-admind` | `Confirm` | E M | #763, #392 |
 | [Bus names](#bus-names) | | | one owner per name in `rings.toml` | | every process | #475, #312 |
 
 ## The contracts
@@ -98,6 +99,10 @@ Decision (owner, 12 December 2026): `tracing`, to the systemd journal, in every 
 
 Planned by the [Home backup RFC](rfcs/2026-12-12-home-backup.md) (#305). `alder-backup` (#568, built) holds what is left out, the manifest, the restore choice and the port `Backup` with `FakeBackup`; #569 adds the plans, the run machine, the client and `alder-backupd`, the one process that copies, on `dev.alderlinux.Backup1`. Settings' Backup page (#572) and Welcome's restore (#573) are the two users and show the same dialog. Groves does not own backup: through `GroveSource` it lists its groves for the manifest and rebuilds one from its record (#570), and nothing else creates a grove. "The drive is connected" is `alder-fileops`' `Volumes`; files replaced by a restore go to its `Trash`.
 
+### Authorisation
+
+*The two things an app needs an administrator for.* Decided in the [Editor RFC](rfcs/2026-12-12-alder-editor.md#the-helper-devalderlinuxadmin1) (accepted 12 December 2026): one service on the system bus, `dev.alderlinux.Admin1` (`alder-admind`, #763), with two methods and a polkit action for each: `WriteFile`, which replaces one regular file strictly below `/etc` (Editor's system-file save, #392), and `SignalProcess`, which signals one process named by PID and start time (Monitor ending a process the user does not own). `alder-admin` (ring 1) holds the path rule, the types and the port `Admin` with `FakeAdmin`; `alder-admin-client` (ring 2) is the real side, and also implements `alder_proc::Signals`. No app runs as root or starts `pkexec`. This was "checked, and not a stack" until Monitor became the second user. A third method is an amendment to the RFC.
+
 ### Bus names
 
 Decision (owner, 12 December 2026): every Alder bus name, application id and desktop-entry id is under `dev.alderlinux.*`. The shell's `org.alder.*` names moved (#475): `Launcher`, `QuickSettings`, `Notifyd`, `Appearance1`, `Taskbar` and `Wallpaper`, with their object paths (`/dev/alderlinux/...`), interfaces, D-Bus service files, desktop entries and `BusName=` lines. Two `org.alder.*` strings stay, on purpose: the Plasma shell package id `org.alder.shell` (the locker loads it by that name through `PLASMA_DEFAULT_SHELL`, and the lock drill has not been run against a renamed package) and the OCI image label `org.alder.image.variant`, which is neither a bus name nor an application id. The names KWin and Plasma own (`org.kde.*`, `org.freedesktop.Notifications`, which `alder-notifyd` serves) are not Alder's to rename. Each name has one owning crate (R7, `rings.toml`).
@@ -110,7 +115,6 @@ Decision (owner, 12 December 2026): every Alder bus name, application id and des
 | Thumbnails | Only Files draws them (#403); the port stays in its model. | The launcher or a kit dialog drawing a thumbnail. |
 | File-type icons | An icon name per entry kind, chosen by each app from the tokens' icon set. | A third list that must agree with Files' and Editor's. |
 | Git status | Files only (#404). Editor's folder view is in scope but has no git dimming for now (owner, #444). | Editor dimming ignored files: the port then moves to a shared crate. |
-| Authorisation (polkit) | One user, Editor's system-file save (#392). | Files writing a protected file, or Monitor ending a root-owned process. |
 | Clipboard and drag-and-drop | GTK's. The one shared piece, "Copy path", is `path_text` (#471). | A file drag between two Alder apps with rules of its own. |
 | System readings (battery, network, sound) | Already one adapter, `alder-system`, with the readings in `alder-domain`. | System information (Settings' About, Monitor's sidebar) is the next second user. |
 | App preference keys | The machinery is a stack ([Configuration](#configuration)); the keys stay each app's own, declared in its model crate. | A key two apps must agree on: it then moves to a desk area. |

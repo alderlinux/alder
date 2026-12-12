@@ -271,7 +271,7 @@ RAPL (`/sys/class/powercap/*/energy_uj`) would give the processor's draw on a pl
 
 Owner decision of 12 December 2026 (`design/milestones.md`): ending a process that runs as root asks for authorisation. `alder-procfs` sends signals as the user and cannot do it; Monitor may not start `pkexec` (only `[spawn]` crates start a process, and Monitor is not one).
 
-The route is Alder's privileged helper, a small D-Bus service on the system bus that the Editor RFC ([#378](https://github.com/alderlinux/alder/issues/378)) defines for saving a system file. It is the second user that [shared capabilities](../shared-capabilities.md) said would make authorisation a shared stack. What Monitor needs from it is one method: send `SIGTERM` or `SIGKILL` to a process named by PID **and start time** (so PS2 holds across the boundary: the helper reads the start time again before it signals), guarded by its own polkit action, whose prompt names the process. Its client implements `alder_proc::Signals`, so the End machine, the ten-second gate and the permit are the same code for both routes; MN5 decides which port a command goes to, from the owner's user id.
+The route is Alder's privileged helper, a small D-Bus service on the system bus that the [Editor RFC](2026-12-12-alder-editor.md#the-helper-devalderlinuxadmin1) defines for saving a system file (`dev.alderlinux.Admin1`, built by [#763](https://github.com/alderlinux/alder/issues/763)). It is the second user that [shared capabilities](../shared-capabilities.md) said would make authorisation a shared stack. What Monitor needs from it is one method: send `SIGTERM` or `SIGKILL` to a process named by PID **and start time** (so PS2 holds across the boundary: the helper reads the start time again before it signals), guarded by its own polkit action, whose prompt names the process. Its client implements `alder_proc::Signals`, so the End machine, the ten-second gate and the permit are the same code for both routes; MN5 decides which port a command goes to, from the owner's user id.
 
 Until the helper exists, a row the user does not own offers no End. That is the absent rule again: an action Monitor cannot carry out is not offered.
 
@@ -348,7 +348,7 @@ Nothing in this RFC has been run.
 3. [#750](https://github.com/alderlinux/alder/issues/750): the `Machine` port and its fake in `alder-proc`, with the process owner and thread count. Then [#751](https://github.com/alderlinux/alder/issues/751): its real side in `alder-procfs`, for `amdgpu` and Intel first.
 4. M2 as queued: [#356](https://github.com/alderlinux/alder/issues/356), [#357](https://github.com/alderlinux/alder/issues/357), [#358](https://github.com/alderlinux/alder/issues/358), [#480](https://github.com/alderlinux/alder/issues/480).
 5. The pages drawn in #359 and not yet queued: Memory, Graphics, Storage, Network, Power, Startup apps, search, All processes, the hour and day ranges with the sampler and the history, the loading and failed states. Each becomes an issue in the milestone against the contracts of step 3; they are not filed by this RFC.
-6. Ending a process the user does not own, once the helper of the Editor RFC exists.
+6. Ending a process the user does not own, once the helper of the Editor RFC exists ([#763](https://github.com/alderlinux/alder/issues/763)).
 7. NVIDIA through NVML, as its own change with its `deny.toml` review.
 8. [#360](https://github.com/alderlinux/alder/issues/360): the replacement test below, the sampler's budget, the image.
 
