@@ -219,6 +219,9 @@
   --app-app-icon: 22px;
   --app-mono: 18px;
   --app-mono-sm: 14px;
+  --app-mono-md: 24px;
+  --app-mono-lg: 44px;
+  --app-mono-xl: 56px;
   --app-mono-radius: 5px;
   --app-mono-font: 10px;
   --app-mono-sm-font: 8px;

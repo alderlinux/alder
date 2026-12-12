@@ -26,15 +26,33 @@ fn tone_class(tone: Tone) -> &'static str {
     }
 }
 
-/// The lettered tile in a grove's dye. A grove dye appears only here and in [`chip`]. `small` is
-/// the size a chip carries.
-pub fn monogram(letter: Monogram, dye: Dye, small: bool) -> gtk::Widget {
+/// The sizes of a grove's tile, each from the tokens (`app.mono*`, `radius`, `type.scale`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MonogramSize {
+    /// 14 px, inside a grove chip.
+    Chip,
+    /// 18 px, in a sidebar or list row.
+    Row,
+    /// 24 px, a grove in a sidebar of Groves.
+    Small,
+    /// 44 px, a grove's card.
+    Card,
+    /// 56 px, a grove's page.
+    Page,
+}
+
+/// The lettered tile in a grove's dye. A grove dye appears only here and in [`chip`].
+pub fn monogram(letter: Monogram, dye: Dye, size: MonogramSize) -> gtk::Widget {
     let tile = gtk::Label::new(Some(&letter.letter().to_string()));
     tile.add_css_class("alder-mono");
     tile.add_css_class(dye_class(dye));
     tile.set_valign(gtk::Align::Center);
-    if small {
-        tile.add_css_class("small");
+    match size {
+        MonogramSize::Chip => tile.add_css_class("small"),
+        MonogramSize::Row => {}
+        MonogramSize::Small => tile.add_css_class("md"),
+        MonogramSize::Card => tile.add_css_class("lg"),
+        MonogramSize::Page => tile.add_css_class("xl"),
     }
     tile.upcast()
 }
@@ -66,7 +84,7 @@ pub fn chip(view: &Chip) -> gtk::Widget {
             chip.add_css_class("alder-chip");
             chip.set_halign(gtk::Align::Start);
             chip.set_valign(gtk::Align::Center);
-            chip.append(&monogram(*letter, *dye, true));
+            chip.append(&monogram(*letter, *dye, MonogramSize::Chip));
             chip.append(&gtk::Label::new(Some(name.as_str())));
             chip.upcast()
         }

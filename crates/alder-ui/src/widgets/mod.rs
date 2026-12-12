@@ -19,7 +19,7 @@ mod usage;
 
 pub use button::button;
 pub use chart::{area, core_grid, sparkline, stacked_area};
-pub use chips::{chip, monogram, status_pill};
+pub use chips::{MonogramSize, chip, monogram, status_pill};
 pub use dialog::{confirm, conflict, job_popover, progress_ring};
 pub use frame::{WindowAction, app_window};
 pub use header::header;

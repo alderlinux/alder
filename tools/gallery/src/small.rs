@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
-use alder_ui::widgets::{banner, chip, empty_state, monogram, status_pill, toast_for};
+use alder_ui::widgets::{
+    MonogramSize, banner, chip, empty_state, monogram, status_pill, toast_for,
+};
 use alder_view::{
     Action, ActionId, Banner, Chip, Dye, Emphasis, EmptyState, IconName, Label, Monogram, Text,
     Toast, Tone, ViewError,
@@ -62,7 +64,18 @@ fn chips_page() -> Result<gtk::Widget, ViewError> {
         ('S', Dye::Moss),
         ('R', Dye::Heather),
     ] {
-        line.append(&monogram(Monogram::new(letter)?, dye, false));
+        line.append(&monogram(Monogram::new(letter)?, dye, MonogramSize::Row));
+    }
+    root.append(&r);
+    let (r, line) = row("Monogram sizes: chip, row, small, card, page");
+    for size in [
+        MonogramSize::Chip,
+        MonogramSize::Row,
+        MonogramSize::Small,
+        MonogramSize::Card,
+        MonogramSize::Page,
+    ] {
+        line.append(&monogram(Monogram::new('F')?, Dye::Fen, size));
     }
     root.append(&r);
     let (r, line) = row("Grove chip");
