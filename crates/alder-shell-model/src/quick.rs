@@ -133,6 +133,17 @@ pub fn bluetooth_tile(b: &Bluetooth) -> Tile {
     }
 }
 
+/// The Dark style tile: copper while the desk is dark. `None` when the appearance service is not
+/// running, which draws it disabled.
+pub fn dark_style_tile(dark: Option<bool>) -> Tile {
+    Tile {
+        icon: "weather-clear-night-symbolic",
+        label: "Dark style".into(),
+        active: dark == Some(true),
+        available: dark.is_some(),
+    }
+}
+
 /// The power-mode tile is never copper: a mode is a choice, not an on/off switch.
 pub fn profile_tile(p: Option<Profile>) -> Tile {
     match p {
@@ -260,6 +271,9 @@ mod tests {
         let p = profile_tile(Some(Profile::Balanced));
         assert!(!p.active && p.label == "Balanced");
         assert!(!wifi_tile(&Wifi::Absent).available);
+        assert!(dark_style_tile(Some(true)).active);
+        assert!(!dark_style_tile(Some(false)).active && dark_style_tile(Some(false)).available);
+        assert!(!dark_style_tile(None).available);
     }
 
     #[test]

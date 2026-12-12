@@ -53,8 +53,13 @@ pub static LAUNCHER_GROVES: Key = Key {
 
 pub static QUICK_TILES: Key = Key {
     path: "quick_settings.tiles",
-    kind: Kind::List(&Kind::OneOf(&["wifi", "bluetooth", "power_profile"])),
-    fallback: Fallback::Texts(&["wifi", "bluetooth", "power_profile"]),
+    kind: Kind::List(&Kind::OneOf(&[
+        "wifi",
+        "bluetooth",
+        "dark_style",
+        "power_profile",
+    ])),
+    fallback: Fallback::Texts(&["wifi", "bluetooth", "dark_style", "power_profile"]),
     description: "The tiles of the quick settings panel, in order.",
     earlier: &[],
 };
