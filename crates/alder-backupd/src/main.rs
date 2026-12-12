@@ -69,6 +69,7 @@ fn setup(app: &gio::Application, hold: gio::ApplicationHoldGuard) {
     let engine = Rc::new(Engine::new(
         config,
         Box::new(GioFs::new()),
+        Box::new(alder_backupd::settings::system_identify),
         Box::new(alder_config_gio::Store::open()),
         Arc::new(NoGroves),
     ));

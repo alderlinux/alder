@@ -7,7 +7,10 @@
 
 # [location]
 
-# The drive that holds the backup, by the number Settings shows (0: none chosen).
+# The drive that holds the backup: its filesystem UUID, as `lsblk -f` shows it (or `id:` and the drive's own number in hex when it has none). Empty: none chosen.
+# drive = ""
+
+# Replaced by `location.drive`; an old file with this number is read once and rewritten (0: none chosen).
 # volume = 0
 
 # The folder on that drive, from the drive's own root (empty: none chosen).

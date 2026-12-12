@@ -61,6 +61,7 @@ fn engine(root: &StdPath, home: &str, drive: &StdPath) -> Engine {
             computer: Name::new("pc").unwrap(),
         },
         Box::new(drive_at(drive)),
+        Box::new(|_| None),
         store(root, home),
         Arc::new(NoGroves),
     )
@@ -194,6 +195,7 @@ fn a_location_inside_home_and_a_missing_drive_are_refused() {
             computer: Name::new("pc").unwrap(),
         },
         Box::new(drive_at(&root.path().join("home"))),
+        Box::new(|_| None),
         store(root.path(), "inside"),
         Arc::new(NoGroves),
     );
@@ -217,6 +219,7 @@ fn a_location_inside_home_and_a_missing_drive_are_refused() {
             computer: Name::new("pc").unwrap(),
         },
         Box::new(Drives(vec![])),
+        Box::new(|_| None),
         store(root.path(), "gone"),
         Arc::new(NoGroves),
     );
@@ -322,4 +325,110 @@ fn a_settings_file_kept_by_another_tool_is_refused_and_untouched() {
     );
     assert!(!root.path().join("no-such-store").exists());
     assert!(!e.settings().unwrap().when_connected);
+}
+
+fn two_drives(mount: &StdPath) -> Drives {
+    let one = |id: u64, label: &str, at: &str| Volume {
+        id: VolumeId::new(id),
+        label: Name::new(label).unwrap(),
+        mount: Path::parse(&format!("{}/{at}", mount.to_string_lossy())).unwrap(),
+        total: Size::new(1 << 40),
+        free: Size::new(1 << 39),
+        ejectable: true,
+    };
+    Drives(vec![one(7, "A", "a"), one(7 | (1 << 63), "B", "b")])
+}
+
+fn with(root: &StdPath, who: &str, drives: Drives, uuid: fn(&StdPath) -> Option<String>) -> Engine {
+    Engine::new(
+        Config {
+            home: root.join("home"),
+            trash: root.join("trash"),
+            computer: Name::new("pc").unwrap(),
+        },
+        Box::new(drives),
+        Box::new(uuid),
+        store(root, who),
+        Arc::new(NoGroves),
+    )
+}
+
+fn at(id: u64) -> Location {
+    Location {
+        volume: VolumeId::new(id),
+        folder: Path::root(),
+    }
+}
+
+#[test]
+fn the_drive_is_named_by_its_uuid_and_two_drives_never_match() {
+    let (root, _drive) = setup();
+    fn uuid(m: &StdPath) -> Option<String> {
+        m.ends_with("a").then(|| "3f2a-aaaa".to_owned())
+    }
+    let e = with(root.path(), "u", two_drives(root.path()), uuid);
+    let file = root.path().join("u-config/backup.toml");
+    // Drive A has a UUID: the file holds it, and it reads back as drive A.
+    e.set_settings(Settings {
+        location: Some(at(7)),
+        ..Settings::default()
+    })
+    .unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("drive = \"3f2a-aaaa\""), "{text}");
+    assert!(!text.contains("volume"), "{text}");
+    assert_eq!(e.settings().unwrap().location, Some(at(7)));
+    // Drive B differs from A only in the top bit and has no UUID: its own hex, not A.
+    e.set_settings(Settings {
+        location: Some(at(7 | (1 << 63))),
+        ..Settings::default()
+    })
+    .unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("drive = \"id:8000000000000007\""), "{text}");
+    assert_eq!(e.settings().unwrap().location, Some(at(7 | (1 << 63))));
+}
+
+#[test]
+fn an_old_numbered_volume_is_read_once_and_rewritten() {
+    let (root, _drive) = setup();
+    let e = with(root.path(), "m", two_drives(root.path()), |_| None);
+    let file = root.path().join("m-config/backup.toml");
+    fs::write(
+        &file,
+        "when_connected = true\n\n[location]\nvolume = 7\nfolder = \"/\"\n",
+    )
+    .unwrap();
+    let read = e.settings().unwrap();
+    assert!(read.when_connected);
+    assert_eq!(
+        read.location.as_ref().map(|l| l.volume),
+        Some(VolumeId::new(7))
+    );
+    // Reading does not rewrite; the next write does, and the old key is gone.
+    assert!(fs::read_to_string(&file).unwrap().contains("volume = 7"));
+    e.set_settings(read).unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains("drive = \"id:7\"") && !text.contains("volume"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_drive_that_is_not_connected_keeps_its_text() {
+    let (root, _drive) = setup();
+    let e = with(root.path(), "d", Drives(vec![]), |_| None);
+    let file = root.path().join("d-config/backup.toml");
+    fs::write(&file, "[location]\ndrive = \"3f2a-gone\"\nfolder = \"/\"\n").unwrap();
+    let s = e.settings().unwrap();
+    let l = s.location.clone().expect("a location");
+    assert_eq!(e.check(&l), Err(BackupError::NotConnected));
+    e.set_settings(Settings {
+        when_connected: true,
+        ..s
+    })
+    .unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("drive = \"3f2a-gone\""), "{text}");
 }
