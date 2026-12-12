@@ -100,7 +100,7 @@ Planned by the [Home backup RFC](rfcs/2026-12-12-home-backup.md) (#305); nothing
 
 ### Bus names
 
-Decision (owner, 12 December 2026): every Alder bus name, application id and desktop-entry id is under `dev.alderlinux.*`. The shell's `org.alder.*` names move (#475). Each name has one owning crate (R7, `rings.toml`).
+Decision (owner, 12 December 2026): every Alder bus name, application id and desktop-entry id is under `dev.alderlinux.*`. The shell's `org.alder.*` names moved (#475): `Launcher`, `QuickSettings`, `Notifyd`, `Appearance1`, `Taskbar` and `Wallpaper`, with their object paths (`/dev/alderlinux/...`), interfaces, D-Bus service files, desktop entries and `BusName=` lines. Two `org.alder.*` strings stay, on purpose: the Plasma shell package id `org.alder.shell` (the locker loads it by that name through `PLASMA_DEFAULT_SHELL`, and the lock drill has not been run against a renamed package) and the OCI image label `org.alder.image.variant`, which is neither a bus name nor an application id. The names KWin and Plasma own (`org.kde.*`, `org.freedesktop.Notifications`, which `alder-notifyd` serves) are not Alder's to rename. Each name has one owning crate (R7, `rings.toml`).
 
 ## Checked, and not a stack
 

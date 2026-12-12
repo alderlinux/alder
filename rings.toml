@@ -17,9 +17,9 @@ alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-
 
 # Well-known names served by the workspace (not services it only calls).
 [bus]
-"org.alder.Launcher" = "alder-launcher"
-"org.alder.QuickSettings" = "alder-quick-settings"
-"org.alder.Notifyd" = "alder-notifyd"
+"dev.alderlinux.Launcher" = "alder-launcher"
+"dev.alderlinux.QuickSettings" = "alder-quick-settings"
+"dev.alderlinux.Notifyd" = "alder-notifyd"
 "org.freedesktop.Notifications" = "alder-notifyd"
 "org.kde.StatusNotifierWatcher" = "alder-tray"
 "org.kde.StatusNotifierHost-<pid>" = "alder-tray"

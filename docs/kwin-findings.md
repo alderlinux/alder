@@ -72,7 +72,7 @@ Facts established on KWin 6.8.4:
    withheld **only from sandboxed clients** (`ClientConnection::isSandboxed`, i.e. Flatpak or a security
    context). An unsandboxed process gets it. **Negative control, image:** a copy of the binary at `/tmp`,
    matching no desktop file, bound `org_kde_plasma_window_management v21` and listed the windows
-   . So `X-KDE-Wayland-Interfaces` in `org.alder.Taskbar.desktop` is not what grants
+   . So `X-KDE-Wayland-Interfaces` in `dev.alderlinux.Taskbar.desktop` is not what grants
    access on 6.8. It is shipped anyway, as documentation and for older KWin, but **no Alder code may rely on
    it**, and the design text ("restricted: the shell's desktop file must name it") should be corrected. The
    design consequence is better than expected for a native shell and worse for any sandboxed one (a Flatpak
@@ -201,14 +201,14 @@ services started after KWin get it through the manager environment).
 - **Super alone is a global shortcut, not a `kwinrc` key.** The `[ModifierOnlyShortcuts]` group no longer exists in KWin 6.8 (`strings` on `libkwin` finds none; a `Meta=service,path,interface,method` entry in `/etc/xdg/kwinrc` and in `~/.config/kwinrc`, followed by `reconfigure`, never made KWin call D-Bus). KWin 6.8 contains kglobalacceld; a client registers `Qt::Key_Meta` (`0x01000022`) as a sequence with `org.kde.KGlobalAccel.doRegister` and `setShortcutKeys` (flags `SetPresent | NoAutoloading`), and KWin emits `globalShortcutPressed(component, action, timestamp)` on `/component/<component>`. `alder-launcher` does this, and a QEMU `sendkey meta_l` toggles the panel from the image. `a(ai)` is a list of one-field structs, not `aai`; getting it wrong is `UnknownMethod`.
 - **A new window takes the keyboard from an exclusive overlay surface.** With the launcher open (`keyboard_interactivity = exclusive`, layer `overlay`), an app started from elsewhere got the focus and the typed text. Opening the launcher and picking an entry is unaffected, because the launcher hides itself before the app maps.
 - **A fresh `GApplication` activates itself.** The resident service must run with `G_APPLICATION_IS_SERVICE`; without it the panel opened at login.
-- **Actions over D-Bus are enough for the taskbar.** `gio::DBusActionGroup` on `org.alder.Launcher` gives the bar the toggles and a read-only `mode` state (for the pressed button) with no protocol of our own; listing the actions also activates the service.
+- **Actions over D-Bus are enough for the taskbar.** `gio::DBusActionGroup` on `dev.alderlinux.Launcher` gives the bar the toggles and a read-only `mode` state (for the pressed button) with no protocol of our own; listing the actions also activates the service.
 - **Translucent panels need the blur capability, not the global.** `alder_ui::blur_enabled()` now asks `frost::supported()` as well; without it a `frost-panel` surface showed the unblurred window behind it in the VM.
 - **`kcm_*.desktop` files are the System Settings pages** and `AppInfo::all()` returns them; they carry their own `Exec=systemsettings kcm_x`, so opening a settings result is launching its desktop file.
 
 ## Findings from the notification centre (KWin 6.8.4, GTK 4.24.2)
 
 - **A parent that claims the click swallows its buttons' clicks.** A `GestureClick` on the card that calls `set_state(Claimed)` in `pressed` (to stop the veil behind it closing the panel) made every button inside it dead under real pointer input: the button hovered but never emitted `clicked`. The centre lets the veil test what was hit (`pick`) instead. Quick settings uses the claiming pattern for its card; its buttons should be checked under real clicks.
-- **A resident presenter exports its state as `GAction`s.** `org.alder.Notifyd` (the same process as the toasts) exports `toggle` plus read-only `mode`, `count` and `dnd`; the taskbar reads them through `gio::DBusActionGroup`, as it does for the launcher and quick settings. `DBusActionGroup` emits `action-added` (not `state-changed`) for the initial state, so the bar syncs on both.
+- **A resident presenter exports its state as `GAction`s.** `dev.alderlinux.Notifyd` (the same process as the toasts) exports `toggle` plus read-only `mode`, `count` and `dnd`; the taskbar reads them through `gio::DBusActionGroup`, as it does for the launcher and quick settings. `DBusActionGroup` emits `action-added` (not `state-changed`) for the initial state, so the bar syncs on both.
 - **The history survives a `SIGKILL` of the presenter** because it is saved to `$XDG_STATE_HOME/alder/notifications.gv` after every change; systemd restarts the service in a second and it reloads. Ages are wall-clock seconds saved with each entry (the model's clock is monotonic).
 
 ## Findings from the tray (KWin 6.8.4, kded6 from Plasma 6.8.4, Fedora 45)

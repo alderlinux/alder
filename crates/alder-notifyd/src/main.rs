@@ -175,7 +175,7 @@ fn activate(app: &gtk::Application) {
 }
 
 /// The application id, which is also the journal identifier (`journalctl --user -t`).
-const APP_ID: &str = "org.alder.Notifyd";
+const APP_ID: &str = "dev.alderlinux.Notifyd";
 
 fn main() -> glib::ExitCode {
     // Logging comes first, so everything after it can be diagnosed.

@@ -4,7 +4,7 @@
 //!
 //! The presenter keeps nothing it cannot rebuild from the model: `render` maps the history to
 //! widgets, clicks go back through [`crate::dismiss`], [`crate::clear_all`] and friends. The panel
-//! is exposed on the session bus as actions of `org.alder.Notifyd`: `toggle`, and the read-only
+//! is exposed on the session bus as actions of `dev.alderlinux.Notifyd`: `toggle`, and the read-only
 //! states `mode` ("hidden" or "open"), `count` (unread) and `dnd` for the clock in the taskbar.
 
 use std::cell::Cell;

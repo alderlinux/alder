@@ -1,9 +1,9 @@
 //! `alder-launcher`: the centred launcher (`m1-2-launcher.png`) and the full-screen app grid
 //! (`04b-launcher-fullscreen.png`).
 //!
-//! One resident process, started on first use through D-Bus activation. It owns `org.alder.Launcher`:
+//! One resident process, started on first use through D-Bus activation. It owns `dev.alderlinux.Launcher`:
 //! the actions `toggle-search` and `toggle-grid` (the taskbar's mark and grid button call them), a
-//! read-only `mode` state they follow to show a pressed button, and `org.alder.Launcher1` with
+//! read-only `mode` state they follow to show a pressed button, and `dev.alderlinux.Launcher1` with
 //! `Toggle()` and `ToggleGrid()` for scripts; Super is a KWin global shortcut (see
 //! [`register_global_shortcut`]).
 //!
@@ -21,11 +21,11 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
 
-pub(crate) const APP_ID: &str = "org.alder.Launcher";
-const SHORTCUT_PATH: &str = "/org/alder/Launcher/Shortcut";
+pub(crate) const APP_ID: &str = "dev.alderlinux.Launcher";
+const SHORTCUT_PATH: &str = "/dev/alderlinux/Launcher/Shortcut";
 const SHORTCUT_XML: &str = r#"
 <node>
-  <interface name="org.alder.Launcher1">
+  <interface name="dev.alderlinux.Launcher1">
     <method name="Toggle"/>
     <method name="ToggleGrid"/>
   </interface>
@@ -39,7 +39,7 @@ fn register_shortcut(app: &gtk::Application, ui: &Rc<ui::Launcher>) {
     let Ok(node) = gio::DBusNodeInfo::for_xml(SHORTCUT_XML) else {
         return;
     };
-    let Some(iface) = node.lookup_interface("org.alder.Launcher1") else {
+    let Some(iface) = node.lookup_interface("dev.alderlinux.Launcher1") else {
         return;
     };
     let ui = ui.clone();

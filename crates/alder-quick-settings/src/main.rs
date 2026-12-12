@@ -1,6 +1,6 @@
 //! `alder-quick-settings`: the panel above the status group (`m1-3-quick-settings.png`).
 //!
-//! A resident service `org.alder.QuickSettings`, like the launcher: the action `toggle` opens and
+//! A resident service `dev.alderlinux.QuickSettings`, like the launcher: the action `toggle` opens and
 //! closes the panel, the read-only `mode` state ("hidden" or "open") lets the taskbar show the
 //! status group pressed. What the tiles say is `alder_shell_model::quick`; the readings come from
 //! `alder-system`. With `ALDER_QS_FIXTURE=1` (and only in a binary built with the `fixture` feature, never in the image) the panel shows the mockup's state instead of the
@@ -15,7 +15,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
 
-pub(crate) const APP_ID: &str = "org.alder.QuickSettings";
+pub(crate) const APP_ID: &str = "dev.alderlinux.QuickSettings";
 
 fn main() -> glib::ExitCode {
     let app = gtk::Application::builder()

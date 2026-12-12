@@ -1,4 +1,4 @@
 [D-BUS Service]
-Name=org.alder.QuickSettings
+Name=dev.alderlinux.QuickSettings
 Exec=/usr/libexec/alder-quick-settings
 SystemdService=alder-quick-settings.service

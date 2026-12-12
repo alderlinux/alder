@@ -5,7 +5,7 @@ After=plasma-kwin_wayland.service
 
 [Service]
 Type=dbus
-BusName=org.alder.Launcher
+BusName=dev.alderlinux.Launcher
 ExecStart=/usr/libexec/alder-launcher
 Restart=always
 RestartSec=1

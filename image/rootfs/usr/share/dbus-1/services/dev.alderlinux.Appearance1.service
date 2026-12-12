@@ -1,4 +1,4 @@
 [D-BUS Service]
-Name=org.alder.Appearance1
+Name=dev.alderlinux.Appearance1
 Exec=/usr/libexec/alder-appearance serve
 SystemdService=alder-appearance.service
