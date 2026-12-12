@@ -9,7 +9,11 @@ description = "Alder Editor's model: what the editor holds and shows, as plain d
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-view"]
+allowed-deps = ["alder-view", "alder-fileops"]
+
+[dev-dependencies]
+proptest = "1"
 
 [dependencies]
+alder-fileops = { path = "../../../crates/alder-fileops" }
 alder-view = { path = "../../../crates/alder-view" }
