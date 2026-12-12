@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, Open with, in dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script><script src="files2.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, G = Files2;
+// Open with... on a Markdown file: the default marked, other apps that handle it, the same apps inside a grove, and
+// a switch that makes the choice stick for the file type.
+document.body.innerHTML = desk('dusk', `
+  ${G.app({ ...F.GEOM, side: { current: 'projects' } }, {
+    head: F.head({ path: G.PATH('Projects', 'alder'), view: 'list' }), body: G.downloads(false),
+    foot: F.foot('<span>“README.md” selected, 8.4 KB</span>', '<span>Opens with Editor</span>'),
+    overlay: G.openWith() })}
+  ${Scenes.bar({ focus: 'files', time: '20:14' })}
+`, 'dark-charcoal');
+</script></body>

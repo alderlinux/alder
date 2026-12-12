@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, an archive</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="files.js"></script><script src="files2.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, G = Files2;
+// A zip opens like a folder, read only. Extraction is two honest buttons; a file inside that needs a password says so
+// before it is opened.
+document.body.innerHTML = desk('dawn', `
+  ${G.app({ ...F.GEOM, side: { current: 'downloads' } }, {
+    head: F.head({ path: G.PATH('Downloads', [icon('file-archive', 15), 'fonts-backup.zip']), view: 'list' }), body: G.archive(),
+    foot: F.foot('<span>5 items</span><span class="faint">·</span><span>“Inter” selected, 12 items</span>', '<span>Extracting needs 142 MB; 212 GB free</span>') })}
+  ${Scenes.bar({ focus: 'files' })}
+`);
+</script></body>

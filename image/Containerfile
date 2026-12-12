@@ -32,6 +32,10 @@ RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell
     && dnf clean all
 COPY Cargo.toml Cargo.lock rust-toolchain.toml /src/
 COPY crates /src/crates
+# Cargo loads every workspace member's manifest even when building selected packages, so each
+# top-level folder holding a member is copied here (tools/xtask, later tools/gallery; add
+# `COPY apps /src/apps` with the first app). Only the shell binaries reach the image.
+COPY tools /src/tools
 COPY design /src/design
 WORKDIR /src
 ENV CARGO_HOME=/cargo-home

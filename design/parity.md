@@ -29,10 +29,53 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`m3-1-installer.png`](mockups/m3-1-installer.png) | `DP-M3-1-1` to `-7` | 6 S, 1 L | 1.0 |
 | [`m3-2-first-run.png`](mockups/m3-2-first-run.png) | `DP-M3-2-1` to `-5` | 4 S, 1 L | 1.0 |
 | [`m3-3-accessibility.png`](mockups/m3-3-accessibility.png) | `DP-M3-3-1` to `-7` | 6 S, 1 L | 1.0 |
+| Monitor, every page | `DP-MON-1` to `-5` | 4 S, 1 L | Apps: Monitor |
+| [`14`](mockups/14-monitor-overview.png) and [`14b`](mockups/14b-monitor-overview-dark.png) | `DP-14-1` to `-5` | 4 S, 1 L | Apps: Monitor |
+| [`14c-monitor-apps.png`](mockups/14c-monitor-apps.png) | `DP-14C-1` to `-5` | 5 S | Apps: Monitor |
+| [`14d-monitor-processor.png`](mockups/14d-monitor-processor.png) | `DP-14D-1` to `-3` | 3 S | Apps: Monitor |
+| [`14e-monitor-end-dark.png`](mockups/14e-monitor-end-dark.png) | `DP-14E-1` to `-3` | 3 S | Apps: Monitor |
+| [`14f-monitor-memory.png`](mockups/14f-monitor-memory.png) | `DP-14F-1` to `-4` | 3 S, 1 L | Apps: Monitor |
+| [`14g-monitor-graphics-dark.png`](mockups/14g-monitor-graphics-dark.png) | `DP-14G-1` to `-4` | 4 S | Apps: Monitor |
+| [`14h-monitor-storage.png`](mockups/14h-monitor-storage.png) | `DP-14H-1` to `-4` | 4 S | Apps: Monitor |
+| [`14i-monitor-network.png`](mockups/14i-monitor-network.png) | `DP-14I-1` to `-3` | 3 S | Apps: Monitor |
+| [`14j-monitor-power-dark.png`](mockups/14j-monitor-power-dark.png) | `DP-14J-1` to `-4` | 4 S | Apps: Monitor |
+| [`14k-monitor-startup.png`](mockups/14k-monitor-startup.png) | `DP-14K-1` to `-4` | 4 S | Apps: Monitor |
+| [`14l-monitor-search.png`](mockups/14l-monitor-search.png) | `DP-14L-1` to `-4` | 4 S | Apps: Monitor |
+| [`14m-monitor-all-processes.png`](mockups/14m-monitor-all-processes.png) | `DP-14M-1` to `-4` | 4 S | Apps: Monitor |
+| [`14n-monitor-processor-hour.png`](mockups/14n-monitor-processor-hour.png) | `DP-14N-1` to `-3` | 3 S | Apps: Monitor |
+| [`14o-monitor-memory-day-dark.png`](mockups/14o-monitor-memory-day-dark.png) | `DP-14O-1` to `-3` | 2 S, 1 L | Apps: Monitor |
+| [`14p-monitor-loading.png`](mockups/14p-monitor-loading.png) | `DP-14P-1` to `-3` | 3 S | Apps: Monitor |
+| [`14q-monitor-groves-down.png`](mockups/14q-monitor-groves-down.png) | `DP-14Q-1` to `-4` | 4 S | Apps: Monitor |
+| [`14r-monitor-no-results-dark.png`](mockups/14r-monitor-no-results-dark.png) | `DP-14R-1` to `-2` | 2 S | Apps: Monitor |
+| [`15-files-home.png`](mockups/15-files-home.png) | `DP-FILES-15-1` to `-5` | 4 S, 1 L | After 1.0 |
+| [`15b-files-project-list.png`](mockups/15b-files-project-list.png) | `DP-FILES-15B-1` to `-6` | 5 S, 1 L | After 1.0 |
+| [`15c-files-grove-dark.png`](mockups/15c-files-grove-dark.png) | `DP-FILES-15C-1` to `-5` | 4 S, 1 L | After 1.0 |
+| [`15d-files-copy-conflict.png`](mockups/15d-files-copy-conflict.png) | `DP-FILES-15D-1` to `-5` | 5 S | After 1.0 |
+| [`15e-files-search.png`](mockups/15e-files-search.png) | `DP-FILES-15E-1` to `-4` | 4 S | After 1.0 |
+| [`15f-files-palette-dark.png`](mockups/15f-files-palette-dark.png) | `DP-FILES-15F-1` to `-3` | 3 S | After 1.0 |
+| [`15g-files-properties.png`](mockups/15g-files-properties.png) | `DP-FILES-15G-1` to `-5` | 5 S | After 1.0 |
+| [`15h-files-rename.png`](mockups/15h-files-rename.png) | `DP-FILES-15H-1` to `-4` | 4 S | After 1.0 |
+| [`15i-files-drag.png`](mockups/15i-files-drag.png) | `DP-FILES-15I-1` to `-4` | 3 S, 1 L | After 1.0 |
+| [`15j-files-archive.png`](mockups/15j-files-archive.png) | `DP-FILES-15J-1` to `-3` | 3 S | After 1.0 |
+| [`15k-files-trash-dark.png`](mockups/15k-files-trash-dark.png) | `DP-FILES-15K-1` to `-5` | 5 S | After 1.0 |
+| [`15l-files-recents.png`](mockups/15l-files-recents.png) | `DP-FILES-15L-1` to `-3` | 3 S | After 1.0 |
+| [`15m-files-starred-dark.png`](mockups/15m-files-starred-dark.png) | `DP-FILES-15M-1` to `-3` | 3 S | After 1.0 |
+| [`15n-files-network.png`](mockups/15n-files-network.png) | `DP-FILES-15N-1` to `-3` | 3 S | After 1.0 |
+| [`15o-files-network-failed-dark.png`](mockups/15o-files-network-failed-dark.png) | `DP-FILES-15O-1` to `-3` | 3 S | After 1.0 |
+| [`15p-files-network-lost.png`](mockups/15p-files-network-lost.png) | `DP-FILES-15P-1` to `-2` | 2 S | After 1.0 |
+| [`15q-files-empty.png`](mockups/15q-files-empty.png) | `DP-FILES-15Q-1` to `-2` | 2 S | After 1.0 |
+| [`15r-files-phone-locked.png`](mockups/15r-files-phone-locked.png) | `DP-FILES-15R-1` to `-2` | 2 S | After 1.0 |
+| [`15s-files-phone-dark.png`](mockups/15s-files-phone-dark.png) | `DP-FILES-15S-1` to `-2` | 2 S | After 1.0 |
+| [`15t-files-narrow.png`](mockups/15t-files-narrow.png) | `DP-FILES-15T-1` to `-3` | 3 S | After 1.0 |
+| [`15u-files-open-with-dark.png`](mockups/15u-files-open-with-dark.png) | `DP-FILES-15U-1` to `-3` | 3 S | After 1.0 |
 
-That is 94 points. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
+That is 236 points: 94 for the milestones, 67 for Monitor and 75 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
 
 **A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
+
+### Alder's own apps
+
+The points for the first images of Alder's apps are under [Alder's own apps](milestones.md#alders-own-apps-after-10) in milestones.md. Editor: `DP-17-1` to `DP-17P-n` (`17` to `17p`, sixteen images; the IDs use the image's letter in capitals, e.g. `DP-17D-2`). They are owed by the Editor milestone's issues, which copy the points they build into their acceptance.
 
 ### What does not have points yet
 
@@ -40,7 +83,7 @@ That is 94 points. Each is owed by exactly one issue; the backlog's generator re
 - **The lock screen and the login screen.** v3 does not draw them. They are drawn, and given points, before they are built in M1.
 - **The frame of a KDE or X11 window.** Not drawn; `DP-V3-10` states what it must match.
 - **Several monitors.** Not drawn or specified.
-- **Empty, waiting, offline and failed states**, except Groves' (`08h-groves-states.png`) and the taskbar preview's fallback (`03-taskbar.png`).
+- **Empty, waiting, offline and failed states**, except Groves' (`08h-groves-states.png`), the taskbar preview's fallback (`03-taskbar.png`) and Monitor's (`14p` to `14r`).
 - **The Groves screens `08` to `08h`.** The Groves specification is their contract; their points are written in the Groves repository.
 
 ## Everywhere

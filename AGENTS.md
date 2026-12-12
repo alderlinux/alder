@@ -185,6 +185,22 @@ applies unchanged.
   order. Every issue is one pull request and states its goal, mockups, crates
   and tier, acceptance, what is out of scope, and a line
   `Blocked by: #A, #B` or `Blocked by: nothing`.
+- **Who builds what** (owner direction, 12 December 2026). The foundation is
+  built by Alder's own agents: the shared crates under `crates/`, the
+  `alder-ui` kit, `tools/` and `xtask`, the ring rules, tokens and theme,
+  Groves and its port, the image and the shell. Outside agents build apps
+  only, under `apps/`, so no foundation issue is `astra-ok`. Contract first:
+  the part of a shared crate that apps build against (its types, ports and
+  fakes) is its own issue and lands before the full implementation, and an
+  app issue is blocked by the contract, not by the implementation, wherever
+  that is sound. An app issue's "Builds against" section names the contracts
+  and fixtures it uses. An outside agent that finds a contract missing does
+  not build it: it files an issue and takes another app issue.
+- **One job, one app** (`design/v3.md`, principle 8). An app does its own
+  job and hands the rest to the app that owns it, through that app's command
+  or D-Bus interface; logic two apps need goes in one shared crate. An issue
+  that seems to need a second copy of another app's job gets a `needs-owner`
+  issue, not the copy.
 - **Labels.** `ready`: every blocker is closed. `astra-ok`: independent and
   safe for an outside agent. `claimed`: someone is on it. `foundation` and
   `app:<name>` say which part it belongs to.

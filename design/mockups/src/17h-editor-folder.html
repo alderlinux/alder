@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Editor, the Folder view of the sidebar</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="editor.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="editor.js"></script>
+<body><script>
+const { desk } = Alder, E = Editor;
+// The sidebar's second view: the folder the file lives in, as a tree. Open files are bold, the one in front is copper, what .gitignore names is dimmed.
+document.body.innerHTML = desk('dawn', `
+  ${E.app(E.GEOM, E.folder())}
+  ${Scenes.bar({ focus: 'editor' })}
+`);
+</script></body>

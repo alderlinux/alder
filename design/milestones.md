@@ -413,6 +413,460 @@ The live session started from the USB drive. The taskbar is the ordinary one wit
 **Depends on:** GTK 4's accessibility support for layer-shell surfaces under Orca, which is not tested; KWin's
 zoom effect for the magnifier.
 
+## Alder's own apps (after 1.0)
+
+The first images of each of Alder's own apps (see [v3.md](v3.md#images)); points are numbered as under every other image, `DP-<image>-<n>`.
+
+### Editor (`dev.alderlinux.Editor`)
+
+#### `17-editor.png`: A Markdown note with its preview
+
+![Editor: A Markdown note with its preview](mockups/17-editor.png)
+
+- **S** The header holds the sidebar toggle, the tabs, the preview toggle, search and the main menu, in that order; the window buttons are libadwaita's.
+- **S** The strip under the header says where the file is (a folder's name, or a grove's chip for anything under `~/Groves/<name>`), the file's language, the caret's line and column, and its save state.
+- **S** Everything is saved as you type; a file that is saved shows "Saved", and nothing ever asks. A document that has no file shows a dot on its tab and is kept across a restart.
+- **S** The sidebar's Outline lists the headings; the one the caret is in is copper and follows the caret. The preview scrolls with the source.
+- **S** Markdown in the source keeps its markup in quiet colours; the words carry the weight.
+- **L** Copper appears on the caret, the selection, the current outline row and the preview's marker for the current heading only. Syntax colours are the non-copper accents from `tokens.json`.
+
+#### `17b-editor-code-dark.png`: A Rust file in a grove, dark
+
+![Editor: A Rust file in a grove, dark](mockups/17b-editor-code-dark.png)
+
+- **S** A file under `~/Groves/<name>` shows that grove's chip in the strip and on its tab, and is written straight to the grove's folder.
+- **S** The sidebar lists the file's symbols (structs, impls, functions, tests) with their line numbers; the one the caret is in is copper.
+- **S** Indent guides and matching brackets are drawn; the guide of the block the caret is in is stronger.
+- **S** "Open folder in VS Code" in the strip opens the grove's folder in VS Code, attached to the grove.
+- **L** In warm charcoal the same layout holds; syntax colours are the dark values in `tokens.json`.
+
+#### `17c-editor-palette.png`: Quick open
+
+![Editor: Quick open](mockups/17c-editor-palette.png)
+
+- **S** Ctrl+P opens one field over the window. Without a prefix it finds file names in the home folder and in every running grove; `@` finds symbols, `:` a line, `>` commands.
+- **S** A grove's files carry its chip. Results are grouped: files in groves, recent, commands. Enter opens, Ctrl+Enter opens beside.
+- **S** The matched letters are bold; the selected row is the only copper one.
+
+#### `17d-editor-changed-on-disk.png`: A file changed on disk
+
+![Editor: A file changed on disk](mockups/17d-editor-changed-on-disk.png)
+
+- **S** When a file changes on disk while it has unsaved edits, a banner says what changed, when, and whether the two overlap. Nothing is replaced silently.
+- **S** Both sides are shown against the text Editor last loaded: the disk's on the left, the reader's on the right, unchanged stretches folded.
+- **S** When nothing overlaps, "Keep both" is the primary action and saves all the changes; "Use the disk's version" is always offered.
+- **S** When changes overlap, "Keep both" is not offered; the overlapping lines are marked and the reader picks a side for each.
+
+#### `17e-editor-system-file-dark.png`: Saving a system file, dark
+
+![Editor: Saving a system file, dark](mockups/17e-editor-system-file-dark.png)
+
+- **S** A file that needs administrator rights opens with a banner and a shield on its tab, before the first keystroke.
+- **S** Saving shows Editor's own dialog first: the exact change as a diff, how to go back, and that `/etc` survives updates. Only then does the system ask for a password.
+- **S** Editor runs no part of itself as root; the write is one privileged helper call.
+- **L** The dialog is 452 px wide; its icon and banner use the warning colours, not copper. "Save as administrator" is the primary action.
+
+#### `17f-editor-find-dark.png`: Find and replace, dark
+
+![Editor: Find and replace, dark](mockups/17f-editor-find-dark.png)
+
+- **S** Ctrl+F opens a small panel at the top right of the text: a find field with the count ("3 of 4") and the options (case, regular expression, whole word) inside it, previous and next, close; a replace field with Replace and All.
+- **S** Every match is marked in place; the current one is copper with an outline, and the others use the number colour.
+- **S** The text does not move or dim while searching; Esc closes the panel and keeps the caret on the current match.
+
+#### `17g-editor-focus.png`: Focus mode
+
+![Editor: Focus mode](mockups/17g-editor-focus.png)
+
+- **S** F11 hides the tabs, sidebar and strip; one column of text, 700 px wide, stays, with the word count and "Esc leaves focus" in a pill at the bottom.
+- **S** The paragraph with the caret is at full strength; the rest is faded to 38%.
+- **S** Moving the pointer to the top-left corner shows the way out; Esc leaves at any time.
+
+#### `17h-editor-folder.png`: The Folder view of the sidebar
+
+![Editor: The Folder view of the sidebar](mockups/17h-editor-folder.png)
+
+- **S** The sidebar header switches between Outline and Folder. Folder shows the tree of the folder the front file lives in (the project's root, not just its parent), with its name and, in a grove, the grove's chip.
+- **S** Files that are open are bold; the one in front is the only copper row; a file with unsaved edits has a dot.
+- **S** What `.gitignore` names is dimmed and tagged "ignored", never hidden. A filter field above the tree narrows it by name.
+- **S** A click on a file opens it in a tab (or switches to its tab). Nothing in the tree renames, moves or deletes: that is Files'.
+- **L** Rows are 28 px high, indented 16 px a level; folders use the open or closed folder icon.
+
+#### `17i-editor-menu.png`: The main menu
+
+![Editor: The main menu](mockups/17i-editor-menu.png)
+
+- **S** The menu lists, in groups: New document, New window, Open, Open folder, Open recent; Save as, Revert to the saved file; Line numbers, Wrap long lines, Preview Markdown, Split view, Focus mode; Preferences, Keyboard shortcuts, About.
+- **S** There is no Save entry, since saving is automatic; Save as makes a copy elsewhere.
+- **S** Toggles show a check at the right, never a switch; each entry shows its key.
+- **L** The menu is 300 px wide, radius 12, and opens under the menu button.
+
+#### `17j-editor-preferences-dark.png`: Preferences, dark
+
+![Editor: Preferences, dark](mockups/17j-editor-preferences-dark.png)
+
+- **S** Preferences has pages Editing, Fonts and colours, Files, Keyboard; the first shows two columns of boxed lists: Text and Colours, Editing and Files.
+- **S** Every control changes the open windows at once; there is no Apply or Save.
+- **S** "Open files as" names the encoding used when a file is not valid UTF-8; the default asks.
+- **L** Toggles use copper only when on; the sample shows the syntax colours of the chosen scheme.
+
+#### `17k-editor-read-only.png`: A read-only file of the system
+
+![Editor: A read-only file of the system](mockups/17k-editor-read-only.png)
+
+- **S** A file under `/usr` opens read-only, with a lock on its tab and a banner saying it is part of Alder and what to do instead.
+- **S** Where the file is a unit, config or desktop file that has an override place in `/etc` or `~/.config`, "Make an override in /etc" is the primary action, and creates the override with the original as comments. "Save a copy…" is always offered.
+- **S** The caret can move and text can be selected and copied; typing does nothing and shows no error.
+
+#### `17l-editor-large-file.png`: A very large file
+
+![Editor: A very large file](mockups/17l-editor-large-file.png)
+
+- **S** A file over 512 MB opens read-only, read from the disk as needed, with syntax colours, the outline and the preview off. The banner states its size and line count.
+- **S** Scrolling, search and "Jump to the end" work on the whole file; a scroll bar shows the place.
+- **S** "Edit anyway" asks once, says how much memory it will take, and then edits normally; "Open with…" hands the file to another app.
+- **S** Opening never freezes the window: the first screen appears at once.
+
+#### `17m-editor-binary-dark.png`: A binary file, dark
+
+![Editor: A binary file, dark](mockups/17m-editor-binary-dark.png)
+
+- **S** A file that holds NUL bytes or is not text opens as bytes, read-only: offset, sixteen bytes in two groups of eight, and the text beside them.
+- **S** Zero bytes are dimmed and long runs of zeros are folded into one line saying how many.
+- **S** The banner offers "Open with…" and "Read as text anyway"; no way to edit the bytes is offered.
+
+#### `17n-editor-encoding.png`: A file that is not UTF-8
+
+![Editor: A file that is not UTF-8](mockups/17n-editor-encoding.png)
+
+- **S** A file that is not valid UTF-8 is read in the encoding Editor guessed, and says so in a banner before the first edit.
+- **S** The encoding in the strip is a button; it opens a list of candidates, each with the file's second line read that way, so the right one can be seen.
+- **S** Saving keeps the file's encoding unless "Save as UTF-8" is switched on. Characters that damage a reading are marked in brick.
+- **S** "Looks right" dismisses the banner for this file and remembers the choice.
+
+#### `17o-editor-split-dark.png`: Split view, dark
+
+![Editor: Split view, dark](mockups/17o-editor-split-dark.png)
+
+- **S** Split view shows two files side by side in one window; each pane has its own header with the file's name, caret position and a close button.
+- **S** The pane with focus has a copper line under its header; the other is slightly dimmed.
+- **S** Each file keeps its own tab; the strip describes the pane with focus. A file can be open in both panes and stays in step.
+
+#### `17p-editor-save-failed.png`: A save that failed
+
+![Editor: A save that failed](mockups/17p-editor-save-failed.png)
+
+- **S** When a save fails, the tab shows a warning icon, a banner says why in plain words, and the strip says "Not saved" in brick.
+- **S** The banner says that nothing is lost: the text stays in Editor and is kept across a restart. Editor tries again when the place comes back.
+- **S** "Save a copy in Documents" is the primary action; "Save as…" is always offered. A save that succeeds clears the banner and the warning without a message.
+
+**Depends on:** GtkSourceView 5 for text and syntax; `GtkSourceFileLoader` for encodings; a polkit helper for administrator saves; Groves' folders for grove chips.
+
+### Monitor (`dev.alderlinux.Monitor`), after 1.0
+
+![Monitor: overview](mockups/14-monitor-overview.png)
+
+Alder's own system monitor, a GTK 4 and libadwaita app. Points are `DP-<image>-<n>` as in [parity.md](parity.md): `DP-14-1`,
+`DP-14B-1`, and so on. Every image is also checked against the points that hold everywhere. These images are drawn
+for 1.0 and after; none is owed to a milestone yet, and they are given here so the app's issues can copy them.
+Numbers in the images are example data for one story: a 12-core laptop with 32 GB, a build in the `rust` grove.
+
+**Points that hold on every page of Monitor** (`DP-MON-1` to `-5`):
+
+- **S** The sidebar lists Overview, Apps & groves, then under "Performance" Processor, Memory, Graphics,
+  Storage, Network and Power, then Startup apps. The current page is the only copper row. Each Performance row
+  shows its live figure on the right; Apps & groves and Startup apps show a count.
+- **S** A performance page has the same order: the headline (a sentence that says what is happening, with the
+  range switch at its right), the large chart, a strip of five figures, then the lists. The range switch is
+  1 min, 1 hour, 1 day; it is on every Performance page and keeps its value when the page changes.
+- **S** Charts take their colour from the resource (`chart-processor`, `chart-memory`, `chart-graphics`,
+  `chart-storage`, `chart-network`), never copper. A dashed line is the second series of a chart.
+- **S** A grove is listed like an app, with its chip, and its processes are the real ones read from its cgroup.
+- **L** Cards are radius 12, the window 14, controls 9; figures use tabular numerals; the window's content
+  never touches the window's edge by less than 32 px.
+
+#### `14-monitor-overview.png` and `14b-monitor-overview-dark.png`: Overview (`DP-14-1` to `-5`)
+
+- **S** One headline says what is happening; when nothing is working hard it says "Everything's running
+  smoothly" and nothing else is raised.
+- **S** Four tiles: Processor, Memory, Graphics, Network. Each has its figure, one line of detail and a chart of the
+  last minute; Memory has a stacked bar of Apps, Groves and System instead.
+- **S** "Using the most" lists six apps and groves by use, with processor and memory beside bars; "Groves" shows
+  each running grove against its limits, and "Open Groves" opens Groves.
+- **S** "This laptop" lists storage, temperature and battery on three rows.
+- **L** The headline mark is moss when calm and the processor colour when busy; it is never copper.
+
+#### `14c-monitor-apps.png`: Apps & groves
+
+- **S** One tree table of apps and groves, sorted by processor, with columns Processor, Memory, Disk, Network.
+- **S** A group opens in place into its processes, on a sunken band indented under the parent. A grove's footer
+  says how many processes are in its cgroup and offers Open in Groves and Stop grove.
+- **S** Hovering a row shows End and a menu button on it; no row shows them otherwise.
+- **S** The footer counts apps, running and stopped groves and processes, and says "Updated every second".
+- **S** The search field and the By app / All processes switch are in the header.
+
+#### `14d-monitor-processor.png`: Processor
+
+- **S** The minute is stacked by who used it: the grove (with its chip), Apps, System; each has its share in the
+  legend.
+- **S** Five figures: in use, speed, temperature, processes with threads, uptime.
+- **S** Twelve cores, six to a row, each with its own chart; the cores a grove is limited to are marked with
+  the grove's mark, and the line below says which.
+
+#### `14e-monitor-end-dark.png`: ending an app
+
+- **S** End asks the app to close, as its window's close would, and the row says "Ending" with how long ago.
+- **S** Only if the app is still running after ten seconds does Monitor offer Force quit, in an alert that says
+  what that costs (how many processes stop, that unsaved work is lost). Keep waiting is the first button.
+- **S** Force quit is the only red button in Monitor.
+
+#### `14f-monitor-memory.png`: Memory
+
+- **S** The minute is stacked in three layers: Apps, Groves, System, with the 32 GB and 16 GB lines labelled.
+- **S** Five figures: In use, Available, Cache ("can be freed"), Compressed swap, Pressure ("None" until the
+  kernel reports some).
+- **S** "Using the most" lists the biggest users with memory beside a bar; "Groves against their limits" shows
+  each grove's use against its limit, or "no limit", with one sentence on what the limit does.
+- **L** Layers are one hue at three opacities (1, .6, .3 of the chart's colour).
+
+#### `14g-monitor-graphics-dark.png`: Graphics
+
+- **S** One chart of graphics use with a dashed line for video memory; five figures: in use, memory, speed,
+  temperature, driver.
+- **S** "Using the graphics" lists the shell and KWin, then apps, each with a percentage and memory.
+- **S** On a GPU that shares system memory, a note says so and says that Memory counts it as in use.
+- **S** On a computer with no readable GPU the page is not in the sidebar.
+
+#### `14h-monitor-storage.png`: Storage
+
+- **S** One chart of writing (solid) and reading (dashed) in MB/s.
+- **S** "Drives" lists every mounted drive with its model, size, health and a bar split into Apps, Groves, Your
+  files, System and free, with a key below; free space is the figure on the right.
+- **S** "Writing the most" lists the processes that write, with their grove's chip where they run in one.
+- **S** A removable drive says it is mounted and where, and that it is ejected from Files; Monitor never
+  ejects or formats.
+
+#### `14i-monitor-network.png`: Network
+
+- **S** One chart of down (solid) and up (dashed); five figures: connection, signal, link speed, address, today.
+- **S** "Using the network" lists apps and groves with down and up columns.
+- **S** With several connections the connection figure becomes a menu; the chart follows the one chosen.
+
+#### `14j-monitor-power-dark.png`: Power
+
+- **S** The chart is the draw in watts. Five figures: Battery, Time left, Health, Charge limit, Power mode.
+- **S** "Using the most power" lists estimates and says that they are estimates.
+- **S** The note under it offers a different power mode and states what it costs; it never changes the mode
+  without a click.
+- **S** On a computer with no battery the page is "Power" with the draw only, and the battery figures are gone.
+
+#### `14k-monitor-startup.png`: Startup apps
+
+- **S** Two groups: Apps and Groves. Each row has its name, one line saying what it does, its impact (None,
+  Low, Medium, High) and a switch. High is the only impact written in the warning colour.
+- **S** The switch changes what starts at the next sign-in; nothing is stopped or uninstalled.
+- **S** The note says the shell and KWin always start and are not listed, and states the sign-in time with and
+  without the heaviest items.
+- **S** A grove's row says so in its chip and "Set in Groves" opens Groves.
+
+#### `14l-monitor-search.png`: search results
+
+- **S** Typing in the header search replaces the table with results in two groups: "Apps and groves", then
+  "Processes", each with its count; the match is marked in every name.
+- **S** The field has the copper ring while it has focus; Escape clears it and returns the table.
+- **S** The footer counts the matches. A grove row opens to its page in Apps & groves.
+- **S** Search matches names, commands and the folders a process started in; it does not search files.
+
+#### `14m-monitor-all-processes.png`: All processes
+
+- **S** A flat list: Name, PID, Owner, Processor, Memory, Disk, by processor, with the arrow on the sorted column.
+- **S** A process in a grove carries the grove's chip; one outside has none.
+- **S** The selected row is the only copper row and offers End; a root-owned process offers it only after asking
+  for authorisation.
+- **S** The footer says how many processes and threads there are.
+
+#### `14n-monitor-processor-hour.png`: the hour range
+
+- **S** The chart shows the last hour with the times along the bottom; the stacked layers are the same as the
+  minute's.
+- **S** The five figures change to ones that mean something over an hour: in use now, average, peak with its
+  time, busiest, longest above 90%.
+- **S** Per-core charts exist only on the minute range, and a note says so.
+
+#### `14o-monitor-memory-day-dark.png`: the day range
+
+- **S** The chart covers 24 hours. A time the computer was asleep is a hatched band labelled "Asleep", not a
+  drop to zero, and the figures count it separately.
+- **S** History is kept for 7 days, on this computer only, and the page says so and offers Clear history.
+- **L** The hatch uses `hairline-strong`; the label sits on a raised pill.
+
+#### `14p-monitor-loading.png`: loading
+
+- **S** Before the first reading the page shows the shape of the page in `fill-2` blocks: no spinner, no
+  invented number, the sidebar rows with no figures.
+- **S** The headline says "Reading this computer…" and the page fills in within a second; a page that takes
+  longer than five seconds becomes the failed state.
+- **S** Blocks do not move.
+
+#### `14q-monitor-groves-down.png`: Groves not running
+
+- **S** One red band at the top of the page says that Groves is not running, what Monitor cannot know as a
+  result, and offers Open Groves.
+- **S** The processes of its containers are still counted, in one row named "Other" with a "Not named" pill; its
+  limits are not shown. Every app is listed as usual.
+- **S** The sidebar and the footer stop saying how many groves are running.
+- **S** The band disappears by itself when Groves returns; nothing else changes.
+
+#### `14r-monitor-no-results-dark.png`: no results
+
+- **S** A search with no match shows one centred message that names the text searched, says what Monitor
+  searches and what it does not, and offers Clear the search and Search files in Files.
+- **S** The footer says "0 matches".
+
+Files points are named `DP-FILES-<image>-<n>` (for example `DP-FILES-15G-2`), counted as in [parity.md](parity.md).
+
+### Files (`dev.alderlinux.Files`)
+
+Images `15` to `15u` in [`mockups/`](mockups). Light is the hero; the dark ones are in warm charcoal. Points that hold on every Files image: the sidebar is Home, Recents, Starred, Projects, Downloads, Pictures; Groves; Devices; Network; Trash at the foot. The header has back and forward, the path bar, search, grid and list, the details pane and the menu. Copper marks the selection, the drop target and the primary action only. A grove's files carry its chip.
+
+#### `15-files-home.png`: Home
+
+- **S** Home opens on "Continue", four cards for the files touched last, wherever they are, each with where and when.
+- **S** "In Home" is a grid, folders first, sorted by name; the sort and its direction are in the section header.
+- **S** The Groves folder is drawn in the teal grove tint; a git checkout is marked in the grid as a repository count.
+- **S** A starred folder carries a small star at its corner.
+- **L** The selected tile has a copper-soft ground and a copper name pill; hover is `fill-1`.
+
+#### `15b-files-project-list.png`: a project
+
+- **S** A folder that is a git checkout shows a project row above its files: branch, commits ahead, the changed and new counts, the last commit's age.
+- **S** The row offers Open in Ghostty, Open in VS Code and a split button for each running grove. Nothing else is offered there.
+- **S** Each file has a git badge: M changed (ochre), A or U new (moss), D deleted (clay); a folder with changes inside shows a dot.
+- **S** A path ignored by git is greyed and says why. Tabs share the width; the current one has a close button.
+- **S** The details pane previews the file, names it, offers Open in the default app, star, share and more, and states the git change with its diff.
+- **L** The list rows are 40 px high and sit on one raised card; the pane is on `paper-side`.
+
+#### `15c-files-grove-dark.png`: a grove's home
+
+- **S** A grove's home is `~/Groves/<name>`. Above its files is a band with the grove's monogram, its state, what the folder is inside the grove, and Terminal here, VS Code and Groves.
+- **S** A folder shared in from the host carries a link emblem. Hidden files are counted in the section header, not shown.
+- **S** A folder's menu opens it in the grove's terminal or editor, or on the host, in a separate "In the rust grove" group, with the keys.
+- **S** Move to Trash is the last item, in the danger colour.
+- **L** The grove's folder and monogram use that grove's colour from the tokens; never copper.
+
+#### `15d-files-copy-conflict.png`: copying with a conflict
+
+- **S** Progress is in the header's ring and in the taskbar icon, and the ring's popover lists each operation with Pause and Cancel.
+- **S** A conflict never stops the copy: identical files are skipped by their content and counted; only the file that differs asks, with both versions side by side.
+- **S** The choices are Skip, Replace and Keep both; Keep both is the primary action. "Do the same for the rest" is a checkbox.
+- **S** The footer counts copied files and the ones waiting for the user. Files still to arrive are ghost tiles with their own progress.
+- **S** A finished operation stays in the popover with Undo.
+
+#### `15e-files-search.png`: search
+
+- **S** Typing in a folder searches it and everything under it, by name and inside files, as you type; the scope chip says where and can be removed.
+- **S** Results are grouped under Names and Inside files; a match is highlighted and a file's line is quoted.
+- **S** A grove's result carries its chip and its path inside the grove. The pane previews the selected result.
+- **S** "Search everywhere", or in a named grove, is offered at the end of the list.
+
+#### `15f-files-palette-dark.png`: the command palette
+
+- **S** Ctrl+K opens a field with every action by name; typing narrows the list and marks the match.
+- **S** Open in lists the terminal and editor on this computer, then each grove's terminal and editor; a stopped grove says it will start first.
+- **S** The footer shows the keys: choose, run, Tab for more on a grove, Esc.
+
+#### `15g-files-properties.png`: Properties and permissions
+
+- **S** Properties is a dialog over the window, titled with the file's name. It states the type and size (in bytes too), then where, modified, created, last opened and the app it opens with, which can be changed there.
+- **S** Permissions are three rows in words: Owner (you), Group, Everyone else, each Read and write, Read only or No access. Never octal.
+- **S** "Allow running as a program" is a switch, off for documents.
+- **S** A note says a grove sees the same owner and permissions and can never have more access than the file has here.
+- **S** The only copper control is the Close button.
+
+#### `15h-files-rename.png`: batch rename
+
+- **S** Rename with two or more files selected opens a dialog with three modes: Number, Replace text, Date. The name field holds the typed text and a Number token.
+- **S** Start at, Digits and the order are set beside it. Every old and new name is previewed live; extensions are kept.
+- **S** A name that is already taken is marked in the preview, and the Rename button is disabled with a sentence saying how to fix it. Nothing changes until Rename is pressed.
+- **S** One Undo in the header ring restores every name.
+
+#### `15i-files-drag.png`: drag and drop
+
+- **S** While files are dragged, a folder that can take them gets a copper ring and its name in a copper pill; folders that cannot (read only) fade and show a lock.
+- **S** The pointer carries a stack of up to three thumbnails with a count and a label that says what will happen: Move to X, or Copy to X when Ctrl is held, with that hint under it.
+- **S** The files being dragged stay in place, softened, until the drop. Dragging onto a sidebar place or a tab behaves the same.
+- **L** The drop ring is 2 px `accent`, the tile ground `accent-soft`.
+
+#### `15j-files-archive.png`: an archive
+
+- **S** An archive opens like a folder, read only, with the archive's name in the path bar and a band that says it is read only and how many files it holds, packed and extracted.
+- **S** The band has Extract to… and Extract here; Extract here is primary. The footer says how much space extraction needs and how much is free.
+- **S** A file that needs a password shows a lock and says so before it is opened. Opening a file extracts it to a temporary folder; changes are not written back.
+
+#### `15k-files-trash-dark.png`: Trash
+
+- **S** The Trash lists each item with where it was deleted from, when and its size. A band states the count, the total size and the 30-day rule, with Empty Trash….
+- **S** Selecting items replaces the footer's text with what Restore will do, and offers Restore (primary) and Delete permanently….
+- **S** A grove's Trash items are listed here with the grove's chip. An item with a few days left says so.
+- **S** Restoring to a folder that no longer exists asks where to put the item.
+- **S** Empty Trash and Delete permanently both ask before they act.
+
+#### `15l-files-recents.png`: Recents
+
+- **S** Recents lists files opened in the last 30 days, grouped Today, Yesterday, Earlier this week, with where each lives and when it was opened. It is a list, newest first.
+- **S** A grove's file carries the grove's chip. A file that has moved or been deleted is greyed and says "Moved or deleted"; one opened as administrator says so.
+- **S** Any type and Any place filter the list. Clear history… is in the header row; groves marked private are not recorded.
+
+#### `15m-files-starred-dark.png`: Starred
+
+- **S** Starred shows what you starred, folders, files and groves, wherever they are, with a star on each.
+- **S** A starred item that cannot be reached stays, in its own group "Not available now", dimmed, with the reason: the device is unplugged, or it was moved or deleted.
+- **S** The star can be removed from any item, reachable or not.
+
+#### `15n-files-network.png`: network servers
+
+- **S** Network groups Connected, Found on this network and Bookmarks. A connected server is marked in moss; one that is not reachable is dimmed and says so.
+- **S** Connect to server (Ctrl+L) is a dialog: an address field, the five accepted schemes, recent servers, and a switch to remember the server. The password stays in the keyring.
+- **S** Connect is the one copper button.
+
+#### `15o-files-network-failed-dark.png`: a server that does not answer
+
+- **S** A first connection that fails ends within 20 seconds: no spinner remains. The page names the server, what was tried, the likely causes and the network you are on.
+- **S** Three actions: Edit address…, Disconnect, Try again (primary). The sidebar row and the status line carry the same warning.
+- **S** A wrong password asks again for credentials instead; it is not shown as an unreachable server.
+
+#### `15p-files-network-lost.png`: a lost connection
+
+- **S** When a connection drops while a folder is open, the listing stays, dimmed, as it was; a warn band says the connection was lost, as of when, and that nothing was lost.
+- **S** Disconnect and Reconnect (primary) are in the band. A copy to that server pauses and resumes on reconnect; the ring in the header carries the attention dot.
+
+#### `15q-files-empty.png`: an empty folder
+
+- **S** An empty folder says so, explains drag and paste, and offers New folder and New document.
+- **S** When a removable device holds files that are not in this folder's place, one line offers to copy them here, once.
+
+#### `15r-files-phone-locked.png`: a phone that is locked
+
+- **S** A phone appears under Devices when it is plugged in. While it is locked or not set to transfer files, its page says so, gives three steps and waits; the sidebar row shows a spinner.
+- **S** Files opens the phone's storage by itself when the phone allows it, without a click.
+
+#### `15s-files-phone-dark.png`: a phone's photos
+
+- **S** The phone's storage is browsed like a folder. A band says it shares files by copying and that nothing changed here is written back.
+- **S** A selection offers Copy to Pictures (primary) and Delete from phone…, which asks. The footer counts the selection and its size.
+
+#### `15t-files-narrow.png`: the narrow layout
+
+- **S** Under 640 px the window shows one page at a time. The folder page's header has the sidebar button at the left; the button shows the places page at full width.
+- **S** The folder is a list with two lines to a row, whatever the view setting; the footer keeps its count and one action.
+- **S** Nothing is hidden for good: every place and action in the wide layout is reachable from the narrow one.
+
+#### `15u-files-open-with-dark.png`: Open with
+
+- **S** Open with… lists apps that handle the type: the default is marked, then the others on this computer, then, under "In a grove", the same apps attached to a running grove.
+- **S** A search field filters the list; Other application… opens the full list.
+- **S** "Always use this app for <type>" is a switch beside Open; off by default.
+
 ---
 
 ## The earlier milestone images
