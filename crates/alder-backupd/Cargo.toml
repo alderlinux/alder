@@ -1,0 +1,30 @@
+[package]
+name = "alder-backupd"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The one process that copies Home to a backup and back: owns dev.alderlinux.Backup1, follows the chosen drive, and notifies when a connected-drive run ends."
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[[bin]]
+name = "alder-backupd"
+path = "src/main.rs"
+
+[dependencies]
+alder-backup = { path = "../alder-backup" }
+alder-backup-client = { path = "../alder-backup-client" }
+alder-backup-fs = { path = "../alder-backup-fs" }
+alder-domain = { path = "../alder-domain" }
+alder-fileops = { path = "../alder-fileops" }
+alder-fileops-gio = { path = "../alder-fileops-gio" }
+alder-log = { path = "../alder-log" }
+gio = "0.22"
+glib = "0.22"
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tempfile = "3"

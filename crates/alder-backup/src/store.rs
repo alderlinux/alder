@@ -56,7 +56,20 @@ pub fn drive(
     cancel: &dyn Fn() -> bool,
     limit: Option<usize>,
 ) -> Driven {
+    drive_observed(store, groves, start, cancel, limit, &mut |_| {})
+}
+
+/// [`drive`], telling `observe` the state after every step: how a service follows a run.
+pub fn drive_observed(
+    store: &mut dyn Store,
+    groves: &dyn GroveSource,
+    start: Event,
+    cancel: &dyn Fn() -> bool,
+    limit: Option<usize>,
+    observe: &mut dyn FnMut(&State),
+) -> Driven {
     let (mut state, mut commands) = step(State::Idle, start);
+    observe(&state);
     let mut effects = 0usize;
     loop {
         let Some(command) = commands.pop() else {
@@ -73,6 +86,7 @@ pub fn drive(
             let (next, cmds) = step(state.clone(), Event::Cancel);
             if next != state {
                 state = next;
+                observe(&state);
                 commands = cmds;
                 continue;
             }
@@ -92,5 +106,6 @@ pub fn drive(
         let (next, cmds) = step(state, event);
         state = next;
         commands = cmds;
+        observe(&state);
     }
 }

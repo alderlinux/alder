@@ -8,4 +8,5 @@ allowed = [
     "apps/groves/app/groves/", # `groves enter|run|default`: stdout and usage are the interface; the window logs
     "crates/alder-config-cli/src/main.rs", # `alder-config check|show|path|derived`: a command-line tool; its output is its interface
     "apps/groves/xtask/", # a developer tool
+    "crates/alder-backupd/src/main.rs", # `alder-backupd volumes`: lists volume ids for a developer; the service logs
 ]
