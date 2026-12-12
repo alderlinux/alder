@@ -84,6 +84,7 @@ dependencies = [
  "alder-backup",
  "alder-fileops",
  "rustix",
+ "tempfile",
 ]
 
 [[package]]

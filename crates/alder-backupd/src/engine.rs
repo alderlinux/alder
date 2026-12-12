@@ -377,7 +377,7 @@ impl Backup for Engine {
             Exclusions::defaults(),
         );
         let (backup, home) = (
-            store.last().ok().ok_or(BackupError::Failed(Failure::Io))?,
+            store.last().map_err(unreadable_or_io)?,
             store.home().ok().ok_or(BackupError::Failed(Failure::Io))?,
         );
         let mut preview = plan::preview(&backup, &home);
@@ -411,7 +411,7 @@ impl Backup for Engine {
             Exclusions::defaults(),
         );
         let (backup, home) = (
-            store.last().ok().ok_or(BackupError::Failed(Failure::Io))?,
+            store.last().map_err(unreadable_or_io)?,
             store.home().ok().ok_or(BackupError::Failed(Failure::Io))?,
         );
         let plan = plan::restore(&backup, &home, choice)
@@ -468,6 +468,18 @@ impl Engine {
             .get(index)
             .cloned()
             .ok_or(BackupError::NoSuchBackup(id))
+    }
+}
+
+/// A backup this user cannot read is named; any other failure to look is an I/O failure.
+fn unreadable_or_io(fault: alder_backup::run::Fault) -> BackupError {
+    match fault {
+        alder_backup::run::Fault::NotReadable(p) => BackupError::NotReadable(p),
+        alder_backup::run::Fault::LocationRemoved
+        | alder_backup::run::Fault::LocationFull
+        | alder_backup::run::Fault::HomeFull
+        | alder_backup::run::Fault::Unreadable(_)
+        | alder_backup::run::Fault::WriteFailed => BackupError::Failed(Failure::Io),
     }
 }
 

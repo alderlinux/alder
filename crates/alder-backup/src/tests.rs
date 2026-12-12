@@ -662,6 +662,8 @@ fn every_value_of_the_port_round_trips_through_the_wire() {
         BackupError::NoSuchBackup(BackupId::new(4)),
         BackupError::ChoiceRequired,
         BackupError::Failed(Failure::Io),
+        BackupError::NotReadable(alder_fileops::Path::parse("/b/secret").unwrap()),
+        BackupError::Failed(Failure::NotReadable),
         BackupError::SettingsManaged,
         BackupError::SettingsUnwritable,
         BackupError::Unavailable,

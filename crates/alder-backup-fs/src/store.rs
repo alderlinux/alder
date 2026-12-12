@@ -8,7 +8,7 @@ use std::path::{Path as StdPath, PathBuf};
 
 use alder_backup::exclude::Exclusions;
 use alder_backup::layout::{CURRENT, HOME, INCOMING, MANIFEST};
-use alder_backup::listing::Listing;
+use alder_backup::listing::{Listing, NodeKind};
 use alder_backup::plan::{BackupStep, RestoreStep};
 use alder_backup::run::{BackupCommand, Fault};
 use alder_backup::store::{Store, Walk};
@@ -138,10 +138,56 @@ impl Walk for FsStore {
     }
 
     fn last(&self) -> Result<Listing, Fault> {
-        match walk(&self.current_home(), None, &RefCell::new(Vec::new())) {
-            Ok(l) => Ok(l),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Listing::default()),
-            Err(_) => Err(Fault::LocationRemoved),
+        self.last_checked(&readable)
+    }
+}
+
+/// Whether this user can read `path` (`access(2)`: the real user, as a restore will be).
+fn readable(path: &StdPath) -> bool {
+    rustix::fs::access(path, rustix::fs::Access::READ_OK).is_ok()
+}
+
+impl FsStore {
+    /// The backup's tree. A folder or file this user cannot read is [`Fault::NotReadable`], named
+    /// by its path inside `Home`: a restore from a partial listing would quietly leave things out.
+    /// `can_read` is a seam for tests (root reads everything).
+    pub(crate) fn last_checked(
+        &self,
+        can_read: &dyn Fn(&StdPath) -> bool,
+    ) -> Result<Listing, Fault> {
+        let base = self.current_home();
+        let skipped = RefCell::new(Vec::new());
+        let listing = match walk(&base, None, &skipped) {
+            Ok(l) => l,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Listing::default()),
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                return Err(Fault::NotReadable(Path::root()));
+            }
+            Err(_) => return Err(Fault::LocationRemoved),
+        };
+        let inside = |p: &StdPath| {
+            p.strip_prefix(&base)
+                .ok()
+                .and_then(|r| Path::parse(&format!("/{}", r.to_string_lossy())).ok())
+        };
+        if let Some(first) = skipped
+            .borrow()
+            .iter()
+            .filter_map(|s| inside(StdPath::new(s)))
+            .min()
+        {
+            return Err(Fault::NotReadable(first));
+        }
+        let blocked = listing
+            .nodes()
+            .iter()
+            .filter(|n| matches!(n.kind, NodeKind::File | NodeKind::Folder))
+            .map(|n| n.path.clone())
+            .filter(|p| !can_read(&join(&base, p)))
+            .min();
+        match blocked {
+            Some(p) => Err(Fault::NotReadable(p)),
+            None => Ok(listing),
         }
     }
 }
@@ -233,4 +279,36 @@ impl Store for FsStore {
 
 fn step_path(step: &BackupStep) -> &Path {
     step.path()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_backup_with_something_unreadable_is_named_before_a_restore_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let backup = dir.path().join("pc");
+        let home = backup.join("current").join("Home");
+        fs::create_dir_all(home.join("b")).unwrap();
+        fs::write(home.join("b/secret"), "x").unwrap();
+        fs::write(home.join("a"), "x").unwrap();
+        let store = FsStore::new(
+            dir.path().join("h"),
+            backup,
+            dir.path().join("t"),
+            Exclusions::defaults(),
+        );
+        assert!(store.last_checked(&|_| true).is_ok());
+        let closed = |p: &StdPath| !p.ends_with("b/secret");
+        assert_eq!(
+            store.last_checked(&closed),
+            Err(Fault::NotReadable(Path::parse("/b/secret").unwrap()))
+        );
+        // The first of several, in path order, so the answer does not change between runs.
+        assert_eq!(
+            store.last_checked(&|p| !(p.ends_with("a") || p.ends_with("b/secret"))),
+            Err(Fault::NotReadable(Path::parse("/a").unwrap()))
+        );
+    }
 }

@@ -127,6 +127,8 @@ pub enum Failure {
     /// Home has no room for what a restore adds.
     HomeFull,
     Cancelled,
+    /// The backup holds files this user cannot read (see `BackupError::NotReadable` for which).
+    NotReadable,
     /// Any other failure the service could not classify.
     Io,
 }
@@ -199,6 +201,9 @@ pub enum BackupError {
     NoSuchBackup(BackupId),
     /// `restore` was given no choice and the preview has files that differ.
     ChoiceRequired,
+    /// The backup holds a file or folder this user cannot read, so a restore cannot be previewed or
+    /// started (nothing was written). `path` is relative to the backup's Home, for the dialog to name.
+    NotReadable(Path),
     /// The job failed.
     Failed(Failure),
     /// The settings file is kept by another tool (a link into a read-only place): nothing was changed.
@@ -219,6 +224,9 @@ impl fmt::Display for BackupError {
             BackupError::NotRunning => f.write_str("nothing is running"),
             BackupError::NoSuchBackup(id) => write!(f, "backup {} not found", id.get()),
             BackupError::ChoiceRequired => f.write_str("files differ: a choice is required"),
+            BackupError::NotReadable(p) => {
+                write!(f, "{p} in the backup cannot be read by this user")
+            }
             BackupError::Failed(r) => write!(f, "the job failed: {r:?}"),
             BackupError::SettingsManaged => {
                 f.write_str("the backup settings are kept by another tool")

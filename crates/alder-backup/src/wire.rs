@@ -60,6 +60,7 @@ fn failure_str(f: Failure) -> &'static str {
         Failure::LocationFull => "location-full",
         Failure::HomeFull => "home-full",
         Failure::Cancelled => "cancelled",
+        Failure::NotReadable => "not-readable",
         Failure::Io => "io",
     }
 }
@@ -70,6 +71,7 @@ fn failure_of(s: &str) -> Result<Failure, WireError> {
         "location-full" => Failure::LocationFull,
         "home-full" => Failure::HomeFull,
         "cancelled" => Failure::Cancelled,
+        "not-readable" => Failure::NotReadable,
         "io" => Failure::Io,
         _ => return Err(ManifestError::Invalid("failure")),
     })
@@ -437,6 +439,7 @@ pub fn error_text(e: &BackupError) -> String {
         BackupError::NotRunning => json!({ "error": "not-running" }),
         BackupError::NoSuchBackup(id) => json!({ "error": "no-such-backup", "id": id.get() }),
         BackupError::ChoiceRequired => json!({ "error": "choice-required" }),
+        BackupError::NotReadable(p) => json!({ "error": "not-readable", "path": p.to_string() }),
         BackupError::Failed(f) => json!({ "error": "failed", "reason": failure_str(*f) }),
         BackupError::SettingsManaged => json!({ "error": "settings-managed" }),
         BackupError::SettingsUnwritable => json!({ "error": "settings-unwritable" }),
@@ -468,6 +471,10 @@ pub fn error_from(t: &str) -> BackupError {
             BackupError::NoSuchBackup(BackupId::new(i))
         }),
         "choice-required" => BackupError::ChoiceRequired,
+        "not-readable" => text(o, "path")
+            .ok()
+            .and_then(|p| Path::parse(p).ok())
+            .map_or(BackupError::Unavailable, BackupError::NotReadable),
         "settings-managed" => BackupError::SettingsManaged,
         "settings-unwritable" => BackupError::SettingsUnwritable,
         "failed" => text(o, "reason")
