@@ -144,8 +144,17 @@ mod tests {
     use super::*;
     use groves_core::history::Kind;
 
+    /// A directory of its own for every call: tests run on parallel threads, and each removes
+    /// its directory at the end, so a shared one is deleted under the others (#497, #509).
+    fn unique_root(what: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("{what}-{}-{n}", std::process::id()))
+    }
+
     fn paths() -> (Paths, std::path::PathBuf) {
-        let root = std::env::temp_dir().join(format!("groves-store-{}", std::process::id()));
+        let root = unique_root("groves-store");
         (
             Paths {
                 data_dir: root.join("data"),
@@ -186,7 +195,7 @@ mod tests {
     fn the_default_is_a_name_only_while_that_grove_is_defined() {
         use groves_kernel::{GroveId, GroveName, ImageRef};
         let (mut p, _) = paths();
-        let root = std::env::temp_dir().join(format!("groves-default-name-{}", std::process::id()));
+        let root = unique_root("groves-default-name");
         p.config_dir = root.join("config");
         let def = Definition {
             id: GroveId::parse("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1").unwrap(),
