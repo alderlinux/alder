@@ -111,7 +111,12 @@ fn run_spawn(flags: &[String]) -> Result<(), Box<dyn Error>> {
         _ => return Err("usage: cargo xtask spawn [--deny]".into()),
     };
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let sites = spawn::find(&fs::canonicalize(root)?)?;
+    let root = fs::canonicalize(root)?;
+    let sites = spawn::find(&root)?;
+    let wrong = spawn::misplaced(&root)?;
+    for w in &wrong {
+        println!("rings.toml [spawn] {w}");
+    }
     for site in &sites {
         println!(
             "{}:{}: {} starts a process",
@@ -119,6 +124,9 @@ fn run_spawn(flags: &[String]) -> Result<(), Box<dyn Error>> {
         );
     }
     println!("{} unlisted spawn site(s)", sites.len());
+    if deny && !wrong.is_empty() {
+        return Err("rings.toml [spawn] lists a crate that may not start a process".into());
+    }
     if deny && !sites.is_empty() {
         return Err("a crate that is not in rings.toml [spawn] starts a process".into());
     }

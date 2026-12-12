@@ -98,6 +98,60 @@ pub fn find(root: &Path) -> Result<Vec<Site>, Box<dyn Error>> {
     Ok(sites)
 }
 
+/// The crates in `[spawn]` that are ring 0 or ring 1 (`tier = "core"` in their manifest), or that
+/// are not in the workspace at all. A kernel, domain or model crate has no world to start a
+/// process in; it returns values and the edge acts.
+pub fn misplaced(root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
+    let rings: Rings = toml::from_str(&fs::read_to_string(root.join("rings.toml"))?)?;
+    let mut tiers: BTreeMap<String, String> = BTreeMap::new();
+    for top in ["crates", "apps"] {
+        if root.join(top).is_dir() {
+            tiers_in(&root.join(top), &mut tiers)?;
+        }
+    }
+    let mut out = Vec::new();
+    for name in rings.spawn.keys() {
+        match tiers.get(name).map(String::as_str) {
+            None => out.push(format!(
+                "{name}: in [spawn] but not a crate of this workspace"
+            )),
+            Some("core" | "kernel") => out.push(format!(
+                "{name}: ring 0 or 1 (tier core) may not start a process"
+            )),
+            Some(_) => {}
+        }
+    }
+    Ok(out)
+}
+
+fn tiers_in(dir: &Path, out: &mut BTreeMap<String, String>) -> Result<(), Box<dyn Error>> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if !path.is_dir() || path.file_name().is_some_and(|n| n == "target") {
+            continue;
+        }
+        if let Ok(text) = fs::read_to_string(path.join("Cargo.toml"))
+            && let Ok(v) = toml::from_str::<toml::Value>(&text)
+            && let Some(name) = v
+                .get("package")
+                .and_then(|p| p.get("name"))
+                .and_then(|n| n.as_str())
+        {
+            let tier = v
+                .get("package")
+                .and_then(|p| p.get("metadata"))
+                .and_then(|m| m.get("tauten"))
+                .and_then(|t| t.get("tier"))
+                .and_then(|t| t.as_str())
+                .unwrap_or("")
+                .to_owned();
+            out.insert(name.to_owned(), tier);
+        }
+        tiers_in(&path, out)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,6 +184,32 @@ mod tests {
         fs::write(root.join("rings.toml"), "[spawn]\nplanted = \"x\"\n")
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(find(&root).unwrap_or_default().is_empty());
+        fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn a_core_crate_in_spawn_is_an_error() {
+        let root = std::env::temp_dir().join(format!("alder-spawn-rings-{}", std::process::id()));
+        for (name, tier) in [("pure", "core"), ("edgy", "edge")] {
+            let d = root.join("crates").join(name);
+            fs::create_dir_all(&d).unwrap_or_else(|e| panic!("{e}"));
+            fs::write(
+                d.join("Cargo.toml"),
+                format!(
+                    "[package]\nname = \"{name}\"\n[package.metadata.tauten]\ntier = \"{tier}\"\n"
+                ),
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+        }
+        fs::write(
+            root.join("rings.toml"),
+            "[spawn]\npure = \"x\"\nedgy = \"x\"\nghost = \"x\"\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let bad = misplaced(&root).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(bad.len(), 2, "{bad:?}");
+        assert!(bad.iter().any(|b| b.starts_with("pure:")));
+        assert!(bad.iter().any(|b| b.starts_with("ghost:")));
         fs::remove_dir_all(root).ok();
     }
 }
