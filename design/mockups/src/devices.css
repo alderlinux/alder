@@ -1,0 +1,20 @@
+/* Settings, the hardware pages (13m to 13v): Bluetooth, Sharing, Printers, Firmware. Loaded after backup.css; tokens only.
+   Copper is a page's one primary action; moss, ochre and clay are states. */
+.dv-meter { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.dv-meter .i { color: var(--ink-3); }
+.dv-meter.low, .dv-meter.low .i { color: var(--warn-text); }
+.dv-head { display: flex; align-items: center; gap: 16px; padding: 14px 4px 6px; }
+.dv-head .t b { display: block; font: 650 18px var(--font-ui); letter-spacing: -.012em; }
+.dv-head .t small { color: var(--ink-2); font-size: 13px; }
+.dv-big { font: 600 34px var(--font-ui); letter-spacing: .12em; text-align: center; padding: 16px 0 10px; font-variant-numeric: tabular-nums; }
+.dv-lvl { display: grid; grid-template-columns: 74px 1fr 84px; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink-2); padding: 4px 0; }
+.dv-lvl .bar { margin-top: 0; }
+.dv-lvl.low .bar b { background: var(--warn); } .dv-lvl.low span:last-child { color: var(--warn-text); font-weight: 600; }
+.dv-lvl span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.dv-spin { width: 14px; height: 14px; border-radius: var(--r-pill); border: 2px solid var(--fill-3); border-top-color: var(--ink-3); display: inline-block; }
+.dv-board { padding: 36px 52px 0; }
+.dv-cols { display: grid; grid-template-columns: repeat(2, 740px); column-gap: 56px; row-gap: 22px; margin-top: 22px; }
+.dv-cell .cap { height: 44px; margin-bottom: 8px; } .dv-cell .cap b { font-weight: 640; font-size: 14px; display: block; } .dv-cell .cap span { color: var(--ink-2); font-size: 12.5px; }
+.dv-cell .stage { background: var(--paper-side); padding: 22px; border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--hairline); }
+.dv-new { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); margin-top: 2px; }
+.dv-q { display: flex; align-items: center; gap: 12px; }
