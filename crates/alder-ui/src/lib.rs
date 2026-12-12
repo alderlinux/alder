@@ -14,6 +14,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 pub mod appearance;
 #[cfg(feature = "shell")]
 pub mod frost;
+pub mod style;
 pub mod text;
 pub mod widgets;
 
@@ -61,8 +62,9 @@ pub fn stylesheet_for(tokens: &Tokens, a: &appearance::Appearance, blur: bool) -
 /// Which scheme an app is painted in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppScheme {
-    /// Follow the system: the appearance service's style (see [`appearance`]), light when it is not
-    /// running, repainted when the user changes it. What an app does unless it is told otherwise.
+    /// Follow the system: the Settings portal's colour scheme and accent (see [`style`]), or the
+    /// appearance service's when there is no portal, light when neither answers; repainted when
+    /// either reports a change. What an app does unless it is told otherwise.
     System,
     /// Always light.
     Light,
@@ -113,7 +115,9 @@ pub fn install_app_stylesheet(scheme: AppScheme) -> bool {
         accent: accent.clone(),
     };
     let initial = match scheme {
-        AppScheme::System => appearance::current().unwrap_or_else(|| fixed("light")),
+        AppScheme::System => style::current(&tokens)
+            .or_else(appearance::current)
+            .unwrap_or_else(|| fixed("light")),
         AppScheme::Light => fixed("light"),
         AppScheme::Dark => fixed("dark"),
     };
@@ -129,12 +133,16 @@ pub fn install_app_stylesheet(scheme: AppScheme) -> bool {
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
     if scheme == AppScheme::System {
-        appearance::watch(move |a| {
+        let repaint = move |a: appearance::Appearance| {
             if let Some(settings) = gtk::Settings::default() {
                 settings.set_gtk_application_prefer_dark_theme(a.dark());
             }
             provider.load_from_string(&app_stylesheet(&tokens, &a));
-        });
+        };
+        let repaint = std::rc::Rc::new(repaint);
+        let again = std::rc::Rc::clone(&repaint);
+        style::watch(move |a| repaint(a));
+        appearance::watch(move |a| again(a));
     }
     true
 }
