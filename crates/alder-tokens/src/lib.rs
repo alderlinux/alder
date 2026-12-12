@@ -437,7 +437,17 @@ mod tests {
         let t = Tokens::load().unwrap();
         assert_eq!(t.syntax.colour("keyword", false), Rgba::from_hex("#57448A"));
         assert_eq!(t.syntax.colour("comment", true), Rgba::from_hex("#7E786F"));
-        assert_eq!(t.terminal.colour("blue", false), Rgba::from_hex("#2F6A8C"));
+        assert_eq!(t.terminal.colour("blue", false), Rgba::from_hex("#3B6E8F"));
+        // The generated theme's dark values (#455): ground = paper-sunken, foreground = ink, green = ok-text.
+        assert_eq!(
+            t.terminal.colour("background", true),
+            Rgba::from_hex("#181715")
+        );
+        assert_eq!(
+            t.terminal.colour("foreground", true),
+            Rgba::from_hex("#EFEBE3")
+        );
+        assert_eq!(t.terminal.colour("green", true), Rgba::from_hex("#8CCBA6"));
         assert_eq!(t.terminal.colour("cyan", true), Rgba::from_hex("#7FC1C9"));
         assert_eq!(
             t.terminal.colour("selection", true).map(|c| c.a),
