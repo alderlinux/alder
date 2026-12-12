@@ -1,4 +1,4 @@
-//! `gallery [--scheme light|dark] [--page NAME] [--size WxH]`: one window with the kit's pages.
+//! `gallery [--scheme light|dark|system] [--page NAME] [--size WxH]`: one window with the kit's pages.
 //! `cargo xtask shot` photographs it; see docs/design-parity.md.
 
 mod charts;
@@ -18,6 +18,8 @@ use pages::{Context, PAGES};
 
 struct Options {
     scheme: Scheme,
+    /// `--scheme system`: install the stylesheet the way an app does and follow the portal.
+    system: bool,
     page: Option<String>,
     size: (i32, i32),
 }
@@ -25,6 +27,7 @@ struct Options {
 fn parse() -> Result<Options, String> {
     let mut o = Options {
         scheme: Scheme::Light,
+        system: false,
         page: None,
         size: (960, 720),
     };
@@ -34,9 +37,15 @@ fn parse() -> Result<Options, String> {
         match a.as_str() {
             "--scheme" => {
                 o.scheme = match value("--scheme")?.as_str() {
+                    "system" => {
+                        o.system = true;
+                        Scheme::Light
+                    }
                     "light" => Scheme::Light,
                     "dark" => Scheme::Dark,
-                    other => return Err(format!("unknown scheme `{other}` (light or dark)")),
+                    other => {
+                        return Err(format!("unknown scheme `{other}` (light, dark or system)"));
+                    }
                 }
             }
             "--page" => {
@@ -81,14 +90,18 @@ fn main() -> gtk::glib::ExitCode {
                 return;
             }
         };
-        let css = gtk::CssProvider::new();
-        css.load_from_string(&alder_ui::stylesheet(&tokens, opts.scheme, false));
-        if let Some(display) = gtk::gdk::Display::default() {
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &css,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
+        if opts.system {
+            alder_ui::install_app_stylesheet(alder_ui::AppScheme::System);
+        } else {
+            let css = gtk::CssProvider::new();
+            css.load_from_string(&alder_ui::stylesheet(&tokens, opts.scheme, false));
+            if let Some(display) = gtk::gdk::Display::default() {
+                gtk::style_context_add_provider_for_display(
+                    &display,
+                    &css,
+                    gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+                );
+            }
         }
         alder_ui::widgets::register_dev_icons();
         let cx = Context {
