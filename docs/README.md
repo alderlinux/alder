@@ -11,6 +11,7 @@
 | [Design parity](design-parity.md) | How the mockups bind what ships, and how drift is caught. |
 | [Polish programme](rfcs/2026-12-10-polish-programme.md) | Reference hardware, the text lab, budgets for latency and motion, and the seams. |
 | [Landscape, December 2026](landscape.md) | The state of KWin, GTK as a shell toolkit, Distrobox and Podman, COSMIC, bootc and Fedora Atomic, with sources. |
+| [Configuration reference](reference/configuration.md) | Every setting Alder has: file, key, type, default and meaning, generated from the schemas. |
 | [RFCs](rfcs/README.md) | The decisions that are costly to reverse, one record each. |
 | [Design](../design/README.md) | The design language, the tokens and the mockups. |
 | [Image](../image/README.md) | The recipe for the operating system image and what has been checked. |
