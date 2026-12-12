@@ -1,16 +1,18 @@
 //! One suite for every implementation of the ports (#326): [`MemFs`](crate::MemFs) runs it in
 //! this crate's tests, the GIO adapter runs it on a temporary directory. Both must pass the same
-//! assertions, so the fake and the real thing cannot drift apart.
+//! checks, so the fake and the real thing cannot drift apart.
 //!
 //! Each suite takes `make`, which returns a fresh implementation and an existing, empty,
-//! writable folder inside it (the "root" of the test). Suites assert only what the port
-//! documentation promises: nothing here depends on how an implementation stores things.
+//! writable folder inside it (the "root" of the test), and returns `Err(reason)` on the first
+//! disagreement, so a test asserts `Ok(())`. Suites check only what the port documentation
+//! promises: nothing here depends on how an implementation stores things.
 //!
 //! What the suite cannot show is the adapter's named assumptions, listed in its crate
 //! documentation: that `rename` is atomic on the filesystems Alder supports, that `fsync`
 //! reaches the disk, what a gvfs backend does.
 
-use std::time::{Duration, Instant};
+use std::fmt::Debug;
+use std::time::Duration;
 
 use crate::save::{self, SaveError};
 use crate::{
@@ -18,451 +20,626 @@ use crate::{
     Volumes, Watch, WriteMode,
 };
 
-/// Runs every suite, each on a fresh implementation.
-pub fn all<F, M>(make: M)
+/// A suite's result: `Err` carries what disagreed.
+pub type Verdict = Result<(), String>;
+
+/// Runs every suite, each on a fresh implementation. `pause` waits the given time (a real
+/// adapter delivers events asynchronously; [`MemFs`](crate::MemFs) at once), so this crate needs
+/// no clock of its own: tests pass `std::thread::sleep`.
+pub fn all<F, M, P>(make: M, pause: P) -> Verdict
 where
     F: Tree + Trash + Volumes + Watch,
     M: Fn() -> (F, Path),
+    P: Fn(Duration),
 {
-    listing(&make);
-    reading_and_writing(&make);
-    folders(&make);
-    renaming(&make);
-    removing(&make);
-    comparing(&make);
-    trashing(&make);
-    volumes(&make);
-    saving(&make);
-    watching(&make);
+    listing(&make)?;
+    reading_and_writing(&make)?;
+    folders(&make)?;
+    renaming(&make)?;
+    removing(&make)?;
+    comparing(&make)?;
+    trashing(&make)?;
+    volumes(&make)?;
+    saving(&make)?;
+    watching(&make, &pause)
 }
 
-fn n(text: &str) -> Name {
-    match Name::new(text) {
-        Ok(name) => name,
-        Err(e) => panic!("test name {text:?}: {e:?}"),
+// ---- helpers: nothing here panics ---------------------------------------------------------
+
+fn check(condition: bool, what: &str) -> Verdict {
+    if condition {
+        Ok(())
+    } else {
+        Err(what.to_owned())
     }
 }
 
-fn put<T: Tree>(fs: &mut T, dir: &Path, name: &str, text: &str) -> Path {
-    let path = dir.join(&n(name));
-    if let Err(e) = fs.write(&path, text.as_bytes(), WriteMode::CreateNew) {
-        panic!("fixture {path}: {e}");
-    }
-    path
-}
-
-fn dir<T: Tree>(fs: &mut T, parent: &Path, name: &str) -> Path {
-    let path = parent.join(&n(name));
-    if let Err(e) = fs.create_folder(&path) {
-        panic!("fixture {path}: {e}");
-    }
-    path
-}
-
-fn names<T: Tree>(fs: &T, dir: &Path) -> Vec<String> {
-    match fs.list(dir) {
-        Ok(entries) => entries.iter().map(|e| e.name.to_string()).collect(),
-        Err(e) => panic!("list {dir}: {e}"),
+fn same<T: PartialEq + Debug>(got: T, want: T, what: &str) -> Verdict {
+    if got == want {
+        Ok(())
+    } else {
+        Err(format!("{what}: got {got:?}, wanted {want:?}"))
     }
 }
 
-fn text<T: Tree>(fs: &T, path: &Path) -> String {
-    match fs.read(path) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(e) => panic!("read {path}: {e}"),
+fn ok<T, E: Debug>(result: Result<T, E>, what: &str) -> Result<T, String> {
+    result.map_err(|e| format!("{what}: {e:?}"))
+}
+
+/// The call must fail with exactly `want`.
+fn refuses<T: Debug>(result: Result<T, FsError>, want: FsError, what: &str) -> Verdict {
+    match result {
+        Err(got) if got == want => Ok(()),
+        other => Err(format!("{what}: wanted {want:?}, got {other:?}")),
     }
 }
 
-pub fn listing<F: Tree, M: Fn() -> (F, Path)>(make: &M) {
+fn n(text: &str) -> Result<Name, String> {
+    ok(Name::new(text), text)
+}
+
+fn put<T: Tree>(fs: &mut T, dir: &Path, name: &str, text: &str) -> Result<Path, String> {
+    let path = dir.join(&n(name)?);
+    ok(
+        fs.write(&path, text.as_bytes(), WriteMode::CreateNew),
+        &format!("fixture {path}"),
+    )?;
+    Ok(path)
+}
+
+fn dir<T: Tree>(fs: &mut T, parent: &Path, name: &str) -> Result<Path, String> {
+    let path = parent.join(&n(name)?);
+    ok(fs.create_folder(&path), &format!("fixture {path}"))?;
+    Ok(path)
+}
+
+fn names<T: Tree>(fs: &T, dir: &Path) -> Result<Vec<String>, String> {
+    let entries = ok(fs.list(dir), &format!("list {dir}"))?;
+    Ok(entries.iter().map(|e| e.name.to_string()).collect())
+}
+
+fn text<T: Tree>(fs: &T, path: &Path) -> Result<String, String> {
+    let bytes = ok(fs.read(path), &format!("read {path}"))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| (*s).to_owned()).collect()
+}
+
+// ---- the suites ---------------------------------------------------------------------------
+
+pub fn listing<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (mut fs, root) = make();
-    assert!(names(&fs, &root).is_empty());
-    put(&mut fs, &root, "b.txt", "bee");
-    dir(&mut fs, &root, "a-folder");
-    put(&mut fs, &root, "c.txt", "see you");
-    assert_eq!(names(&fs, &root), ["a-folder", "b.txt", "c.txt"]);
-    let entries = fs.list(&root).unwrap_or_default();
-    assert_eq!(entries.first().map(|e| e.kind), Some(EntryKind::Folder));
-    assert_eq!(
-        entries.get(1).map(|e| (e.kind, e.size.bytes())),
-        Some((EntryKind::File, 3))
-    );
-    assert_eq!(entries.get(2).map(|e| e.size.bytes()), Some(7));
-    let stat = fs.stat(&root.join(&n("b.txt")));
-    assert_eq!(
-        stat.map(|e| e.stamp),
-        entries.get(1).map(|e| e.stamp).ok_or(FsError::Io)
-    );
-    let missing = root.join(&n("nope"));
-    assert_eq!(fs.list(&missing), Err(FsError::NotFound(missing.clone())));
-    assert_eq!(fs.stat(&missing), Err(FsError::NotFound(missing.clone())));
-    let file = root.join(&n("b.txt"));
-    assert_eq!(fs.list(&file), Err(FsError::NotAFolder(file)));
-    assert_eq!(fs.stat(&Path::root()), Err(FsError::IsRoot));
+    same(names(&fs, &root)?, Vec::new(), "a new folder is empty")?;
+    put(&mut fs, &root, "b.txt", "bee")?;
+    dir(&mut fs, &root, "a-folder")?;
+    put(&mut fs, &root, "c.txt", "see you")?;
+    same(
+        names(&fs, &root)?,
+        strings(&["a-folder", "b.txt", "c.txt"]),
+        "ordered by name",
+    )?;
+    let entries = ok(fs.list(&root), "list")?;
+    let kinds: Vec<EntryKind> = entries.iter().map(|e| e.kind).collect();
+    same(
+        kinds,
+        vec![EntryKind::Folder, EntryKind::File, EntryKind::File],
+        "kinds",
+    )?;
+    let sizes: Vec<u64> = entries.iter().skip(1).map(|e| e.size.bytes()).collect();
+    same(sizes, vec![3, 7], "sizes")?;
+    let b = root.join(&n("b.txt")?);
+    let listed = entries.get(1).map(|e| e.stamp);
+    same(
+        fs.stat(&b).map(|e| e.stamp).ok(),
+        listed,
+        "stat and list agree on the stamp",
+    )?;
+    let missing = root.join(&n("nope")?);
+    refuses(
+        fs.list(&missing),
+        FsError::NotFound(missing.clone()),
+        "list of a missing folder",
+    )?;
+    refuses(
+        fs.stat(&missing),
+        FsError::NotFound(missing.clone()),
+        "stat of a missing path",
+    )?;
+    refuses(
+        fs.list(&b),
+        FsError::NotAFolder(b.clone()),
+        "list of a file",
+    )?;
+    refuses(fs.stat(&Path::root()), FsError::IsRoot, "stat of the root")
 }
 
-pub fn reading_and_writing<F: Tree, M: Fn() -> (F, Path)>(make: &M) {
+pub fn reading_and_writing<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (mut fs, root) = make();
-    let path = root.join(&n("f.txt"));
-    let created = fs.write(&path, b"first", WriteMode::CreateNew);
-    assert!(created.is_ok(), "{created:?}");
-    assert_eq!(text(&fs, &path), "first");
-    assert_eq!(
+    let path = root.join(&n("f.txt")?);
+    ok(fs.write(&path, b"first", WriteMode::CreateNew), "create")?;
+    same(text(&fs, &path)?, "first".to_owned(), "read back")?;
+    refuses(
         fs.write(&path, b"x", WriteMode::CreateNew),
-        Err(FsError::Exists(path.clone()))
-    );
-    assert_eq!(text(&fs, &path), "first");
-    let before = fs.stat(&path).map(|e| e.stamp);
-    let after = fs.write(&path, b"second, longer", WriteMode::Overwrite);
-    assert_eq!(text(&fs, &path), "second, longer");
-    // An overwrite keeps the file's identity and changes its size.
-    let (Ok(before), Ok(after)) = (before, after) else {
-        panic!("stamps")
-    };
-    assert_eq!(before.id, after.id);
-    assert_eq!(after.size.bytes(), 14);
-    assert_eq!(fs.stat(&path).map(|e| e.stamp.id), Ok(before.id));
-    // Overwrite creates when absent.
-    let other = root.join(&n("g.txt"));
-    assert!(fs.write(&other, b"g", WriteMode::Overwrite).is_ok());
-    // Empty files are files.
-    let empty = root.join(&n("empty"));
-    assert!(fs.write(&empty, b"", WriteMode::CreateNew).is_ok());
-    assert_eq!(fs.read(&empty), Ok(Vec::new()));
-    // Errors.
-    let folder = dir(&mut fs, &root, "d");
-    assert_eq!(fs.read(&folder), Err(FsError::NotAFile(folder.clone())));
-    assert_eq!(
+        FsError::Exists(path.clone()),
+        "create over a file",
+    )?;
+    same(
+        text(&fs, &path)?,
+        "first".to_owned(),
+        "a refused write changes nothing",
+    )?;
+    let before = ok(fs.stat(&path), "stat")?.stamp;
+    let after = ok(
+        fs.write(&path, b"second, longer", WriteMode::Overwrite),
+        "overwrite",
+    )?;
+    same(
+        text(&fs, &path)?,
+        "second, longer".to_owned(),
+        "overwritten",
+    )?;
+    same(after.id, before.id, "an overwrite keeps the identity")?;
+    same(after.size.bytes(), 14, "the stamp has the new size")?;
+    same(
+        ok(fs.stat(&path), "stat")?.stamp.id,
+        before.id,
+        "stat keeps the identity",
+    )?;
+    let other = root.join(&n("g.txt")?);
+    ok(
+        fs.write(&other, b"g", WriteMode::Overwrite),
+        "overwrite creates",
+    )?;
+    let empty = root.join(&n("empty")?);
+    ok(fs.write(&empty, b"", WriteMode::CreateNew), "empty file")?;
+    same(fs.read(&empty), Ok(Vec::new()), "an empty file reads empty")?;
+    let folder = dir(&mut fs, &root, "d")?;
+    refuses(
+        fs.read(&folder),
+        FsError::NotAFile(folder.clone()),
+        "read of a folder",
+    )?;
+    refuses(
         fs.write(&folder, b"x", WriteMode::Overwrite),
-        Err(FsError::NotAFile(folder.clone()))
-    );
-    let lost = root.join(&n("no-such-folder")).join(&n("x"));
-    assert_eq!(
-        fs.write(&lost, b"x", WriteMode::CreateNew),
-        Err(FsError::NotFound(root.join(&n("no-such-folder"))))
-    );
-    let under_file = path.join(&n("x"));
-    assert!(matches!(
-        fs.write(&under_file, b"x", WriteMode::CreateNew),
-        Err(FsError::NotAFolder(_) | FsError::NotFound(_))
-    ));
-    assert_eq!(
-        fs.read(&root.join(&n("absent"))),
-        Err(FsError::NotFound(root.join(&n("absent"))))
-    );
-    assert_eq!(fs.sync(&path), Ok(()));
-    assert_eq!(
-        fs.sync(&root.join(&n("absent"))),
-        Err(FsError::NotFound(root.join(&n("absent"))))
-    );
+        FsError::NotAFile(folder.clone()),
+        "write over a folder",
+    )?;
+    let lost_dir = root.join(&n("no-such-folder")?);
+    refuses(
+        fs.write(&lost_dir.join(&n("x")?), b"x", WriteMode::CreateNew),
+        FsError::NotFound(lost_dir.clone()),
+        "write below a missing folder",
+    )?;
+    let below_file = fs.write(&path.join(&n("x")?), b"x", WriteMode::CreateNew);
+    check(
+        matches!(
+            below_file,
+            Err(FsError::NotAFolder(_) | FsError::NotFound(_))
+        ),
+        "write below a file is refused",
+    )?;
+    let absent = root.join(&n("absent")?);
+    refuses(
+        fs.read(&absent),
+        FsError::NotFound(absent.clone()),
+        "read of a missing file",
+    )?;
+    same(fs.sync(&path), Ok(()), "sync")?;
+    refuses(
+        fs.sync(&absent),
+        FsError::NotFound(absent),
+        "sync of a missing file",
+    )
 }
 
-pub fn folders<F: Tree, M: Fn() -> (F, Path)>(make: &M) {
+pub fn folders<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (mut fs, root) = make();
-    let a = root.join(&n("a"));
-    let made = fs.create_folder(&a);
-    assert_eq!(
-        made.map(|e| (e.name.to_string(), e.kind)),
-        Ok(("a".to_string(), EntryKind::Folder))
-    );
-    assert_eq!(fs.create_folder(&a), Err(FsError::Exists(a.clone())));
-    let deep = root.join(&n("x")).join(&n("y"));
-    assert_eq!(
-        fs.create_folder(&deep),
-        Err(FsError::NotFound(root.join(&n("x"))))
-    );
-    let file = put(&mut fs, &root, "f", "1");
-    assert_eq!(fs.create_folder(&file), Err(FsError::Exists(file.clone())));
-    assert!(matches!(
-        fs.create_folder(&file.join(&n("z"))),
-        Err(FsError::NotAFolder(_) | FsError::NotFound(_))
-    ));
+    let a = root.join(&n("a")?);
+    let made = ok(fs.create_folder(&a), "create_folder")?;
+    same(
+        (made.name.to_string(), made.kind),
+        ("a".to_owned(), EntryKind::Folder),
+        "the new entry",
+    )?;
+    refuses(
+        fs.create_folder(&a),
+        FsError::Exists(a.clone()),
+        "create_folder twice",
+    )?;
+    let missing = root.join(&n("x")?);
+    refuses(
+        fs.create_folder(&missing.join(&n("y")?)),
+        FsError::NotFound(missing),
+        "create_folder below a missing folder",
+    )?;
+    let file = put(&mut fs, &root, "f", "1")?;
+    refuses(
+        fs.create_folder(&file),
+        FsError::Exists(file.clone()),
+        "create_folder over a file",
+    )?;
+    let below = fs.create_folder(&file.join(&n("z")?));
+    check(
+        matches!(below, Err(FsError::NotAFolder(_) | FsError::NotFound(_))),
+        "create_folder below a file is refused",
+    )
 }
 
-pub fn renaming<F: Tree, M: Fn() -> (F, Path)>(make: &M) {
+pub fn renaming<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (mut fs, root) = make();
-    let a = put(&mut fs, &root, "a.txt", "alpha");
-    let before = fs.stat(&a).map(|e| e.stamp);
-    let b = root.join(&n("b.txt"));
-    let renamed = fs.rename(&a, &b, RenameMode::NoReplace);
-    // The file keeps its identity, size and modification time.
-    let (Ok(before), Ok(after)) = (before, renamed) else {
-        panic!("rename stamps")
-    };
-    assert_eq!(
+    let a = put(&mut fs, &root, "a.txt", "alpha")?;
+    let before = ok(fs.stat(&a), "stat")?.stamp;
+    let b = root.join(&n("b.txt")?);
+    let after = ok(fs.rename(&a, &b, RenameMode::NoReplace), "rename")?;
+    same(
+        (after.id, after.size, after.mtime),
         (before.id, before.size, before.mtime),
-        (after.id, after.size, after.mtime)
-    );
-    assert_eq!(names(&fs, &root), ["b.txt"]);
-    assert_eq!(fs.stat(&a), Err(FsError::NotFound(a.clone())));
-    // Into a folder.
-    let d = dir(&mut fs, &root, "d");
-    assert!(
-        fs.rename(&b, &d.join(&n("moved.txt")), RenameMode::NoReplace)
-            .is_ok()
-    );
-    assert_eq!(text(&fs, &d.join(&n("moved.txt"))), "alpha");
-    // To itself: nothing happens.
-    let moved = d.join(&n("moved.txt"));
-    assert!(fs.rename(&moved, &moved, RenameMode::NoReplace).is_ok());
-    assert_eq!(text(&fs, &moved), "alpha");
-    // An occupied destination.
-    let c = put(&mut fs, &root, "c.txt", "see");
-    assert_eq!(
+        "a rename keeps identity, size and time",
+    )?;
+    same(
+        names(&fs, &root)?,
+        strings(&["b.txt"]),
+        "only the new name is listed",
+    )?;
+    refuses(
+        fs.stat(&a),
+        FsError::NotFound(a.clone()),
+        "the old name is gone",
+    )?;
+    let d = dir(&mut fs, &root, "d")?;
+    let moved = d.join(&n("moved.txt")?);
+    ok(
+        fs.rename(&b, &moved, RenameMode::NoReplace),
+        "move into a folder",
+    )?;
+    same(text(&fs, &moved)?, "alpha".to_owned(), "moved content")?;
+    ok(
+        fs.rename(&moved, &moved, RenameMode::NoReplace),
+        "rename to itself",
+    )?;
+    same(
+        text(&fs, &moved)?,
+        "alpha".to_owned(),
+        "rename to itself changes nothing",
+    )?;
+    let c = put(&mut fs, &root, "c.txt", "see")?;
+    refuses(
         fs.rename(&c, &moved, RenameMode::NoReplace),
-        Err(FsError::Exists(moved.clone()))
-    );
-    assert_eq!(text(&fs, &c), "see");
-    assert!(fs.rename(&c, &moved, RenameMode::ReplaceFile).is_ok());
-    assert_eq!(text(&fs, &moved), "see");
-    assert_eq!(fs.stat(&c), Err(FsError::NotFound(c.clone())));
-    // A folder is never replaced, and never replaces.
-    let e = dir(&mut fs, &root, "e");
-    let f = put(&mut fs, &root, "f.txt", "ef");
-    assert_eq!(
+        FsError::Exists(moved.clone()),
+        "NoReplace",
+    )?;
+    same(
+        text(&fs, &c)?,
+        "see".to_owned(),
+        "a refused rename changes nothing",
+    )?;
+    ok(
+        fs.rename(&c, &moved, RenameMode::ReplaceFile),
+        "ReplaceFile",
+    )?;
+    same(text(&fs, &moved)?, "see".to_owned(), "replaced")?;
+    refuses(
+        fs.stat(&c),
+        FsError::NotFound(c.clone()),
+        "the source of a replace is gone",
+    )?;
+    let e = dir(&mut fs, &root, "e")?;
+    let f = put(&mut fs, &root, "f.txt", "ef")?;
+    refuses(
         fs.rename(&f, &e, RenameMode::ReplaceFile),
-        Err(FsError::NotAFile(e.clone()))
-    );
-    let g = dir(&mut fs, &root, "g");
-    assert_eq!(
+        FsError::NotAFile(e.clone()),
+        "a folder is never replaced",
+    )?;
+    let g = dir(&mut fs, &root, "g")?;
+    refuses(
         fs.rename(&g, &f, RenameMode::ReplaceFile),
-        Err(FsError::Exists(f.clone()))
-    );
-    // A folder takes its contents; never into itself.
-    put(&mut fs, &e, "inside", "in");
-    let deep = dir(&mut fs, &e, "deep");
-    assert!(matches!(
-        fs.rename(&e, &deep.join(&n("e")), RenameMode::NoReplace),
-        Err(FsError::IntoItself(_))
-    ));
-    let e2 = root.join(&n("e2"));
-    assert!(fs.rename(&e, &e2, RenameMode::NoReplace).is_ok());
-    assert_eq!(names(&fs, &e2), ["deep", "inside"]);
-    // Errors.
-    let ghost = root.join(&n("ghost"));
-    assert_eq!(
-        fs.rename(&ghost, &root.join(&n("h")), RenameMode::NoReplace),
-        Err(FsError::NotFound(ghost.clone()))
-    );
-    let no_parent = root.join(&n("nodir")).join(&n("h"));
-    assert_eq!(
-        fs.rename(&f, &no_parent, RenameMode::NoReplace),
-        Err(FsError::NotFound(root.join(&n("nodir"))))
-    );
-    assert_eq!(
-        fs.rename(&Path::root(), &root.join(&n("r")), RenameMode::NoReplace),
-        Err(FsError::IsRoot)
-    );
+        FsError::Exists(f.clone()),
+        "a folder never replaces",
+    )?;
+    put(&mut fs, &e, "inside", "in")?;
+    let deep = dir(&mut fs, &e, "deep")?;
+    let into_itself = fs.rename(&e, &deep.join(&n("e")?), RenameMode::NoReplace);
+    check(
+        matches!(into_itself, Err(FsError::IntoItself(_))),
+        "a folder into itself",
+    )?;
+    let e2 = root.join(&n("e2")?);
+    ok(fs.rename(&e, &e2, RenameMode::NoReplace), "rename a folder")?;
+    same(
+        names(&fs, &e2)?,
+        strings(&["deep", "inside"]),
+        "a folder takes its contents",
+    )?;
+    let ghost = root.join(&n("ghost")?);
+    refuses(
+        fs.rename(&ghost, &root.join(&n("h")?), RenameMode::NoReplace),
+        FsError::NotFound(ghost),
+        "rename of a missing source",
+    )?;
+    let nodir = root.join(&n("nodir")?);
+    refuses(
+        fs.rename(&f, &nodir.join(&n("h")?), RenameMode::NoReplace),
+        FsError::NotFound(nodir),
+        "rename into a missing folder",
+    )?;
+    refuses(
+        fs.rename(&Path::root(), &root.join(&n("r")?), RenameMode::NoReplace),
+        FsError::IsRoot,
+        "rename of the root",
+    )
 }
 
-pub fn removing<F: Tree, M: Fn() -> (F, Path)>(make: &M) {
+pub fn removing<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (mut fs, root) = make();
-    let f = put(&mut fs, &root, "f", "1");
-    assert_eq!(fs.remove(&f), Ok(()));
-    assert_eq!(fs.stat(&f), Err(FsError::NotFound(f.clone())));
-    assert_eq!(fs.remove(&f), Err(FsError::NotFound(f.clone())));
-    let d = dir(&mut fs, &root, "d");
-    put(&mut fs, &d, "x", "1");
-    assert_eq!(fs.remove(&d), Err(FsError::NotEmpty(d.clone())));
-    assert_eq!(names(&fs, &d), ["x"]);
-    assert_eq!(fs.remove(&d.join(&n("x"))), Ok(()));
-    assert_eq!(fs.remove(&d), Ok(()));
-    assert_eq!(fs.remove(&Path::root()), Err(FsError::IsRoot));
+    let f = put(&mut fs, &root, "f", "1")?;
+    same(fs.remove(&f), Ok(()), "remove a file")?;
+    refuses(fs.stat(&f), FsError::NotFound(f.clone()), "it is gone")?;
+    refuses(fs.remove(&f), FsError::NotFound(f.clone()), "remove twice")?;
+    let d = dir(&mut fs, &root, "d")?;
+    let x = put(&mut fs, &d, "x", "1")?;
+    refuses(
+        fs.remove(&d),
+        FsError::NotEmpty(d.clone()),
+        "remove a folder with something in it",
+    )?;
+    same(
+        names(&fs, &d)?,
+        strings(&["x"]),
+        "a refused remove changes nothing",
+    )?;
+    same(fs.remove(&x), Ok(()), "remove the file")?;
+    same(fs.remove(&d), Ok(()), "remove the empty folder")?;
+    refuses(fs.remove(&Path::root()), FsError::IsRoot, "remove the root")
 }
 
-pub fn comparing<F: Tree, M: Fn() -> (F, Path)>(make: &M) {
+pub fn comparing<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (mut fs, root) = make();
-    let a = put(&mut fs, &root, "a", "same bytes");
-    let b = put(&mut fs, &root, "b", "same bytes");
-    let c = put(&mut fs, &root, "c", "other bytes");
-    let d = put(&mut fs, &root, "d", "same byteX");
-    assert_eq!(fs.compare(&a, &b), Ok(Comparison::Identical));
-    assert_eq!(fs.compare(&a, &c), Ok(Comparison::Different));
-    assert_eq!(fs.compare(&a, &d), Ok(Comparison::Different));
-    assert_eq!(fs.compare(&a, &a), Ok(Comparison::Identical));
-    let folder = dir(&mut fs, &root, "folder");
-    assert_eq!(
+    let a = put(&mut fs, &root, "a", "same bytes")?;
+    let b = put(&mut fs, &root, "b", "same bytes")?;
+    let c = put(&mut fs, &root, "c", "other bytes")?;
+    let d = put(&mut fs, &root, "d", "same byteX")?;
+    same(fs.compare(&a, &b), Ok(Comparison::Identical), "same bytes")?;
+    same(fs.compare(&a, &c), Ok(Comparison::Different), "other bytes")?;
+    same(
+        fs.compare(&a, &d),
+        Ok(Comparison::Different),
+        "one byte apart",
+    )?;
+    same(fs.compare(&a, &a), Ok(Comparison::Identical), "with itself")?;
+    let folder = dir(&mut fs, &root, "folder")?;
+    refuses(
         fs.compare(&a, &folder),
-        Err(FsError::NotAFile(folder.clone()))
-    );
-    let gone = root.join(&n("gone"));
-    assert_eq!(fs.compare(&a, &gone), Err(FsError::NotFound(gone)));
+        FsError::NotAFile(folder),
+        "compare with a folder",
+    )?;
+    let gone = root.join(&n("gone")?);
+    refuses(
+        fs.compare(&a, &gone),
+        FsError::NotFound(gone),
+        "compare with a missing file",
+    )
 }
 
-pub fn trashing<F: Tree + Trash, M: Fn() -> (F, Path)>(make: &M) {
+pub fn trashing<F: Tree + Trash, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (mut fs, root) = make();
-    let start = fs.count().unwrap_or(usize::MAX);
-    let f = put(&mut fs, &root, "doomed.txt", "bye");
-    let before = fs.stat(&f).map(|e| e.stamp);
-    let item = fs.trash(&f);
-    let Ok(item) = item else {
-        panic!("trash {item:?}")
-    };
-    assert_eq!(item.original, f);
-    assert_eq!(item.kind, EntryKind::File);
-    assert_eq!(fs.stat(&f), Err(FsError::NotFound(f.clone())));
-    assert_eq!(fs.count(), Ok(start + 1));
-    assert!(
-        fs.items()
-            .map(|v| v.iter().any(|i| i.id == item.id))
-            .unwrap_or(false)
-    );
-    assert_eq!(fs.restore(item.id), Ok(f.clone()));
-    assert_eq!(text(&fs, &f), "bye");
-    // The same file comes back: identity, size and modification time.
-    let after = fs.stat(&f).map(|e| e.stamp);
-    let (Ok(before), Ok(after)) = (before, after) else {
-        panic!("stamps")
-    };
-    assert_eq!(
+    let start = ok(fs.count(), "count")?;
+    let held = start.saturating_add(1);
+    let f = put(&mut fs, &root, "doomed.txt", "bye")?;
+    let before = ok(fs.stat(&f), "stat")?.stamp;
+    let item = ok(fs.trash(&f), "trash")?;
+    same(
+        item.original.clone(),
+        f.clone(),
+        "the item remembers where it was",
+    )?;
+    same(item.kind, EntryKind::File, "the item's kind")?;
+    refuses(
+        fs.stat(&f),
+        FsError::NotFound(f.clone()),
+        "it left its place",
+    )?;
+    same(fs.count(), Ok(held), "one more in the Trash")?;
+    check(
+        ok(fs.items(), "items")?.iter().any(|i| i.id == item.id),
+        "listed in the Trash",
+    )?;
+    same(fs.restore(item.id), Ok(f.clone()), "restore")?;
+    same(text(&fs, &f)?, "bye".to_owned(), "restored content")?;
+    let after = ok(fs.stat(&f), "stat")?.stamp;
+    same(
+        (after.id, after.size, after.mtime),
         (before.id, before.size, before.mtime),
-        (after.id, after.size, after.mtime)
-    );
-    assert_eq!(fs.count(), Ok(start));
-    assert_eq!(fs.restore(item.id), Err(FsError::NotInTrash(item.id)));
-    // A folder goes with everything inside.
-    let d = dir(&mut fs, &root, "folder");
-    put(&mut fs, &d, "inner", "i");
-    let item = fs.trash(&d);
-    let Ok(item) = item else {
-        panic!("trash folder {item:?}")
-    };
-    assert_eq!(item.kind, EntryKind::Folder);
-    assert_eq!(fs.stat(&d), Err(FsError::NotFound(d.clone())));
-    // A taken place is not overwritten, and the item stays in the Trash.
-    dir(&mut fs, &root, "folder");
-    assert_eq!(fs.restore(item.id), Err(FsError::Exists(d.clone())));
-    assert_eq!(fs.count(), Ok(start + 1));
-    assert_eq!(fs.remove(&d), Ok(()));
-    assert_eq!(fs.restore(item.id), Ok(d.clone()));
-    assert_eq!(text(&fs, &d.join(&n("inner"))), "i");
-    // Errors.
-    let ghost = root.join(&n("ghost"));
-    assert_eq!(fs.trash(&ghost).map(|_| ()), Err(FsError::NotFound(ghost)));
-    assert_eq!(fs.trash(&Path::root()).map(|_| ()), Err(FsError::IsRoot));
+        "the same file comes back",
+    )?;
+    same(fs.count(), Ok(start), "the Trash is as it was")?;
+    refuses(
+        fs.restore(item.id),
+        FsError::NotInTrash(item.id),
+        "restore twice",
+    )?;
+    let d = dir(&mut fs, &root, "folder")?;
+    put(&mut fs, &d, "inner", "i")?;
+    let item = ok(fs.trash(&d), "trash a folder")?;
+    same(item.kind, EntryKind::Folder, "a folder's kind")?;
+    refuses(fs.stat(&d), FsError::NotFound(d.clone()), "the folder left")?;
+    dir(&mut fs, &root, "folder")?;
+    refuses(
+        fs.restore(item.id),
+        FsError::Exists(d.clone()),
+        "restore onto a taken place",
+    )?;
+    same(fs.count(), Ok(held), "the item stays in the Trash")?;
+    same(fs.remove(&d), Ok(()), "clear the place")?;
+    same(fs.restore(item.id), Ok(d.clone()), "restore a folder")?;
+    same(
+        text(&fs, &d.join(&n("inner")?))?,
+        "i".to_owned(),
+        "with everything inside",
+    )?;
+    let ghost = root.join(&n("ghost")?);
+    refuses(
+        fs.trash(&ghost).map(|_| ()),
+        FsError::NotFound(ghost),
+        "trash of a missing path",
+    )?;
+    refuses(
+        fs.trash(&Path::root()).map(|_| ()),
+        FsError::IsRoot,
+        "trash of the root",
+    )
 }
 
-pub fn volumes<F: Tree + Volumes, M: Fn() -> (F, Path)>(make: &M) {
+pub fn volumes<F: Tree + Volumes, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (fs, _root) = make();
-    let listed = fs.volumes();
-    let Ok(listed) = listed else {
-        panic!("volumes {listed:?}")
-    };
-    assert!(
+    let listed = ok(fs.volumes(), "volumes")?;
+    check(
         listed
             .windows(2)
-            .all(|w| w.first().map(|a| a.id) < w.get(1).map(|b| b.id))
-    );
-    assert!(listed.iter().all(|v| v.free <= v.total));
+            .all(|w| w.first().map(|a| a.id) < w.get(1).map(|b| b.id)),
+        "volumes are ordered by id",
+    )?;
+    check(
+        listed.iter().all(|v| v.free <= v.total),
+        "free space is at most the total",
+    )
 }
 
-pub fn saving<F: Tree, M: Fn() -> (F, Path)>(make: &M) {
+pub fn saving<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (mut fs, root) = make();
-    let path = put(&mut fs, &root, "doc.txt", "old");
-    let opened = save::load(&fs, &path);
-    let Ok(opened) = opened else {
-        panic!("load {opened:?}")
-    };
-    assert_eq!(opened.bytes, b"old");
-    let saved = save::save(&mut fs, &path, b"new", &opened.stamp, None);
-    let Ok(saved) = saved else {
-        panic!("save {saved:?}")
-    };
-    assert_eq!(text(&fs, &path), "new");
-    // No temporary file is left behind.
-    assert_eq!(names(&fs, &root), ["doc.txt"]);
-    // Somebody else changed it: the stale save is refused and writes nothing.
-    assert!(
-        fs.write(&path, b"theirs, longer", WriteMode::Overwrite)
-            .is_ok()
-    );
+    let path = put(&mut fs, &root, "doc.txt", "old")?;
+    let opened = ok(save::load(&fs, &path), "load")?;
+    same(opened.bytes.clone(), b"old".to_vec(), "loaded bytes")?;
+    let saved = ok(
+        save::save(&mut fs, &path, b"new", &opened.stamp, None),
+        "save",
+    )?;
+    same(text(&fs, &path)?, "new".to_owned(), "saved")?;
+    same(
+        names(&fs, &root)?,
+        strings(&["doc.txt"]),
+        "no temporary file is left behind",
+    )?;
+    ok(
+        fs.write(&path, b"theirs, longer", WriteMode::Overwrite),
+        "somebody else writes",
+    )?;
     let stale = save::save(&mut fs, &path, b"mine", &saved, None);
-    assert!(matches!(stale, Err(SaveError::Changed { .. })), "{stale:?}");
-    assert_eq!(text(&fs, &path), "theirs, longer");
-    assert_eq!(names(&fs, &root), ["doc.txt"]);
-    // Gone.
-    assert_eq!(fs.remove(&path), Ok(()));
-    assert!(matches!(
-        save::save(&mut fs, &path, b"x", &saved, None),
-        Err(SaveError::Deleted)
-    ));
-    // A new document never replaces a file somebody made meanwhile.
-    let fresh = root.join(&n("fresh.txt"));
-    assert!(save::save_new(&mut fs, &fresh, b"hello").is_ok());
-    assert!(matches!(
-        save::save_new(&mut fs, &fresh, b"again"),
-        Err(SaveError::Failed { .. })
-    ));
-    assert_eq!(text(&fs, &fresh), "hello");
-    assert_eq!(names(&fs, &root), ["fresh.txt"]);
+    check(
+        matches!(stale, Err(SaveError::Changed { .. })),
+        "a stale save is refused",
+    )?;
+    same(
+        text(&fs, &path)?,
+        "theirs, longer".to_owned(),
+        "and writes nothing",
+    )?;
+    same(
+        names(&fs, &root)?,
+        strings(&["doc.txt"]),
+        "and leaves nothing behind",
+    )?;
+    same(fs.remove(&path), Ok(()), "remove")?;
+    let deleted = save::save(&mut fs, &path, b"x", &saved, None);
+    check(
+        matches!(deleted, Err(SaveError::Deleted)),
+        "a save of a deleted file is refused",
+    )?;
+    let fresh = root.join(&n("fresh.txt")?);
+    ok(save::save_new(&mut fs, &fresh, b"hello"), "save_new")?;
+    let again = save::save_new(&mut fs, &fresh, b"again");
+    check(
+        matches!(again, Err(SaveError::Failed { .. })),
+        "save_new never replaces",
+    )?;
+    same(
+        text(&fs, &fresh)?,
+        "hello".to_owned(),
+        "the first one stays",
+    )?;
+    same(
+        names(&fs, &root)?,
+        strings(&["fresh.txt"]),
+        "no temporary file is left behind",
+    )
 }
 
-/// How long a suite waits for an event that is promised to arrive. Real implementations deliver
-/// asynchronously; [`MemFs`](crate::MemFs) delivers at once.
-const PATIENCE: Duration = Duration::from_secs(10);
+/// How many times a suite waits for an event that is promised to arrive, and for how long each
+/// time: ten seconds in all.
+const ATTEMPTS: u32 = 500;
+const STEP: Duration = Duration::from_millis(20);
 
-fn await_change(sub: &Subscription, what: &str, wanted: impl Fn(&Change) -> bool) -> Vec<Change> {
-    let started = Instant::now();
+fn await_change<P: Fn(Duration)>(
+    sub: &Subscription,
+    pause: &P,
+    what: &str,
+    wanted: impl Fn(&Change) -> bool,
+) -> Result<Vec<Change>, String> {
     let mut seen = Vec::new();
-    while started.elapsed() < PATIENCE {
+    for _ in 0..ATTEMPTS {
         for change in sub.drain() {
             let hit = wanted(&change);
             seen.push(change);
             if hit {
-                return seen;
+                return Ok(seen);
             }
         }
-        std::thread::sleep(Duration::from_millis(20));
+        pause(STEP);
     }
-    panic!("no event for {what}; saw {seen:?}");
+    Err(format!("no event for {what}; saw {seen:?}"))
 }
 
-pub fn watching<F: Tree + Watch, M: Fn() -> (F, Path)>(make: &M) {
+pub fn watching<F: Tree + Watch, M: Fn() -> (F, Path), P: Fn(Duration)>(
+    make: &M,
+    pause: &P,
+) -> Verdict {
     let (mut fs, root) = make();
-    let ghost = root.join(&n("ghost"));
-    assert_eq!(fs.watch(&ghost).map(|_| ()), Err(FsError::NotFound(ghost)));
-    let sub = match fs.watch(&root) {
-        Ok(sub) => sub,
-        Err(e) => panic!("watch: {e}"),
-    };
-    // A new file appears (or is reported changed as it is written).
-    let f = put(&mut fs, &root, "w.txt", "one");
+    let ghost = root.join(&n("ghost")?);
+    refuses(
+        fs.watch(&ghost).map(|_| ()),
+        FsError::NotFound(ghost),
+        "watch of a missing place",
+    )?;
+    let sub = ok(fs.watch(&root), "watch")?;
+    let f = put(&mut fs, &root, "w.txt", "one")?;
     await_change(
         &sub,
+        pause,
         "a new file",
         |c| matches!(c, Change::Appeared { path, .. } | Change::Changed { path, .. } if *path == f),
-    );
-    // An atomic save arrives as a rename onto the file.
-    let opened = save::load(&fs, &f);
-    let Ok(opened) = opened else {
-        panic!("load {opened:?}")
-    };
+    )?;
+    let opened = ok(save::load(&fs, &f), "load")?;
     // Let the creation's events settle so they are not mistaken for the save's.
-    std::thread::sleep(Duration::from_millis(200));
+    pause(Duration::from_millis(200));
     sub.drain();
-    assert!(save::save(&mut fs, &f, b"two", &opened.stamp, None).is_ok());
-    await_change(&sub, "an atomic save", |c| {
+    ok(save::save(&mut fs, &f, b"two", &opened.stamp, None), "save")?;
+    await_change(&sub, pause, "an atomic save", |c| {
         matches!(c, Change::Renamed { to, .. } if *to == f)
             || matches!(c, Change::Changed { path, .. } if *path == f)
-    });
-    // A removal.
-    assert_eq!(fs.remove(&f), Ok(()));
+    })?;
+    same(fs.remove(&f), Ok(()), "remove")?;
     await_change(
         &sub,
+        pause,
         "a removal",
         |c| matches!(c, Change::Gone { path } if *path == f),
-    );
+    )?;
     // A watch on a file reports that file alone.
-    let g = put(&mut fs, &root, "g.txt", "g");
-    std::thread::sleep(Duration::from_millis(200));
-    let on_file = match fs.watch(&g) {
-        Ok(sub) => sub,
-        Err(e) => panic!("watch file: {e}"),
-    };
-    put(&mut fs, &root, "other.txt", "o");
-    assert!(fs.write(&g, b"gg", WriteMode::Overwrite).is_ok());
-    let seen = await_change(&on_file, "a change to the watched file", |c| c.concerns(&g));
-    assert!(seen.iter().all(|c| c.concerns(&g)), "{seen:?}");
-    // Dropping the subscription stops it: nothing more is delivered to it.
+    let g = put(&mut fs, &root, "g.txt", "g")?;
+    pause(Duration::from_millis(200));
+    let on_file = ok(fs.watch(&g), "watch a file")?;
+    put(&mut fs, &root, "other.txt", "o")?;
+    ok(fs.write(&g, b"gg", WriteMode::Overwrite), "write")?;
+    let seen = await_change(&on_file, pause, "a change to the watched file", |c| {
+        c.concerns(&g)
+    })?;
+    check(
+        seen.iter().all(|c| c.concerns(&g)),
+        "a file's watch reports that file alone",
+    )?;
+    // Dropping the subscription stops it; the fixture goes on working.
     drop(sub);
-    put(&mut fs, &root, "after-drop.txt", "x");
+    put(&mut fs, &root, "after-drop.txt", "x")?;
+    Ok(())
 }

@@ -12,5 +12,5 @@ fn make() -> (MemFs, Path) {
 
 #[test]
 fn memfs_passes_the_shared_suite() {
-    conformance::all(make);
+    assert_eq!(conformance::all(make, std::thread::sleep), Ok(()));
 }
