@@ -31,5 +31,20 @@ done
 [ "${now:-$before}" != "$before" ] || { echo "the VM did not come back" >&2; exit 1; }
 got=$("${SSH[@]}" sed -n 's/^ALDER_BUILD=//p' /usr/lib/alder-build)
 [ "$got" = "$tag" ] || { echo "the VM runs build '$got', not '$tag'" >&2; exit 1; }
-echo "dev VM runs $tag"
+# A stale disk must not pass for current main: check the machine itself, not only the tag.
+"${SSH[@]}" 'bash -s' <<'CHECK' || { echo "the VM does not look like current main" >&2; exit 1; }
+set -u
+bad=0
+fail() { echo "STALE: $*" >&2; bad=1; }
+command -v ghostty >/dev/null 2>&1 && fail "ghostty is installed"
+ls /usr/share/applications 2>/dev/null | grep -qi ghostty && fail "a Ghostty desktop entry is present"
+[ -x /usr/bin/alder-backupd ] || fail "alder-backupd is missing"
+[ -f /usr/lib/systemd/user/alder-backupd.service ] || fail "alder-backupd.service is missing"
+if grep -rl 'org\.alder\.' /usr/lib/systemd/user /usr/share/dbus-1/services 2>/dev/null | grep -q .; then
+  fail "units or bus files still name org.alder.* ($(grep -rl 'org\.alder\.' /usr/lib/systemd/user /usr/share/dbus-1/services | tr '\n' ' '))"
+fi
+grep -q 'dev\.alderlinux\.' /usr/lib/systemd/user/alder-launcher.service || fail "the shell units do not name dev.alderlinux.*"
+exit $bad
+CHECK
+echo "dev VM runs $tag, and it is current main (no Ghostty, dev.alderlinux.* units, alder-backupd present)"
 echo "When you are done: docker stop alder-dev-registry (the VM no longer needs it until the next refresh)."
