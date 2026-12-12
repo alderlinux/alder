@@ -122,7 +122,7 @@ proptest! {
         prop_assert_eq!(&back.image, &def.image);
         prop_assert_eq!(
             &back.options,
-            &Options { default_for_tabs: false, ..def.options.clone() }
+            &Options { default_for_tabs: false, ..def.options }
         );
         // Recording what was rebuilt gives the same record, bar the default-for-tabs choice.
         let mut again = def.clone();
@@ -148,7 +148,12 @@ fn the_mutant_that_replaces_is_caught_by_gb1() {
         adopted: false,
     };
     let record = record_of(&a).unwrap();
-    assert!(never_replaces(rebuild, &record, &[a.clone()], id(9)));
+    assert!(never_replaces(
+        rebuild,
+        &record,
+        std::slice::from_ref(&a),
+        id(9)
+    ));
     assert!(!never_replaces(replacing, &record, &[a], id(9)));
 }
 

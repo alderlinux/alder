@@ -264,6 +264,11 @@ impl GroveRecords for GroveClient {
             ),
         )
         .map(|_| ())
+        // The service's words are not the name; the caller knows which name it asked for.
+        .map_err(|e| match e {
+            PortError::NameTaken(_) => PortError::NameTaken(record.name.clone()),
+            other => other,
+        })
     }
 }
 

@@ -2,7 +2,6 @@
 //! service on a private peer-to-peer connection (no bus daemon) answering from `FakeGroves`.
 
 use alder_backup::{GroveRecord, GroveSettings, GroveSource, SourceError};
-use gio::prelude::*;
 use groves_client::GroveClient;
 use groves_core::definition::{Definition, Options};
 use groves_core::fake::FakeGroves;
