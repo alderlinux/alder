@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Editor, a file that is not UTF-8</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="editor.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="editor.js"></script>
+<body><script>
+const { desk } = Alder, E = Editor;
+// A CSV from another program: Editor guessed Windows-1252 and asks you to check, showing the same line read each way.
+document.body.innerHTML = desk('dawn', `
+  ${E.app(E.GEOM, E.encoding())}
+  ${Scenes.bar({ focus: 'editor', time: '11:32' })}
+`);
+</script></body>

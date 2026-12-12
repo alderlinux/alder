@@ -413,6 +413,155 @@ The live session started from the USB drive. The taskbar is the ordinary one wit
 **Depends on:** GTK 4's accessibility support for layer-shell surfaces under Orca, which is not tested; KWin's
 zoom effect for the magnifier.
 
+## Alder's own apps (after 1.0)
+
+The first images of each of Alder's own apps (see [v3.md](v3.md#images)); points are numbered as under every other image, `DP-<image>-<n>`.
+
+### Editor (`dev.alderlinux.Editor`)
+
+#### `17-editor.png`: A Markdown note with its preview
+
+![Editor: A Markdown note with its preview](mockups/17-editor.png)
+
+- **S** The header holds the sidebar toggle, the tabs, the preview toggle, search and the main menu, in that order; the window buttons are libadwaita's.
+- **S** The strip under the header says where the file is (a folder's name, or a grove's chip for anything under `~/Groves/<name>`), the file's language, the caret's line and column, and its save state.
+- **S** Everything is saved as you type; a file that is saved shows "Saved", and nothing ever asks. A document that has no file shows a dot on its tab and is kept across a restart.
+- **S** The sidebar's Outline lists the headings; the one the caret is in is copper and follows the caret. The preview scrolls with the source.
+- **S** Markdown in the source keeps its markup in quiet colours; the words carry the weight.
+- **L** Copper appears on the caret, the selection, the current outline row and the preview's marker for the current heading only. Syntax colours are the non-copper accents from `tokens.json`.
+
+#### `17b-editor-code-dark.png`: A Rust file in a grove, dark
+
+![Editor: A Rust file in a grove, dark](mockups/17b-editor-code-dark.png)
+
+- **S** A file under `~/Groves/<name>` shows that grove's chip in the strip and on its tab, and is written straight to the grove's folder.
+- **S** The sidebar lists the file's symbols (structs, impls, functions, tests) with their line numbers; the one the caret is in is copper.
+- **S** Indent guides and matching brackets are drawn; the guide of the block the caret is in is stronger.
+- **S** "Open folder in VS Code" in the strip opens the grove's folder in VS Code, attached to the grove.
+- **L** In warm charcoal the same layout holds; syntax colours are the dark values in `tokens.json`.
+
+#### `17c-editor-palette.png`: Quick open
+
+![Editor: Quick open](mockups/17c-editor-palette.png)
+
+- **S** Ctrl+P opens one field over the window. Without a prefix it finds file names in the home folder and in every running grove; `@` finds symbols, `:` a line, `>` commands.
+- **S** A grove's files carry its chip. Results are grouped: files in groves, recent, commands. Enter opens, Ctrl+Enter opens beside.
+- **S** The matched letters are bold; the selected row is the only copper one.
+
+#### `17d-editor-changed-on-disk.png`: A file changed on disk
+
+![Editor: A file changed on disk](mockups/17d-editor-changed-on-disk.png)
+
+- **S** When a file changes on disk while it has unsaved edits, a banner says what changed, when, and whether the two overlap. Nothing is replaced silently.
+- **S** Both sides are shown against the text Editor last loaded: the disk's on the left, the reader's on the right, unchanged stretches folded.
+- **S** When nothing overlaps, "Keep both" is the primary action and saves all the changes; "Use the disk's version" is always offered.
+- **S** When changes overlap, "Keep both" is not offered; the overlapping lines are marked and the reader picks a side for each.
+
+#### `17e-editor-system-file-dark.png`: Saving a system file, dark
+
+![Editor: Saving a system file, dark](mockups/17e-editor-system-file-dark.png)
+
+- **S** A file that needs administrator rights opens with a banner and a shield on its tab, before the first keystroke.
+- **S** Saving shows Editor's own dialog first: the exact change as a diff, how to go back, and that `/etc` survives updates. Only then does the system ask for a password.
+- **S** Editor runs no part of itself as root; the write is one privileged helper call.
+- **L** The dialog is 452 px wide; its icon and banner use the warning colours, not copper. "Save as administrator" is the primary action.
+
+#### `17f-editor-find-dark.png`: Find and replace, dark
+
+![Editor: Find and replace, dark](mockups/17f-editor-find-dark.png)
+
+- **S** Ctrl+F opens a small panel at the top right of the text: a find field with the count ("3 of 4") and the options (case, regular expression, whole word) inside it, previous and next, close; a replace field with Replace and All.
+- **S** Every match is marked in place; the current one is copper with an outline, and the others use the number colour.
+- **S** The text does not move or dim while searching; Esc closes the panel and keeps the caret on the current match.
+
+#### `17g-editor-focus.png`: Focus mode
+
+![Editor: Focus mode](mockups/17g-editor-focus.png)
+
+- **S** F11 hides the tabs, sidebar and strip; one column of text, 700 px wide, stays, with the word count and "Esc leaves focus" in a pill at the bottom.
+- **S** The paragraph with the caret is at full strength; the rest is faded to 38%.
+- **S** Moving the pointer to the top-left corner shows the way out; Esc leaves at any time.
+
+#### `17h-editor-folder.png`: The Folder view of the sidebar
+
+![Editor: The Folder view of the sidebar](mockups/17h-editor-folder.png)
+
+- **S** The sidebar header switches between Outline and Folder. Folder shows the tree of the folder the front file lives in (the project's root, not just its parent), with its name and, in a grove, the grove's chip.
+- **S** Files that are open are bold; the one in front is the only copper row; a file with unsaved edits has a dot.
+- **S** What `.gitignore` names is dimmed and tagged "ignored", never hidden. A filter field above the tree narrows it by name.
+- **S** A click on a file opens it in a tab (or switches to its tab). Nothing in the tree renames, moves or deletes: that is Files'.
+- **L** Rows are 28 px high, indented 16 px a level; folders use the open or closed folder icon.
+
+#### `17i-editor-menu.png`: The main menu
+
+![Editor: The main menu](mockups/17i-editor-menu.png)
+
+- **S** The menu lists, in groups: New document, New window, Open, Open folder, Open recent; Save as, Revert to the saved file; Line numbers, Wrap long lines, Preview Markdown, Split view, Focus mode; Preferences, Keyboard shortcuts, About.
+- **S** There is no Save entry, since saving is automatic; Save as makes a copy elsewhere.
+- **S** Toggles show a check at the right, never a switch; each entry shows its key.
+- **L** The menu is 300 px wide, radius 12, and opens under the menu button.
+
+#### `17j-editor-preferences-dark.png`: Preferences, dark
+
+![Editor: Preferences, dark](mockups/17j-editor-preferences-dark.png)
+
+- **S** Preferences has pages Editing, Fonts and colours, Files, Keyboard; the first shows two columns of boxed lists: Text and Colours, Editing and Files.
+- **S** Every control changes the open windows at once; there is no Apply or Save.
+- **S** "Open files as" names the encoding used when a file is not valid UTF-8; the default asks.
+- **L** Toggles use copper only when on; the sample shows the syntax colours of the chosen scheme.
+
+#### `17k-editor-read-only.png`: A read-only file of the system
+
+![Editor: A read-only file of the system](mockups/17k-editor-read-only.png)
+
+- **S** A file under `/usr` opens read-only, with a lock on its tab and a banner saying it is part of Alder and what to do instead.
+- **S** Where the file is a unit, config or desktop file that has an override place in `/etc` or `~/.config`, "Make an override in /etc" is the primary action, and creates the override with the original as comments. "Save a copy…" is always offered.
+- **S** The caret can move and text can be selected and copied; typing does nothing and shows no error.
+
+#### `17l-editor-large-file.png`: A very large file
+
+![Editor: A very large file](mockups/17l-editor-large-file.png)
+
+- **S** A file over 512 MB opens read-only, read from the disk as needed, with syntax colours, the outline and the preview off. The banner states its size and line count.
+- **S** Scrolling, search and "Jump to the end" work on the whole file; a scroll bar shows the place.
+- **S** "Edit anyway" asks once, says how much memory it will take, and then edits normally; "Open with…" hands the file to another app.
+- **S** Opening never freezes the window: the first screen appears at once.
+
+#### `17m-editor-binary-dark.png`: A binary file, dark
+
+![Editor: A binary file, dark](mockups/17m-editor-binary-dark.png)
+
+- **S** A file that holds NUL bytes or is not text opens as bytes, read-only: offset, sixteen bytes in two groups of eight, and the text beside them.
+- **S** Zero bytes are dimmed and long runs of zeros are folded into one line saying how many.
+- **S** The banner offers "Open with…" and "Read as text anyway"; no way to edit the bytes is offered.
+
+#### `17n-editor-encoding.png`: A file that is not UTF-8
+
+![Editor: A file that is not UTF-8](mockups/17n-editor-encoding.png)
+
+- **S** A file that is not valid UTF-8 is read in the encoding Editor guessed, and says so in a banner before the first edit.
+- **S** The encoding in the strip is a button; it opens a list of candidates, each with the file's second line read that way, so the right one can be seen.
+- **S** Saving keeps the file's encoding unless "Save as UTF-8" is switched on. Characters that damage a reading are marked in brick.
+- **S** "Looks right" dismisses the banner for this file and remembers the choice.
+
+#### `17o-editor-split-dark.png`: Split view, dark
+
+![Editor: Split view, dark](mockups/17o-editor-split-dark.png)
+
+- **S** Split view shows two files side by side in one window; each pane has its own header with the file's name, caret position and a close button.
+- **S** The pane with focus has a copper line under its header; the other is slightly dimmed.
+- **S** Each file keeps its own tab; the strip describes the pane with focus. A file can be open in both panes and stays in step.
+
+#### `17p-editor-save-failed.png`: A save that failed
+
+![Editor: A save that failed](mockups/17p-editor-save-failed.png)
+
+- **S** When a save fails, the tab shows a warning icon, a banner says why in plain words, and the strip says "Not saved" in brick.
+- **S** The banner says that nothing is lost: the text stays in Editor and is kept across a restart. Editor tries again when the place comes back.
+- **S** "Save a copy in Documents" is the primary action; "Save as…" is always offered. A save that succeeds clears the banner and the warning without a message.
+
+**Depends on:** GtkSourceView 5 for text and syntax; `GtkSourceFileLoader` for encodings; a polkit helper for administrator saves; Groves' folders for grove chips.
+
 ---
 
 ## The earlier milestone images
