@@ -345,7 +345,8 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let plan = plan(&members, &changed, all)?;
     print!("{}", plan.summary());
     if github {
-        let path = std::env::var("GITHUB_OUTPUT").map_err(|_| "--github needs $GITHUB_OUTPUT")?;
+        let path = std::env::var("GITHUB_OUTPUT")
+            .map_err(|e| format!("--github needs $GITHUB_OUTPUT: {e}"))?;
         use std::io::Write;
         fs::OpenOptions::new()
             .append(true)
