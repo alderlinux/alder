@@ -5,7 +5,11 @@ on:
 jobs:
   diag:
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        skip: ['', '1']
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev pkg-config podman
@@ -13,26 +17,23 @@ jobs:
         with:
           toolchain: "1.98.0"
       - run: systemctl --user start podman.socket
-      - name: run the Ubuntu round trip and watch it
+      - name: run the Ubuntu round trip, timed
         env:
           GROVES_E2E_IMAGE: docker.io/library/ubuntu:24.04
+          GROVES_E2E_SKIP_LIMITS: ${{ matrix.skip }}
         run: |
-          cargo test --locked -p groves-engine --test e2e --no-run 2>&1 | tail -2
+          [ -z "${{ matrix.skip }}" ] && unset GROVES_E2E_SKIP_LIMITS
           (cargo test --locked -p groves-engine --test e2e -- --ignored --nocapture create_update > /tmp/e2e.log 2>&1; echo done > /tmp/e2e.done) &
-          sleep 100
-          for i in 1 2 3; do sleep 20; a=$(pgrep -f "apt-get update -qq" | tail -1); [ -n "$a" ] && break; done
-          echo "##### apt pid $a"; sudo apt-get install -y strace >/dev/null 2>&1
-          for pp in $a $(pgrep -P $a); do echo "--- $pp"; tr '\0' ' ' < /proc/$pp/cmdline | cut -c1-200; echo; sudo cat /proc/$pp/stack 2>&1 | head -5; sudo ls -l /proc/$pp/fd 2>&1 | head -12; done
-          sudo timeout 8 strace -f -tt -p $a 2>&1 | head -40
-          ss -tnp 2>/dev/null | head -20
-          c=$(podman ps -q | head -1); podman exec $c sh -c 'cat /etc/resolv.conf; cat /etc/apt/sources.list.d/* 2>/dev/null | head -12; ip route 2>&1 | head; getent hosts archive.ubuntu.com; echo ---; time apt-get -o Debug::Acquire::http=true update 2>&1 | head -30' 2>&1 | head -60
-          for i in $(seq 1 14); do
-            echo "##### sample $i $(date +%T)"; tail -2 /tmp/e2e.log | cut -c1-150
-            ps -eo pid,ppid,stat,etime,pcpu,wchan:18,args --sort=-pcpu | head -8 | cut -c1-170
-            for p in $(pgrep -f "apt|dpkg" | head -3); do echo "pid $p: $(grep 'open files' /proc/$p/limits) fds=$(ls /proc/$p/fd 2>/dev/null | wc -l) $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-100)"; done
+          for i in $(seq 1 55); do
+            sleep 20
             [ -f /tmp/e2e.done ] && break
-            sleep 30
+            if grep -q "memory.current before" /tmp/e2e.log 2>/dev/null && [ ! -f /tmp/dumped ]; then
+              sleep 25; touch /tmp/dumped
+              c=$(podman ps -q | head -1)
+              podman exec $c sh -c 'echo "--- in container"; cat /proc/self/cgroup; for f in cpu.max cpu.stat memory.max memory.high memory.swap.max; do echo "$f: $(cat /sys/fs/cgroup/$f 2>&1 | tr "\n" " ")"; done'
+              cg=$(podman inspect $c --format '{{.State.CgroupPath}}' 2>&1); echo "--- host cgroup $cg"
+              d=/sys/fs/cgroup$cg; while [ "$d" != "/sys/fs" ] && [ -n "$d" ]; do echo "$d: cpu.max=$(cat $d/cpu.max 2>&1) cpu.stat throttled=$(grep -E 'nr_throttled|throttled_usec' $d/cpu.stat 2>&1 | tr '\n' ' ')"; d=$(dirname $d); done
+            fi
           done
-          podman exec $(podman ps -q | head -1) sh -c 'ulimit -n' 2>&1 | head -2
-          ulimit -n; cat /proc/self/limits | grep "open files"
-          tail -5 /tmp/e2e.log | cut -c1-200
+          grep -E "updates available|updated|test result|memory.current|terminal:" /tmp/e2e.log | cut -c1-120
+          awk '{print}' /tmp/e2e.log | grep -c .

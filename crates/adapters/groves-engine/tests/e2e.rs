@@ -85,7 +85,9 @@ fn create_update_stop_start_remove_a_real_grove() {
             assert_eq!(session.exit_code()?, 7);
         }
         // Limits can be set and removed on the running grove (Podman 5.0 and newer).
-        if groves_core::limits::can_update(engine.client.podman_semver()) {
+        if std::env::var_os("GROVES_E2E_SKIP_LIMITS").is_none()
+            && groves_core::limits::can_update(engine.client.podman_semver())
+        {
             let cgroup = |file: &str| -> Result<String, groves_engine::EngineError> {
                 let spec = groves_podman::ExecSpec::new(vec![
                     "cat".into(),
