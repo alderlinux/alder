@@ -1,8 +1,15 @@
 [Icon Theme]
 Name=Alder
-Comment=Alder's icons: Adwaita's symbolic set for the shell, then Breeze and hicolor for apps. Alder's own icons go here (issue 238).
+Comment=Alder's icons: Adwaita's symbolic set for the shell, then Breeze and hicolor for apps. Alder's folder icons (copper, with an emblem in another of the palette's accents) come first. Not the default: select it with icon_theme = "Alder" in appearance.toml.
 Inherits=Adwaita,breeze,hicolor
-Directories=symbolic/status
+Directories=scalable/places,symbolic/status
+
+[scalable/places]
+Size=48
+Context=Places
+Type=Scalable
+MinSize=8
+MaxSize=512
 
 [symbolic/status]
 Size=16
