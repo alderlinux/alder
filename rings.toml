@@ -23,3 +23,12 @@ alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-
 "org.freedesktop.Notifications" = "alder-notifyd"
 "org.kde.StatusNotifierWatcher" = "alder-tray"
 "org.kde.StatusNotifierHost-<pid>" = "alder-tray"
+
+# Crates that may start a process (std::process::Command), each with its reason; `cargo xtask spawn`
+# fails for any other. The owners are the Launcher adapter, Groves' engine and (when it lands)
+# Terminal's backend. The last two are existing sites to move behind ports.
+[spawn]
+alder-apps-gio = "the Launcher adapter: starts other apps"
+groves-engine = "Groves' engine: flatpak-spawn, podman and the editor launch"
+alder-system = "existing: wpctl for the volume; move behind a port"
+alder-appearance = "existing: the gsettings and portal helpers; move behind a port"
