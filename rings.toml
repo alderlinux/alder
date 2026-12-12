@@ -20,6 +20,7 @@ alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-
 "dev.alderlinux.Launcher" = "alder-launcher"
 "dev.alderlinux.Editor" = "alder-editor"
 "dev.alderlinux.Files" = "alder-files"
+"dev.alderlinux.Settings" = "alder-settings"
 "dev.alderlinux.Terminal" = "alder-terminal"
 "dev.alderlinux.QuickSettings" = "alder-quick-settings"
 "dev.alderlinux.Notifyd" = "alder-notifyd"
