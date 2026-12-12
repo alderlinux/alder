@@ -45,9 +45,9 @@ ENV CARGO_HOME=/cargo-home
 RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
     find crates -type f -exec touch {} + \
     && cargo build --release --locked -j8 \
-      -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper -p alder-lockd -p alder-appearance \
+      -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper -p alder-lockd -p alder-appearance -p alder-config-cli \
     && install -D -t /out target/release/alder-taskbar target/release/alder-launcher target/release/alder-quick-settings target/release/alder-notifyd \
-         target/release/alder-wallpaper target/release/alder-lockd target/release/alder-appearance
+         target/release/alder-wallpaper target/release/alder-lockd target/release/alder-appearance target/release/alder-config
 
 # ---- Stage 1c: out-of-tree kernel modules (NVIDIA, Broadcom wl) --------------------------------
 # Built against the exact kernel of the base image above, in a stage that never reaches the OS
@@ -265,6 +265,8 @@ RUN for f in kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.
 # [seen] Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
 COPY image/rootfs/ /
 COPY --from=build /out/ /usr/libexec/
+# `alder-config check|show|path|derived`: the one command a person types (docs/rfcs/2026-12-12-config-in-dotfiles.md).
+RUN ln -s ../libexec/alder-config /usr/bin/alder-config
 COPY --from=lockpaper /out/usr/ /usr/
 # The lock screen's clock is set in Fraunces, the brand serif (design/v3.md): the one place in the
 # running desktop that uses it.

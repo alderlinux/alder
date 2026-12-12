@@ -65,7 +65,8 @@ impl Store {
         self
     }
 
-    pub(crate) fn dir(&self, source: Source) -> &Path {
+    /// The directory of a layer.
+    pub fn dir(&self, source: Source) -> &Path {
         match source {
             Source::User => &self.user,
             Source::Admin => &self.admin,

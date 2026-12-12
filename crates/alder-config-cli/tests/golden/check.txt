@@ -1,0 +1,5 @@
+$ROOT/user/appearance.toml:3:9: note: unknown key accnt (did you mean accent?)
+$ROOT/user/appearance.toml:7:9: error: fonts.scale must be between 0.5 and 3
+$ROOT/user/apps/terminal.toml:1:13: note: unknown key font_size
+$ROOT/user/input.toml:3:1: error: missing comma between array elements, expected `,`
+exit 1

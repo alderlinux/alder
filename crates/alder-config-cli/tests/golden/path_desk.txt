@@ -1,0 +1,5 @@
+desk.toml
+  path:   $ROOT/user/desk.toml
+  state:  a file
+  Settings can write it: yes
+exit 0

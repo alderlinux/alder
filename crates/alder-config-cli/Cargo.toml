@@ -1,0 +1,25 @@
+[package]
+name = "alder-config-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "alder-config: check, show, path and derived. For people who keep their settings in a repository, and for bug reports."
+
+# A command-line program over the real files, so an app (ring 4).
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[[bin]]
+name = "alder-config"
+path = "src/main.rs"
+
+[dependencies]
+alder-config = { path = "../alder-config" }
+alder-config-gio = { path = "../alder-config-gio" }
+alder-domain = { path = "../alder-domain" }
+alder-log = { path = "../alder-log" }
+
+[dev-dependencies]
+tempfile = "3"

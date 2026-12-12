@@ -1,0 +1,6 @@
+keys.toml
+  path:   $ROOT/user/keys.toml
+  state:  a link
+  leads to: $ROOT/dotfiles/keys.toml
+  Settings can write it: yes, the file it leads to
+exit 0
