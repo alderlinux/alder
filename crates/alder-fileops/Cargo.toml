@@ -12,6 +12,7 @@ layer = "model"
 allowed-deps = []
 
 [dependencies]
+alder-domain = { path = "../alder-domain" }
 
 [dev-dependencies]
 proptest = "1"

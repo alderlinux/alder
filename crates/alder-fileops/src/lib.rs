@@ -50,6 +50,11 @@
 //!   (`Changed { disk }`, `Deleted`, `Failed`) unless the caller holds an
 //!   [`save::OverwritePermit`] for the version now on disk.
 //!
+//! Recent files ([`recents`], #469): [`Recents`] (`list`, `note_opened`, `forget`, `clear`,
+//! `subscribe`), [`Recent`], [`RecentsPolicy`] (what is never recorded and how long entries are
+//! kept are the caller's), [`Noted`], [`RecentsChange`], [`RecentsError`]; implemented by
+//! [`MemRecents`], built from a literal list, which records [`MemRecents::calls`].
+//!
 //! # Rules
 //!
 //! No `unwrap`, `expect`, panicking index or unchecked arithmetic. Nothing here opens a file,
@@ -58,12 +63,19 @@
 
 pub mod memfs;
 pub mod ports;
+pub mod recents;
+mod recents_mem;
 pub mod save;
 pub mod types;
 pub mod watch;
 
 pub use memfs::{BuildError, FileSpec, MemFs, MemFsBuilder, VolumeSpec};
 pub use ports::{Trash, Tree, Volumes, volume_of};
+pub use recents::{
+    Noted, Recent, Recents, RecentsCall, RecentsChange, RecentsError, RecentsEvents, RecentsPolicy,
+    RecentsPublisher,
+};
+pub use recents_mem::MemRecents;
 pub use types::{
     Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, JobId, Mtime, Name, Path,
     PathError, RenameMode, Size, Stamp, TrashId, TrashItem, Volume, VolumeId, WriteMode,
@@ -78,3 +90,6 @@ mod watch_tests;
 
 #[cfg(test)]
 mod save_tests;
+
+#[cfg(test)]
+mod recents_tests;

@@ -47,6 +47,7 @@ dependencies = [
 name = "alder-fileops"
 version = "0.1.0"
 dependencies = [
+ "alder-domain",
  "proptest",
 ]
 
