@@ -90,6 +90,22 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | G1 `to_physical_monotone` | Converting logical to physical pixels at a scale preserves order and never overflows for lengths a display can have. | Proved |
 | G2 `adjacent_no_gap` | Two logical rectangles that share an edge share it after conversion: no gap and no overlap. | Proved |
 
+### Quantities: one rule for how a number is printed
+
+`alder_domain::quantity` ([the rule](../crates/alder-domain/src/quantity/mod.rs))
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| Q1 `total_over_u64` | Every function (`size`, `size_of`, `rate`, `duration`, `remaining`, `age`, `day_and_time`, `Percent::of`) returns a non-empty text for every `u64` input and every offset. | Property-tested (and no panicking operation in the module: Tauten reports none) |
+| Q2 `size_monotonic` | A larger byte count never prints as a smaller one (unit, then amount). | Property-tested |
+| Q3 `size_digits` | A shown size is below 1000 in its unit (except terabytes), and has a decimal only below 100. | Property-tested |
+| Q4 `size_of_never_inverts` | In "used of total" with used not above total, the printed used amount is not above the printed total. | Property-tested |
+| Q5 `future_is_just_now` | An age whose `then` is not before `now` is "just now", never negative. | Property-tested |
+| Q6 `age_monotonic` | An older thing never reads as younger. | Property-tested |
+| Q7 `duration_two_units` | A duration has at most two units, the second the next smaller and not zero. | Property-tested |
+| Q8 `remaining_never_short` | Below an hour, the time left shown is at least the time left. | Property-tested |
+| Q9 `dates_are_dates` | Any instant more than a year before now prints as a date with a valid day. | Property-tested; the calendar conversion is checked by the example table (1970-01-01, 2000-02-29, year boundaries), not by an independent reference |
+
 ### Themes
 
 `alder-theme-bridges`
