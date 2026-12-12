@@ -147,7 +147,7 @@ Every binary logs with `tracing` to the systemd journal, from day one (owner dec
 - **Levels.** `error`: the user lost something, or a service Alder needs is gone. `warn`: degraded; carried on without something. `info`: lifecycle, one line per event. `debug`: per request or per frame; off unless asked for.
 - **Fields, not formatted text.** `tracing::warn!(file = %path.display(), error = %e, "could not save the history")`. A field is a journal field, so it can be filtered on.
 - **Never logged.** File contents, the clipboard, passwords and tokens, notification bodies, and the full command lines of other people's processes.
-- **Reading a log.** `journalctl --user -t <app id> -f` follows one app; add `-o json` for the fields. `ALDER_LOG=debug` (or `warn,alder_notifyd=debug`) in the app's environment changes the filter; the default is `info`. With no journal (a test, a container) lines go to standard error.
+- **Reading a log.** `journalctl --user -t <app id> -f` follows one app; add `-o json` for the fields. Seen in the dev VM (#605): the identifier is the app id; `error` is priority 3, `warn` 4, `info` 5 (notice) and `debug` 6, so `journalctl -p warning` and `-p 4` mean what they say; a field `file` arrives as `F_FILE`, so `journalctl --user F_FILE=...` filters on it. `image/vm/check-journal.sh` checks this in a running VM, and the update drill runs it. `ALDER_LOG=debug` (or `warn,alder_notifyd=debug`) in the app's environment changes the filter; the default is `info`. With no journal (a test, a container) lines go to standard error.
 
 ## CI lanes
 
