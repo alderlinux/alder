@@ -1,4 +1,4 @@
-/* Terminal (dev.alderlinux.Terminal): Alder's terminal. libghostty draws the cells; this file is everything else.
+/* Terminal (dev.alderlinux.Terminal): Alder's terminal. VTE draws the cells; this file is everything else.
    Loaded after groves.css (menus, lists, chips) and shell.css (the grove chip). The grid colours are the generated
    "Alder Light" and "Alder Dark" terminal themes: the sixteen ANSI colours taken from the tokens' accent pairs. */
 .tm, .tm-quick { --tm-bg: var(--terminal-background); --tm-fg: var(--ink); --tm-sel: var(--terminal-selection);

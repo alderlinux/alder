@@ -1,5 +1,5 @@
-// Terminal (dev.alderlinux.Terminal): Alder's own terminal, after 1.0. The cell grid is libghostty's (libghostty-vt
-// for parsing and state, drawn by Alder's renderer); everything around it is Alder's GTK 4 + libadwaita: the window,
+// Terminal (dev.alderlinux.Terminal): Alder's own terminal, after 1.0. The cell grid is VTE's (vte4, GTK 4, drawn
+// through GSK); everything around it is Alder's GTK 4 + libadwaita: the window,
 // tabs, splits, the new-tab menu, the command palette, search, settings and the quick terminal.
 // One story across the pages: "work" (Ubuntu) is the default grove, so a new window opens there; "rust" (Fedora)
 // carries the builds; the host, "Alder (system)", is a read-only image and only one quiet entry away.
