@@ -58,6 +58,12 @@ pub const PAGES: &[Page] = &[
     Page {
         name: "command-palette-empty",
         build: crate::palette::none,
+        name: "charts",
+        build: crate::charts::lines,
+    },
+    Page {
+        name: "core-grid",
+        build: crate::charts::cores,
     },
     Page {
         name: "chips",

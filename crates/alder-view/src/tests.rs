@@ -338,4 +338,35 @@ fn a_palette_selects_one_of_its_entries() {
         entries: vec![entry("a")],
     });
     assert_eq!(make(dup, None), Err(ViewError::DuplicateRow));
+#[test]
+fn a_stack_must_fit_the_axis() {
+    let layer = |points: &[u16]| Layer {
+        series: Series {
+            slot: SeriesSlot::Memory,
+            name: Text::new("m"),
+            label: label("m"),
+            points: points.iter().map(|p| Permille::new(*p).unwrap()).collect(),
+        },
+        opacity: Permille::FULL,
+    };
+    assert!(
+        StackedChart::new(
+            label("M"),
+            vec![layer(&[400, 500]), layer(&[600, 500])],
+            vec![]
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        StackedChart::new(
+            label("M"),
+            vec![layer(&[400, 500]), layer(&[601, 500])],
+            vec![]
+        ),
+        Err(ViewError::OutOfRange)
+    );
+    assert_eq!(
+        StackedChart::new(label("M"), vec![layer(&[400]), layer(&[1, 2])], vec![]),
+        Err(ViewError::OutOfRange)
+    );
 }

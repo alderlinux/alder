@@ -4,6 +4,7 @@
 //! stylesheet (`alder-theme-bridges`); a widget names a CSS class, never a value.
 
 mod button;
+mod chart;
 mod chips;
 mod frame;
 mod header;
@@ -15,6 +16,7 @@ mod sidebar;
 mod usage;
 
 pub use button::button;
+pub use chart::{area, core_grid, sparkline, stacked_area};
 pub use chips::{chip, monogram, status_pill};
 pub use frame::{WindowAction, app_window};
 pub use header::header;
@@ -46,4 +48,11 @@ pub(crate) fn metric(name: &str) -> i32 {
         .as_ref()
         .and_then(|t| t.app(name))
         .map_or(0, |v| v.round() as i32)
+}
+
+/// Like [`metric`], for a token that is not a whole number (a stroke width, an opacity).
+pub(crate) fn metric_f(name: &str) -> f32 {
+    static TOKENS: OnceLock<Option<Tokens>> = OnceLock::new();
+    let tokens = TOKENS.get_or_init(|| Tokens::load().ok());
+    tokens.as_ref().and_then(|t| t.app(name)).unwrap_or(0.0)
 }

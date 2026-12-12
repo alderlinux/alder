@@ -1,6 +1,7 @@
 //! `gallery [--scheme light|dark] [--page NAME] [--size WxH]`: one window with the kit's pages.
 //! `cargo xtask shot` photographs it; see docs/design-parity.md.
 
+mod charts;
 mod frame;
 mod pages;
 mod palette;

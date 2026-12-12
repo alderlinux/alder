@@ -32,6 +32,7 @@
 //! | [`Chip`] | `gchip`, `.tag`, `.pill` |
 //! | [`EmptyState`], [`Banner`], [`Toast`] | `.mn-empty`, `.ed-ban`, `Shell.toast` |
 //! | [`Confirm`], [`Conflict`] | `.fl-dlg` |
+//! | [`Chart`], [`StackedChart`], [`CoreGrid`] | `area()`, `stack()` in `monitor.js`, `.mn-core` |
 //! | [`Progress`], [`Meter`], [`Series`] | `.fl-ops`, `.fl-meter`, `.mn-mini`, the charts |
 //! | [`UsageRow`], [`Figure`], [`SegmentedMeter`] | `.mn-tr`, `.mn-mini`, the memory card's bar |
 //! | [`Table`], [`Column`], [`TableRow`] | `.mn-th`, `.mn-tr`, `.mn-sub` |
@@ -41,6 +42,7 @@
 #![deny(missing_docs)]
 
 mod action;
+mod chart;
 mod chip;
 mod dialog;
 mod error;
@@ -54,6 +56,7 @@ mod text;
 mod usage;
 
 pub use action::{Action, Emphasis};
+pub use chart::{Chart, Core, CoreGrid, Layer, Line, StackedChart};
 pub use chip::Chip;
 pub use dialog::{Confirm, Conflict, Side};
 pub use error::ViewError;
