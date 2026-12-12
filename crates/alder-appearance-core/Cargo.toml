@@ -1,0 +1,17 @@
+[package]
+name = "alder-appearance-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The appearance decision as a pure function: which files and settings follow from the user's style, dark palette and accent"
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+
+[dependencies]
+alder-theme-bridges = { path = "../alder-theme-bridges" }
+
+[dev-dependencies]
+proptest = "1"

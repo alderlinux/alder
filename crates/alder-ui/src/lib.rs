@@ -4,11 +4,12 @@
 //! No decisions live here. A colour, a radius, a size or a font in the stylesheet is a token; none
 //! is written by hand (AGENTS.md: never hard-code a value that a token holds).
 
-use alder_theme_bridges::shell_stylesheet;
+use alder_theme_bridges::{Choice, Mode, palette, shell_stylesheet};
 use alder_tokens::{Palette, Tokens};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+pub mod appearance;
 pub mod frost;
 
 /// How the shell is coloured. Dark is one switch, and there is one dark theme: `color.dark`, warm charcoal.
@@ -31,7 +32,29 @@ pub fn stylesheet(tokens: &Tokens, scheme: Scheme, blur: bool) -> String {
     shell_stylesheet(tokens, palette, blur)
 }
 
-/// Load the stylesheet for the default display. Returns false when there is no display or the
+/// The stylesheet for what the user chose (see [`appearance`]); the tokens' defaults when the
+/// choice names something the tokens do not define.
+pub fn stylesheet_for(tokens: &Tokens, a: &appearance::Appearance, blur: bool) -> String {
+    let mode = if a.dark() { Mode::Dark } else { Mode::Light };
+    let choice = Choice {
+        accent: a.accent.clone(),
+    };
+    match palette(tokens, mode, &choice) {
+        Some(p) => shell_stylesheet(tokens, &p, blur),
+        None => stylesheet(
+            tokens,
+            if a.dark() {
+                Scheme::Dark
+            } else {
+                Scheme::Light
+            },
+            blur,
+        ),
+    }
+}
+
+/// Load the stylesheet for the default display, in the user's style and accent, and repaint when
+/// the appearance service says either changed. Returns false when there is no display or the
 /// tokens do not parse (the surface then runs unstyled, which is visible, not silent).
 pub fn install_stylesheet(blur: bool) -> bool {
     let Ok(tokens) = Tokens::load() else {
@@ -49,12 +72,17 @@ pub fn install_stylesheet(blur: bool) -> bool {
         settings.set_gtk_icon_theme_name(Some("Alder"));
     }
     let provider = gtk::CssProvider::new();
-    provider.load_from_string(&stylesheet(&tokens, Scheme::Light, blur));
+    let initial = appearance::current().unwrap_or(appearance::Appearance {
+        style: "light".into(),
+        accent: Choice::defaults(&tokens).accent,
+    });
+    provider.load_from_string(&stylesheet_for(&tokens, &initial, blur));
     gtk::style_context_add_provider_for_display(
         &display,
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
+    appearance::watch(move |a| provider.load_from_string(&stylesheet_for(&tokens, &a, blur)));
     true
 }
 

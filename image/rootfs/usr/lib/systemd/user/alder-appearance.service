@@ -1,12 +1,15 @@
 [Unit]
-Description=Alder appearance (writes the generated theme files for GTK apps)
+Description=Alder appearance (style and accent: the one writer of the generated theme files)
 PartOf=graphical-session.target
-# Apps started in the session must find the files already there: the workspace waits for this.
+# Apps started in the session must find the files already there: the service writes them before
+# it takes its bus name, and the workspace waits for the name.
 Before=alder-workspace.target
 After=basic.target
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/usr/libexec/alder-appearance sync
+Type=dbus
+BusName=dev.alderlinux.Appearance1
+ExecStart=/usr/libexec/alder-appearance serve
+Restart=always
+RestartSec=1
 Slice=session.slice

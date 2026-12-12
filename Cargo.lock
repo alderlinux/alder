@@ -6,7 +6,18 @@ version = 4
 name = "alder-appearance"
 version = "0.1.0"
 dependencies = [
+ "alder-appearance-core",
  "alder-theme-bridges",
+ "gio",
+ "glib",
+]
+
+[[package]]
+name = "alder-appearance-core"
+version = "0.1.0"
+dependencies = [
+ "alder-theme-bridges",
+ "proptest",
 ]
 
 [[package]]

@@ -124,3 +124,8 @@ pub fn gtk4_colours(tokens: &Tokens, choice: &Choice) -> Option<String> {
     s.push_str("}\n");
     Some(s)
 }
+
+/// The definitions for one palette with no media query: what GTK 3 reads.
+pub fn definitions_for(p: &Palette) -> String {
+    definitions(p, "", None)
+}

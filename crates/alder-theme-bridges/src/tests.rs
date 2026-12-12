@@ -272,6 +272,12 @@ fn dark_is_warm_charcoal_under_the_media_query() {
         "@define-color window_bg_color {};",
         css(t.dark.get("paper"))
     )));
+    assert_eq!(
+        t.dark.get("paper"),
+        palette(&t, Mode::Dark, &Choice::defaults(&t))
+            .unwrap()
+            .get("paper")
+    );
 }
 
 #[test]
@@ -386,4 +392,53 @@ mod props {
             prop_assert!(contrast(p.get("accent-text"), p.get("paper")) >= 4.5);
         }
     }
+}
+
+#[test]
+fn gtk3_file_is_the_active_mode_only() {
+    let t = tokens();
+    let c = Choice::defaults(&t);
+    let light = gtk3_css(&t, &c, Mode::Light).unwrap();
+    let dark = gtk3_css(&t, &c, Mode::Dark).unwrap();
+    assert!(light.starts_with(GENERATED_FIRST_LINE) && dark.starts_with(GENERATED_FIRST_LINE));
+    assert!(!light.contains("@media") && !dark.contains("@media"));
+    assert!(light.contains("@define-color window_bg_color #f7f4ed;"));
+    assert!(dark.contains(&format!(
+        "@define-color window_bg_color {};",
+        css(t.dark.get("paper"))
+    )));
+    for l in light.lines().skip(1).filter(|l| !l.is_empty()) {
+        assert!(l.starts_with("@define-color ") && l.ends_with(';'), "{l}");
+    }
+}
+
+#[test]
+fn the_kde_scheme_wears_the_paper_and_the_accent() {
+    let t = tokens();
+    let c = Choice::defaults(&t);
+    let s = colour_scheme(&t, &c, Mode::Light).unwrap();
+    assert!(s.contains("Name=Alder Light"));
+    assert!(s.contains("[Colors:Window]\nBackgroundNormal=247,244,237\n"));
+    assert!(s.contains("[Colors:Selection]\nBackgroundNormal=184,92,42\n"));
+    assert!(s.contains("[WM]\nactiveBackground=247,244,237\n"));
+    assert_eq!(
+        colour_scheme(&t, &c, Mode::Light),
+        colour_scheme(&tokens(), &c, Mode::Light)
+    );
+    assert!(
+        colour_scheme(&t, &c, Mode::Dark)
+            .unwrap()
+            .contains("Name=Alder Dark")
+    );
+    assert!(
+        colour_scheme(
+            &t,
+            &Choice {
+                accent: "x".into(),
+                ..c
+            },
+            Mode::Dark
+        )
+        .is_none()
+    );
 }
