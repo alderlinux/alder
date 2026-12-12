@@ -1,4 +1,4 @@
 [D-BUS Service]
-Name=org.alder.Notifyd
+Name=dev.alderlinux.Notifyd
 Exec=/usr/libexec/alder-notifyd
 SystemdService=alder-notifyd.service

@@ -259,7 +259,7 @@ fn main() -> glib::ExitCode {
         place: Cell::new(None),
     });
     let app = gtk::Application::builder()
-        .application_id("org.alder.Wallpaper")
+        .application_id("dev.alderlinux.Wallpaper")
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_activate(move |app| activate(app, &state));

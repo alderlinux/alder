@@ -48,7 +48,7 @@ fn entries_whose_file_is_gone_are_listed_as_missing() {
     let there = Path::parse(&there.to_string_lossy()).unwrap_or_else(|e| panic!("path: {e}"));
     let gone = Path::parse(&dir.path().join("gone.txt").to_string_lossy())
         .unwrap_or_else(|e| panic!("path: {e}"));
-    let app = AppId::new("org.alder.Files");
+    let app = AppId::new("dev.alderlinux.Files");
     let policy = RecentsPolicy::keep_last(10);
     recents
         .note_opened(&there, &app, Mtime::new(2000), &policy)

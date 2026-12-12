@@ -1,7 +1,7 @@
 //! `alder-appearance`: the appearance service and its command line.
 //!
 //! ```text
-//! alder-appearance serve                       apply the saved choice, then serve org.alder.Appearance1
+//! alder-appearance serve                       apply the saved choice, then serve dev.alderlinux.Appearance1
 //! alder-appearance sync                        apply the saved choice once and exit
 //! alder-appearance set style|accent <value>   ask the running service
 //! alder-appearance generate <dir>              write the committed copies (developers)

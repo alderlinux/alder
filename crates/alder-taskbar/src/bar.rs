@@ -12,12 +12,12 @@ use crate::{Shared, launch, previews, tray};
 
 /// Where the Alder mark is installed.
 const MARK: &str = "/usr/share/alder/alder-mark.svg";
-const LAUNCHER: &str = "org.alder.Launcher";
-const LAUNCHER_PATH: &str = "/org/alder/Launcher";
-const NOTIFYD: &str = "org.alder.Notifyd";
-const NOTIFYD_PATH: &str = "/org/alder/Notifyd";
-const QUICK_SETTINGS: &str = "org.alder.QuickSettings";
-const QUICK_SETTINGS_PATH: &str = "/org/alder/QuickSettings";
+const LAUNCHER: &str = "dev.alderlinux.Launcher";
+const LAUNCHER_PATH: &str = "/dev/alderlinux/Launcher";
+const NOTIFYD: &str = "dev.alderlinux.Notifyd";
+const NOTIFYD_PATH: &str = "/dev/alderlinux/Notifyd";
+const QUICK_SETTINGS: &str = "dev.alderlinux.QuickSettings";
+const QUICK_SETTINGS_PATH: &str = "/dev/alderlinux/QuickSettings";
 
 pub struct Bar {
     window: gtk::Window,
@@ -374,7 +374,7 @@ pub fn refresh(shared: &Shared) {
     }
 }
 
-/// The launcher is another process: `org.alder.Launcher`, reached through its exported actions.
+/// The launcher is another process: `dev.alderlinux.Launcher`, reached through its exported actions.
 /// The mark opens the search panel, the grid button the full-screen grid; each shows as pressed
 /// while its surface is open (the launcher's read-only `mode` state says which).
 fn wire_launcher(mark: &gtk::Button, grid: &gtk::Button) {
@@ -407,7 +407,7 @@ fn wire_launcher(mark: &gtk::Button, grid: &gtk::Button) {
 }
 
 /// The status group: the network, volume and battery icons in one button. A click opens quick
-/// settings (`org.alder.QuickSettings`); the button shows pressed while the panel is open. The
+/// settings (`dev.alderlinux.QuickSettings`); the button shows pressed while the panel is open. The
 /// icons are read when the bar starts, when the system reports a change, and when the panel
 /// closes (it is where the volume changes).
 fn wire_status(button: &gtk::Button, icons: &gtk::Box) {
@@ -471,7 +471,7 @@ fn css_classes(b: &gtk::Button, pressed: bool) -> Vec<&'static str> {
     v
 }
 
-/// The clock button: a click toggles the notification centre (`org.alder.Notifyd`, the same
+/// The clock button: a click toggles the notification centre (`dev.alderlinux.Notifyd`, the same
 /// process as the toasts). The service's read-only states say what to show beside the clock: the
 /// unread `count`, or the moon while `dnd` is on, and `mode` presses the button while open.
 fn wire_notifications(button: &gtk::Button, count: &gtk::Label, moon: &gtk::Image) {

@@ -114,7 +114,7 @@ fn activate(application: &gtk::Application) {
 
 fn main() -> glib::ExitCode {
     let application = gtk::Application::builder()
-        .application_id("org.alder.Taskbar")
+        .application_id("dev.alderlinux.Taskbar")
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     application.connect_activate(activate);
