@@ -45,6 +45,7 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | `alder-update` | edge | app | The update service and its interface: bootc and Flatpak behind ports, driving `alder-update-core`. |
 | **`alder-daylight`** | core | model | Which wallpaper mood (day, dusk, night) an instant belongs to: offline sunrise and sunset from the timezone's coordinates, fixed hours as the fallback, polar day and night. The schedule a later automatic dark mode can share. Sans-IO; property-tested. |
 | **`alder-wallpaper`**, **`alder-lockd`** | edge | app | The wallpaper's background layer surface; the bridge from logind's `Lock` to KWin's screen locker. |
+| **`xtask`** | edge | tools | Workspace maintenance commands. `cargo xtask graph` reports R1–R7 using Cargo's resolved dependencies and `rings.toml`; `--self-check` verifies the detector with planted edges and omissions. |
 | `alder-settings`, `alder-welcome`, `alder-installer` | edge | app | Alder's Settings (with the appearance service), first run, the installer's front end. |
 
 Not Rust, and outside the profile: `kwin/` (effects, scripts, the overview) and `session/` (the lock and login themes, session units), in QML and JavaScript; and, from M2, the window decoration, a fork of Breeze's in C++, which is the only C++ Alder writes. They hold no logic of their own, and their constants are generated from the tokens.
