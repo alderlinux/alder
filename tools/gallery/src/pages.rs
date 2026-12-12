@@ -76,6 +76,14 @@ pub const PAGES: &[Page] = &[
         build: crate::dialogs::jobs,
     },
     Page {
+        name: "open-in",
+        build: crate::open::menus,
+    },
+    Page {
+        name: "open-with",
+        build: crate::open::dialog,
+    },
+    Page {
         name: "chips",
         build: crate::small::chips,
     },

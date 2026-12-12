@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = fs.readFileSync(path.join(here, '../design/mockups/src/icons.js'), 'utf8');
 const icons = JSON.parse(src.slice(src.indexOf('{', src.indexOf('window.ICONS')), src.lastIndexOf('}') + 1));
-const names = `arrow-down arrow-up chevron-down house clock star folder-git-2 download image laptop usb server plus trash-2 chevron-left chevron-right
+const names = `check arrow-down arrow-up chevron-down house clock star folder-git-2 download image laptop usb server plus trash-2 chevron-left chevron-right
 search layout-grid list panel-right menu minus square x gauge monitor cpu memory-stick hard-drive network zap rocket boxes
 ellipsis-vertical settings sliders-horizontal palette keyboard bell user accessibility globe info eject
 refresh-cw file-text`.split(/\s+/).filter(Boolean);

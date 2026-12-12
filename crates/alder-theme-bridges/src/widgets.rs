@@ -109,6 +109,7 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("ring-dot", a("ring-dot")),
         ("pop-width", a("pop-width")),
         ("pop-pad", a("pop-pad")),
+        ("ow-width", a("ow-width")),
         ("mono", a("mono")),
         ("mono-font", a("mono-font")),
         ("mono-sm-font", a("mono-sm-font")),
@@ -347,6 +348,20 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 progressbar.alder-jobbar > trough { min-height: $meter-height; border-radius: $meter-height; background: $fill-2; border: none; box-shadow: none; background-image: none; }
 progressbar.alder-jobbar > trough > progress { min-height: $meter-height; border-radius: $meter-height; background-color: $accent; background-image: none; border: none; }
 progressbar.alder-jobbar.attention > trough > progress { background-color: $warn; }
+
+/* ---- the Open in menu and the Open with dialog ---- */
+.alder-menu { padding: $pal-pad; }
+button.alder-mi { min-height: $row-height; padding: 0 $row-pad; border-radius: $r-control; background: transparent; color: $ink;
+  box-shadow: none; border: none; font-weight: 470; }
+button.alder-mi:hover { background: $fill-2; }
+button.alder-mi:focus-visible, button.alder-li:focus-visible { outline: 2px solid $accent; outline-offset: -2px; }
+button.alder-mi:disabled { color: $ink-3; }
+button.alder-li { min-height: $pal-row-height; padding: $pal-row-pad-v $pal-row-pad-h; border-radius: $pal-row-radius; background: transparent;
+  box-shadow: none; border: none; color: $ink; }
+button.alder-li:hover { background: $fill-1; }
+button.alder-li.on { background: $accent-soft; }
+.alder-ow { min-width: $ow-width; }
+.alder-ow .alder-ogh { font-size: $fs-caption; font-weight: 620; color: $ink-3; letter-spacing: $caption-tracking; }
 
 /* ---- buttons, empty state, banner, toast ---- */
 button.alder-btn { min-height: $button-height; padding: 0 $button-pad; border-radius: $r-control; background: $fill-2; color: $ink;
