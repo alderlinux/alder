@@ -17,4 +17,5 @@ kwinrc [Windows] FocusPolicy, TitlebarDoubleClickCommand, CommandTitlebarWheelna
 kwinrc [Windows] ElectricBorderMaximize, ElectricBorderTiling           named keys (INI): desk: windows.snapping
 gsettings org.gnome.desktop.interface color-scheme, gtk-theme, accent-colornamed keys (GSettings): appearance: style, accent
 gsettings org.gnome.desktop.interface font-name, document-font-name, monospace-font-name, icon-theme, cursor-theme, cursor-sizenamed keys (GSettings): appearance: fonts.*, icon_theme, cursor.*
+gsettings org.gnome.desktop.wm.preferences button-layout                named keys (GSettings): desk: windows.buttons_left, windows.buttons_right
 exit 0

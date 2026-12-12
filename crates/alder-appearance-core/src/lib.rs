@@ -394,6 +394,13 @@ pub fn decide_all(tokens: &Tokens, inputs: &Inputs<'_>) -> Option<Plan> {
         gnome("icon-theme", cfg.text(&a::ICON_THEME)),
         gnome("cursor-theme", cfg.text(&a::CURSOR_THEME)),
         gnome("cursor-size", cfg.int(&a::CURSOR_SIZE).to_string()),
+        // GTK and libadwaita apps on Wayland read the title-bar buttons from here, ahead of
+        // `gtk-decoration-layout` in `settings.ini` (the end-to-end run).
+        Setting {
+            schema: "org.gnome.desktop.wm.preferences",
+            key: "button-layout",
+            value: derived::decoration_layout(inputs.desk),
+        },
     ]);
     p.keys = derived::key_writes(inputs);
     Some(p)

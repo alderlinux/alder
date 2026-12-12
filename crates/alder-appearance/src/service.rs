@@ -212,7 +212,7 @@ fn write_keys(plan: &Plan) -> Vec<KdeFile> {
 
 /// Tell KWin and running KDE apps that these files changed (the probe: KWin picks `kwinrc` up
 /// only on `reconfigure`).
-fn announce(changed: &[KdeFile]) {
+fn announce(changed: &[KdeFile], plan: &Plan) {
     let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
         return;
     };
@@ -236,6 +236,27 @@ fn announce(changed: &[KdeFile]) {
                 }
             },
         );
+    }
+    // KDE's own change notice, which KWin's keyboard layouts (and any KConfigWatcher) listen
+    // for: a write by hand is silent. It names the group and the keys of each changed file.
+    for file in changed {
+        let mut groups: std::collections::BTreeMap<String, Vec<Vec<u8>>> =
+            std::collections::BTreeMap::new();
+        for k in plan.keys.iter().filter(|k| k.file == *file) {
+            groups
+                .entry(k.group.to_owned())
+                .or_default()
+                .push(k.key.as_bytes().to_vec());
+        }
+        if let Err(e) = conn.emit_signal(
+            None,
+            &format!("/{}", file.name()),
+            "org.kde.kconfig.notify",
+            "ConfigChanged",
+            Some(&(groups,).to_variant()),
+        ) {
+            tracing::warn!("ConfigChanged {}: {e}", file.name());
+        }
     }
     // KGlobalSettings change types: fonts 1, icons 4, cursor 5.
     let kinds: &[i32] = if changed.contains(&KdeFile::Kdeglobals) {
@@ -271,7 +292,7 @@ pub fn apply_plan(plan: &Plan, before: Option<&Plan>) -> Result<(), Error> {
     write_settings(plan);
     let changed = write_keys(plan);
     if !changed.is_empty() {
-        announce(&changed);
+        announce(&changed, plan);
     }
     // Plasma's own tool makes the scheme current and tells KWin and the services to reload it.
     let colours = |p: &Plan| {

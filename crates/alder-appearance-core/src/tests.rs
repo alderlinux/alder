@@ -378,6 +378,11 @@ mod derived_tests {
                 .iter()
                 .any(|s| s.key == "icon-theme" && s.value == "papirus")
         );
+        assert!(
+            p.settings
+                .iter()
+                .any(|s| s.key == "button-layout" && s.value == "icon:close")
+        );
     }
 
     #[test]
