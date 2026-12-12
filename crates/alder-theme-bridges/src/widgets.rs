@@ -297,13 +297,13 @@ mod tests {
     /// A grove dye is a style of the monogram only: no other class uses it.
     #[test]
     fn a_dye_is_used_by_monograms_only() {
-        let t = Tokens::load().unwrap();
-        let css = stylesheet(&t, Scheme::Light, false);
-        for line in css
-            .lines()
-            .filter(|l| l.contains("@alder-grove-") && !l.starts_with("@define-color"))
-        {
-            assert!(line.trim_start().starts_with(".alder-mono"), "{line}");
+        for (_, css) in sheets() {
+            for line in css
+                .lines()
+                .filter(|l| l.contains("@alder-grove-") && !l.starts_with("@define-color"))
+            {
+                assert!(line.trim_start().starts_with(".alder-mono"), "{line}");
+            }
         }
     }
 
