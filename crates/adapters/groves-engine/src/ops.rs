@@ -46,6 +46,10 @@ pub struct Engine {
     pub mode: FlatpakMode,
 }
 
+/// The turn to make or start a container: the lock is released when this is dropped (the file
+/// is closed).
+struct Turn(#[expect(dead_code, reason = "held for its Drop")] std::fs::File);
+
 impl Engine {
     /// Connect to the user's Podman and prepare the bundled scripts.
     ///
@@ -180,6 +184,8 @@ impl Engine {
             }
         }
         check()?;
+        // The making and the first start are one turn; the long wait for the setup is not.
+        let turn = self.one_at_a_time()?;
         progress(format!("Creating {name}"), "Making the container".into());
         self.client
             .create_container(&container_spec(def, &self.host))?;
@@ -187,7 +193,29 @@ impl Engine {
         check()?;
         progress(format!("Starting {name}"), "First start".into());
         self.client.start_container(name)?;
+        drop(turn);
         self.wait_ready(name, cancel, progress)
+    }
+
+    /// Wait for the turn to make or start a container. Podman 5.7 fails a container made or
+    /// started with a user namespace (`keep-id`) while another is: "container uses ID mappings
+    /// ... but doesn't map UID 0" (3 of 6 runs of four groves made at once, through the engine).
+    /// The turn is a file lock in the user's runtime directory, so it holds between threads,
+    /// between engines and between programs (the app and `groves run`), as Podman's user is
+    /// one. It is held for the Podman calls only, not for the wait for the setup.
+    fn one_at_a_time(&self) -> Result<Turn, EngineError> {
+        let dir = std::env::var_os("XDG_RUNTIME_DIR")
+            .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+        let path = dir.join(format!("groves-make-{}.lock", self.host.uid));
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(|e| EngineError::Launch(format!("could not open {}: {e}", path.display())))?;
+        file.lock()
+            .map_err(|e| EngineError::Launch(format!("could not take the turn: {e}")))?;
+        Ok(Turn(file))
     }
 
     fn wait_ready(
@@ -250,7 +278,9 @@ impl Engine {
     ///
     /// Podman errors.
     pub fn start(&self, name: &str) -> Result<(), EngineError> {
+        let turn = self.one_at_a_time()?;
         self.client.start_container(name)?;
+        drop(turn);
         self.wait_running(name);
         self.seed_shell_profile(name);
         Ok(())
