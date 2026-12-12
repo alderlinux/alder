@@ -246,8 +246,15 @@ pub fn remove(
 
 /// Carry out an `alder-apps` offer for a grove: what is installed is read now, the plan comes
 /// from [`crate::open::launches`], and the adapter's launcher starts it. A refusal or a failed
-/// launch is a toast in the words of the typed error.
-pub fn launch(tx: Tx, job: crate::open::Job, subject: crate::open::Subject, roots: Roots) {
+/// launch is a toast in the words of the typed error. `token` is the `xdg-activation` token the
+/// caller took on the main thread at the click, so the launched app may take focus.
+pub fn launch(
+    tx: Tx,
+    job: crate::open::Job,
+    subject: crate::open::Subject,
+    roots: Roots,
+    token: Option<String>,
+) {
     spawn(move || {
         use alder_apps::open::{Launcher, Snapshot};
         use alder_apps_gio::{Dirs, GioApps, GioLauncher};
@@ -257,7 +264,7 @@ pub fn launch(tx: Tx, job: crate::open::Job, subject: crate::open::Subject, root
             Ok(plan) => plan,
             Err(words) => return tx.emit(Msg::Toast(words)),
         };
-        let launcher = GioLauncher::without_token();
+        let launcher = GioLauncher::new(move || token.clone());
         for step in &plan {
             if let Err(e) = launcher.launch(step) {
                 return tx.emit(Msg::Toast(crate::open::failed(job, &e)));
