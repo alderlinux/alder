@@ -18,10 +18,6 @@ fn fill(template: &str, values: &[(&str, String)]) -> String {
     out
 }
 
-/// The opacity of the info colour behind an info banner's icon and strip (`color-mix(... 7%)` in
-/// `editor.css`, rounded up to the nearest step the tokens use for washes).
-const INFO_WASH: f32 = 0.12;
-
 /// The opacity of the card shadow's soft edge (`elevation.card`: `#0F1A140F`).
 const CARD_SHADOW: f32 = 0.06;
 
@@ -162,7 +158,7 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("warn-text", rgba(p.get("warn-text"))),
         ("danger-soft", rgba(p.get("danger-soft"))),
         ("danger-text", rgba(p.get("danger-text"))),
-        ("info-soft", rgba(p.get("info").faded(INFO_WASH))),
+        ("info-soft", rgba(p.get("info-soft"))),
         ("r-card", px(t.radius("card"))),
         ("r-panel", px(t.radius("panel"))),
         (
