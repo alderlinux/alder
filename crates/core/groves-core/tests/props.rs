@@ -248,7 +248,7 @@ fn terminal_choice_prefers_ghostty_then_xdg_then_table() {
 #[test]
 fn vscode_uri_hex_encodes_the_container() {
     let u = groves_core::launch::vscode_folder_uri("rust", "/home/user/Projects");
-    assert_eq!(u, "vscode-remote://attached-container+7b22636f6e7461696e65724e616d65223a222f72757374227d/home/user/Projects");
+    assert_eq!(u, "vscode-remote://attached-container+7b22636f6e7461696e65724e616d65223a2272757374227d/home/user/Projects");
 }
 
 #[test]

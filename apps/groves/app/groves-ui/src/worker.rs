@@ -273,6 +273,29 @@ pub fn launch(
     });
 }
 
+/// Ask what VS Code still needs before it can attach to a grove, and whether the user agreed to
+/// that before (#308). Reads files and asks Flatpak, so it runs off the main thread.
+pub fn check_code(engine: Arc<Engine>, tx: Tx, id: GroveId, token: Option<String>) {
+    spawn(move || {
+        let setup = groves_engine::VscodeSetup::detect(&engine.paths);
+        tx.emit(Msg::CodeChecked(
+            id,
+            setup.missing(),
+            setup.consented(),
+            token,
+        ));
+    });
+}
+
+/// Set VS Code up for groves: the extension and the way to Podman. The user has agreed.
+pub fn prepare_code(engine: Arc<Engine>, tx: Tx, id: GroveId, token: Option<String>) {
+    spawn(move || {
+        let setup = groves_engine::VscodeSetup::detect(&engine.paths);
+        let result = setup.set_up().map_err(|e| e.to_string());
+        tx.emit(Msg::CodePrepared(id, result, token));
+    });
+}
+
 /// Change a grove's limits, then report what was asked for.
 pub fn change_limits(
     engine: Arc<Engine>,

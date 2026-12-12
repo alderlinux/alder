@@ -14,6 +14,7 @@ mod ops;
 mod paths;
 mod scripts;
 mod store;
+mod vscode;
 
 pub use error::EngineError;
 pub use export::Export;
@@ -26,3 +27,4 @@ pub use store::{
     append_history, default_name, forget_history, load_default, load_definitions, load_history,
     save_default, save_definitions, set_default_by_name,
 };
+pub use vscode::{Need as VscodeNeed, Setup as VscodeSetup};

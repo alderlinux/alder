@@ -584,6 +584,28 @@ pub fn confirm_reset(sender: &ComponentSender<App>, def: &Definition) {
     dialog.present(parent().as_ref());
 }
 
+/// Open in VS Code, the first time: says what will be set up, and that it comes from Microsoft.
+pub fn confirm_code_setup(sender: &ComponentSender<App>, id: groves_kernel::GroveId) {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Set up VS Code for groves?")
+        .body(
+            "VS Code reaches a grove through Microsoft's Dev Containers extension. Groves will install it into VS Code from the Visual Studio Marketplace, and give VS Code a small helper that passes its container commands to Podman.\n\nThis is done once. Nothing in your VS Code settings changes.",
+        )
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("install", "Set up and open");
+    dialog.set_response_appearance("install", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("install"));
+    dialog.set_close_response("cancel");
+    let tx = sender.input_sender().clone();
+    dialog.connect_response(None, move |_, response| {
+        if response == "install" {
+            tx.emit(Msg::CodeSetupConfirmed(id.clone()));
+        }
+    });
+    dialog.present(parent().as_ref());
+}
+
 /// The package manager's output so far.
 pub fn show_log(_sender: &ComponentSender<App>, name: &str, log: &str) {
     let dialog = adw::Dialog::builder()

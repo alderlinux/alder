@@ -93,6 +93,13 @@ pub enum Msg {
     // Actions.
     OpenTerminal(GroveId),
     OpenCode(GroveId),
+    /// What VS Code still needs before it can attach (#308), the user's agreement on record, and the
+    /// activation token taken at the click.
+    CodeChecked(GroveId, groves_engine::VscodeNeed, bool, Option<String>),
+    /// The user agreed to set VS Code up.
+    CodeSetupConfirmed(GroveId),
+    /// VS Code is set up, or why not.
+    CodePrepared(GroveId, Result<(), String>, Option<String>),
     OpenHome(GroveId),
     Start(GroveId),
     Stop(GroveId),
@@ -432,7 +439,15 @@ impl App {
         }
     }
 
-    fn open(&mut self, id: &GroveId, kind: Open, sender: &ComponentSender<Self>) {
+    /// Open the grove in `kind`'s app. `token` is the `xdg-activation` token taken on the main
+    /// thread at the click, so the launched app may take focus.
+    fn open(
+        &mut self,
+        id: &GroveId,
+        kind: Open,
+        token: Option<String>,
+        sender: &ComponentSender<Self>,
+    ) {
         let (Some(engine), Some(i)) = (self.engine(), self.index(id)) else {
             return;
         };
@@ -442,8 +457,6 @@ impl App {
         };
         let tx = sender.input_sender().clone();
         let job = kind.job();
-        // The token is taken here, on the main thread, at the click: a worker cannot ask the display.
-        let token = alder_ui::activation_token();
         let go = move |_: Arc<Engine>, tx: relm4::Sender<Msg>| {
             worker::launch(tx, job, subject, roots, token)
         };
@@ -981,8 +994,41 @@ impl App {
                 }
                 Err(e) => self.toast = Some(format!("Could not change the limits: {e}")),
             },
-            Msg::OpenTerminal(id) => self.open(&id, Open::Terminal, &sender),
-            Msg::OpenCode(id) => self.open(&id, Open::Code, &sender),
+            Msg::OpenTerminal(id) => {
+                // The token is taken on the main thread, at the click: a worker cannot ask the display.
+                let token = alder_ui::activation_token();
+                self.open(&id, Open::Terminal, token, &sender);
+            }
+            Msg::OpenCode(id) => {
+                let token = alder_ui::activation_token();
+                if let Some(engine) = self.engine() {
+                    worker::check_code(engine, sender.input_sender().clone(), id, token);
+                }
+            }
+            Msg::CodeChecked(id, need, consented, token) => {
+                if need.is_none() {
+                    self.open(&id, Open::Code, token, &sender);
+                } else if consented {
+                    // Agreed before (the extension was removed since): repair it without asking.
+                    self.toast = Some("Setting up VS Code for groves".into());
+                    if let Some(engine) = self.engine() {
+                        worker::prepare_code(engine, sender.input_sender().clone(), id, token);
+                    }
+                } else {
+                    dialogs::confirm_code_setup(&sender, id);
+                }
+            }
+            Msg::CodeSetupConfirmed(id) => {
+                self.toast = Some("Setting up VS Code for groves".into());
+                let token = alder_ui::activation_token();
+                if let Some(engine) = self.engine() {
+                    worker::prepare_code(engine, sender.input_sender().clone(), id, token);
+                }
+            }
+            Msg::CodePrepared(id, result, token) => match result {
+                Ok(()) => self.open(&id, Open::Code, token, &sender),
+                Err(e) => self.toast = Some(e),
+            },
             Msg::OpenHome(id) => {
                 if let (Some(e), Some(g)) =
                     (self.engine(), self.groves.iter().find(|g| g.def.id == id))
