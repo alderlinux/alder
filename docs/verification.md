@@ -121,10 +121,11 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 
 ### File operations (`alder-fileops`)
 
-`alder_fileops::save`; the kernel's claims F1 to F8 and F10 follow with `alder-fileops-kernel` (#321, #322) and the undo journal (#325).
+`alder_fileops::{save, journal}`; the kernel's claims F1 to F7 and F10 are under "File operations: the kernel".
 
 | Claim | Statement | How |
 | --- | --- | --- |
+| F8 `undo_is_inverse` | The recorded undo of a Trash, a rename or a same-device move, applied to the result, restores names, places, identities and times. It refuses with a typed error when anything it depends on changed (the moved entry's stamp, the old place being free, its folder, the item in the Trash), checks everything before the first effect so a refusal changes nothing, and never guesses. | Property-tested (`f8_undo_is_inverse`, `f8_a_refused_undo_changes_nothing`) on `MemFs`. A disk error half-way through a multi-item undo leaves what was put back and keeps the rest in the journal (`UndoError::Failed`); that is example-tested, not a property. Not proved. |
 | F9 `save_is_atomic_and_never_stale` | A save is temporary file, sync, rename. Cut at any effect, the file holds the old or the new text. A save is refused when the stamp on disk is not the one opened, unless it carries an `OverwritePermit` for the version on disk. | Fault-tested on `MemFs`, cut after every effect (`f9_cut_after_every_effect`), and property-tested (`f9_save_is_atomic_and_never_stale`, `f9_stale_save_is_refused`). Not proved; the rename's atomicity and the window between the last check and the rename are the adapter's, assumed. |
 
 ### Home backup: a backup never loses the last one, a restore never replaces unasked
