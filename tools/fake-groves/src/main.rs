@@ -60,7 +60,7 @@ fn main() {
             .register_object(PATH, &info)
             .method_call(move |_, _, _, _, method, params, invocation| match method {
                 "List" => invocation.return_value(Some(&(rows.borrow().clone(),).to_variant())),
-                "Start" | "Stop" | "OpenTerminal" | "OpenEditor" => {
+                "Start" | "Stop" | "OpenTerminal" => {
                     let known = params
                         .get::<(String,)>()
                         .is_some_and(|(n,)| rows.borrow().iter().any(|r| r.0 == n));

@@ -26,7 +26,6 @@ pub const METHODS: &[&str] = &[
     "Start",
     "Stop",
     "OpenTerminal",
-    "OpenEditor",
     "Definitions",
     "LeaveOut",
     "Rebuild",
@@ -110,7 +109,7 @@ impl Bridge {
                 call(&shared, &records, &tx, method, &params, invocation);
             })
             .property(|_, _, _, _, name| match name {
-                "Version" => 1u32.to_variant(),
+                "Version" => 2u32.to_variant(),
                 _ => ().to_variant(),
             })
             .build();
@@ -205,7 +204,6 @@ fn call(
         "Start" => Msg::Start(entry.id),
         "Stop" => Msg::Stop(entry.id),
         "OpenTerminal" => Msg::OpenTerminal(entry.id),
-        "OpenEditor" => Msg::OpenCode(entry.id),
         other => {
             invocation.return_dbus_error(
                 "org.freedesktop.DBus.Error.UnknownMethod",

@@ -61,6 +61,8 @@ pub enum Msg {
     // Navigation.
     Show(Page),
     ShowNamed(String),
+    /// The door: show this grove's page, if there is such a grove, and raise the window.
+    ShowGrove(String),
     /// Development aid: `name:action` (update, stop, start, delete).
     ActNamed(String),
     Search(String),
@@ -185,6 +187,8 @@ pub struct App {
     pub default_grove: Option<GroveId>,
     pub toast: Option<String>,
     pub toast_seq: u64,
+    /// A grove the door named before the list was read: shown when it arrives, if it does.
+    pending_show: Option<String>,
     pub refreshing: bool,
     pub refresh_again: bool,
     dbus: crate::dbus::Bridge,
@@ -433,19 +437,13 @@ impl App {
             return;
         };
         let Some(g) = self.groves.get(i) else { return };
-        let name = g.def.name.to_string();
-        let home = groves_core::spec::grove_home(&g.def, &engine.host);
-        let projects = format!("{home}/Projects");
-        let folder = if std::path::Path::new(&projects).is_dir() {
-            projects
-        } else {
-            home
+        let Some((subject, roots)) = open_subject(g, &engine) else {
+            return;
         };
         let tx = sender.input_sender().clone();
-        let go = move |engine: Arc<Engine>, tx: relm4::Sender<Msg>| match kind {
-            Open::Code => worker::launch_code(engine, tx, name, folder),
-            Open::Terminal => worker::launch_terminal(engine, tx, name),
-        };
+        let job = kind.job();
+        let go =
+            move |_: Arc<Engine>, tx: relm4::Sender<Msg>| worker::launch(tx, job, subject, roots);
         if matches!(g.state, State::Stopped) {
             // Either Open action starts a stopped grove first.
             if let Some(Command::StartContainer) = self.apply(id, Event::Start) {
@@ -503,6 +501,7 @@ impl SimpleComponent for App {
             default_grove: None,
             toast: None,
             toast_seq: 0,
+            pending_show: None,
             refreshing: false,
             refresh_again: false,
             dbus: crate::dbus::Bridge::default(),
@@ -530,6 +529,7 @@ impl SimpleComponent for App {
         autocreate_hook(&sender);
         screenshot_hook(&root, &sender);
         keep_serving(&root);
+        door(&sender);
         let widgets = Widgets {
             ui,
             rendered: widgets::Rendered::default(),
@@ -638,6 +638,9 @@ impl App {
             }
             Msg::Snapshot(Ok((_defs, snap))) => {
                 self.merge(snap, &sender);
+                if let Some(name) = self.pending_show.take() {
+                    sender.input(Msg::ShowGrove(name));
+                }
                 if let Some(engine) = self.engine() {
                     worker::load_exports(engine, tx.clone());
                 }
@@ -737,6 +740,18 @@ impl App {
             }
             Msg::ShowNamed(n) if n == "@apps" => self.page = Page::Apps,
             Msg::ShowNamed(n) if n == "@images" => self.page = Page::Images,
+            Msg::ShowGrove(n) => {
+                let known = self.groves.iter().map(|g| g.def.name.as_str());
+                if let Some(name) = crate::open::grove_named(known, &n) {
+                    if let Some(g) = self.groves.iter().find(|g| g.def.name.as_str() == name) {
+                        self.page = Page::Detail(g.def.id.clone());
+                    }
+                } else if !matches!(self.connection, Connection::Ready(_)) || self.groves.is_empty()
+                {
+                    // The list is not read yet; the name may be a grove that is about to appear.
+                    self.pending_show = Some(n);
+                }
+            }
             Msg::ShowNamed(n) => {
                 if let Some(g) = self.groves.iter().find(|g| g.def.name.as_str() == n) {
                     self.page = Page::Detail(g.def.id.clone());
@@ -969,13 +984,15 @@ impl App {
                 if let (Some(e), Some(g)) =
                     (self.engine(), self.groves.iter().find(|g| g.def.id == id))
                 {
-                    let home = groves_core::spec::grove_home(&g.def, &e.host);
-                    let uri = relm4::gtk::gio::File::for_path(&home).uri();
-                    if let Err(e) = relm4::gtk::gio::AppInfo::launch_default_for_uri(
-                        &uri,
-                        relm4::gtk::gio::AppLaunchContext::NONE,
-                    ) {
-                        self.toast = Some(format!("Could not open {home}: {e}"));
+                    if let Some((mut subject, roots)) = open_subject(g, &e) {
+                        // The grove's home itself, not its Projects folder.
+                        subject.folder = groves_core::spec::grove_home(&g.def, &e.host).into();
+                        worker::launch(
+                            sender.input_sender().clone(),
+                            crate::open::Job::Files,
+                            subject,
+                            roots,
+                        );
                     }
                 }
             }
@@ -1169,6 +1186,47 @@ impl App {
 enum Open {
     Terminal,
     Code,
+}
+
+impl Open {
+    fn job(self) -> crate::open::Job {
+        match self {
+            Self::Terminal => crate::open::Job::Terminal,
+            Self::Code => crate::open::Job::Code,
+        }
+    }
+}
+
+/// The grove as an `alder-apps` offer needs it, and the places paths are told apart by. A stopped
+/// grove is given as running: Groves starts it first, and only then launches.
+fn open_subject(
+    g: &Grove,
+    engine: &Engine,
+) -> Option<(crate::open::Subject, groves_core::location::Roots)> {
+    use groves_core::port::GroveState;
+    let name = groves_kernel::GroveName::parse(g.def.name.as_str()).ok()?;
+    let home = std::path::PathBuf::from(groves_core::spec::grove_home(&g.def, &engine.host));
+    let state = match g.state {
+        State::Running | State::Stopped => GroveState::Running,
+        State::Updating(_) => GroveState::Updating,
+        State::Creating => GroveState::Creating,
+        State::Error(..) => GroveState::Error,
+        State::ImageMissing => GroveState::ImageMissing,
+        State::Deleting => GroveState::Deleting,
+    };
+    let user = std::path::PathBuf::from(&engine.host.home);
+    let roots = groves_core::location::Roots {
+        groves: user.join("Groves"),
+        home: user,
+    };
+    Some((
+        crate::open::Subject {
+            name,
+            folder: crate::open::folder_of(&home),
+            state,
+        },
+        roots,
+    ))
 }
 
 impl App {
@@ -1371,6 +1429,7 @@ fn keep_serving(window: &adw::ApplicationWindow) {
 pub fn run() -> ExitCode {
     crate::fonts::install();
     let app = RelmApp::new(APP_ID);
+    handle_command_line();
     app.run::<App>(());
     ExitCode::SUCCESS
 }
@@ -1478,6 +1537,39 @@ fn autocreate_hook(sender: &ComponentSender<App>) {
             }));
         });
     }
+}
+
+/// Groves' door (#476): `groves --grove NAME`, and the application's `show-grove` action, raise the
+/// window on that grove's page. A name that is not a grove raises the window where it was.
+const SHOW_GROVE: &str = "show-grove";
+
+fn door(sender: &ComponentSender<App>) {
+    use gtk::gio::prelude::*;
+    let app = relm4::main_application();
+    let action = gtk::gio::SimpleAction::new(SHOW_GROVE, Some(gtk::glib::VariantTy::STRING));
+    let s = sender.input_sender().clone();
+    action.connect_activate(move |_, name| {
+        if let Some(name) = name.and_then(|v| v.get::<String>()) {
+            s.emit(Msg::ShowGrove(name));
+        }
+    });
+    app.add_action(&action);
+}
+
+/// Read the command line as a door. The first process to run is the application and the others
+/// hand their arguments to it; each shows the window and then names the grove.
+fn handle_command_line() {
+    use gtk::gio::prelude::*;
+    let app = relm4::main_application();
+    app.set_flags(app.flags() | gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE);
+    app.connect_command_line(|app, line| {
+        let args: Vec<std::ffi::OsString> = line.arguments().into_iter().skip(1).collect();
+        app.activate();
+        if let Some(name) = crate::open::door_grove(&args) {
+            app.activate_action(SHOW_GROVE, Some(&name.as_str().to_variant()));
+        }
+        gtk::glib::ExitCode::SUCCESS
+    });
 }
 
 #[cfg(test)]
