@@ -1,9 +1,8 @@
 //! The kit's widgets: each is a plain GTK widget built from an `alder-view` value by a function
 //! `f(view)`. It keeps no state it cannot rebuild, decides nothing, and reaches the world through
 //! nothing but the callbacks it is given. Colours, radii, sizes and gaps come from the generated
-//! stylesheet ([`css`]); a widget names a CSS class, never a value.
+//! stylesheet (`alder-theme-bridges`); a widget names a CSS class, never a value.
 
-pub(crate) mod css;
 mod frame;
 mod header;
 mod icons;

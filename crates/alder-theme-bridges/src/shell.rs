@@ -133,7 +133,7 @@ window.alder-bar .clock .d {{ font-size: {clock_d}px; font-weight: 450; color: @
     s.push_str(&centre(t, p, blur));
     s.push_str(&tray(t, p, blur));
     s.push_str(&previews(t, p, blur));
-    s.push_str(&crate::widgets::css::build(t, p));
+    s.push_str(&crate::widgets::build(t, p));
     s
 }
 

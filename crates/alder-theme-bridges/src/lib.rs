@@ -16,6 +16,7 @@ mod colour;
 pub mod kde;
 pub mod libadwaita;
 mod shell;
+mod widgets;
 
 pub use alder_tokens::{Palette, Rgba, Tokens};
 pub use choice::{Choice, Mode, palette, with_accent};

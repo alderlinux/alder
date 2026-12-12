@@ -4,7 +4,7 @@
 
 use alder_tokens::{Palette, Tokens};
 
-use crate::rgba;
+use crate::colour::rgba;
 
 /// Substitutes `$name` placeholders so the CSS reads like CSS.
 fn fill(template: &str, values: &[(&str, String)]) -> String {
@@ -150,28 +150,35 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::{Scheme, stylesheet};
+    use crate::{Choice, Mode, Tokens, palette, shell_stylesheet};
+
+    fn sheets() -> Vec<(Tokens, String)> {
+        let t = Tokens::load().unwrap();
+        let default = Choice::defaults(&t);
+        [Mode::Light, Mode::Dark]
+            .into_iter()
+            .map(|m| {
+                let p = palette(&t, m, &default).unwrap();
+                let css = shell_stylesheet(&t, &p, false);
+                (t.clone(), css)
+            })
+            .collect()
+    }
 
     /// The frame's CSS carries the tokens' metrics and leaves no placeholder behind.
     #[test]
-    fn the_frame_css_is_filled_from_tokens() {
-        let t = Tokens::load().unwrap();
-        for scheme in [Scheme::Light, Scheme::Dark] {
-            let css = stylesheet(&t, scheme, false);
-            assert!(css.contains(&format!(
-                "min-width: {}px",
-                t.app("sidebar-width").unwrap_or(0.0)
-            )));
-            assert!(css.contains(&format!(
-                "min-height: {}px",
-                t.app("row-height").unwrap_or(0.0)
-            )));
-            assert!(css.contains(&format!(
-                "min-height: {}px",
-                t.app("header-height").unwrap_or(0.0)
-            )));
-            let frame = &css[css.find("the kit: app window frame").unwrap()..];
+    fn the_widget_css_is_filled_from_tokens() {
+        for (t, css) in sheets() {
+            for (name, prop) in [
+                ("sidebar-width", "min-width"),
+                ("row-height", "min-height"),
+                ("header-height", "min-height"),
+            ] {
+                let want = format!("{prop}: {}px", t.app(name).unwrap_or(0.0));
+                assert!(css.contains(&want), "{want}");
+            }
+            let at = css.find("the kit: app window frame").unwrap();
+            let frame = css.get(at..).unwrap();
             assert!(!frame.contains('$'), "an unfilled placeholder");
             assert!(!frame.contains('#'), "a hand-written colour");
         }
@@ -179,11 +186,11 @@ mod tests {
 
     #[test]
     fn grove_dyes_are_defined_for_every_dye() {
-        let t = Tokens::load().unwrap();
-        let css = stylesheet(&t, Scheme::Light, false);
-        for dye in alder_view::Dye::ALL {
-            assert!(css.contains(&format!("@define-color alder-grove-{} ", dye.token())));
-            assert!(css.contains(&format!(".alder-mono.{} ", dye.token())));
+        for (t, css) in sheets() {
+            for name in t.grove.names() {
+                assert!(css.contains(&format!("@define-color alder-grove-{name} ")));
+                assert!(css.contains(&format!(".alder-mono.{name} ")));
+            }
         }
     }
 }
