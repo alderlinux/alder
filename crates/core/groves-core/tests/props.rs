@@ -406,11 +406,27 @@ mod detail {
             Err(Refused::Cores { have: 8 })
         );
         assert!(validate(None, None, 8, 1 << 34).is_ok());
-        let none = update_body(None, None);
-        assert_eq!(none.cpu.unwrap().quota, -1);
+        let none = update_body(None, None, 8);
+        assert_eq!(none.cpu.unwrap().quota, 800_000);
         assert_eq!(none.memory.unwrap().limit, -1);
-        let some = update_body(Some(2), Some(1 << 30));
+        let some = update_body(Some(2), Some(1 << 30), 8);
         assert_eq!(some.cpu.unwrap().quota, 200_000);
+    }
+
+    proptest! {
+        // GL2: removing the CPU limit never throttles: its quota is at least that of any limit
+        // `validate` accepts, and a limit of n cores is n periods.
+        #[test]
+        fn gl2_no_limit_is_never_a_throttle(cores in 1u32..=512, n in 1u32..=512) {
+            let none = update_body(None, None, cores).cpu.unwrap();
+            prop_assert!(none.quota > 0, "a removal is never -1 or 0");
+            prop_assert_eq!(none.quota, i64::from(cores) * none.period as i64);
+            if validate(Some(n), None, cores, 1 << 34).is_ok() {
+                let some = update_body(Some(n), None, cores).cpu.unwrap();
+                prop_assert_eq!(some.quota, i64::from(n) * some.period as i64);
+                prop_assert!(none.quota >= some.quota);
+            }
+        }
     }
 }
 
