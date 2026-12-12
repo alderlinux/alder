@@ -333,13 +333,53 @@ Alder's own Settings, a GTK 4 and libadwaita app.
 - **S** Welcome opens on the first sign-in and is an ordinary window with an icon in the taskbar.
 - **S** "Your apps" shows Terminal, VS Code and Chrome with their real state: ready, or installing with a
   measured progress bar and size.
-- **S** "Start here" has four rows: the launcher, the first grove, more apps, and appearance. Each opens the
+- **S** "Start here" has five rows: restoring from a backup, the launcher, the first grove, more apps, and appearance. Each opens the
   thing it names.
 - **S** The switch decides whether Welcome opens at the next sign-in. Done closes it.
 - **L** The left panel is the dusk wallpaper with the brand serif. This is one of the few places the serif
   appears.
 
 **Depends on:** Flatpak's installation progress for the three apps.
+
+### Backup: `13c` to `13f`, `m2-2b`, `m2-2c`
+
+Home backup, drawn from the [RFC](../docs/rfcs/2026-12-12-home-backup.md); example data only (Rowan's laptop and Rowan's drive). Points are `DP-13C-<n>` and so on. Copper is the primary action of each view and nothing else.
+
+#### `13c-settings-backup.png` and `13d-settings-backup-dark.png`: the page, set up
+
+- **S** "Backup" is a row in the sidebar's third group, after Accounts. The page opens on one sentence: what a backup is.
+- **S** Location is one row: the drive's name, the folder `Alder Backup/<computer>/Home` and the free space, with Change…. Beneath it, quietly, that the copy is not encrypted, and where the files are on the drive.
+- **S** Back up now is the page's one copper button, beside "Last backup: Today, 08:02" with its file count and size.
+- **S** "Back up when this drive is connected" is a switch, in its own card.
+- **S** "Left out of the backup" lists Caches, Trash, downloaded packages and build caches, apps' own files, Groves' containers and images, and the folders the person added, each with a remove button. Groves' containers and images say "Always left out" and have no remove button. "Add a folder…" is the last row.
+- **S** "Restore from a backup…" is the last card, with a chevron. No schedule, no history, no second location, no encryption switch.
+- **L** `13d` is the same page in warm charcoal; copper is the accent only on Back up now, the switch and the focus.
+
+#### `13e-settings-backup-states.png`: the states of the page
+
+- **S** Not set up: an empty state with one copper button, "Choose a drive or folder…".
+- **S** Running: progress in files and bytes, and Cancel; the other controls stay.
+- **S** The drive is not connected: a "Not connected" pill, Back up now disabled, and the last backup named with its age.
+- **S** Finished with files that could not be read: the count is a row that opens the list; the rest was copied.
+- **S** Failed because the drive was removed: says so and that the last backup, with its time, is intact.
+- **S** A drive that cannot be used is refused with the reason (exFAT cannot keep links and permissions) and the way out: Open Disks, or Choose another.
+- **S** A backup this account cannot read, and a setting kept by another tool, use the words of #662: the first says nothing was copied and what to do; the second says which setting did not change and that its file is kept elsewhere, and offers Show in Files.
+
+#### `13f-settings-restore.png`: restoring, four steps in one dialog
+
+- **S** The dialog says "n of 4" in its header. Step 1 lists the backups found on the drive by computer, date, size and number of groves; a backup this account cannot read is listed, greyed, with why and what to do, and cannot be chosen.
+- **S** Step 2 states, before anything is written, how many files will be added, how many are already here and how many differ, then the one choice for the ones that differ: Keep the files on this computer, or Use the backup's files ("moved to the Trash first").
+- **S** Neither choice is selected, and Restore is disabled, with "Choose one to go on", until one is.
+- **S** Step 2 names the groves that will be rebuilt from their images, and any whose name is taken, which is left as it is.
+- **S** Step 3 shows the files' progress, then each grove (Creating, Waiting), with Cancel, and says nothing here is replaced.
+- **S** Step 4 says how many files were restored and kept, and each grove as Running, Failed with the reason in plain words, or Skipped. Done is the copper button.
+
+#### `m2-2b-welcome-restore.png` and `m2-2c-welcome-restore-dark.png`: Welcome's restore
+
+- **S** Welcome has one more row at the top of "Start here": "Restore from a backup. Coming from another Alder? Bring back your files and groves."
+- **S** The row opens the same dialog as `13f`, shown here at step 2; it is the same widget in Welcome and in Settings.
+- **S** Nothing else on Welcome changes: the apps, the other four rows, the switch and Done.
+- **L** `m2-2c` is the same in warm charcoal.
 
 ### `m2-3-maximised.png`: a maximised window
 
