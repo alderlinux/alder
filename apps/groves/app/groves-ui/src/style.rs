@@ -15,7 +15,7 @@ pub fn install() {
         tracing::warn!("the embedded tokens do not parse");
         return;
     };
-    let forced = std::env::var_os("GROVES_DARK").is_some();
+    let forced = crate::app::dev_var("GROVES_DARK").is_some();
     let scheme = if forced {
         AppScheme::Dark
     } else {

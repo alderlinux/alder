@@ -519,7 +519,7 @@ impl SimpleComponent for App {
             model.default_grove = model.groves.first().map(|g| g.def.id.clone());
             // Nothing else will say the model changed, so the window is drawn once from here.
             sender.input(Msg::Search(String::new()));
-            if let Ok(name) = std::env::var("GROVES_SHOW") {
+            if let Some(name) = dev_var("GROVES_SHOW") {
                 sender.input(Msg::ShowNamed(name));
             }
         } else {
@@ -1205,13 +1205,20 @@ pub fn new_id() -> Option<GroveId> {
     GroveId::parse(&hex).ok()
 }
 
-/// `GROVES_FIXTURE`, in a debug build only: a release Groves never draws made-up groves.
-pub fn fixture() -> Option<String> {
+/// A development environment variable (`GROVES_FIXTURE`, `GROVES_SHOW`, `GROVES_DIALOG`,
+/// `GROVES_DARK`, `GROVES_SCREENSHOT`, `GROVES_ACT`, `GROVES_AUTOCREATE`), read in a debug build
+/// only: a release Groves never acts on them, whatever its environment holds.
+pub fn dev_var(name: &str) -> Option<String> {
     if cfg!(debug_assertions) {
-        std::env::var("GROVES_FIXTURE").ok()
+        std::env::var(name).ok()
     } else {
         None
     }
+}
+
+/// `GROVES_FIXTURE`, in a debug build only: a release Groves never draws made-up groves.
+pub fn fixture() -> Option<String> {
+    dev_var("GROVES_FIXTURE")
 }
 
 /// Development aid: `GROVES_FIXTURE=1` shows these groves with no Podman, for `cargo xtask shot`
@@ -1355,39 +1362,39 @@ pub fn run() -> ExitCode {
 /// `GROVES_DIALOG=new` opens the New grove dialog first, `GROVES_DIALOG=limits-warning` the
 /// question of the Limits sheet about a limit below the grove's use.
 fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
-    if std::env::var_os("GROVES_DARK").is_some() {
+    if dev_var("GROVES_DARK").is_some() {
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     }
-    if std::env::var("GROVES_DIALOG").as_deref() == Ok("limits-warning") {
+    if dev_var("GROVES_DIALOG").as_deref() == Some("limits-warning") {
         let s = sender.input_sender().clone();
         gtk::glib::timeout_add_local_once(Duration::from_millis(150), move || {
             s.emit(Msg::ShowLimitsWarning)
         });
     }
-    let Ok(path) = std::env::var("GROVES_SCREENSHOT") else {
+    let Some(path) = dev_var("GROVES_SCREENSHOT") else {
         return;
     };
-    let delays: Vec<u64> = std::env::var("GROVES_SCREENSHOT_DELAY")
-        .unwrap_or_else(|_| "7000".into())
+    let delays: Vec<u64> = dev_var("GROVES_SCREENSHOT_DELAY")
+        .unwrap_or_else(|| "7000".into())
         .split(',')
         .filter_map(|d| d.trim().parse().ok())
         .collect();
     let first = delays.first().copied().unwrap_or(7000);
-    if let Ok(name) = std::env::var("GROVES_SHOW") {
+    if let Some(name) = dev_var("GROVES_SHOW") {
         let s = sender.input_sender().clone();
         gtk::glib::timeout_add_local_once(
             Duration::from_millis(first.saturating_sub(2500)),
             move || s.emit(Msg::ShowNamed(name)),
         );
     }
-    if std::env::var("GROVES_DIALOG").as_deref() == Ok("new") {
+    if dev_var("GROVES_DIALOG").as_deref() == Some("new") {
         let s = sender.input_sender().clone();
         gtk::glib::timeout_add_local_once(
             Duration::from_millis(first.saturating_sub(2000)),
             move || s.emit(Msg::NewGrove(None)),
         );
     }
-    if let Ok(spec) = std::env::var("GROVES_ACT") {
+    if let Some(spec) = dev_var("GROVES_ACT") {
         for (n, item) in spec.split(',').enumerate() {
             let s = sender.input_sender().clone();
             let item = item.to_owned();
@@ -1432,7 +1439,7 @@ fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App
 /// Development aid: `GROVES_AUTOCREATE="name=image;name=image"` sends the same
 /// message the New grove dialog sends, two seconds after start.
 fn autocreate_hook(sender: &ComponentSender<App>) {
-    let Ok(spec) = std::env::var("GROVES_AUTOCREATE") else {
+    let Some(spec) = dev_var("GROVES_AUTOCREATE") else {
         return;
     };
     for (n, item) in spec.split(';').enumerate() {
@@ -1451,5 +1458,32 @@ fn autocreate_hook(sender: &ComponentSender<App>) {
                 options: Options::default(),
             }));
         });
+    }
+}
+
+#[cfg(test)]
+mod dev_env_tests {
+    /// Every development variable goes through `dev_var`, which is debug-only: nothing in the
+    /// crate reads a `GROVES_` variable directly, so a release build cannot act on one.
+    #[test]
+    fn no_groves_variable_is_read_outside_dev_var() {
+        for (file, text) in [
+            ("app.rs", include_str!("app.rs")),
+            ("style.rs", include_str!("style.rs")),
+            ("widgets.rs", include_str!("widgets.rs")),
+            ("dialogs.rs", include_str!("dialogs.rs")),
+            ("worker.rs", include_str!("worker.rs")),
+        ] {
+            for (n, line) in text.lines().enumerate() {
+                let reads =
+                    line.contains("env::var(\"GROVES_") || line.contains("env::var_os(\"GROVES_");
+                let is_dev_var = line.contains("std::env::var(name)");
+                assert!(
+                    !reads || is_dev_var,
+                    "{file}:{} reads a GROVES_ variable directly",
+                    n + 1
+                );
+            }
+        }
     }
 }
