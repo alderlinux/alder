@@ -12,6 +12,6 @@ layer = "app"
 
 [dependencies]
 alder-daylight = { path = "../alder-daylight" }
-alder-ui = { path = "../alder-ui" }
+alder-ui = { path = "../alder-ui", features = ["shell"] }
 gtk4 = { version = "0.11", features = ["v4_12"] }
 gtk4-layer-shell = "0.9"

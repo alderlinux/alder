@@ -8,9 +8,11 @@ use alder_theme_bridges::libadwaita::definitions_for;
 use alder_theme_bridges::{Choice, Mode, palette, shell_stylesheet};
 use alder_tokens::{Palette, Tokens};
 use gtk4 as gtk;
+#[cfg(feature = "shell")]
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 pub mod appearance;
+#[cfg(feature = "shell")]
 pub mod frost;
 pub mod text;
 pub mod widgets;
@@ -26,7 +28,7 @@ pub use alder_theme_bridges::rgba;
 
 /// The whole shell stylesheet for one colour scheme. Blur on: panels and the bar are the frosted
 /// tokens (`frost-*`), drawn over whatever the compositor blurs behind them. Blur off: the opaque
-/// `solid-*` tokens. See [`frost`].
+/// `solid-*` tokens. See `frost` (feature `shell`).
 pub fn stylesheet(tokens: &Tokens, scheme: Scheme, blur: bool) -> String {
     let palette: &Palette = match scheme {
         Scheme::Light => &tokens.light,
@@ -172,6 +174,7 @@ pub fn install_stylesheet(blur: bool) -> bool {
 
 /// A layer-shell surface: namespace, layer, anchors, and no keyboard (the bar, the toasts and the
 /// wallpaper ask for none; KWin would give focus to a surface that did).
+#[cfg(feature = "shell")]
 pub fn layer_surface(window: &gtk::Window, namespace: &str, layer: Layer, anchors: &[Edge]) {
     window.init_layer_shell();
     window.set_namespace(Some(namespace));
@@ -183,9 +186,10 @@ pub fn layer_surface(window: &gtk::Window, namespace: &str, layer: Layer, anchor
 }
 
 /// Whether the shell's panels are drawn frosted: wanted (on unless `ALDER_BLUR=0`; a switch in
-/// Settings replaces this in M2) and possible (the compositor says it can blur, see [`frost`]).
+/// Settings replaces this in M2) and possible (the compositor says it can blur, see `frost`).
 /// Without either, panels use the opaque `solid-*` colours instead of translucent ones that would
 /// show the windows behind them unblurred.
+#[cfg(feature = "shell")]
 pub fn blur_enabled() -> bool {
     let wanted = std::env::var("ALDER_BLUR")
         .map(|v| v != "0")

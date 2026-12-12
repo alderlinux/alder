@@ -15,6 +15,12 @@ alder-theme-bridges = { path = "../alder-theme-bridges" }
 alder-tokens = { path = "../alder-tokens" }
 alder-view = { path = "../alder-view" }
 gtk4 = { version = "0.11", features = ["v4_14"] }
-gtk4-layer-shell = "0.9"
-wayland-client = "0.31"
-wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+gtk4-layer-shell = { version = "0.9", optional = true }
+wayland-client = { version = "0.31", optional = true }
+wayland-protocols = { version = "0.32", features = ["client", "staging"], optional = true }
+
+[features]
+# Layer-shell surfaces and the compositor's blur: what the shell's own processes need. An app that
+# only wants the kit's widgets and the stylesheet (Groves, Monitor) leaves it off and links neither
+# gtk4-layer-shell nor the Wayland client.
+shell = ["dep:gtk4-layer-shell", "dep:wayland-client", "dep:wayland-protocols"]
