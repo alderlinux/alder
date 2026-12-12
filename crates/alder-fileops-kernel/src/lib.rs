@@ -36,13 +36,15 @@ extern crate alloc;
 
 mod name;
 mod plan;
+mod step;
 mod types;
 
 pub use name::fresh_name;
 pub use plan::{offered, plan};
+pub use step::{Command, Event, Job, Progress, progress, step};
 pub use types::{
-    Action, Answer, Conflict, Destination, EntryId, Kind, Name, Offered, Op, Plan, Policy, Refusal,
-    ReplacePermit, Rest, SkipReason, Source, Step, Suggested, Target, Transfer,
+    Action, Answer, Conflict, DeletePermit, Destination, EntryId, Kind, Name, Offered, Op, Plan,
+    Policy, Refusal, ReplacePermit, Rest, SkipReason, Source, Step, Suggested, Target, Transfer,
 };
 
 #[cfg(test)]

@@ -28,7 +28,7 @@ fn valid_name(name: &Name) -> bool {
 
 fn transfer_of(op: Op) -> Transfer {
     match op {
-        Op::Copy => Transfer::Copy,
+        Op::Copy | Op::Trash { .. } | Op::Delete(_) => Transfer::Copy,
         Op::Move { same_device: true } => Transfer::Rename,
         Op::Move { same_device: false } => Transfer::CopyThenRemove,
     }
@@ -138,6 +138,21 @@ pub fn plan(
     policy: &Policy,
 ) -> Result<Plan, Refusal> {
     validate(sources, dest, policy)?;
+    match op {
+        Op::Trash { available } => {
+            if !available {
+                return Err(Refusal::NoTrash);
+            }
+            return Ok(removal_plan(sources, |s| match s.parent {
+                None => Action::Trash,
+                Some(p) => Action::Within(p),
+            }));
+        }
+        Op::Delete(permit) => {
+            return Ok(removal_plan(sources, |_| Action::Unlink { permit }));
+        }
+        Op::Copy | Op::Move { .. } => {}
+    }
     if let Some(top) = nesting(sources, dest)? {
         return Err(Refusal::IntoItself(top));
     }
@@ -186,6 +201,19 @@ pub fn plan(
         });
     }
     Ok(Plan { steps })
+}
+
+/// One step per entry for the operations that have no destination.
+fn removal_plan(sources: &[Source], action: impl Fn(&Source) -> Action) -> Plan {
+    Plan {
+        steps: sources
+            .iter()
+            .map(|s| Step {
+                entry: s.id,
+                action: action(s),
+            })
+            .collect(),
+    }
 }
 
 /// The names that may not be chosen for an entry written under `parent`.
@@ -267,7 +295,7 @@ fn decide(
             Ok(create(source.name.clone()))
         }
         Target::Itself => match op {
-            Op::Copy => {
+            Op::Copy | Op::Trash { .. } | Op::Delete(_) => {
                 fresh_inside(state, Inside::Fresh);
                 keep_both(&mut state.chosen)
             }
