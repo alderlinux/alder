@@ -6,10 +6,24 @@ use groves_core::definition::{Definition, Options};
 use groves_engine::{Engine, Paths};
 use groves_kernel::{GroveId, GroveName, ImageRef};
 use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
+
+/// Podman fails a container that is made with a user namespace (`keep-id`) while another is
+/// being made or started the same way ("container uses ID mappings ... but doesn't map UID 0",
+/// seen on Podman 5.7 once two tests made groves at the same time). The tests that make a
+/// grove take this lock, so they run one after the other; the rest stay parallel.
+static ONE_GROVE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn one_grove_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    ONE_GROVE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 #[test]
 #[ignore = "needs a running rootless Podman and network"]
 fn create_update_stop_start_remove_a_real_grove() {
+    let _one = one_grove_at_a_time();
     let root = std::env::temp_dir().join(format!("groves-e2e-{}", std::process::id()));
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -277,6 +291,7 @@ fn assert_cpu_unthrottled(name: &str) {
 #[test]
 #[ignore = "needs a running rootless Podman and network"]
 fn limits_reach_the_host_cgroups_and_removing_them_leaves_no_throttle() {
+    let _one = one_grove_at_a_time();
     let root = std::env::temp_dir().join(format!("groves-e2e-limits-{}", std::process::id()));
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
