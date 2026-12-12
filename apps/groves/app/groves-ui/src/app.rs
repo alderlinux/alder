@@ -80,6 +80,8 @@ pub enum Msg {
     Unexport(groves_engine::Export),
     Exports(Vec<groves_engine::Export>),
     AskLimits(GroveId),
+    /// Screenshot aid: the stop-it question of the Limits sheet, for the first grove.
+    ShowLimitsWarning,
     ChangeLimits(GroveId, Option<u32>, Option<u64>),
     LimitsDone(GroveId, Result<(), String>, Option<u32>, Option<u64>),
     // Actions.
@@ -846,7 +848,41 @@ impl App {
                 if let (Some(e), Some(g)) =
                     (self.engine(), self.groves.iter().find(|g| g.def.id == id))
                 {
-                    dialogs::change_limits(&sender, &g.def, e.info.cpus, e.info.mem_total);
+                    let running = g.container.as_ref().is_some_and(|c| c.is_running());
+                    dialogs::change_limits(
+                        &sender,
+                        &g.def,
+                        e.info.cpus,
+                        e.info.mem_total,
+                        running,
+                        g.memory.map(|m| m.used),
+                    );
+                }
+            }
+            Msg::ShowLimitsWarning => {
+                let (id, name) = self.groves.first().map_or_else(
+                    || {
+                        (
+                            GroveId::parse("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"),
+                            "work".to_owned(),
+                        )
+                    },
+                    |g| (Ok(g.def.id.clone()), g.def.name.to_string()),
+                );
+                if let Ok(id) = id {
+                    let ask = dialogs::LimitsAsk {
+                        id,
+                        name,
+                        cpu: None,
+                        mem: Some(512 * 1000 * 1000),
+                        running: true,
+                        used: Some(1_200_000_000),
+                    };
+                    let warning = groves_core::limits::Warning::Below {
+                        used: 1_200_000_000,
+                        limit: 512 * 1000 * 1000,
+                    };
+                    dialogs::confirm_limits(sender.input_sender(), &ask, warning);
                 }
             }
             Msg::ChangeLimits(id, cpu, memory) => {
@@ -1279,10 +1315,17 @@ pub fn run() -> ExitCode {
 /// Development aid: with `GROVES_SCREENSHOT=<file.png>` the window is drawn
 /// to that file after `GROVES_SCREENSHOT_DELAY` ms (default 7000) and the app
 /// quits. `GROVES_SHOW=<grove>` opens that grove's detail first and
-/// `GROVES_DIALOG=new` opens the New grove dialog first.
+/// `GROVES_DIALOG=new` opens the New grove dialog first, `GROVES_DIALOG=limits-warning` the
+/// question of the Limits sheet about a limit below the grove's use.
 fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
     if std::env::var_os("GROVES_DARK").is_some() {
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
+    }
+    if std::env::var("GROVES_DIALOG").as_deref() == Ok("limits-warning") {
+        let s = sender.input_sender().clone();
+        gtk::glib::timeout_add_local_once(Duration::from_millis(150), move || {
+            s.emit(Msg::ShowLimitsWarning)
+        });
     }
     let Ok(path) = std::env::var("GROVES_SCREENSHOT") else {
         return;

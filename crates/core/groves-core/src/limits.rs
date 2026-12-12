@@ -92,3 +92,84 @@ pub fn update_body(cpu: Option<u32>, memory: Option<u64>, host_cores: u32) -> Re
         }),
     }
 }
+
+/// Why setting a memory limit needs a second, explicit confirmation: the kernel would reclaim
+/// and then OOM-kill the grove (`OOMKilled`, exit 137; the Arch grove of #552 used 1.2 GB
+/// and was killed by 512 MiB). Groves never kills silently (#655).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Warning {
+    /// The grove uses more than the limit asked for.
+    Below {
+        /// What it uses now, in bytes.
+        used: u64,
+        /// The limit asked for, in bytes.
+        limit: u64,
+    },
+    /// The grove is running and its use could not be read: not assumed safe.
+    UnknownUse {
+        /// The limit asked for, in bytes.
+        limit: u64,
+    },
+}
+
+impl Warning {
+    /// The sentence the sheet shows, in plain words.
+    #[must_use]
+    pub fn message(&self) -> String {
+        match *self {
+            Self::Below { used, limit } => format!(
+                "This grove is using {}. A {} limit will stop it.",
+                crate::format::bytes(used),
+                crate::format::bytes(limit)
+            ),
+            Self::UnknownUse { limit } => format!(
+                "Groves could not read how much memory this grove is using. A {} limit may stop it.",
+                crate::format::bytes(limit)
+            ),
+        }
+    }
+}
+
+/// Whether the memory `limit` (`None`: no limit) asked for a grove that `running` or not and
+/// uses `current` bytes (`None`: unknown) needs the person's confirmation. A stopped grove
+/// uses nothing the limit can kill; no limit, or one at or above the use, kills nothing.
+#[must_use]
+pub fn needs_warning(running: bool, current: Option<u64>, limit: Option<u64>) -> Option<Warning> {
+    let limit = limit?;
+    if !running {
+        return None;
+    }
+    match current {
+        Some(used) if limit < used => Some(Warning::Below { used, limit }),
+        Some(_) => None,
+        None => Some(Warning::UnknownUse { limit }),
+    }
+}
+
+/// What pressing "Change" did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Submitted {
+    /// The change was sent.
+    Applied,
+    /// Nothing was sent: show the warning and ask again with `confirmed`.
+    NeedsConfirmation(Warning),
+}
+
+/// The one way the Limits sheet reaches the engine: `change` is called exactly when there is
+/// nothing to warn about, or the person has confirmed the warning.
+pub fn submit(
+    running: bool,
+    current: Option<u64>,
+    cpu: Option<u32>,
+    memory: Option<u64>,
+    confirmed: bool,
+    mut change: impl FnMut(Option<u32>, Option<u64>),
+) -> Submitted {
+    if let Some(w) = needs_warning(running, current, memory) {
+        if !confirmed {
+            return Submitted::NeedsConfirmation(w);
+        }
+    }
+    change(cpu, memory);
+    Submitted::Applied
+}

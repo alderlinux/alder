@@ -297,7 +297,10 @@ fn update_outputs_are_parsed() {
 
 mod detail {
     use groves_core::history::{civil_from_days, parse_log, render_line, when, Entry, Kind, KEEP};
-    use groves_core::limits::{can_update, update_body, validate, Refused, MIN_MEMORY};
+    use groves_core::limits::{
+        can_update, needs_warning, submit, update_body, validate, Refused, Submitted, Warning,
+        MIN_MEMORY,
+    };
     use groves_core::wire::SemVer;
     use proptest::prelude::*;
 
@@ -390,6 +393,19 @@ mod detail {
     }
 
     #[test]
+    fn the_warning_says_both_sizes_in_plain_words() {
+        let w = needs_warning(true, Some(1_200_000_000), Some(512 * 1_000_000)).unwrap();
+        let text = w.message();
+        assert!(text.starts_with("This grove is using 1.2 GB. A "), "{text}");
+        assert!(text.ends_with(" limit will stop it."), "{text}");
+        assert!(text.contains("MB"), "{text}");
+        assert!(needs_warning(true, None, Some(1 << 30))
+            .unwrap()
+            .message()
+            .contains("could not read"));
+    }
+
+    #[test]
     fn limits_in_numbers() {
         assert!(can_update(SemVer {
             major: 5,
@@ -414,6 +430,55 @@ mod detail {
     }
 
     proptest! {
+        // GL1: the warning is there whenever a running grove would be given less than it uses,
+        // and only then (or when its use is unknown).
+        #[test]
+        fn gl1_warns_whenever_limit_is_below_use(
+            running in any::<bool>(), used in any::<u64>(), limit in proptest::option::of(any::<u64>())
+        ) {
+            let w = needs_warning(running, Some(used), limit);
+            match (running, limit) {
+                (true, Some(l)) if l < used => prop_assert_eq!(w, Some(Warning::Below { used, limit: l })),
+                _ => prop_assert_eq!(w, None),
+            }
+            let unknown = needs_warning(running, None, limit);
+            prop_assert_eq!(unknown.is_some(), running && limit.is_some());
+        }
+
+        // GL1b: the sheet reaches the engine only for an unwarned limit or a confirmed one,
+        // and then exactly once with what was asked.
+        // The boundary, which random pairs almost never hit: at the use is safe, one under warns.
+        #[test]
+        fn gl1_the_boundary_is_the_use_itself(used in 1u64..u64::MAX) {
+            prop_assert_eq!(needs_warning(true, Some(used), Some(used)), None);
+            prop_assert_eq!(
+                needs_warning(true, Some(used), Some(used - 1)),
+                Some(Warning::Below { used, limit: used - 1 })
+            );
+        }
+
+        #[test]
+        fn gl1_apply_reaches_the_engine_only_when_unwarned_or_confirmed(
+            running in any::<bool>(),
+            used in proptest::option::of(any::<u64>()),
+            cpu in proptest::option::of(1u32..64),
+            limit in proptest::option::of(any::<u64>()),
+            confirmed in any::<bool>(),
+        ) {
+            let mut calls = Vec::new();
+            let r = submit(running, used, cpu, limit, confirmed, |c, m| calls.push((c, m)));
+            match needs_warning(running, used, limit) {
+                Some(w) if !confirmed => {
+                    prop_assert_eq!(r, Submitted::NeedsConfirmation(w));
+                    prop_assert!(calls.is_empty());
+                }
+                _ => {
+                    prop_assert_eq!(r, Submitted::Applied);
+                    prop_assert_eq!(calls, vec![(cpu, limit)]);
+                }
+            }
+        }
+
         // GL2: removing the CPU limit never throttles: its quota is at least that of any limit
         // `validate` accepts, and a limit of n cores is n periods.
         #[test]
