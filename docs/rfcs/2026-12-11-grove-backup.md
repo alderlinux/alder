@@ -1,22 +1,21 @@
 ---
 rfc: "2026-12-11-grove-backup"
 title: "Back up and restore a grove: one file in a folder you choose"
-status: accepted
-implementation: not-started
+status: superseded
+implementation: n/a
 authors: [Claude]
 created: 2026-12-11
 updated: 2026-12-12
 issue: https://github.com/alderlinux/alder/issues/305
 milestone: "Later"
 supersedes: []
-superseded_by: []
-blocked_on:
-  - "Owner: question 5 (milestone); everything stays in Later until answered"
+superseded_by: ["2026-12-12-home-backup"]
+blocked_on: []
 ---
 
 # RFC: Back up and restore a grove: one file in a folder you choose
 
-**Accepted** by the owner on 2026-12-12 (questions 1 to 4; see the decision log). Nothing is built.
+**Superseded** on 2026-12-12 by [Home backup](2026-12-12-home-backup.md): the owner replaced the per-grove design with a backup of Home, set up in Alder Settings. Nothing here was built and nothing will be; issues #553 to #556 are closed as not planned. The text below is kept as the record of what was accepted earlier the same day.
 
 ## Summary and motivation
 
@@ -144,3 +143,5 @@ Answered on 2026-12-12 as proposed, except question 5, which is still open.
 2026-12-11: Owner asked for grove backup and restore to a mounted folder, kept minimal. This draft is the drafter's proposal for what minimal means; none of the four decisions in the summary is the owner's yet.
 
 2026-12-12: The owner accepted the proposals: grove-only v1, with a whole-Home backup as its own Later issue ([#448](https://github.com/alderlinux/alder/issues/448)); a running grove is copied as it is, with a warning; installed packages are left out and come back from the image; Projects are left out; unreadable files are skipped and counted. Status is `accepted`. The milestone (question 5) was not decided and stays Later.
+
+2026-12-12, later: The owner replaced this design. Backup targets Home, a grove's home being a folder in it, and is configured in Alder Settings; groves are rebuilt from their images on restore. Status is `superseded`; the replacement is [Home backup](2026-12-12-home-backup.md).

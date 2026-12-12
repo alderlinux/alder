@@ -126,6 +126,23 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | --- | --- | --- |
 | F9 `save_is_atomic_and_never_stale` | A save is temporary file, sync, rename. Cut at any effect, the file holds the old or the new text. A save is refused when the stamp on disk is not the one opened, unless it carries an `OverwritePermit` for the version on disk. | Fault-tested on `MemFs`, cut after every effect (`f9_cut_after_every_effect`), and property-tested (`f9_save_is_atomic_and_never_stale`, `f9_stale_save_is_refused`). Not proved; the rename's atomicity and the window between the last check and the rename are the adapter's, assumed. |
 
+### Home backup: a backup never loses the last one, a restore never replaces unasked
+
+`alder_backup::{exclude, plan, run, manifest}`; Groves' `groves_kernel::rebuild::plan`. Stated in the [Home backup RFC](rfcs/2026-12-12-home-backup.md); nothing is written, so every row is not run. Tracked in #568, #569 and #570.
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| HB1 `excluded_never_copied` | No step of a backup plan has a source at or under a left-out path, and container storage cannot be taken off the list. | Property-tested |
+| HB2 `restore_never_overwrites_unasked` | A restore writes to an existing path only under a `Choice` made in the dialog, after moving that path to the Trash; no restore plan has a removal. | Property-tested; the constructor is compiler-enforced |
+| HB3 `last_good_survives` | Cut after any effect of a backup run, the location holds a complete backup: the earlier one or the new one. | Fault-tested at every effect; tested on real filesystems |
+| HB4 `round_trip` | Back up then restore into an empty Home gives the same tree, less what was left out. | Property-tested |
+| HB5 `each_side_is_read_only_in_its_turn` | A backup writes nothing under Home; a restore writes nothing outside Home and the Trash. | By construction; property-tested |
+| HB6 `unchanged_is_not_copied` | A second run over an unchanged Home copies no file. | Property-tested |
+| HB7 `groves_rebuilt_never_replaced` | A grove is rebuilt only under a name no grove has, with no removal and no write into a home. | Property-tested |
+| HB8 `manifest_round_trips` | The manifest reads back as written; arbitrary bytes never panic the reader. | Property-tested |
+
+Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the backup's filesystem and that `fsync` does what it says.
+
 ### Units
 
 `alder_kernel::units`
