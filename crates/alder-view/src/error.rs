@@ -26,6 +26,9 @@ pub enum ViewError {
     NoChoices,
     /// A table row did not have one figure for each column.
     ColumnMismatch,
+    /// A [`Marks`](crate::Marks) range was empty, out of order, overlapping, past the text or not
+    /// on a character boundary.
+    BadMarks,
 }
 
 impl fmt::Display for ViewError {
@@ -42,6 +45,9 @@ impl fmt::Display for ViewError {
             Self::SameAction => "a confirmation's two buttons need different actions",
             Self::NoChoices => "a conflict needs at least one way to resolve it",
             Self::ColumnMismatch => "a table row needs one figure for each column",
+            Self::BadMarks => {
+                "marks must be ordered, non-empty, inside the text and on character boundaries"
+            }
         };
         f.write_str(what)
     }

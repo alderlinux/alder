@@ -65,7 +65,7 @@ pub use error::ViewError;
 pub use header::{Crumb, Header, HeaderForm, Tool};
 pub use notice::{Banner, EmptyState, Toast};
 pub use open::{Always, Job, Offer, OfferGroup, OpenIn, OpenItem, OpenWith, Readiness};
-pub use palette::{Hint, Keycap, Palette, PaletteEntry, PaletteGroup};
+pub use palette::{Hint, Keycap, Marks, Palette, PaletteEntry, PaletteGroup};
 pub use progress::{Meter, Progress, ProgressState, Series};
 pub use sidebar::{Brand, Lead, Row, Section, Sidebar, Trailing};
 pub use style::{Dye, SeriesSlot, Tint, Tone};

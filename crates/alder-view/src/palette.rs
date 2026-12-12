@@ -24,6 +24,60 @@ impl Keycap {
     }
 }
 
+/// Which parts of a title matched the query, as byte ranges into the title's text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Marks(Vec<(usize, usize)>);
+
+impl Marks {
+    /// Nothing is marked.
+    pub const fn none() -> Self {
+        Self(Vec::new())
+    }
+
+    /// Refuses ranges that are empty, out of order, overlapping, past the end of `text` or not on
+    /// character boundaries with [`ViewError::BadMarks`].
+    pub fn new(text: &Text, ranges: Vec<(usize, usize)>) -> Result<Self, ViewError> {
+        let s = text.as_str();
+        let mut at = 0;
+        for (from, to) in &ranges {
+            let ok = from < to
+                && *from >= at
+                && *to <= s.len()
+                && s.is_char_boundary(*from)
+                && s.is_char_boundary(*to);
+            if !ok {
+                return Err(ViewError::BadMarks);
+            }
+            at = *to;
+        }
+        Ok(Self(ranges))
+    }
+
+    /// The ranges, in order.
+    pub fn ranges(&self) -> &[(usize, usize)] {
+        &self.0
+    }
+
+    /// `text` cut into runs, each with whether it is marked.
+    pub fn runs<'a>(&self, text: &'a str) -> Vec<(&'a str, bool)> {
+        let mut out = Vec::new();
+        let mut at = 0;
+        for (from, to) in &self.0 {
+            if let Some(plain) = text.get(at..*from).filter(|s| !s.is_empty()) {
+                out.push((plain, false));
+            }
+            if let Some(hit) = text.get(*from..*to) {
+                out.push((hit, true));
+            }
+            at = *to;
+        }
+        if let Some(rest) = text.get(at..).filter(|s| !s.is_empty()) {
+            out.push((rest, false));
+        }
+        out
+    }
+}
+
 /// One line of a command palette or the launcher.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaletteEntry {
@@ -33,6 +87,8 @@ pub struct PaletteEntry {
     pub lead: Lead,
     /// The title.
     pub title: Text,
+    /// The parts of the title that matched the query, drawn in the accent.
+    pub marks: Marks,
     /// A second line ("On this computer, in ~/Projects/alder").
     pub subtitle: Option<Text>,
     /// A chip after the title (the grove a file or command belongs to).

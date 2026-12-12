@@ -12,6 +12,7 @@ use gtk4::prelude::*;
 use crate::pages::Context;
 
 fn entry(
+    q: &str,
     id: &str,
     icon: &str,
     title: &str,
@@ -23,6 +24,7 @@ fn entry(
         id: ActionId::new(id)?,
         lead: Lead::Icon(IconName::new(icon)?),
         title: Text::new(title),
+        marks: alder_view::Marks::new(&Text::new(title), alder_command::marks(q, title))?,
         subtitle: sub.map(Text::new),
         chip,
         keys: keys
@@ -96,6 +98,7 @@ pub fn results(_: &Context) -> gtk::Widget {
                     caption: Some(Text::new("Files")),
                     entries: vec![
                         entry(
+                            "ph",
                             "p1",
                             "image",
                             "Photos",
@@ -104,6 +107,7 @@ pub fn results(_: &Context) -> gtk::Widget {
                             &[],
                         )?,
                         entry(
+                            "ph",
                             "p2",
                             "folder-git-2",
                             "phase-0-notes.md",
@@ -117,6 +121,7 @@ pub fn results(_: &Context) -> gtk::Widget {
                     caption: Some(Text::new("Commands")),
                     entries: vec![
                         entry(
+                            "ph",
                             "c1",
                             "layout-grid",
                             "Show hidden files",
@@ -125,6 +130,7 @@ pub fn results(_: &Context) -> gtk::Widget {
                             &["Ctrl", "H"],
                         )?,
                         entry(
+                            "ph",
                             "c2",
                             "plus",
                             "New folder",

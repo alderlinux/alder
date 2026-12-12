@@ -40,9 +40,16 @@ fn entry_row(e: &PaletteEntry, on: bool, on_activate: &Rc<dyn Fn(&ActionId)>) ->
     words.set_hexpand(true);
     words.set_valign(gtk::Align::Center);
     let head = gtk::Box::new(gtk::Orientation::Horizontal, metric("row-pad") - 2);
-    let title = gtk::Label::new(Some(e.title.as_str()));
+    // The title in runs, so the matched letters can take the accent by CSS class.
+    let title = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     title.add_css_class("alder-ptitle");
-    title.set_xalign(0.0);
+    for (run, hit) in e.marks.runs(e.title.as_str()) {
+        let part = gtk::Label::new(Some(run));
+        if hit {
+            part.add_css_class("alder-mark");
+        }
+        title.append(&part);
+    }
     head.append(&title);
     if let Some(c) = &e.chip {
         head.append(&chip(c));
@@ -203,6 +210,7 @@ mod tests {
             id: ActionId::new(id)?,
             lead: Lead::None,
             title: Text::new(id),
+            marks: alder_view::Marks::none(),
             subtitle: None,
             chip: None,
             keys: vec![],

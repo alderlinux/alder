@@ -475,6 +475,7 @@ fn cand(i: &str, title: &str, sub: Option<&str>, kw: &[&str]) -> Candidate {
             id: ActionId::new(i).unwrap(),
             lead: Lead::None,
             title: Text::new(title),
+            marks: alder_view::Marks::none(),
             subtitle: sub.map(Text::new),
             chip: None,
             keys: vec![],
@@ -695,4 +696,41 @@ proptest! {
         prop_assert!(scores.windows(2).all(|w| w[0] >= w[1]));
         prop_assert_eq!(ranked.len(), cands.iter().filter(|c| score(&query, c).is_some()).count());
     }
+}
+
+#[test]
+fn marks_show_where_the_query_matched() {
+    use crate::marks;
+    assert_eq!(marks("pho", "Photos"), vec![(0, 3)]);
+    assert_eq!(marks("pho", "My photos"), vec![(3, 6)]);
+    assert_eq!(
+        marks("ph", "Alpha Photos"),
+        vec![(6, 8)],
+        "a word start beats an inside match"
+    );
+    assert_eq!(
+        marks("pts", "Photos"),
+        vec![(0, 1), (3, 4), (5, 6)],
+        "a subsequence marks each letter"
+    );
+    assert_eq!(marks("xyz", "Photos"), Vec::<(usize, usize)>::new());
+    assert_eq!(marks("", "Photos"), Vec::<(usize, usize)>::new());
+    assert_eq!(
+        marks("é", "Café"),
+        vec![(3, 5)],
+        "ranges are byte ranges on character boundaries"
+    );
+}
+
+#[test]
+fn search_attaches_marks_to_the_title() {
+    struct One(Vec<Candidate>);
+    impl Provider for One {
+        fn candidates(&self) -> Result<Vec<Candidate>, CommandError> {
+            Ok(self.0.clone())
+        }
+    }
+    let provider = One(vec![cand("a", "Photos", None, &[])]);
+    let hits = crate::search("pho", &[&provider], 5).unwrap();
+    assert_eq!(hits[0].entry.marks.ranges(), &[(0, 3)]);
 }

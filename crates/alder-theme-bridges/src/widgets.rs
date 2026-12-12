@@ -318,6 +318,7 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 .alder-pal .alder-pi.on { background: $accent-soft; }
 .alder-pal .alder-pi.off { opacity: 0.5; }
 .alder-pal .alder-pi .alder-ptitle { font-weight: 540; }
+.alder-pal .alder-pi .alder-ptitle label.alder-mark, .alder-mark { color: $accent-text; font-weight: 680; }
 .alder-pal .alder-pi .alder-psub { color: $ink-2; font-size: $fs-small; }
 .alder-pal .alder-pfoot { min-height: $pal-foot-height; padding: 0 $pal-foot-gap; background: $paper-side; color: $ink-3;
   font-size: $fs-small; border-top: 1px solid $hairline; }
