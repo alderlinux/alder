@@ -78,6 +78,8 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | `groves-init` | edge | app | Later: the init program for curated images. Runs inside a grove. |
 | **`alder-editor-model`** | core | model | Alder Editor's state, `step` and `view`, as plain data, with the `fixtures` module (scaffold: the empty editor). No GTK. |
 | **`alder-editor`** | edge | app | The Editor app: an `AdwApplication` (`dev.alderlinux.Editor`) with one window in Alder's colours; `--scheme`, and with the `fixture` feature `--fixture`. Data in `apps/editor/data/`. |
+| **`alder-terminal-model`** | core | model | Terminal's state, reducer and empty fixture. Its view is plain `alder-view` data. |
+| **`alder-terminal`** | edge | app | The Terminal window (`dev.alderlinux.Terminal`), styled by `alder-ui`; accepts `--scheme` and, with the `fixture` feature, `--fixture empty`. Data in `apps/terminal/data/`. |
 
 Not Rust, and outside the profile: `kwin/` (effects, scripts, the overview) and `session/` (the lock and login themes, session units), in QML and JavaScript; and, from M2, the window decoration, a fork of Breeze's in C++, which is the only C++ Alder writes. They hold no logic of their own, and their constants are generated from the tokens.
 

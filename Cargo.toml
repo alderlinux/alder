@@ -14,6 +14,8 @@ members = [
     "apps/groves/app/groves",
     "apps/editor/model",
     "apps/editor/app",
+    "apps/terminal/model",
+    "apps/terminal/app",
 ]
 # `crates/*` is today's flat layout; the ring directories hold Groves until #340 re-lays the rest out.
 exclude = ["crates/kernel", "crates/core", "crates/adapters"]

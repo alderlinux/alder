@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Comment=Run shells
+Exec=alder-terminal
+Icon=dev.alderlinux.Terminal
+Terminal=false
+Categories=System;TerminalEmulator;GTK;
+DBusActivatable=true
+StartupNotify=true
