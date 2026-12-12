@@ -1,22 +1,22 @@
 ---
 rfc: "2026-12-11-grove-backup"
 title: "Back up and restore a grove: one file in a folder you choose"
-status: draft
+status: accepted
 implementation: not-started
 authors: [Claude]
 created: 2026-12-11
-updated: 2026-12-11
+updated: 2026-12-12
 issue: https://github.com/alderlinux/alder/issues/305
 milestone: "Later"
 supersedes: []
 superseded_by: []
 blocked_on:
-  - "Owner: the five questions under Unresolved questions"
+  - "Owner: question 5 (milestone); everything stays in Later until answered"
 ---
 
 # RFC: Back up and restore a grove: one file in a folder you choose
 
-**Proposed.** Drafted for the owner to read. Nothing here is accepted and nothing is built.
+**Accepted** by the owner on 2026-12-12 (questions 1 to 4; see the decision log). Nothing is built.
 
 ## Summary and motivation
 
@@ -127,16 +127,20 @@ Steps, each one pull request, in order:
 4. [groves#75](https://github.com/alderlinux/groves/issues/75): the engine operations and the two commands; the round trip on real Podman.
 5. [groves#76](https://github.com/alderlinux/groves/issues/76): the dialogs.
 
-Steps 2 to 5 wait for the owner's decision here. Done is the acceptance paragraph above, by hand, on an Alder image.
+Steps 2 to 5 are unblocked by the owner's acceptance. Done is the acceptance paragraph above, by hand, on an Alder image.
 
-## Unresolved questions
+## Questions and the owner's answers
 
-1. **Is "a grove" the right scope for v1?** #305 was titled for Home and Groves. *Proposed: groves only; a whole-home backup is its own issue if wanted.*
-2. **Copy a running grove as it is, or stop it first?** *Proposed: as it is, and say so in the dialog.*
-3. **Leave out installed packages?** *Proposed: yes. It is the largest thing this draft takes away from #305.*
-4. **Should Projects be offered too?** *Proposed: no.*
-5. **Which milestone?** Everything is in Later. Groves 1.0 already holds Reset and Recreate ([groves#41](https://github.com/alderlinux/groves/issues/41)), which this does not depend on.
+Answered on 2026-12-12 as proposed, except question 5, which is still open.
+
+1. **Is "a grove" the right scope for v1?** #305 was titled for Home and Groves. *Answer: groves only. A whole-Home backup is its own Later issue, [#448](https://github.com/alderlinux/alder/issues/448).*
+2. **Copy a running grove as it is, or stop it first?** *Answer: as it is, with a warning in the dialog.*
+3. **Leave out installed packages?** *Answer: yes, left out; they come back from the image.*
+4. **Should Projects be offered too?** *Answer: no, Projects are left out.*
+5. **Which milestone?** *Open.* Everything is in Later. Groves 1.0 already holds Reset and Recreate ([groves#41](https://github.com/alderlinux/groves/issues/41)), which this does not depend on.
 
 ## Decision log
 
 2026-12-11: Owner asked for grove backup and restore to a mounted folder, kept minimal. This draft is the drafter's proposal for what minimal means; none of the four decisions in the summary is the owner's yet.
+
+2026-12-12: The owner accepted the proposals: grove-only v1, with a whole-Home backup as its own Later issue ([#448](https://github.com/alderlinux/alder/issues/448)); a running grove is copied as it is, with a warning; installed packages are left out and come back from the image; Projects are left out; unreadable files are skipped and counted. Status is `accepted`. The milestone (question 5) was not decided and stays Later.
