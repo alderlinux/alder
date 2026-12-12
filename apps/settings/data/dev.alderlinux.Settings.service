@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=dev.alderlinux.Settings
+Exec=alder-settings --gapplication-service
