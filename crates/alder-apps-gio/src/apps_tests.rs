@@ -199,3 +199,66 @@ fn changes_made_by_someone_else_are_found_by_a_refresh() {
         "{got:?}"
     );
 }
+
+#[test]
+fn the_default_terminal_is_read_from_the_data_directories_too() {
+    let tmp = Tmp::new();
+    let data = tmp.0.join("share");
+    fs::create_dir_all(data.join("applications")).unwrap_or_else(|e| panic!("{e}"));
+    fs::create_dir_all(data.join("xdg-terminal-exec")).unwrap_or_else(|e| panic!("{e}"));
+    fs::write(
+        data.join("applications/org.example.Term.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Term\nExec=term\nCategories=TerminalEmulator;\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    // The list a distribution ships: a first choice that is not installed, then one that is.
+    fs::write(
+        data.join("xdg-terminal-exec/xdg-terminals.list"),
+        "# terminals\norg.example.Missing.desktop\norg.example.Term.desktop\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let apps = GioApps::new(Dirs {
+        applications: vec![data.join("applications")],
+        config_home: tmp.0.join("config"),
+        config_dirs: Vec::new(),
+        desktops: Vec::new(),
+    });
+    let got = apps.default_terminal().map(|t| t.map(|e| e.id.to_string()));
+    assert_eq!(got, Ok(Some("org.example.Term".to_owned())));
+}
+
+#[test]
+fn a_hidden_entry_is_still_the_handler_of_a_link_scheme() {
+    let tmp = Tmp::new();
+    let data = tmp.0.join("share/applications");
+    fs::create_dir_all(&data).unwrap_or_else(|e| panic!("{e}"));
+    // Flatpak VS Code: the editor does not declare the scheme, its url handler does and is hidden.
+    fs::write(
+        data.join("com.example.code.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Code\nExec=code\nMimeType=text/plain;\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    fs::write(
+        data.join("com.example.code-url-handler.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Code URL Handler\nExec=code --open-url %U\nNoDisplay=true\nMimeType=x-scheme-handler/vscode;\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let apps = GioApps::new(Dirs {
+        applications: vec![data],
+        config_home: tmp.0.join("config"),
+        config_dirs: Vec::new(),
+        desktops: Vec::new(),
+    });
+    let scheme = MimeType::parse("x-scheme-handler/vscode").unwrap_or_else(|e| panic!("{e}"));
+    let got = apps
+        .default_for(&scheme)
+        .map(|t| t.map(|e| e.id.to_string()));
+    assert_eq!(got, Ok(Some("com.example.code-url-handler".to_owned())));
+    // A hidden entry is not offered as an ordinary handler, and not for another kind of type.
+    assert_eq!(apps.handlers_for(&scheme).map(|v| v.len()), Ok(0));
+    let text = MimeType::parse("text/plain").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        apps.default_for(&text).map(|t| t.map(|e| e.id.to_string())),
+        Ok(Some("com.example.code".to_owned()))
+    );
+}

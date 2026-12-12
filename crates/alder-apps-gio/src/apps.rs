@@ -12,6 +12,9 @@ use crate::files;
 
 const DEFAULTS: &str = "Default Applications";
 
+/// The start of a link-scheme type.
+const SCHEME_PREFIX: &str = "x-scheme-handler/";
+
 /// The directories the adapter reads. Every one is a parameter so a test can point them at a
 /// temporary directory; [`Dirs::from_environment`] reads the XDG variables.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,6 +75,19 @@ impl Dirs {
             .chain(self.config_dirs.iter())
             .map(|d| d.join(name))
             .collect()
+    }
+
+    /// Where a default terminal is named, first to last: the configuration directories, then the
+    /// data directories' `xdg-terminal-exec/xdg-terminals.list` (the specification's place for a
+    /// distribution's list, which the image ships) and the older `xdg-terminals.list` beside the
+    /// applications.
+    fn terminal_lists(&self) -> Vec<PathBuf> {
+        let mut lists = self.config_files("xdg-terminals.list");
+        for data in self.applications.iter().filter_map(|a| a.parent()) {
+            lists.push(data.join("xdg-terminal-exec/xdg-terminals.list"));
+            lists.push(data.join("xdg-terminals.list"));
+        }
+        lists
     }
 
     fn autostart_dirs(&self) -> Vec<PathBuf> {
@@ -353,7 +369,16 @@ impl Apps for GioApps {
     }
 
     fn default_for(&self, mime: &MimeType) -> Result<Option<AppEntry>, AppsError> {
-        Ok(self.handlers(&self.scan(), mime).into_iter().next())
+        let found = self.scan();
+        if let Some(app) = self.handlers(&found, mime).into_iter().next() {
+            return Ok(Some(app));
+        }
+        // A link scheme is handled by an entry that is hidden by design (Flatpak VS Code's
+        // `com.visualstudio.code-url-handler`: `NoDisplay=true`): it still is the handler.
+        if mime.as_str().starts_with(SCHEME_PREFIX) {
+            return Ok(found.into_iter().map(|f| f.entry).find(|e| e.opens(mime)));
+        }
+        Ok(None)
     }
 
     fn set_default(&self, mime: &MimeType, app: &AppId) -> Result<(), AppsError> {
@@ -378,7 +403,7 @@ impl Apps for GioApps {
 
     fn default_terminal(&self) -> Result<Option<AppEntry>, AppsError> {
         let found = self.scan();
-        for path in self.dirs.config_files("xdg-terminals.list") {
+        for path in self.dirs.terminal_lists() {
             let Ok(text) = fs::read_to_string(&path) else {
                 continue;
             };
