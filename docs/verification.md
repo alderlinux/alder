@@ -143,7 +143,7 @@ What is assumed, not proved: that Podman does what its API says, and that Distro
 | HB7 `groves_rebuilt_never_replaced` | A grove is rebuilt only under a name no grove has, with no removal and no write into a home. | Property-tested on the restore side against `FakeGroveSource` (`hb7_groves_are_rebuilt_only_under_names_nobody_has`); Groves' side comes with #570. |
 | HB8 `manifest_round_trips` | The manifest reads back as written; arbitrary bytes never panic the reader. | Property-tested (`hb8_manifest_round_trips`, `hb8_parse_never_panics_on_arbitrary_bytes`, `hb8_parse_never_panics_on_nearly_right_text`, with a mutant that fails the round trip). Not proved. |
 
-Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the backup's filesystem and that `fsync` does what it says.
+Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the backup's filesystem and that `fsync` does what it says. A filesystem that cannot exchange two folders is refused when the location is chosen (`Reason::CannotSwapFolders`), before anything is copied. The service (`alder-backupd`, #569) is tested over real directories (`crates/alder-backupd/tests/engine.rs`: back up, change, back up again, restore into a fresh Home, a restore that asks, a location inside Home, a run that would not fit) and drilled in the dev VM (recorded in the pull request); the service does not add a claim of its own, it runs the machine the claims above are about.
 
 ### Units
 
