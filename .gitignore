@@ -10,3 +10,4 @@ node_modules/
 
 # Diagram previews written by tools/render.mjs --diagrams
 design/diagrams/*.png
+mutants.out*/

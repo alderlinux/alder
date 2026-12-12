@@ -1,3 +1,0 @@
-crates/alder-fileops-kernel/src/plan.rs:176:40: replace == with != in plan
-crates/alder-fileops-kernel/src/plan.rs:275:14: replace match guard is_folder with true in decide
-crates/alder-fileops-kernel/src/plan.rs:282:14: replace match guard !is_folder with true in decide
