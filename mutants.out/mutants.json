@@ -1,0 +1,1986 @@
+[
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace push_number with ()\n@@ -1,36 +1,17 @@\n //! Naming: the name \"Keep both\" chooses.\n \n use alloc::vec::Vec;\n \n use crate::types::Name;\n \n /// Appends the decimal digits of `n`.\n fn push_number(out: &mut Vec<u8>, n: u32) {\n-    let mut digits = [0u8; 10];\n-    let mut len = 0usize;\n-    let mut rest = n;\n-    loop {\n-        let digit = u8::try_from(rest.checked_rem(10).unwrap_or(0)).unwrap_or(0);\n-        if let Some(slot) = digits.get_mut(len) {\n-            *slot = b'0'.saturating_add(digit);\n-        }\n-        len = len.saturating_add(1);\n-        rest = rest.checked_div(10).unwrap_or(0);\n-        if rest == 0 || len >= digits.len() {\n-            break;\n-        }\n-    }\n-    while len > 0 {\n-        len = len.saturating_sub(1);\n-        if let Some(d) = digits.get(len) {\n-            out.push(*d);\n-        }\n-    }\n+    () /* ~ changed by cargo-mutants ~ */\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n fn extension_start(name: &[u8]) -> Option<usize> {\n     let last = name.len().checked_sub(1)?;\n     let mut i = last;\n     while i > 0 {\n         if name.get(i) == Some(&b'.') {\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "push_number",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 29
+        },
+        "start": {
+          "column": 1,
+          "line": 7
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/name.rs:9:5: replace push_number with ()",
+    "package": "alder-fileops-kernel",
+    "replacement": "()",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 28
+      },
+      "start": {
+        "column": 5,
+        "line": 9
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace || with && in push_number\n@@ -11,17 +11,17 @@\n     let mut rest = n;\n     loop {\n         let digit = u8::try_from(rest.checked_rem(10).unwrap_or(0)).unwrap_or(0);\n         if let Some(slot) = digits.get_mut(len) {\n             *slot = b'0'.saturating_add(digit);\n         }\n         len = len.saturating_add(1);\n         rest = rest.checked_div(10).unwrap_or(0);\n-        if rest == 0 || len >= digits.len() {\n+        if rest == 0 && /* ~ changed by cargo-mutants ~ */ len >= digits.len() {\n             break;\n         }\n     }\n     while len > 0 {\n         len = len.saturating_sub(1);\n         if let Some(d) = digits.get(len) {\n             out.push(*d);\n         }\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "push_number",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 29
+        },
+        "start": {
+          "column": 1,
+          "line": 7
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:19:22: replace || with && in push_number",
+    "package": "alder-fileops-kernel",
+    "replacement": "&&",
+    "span": {
+      "end": {
+        "column": 24,
+        "line": 19
+      },
+      "start": {
+        "column": 22,
+        "line": 19
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace == with != in push_number\n@@ -11,17 +11,17 @@\n     let mut rest = n;\n     loop {\n         let digit = u8::try_from(rest.checked_rem(10).unwrap_or(0)).unwrap_or(0);\n         if let Some(slot) = digits.get_mut(len) {\n             *slot = b'0'.saturating_add(digit);\n         }\n         len = len.saturating_add(1);\n         rest = rest.checked_div(10).unwrap_or(0);\n-        if rest == 0 || len >= digits.len() {\n+        if rest != /* ~ changed by cargo-mutants ~ */ 0 || len >= digits.len() {\n             break;\n         }\n     }\n     while len > 0 {\n         len = len.saturating_sub(1);\n         if let Some(d) = digits.get(len) {\n             out.push(*d);\n         }\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "push_number",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 29
+        },
+        "start": {
+          "column": 1,
+          "line": 7
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:19:17: replace == with != in push_number",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 19,
+        "line": 19
+      },
+      "start": {
+        "column": 17,
+        "line": 19
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace >= with < in push_number\n@@ -11,17 +11,17 @@\n     let mut rest = n;\n     loop {\n         let digit = u8::try_from(rest.checked_rem(10).unwrap_or(0)).unwrap_or(0);\n         if let Some(slot) = digits.get_mut(len) {\n             *slot = b'0'.saturating_add(digit);\n         }\n         len = len.saturating_add(1);\n         rest = rest.checked_div(10).unwrap_or(0);\n-        if rest == 0 || len >= digits.len() {\n+        if rest == 0 || len < /* ~ changed by cargo-mutants ~ */ digits.len() {\n             break;\n         }\n     }\n     while len > 0 {\n         len = len.saturating_sub(1);\n         if let Some(d) = digits.get(len) {\n             out.push(*d);\n         }\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "push_number",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 29
+        },
+        "start": {
+          "column": 1,
+          "line": 7
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:19:29: replace >= with < in push_number",
+    "package": "alder-fileops-kernel",
+    "replacement": "<",
+    "span": {
+      "end": {
+        "column": 31,
+        "line": 19
+      },
+      "start": {
+        "column": 29,
+        "line": 19
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace > with == in push_number\n@@ -15,17 +15,17 @@\n             *slot = b'0'.saturating_add(digit);\n         }\n         len = len.saturating_add(1);\n         rest = rest.checked_div(10).unwrap_or(0);\n         if rest == 0 || len >= digits.len() {\n             break;\n         }\n     }\n-    while len > 0 {\n+    while len == /* ~ changed by cargo-mutants ~ */ 0 {\n         len = len.saturating_sub(1);\n         if let Some(d) = digits.get(len) {\n             out.push(*d);\n         }\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "push_number",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 29
+        },
+        "start": {
+          "column": 1,
+          "line": 7
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:23:15: replace > with == in push_number",
+    "package": "alder-fileops-kernel",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 16,
+        "line": 23
+      },
+      "start": {
+        "column": 15,
+        "line": 23
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace > with < in push_number\n@@ -15,17 +15,17 @@\n             *slot = b'0'.saturating_add(digit);\n         }\n         len = len.saturating_add(1);\n         rest = rest.checked_div(10).unwrap_or(0);\n         if rest == 0 || len >= digits.len() {\n             break;\n         }\n     }\n-    while len > 0 {\n+    while len < /* ~ changed by cargo-mutants ~ */ 0 {\n         len = len.saturating_sub(1);\n         if let Some(d) = digits.get(len) {\n             out.push(*d);\n         }\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "push_number",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 29
+        },
+        "start": {
+          "column": 1,
+          "line": 7
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:23:15: replace > with < in push_number",
+    "package": "alder-fileops-kernel",
+    "replacement": "<",
+    "span": {
+      "end": {
+        "column": 16,
+        "line": 23
+      },
+      "start": {
+        "column": 15,
+        "line": 23
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace > with >= in push_number\n@@ -15,17 +15,17 @@\n             *slot = b'0'.saturating_add(digit);\n         }\n         len = len.saturating_add(1);\n         rest = rest.checked_div(10).unwrap_or(0);\n         if rest == 0 || len >= digits.len() {\n             break;\n         }\n     }\n-    while len > 0 {\n+    while len >= /* ~ changed by cargo-mutants ~ */ 0 {\n         len = len.saturating_sub(1);\n         if let Some(d) = digits.get(len) {\n             out.push(*d);\n         }\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "push_number",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 29
+        },
+        "start": {
+          "column": 1,
+          "line": 7
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:23:15: replace > with >= in push_number",
+    "package": "alder-fileops-kernel",
+    "replacement": ">=",
+    "span": {
+      "end": {
+        "column": 16,
+        "line": 23
+      },
+      "start": {
+        "column": 15,
+        "line": 23
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace extension_start -> Option<usize> with None\n@@ -25,25 +25,17 @@\n         if let Some(d) = digits.get(len) {\n             out.push(*d);\n         }\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n fn extension_start(name: &[u8]) -> Option<usize> {\n-    let last = name.len().checked_sub(1)?;\n-    let mut i = last;\n-    while i > 0 {\n-        if name.get(i) == Some(&b'.') {\n-            return if i == last { None } else { Some(i) };\n-        }\n-        i = i.saturating_sub(1);\n-    }\n-    None\n+    None /* ~ changed by cargo-mutants ~ */\n }\n \n fn candidate(name: &[u8], is_folder: bool, n: u32) -> Name {\n     let split = if is_folder {\n         None\n     } else {\n         extension_start(name)\n     };\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "extension_start",
+      "return_type": "-> Option<usize>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 42
+        },
+        "start": {
+          "column": 1,
+          "line": 31
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/name.rs:33:5: replace extension_start -> Option<usize> with None",
+    "package": "alder-fileops-kernel",
+    "replacement": "None",
+    "span": {
+      "end": {
+        "column": 9,
+        "line": 41
+      },
+      "start": {
+        "column": 5,
+        "line": 33
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace extension_start -> Option<usize> with Some(0)\n@@ -25,25 +25,17 @@\n         if let Some(d) = digits.get(len) {\n             out.push(*d);\n         }\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n fn extension_start(name: &[u8]) -> Option<usize> {\n-    let last = name.len().checked_sub(1)?;\n-    let mut i = last;\n-    while i > 0 {\n-        if name.get(i) == Some(&b'.') {\n-            return if i == last { None } else { Some(i) };\n-        }\n-        i = i.saturating_sub(1);\n-    }\n-    None\n+    Some(0) /* ~ changed by cargo-mutants ~ */\n }\n \n fn candidate(name: &[u8], is_folder: bool, n: u32) -> Name {\n     let split = if is_folder {\n         None\n     } else {\n         extension_start(name)\n     };\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "extension_start",
+      "return_type": "-> Option<usize>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 42
+        },
+        "start": {
+          "column": 1,
+          "line": 31
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/name.rs:33:5: replace extension_start -> Option<usize> with Some(0)",
+    "package": "alder-fileops-kernel",
+    "replacement": "Some(0)",
+    "span": {
+      "end": {
+        "column": 9,
+        "line": 41
+      },
+      "start": {
+        "column": 5,
+        "line": 33
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace extension_start -> Option<usize> with Some(1)\n@@ -25,25 +25,17 @@\n         if let Some(d) = digits.get(len) {\n             out.push(*d);\n         }\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n fn extension_start(name: &[u8]) -> Option<usize> {\n-    let last = name.len().checked_sub(1)?;\n-    let mut i = last;\n-    while i > 0 {\n-        if name.get(i) == Some(&b'.') {\n-            return if i == last { None } else { Some(i) };\n-        }\n-        i = i.saturating_sub(1);\n-    }\n-    None\n+    Some(1) /* ~ changed by cargo-mutants ~ */\n }\n \n fn candidate(name: &[u8], is_folder: bool, n: u32) -> Name {\n     let split = if is_folder {\n         None\n     } else {\n         extension_start(name)\n     };\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "extension_start",
+      "return_type": "-> Option<usize>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 42
+        },
+        "start": {
+          "column": 1,
+          "line": 31
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/name.rs:33:5: replace extension_start -> Option<usize> with Some(1)",
+    "package": "alder-fileops-kernel",
+    "replacement": "Some(1)",
+    "span": {
+      "end": {
+        "column": 9,
+        "line": 41
+      },
+      "start": {
+        "column": 5,
+        "line": 33
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace > with == in extension_start\n@@ -27,17 +27,17 @@\n         }\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n fn extension_start(name: &[u8]) -> Option<usize> {\n     let last = name.len().checked_sub(1)?;\n     let mut i = last;\n-    while i > 0 {\n+    while i == /* ~ changed by cargo-mutants ~ */ 0 {\n         if name.get(i) == Some(&b'.') {\n             return if i == last { None } else { Some(i) };\n         }\n         i = i.saturating_sub(1);\n     }\n     None\n }\n \n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "extension_start",
+      "return_type": "-> Option<usize>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 42
+        },
+        "start": {
+          "column": 1,
+          "line": 31
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:35:13: replace > with == in extension_start",
+    "package": "alder-fileops-kernel",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 14,
+        "line": 35
+      },
+      "start": {
+        "column": 13,
+        "line": 35
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace > with < in extension_start\n@@ -27,17 +27,17 @@\n         }\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n fn extension_start(name: &[u8]) -> Option<usize> {\n     let last = name.len().checked_sub(1)?;\n     let mut i = last;\n-    while i > 0 {\n+    while i < /* ~ changed by cargo-mutants ~ */ 0 {\n         if name.get(i) == Some(&b'.') {\n             return if i == last { None } else { Some(i) };\n         }\n         i = i.saturating_sub(1);\n     }\n     None\n }\n \n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "extension_start",
+      "return_type": "-> Option<usize>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 42
+        },
+        "start": {
+          "column": 1,
+          "line": 31
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:35:13: replace > with < in extension_start",
+    "package": "alder-fileops-kernel",
+    "replacement": "<",
+    "span": {
+      "end": {
+        "column": 14,
+        "line": 35
+      },
+      "start": {
+        "column": 13,
+        "line": 35
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace > with >= in extension_start\n@@ -27,17 +27,17 @@\n         }\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n fn extension_start(name: &[u8]) -> Option<usize> {\n     let last = name.len().checked_sub(1)?;\n     let mut i = last;\n-    while i > 0 {\n+    while i >= /* ~ changed by cargo-mutants ~ */ 0 {\n         if name.get(i) == Some(&b'.') {\n             return if i == last { None } else { Some(i) };\n         }\n         i = i.saturating_sub(1);\n     }\n     None\n }\n \n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "extension_start",
+      "return_type": "-> Option<usize>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 42
+        },
+        "start": {
+          "column": 1,
+          "line": 31
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:35:13: replace > with >= in extension_start",
+    "package": "alder-fileops-kernel",
+    "replacement": ">=",
+    "span": {
+      "end": {
+        "column": 14,
+        "line": 35
+      },
+      "start": {
+        "column": 13,
+        "line": 35
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace == with != in extension_start\n@@ -28,17 +28,17 @@\n     }\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n fn extension_start(name: &[u8]) -> Option<usize> {\n     let last = name.len().checked_sub(1)?;\n     let mut i = last;\n     while i > 0 {\n-        if name.get(i) == Some(&b'.') {\n+        if name.get(i) != /* ~ changed by cargo-mutants ~ */ Some(&b'.') {\n             return if i == last { None } else { Some(i) };\n         }\n         i = i.saturating_sub(1);\n     }\n     None\n }\n \n fn candidate(name: &[u8], is_folder: bool, n: u32) -> Name {\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "extension_start",
+      "return_type": "-> Option<usize>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 42
+        },
+        "start": {
+          "column": 1,
+          "line": 31
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:36:24: replace == with != in extension_start",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 26,
+        "line": 36
+      },
+      "start": {
+        "column": 24,
+        "line": 36
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace == with != in extension_start\n@@ -29,17 +29,17 @@\n }\n \n /// Where the extension starts in a file name: the last `.` that is neither first nor last.\n fn extension_start(name: &[u8]) -> Option<usize> {\n     let last = name.len().checked_sub(1)?;\n     let mut i = last;\n     while i > 0 {\n         if name.get(i) == Some(&b'.') {\n-            return if i == last { None } else { Some(i) };\n+            return if i != /* ~ changed by cargo-mutants ~ */ last { None } else { Some(i) };\n         }\n         i = i.saturating_sub(1);\n     }\n     None\n }\n \n fn candidate(name: &[u8], is_folder: bool, n: u32) -> Name {\n     let split = if is_folder {\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "extension_start",
+      "return_type": "-> Option<usize>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 42
+        },
+        "start": {
+          "column": 1,
+          "line": 31
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:37:25: replace == with != in extension_start",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 27,
+        "line": 37
+      },
+      "start": {
+        "column": 25,
+        "line": 37
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace candidate -> Name with Default::default()\n@@ -37,32 +37,17 @@\n             return if i == last { None } else { Some(i) };\n         }\n         i = i.saturating_sub(1);\n     }\n     None\n }\n \n fn candidate(name: &[u8], is_folder: bool, n: u32) -> Name {\n-    let split = if is_folder {\n-        None\n-    } else {\n-        extension_start(name)\n-    };\n-    let (stem, ext) = match split {\n-        Some(i) => (name.get(..i).unwrap_or(name), name.get(i..).unwrap_or(&[])),\n-        None => (name, &[][..]),\n-    };\n-    let mut out = Vec::with_capacity(name.len().saturating_add(8));\n-    out.extend_from_slice(stem);\n-    out.extend_from_slice(b\" (\");\n-    push_number(&mut out, n);\n-    out.push(b')');\n-    out.extend_from_slice(ext);\n-    Name(out)\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// The first of `name (2)`, `name (3)`, ... (before the extension of a file) that is not in\n /// `taken`. Deterministic: the same inputs give the same name. `None` only if a `u32` counter\n /// ran out, which `taken` would need four billion names to cause.\n pub fn fresh_name(name: &Name, is_folder: bool, taken: &[&Name]) -> Option<Name> {\n     let mut n: u32 = 2;\n     loop {\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "candidate",
+      "return_type": "-> Name",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 61
+        },
+        "start": {
+          "column": 1,
+          "line": 44
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/name.rs:45:5: replace candidate -> Name with Default::default()",
+    "package": "alder-fileops-kernel",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 14,
+        "line": 60
+      },
+      "start": {
+        "column": 5,
+        "line": 45
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace fresh_name -> Option<Name> with None\n@@ -59,17 +59,10 @@\n     out.extend_from_slice(ext);\n     Name(out)\n }\n \n /// The first of `name (2)`, `name (3)`, ... (before the extension of a file) that is not in\n /// `taken`. Deterministic: the same inputs give the same name. `None` only if a `u32` counter\n /// ran out, which `taken` would need four billion names to cause.\n pub fn fresh_name(name: &Name, is_folder: bool, taken: &[&Name]) -> Option<Name> {\n-    let mut n: u32 = 2;\n-    loop {\n-        let c = candidate(&name.0, is_folder, n);\n-        if !taken.iter().any(|t| **t == c) {\n-            return Some(c);\n-        }\n-        n = n.checked_add(1)?;\n-    }\n+    None /* ~ changed by cargo-mutants ~ */\n }\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "fresh_name",
+      "return_type": "-> Option<Name>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 75
+        },
+        "start": {
+          "column": 1,
+          "line": 63
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/name.rs:67:5: replace fresh_name -> Option<Name> with None",
+    "package": "alder-fileops-kernel",
+    "replacement": "None",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 74
+      },
+      "start": {
+        "column": 5,
+        "line": 67
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace fresh_name -> Option<Name> with Some(Default::default())\n@@ -59,17 +59,10 @@\n     out.extend_from_slice(ext);\n     Name(out)\n }\n \n /// The first of `name (2)`, `name (3)`, ... (before the extension of a file) that is not in\n /// `taken`. Deterministic: the same inputs give the same name. `None` only if a `u32` counter\n /// ran out, which `taken` would need four billion names to cause.\n pub fn fresh_name(name: &Name, is_folder: bool, taken: &[&Name]) -> Option<Name> {\n-    let mut n: u32 = 2;\n-    loop {\n-        let c = candidate(&name.0, is_folder, n);\n-        if !taken.iter().any(|t| **t == c) {\n-            return Some(c);\n-        }\n-        n = n.checked_add(1)?;\n-    }\n+    Some(Default::default()) /* ~ changed by cargo-mutants ~ */\n }\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "fresh_name",
+      "return_type": "-> Option<Name>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 75
+        },
+        "start": {
+          "column": 1,
+          "line": 63
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/name.rs:67:5: replace fresh_name -> Option<Name> with Some(Default::default())",
+    "package": "alder-fileops-kernel",
+    "replacement": "Some(Default::default())",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 74
+      },
+      "start": {
+        "column": 5,
+        "line": 67
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ delete ! in fresh_name\n@@ -62,14 +62,14 @@\n \n /// The first of `name (2)`, `name (3)`, ... (before the extension of a file) that is not in\n /// `taken`. Deterministic: the same inputs give the same name. `None` only if a `u32` counter\n /// ran out, which `taken` would need four billion names to cause.\n pub fn fresh_name(name: &Name, is_folder: bool, taken: &[&Name]) -> Option<Name> {\n     let mut n: u32 = 2;\n     loop {\n         let c = candidate(&name.0, is_folder, n);\n-        if !taken.iter().any(|t| **t == c) {\n+        if  /* ~ changed by cargo-mutants ~ */taken.iter().any(|t| **t == c) {\n             return Some(c);\n         }\n         n = n.checked_add(1)?;\n     }\n }\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "fresh_name",
+      "return_type": "-> Option<Name>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 75
+        },
+        "start": {
+          "column": 1,
+          "line": 63
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:70:12: delete ! in fresh_name",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 70
+      },
+      "start": {
+        "column": 12,
+        "line": 70
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/name.rs\n+++ replace == with != in fresh_name\n@@ -62,14 +62,14 @@\n \n /// The first of `name (2)`, `name (3)`, ... (before the extension of a file) that is not in\n /// `taken`. Deterministic: the same inputs give the same name. `None` only if a `u32` counter\n /// ran out, which `taken` would need four billion names to cause.\n pub fn fresh_name(name: &Name, is_folder: bool, taken: &[&Name]) -> Option<Name> {\n     let mut n: u32 = 2;\n     loop {\n         let c = candidate(&name.0, is_folder, n);\n-        if !taken.iter().any(|t| **t == c) {\n+        if !taken.iter().any(|t| **t != /* ~ changed by cargo-mutants ~ */ c) {\n             return Some(c);\n         }\n         n = n.checked_add(1)?;\n     }\n }\n",
+    "file": "crates/alder-fileops-kernel/src/name.rs",
+    "function": {
+      "function_name": "fresh_name",
+      "return_type": "-> Option<Name>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 75
+        },
+        "start": {
+          "column": 1,
+          "line": 63
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/name.rs:70:38: replace == with != in fresh_name",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 40,
+        "line": 70
+      },
+      "start": {
+        "column": 38,
+        "line": 70
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace valid_name -> bool with true\n@@ -18,17 +18,17 @@\n     Fresh,\n     /// The folder is skipped.\n     Skipped,\n     /// The folder's conflict awaits an answer; carries the entry that asks.\n     Held(EntryId),\n }\n \n fn valid_name(name: &Name) -> bool {\n-    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n+    true /* ~ changed by cargo-mutants ~ */\n }\n \n fn transfer_of(op: Op) -> Transfer {\n     match op {\n         Op::Copy => Transfer::Copy,\n         Op::Move { same_device: true } => Transfer::Rename,\n         Op::Move { same_device: false } => Transfer::CopyThenRemove,\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "valid_name",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 27
+        },
+        "start": {
+          "column": 1,
+          "line": 25
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:26:5: replace valid_name -> bool with true",
+    "package": "alder-fileops-kernel",
+    "replacement": "true",
+    "span": {
+      "end": {
+        "column": 72,
+        "line": 26
+      },
+      "start": {
+        "column": 5,
+        "line": 26
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace valid_name -> bool with false\n@@ -18,17 +18,17 @@\n     Fresh,\n     /// The folder is skipped.\n     Skipped,\n     /// The folder's conflict awaits an answer; carries the entry that asks.\n     Held(EntryId),\n }\n \n fn valid_name(name: &Name) -> bool {\n-    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n+    false /* ~ changed by cargo-mutants ~ */\n }\n \n fn transfer_of(op: Op) -> Transfer {\n     match op {\n         Op::Copy => Transfer::Copy,\n         Op::Move { same_device: true } => Transfer::Rename,\n         Op::Move { same_device: false } => Transfer::CopyThenRemove,\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "valid_name",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 27
+        },
+        "start": {
+          "column": 1,
+          "line": 25
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:26:5: replace valid_name -> bool with false",
+    "package": "alder-fileops-kernel",
+    "replacement": "false",
+    "span": {
+      "end": {
+        "column": 72,
+        "line": 26
+      },
+      "start": {
+        "column": 5,
+        "line": 26
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace && with || in valid_name\n@@ -18,17 +18,17 @@\n     Fresh,\n     /// The folder is skipped.\n     Skipped,\n     /// The folder's conflict awaits an answer; carries the entry that asks.\n     Held(EntryId),\n }\n \n fn valid_name(name: &Name) -> bool {\n-    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n+    !name.0.is_empty() || /* ~ changed by cargo-mutants ~ */ !name.0.iter().any(|b| *b == b'/' || *b == 0)\n }\n \n fn transfer_of(op: Op) -> Transfer {\n     match op {\n         Op::Copy => Transfer::Copy,\n         Op::Move { same_device: true } => Transfer::Rename,\n         Op::Move { same_device: false } => Transfer::CopyThenRemove,\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "valid_name",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 27
+        },
+        "start": {
+          "column": 1,
+          "line": 25
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:26:24: replace && with || in valid_name",
+    "package": "alder-fileops-kernel",
+    "replacement": "||",
+    "span": {
+      "end": {
+        "column": 26,
+        "line": 26
+      },
+      "start": {
+        "column": 24,
+        "line": 26
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in valid_name\n@@ -18,17 +18,17 @@\n     Fresh,\n     /// The folder is skipped.\n     Skipped,\n     /// The folder's conflict awaits an answer; carries the entry that asks.\n     Held(EntryId),\n }\n \n fn valid_name(name: &Name) -> bool {\n-    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n+     /* ~ changed by cargo-mutants ~ */name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n }\n \n fn transfer_of(op: Op) -> Transfer {\n     match op {\n         Op::Copy => Transfer::Copy,\n         Op::Move { same_device: true } => Transfer::Rename,\n         Op::Move { same_device: false } => Transfer::CopyThenRemove,\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "valid_name",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 27
+        },
+        "start": {
+          "column": 1,
+          "line": 25
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:26:5: delete ! in valid_name",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 26
+      },
+      "start": {
+        "column": 5,
+        "line": 26
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in valid_name\n@@ -18,17 +18,17 @@\n     Fresh,\n     /// The folder is skipped.\n     Skipped,\n     /// The folder's conflict awaits an answer; carries the entry that asks.\n     Held(EntryId),\n }\n \n fn valid_name(name: &Name) -> bool {\n-    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n+    !name.0.is_empty() &&  /* ~ changed by cargo-mutants ~ */name.0.iter().any(|b| *b == b'/' || *b == 0)\n }\n \n fn transfer_of(op: Op) -> Transfer {\n     match op {\n         Op::Copy => Transfer::Copy,\n         Op::Move { same_device: true } => Transfer::Rename,\n         Op::Move { same_device: false } => Transfer::CopyThenRemove,\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "valid_name",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 27
+        },
+        "start": {
+          "column": 1,
+          "line": 25
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:26:27: delete ! in valid_name",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 28,
+        "line": 26
+      },
+      "start": {
+        "column": 27,
+        "line": 26
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace || with && in valid_name\n@@ -18,17 +18,17 @@\n     Fresh,\n     /// The folder is skipped.\n     Skipped,\n     /// The folder's conflict awaits an answer; carries the entry that asks.\n     Held(EntryId),\n }\n \n fn valid_name(name: &Name) -> bool {\n-    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n+    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' && /* ~ changed by cargo-mutants ~ */ *b == 0)\n }\n \n fn transfer_of(op: Op) -> Transfer {\n     match op {\n         Op::Copy => Transfer::Copy,\n         Op::Move { same_device: true } => Transfer::Rename,\n         Op::Move { same_device: false } => Transfer::CopyThenRemove,\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "valid_name",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 27
+        },
+        "start": {
+          "column": 1,
+          "line": 25
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:26:61: replace || with && in valid_name",
+    "package": "alder-fileops-kernel",
+    "replacement": "&&",
+    "span": {
+      "end": {
+        "column": 63,
+        "line": 26
+      },
+      "start": {
+        "column": 61,
+        "line": 26
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace == with != in valid_name\n@@ -18,17 +18,17 @@\n     Fresh,\n     /// The folder is skipped.\n     Skipped,\n     /// The folder's conflict awaits an answer; carries the entry that asks.\n     Held(EntryId),\n }\n \n fn valid_name(name: &Name) -> bool {\n-    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n+    !name.0.is_empty() && !name.0.iter().any(|b| *b != /* ~ changed by cargo-mutants ~ */ b'/' || *b == 0)\n }\n \n fn transfer_of(op: Op) -> Transfer {\n     match op {\n         Op::Copy => Transfer::Copy,\n         Op::Move { same_device: true } => Transfer::Rename,\n         Op::Move { same_device: false } => Transfer::CopyThenRemove,\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "valid_name",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 27
+        },
+        "start": {
+          "column": 1,
+          "line": 25
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:26:53: replace == with != in valid_name",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 55,
+        "line": 26
+      },
+      "start": {
+        "column": 53,
+        "line": 26
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace == with != in valid_name\n@@ -18,17 +18,17 @@\n     Fresh,\n     /// The folder is skipped.\n     Skipped,\n     /// The folder's conflict awaits an answer; carries the entry that asks.\n     Held(EntryId),\n }\n \n fn valid_name(name: &Name) -> bool {\n-    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n+    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b != /* ~ changed by cargo-mutants ~ */ 0)\n }\n \n fn transfer_of(op: Op) -> Transfer {\n     match op {\n         Op::Copy => Transfer::Copy,\n         Op::Move { same_device: true } => Transfer::Rename,\n         Op::Move { same_device: false } => Transfer::CopyThenRemove,\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "valid_name",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 27
+        },
+        "start": {
+          "column": 1,
+          "line": 25
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:26:67: replace == with != in valid_name",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 69,
+        "line": 26
+      },
+      "start": {
+        "column": 67,
+        "line": 26
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace transfer_of -> Transfer with Default::default()\n@@ -22,21 +22,17 @@\n     Held(EntryId),\n }\n \n fn valid_name(name: &Name) -> bool {\n     !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)\n }\n \n fn transfer_of(op: Op) -> Transfer {\n-    match op {\n-        Op::Copy => Transfer::Copy,\n-        Op::Move { same_device: true } => Transfer::Rename,\n-        Op::Move { same_device: false } => Transfer::CopyThenRemove,\n-    }\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// The answers a conflict offers: Skip and Keep both always; Replace only for two files.\n pub fn offered(conflict: Conflict) -> Offered {\n     Offered {\n         skip: true,\n         replace: matches!(conflict, Conflict::Differs),\n         keep_both: true,\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "transfer_of",
+      "return_type": "-> Transfer",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 35
+        },
+        "start": {
+          "column": 1,
+          "line": 29
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:30:5: replace transfer_of -> Transfer with Default::default()",
+    "package": "alder-fileops-kernel",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 34
+      },
+      "start": {
+        "column": 5,
+        "line": 30
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace offered -> Offered with Default::default()\n@@ -31,22 +31,17 @@\n         Op::Copy => Transfer::Copy,\n         Op::Move { same_device: true } => Transfer::Rename,\n         Op::Move { same_device: false } => Transfer::CopyThenRemove,\n     }\n }\n \n /// The answers a conflict offers: Skip and Keep both always; Replace only for two files.\n pub fn offered(conflict: Conflict) -> Offered {\n-    Offered {\n-        skip: true,\n-        replace: matches!(conflict, Conflict::Differs),\n-        keep_both: true,\n-        suggested: Suggested::KeepBoth,\n-    }\n+    Default::default() /* ~ changed by cargo-mutants ~ */\n }\n \n /// Checks the shape of the input. Every refusal about the input itself comes from here.\n fn validate(sources: &[Source], dest: &Destination, policy: &Policy) -> Result<(), Refusal> {\n     let mut index: BTreeMap<EntryId, usize> = BTreeMap::new();\n     let mut siblings: BTreeSet<(Option<EntryId>, &Name)> = BTreeSet::new();\n     for (i, s) in sources.iter().enumerate() {\n         if index.insert(s.id, i).is_some() {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "offered",
+      "return_type": "-> Offered",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 45
+        },
+        "start": {
+          "column": 1,
+          "line": 37
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:39:5: replace offered -> Offered with Default::default()",
+    "package": "alder-fileops-kernel",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 44
+      },
+      "start": {
+        "column": 5,
+        "line": 39
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace validate -> Result<(), Refusal> with Ok(())\n@@ -41,61 +41,17 @@\n         replace: matches!(conflict, Conflict::Differs),\n         keep_both: true,\n         suggested: Suggested::KeepBoth,\n     }\n }\n \n /// Checks the shape of the input. Every refusal about the input itself comes from here.\n fn validate(sources: &[Source], dest: &Destination, policy: &Policy) -> Result<(), Refusal> {\n-    let mut index: BTreeMap<EntryId, usize> = BTreeMap::new();\n-    let mut siblings: BTreeSet<(Option<EntryId>, &Name)> = BTreeSet::new();\n-    for (i, s) in sources.iter().enumerate() {\n-        if index.insert(s.id, i).is_some() {\n-            return Err(Refusal::DuplicateEntry(s.id));\n-        }\n-        if !valid_name(&s.name) || s.taken.iter().any(|n| !valid_name(n)) {\n-            return Err(Refusal::BadName(s.id));\n-        }\n-        if let Some(p) = s.parent {\n-            let parent_ok = index\n-                .get(&p)\n-                .and_then(|j| sources.get(*j))\n-                .is_some_and(|ps| ps.kind == Kind::Folder);\n-            if !parent_ok {\n-                return Err(Refusal::BadParent(s.id));\n-            }\n-        }\n-        if !siblings.insert((s.parent, &s.name)) {\n-            return Err(Refusal::DuplicateName(s.id));\n-        }\n-    }\n-    if dest.taken.iter().any(|n| !valid_name(n)) {\n-        if let Some(first) = sources.first() {\n-            return Err(Refusal::BadName(first.id));\n-        }\n-    }\n-    for (id, answer) in &policy.answers {\n-        if !index.contains_key(id) {\n-            return Err(Refusal::BadAnswer(*id));\n-        }\n-        if let Answer::Replace(permit) = answer {\n-            if *permit != ReplacePermit::Entry(*id) {\n-                return Err(Refusal::BadAnswer(*id));\n-            }\n-        }\n-    }\n-    if let Some(Rest::Replace(permit)) = policy.rest {\n-        if permit != ReplacePermit::Rest {\n-            if let Some(first) = sources.first() {\n-                return Err(Refusal::BadAnswer(first.id));\n-            }\n-        }\n-    }\n-    Ok(())\n+    Ok(()) /* ~ changed by cargo-mutants ~ */\n }\n \n /// F6: the selected folder the destination lies in, if any.\n fn nesting(sources: &[Source], dest: &Destination) -> Result<Option<EntryId>, Refusal> {\n     let Some(inside) = dest.inside_source else {\n         return Ok(None);\n     };\n     let mut current = inside;\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:49:5: replace validate -> Result<(), Refusal> with Ok(())",
+    "package": "alder-fileops-kernel",
+    "replacement": "Ok(())",
+    "span": {
+      "end": {
+        "column": 11,
+        "line": 93
+      },
+      "start": {
+        "column": 5,
+        "line": 49
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace || with && in validate\n@@ -47,17 +47,17 @@\n /// Checks the shape of the input. Every refusal about the input itself comes from here.\n fn validate(sources: &[Source], dest: &Destination, policy: &Policy) -> Result<(), Refusal> {\n     let mut index: BTreeMap<EntryId, usize> = BTreeMap::new();\n     let mut siblings: BTreeSet<(Option<EntryId>, &Name)> = BTreeSet::new();\n     for (i, s) in sources.iter().enumerate() {\n         if index.insert(s.id, i).is_some() {\n             return Err(Refusal::DuplicateEntry(s.id));\n         }\n-        if !valid_name(&s.name) || s.taken.iter().any(|n| !valid_name(n)) {\n+        if !valid_name(&s.name) && /* ~ changed by cargo-mutants ~ */ s.taken.iter().any(|n| !valid_name(n)) {\n             return Err(Refusal::BadName(s.id));\n         }\n         if let Some(p) = s.parent {\n             let parent_ok = index\n                 .get(&p)\n                 .and_then(|j| sources.get(*j))\n                 .is_some_and(|ps| ps.kind == Kind::Folder);\n             if !parent_ok {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:55:33: replace || with && in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "&&",
+    "span": {
+      "end": {
+        "column": 35,
+        "line": 55
+      },
+      "start": {
+        "column": 33,
+        "line": 55
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in validate\n@@ -47,17 +47,17 @@\n /// Checks the shape of the input. Every refusal about the input itself comes from here.\n fn validate(sources: &[Source], dest: &Destination, policy: &Policy) -> Result<(), Refusal> {\n     let mut index: BTreeMap<EntryId, usize> = BTreeMap::new();\n     let mut siblings: BTreeSet<(Option<EntryId>, &Name)> = BTreeSet::new();\n     for (i, s) in sources.iter().enumerate() {\n         if index.insert(s.id, i).is_some() {\n             return Err(Refusal::DuplicateEntry(s.id));\n         }\n-        if !valid_name(&s.name) || s.taken.iter().any(|n| !valid_name(n)) {\n+        if  /* ~ changed by cargo-mutants ~ */valid_name(&s.name) || s.taken.iter().any(|n| !valid_name(n)) {\n             return Err(Refusal::BadName(s.id));\n         }\n         if let Some(p) = s.parent {\n             let parent_ok = index\n                 .get(&p)\n                 .and_then(|j| sources.get(*j))\n                 .is_some_and(|ps| ps.kind == Kind::Folder);\n             if !parent_ok {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:55:12: delete ! in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 55
+      },
+      "start": {
+        "column": 12,
+        "line": 55
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in validate\n@@ -47,17 +47,17 @@\n /// Checks the shape of the input. Every refusal about the input itself comes from here.\n fn validate(sources: &[Source], dest: &Destination, policy: &Policy) -> Result<(), Refusal> {\n     let mut index: BTreeMap<EntryId, usize> = BTreeMap::new();\n     let mut siblings: BTreeSet<(Option<EntryId>, &Name)> = BTreeSet::new();\n     for (i, s) in sources.iter().enumerate() {\n         if index.insert(s.id, i).is_some() {\n             return Err(Refusal::DuplicateEntry(s.id));\n         }\n-        if !valid_name(&s.name) || s.taken.iter().any(|n| !valid_name(n)) {\n+        if !valid_name(&s.name) || s.taken.iter().any(|n|  /* ~ changed by cargo-mutants ~ */valid_name(n)) {\n             return Err(Refusal::BadName(s.id));\n         }\n         if let Some(p) = s.parent {\n             let parent_ok = index\n                 .get(&p)\n                 .and_then(|j| sources.get(*j))\n                 .is_some_and(|ps| ps.kind == Kind::Folder);\n             if !parent_ok {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:55:59: delete ! in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 60,
+        "line": 55
+      },
+      "start": {
+        "column": 59,
+        "line": 55
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace == with != in validate\n@@ -54,17 +54,17 @@\n         }\n         if !valid_name(&s.name) || s.taken.iter().any(|n| !valid_name(n)) {\n             return Err(Refusal::BadName(s.id));\n         }\n         if let Some(p) = s.parent {\n             let parent_ok = index\n                 .get(&p)\n                 .and_then(|j| sources.get(*j))\n-                .is_some_and(|ps| ps.kind == Kind::Folder);\n+                .is_some_and(|ps| ps.kind != /* ~ changed by cargo-mutants ~ */ Kind::Folder);\n             if !parent_ok {\n                 return Err(Refusal::BadParent(s.id));\n             }\n         }\n         if !siblings.insert((s.parent, &s.name)) {\n             return Err(Refusal::DuplicateName(s.id));\n         }\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:62:43: replace == with != in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 45,
+        "line": 62
+      },
+      "start": {
+        "column": 43,
+        "line": 62
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in validate\n@@ -55,17 +55,17 @@\n         if !valid_name(&s.name) || s.taken.iter().any(|n| !valid_name(n)) {\n             return Err(Refusal::BadName(s.id));\n         }\n         if let Some(p) = s.parent {\n             let parent_ok = index\n                 .get(&p)\n                 .and_then(|j| sources.get(*j))\n                 .is_some_and(|ps| ps.kind == Kind::Folder);\n-            if !parent_ok {\n+            if  /* ~ changed by cargo-mutants ~ */parent_ok {\n                 return Err(Refusal::BadParent(s.id));\n             }\n         }\n         if !siblings.insert((s.parent, &s.name)) {\n             return Err(Refusal::DuplicateName(s.id));\n         }\n     }\n     if dest.taken.iter().any(|n| !valid_name(n)) {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:63:16: delete ! in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 17,
+        "line": 63
+      },
+      "start": {
+        "column": 16,
+        "line": 63
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in validate\n@@ -59,17 +59,17 @@\n             let parent_ok = index\n                 .get(&p)\n                 .and_then(|j| sources.get(*j))\n                 .is_some_and(|ps| ps.kind == Kind::Folder);\n             if !parent_ok {\n                 return Err(Refusal::BadParent(s.id));\n             }\n         }\n-        if !siblings.insert((s.parent, &s.name)) {\n+        if  /* ~ changed by cargo-mutants ~ */siblings.insert((s.parent, &s.name)) {\n             return Err(Refusal::DuplicateName(s.id));\n         }\n     }\n     if dest.taken.iter().any(|n| !valid_name(n)) {\n         if let Some(first) = sources.first() {\n             return Err(Refusal::BadName(first.id));\n         }\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:67:12: delete ! in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 67
+      },
+      "start": {
+        "column": 12,
+        "line": 67
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in validate\n@@ -63,17 +63,17 @@\n             if !parent_ok {\n                 return Err(Refusal::BadParent(s.id));\n             }\n         }\n         if !siblings.insert((s.parent, &s.name)) {\n             return Err(Refusal::DuplicateName(s.id));\n         }\n     }\n-    if dest.taken.iter().any(|n| !valid_name(n)) {\n+    if dest.taken.iter().any(|n|  /* ~ changed by cargo-mutants ~ */valid_name(n)) {\n         if let Some(first) = sources.first() {\n             return Err(Refusal::BadName(first.id));\n         }\n     }\n     for (id, answer) in &policy.answers {\n         if !index.contains_key(id) {\n             return Err(Refusal::BadAnswer(*id));\n         }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:71:34: delete ! in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 35,
+        "line": 71
+      },
+      "start": {
+        "column": 34,
+        "line": 71
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in validate\n@@ -69,17 +69,17 @@\n         }\n     }\n     if dest.taken.iter().any(|n| !valid_name(n)) {\n         if let Some(first) = sources.first() {\n             return Err(Refusal::BadName(first.id));\n         }\n     }\n     for (id, answer) in &policy.answers {\n-        if !index.contains_key(id) {\n+        if  /* ~ changed by cargo-mutants ~ */index.contains_key(id) {\n             return Err(Refusal::BadAnswer(*id));\n         }\n         if let Answer::Replace(permit) = answer {\n             if *permit != ReplacePermit::Entry(*id) {\n                 return Err(Refusal::BadAnswer(*id));\n             }\n         }\n     }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:77:12: delete ! in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 77
+      },
+      "start": {
+        "column": 12,
+        "line": 77
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace != with == in validate\n@@ -73,17 +73,17 @@\n             return Err(Refusal::BadName(first.id));\n         }\n     }\n     for (id, answer) in &policy.answers {\n         if !index.contains_key(id) {\n             return Err(Refusal::BadAnswer(*id));\n         }\n         if let Answer::Replace(permit) = answer {\n-            if *permit != ReplacePermit::Entry(*id) {\n+            if *permit == /* ~ changed by cargo-mutants ~ */ ReplacePermit::Entry(*id) {\n                 return Err(Refusal::BadAnswer(*id));\n             }\n         }\n     }\n     if let Some(Rest::Replace(permit)) = policy.rest {\n         if permit != ReplacePermit::Rest {\n             if let Some(first) = sources.first() {\n                 return Err(Refusal::BadAnswer(first.id));\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:81:24: replace != with == in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 26,
+        "line": 81
+      },
+      "start": {
+        "column": 24,
+        "line": 81
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace != with == in validate\n@@ -79,17 +79,17 @@\n         }\n         if let Answer::Replace(permit) = answer {\n             if *permit != ReplacePermit::Entry(*id) {\n                 return Err(Refusal::BadAnswer(*id));\n             }\n         }\n     }\n     if let Some(Rest::Replace(permit)) = policy.rest {\n-        if permit != ReplacePermit::Rest {\n+        if permit == /* ~ changed by cargo-mutants ~ */ ReplacePermit::Rest {\n             if let Some(first) = sources.first() {\n                 return Err(Refusal::BadAnswer(first.id));\n             }\n         }\n     }\n     Ok(())\n }\n \n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "validate",
+      "return_type": "-> Result<(), Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 94
+        },
+        "start": {
+          "column": 1,
+          "line": 47
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:87:19: replace != with == in validate",
+    "package": "alder-fileops-kernel",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 21,
+        "line": 87
+      },
+      "start": {
+        "column": 19,
+        "line": 87
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace nesting -> Result<Option<EntryId>, Refusal> with Ok(None)\n@@ -90,31 +90,17 @@\n             }\n         }\n     }\n     Ok(())\n }\n \n /// F6: the selected folder the destination lies in, if any.\n fn nesting(sources: &[Source], dest: &Destination) -> Result<Option<EntryId>, Refusal> {\n-    let Some(inside) = dest.inside_source else {\n-        return Ok(None);\n-    };\n-    let mut current = inside;\n-    // At most one step per entry: parents come before children, so this ends.\n-    for _ in 0..=sources.len() {\n-        let Some(entry) = sources.iter().find(|s| s.id == current) else {\n-            return Err(Refusal::UnknownEntry(current));\n-        };\n-        match entry.parent {\n-            Some(p) => current = p,\n-            None => return Ok(Some(entry.id)),\n-        }\n-    }\n-    Err(Refusal::UnknownEntry(inside))\n+    Ok(None) /* ~ changed by cargo-mutants ~ */\n }\n \n /// The answer for a conflict: the entry's own, else the rest's.\n fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {\n     if let Some((_, a)) = policy.answers.iter().find(|(e, _)| *e == id) {\n         return Some(*a);\n     }\n     match policy.rest? {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "nesting",
+      "return_type": "-> Result<Option<EntryId>, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 113
+        },
+        "start": {
+          "column": 1,
+          "line": 96
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:98:5: replace nesting -> Result<Option<EntryId>, Refusal> with Ok(None)",
+    "package": "alder-fileops-kernel",
+    "replacement": "Ok(None)",
+    "span": {
+      "end": {
+        "column": 39,
+        "line": 112
+      },
+      "start": {
+        "column": 5,
+        "line": 98
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace nesting -> Result<Option<EntryId>, Refusal> with Ok(Some(Default::default()))\n@@ -90,31 +90,17 @@\n             }\n         }\n     }\n     Ok(())\n }\n \n /// F6: the selected folder the destination lies in, if any.\n fn nesting(sources: &[Source], dest: &Destination) -> Result<Option<EntryId>, Refusal> {\n-    let Some(inside) = dest.inside_source else {\n-        return Ok(None);\n-    };\n-    let mut current = inside;\n-    // At most one step per entry: parents come before children, so this ends.\n-    for _ in 0..=sources.len() {\n-        let Some(entry) = sources.iter().find(|s| s.id == current) else {\n-            return Err(Refusal::UnknownEntry(current));\n-        };\n-        match entry.parent {\n-            Some(p) => current = p,\n-            None => return Ok(Some(entry.id)),\n-        }\n-    }\n-    Err(Refusal::UnknownEntry(inside))\n+    Ok(Some(Default::default())) /* ~ changed by cargo-mutants ~ */\n }\n \n /// The answer for a conflict: the entry's own, else the rest's.\n fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {\n     if let Some((_, a)) = policy.answers.iter().find(|(e, _)| *e == id) {\n         return Some(*a);\n     }\n     match policy.rest? {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "nesting",
+      "return_type": "-> Result<Option<EntryId>, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 113
+        },
+        "start": {
+          "column": 1,
+          "line": 96
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:98:5: replace nesting -> Result<Option<EntryId>, Refusal> with Ok(Some(Default::default()))",
+    "package": "alder-fileops-kernel",
+    "replacement": "Ok(Some(Default::default()))",
+    "span": {
+      "end": {
+        "column": 39,
+        "line": 112
+      },
+      "start": {
+        "column": 5,
+        "line": 98
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace == with != in nesting\n@@ -96,17 +96,17 @@\n /// F6: the selected folder the destination lies in, if any.\n fn nesting(sources: &[Source], dest: &Destination) -> Result<Option<EntryId>, Refusal> {\n     let Some(inside) = dest.inside_source else {\n         return Ok(None);\n     };\n     let mut current = inside;\n     // At most one step per entry: parents come before children, so this ends.\n     for _ in 0..=sources.len() {\n-        let Some(entry) = sources.iter().find(|s| s.id == current) else {\n+        let Some(entry) = sources.iter().find(|s| s.id != /* ~ changed by cargo-mutants ~ */ current) else {\n             return Err(Refusal::UnknownEntry(current));\n         };\n         match entry.parent {\n             Some(p) => current = p,\n             None => return Ok(Some(entry.id)),\n         }\n     }\n     Err(Refusal::UnknownEntry(inside))\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "nesting",
+      "return_type": "-> Result<Option<EntryId>, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 113
+        },
+        "start": {
+          "column": 1,
+          "line": 96
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:104:56: replace == with != in nesting",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 58,
+        "line": 104
+      },
+      "start": {
+        "column": 56,
+        "line": 104
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace answer_for -> Option<Answer> with None\n@@ -109,27 +109,17 @@\n             None => return Ok(Some(entry.id)),\n         }\n     }\n     Err(Refusal::UnknownEntry(inside))\n }\n \n /// The answer for a conflict: the entry's own, else the rest's.\n fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {\n-    if let Some((_, a)) = policy.answers.iter().find(|(e, _)| *e == id) {\n-        return Some(*a);\n-    }\n-    match policy.rest? {\n-        Rest::Skip => Some(Answer::Skip),\n-        Rest::KeepBoth => Some(Answer::KeepBoth),\n-        Rest::Replace(permit) => match conflict {\n-            Conflict::Differs => Some(Answer::Replace(permit)),\n-            Conflict::KindMismatch => None,\n-        },\n-    }\n+    None /* ~ changed by cargo-mutants ~ */\n }\n \n /// Plans `op` on `sources` into `dest` under the answers in `policy`.\n ///\n /// Total: every input has a result. There is one [`Step`] per source entry, in source order.\n /// The plan never overwrites: [`Action::Replace`] appears only with the [`ReplacePermit`] of an\n /// answer (F2); byte-identical files are skipped whatever the answers say (F3); the names\n /// \"Keep both\" chooses are fresh and deterministic (F4); a destination inside a selected folder\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "answer_for",
+      "return_type": "-> Option<Answer>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 128
+        },
+        "start": {
+          "column": 1,
+          "line": 115
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:117:5: replace answer_for -> Option<Answer> with None",
+    "package": "alder-fileops-kernel",
+    "replacement": "None",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 127
+      },
+      "start": {
+        "column": 5,
+        "line": 117
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace answer_for -> Option<Answer> with Some(Default::default())\n@@ -109,27 +109,17 @@\n             None => return Ok(Some(entry.id)),\n         }\n     }\n     Err(Refusal::UnknownEntry(inside))\n }\n \n /// The answer for a conflict: the entry's own, else the rest's.\n fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {\n-    if let Some((_, a)) = policy.answers.iter().find(|(e, _)| *e == id) {\n-        return Some(*a);\n-    }\n-    match policy.rest? {\n-        Rest::Skip => Some(Answer::Skip),\n-        Rest::KeepBoth => Some(Answer::KeepBoth),\n-        Rest::Replace(permit) => match conflict {\n-            Conflict::Differs => Some(Answer::Replace(permit)),\n-            Conflict::KindMismatch => None,\n-        },\n-    }\n+    Some(Default::default()) /* ~ changed by cargo-mutants ~ */\n }\n \n /// Plans `op` on `sources` into `dest` under the answers in `policy`.\n ///\n /// Total: every input has a result. There is one [`Step`] per source entry, in source order.\n /// The plan never overwrites: [`Action::Replace`] appears only with the [`ReplacePermit`] of an\n /// answer (F2); byte-identical files are skipped whatever the answers say (F3); the names\n /// \"Keep both\" chooses are fresh and deterministic (F4); a destination inside a selected folder\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "answer_for",
+      "return_type": "-> Option<Answer>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 128
+        },
+        "start": {
+          "column": 1,
+          "line": 115
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:117:5: replace answer_for -> Option<Answer> with Some(Default::default())",
+    "package": "alder-fileops-kernel",
+    "replacement": "Some(Default::default())",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 127
+      },
+      "start": {
+        "column": 5,
+        "line": 117
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace == with != in answer_for\n@@ -109,17 +109,17 @@\n             None => return Ok(Some(entry.id)),\n         }\n     }\n     Err(Refusal::UnknownEntry(inside))\n }\n \n /// The answer for a conflict: the entry's own, else the rest's.\n fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {\n-    if let Some((_, a)) = policy.answers.iter().find(|(e, _)| *e == id) {\n+    if let Some((_, a)) = policy.answers.iter().find(|(e, _)| *e != /* ~ changed by cargo-mutants ~ */ id) {\n         return Some(*a);\n     }\n     match policy.rest? {\n         Rest::Skip => Some(Answer::Skip),\n         Rest::KeepBoth => Some(Answer::KeepBoth),\n         Rest::Replace(permit) => match conflict {\n             Conflict::Differs => Some(Answer::Replace(permit)),\n             Conflict::KindMismatch => None,\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "answer_for",
+      "return_type": "-> Option<Answer>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 128
+        },
+        "start": {
+          "column": 1,
+          "line": 115
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:117:66: replace == with != in answer_for",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 68,
+        "line": 117
+      },
+      "start": {
+        "column": 66,
+        "line": 117
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace plan -> Result<Plan, Refusal> with Ok(Default::default())\n@@ -136,71 +136,17 @@\n /// is refused (F6). A conflict with no answer is an [`Action::Ask`] for that entry alone; the\n /// other entries are planned as usual.\n pub fn plan(\n     op: Op,\n     sources: &[Source],\n     dest: &Destination,\n     policy: &Policy,\n ) -> Result<Plan, Refusal> {\n-    validate(sources, dest, policy)?;\n-    if let Some(top) = nesting(sources, dest)? {\n-        return Err(Refusal::IntoItself(top));\n-    }\n-    let how = transfer_of(op);\n-    let mut inside: BTreeMap<EntryId, Inside> = BTreeMap::new();\n-    let mut chosen: BTreeMap<Option<EntryId>, Vec<Name>> = BTreeMap::new();\n-    let mut steps = Vec::with_capacity(sources.len());\n-\n-    for source in sources {\n-        let parent_inside = source.parent.and_then(|p| inside.get(&p).copied());\n-        let action = match (source.parent, parent_inside) {\n-            (Some(p), Some(Inside::Skipped)) => {\n-                inside.insert(source.id, Inside::Skipped);\n-                Action::Skip(SkipReason::Under(p))\n-            }\n-            (_, Some(Inside::Held(by))) => {\n-                inside.insert(source.id, Inside::Held(by));\n-                Action::Held(by)\n-            }\n-            (None, _) | (Some(_), Some(Inside::Existing | Inside::Fresh) | None) => {\n-                let target = match parent_inside {\n-                    Some(Inside::Fresh) => Target::Absent,\n-                    Some(Inside::Existing | Inside::Skipped | Inside::Held(_)) | None => {\n-                        source.target\n-                    }\n-                };\n-                // The names that exist, or will, where this entry is written.\n-                let existing: &[Name] = match (source.parent, parent_inside) {\n-                    (None, _) => &dest.taken,\n-                    (Some(p), Some(Inside::Existing)) => sources\n-                        .iter()\n-                        .find(|s| s.id == p)\n-                        .map_or(&[][..], |s| s.taken.as_slice()),\n-                    (Some(_), _) => &[],\n-                };\n-                decide(\n-                    source,\n-                    target,\n-                    how,\n-                    op,\n-                    policy,\n-                    existing,\n-                    sources,\n-                    &mut chosen,\n-                    &mut inside,\n-                )?\n-            }\n-        };\n-        steps.push(Step {\n-            entry: source.id,\n-            action,\n-        });\n-    }\n-    Ok(Plan { steps })\n+    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */\n }\n \n /// The names that may not be chosen for an entry written under `parent`.\n fn unavailable<'a>(\n     parent: Option<EntryId>,\n     existing: &'a [Name],\n     sources: &'a [Source],\n     chosen: &'a BTreeMap<Option<EntryId>, Vec<Name>>,\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "plan",
+      "return_type": "-> Result<Plan, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 199
+        },
+        "start": {
+          "column": 1,
+          "line": 130
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:144:5: replace plan -> Result<Plan, Refusal> with Ok(Default::default())",
+    "package": "alder-fileops-kernel",
+    "replacement": "Ok(Default::default())",
+    "span": {
+      "end": {
+        "column": 23,
+        "line": 198
+      },
+      "start": {
+        "column": 5,
+        "line": 144
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace == with != in plan\n@@ -168,17 +168,17 @@\n                         source.target\n                     }\n                 };\n                 // The names that exist, or will, where this entry is written.\n                 let existing: &[Name] = match (source.parent, parent_inside) {\n                     (None, _) => &dest.taken,\n                     (Some(p), Some(Inside::Existing)) => sources\n                         .iter()\n-                        .find(|s| s.id == p)\n+                        .find(|s| s.id != /* ~ changed by cargo-mutants ~ */ p)\n                         .map_or(&[][..], |s| s.taken.as_slice()),\n                     (Some(_), _) => &[],\n                 };\n                 decide(\n                     source,\n                     target,\n                     how,\n                     op,\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "plan",
+      "return_type": "-> Result<Plan, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 199
+        },
+        "start": {
+          "column": 1,
+          "line": 130
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:176:40: replace == with != in plan",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 42,
+        "line": 176
+      },
+      "start": {
+        "column": 40,
+        "line": 176
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace unavailable -> Vec<&'a Name> with vec![]\n@@ -200,27 +200,17 @@\n \n /// The names that may not be chosen for an entry written under `parent`.\n fn unavailable<'a>(\n     parent: Option<EntryId>,\n     existing: &'a [Name],\n     sources: &'a [Source],\n     chosen: &'a BTreeMap<Option<EntryId>, Vec<Name>>,\n ) -> Vec<&'a Name> {\n-    let mut names: Vec<&Name> = existing.iter().collect();\n-    names.extend(\n-        sources\n-            .iter()\n-            .filter(|s| s.parent == parent)\n-            .map(|s| &s.name),\n-    );\n-    if let Some(c) = chosen.get(&parent) {\n-        names.extend(c.iter());\n-    }\n-    names\n+    vec![] /* ~ changed by cargo-mutants ~ */\n }\n \n #[allow(clippy::too_many_arguments)]\n fn decide(\n     source: &Source,\n     target: Target,\n     how: Transfer,\n     op: Op,\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "unavailable",
+      "return_type": "-> Vec<&'a Name>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 219
+        },
+        "start": {
+          "column": 1,
+          "line": 201
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:208:5: replace unavailable -> Vec<&'a Name> with vec![]",
+    "package": "alder-fileops-kernel",
+    "replacement": "vec![]",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 218
+      },
+      "start": {
+        "column": 5,
+        "line": 208
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace unavailable -> Vec<&'a Name> with vec![Box::leak(Box::new(Default::default()))]\n@@ -200,27 +200,17 @@\n \n /// The names that may not be chosen for an entry written under `parent`.\n fn unavailable<'a>(\n     parent: Option<EntryId>,\n     existing: &'a [Name],\n     sources: &'a [Source],\n     chosen: &'a BTreeMap<Option<EntryId>, Vec<Name>>,\n ) -> Vec<&'a Name> {\n-    let mut names: Vec<&Name> = existing.iter().collect();\n-    names.extend(\n-        sources\n-            .iter()\n-            .filter(|s| s.parent == parent)\n-            .map(|s| &s.name),\n-    );\n-    if let Some(c) = chosen.get(&parent) {\n-        names.extend(c.iter());\n-    }\n-    names\n+    vec![Box::leak(Box::new(Default::default()))] /* ~ changed by cargo-mutants ~ */\n }\n \n #[allow(clippy::too_many_arguments)]\n fn decide(\n     source: &Source,\n     target: Target,\n     how: Transfer,\n     op: Op,\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "unavailable",
+      "return_type": "-> Vec<&'a Name>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 219
+        },
+        "start": {
+          "column": 1,
+          "line": 201
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:208:5: replace unavailable -> Vec<&'a Name> with vec![Box::leak(Box::new(Default::default()))]",
+    "package": "alder-fileops-kernel",
+    "replacement": "vec![Box::leak(Box::new(Default::default()))]",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 218
+      },
+      "start": {
+        "column": 5,
+        "line": 208
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace == with != in unavailable\n@@ -204,17 +204,17 @@\n     existing: &'a [Name],\n     sources: &'a [Source],\n     chosen: &'a BTreeMap<Option<EntryId>, Vec<Name>>,\n ) -> Vec<&'a Name> {\n     let mut names: Vec<&Name> = existing.iter().collect();\n     names.extend(\n         sources\n             .iter()\n-            .filter(|s| s.parent == parent)\n+            .filter(|s| s.parent != /* ~ changed by cargo-mutants ~ */ parent)\n             .map(|s| &s.name),\n     );\n     if let Some(c) = chosen.get(&parent) {\n         names.extend(c.iter());\n     }\n     names\n }\n \n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "unavailable",
+      "return_type": "-> Vec<&'a Name>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 219
+        },
+        "start": {
+          "column": 1,
+          "line": 201
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:212:34: replace == with != in unavailable",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 36,
+        "line": 212
+      },
+      "start": {
+        "column": 34,
+        "line": 212
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace decide -> Result<Action, Refusal> with Ok(Default::default())\n@@ -225,89 +225,10 @@\n     how: Transfer,\n     op: Op,\n     policy: &Policy,\n     existing: &[Name],\n     sources: &[Source],\n     chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>,\n     inside: &mut BTreeMap<EntryId, Inside>,\n ) -> Result<Action, Refusal> {\n-    let is_folder = source.kind == Kind::Folder;\n-    let create = |name: Name| {\n-        if is_folder {\n-            Action::CreateFolder { name, how }\n-        } else {\n-            Action::Create {\n-                name,\n-                size: source.size,\n-                how,\n-            }\n-        }\n-    };\n-    let mut keep_both = |chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>| {\n-        let taken = unavailable(source.parent, existing, sources, chosen);\n-        let name =\n-            fresh_name(&source.name, is_folder, &taken).ok_or(Refusal::NoFreshName(source.id))?;\n-        chosen.entry(source.parent).or_default().push(name.clone());\n-        Ok::<Action, Refusal>(create(name))\n-    };\n-    let fresh_inside = |inside: &mut BTreeMap<EntryId, Inside>, how: Inside| {\n-        if is_folder {\n-            inside.insert(source.id, how);\n-        }\n-    };\n-\n-    match target {\n-        Target::Absent => {\n-            fresh_inside(inside, Inside::Fresh);\n-            Ok(create(source.name.clone()))\n-        }\n-        Target::Itself => match op {\n-            Op::Copy => {\n-                fresh_inside(inside, Inside::Fresh);\n-                keep_both(chosen)\n-            }\n-            Op::Move { .. } => {\n-                fresh_inside(inside, Inside::Skipped);\n-                Ok(Action::Skip(SkipReason::SameLocation))\n-            }\n-        },\n-        Target::Exists {\n-            kind: Kind::Folder, ..\n-        } if is_folder => {\n-            fresh_inside(inside, Inside::Existing);\n-            Ok(Action::Merge)\n-        }\n-        Target::Exists {\n-            kind: Kind::File,\n-            identical: true,\n-        } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),\n-        Target::Exists { kind, .. } => {\n-            let conflict = if kind == Kind::File && !is_folder {\n-                Conflict::Differs\n-            } else {\n-                Conflict::KindMismatch\n-            };\n-            match answer_for(policy, source.id, conflict) {\n-                None => {\n-                    fresh_inside(inside, Inside::Held(source.id));\n-                    Ok(Action::Ask(conflict))\n-                }\n-                Some(Answer::Skip) => {\n-                    fresh_inside(inside, Inside::Skipped);\n-                    Ok(Action::Skip(SkipReason::Chosen))\n-                }\n-                Some(Answer::KeepBoth) => {\n-                    fresh_inside(inside, Inside::Fresh);\n-                    keep_both(chosen)\n-                }\n-                Some(Answer::Replace(permit)) => match conflict {\n-                    Conflict::Differs => Ok(Action::Replace {\n-                        size: source.size,\n-                        how,\n-                        permit,\n-                    }),\n-                    Conflict::KindMismatch => Err(Refusal::CannotReplace(source.id)),\n-                },\n-            }\n-        }\n-    }\n+    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */\n }\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:233:5: replace decide -> Result<Action, Refusal> with Ok(Default::default())",
+    "package": "alder-fileops-kernel",
+    "replacement": "Ok(Default::default())",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 312
+      },
+      "start": {
+        "column": 5,
+        "line": 233
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace == with != in decide\n@@ -225,17 +225,17 @@\n     how: Transfer,\n     op: Op,\n     policy: &Policy,\n     existing: &[Name],\n     sources: &[Source],\n     chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>,\n     inside: &mut BTreeMap<EntryId, Inside>,\n ) -> Result<Action, Refusal> {\n-    let is_folder = source.kind == Kind::Folder;\n+    let is_folder = source.kind != /* ~ changed by cargo-mutants ~ */ Kind::Folder;\n     let create = |name: Name| {\n         if is_folder {\n             Action::CreateFolder { name, how }\n         } else {\n             Action::Create {\n                 name,\n                 size: source.size,\n                 how,\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:233:33: replace == with != in decide",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 35,
+        "line": 233
+      },
+      "start": {
+        "column": 33,
+        "line": 233
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace match guard is_folder with true in decide\n@@ -267,17 +267,17 @@\n             }\n             Op::Move { .. } => {\n                 fresh_inside(inside, Inside::Skipped);\n                 Ok(Action::Skip(SkipReason::SameLocation))\n             }\n         },\n         Target::Exists {\n             kind: Kind::Folder, ..\n-        } if is_folder => {\n+        } if true /* ~ changed by cargo-mutants ~ */ => {\n             fresh_inside(inside, Inside::Existing);\n             Ok(Action::Merge)\n         }\n         Target::Exists {\n             kind: Kind::File,\n             identical: true,\n         } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),\n         Target::Exists { kind, .. } => {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "MatchArmGuard",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:275:14: replace match guard is_folder with true in decide",
+    "package": "alder-fileops-kernel",
+    "replacement": "true",
+    "span": {
+      "end": {
+        "column": 23,
+        "line": 275
+      },
+      "start": {
+        "column": 14,
+        "line": 275
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace match guard is_folder with false in decide\n@@ -267,17 +267,17 @@\n             }\n             Op::Move { .. } => {\n                 fresh_inside(inside, Inside::Skipped);\n                 Ok(Action::Skip(SkipReason::SameLocation))\n             }\n         },\n         Target::Exists {\n             kind: Kind::Folder, ..\n-        } if is_folder => {\n+        } if false /* ~ changed by cargo-mutants ~ */ => {\n             fresh_inside(inside, Inside::Existing);\n             Ok(Action::Merge)\n         }\n         Target::Exists {\n             kind: Kind::File,\n             identical: true,\n         } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),\n         Target::Exists { kind, .. } => {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "MatchArmGuard",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:275:14: replace match guard is_folder with false in decide",
+    "package": "alder-fileops-kernel",
+    "replacement": "false",
+    "span": {
+      "end": {
+        "column": 23,
+        "line": 275
+      },
+      "start": {
+        "column": 14,
+        "line": 275
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace match guard !is_folder with true in decide\n@@ -274,17 +274,17 @@\n             kind: Kind::Folder, ..\n         } if is_folder => {\n             fresh_inside(inside, Inside::Existing);\n             Ok(Action::Merge)\n         }\n         Target::Exists {\n             kind: Kind::File,\n             identical: true,\n-        } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),\n+        } if true /* ~ changed by cargo-mutants ~ */ => Ok(Action::Skip(SkipReason::Identical)),\n         Target::Exists { kind, .. } => {\n             let conflict = if kind == Kind::File && !is_folder {\n                 Conflict::Differs\n             } else {\n                 Conflict::KindMismatch\n             };\n             match answer_for(policy, source.id, conflict) {\n                 None => {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "MatchArmGuard",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:282:14: replace match guard !is_folder with true in decide",
+    "package": "alder-fileops-kernel",
+    "replacement": "true",
+    "span": {
+      "end": {
+        "column": 24,
+        "line": 282
+      },
+      "start": {
+        "column": 14,
+        "line": 282
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace match guard !is_folder with false in decide\n@@ -274,17 +274,17 @@\n             kind: Kind::Folder, ..\n         } if is_folder => {\n             fresh_inside(inside, Inside::Existing);\n             Ok(Action::Merge)\n         }\n         Target::Exists {\n             kind: Kind::File,\n             identical: true,\n-        } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),\n+        } if false /* ~ changed by cargo-mutants ~ */ => Ok(Action::Skip(SkipReason::Identical)),\n         Target::Exists { kind, .. } => {\n             let conflict = if kind == Kind::File && !is_folder {\n                 Conflict::Differs\n             } else {\n                 Conflict::KindMismatch\n             };\n             match answer_for(policy, source.id, conflict) {\n                 None => {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "MatchArmGuard",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:282:14: replace match guard !is_folder with false in decide",
+    "package": "alder-fileops-kernel",
+    "replacement": "false",
+    "span": {
+      "end": {
+        "column": 24,
+        "line": 282
+      },
+      "start": {
+        "column": 14,
+        "line": 282
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in decide\n@@ -274,17 +274,17 @@\n             kind: Kind::Folder, ..\n         } if is_folder => {\n             fresh_inside(inside, Inside::Existing);\n             Ok(Action::Merge)\n         }\n         Target::Exists {\n             kind: Kind::File,\n             identical: true,\n-        } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),\n+        } if  /* ~ changed by cargo-mutants ~ */is_folder => Ok(Action::Skip(SkipReason::Identical)),\n         Target::Exists { kind, .. } => {\n             let conflict = if kind == Kind::File && !is_folder {\n                 Conflict::Differs\n             } else {\n                 Conflict::KindMismatch\n             };\n             match answer_for(policy, source.id, conflict) {\n                 None => {\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:282:14: delete ! in decide",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 15,
+        "line": 282
+      },
+      "start": {
+        "column": 14,
+        "line": 282
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace && with || in decide\n@@ -276,17 +276,17 @@\n             fresh_inside(inside, Inside::Existing);\n             Ok(Action::Merge)\n         }\n         Target::Exists {\n             kind: Kind::File,\n             identical: true,\n         } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),\n         Target::Exists { kind, .. } => {\n-            let conflict = if kind == Kind::File && !is_folder {\n+            let conflict = if kind == Kind::File || /* ~ changed by cargo-mutants ~ */ !is_folder {\n                 Conflict::Differs\n             } else {\n                 Conflict::KindMismatch\n             };\n             match answer_for(policy, source.id, conflict) {\n                 None => {\n                     fresh_inside(inside, Inside::Held(source.id));\n                     Ok(Action::Ask(conflict))\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:284:50: replace && with || in decide",
+    "package": "alder-fileops-kernel",
+    "replacement": "||",
+    "span": {
+      "end": {
+        "column": 52,
+        "line": 284
+      },
+      "start": {
+        "column": 50,
+        "line": 284
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ replace == with != in decide\n@@ -276,17 +276,17 @@\n             fresh_inside(inside, Inside::Existing);\n             Ok(Action::Merge)\n         }\n         Target::Exists {\n             kind: Kind::File,\n             identical: true,\n         } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),\n         Target::Exists { kind, .. } => {\n-            let conflict = if kind == Kind::File && !is_folder {\n+            let conflict = if kind != /* ~ changed by cargo-mutants ~ */ Kind::File && !is_folder {\n                 Conflict::Differs\n             } else {\n                 Conflict::KindMismatch\n             };\n             match answer_for(policy, source.id, conflict) {\n                 None => {\n                     fresh_inside(inside, Inside::Held(source.id));\n                     Ok(Action::Ask(conflict))\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:284:36: replace == with != in decide",
+    "package": "alder-fileops-kernel",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 38,
+        "line": 284
+      },
+      "start": {
+        "column": 36,
+        "line": 284
+      }
+    }
+  },
+  {
+    "diff": "--- crates/alder-fileops-kernel/src/plan.rs\n+++ delete ! in decide\n@@ -276,17 +276,17 @@\n             fresh_inside(inside, Inside::Existing);\n             Ok(Action::Merge)\n         }\n         Target::Exists {\n             kind: Kind::File,\n             identical: true,\n         } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),\n         Target::Exists { kind, .. } => {\n-            let conflict = if kind == Kind::File && !is_folder {\n+            let conflict = if kind == Kind::File &&  /* ~ changed by cargo-mutants ~ */is_folder {\n                 Conflict::Differs\n             } else {\n                 Conflict::KindMismatch\n             };\n             match answer_for(policy, source.id, conflict) {\n                 None => {\n                     fresh_inside(inside, Inside::Held(source.id));\n                     Ok(Action::Ask(conflict))\n",
+    "file": "crates/alder-fileops-kernel/src/plan.rs",
+    "function": {
+      "function_name": "decide",
+      "return_type": "-> Result<Action, Refusal>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 313
+        },
+        "start": {
+          "column": 1,
+          "line": 221
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/alder-fileops-kernel/src/plan.rs:284:53: delete ! in decide",
+    "package": "alder-fileops-kernel",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 54,
+        "line": 284
+      },
+      "start": {
+        "column": 53,
+        "line": 284
+      }
+    }
+  }
+]

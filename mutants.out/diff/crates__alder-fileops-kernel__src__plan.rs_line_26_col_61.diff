@@ -1,0 +1,21 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ replace || with && in valid_name
+@@ -18,17 +18,17 @@
+     Fresh,
+     /// The folder is skipped.
+     Skipped,
+     /// The folder's conflict awaits an answer; carries the entry that asks.
+     Held(EntryId),
+ }
+ 
+ fn valid_name(name: &Name) -> bool {
+-    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' || *b == 0)
++    !name.0.is_empty() && !name.0.iter().any(|b| *b == b'/' && /* ~ changed by cargo-mutants ~ */ *b == 0)
+ }
+ 
+ fn transfer_of(op: Op) -> Transfer {
+     match op {
+         Op::Copy => Transfer::Copy,
+         Op::Move { same_device: true } => Transfer::Rename,
+         Op::Move { same_device: false } => Transfer::CopyThenRemove,
+     }

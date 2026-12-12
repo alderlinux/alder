@@ -1,0 +1,21 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ replace == with != in plan
+@@ -168,17 +168,17 @@
+                         source.target
+                     }
+                 };
+                 // The names that exist, or will, where this entry is written.
+                 let existing: &[Name] = match (source.parent, parent_inside) {
+                     (None, _) => &dest.taken,
+                     (Some(p), Some(Inside::Existing)) => sources
+                         .iter()
+-                        .find(|s| s.id == p)
++                        .find(|s| s.id != /* ~ changed by cargo-mutants ~ */ p)
+                         .map_or(&[][..], |s| s.taken.as_slice()),
+                     (Some(_), _) => &[],
+                 };
+                 decide(
+                     source,
+                     target,
+                     how,
+                     op,

@@ -1,0 +1,145 @@
+
+*** crates/alder-fileops-kernel/src/name.rs:23:15: replace > with >= in push_number
+
+*** mutation diff:
+--- crates/alder-fileops-kernel/src/name.rs
++++ replace > with >= in push_number
+@@ -15,17 +15,17 @@
+             *slot = b'0'.saturating_add(digit);
+         }
+         len = len.saturating_add(1);
+         rest = rest.checked_div(10).unwrap_or(0);
+         if rest == 0 || len >= digits.len() {
+             break;
+         }
+     }
+-    while len > 0 {
++    while len >= /* ~ changed by cargo-mutants ~ */ 0 {
+         len = len.saturating_sub(1);
+         if let Some(d) = digits.get(len) {
+             out.push(*d);
+         }
+     }
+ }
+ 
+ /// Where the extension starts in a file name: the last `.` that is neither first nor last.
+
+
+*** /home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo test --no-run --verbose --package=alder-fileops-kernel@0.1.0
+       Fresh rand_core v0.10.1
+       Fresh libc v0.2.191
+       Fresh cfg-if v1.0.5
+       Fresh autocfg v1.5.1
+       Fresh bitflags v2.13.2
+       Fresh linux-raw-sys v0.12.1
+       Fresh once_cell v1.21.4
+       Fresh fastrand v2.5.0
+       Fresh quick-error v1.2.3
+       Fresh cpufeatures v0.3.1
+       Fresh fnv v1.0.7
+       Fresh bit-vec v0.10.2
+       Fresh rand_xorshift v0.5.0
+       Fresh core_detect v1.0.0
+       Fresh regex-syntax v0.8.12
+       Fresh unarray v0.1.4
+       Dirty alder-fileops-kernel v0.1.0 (/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/crates/alder-fileops-kernel): the file `crates/alder-fileops-kernel/src/name.rs` has changed (1797062433.335540751s, 1s after last build at 1797062432.812893072s)
+   Compiling alder-fileops-kernel v0.1.0 (/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/crates/alder-fileops-kernel)
+       Fresh wait-timeout v0.2.1
+       Fresh chacha20 v0.10.2
+       Fresh bit-set v0.11.1
+       Fresh getrandom v0.4.4
+       Fresh rustix v1.1.6
+       Fresh tempfile v3.27.0
+       Fresh num-traits v0.2.19
+       Fresh rand v0.10.5
+       Fresh rusty-fork v0.3.1
+       Fresh proptest v1.12.0
+     Running `rustc --crate-name alder_fileops_kernel --edition=2024 crates/alder-fileops-kernel/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=f91d236769c40696 -C extra-filename=-7de1c8eee5a11725 --out-dir /tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps -C linker=rust-cc -C incremental=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/incremental -L dependency=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps --extern proptest=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps/libproptest-96dc18cc64c49601.rlib`
+     Running `rustc --crate-name alder_fileops_kernel --edition=2024 crates/alder-fileops-kernel/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=610cfbbbef8434a7 -C extra-filename=-36ec67f63d87f102 --out-dir /tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps -C linker=rust-cc -C incremental=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/incremental -L dependency=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps`
+warning: variable does not need to be mutable
+   --> crates/alder-fileops-kernel/src/plan.rs:245:9
+    |
+245 |     let mut keep_both = |chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>| {
+    |         ----^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: comparison is useless due to type limits
+  --> crates/alder-fileops-kernel/src/name.rs:23:11
+   |
+23 |     while len >= /* ~ changed by cargo-mutants ~ */ 0 {
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_comparisons)]` on by default
+
+warning: `alder-fileops-kernel` (lib) generated 2 warnings (run `cargo fix --lib -p alder-fileops-kernel` to apply 1 suggestion)
+warning: `alder-fileops-kernel` (lib test) generated 2 warnings (2 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+  Executable `/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps/alder_fileops_kernel-7de1c8eee5a11725`
+
+*** result: Success
+
+*** /home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo test --verbose --package=alder-fileops-kernel@0.1.0
+       Fresh rand_core v0.10.1
+       Fresh libc v0.2.191
+       Fresh cfg-if v1.0.5
+       Fresh linux-raw-sys v0.12.1
+       Fresh bitflags v2.13.2
+       Fresh autocfg v1.5.1
+       Fresh fastrand v2.5.0
+       Fresh once_cell v1.21.4
+       Fresh cpufeatures v0.3.1
+       Fresh quick-error v1.2.3
+       Fresh bit-vec v0.10.2
+       Fresh fnv v1.0.7
+       Fresh rand_xorshift v0.5.0
+       Fresh unarray v0.1.4
+       Fresh core_detect v1.0.0
+       Fresh regex-syntax v0.8.12
+warning: variable does not need to be mutable
+   --> crates/alder-fileops-kernel/src/plan.rs:245:9
+    |
+245 |     let mut keep_both = |chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>| {
+    |         ----^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: comparison is useless due to type limits
+  --> crates/alder-fileops-kernel/src/name.rs:23:11
+   |
+23 |     while len >= /* ~ changed by cargo-mutants ~ */ 0 {
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_comparisons)]` on by default
+
+warning: `alder-fileops-kernel` (lib) generated 2 warnings (run `cargo fix --lib -p alder-fileops-kernel` to apply 1 suggestion)
+       Fresh wait-timeout v0.2.1
+       Fresh bit-set v0.11.1
+       Fresh chacha20 v0.10.2
+       Fresh getrandom v0.4.4
+       Fresh rustix v1.1.6
+       Fresh tempfile v3.27.0
+       Fresh num-traits v0.2.19
+       Fresh rand v0.10.5
+       Fresh rusty-fork v0.3.1
+       Fresh proptest v1.12.0
+       Fresh alder-fileops-kernel v0.1.0 (/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/crates/alder-fileops-kernel)
+warning: `alder-fileops-kernel` (lib test) generated 2 warnings (2 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running `/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps/alder_fileops_kernel-7de1c8eee5a11725`
+
+running 17 tests
+test tests::do_the_same_for_the_rest ... ok
+test tests::f6_no_self_nesting_examples ... ok
+test tests::folders_merge_and_children_conflict_on_their_own ... ok
+test tests::offered_answers ... ok
+test tests::skipped_and_unanswered_folders_hold_their_children ... ok
+test tests::refusals ... ok
+test tests::the_transfer_follows_the_operation ... ok
+test tests::f1_plan_total ... ok
+
+*** result: Timeout

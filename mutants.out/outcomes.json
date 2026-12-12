@@ -1,0 +1,3948 @@
+{
+  "outcomes": [
+    {
+      "scenario": "Baseline",
+      "summary": "Success",
+      "log_path": "log/baseline.log",
+      "diff_path": null,
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 3.607835578,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.10086201,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:9:5: replace push_number with ()",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "push_number",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 7,
+                "column": 1
+              },
+              "end": {
+                "line": 29,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 9,
+              "column": 5
+            },
+            "end": {
+              "line": 28,
+              "column": 6
+            }
+          },
+          "replacement": "()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_9_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_9_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501598168,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100903101,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:19:17: replace == with != in push_number",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "push_number",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 7,
+                "column": 1
+              },
+              "end": {
+                "line": 29,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 19,
+              "column": 17
+            },
+            "end": {
+              "line": 19,
+              "column": 19
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_19_col_17.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_19_col_17.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.551985942,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101159125,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:19:29: replace >= with < in push_number",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "push_number",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 7,
+                "column": 1
+              },
+              "end": {
+                "line": 29,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 19,
+              "column": 29
+            },
+            "end": {
+              "line": 19,
+              "column": 31
+            }
+          },
+          "replacement": "<",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_19_col_29.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_19_col_29.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.502026901,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101214624,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:23:15: replace > with == in push_number",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "push_number",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 7,
+                "column": 1
+              },
+              "end": {
+                "line": 29,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 23,
+              "column": 15
+            },
+            "end": {
+              "line": 23,
+              "column": 16
+            }
+          },
+          "replacement": "==",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_23_col_15.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_23_col_15.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451999141,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101106266,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:23:15: replace > with < in push_number",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "push_number",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 7,
+                "column": 1
+              },
+              "end": {
+                "line": 29,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 23,
+              "column": 15
+            },
+            "end": {
+              "line": 23,
+              "column": 16
+            }
+          },
+          "replacement": "<",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_23_col_15_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_23_col_15_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451662827,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100929269,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:19:22: replace || with && in push_number",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "push_number",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 7,
+                "column": 1
+              },
+              "end": {
+                "line": 29,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 19,
+              "column": 22
+            },
+            "end": {
+              "line": 19,
+              "column": 24
+            }
+          },
+          "replacement": "&&",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_19_col_22.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_19_col_22.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 3.708536657,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100815888,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:33:5: replace extension_start -> Option<usize> with None",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "extension_start",
+            "return_type": "-> Option<usize>",
+            "span": {
+              "start": {
+                "line": 31,
+                "column": 1
+              },
+              "end": {
+                "line": 42,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 33,
+              "column": 5
+            },
+            "end": {
+              "line": 41,
+              "column": 9
+            }
+          },
+          "replacement": "None",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_33_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_33_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501764961,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101134128,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:33:5: replace extension_start -> Option<usize> with Some(0)",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "extension_start",
+            "return_type": "-> Option<usize>",
+            "span": {
+              "start": {
+                "line": 31,
+                "column": 1
+              },
+              "end": {
+                "line": 42,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 33,
+              "column": 5
+            },
+            "end": {
+              "line": 41,
+              "column": 9
+            }
+          },
+          "replacement": "Some(0)",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_33_col_5_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_33_col_5_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451350217,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100872168,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:33:5: replace extension_start -> Option<usize> with Some(1)",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "extension_start",
+            "return_type": "-> Option<usize>",
+            "span": {
+              "start": {
+                "line": 31,
+                "column": 1
+              },
+              "end": {
+                "line": 42,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 33,
+              "column": 5
+            },
+            "end": {
+              "line": 41,
+              "column": 9
+            }
+          },
+          "replacement": "Some(1)",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_33_col_5_002.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_33_col_5_002.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501516616,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101067439,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:23:15: replace > with >= in push_number",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "push_number",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 7,
+                "column": 1
+              },
+              "end": {
+                "line": 29,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 23,
+              "column": 15
+            },
+            "end": {
+              "line": 23,
+              "column": 16
+            }
+          },
+          "replacement": ">=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "Timeout",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_23_col_15_002.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_23_col_15_002.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.4519076,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 20.048789772,
+          "process_status": "Timeout",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:35:13: replace > with < in extension_start",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "extension_start",
+            "return_type": "-> Option<usize>",
+            "span": {
+              "start": {
+                "line": 31,
+                "column": 1
+              },
+              "end": {
+                "line": 42,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 35,
+              "column": 13
+            },
+            "end": {
+              "line": 35,
+              "column": 14
+            }
+          },
+          "replacement": "<",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_35_col_13_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_35_col_13_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.107871518,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100879394,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:35:13: replace > with == in extension_start",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "extension_start",
+            "return_type": "-> Option<usize>",
+            "span": {
+              "start": {
+                "line": 31,
+                "column": 1
+              },
+              "end": {
+                "line": 42,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 35,
+              "column": 13
+            },
+            "end": {
+              "line": 35,
+              "column": 14
+            }
+          },
+          "replacement": "==",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "Timeout",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_35_col_13.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_35_col_13.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.551763039,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 20.044578078,
+          "process_status": "Timeout",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:36:24: replace == with != in extension_start",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "extension_start",
+            "return_type": "-> Option<usize>",
+            "span": {
+              "start": {
+                "line": 31,
+                "column": 1
+              },
+              "end": {
+                "line": 42,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 36,
+              "column": 24
+            },
+            "end": {
+              "line": 36,
+              "column": 26
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_36_col_24.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_36_col_24.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.65188354,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100817053,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:37:25: replace == with != in extension_start",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "extension_start",
+            "return_type": "-> Option<usize>",
+            "span": {
+              "start": {
+                "line": 31,
+                "column": 1
+              },
+              "end": {
+                "line": 42,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 37,
+              "column": 25
+            },
+            "end": {
+              "line": 37,
+              "column": 27
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_37_col_25.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_37_col_25.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501717455,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101238115,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:45:5: replace candidate -> Name with Default::default()",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "candidate",
+            "return_type": "-> Name",
+            "span": {
+              "start": {
+                "line": 44,
+                "column": 1
+              },
+              "end": {
+                "line": 61,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 45,
+              "column": 5
+            },
+            "end": {
+              "line": 60,
+              "column": 14
+            }
+          },
+          "replacement": "Default::default()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_45_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_45_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.151017949,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:67:5: replace fresh_name -> Option<Name> with None",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "fresh_name",
+            "return_type": "-> Option<Name>",
+            "span": {
+              "start": {
+                "line": 63,
+                "column": 1
+              },
+              "end": {
+                "line": 75,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 67,
+              "column": 5
+            },
+            "end": {
+              "line": 74,
+              "column": 6
+            }
+          },
+          "replacement": "None",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_67_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_67_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.551680953,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100910077,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:67:5: replace fresh_name -> Option<Name> with Some(Default::default())",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "fresh_name",
+            "return_type": "-> Option<Name>",
+            "span": {
+              "start": {
+                "line": 63,
+                "column": 1
+              },
+              "end": {
+                "line": 75,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 67,
+              "column": 5
+            },
+            "end": {
+              "line": 74,
+              "column": 6
+            }
+          },
+          "replacement": "Some(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_67_col_5_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_67_col_5_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.150975376,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:35:13: replace > with >= in extension_start",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "extension_start",
+            "return_type": "-> Option<usize>",
+            "span": {
+              "start": {
+                "line": 31,
+                "column": 1
+              },
+              "end": {
+                "line": 42,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 35,
+              "column": 13
+            },
+            "end": {
+              "line": 35,
+              "column": 14
+            }
+          },
+          "replacement": ">=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "Timeout",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_35_col_13_002.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_35_col_13_002.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.551766763,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 20.041855828,
+          "process_status": "Timeout",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:70:12: delete ! in fresh_name",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "fresh_name",
+            "return_type": "-> Option<Name>",
+            "span": {
+              "start": {
+                "line": 63,
+                "column": 1
+              },
+              "end": {
+                "line": 75,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 70,
+              "column": 12
+            },
+            "end": {
+              "line": 70,
+              "column": 13
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "Timeout",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_70_col_12.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_70_col_12.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.551853535,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 20.047304145,
+          "process_status": "Timeout",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:26:5: replace valid_name -> bool with true",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "valid_name",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 25,
+                "column": 1
+              },
+              "end": {
+                "line": 27,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 26,
+              "column": 5
+            },
+            "end": {
+              "line": 26,
+              "column": 72
+            }
+          },
+          "replacement": "true",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_26_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_26_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501782138,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101191534,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:26:5: replace valid_name -> bool with false",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "valid_name",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 25,
+                "column": 1
+              },
+              "end": {
+                "line": 27,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 26,
+              "column": 5
+            },
+            "end": {
+              "line": 26,
+              "column": 72
+            }
+          },
+          "replacement": "false",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_26_col_5_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_26_col_5_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501492051,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100936033,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:26:24: replace && with || in valid_name",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "valid_name",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 25,
+                "column": 1
+              },
+              "end": {
+                "line": 27,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 26,
+              "column": 24
+            },
+            "end": {
+              "line": 26,
+              "column": 26
+            }
+          },
+          "replacement": "||",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_26_col_24.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_26_col_24.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.554628841,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100944324,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:26:5: delete ! in valid_name",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "valid_name",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 25,
+                "column": 1
+              },
+              "end": {
+                "line": 27,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 26,
+              "column": 5
+            },
+            "end": {
+              "line": 26,
+              "column": 6
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_26_col_5_002.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_26_col_5_002.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501982439,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100795551,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:26:27: delete ! in valid_name",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "valid_name",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 25,
+                "column": 1
+              },
+              "end": {
+                "line": 27,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 26,
+              "column": 27
+            },
+            "end": {
+              "line": 26,
+              "column": 28
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_26_col_27.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_26_col_27.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501746587,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100934086,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:26:61: replace || with && in valid_name",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "valid_name",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 25,
+                "column": 1
+              },
+              "end": {
+                "line": 27,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 26,
+              "column": 61
+            },
+            "end": {
+              "line": 26,
+              "column": 63
+            }
+          },
+          "replacement": "&&",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_26_col_61.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_26_col_61.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.502565927,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.10090956,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:26:53: replace == with != in valid_name",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "valid_name",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 25,
+                "column": 1
+              },
+              "end": {
+                "line": 27,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 26,
+              "column": 53
+            },
+            "end": {
+              "line": 26,
+              "column": 55
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_26_col_53.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_26_col_53.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451383392,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100776349,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:26:67: replace == with != in valid_name",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "valid_name",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 25,
+                "column": 1
+              },
+              "end": {
+                "line": 27,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 26,
+              "column": 67
+            },
+            "end": {
+              "line": 26,
+              "column": 69
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_26_col_67.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_26_col_67.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451586587,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100847248,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:30:5: replace transfer_of -> Transfer with Default::default()",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "transfer_of",
+            "return_type": "-> Transfer",
+            "span": {
+              "start": {
+                "line": 29,
+                "column": 1
+              },
+              "end": {
+                "line": 35,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 30,
+              "column": 5
+            },
+            "end": {
+              "line": 34,
+              "column": 6
+            }
+          },
+          "replacement": "Default::default()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_30_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_30_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.151102241,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:39:5: replace offered -> Offered with Default::default()",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "offered",
+            "return_type": "-> Offered",
+            "span": {
+              "start": {
+                "line": 37,
+                "column": 1
+              },
+              "end": {
+                "line": 45,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 39,
+              "column": 5
+            },
+            "end": {
+              "line": 44,
+              "column": 6
+            }
+          },
+          "replacement": "Default::default()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_39_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_39_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.150918391,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:49:5: replace validate -> Result<(), Refusal> with Ok(())",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 49,
+              "column": 5
+            },
+            "end": {
+              "line": 93,
+              "column": 11
+            }
+          },
+          "replacement": "Ok(())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_49_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_49_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.551671047,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100832049,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:55:33: replace || with && in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 55,
+              "column": 33
+            },
+            "end": {
+              "line": 55,
+              "column": 35
+            }
+          },
+          "replacement": "&&",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_55_col_33.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_55_col_33.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.601669922,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100833364,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:55:12: delete ! in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 55,
+              "column": 12
+            },
+            "end": {
+              "line": 55,
+              "column": 13
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_55_col_12.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_55_col_12.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.45151882,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101067315,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:55:59: delete ! in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 55,
+              "column": 59
+            },
+            "end": {
+              "line": 55,
+              "column": 60
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_55_col_59.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_55_col_59.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.50175362,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100864271,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:62:43: replace == with != in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 62,
+              "column": 43
+            },
+            "end": {
+              "line": 62,
+              "column": 45
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_62_col_43.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_62_col_43.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.50206893,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100936957,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:63:16: delete ! in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 63,
+              "column": 16
+            },
+            "end": {
+              "line": 63,
+              "column": 17
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_63_col_16.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_63_col_16.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501756134,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101126436,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:67:12: delete ! in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 67,
+              "column": 12
+            },
+            "end": {
+              "line": 67,
+              "column": 13
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_67_col_12.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_67_col_12.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501752223,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101198496,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:71:34: delete ! in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 71,
+              "column": 34
+            },
+            "end": {
+              "line": 71,
+              "column": 35
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_71_col_34.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_71_col_34.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501621001,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100920236,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:77:12: delete ! in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 77,
+              "column": 12
+            },
+            "end": {
+              "line": 77,
+              "column": 13
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_77_col_12.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_77_col_12.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451480338,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.050974576,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:81:24: replace != with == in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 81,
+              "column": 24
+            },
+            "end": {
+              "line": 81,
+              "column": 26
+            }
+          },
+          "replacement": "==",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_81_col_24.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_81_col_24.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451530617,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100858104,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:87:19: replace != with == in validate",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "validate",
+            "return_type": "-> Result<(), Refusal>",
+            "span": {
+              "start": {
+                "line": 47,
+                "column": 1
+              },
+              "end": {
+                "line": 94,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 87,
+              "column": 19
+            },
+            "end": {
+              "line": 87,
+              "column": 21
+            }
+          },
+          "replacement": "==",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_87_col_19.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_87_col_19.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451400472,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100831634,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:98:5: replace nesting -> Result<Option<EntryId>, Refusal> with Ok(None)",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "nesting",
+            "return_type": "-> Result<Option<EntryId>, Refusal>",
+            "span": {
+              "start": {
+                "line": 96,
+                "column": 1
+              },
+              "end": {
+                "line": 113,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 98,
+              "column": 5
+            },
+            "end": {
+              "line": 112,
+              "column": 39
+            }
+          },
+          "replacement": "Ok(None)",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_98_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_98_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501516055,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.050747606,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:98:5: replace nesting -> Result<Option<EntryId>, Refusal> with Ok(Some(Default::default()))",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "nesting",
+            "return_type": "-> Result<Option<EntryId>, Refusal>",
+            "span": {
+              "start": {
+                "line": 96,
+                "column": 1
+              },
+              "end": {
+                "line": 113,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 98,
+              "column": 5
+            },
+            "end": {
+              "line": 112,
+              "column": 39
+            }
+          },
+          "replacement": "Ok(Some(Default::default()))",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_98_col_5_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_98_col_5_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.150854258,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:104:56: replace == with != in nesting",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "nesting",
+            "return_type": "-> Result<Option<EntryId>, Refusal>",
+            "span": {
+              "start": {
+                "line": 96,
+                "column": 1
+              },
+              "end": {
+                "line": 113,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 104,
+              "column": 56
+            },
+            "end": {
+              "line": 104,
+              "column": 58
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_104_col_56.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_104_col_56.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.551670751,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101170169,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:117:5: replace answer_for -> Option<Answer> with None",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "answer_for",
+            "return_type": "-> Option<Answer>",
+            "span": {
+              "start": {
+                "line": 115,
+                "column": 1
+              },
+              "end": {
+                "line": 128,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 117,
+              "column": 5
+            },
+            "end": {
+              "line": 127,
+              "column": 6
+            }
+          },
+          "replacement": "None",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_117_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_117_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501569697,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.10079773,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:117:5: replace answer_for -> Option<Answer> with Some(Default::default())",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "answer_for",
+            "return_type": "-> Option<Answer>",
+            "span": {
+              "start": {
+                "line": 115,
+                "column": 1
+              },
+              "end": {
+                "line": 128,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 117,
+              "column": 5
+            },
+            "end": {
+              "line": 127,
+              "column": 6
+            }
+          },
+          "replacement": "Some(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_117_col_5_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_117_col_5_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.151194363,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:117:66: replace == with != in answer_for",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "answer_for",
+            "return_type": "-> Option<Answer>",
+            "span": {
+              "start": {
+                "line": 115,
+                "column": 1
+              },
+              "end": {
+                "line": 128,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 117,
+              "column": 66
+            },
+            "end": {
+              "line": 117,
+              "column": 68
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_117_col_66.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_117_col_66.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.551814015,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101029268,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:144:5: replace plan -> Result<Plan, Refusal> with Ok(Default::default())",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "plan",
+            "return_type": "-> Result<Plan, Refusal>",
+            "span": {
+              "start": {
+                "line": 130,
+                "column": 1
+              },
+              "end": {
+                "line": 199,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 144,
+              "column": 5
+            },
+            "end": {
+              "line": 198,
+              "column": 23
+            }
+          },
+          "replacement": "Ok(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_144_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_144_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.151017252,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:176:40: replace == with != in plan",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "plan",
+            "return_type": "-> Result<Plan, Refusal>",
+            "span": {
+              "start": {
+                "line": 130,
+                "column": 1
+              },
+              "end": {
+                "line": 199,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 176,
+              "column": 40
+            },
+            "end": {
+              "line": 176,
+              "column": 42
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "MissedMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_176_col_40.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_176_col_40.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451526348,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100844021,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:208:5: replace unavailable -> Vec<&'a Name> with vec![]",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "unavailable",
+            "return_type": "-> Vec<&'a Name>",
+            "span": {
+              "start": {
+                "line": 201,
+                "column": 1
+              },
+              "end": {
+                "line": 219,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 208,
+              "column": 5
+            },
+            "end": {
+              "line": 218,
+              "column": 10
+            }
+          },
+          "replacement": "vec![]",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_208_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_208_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.551693135,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:208:5: replace unavailable -> Vec<&'a Name> with vec![Box::leak(Box::new(Default::default()))]",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "unavailable",
+            "return_type": "-> Vec<&'a Name>",
+            "span": {
+              "start": {
+                "line": 201,
+                "column": 1
+              },
+              "end": {
+                "line": 219,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 208,
+              "column": 5
+            },
+            "end": {
+              "line": 218,
+              "column": 10
+            }
+          },
+          "replacement": "vec![Box::leak(Box::new(Default::default()))]",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_208_col_5_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_208_col_5_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.150875026,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/name.rs:70:38: replace == with != in fresh_name",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/name.rs",
+          "function": {
+            "function_name": "fresh_name",
+            "return_type": "-> Option<Name>",
+            "span": {
+              "start": {
+                "line": 63,
+                "column": 1
+              },
+              "end": {
+                "line": 75,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 70,
+              "column": 38
+            },
+            "end": {
+              "line": 70,
+              "column": 40
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "Timeout",
+      "log_path": "log/crates__alder-fileops-kernel__src__name.rs_line_70_col_38.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__name.rs_line_70_col_38.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.50230071,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 20.051026946,
+          "process_status": "Timeout",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:233:5: replace decide -> Result<Action, Refusal> with Ok(Default::default())",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 233,
+              "column": 5
+            },
+            "end": {
+              "line": 312,
+              "column": 6
+            }
+          },
+          "replacement": "Ok(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_233_col_5.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_233_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.151094516,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:212:34: replace == with != in unavailable",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "unavailable",
+            "return_type": "-> Vec<&'a Name>",
+            "span": {
+              "start": {
+                "line": 201,
+                "column": 1
+              },
+              "end": {
+                "line": 219,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 212,
+              "column": 34
+            },
+            "end": {
+              "line": 212,
+              "column": 36
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_212_col_34.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_212_col_34.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.601927789,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100952575,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:233:33: replace == with != in decide",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 233,
+              "column": 33
+            },
+            "end": {
+              "line": 233,
+              "column": 35
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_233_col_33.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_233_col_33.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451654502,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100929515,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:275:14: replace match guard is_folder with true in decide",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 275,
+              "column": 14
+            },
+            "end": {
+              "line": 275,
+              "column": 23
+            }
+          },
+          "replacement": "true",
+          "genre": "MatchArmGuard"
+        }
+      },
+      "summary": "MissedMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_275_col_14.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_275_col_14.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501998316,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100991778,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:275:14: replace match guard is_folder with false in decide",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 275,
+              "column": 14
+            },
+            "end": {
+              "line": 275,
+              "column": 23
+            }
+          },
+          "replacement": "false",
+          "genre": "MatchArmGuard"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_275_col_14_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_275_col_14_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451710807,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100931835,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:282:14: replace match guard !is_folder with true in decide",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 282,
+              "column": 14
+            },
+            "end": {
+              "line": 282,
+              "column": 24
+            }
+          },
+          "replacement": "true",
+          "genre": "MatchArmGuard"
+        }
+      },
+      "summary": "MissedMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_282_col_14.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_282_col_14.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451680896,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.101092834,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:282:14: replace match guard !is_folder with false in decide",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 282,
+              "column": 14
+            },
+            "end": {
+              "line": 282,
+              "column": 24
+            }
+          },
+          "replacement": "false",
+          "genre": "MatchArmGuard"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_282_col_14_001.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_282_col_14_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.5016505,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100918881,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:282:14: delete ! in decide",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 282,
+              "column": 14
+            },
+            "end": {
+              "line": 282,
+              "column": 15
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_282_col_14_002.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_282_col_14_002.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451691487,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100937791,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:284:50: replace && with || in decide",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 284,
+              "column": 50
+            },
+            "end": {
+              "line": 284,
+              "column": 52
+            }
+          },
+          "replacement": "||",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_284_col_50.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_284_col_50.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451669355,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100927246,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:284:36: replace == with != in decide",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 284,
+              "column": 36
+            },
+            "end": {
+              "line": 284,
+              "column": 38
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_284_col_36.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_284_col_36.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.501805956,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100991758,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/alder-fileops-kernel/src/plan.rs:284:53: delete ! in decide",
+          "package": "alder-fileops-kernel",
+          "file": "crates/alder-fileops-kernel/src/plan.rs",
+          "function": {
+            "function_name": "decide",
+            "return_type": "-> Result<Action, Refusal>",
+            "span": {
+              "start": {
+                "line": 221,
+                "column": 1
+              },
+              "end": {
+                "line": 313,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 284,
+              "column": 53
+            },
+            "end": {
+              "line": 284,
+              "column": 54
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__alder-fileops-kernel__src__plan.rs_line_284_col_53.log",
+      "diff_path": "diff/crates__alder-fileops-kernel__src__plan.rs_line_284_col_53.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.451870592,
+          "process_status": "Success",
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.100909715,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=alder-fileops-kernel@0.1.0"
+          ]
+        }
+      ]
+    }
+  ],
+  "total_mutants": 62,
+  "missed": 3,
+  "caught": 44,
+  "timeout": 5,
+  "unviable": 10,
+  "success": 0,
+  "start_time": "2026-12-12T08:00:26.377317164Z",
+  "end_time": "2026-12-12T08:01:39.222622544Z",
+  "cargo_mutants_version": "27.1.0"
+}

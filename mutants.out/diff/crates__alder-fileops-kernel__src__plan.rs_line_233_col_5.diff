@@ -1,0 +1,93 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ replace decide -> Result<Action, Refusal> with Ok(Default::default())
+@@ -225,89 +225,10 @@
+     how: Transfer,
+     op: Op,
+     policy: &Policy,
+     existing: &[Name],
+     sources: &[Source],
+     chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>,
+     inside: &mut BTreeMap<EntryId, Inside>,
+ ) -> Result<Action, Refusal> {
+-    let is_folder = source.kind == Kind::Folder;
+-    let create = |name: Name| {
+-        if is_folder {
+-            Action::CreateFolder { name, how }
+-        } else {
+-            Action::Create {
+-                name,
+-                size: source.size,
+-                how,
+-            }
+-        }
+-    };
+-    let mut keep_both = |chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>| {
+-        let taken = unavailable(source.parent, existing, sources, chosen);
+-        let name =
+-            fresh_name(&source.name, is_folder, &taken).ok_or(Refusal::NoFreshName(source.id))?;
+-        chosen.entry(source.parent).or_default().push(name.clone());
+-        Ok::<Action, Refusal>(create(name))
+-    };
+-    let fresh_inside = |inside: &mut BTreeMap<EntryId, Inside>, how: Inside| {
+-        if is_folder {
+-            inside.insert(source.id, how);
+-        }
+-    };
+-
+-    match target {
+-        Target::Absent => {
+-            fresh_inside(inside, Inside::Fresh);
+-            Ok(create(source.name.clone()))
+-        }
+-        Target::Itself => match op {
+-            Op::Copy => {
+-                fresh_inside(inside, Inside::Fresh);
+-                keep_both(chosen)
+-            }
+-            Op::Move { .. } => {
+-                fresh_inside(inside, Inside::Skipped);
+-                Ok(Action::Skip(SkipReason::SameLocation))
+-            }
+-        },
+-        Target::Exists {
+-            kind: Kind::Folder, ..
+-        } if is_folder => {
+-            fresh_inside(inside, Inside::Existing);
+-            Ok(Action::Merge)
+-        }
+-        Target::Exists {
+-            kind: Kind::File,
+-            identical: true,
+-        } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),
+-        Target::Exists { kind, .. } => {
+-            let conflict = if kind == Kind::File && !is_folder {
+-                Conflict::Differs
+-            } else {
+-                Conflict::KindMismatch
+-            };
+-            match answer_for(policy, source.id, conflict) {
+-                None => {
+-                    fresh_inside(inside, Inside::Held(source.id));
+-                    Ok(Action::Ask(conflict))
+-                }
+-                Some(Answer::Skip) => {
+-                    fresh_inside(inside, Inside::Skipped);
+-                    Ok(Action::Skip(SkipReason::Chosen))
+-                }
+-                Some(Answer::KeepBoth) => {
+-                    fresh_inside(inside, Inside::Fresh);
+-                    keep_both(chosen)
+-                }
+-                Some(Answer::Replace(permit)) => match conflict {
+-                    Conflict::Differs => Ok(Action::Replace {
+-                        size: source.size,
+-                        how,
+-                        permit,
+-                    }),
+-                    Conflict::KindMismatch => Err(Refusal::CannotReplace(source.id)),
+-                },
+-            }
+-        }
+-    }
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }

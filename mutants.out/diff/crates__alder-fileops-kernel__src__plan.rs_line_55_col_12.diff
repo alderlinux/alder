@@ -1,0 +1,21 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ delete ! in validate
+@@ -47,17 +47,17 @@
+ /// Checks the shape of the input. Every refusal about the input itself comes from here.
+ fn validate(sources: &[Source], dest: &Destination, policy: &Policy) -> Result<(), Refusal> {
+     let mut index: BTreeMap<EntryId, usize> = BTreeMap::new();
+     let mut siblings: BTreeSet<(Option<EntryId>, &Name)> = BTreeSet::new();
+     for (i, s) in sources.iter().enumerate() {
+         if index.insert(s.id, i).is_some() {
+             return Err(Refusal::DuplicateEntry(s.id));
+         }
+-        if !valid_name(&s.name) || s.taken.iter().any(|n| !valid_name(n)) {
++        if  /* ~ changed by cargo-mutants ~ */valid_name(&s.name) || s.taken.iter().any(|n| !valid_name(n)) {
+             return Err(Refusal::BadName(s.id));
+         }
+         if let Some(p) = s.parent {
+             let parent_ok = index
+                 .get(&p)
+                 .and_then(|j| sources.get(*j))
+                 .is_some_and(|ps| ps.kind == Kind::Folder);
+             if !parent_ok {

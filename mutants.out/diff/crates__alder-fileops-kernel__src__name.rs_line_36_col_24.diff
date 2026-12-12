@@ -1,0 +1,21 @@
+--- crates/alder-fileops-kernel/src/name.rs
++++ replace == with != in extension_start
+@@ -28,17 +28,17 @@
+     }
+ }
+ 
+ /// Where the extension starts in a file name: the last `.` that is neither first nor last.
+ fn extension_start(name: &[u8]) -> Option<usize> {
+     let last = name.len().checked_sub(1)?;
+     let mut i = last;
+     while i > 0 {
+-        if name.get(i) == Some(&b'.') {
++        if name.get(i) != /* ~ changed by cargo-mutants ~ */ Some(&b'.') {
+             return if i == last { None } else { Some(i) };
+         }
+         i = i.saturating_sub(1);
+     }
+     None
+ }
+ 
+ fn candidate(name: &[u8], is_folder: bool, n: u32) -> Name {

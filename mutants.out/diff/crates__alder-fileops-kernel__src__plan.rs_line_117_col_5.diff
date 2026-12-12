@@ -1,0 +1,31 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ replace answer_for -> Option<Answer> with None
+@@ -109,27 +109,17 @@
+             None => return Ok(Some(entry.id)),
+         }
+     }
+     Err(Refusal::UnknownEntry(inside))
+ }
+ 
+ /// The answer for a conflict: the entry's own, else the rest's.
+ fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {
+-    if let Some((_, a)) = policy.answers.iter().find(|(e, _)| *e == id) {
+-        return Some(*a);
+-    }
+-    match policy.rest? {
+-        Rest::Skip => Some(Answer::Skip),
+-        Rest::KeepBoth => Some(Answer::KeepBoth),
+-        Rest::Replace(permit) => match conflict {
+-            Conflict::Differs => Some(Answer::Replace(permit)),
+-            Conflict::KindMismatch => None,
+-        },
+-    }
++    None /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// Plans `op` on `sources` into `dest` under the answers in `policy`.
+ ///
+ /// Total: every input has a result. There is one [`Step`] per source entry, in source order.
+ /// The plan never overwrites: [`Action::Replace`] appears only with the [`ReplacePermit`] of an
+ /// answer (F2); byte-identical files are skipped whatever the answers say (F3); the names
+ /// "Keep both" chooses are fresh and deterministic (F4); a destination inside a selected folder

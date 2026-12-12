@@ -1,0 +1,238 @@
+
+*** crates/alder-fileops-kernel/src/plan.rs:117:5: replace answer_for -> Option<Answer> with None
+
+*** mutation diff:
+--- crates/alder-fileops-kernel/src/plan.rs
++++ replace answer_for -> Option<Answer> with None
+@@ -109,27 +109,17 @@
+             None => return Ok(Some(entry.id)),
+         }
+     }
+     Err(Refusal::UnknownEntry(inside))
+ }
+ 
+ /// The answer for a conflict: the entry's own, else the rest's.
+ fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {
+-    if let Some((_, a)) = policy.answers.iter().find(|(e, _)| *e == id) {
+-        return Some(*a);
+-    }
+-    match policy.rest? {
+-        Rest::Skip => Some(Answer::Skip),
+-        Rest::KeepBoth => Some(Answer::KeepBoth),
+-        Rest::Replace(permit) => match conflict {
+-            Conflict::Differs => Some(Answer::Replace(permit)),
+-            Conflict::KindMismatch => None,
+-        },
+-    }
++    None /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// Plans `op` on `sources` into `dest` under the answers in `policy`.
+ ///
+ /// Total: every input has a result. There is one [`Step`] per source entry, in source order.
+ /// The plan never overwrites: [`Action::Replace`] appears only with the [`ReplacePermit`] of an
+ /// answer (F2); byte-identical files are skipped whatever the answers say (F3); the names
+ /// "Keep both" chooses are fresh and deterministic (F4); a destination inside a selected folder
+
+
+*** /home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo test --no-run --verbose --package=alder-fileops-kernel@0.1.0
+       Fresh rand_core v0.10.1
+       Fresh libc v0.2.191
+       Fresh cfg-if v1.0.5
+       Fresh bitflags v2.13.2
+       Fresh linux-raw-sys v0.12.1
+       Fresh autocfg v1.5.1
+       Fresh fastrand v2.5.0
+       Fresh once_cell v1.21.4
+       Fresh wait-timeout v0.2.1
+       Fresh quick-error v1.2.3
+       Fresh fnv v1.0.7
+       Fresh cpufeatures v0.3.1
+       Fresh bit-vec v0.10.2
+       Fresh rand_xorshift v0.5.0
+       Fresh regex-syntax v0.8.12
+       Fresh core_detect v1.0.0
+       Fresh unarray v0.1.4
+       Dirty alder-fileops-kernel v0.1.0 (/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/crates/alder-fileops-kernel): the file `crates/alder-fileops-kernel/src/plan.rs` has changed (1797062493.297311045s, 1s after last build at 1797062492.671758000s)
+   Compiling alder-fileops-kernel v0.1.0 (/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/crates/alder-fileops-kernel)
+       Fresh getrandom v0.4.4
+       Fresh chacha20 v0.10.2
+       Fresh bit-set v0.11.1
+       Fresh rustix v1.1.6
+       Fresh rand v0.10.5
+       Fresh tempfile v3.27.0
+       Fresh num-traits v0.2.19
+       Fresh rusty-fork v0.3.1
+       Fresh proptest v1.12.0
+     Running `rustc --crate-name alder_fileops_kernel --edition=2024 crates/alder-fileops-kernel/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=f91d236769c40696 -C extra-filename=-7de1c8eee5a11725 --out-dir /tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/target/debug/deps -C linker=rust-cc -C incremental=/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/target/debug/incremental -L dependency=/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/target/debug/deps --extern proptest=/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/target/debug/deps/libproptest-96dc18cc64c49601.rlib`
+     Running `rustc --crate-name alder_fileops_kernel --edition=2024 crates/alder-fileops-kernel/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=610cfbbbef8434a7 -C extra-filename=-36ec67f63d87f102 --out-dir /tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/target/debug/deps -C linker=rust-cc -C incremental=/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/target/debug/incremental -L dependency=/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/target/debug/deps`
+warning: unused variable: `policy`
+   --> crates/alder-fileops-kernel/src/plan.rs:116:15
+    |
+116 | fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {
+    |               ^^^^^^ help: if this is intentional, prefix it with an underscore: `_policy`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `id`
+   --> crates/alder-fileops-kernel/src/plan.rs:116:32
+    |
+116 | fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {
+    |                                ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: unused variable: `conflict`
+   --> crates/alder-fileops-kernel/src/plan.rs:116:45
+    |
+116 | fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {
+    |                                             ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_conflict`
+
+warning: variable does not need to be mutable
+   --> crates/alder-fileops-kernel/src/plan.rs:235:9
+    |
+235 |     let mut keep_both = |chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>| {
+    |         ----^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `alder-fileops-kernel` (lib) generated 4 warnings (run `cargo fix --lib -p alder-fileops-kernel` to apply 4 suggestions)
+warning: `alder-fileops-kernel` (lib test) generated 4 warnings (4 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
+  Executable `/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/target/debug/deps/alder_fileops_kernel-7de1c8eee5a11725`
+
+*** result: Success
+
+*** /home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo test --verbose --package=alder-fileops-kernel@0.1.0
+       Fresh rand_core v0.10.1
+       Fresh libc v0.2.191
+       Fresh cfg-if v1.0.5
+       Fresh autocfg v1.5.1
+       Fresh bitflags v2.13.2
+       Fresh linux-raw-sys v0.12.1
+       Fresh fastrand v2.5.0
+       Fresh once_cell v1.21.4
+       Fresh bit-vec v0.10.2
+       Fresh quick-error v1.2.3
+       Fresh cpufeatures v0.3.1
+       Fresh fnv v1.0.7
+       Fresh rand_xorshift v0.5.0
+       Fresh regex-syntax v0.8.12
+       Fresh core_detect v1.0.0
+       Fresh unarray v0.1.4
+warning: unused variable: `policy`
+   --> crates/alder-fileops-kernel/src/plan.rs:116:15
+    |
+116 | fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {
+    |               ^^^^^^ help: if this is intentional, prefix it with an underscore: `_policy`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `id`
+   --> crates/alder-fileops-kernel/src/plan.rs:116:32
+    |
+116 | fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {
+    |                                ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: unused variable: `conflict`
+   --> crates/alder-fileops-kernel/src/plan.rs:116:45
+    |
+116 | fn answer_for(policy: &Policy, id: EntryId, conflict: Conflict) -> Option<Answer> {
+    |                                             ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_conflict`
+
+warning: variable does not need to be mutable
+   --> crates/alder-fileops-kernel/src/plan.rs:235:9
+    |
+235 |     let mut keep_both = |chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>| {
+    |         ----^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `alder-fileops-kernel` (lib) generated 4 warnings (run `cargo fix --lib -p alder-fileops-kernel` to apply 4 suggestions)
+       Fresh wait-timeout v0.2.1
+       Fresh chacha20 v0.10.2
+       Fresh bit-set v0.11.1
+       Fresh getrandom v0.4.4
+       Fresh rustix v1.1.6
+       Fresh tempfile v3.27.0
+       Fresh num-traits v0.2.19
+       Fresh rand v0.10.5
+       Fresh rusty-fork v0.3.1
+       Fresh proptest v1.12.0
+       Fresh alder-fileops-kernel v0.1.0 (/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/crates/alder-fileops-kernel)
+warning: `alder-fileops-kernel` (lib test) generated 4 warnings (4 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running `/tmp/cargo-mutants-alder-fileops-kernel-PTnyrK.tmp/target/debug/deps/alder_fileops_kernel-7de1c8eee5a11725`
+
+running 17 tests
+test tests::copy_into_the_same_folder_duplicates_and_move_does_nothing ... ok
+test tests::do_the_same_for_the_rest ... FAILED
+test tests::offered_answers ... ok
+test tests::refusals ... FAILED
+test tests::names_for_keep_both ... ok
+test tests::skipped_and_unanswered_folders_hold_their_children ... FAILED
+test tests::keep_both_on_a_folder_makes_the_inside_fresh ... FAILED
+test tests::folders_merge_and_children_conflict_on_their_own ... ok
+test tests::f6_no_self_nesting_examples ... ok
+test tests::the_three_answers_of_the_copy_conflict_dialog ... FAILED
+test tests::the_transfer_follows_the_operation ... ok
+test tests::f3_identical_is_skipped ... ok
+test tests::f2_no_silent_overwrite ... ok
+test tests::f1_well_formed_input_always_plans ... ok
+test tests::f1_plan_total ... ok
+test tests::f6_no_self_nesting ... ok
+test tests::f4_keep_both_is_fresh ... ok
+
+failures:
+
+---- tests::do_the_same_for_the_rest stdout ----
+
+thread 'tests::do_the_same_for_the_rest' (3448854) panicked at crates/alder-fileops-kernel/src/tests.rs:132:5:
+assertion `left == right` failed
+  left: Ask(Differs)
+ right: Skip(Chosen)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::refusals stdout ----
+
+thread 'tests::refusals' (3448866) panicked at crates/alder-fileops-kernel/src/tests.rs:325:5:
+assertion `left == right` failed
+  left: Ok(Plan { steps: [Step { entry: EntryId(1), action: Ask(KindMismatch) }] })
+ right: Err(CannotReplace(EntryId(1)))
+
+---- tests::skipped_and_unanswered_folders_hold_their_children stdout ----
+
+thread 'tests::skipped_and_unanswered_folders_hold_their_children' (3448867) panicked at crates/alder-fileops-kernel/src/tests.rs:212:5:
+assertion `left == right` failed
+  left: Ask(KindMismatch)
+ right: Skip(Chosen)
+
+---- tests::keep_both_on_a_folder_makes_the_inside_fresh stdout ----
+
+thread 'tests::keep_both_on_a_folder_makes_the_inside_fresh' (3448863) panicked at crates/alder-fileops-kernel/src/tests.rs:180:5:
+assertion `left == right` failed
+  left: Ask(KindMismatch)
+ right: CreateFolder { name: Name([80, 104, 111, 116, 111, 115, 32, 40, 50, 41]), how: Copy }
+
+---- tests::the_three_answers_of_the_copy_conflict_dialog stdout ----
+
+thread 'tests::the_three_answers_of_the_copy_conflict_dialog' (3448868) panicked at crates/alder-fileops-kernel/src/tests.rs:100:5:
+assertion `left == right` failed
+  left: Ask(Differs)
+ right: Skip(Chosen)
+
+
+failures:
+    tests::do_the_same_for_the_rest
+    tests::keep_both_on_a_folder_makes_the_inside_fresh
+    tests::refusals
+    tests::skipped_and_unanswered_folders_hold_their_children
+    tests::the_three_answers_of_the_copy_conflict_dialog
+
+test result: FAILED. 12 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p alder-fileops-kernel --lib`
+
+*** result: Failure(101)

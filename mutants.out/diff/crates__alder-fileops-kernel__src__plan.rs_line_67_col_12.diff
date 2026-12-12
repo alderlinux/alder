@@ -1,0 +1,21 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ delete ! in validate
+@@ -59,17 +59,17 @@
+             let parent_ok = index
+                 .get(&p)
+                 .and_then(|j| sources.get(*j))
+                 .is_some_and(|ps| ps.kind == Kind::Folder);
+             if !parent_ok {
+                 return Err(Refusal::BadParent(s.id));
+             }
+         }
+-        if !siblings.insert((s.parent, &s.name)) {
++        if  /* ~ changed by cargo-mutants ~ */siblings.insert((s.parent, &s.name)) {
+             return Err(Refusal::DuplicateName(s.id));
+         }
+     }
+     if dest.taken.iter().any(|n| !valid_name(n)) {
+         if let Some(first) = sources.first() {
+             return Err(Refusal::BadName(first.id));
+         }
+     }

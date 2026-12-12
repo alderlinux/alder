@@ -1,0 +1,44 @@
+crates/alder-fileops-kernel/src/name.rs:9:5: replace push_number with ()
+crates/alder-fileops-kernel/src/name.rs:19:17: replace == with != in push_number
+crates/alder-fileops-kernel/src/name.rs:19:29: replace >= with < in push_number
+crates/alder-fileops-kernel/src/name.rs:23:15: replace > with == in push_number
+crates/alder-fileops-kernel/src/name.rs:23:15: replace > with < in push_number
+crates/alder-fileops-kernel/src/name.rs:19:22: replace || with && in push_number
+crates/alder-fileops-kernel/src/name.rs:33:5: replace extension_start -> Option<usize> with None
+crates/alder-fileops-kernel/src/name.rs:33:5: replace extension_start -> Option<usize> with Some(0)
+crates/alder-fileops-kernel/src/name.rs:33:5: replace extension_start -> Option<usize> with Some(1)
+crates/alder-fileops-kernel/src/name.rs:35:13: replace > with < in extension_start
+crates/alder-fileops-kernel/src/name.rs:36:24: replace == with != in extension_start
+crates/alder-fileops-kernel/src/name.rs:37:25: replace == with != in extension_start
+crates/alder-fileops-kernel/src/name.rs:67:5: replace fresh_name -> Option<Name> with None
+crates/alder-fileops-kernel/src/plan.rs:26:5: replace valid_name -> bool with true
+crates/alder-fileops-kernel/src/plan.rs:26:5: replace valid_name -> bool with false
+crates/alder-fileops-kernel/src/plan.rs:26:24: replace && with || in valid_name
+crates/alder-fileops-kernel/src/plan.rs:26:5: delete ! in valid_name
+crates/alder-fileops-kernel/src/plan.rs:26:27: delete ! in valid_name
+crates/alder-fileops-kernel/src/plan.rs:26:61: replace || with && in valid_name
+crates/alder-fileops-kernel/src/plan.rs:26:53: replace == with != in valid_name
+crates/alder-fileops-kernel/src/plan.rs:26:67: replace == with != in valid_name
+crates/alder-fileops-kernel/src/plan.rs:49:5: replace validate -> Result<(), Refusal> with Ok(())
+crates/alder-fileops-kernel/src/plan.rs:55:33: replace || with && in validate
+crates/alder-fileops-kernel/src/plan.rs:55:12: delete ! in validate
+crates/alder-fileops-kernel/src/plan.rs:55:59: delete ! in validate
+crates/alder-fileops-kernel/src/plan.rs:62:43: replace == with != in validate
+crates/alder-fileops-kernel/src/plan.rs:63:16: delete ! in validate
+crates/alder-fileops-kernel/src/plan.rs:67:12: delete ! in validate
+crates/alder-fileops-kernel/src/plan.rs:71:34: delete ! in validate
+crates/alder-fileops-kernel/src/plan.rs:77:12: delete ! in validate
+crates/alder-fileops-kernel/src/plan.rs:81:24: replace != with == in validate
+crates/alder-fileops-kernel/src/plan.rs:87:19: replace != with == in validate
+crates/alder-fileops-kernel/src/plan.rs:98:5: replace nesting -> Result<Option<EntryId>, Refusal> with Ok(None)
+crates/alder-fileops-kernel/src/plan.rs:104:56: replace == with != in nesting
+crates/alder-fileops-kernel/src/plan.rs:117:5: replace answer_for -> Option<Answer> with None
+crates/alder-fileops-kernel/src/plan.rs:117:66: replace == with != in answer_for
+crates/alder-fileops-kernel/src/plan.rs:212:34: replace == with != in unavailable
+crates/alder-fileops-kernel/src/plan.rs:233:33: replace == with != in decide
+crates/alder-fileops-kernel/src/plan.rs:275:14: replace match guard is_folder with false in decide
+crates/alder-fileops-kernel/src/plan.rs:282:14: replace match guard !is_folder with false in decide
+crates/alder-fileops-kernel/src/plan.rs:282:14: delete ! in decide
+crates/alder-fileops-kernel/src/plan.rs:284:50: replace && with || in decide
+crates/alder-fileops-kernel/src/plan.rs:284:36: replace == with != in decide
+crates/alder-fileops-kernel/src/plan.rs:284:53: delete ! in decide

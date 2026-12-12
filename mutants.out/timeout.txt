@@ -1,0 +1,5 @@
+crates/alder-fileops-kernel/src/name.rs:23:15: replace > with >= in push_number
+crates/alder-fileops-kernel/src/name.rs:35:13: replace > with == in extension_start
+crates/alder-fileops-kernel/src/name.rs:35:13: replace > with >= in extension_start
+crates/alder-fileops-kernel/src/name.rs:70:12: delete ! in fresh_name
+crates/alder-fileops-kernel/src/name.rs:70:38: replace == with != in fresh_name

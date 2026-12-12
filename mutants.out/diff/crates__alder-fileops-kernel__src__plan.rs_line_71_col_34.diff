@@ -1,0 +1,21 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ delete ! in validate
+@@ -63,17 +63,17 @@
+             if !parent_ok {
+                 return Err(Refusal::BadParent(s.id));
+             }
+         }
+         if !siblings.insert((s.parent, &s.name)) {
+             return Err(Refusal::DuplicateName(s.id));
+         }
+     }
+-    if dest.taken.iter().any(|n| !valid_name(n)) {
++    if dest.taken.iter().any(|n|  /* ~ changed by cargo-mutants ~ */valid_name(n)) {
+         if let Some(first) = sources.first() {
+             return Err(Refusal::BadName(first.id));
+         }
+     }
+     for (id, answer) in &policy.answers {
+         if !index.contains_key(id) {
+             return Err(Refusal::BadAnswer(*id));
+         }

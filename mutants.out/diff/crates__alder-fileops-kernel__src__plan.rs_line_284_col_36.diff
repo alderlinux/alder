@@ -1,0 +1,21 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ replace == with != in decide
+@@ -276,17 +276,17 @@
+             fresh_inside(inside, Inside::Existing);
+             Ok(Action::Merge)
+         }
+         Target::Exists {
+             kind: Kind::File,
+             identical: true,
+         } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),
+         Target::Exists { kind, .. } => {
+-            let conflict = if kind == Kind::File && !is_folder {
++            let conflict = if kind != /* ~ changed by cargo-mutants ~ */ Kind::File && !is_folder {
+                 Conflict::Differs
+             } else {
+                 Conflict::KindMismatch
+             };
+             match answer_for(policy, source.id, conflict) {
+                 None => {
+                     fresh_inside(inside, Inside::Held(source.id));
+                     Ok(Action::Ask(conflict))

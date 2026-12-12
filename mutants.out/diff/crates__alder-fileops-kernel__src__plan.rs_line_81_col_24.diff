@@ -1,0 +1,21 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ replace != with == in validate
+@@ -73,17 +73,17 @@
+             return Err(Refusal::BadName(first.id));
+         }
+     }
+     for (id, answer) in &policy.answers {
+         if !index.contains_key(id) {
+             return Err(Refusal::BadAnswer(*id));
+         }
+         if let Answer::Replace(permit) = answer {
+-            if *permit != ReplacePermit::Entry(*id) {
++            if *permit == /* ~ changed by cargo-mutants ~ */ ReplacePermit::Entry(*id) {
+                 return Err(Refusal::BadAnswer(*id));
+             }
+         }
+     }
+     if let Some(Rest::Replace(permit)) = policy.rest {
+         if permit != ReplacePermit::Rest {
+             if let Some(first) = sources.first() {
+                 return Err(Refusal::BadAnswer(first.id));

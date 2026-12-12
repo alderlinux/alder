@@ -1,0 +1,16 @@
+[package]
+name = "alder-fileops-kernel"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The decisions of file operations as total functions over plain data: conflicts, plans and names. no_std, no dependencies."
+
+[package.metadata.tauten]
+tier = "kernel"
+layer = "kernel"
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"

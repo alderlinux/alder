@@ -1,0 +1,21 @@
+--- crates/alder-fileops-kernel/src/name.rs
++++ replace > with >= in push_number
+@@ -15,17 +15,17 @@
+             *slot = b'0'.saturating_add(digit);
+         }
+         len = len.saturating_add(1);
+         rest = rest.checked_div(10).unwrap_or(0);
+         if rest == 0 || len >= digits.len() {
+             break;
+         }
+     }
+-    while len > 0 {
++    while len >= /* ~ changed by cargo-mutants ~ */ 0 {
+         len = len.saturating_sub(1);
+         if let Some(d) = digits.get(len) {
+             out.push(*d);
+         }
+     }
+ }
+ 
+ /// Where the extension starts in a file name: the last `.` that is neither first nor last.

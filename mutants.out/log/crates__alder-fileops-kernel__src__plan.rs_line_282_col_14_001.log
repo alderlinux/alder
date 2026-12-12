@@ -1,0 +1,259 @@
+
+*** crates/alder-fileops-kernel/src/plan.rs:282:14: replace match guard !is_folder with false in decide
+
+*** mutation diff:
+--- crates/alder-fileops-kernel/src/plan.rs
++++ replace match guard !is_folder with false in decide
+@@ -274,17 +274,17 @@
+             kind: Kind::Folder, ..
+         } if is_folder => {
+             fresh_inside(inside, Inside::Existing);
+             Ok(Action::Merge)
+         }
+         Target::Exists {
+             kind: Kind::File,
+             identical: true,
+-        } if !is_folder => Ok(Action::Skip(SkipReason::Identical)),
++        } if false /* ~ changed by cargo-mutants ~ */ => Ok(Action::Skip(SkipReason::Identical)),
+         Target::Exists { kind, .. } => {
+             let conflict = if kind == Kind::File && !is_folder {
+                 Conflict::Differs
+             } else {
+                 Conflict::KindMismatch
+             };
+             match answer_for(policy, source.id, conflict) {
+                 None => {
+
+
+*** /home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo test --no-run --verbose --package=alder-fileops-kernel@0.1.0
+       Fresh rand_core v0.10.1
+       Fresh libc v0.2.191
+       Fresh cfg-if v1.0.5
+       Fresh linux-raw-sys v0.12.1
+       Fresh bitflags v2.13.2
+       Fresh autocfg v1.5.1
+       Fresh fastrand v2.5.0
+       Fresh once_cell v1.21.4
+       Fresh bit-vec v0.10.2
+       Fresh quick-error v1.2.3
+       Fresh cpufeatures v0.3.1
+       Fresh fnv v1.0.7
+       Fresh rand_xorshift v0.5.0
+       Fresh core_detect v1.0.0
+       Fresh unarray v0.1.4
+       Fresh regex-syntax v0.8.12
+       Dirty alder-fileops-kernel v0.1.0 (/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/crates/alder-fileops-kernel): the file `crates/alder-fileops-kernel/src/plan.rs` has changed (1797062497.466872492s, 1s after last build at 1797062496.943676928s)
+   Compiling alder-fileops-kernel v0.1.0 (/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/crates/alder-fileops-kernel)
+       Fresh wait-timeout v0.2.1
+       Fresh chacha20 v0.10.2
+       Fresh bit-set v0.11.1
+       Fresh getrandom v0.4.4
+       Fresh rustix v1.1.6
+       Fresh tempfile v3.27.0
+       Fresh num-traits v0.2.19
+       Fresh rand v0.10.5
+       Fresh rusty-fork v0.3.1
+       Fresh proptest v1.12.0
+     Running `rustc --crate-name alder_fileops_kernel --edition=2024 crates/alder-fileops-kernel/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=f91d236769c40696 -C extra-filename=-7de1c8eee5a11725 --out-dir /tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps -C linker=rust-cc -C incremental=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/incremental -L dependency=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps --extern proptest=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps/libproptest-96dc18cc64c49601.rlib`
+     Running `rustc --crate-name alder_fileops_kernel --edition=2024 crates/alder-fileops-kernel/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=610cfbbbef8434a7 -C extra-filename=-36ec67f63d87f102 --out-dir /tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps -C linker=rust-cc -C incremental=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/incremental -L dependency=/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps`
+warning: variable does not need to be mutable
+   --> crates/alder-fileops-kernel/src/plan.rs:245:9
+    |
+245 |     let mut keep_both = |chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>| {
+    |         ----^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `alder-fileops-kernel` (lib) generated 1 warning (run `cargo fix --lib -p alder-fileops-kernel` to apply 1 suggestion)
+warning: `alder-fileops-kernel` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+  Executable `/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps/alder_fileops_kernel-7de1c8eee5a11725`
+
+*** result: Success
+
+*** /home/tarek/.local/share/gripsack/store/c7417dba30e8144b976363ba10d5c575de2b38fc382b8106f9b0a47ed80ebf46/bin/cargo test --verbose --package=alder-fileops-kernel@0.1.0
+       Fresh rand_core v0.10.1
+       Fresh libc v0.2.191
+       Fresh cfg-if v1.0.5
+       Fresh linux-raw-sys v0.12.1
+       Fresh bitflags v2.13.2
+       Fresh autocfg v1.5.1
+       Fresh once_cell v1.21.4
+       Fresh fastrand v2.5.0
+       Fresh cpufeatures v0.3.1
+       Fresh bit-vec v0.10.2
+       Fresh quick-error v1.2.3
+       Fresh fnv v1.0.7
+       Fresh rand_xorshift v0.5.0
+       Fresh core_detect v1.0.0
+       Fresh unarray v0.1.4
+       Fresh regex-syntax v0.8.12
+warning: variable does not need to be mutable
+   --> crates/alder-fileops-kernel/src/plan.rs:245:9
+    |
+245 |     let mut keep_both = |chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>| {
+    |         ----^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `alder-fileops-kernel` (lib) generated 1 warning (run `cargo fix --lib -p alder-fileops-kernel` to apply 1 suggestion)
+       Fresh wait-timeout v0.2.1
+       Fresh chacha20 v0.10.2
+       Fresh bit-set v0.11.1
+       Fresh getrandom v0.4.4
+       Fresh rustix v1.1.6
+       Fresh tempfile v3.27.0
+       Fresh rand v0.10.5
+       Fresh num-traits v0.2.19
+       Fresh rusty-fork v0.3.1
+       Fresh proptest v1.12.0
+       Fresh alder-fileops-kernel v0.1.0 (/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/crates/alder-fileops-kernel)
+warning: `alder-fileops-kernel` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running `/tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/target/debug/deps/alder_fileops_kernel-7de1c8eee5a11725`
+
+running 17 tests
+test tests::do_the_same_for_the_rest ... ok
+test tests::copy_into_the_same_folder_duplicates_and_move_does_nothing ... ok
+test tests::f6_no_self_nesting_examples ... ok
+test tests::names_for_keep_both ... ok
+test tests::offered_answers ... ok
+test tests::refusals ... ok
+test tests::folders_merge_and_children_conflict_on_their_own ... ok
+test tests::skipped_and_unanswered_folders_hold_their_children ... ok
+test tests::keep_both_on_a_folder_makes_the_inside_fresh ... ok
+test tests::the_transfer_follows_the_operation ... ok
+test tests::the_three_answers_of_the_copy_conflict_dialog ... FAILED
+test tests::f3_identical_is_skipped ... FAILED
+test tests::f1_plan_total ... ok
+test tests::f1_well_formed_input_always_plans ... ok
+test tests::f2_no_silent_overwrite ... FAILED
+test tests::f4_keep_both_is_fresh ... ok
+test tests::f6_no_self_nesting ... ok
+
+failures:
+
+---- tests::the_three_answers_of_the_copy_conflict_dialog stdout ----
+
+thread 'tests::the_three_answers_of_the_copy_conflict_dialog' (3451019) panicked at crates/alder-fileops-kernel/src/tests.rs:76:5:
+assertion `left == right` failed
+  left: [Ask(Differs), Ask(Differs), Ask(Differs), Ask(Differs)]
+ right: [Ask(Differs), Ask(Differs), Ask(Differs), Skip(Identical)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::f3_identical_is_skipped stdout ----
+
+thread 'tests::f3_identical_is_skipped' (3451009) panicked at crates/alder-fileops-kernel/src/tests.rs:544:1:
+Test failed: assertion failed: `(left == right)` 
+  left: `Ask(Differs)`,
+ right: `Skip(Identical)` at crates/alder-fileops-kernel/src/tests.rs:628.
+minimal failing input: (sources, dest, policy, op) = (
+    [
+        Source {
+            id: EntryId(
+                0,
+            ),
+            parent: None,
+            name: Name(
+                [
+                    97,
+                ],
+            ),
+            kind: File,
+            size: 10,
+            target: Exists {
+                kind: File,
+                identical: true,
+            },
+            taken: [],
+        },
+    ],
+    Destination {
+        taken: [],
+        inside_source: None,
+    },
+    Policy {
+        answers: [],
+        rest: None,
+    },
+    Copy,
+)
+	successes: 0
+	local rejects: 0
+	global rejects: 0
+
+
+---- tests::f2_no_silent_overwrite stdout ----
+proptest: Saving this and future failures in /tmp/cargo-mutants-alder-fileops-kernel-V5QuT9.tmp/crates/alder-fileops-kernel/proptest-regressions/tests.txt
+proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file.
+cc e29f3d8ac10257ad74d1d5a195d488fede12e1713cf7f939feece1a4f90d2e75
+
+thread 'tests::f2_no_silent_overwrite' (3451008) panicked at crates/alder-fileops-kernel/src/tests.rs:544:1:
+Test failed: assertion failed: `(left == right)` 
+  left: `Exists { kind: File, identical: true }`,
+ right: `Exists { kind: File, identical: false }` at crates/alder-fileops-kernel/src/tests.rs:596.
+minimal failing input: (sources, dest, policy, op) = (
+    [
+        Source {
+            id: EntryId(
+                0,
+            ),
+            parent: None,
+            name: Name(
+                [
+                    97,
+                ],
+            ),
+            kind: File,
+            size: 10,
+            target: Exists {
+                kind: File,
+                identical: true,
+            },
+            taken: [],
+        },
+    ],
+    Destination {
+        taken: [],
+        inside_source: None,
+    },
+    Policy {
+        answers: [
+            (
+                EntryId(
+                    0,
+                ),
+                Replace(
+                    Entry(
+                        EntryId(
+                            0,
+                        ),
+                    ),
+                ),
+            ),
+        ],
+        rest: None,
+    },
+    Copy,
+)
+	successes: 29
+	local rejects: 0
+	global rejects: 6
+		6 times at impossible replace
+
+
+
+failures:
+    tests::f2_no_silent_overwrite
+    tests::f3_identical_is_skipped
+    tests::the_three_answers_of_the_copy_conflict_dialog
+
+test result: FAILED. 14 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p alder-fileops-kernel --lib`
+
+*** result: Failure(101)

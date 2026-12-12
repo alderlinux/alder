@@ -1,0 +1,31 @@
+--- crates/alder-fileops-kernel/src/plan.rs
++++ replace unavailable -> Vec<&'a Name> with vec![]
+@@ -200,27 +200,17 @@
+ 
+ /// The names that may not be chosen for an entry written under `parent`.
+ fn unavailable<'a>(
+     parent: Option<EntryId>,
+     existing: &'a [Name],
+     sources: &'a [Source],
+     chosen: &'a BTreeMap<Option<EntryId>, Vec<Name>>,
+ ) -> Vec<&'a Name> {
+-    let mut names: Vec<&Name> = existing.iter().collect();
+-    names.extend(
+-        sources
+-            .iter()
+-            .filter(|s| s.parent == parent)
+-            .map(|s| &s.name),
+-    );
+-    if let Some(c) = chosen.get(&parent) {
+-        names.extend(c.iter());
+-    }
+-    names
++    vec![] /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ #[allow(clippy::too_many_arguments)]
+ fn decide(
+     source: &Source,
+     target: Target,
+     how: Transfer,
+     op: Op,
