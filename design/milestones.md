@@ -560,6 +560,14 @@ The first images of each of Alder's own apps (see [v3.md](v3.md#images)); points
 - **S** The banner says that nothing is lost: the text stays in Editor and is kept across a restart. Editor tries again when the place comes back.
 - **S** "Save a copy in Documents" is the primary action; "Save as…" is always offered. A save that succeeds clears the banner and the warning without a message.
 
+**Decided (owner, 12 December 2026; images from #393, PR #430, accepted as drawn):**
+
+- "Make an override in /etc" is the primary action on a read-only `/usr` file.
+- A file over 512 MB opens read-only; "Edit anyway" asks once.
+- A file keeps its own encoding by default; saving as UTF-8 is a choice.
+- Overlapping changes on disk and in Editor are resolved per line. There is no "Keep both".
+- The editor's change colours reference `ok`, `warn` and `danger`, and `color.syntax.background` is a token (tokens 3.2, PR #424).
+
 **Depends on:** GtkSourceView 5 for text and syntax; `GtkSourceFileLoader` for encodings; a polkit helper for administrator saves; Groves' folders for grove chips.
 
 ### Monitor (`dev.alderlinux.Monitor`), after 1.0
@@ -723,6 +731,14 @@ Numbers in the images are example data for one story: a 12-core laptop with 32 G
   searches and what it does not, and offers Clear the search and Search files in Files.
 - **S** The footer says "0 matches".
 
+**Decided (owner, 12 December 2026; images from #359, PR #432, accepted as drawn):**
+
+- Monitor keeps 7 days of local history, and the header has Clear history.
+- When Groves is down, container processes show as one "Other" row and a red band (`14q`).
+- Power suggests a mode and never switches without a click.
+- Ending a process that runs as root asks for authorisation.
+- Graphics and Power are drawn dark only, for the showcase; the app has both appearances.
+
 Files points are named `DP-FILES-<image>-<n>` (for example `DP-FILES-15G-2`), counted as in [parity.md](parity.md).
 
 ### Files (`dev.alderlinux.Files`)
@@ -866,6 +882,16 @@ Images `15` to `15u` in [`mockups/`](mockups). Light is the hero; the dark ones 
 - **S** Open with… lists apps that handle the type: the default is marked, then the others on this computer, then, under "In a grove", the same apps attached to a running grove.
 - **S** A search field filters the list; Other application… opens the full list.
 - **S** "Always use this app for <type>" is a switch beside Open; off by default.
+
+**Decided (owner, 12 December 2026; images from #409, PR #434, accepted as drawn):**
+
+- A phone's storage opens by itself once unlocked. MTP is copy-only: nothing is written back.
+- Trash removes items after 30 days. A grove's Trash is listed in the one Trash, with the grove's chip.
+- Permissions are shown in words, with "Everyone else", never octal.
+- Recents keeps 30 days and has Clear history; private groves are excluded.
+- The narrow layout starts at 640 px: below it the list replaces the grid.
+- Open with lists the apps in a grove as their own group.
+- Compress and extract are wanted, for convenience: the design is #452, the work #453.
 
 ---
 
