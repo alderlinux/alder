@@ -29,6 +29,27 @@ wait_ssh() {
   done
   log "VM did not come up on SSH"; return 1
 }
+boot_id() { "${SSH[@]}" cat /proc/sys/kernel/random/boot_id 2>/dev/null; }
+nap() { sleep "$1"; }
+# The machine is up on a different boot than `before`: the old system has gone down and a new one
+# answers. Waiting for "ssh answers" is not enough: a machine that is still shutting down (the
+# staged deployment is finalised at the very end of shutdown) answers ssh too, and would be judged
+# as if it had rebooted without the update (#502).
+await_new_boot() { # await_new_boot <boot id before the reboot>
+  local before=$1 id
+  [[ -n "$before" ]] || { log "no boot id to compare with"; return 1; }
+  for _ in $(seq 1 "${BOOT_TRIES:-180}"); do
+    id=$(boot_id) || id=
+    if [[ -n "$id" && "$id" != "$before" ]]; then return 0; fi
+    nap 5
+  done
+  log "VM did not come back on a new boot"; return 1
+}
+reboot_vm() {
+  local before; before=$(boot_id) || before=
+  vm_sudo systemctl reboot || true   # ssh is cut as the machine goes down
+  await_new_boot "$before" || exit 1
+}
 build_marker() { "${SSH[@]}" cat /usr/lib/alder-build; }
 fail() { log "FAIL: $*"; exit 1; }
 expect_build() { # expect_build <tag> <what>
@@ -88,7 +109,16 @@ ostree-finalize-staged.service: Failed with result exit-code' >/dev/null || fail
 Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Remounting /boot after success passed"
   echo 'btrfs /dev/vda3[/ostree/deploy]' | boot_verdict || fail "selftest: a btrfs /boot was rejected"
   ! echo 'vfat /dev/vda2' | boot_verdict >/dev/null || fail "selftest: a vfat /boot passed"
-  log "selftest: the journal and /boot verdicts accept good input and reject the fault"; exit 0
+  # The wait for a reboot: the same boot (still shutting down, or down) is not enough, a new one is.
+  st=$(mktemp); nap() { :; }
+  boot_id() { local n; n=$(cat "$st"); echo $((n + 1)) > "$st"; case $n in [0-2]) echo old ;; [3-4]) return 1 ;; *) echo new ;; esac; }
+  echo 0 > "$st"; await_new_boot old || fail "selftest: a machine that came back new was not recognised"
+  [[ $(cat "$st") == 6 ]] || fail "selftest: the old boot answering was taken for the new one"
+  boot_id() { echo old; }; BOOT_TRIES=3
+  ! await_new_boot old >/dev/null 2>&1 || fail "selftest: the same boot passed as rebooted"
+  ! await_new_boot "" >/dev/null 2>&1 || fail "selftest: no boot id passed"
+  rm -f "$st"
+  log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id"; exit 0
 fi
 # The default apps (issues 138, 144): the three Flatpaks arrive by
 # themselves after first boot (alder-flatpak-preinstall.service, from Flathub, over the VM's NAT).
@@ -172,9 +202,7 @@ if sabotage esp-over-boot; then
   log "   SABOTAGE esp-over-boot"; vm_sudo 'mount /dev/vda2 /boot'
   check_boot "before the restart"
 fi
-vm_sudo systemctl reboot || true
-sleep 20
-wait_ssh
+reboot_vm
 log "   running: $(build_marker | head -1)"
 check_boot "image B"
 expect_build "$B" "after the upgrade"
@@ -189,9 +217,7 @@ log "4. roll back to A"
 if sabotage no-rollback; then log "   SABOTAGE no-rollback"; else
 vm_sudo bootc rollback | tail -2 | sed 's/^/   /'
 fi
-vm_sudo systemctl reboot || true
-sleep 20
-wait_ssh
+reboot_vm
 log "   running: $(build_marker | head -1)"
 check_boot "image A again"
 expect_build "$A" "after the rollback"
