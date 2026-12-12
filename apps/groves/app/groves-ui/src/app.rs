@@ -442,8 +442,11 @@ impl App {
         };
         let tx = sender.input_sender().clone();
         let job = kind.job();
-        let go =
-            move |_: Arc<Engine>, tx: relm4::Sender<Msg>| worker::launch(tx, job, subject, roots);
+        // The token is taken here, on the main thread, at the click: a worker cannot ask the display.
+        let token = alder_ui::activation_token();
+        let go = move |_: Arc<Engine>, tx: relm4::Sender<Msg>| {
+            worker::launch(tx, job, subject, roots, token)
+        };
         if matches!(g.state, State::Stopped) {
             // Either Open action starts a stopped grove first.
             if let Some(Command::StartContainer) = self.apply(id, Event::Start) {
@@ -992,6 +995,7 @@ impl App {
                             crate::open::Job::Files,
                             subject,
                             roots,
+                            alder_ui::activation_token(),
                         );
                     }
                 }
