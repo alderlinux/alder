@@ -72,12 +72,6 @@ fn groves() -> Vec<GroveInfo> {
     .unwrap_or_default()
 }
 
-fn ctx() -> Context {
-    Context {
-        container_home: "/home/user".into(),
-    }
-}
-
 fn folder(path: &str) -> Target {
     Target::Path(PathTarget::new(
         PathBuf::from(path),
@@ -184,30 +178,30 @@ fn plans() {
     let snap = snapshot();
     let terminal = one(&folder("/home/u/Groves/web/src"), OpenLabel::Terminal);
     assert_eq!(
-        plan(&terminal, &snap, &groves(), &ctx()),
+        plan(&terminal, &snap, &groves()),
         Ok(vec![
             Step::StartGrove(g("web")),
             Step::Launch(Launch::Door(Door::Terminal {
                 place: Place::Grove(g("web")),
-                folder: "/home/user/src".into()
+                folder: "/home/u/Groves/web/src".into()
             }))
         ])
     );
     let code = one(&folder("/home/u/Groves/rust/src"), OpenLabel::Code);
-    let steps = plan(&code, &snap, &groves(), &ctx()).unwrap_or_default();
+    let steps = plan(&code, &snap, &groves()).unwrap_or_default();
     assert!(
         matches!(
             steps.as_slice(),
             [Step::Launch(Launch::Spawn { argv, .. })]
                 if argv.first().map(String::as_str) == Some("code")
                 && argv.get(1).map(String::as_str) == Some("--folder-uri")
-                && argv.get(2).is_some_and(|u| u.starts_with("vscode-remote://attached-container+") && u.ends_with("/home/user/src"))
+                && argv.get(2).is_some_and(|u| u.starts_with("vscode-remote://attached-container+") && u.ends_with("/home/u/Groves/rust/src"))
         ),
         "{steps:?}"
     );
     let host_code = one(&folder("/home/u/Documents"), OpenLabel::Code);
     assert_eq!(
-        plan(&host_code, &snap, &groves(), &ctx()),
+        plan(&host_code, &snap, &groves()),
         Ok(vec![Step::Launch(Launch::OpenWith {
             app: AppId::new("org.example.Code"),
             paths: vec!["/home/u/Documents".into()]
@@ -219,7 +213,7 @@ fn plans() {
         column: None,
     })));
     assert_eq!(
-        plan(&one(&edit, OpenLabel::Editor), &snap, &groves(), &ctx()),
+        plan(&one(&edit, OpenLabel::Editor), &snap, &groves()),
         Ok(vec![Step::Launch(Launch::Door(Door::Editor(vec![
             FileAt {
                 path: "/home/u/a.rs".into(),
@@ -228,16 +222,11 @@ fn plans() {
         ])))])
     );
     assert_eq!(
-        plan(&one(&edit, OpenLabel::OpenWith), &snap, &groves(), &ctx()),
+        plan(&one(&edit, OpenLabel::OpenWith), &snap, &groves()),
         Err(Refused::NeedsChoice)
     );
     assert_eq!(
-        plan(
-            &one(&edit, OpenLabel::ShowInFiles),
-            &snap,
-            &groves(),
-            &ctx()
-        ),
+        plan(&one(&edit, OpenLabel::ShowInFiles), &snap, &groves()),
         Ok(vec![Step::Launch(Launch::ShowItems(vec![
             "/home/u/a.rs".into()
         ]))])
@@ -254,7 +243,7 @@ fn a_user_terminal_that_is_not_alders_runs_groves_enter() {
         .find(|o| o.label == OpenLabel::Terminal)
         .unwrap_or_else(|| panic!("terminal offer"));
     assert_eq!(
-        plan(&o, &snap, &groves(), &ctx()),
+        plan(&o, &snap, &groves()),
         Ok(vec![Step::Launch(Launch::RunInTerminal {
             terminal: AppId::new("org.example.Term"),
             argv: vec!["groves".into(), "enter".into(), "rust".into()],
@@ -267,23 +256,23 @@ fn a_user_terminal_that_is_not_alders_runs_groves_enter() {
 fn a_stale_offer_is_refused_not_guessed() {
     let o = one(&folder("/home/u/Groves/rust"), OpenLabel::Terminal);
     assert_eq!(
-        plan(&o, &snapshot(), &[], &ctx()),
+        plan(&o, &snapshot(), &[]),
         Err(Refused::GroveGone(g("rust")))
     );
     assert_eq!(
-        plan(&o, &Snapshot::default(), &groves(), &ctx()),
+        plan(&o, &Snapshot::default(), &groves()),
         Err(Refused::NotInstalled(Role::Terminal))
     );
     let mut gone = o.clone();
     gone.place = Place::Grove(g("old"));
     assert_eq!(
-        plan(&gone, &snapshot(), &groves(), &ctx()),
+        plan(&gone, &snapshot(), &groves()),
         Err(Refused::GroveNotReady(g("old")))
     );
     let mut elsewhere = o;
     elsewhere.place = Place::Grove(g("web"));
     assert_eq!(
-        plan(&elsewhere, &snapshot(), &groves(), &ctx()),
+        plan(&elsewhere, &snapshot(), &groves()),
         Err(Refused::PathOutsidePlace)
     );
 }
@@ -293,7 +282,7 @@ fn the_driver_starts_the_grove_first_and_stops_at_the_first_failure() {
     let fake = FakeGroves::new("/home/u/Groves", &[row("web", "stopped")]);
     let launcher = FakeLauncher::new();
     let o = one(&folder("/home/u/Groves/web"), OpenLabel::Terminal);
-    let steps = plan(&o, &snapshot(), &fake.list().unwrap_or_default(), &ctx()).unwrap_or_default();
+    let steps = plan(&o, &snapshot(), &fake.list().unwrap_or_default()).unwrap_or_default();
     assert_eq!(run(&steps, &fake, &launcher), Ok(()));
     assert_eq!(fake.requests(), [Request::Start(g("web"))]);
     assert_eq!(launcher.launched().len(), 1);
@@ -389,7 +378,7 @@ proptest! {
         let mut gs = groves();
         gs.truncate(gs.len().saturating_sub(drop_groves));
         for o in offers(&t, &snap, &gs) {
-            let _ = plan(&o, &snap, &gs, &ctx());
+            let _ = plan(&o, &snap, &gs);
             prop_assert!(o.action().is_some());
         }
     }
@@ -408,7 +397,7 @@ proptest! {
                 o.place = Place::Grove(g(n));
             }
             let Place::Grove(placed) = o.place.clone() else { continue };
-            if let Ok(steps) = plan(&o, &snap, &gs, &ctx()) {
+            if let Ok(steps) = plan(&o, &snap, &gs) {
                 if let Target::Path(p) = &o.target {
                     prop_assert_eq!(p.location.grove(), Some(&placed));
                 }

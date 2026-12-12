@@ -18,8 +18,8 @@
 //! | [`open::Snapshot`] | what is installed, as data; [`open::Snapshot::read`] fills it from [`Apps`] |
 //! | [`open::offers`] | `(target, snapshot, groves) -> Vec<Offer>`, pure and total |
 //! | [`open::Offer`], [`open::OpenLabel`], [`open::Detail`], [`open::What`] | one thing to do, its closed-set label and second line; `Offer::action()` is the kit's `Action` |
-//! | [`open::plan`] | `(offer, snapshot, groves, context) -> Result<Vec<Step>, Refused>`, pure and total |
-//! | [`open::Step`], [`open::Launch`], [`open::Refused`], [`open::Context`] | the plan's closed vocabulary |
+//! | [`open::plan`] | `(offer, snapshot, groves) -> Result<Vec<Step>, Refused>`, pure and total |
+//! | [`open::Step`], [`open::Launch`], [`open::Refused`] | the plan's closed vocabulary |
 //! | [`open::Launcher`], [`open::FakeLauncher`], [`open::LaunchError`] | the port that starts another app's process, and its recording fake |
 //! | [`open::run`], [`open::RunError`] | carries a plan out against `Groves` and a `Launcher`, stopping at the first failure |
 //! | [`door::Door`], [`door::DoorApp`], [`door::parse`] | each Alder app's way in; `parse(app, &door.to_args()) == Ok(door)` |

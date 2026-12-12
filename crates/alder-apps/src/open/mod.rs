@@ -11,7 +11,7 @@ mod target;
 
 pub use launcher::{FakeLauncher, LaunchError, Launcher, RunError, run};
 pub use offer::{Detail, Offer, OpenLabel, Snapshot, What, offers};
-pub use plan::{CODE_COMMAND, Context, Launch, Refused, Step, plan};
+pub use plan::{CODE_COMMAND, Launch, Refused, Step, plan};
 pub use target::{EntryKind, PathTarget, Role, Target, Url};
 
 #[cfg(test)]

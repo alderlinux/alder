@@ -14,14 +14,6 @@ use crate::door::{Door, DoorApp, FileAt, MonitorDoor, Place};
 /// command in the crate, because that is what the editor's own documentation says to run.
 pub const CODE_COMMAND: &str = "code";
 
-/// What the caller knows that the plan needs and the model cannot read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Context {
-    /// A grove's home as seen from inside the grove (`/home/user`): where `<groves>/<name>` is
-    /// mounted.
-    pub container_home: PathBuf,
-}
-
 /// One thing to carry out. A closed set: the adapter implements exactly these.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Launch {
@@ -102,7 +94,9 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// The folder a role acts on, and where it is, as the place sees it.
+/// The folder a role acts on, and where it is, as the place sees it. A grove mounts its home at
+/// the same path as on the host (`groves_core::spec::container_spec` binds the home onto itself),
+/// so the two are the same path.
 struct Folder {
     /// On the host.
     host: PathBuf,
@@ -110,12 +104,7 @@ struct Folder {
     seen: PathBuf,
 }
 
-fn folder_of(
-    target: &Target,
-    place: &Place,
-    groves: &[GroveInfo],
-    ctx: &Context,
-) -> Result<Folder, Refused> {
+fn folder_of(target: &Target, place: &Place, groves: &[GroveInfo]) -> Result<Folder, Refused> {
     match (target, place) {
         (Target::Path(p), Place::Host) => {
             let host = match p.kind {
@@ -140,7 +129,7 @@ fn folder_of(
                     .ok_or_else(|| Refused::GroveGone(g.clone()))?;
                 Ok(Folder {
                     host: home.join(&rel),
-                    seen: ctx.container_home.join(rel),
+                    seen: home.join(rel),
                 })
             }
             Location::Grove { .. }
@@ -156,8 +145,8 @@ fn folder_of(
                 .map(|i| i.home.clone())
                 .ok_or_else(|| Refused::GroveGone(g.clone()))?;
             Ok(Folder {
-                host: home,
-                seen: ctx.container_home.clone(),
+                host: home.clone(),
+                seen: home.clone(),
             })
         }
         _ => Err(Refused::TargetMismatch),
@@ -174,12 +163,7 @@ fn folder_of(
 ///
 /// # Errors
 /// [`Refused`] says why nothing should be started.
-pub fn plan(
-    offer: &Offer,
-    snap: &Snapshot,
-    groves: &[GroveInfo],
-    ctx: &Context,
-) -> Result<Vec<Step>, Refused> {
+pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<Step>, Refused> {
     let mut steps = Vec::new();
     if let Place::Grove(g) = &offer.place {
         let state = groves
@@ -228,7 +212,7 @@ pub fn plan(
         }
         What::Role(Role::Terminal) => {
             let terminal = app_for(Role::Terminal)?;
-            let folder = folder_of(&offer.target, &offer.place, groves, ctx)?;
+            let folder = folder_of(&offer.target, &offer.place, groves)?;
             if terminal == DoorApp::Terminal.app_id() {
                 Launch::Door(Door::Terminal {
                     place: offer.place.clone(),
@@ -252,7 +236,7 @@ pub fn plan(
         }
         What::Role(Role::Code) => {
             let app = app_for(Role::Code)?;
-            let folder = folder_of(&offer.target, &offer.place, groves, ctx)?;
+            let folder = folder_of(&offer.target, &offer.place, groves)?;
             match &offer.place {
                 Place::Host => Launch::OpenWith {
                     app,
