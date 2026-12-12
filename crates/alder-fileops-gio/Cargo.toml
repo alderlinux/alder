@@ -11,10 +11,11 @@ tier = "edge"
 layer = "adapter"
 
 [dependencies]
+alder-domain = { path = "../alder-domain" }
 alder-fileops = { path = "../alder-fileops" }
 gio = "0.22"
 gio-unix = { version = "0.22", features = ["v2_84"] }
-glib = "0.22"
+glib = { version = "0.22", features = ["v2_66"] }
 
 [dev-dependencies]
 tempfile = "3"

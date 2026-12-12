@@ -76,6 +76,7 @@ dependencies = [
 name = "alder-fileops-gio"
 version = "0.1.0"
 dependencies = [
+ "alder-domain",
  "alder-fileops",
  "gio",
  "gio-unix",

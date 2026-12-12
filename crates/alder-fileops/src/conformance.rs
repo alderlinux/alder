@@ -14,10 +14,11 @@
 use std::fmt::Debug;
 use std::time::Duration;
 
+use crate::recents::{Noted, Recents, RecentsChange, RecentsEvents, RecentsPolicy};
 use crate::save::{self, SaveError};
 use crate::{
-    Change, Comparison, EntryKind, FsError, Name, Path, RenameMode, Subscription, Trash, Tree,
-    Volumes, Watch, WriteMode,
+    Change, Comparison, EntryKind, FsError, Mtime, Name, Path, RenameMode, Subscription, Trash,
+    Tree, Volumes, Watch, WriteMode,
 };
 
 /// A suite's result: `Err` carries what disagreed.
@@ -642,4 +643,165 @@ pub fn watching<F: Tree + Watch, M: Fn() -> (F, Path), P: Fn(Duration)>(
     drop(sub);
     put(&mut fs, &root, "after-drop.txt", "x")?;
     Ok(())
+}
+
+// ---- Recents --------------------------------------------------------------------------------
+
+fn app(id: &str) -> alder_domain::AppId {
+    alder_domain::AppId::new(id)
+}
+
+fn pth(text: &str) -> Result<Path, String> {
+    ok(Path::parse(text), text)
+}
+
+fn listed<R: Recents>(r: &R, limit: usize) -> Result<Vec<(String, u64, String)>, String> {
+    let entries = ok(r.list(limit), "list")?;
+    Ok(entries
+        .iter()
+        .map(|e| (e.path.to_string(), e.opened.millis(), e.app.to_string()))
+        .collect())
+}
+
+fn triple(path: &str, opened: u64, by: &str) -> (String, u64, String) {
+    (path.to_owned(), opened, by.to_owned())
+}
+
+fn await_recents<P: Fn(Duration)>(
+    events: &RecentsEvents,
+    pause: &P,
+    what: &str,
+    wanted: impl Fn(&RecentsChange) -> bool,
+) -> Verdict {
+    let mut seen = Vec::new();
+    for _ in 0..ATTEMPTS {
+        for change in events.drain() {
+            let hit = wanted(&change);
+            seen.push(change);
+            if hit {
+                return Ok(());
+            }
+        }
+        pause(STEP);
+    }
+    Err(format!("no change for {what}; saw {seen:?}"))
+}
+
+/// The suite for [`Recents`]. `make` returns a fresh, empty list.
+pub fn recents<R: Recents, M: Fn() -> R, P: Fn(Duration)>(make: M, pause: P) -> Verdict {
+    let mut r = make();
+    let (files, editor) = (app("org.alder.Files"), app("org.alder.Editor"));
+    let keep = RecentsPolicy::keep_last(100);
+    let (a, b, c) = (
+        pth("/home/me/a.txt")?,
+        pth("/home/me/b.txt")?,
+        pth("/home/me/c.txt")?,
+    );
+    same(listed(&r, 10)?, Vec::new(), "a new list is empty")?;
+    let events = ok(r.subscribe(), "subscribe")?;
+    same(
+        r.note_opened(&a, &files, Mtime::new(1000), &keep),
+        Ok(Noted::Recorded),
+        "note a",
+    )?;
+    await_recents(&events, &pause, "a noted file", |c| {
+        *c == RecentsChange::Noted(a.clone())
+    })?;
+    same(
+        r.note_opened(&b, &editor, Mtime::new(2000), &keep),
+        Ok(Noted::Recorded),
+        "note b",
+    )?;
+    same(
+        listed(&r, 10)?,
+        vec![
+            triple("/home/me/b.txt", 2000, "org.alder.Editor"),
+            triple("/home/me/a.txt", 1000, "org.alder.Files"),
+        ],
+        "newest first, with the app that opened it",
+    )?;
+    same(
+        listed(&r, 1)?,
+        vec![triple("/home/me/b.txt", 2000, "org.alder.Editor")],
+        "a limit",
+    )?;
+    // Noting again keeps one entry, with the later time and the latest app.
+    ok(
+        r.note_opened(&a, &editor, Mtime::new(3000), &keep),
+        "note a again",
+    )?;
+    same(
+        listed(&r, 10)?,
+        vec![
+            triple("/home/me/a.txt", 3000, "org.alder.Editor"),
+            triple("/home/me/b.txt", 2000, "org.alder.Editor"),
+        ],
+        "one entry per path",
+    )?;
+    ok(
+        r.note_opened(&a, &editor, Mtime::new(500), &keep),
+        "note a with an earlier time",
+    )?;
+    same(
+        listed(&r, 10)?.first().map(|t| t.1),
+        Some(3000),
+        "an earlier time never moves an entry back",
+    )?;
+    // The policy: never under, how many, how long.
+    let private = pth("/home/me/private")?;
+    let secret = pth("/home/me/private/s.txt")?;
+    let mut excluded = RecentsPolicy::keep_last(100);
+    excluded.never_under.push(private);
+    same(
+        r.note_opened(&secret, &files, Mtime::new(4000), &excluded),
+        Ok(Noted::Skipped),
+        "never under",
+    )?;
+    same(listed(&r, 10)?.len(), 2, "a skipped path is not recorded")?;
+    ok(
+        r.note_opened(&c, &files, Mtime::new(5000), &RecentsPolicy::keep_last(2)),
+        "note with keep 2",
+    )?;
+    same(
+        listed(&r, 10)?,
+        vec![
+            triple("/home/me/c.txt", 5000, "org.alder.Files"),
+            triple("/home/me/a.txt", 3000, "org.alder.Editor"),
+        ],
+        "the oldest go first",
+    )?;
+    let mut aged = RecentsPolicy::keep_last(100);
+    aged.max_age = Some(1500);
+    ok(
+        r.note_opened(&b, &files, Mtime::new(6000), &aged),
+        "note with an age limit",
+    )?;
+    same(
+        listed(&r, 10)?,
+        vec![
+            triple("/home/me/b.txt", 6000, "org.alder.Files"),
+            triple("/home/me/c.txt", 5000, "org.alder.Files"),
+        ],
+        "entries older than the limit go",
+    )?;
+    // Forget and clear.
+    same(r.forget(&b), Ok(()), "forget")?;
+    await_recents(&events, &pause, "a forgotten file", |c| {
+        *c == RecentsChange::Forgotten(b.clone())
+    })?;
+    same(
+        r.forget(&b),
+        Ok(()),
+        "forgetting an absent entry is not an error",
+    )?;
+    same(
+        listed(&r, 10)?,
+        vec![triple("/home/me/c.txt", 5000, "org.alder.Files")],
+        "forgotten",
+    )?;
+    same(r.clear(), Ok(()), "clear")?;
+    await_recents(&events, &pause, "a cleared list", |c| {
+        matches!(c, RecentsChange::Cleared | RecentsChange::Forgotten(_))
+    })?;
+    same(listed(&r, 10)?, Vec::new(), "cleared")
 }
