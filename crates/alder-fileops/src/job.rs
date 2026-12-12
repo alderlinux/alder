@@ -481,17 +481,36 @@ pub struct Executed {
     pub event: Event,
     /// Why the effect failed, if it did (the machine has been told with `Failed`).
     pub error: Option<(JobEntry, FsError)>,
+    /// What the effect changed, for the undo journal: only a Trash and a rename are undoable.
+    pub done: Option<Done>,
+}
+
+/// An effect the undo journal can take back, with what the port returned for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Done {
+    Trashed(crate::TrashItem),
+    Renamed {
+        from: Path,
+        to: Path,
+        stamp: crate::Stamp,
+    },
 }
 
 fn outcome(entry: JobEntry, done: Event, result: Result<(), FsError>) -> Executed {
+    outcome_with(entry, done, result.map(|()| None))
+}
+
+fn outcome_with(entry: JobEntry, done: Event, result: Result<Option<Done>, FsError>) -> Executed {
     match result {
-        Ok(()) => Executed {
+        Ok(what) => Executed {
             event: done,
             error: None,
+            done: what,
         },
         Err(e) => Executed {
             event: Event::Failed(entry),
             error: Some((entry, e)),
+            done: None,
         },
     }
 }
@@ -533,10 +552,17 @@ pub fn execute<F: Tree + Trash>(fs: &mut F, command: &JobCommand) -> Option<Exec
             } else {
                 RenameMode::NoReplace
             };
-            outcome(
+            outcome_with(
                 *entry,
                 Event::Completed(*entry),
-                fs.rename(from, to, mode).map(|_| ()),
+                fs.rename(from, to, mode).map(|stamp| {
+                    // A rename that replaced a file cannot be taken back.
+                    (!*replace).then(|| Done::Renamed {
+                        from: from.clone(),
+                        to: to.clone(),
+                        stamp,
+                    })
+                }),
             )
         }
         JobCommand::MakeFolder { entry, to } => outcome(
@@ -548,9 +574,11 @@ pub fn execute<F: Tree + Trash>(fs: &mut F, command: &JobCommand) -> Option<Exec
         JobCommand::RemoveSource { entry, path } | JobCommand::Unlink { entry, path } => {
             outcome(*entry, Event::Completed(*entry), fs.remove(path))
         }
-        JobCommand::Trash { entry, path } => {
-            outcome(*entry, Event::Completed(*entry), fs.trash(path).map(|_| ()))
-        }
+        JobCommand::Trash { entry, path } => outcome_with(
+            *entry,
+            Event::Completed(*entry),
+            fs.trash(path).map(|item| Some(Done::Trashed(item))),
+        ),
         JobCommand::Ask(_) | JobCommand::Idle | JobCommand::Finished => return None,
     })
 }
@@ -580,6 +608,8 @@ pub struct Run {
     pub machine: JobMachine,
     pub tape: Tape,
     pub errors: Vec<(JobEntry, FsError)>,
+    /// The undoable effects, in the order they happened.
+    pub done: Vec<Done>,
     /// Whether every entry was resolved (false if a conflict was left unanswered).
     pub finished: bool,
 }
@@ -596,6 +626,7 @@ pub fn run<F: Tree + Trash>(
 ) -> Run {
     let mut tape = Tape::default();
     let mut errors = Vec::new();
+    let mut done_log = Vec::new();
     let mut event = Event::Pump;
     let mut idle_in_a_row = 0u32;
     let mut finished = false;
@@ -657,6 +688,9 @@ pub fn run<F: Tree + Trash>(
                         if let Some(e) = done.error {
                             errors.push(e);
                         }
+                        if let Some(what) = done.done {
+                            done_log.push(what);
+                        }
                         done.event
                     }
                     None => Event::Pump,
@@ -668,6 +702,7 @@ pub fn run<F: Tree + Trash>(
         machine,
         tape,
         errors,
+        done: done_log,
         finished,
     }
 }
