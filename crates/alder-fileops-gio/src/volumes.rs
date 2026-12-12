@@ -40,9 +40,14 @@ impl Volumes for GioFs {
             let Ok(info) = info else { continue };
             let total = info.attribute_uint64("filesystem::size");
             let free = info.attribute_uint64("filesystem::free").min(total);
-            let label = Name::new(mount.guess_name().as_str())
-                .or_else(|_| Name::new("Volume"))
-                .map_err(|_| FsError::Io)?;
+            // A volume whose name is not a valid name is shown as "Volume".
+            let label = match Name::new(mount.guess_name().as_str()) {
+                Ok(name) => name,
+                Err(_unnamed) => match Name::new("Volume") {
+                    Ok(name) => name,
+                    Err(_impossible) => return Err(FsError::Io),
+                },
+            };
             volumes.push(Volume {
                 id: id_of(&top.to_string_lossy()),
                 label,
