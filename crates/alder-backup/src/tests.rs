@@ -662,6 +662,8 @@ fn every_value_of_the_port_round_trips_through_the_wire() {
         BackupError::NoSuchBackup(BackupId::new(4)),
         BackupError::ChoiceRequired,
         BackupError::Failed(Failure::Io),
+        BackupError::SettingsManaged,
+        BackupError::SettingsUnwritable,
         BackupError::Unavailable,
     ] {
         assert_eq!(wire::error_from(&wire::error_text(&e)), e);

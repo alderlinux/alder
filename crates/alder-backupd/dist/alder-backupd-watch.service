@@ -1,12 +1,13 @@
 [Unit]
 Description=Start the backup service with the session while "back up when this drive is connected" is on
-# The service writes this file when the switch is turned on and removes it when it is turned off.
-ConditionPathExists=%h/.config/alder/backup.watch
 PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
 Type=oneshot
+# The switch is the key `when_connected` in ~/.config/alder/backup.toml (alder-config's `backup` area).
+# A non-zero status from ExecCondition skips the start without a failure.
+ExecCondition=/usr/bin/grep -qsE '^[[:space:]]*when_connected[[:space:]]*=[[:space:]]*true' %E/alder/backup.toml
 ExecStart=/usr/bin/busctl --user call dev.alderlinux.Backup1 /dev/alderlinux/Backup1 dev.alderlinux.Backup1 Status
 
 [Install]
