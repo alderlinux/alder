@@ -183,6 +183,8 @@ pub struct App {
     pub refreshing: bool,
     pub refresh_again: bool,
     dbus: crate::dbus::Bridge,
+    /// Held while a grove is being made, updated or deleted, so Groves does not exit mid-job.
+    busy_hold: Option<gtk::gio::ApplicationHoldGuard>,
     running_names: Arc<Mutex<Vec<String>>>,
     stop: Arc<AtomicBool>,
 }
@@ -499,6 +501,7 @@ impl SimpleComponent for App {
             refreshing: false,
             refresh_again: false,
             dbus: crate::dbus::Bridge::default(),
+            busy_hold: None,
             running_names: Arc::new(Mutex::new(Vec::new())),
             stop: Arc::new(AtomicBool::new(false)),
         };
@@ -507,6 +510,7 @@ impl SimpleComponent for App {
         worker::connect(sender.input_sender().clone());
         autocreate_hook(&sender);
         screenshot_hook(&root, &sender);
+        keep_serving(&root);
         let widgets = Widgets {
             ui,
             rendered: widgets::Rendered::default(),
@@ -535,6 +539,17 @@ impl SimpleComponent for App {
 
 impl App {
     fn publish_dbus(&mut self) {
+        let busy = self.groves.iter().any(|g| {
+            matches!(
+                g.state,
+                State::Creating | State::Updating(_) | State::Deleting
+            )
+        });
+        if busy && self.busy_hold.is_none() {
+            self.busy_hold = Some(relm4::main_application().hold());
+        } else if !busy {
+            self.busy_hold = None;
+        }
         let entries = self
             .groves
             .iter()
@@ -1115,6 +1130,36 @@ fn new_id() -> Option<GroveId> {
     GroveId::parse(&hex).ok()
 }
 
+/// How long Groves stays up with no window and nothing to do, in milliseconds.
+const IDLE_MS: u32 = 30_000;
+
+/// Groves answers on the bus whether or not a window is open (#345). The window is the
+/// application's only window and it comes and goes: started by the bus (`--gapplication-service`)
+/// it is never shown, closing it hides it, and opening Groves again shows the same window of the
+/// same process. With no window and no job running, Groves exits after [`IDLE_MS`].
+fn keep_serving(window: &adw::ApplicationWindow) {
+    let app = relm4::main_application();
+    app.set_inactivity_timeout(IDLE_MS);
+    window.set_hide_on_close(true);
+    let w = window.clone();
+    window.connect_close_request(move |_| {
+        relm4::main_application().remove_window(&w);
+        gtk::glib::Propagation::Proceed
+    });
+    let w = window.clone();
+    app.connect_activate(move |app| {
+        app.add_window(&w);
+        w.present();
+    });
+    if app.flags().contains(gtk::gio::ApplicationFlags::IS_SERVICE) {
+        // The application adds the window after this runs; take it off again once it has.
+        let w = window.clone();
+        gtk::glib::idle_add_local_once(move || {
+            relm4::main_application().remove_window(&w);
+        });
+    }
+}
+
 /// Start the application.
 pub fn run() -> ExitCode {
     crate::fonts::install();
@@ -1190,7 +1235,7 @@ fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App
                 }
             }
             if last {
-                window.close();
+                relm4::main_application().quit();
             }
         });
     }
