@@ -52,9 +52,18 @@ reboot_vm() {
 }
 build_marker() { "${SSH[@]}" cat /usr/lib/alder-build; }
 fail() { log "FAIL: $*"; exit 1; }
+# What the previous boot did at shutdown, for the day a staged update is not there after the
+# reboot (#502): the finalize unit's journal, the whole journal saved beside the other logs, and
+# what the boot loader was given. Printed, not judged.
+boot_evidence() {
+  log "   evidence from the previous boot (the full journal is in previous-boot-journal.log):"
+  vm_sudo journalctl -b -1 --no-pager -o short-precise >"$OUT/previous-boot-journal.log" 2>&1 || true
+  vm_sudo journalctl -b -1 -u ostree-finalize-staged -u ostree-finalize-staged-hold --no-pager -o short-precise 2>&1 | tail -25 | sed 's/^/   | /'
+  "${SSH[@]}" 'echo "- ostree admin status:"; ostree admin status 2>&1; echo "- /boot/loader/entries:"; ls -l /boot/loader/entries 2>&1; echo "- /run/ostree:"; ls -la /run/ostree 2>&1; echo "- findmnt /boot:"; findmnt /boot 2>&1' | sed 's/^/   | /'
+}
 expect_build() { # expect_build <tag> <what>
   local got; got=$("${SSH[@]}" grep '^ALDER_BUILD=' /usr/lib/alder-build)
-  [[ "$got" == "ALDER_BUILD=$1" ]] || fail "$2: expected ALDER_BUILD=$1, the machine runs $got"
+  if [[ "$got" != "ALDER_BUILD=$1" ]]; then boot_evidence; fail "$2: expected ALDER_BUILD=$1, the machine runs $got"; fi
   [[ "$("${SSH[@]}" cat /var/home/alder/drill-marker 2>/dev/null)" == drill-home-survives ]] \
     || fail "$2: the file in /var/home did not survive"
 }
@@ -196,6 +205,11 @@ podman tag localhost:5000/alder:$B localhost:5000/alder:dev
 podman push -q --tls-verify=false localhost:5000/alder:dev
 fi
 vm_sudo bootc upgrade | tail -3 | sed 's/^/   /'
+# The staged deployment is only applied at shutdown by this unit, which libostree starts when it
+# stages: if it is not active now, the reboot would drop the update (#502).
+staged=$("${SSH[@]}" 'systemctl is-active ostree-finalize-staged.service; ls /run/ostree 2>&1' | paste -sd' ')
+log "   before the reboot: finalize unit, /run/ostree: $staged"
+sabotage no-upgrade || [[ "$staged" == active\ * ]] || { boot_evidence; fail "the update is staged but ostree-finalize-staged is not active: the reboot would drop it ($staged)"; }
 if sabotage lose-home; then log "   SABOTAGE lose-home"; "${SSH[@]}" 'rm -f /var/home/alder/drill-marker'; fi
 if sabotage lose-apps; then log "   SABOTAGE lose-apps"; vm_sudo rm -f /var/lib/flatpak/exports/share/applications/com.google.Chrome.desktop; fi
 if sabotage esp-over-boot; then

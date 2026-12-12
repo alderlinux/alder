@@ -121,4 +121,5 @@ jobs:
             ${{ runner.temp }}/kmods.log
             ${{ runner.temp }}/vm/serial.log
             ${{ runner.temp }}/vm/install.log
+            ${{ runner.temp }}/vm/previous-boot-journal.log
           if-no-files-found: warn
