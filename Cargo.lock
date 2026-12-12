@@ -33,6 +33,7 @@ dependencies = [
 name = "alder-apps"
 version = "0.1.0"
 dependencies = [
+ "alder-command",
  "alder-domain",
  "alder-view",
  "groves-core",

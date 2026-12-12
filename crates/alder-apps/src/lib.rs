@@ -22,6 +22,7 @@
 //! | [`open::Step`], [`open::Launch`], [`open::Refused`] | the plan's closed vocabulary |
 //! | [`open::Launcher`], [`open::FakeLauncher`], [`open::LaunchError`] | the port that starts another app's process, and its recording fake |
 //! | [`open::run`], [`open::RunError`] | carries a plan out against `Groves` and a `Launcher`, stopping at the first failure |
+//! | [`open::OpenProvider`], [`open::commands`], [`open::command`], [`open::entry_id`] | the palette rows for a target as an `alder_command::Provider`; the shared commands and default chords (Open in Terminal Ctrl+Alt+T, Open in VS Code Ctrl+Alt+C) to add to an app's `CommandTable`; running an entry gives back the `Offer`, and nothing is launched |
 //! | [`door::Door`], [`door::DoorApp`], [`door::parse`] | each Alder app's way in; `parse(app, &door.to_args()) == Ok(door)` |
 //!
 //! # Public API of `catalog`
