@@ -377,6 +377,7 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 .fsveil entry.fs-entry:focus-within {{ outline: none; box-shadow: inset 0 0 0 1px {fs_edge}; }}
 .fsveil entry.fs-entry image {{ -gtk-icon-size: 18px; margin-right: 8px; color: {fs_ink_2}; }}
 .fsveil .tile label {{ color: {fs_ink}; font-size: 12.5px; font-weight: 500; }}
+.fsveil flowboxchild.on {{ background: {fs_fill_on}; border-radius: 14px; box-shadow: inset 0 0 0 1px {fs_edge}; }}
 .fsveil .tile-icon {{ -gtk-icon-shadow: 0 3px 5px {icon_shadow}; }}
 
 /* The taskbar's launcher buttons: the mark and the grid button, pressed while their surface is open. */

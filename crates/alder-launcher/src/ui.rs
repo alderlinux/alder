@@ -9,7 +9,8 @@ use alder_apps::open::{Launch, Launcher as LaunchPort, Step, plan, run};
 use alder_kwin::{Event, KwinWindows};
 use alder_shell_model::launcher::GroveChip;
 use alder_shell_model::launcher::{
-    self, Category, Entry, Filter, GridApp, Group, Kind, Surface, grid, move_selection, search,
+    self, Category, Entry, Filter, GridApp, GridStep, Group, Kind, Surface, grid, grid_move,
+    move_selection, search,
 };
 use alder_shell_model::{Desktops, WindowList};
 use alder_view::{Chip, Monogram, Text};
@@ -41,6 +42,8 @@ struct State {
     /// The entries on screen in order, for the arrow keys and Enter.
     flat: Vec<Entry>,
     grid: Vec<GridApp>,
+    /// The tile the arrow keys are on in the grid.
+    grid_at: usize,
     /// The pinned apps, from `desk.toml` (or `$ALDER_PINS`, for tests and fixtures only).
     pins: Vec<String>,
 }
@@ -109,7 +112,7 @@ impl Launcher {
 
         // ---- the centred panel ----
         let entry = gtk::Entry::new();
-        entry.set_placeholder_text(Some("Search apps, files, settings, windows and actions"));
+        entry.set_placeholder_text(Some("Search apps, files, settings and actions"));
         entry.add_css_class("lq-entry");
         entry.set_hexpand(true);
         let glass = gtk::Image::from_icon_name("system-search-symbolic");
@@ -213,6 +216,7 @@ impl Launcher {
                 flat: Vec::new(),
                 grid: Vec::new(),
                 pins: Vec::new(),
+                grid_at: 0,
             }),
             following: RefCell::new(None),
         });
@@ -233,7 +237,10 @@ impl Launcher {
             l.render_results();
         });
         let l = self.clone();
-        self.grid_entry.connect_changed(move |_| l.render_grid());
+        self.grid_entry.connect_changed(move |_| {
+            l.st.borrow_mut().grid_at = 0;
+            l.render_grid();
+        });
 
         // A click outside the panel (on the veil) closes; one on the panel does not.
         let inside = gtk::GestureClick::new();
@@ -290,6 +297,7 @@ impl Launcher {
                     } else {
                         s.category.next()
                     };
+                    s.grid_at = 0;
                     drop(s);
                     self.render_grid();
                 } else {
@@ -311,6 +319,21 @@ impl Launcher {
                 drop(s);
                 self.render_results();
             }
+            gdk::Key::Left | gdk::Key::Right | gdk::Key::Up | gdk::Key::Down
+                if surface == Surface::Grid =>
+            {
+                let step = match key {
+                    gdk::Key::Left => GridStep::Left,
+                    gdk::Key::Right => GridStep::Right,
+                    gdk::Key::Up => GridStep::Up,
+                    _ => GridStep::Down,
+                };
+                let columns = self.grid_columns();
+                let mut s = self.st.borrow_mut();
+                s.grid_at = grid_move(s.grid_at, s.grid.len(), columns, step);
+                drop(s);
+                self.mark_grid_selection();
+            }
             gdk::Key::Return | gdk::Key::KP_Enter => match surface {
                 Surface::Search => {
                     let e = {
@@ -322,8 +345,11 @@ impl Launcher {
                     }
                 }
                 Surface::Grid => {
-                    let first = self.st.borrow().grid.first().map(|a| a.key.clone());
-                    if let Some(k) = first {
+                    let chosen = {
+                        let s = self.st.borrow();
+                        s.grid.get(s.grid_at).map(|a| a.key.clone())
+                    };
+                    if let Some(k) = chosen {
                         self.open_app(&k);
                     }
                 }
@@ -809,6 +835,46 @@ impl Launcher {
             self.flow.append(&self.tile(a));
         }
         self.st.borrow_mut().grid = apps;
+        self.mark_grid_selection();
+    }
+
+    /// How many tiles are in one row now: the tiles that share the first one's top edge.
+    fn grid_columns(&self) -> usize {
+        let top = |w: &gtk::Widget| w.compute_bounds(&self.flow).map(|b| b.y());
+        let mut child = self.flow.first_child();
+        let Some(first) = child.clone().and_then(|c| top(&c)) else {
+            return 1;
+        };
+        let mut n = 0usize;
+        while let Some(c) = child {
+            if top(&c).is_some_and(|y| (y - first).abs() < 1.0) {
+                n = n.saturating_add(1);
+            } else {
+                break;
+            }
+            child = c.next_sibling();
+        }
+        n.max(1)
+    }
+
+    /// Shows which tile Enter opens.
+    fn mark_grid_selection(&self) {
+        let at = {
+            let mut s = self.st.borrow_mut();
+            s.grid_at = s.grid_at.min(s.grid.len().saturating_sub(1));
+            s.grid_at
+        };
+        let mut i = 0usize;
+        let mut child = self.flow.first_child();
+        while let Some(c) = child {
+            if i == at {
+                c.add_css_class("on");
+            } else {
+                c.remove_css_class("on");
+            }
+            i = i.saturating_add(1);
+            child = c.next_sibling();
+        }
     }
 
     fn tile(&self, a: &GridApp) -> gtk::FlowBoxChild {
