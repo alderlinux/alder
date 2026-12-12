@@ -52,11 +52,12 @@ fn parse(args: &[String]) -> Result<Options, String> {
 }
 
 fn main() -> ExitCode {
+    let _log = alder_log::init(&alder_domain::AppId::new(APP_ID));
     let args: Vec<String> = std::env::args().skip(1).collect();
     let options = match parse(&args) {
         Ok(options) => options,
         Err(message) => {
-            eprintln!("alder-editor: {message}\n{USAGE}");
+            tracing::error!(%message, usage = USAGE, "bad command line");
             return ExitCode::from(2);
         }
     };

@@ -20,5 +20,8 @@ fixture = []
 
 [dependencies]
 alder-editor-model = { path = "../model" }
+alder-domain = { path = "../../../crates/alder-domain" }
+alder-log = { path = "../../../crates/alder-log" }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-ui = { path = "../../../crates/alder-ui" }
 libadwaita = { version = "0.9", features = ["v1_5"] }
