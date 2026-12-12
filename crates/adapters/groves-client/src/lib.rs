@@ -40,6 +40,7 @@ const NOT_FOUND: &str = "dev.alderlinux.Groves1.Error.NotFound";
 pub struct GroveClient {
     connection: DBusConnection,
     roots: Roots,
+    timeout_ms: i32,
 }
 
 impl GroveClient {
@@ -51,13 +52,29 @@ impl GroveClient {
     pub fn connect(roots: Roots) -> Result<Self, PortError> {
         let connection = gio::bus_get_sync(BusType::Session, Cancellable::NONE)
             .map_err(|e| PortError::Unavailable(e.message().to_owned()))?;
-        Ok(Self { connection, roots })
+        Ok(Self {
+            connection,
+            roots,
+            timeout_ms: TIMEOUT_MS,
+        })
     }
 
     /// Use an existing connection (a private bus in a test).
     #[must_use]
     pub fn with_connection(connection: DBusConnection, roots: Roots) -> Self {
-        Self { connection, roots }
+        Self {
+            connection,
+            roots,
+            timeout_ms: TIMEOUT_MS,
+        }
+    }
+
+    /// The same client with calls that give up after `ms` milliseconds instead of
+    /// [`TIMEOUT_MS`]: for a caller that must not wait, such as a launcher opening.
+    #[must_use]
+    pub fn with_timeout(mut self, ms: i32) -> Self {
+        self.timeout_ms = ms;
+        self
     }
 
     fn call(&self, method: &str, params: Option<&Variant>) -> Result<Variant, PortError> {
@@ -70,7 +87,7 @@ impl GroveClient {
                 params,
                 None,
                 DBusCallFlags::NO_AUTO_START,
-                TIMEOUT_MS,
+                self.timeout_ms,
                 Cancellable::NONE,
             )
             .map_err(|e| map_error(&e))

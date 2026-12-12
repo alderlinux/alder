@@ -35,6 +35,48 @@ fn dye(tile: Tile) -> Dye {
     }
 }
 
+/// The grove rows and which answer is current. The launcher shows [`Loader::rows`] at once (the
+/// last answer, or nothing) and asks Groves on a worker; an answer is taken only if no newer
+/// question was asked since, so a slow reply from an earlier open never overwrites a later one.
+#[derive(Default)]
+pub struct Loader {
+    generation: u64,
+    rows: GroveRows,
+}
+
+impl Loader {
+    /// A question is about to be asked; its answer is `finish`ed with this ticket.
+    pub fn start(&mut self) -> u64 {
+        self.generation = self.generation.saturating_add(1);
+        self.generation
+    }
+
+    /// Takes the answer if `ticket` is the latest question. True if it was taken.
+    pub fn finish(&mut self, ticket: u64, rows: GroveRows) -> bool {
+        let current = ticket == self.generation;
+        if current {
+            self.rows = rows;
+        }
+        current
+    }
+
+    /// What to show now.
+    pub fn rows(&self) -> &GroveRows {
+        &self.rows
+    }
+}
+
+impl std::ops::Deref for Loader {
+    type Target = GroveRows;
+    fn deref(&self) -> &GroveRows {
+        &self.rows
+    }
+}
+
+/// How long a worker waits for Groves: a grove list is one small call to a process on the same
+/// machine, so a slow answer is no answer (the rows are then left out).
+pub const ASK_TIMEOUT_MS: i32 = 500;
+
 /// The chip of a grove.
 pub fn chip(info: &GroveInfo) -> GroveChip {
     GroveChip {
@@ -172,6 +214,81 @@ mod tests {
         let key = terminal.map(|e| e.key.clone()).unwrap_or_default();
         assert!(rows.offers.contains_key(&key));
         assert!(key.ends_with("@rust"), "{key}");
+    }
+
+    /// A Groves that answers `List` slowly.
+    struct Slow<G>(G, std::time::Duration);
+
+    impl<G: Groves> Groves for Slow<G> {
+        fn list(&self) -> Result<Vec<GroveInfo>, groves_core::port::PortError> {
+            std::thread::sleep(self.1);
+            self.0.list()
+        }
+        fn start(&self, n: &groves_kernel::GroveName) -> Result<(), groves_core::port::PortError> {
+            self.0.start(n)
+        }
+        fn stop(&self, n: &groves_kernel::GroveName) -> Result<(), groves_core::port::PortError> {
+            self.0.stop(n)
+        }
+        fn open_terminal(
+            &self,
+            n: &groves_kernel::GroveName,
+        ) -> Result<(), groves_core::port::PortError> {
+            self.0.open_terminal(n)
+        }
+        fn watch(
+            &self,
+            f: Box<dyn Fn(&groves_core::port::Change)>,
+        ) -> groves_core::port::Subscription {
+            self.0.watch(f)
+        }
+    }
+
+    fn one_grove() -> FakeGroves {
+        FakeGroves::new(
+            "/home/u/Groves",
+            &[Row {
+                name: "rust".into(),
+                image: "fedora".into(),
+                state: "running".into(),
+                updates: -1,
+                is_default: false,
+            }],
+        )
+    }
+
+    #[test]
+    fn a_slow_groves_never_holds_up_the_rows_already_shown() {
+        use std::time::{Duration, Instant};
+        let mut loader = Loader::default();
+        // A first answer, then a second question whose answer is slow.
+        let first = loader.start();
+        let apps = FakeApps::default();
+        assert!(loader.finish(first, load(&one_grove(), &apps, Path::new("/home/u"))));
+        assert_eq!(loader.rows().entries.len(), 1);
+        let second = loader.start();
+        let worker = std::thread::spawn(move || {
+            let slow = Slow(one_grove(), Duration::from_millis(300));
+            load(&slow, &FakeApps::default(), Path::new("/home/u"))
+        });
+        // While the worker waits, the cached rows are there at once.
+        let at = Instant::now();
+        assert_eq!(loader.rows().entries.len(), 1);
+        assert!(at.elapsed() < Duration::from_millis(50));
+        let answer = worker.join().unwrap_or_default();
+        assert!(loader.finish(second, answer));
+    }
+
+    #[test]
+    fn a_late_answer_to_an_old_question_is_dropped() {
+        let mut loader = Loader::default();
+        let old = loader.start();
+        let new = loader.start();
+        let apps = FakeApps::default();
+        let rows = load(&one_grove(), &apps, Path::new("/home/u"));
+        assert!(!loader.finish(old, rows));
+        assert!(loader.rows().entries.is_empty());
+        assert!(loader.finish(new, GroveRows::default()));
     }
 
     #[test]

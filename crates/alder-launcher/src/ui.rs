@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use alder_apps::open::{Launch, Launcher as LaunchPort, plan, run};
+use alder_apps::open::{Launch, Launcher as LaunchPort, Step, plan, run};
 use alder_kwin::{Event, KwinWindows};
 use alder_shell_model::launcher::GroveChip;
 use alder_shell_model::launcher::{
@@ -20,7 +20,7 @@ use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-use crate::groves::{self, GroveRows};
+use crate::groves::{self, GroveRows, Loader};
 use crate::sources::{self, Apps};
 
 /// Everything that changes while the launcher is used.
@@ -30,7 +30,7 @@ struct State {
     category: Category,
     selected: usize,
     apps: Apps,
-    groves: GroveRows,
+    groves: Loader,
     files: Vec<Entry>,
     list: WindowList,
     desktops: Desktops,
@@ -196,7 +196,7 @@ impl Launcher {
                 category: Category::All,
                 selected: 0,
                 apps: Apps::default(),
-                groves: GroveRows::default(),
+                groves: Loader::default(),
                 files: Vec::new(),
                 list: WindowList::new(),
                 desktops: Desktops::new(),
@@ -358,20 +358,39 @@ impl Launcher {
     }
 
     /// Fresh entries each time the launcher opens: installed apps change, so does the file list.
-    fn reload(&self) {
+    /// The grove rows are the last answer from Groves, shown at once; a new question goes to a
+    /// worker and its answer fills them in. The launcher never waits for Groves.
+    fn reload(self: &Rc<Self>) {
+        {
+            let mut s = self.st.borrow_mut();
+            s.filter = Filter::All;
+            s.category = Category::All;
+            s.selected = 0;
+        }
+        self.rebuild_apps();
+        let ticket = self.st.borrow_mut().groves.start();
+        let l = self.clone();
+        glib::spawn_future_local(async move {
+            let home = glib::home_dir();
+            let rows = gio::spawn_blocking(move || ask_groves(&home)).await;
+            let Ok(rows) = rows else { return };
+            let taken = l.st.borrow_mut().groves.finish(ticket, rows);
+            if taken {
+                l.rebuild_apps();
+                if l.st.borrow().surface == Surface::Search {
+                    l.render_results();
+                }
+            }
+        });
+    }
+
+    /// The app list, with the grove chips of the groves known now.
+    fn rebuild_apps(&self) {
         let pins = launcher::pins(std::env::var("ALDER_PINS").ok().as_deref());
-        let mut s = self.st.borrow_mut();
         let apps = alder_apps_gio::GioApps::new(alder_apps_gio::Dirs::from_environment());
-        let home = glib::home_dir();
-        // Groves is asked, not started: with it off the bus there are simply no grove rows.
-        s.groves = match connect_groves(&home) {
-            Some(client) => groves::load(&client, &apps, &home),
-            None => GroveRows::default(),
-        };
-        s.apps = sources::apps(&pins, &apps, &s.groves.infos);
-        s.filter = Filter::All;
-        s.category = Category::All;
-        s.selected = 0;
+        let mut s = self.st.borrow_mut();
+        let infos = s.groves.infos.clone();
+        s.apps = sources::apps(&pins, &apps, &infos);
     }
 
     fn connect_kwin(self: &Rc<Self>) {
@@ -680,15 +699,39 @@ impl Launcher {
                 return;
             }
         };
-        let home = glib::home_dir();
-        let Some(client) = connect_groves(&home) else {
-            tracing::warn!("{key}: Groves is not running");
-            return;
-        };
-        let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
-        if let Err(e) = run(&steps, &client, &launcher) {
-            tracing::warn!("{key}: {e}");
-        }
+        // Starting a grove waits on Groves, so it happens on a worker; the app is started after.
+        let (starts, rest): (Vec<Step>, Vec<Step>) = steps
+            .into_iter()
+            .partition(|s| matches!(s, Step::StartGrove(_)));
+        let key = key.to_owned();
+        glib::spawn_future_local(async move {
+            let home = glib::home_dir();
+            if !starts.is_empty() {
+                let h = home.clone();
+                let started = gio::spawn_blocking(move || {
+                    let roots = Roots {
+                        home: h.clone(),
+                        groves: h.join("Groves"),
+                    };
+                    let client = GroveClient::connect(roots).map_err(|e| e.to_string())?;
+                    run(&starts, &client, &alder_apps::open::FakeLauncher::default())
+                        .map_err(|e| e.to_string())
+                })
+                .await;
+                match started {
+                    Ok(Ok(())) => {}
+                    Ok(Err(e)) => return tracing::warn!("{key}: {e}"),
+                    Err(_) => return tracing::warn!("{key}: the worker stopped"),
+                }
+            }
+            let Some(client) = connect_groves(&home) else {
+                return tracing::warn!("{key}: Groves is not running");
+            };
+            let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
+            if let Err(e) = run(&rest, &client, &launcher) {
+                tracing::warn!("{key}: {e}");
+            }
+        });
     }
 
     fn open_app(self: &Rc<Self>, key: &str) {
@@ -717,6 +760,21 @@ impl Launcher {
         }
         self.set_surface(Surface::Hidden);
     }
+}
+
+/// Asks Groves for its groves and builds the rows. Runs on a worker, with a short timeout: Groves
+/// not running, or slow, is no rows.
+fn ask_groves(home: &std::path::Path) -> GroveRows {
+    let roots = Roots {
+        home: home.to_path_buf(),
+        groves: home.join("Groves"),
+    };
+    let Ok(client) = GroveClient::connect(roots) else {
+        return GroveRows::default();
+    };
+    let client = client.with_timeout(groves::ASK_TIMEOUT_MS);
+    let apps = alder_apps_gio::GioApps::new(alder_apps_gio::Dirs::from_environment());
+    groves::load(&client, &apps, home)
 }
 
 fn connect_groves(home: &std::path::Path) -> Option<GroveClient> {
