@@ -48,8 +48,30 @@ impl GioLauncher {
 
     fn open(&self, app: &AppId, paths: &[PathBuf]) -> Result<(), LaunchError> {
         let info = Self::info(app)?;
+        let context = self.context();
+        // On the main thread the launch is asked for asynchronously: a D-Bus activated app
+        // (Settings is one) reports its failure only there, and the synchronous call would
+        // return Ok and drop it. The failure is logged, so no launch fails silently.
+        if glib::MainContext::default().is_owner() {
+            let uris: Vec<String> = paths
+                .iter()
+                .map(|p| gio::File::for_path(p).uri().to_string())
+                .collect();
+            let refs: Vec<&str> = uris.iter().map(String::as_str).collect();
+            let name = app.clone();
+            info.launch_uris_async(
+                &refs,
+                Some(&context),
+                None::<&gio::Cancellable>,
+                move |result| match result {
+                    Ok(()) => tracing::debug!("launched {name}"),
+                    Err(e) => tracing::warn!("launching {name} failed: {e}"),
+                },
+            );
+            return Ok(());
+        }
         let files: Vec<gio::File> = paths.iter().map(gio::File::for_path).collect();
-        info.launch(&files, Some(&self.context()))
+        info.launch(&files, Some(&context))
             .map_err(|e| LaunchError::Failed(e.to_string()))
     }
 

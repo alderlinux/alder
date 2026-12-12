@@ -98,9 +98,10 @@ fn open_settings(page: &str) {
     } else {
         page
     };
+    tracing::info!("opening {id}");
     let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
     if let Err(e) = launcher.launch(&Launch::Activate(AppId::new(id))) {
-        tracing::warn!("{id}: {e}");
+        tracing::warn!("opening {id} failed: {e}");
     }
 }
 
