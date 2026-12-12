@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.alder
+Exec=/usr/libexec/alder-appearance serve
+SystemdService=alder-appearance.service

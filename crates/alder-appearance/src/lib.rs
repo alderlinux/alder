@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use alder_theme_bridges::GENERATED_FIRST_LINE;
 
+pub mod portal;
 pub mod service;
 
 #[derive(Debug)]
