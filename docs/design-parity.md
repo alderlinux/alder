@@ -62,6 +62,14 @@ image/vm/dev-build.sh xtask shot --out shots/launcher-rust.png --size 1280x800 -
   -- target/debug/alder-launcher
 ```
 
+The taskbar's jump list (#687): `$ALDER_JUMPLIST_OPEN=<app id>` opens that app's menu a moment after the bar shows (there is no pointer to right-click with), `$ALDER_PINS` pins a fixture app, and `XDG_DATA_DIRS` points at a folder of `.desktop` files (the shot sets `XDG_DATA_HOME` itself). A grove app has `X-Groves-Grove=rust`; Terminal is a file named `dev.alderlinux.Terminal.desktop`.
+
+```sh
+ALDER_BUILD_PODMAN_ARGS="-e ALDER_PINS=rustc-ide -e ALDER_JUMPLIST_OPEN=rustc-ide -e XDG_DATA_DIRS=/src/target/shotdata:/usr/share" \
+  image/vm/dev-build.sh xtask shot --out shots/jumplist.png --size 1280x400 --bus --layer \
+  --with target/debug/fake-groves --then "sleep 4" -- target/debug/alder-taskbar
+```
+
 **Needs** sway and grim. `image/vm/dev-build.sh`'s container has them (`image/vm/dev-build.sh xtask shot ...`). Elsewhere: `dnf install sway grim`, and in a container without file capabilities `setcap -r /usr/bin/sway` (sway ships with `cap_sys_nice`, which a rootless container cannot grant, so it will not start).
 
 **The gallery** (`tools/gallery`, `gallery [--scheme light|dark] [--page NAME] [--size WxH]`) shows the palette's swatches and the type scale from the tokens through `alder_ui::stylesheet`. Each kit widget issue adds a page: a function in its own module and one line in `PAGES` in `tools/gallery/src/pages.rs`. CI renders it in light and dark and uploads the PNGs as the `gallery-shots` artefact.
