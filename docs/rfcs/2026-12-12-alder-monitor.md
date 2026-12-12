@@ -210,12 +210,12 @@ pub trait GroveResources {
 | Speed | `/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq`, `cpuinfo_max_freq` † | No Speed figure (a VM has none) |
 | Processes, threads, owner | `/proc/<pid>/stat`, `status` (`Threads`, `Uid`), `cmdline`, `cgroup`, `io` | Another user's `io` is unreadable: its disk figures are absent, not zero |
 | Uptime | `/proc/uptime` | No figure |
-| The cores a grove may use | `cpuset.cpus.effective` in the grove's cgroup † | See [question 3](#unresolved-questions): cores are marked only when this is narrower than the machine |
+| The cores a grove may use | `cpuset.cpus.effective` in the grove's cgroup, **only where the `cpuset` controller is enabled for it**: the default session enables `cpu`, `memory` and `pids` only, so below the root the file does not exist ([evidence](../evidence/apps/monitor/sources.md)) | See [question 3](#unresolved-questions): cores are marked only when this is narrower than the machine |
 | Memory in use, available, cache | `/proc/meminfo` (`MemTotal`, `MemAvailable`, `Cached`, `SReclaimable`) | Cannot be on Linux |
-| Compressed swap | `/sys/block/zram*/mm_stat` † and `SwapTotal`, `SwapFree` | No Compressed swap figure |
-| Pressure | `/proc/pressure/memory` (`some avg10`) † | The figure says "None" only when the file was read and reports none; with no file there is no figure |
+| Compressed swap | `/sys/block/zram*/mm_stat` (probed: the first two fields are the stored and the compressed size) and `SwapTotal`, `SwapFree` | No Compressed swap figure |
+| Pressure | `/proc/pressure/memory` (`some avg10`, probed) | The figure says "None" only when the file was read and reports none; with no file there is no figure |
 | Reads and writes, whole machine | `/proc/diskstats` | No chart |
-| Reads and writes, per process and per grove | `/proc/<pid>/io`; the cgroup's `io.stat` | Absent where the `io` controller is not delegated to the user † |
+| Reads and writes, per process and per grove | `/proc/<pid>/io`; the cgroup's `io.stat` | Absent where the `io` controller is not delegated to the user, **which is the default session** (the user manager has `cpu memory pids`, [evidence](../evidence/apps/monitor/sources.md)): per-grove disk figures are absent until it is delegated |
 | Drives, their size, free space, model, removable | The `Volumes` port (`alder-fileops-gio`: GIO, UDisks2) | The drive is not listed |
 | A drive's health | UDisks2's SMART properties, through `Volumes` † | No health word. Monitor never runs a SMART test |
 | A drive's temperature | hwmon: `nvme` (`temp1_input`), `drivetemp` for SATA † | No temperature |
@@ -231,13 +231,13 @@ One row per driver, because the kernel has no common interface beyond DRM's per-
 | Reading | `amdgpu` | Intel (`i915`, `xe`) | NVIDIA's proprietary driver | Any other, or none |
 | --- | --- | --- | --- | --- |
 | That a GPU exists, and its driver | `/sys/class/drm/card*/device/driver` (the link's name) and `vendor`, `device` | the same | the same (`nvidia`) | The page is not in the sidebar unless use can be read |
-| Its name ("Radeon 890M") | `vendor` and `device` looked up in `hwdata`'s `pci.ids` † | the same | the same | The driver's name alone |
+| Its name ("Radeon 890M") | `vendor` and `device` looked up in `hwdata`'s `pci.ids` (`/usr/share/hwdata/pci.ids`, probed: the file spells it "Strix [Radeon 880M / 890M]", so the page shortens it) | the same | the same | The driver's name alone |
 | Use | `device/gpu_busy_percent` † | The sum of every client's `drm-engine-*` time from `/proc/<pid>/fdinfo/<fd>` between two samples † | NVML (`libnvidia-ml.so`, opened at run time when present) | No Graphics page |
 | Video memory | `device/mem_info_vram_used`, `mem_info_vram_total`, and `mem_info_gtt_*` † | The clients' `drm-total-*` and `drm-resident-*` keys of `fdinfo` †; there is no total | NVML | No Memory figure and no dashed line |
 | Speed | `device/pp_dpm_sclk` (the starred line) † | `gt_cur_freq_mhz`, `gt_max_freq_mhz` under the card (`i915`) † | NVML | No Speed figure |
 | Temperature | `device/hwmon/hwmon*/temp1_input` † | None the driver offers on integrated graphics | NVML | No Temperature figure |
 | Who draws ("Using the graphics") | `fdinfo`: `drm-client-id`, `drm-pdev`, `drm-engine-*`, counted once per client | the same | NVML's per-process list | No list |
-| The shared-memory note | Shown when the adapter reports the memory as shared with the system † | Shown for integrated graphics | Not shown | Not shown |
+| The shared-memory note | Shown when the adapter reports the memory as shared with the system †; not settled for an `amdgpu` APU, so not shown for `amdgpu` until a reference machine says | Shown for integrated graphics | Not shown | Not shown |
 
 `fdinfo` of the user's own processes is readable without privilege; another user's is not, and such a client is simply not listed. On a machine with two GPUs the page shows the one the session draws with (the card KWin's process holds open), and the second is not drawn yet ([question 6](#unresolved-questions)).
 
