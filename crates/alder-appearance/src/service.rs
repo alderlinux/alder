@@ -151,6 +151,10 @@ struct State {
 
 type Shared = Rc<RefCell<State>>;
 
+fn portal_values(s: &State) -> Option<alder_appearance_core::PortalValues> {
+    decide(&s.tokens, &s.pref).map(|p| p.portal)
+}
+
 fn emit(shared: &Shared) {
     let s = shared.borrow();
     let Some(conn) = &s.conn else { return };
@@ -190,8 +194,13 @@ fn set(shared: &Shared, method: &str, value: &str) -> Result<(), String> {
     }
     apply(&shared.borrow().tokens, &next).map_err(|e| e.to_string())?;
     save(&next);
+    let before = portal_values(&shared.borrow());
     shared.borrow_mut().pref = next;
     emit(shared);
+    let s = shared.borrow();
+    if let (Some(conn), Some(before), Some(after)) = (&s.conn, before, portal_values(&s)) {
+        crate::portal::announce(conn, &before, &after);
+    }
     Ok(())
 }
 
@@ -215,6 +224,14 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
     let for_acquired = shared.clone();
     let on_acquired = move |conn: gio::DBusConnection, _: &str| {
         for_acquired.borrow_mut().conn = Some(conn.clone());
+        let for_portal = for_acquired.clone();
+        crate::portal::serve(&conn, move || {
+            portal_values(&for_portal.borrow()).unwrap_or(alder_appearance_core::PortalValues {
+                color_scheme: 0,
+                accent: (0.0, 0.0, 0.0),
+                contrast: 0,
+            })
+        });
         let calls = for_acquired.clone();
         let props = for_acquired.clone();
         let reg = conn

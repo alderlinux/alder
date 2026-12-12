@@ -129,3 +129,55 @@ proptest! {
         prop_assert_eq!(decide(&t, p), decide(&t, p));
     }
 }
+
+#[test]
+fn the_portal_reports_the_scheme_and_the_exact_accent() {
+    let t = tokens();
+    let light = decide(&t, &Preference::defaults(&t)).unwrap().portal;
+    let dark = decide(
+        &t,
+        &Preference {
+            style: Style::Dark,
+            ..Preference::defaults(&t)
+        },
+    )
+    .unwrap()
+    .portal;
+    assert_eq!(light.get("color-scheme"), Some(PortalValue::Number(2)));
+    assert_eq!(dark.get("color-scheme"), Some(PortalValue::Number(1)));
+    assert_eq!(light.get("contrast"), Some(PortalValue::Number(0)));
+    assert_eq!(light.get("nonsense"), None);
+    let Some(PortalValue::Rgb(r, g, b)) = light.get("accent-color") else {
+        panic!()
+    };
+    // Copper #B85C2A in light; the dark copper is lighter.
+    assert!(
+        (r * 255.0 - 184.0).abs() < 1e-6
+            && (g * 255.0 - 92.0).abs() < 1e-6
+            && (b * 255.0 - 42.0).abs() < 1e-6
+    );
+    assert_ne!(light.accent, dark.accent);
+}
+
+#[test]
+fn namespace_filters() {
+    let f = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    assert!(namespace_matches(&[], "org.freedesktop.appearance"));
+    assert!(namespace_matches(&f(&["*"]), "anything"));
+    assert!(namespace_matches(
+        &f(&["org.freedesktop.*"]),
+        "org.freedesktop.appearance"
+    ));
+    assert!(namespace_matches(
+        &f(&["org.freedesktop.appearance"]),
+        "org.freedesktop.appearance"
+    ));
+    assert!(!namespace_matches(
+        &f(&["org.gnome.*"]),
+        "org.freedesktop.appearance"
+    ));
+    assert!(!namespace_matches(
+        &f(&["org.freedesktop"]),
+        "org.freedesktop.appearance"
+    ));
+}

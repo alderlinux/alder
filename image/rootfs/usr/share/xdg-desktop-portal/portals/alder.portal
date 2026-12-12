@@ -1,0 +1,4 @@
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.alder
+Interfaces=org.freedesktop.impl.portal.Settings;
+UseIn=Alder

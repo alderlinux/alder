@@ -141,6 +141,53 @@ pub struct PortalValues {
     pub contrast: u32,
 }
 
+/// The Settings portal's namespace for the look of the desk.
+pub const APPEARANCE_NAMESPACE: &str = "org.freedesktop.appearance";
+
+/// One value in the portal's appearance namespace.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PortalValue {
+    /// A `u`.
+    Number(u32),
+    /// A `(ddd)`, sRGB.
+    Rgb(f64, f64, f64),
+}
+
+impl PortalValues {
+    /// The keys of `org.freedesktop.appearance` and their values. Reduced motion is not a choice
+    /// Alder offers, so it is reported as no preference.
+    pub fn entries(&self) -> [(&'static str, PortalValue); 4] {
+        [
+            ("color-scheme", PortalValue::Number(self.color_scheme)),
+            (
+                "accent-color",
+                PortalValue::Rgb(self.accent.0, self.accent.1, self.accent.2),
+            ),
+            ("contrast", PortalValue::Number(self.contrast)),
+            ("reduced-motion", PortalValue::Number(0)),
+        ]
+    }
+
+    /// One key's value, or `None` for a key the namespace does not have.
+    pub fn get(&self, key: &str) -> Option<PortalValue> {
+        self.entries()
+            .into_iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v)
+    }
+}
+
+/// Whether the portal's namespace filter (`ReadAll`'s argument) asks for `namespace`. An empty
+/// filter or `*` asks for everything; a pattern ending in `*` asks for a prefix; any other is
+/// exact.
+pub fn namespace_matches(filters: &[String], namespace: &str) -> bool {
+    filters.is_empty()
+        || filters.iter().any(|f| match f.strip_suffix('*') {
+            Some(prefix) => namespace.starts_with(prefix),
+            None => f == namespace,
+        })
+}
+
 /// Everything that follows from a preference.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
