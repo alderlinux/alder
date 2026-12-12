@@ -1,0 +1,22 @@
+[package]
+name = "alder-config-gio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The real files behind alder-config's ConfigStore: three layers, watching through links, atomic writes that never replace a link"
+
+# Creates authority (the filesystem, file monitors), so an edge crate.
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-config = { path = "../alder-config" }
+alder-fileops = { path = "../alder-fileops" }
+gio = "0.22"
+glib = "0.22"
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tempfile = "3"

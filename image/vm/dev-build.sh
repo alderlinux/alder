@@ -8,5 +8,7 @@ podman image exists localhost/alder-buildenv:6 || podman build -t alder-buildenv
 [[ $# -gt 0 ]] || set -- build --release
 extra=()
 [[ -x $HOME/.cargo/bin/cargo-tauten ]] && extra+=(-v "$HOME/.cargo/bin/cargo-tauten:/usr/local/bin/cargo-tauten:ro")
-exec podman run --rm -v "$REPO":/src:Z -w /src -e CARGO_HOME=/src/target/cargo-home "${extra[@]}" \
+# ALDER_BUILD_PODMAN_ARGS adds podman options, e.g. "--userns=keep-id" to run tests as a non-root user
+# (root can write any file, which hides the tests of read-only files).
+exec podman run --rm ${ALDER_BUILD_PODMAN_ARGS:-} -v "$REPO":/src:Z -w /src -e CARGO_HOME=/src/target/cargo-home "${extra[@]}" \
   localhost/alder-buildenv:6 cargo "$@"
