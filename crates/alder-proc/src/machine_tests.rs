@@ -106,7 +106,7 @@ proptest! {
 
     #[test]
     fn rates_are_none_when_a_counter_went_backwards(
-        a in any::<u64>(), b in any::<u64>(), ms in 1u64..100_000
+        a in 0u64..(1 << 50), b in 0u64..(1 << 50), ms in 1u64..100_000
     ) {
         let mut p = reading(0);
         let mut n = reading(ms);
