@@ -2,5 +2,8 @@
 # binary links against exactly what the image ships. Used by dev-build.sh.
 FROM quay.io/fedora/fedora-bootc:45
 RUN dnf -y install rust cargo clippy rustfmt gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel \
-      wayland-devel libxkbcommon-devel glib2-devel \
+      wayland-devel libxkbcommon-devel glib2-devel sway grim \
     && dnf clean all
+# sway carries a file capability (cap_sys_nice) that a rootless container cannot grant, which makes it unstartable;
+# `cargo xtask shot` runs it headless and does not need it.
+RUN setcap -r /usr/bin/sway
