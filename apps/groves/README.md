@@ -17,7 +17,6 @@ $ groves enter <name>                             # a shell in a grove (runs `po
 $ cargo test --workspace                          # unit, property and recorded-fixture tests
 $ cargo test -p groves-engine -- --ignored        # a real grove, against real Podman and the network
 $ cargo tauten check && cargo deny check          # the house checks
-$ cargo run -p groves-xtask -- css --check        # the stylesheet matches design/tokens.json
 ```
 
 GTK 4.12 or newer and libadwaita 1.5 or newer, with their development files, are needed to build.
@@ -60,9 +59,8 @@ RFCs for Groves live in Alder's registry, so the project has one record of decis
 | `groves-core` | core, domain | Podman's wire types, the definition file, the curated list, the container specification, reconciliation, honest stats, update commands, launch requests, the card view model |
 | `groves-podman` | edge, adapter | A typed client for Podman's libpod API over the Unix socket |
 | `groves-engine` | edge, adapter | Create, update, stop, remove against Podman; the bundled Distrobox scripts; the definition store; terminal and VS Code launch |
-| `groves-ui` | edge, ui | GTK 4, libadwaita and Relm4: the window, cards, detail, dialogs, the generated stylesheet |
+| `groves-ui` | edge, ui | GTK 4, libadwaita and Relm4: the window, cards, detail, dialogs; draws with `alder-ui`'s stylesheet and widgets |
 | `groves` | edge, app | The binary: the app and `groves enter` |
-| `groves-xtask` | edge, tools | Generates the stylesheets from `design/tokens.json` |
 | `groves-init` | edge | Later: the init program for curated images |
 
 ## The Flatpak and its permissions

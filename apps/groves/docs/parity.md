@@ -17,8 +17,8 @@ Alpine 3.21 groves stands in for the mockup's Ubuntu, Fedora, Arch and Debian on
 | 08i-groves-in-the-shell | not applicable | Taskbar, notifications and overview belong to the shell. |
 
 ## Header bar and window controls
-Done in `gtk.css` (generated): soft rounded buttons filled with `fill-2`, square rounded window
-controls, a hairline divider before them, no header shadow. Not possible in `gtk.css` alone:
+Done in Groves' rules (`style.rs`): soft rounded buttons filled with `fill-2`, square rounded window
+controls, a hairline divider before them, no header shadow. Not possible in the stylesheet alone:
 the controls' exact glyphs and spacing (the compositor or libadwaita draws them), the mockup's
 drop shadow and window radius (the compositor's), and moving the search field into the bar.
 
@@ -30,4 +30,4 @@ memory. The Flatpak also installs them to `/app/share/fonts`. Inter's optical-si
 fontconfig, which does not select the Display cut by itself, so large text may differ slightly.
 
 ## Tokens
-The stylesheet is generated from the workspace's `design/tokens.json` (the file `alder-tokens` reads), with its one dark palette, warm charcoal. The accents other than copper are not generated; choosing them is Settings' job.
+The stylesheet is `alder-ui`'s (the palette, the monogram, chip, status pill, empty state and toast) plus Groves' own rules in `groves-ui/src/style.rs`, all read from the workspace's `design/tokens.json` at run time, with its one dark palette, warm charcoal. The accents other than copper are not generated; choosing them is Settings' job.
