@@ -84,6 +84,7 @@ version = "0.1.0"
 dependencies = [
  "alder-backup",
  "alder-fileops",
+ "proptest",
  "rustix",
  "tempfile",
 ]

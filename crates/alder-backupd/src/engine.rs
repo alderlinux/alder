@@ -15,10 +15,11 @@ use alder_backup::exclude::{Exclusions, Rule};
 use alder_backup::layout::{CURRENT, MANIFEST, ROOT};
 use alder_backup::manifest::{self, GroveRecord};
 use alder_backup::plan;
+use alder_backup::plan::RestoreStep;
 use alder_backup::port::{Backup, Change, GroveSource, Subscription};
 use alder_backup::restore::{Choice, RestorePreview};
-use alder_backup::run::{Event, Meta, State};
-use alder_backup::store::{Walk, drive_observed};
+use alder_backup::run::{BackupCommand, Event, Fault, Meta, State};
+use alder_backup::store::{Store, Walk, drive_observed};
 use alder_backup::{
     BackupError, BackupId, Failure, Found, Job, Location, Settings, Status, Suitability,
 };
@@ -351,7 +352,7 @@ impl Backup for Engine {
             };
             let start = Event::StartBackup { plan, meta };
             let ended = drive_observed(
-                &mut store,
+                &mut Logged(&mut store),
                 groves.as_ref(),
                 start,
                 &|| cancel.load(Ordering::Relaxed),
@@ -392,7 +393,7 @@ impl Backup for Engine {
             self.config.home.clone(),
             dir.clone(),
             PathBuf::new(),
-            Exclusions::defaults(),
+            manifest_exclusions(&dir),
         );
         let (backup, home) = (
             store.last().map_err(unreadable_or_io)?,
@@ -420,7 +421,7 @@ impl Backup for Engine {
             self.config.home.clone(),
             dir.clone(),
             self.config.trash.clone(),
-            Exclusions::defaults(),
+            manifest_exclusions(&dir),
         );
         let (backup, home) = (
             store.last().map_err(unreadable_or_io)?,
@@ -439,7 +440,7 @@ impl Backup for Engine {
                 taken,
             };
             let ended = drive_observed(
-                &mut store,
+                &mut Logged(&mut store),
                 groves.as_ref(),
                 start,
                 &|| cancel.load(Ordering::Relaxed),
@@ -502,6 +503,38 @@ fn taken_names(groves: &dyn GroveSource) -> Vec<Name> {
         .into_iter()
         .map(|r| r.name)
         .collect()
+}
+
+/// What the backup itself left out, from its manifest: a restore walks Home with these, not with
+/// today's defaults, or what an older backup holds looks new (#709). Defaults if it has no manifest.
+fn manifest_exclusions(dir: &StdPath) -> Exclusions {
+    fs::read(dir.join(CURRENT).join(MANIFEST))
+        .ok()
+        .and_then(|b| manifest::parse(&b).ok())
+        .map(|m| m.exclusions)
+        .unwrap_or_else(Exclusions::defaults)
+}
+
+/// A store that says, in the log, which step failed and where: the caller only sees a reason.
+struct Logged<S>(S);
+
+impl<S: Store> Store for Logged<&mut S> {
+    // (borrowing: the run keeps the store to read its walks)
+    fn backup(&mut self, command: &BackupCommand) -> Result<(), Fault> {
+        self.0.backup(command).inspect_err(|f| {
+            tracing::warn!("backup step failed ({f:?}): {command:?}");
+        })
+    }
+    fn restore(&mut self, step: &RestoreStep) -> Result<(), Fault> {
+        self.0.restore(step).inspect_err(|f| {
+            tracing::warn!("restore step failed ({f:?}) at {:?}: {step:?}", step.path());
+        })
+    }
+    fn finish(&mut self) -> Result<(), Fault> {
+        self.0.finish().inspect_err(|f| {
+            tracing::warn!("restore could not finish ({f:?})");
+        })
+    }
 }
 
 fn manifest_groves(dir: &StdPath) -> Vec<GroveRecord> {
