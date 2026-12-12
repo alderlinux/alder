@@ -6,24 +6,10 @@ use groves_core::definition::{Definition, Options};
 use groves_engine::{Engine, Paths};
 use groves_kernel::{GroveId, GroveName, ImageRef};
 use std::sync::atomic::AtomicBool;
-use std::sync::Mutex;
-
-/// Podman fails a container that is made with a user namespace (`keep-id`) while another is
-/// being made or started the same way ("container uses ID mappings ... but doesn't map UID 0",
-/// seen on Podman 5.7 once two tests made groves at the same time). The tests that make a
-/// grove take this lock, so they run one after the other; the rest stay parallel.
-static ONE_GROVE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
-fn one_grove_at_a_time() -> std::sync::MutexGuard<'static, ()> {
-    ONE_GROVE_AT_A_TIME
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
 
 #[test]
 #[ignore = "needs a running rootless Podman and network"]
 fn create_update_stop_start_remove_a_real_grove() {
-    let _one = one_grove_at_a_time();
     let root = std::env::temp_dir().join(format!("groves-e2e-{}", std::process::id()));
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -291,7 +277,6 @@ fn assert_cpu_unthrottled(name: &str) {
 #[test]
 #[ignore = "needs a running rootless Podman and network"]
 fn limits_reach_the_host_cgroups_and_removing_them_leaves_no_throttle() {
-    let _one = one_grove_at_a_time();
     let root = std::env::temp_dir().join(format!("groves-e2e-limits-{}", std::process::id()));
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -470,4 +455,51 @@ fn an_existing_distrobox_box_is_adopted_and_left_unchanged() {
     let _ = std::fs::remove_dir_all(&root);
     result.expect("actions");
     assert_eq!(before, after);
+}
+
+/// Two or more groves made at once through the engine (as when a restore rebuilds several, or
+/// two are created quickly) all come up running, and are removed again (#686).
+#[test]
+#[ignore = "needs a running rootless Podman and network"]
+fn groves_made_at_the_same_time_all_come_up() {
+    let root = std::env::temp_dir().join(format!("groves-e2e-many-{}", std::process::id()));
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let paths = Paths {
+        data_dir: root.join("data/groves"),
+        host_data_dir: root.join("data/groves"),
+        config_dir: root.join("config/groves"),
+        home,
+    };
+    let engine = Engine::connect(paths, None).expect("connect");
+    let many = std::env::var("GROVES_E2E_MANY")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(3);
+    let defs: Vec<Definition> = (0..many)
+        .map(|i| Definition {
+            id: GroveId::parse(&format!("e2e3{i:02}{:0>26}", "0")).unwrap(),
+            name: GroveName::parse(&format!("groves-e2e-many-{}-{i}", std::process::id())).unwrap(),
+            image: ImageRef::parse("docker.io/library/alpine:3.21").unwrap(),
+            options: Options::default(),
+            adopted: false,
+        })
+        .collect();
+    let results: Vec<Result<(), groves_engine::EngineError>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = defs
+            .iter()
+            .map(|def| {
+                let engine = &engine;
+                scope.spawn(move || engine.create(def, &AtomicBool::new(false), &mut |_, _| {}))
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    for def in &defs {
+        let _ = engine.remove(def.name.as_str());
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    for (def, r) in defs.iter().zip(&results) {
+        assert!(r.is_ok(), "{}: {r:?}", def.name);
+    }
 }
