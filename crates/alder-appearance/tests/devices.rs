@@ -119,7 +119,9 @@ fn export(conn: &gio::DBusConnection, devices: &Shared) {
     }
 }
 
-fn stub() -> (KwinDevices, Box<dyn Fn(&str)>) {
+type Plug = Box<dyn Fn(&str)>;
+
+fn stub() -> (KwinDevices, Plug) {
     let devices: Shared = Arc::new(Mutex::new(vec![sample_mouse("m"), sample_touchpad("t")]));
     let dir = tempfile::tempdir().expect("tempdir");
     let address = format!("unix:path={}", dir.path().join("bus").display());
