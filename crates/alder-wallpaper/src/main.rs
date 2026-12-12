@@ -5,7 +5,8 @@
 //! at night after that (`design/assets/wallpapers/fen-{dawn,dusk,night}.svg`, installed under
 //! /usr/share/backgrounds/alder/). Which one is decided by `alder-daylight` from the system
 //! timezone's coordinates; this file only reads the clock and the timezone, draws, and crossfades
-//! (1.5 s) when the mood changes. It re-evaluates every 30 s, when logind reports a resume from
+//! (1.5 s) when the mood changes. A picture is decoded off the main thread before it fades in, so
+//! the fade is only compositing; until the first one is decoded the surface is the paper colour. It re-evaluates every 30 s, when logind reports a resume from
 //! suspend, and when the timezone changes (timedated's property change, or `/etc/localtime`
 //! moving), so a changed clock or zone is picked up at once and never later than 30 s.
 //!
@@ -94,6 +95,8 @@ struct State {
     epoch: Cell<u32>,
     stacks: RefCell<Vec<gtk::Stack>>,
     shown: Cell<Option<Mood>>,
+    /// The picture on show, decoded, for a surface that appears later (a monitor plugged in).
+    current: RefCell<Option<(u32, Mood, gdk::Texture)>>,
     /// The zone name the cached place was resolved for.
     zone: RefCell<Option<String>>,
     place: Cell<Option<Place>>,
@@ -149,50 +152,73 @@ impl State {
         self.epoch.set(old.wrapping_add(1));
         let mood = self.first_mood();
         self.show(mood);
-        let state = self.clone();
-        glib::timeout_add_local_once(
-            std::time::Duration::from_millis(u64::from(CROSSFADE_MS) + 200),
-            move || {
-                let keep = format!("{}-", state.epoch.get());
-                for stack in state.stacks.borrow().iter() {
-                    let mut child = stack.first_child();
-                    while let Some(w) = child {
-                        child = w.next_sibling();
-                        let stale = stack.page(&w).name().is_some_and(|n| !n.starts_with(&keep));
-                        if stale {
-                            stack.remove(&w);
-                        }
-                    }
-                }
-            },
-        );
     }
 
     /// Show `mood` on every stack, crossfading from what was there.
-    fn show(&self, mood: Mood) {
-        for stack in self.stacks.borrow().iter() {
-            self.show_on(stack, mood);
-        }
+    ///
+    /// The picture is decoded first, off the main thread: the pictures are 3840 x 2400 SVGs with
+    /// filters, and decoding one inside the first frame of the fade stalled the frame clock for
+    /// about two seconds, longer than the 1.5 s fade, so the fade was never seen (#307).
+    fn show(self: &Rc<Self>, mood: Mood) {
         self.shown.set(Some(mood));
+        let epoch = self.epoch.get();
+        let file = self.file_for(mood);
+        if !file.exists() {
+            tracing::warn!("{} does not exist", file.display());
+            return;
+        }
+        let state = self.clone();
+        glib::spawn_future_local(async move {
+            let path = file.clone();
+            let loaded = gio::spawn_blocking(move || gdk::Texture::from_filename(&path)).await;
+            match loaded {
+                Ok(Ok(texture)) => {
+                    // A newer change may have arrived while this one was decoding.
+                    if state.epoch.get() == epoch && state.shown.get() == Some(mood) {
+                        state.apply(epoch, mood, &texture);
+                    }
+                }
+                Ok(Err(e)) => tracing::warn!("{}: {e}", file.display()),
+                Err(_) => tracing::warn!("{}: the decoder stopped", file.display()),
+            }
+        });
     }
 
-    fn show_on(&self, stack: &gtk::Stack, mood: Mood) {
-        let name = format!("{}-{}", self.epoch.get(), mood.name());
-        let name = name.as_str();
-        if stack.child_by_name(name).is_none() {
-            let file = gio::File::for_path(self.file_for(mood));
-            if !file.query_exists(gio::Cancellable::NONE) {
-                tracing::warn!("{} does not exist", file.parse_name());
-            }
-            let picture = gtk::Picture::for_file(&file);
-            picture.set_content_fit(gtk::ContentFit::Cover);
-            stack.add_named(&picture, Some(name));
+    /// Put an already decoded picture on every stack; the fade is then only compositing.
+    fn apply(&self, epoch: u32, mood: Mood, texture: &gdk::Texture) {
+        *self.current.borrow_mut() = Some((epoch, mood, texture.clone()));
+        for stack in self.stacks.borrow().iter() {
+            Self::add_picture(stack, epoch, mood, texture);
+            // Drop the pictures that have faded out, so only one 3840 x 2400 picture is held.
+            let stack = stack.clone();
+            glib::timeout_add_local_once(
+                std::time::Duration::from_millis(u64::from(CROSSFADE_MS) + 200),
+                move || {
+                    let keep = stack.visible_child();
+                    let mut child = stack.first_child();
+                    while let Some(w) = child {
+                        child = w.next_sibling();
+                        if Some(&w) != keep.as_ref() {
+                            stack.remove(&w);
+                        }
+                    }
+                },
+            );
         }
-        stack.set_visible_child_name(name);
+    }
+
+    fn add_picture(stack: &gtk::Stack, epoch: u32, mood: Mood, texture: &gdk::Texture) {
+        let name = format!("{epoch}-{}", mood.name());
+        if stack.child_by_name(&name).is_none() {
+            let picture = gtk::Picture::for_paintable(texture);
+            picture.set_content_fit(gtk::ContentFit::Cover);
+            stack.add_named(&picture, Some(&name));
+        }
+        stack.set_visible_child_name(&name);
     }
 
     /// Re-read the clock and zone, and change the picture if the mood moved.
-    fn evaluate(&self) {
+    fn evaluate(self: &Rc<Self>) {
         let choice = match &*self.source.borrow() {
             Source::Moods { choice, .. } => *choice,
             Source::Pinned(_) => return,
@@ -221,10 +247,17 @@ fn surface(app: &gtk::Application, monitor: &gdk::Monitor, state: &Rc<State>) {
     let stack = gtk::Stack::new();
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
     stack.set_transition_duration(CROSSFADE_MS);
-    // The first picture appears at once; only a later change fades.
-    let mood = state.shown.get().unwrap_or_else(|| state.first_mood());
-    state.show_on(&stack, mood);
+    // The first picture appears at once, when it is decoded; only a later change fades. Until
+    // then the surface is the paper colour.
     state.stacks.borrow_mut().push(stack.clone());
+    let current = state.current.borrow().clone();
+    match current {
+        Some((epoch, mood, texture)) if epoch == state.epoch.get() => {
+            State::add_picture(&stack, epoch, mood, &texture);
+        }
+        _ if state.shown.get().is_none() => state.show(state.first_mood()),
+        _ => {}
+    }
     window.set_child(Some(&stack));
     window.present();
 }
@@ -327,6 +360,7 @@ fn main() -> glib::ExitCode {
         epoch: Cell::new(0),
         stacks: RefCell::new(Vec::new()),
         shown: Cell::new(None),
+        current: RefCell::new(None),
         zone: RefCell::new(None),
         place: Cell::new(None),
     });
