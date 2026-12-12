@@ -37,6 +37,9 @@ fn notify(app: &gio::Application, status: &Status) {
                 }
                 Failure::LocationFull => "The drive is full. The earlier backup is as it was.",
                 Failure::Cancelled => "It was cancelled. The earlier backup is as it was.",
+                Failure::NotReadable => {
+                    "The backup holds files this account cannot read."
+                }
                 Failure::HomeFull | Failure::Io => {
                     "Something went wrong. The earlier backup is as it was."
                 }

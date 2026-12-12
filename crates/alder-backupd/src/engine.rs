@@ -471,6 +471,18 @@ impl Engine {
     }
 }
 
+/// A backup this user cannot read is named; any other failure to look is an I/O failure.
+fn unreadable_or_io(fault: alder_backup::run::Fault) -> BackupError {
+    match fault {
+        alder_backup::run::Fault::NotReadable(p) => BackupError::NotReadable(p),
+        alder_backup::run::Fault::LocationRemoved
+        | alder_backup::run::Fault::LocationFull
+        | alder_backup::run::Fault::HomeFull
+        | alder_backup::run::Fault::Unreadable(_)
+        | alder_backup::run::Fault::WriteFailed => BackupError::Failed(Failure::Io),
+    }
+}
+
 fn manifest_groves(dir: &StdPath) -> Vec<GroveRecord> {
     fs::read(dir.join(CURRENT).join(MANIFEST))
         .ok()

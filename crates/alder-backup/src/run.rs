@@ -38,6 +38,9 @@ pub enum Fault {
     HomeFull,
     /// One file could not be read: counted and named, and the run goes on.
     Unreadable(Path),
+    /// The backup holds something this user cannot read (a file or folder owned by another account
+    /// and closed to this one). Found before a restore writes anything; the path is inside the backup's `Home`.
+    NotReadable(Path),
     /// Something could not be written, or any other failure. The run stops.
     WriteFailed,
 }
@@ -179,6 +182,7 @@ fn reason(fault: &Fault) -> Failure {
         Fault::LocationRemoved => Failure::LocationRemoved,
         Fault::LocationFull => Failure::LocationFull,
         Fault::HomeFull => Failure::HomeFull,
+        Fault::NotReadable(_) => Failure::NotReadable,
         Fault::Unreadable(_) | Fault::WriteFailed => Failure::Io,
     }
 }
