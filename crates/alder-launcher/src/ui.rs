@@ -112,7 +112,7 @@ impl Launcher {
 
         // ---- the centred panel ----
         let entry = gtk::Entry::new();
-        entry.set_placeholder_text(Some("Search apps, files, settings, windows and actions"));
+        entry.set_placeholder_text(Some("Search apps, files, settings and actions"));
         entry.add_css_class("lq-entry");
         entry.set_hexpand(true);
         let glass = gtk::Image::from_icon_name("system-search-symbolic");
