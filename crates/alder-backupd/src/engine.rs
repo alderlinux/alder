@@ -191,7 +191,11 @@ impl Engine {
 
     fn exclusions_with_groves(&self, base: &Exclusions) -> Exclusions {
         let mut all = base.clone();
-        for p in self.groves.leave_out().unwrap_or_default() {
+        let left_out = self.groves.leave_out().unwrap_or_else(|e| {
+            tracing::warn!("Groves could not be asked what to leave out: {e:?}");
+            Vec::new()
+        });
+        for p in left_out {
             if !p.is_root() {
                 all.add(Rule::Folder(p));
             }
@@ -318,7 +322,10 @@ impl Backup for Engine {
         let groves = Arc::clone(&self.groves);
         let home_path = Path::parse(&home.to_string_lossy()).unwrap_or_default();
         self.start(Job::BackingUp, move |shared, cancel| {
-            let records = groves.records().unwrap_or_default();
+            let records = groves.records().unwrap_or_else(|e| {
+                tracing::warn!("the groves are not in this backup: {e:?}");
+                Vec::new()
+            });
             if let Err(e) = fs::create_dir_all(&backup_dir) {
                 tracing::warn!("cannot make {}: {e}", backup_dir.display());
                 return failed(Job::BackingUp, Failure::LocationRemoved);
@@ -392,13 +399,7 @@ impl Backup for Engine {
             store.home().ok().ok_or(BackupError::Failed(Failure::Io))?,
         );
         let mut preview = plan::preview(&backup, &home);
-        let taken: Vec<Name> = self
-            .groves
-            .records()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|r| r.name)
-            .collect();
+        let taken = taken_names(self.groves.as_ref());
         for record in manifest_groves(&dir) {
             if taken.contains(&record.name) {
                 preview.name_taken.push(record.name);
@@ -430,12 +431,7 @@ impl Backup for Engine {
             .ok_or(BackupError::ChoiceRequired)?;
         let records = manifest_groves(&dir);
         let groves = Arc::clone(&self.groves);
-        let taken: Vec<Name> = groves
-            .records()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|r| r.name)
-            .collect();
+        let taken = taken_names(groves.as_ref());
         self.start(Job::Restoring, move |shared, cancel| {
             let start = Event::StartRestore {
                 plan,
@@ -492,6 +488,20 @@ fn unreadable_or_io(fault: alder_backup::run::Fault) -> BackupError {
         | alder_backup::run::Fault::Unreadable(_)
         | alder_backup::run::Fault::WriteFailed => BackupError::Failed(Failure::Io),
     }
+}
+
+/// The names of the groves there are. When Groves cannot be asked none are known: a rebuild then
+/// asks Groves again and is refused there if the name is taken, so nothing is replaced.
+fn taken_names(groves: &dyn GroveSource) -> Vec<Name> {
+    groves
+        .records()
+        .unwrap_or_else(|e| {
+            tracing::warn!("Groves could not be asked which groves there are: {e:?}");
+            Vec::new()
+        })
+        .into_iter()
+        .map(|r| r.name)
+        .collect()
 }
 
 fn manifest_groves(dir: &StdPath) -> Vec<GroveRecord> {

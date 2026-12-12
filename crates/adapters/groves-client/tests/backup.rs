@@ -11,7 +11,7 @@ use groves_kernel::{GroveId, GroveName, ImageRef};
 use serde_json::json;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, mpsc};
 
 const XML: &str = include_str!("../../../../apps/groves/data/dev.alderlinux.Groves1.xml");
@@ -27,7 +27,12 @@ fn def(n: u8, name: &str, adopted: bool, options: Options) -> Definition {
 }
 
 /// The service: the three backup methods over a `FakeGroves`, on its own main context.
-fn serve(context: glib::MainContext, stop: Arc<AtomicBool>, address: mpsc::Sender<String>) {
+fn serve(
+    context: glib::MainContext,
+    stop: Arc<AtomicBool>,
+    starting: Arc<AtomicU32>,
+    address: mpsc::Sender<String>,
+) {
     context
         .with_thread_default(|| {
             let fake = FakeGroves::default().with_definitions(
@@ -59,10 +64,22 @@ fn serve(context: glib::MainContext, stop: Arc<AtomicBool>, address: mpsc::Sende
             let keep = kept.clone();
             server.connect_new_connection(move |_, conn| {
                 let fake = fake.clone();
+                let starting = starting.clone();
                 let registered = conn
                     .register_object("/dev/alderlinux/Groves", &info)
                     .method_call(move |_, _, _, _, method, params, invocation| {
-                        answer(&fake, method, &params, invocation);
+                        // A Groves that owns its name but has not exported its object yet.
+                        let waiting = starting
+                            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                            .is_ok();
+                        if waiting {
+                            invocation.return_dbus_error(
+                                "org.freedesktop.DBus.Error.UnknownMethod",
+                                "No such interface \u{201c}dev.alderlinux.Groves1\u{201d} on object at path /dev/alderlinux/Groves",
+                            );
+                        } else {
+                            answer(&fake, method, &params, invocation);
+                        }
                     })
                     .build();
                 if registered.is_ok() {
@@ -142,7 +159,7 @@ fn backup_reads_and_rebuilds_groves_over_the_interface() {
     let context = glib::MainContext::new();
     let service = {
         let (stop, context) = (stop.clone(), context.clone());
-        std::thread::spawn(move || serve(context, stop, tx))
+        std::thread::spawn(move || serve(context, stop, Arc::new(AtomicU32::new(0)), tx))
     };
     let address = rx.recv().unwrap();
     let connection = gio::DBusConnection::for_address_sync(
@@ -204,5 +221,49 @@ fn backup_reads_and_rebuilds_groves_over_the_interface() {
     stop.store(true, Ordering::Relaxed);
     context.wakeup();
     drop(client);
+    service.join().unwrap();
+}
+
+/// Home backup starts Groves and waits for it (#705): a Groves that is not ready yet answers its
+/// first calls with "No such interface"; a client that waits gets the answer, one that does not is told
+/// Groves is unavailable.
+#[test]
+fn a_client_that_waits_gets_the_answer_of_a_groves_that_is_still_starting() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let starting = Arc::new(AtomicU32::new(2));
+    let (tx, rx) = mpsc::channel();
+    let context = glib::MainContext::new();
+    let service = {
+        let (stop, context, starting) = (stop.clone(), context.clone(), starting.clone());
+        std::thread::spawn(move || serve(context, stop, starting, tx))
+    };
+    let address = rx.recv().unwrap();
+    let connect = || {
+        let connection = gio::DBusConnection::for_address_sync(
+            &address,
+            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT,
+            None,
+            gio::Cancellable::NONE,
+        )
+        .unwrap();
+        GroveClient::with_peer_connection(
+            connection,
+            Roots {
+                home: "/home/u".into(),
+                groves: "/home/u/Groves".into(),
+            },
+        )
+    };
+    // Without patience the first call fails.
+    assert!(GroveSource::records(&connect()).is_err());
+    assert_eq!(starting.load(Ordering::SeqCst), 1);
+    // With it the next tries ride out the rest of the start and the answer comes.
+    let patient = connect().with_autostart(std::time::Duration::from_secs(10));
+    let records = GroveSource::records(&patient).unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(starting.load(Ordering::SeqCst), 0);
+
+    stop.store(true, Ordering::Relaxed);
+    context.wakeup();
     service.join().unwrap();
 }

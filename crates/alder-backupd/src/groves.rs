@@ -11,6 +11,9 @@ use alder_fileops::Path;
 use groves_client::GroveClient;
 use groves_core::port::PortError;
 
+/// How long a question waits for Groves to start and reach Podman.
+const START_PATIENCE: std::time::Duration = std::time::Duration::from_secs(45);
+
 type Connect = dyn Fn() -> Result<GroveClient, PortError> + Send + Sync;
 
 /// Asks Groves, one connection per question.
@@ -28,6 +31,8 @@ impl SessionGroves {
                 home: home.clone(),
                 groves: groves.clone(),
             })
+            // Groves may not be running: the bus starts it, and the question waits for it.
+            .map(|c| c.with_timeout(30_000).with_autostart(START_PATIENCE))
         })
     }
 
