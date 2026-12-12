@@ -6,6 +6,24 @@
 //! - [`catalog`]: [`AppEntry`], [`MimeType`], the [`Apps`] port, its in-memory [`FakeApps`], the
 //!   desktop-entry parser [`parse_entry`] and the conformance suite an adapter must pass.
 //!
+//! - [`open`]: `Target`, `offers`, `plan`, `Launcher` with `FakeLauncher`, and the driver `run`.
+//! - [`door`]: [`Door`](door::Door), each Alder app's way in, with `to_args` and [`door::parse`].
+//!
+//! # Public API of `open` and `door`
+//!
+//! | Name | What it is |
+//! | --- | --- |
+//! | [`open::Target`], [`open::PathTarget`], [`open::Url`] | what to open: a path (with its `Location`, kind, line and column, type), a link, an app, a grove, a Settings page |
+//! | [`open::Role`] | what an app is for: Terminal, Editor, Code, Files, Browser, Groves, Monitor, Settings |
+//! | [`open::Snapshot`] | what is installed, as data; [`open::Snapshot::read`] fills it from [`Apps`] |
+//! | [`open::offers`] | `(target, snapshot, groves) -> Vec<Offer>`, pure and total |
+//! | [`open::Offer`], [`open::OpenLabel`], [`open::Detail`], [`open::What`] | one thing to do, its closed-set label and second line; `Offer::action()` is the kit's `Action` |
+//! | [`open::plan`] | `(offer, snapshot, groves) -> Result<Vec<Step>, Refused>`, pure and total |
+//! | [`open::Step`], [`open::Launch`], [`open::Refused`] | the plan's closed vocabulary |
+//! | [`open::Launcher`], [`open::FakeLauncher`], [`open::LaunchError`] | the port that starts another app's process, and its recording fake |
+//! | [`open::run`], [`open::RunError`] | carries a plan out against `Groves` and a `Launcher`, stopping at the first failure |
+//! | [`door::Door`], [`door::DoorApp`], [`door::parse`] | each Alder app's way in; `parse(app, &door.to_args()) == Ok(door)` |
+//!
 //! # Public API of `catalog`
 //!
 //! The app issues are written against these names. After this crate's first release a change to
@@ -24,6 +42,8 @@
 //! | [`conformance`] | the suite every [`Apps`] implementation passes |
 
 pub mod catalog;
+pub mod door;
+pub mod open;
 
 pub use catalog::{
     Action, AppEntry, Apps, AppsError, Change, FakeApps, Fixture, GroveName, IconName, MimeError,
