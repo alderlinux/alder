@@ -35,6 +35,15 @@
 //!   [`MemFs::cut_after`] (a power cut: everything fails with [`FsError::Interrupted`] from
 //!   there), [`MemFs::clear_fault`], and [`MemFs::effects_applied`] to count.
 //!
+//! Change events ([`watch`], #468):
+//! - the port [`Watch`] (`watch(place) -> `[`Subscription`]; `next`, `drain`; dropping it stops
+//!   the watch) delivering [`Change`] values (`Appeared`, `Changed`, `Renamed`, `Gone`,
+//!   `PlaceGone`), with what is and is not promised in the module documentation;
+//!   [`Subscription::channel`] and [`Publisher`] are for adapters.
+//! - [`MemFs`] announces every effect and takes changes "from outside": [`MemFs::outside_write`],
+//!   [`MemFs::outside_remove`], [`MemFs::outside_rename`] (not counted, never failed by injected
+//!   faults).
+//!
 //! # Rules
 //!
 //! No `unwrap`, `expect`, panicking index or unchecked arithmetic. Nothing here opens a file,
@@ -44,6 +53,7 @@
 pub mod memfs;
 pub mod ports;
 pub mod types;
+pub mod watch;
 
 pub use memfs::{BuildError, FileSpec, MemFs, MemFsBuilder, VolumeSpec};
 pub use ports::{Trash, Tree, Volumes, volume_of};
@@ -51,6 +61,10 @@ pub use types::{
     Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, JobId, Mtime, Name, Path,
     PathError, RenameMode, Size, Stamp, TrashId, TrashItem, Volume, VolumeId, WriteMode,
 };
+pub use watch::{Change, Publisher, Subscription, Watch};
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod watch_tests;
