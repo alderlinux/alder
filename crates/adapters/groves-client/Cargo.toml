@@ -1,0 +1,19 @@
+[package]
+name = "groves-client"
+description = "The client of dev.alderlinux.Groves1: how the shell and every app learn about groves"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+groves-core = { path = "../../core/groves-core" }
+groves-kernel = { path = "../../kernel/groves-kernel" }
+gio = "0.22"
+glib = "0.22"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"

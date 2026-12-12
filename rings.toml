@@ -8,6 +8,8 @@ adapter = 2
 ui = 3
 app = 4
 
+# groves-client is deliberately absent from this table: it is open to the shell and to every
+# app, and is the only way they reach groves. groves-podman and groves-engine stay closed.
 [closed]
 groves-podman = ["groves-engine", "groves-ui", "groves"]
 groves-engine = ["groves-ui", "groves"]

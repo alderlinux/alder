@@ -54,6 +54,7 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`groves-kernel`** | kernel | kernel | The lifecycle's `step` and the reconciliation function, over plain data. Proved. |
 | **`groves-core`** | core | domain | The `Groves` port with its plain types, a scripted fake and one conformance suite; `Location` and `locate` (claim P9). `GroveId`, `GroveName`, grove definitions, the curated catalogue, the container specification as a pure function, the lifecycle driver, plans, the VS Code launch command. |
 | **`groves-podman`** | edge | adapter | A typed client for the part of Podman's API Groves uses, over the user's socket. |
+| **`groves-client`** | edge | adapter | The client of `dev.alderlinux.Groves1` behind `groves-core`'s `Groves` port: the one way the shell and every app learn about groves. Open to the shell and the apps (`rings.toml`). |
 | **`groves-engine`** | edge | adapter | Carries out the lifecycle's commands against Podman, the filesystem and the host's launchers. |
 | **`groves-ui`** | edge | app | The GTK 4, libadwaita and Relm4 interface, its worker and its D-Bus bridge. Layer `app`: it is a ring 4 process that depends on two adapters. |
 | **`groves-xtask`** | edge | tools | Generates Groves' GTK stylesheets from the copied tokens. |
