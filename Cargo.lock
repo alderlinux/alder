@@ -220,6 +220,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-files"
+version = "0.1.0"
+dependencies = [
+ "alder-domain",
+ "alder-files-model",
+ "alder-log",
+ "alder-ui",
+ "libadwaita",
+ "tracing",
+]
+
+[[package]]
+name = "alder-files-model"
+version = "0.1.0"
+dependencies = [
+ "alder-view",
+]
+
+[[package]]
 name = "alder-kwin"
 version = "0.1.0"
 dependencies = [
