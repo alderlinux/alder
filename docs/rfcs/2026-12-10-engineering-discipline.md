@@ -142,3 +142,5 @@ Not yet done: no proof exists; the proof toolchain has not been run for Alder.
 2026-12-10: Owner, after the independent review: Tauten applies to the toolkit-free core crates; GTK, QML and KWin glue sit at the edge.
 
 2026-12-10: Owner: Alder adopts Tauten as the owner's other Rust projects do: a tier for every crate with clear layer boundaries, nominal types for identifiers and units, formal verification and property tests where the house style uses them, `cargo tauten check` and `deny.toml` in CI from day one, and an AGENTS.md and CONTRIBUTING that state it. This draft is the crate map and the rollout. Not yet accepted.
+
+2026-12-12: Owner, with the [monorepo and app architecture RFC](2026-12-11-monorepo-and-app-architecture.md) (question 6): one kernel crate per domain (`alder-kernel` for the shell, `alder-update-kernel`, `groves-kernel`, `alder-fileops-kernel`), not one kernel crate for everything. Where this text says the update machine's `step` lives in `alder-kernel`, that RFC is the decision.

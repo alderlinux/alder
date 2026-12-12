@@ -306,7 +306,7 @@ What is not claimed: that the adapter reads what is on a disk (the adapter issue
 
 ### Architecture: the rings hold
 
-`cargo xtask graph` over the resolved dependencies and [`rings.toml`](../rings.toml) ([the RFC](https://github.com/alderlinux/alder/pull/299)). It is blocking in CI, and `--self-check` plants each violation and requires the detector to name it.
+`cargo xtask graph` over the resolved dependencies and [`rings.toml`](../rings.toml) ([the RFC](rfcs/2026-12-11-monorepo-and-app-architecture.md), accepted 12 December 2026). It is blocking in CI, and `--self-check` plants each violation and requires the detector to name it.
 
 | Claim | Statement | How |
 | --- | --- | --- |
