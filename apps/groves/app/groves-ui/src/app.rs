@@ -1155,12 +1155,18 @@ pub fn fixture() -> Option<String> {
 /// Development aid: `GROVES_FIXTURE=1` shows these groves with no Podman, for `cargo xtask shot`
 /// (docs/design-parity.md). Nothing acts on them: there is no engine.
 fn fixture_groves() -> Vec<Grove> {
-    let def = |n: u8, name: &str, image: &str, options: Options| Definition {
-        id: GroveId::parse(&format!("{n:02x}").repeat(16)).expect("a fixture id"),
-        name: GroveName::parse(name).expect("a fixture name"),
-        image: ImageRef::parse(image).expect("a fixture image"),
-        options,
-        adopted: false,
+    build_fixture().unwrap_or_default()
+}
+
+fn build_fixture() -> Option<Vec<Grove>> {
+    let def = |n: u8, name: &str, image: &str, options: Options| {
+        Some(Definition {
+            id: GroveId::parse(&format!("{n:02x}").repeat(16)).ok()?,
+            name: GroveName::parse(name).ok()?,
+            image: ImageRef::parse(image).ok()?,
+            options,
+            adopted: false,
+        })
     };
     let gib = 1u64 << 30;
     let mut work = Grove::new(
@@ -1169,7 +1175,7 @@ fn fixture_groves() -> Vec<Grove> {
             "work",
             "registry.fedoraproject.org/fedora-toolbox:42",
             Options::default(),
-        ),
+        )?,
         None,
     );
     work.state = State::Running;
@@ -1203,7 +1209,7 @@ fn fixture_groves() -> Vec<Grove> {
             "playground",
             "docker.io/library/ubuntu:24.04",
             Options::default(),
-        ),
+        )?,
         None,
     );
     play.state = State::Stopped;
@@ -1217,7 +1223,7 @@ fn fixture_groves() -> Vec<Grove> {
                 memory_limit: Some(gib * 8),
                 ..Options::default()
             },
-        ),
+        )?,
         None,
     );
     rust.state = State::Running;
@@ -1229,7 +1235,7 @@ fn fixture_groves() -> Vec<Grove> {
     rust.disk_rw = Some(gib * 9 / 2);
     rust.updates = Some((0, Instant::now()));
     rust.history_loaded = true;
-    vec![work, play, rust]
+    Some(vec![work, play, rust])
 }
 
 /// How long Groves stays up with no window and nothing to do, in milliseconds.

@@ -842,10 +842,12 @@ fn empty(
     actions: Vec<Action>,
     on_action: impl Fn(&ActionId) + 'static,
 ) -> gtk::Widget {
+    // The kit adds `-symbolic` itself.
+    let Ok(icon) = IconName::new(icon.trim_end_matches("-symbolic")) else {
+        return gtk::Label::new(Some(title)).upcast();
+    };
     let view = EmptyState {
-        icon: IconName::new(icon).unwrap_or_else(|_| {
-            IconName::new("dialog-information-symbolic").expect("a valid name")
-        }),
+        icon,
         title: Text::new(title),
         body: (!text.is_empty()).then(|| Text::new(text)),
         actions,

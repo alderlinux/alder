@@ -12,7 +12,7 @@ use relm4::gtk;
 /// Install the kit's stylesheet and Groves' rules, and keep libadwaita's light or dark in step.
 pub fn install() {
     let Ok(tokens) = Tokens::load() else {
-        eprintln!("groves: the embedded tokens do not parse");
+        tracing::warn!("the embedded tokens do not parse");
         return;
     };
     let forced = std::env::var_os("GROVES_DARK").is_some();
