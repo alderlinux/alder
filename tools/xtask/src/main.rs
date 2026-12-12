@@ -44,7 +44,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         for finding in &findings {
             println!("{finding}");
         }
-        println!("{} architecture finding(s); reporting only", findings.len());
+        if !findings.is_empty() {
+            return Err(format!("{} architecture finding(s)", findings.len()).into());
+        }
+        println!("no architecture findings");
     }
     Ok(())
 }

@@ -116,12 +116,13 @@ cargo fmt --check
 cargo test --workspace
 cargo tauten check                  # needs cargo-tauten 0.9.1 and Rust 1.98.0 (rust-toolchain.toml)
 cargo deny check
+cargo xtask graph                   # the ring rules; any finding fails
 podman build -t alder:dev -f image/Containerfile .
 node tools/build-tokens.mjs         # after editing design/tokens.json
 ```
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the first
-four on every push and pull request. The image recipe has not been built
+four and `cargo xtask graph` on every push and pull request. The image recipe has not been built
 since its package set changed; say so until it has. Build output goes to ignored directories
 (`target/`, `node_modules/`, `image/output/`). A debug build of the workspace
 is large; prefer `-p <crate>` while iterating.
