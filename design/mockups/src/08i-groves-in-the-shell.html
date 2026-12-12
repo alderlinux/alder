@@ -17,16 +17,17 @@
   .stage { position: absolute; left: 0; right: 0; bottom: 0; height: 280px; overflow: hidden; box-shadow: 0 -1px 0 var(--hairline-strong); }
   .stage .wall { top: auto; height: 1080px; }
 </style>
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { icon, appIcon, distro, wallpaper } = Alder, { task, taskX, tasks, taskbar, preview, pcard, toast, gchip } = Shell, { term, termWork, termHost } = Scenes;
 const sect = t => `<div class="sect">${t}</div>`;
 const k = (...keys) => keys.map(x => `<span class="kbd">${x}</span>`).join('');
 const G = { x: 0, y: 0, w: 664, h: 500 };
 const cards = [
-  { app: 'ghostty', title: 'rust: ~/Projects/alder/shell', html: term(G), w: G.w, h: G.h, grove: 'rust', where: 'Desk', cur: true },
-  { app: 'ghostty', title: 'work: ~/Projects/site', html: termWork(G), w: G.w, h: G.h, grove: 'work', where: 'Build' },
-  { app: 'ghostty', title: 'alder: ~', html: termHost({ x: 0, y: 0, w: 600, h: 380 }), w: 600, h: 380, where: 'Build' },
+  { app: 'terminal', title: 'rust: ~/Projects/alder/shell', html: term(G), w: G.w, h: G.h, grove: 'rust', where: 'Desk', cur: true },
+  { app: 'terminal', title: 'work: ~/Projects/site', html: termWork(G), w: G.w, h: G.h, grove: 'work', where: 'Build' },
+  { app: 'terminal', title: 'alder: ~', html: termHost({ x: 0, y: 0, w: 600, h: 380 }), w: 600, h: 380, where: 'Build' },
 ];
 // The Groves icon's menu: its groves first, then the app's own actions.
 const jl = (d, name, sub, on) => `<div class="jl ${on ? 'on' : ''}">${distro(d, 18)}<span>${name}</span><small>${sub}</small></div>`;
@@ -60,9 +61,9 @@ document.body.innerHTML = `<div class="board theme-light no-blur">
   <div class="bcard" style="left:1012px;top:148px;width:660px;height:262px">
     ${sect('Launcher')}
     <div class="lres">
-      <div class="res on">${distro('fedora', 30)}<b>rust</b><small>Fedora 45 · Running · 14 updates</small><span class="where">Open terminal ${k('↵')}</span></div>
+      <div class="res on">${distro('fedora', 30)}<b>rust</b><small>Fedora 45 · Running · 14 updates</small><span class="where">Open in Terminal ${k('↵')}</span></div>
       <div class="res"><span class="ic">${icon('chart-line', 16)}</span><b>Hotspot</b><small>Performance profiler</small><span class="where">${gchip('rust')}Exported app</span></div>
-      <div class="res">${appIcon('ghostty', 30)}<b>rust: ~/Projects/alder/shell</b><small>Ghostty · workspace Desk</small><span class="where">${gchip('rust')}Open window</span></div>
+      <div class="res">${appIcon('terminal', 30)}<b>rust: ~/Projects/alder/shell</b><small>Terminal · workspace Desk</small><span class="where">${gchip('rust')}Open window</span></div>
     </div>
     <p class="note" style="margin-top:12px"><b>A grove is a result</b>, with its monogram as the icon. An app exported from a grove and a window that runs in one carry the chip before the action.</p>
   </div>
@@ -83,7 +84,7 @@ document.body.innerHTML = `<div class="board theme-light no-blur">
     ${sect('What each part needs (proposed, not built), and what the user sees without it')}
     <div class="dep">
       <em>Part</em><em>Needs</em><em>Without it</em>
-      <b>Chip on a terminal</b><span>Groves starts Ghostty with an app id that names the grove, such as <code>dev.alderlinux.Groves.term.rust</code>. The shell reads it from KWin’s window list.</span><span>No chip. The tab title <code>rust: ~/…</code> still names the grove.</span>
+      <b>Chip on a terminal</b><span>Groves starts Terminal with an app id that names the grove, such as <code>dev.alderlinux.Groves.term.rust</code>. The shell reads it from KWin’s window list.</span><span>No chip. The tab title <code>rust: ~/…</code> still names the grove.</span>
       <b>Chip on VS Code</b><span>The window title: the Dev Containers extension puts the container’s name in it. The shell matches it against the grove names Groves publishes on D-Bus.</span><span>No chip on VS Code windows. Not an acceptance point.</span>
       <b>Chip on an exported app</b><span>The desktop file Groves writes when it exports the app carries the grove’s name in a key of its own.</span><span>The name as written: “Hotspot (on rust)”.</span>
       <b>Chip on a toast</b><span>Groves names the grove in a hint on its own notices. A notice sent from inside a grove is matched to its container through the sender’s cgroup.</span><span>The chip on Groves’ own notices only.</span>
@@ -95,7 +96,7 @@ document.body.innerHTML = `<div class="board theme-light no-blur">
   <div class="stage theme-light">
     <div class="wall">${wallpaper('dawn')}</div>
     ${preview({ x: taskX(2), cards })}
-    ${taskbar({ tasks: tasks({ ghostty: { hover: true, focus: true }, groves: { n: 1, progress: 62 } }) })}
+    ${taskbar({ tasks: tasks({ terminal: { hover: true, focus: true }, groves: { n: 1, progress: 62 } }) })}
   </div>
 </div>`;
 </script></body>

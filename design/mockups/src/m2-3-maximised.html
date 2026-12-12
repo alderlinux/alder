@@ -1,11 +1,12 @@
 <!doctype html><meta charset="utf-8"><title>Alder — M2: a maximised window</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="stages.js"></script>
 <body><script>
 const { desk, icon } = Alder, { chrome } = ThirdParty;
 document.body.innerHTML = desk('dawn', `
   ${chrome({ x: 0, y: 0, w: 1728, h: 1028, active: true, style: 'border-radius:0;box-shadow:none' })}
   <div class="panel frost osd">${icon('volume-2', 18)}<div class="slider"><div class="track"><b style="width:64%"></b></div></div><span class="num" style="width:24px;text-align:right;font-weight:600">64</span></div>
-  ${Scenes.bar({ only: true, focus: 'chrome', run: ['ghostty', 'groves'] })}
+  ${Scenes.bar({ only: true, focus: 'chrome', run: ['terminal', 'groves'] })}
 `);
 </script></body>

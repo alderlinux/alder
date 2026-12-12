@@ -12,7 +12,8 @@
   .gvb .lg i { position: static; font-style: normal; } .lg b { color: var(--ink); font-weight: 620; }
   .menu { position: relative; }
 </style>
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { icon, mark, appIcon } = Alder, { card, menu, progress, note } = Groves;
 const n = (i, x, y) => `<span class="num" style="left:${x}px;top:${y}px">${i}</span>`;
@@ -40,7 +41,7 @@ document.body.innerHTML = `<div class="board theme-light gvb">
         ${lg(3, 'Distribution and image', 'the release, then the image the grove was made from.')}
         ${lg(4, 'State', 'always a word. Colour is the second cue, never the only one.')}
         ${lg(5, 'Stats', 'disk always. CPU and memory only while running. Updates as of the last check.')}
-        ${lg(6, 'Open terminal, Open VS Code', 'on every card, in this order. On the focused card (copper ring) the first is copper and Enter runs it.')}
+        ${lg(6, 'Open in Terminal, Open in VS Code', 'on every card, in this order. On the focused card (copper ring) the first is copper and Enter runs it.')}
         ${lg(7, 'Update', 'only when there is something to update, with the count.')}
         ${lg(8, 'More', 'every other action, in the menu on the right.')}
       </div>

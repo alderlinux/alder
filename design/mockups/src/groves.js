@@ -37,7 +37,7 @@
     const s = { ...GROVES[name], ...o };
     const d = DISTROS[s.d];
     const [pc, pl] = s.pill || PILL[s.state];
-    const open = (dis) => `<span class="btn ${s.focus && !dis ? 'primary' : ''} ${dis ? 'dis' : ''}">${icon('square-terminal', 15)}Open terminal</span><span class="btn ${dis ? 'dis' : ''}">${icon('code', 15)}Open VS Code</span>`;
+    const open = (dis) => `<span class="btn ${s.focus && !dis ? 'primary' : ''} ${dis ? 'dis' : ''}">${icon('square-terminal', 15)}Open in Terminal</span><span class="btn ${dis ? 'dis' : ''}">${icon('code', 15)}Open in VS Code</span>`;
     const more = `<span class="tool ${s.menu ? 'on' : ''}">${icon('ellipsis', 17)}</span>`;
     const acts = s.acts || ({
       running: `${open()}<span class="sp"></span>${s.updates ? `<span class="btn">${icon('refresh-cw', 14)}Update<span class="n">${s.updates}</span></span>` : ''}${more}`,

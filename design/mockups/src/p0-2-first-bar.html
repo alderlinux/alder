@@ -3,6 +3,7 @@
 <script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
 <body><script>
 const { files } = AlderApps, { konsole, bare, bar0, stock, adwFolder } = Stages;
+// A record of Phase 0, drawn as it was: the stock Nautilus and Konsole windows a bare KWin session had before any Alder app. Not the destination.
 const P = '[rowan@alder ~]$ ', g = s => `<span style="color:#54D45F">${s}</span>`;
 document.body.innerHTML = bare(`
   ${stock(files({ x: 56, y: 170, w: 760, h: 560, folder: adwFolder, status: false }))}

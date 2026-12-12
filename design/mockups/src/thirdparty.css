@@ -1,12 +1,12 @@
 /* Third-party apps as they look on Alder: their own widget shapes, with Alder's colours, accent and fonts from the
-   theme bridges (GTK: gtk.css / libadwaita named colours; Ghostty and VS Code: generated colour themes; Chrome: its
+   theme bridges (GTK: gtk.css / libadwaita named colours; VS Code: a generated colour theme; Chrome: its
    GTK theme mode). Nothing here is an Alder component. Frame geometry is the app's, not ours. */
 .tp { position: absolute; overflow: hidden; display: flex; flex-direction: column; color: var(--ink); background: var(--paper);
   box-shadow: 0 0 0 1px #0F1A141F, 0 3px 8px #0F1A1414, 0 20px 50px -8px #0F1A1452; }
 .tp.active { box-shadow: 0 0 0 1px #0F1A1426, 0 4px 10px #0F1A141A, 0 30px 80px -10px #0F1A1466; }
 .tp.theme-dark { box-shadow: 0 0 0 1px #000000A0, 0 24px 70px -10px #000000B0; }
 
-/* ---- libadwaita (GTK 4): Ghostty, Bazaar and other GNOME-platform apps ---- */
+/* ---- libadwaita (GTK 4): Bazaar and other GNOME-platform apps ---- */
 .adw { border-radius: 14px; }                       /* --window-radius, set by the GTK bridge */
 .adw-hb { height: 46px; flex: none; display: flex; align-items: center; padding: 0 6px; gap: 2px; position: relative; background: var(--paper-side); }
 .adw-hb .ttl { position: absolute; left: 50%; transform: translateX(-50%); font-weight: 700; font-size: 13.5px; white-space: nowrap; max-width: calc(100% - 300px); overflow: hidden; text-overflow: ellipsis; }
@@ -24,7 +24,6 @@
 .adw-tab.on { background: var(--fill-2); color: var(--ink); font-weight: 600; }
 .adw-tab.on::before, .adw-tab.on + .adw-tab::before { display: none; }
 .adw-tab .x { position: absolute; right: 8px; top: 50%; margin-top: -11px; width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; color: var(--ink-2); }
-.gh-term { flex: 1; min-height: 0; overflow: hidden; padding: 10px 12px; font: 450 13px/1.62 var(--font-mono); white-space: pre; background: var(--paper-sunken); color: #DAD6CC; }
 
 /* ---- VS Code (Electron): generated "Alder Light" colour theme, its own chrome ---- */
 .vsc { border-radius: 8px; font-size: 13px; background: var(--paper-raised); }

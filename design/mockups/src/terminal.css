@@ -4,7 +4,7 @@
 .tm, .tm-quick { --tm-bg: var(--terminal-background); --tm-fg: var(--ink); --tm-sel: var(--terminal-selection);
   --c-g: var(--terminal-green); --c-r: var(--terminal-red); --c-b: var(--info); --c-y: var(--terminal-yellow); --c-m: var(--terminal-magenta); --c-c: var(--terminal-cyan); --c-p: var(--terminal-prompt); --c-d: var(--terminal-dim); --c-w: var(--terminal-white);
   --blk-ok: var(--ok); --blk-err: var(--danger); --blk-run: var(--accent); }
-/* The tokens, and the theme generated from them (tools/build-ghostty-themes.mjs), are the source of truth: in dark the ground is
+/* The tokens, and the terminal theme generated from them, are the source of truth: in dark the ground is
    paper-sunken and the green is ok-text, as in the generated "Alder Dark" (owner, 12 December 2026). */
 .theme-dark .tm, .theme-dark .tm-quick, .tm.theme-dark, .tm-quick.theme-dark { --tm-bg: var(--paper-sunken); --c-g: var(--ok-text); }
 .c-g { color: var(--c-g); } .c-r { color: var(--c-r); } .c-b { color: var(--c-b); } .c-y { color: var(--c-y); } .c-m { color: var(--c-m); }

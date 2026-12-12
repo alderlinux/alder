@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Alder v3 — Groves, one grove</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { desk, icon, distro, rng } = Alder, { app } = Groves;
 // A small usage history: one line, one soft fill.
@@ -16,7 +17,7 @@ const ev = (t, sub, when, now) => `<div class="ev ${now ? 'now' : ''}"><div><b>$
 const body = `
   <div class="gv-hero">${distro('fedora', 56)}
     <div style="flex:1;min-width:0"><h1>rust<span class="pill run">Running</span></h1><div class="muted" style="margin-top:3px">Fedora 45 <span class="faint">·</span> running since 07:58</div></div>
-    <span class="btn primary">${icon('square-terminal', 15)}Open terminal</span><span class="btn">${icon('code', 15)}Open VS Code</span>
+    <span class="btn primary">${icon('square-terminal', 15)}Open in Terminal</span><span class="btn">${icon('code', 15)}Open in VS Code</span>
     <span class="btn">${icon('refresh-cw', 14)}Update<span class="n">14</span></span><span class="btn">${icon('circle-stop', 15)}Stop</span>
   </div>
   <div class="gv-tiles">

@@ -9,9 +9,9 @@
   const gchip = name => name ? `<span class="gchip">${distro(GROVE[name], 14)}${name}</span>` : '';
 
   // ---------- taskbar ----------
-  // The default pins and what is running: Files has two windows, Ghostty three.
+  // The default pins and what is running: Files has two windows, Terminal three.
   const TASKS = [
-    { app: 'files', n: 2 }, { app: 'chrome', n: 1 }, { app: 'ghostty', n: 3 }, { app: 'vscode', n: 1 },
+    { app: 'files', n: 2 }, { app: 'chrome', n: 1 }, { app: 'terminal', n: 3 }, { app: 'vscode', n: 1 },
     { app: 'editor' }, { app: 'groves' }, { app: 'bazaar' }, { app: 'settings' },
   ];
   // tasks({ files: { focus: true }, groves: { n: 1 } }) -> the default taskbar with those changes.
@@ -154,9 +154,9 @@
   }
 
   // ---------- launcher: the v1 panel, centred ----------
-  const NAMES = { editor: 'Text Editor', monitor: 'System Monitor' };
+  const NAMES = {};
   const appName = k => NAMES[k] || APPS[k].name;
-  const LAUNCH = ['files', 'chrome', 'ghostty', 'vscode', 'editor', 'groves', 'bazaar', 'settings', 'calc', 'calendar', 'music', 'photos', 'notes', 'clock'];
+  const LAUNCH = ['files', 'chrome', 'terminal', 'vscode', 'editor', 'groves', 'bazaar', 'settings', 'calc', 'calendar', 'music', 'photos', 'notes', 'clock'];
   function launcher(o = {}) {
     const chip = (ic, t, on) => `<span class="chip ${on ? 'on' : ''}">${ic ? icon(ic, 13) : ''}${t}</span>`;
     return `<div class="panel frost lpanel">
@@ -168,7 +168,7 @@
       <div class="sec" style="padding-top:8px"><span class="label">Pick up where you left off</span></div>
       <div class="res"><span class="ic">${icon('file-text', 16)}</span><b>principles.md</b><small>Projects › alder › design</small><span class="where">Edited 12 min ago</span></div>
       <div class="res"><span class="ic">${icon('monitor', 16)}</span><b>Displays</b><small>Settings</small><span class="where">Opened today</span></div>
-      <div class="res"><span class="ic">${icon('square-terminal', 16)}</span><b>rust: ~/Projects/alder/shell</b><small>Ghostty · workspace Build</small><span class="where">${gchip('rust')}Open window</span></div>
+      <div class="res"><span class="ic">${icon('square-terminal', 16)}</span><b>rust: ~/Projects/alder/shell</b><small>Terminal · workspace Build</small><span class="where">${gchip('rust')}Open window</span></div>
       <div class="foot"><span><span class="kbd">↵</span>Open</span><span><span class="kbd">Tab</span>Filter</span><span><span class="kbd">Ctrl</span><span class="kbd">K</span>Actions</span><span style="margin-left:auto">${mark(15, 'var(--ink-3)', 'var(--ink-3)')}<span class="faint">Type “=” to calculate, “>” to run a command</span></span></div>
     </div>`;
   }

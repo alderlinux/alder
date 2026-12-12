@@ -1,7 +1,7 @@
 // GNOME's everyday apps as they look on Alder: libadwaita's own widget shapes, with Alder's colours, accent, fonts
 // and icons through the GTK theme bridge (portal colour scheme and accent, a generated gtk.css of named colours).
 // Nothing structural is restyled, so a selected sidebar row is libadwaita's neutral fill and not Alder's copper tint.
-// Ghostty, Chrome and VS Code are in thirdparty.js; Alder's own Groves is in groves.js.
+// Chrome and VS Code are in thirdparty.js; Terminal is in terminal.js; Alder's own Groves is in groves.js.
 (function () {
   const { icon, appIcon, win, winControls, wallpaper } = Alder;
 
@@ -20,8 +20,9 @@
 
   const thumb = (mood, seed) => `<div style="width:64px;height:64px;display:grid;place-items:center"><div style="width:62px;height:42px;border-radius:5px;overflow:hidden;box-shadow:0 0 0 1px var(--hairline-strong),0 2px 5px #0F1A1433;position:relative">${wallpaper(mood, 248, 168, seed).replace('<svg ', '<svg style="position:absolute;inset:0;width:100%;height:100%" ')}</div></div>`;
 
-  // Files (Nautilus). o.path: breadcrumb, o.items, o.selected
-  function files(o = {}) {
+  // GNOME Files in stock form, only for the Phase 0 pages (p0-*), which record the desk as it was before Alder's apps.
+  // o.path: breadcrumb, o.items, o.selected
+  function stockFiles(o = {}) {
     const F = o.folder || folder;   // the icon theme's folder: Alder's by default
     const items = o.items || [
       ['design', F()], ['desktop', F()], ['evaluation', F(), 'sel'], ['linux-image', F()], ['shell', F()],
@@ -61,7 +62,17 @@
       </div>`);
   }
 
-  // Text Editor (GNOME Text Editor): a header bar with Open, the document title and the menu, then the page.
+  // Files on the desk: Alder's own (files.js), at Home. The Phase 0 pages ask for the stock window.
+  function files(o = {}) {
+    if (o.folder || o.status === false) return stockFiles(o);
+    const F = window.Files, { icon } = Alder;
+    return F.app({ x: o.x, y: o.y, w: o.w, h: o.h, active: o.active, side: { current: 'home' } }, {
+      head: F.head({ path: [[icon('house', 15), 'Home']] }),
+      body: F.home(),
+      foot: F.foot('<span>9 folders, 8 files</span><span class="faint">·</span><span>212 GB free of 512 GB</span>') });
+  }
+
+  // Editor, a compact window for the pages that only need one behind another (editor.js is the full app): a header bar with Open, the document title and the menu, then the page.
   function editor(o = {}) {
     return win({ x: o.x, y: o.y, w: o.w, h: o.h, active: o.active }, `
       <div class="head" style="height:46px;padding:0 6px 0 8px;position:relative;background:var(--paper-raised)">

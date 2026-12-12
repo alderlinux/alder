@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Alder — 1.0: the installer</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="stages.js"></script>
 <body><script>
 const { desk, icon, appIcon, win, winControls } = Alder, { taskbar } = Shell;
 const step = (i, t, st) => `<div class="${st || ''}"><i>${st === 'done' ? icon('check', 10, 3.4) : i}</i>${t}</div>`;
@@ -27,6 +28,6 @@ document.body.innerHTML = desk('dawn', `
       </div>
       <div style="display:flex;align-items:center;gap:8px;padding:14px 34px 20px"><span class="faint" style="font-size:12.5px;display:flex;align-items:center;gap:7px">${icon('shield-check', 14)}Image verified: 26.12.1, signed by Alder</span><div style="flex:1"></div><span class="btn">Back</span><span class="btn dis">Continue</span></div>
     </div></div>`)}
-  ${taskbar({ ws: [{ name: 'Install' }], tasks: [{ app: 'system', n: 1, focus: true }, { app: 'files' }, { app: 'ghostty' }, { app: 'settings' }], appsButton: false })}
+  ${taskbar({ ws: [{ name: 'Install' }], tasks: [{ app: 'system', n: 1, focus: true }, { app: 'files' }, { app: 'terminal' }, { app: 'settings' }], appsButton: false })}
 `);
 </script></body>

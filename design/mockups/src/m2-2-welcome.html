@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Alder — M2: Welcome</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="stages.css">
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="stages.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="stages.js"></script>
 <body><script>
 const { desk, icon, appIcon, mark, wallpaper, win, winControls } = Alder;
 const app = (k, name, sub, r) => `<div class="li tight">${appIcon(k, 30)}<div class="t"><b>${name}</b><small>${sub}</small></div><div class="r">${r}</div></div>`;
@@ -17,7 +18,7 @@ document.body.innerHTML = desk('dawn', `
       <div class="head" style="height:46px;padding:0 6px 0 8px"><div style="flex:1"></div>${winControls()}</div>
       <div style="flex:1;padding:0 28px;overflow:hidden">
         <div class="grp" style="margin-top:0"><h3>Your apps</h3><div class="list">
-          ${app('ghostty', 'Ghostty', 'Terminal', ok)}${app('vscode', 'VS Code', 'Code editor', ok)}
+          ${app('terminal', 'Terminal', 'Command line, with your groves', ok)}${app('vscode', 'VS Code', 'Code editor', ok)}
           <div class="li tight" style="padding-bottom:11px">${appIcon('chrome', 30)}<div class="t" style="flex:1"><b>Google Chrome</b><small>Installing from Flathub</small><div class="bar" style="margin-top:5px"><b style="width:64%"></b></div></div><div class="r"><span class="num muted" style="font-size:12px">148 of 231 MB</span></div></div>
         </div></div>
         <div class="grp"><h3>Start here</h3><div class="list">

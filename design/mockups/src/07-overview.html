@@ -21,7 +21,8 @@
   .ow .frame > .x { position: absolute; right: -17px; top: -17px; width: 30px; height: 30px; border-radius: 99px; background: #FBF9F3; color: var(--ink); display: grid; place-items: center; box-shadow: 0 2px 8px #0F1A1466; z-index: 3; }
   .hint { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
 </style>
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { desk, icon, appIcon, wallpaper } = Alder, { files } = AlderApps, { chrome, vscode } = ThirdParty, { taskbar, tasks, gchip } = Shell, { GEOM, term, termWork } = Scenes;
 // A workspace as a live miniature: its wallpaper and windows, scaled.
@@ -41,7 +42,7 @@ document.body.innerHTML = desk('dawn', `
     <div class="wins">
       ${ow('files', 'alder', GEOM.files.w, GEOM.files.h, S, files({ ...at0(GEOM.files), active: true }), { hover: true })}
       ${ow('chrome', 'Alder Linux — Releases', GEOM.chrome.w, GEOM.chrome.h, S, chrome(at0(GEOM.chrome)))}
-      ${ow('ghostty', 'rust: ~/Projects/alder/shell', GEOM.ghostty.w, GEOM.ghostty.h, S, term(at0(GEOM.ghostty)), { grove: 'rust' })}
+      ${ow('terminal', 'rust: ~/Projects/alder/shell', GEOM.terminal.w, GEOM.terminal.h, S, term(at0(GEOM.terminal)), { grove: 'rust' })}
     </div>
     <div class="hint fs-pill">${icon('search', 15)}<span>Type to search</span><span style="opacity:.4">·</span><span>Drag a window onto a workspace to move it</span><span style="opacity:.4">·</span><span class="kbd">Super</span><span class="kbd">←</span><span class="kbd">→</span><span>switch</span></div>
   </div>

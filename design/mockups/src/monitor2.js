@@ -118,7 +118,7 @@
     const row = (ic, name, sub, imp, on, hi) => `<div class="li mn-li">${ic}<div class="t"><b>${name}</b><small>${sub}</small></div><span class="imp ${hi ? 'hi' : ''}">${imp}</span><span class="switch ${on ? 'on' : ''}"></span></div>`;
     const apps = `<div class="grp" style="margin-top:6px"><div class="lh"><span class="label">Apps</span><span class="colh"><span class="label" style="width:74px">Impact</span><span style="width:38px"></span></span></div><div class="list">
       ${row(apl('chrome'), 'Chrome', 'Opens the tabs you had when you signed out', 'High', true, true)}
-      ${row(apl('ghostty'), 'Ghostty', 'Opens in the default grove, work', 'Low', true)}
+      ${row(apl('terminal'), 'Terminal', 'Opens in the default grove, work', 'Low', true)}
       ${row(`<span class="gico" style="width:32px;height:32px;border-radius:9px">${icon('cloud', 17)}</span>`, 'Syncthing', 'Keeps ~/Sync up to date · runs in the background', 'Medium', true)}
       ${row(`<span class="gico" style="width:32px;height:32px;border-radius:9px">${icon('mail', 17)}</span>`, 'Thunderbird', 'Not started at sign-in', 'None', false)}</div></div>`;
     const groves = `<div class="grp" style="margin-top:22px"><div class="lh"><span class="label">Groves</span><a>Set in Groves${icon('arrow-up-right', 13, 2)}</a></div><div class="list">
@@ -150,7 +150,7 @@
       ['rustc', 31842, 'rowan', '6.8%', '512 MB', '5 MB/s', 'rust', 1, 1], ['rustc', 31844, 'rowan', '6.5%', '498 MB', '4 MB/s', 'rust', 1], ['rustc', 31845, 'rowan', '6.4%', '470 MB', '6 MB/s', 'rust', 1],
       ['rustc', 31847, 'rowan', '6.1%', '455 MB', '3 MB/s', 'rust', 1], ['chrome', 4410, 'rowan', '2.2%', '610 MB', '', null], ['rust-analyzer', 30911, 'rowan', '2.1%', '1.2 GB', '1.1 MB/s', 'rust'],
       ['code', 5120, 'rowan', '1.4%', '420 MB', '', null], ['kwin_wayland', 1302, 'rowan', '1.1%', '280 MB', '', null], ['hugo', 22017, 'rowan', '0.8%', '210 MB', '12 KB/s', 'work'],
-      ['ghostty', 4812, 'rowan', '0.4%', '120 MB', '', null], ['cargo', 31790, 'rowan', '0.4%', '96 MB', '', 'rust'], ['pipewire', 1190, 'rowan', '0.3%', '34 MB', '', null],
+      ['terminal', 4812, 'rowan', '0.4%', '120 MB', '', null], ['cargo', 31790, 'rowan', '0.4%', '96 MB', '', 'rust'], ['pipewire', 1190, 'rowan', '0.3%', '34 MB', '', null],
       ['systemd-journald', 612, 'root', '0.2%', '48 MB', '0.1 MB/s', null],
     ];
     return `<div class="mn-table">${th}<div class="list" style="overflow:hidden">${rows.map(x => r(...x)).join('')}</div></div>`;
@@ -205,7 +205,7 @@
     const apps = [
       { ic: appIcon('chrome', 32), name: 'Chrome', sub: '14 tabs · 23 processes', cpu: '5.2%', mem: '4.2 GB', disk: '0.2 MB/s', net: '1.8 MB/s', closed: true },
       { ic: appIcon('vscode', 32), name: 'VS Code', sub: '2 windows · 11 processes', cpu: '2.1%', mem: '1.6 GB', disk: '0.1 MB/s', closed: true },
-      { ic: appIcon('ghostty', 32), name: 'Ghostty', sub: '3 windows', cpu: '0.4%', mem: '210 MB', closed: true },
+      { ic: appIcon('terminal', 32), name: 'Terminal', sub: '3 windows', cpu: '0.4%', mem: '210 MB', closed: true },
       { ic: appIcon('files', 32), name: 'Files', sub: '2 windows', cpu: '0.0%', mem: '180 MB', closed: true },
       { ic: `<span class="gico" style="width:32px;height:32px;border-radius:9px">${icon('cog', 17)}</span>`, name: 'System', sub: 'Alder’s shell, KWin and 38 services · 96 processes', cpu: '1.4%', mem: '1.9 GB', disk: '0.3 MB/s', net: '4 KB/s', closed: true }];
     return `${groveDown}<div class="mn-table">${th}<div class="list" style="overflow:hidden">${other}${apps.map(M.tr).join('')}</div></div>`;

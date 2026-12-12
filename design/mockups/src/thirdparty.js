@@ -1,4 +1,4 @@
-// v3: as in the Groves mockups, except that the web page uses the brand face and Ghostty's title gives way to its buttons.
+// v3: as in the Groves mockups, except that the web page uses the brand face.
 // Third-party apps as they look on Alder. Each keeps its own widget shapes; the theme bridges give it Alder's
 // colours, accent and fonts. See thirdparty.css. These are stand-ins drawn for the mockups, not the vendors' artwork.
 (function () {
@@ -8,39 +8,6 @@
 
   // libadwaita window controls: three 24 px circles, in the order Alder sets through gtk-decoration-layout.
   const adwControls = () => `<div class="adw-wc"><span>${icon('minus', 14, 2)}</span><span>${icon('square', 10, 2.4)}</span><span>${icon('x', 14, 2)}</span></div>`;
-
-  // Ghostty (GTK 4 / libadwaita). Header bar, AdwTabBar, terminal. Colours: the generated "Alder Dark" Ghostty theme
-  // with window-theme = ghostty, so the chrome follows the terminal palette.
-  const c = { p: '#EDA06E', g: '#8FCBA6', d: '#757C74', b: '#74A9CC', y: '#E0B04E', r: '#E0736A' };
-  const cursor = `<span style="display:inline-block;width:8px;height:16px;background:#ECE8DF;vertical-align:-3px"></span>`;
-  function ghostty(o = {}) {
-    const tabs = o.tabs || [['work: ~/Projects/site'], ['rust: ~/Projects/alder/shell', 1], ['alder: ~']];
-    const title = (tabs.find(t => t[1]) || tabs[0])[0];
-    const P = (grove, dir) => `<span style="color:${c.d}">[</span><span style="color:${c.g}">rowan@${grove}</span> <span style="color:${c.b}">${dir}</span><span style="color:${c.d}">]$</span> `;
-    const lines = o.lines || [
-      `${P('rust', 'shell')}cargo test -p alder-shell-model`,
-      `<span style="color:${c.g};font-weight:600">   Compiling</span> alder-shell-model v0.1.0 (crates/alder-shell-model)`,
-      `<span style="color:${c.g};font-weight:600">    Finished</span> \`test\` profile [unoptimized + debuginfo] target(s) in 3.82s`,
-      `<span style="color:${c.g};font-weight:600">     Running</span> unittests src/lib.rs`,
-      '',
-      'running 15 tests',
-      `test model::tests::focus_survives_resync ... <span style="color:${c.g}">ok</span>`,
-      `test model::tests::stale_handle_after_reset ... <span style="color:${c.g}">ok</span>`,
-      `test props::snapshot_equals_history ... <span style="color:${c.g}">ok</span>`,
-      `<span style="color:${c.d}">  … 12 more</span>`,
-      '',
-      `test result: <span style="color:${c.g}">ok</span>. 15 passed; 0 failed; 0 ignored; finished in 0.41s`,
-      '',
-      `${P('rust', 'shell')}grep ^PRETTY /etc/os-release`,
-      'PRETTY_NAME="Fedora Linux 45 (Container Image)"',
-      `${P('rust', 'shell')}${cursor}`,
-    ];
-    return box('adw theme-dark', o, `
-      <div class="adw-hb"><span class="adw-b">${icon('square-plus', 16)}</span><span class="ttl flow">${title}</span>
-        <span class="adw-b">${icon('layout-grid', 16)}</span><span class="adw-b">${icon('menu', 16)}</span>${adwControls()}</div>
-      ${tabs.length > 1 ? `<div class="adw-tabs">${tabs.map(([t, on]) => `<div class="adw-tab ${on ? 'on' : ''}"><span>${t}</span>${on ? `<i class="x">${icon('x', 13, 2)}</i>` : ''}</div>`).join('')}</div>` : ''}
-      <div class="gh-term">${lines.join('\n')}</div>`);
-  }
 
   // A very small Rust highlighter for the VS Code stand-in.
   function rust(src) {
@@ -128,5 +95,5 @@ test result: <span style="color:${g}">ok</span>. 15 passed; 0 failed; 0 ignored;
         <div style="margin-top:40px;height:420px;border-radius:14px;overflow:hidden;position:relative;box-shadow:0 0 0 1px var(--hairline)">${wallpaper('dusk', 1728, 1080, 11).replace('<svg ', '<svg style="position:absolute;inset:0;width:100%;height:100%" ')}</div></div>`}</div>`);
   }
 
-  window.ThirdParty = { ghostty, vscode, chrome, adwControls, box, rust };
+  window.ThirdParty = { vscode, chrome, adwControls, box, rust };
 })();

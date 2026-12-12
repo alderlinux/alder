@@ -1,18 +1,19 @@
-<!doctype html><meta charset="utf-8"><title>Alder v3 — a grove in Ghostty and VS Code</title>
+<!doctype html><meta charset="utf-8"><title>Alder v3 — a grove in Terminal and VS Code</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { desk } = Alder, { vscode } = ThirdParty, { preview, taskX } = Shell, { term, termWork, termHost } = Scenes;
-// The pointer rests on Ghostty: its three windows, two of them in groves. The chip says which.
+// The pointer rests on Terminal: its three windows, two of them in groves. The chip says which.
 const G = { x: 916, y: 280, w: 752, h: 516 };
 document.body.innerHTML = desk('dawn', `
   ${vscode({ x: 64, y: 56, w: 1040, h: 728 })}
   ${term({ ...G, active: true })}
   ${preview({ x: taskX(2), cards: [
-    { app: 'ghostty', title: 'rust: ~/Projects/alder/shell', html: term({ ...G, x: 0, y: 0 }), w: G.w, h: G.h, grove: 'rust', where: 'Build', cur: true },
-    { app: 'ghostty', title: 'work: ~/Projects/site', html: termWork({ x: 0, y: 0, w: 664, h: 500 }), w: 664, h: 500, grove: 'work', where: 'Desk' },
-    { app: 'ghostty', title: 'alder: ~', html: termHost({ x: 0, y: 0, w: 600, h: 380 }), w: 600, h: 380, where: 'Desk' },
+    { app: 'terminal', title: 'rust: ~/Projects/alder/shell', html: term({ ...G, x: 0, y: 0 }), w: G.w, h: G.h, grove: 'rust', where: 'Build', cur: true },
+    { app: 'terminal', title: 'work: ~/Projects/site', html: termWork({ x: 0, y: 0, w: 664, h: 500 }), w: 664, h: 500, grove: 'work', where: 'Desk' },
+    { app: 'terminal', title: 'alder: ~', html: termHost({ x: 0, y: 0, w: 600, h: 380 }), w: 600, h: 380, where: 'Desk' },
   ] })}
-  ${Scenes.bar({ focus: 'ghostty', run: ['groves'], st: { ghostty: { hover: true } }, activeWs: 1 })}
+  ${Scenes.bar({ focus: 'terminal', run: ['groves'], st: { terminal: { hover: true } }, activeWs: 1 })}
 `);
 </script></body>

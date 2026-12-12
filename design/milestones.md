@@ -1,7 +1,7 @@
 # Milestones in pictures
 
 What Alder looks like at each milestone, on the decided stack: a Fedora bootc image, KWin as the compositor
-without Plasma's shell, Alder's shell written in Rust with GTK 4, GNOME apps, and Alder's own apps in GTK 4 with
+without Plasma's shell, Alder's shell written in Rust with GTK 4, GNOME's everyday apps, and Alder's own apps in GTK 4 with
 libadwaita. The design language is [v3](v3.md).
 
 **The images are the contract.** A milestone is done when the running system matches its images at the points
@@ -21,7 +21,7 @@ This replaces an earlier milestone set, drawn for a different base and shell, wh
   exactly.
 - Points marked **L** are look: colours, radii, type, spacing. They must match [`tokens.json`](tokens.json),
   and a difference is a bug in the theme, not in the milestone, unless the point says otherwise.
-- Software that is not Alder's (Chrome, VS Code, Ghostty's terminal area, Konsole, Dolphin, KDE System
+- Software that is not Alder's (Chrome, VS Code, Bazaar, GNOME's everyday apps, Konsole, Dolphin, KDE System
   Settings) is drawn as a stand-in. Its own frame, menus and content are never acceptance points. What Alder
   controls about it is: its colours where it takes them, its font, and its place on the taskbar.
 - Each milestone lists what its images depend on. Where a dependency was read in source or documentation but
@@ -49,7 +49,7 @@ logical, and go down the list.
 | Notifications | Plasma's, then none | Toasts | Toasts, the centre, the calendar, do not disturb | The same |
 | Overview | KWin's own | KWin's own | Alder's, as a KWin effect | The same |
 | Settings | KDE System Settings | KDE System Settings in Alder's colours | Alder's Settings; KDE's for pages not yet written | Alder's Settings for everything a user needs |
-| Apps | Dolphin, Konsole, then GNOME apps | GNOME apps, Ghostty, VS Code, Chrome | The same, plus Welcome | The same |
+| Apps | Dolphin, Konsole, then GNOME apps | Alder's own Files, Terminal, Editor and Settings, GNOME's everyday apps, VS Code, Chrome | The same, plus Welcome | The same |
 | Groves | None | 0.1: a list, open terminal, open VS Code | All of [groves.md](groves.md) | The same |
 | Light and dark | Whatever each toolkit does | Light | Light, and dark (warm charcoal) | Adds high contrast |
 | Install | `bootc switch` from Fedora | The same | A disk image | The installer |
@@ -163,7 +163,7 @@ the surfaces that open from it, each in a first, smaller form.
 
 **In it:** the docked, frosted taskbar with one icon for each app, marks for its windows, the pager, the status
 group and the clock; previews on hover with the app icon in place of a live picture; the launcher as a search
-field with results; toasts; a quick settings panel with four controls; the wallpaper; GNOME apps, Ghostty, VS
+field with results; toasts; a quick settings panel with four controls; the wallpaper; Alder's own apps, GNOME's everyday apps, VS
 Code and Chrome in Alder's colours where they take them; Groves 0.1, which is also published on Flathub.
 
 **Not yet:** live pictures in previews; the notification centre and calendar; the overview; the pinned grid
@@ -190,7 +190,7 @@ decoration for KDE and X11 apps.
 - **S** The wallpaper is Fen, drawn by Alder's shell.
 - **L** The taskbar and the preview are frosted: the wallpaper shows through, blurred. With blur off they are
   the opaque colour `solid-bar`.
-- **L** Files is GNOME Files with libadwaita's own header bar and window buttons, in Alder's colours.
+- **L** Files is Alder Files, with libadwaita's header bar and window buttons, in Alder's colours.
 - Not yet, and not a failure: the grid button beside the mark.
 
 **Depends on:** the Phase 0 gates; frost; the wallpaper layer.
@@ -242,13 +242,13 @@ Groves ships first, on Flathub, for any distribution. In 0.1 it is a list.
 
 **Decided after this image was drawn (owner, 10 December 2026): Groves 0.1 ships the cards of the full
 design ([`08-groves.png`](mockups/08-groves.png)), not this list.** The seven points below still apply, read
-on cards: a row is a card, and delete is in the card's More menu and still asks first. Open VS Code is best
+on cards: a row is a card, and delete is in the card's More menu and still asks first. Open in VS Code is best
 effort in 0.1: it works where VS Code and its Dev Containers extension are on the host, and the app says why
 where it cannot. Of the "Not yet" line, only export and the grove chip in the shell still hold.
 
 - **S** The window lists every grove with its monogram, name, distribution and state in a word.
-- **S** Each row has Open terminal and Open VS Code, in that order, and a delete button that asks first.
-- **S** Open terminal opens Ghostty inside that grove; the tab title begins with the grove's name. A stopped
+- **S** Each row has Open in Terminal and Open in VS Code, in that order, and a delete button that asks first.
+- **S** Open in Terminal opens Alder Terminal inside that grove; the tab title begins with the grove's name. A stopped
   grove is started first, and its row then reads Running.
 - **S** New grove creates one from a short list of distributions and a name.
 - **S** A box that was made with Distrobox appears in the list and can be opened the same way.
@@ -257,7 +257,7 @@ where it cannot. Of the "Not yet" line, only export and the grove chip in the sh
   on the host.
 - Not yet: cards, statistics, updates, export, the detail view, the grove chip in the shell.
 
-**Depends on:** Podman's REST socket and its event stream; Ghostty accepting a command to run.
+**Depends on:** Podman's REST socket and its event stream; Alder Terminal accepting a command to run.
 
 ---
 
@@ -331,7 +331,7 @@ Alder's own Settings, a GTK 4 and libadwaita app.
 ![M2: Welcome](mockups/m2-2-welcome.png)
 
 - **S** Welcome opens on the first sign-in and is an ordinary window with an icon in the taskbar.
-- **S** "Your apps" shows Ghostty, VS Code and Chrome with their real state: ready, or installing with a
+- **S** "Your apps" shows Terminal, VS Code and Chrome with their real state: ready, or installing with a
   measured progress bar and size.
 - **S** "Start here" has four rows: the launcher, the first grove, more apps, and appearance. Each opens the
   thing it names.
@@ -756,7 +756,7 @@ Images `15` to `15u` in [`mockups/`](mockups). Light is the hero; the dark ones 
 #### `15b-files-project-list.png`: a project
 
 - **S** A folder that is a git checkout shows a project row above its files: branch, commits ahead, the changed and new counts, the last commit's age.
-- **S** The row offers Open in Ghostty, Open in VS Code and a split button for each running grove. Nothing else is offered there.
+- **S** The row offers Open in Terminal, Open in VS Code and a split button for each running grove. Nothing else is offered there.
 - **S** Each file has a git badge: M changed (ochre), A or U new (moss), D deleted (clay); a folder with changes inside shows a dot.
 - **S** A path ignored by git is greyed and says why. Tabs share the width; the current one has a close button.
 - **S** The details pane previews the file, names it, offers Open in the default app, star, share and more, and states the git change with its diff.
@@ -764,7 +764,7 @@ Images `15` to `15u` in [`mockups/`](mockups). Light is the hero; the dark ones 
 
 #### `15c-files-grove-dark.png`: a grove's home
 
-- **S** A grove's home is `~/Groves/<name>`. Above its files is a band with the grove's monogram, its state, what the folder is inside the grove, and Terminal here, VS Code and Groves.
+- **S** A grove's home is `~/Groves/<name>`. Above its files is a band with the grove's monogram, its state, what the folder is inside the grove, and Open in Terminal, Open in VS Code and Groves.
 - **S** A folder shared in from the host carries a link emblem. Hidden files are counted in the section header, not shown.
 - **S** A folder's menu opens it in the grove's terminal or editor, or on the host, in a separate "In the rust grove" group, with the keys.
 - **S** Move to Trash is the last item, in the danger colour.

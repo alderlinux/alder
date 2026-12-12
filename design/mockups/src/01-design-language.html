@@ -103,7 +103,7 @@ document.body.innerHTML = `<div class="board theme-light">
     <p class="note" style="margin-top:8px">With reduced motion, everything is a 120 ms fade.</p>
     ${sect('Icons')}
     <div class="icons">${['wifi', 'volume-2', 'battery-medium', 'bluetooth', 'moon', 'sunset', 'contrast', 'gauge', 'search', 'bell', 'calendar', 'settings', 'power', 'layout-grid', 'chevron-up'].map(n => icon(n, 18)).join('')}</div>
-    <div class="icons" style="margin-top:12px;gap:10px">${['files', 'chrome', 'ghostty', 'vscode', 'editor', 'groves', 'bazaar', 'settings', 'calendar', 'music', 'photos'].map(k => appIcon(k, 34)).join('')}</div>
+    <div class="icons" style="margin-top:12px;gap:10px">${['files', 'chrome', 'terminal', 'vscode', 'editor', 'groves', 'bazaar', 'settings', 'calendar', 'music', 'photos'].map(k => appIcon(k, 34)).join('')}</div>
     <p class="note" style="margin-top:8px">Line icons in one ink, 1.75 px stroke, no duotone. App icons are one shape with one glyph.</p>
   </div>
   <div class="stage theme-light"><div class="wall">${wallpaper('dawn')}</div>${Shell.taskbar({ tasks: Shell.tasks({ files: { focus: true } }) })}</div>

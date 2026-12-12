@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Alder v3 — Groves, first run</title>
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
-<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script>
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script>
 <body><script>
 const { desk, icon, appIcon, distro, DISTROS } = Alder, { app, foot } = Groves;
 const d = (k, sub) => `<div class="d" style="width:216px;text-align:left">${distro(k, 34)}<div><b>${DISTROS[k].name} ${DISTROS[k].ver === 'rolling' ? '' : DISTROS[k].ver}</b><small>${sub}</small></div></div>`;
