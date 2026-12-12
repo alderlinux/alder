@@ -60,6 +60,14 @@ pub const PAGES: &[Page] = &[
         build: crate::palette::none,
     },
     Page {
+        name: "charts",
+        build: crate::charts::lines,
+    },
+    Page {
+        name: "core-grid",
+        build: crate::charts::cores,
+    },
+    Page {
         name: "chips",
         build: crate::small::chips,
     },

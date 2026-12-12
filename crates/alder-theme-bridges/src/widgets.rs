@@ -91,6 +91,10 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("pal-row-gap", a("pal-row-gap")),
         ("pal-foot-height", a("pal-foot-height")),
         ("pal-foot-gap", a("pal-foot-gap")),
+        ("core-height", a("core-height")),
+        ("core-pad-top", a("core-pad-top")),
+        ("core-pad-h", a("core-pad-h")),
+        ("core-gap", a("core-gap")),
         ("mono", a("mono")),
         ("mono-font", a("mono-font")),
         ("mono-sm-font", a("mono-sm-font")),
@@ -306,6 +310,10 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 .alder-pal .alder-pi .alder-psub { color: $ink-2; font-size: $fs-small; }
 .alder-pal .alder-pfoot { min-height: $pal-foot-height; padding: 0 $pal-foot-gap; background: $paper-side; color: $ink-3;
   font-size: $fs-small; border-top: 1px solid $hairline; }
+/* ---- core cards ---- */
+.alder-core { min-height: $core-height; border-radius: $r-card; background: $paper-raised; box-shadow: inset 0 0 0 1px $hairline; }
+.alder-core .alder-core-top { padding: $core-pad-top $core-pad-h 0 $core-pad-h; color: $ink-3; font-size: $fs-small; }
+.alder-core .alder-core-load { color: $ink; font-weight: 600; font-size: $fs-body; }
 
 /* ---- buttons, empty state, banner, toast ---- */
 button.alder-btn { min-height: $button-height; padding: 0 $button-pad; border-radius: $r-control; background: $fill-2; color: $ink;
