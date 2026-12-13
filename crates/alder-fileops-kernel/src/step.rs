@@ -476,8 +476,10 @@ pub fn step(mut job: Job, event: Event) -> (Job, Command) {
                                 i.phase = Phase::Open;
                             }
                             (_, Some(Transfer::Copy) | None) => {
+                                // A copy is not done until it is durable: a stick pulled or a
+                                // connection cut right after "done" must not lose it (#849).
                                 i.at_dest = true;
-                                i.phase = Phase::Done;
+                                i.phase = Phase::Syncing;
                             }
                         }
                     }
@@ -507,8 +509,18 @@ pub fn step(mut job: Job, event: Event) -> (Job, Command) {
                 return (job, Command::Idle);
             };
             if phase_of(&job, entry) == Some(Phase::Syncing) {
-                set_phase(&mut job, n, Phase::Removing);
-                (job, Command::RemoveSource(entry))
+                let removes = job
+                    .items
+                    .get(n)
+                    .and_then(|i| how_of(&i.action))
+                    .is_some_and(|how| how == Transfer::CopyThenRemove);
+                if removes {
+                    set_phase(&mut job, n, Phase::Removing);
+                    (job, Command::RemoveSource(entry))
+                } else {
+                    set_phase(&mut job, n, Phase::Done);
+                    pump(job)
+                }
             } else {
                 (job, Command::Idle)
             }

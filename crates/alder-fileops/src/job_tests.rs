@@ -515,3 +515,57 @@ fn a_place_that_worked_and_then_refuses_everything_is_taken_as_gone() {
         assert!(!flaky.saw(None));
     }
 }
+
+/// #849: a copy to a stick says done only for what is durable. The power fails after every
+/// number of effects; whatever the machine had counted as done is there, whole, afterwards.
+#[test]
+fn a_copy_to_a_stick_is_durable_before_it_is_done() {
+    let world = || {
+        MemFs::build()
+            .device(DeviceSpec::new("STICK", DeviceKind::Drive, Size::new(1_000_000)).mounted())
+            .file("/home/me/in/a.txt", FileSpec::text("alpha"))
+            .file("/home/me/in/d/b.txt", FileSpec::text("beta"))
+            .file("/home/me/in/d/e/c.txt", FileSpec::text("gamma"))
+            .finish()
+            .unwrap()
+    };
+    let req = request(JobOp::Copy, &["/home/me/in"], "/run/media/me/STICK");
+    let probe = {
+        let mut fs = world();
+        let _ = run(machine(&fs, &req), &mut fs, |_| None);
+        fs.effects_applied()
+    };
+    assert!(probe > 6);
+    for cut in 0..=probe {
+        let mut fs = world();
+        let m = machine(&fs, &req);
+        fs.cut_after(cut);
+        let ran = run(m, &mut fs, |_| None);
+        let done = ran.machine.progress().map_or(0, |p| p.done);
+        fs.power_loss();
+        let mut present = 0;
+        for (path, text) in [
+            ("/run/media/me/STICK/in", None),
+            ("/run/media/me/STICK/in/a.txt", Some("alpha")),
+            ("/run/media/me/STICK/in/d", None),
+            ("/run/media/me/STICK/in/d/b.txt", Some("beta")),
+            ("/run/media/me/STICK/in/d/e", None),
+            ("/run/media/me/STICK/in/d/e/c.txt", Some("gamma")),
+        ] {
+            match (fs.stat(&p(path)), text) {
+                (Ok(_), None) => present += 1,
+                (Ok(_), Some(t)) => {
+                    assert_eq!(read(&fs, path), t, "cut {cut}: {path} is partial");
+                    present += 1;
+                }
+                (Err(_), _) => {}
+            }
+        }
+        assert!(
+            present >= done,
+            "cut {cut}: {done} entries were counted done, {present} survived the power loss"
+        );
+        // The sources are never touched by a copy.
+        assert_eq!(read(&fs, "/home/me/in/a.txt"), "alpha");
+    }
+}

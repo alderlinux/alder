@@ -762,6 +762,49 @@ mod stepping {
     }
 
     proptest! {
+        /// #849: a copy counts an entry as done only after its `Synced`, whatever the order of
+        /// entries, and a sync that fails leaves it failed, never done.
+        #[test]
+        fn a_copy_is_done_only_after_its_sync(count in 1u32..8, fail_sync in 0usize..10) {
+            let mut job = Job::start(Op::Copy, files(count), dest(&[]), Policy::default()).unwrap();
+            let mut event = Event::Pump;
+            let mut synced: Vec<EntryId> = Vec::new();
+            let mut syncs = 0usize;
+            let mut failed = false;
+            for _ in 0..200 {
+                let (next, command) = step(job, event);
+                job = next;
+                let p = progress(&job);
+                prop_assert_eq!(p.done + p.waiting + p.skipped + p.failed + p.awaiting, p.total);
+                // Every entry counted done has been synced.
+                prop_assert!(p.done <= synced.len(), "{} done, {} synced", p.done, synced.len());
+                event = match command {
+                    Command::Transfer { entry, .. } => Event::Completed(entry),
+                    Command::Sync(entry) => {
+                        syncs += 1;
+                        if syncs - 1 == fail_sync {
+                            failed = true;
+                            Event::Failed(entry)
+                        } else {
+                            synced.push(entry);
+                            Event::Synced(entry)
+                        }
+                    }
+                    Command::Ask(..) | Command::Idle => Event::Pump,
+                    Command::RemoveSource(_) | Command::Trash(_) | Command::Unlink(..) => {
+                        prop_assert!(false, "a copy removed something");
+                        Event::Pump
+                    }
+                    Command::Finished => break,
+                };
+            }
+            let p = progress(&job);
+            prop_assert_eq!(p.failed, usize::from(failed));
+            prop_assert_eq!(p.done, synced.len());
+        }
+    }
+
+    proptest! {
         /// #803: when the place is lost at any point, the failing entry fails, nothing that had
         /// not started is tried, no source is removed without its sync (F5) and the counts add
         /// up at every step (F10).
@@ -838,10 +881,12 @@ mod stepping {
         assert_eq!((p.total, p.done), (3, 3));
         assert_eq!(p.bytes_done, 30);
         assert_eq!(log.last(), Some(&Command::Finished));
-        assert!(
-            log.iter()
-                .all(|c| !matches!(c, Command::Sync(_) | Command::RemoveSource(_)))
+        // Every copy is made durable before it counts as done, and nothing is removed.
+        assert_eq!(
+            log.iter().filter(|c| matches!(c, Command::Sync(_))).count(),
+            3
         );
+        assert!(log.iter().all(|c| !matches!(c, Command::RemoveSource(_))));
     }
 
     #[test]
@@ -910,6 +955,8 @@ mod stepping {
             }
         ));
         let (job, c) = step(job, Event::Completed(EntryId(2)));
+        assert_eq!(c, Command::Sync(EntryId(2)));
+        let (job, c) = step(job, Event::Synced(EntryId(2)));
         assert!(matches!(
             c,
             Command::Transfer {
@@ -918,6 +965,8 @@ mod stepping {
             }
         ));
         let (job, c) = step(job, Event::Completed(EntryId(3)));
+        assert_eq!(c, Command::Sync(EntryId(3)));
+        let (job, c) = step(job, Event::Synced(EntryId(3)));
         assert_eq!(c, Command::Idle);
         let p = progress(&job);
         assert_eq!((p.done, p.awaiting), (2, 1));
@@ -933,6 +982,9 @@ mod stepping {
             other => panic!("{other:?}"),
         }
         let (job, c) = step(job, Event::Completed(EntryId(1)));
+        assert_eq!(c, Command::Sync(EntryId(1)));
+        assert_eq!(progress(&job).done, 2);
+        let (job, c) = step(job, Event::Synced(EntryId(1)));
         assert_eq!(c, Command::Finished);
         assert_eq!(progress(&job).done, 3);
     }
