@@ -7,8 +7,8 @@ use alder_apps::open::{Launch, Launcher};
 use alder_domain::AppId;
 use alder_shell_model::desk::QuickTile;
 use alder_shell_model::quick::{
-    Battery, Bluetooth, Profile, Tile, Volume, Wifi, bluetooth_tile, dark_style_tile, profile_tile,
-    wifi_tile,
+    Battery, Bluetooth, NightLight, Profile, Tile, Volume, Wifi, bluetooth_tile, dark_style_tile,
+    dnd_tile, night_light_tile, profile_tile, wifi_tile,
 };
 use alder_system::System;
 use gtk::prelude::*;
@@ -93,6 +93,8 @@ pub struct Panel {
     following: RefCell<Option<alder_config_gio::Followed>>,
     /// Whether the desk is dark, as the appearance service says; `None` when it is not running.
     dark: Cell<Option<bool>>,
+    /// The user's session services: Do not disturb and Night light.
+    session: Option<crate::session::Session>,
 }
 
 /// The app a control opens: the Settings app for the gear, a settings page for a tile's arrow.
@@ -165,6 +167,7 @@ impl Panel {
             tiles: RefCell::default(),
             following: RefCell::default(),
             dark: Cell::new(None),
+            session: crate::session::Session::connect(),
         });
         p.follow_style();
         p.follow_tiles();
@@ -200,6 +203,13 @@ impl Panel {
         p.window.add_controller(keys);
 
         if let Some(s) = &p.sys {
+            let pc = p.clone();
+            s.watch(move || {
+                let pc = pc.clone();
+                glib::idle_add_local_once(move || pc.refresh());
+            });
+        }
+        if let Some(s) = &p.session {
             let pc = p.clone();
             s.watch(move || {
                 let pc = pc.clone();
@@ -306,6 +316,14 @@ impl Panel {
         let bt_on = matches!(r.bluetooth, Bluetooth::On { .. });
         let cur = r.profile;
         let dark = self.dark.get();
+        let (dnd, night) = if self.fixture {
+            (Some(true), NightLight::On)
+        } else {
+            self.session
+                .as_ref()
+                .map(|s| (s.dnd(), s.night_light()))
+                .unwrap_or((None, NightLight::Absent))
+        };
         let offered = self
             .sys
             .as_ref()
@@ -328,6 +346,26 @@ impl Panel {
                 bluetooth_tile(&r.bluetooth),
                 Box::new(move |p| p.act(move |s| s.set_bluetooth(!bt_on))),
                 "kcm_bluetooth",
+            ),
+            (
+                QuickTile::DoNotDisturb,
+                dnd_tile(dnd),
+                Box::new(move |p| {
+                    if let Some(s) = &p.session {
+                        s.set_dnd(dnd != Some(true));
+                    }
+                }),
+                "kcm_notifications",
+            ),
+            (
+                QuickTile::NightLight,
+                night_light_tile(night),
+                Box::new(move |p| {
+                    if let Some(s) = &p.session {
+                        s.set_night_light_paused(night == NightLight::On);
+                    }
+                }),
+                "kcm_nightlight",
             ),
             (
                 QuickTile::DarkStyle,

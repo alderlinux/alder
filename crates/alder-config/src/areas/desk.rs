@@ -78,10 +78,19 @@ pub static QUICK_TILES: Key = Key {
     kind: Kind::List(&Kind::OneOf(&[
         "wifi",
         "bluetooth",
+        "do_not_disturb",
+        "night_light",
         "dark_style",
         "power_profile",
     ])),
-    fallback: Fallback::Texts(&["wifi", "bluetooth", "dark_style", "power_profile"]),
+    fallback: Fallback::Texts(&[
+        "wifi",
+        "bluetooth",
+        "do_not_disturb",
+        "night_light",
+        "dark_style",
+        "power_profile",
+    ]),
     description: "The tiles of the quick settings panel, in order.",
     earlier: &[],
 };

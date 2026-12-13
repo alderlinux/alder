@@ -17,6 +17,8 @@ use alder_config::{Config, Value};
 pub enum QuickTile {
     Wifi,
     Bluetooth,
+    DoNotDisturb,
+    NightLight,
     DarkStyle,
     PowerProfile,
 }
@@ -27,6 +29,8 @@ impl QuickTile {
         match id {
             "wifi" => Some(QuickTile::Wifi),
             "bluetooth" => Some(QuickTile::Bluetooth),
+            "do_not_disturb" => Some(QuickTile::DoNotDisturb),
+            "night_light" => Some(QuickTile::NightLight),
             "dark_style" => Some(QuickTile::DarkStyle),
             "power_profile" => Some(QuickTile::PowerProfile),
             _ => None,
@@ -157,6 +161,8 @@ mod tests {
             [
                 QuickTile::Wifi,
                 QuickTile::Bluetooth,
+                QuickTile::DoNotDisturb,
+                QuickTile::NightLight,
                 QuickTile::DarkStyle,
                 QuickTile::PowerProfile
             ]

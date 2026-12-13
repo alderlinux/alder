@@ -6,6 +6,7 @@
 //! `alder-system`. With `ALDER_QS_FIXTURE=1` (and only in a binary built with the `fixture` feature, never in the image) the panel shows the mockup's state instead of the
 //! machine's, for design-parity screenshots on a machine without Wi-Fi or a battery.
 
+mod session;
 mod ui;
 
 use std::cell::RefCell;
