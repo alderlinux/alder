@@ -4,6 +4,7 @@ use crate::backend::{Backend, Launch, Listener, Report, Style, vte::Grid};
 use crate::commands::Commands;
 use crate::groves;
 use crate::header::{self, Header};
+use crate::search::{Action, Search};
 use alder_terminal_model::{self as model, Command, Event, PaneId, Target, WindowView};
 use alder_tokens::Tokens;
 use alder_view::Text;
@@ -17,6 +18,7 @@ struct Window {
     window: glib::WeakRef<adw::ApplicationWindow>,
     header: Header,
     stack: gtk::Stack,
+    search: Option<Rc<Search>>,
     overlay: gtk::Overlay,
     sessions: BTreeMap<PaneId, Grid>,
     pages: BTreeMap<model::TabId, crate::panes::Page>,
@@ -74,7 +76,8 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             glib::idle_add_local_once(move || {
                 if let Some(driver) = restore.upgrade() {
                     let ui = driver.borrow();
-                    if !ui.header.menu.popover.is_visible()
+                    if ui.search.is_none()
+                        && !ui.header.menu.popover.is_visible()
                         && let Some(grid) = ui.focused_grid()
                     {
                         grid.grab_focus();
@@ -92,6 +95,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             window: window.downgrade(),
             header,
             stack,
+            search: None,
             overlay,
             sessions: BTreeMap::new(),
             pages: BTreeMap::new(),
@@ -104,6 +108,21 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             fixture: options.fixture,
         })
     });
+    let weak = Rc::downgrade(&driver);
+    let search = move |action| {
+        weak.upgrade()
+            .is_some_and(|driver| search_action(&driver, action))
+    };
+    let open = search.clone();
+    driver.borrow().header.search.connect_clicked(move |_| {
+        open(Action::Open);
+    });
+    let weak = Rc::downgrade(&driver);
+    driver.borrow().header.menu.popover.connect_show(move |_| {
+        if let Some(driver) = weak.upgrade() {
+            driver.borrow_mut().search = None;
+        }
+    });
     // A popover is a separate GTK native; its keys need the same table as the
     // window. Only the window controller owns the driver, never the popover.
     let keys = driver.clone();
@@ -115,12 +134,17 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         .header
         .menu
         .popover
-        .add_controller(commands.clone().controller(numbered.clone(), move |event| {
-            receiver
-                .upgrade()
-                .is_some_and(|driver| shortcut(&driver, event))
-        }));
-    window.add_controller(commands.controller(numbered, move |event| shortcut(&keys, event)));
+        .add_controller(commands.clone().controller(
+            numbered.clone(),
+            search.clone(),
+            move |event| {
+                receiver
+                    .upgrade()
+                    .is_some_and(|driver| shortcut(&driver, event))
+            },
+        ));
+    window
+        .add_controller(commands.controller(numbered, search, move |event| shortcut(&keys, event)));
     let weak = Rc::downgrade(&driver);
     let settings = window.settings();
     let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |_| {
@@ -151,6 +175,16 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             });
         }
         window.present();
+        if options.show_search {
+            // Stabilise the entry caret, just as replay does for the VTE cursor.
+            window.settings().set_gtk_cursor_blink(false);
+        }
+        if options.show_search
+            && search_action(&driver, Action::Open)
+            && let Some(search) = &driver.borrow().search
+        {
+            search.replay(model::fixtures::SEARCH_OPEN);
+        }
         return Ok(());
     }
     dispatch(&driver, Event::NewDefaultTab);
@@ -158,6 +192,45 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         window.present();
     }
     Ok(())
+}
+
+fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
+    use crate::backend::Direction;
+    if action == Action::Open {
+        let button = driver.borrow().header.menu.button.clone();
+        button.popdown();
+        let mut ui = driver.borrow_mut();
+        if let Some(search) = &ui.search {
+            search.focus();
+            return true;
+        }
+        let Some(grid) = ui.state.focused().and_then(|id| ui.sessions.get(&id)) else {
+            return false;
+        };
+        let weak = Rc::downgrade(driver);
+        ui.search = Search::open(grid, &ui.overlay, &ui.tokens, move || {
+            if let Some(driver) = weak.upgrade() {
+                search_action(&driver, Action::Close);
+            }
+        });
+        return ui.search.is_some();
+    }
+    let mut ui = driver.borrow_mut();
+    let Some(search) = &ui.search else {
+        return false;
+    };
+    match action {
+        Action::Close => {
+            ui.search = None;
+            if let Some(grid) = ui.focused_grid() {
+                grid.grab_focus();
+            }
+        }
+        Action::Next => search.navigate(Direction::Next),
+        Action::Previous => search.navigate(Direction::Previous),
+        Action::Open => return false,
+    }
+    true
 }
 
 fn shortcut(driver: &Rc<RefCell<Window>>, event: Event) -> bool {
@@ -242,6 +315,9 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
     let focus = select
         || before != ui.state.focused()
         || matches!(command, Command::Start(id, _) if ui.state.focused() == Some(id));
+    if focus {
+        ui.search = None;
+    }
     match command {
         Command::ShowMenu => {
             let button = ui.header.menu.button.clone();
@@ -509,7 +585,12 @@ impl Window {
                     }
                 }
                 self.header.show(tabs);
-                if focus && !self.header.menu.popover.is_visible() {
+                self.header.search.set_sensitive(
+                    self.state
+                        .focused()
+                        .is_some_and(|id| !self.waiting.contains_key(&id)),
+                );
+                if focus && self.search.is_none() && !self.header.menu.popover.is_visible() {
                     self.focused_grid()
                         .ok_or("no grid for focused pane")?
                         .grab_focus();

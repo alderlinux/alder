@@ -31,6 +31,8 @@ allow = [
 ]
 confidence-threshold = 0.9
 
+# Terminal scrollback search (#370) uses the already locked Rust regex engine
+# for size-limited, non-backtracking matches in VTE and scripted tests.
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"

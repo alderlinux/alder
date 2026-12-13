@@ -1,5 +1,7 @@
 //! GTK adapter. VTE owns the PTY, input method, selection, resizing and scrollback.
 
+mod scrollback;
+
 #[cfg(test)]
 mod tests;
 
@@ -14,6 +16,7 @@ pub struct Grid {
     started: bool,
     pending: gio::Cancellable,
     query: String,
+    history: std::rc::Rc<scrollback::History>,
 }
 
 fn rgba(c: alder_tokens::Rgba) -> gdk::RGBA {
@@ -23,8 +26,10 @@ fn rgba(c: alder_tokens::Rgba) -> gdk::RGBA {
 
 impl Grid {
     pub fn new(style: Style) -> Self {
+        let terminal = Terminal::new();
         let mut grid = Self {
-            terminal: Terminal::new(),
+            history: std::rc::Rc::new(scrollback::History::new(&terminal)),
+            terminal,
             started: false,
             pending: gio::Cancellable::new(),
             query: String::new(),
@@ -141,6 +146,10 @@ impl Backend for Grid {
 
     fn paste(&mut self) {
         self.terminal.paste_clipboard();
+    }
+
+    fn scrollback(&self) -> std::rc::Rc<dyn super::search::Scrollback> {
+        self.history.clone()
     }
 
     fn search(&mut self, query: &str, direction: Direction) -> bool {

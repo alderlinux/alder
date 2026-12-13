@@ -1,4 +1,5 @@
 //! Resolve in the capture phase, before the focused grid can consume a Terminal key.
+use crate::search::Action;
 use alder_command::{Chord, Command, CommandError, CommandId, CommandTable, Context, Keymap};
 use alder_terminal_model::{Axis, Direction, Event, MenuKey};
 use libadwaita::gtk::{self, gdk, glib, prelude::*};
@@ -9,16 +10,19 @@ pub const RESIZE: &str = "pane.resize";
 pub struct Commands {
     keys: Keymap,
     app: Context,
+    search: Context,
 }
 
 impl Commands {
     pub fn new() -> Result<Self, CommandError> {
         let app = Context::new("app")?;
+        let search = Context::new("search")?;
         let mut entries = Vec::new();
         for (id, title, chord) in [
             ("tab.new", "New tab", "Ctrl+Shift+T"),
             ("tab.menu", "New tab options", "Ctrl+Shift+Down"),
             ("tab.host", "New tab in Alder (system)", "Ctrl+Alt+0"),
+            ("pane.search", "Search in pane", "Ctrl+Shift+F"),
             ("pane.close", "Close pane", "Ctrl+Shift+W"),
             ("pane.split-right", "Split right", "Ctrl+Shift+D"),
             ("pane.split-down", "Split down", "Ctrl+Shift+S"),
@@ -31,6 +35,16 @@ impl Commands {
         ] {
             entries.push(
                 Command::new(CommandId::new(id)?, title, app.clone())?
+                    .with_chord(Chord::parse(chord)?),
+            );
+        }
+        for (id, title, chord) in [
+            ("search.close", "Close search", "Esc"),
+            ("search.next", "Next match", "Enter"),
+            ("search.previous", "Previous match", "Shift+Enter"),
+        ] {
+            entries.push(
+                Command::new(CommandId::new(id)?, title, search.clone())?
                     .with_chord(Chord::parse(chord)?),
             );
         }
@@ -55,6 +69,7 @@ impl Commands {
         Ok(Self {
             keys: Keymap::new(table, [])?,
             app,
+            search,
         })
     }
 
@@ -76,26 +91,31 @@ impl Commands {
         self.keys.chord_of(&id)
     }
 
-    fn resolve(
-        &self,
-        key: gdk::Key,
-        mods: gdk::ModifierType,
-        numbered: impl FnOnce(MenuKey) -> Option<Event>,
-    ) -> Option<Event> {
+    fn command(&self, key: gdk::Key, mods: gdk::ModifierType) -> Option<&str> {
         use gdk::ModifierType as M;
         let mods = mods & !M::LOCK_MASK;
-        let prefix = if mods == M::CONTROL_MASK {
-            "Ctrl"
+        let search_key = matches!(
+            key,
+            gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::Escape
+        );
+        let prefix = if search_key && mods.is_empty() {
+            ""
+        } else if search_key && mods == M::SHIFT_MASK {
+            "Shift+"
+        } else if mods == M::CONTROL_MASK {
+            "Ctrl+"
         } else if mods == M::ALT_MASK {
-            "Alt"
+            "Alt+"
         } else if mods == M::CONTROL_MASK | M::SHIFT_MASK {
-            "Ctrl+Shift"
+            "Ctrl+Shift+"
         } else if mods == M::CONTROL_MASK | M::ALT_MASK {
-            "Ctrl+Alt"
+            "Ctrl+Alt+"
         } else {
             return None;
         };
         let name = match key {
+            gdk::Key::Return | gdk::Key::KP_Enter => "Enter".into(),
+            gdk::Key::Escape => "Esc".into(),
             gdk::Key::Up | gdk::Key::KP_Up => "Up".into(),
             gdk::Key::Left | gdk::Key::KP_Left => "Left".into(),
             gdk::Key::Right | gdk::Key::KP_Right => "Right".into(),
@@ -104,9 +124,17 @@ impl Commands {
             gdk::Key::Page_Down | gdk::Key::KP_Page_Down => "PageDown".into(),
             other => other.to_unicode()?.to_string(),
         };
-        let chord = Chord::parse(&format!("{prefix}+{name}")).ok()?;
-        let id = self.keys.resolve(std::slice::from_ref(&self.app), &chord)?;
-        match id.as_str() {
+        let chord = Chord::parse(&format!("{prefix}{name}")).ok()?;
+        let context = if search_key { &self.search } else { &self.app };
+        Some(
+            self.keys
+                .resolve(std::slice::from_ref(context), &chord)?
+                .as_str(),
+        )
+    }
+
+    fn event(id: &str, numbered: impl FnOnce(MenuKey) -> Option<Event>) -> Option<Event> {
+        match id {
             "tab.new" => Some(Event::NewDefaultTab),
             "tab.menu" => Some(Event::ShowMenu),
             "tab.host" => Some(Event::ChooseHost),
@@ -128,12 +156,21 @@ impl Commands {
     pub fn controller(
         self,
         numbered: impl Fn(MenuKey) -> Option<Event> + 'static,
+        search: impl Fn(Action) -> bool + 'static,
         send: impl Fn(Event) -> bool + 'static,
     ) -> gtk::EventControllerKey {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         keys.connect_key_pressed(move |_, key, _, mods| {
-            if self.resolve(key, mods, &numbered).is_some_and(&send) {
+            let handled = match self.command(key, mods) {
+                Some("pane.search") => search(Action::Open),
+                Some("search.close") => search(Action::Close),
+                Some("search.next") => search(Action::Next),
+                Some("search.previous") => search(Action::Previous),
+                Some(id) => Self::event(id, &numbered).is_some_and(&send),
+                None => false,
+            };
+            if handled {
                 glib::Propagation::Stop
             } else {
                 glib::Propagation::Proceed
@@ -153,7 +190,13 @@ mod tests {
         let commands = Commands::new().unwrap();
         let ctrl = M::CONTROL_MASK;
         let both = ctrl | M::SHIFT_MASK;
-        let resolve = |key, mods| commands.resolve(key, mods, |_| None);
+        let resolve = |key, mods| Commands::event(commands.command(key, mods)?, |_| None);
+        assert_eq!(commands.command(Key::F, both), Some("pane.search"));
+        assert_eq!(commands.command(Key::f, ctrl), None);
+        assert_eq!(
+            commands.command(Key::KP_Enter, M::SHIFT_MASK),
+            Some("search.previous")
+        );
         let numbered = ctrl | M::ALT_MASK;
         assert_eq!(
             commands.chord(MenuKey::Host).unwrap().to_string(),
@@ -202,7 +245,8 @@ mod tests {
             assert_eq!(chord.to_string(), format!("Ctrl+Alt+{n}"));
             let key = Key::from_name(n.to_string()).unwrap();
             assert_eq!(
-                commands.resolve(key, numbered, |choice| (choice == slot)
+                Commands::event(commands.command(key, numbered).unwrap(), |choice| (choice
+                    == slot)
                     .then_some(Event::ChooseHost)),
                 Some(Event::ChooseHost)
             );

@@ -162,12 +162,15 @@ pub fn three_splits() -> Option<State> {
     Some(state)
 }
 
+/// 16b searches the focused clippy pane with the second result selected.
+pub const SEARCH_OPEN: (&str, usize) = ("warning", 1);
+
 /// A fixture by name.
 pub fn named(name: &str) -> Option<State> {
     match name {
         "empty" => Some(empty()),
         "three-tabs" => three_tabs(),
-        "three-splits" => three_splits(),
+        "three-splits" | "search-open" => three_splits(),
         "host-only" => host_only(),
         "new-tab-menu" => new_tab_menu(),
         _ => None,

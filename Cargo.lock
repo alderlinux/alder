@@ -545,6 +545,7 @@ dependencies = [
  "alder-view",
  "groves-core",
  "libadwaita",
+ "regex",
  "tracing",
  "vte4",
 ]

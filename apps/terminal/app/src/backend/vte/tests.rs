@@ -30,6 +30,12 @@ fn live_shell_on_disposable_display() {
     window.present();
     grid.terminal.grab_focus();
     until("mapped", || grid.terminal.is_mapped());
+    until("allocation", || {
+        grid.terminal.width() > 0 && grid.terminal.height() > 0
+    });
+    let settled = Instant::now();
+    until("stable", || settled.elapsed() >= Duration::from_millis(250));
+    live_search(&grid, &window);
 
     let mut launch = Launch::shell();
     launch.directory = Some("/tmp".into());
@@ -95,4 +101,65 @@ fn live_shell_on_disposable_display() {
     });
     assert_eq!(code, Some(7));
     window.close();
+}
+
+fn live_search(grid: &Grid, window: &gtk::Window) {
+    use crate::backend::search::{Query, find};
+    let source = grid.scrollback();
+    let search = |text: &str| {
+        glib::MainContext::default()
+            .block_on(find(
+                source.as_ref(),
+                Query {
+                    text: text.into(),
+                    case: true,
+                    regex: false,
+                },
+            ))
+            .unwrap()
+    };
+    let term = &grid.terminal;
+    let cols = term.column_count();
+    let rows = term.row_count();
+    let retained = rows + 12;
+    term.set_scrollback_lines(retained);
+    // Include leading blank lines at the head of a nonzero ring. Move the
+    // cursor up after writing to rule out deriving the base from its row.
+    let mut output = "old\r\n".repeat(100);
+    output.push_str("\r\n\r\n");
+    output.push_str("a界be\u{301}C\tend\r\n");
+    output.push_str(&"a".repeat(usize::try_from(cols).unwrap() - 2));
+    output.push_str("xyZW\r\nxy\r\nZW\r\n");
+    output.push_str(&"plain\r\n".repeat(usize::try_from(retained).unwrap() - 8));
+    output.push_str("last\x1b[3A");
+    let before = source.revision();
+    term.feed(output.as_bytes());
+    until("history", || source.revision() != before);
+    assert!(
+        term.cursor_position().1 > 100,
+        "rows {rows} cols {cols} cursor {:?}",
+        term.cursor_position()
+    );
+    let matches = search("xyZW");
+    assert_eq!(matches.rows, 100..100 + retained);
+    assert_eq!(matches.hits.len(), 1);
+    assert_eq!(matches.selected_row(), Some(103));
+    assert_eq!(matches.hits[0].len(), 2);
+    assert_eq!(matches.hits[0][1].bytes, 0..2);
+    assert_eq!(source.columns(102, 1..4), Some(1..3));
+    assert_eq!(source.columns(102, 6..8), Some(4..5));
+    assert_eq!(source.columns(102, 10..13), Some(8..11));
+    assert_eq!(search("old").hits.len(), 0);
+    assert_eq!(search("last").hits.len(), 1);
+    window.set_default_size(430, 320);
+    until("rewrap", || term.column_count() < cols);
+    assert_eq!(search("xyZW").hits.len(), 1);
+    let before = source.revision();
+    term.feed(b"updated");
+    until("updated", || source.revision() != before);
+    assert_eq!(search("updated").hits.len(), 1);
+    term.reset(true, true);
+    term.set_scrollback_lines(512);
+    window.set_default_size(720, 400);
+    until("restore", || term.column_count() == cols);
 }

@@ -1,8 +1,10 @@
 //! Deterministic session for window tests. A test advances the tape one frame at a time.
 
+use super::search::{Error, Scrollback};
 use super::{Backend, Direction, Launch, Listener, Report, StartError, Style};
 use libadwaita::gtk;
 use std::collections::VecDeque;
+use std::{ops::Range, rc::Rc};
 
 pub enum Frame {
     Output(String),
@@ -81,14 +83,49 @@ impl Backend for Scripted {
         self.pastes = self.pastes.saturating_add(1);
     }
 
+    fn scrollback(&self) -> Rc<dyn Scrollback> {
+        Rc::new(Recording(
+            self.output
+                .split_inclusive('\n')
+                .map(String::from)
+                .collect(),
+        ))
+    }
+
     fn search(&mut self, query: &str, _: Direction) -> bool {
         !query.is_empty() && !query.contains('\0') && self.output.contains(query)
+    }
+}
+
+struct Recording(Vec<String>);
+
+impl Scrollback for Recording {
+    fn rows(&self) -> Result<Range<i64>, Error> {
+        Ok(0..i64::try_from(self.0.len())?)
+    }
+    fn row(&self, row: i64) -> Result<String, Error> {
+        self.0
+            .get(usize::try_from(row)?)
+            .cloned()
+            .ok_or(Error::Unavailable)
+    }
+    fn revision(&self) -> u64 {
+        0
+    }
+    fn cell_size(&self) -> (i64, i64) {
+        (1, 1)
+    }
+    fn columns(&self, row: i64, bytes: Range<usize>) -> Option<Range<i64>> {
+        let line = self.0.get(usize::try_from(row).ok()?)?;
+        let column = |offset| i64::try_from(line.get(..offset)?.chars().count()).ok();
+        Some(column(bytes.start)?..column(bytes.end)?)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::search::{self, Matches, Query};
     use alder_tokens::Tokens;
     use std::cell::RefCell;
     use std::os::unix::process::ExitStatusExt;
@@ -148,6 +185,93 @@ mod tests {
             assert_eq!(Some(style.family.as_str()), tokens.font("mono"));
             assert_eq!(style.colours, tokens.terminal_colours(dark).unwrap());
         }
+    }
+
+    fn find(session: &Scripted, text: &str, case: bool, regex: bool) -> Result<Matches, Error> {
+        let source = session.scrollback();
+        gtk::glib::MainContext::new().block_on(search::find(
+            source.as_ref(),
+            Query {
+                text: text.into(),
+                case,
+                regex,
+            },
+        ))
+    }
+
+    #[test]
+    fn matches_count_occurrences_and_navigate_only_the_selected_tape() {
+        let mut session = Scripted::new([
+            Frame::Output("Warning warning\nwarning: 2 warnings\n".into()),
+            Frame::Output("warning!\n".into()),
+        ]);
+        session.spawn(launch(), Rc::new(|_| {})).unwrap();
+        assert!(session.advance());
+        let mut matches = find(&session, "warning", true, false).unwrap();
+        assert_eq!(matches.hits.len(), 3);
+        assert_eq!(matches.selected_row(), Some(0));
+        assert_eq!(matches.hits[0][0].bytes, 8..15);
+        assert_eq!(matches.hits[1][0].row, 1);
+        assert_eq!(matches.hits[2][0].bytes, 11..18);
+        for expected in [2, 1, 0, 2] {
+            matches.navigate(Direction::Previous);
+            assert_eq!(matches.current, expected);
+        }
+        matches.navigate(Direction::Next);
+        assert_eq!(matches.current, 0);
+        assert_eq!(
+            find(&session, "warning", false, false).unwrap().hits.len(),
+            4
+        );
+        assert!(
+            find(&session, "^warning", false, false)
+                .unwrap()
+                .hits
+                .is_empty()
+        );
+        assert_eq!(
+            find(&session, "^warning", false, true).unwrap().hits.len(),
+            2
+        );
+        assert!(
+            find(&session, "warningwarning", true, false)
+                .unwrap()
+                .hits
+                .is_empty()
+        );
+        assert!(session.advance());
+        assert_eq!(
+            find(&session, "warning", false, false).unwrap().hits.len(),
+            5
+        );
+        assert!(
+            find(&Scripted::new([]), "warning", true, false)
+                .unwrap()
+                .hits
+                .is_empty()
+        );
+        assert_eq!((session.copies, session.pastes), (0, 0));
+    }
+
+    #[test]
+    fn search_ignores_zero_width_matches_and_never_returns_partial_totals() {
+        let mut session = Scripted::new([]);
+        session.output = "å.ß\nÅ.ß\n".into();
+        assert_eq!(find(&session, "å.", false, false).unwrap().hits.len(), 2);
+        assert_eq!(find(&session, "[", true, true).unwrap_err(), Error::Invalid);
+        for query in ["", "^", "$", "x*", "nothing"] {
+            let mut result = find(&session, query, true, true).unwrap();
+            result.navigate(Direction::Next);
+            result.navigate(Direction::Previous);
+            assert_eq!(result.selected_row(), None);
+        }
+        assert_eq!(find(&session, "å*", true, true).unwrap().hits.len(), 1);
+        session.output = "a".repeat(40_000);
+        assert_eq!(find(&session, "a", false, true).unwrap_err(), Error::Limit);
+        assert_eq!(
+            find(&session, &"a".repeat(5000), true, false).unwrap_err(),
+            Error::Limit
+        );
     }
 
     #[test]
