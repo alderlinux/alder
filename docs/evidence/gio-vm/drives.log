@@ -1,0 +1,57 @@
+# hot-plug the image as a USB stick
+[   9.27] > devices 
+[   9.27]   Device { id: DeviceId(12486660843131594341), label: Name("PROOFSTICK"), kind: Drive, state: NotMounted, ejectable: true, access: ReadWrite }
+# mount
+[  10.49] > mount PROOFSTICK
+RAW mount-added PROOFSTICK
+[  10.57]   mount -> Ok(()) in 84.83532ms
+[  10.57]   now Some((DeviceId(12486660843131594341), Mounted { mount: Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK")]), total: Size(108974080), free: Size(99426304) }))
+[  10.57] DEVICE EVENT Changed(Device { id: DeviceId(12486660843131594341), label: Name("PROOFSTICK"), kind: Drive, state: Mounting, ejectable: true, access: ReadWrite })
+[  10.57] DEVICE EVENT Changed(Device { id: DeviceId(12486660843131594341), label: Name("PROOFSTICK"), kind: Drive, state: Mounted { mount: Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK")]), total: Size(108974080), free: Size(99426304) }, ejectable: true, access: ReadWrite })
+# copy 33 files (6 MB), verify, then eject
+[  13.66] > copy /var/home/alder/proofsrc /run/media/alder/PROOFSTICK 0
+[  13.67]   copy finished: 35 effects, 0 errors, progress Some(Progress { total: 35, done: 35, waiting: 0, skipped: 0, failed: 0, awaiting: 0, bytes_total: 6150444, bytes_done: 6150444 })
+[  17.88] > verify /var/home/alder/proofsrc /run/media/alder/PROOFSTICK/proofsrc
+[  17.88]   VERIFY dest files whole=33 partial_or_wrong=0; source files in place=33
+# a process holds a file open: eject is refused, the device stays mounted
+[  20.26] > eject PROOFSTICK
+[  20.27]   eject -> Err(DeviceBusy(DeviceId(12486660843131594341))) in 6.063907ms
+[  20.27] DEVICE EVENT Changed(Device { id: DeviceId(12486660843131594341), label: Name("PROOFSTICK"), kind: Drive, state: Unmounting, ejectable: true, access: ReadWrite })
+[  20.27] DEVICE EVENT Changed(Device { id: DeviceId(12486660843131594341), label: Name("PROOFSTICK"), kind: Drive, state: Mounted { mount: Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK")]), total: Size(108974080), free: Size(93237248) }, e
+[  20.77]   now Some((DeviceId(12486660843131594341), Mounted { mount: Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK")]), total: Size(108974080), free: Size(93237248) }))
+# the process is gone: eject, SafeToRemove, then the drive disappears
+[  25.63] > eject PROOFSTICK
+RAW mount-removed PROOFSTICK
+[  25.80]   eject -> Ok(()) in 171.025521ms
+[  25.80] DEVICE EVENT Changed(Device { id: DeviceId(12486660843131594341), label: Name("PROOFSTICK"), kind: Drive, state: Unmounting, ejectable: true, access: ReadWrite })
+[  25.80] DEVICE EVENT Changed(Device { id: DeviceId(12486660843131594341), label: Name("PROOFSTICK"), kind: Drive, state: SafeToRemove, ejectable: true, access: ReadWrite })
+RAW volume-removed Drive
+[  25.82] DEVICE EVENT Removed { id: DeviceId(12486660843131594341), was_mounted: false }
+[  26.31]   now None
+# file system on the image after eject:
+PROOFSTICK: 47/32768 files (2.1% non-contiguous), 7712/32768 blocks
+# plug again, clear the folder, copy and pull the stick in the middle of the copy
+[  36.90] > mount PROOFSTICK
+[  40.47] > copy /var/home/alder/proofsrc /run/media/alder/PROOFSTICK 15
+[  40.48] PAUSED after 15 effects
+# (guest synced, now the stick is pulled)
+RAW mount-removed PROOFSTICK
+[  43.86] DEVICE EVENT Removed { id: DeviceId(12486660843131594341), was_mounted: true }
+[  47.09] RESUMED
+[  47.09]   PLACE GONE at EntryId(15): NotFound(Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK"), Name("proofsrc")]))
+[  47.09]   copy finished: 16 effects, 1 errors, progress Some(Progress { total: 35, done: 15, waiting: 0, skipped: 19, failed: 1, awaiting: 0, bytes_total: 6150444, bytes_done: 2800408 })
+[  47.09]   error: NotFound(Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK"), Name("proofsrc")]))
+# plug it again and look
+PROOFSTICK: 47/32768 files (2.1% non-contiguous), 7712/32768 blocks
+[  55.62] > mount PROOFSTICK
+[  58.81] > verify /var/home/alder/proofsrc /run/media/alder/PROOFSTICK/proofsrc
+[  58.82]   VERIFY dest files whole=14 partial_or_wrong=0; source files in place=33
+# the same pull with no pause, 2500 files, the stick pulled while the copy runs
+[  62.23] > copy /var/home/alder/proofsrc2 /run/media/alder/PROOFSTICK 0
+[  62.35]   PLACE GONE at EntryId(684): PermissionDenied(Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK"), Name("proofsrc2"), Name("r0683")]))
+[  62.35]   copy finished: 685 effects, 5 errors, progress Some(Progress { total: 2501, done: 680, waiting: 0, skipped: 1816, failed: 5, awaiting: 0, bytes_total: 50025000, bytes_done: 13605000 })
+[  62.35]   error: PermissionDenied(Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK"), Name("proofsrc2"), Name("r0679")]))
+[  62.35]   error: PermissionDenied(Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK"), Name("proofsrc2"), Name("r0680")]))
+[  62.35]   error: PermissionDenied(Path([Name("run"), Name("media"), Name("alder"), Name("PROOFSTICK"), Name("proofsrc2"), Name("r0681")]))
+RAW volume-removed PROOFSTICK
+RAW mount-removed PROOFSTICK

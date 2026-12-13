@@ -131,7 +131,7 @@ impl GioFs {
 
     fn free_space(&self, path: &Path) -> Option<u64> {
         let info = convert::file(path)
-            .query_filesystem_info("filesystem:free", self.token())
+            .query_filesystem_info("filesystem::free", self.token())
             .ok()?;
         info.has_attribute("filesystem::free")
             .then(|| info.attribute_uint64("filesystem::free"))
@@ -169,8 +169,9 @@ impl Tree for GioFs {
         } else {
             Some(self.query(dir)?)
         };
+        // The type, not the entry: the root of a mounted share is named "/", which is no entry.
         if let Some(info) = info
-            && convert::entry(&info).map(|e| e.kind) != Some(EntryKind::Folder)
+            && info.file_type() != gio::FileType::Directory
         {
             return Err(FsError::NotAFolder(dir.clone()));
         }

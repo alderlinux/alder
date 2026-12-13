@@ -1,0 +1,10 @@
+address: 0.0.0.0
+port: 8443
+tls: true
+cert: /tls/cert.pem
+key: /tls/key.pem
+directory: /data
+permissions: CRUD
+users:
+  - username: alice
+    password: "{bcrypt}$2a$10$/r6C3pPNTvO6ozXe30R1tetnia2/h0S8/M/Ih7Cw3BDNcgbrbmU5q"
