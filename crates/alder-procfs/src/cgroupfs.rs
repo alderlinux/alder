@@ -121,8 +121,12 @@ fn read_cgroup(dir: &Path, path: &CgroupPath) -> Result<Option<CgroupRecord>, Pr
         None => 0,
     };
     let (read_bytes, written) = match read(&dir.join("io.stat"))? {
-        Some(t) => parse::io_stat(&t).map_err(malformed)?,
-        None => (Bytes::new(0), Bytes::new(0)),
+        Some(t) => {
+            let (r, w) = parse::io_stat(&t).map_err(malformed)?;
+            (Some(r), Some(w))
+        }
+        // `io` is not delegated by default: absent, not zero.
+        None => (None, None),
     };
     let processes = match read(&dir.join("pids.current"))? {
         Some(t) => u32::try_from(parse::single_number(&t).map_err(malformed)?).map_err(overflow)?,
@@ -135,8 +139,8 @@ fn read_cgroup(dir: &Path, path: &CgroupPath) -> Result<Option<CgroupRecord>, Pr
             memory: Bytes::new(memory),
             read: read_bytes,
             written,
-            net_rx: Bytes::new(0),
-            net_tx: Bytes::new(0),
+            net_rx: None,
+            net_tx: None,
         },
         processes,
     }))
