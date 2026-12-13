@@ -1,4 +1,42 @@
-# Editor: the tabbed window (#381)
+# Editor
+
+## Generated syntax schemes (#383)
+
+| Fixture | Headless GTK window, 1300 × 828 | Mockup |
+| --- | --- | --- |
+| `lisbon`, light | [Light](lisbon-syntax-light.png) | [17-editor.png](../../../../design/mockups/17-editor.png) |
+| `rust-code`, light | [Light](rust-code-light.png) | [17b-editor-code-dark.png](../../../../design/mockups/17b-editor-code-dark.png) (structure; the mockup is dark) |
+| `lisbon`, warm charcoal | [Dark](lisbon-syntax-dark.png) | [17-editor.png](../../../../design/mockups/17-editor.png) (structure; the mockup is light) |
+| `rust-code`, warm charcoal | [Dark](rust-code-dark.png) | [17b-editor-code-dark.png](../../../../design/mockups/17b-editor-code-dark.png) |
+
+The model supplies the language, tabs, initial status and caret. Only the initially selected tab receives the [note](../../../../apps/editor/model/src/lisbon.md) or [Rust excerpt](../../../../apps/editor/model/src/rust-code.txt). The excerpt is the 32 displayed lines of `MODEL` from [editor.js](../../../../design/mockups/src/editor.js), plus a final newline, not an entire Rust module. The grove chip and “Saved” status are fixture data. No grove, file access or running Alder session is needed.
+
+### Comparison, light first
+
+Editor uses GtkSourceView 5.22's own definitions and the [generated XML](../../../../image/rootfs/usr/share/gtksourceview-5/styles) unchanged. The mockups instead use the regular expressions in `editor.js`. The following differences apply in both schemes; the opposite-palette shots have no direct colour reference.
+
+- **Lisbon:** The entire heading is bold heather rather than just a muted heather `#` followed by bold ink. The strong emphasis includes the asterisks. List markers are ochre, checked boxes are not moss and completed items are not dimmed. The link label is fen, but the URL is also fen and underlined, not muted. Delimiters and table rules are not subdued. Inline code lacks the moss text and soft background; the quote has a quiet marker and upright text instead of a heather marker and italic text. GtkSourceView names the styles `markdown:code-span` and `markdown:blockquote-marker`; the XML names `markdown:code` and `markdown:blockquote`. The caret is at line 20, column 25. There is still no preview, split or outline. The Notes tag uses a pencil rather than a notebook.
+- **Rust:** Keywords are heather, comments muted and italic, and the derive attribute clay. Scope prefixes such as `std::collections::` and `CompositorEvent::` are clay (`rust:scope` maps to `def:preprocessor`). Other named types and variants stay ink instead of fen; `self` stays ink instead of heather. Function names are not heavier and punctuation is not muted. JetBrains Mono displays ligatures, including the match arrow. The caret is at line 27, column 77, before the semicolon. No vertical indent guides or boxed bracket pair. The kit's rust chip is a flat slate monogram. No path ancestors, “Spaces: 4”, VS Code button, symbol rows or grove footer. The insensitive preview tool is present even for Rust.
+- **Both:** As in the original window captures below, the kit's spacing, shadows, weights, icons, switches and strip differ slightly. All tabs use file-text icons and have close buttons even when inactive or marked with an unsaved dot. The sidebar shows only the section heading. Search, menu and preview are dim. Fullscreen shots omit the desktop, taskbar and exterior shadow. The thinner blinking caret, native gutter spacing, full ink-3 numbers, bold ink-2 current number and stronger fill-2 band excluding the gutter differ from the drawings (#897). No local overrides for these or the syntax differences (#437).
+
+### Reproduce the syntax captures
+
+```sh
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=6 -e XDG_CACHE_HOME=/src/target/xdg-cache'
+image/vm/dev-build.sh build --locked -p alder-editor --features fixture
+for scheme in light dark; do
+  for fixture in lisbon rust-code; do
+    out=$fixture
+    if [ "$fixture" = lisbon ]; then out=lisbon-syntax; fi
+    image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/editor/$out-$scheme.png" \
+      --size 1300x828 --with 'wtype -s 15000' -- target/debug/alder-editor --fixture "$fixture" --scheme "$scheme"
+  done
+done
+```
+
+In disposable Sway, `cargo test --locked -p alder-editor --features fixture -- --ignored` changed the kit's GTK setting light → dark → light with both buffers alive. It checked the actual first syntax tag against `markdown:header` or `def:keyword` in `alder-light` / `alder-dark`, with no synthetic edit or undo entry. The desktop appearance service and installed image were not exercised. In a separate dark `rust-code` run, Ctrl+Tab showed empty `event.rs` and edited `Cargo.toml` tabs, then the original Rust text. Ctrl+W after typing kept `model.rs` open; Escape cancelled window discard.
+
+## Original tabbed window (#381, before syntax highlighting)
 
 | Fixture | Headless GTK window | Mockup |
 | --- | --- | --- |
@@ -7,16 +45,16 @@
 
 The [model fixture](../../../../apps/editor/model/src/fixtures.rs) supplies all three tabs, their status and the cursor. The [note](../../../../apps/editor/model/src/lisbon.md) is inserted before listening for edits. “Saved” is the fixture's initial status, not a write performed by this app. These are fullscreen Sway captures, not a booted Alder session.
 
-## Comparison, light first
+### Comparison, light first
 
 - No surrounding desktop, taskbar, external shadow or pointer. The sidebar has the working toggle and Outline/Folder switch, but only the section heading: no heading count, rows, selection, folder contents, reading statistics or autosave footer. The kit sidebar has slightly different caption spacing and the selected switch label is heavier.
 - One draggable header. All tabs have a file-text icon and a close button, including Untitled 1: its unsaved dot sits beside the close button instead of replacing it. The kit's tool and window icons, weights, tab shadows, sizes, gaps and positions differ slightly. Preview, search and menu are insensitive and dim; preview is not selected. The Notes chip uses the kit's filled tag and the available pencil instead of the outlined notebook. The strip's text, check mark and spacing differ slightly.
 - GtkSourceView occupies the full remaining width; there is no split, divider or preview. Text is plain JetBrains Mono, without Markdown colours, heading and emphasis weights, dimmed completed items or italics. The fixture has the example.org listing URL. Glyph shapes, weight and the thin blinking caret differ from the mockup. The strip and native insertion point agree at line 20, column 25, before the comma.
 - The native gutter is narrower, with more space between the numbers and the text. The generated [schemes](../../../../image/rootfs/usr/share/gtksourceview-5/styles) use ink-3 for numbers and **bold ink-2 rather than ink** for the current number. The native band starts after the numbers and uses the generated composite of fill-2 rather than the mockup's fill-1. Neither is patched in Editor (#437). Syntax highlighting is off; no language is assigned to the buffer. Warm charcoal uses the same layout with the dark generated scheme.
 
-## Reproduce
+### Reproduce the original window captures
 
-From the repository root, with the Fedora build container:
+From the repository root at `4cbca21`, with the Fedora build container:
 
 ```sh
 export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=6 -e XDG_CACHE_HOME=/src/target/xdg-cache'
@@ -29,7 +67,7 @@ done
 
 `wtype` supplies a virtual keyboard without entering any text. GtkSourceView draws the band only in an active window; it was absent in a seatless capture. Debug and fixture builds add the source tree's generated style directory and development icons. An installed build uses GtkSourceView's standard XDG data search path. Installed icons and live system scheme changes were not tested.
 
-## Interaction checks
+### Interaction checks
 
 In a separate disposable Sway session using the Fedora build, `wtype`, a virtual pointer and `grim`:
 

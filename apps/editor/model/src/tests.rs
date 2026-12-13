@@ -48,6 +48,40 @@ fn lisbon_tabs_note_and_strip_match_the_source() {
     assert!(fixtures::LISBON_TEXT.ends_with("cold.\n"));
 }
 #[test]
+fn rust_code_tabs_source_and_caret_match_the_mockup() {
+    let (state, id) = fixtures::rust_code().unwrap();
+    assert_eq!(fixtures::named("rust-code"), Some(state.clone()));
+    let WindowView::Documents { tabs, strip } = view(&state).unwrap() else {
+        panic!("expected Rust tabs")
+    };
+    assert_eq!(state.current(), Some(id));
+    assert_eq!(
+        tabs.iter()
+            .map(|t| (t.name.as_str(), t.current, t.status))
+            .collect::<Vec<_>>(),
+        [
+            ("model.rs", true, SaveState::Saved),
+            ("event.rs", false, SaveState::Saved),
+            ("Cargo.toml", false, SaveState::Edited),
+        ]
+    );
+    assert!(matches!(strip.location, Some(Chip::Grove { name, .. }) if name.as_str() == "rust"));
+    assert_eq!(
+        (
+            strip.language,
+            strip.caret.line.get(),
+            strip.caret.column.get()
+        ),
+        (Language::Rust, 27, 77)
+    );
+    assert_eq!(fixtures::RUST_CODE_TEXT.lines().count(), 32);
+    assert_eq!(
+        fixtures::RUST_CODE_TEXT.lines().nth(26).unwrap().get(76..),
+        Some(";")
+    );
+}
+
+#[test]
 fn filename_classification_needs_no_disk() {
     for (name, want) in [
         ("README.MD", Language::Markdown),
