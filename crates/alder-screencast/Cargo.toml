@@ -1,0 +1,21 @@
+[package]
+name = "alder-screencast"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Live pictures of windows: KWin's screencast protocol and a PipeWire consumer, for the taskbar's hover cards"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+wayland-client = "0.31"
+wayland-scanner = "0.31"
+pipewire = "0.9"
+libc = "0.2"
+
+[dev-dependencies]
+proptest = "1"
