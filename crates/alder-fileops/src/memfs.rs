@@ -33,9 +33,15 @@ use crate::details::{Cancel, Details, Measured, Permissions, Properties};
 use crate::trash::{ExpiryPermit, TrashPlace};
 use crate::watch::{Change, Publisher, Subscription, Watch};
 use crate::{
-    Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, Mtime, Name, Path, PathError,
-    RenameMode, Size, Stamp, Trash, TrashId, TrashItem, Tree, Volume, VolumeId, Volumes, WriteMode,
+    Comparison, ContentHash, Devices, Entry, EntryId, EntryKind, FsError, Mtime, Name, Path,
+    PathError, RenameMode, Size, Stamp, Trash, TrashId, TrashItem, Tree, Volume, VolumeId, Volumes,
+    WriteMode,
 };
+
+mod devs;
+
+use devs::DeviceRec;
+pub use devs::DeviceSpec;
 
 #[derive(Clone, Debug)]
 enum Content {
@@ -215,6 +221,11 @@ pub struct MemFs {
     watchers: Vec<(Path, Publisher)>,
     /// The folder holding every grove's home (`~/Groves`), if the fixture has groves.
     groves: Option<Path>,
+    devices: Vec<DeviceRec>,
+    next_device: u64,
+    device_feeds: Vec<crate::events::Sender<crate::DeviceEvent>>,
+    /// Paths below a device's mount written and not yet synced.
+    unsynced: std::collections::BTreeSet<Path>,
 }
 
 impl Default for MemFs {
@@ -231,6 +242,10 @@ impl Default for MemFs {
             fault: Fault::None,
             watchers: Vec::new(),
             groves: None,
+            devices: Vec::new(),
+            next_device: 1,
+            device_feeds: Vec::new(),
+            unsynced: std::collections::BTreeSet::new(),
         }
     }
 }
@@ -537,6 +552,7 @@ impl Tree for MemFs {
         };
         let stamp = node.stamp(true);
         self.nodes.insert(path.clone(), node);
+        self.note_unsynced(path);
         let path = path.clone();
         self.announce(if existing.is_some() {
             Change::Changed { path, stamp }
@@ -550,7 +566,9 @@ impl Tree for MemFs {
         if !path.is_root() {
             self.node(path)?;
         }
-        self.begin_effect()
+        self.begin_effect()?;
+        self.unsynced.remove(path);
+        Ok(())
     }
 
     fn rename(&mut self, from: &Path, to: &Path, mode: RenameMode) -> Result<Stamp, FsError> {
@@ -589,6 +607,20 @@ impl Tree for MemFs {
                 self.nodes.insert(dest, node);
             }
         }
+        // An unsynced write moves with its file; one that was replaced is gone.
+        self.unsynced.retain(|p| !p.starts_with(to));
+        let carried: Vec<Path> = self
+            .unsynced
+            .iter()
+            .filter(|p| p.starts_with(from))
+            .cloned()
+            .collect();
+        for path in carried {
+            self.unsynced.remove(&path);
+            if let Some(dest) = path.rebase(from, to) {
+                self.note_unsynced(&dest);
+            }
+        }
         self.announce(Change::Renamed {
             from: from.clone(),
             to: to.clone(),
@@ -606,6 +638,7 @@ impl Tree for MemFs {
         }
         self.begin_effect()?;
         self.nodes.remove(path);
+        self.unsynced.remove(path);
         self.announce(Change::Gone { path: path.clone() });
         Ok(())
     }
@@ -891,6 +924,15 @@ impl Volumes for MemFs {
     }
 
     fn eject(&mut self, id: VolumeId) -> Result<(), FsError> {
+        if let Some(device) = self.device_of_volume(id) {
+            return Devices::eject(self, device).map_err(|e| {
+                if matches!(e, FsError::DeviceBusy(_)) {
+                    FsError::Busy(id)
+                } else {
+                    e
+                }
+            });
+        }
         let rec = self
             .volumes
             .iter()

@@ -195,7 +195,7 @@ fn ejecting_a_drive_says_the_place_went_away() {
     let file = fs.watch(&p("/media/usb/f")).unwrap();
     let elsewhere = fs.watch(&p("/d")).unwrap();
     let id = fs.volumes().unwrap()[0].id;
-    fs.eject(id).unwrap();
+    Volumes::eject(&mut fs, id).unwrap();
     let gone = Change::PlaceGone {
         place: p("/media/usb"),
     };

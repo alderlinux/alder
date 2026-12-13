@@ -16,6 +16,8 @@ use std::time::Duration;
 
 use alder_fileops_kernel::DeletePermit;
 
+use crate::devices::{Device, DeviceEvent, DeviceId, DeviceKind, DeviceState, Devices, Secret};
+
 use crate::recents::{Noted, Recents, RecentsChange, RecentsEvents, RecentsPolicy};
 use crate::save::{self, SaveError};
 use crate::{
@@ -726,6 +728,215 @@ pub fn details<F: Tree + Properties, M: Fn() -> (F, Path)>(make: &M) -> Verdict 
         fs.measure(&a, &Cancel::new(), &mut |_| {}).map(|_| ()),
         FsError::NotAFolder(a),
         "measure of a file",
+    )
+}
+
+/// What a device suite needs from the world: devices that come and go. [`MemFs`](crate::MemFs)
+/// does it directly; an adapter replays a recorded sequence of the desktop's own events.
+pub trait Stage {
+    /// A drive with one file, `hello.txt`, containing `hello`, plugged in and not mounted; with
+    /// `password`, mounting asks for it first.
+    fn plug_drive(&mut self, label: &str, password: Option<&str>) -> DeviceId;
+    /// A phone that is locked, with one file below its mount.
+    fn plug_phone(&mut self, label: &str) -> DeviceId;
+    fn unlock(&mut self, id: DeviceId);
+    fn pull_out(&mut self, id: DeviceId);
+    /// Work is, or is no longer, in flight on the device (a job machine writing to it).
+    fn set_busy(&mut self, id: DeviceId, busy: bool);
+}
+
+fn find(fs: &impl Devices, id: DeviceId) -> Result<Device, String> {
+    ok(fs.devices(), "devices")?
+        .into_iter()
+        .find(|d| d.id == id)
+        .ok_or_else(|| format!("device {} is not listed", id.get()))
+}
+
+fn mount_of(device: &Device) -> Option<Path> {
+    match &device.state {
+        DeviceState::Mounted { mount, .. } => Some(mount.clone()),
+        DeviceState::NotMounted
+        | DeviceState::Mounting
+        | DeviceState::Locked
+        | DeviceState::Unmounting
+        | DeviceState::SafeToRemove => None,
+    }
+}
+
+/// Devices (#782), not yet in [`all`]: plugged in and not mounted, mounting, a password, a phone
+/// that is locked and then unlocks by itself, eject and `SafeToRemove`, and a device pulled out.
+pub fn devices<F, M>(make: M) -> Verdict
+where
+    F: Tree + Devices + Volumes + Stage,
+    M: Fn() -> (F, Path),
+{
+    let (mut fs, _root) = make();
+    let feed = ok(fs.subscribe(), "subscribe")?;
+
+    // Plugged in, not mounted: listed, with no volume.
+    let stick = fs.plug_drive("STICK", None);
+    let listed = find(&fs, stick)?;
+    same(
+        listed.state.clone(),
+        DeviceState::NotMounted,
+        "a new drive is not mounted",
+    )?;
+    same(listed.kind, DeviceKind::Drive, "its kind")?;
+    check(
+        !ok(fs.volumes(), "volumes")?
+            .iter()
+            .any(|v| v.label.as_str() == "STICK"),
+        "volumes() is the mounted subset only",
+    )?;
+    let events = feed.drain();
+    check(
+        matches!(events.first(), Some(DeviceEvent::Added(d)) if d.id == stick),
+        "plugging in is an Added event",
+    )?;
+
+    // Mount: the files appear, the volume is listed, events say Mounting then Mounted.
+    ok(fs.mount(stick), "mount")?;
+    let mount = mount_of(&find(&fs, stick)?).ok_or("mounted devices say where")?;
+    same(
+        text(&fs, &mount.join(&n("hello.txt")?))?,
+        "hello".to_owned(),
+        "the drive's files are under its mount",
+    )?;
+    check(
+        ok(fs.volumes(), "volumes")?
+            .iter()
+            .any(|v| v.mount == mount),
+        "a mounted device is in volumes()",
+    )?;
+    let states: Vec<DeviceState> = feed
+        .drain()
+        .into_iter()
+        .filter_map(|e| match e {
+            DeviceEvent::Changed(d) if d.id == stick => Some(d.state),
+            DeviceEvent::Changed(_) | DeviceEvent::Added(_) | DeviceEvent::Removed { .. } => None,
+        })
+        .collect();
+    check(
+        matches!(
+            states.as_slice(),
+            [DeviceState::Mounting, DeviceState::Mounted { .. }]
+        ),
+        "Mounting then Mounted",
+    )?;
+    same(
+        fs.mount(stick),
+        Ok(()),
+        "mounting a mounted device does nothing",
+    )?;
+
+    // Eject: SafeToRemove, nothing reachable, volume gone.
+    ok(Devices::eject(&mut fs, stick), "eject")?;
+    same(
+        find(&fs, stick)?.state,
+        DeviceState::SafeToRemove,
+        "safe to remove",
+    )?;
+    refuses(
+        fs.stat(&mount.join(&n("hello.txt")?)).map(|_| ()),
+        FsError::NotFound(mount.join(&n("hello.txt")?)),
+        "nothing below the mount after eject",
+    )?;
+    check(
+        !ok(fs.volumes(), "volumes")?
+            .iter()
+            .any(|v| v.mount == mount),
+        "an ejected device is not in volumes()",
+    )?;
+    feed.drain();
+
+    // Busy: work in flight, or an unsynced write, refuses eject.
+    let busy = fs.plug_drive("BUSY", None);
+    ok(fs.mount(busy), "mount")?;
+    fs.set_busy(busy, true);
+    refuses(
+        Devices::eject(&mut fs, busy),
+        FsError::DeviceBusy(busy),
+        "eject with work in flight",
+    )?;
+    check(mount_of(&find(&fs, busy)?).is_some(), "it stays mounted")?;
+    fs.set_busy(busy, false);
+    let busy_mount = mount_of(&find(&fs, busy)?).ok_or("mounted")?;
+    let fresh = busy_mount.join(&n("new.txt")?);
+    ok(fs.write(&fresh, b"x", WriteMode::CreateNew), "write")?;
+    refuses(
+        Devices::eject(&mut fs, busy),
+        FsError::DeviceBusy(busy),
+        "eject with an unsynced write",
+    )?;
+    ok(fs.sync(&fresh), "sync")?;
+    same(Devices::eject(&mut fs, busy), Ok(()), "eject once synced")?;
+
+    // A password.
+    let locked = fs.plug_drive("SECRET", Some("open sesame"));
+    refuses(
+        fs.mount(locked),
+        FsError::NeedsPassword(locked),
+        "mount asks for a password",
+    )?;
+    refuses(
+        fs.mount_with(locked, &Secret::new("wrong")),
+        FsError::WrongPassword(locked),
+        "a wrong password asks again",
+    )?;
+    same(
+        find(&fs, locked)?.state,
+        DeviceState::NotMounted,
+        "still not mounted",
+    )?;
+    same(
+        fs.mount_with(locked, &Secret::new("open sesame")),
+        Ok(()),
+        "the right password mounts",
+    )?;
+
+    // A phone: locked, then mounted by itself.
+    let phone = fs.plug_phone("Pixel");
+    same(
+        find(&fs, phone)?.state,
+        DeviceState::Locked,
+        "a new phone is locked",
+    )?;
+    refuses(
+        fs.mount(phone),
+        FsError::DeviceLocked(phone),
+        "a locked phone does not mount",
+    )?;
+    feed.drain();
+    fs.unlock(phone);
+    check(
+        mount_of(&find(&fs, phone)?).is_some(),
+        "unlocking mounts it, nothing polled",
+    )?;
+    check(
+        feed.drain().iter().any(|e| matches!(e, DeviceEvent::Changed(d) if d.id == phone && matches!(d.state, DeviceState::Mounted { .. }))),
+        "and says so as an event",
+    )?;
+
+    // Pulled out while mounted.
+    let phone_mount = mount_of(&find(&fs, phone)?).ok_or("mounted")?;
+    let file = phone_mount.join(&n("photo.jpg")?);
+    ok(fs.stat(&file), "the phone's file is there")?;
+    fs.pull_out(phone);
+    check(
+        feed.drain()
+            .iter()
+            .any(|e| matches!(e, DeviceEvent::Removed { id, was_mounted: true } if *id == phone)),
+        "Removed with was_mounted",
+    )?;
+    refuses(
+        fs.stat(&file).map(|_| ()),
+        FsError::NotFound(file),
+        "every path below the mount is gone",
+    )?;
+    refuses(
+        fs.mount(phone),
+        FsError::NoSuchDevice(phone),
+        "a pulled device is unknown",
     )
 }
 

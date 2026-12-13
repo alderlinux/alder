@@ -336,21 +336,21 @@ fn volumes_report_space_and_eject() {
     );
     assert_eq!(fs.stat(&p("/media/usb/a")).unwrap().size, Size::new(300));
     let busy = vols.iter().find(|v| v.label.as_str() == "busy").unwrap().id;
-    assert_eq!(fs.eject(busy), Err(FsError::Busy(busy)));
+    assert_eq!(Volumes::eject(&mut fs, busy), Err(FsError::Busy(busy)));
     let system = vols
         .iter()
         .find(|v| v.label.as_str() == "system")
         .unwrap()
         .id;
     assert_eq!(
-        fs.eject(system),
+        Volumes::eject(&mut fs, system),
         Err(FsError::PermissionDenied(Path::root()))
     );
     assert_eq!(
-        fs.eject(VolumeId::new(99)),
+        Volumes::eject(&mut fs, VolumeId::new(99)),
         Err(FsError::NoSuchVolume(VolumeId::new(99)))
     );
-    fs.eject(usb.id).unwrap();
+    Volumes::eject(&mut fs, usb.id).unwrap();
     assert_eq!(fs.volumes().unwrap().len(), 2);
     assert_eq!(
         fs.stat(&p("/media/usb/a")),
