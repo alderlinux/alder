@@ -532,14 +532,7 @@ impl Panel {
                 pc.dragging.set(false);
             });
         });
-        let chev = gtk::Button::new();
-        chev.add_css_class("qs-end");
-        chev.set_child(Some(&gtk::Image::from_icon_name("go-next-symbolic")));
-        let pc = self.clone();
-        chev.connect_clicked(move |_| {
-            open_settings("kcm_pulseaudio");
-            pc.set_open(false);
-        });
+        let chev = self.output_chooser();
         row.append(&mute);
         row.append(&scale);
         row.append(&chev);
@@ -625,6 +618,66 @@ impl Panel {
             card.append(&b);
         }
         card
+    }
+
+    /// The arrow beside the volume: a list of the audio outputs to choose from, and the sound
+    /// settings below it. With no outputs to list (or in the fixture) it opens the settings.
+    fn output_chooser(self: &Rc<Self>) -> gtk::MenuButton {
+        let mb = gtk::MenuButton::new();
+        mb.add_css_class("qs-end");
+        mb.set_icon_name("go-next-symbolic");
+        mb.set_tooltip_text(Some("Sound output"));
+        let pop = gtk::Popover::new();
+        pop.add_css_class("qs-menu");
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let sinks = if self.fixture {
+            vec![
+                alder_system::Sink {
+                    id: 1,
+                    name: "Speakers".into(),
+                    default: true,
+                },
+                alder_system::Sink {
+                    id: 2,
+                    name: "WH-1000XM5".into(),
+                    default: false,
+                },
+            ]
+        } else {
+            alder_system::sinks()
+        };
+        for sink in sinks {
+            let label = if sink.default {
+                format!("\u{2713}  {}", sink.name)
+            } else {
+                format!("     {}", sink.name)
+            };
+            let b = gtk::Button::with_label(&label);
+            b.add_css_class("qs-menu-item");
+            if let Some(l) = b.child().and_then(|c| c.downcast::<gtk::Label>().ok()) {
+                l.set_xalign(0.0);
+            }
+            let pc = self.clone();
+            b.connect_clicked(move |_| {
+                if !pc.fixture {
+                    alder_system::set_default_sink(sink.id);
+                }
+                pc.refresh();
+                pc.set_open(false);
+            });
+            list.append(&b);
+        }
+        let more = gtk::Button::with_label("Sound settings");
+        more.add_css_class("qs-menu-item");
+        let pc = self.clone();
+        more.connect_clicked(move |_| {
+            open_settings("kcm_pulseaudio");
+            pc.set_open(false);
+        });
+        list.append(&more);
+        pop.set_child(Some(&list));
+        mb.set_popover(Some(&pop));
+        mb
     }
 
     fn power_button(self: &Rc<Self>) -> gtk::MenuButton {
