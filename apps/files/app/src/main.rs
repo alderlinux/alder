@@ -6,6 +6,8 @@
 mod browser;
 mod git;
 mod grid;
+mod grove;
+mod grove_row;
 mod list;
 mod listing;
 mod live;
@@ -122,6 +124,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "home" => Some(model::fixtures::home()),
             "home-no-groves" => Some(model::fixtures::home_no_groves()),
             "project" => Some(model::fixtures::project()),
+            "grove-rust" => Some(model::fixtures::grove_rust()),
             _ => return Err("--fixture: unknown fixture".into()),
         };
         let (state, tree) = match browser
@@ -237,7 +240,11 @@ fn present(
             let browser = browser::Browser::new(
                 &window,
                 *state.clone(),
-                browser::Source::Sample(tree.clone()),
+                browser::Source::Sample {
+                    tree: tree.clone(),
+                    service: model::fixtures::service_for(state),
+                    launcher: alder_apps::open::FakeLauncher::new(),
+                },
                 options.style.icons,
             );
             if let Err(reason) = browser.render(&window, None) {
@@ -377,6 +384,8 @@ mod tests {
         assert!(matches!(absent.page, Page::Browser(s, _) if s.entries().len() == 17));
         let project = parse(&args(&["--fixture", "project"]))?;
         assert!(matches!(project.page, Page::Browser(s, _) if s.entries().len() == 14));
+        let rust = parse(&args(&["--fixture", "grove-rust"]))?;
+        assert!(matches!(rust.page, Page::Browser(s, _) if s.doors(None).is_some()));
         let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));
         assert!(matches!(refused, Err(e) if e.contains("only one fixture")));
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());

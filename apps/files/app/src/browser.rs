@@ -3,6 +3,10 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use crate::listing::{Anchor, Listing, Rows};
@@ -22,7 +26,11 @@ use libadwaita::{
 
 pub enum Source {
     #[cfg(feature = "fixture")]
-    Sample(Rc<alder_fileops::MemFs>),
+    Sample {
+        tree: Rc<alder_fileops::MemFs>,
+        service: groves_core::fake::FakeGroves,
+        launcher: alder_apps::open::FakeLauncher,
+    },
     Live(Live),
 }
 
@@ -30,7 +38,7 @@ impl Source {
     fn live(&self) -> Option<&Live> {
         match self {
             #[cfg(feature = "fixture")]
-            Self::Sample(_) => None,
+            Self::Sample { .. } => None,
             Self::Live(live) => Some(live),
         }
     }
@@ -40,6 +48,8 @@ pub struct Browser {
     window: glib::WeakRef<adw::ApplicationWindow>,
     state: RefCell<State>,
     source: Source,
+    catalogue: RefCell<Arc<alder_apps::open::Snapshot>>,
+    pending_door: RefCell<Option<Arc<AtomicBool>>>,
     grove_watch: Cell<Option<groves_core::port::Subscription>>,
     viewport: RefCell<Option<(Rows, glib::WeakRef<gtk::Adjustment>)>>,
     icons: crate::style::Icons,
@@ -101,13 +111,23 @@ fn caption(view: &BrowserView) -> gtk::Box {
         model::SortField::Size => "Size",
         model::SortField::Type => "Type",
     };
-    let direction = if view.sort.descending { "↑" } else { "↓" };
+    // The Home drawing uses a downward arrow for A–Z; Modified uses it for newest first.
+    let down = if view.sort.field == model::SortField::Modified {
+        view.sort.descending
+    } else {
+        !view.sort.descending
+    };
+    let direction = if down { "↓" } else { "↑" };
     let group = if view.sort.folders_first {
         " · folders first"
     } else {
         ""
     };
-    let sort = gtk::Label::new(Some(&format!("{field} {direction}{group}")));
+    let words = view.grove_notes.as_ref().map_or_else(
+        || format!("{field} {direction}{group}"),
+        |notes| format!("{field} {direction} · {}", notes.hidden.as_str()),
+    );
+    let sort = gtk::Label::new(Some(&words));
     sort.add_css_class("files-sort");
     row.append(&sort);
     row
@@ -133,7 +153,14 @@ impl Browser {
         source: Source,
         icons: crate::style::Icons,
     ) -> Rc<Self> {
+        let catalogue = match &source {
+            #[cfg(feature = "fixture")]
+            Source::Sample { .. } => model::fixtures::catalogue().unwrap_or_default(),
+            Source::Live(_) => alder_apps::open::Snapshot::default(),
+        };
         Rc::new(Self {
+            catalogue: RefCell::new(Arc::new(catalogue)),
+            pending_door: RefCell::default(),
             window: window.downgrade(),
             state: RefCell::new(state),
             source,
@@ -158,6 +185,30 @@ impl Browser {
                 tracing::warn!(%error, "cannot update Groves");
                 None
             });
+            // A later service announcement invalidates this catalogue request.
+            let loading = Arc::new(alder_apps::open::Snapshot::default());
+            this.catalogue.replace(loading.clone());
+            if groves.as_ref().is_some_and(|rows| !rows.is_empty()) {
+                let weak = Rc::downgrade(&this);
+                glib::spawn_future_local(async move {
+                    let result = adw::gio::spawn_blocking(crate::grove::catalogue).await;
+                    let Some(this) = weak.upgrade() else { return };
+                    if !Arc::ptr_eq(&this.catalogue.borrow(), &loading) {
+                        return;
+                    }
+                    let apps = match result {
+                        Ok(Ok(apps)) => apps,
+                        _ => {
+                            tracing::warn!("cannot list grove handoffs");
+                            Default::default()
+                        }
+                    };
+                    this.catalogue.replace(Arc::new(apps));
+                    if this.state.borrow().current().is_some() {
+                        this.update(this.anchor());
+                    }
+                });
+            }
             this.dispatch(Event::GrovesChanged(groves));
             if this.state.borrow().current().is_some() {
                 this.update(this.anchor());
@@ -242,11 +293,12 @@ impl Browser {
             }
             Command::List(id, path) => match &self.source {
                 #[cfg(feature = "fixture")]
-                Source::Sample(tree) => {
+                Source::Sample { tree, .. } => {
                     let result = model::fixtures::listing(tree, &path);
                     self.redraw(Event::Listed(id, result), None);
                 }
                 Source::Live(live) => {
+                    self.cancel_door();
                     let refresh = previous.as_ref() == Some(&path);
                     let reading = live.read(path);
                     if !refresh {
@@ -295,6 +347,128 @@ impl Browser {
         if let Some(reason) = warning {
             self.toast(&reason, Tone::Warn);
         }
+    }
+
+    fn cancel_door(&self) {
+        if let Some(flag) = self.pending_door.take() {
+            flag.store(true, Ordering::Release);
+        }
+    }
+
+    fn door_handler(
+        self: &Rc<Self>,
+        source: glib::WeakRef<gtk::Box>,
+        doors: model::doors::Doors,
+    ) -> impl Fn(model::doors::Pick) + 'static {
+        let this = self.clone();
+        let shown = self.catalogue.borrow().clone();
+        move |pick| {
+            if source.upgrade().is_none_or(|w| !w.is_mapped())
+                || !doors.current(&this.state.borrow())
+            {
+                return;
+            }
+            let cancelled = Arc::new(AtomicBool::new(false));
+            let choice = crate::grove::Choice {
+                doors: doors.clone(),
+                pick,
+                shown: shown.clone(),
+                cancelled: cancelled.clone(),
+            };
+            match &this.source {
+                #[cfg(feature = "fixture")]
+                Source::Sample {
+                    tree,
+                    service,
+                    launcher,
+                } => {
+                    let result =
+                        choice.run(tree.as_ref(), service, || Ok((*shown).clone()), launcher);
+                    let places = model::fixtures::sample_places(service).unwrap_or_else(|e| {
+                        tracing::warn!(%e, "cannot refresh sample groves");
+                        None
+                    });
+                    this.redraw(Event::GrovesChanged(places), this.anchor());
+                    match result {
+                        Ok(()) if matches!(choice.pick, model::doors::Pick::Open(_)) => this.toast(
+                            "Sample action recorded. No application was opened.",
+                            Tone::Neutral,
+                        ),
+                        Ok(()) => (),
+                        Err(reason) => this.toast(&reason, Tone::Danger),
+                    }
+                }
+                Source::Live(_) => {
+                    if this.pending_door.borrow().is_some() {
+                        return;
+                    }
+                    this.pending_door.replace(Some(cancelled.clone()));
+                    let weak = Rc::downgrade(&this);
+                    glib::spawn_future_local(async move {
+                        let result = adw::gio::spawn_blocking(move || choice.live()).await;
+                        if let Some(this) = weak.upgrade()
+                            && !cancelled.load(Ordering::Acquire)
+                        {
+                            this.pending_door.take();
+                            if let Err(reason) =
+                                result.unwrap_or_else(|_| Err("Could not open this grove.".into()))
+                            {
+                                this.toast(&reason, Tone::Danger);
+                            }
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    fn folder_menu(
+        self: &Rc<Self>,
+        content: &gtk::Box,
+        selection: &gtk::SingleSelection,
+    ) -> crate::grove_row::FolderMenu {
+        let this = self.clone();
+        let source = content.downgrade();
+        let selection = selection.downgrade();
+        Rc::new(move |anchor, key| {
+            if !anchor.is_mapped() || source.upgrade().is_none_or(|w| !w.is_mapped()) {
+                return;
+            }
+            let Some(selection) = selection.upgrade() else {
+                return;
+            };
+            let Some(pos) = this
+                .state
+                .borrow()
+                .position(key)
+                .and_then(|pos| u32::try_from(pos).ok())
+            else {
+                return;
+            };
+            let Some(doors) = this.state.borrow().doors(Some(key)) else {
+                return;
+            };
+            let Ok(offers) = doors.open_in(&this.catalogue.borrow()) else {
+                return;
+            };
+            selection.set_selected(pos);
+            let pick = this.door_handler(source.clone(), doors.clone());
+            let open = this.clone();
+            let key = key.clone();
+            let parent = source.clone();
+            crate::grove_row::popup(
+                anchor,
+                &offers,
+                move || {
+                    if parent.upgrade().is_some_and(|w| w.is_mapped())
+                        && doors.current(&open.state.borrow())
+                    {
+                        open.dispatch(Event::Activate(key.clone()));
+                    }
+                },
+                pick,
+            );
+        })
     }
 
     fn anchor(&self) -> Option<Anchor> {
@@ -429,8 +603,21 @@ impl Browser {
             Rc::new(Controls::new(&self.state.borrow(), &view).map_err(|e| e.to_string())?);
         let selection = crate::listing::selection(&view.entries);
         let rows = Rows::new(view.mode, selection.n_items());
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let weak = Rc::downgrade(self);
+        content.connect_unmap(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.cancel_door();
+            }
+        });
+        let menu = view
+            .grove
+            .as_ref()
+            .map(|_| self.folder_menu(&content, &selection));
         let listing = match view.mode {
-            model::ViewMode::Grid => Listing::Grid(crate::grid::grid(&selection, self.icons.grid)),
+            model::ViewMode::Grid => {
+                Listing::Grid(crate::grid::grid(&selection, self.icons.grid, menu.clone()))
+            }
             model::ViewMode::List => {
                 let this = self.clone();
                 let actions = controls.clone();
@@ -441,6 +628,7 @@ impl Browser {
                         .as_ref()
                         .is_some_and(|p| p.checkout.changes.is_some()),
                     self.icons.list,
+                    menu.clone(),
                     move |name| {
                         if let Some(event) = this.command(&actions, name) {
                             this.redraw(event, None);
@@ -482,8 +670,20 @@ impl Browser {
                 list.connect_activate(move |list, pos| open(list.upcast_ref(), pos))
             }
         };
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        if let (Some(chip), Some(doors)) = (&view.grove, &view.grove_home) {
+            let offers = doors
+                .open_in(&self.catalogue.borrow())
+                .map_err(|e| e.to_string())?;
+            let pick = self.door_handler(content.downgrade(), doors.clone());
+            content.append(&crate::grove_row::banner(
+                chip,
+                doors,
+                view.grove_notes.as_ref(),
+                &offers,
+                pick,
+            ));
+        }
         if let Some(project) = &view.project {
             let this = self.clone();
             let folder = view.path.clone();
@@ -566,6 +766,25 @@ impl Browser {
         let this = self.clone();
         let items = listing.clone();
         keys.connect_key_pressed(move |_, key, _, mods| {
+            if let Some(menu) = &menu {
+                if items
+                    .widget()
+                    .root()
+                    .and_then(|r| r.focus())
+                    .is_some_and(|w| w.ancestor(gtk::Popover::static_type()).is_some())
+                {
+                    return glib::Propagation::Proceed;
+                }
+                if (key == gdk::Key::Menu
+                    || (key == gdk::Key::F10 && mods.contains(gdk::ModifierType::SHIFT_MASK)))
+                    && items.focused()
+                    && let Some(key) = this.key_at(selection.selected())
+                {
+                    let focus = items.widget().focus_child();
+                    menu(focus.as_ref().unwrap_or(items.widget()), &key);
+                    return glib::Propagation::Stop;
+                }
+            }
             let Some(chord) = chord(key, mods) else {
                 return glib::Propagation::Proceed;
             };

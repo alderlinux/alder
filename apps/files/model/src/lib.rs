@@ -2,6 +2,7 @@
 //! [`step`] nor [`view`] needs a filesystem, clock, or toolkit.
 
 pub mod controls;
+pub mod doors;
 pub mod fixtures;
 pub mod groves;
 mod messages;
@@ -71,6 +72,8 @@ pub struct Listing {
     pub offset: UtcOffset,
     /// Present only for a confirmed checkout at this listing.
     pub project: Option<project::Project>,
+    /// Optional supplied home metadata, never inferred by inspecting folders.
+    pub grove_notes: Option<doors::HomeNotes>,
 }
 
 impl Listing {
@@ -85,6 +88,7 @@ impl Listing {
             now,
             offset,
             project: None,
+            grove_notes: None,
         }
     }
 }

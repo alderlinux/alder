@@ -8,7 +8,7 @@ use alder_domain::{
     quantity::{Form, age},
 };
 use alder_fileops::{Name, Path};
-use alder_view::{Job, OpenIn, OpenItem, Readiness, Tone, ViewError};
+use alder_view::{OpenIn, Tone, ViewError};
 use groves_core::port::GroveInfo;
 
 /// Disable all Git work as well as its presentation.
@@ -197,50 +197,35 @@ pub struct Project {
 
 /// The same offers are rebuilt against a fresh catalogue on activation.
 pub fn offers(home: &Path, folder: &Path, apps: &Snapshot, groves: &[GroveInfo]) -> Vec<Offer> {
-    let target = Target::Path(PathTarget::new(
+    let path = PathTarget::new(
         folder.to_string().into(),
         open::EntryKind::Folder,
         &crate::groves::roots(home),
-    ));
-    open::offers(&target, apps, groves)
+    );
+    let name = path.location.grove().cloned();
+    if let Some(name) = &name {
+        let Some(info) = groves.iter().find(|g| &g.name == name) else {
+            return Vec::new();
+        };
+        if !crate::doors::contains(home, folder, info) || info.home == path.path {
+            // The grove's own home header already supplies these doors.
+            return Vec::new();
+        }
+    }
+    open::offers(&Target::Path(path), apps, groves)
         .into_iter()
-        .filter(|offer| matches!(offer.label, OpenLabel::Terminal | OpenLabel::Code))
+        .filter(|offer| match &name {
+            Some(name) => crate::doors::inside(offer, name),
+            None => matches!(offer.label, OpenLabel::Terminal | OpenLabel::Code),
+        })
         .collect()
 }
 
 /// # Errors
 /// Reject duplicate handoff actions.
 pub fn project(checkout: Checkout, offers: &[Offer]) -> Result<Project, ViewError> {
-    let items = offers
-        .iter()
-        .filter_map(|offer| {
-            let action = offer.action()?;
-            let job = match offer.label {
-                OpenLabel::Terminal => Job::Terminal,
-                OpenLabel::Code => Job::VsCode,
-                OpenLabel::Open
-                | OpenLabel::OpenWith
-                | OpenLabel::Editor
-                | OpenLabel::ShowInFiles
-                | OpenLabel::Monitor
-                | OpenLabel::Groves
-                | OpenLabel::Settings
-                | OpenLabel::Browser => return None,
-            };
-            Some(OpenItem {
-                id: action.id,
-                label: action.label,
-                job,
-                readiness: if offer.starts.is_some() {
-                    Readiness::StartsGroveFirst
-                } else {
-                    Readiness::Ready
-                },
-            })
-        })
-        .collect();
     Ok(Project {
         checkout,
-        open_in: OpenIn::new(None, items)?,
+        open_in: crate::doors::open_in(None, offers)?,
     })
 }

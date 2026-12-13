@@ -34,7 +34,7 @@ pub fn art(entry: &EntryView, size: i32, show_badge: bool) -> gtk::Overlay {
                 image.add_css_class("files-groves");
                 Some("boxes-symbolic")
             }
-            Contents::Repositories(_) => Some("folder-git-2-symbolic"),
+            Contents::Repositories(_) | Contents::Projects => Some("folder-git-2-symbolic"),
             Contents::Items(_) | Contents::Aggregate(_) => None,
         };
         if let Some(icon) = emblem {
@@ -84,8 +84,16 @@ fn tile(entry: &EntryView, size: i32) -> gtk::Box {
     tile
 }
 
-pub fn grid(selection: &gtk::SingleSelection, size: i32) -> gtk::GridView {
-    let factory = crate::listing::factory(move |entry| tile(entry, size).upcast());
+pub fn grid(
+    selection: &gtk::SingleSelection,
+    size: i32,
+    menu: Option<crate::grove_row::FolderMenu>,
+) -> gtk::GridView {
+    let factory = crate::listing::factory(move |entry| {
+        let widget = tile(entry, size);
+        crate::grove_row::bind(&widget, entry, menu.as_ref());
+        widget.upcast()
+    });
     let grid = gtk::GridView::new(Some(selection.clone()), Some(factory));
     grid.add_css_class("files-grid");
     grid.set_max_columns(COLUMNS.into());

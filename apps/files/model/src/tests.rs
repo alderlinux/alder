@@ -920,3 +920,115 @@ fn project_row_and_marks_follow_the_listing_not_the_sort_position() -> TestResul
     assert!(off.project.is_none() && off.entries.iter().all(|e| e.git.is_none()));
     Ok(())
 }
+
+#[test]
+fn grove_rust_has_only_the_confirmed_home_and_selected_folder_doors() -> TestResult {
+    use alder_apps::{
+        door::{Door, Place},
+        open::{Launch, Snapshot, Step},
+    };
+    use alder_view::Job;
+    use groves_core::port::Groves;
+    let (state, fs) = fixtures::grove_rust()?;
+    let view = browser(&state)?;
+    assert_eq!(fixtures::named("grove-rust")?, Some(state.clone()));
+    assert_eq!(
+        view.status_line().as_deref(),
+        Some("5 folders, 7 files · 9.4 GB in this grove")
+    );
+    assert_eq!(
+        view.selection.ok_or("no selection")?.to_string(),
+        "“scratch” selected, 23 items"
+    );
+    assert_eq!(
+        view.entries
+            .iter()
+            .map(|e| e.key.name.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Projects",
+            "scratch",
+            "bench",
+            "Downloads",
+            "crates-cache",
+            "flamegraph.svg",
+            "tokenizer.rs",
+            "perf-notes.md",
+            "rust-toolchain.toml",
+            "build.log",
+            "hyperfine.json",
+            "ideas.txt"
+        ]
+    );
+    assert_eq!(fs.list(&view.path)?.len(), 30);
+    let root = view.grove_home.ok_or("missing grove home")?;
+    assert_eq!(root.status(), (Tone::Ok, Text::new("Running")));
+    assert!(!root.can_start());
+    let key = state.selection().first().ok_or("no scratch")?;
+    let child = state.doors(Some(key)).ok_or("missing folder menu")?;
+    let apps = fixtures::catalogue().ok_or("no catalogue")?;
+    let service = fixtures::groves();
+    let mut rows = service.list()?;
+    let rust = GroveName::parse("rust").map_err(|e| e.to_string())?;
+    for (doors, jobs) in [
+        (&root, vec![Job::Terminal, Job::VsCode, Job::Groves]),
+        (&child, vec![Job::Terminal, Job::VsCode]),
+    ] {
+        assert!(doors.current(&state));
+        let menu = doors.open_in(&apps)?;
+        assert_eq!(
+            menu.items.iter().map(|item| item.job).collect::<Vec<_>>(),
+            jobs
+        );
+        for item in menu.items {
+            let pick = doors::Pick::Open(item.id);
+            let steps = doors.plan(&pick, &apps, &apps, &rows).ok_or("no plan")?;
+            assert!(
+                doors
+                    .plan(&pick, &apps, &Snapshot::default(), &rows)
+                    .is_none()
+            );
+            assert!(doors.plan(&pick, &apps, &apps, &[]).is_none());
+            match steps.as_slice() {
+                [
+                    Step::Launch(Launch::Door(Door::Terminal {
+                        place: Place::Grove(g),
+                        folder,
+                    })),
+                ] => {
+                    assert_eq!(g, &rust);
+                    assert_eq!(folder.to_str(), Some(doors.folder().to_string().as_str()));
+                }
+                [Step::Launch(Launch::Door(Door::Groves(g)))] => assert_eq!(g, &rust),
+                [Step::Launch(Launch::Spawn { argv, .. })] => {
+                    let uri = argv.last().ok_or("missing uri")?;
+                    assert!(uri.ends_with(&doors.folder().to_string()));
+                }
+                _ => return Err("unexpected launch".into()),
+            }
+        }
+    }
+    let stale = step(state.clone(), Event::GoTo(view.path.clone())).0;
+    assert!(!child.current(&stale));
+    let (below, cmd) = step(state.clone(), Event::Activate(key.clone()));
+    let (id, path) = list(cmd)?;
+    let below = step(below, Event::Listed(id, Ok(fixtures::listing(&fs, &path)?))).0;
+    assert!(browser(&below)?.grove_home.is_none() && !root.current(&below));
+    let home = Path::parse("/home/rowan")?;
+    assert!(project::offers(&home, &path, &apps, &[]).is_empty());
+    assert!(project::offers(&home, &view.path, &apps, &rows).is_empty());
+    let other = rows.iter_mut().find(|g| g.name == rust).ok_or("no rust")?;
+    other.home = "/home/other/Groves/rust".into();
+    assert!(project::offers(&home, &path, &apps, &rows).is_empty());
+    for item in child.open_in(&apps)?.items {
+        assert!(
+            child
+                .plan(&doors::Pick::Open(item.id), &apps, &apps, &rows)
+                .is_none()
+        );
+    }
+    service.remove(&rust);
+    let removed = step(state, Event::GrovesChanged(groves::snapshot(&service)?)).0;
+    assert!(!child.current(&removed) && browser(&removed)?.grove_home.is_none());
+    Ok(())
+}

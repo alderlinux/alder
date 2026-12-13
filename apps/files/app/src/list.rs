@@ -49,6 +49,7 @@ pub fn list(
     sort: Sort,
     show_git: bool,
     size: i32,
+    menu: Option<crate::grove_row::FolderMenu>,
     on_sort: impl Fn(&str) + 'static,
 ) -> Result<gtk::ColumnView, String> {
     let list = gtk::ColumnView::new(Some(selection.clone()));
@@ -58,7 +59,11 @@ pub fn list(
             SortField::Name,
             "sort.name",
             "NAME",
-            crate::listing::factory(move |e| name(e, size)),
+            crate::listing::factory(move |e| {
+                let row = name(e, size);
+                crate::grove_row::bind(&row, e, menu.as_ref());
+                row
+            }),
         ),
         (
             SortField::Size,

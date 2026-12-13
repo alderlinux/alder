@@ -287,3 +287,20 @@ proptest! {
         prop_assert_eq!(changes.marks.get(&Name::new("src")?).copied(), (total != 0).then_some(Mark::Inside(total)));
     }
 }
+
+proptest! {
+    #[test]
+    fn grove_header_requires_the_exact_confirmed_home(under in any::<bool>(), matching in any::<bool>(), available in any::<bool>(), name in "[a-z]{1,9}") {
+        use groves_core::{fake::FakeGroves, port::Row};
+        let root = if matching { "/home/example/Groves" } else { "/home/other/Groves" };
+        let port = FakeGroves::new(root, &[Row{name: name.clone(), image: "fedora:45".into(), state: "running".into(), updates: -1, is_default:false}]);
+        let places = Places { home: Some(Path::parse("/home/example")?), groves: if available {groves::snapshot(&port)?} else {None}, ..Places::default() };
+        let state = step(State::default(),Event::PlacesChanged(places)).0;
+        let suffix = if under { "/src" } else { "" };
+        let path = Path::parse(&format!("/home/example/Groves/{name}{suffix}"))?;
+        let (state, Command::List(id,_)) = step(state, Event::GoTo(path)) else {return Err(TestCaseError::fail("no listing"))};
+        prop_assert!(state.doors(None).is_none());
+        let state = step(state, Event::Listed(id, Ok(Listing::default()))).0;
+        prop_assert_eq!(state.doors(None).is_some(), matching && available && !under);
+    }
+}

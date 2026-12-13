@@ -44,7 +44,7 @@ fn paths(places: &Places) -> Result<BTreeMap<CommandId, Path>, CommandError> {
     }
     for g in places.groves.iter().flatten() {
         paths.insert(
-            CommandId::new(format!("place.g-{}", g.name))?,
+            CommandId::new(format!("place.g-{}", g.info.name))?,
             g.home.clone(),
         );
     }
