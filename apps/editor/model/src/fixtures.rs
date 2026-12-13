@@ -1,7 +1,10 @@
 //! Named states. Buffer content is fixture input for the text view, not editor state.
-use super::{Caret, DocumentId, Event, File, State, step};
+use super::{Caret, DocumentId, Event, File, SaveState, State, Tab, step};
 use alder_fileops::{EntryId, Mtime, Path, Size, Stamp};
-use alder_view::{Chip, Dye, IconName, Monogram, Text};
+use alder_view::{
+    Chip, Dye, IconName, Label, Lead, Monogram, Row, RowId, Section, Sidebar, Text, Tone, Trailing,
+    ViewError,
+};
 use std::num::NonZeroU32;
 
 /// The editor with nothing open.
@@ -63,6 +66,11 @@ pub fn lisbon() -> Option<(State, DocumentId)> {
 
 /// `17b-editor-code-dark`: the rust grove, with the caret in `model.rs`.
 pub fn rust_code() -> Option<(State, DocumentId)> {
+    let (fixture, id) = rust_fixture()?;
+    Some((fixture.state, id))
+}
+
+fn rust_fixture() -> Option<(Fixture, DocumentId)> {
     let location = Chip::Grove {
         monogram: Monogram::new('F').ok()?,
         dye: Dye::Slate,
@@ -85,6 +93,7 @@ pub fn rust_code() -> Option<(State, DocumentId)> {
         EntryId::new(2),
         "",
     )?;
+    let event = state.current()?;
     let state = open(
         state,
         &format!("{root}/Cargo.toml"),
@@ -99,17 +108,97 @@ pub fn rust_code() -> Option<(State, DocumentId)> {
         line: NonZeroU32::new(27)?,
         column: NonZeroU32::new(77)?,
     };
-    Some((step(state, Event::Caret(model, pos)).0, model))
+    let project = Project([
+        (model, "model.rs"),
+        (event, "event.rs"),
+        (manifest, "Cargo.toml"),
+    ]);
+    Some((
+        Fixture {
+            state: step(state, Event::Caret(model, pos)).0,
+            text: RUST_CODE_TEXT,
+            project: Some(project),
+        },
+        model,
+    ))
+}
+
+/// Explicit membership of the example project, not a guess from paths or open tabs.
+#[derive(Clone, Debug)]
+pub struct Project([(DocumentId, &'static str); 3]);
+
+impl Project {
+    pub fn document(&self, row: &RowId) -> Option<DocumentId> {
+        self.0
+            .iter()
+            .find(|(_, name)| *name == row.as_str())
+            .map(|(id, _)| *id)
+    }
+
+    /// Closed files remain listed but cannot be reopened by the fixture.
+    pub fn sidebar(&self, tabs: &[Tab]) -> Result<Option<Sidebar>, ViewError> {
+        let mut selected = None;
+        let mut rows = Vec::new();
+        for (id, name) in self.0 {
+            let tab = tabs.iter().find(|tab| tab.id == id);
+            let row = RowId::new(name)?;
+            if tab.is_some_and(|t| t.current) {
+                selected = Some(row.clone());
+            }
+            rows.push(Row {
+                id: row,
+                lead: Lead::None,
+                title: Text::new(name),
+                subtitle: None,
+                trailing: if tab.is_some_and(|t| t.status != SaveState::Saved) {
+                    Trailing::Dot(Tone::Neutral)
+                } else {
+                    Trailing::None
+                },
+                label: Label::new(name)?,
+                enabled: tab.is_some(),
+            });
+        }
+        if selected.is_none() {
+            return Ok(None);
+        }
+        Sidebar::new(
+            Label::new("Folder")?,
+            None,
+            vec![Section {
+                heading: Some(Text::new("alder")),
+                rows,
+            }],
+            selected,
+        )
+        .map(Some)
+    }
+}
+
+/// Fixture input for the current buffer and, when supplied, the Folder pane.
+pub struct Fixture {
+    pub state: State,
+    pub text: &'static str,
+    pub project: Option<Project>,
+}
+
+pub fn fixture(name: &str) -> Option<Fixture> {
+    let (state, text) = match name {
+        "empty" => (empty(), ""),
+        "lisbon" => (lisbon()?.0, LISBON_TEXT),
+        "rust-code" => return rust_fixture().map(|(fixture, _)| fixture),
+        _ => return None,
+    };
+    Some(Fixture {
+        state,
+        text,
+        project: None,
+    })
 }
 
 /// A fixture and the initial text for its current document only.
 pub fn named_with_text(name: &str) -> Option<(State, &'static str)> {
-    match name {
-        "empty" => Some((empty(), "")),
-        "lisbon" => lisbon().map(|(s, _)| (s, LISBON_TEXT)),
-        "rust-code" => rust_code().map(|(s, _)| (s, RUST_CODE_TEXT)),
-        _ => None,
-    }
+    fixture(name).map(|f| (f.state, f.text))
 }
 
 /// A fixture by name.

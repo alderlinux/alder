@@ -5,6 +5,7 @@
 
 mod chrome;
 mod commands;
+mod outline;
 mod window;
 
 use alder_editor_model as model;
@@ -22,6 +23,8 @@ struct Options {
     state: model::State,
     #[cfg(feature = "fixture")]
     fixture_text: Option<&'static str>,
+    #[cfg(feature = "fixture")]
+    project: Option<model::fixtures::Project>,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -43,6 +46,8 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         state,
         #[cfg(feature = "fixture")]
         fixture_text: None,
+        #[cfg(feature = "fixture")]
+        project: None,
     })
 }
 
@@ -75,11 +80,12 @@ fn parse(args: &[String]) -> Result<Options, String> {
     }
     #[cfg(feature = "fixture")]
     if let Some(name) = fixture {
-        let (state, text) = model::fixtures::named_with_text(name)
+        let input = model::fixtures::fixture(name)
             .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?;
-        let mut options =
-            prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
-        options.fixture_text = Some(text);
+        let mut options = prepare(input.state, scheme)
+            .map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
+        options.fixture_text = Some(input.text);
+        options.project = input.project;
         return Ok(options);
     }
     prepare(model::State::default(), scheme)

@@ -1,5 +1,44 @@
 # Editor
 
+## Markdown outline (#384)
+
+| Fixture | Headless GTK window, 1300 × 828 | Mockup |
+| --- | --- | --- |
+| `lisbon`, light | [Light](lisbon-outline-light.png) | [17-editor.png](../../../../design/mockups/17-editor.png) |
+| `lisbon`, warm charcoal | [Dark](lisbon-outline-dark.png) | [17-editor.png](../../../../design/mockups/17-editor.png) (structure; there is no dark version of the note) |
+
+### Comparison, light first
+
+- The [note](../../../../apps/editor/model/src/lisbon.md) has five headings on lines 1, 6, 11, 17 and 23. The last heading before the caret at line 20, column 25 is **Days**. Both shots show it in copper. The kit's rows are slightly taller, its heading markers smaller and its label weights, caption and indents slightly different from the drawing.
+- **169 words · 1 min read**, not the illustrative 152 words: the [model](../../../../apps/editor/model/src/outline.rs) counts whitespace-separated source tokens, including Markdown markup, and rounds up at 200 per minute (zero for empty text). The footer uses one weight and one line. It does **not** say “Saved as you type”: there is no autosave. “Saved” in the strip is fixture data.
+- The source still fills the pane; there is no preview, divider or preview marker. The [syntax comparison below](#generated-syntax-schemes-383) still applies to Lisbon's headings, emphasis, list markers, checkboxes, links, tables, inline code and quotation. The native gutter, band and thin caret still differ. No local scheme corrections.
+- The [original chrome differences](#original-tabbed-window-381-before-syntax-highlighting) remain: fullscreen without the desk or exterior shadow, slightly different header, switch and strip spacing, weights and icons, all tabs with a file icon and close button, filled Notes tag with pencil, dim preview/search/menu. The Outline is now populated. Warm charcoal uses the same layout.
+
+### Reproduce the outline captures
+
+```sh
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=6 -e XDG_CACHE_HOME=/src/target/xdg-cache'
+image/vm/dev-build.sh build --locked -p alder-editor --features fixture
+for scheme in light dark; do
+  image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/editor/lisbon-outline-$scheme.png" \
+    --size 1300x828 --with 'wtype -s 15000' -- target/debug/alder-editor --fixture lisbon --scheme "$scheme"
+done
+```
+
+### Behaviour checked
+
+The M1 scanner recognises top-level ATX headings outside backtick and tilde fences, not Setext headings, inline formatting, nested Markdown containers or code symbols. This is a pure scan, not the RFC's later tree-sitter parser. The GTK thread copies the front Markdown buffer after the `fast` token delay. One scan at a time runs off-thread. An edit disables old rows until refresh; switching documents clears them. A scan or click from an obsolete revision cannot navigate the new one. Moving the caret alone needs no new scan.
+
+In disposable Fedora Sway with a virtual pointer and `wtype`:
+
+- Clicked **Food to try**, then **Getting there**: the strip moved to lines 23 and 6, column 1, with the source still saved. Appending a word to the heading updated its row and the footer to 170 words. Ctrl+Z restored both without claiming a save.
+- Ctrl+Tab to **Groceries.md** showed zero headings and zero words. Entered two headings and a third inside a tilde fence: only the two outside appeared. Clicking the first moved to line 1. **Untitled 1** showed no Markdown outline. Returning to Lisbon restored its own selection. With 40 generated headings in Groceries, the sidebar scrolled to the last row and back to the first with Ctrl+Home.
+- The GTK tests (`cargo test --locked -p alder-editor --features fixture -- --ignored` on a disposable display) also checked stale buttons, switching away and back during an outstanding scan, the preamble, undo and scheme changes. No real desktop session or large-file budget was tested.
+
+### Folder boundary (#444)
+
+There is no open-project/root contract in Editor yet. A tab's parent folder or grove chip does not identify a project. The shared launcher supports `ShowItems`, but there is no live project to hand it. The regular window and Lisbon show the kit's **No project open** state. Only `--fixture rust-code` supplies an explicit flat example project. In Sway, Folder showed the three example files, the unsaved dot on Cargo.toml and the current tab in copper. Clicking event.rs selected its tab; closing it left its row disabled. **Show in Files** is disabled in the fixture. No project discovery, directory reads, file management or external launch takes place.
+
 ## Generated syntax schemes (#383)
 
 | Fixture | Headless GTK window, 1300 × 828 | Mockup |
@@ -20,6 +59,8 @@ Editor uses GtkSourceView 5.22's own definitions and the [generated XML](../../.
 - **Both:** As in the original window captures below, the kit's spacing, shadows, weights, icons, switches and strip differ slightly. All tabs use file-text icons and have close buttons even when inactive or marked with an unsaved dot. The sidebar shows only the section heading. Search, menu and preview are dim. Fullscreen shots omit the desktop, taskbar and exterior shadow. The thinner blinking caret, native gutter spacing, full ink-3 numbers, bold ink-2 current number and stronger fill-2 band excluding the gutter differ from the drawings (#897). No local overrides for these or the syntax differences (#437).
 
 ### Reproduce the syntax captures
+
+From the repository root at `c18cde4`, before the outline was added:
 
 ```sh
 export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=6 -e XDG_CACHE_HOME=/src/target/xdg-cache'

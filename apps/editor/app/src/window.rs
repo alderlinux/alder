@@ -2,6 +2,7 @@
 use crate::{
     chrome::{self, SendEvent},
     commands::Commands,
+    outline::OutlinePane,
 };
 use alder_editor_model::{
     self as model, Caret, Command, DocumentId, Event, SaveState, State, Tab, WindowView,
@@ -23,6 +24,9 @@ struct Window {
     state: RefCell<State>,
     shown: RefCell<Vec<Tab>>,
     header: chrome::Tabs,
+    outline: Rc<OutlinePane>,
+    #[cfg(feature = "fixture")]
+    project: Option<(gtk::Box, model::fixtures::Project)>,
     strip: gtk::Box,
     position: gtk::Label,
     stack: gtk::Stack,
@@ -43,7 +47,10 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         .build();
     chrome::install_style(&WidgetExt::display(&window), &tokens)?;
     register_schemes();
-    let (side, show) = chrome::sidebar().map_err(|e| e.to_string())?;
+    let outline = OutlinePane::new(&tokens)?;
+    let folder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    folder.append(&chrome::no_project().map_err(|e| e.to_string())?);
+    let (side, show) = chrome::sidebar(&outline.root, &folder);
     let header = chrome::Tabs::new(&window, &show).map_err(|e| e.to_string())?;
     let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     strip.add_css_class("editor-strip");
@@ -81,6 +88,9 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         state: RefCell::new(options.state.clone()),
         shown: RefCell::default(),
         header,
+        outline,
+        #[cfg(feature = "fixture")]
+        project: options.project.clone().map(|project| (folder, project)),
         strip,
         position,
         stack,
@@ -192,6 +202,9 @@ impl Window {
                 event,
                 Event::Select(_) | Event::Close(_) | Event::NewUntitled
             );
+            if let Event::TextChanged(id) = &event {
+                ui.outline.changed(*id);
+            }
             let (state, message) = apply(ui.state.take(), event);
             ui.state.replace(state);
             if let Some(message) = message {
@@ -219,6 +232,12 @@ impl Window {
         let changed = *self.shown.borrow() != tabs;
         if changed {
             self.header.show(&tabs, &self.sender());
+            #[cfg(feature = "fixture")]
+            if let Some((folder, project)) = &self.project
+                && let Err(error) = chrome::folder(folder, project, &tabs, self.sender())
+            {
+                tracing::error!(%error, "cannot display example project");
+            }
             self.pages.borrow_mut().retain(|id, page| {
                 if tabs.iter().any(|t| t.id == *id) {
                     return true;
@@ -230,6 +249,7 @@ impl Window {
         }
         self.strip.set_visible(strip.is_some());
         let Some((id, strip)) = self.state.borrow().current().zip(strip) else {
+            self.outline.clear();
             self.stack.set_visible_child(&self.empty);
             return;
         };
@@ -237,6 +257,7 @@ impl Window {
             chrome::strip(&self.strip, &strip, &self.position);
         }
         if !focus {
+            self.outline.follow(strip.caret.line);
             return;
         }
         let page = self
@@ -258,7 +279,12 @@ impl Window {
             })
             .clone();
         self.stack.set_visible_child(&page);
-        if let Some(view) = page.child() {
+        if let Some(view) = page.child().and_downcast::<View>() {
+            if strip.language == model::Language::Markdown {
+                self.outline.show(id, &view, strip.caret.line);
+            } else {
+                self.outline.clear();
+            }
             view.grab_focus();
         }
     }
@@ -386,7 +412,10 @@ mod tests {
     #[test]
     #[ignore = "requires a disposable GTK display"]
     fn source_seeds_before_listening_and_reports_only_its_own_edits() {
-        gtk::init().unwrap();
+        gtk::test_synced(check_source);
+    }
+
+    fn check_source() {
         sourceview5::init();
         register_schemes();
         let (state, id) = model::fixtures::lisbon().unwrap();

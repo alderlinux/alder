@@ -133,6 +133,8 @@ Assumed, not shown: that Podman names a container's cgroup `libpod-<id>` (which 
 
 `alder-editor-model`, and for AD the privileged helper (`alder-admin`, `alder-admind`). Stated in the [Alder Editor RFC](rfcs/2026-12-12-alder-editor.md). Editor also relies on F9 and KB1 to KB3 as stated on this page. Tracked in the issues of the `Apps: Editor` milestone (ED) and #763 (AD).
 
+The Markdown outline (#384) has two additional model properties: `outline_is_ordered_and_current_is_last_at_or_before_caret` checks source order, levels and the current heading against a reverse scan on arbitrary strings; `fenced_headings_are_not_listed` checks generated ATX headings around backtick and tilde fences. These cover a top-level scan, not a complete Markdown parser. The separate GTK test `live_rows_follow_only_the_latest_revision_of_the_front_buffer` requires a disposable display.
+
 | Claim | Statement | How |
 | --- | --- | --- |
 | ED1 `no_edit_closed_away` | A document with edits that are in no file is removed only by a command that keeps its text or by the person discarding it; exactly one document is current when any is open. | Property-tested in `alder-editor-model` (`ed1_no_edit_closed_away`) across all document events, including stale completions. Checks the matching Keep acknowledgement, not draft durability (#386). |

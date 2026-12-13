@@ -3,8 +3,7 @@ use alder_editor_model::{Event, SaveState, Strip, Tab};
 use alder_tokens::Tokens;
 use alder_ui::widgets::{self, WindowAction};
 use alder_view::{
-    Action, ActionId, Chip, Header, HeaderForm, IconName, Label, Section, Sidebar, Text, Tool,
-    ViewError,
+    Action, ActionId, Chip, EmptyState, Header, HeaderForm, IconName, Label, Text, Tool, ViewError,
 };
 use libadwaita::{
     self as adw,
@@ -38,7 +37,7 @@ fn button(glyph: &str, fallback: &str, name: &str) -> gtk::Button {
     button
 }
 
-pub fn sidebar() -> Result<(gtk::Box, gtk::Button), ViewError> {
+pub fn sidebar(outline: &gtk::Box, folder: &gtk::Box) -> (gtk::Box, gtk::Button) {
     let side = gtk::Box::new(Vertical, 0);
     side.add_css_class("editor-side");
     side.set_hexpand(false);
@@ -66,19 +65,8 @@ pub fn sidebar() -> Result<(gtk::Box, gtk::Button), ViewError> {
     head.append(&hide);
     let pages = gtk::Stack::new();
     pages.set_vexpand(true);
-    // #384 supplies the outline rows; this switch selects real, empty kit sidebars.
-    for name in ["Outline", "Folder"] {
-        let view = Sidebar::new(
-            Label::new(name)?,
-            None,
-            vec![Section {
-                heading: Some(Text::new(name)),
-                rows: Vec::new(),
-            }],
-            None,
-        )?;
-        pages.add_titled(&widgets::sidebar(&view, |_| {}, |_| {}), Some(name), name);
-    }
+    pages.add_titled(outline, Some("outline"), "Outline");
+    pages.add_titled(folder, Some("folder"), "Folder");
     let switch = gtk::StackSwitcher::builder()
         .stack(&pages)
         .hexpand(true)
@@ -88,7 +76,53 @@ pub fn sidebar() -> Result<(gtk::Box, gtk::Button), ViewError> {
     head.append(&switch);
     side.append(&head);
     side.append(&pages);
-    Ok((side, show))
+    (side, show)
+}
+
+pub fn no_project() -> Result<gtk::Widget, ViewError> {
+    let view = EmptyState {
+        icon: IconName::new("folder")?,
+        title: Text::new("No project open"),
+        body: None,
+        actions: Vec::new(),
+    };
+    let empty = widgets::empty_state(&view, |_| {});
+    empty.set_vexpand(true);
+    Ok(empty)
+}
+
+#[cfg(feature = "fixture")]
+pub fn folder(
+    root: &gtk::Box,
+    project: &alder_editor_model::fixtures::Project,
+    tabs: &[Tab],
+    send: SendEvent,
+) -> Result<(), ViewError> {
+    clear(root);
+    if let Some(view) = project.sidebar(tabs)? {
+        let project = project.clone();
+        let list = widgets::sidebar(
+            &view,
+            move |row| {
+                if let Some(id) = project.document(row) {
+                    send(Event::Select(id));
+                }
+            },
+            |_| {},
+        );
+        list.set_vexpand(true);
+        root.append(&list);
+        root.append(
+            &gtk::Button::builder()
+                .label("Show in Files")
+                .sensitive(false)
+                .tooltip_text("Not available in a fixture")
+                .build(),
+        );
+    } else {
+        root.append(&no_project()?);
+    }
+    Ok(())
 }
 
 fn tools(window: &adw::ApplicationWindow) -> Result<gtk::Widget, ViewError> {
@@ -277,6 +311,11 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
     };
     let css = format!(
         r#"
+.outline-caption {{ padding: {inset}px {inset}px 0; color: @alder-ink-3; font-size: {small_text}px; }}
+.outline-caption label:first-child {{ font-weight: bold; font-size: {caption}px; }}
+.outline-title {{ font-weight: bold; }}
+.outline-marker {{ min-width: {close}px; font-family: var(--editor-font-mono); font-size: {caption}px; font-weight: bold; color: @alder-ink-3; }}
+.outline-footer {{ padding: {foot}px {inset}px; border-top: {hair}px solid @alder-hairline; color: @alder-ink-2; font-size: {small_text}px; }}
 .editor-bar {{ background: @alder-paper; box-shadow: inset 0 -{hair}px @alder-hairline; padding-left: {pad}px; }}
 .editor-side {{ min-width: {sidebar}px; background: @alder-paper-side; border-right: {hair}px solid @alder-hairline; }}
 .editor-bar .alder-tool:disabled {{ color: @alder-ink-2; }}
@@ -301,7 +340,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .editor-strip .position {{ margin: 0 {space}px; }}
 .editor-strip .saved {{ color: @alder-ok; }}
 .editor-strip .save-state {{ color: @alder-ink-2; }}
-.editor-source {{ --editor-font-mono: "{mono}", monospace; }}
+.editor-source, .editor-side {{ --editor-font-mono: "{mono}", monospace; }}
 .editor-source, .editor-source * {{ font-family: var(--editor-font-mono); font-size: {size}px; }}
 "#,
         sidebar = app("sidebar-width")? + app("tool")? + app("header-gap")?,
@@ -320,6 +359,9 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
         close = app("chip-height")?,
         small = app("icon-sm")?,
         size = tokens.type_size("body"),
+        small_text = tokens.type_size("small"),
+        caption = tokens.type_size("caption"),
+        foot = app("caption-pad-top")?,
         mono = tokens.font("mono").ok_or("missing mono family")?,
     );
     let provider = gtk::CssProvider::new();
