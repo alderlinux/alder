@@ -136,7 +136,8 @@ pub use search::{
 };
 pub use servers::{
     AddressError, AskFor, CONNECT_TIMEOUT, ConnectError, ConnectId, Credentials, Keep,
-    RECENT_LIMIT, Scheme, Server, ServerAddress, ServerEvent, ServerKind, Servers,
+    RECENT_LIMIT, Scheme, Server, ServerAddress, ServerEvent, ServerKind, Servers, Trust,
+    TrustKind, TrustQuestion,
 };
 pub use trash::{ExpiryPermit, TRASH_DAYS, TrashPlace, expired, expires};
 pub use types::{

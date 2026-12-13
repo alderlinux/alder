@@ -13,6 +13,10 @@
 //!   `Failed(`[`ConnectError`]`)`. Every connect ends in exactly one of `Connected`, `Failed` or
 //!   a `Failed(Cancelled)` (F17). Waiting for the person's answer is not "unanswered": the
 //!   caller answers or cancels.
+//! - A server that cannot prove who it is (an SSH host key seen for the first time or changed, a
+//!   TLS certificate the system does not trust) is a `NeedsTrust` before anything else, answered
+//!   with [`Servers::trust`] (`Once`, `Always`, `No`; `No` ends as `Failed(NotTrusted)`). With
+//!   nobody subscribed the defaults apply (see [`Servers::trust`]).
 //! - A server that does not answer is `Failed(Unreachable)` **within [`CONNECT_TIMEOUT`] (20
 //!   seconds)**, whatever else is going on. Wrong credentials ask again, up to three times, and
 //!   then fail as `WrongCredentials`: never as `Unreachable`.
@@ -298,6 +302,44 @@ pub enum ConnectError {
     Cancelled,
 }
 
+/// What a server vouches for itself with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrustKind {
+    /// An SSH host key (SFTP).
+    HostKey,
+    /// A TLS certificate the system does not trust (WebDAV over https, FTP over TLS).
+    Certificate,
+}
+
+/// What the person is asked about a server's identity (the drawn Connect dialog, #851).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrustQuestion {
+    pub kind: TrustKind,
+    /// The server as the person typed it.
+    pub host: String,
+    /// The fingerprint as the server shows it, to be compared by eye.
+    pub fingerprint: String,
+    /// Who signed a certificate (none for a host key, or a self-signed certificate).
+    pub signer: Option<String>,
+    /// When a certificate expires, as a date (none for a host key).
+    pub expires: Option<String>,
+    /// Set when Alder has seen this server before with another identity: the dangerous case.
+    /// The GIO adapter never sets it: ssh refuses a changed host key before GVfs can ask, so that
+    /// connect ends as `NotTrusted` with no question.
+    pub changed: bool,
+}
+
+/// The answer to a [`ServerEvent::NeedsTrust`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trust {
+    /// For this connection only.
+    Once,
+    /// Remember the identity; the next connect to this server does not ask.
+    Always,
+    /// Do not connect: the connect ends as [`ConnectError::NotTrusted`].
+    No,
+}
+
 /// Where a server comes from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServerKind {
@@ -335,6 +377,14 @@ pub enum ServerEvent {
         ask_for: AskFor,
         again: bool,
     },
+    /// A connect needs the person to vouch for the server's identity (an SSH host key seen for
+    /// the first time or changed, a certificate the system does not trust), answered with
+    /// [`Servers::trust`]. It comes before any `NeedsCredentials`. Nothing is sent to a server
+    /// until it is answered, and the 20 seconds do not run while it waits.
+    NeedsTrust {
+        id: ConnectId,
+        question: TrustQuestion,
+    },
     Connected {
         id: ConnectId,
         place: Path,
@@ -367,6 +417,14 @@ pub trait Servers {
         credentials: Credentials,
         keep: Keep,
     ) -> Result<(), FsError>;
+
+    /// Answers a `NeedsTrust`. [`FsError::NoSuchConnection`] if `id` is not waiting for one.
+    ///
+    /// With nobody subscribed there is nobody to ask, and the defaults apply: a host key seen
+    /// for the first time is accepted and remembered (as `ssh -o StrictHostKeyChecking=accept-new`
+    /// does); a changed host key and an untrusted certificate end as
+    /// [`ConnectError::NotTrusted`].
+    fn trust(&mut self, id: ConnectId, answer: Trust) -> Result<(), FsError>;
 
     /// Gives up on a connect that has not ended: it ends as `Failed(Cancelled)`.
     fn cancel(&mut self, id: ConnectId) -> Result<(), FsError>;

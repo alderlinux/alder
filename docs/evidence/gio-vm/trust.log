@@ -1,0 +1,92 @@
+# #850: the trust question, run for real in the dev VM (throwaway SFTP and WebDAV-TLS containers on the host)
+
+######## 1. SFTP, host key seen for the first time: NeedsTrust, answer Once
+[  16.44] > connect sftp://10.0.2.2:2223/
+[  16.44]   connect -> Ok(ConnectId(1))
+[  16.51] SERVER EVENT NeedsTrust { id: ConnectId(1), question: TrustQuestion { kind: HostKey, host: "10.0.2.2", fingerprint: "", signer: None, expires: None, changed: false } }
+[  20.65] > trust 1 once
+[  20.65]   trust Once -> Ok(())
+[  20.72] SERVER EVENT NeedsCredentials { id: ConnectId(1), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: false, password: true }, again: false }
+[  23.84] > answer (credentials)
+[  23.84]   answer -> Ok(())
+RAW mount-added 10.0.2.2
+[  23.90] SERVER EVENT Connected { id: ConnectId(1), place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("sftp:host=10.0.2.2,port=2223")]) }
+[  29.06] > servers
+[  29.07]   Ok([Server { name: "10.0.2.2", address: ServerAddress { scheme: Sftp, user: None, host: "10.0.2.2", port: Some(2223), path: "/" }, kind: Connected { place: Path([Name("run"), Name("user"),
+
+######## 2. SFTP, host key changed (the server was recreated): ssh refuses it, GVfs does not ask: NotTrusted
+[   2.25] > connect sftp://10.0.2.2:2223/
+[   2.25]   connect -> Ok(ConnectId(1))
+[   2.32] SERVER EVENT Failed { id: ConnectId(1), error: NotTrusted }
+######## 3. WebDAV, self-signed certificate, not in the system store: NeedsTrust, No
+[   7.79] > connect https://10.0.2.2:8443/
+[   7.79]   connect -> Ok(ConnectId(2))
+[   7.91] SERVER EVENT NeedsTrust { id: ConnectId(2), question: TrustQuestion { kind: Certificate, host: "10.0.2.2", fingerprint: "E8 D7 A2 18 02 46 77 53 F8 AC 94 2F CD 52 C7 AB 12 D7 33 66", signer: None, expires: Some("12/15/26"), changed: false } }
+[  13.01] > trust 2 no
+[  13.01]   trust No -> Ok(())
+[  13.02] SERVER EVENT Failed { id: ConnectId(2), error: NotTrusted }
+[  18.18] > servers
+[  18.18]   Ok([])
+######## 4. the same certificate, answered Once: connects (after the password)
+[  19.40]   connect -> Ok(ConnectId(3))
+[  19.51] SERVER EVENT NeedsTrust { id: ConnectId(3), question: TrustQuestion { kind: Certificate, host: "10.0.2.2", fin
+[  24.57] > trust 3 once
+[  24.57]   trust Once -> Ok(())
+[  24.59] SERVER EVENT NeedsCredentials { id: ConnectId(3), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: false, password: true }, again: false }
+[  28.77] > answer (credentials)
+[  28.77]   answer -> Ok(())
+RAW mount-added 10.0.2.2:8443
+[  28.82] SERVER EVENT Connected { id: ConnectId(3), place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("dav:host=10.0.2.2,port=8443,ssl=true")]) }
+[  35.01] > ls /run/user/1000/gvfs/dav:host=10.0.2.2,port=8443,ssl=true
+[  35.01]   0 entries:
+[  38.20] > disconnect /run/user/1000/gvfs/dav:host=10.0.2.2,port=8443,ssl=true
+RAW mount-removed 10.0.2.2:8443
+[  38.20]   disconnect -> Ok(())
+[  38.20] SERVER EVENT Disconnected { place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("dav:host
+######## 5. Once was not remembered: asks again; this time Always
+[  42.41]   connect -> Ok(ConnectId(4))
+[  42.53] SERVER EVENT NeedsTrust { id: ConnectId(4), question: TrustQuestion { kind: Certificate, host: "10.0.2.2", fin
+[  47.63] > trust 4 always
+[  47.63]   trust Always -> Ok(())
+[  47.65] SERVER EVENT NeedsCredentials { id: ConnectId(4), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: false, password: true }, again: false }
+[  51.84] > answer (credentials)
+[  51.84]   answer -> Ok(())
+RAW mount-added 10.0.2.2:8443
+[  51.85] SERVER EVENT Connected { id: ConnectId(4), place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("dav:host=10.0.2.2,port=8443,ssl=true")]) }
+[  58.07] > disconnect /run/user/1000/gvfs/dav:host=10.0.2.2,port=8443,ssl=true
+RAW mount-removed 10.0.2.2:8443
+[  58.08]   disconnect -> Ok(())
+[  58.08] SERVER EVENT Disconnected { place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("dav:host
+######## 6. Always was remembered: no question, straight to the password
+[  62.23] > connect https://10.0.2.2:8443/
+[  62.23]   connect -> Ok(ConnectId(5))
+[  62.35] SERVER EVENT NeedsCredentials { id: ConnectId(5), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: false, password: true }, again: false }
+[  67.44] > cancel 5
+[  67.44]   cancel -> Ok(())
+[  67.44] SERVER EVENT Failed { id: ConnectId(5), error: Cancelled }
+recent https://10.0.2.2:8443/
+trust 10.0.2.2 E8 D7 A2 18 02 46 77 53 F8 AC 94 2F CD 52 C7 AB 12 D7 33 66
+
+######## 7. Nobody subscribed (mute): the defaults. Untrusted certificate: declined, never asks
+[   2.23] > mute
+[   2.23]   server events muted (no subscriber)
+[   3.44] > connect https://10.0.2.2:8443/
+[   3.44]   connect -> Ok(ConnectId(1))
+[   9.62] > trust 1 once
+[   9.62]   trust Once -> Err(NoSuchConnection(ConnectId(1)))
+[  10.83] > servers
+[  10.83]   Ok([])
+######## 8. Nobody subscribed: SSH host key seen for the first time is accepted (known_hosts gains it), then the password is asked
+known_hosts: empty
+[  12.25] > connect sftp://10.0.2.2:2223/
+[  12.25]   connect -> Ok(ConnectId(2))
+[  17.48] > trust 2 once
+[  17.48]   trust Once -> Err(NoSuchConnection(ConnectId(2)))
+[  18.69] > answer (credentials)
+[  18.69]   answer -> Ok(())
+RAW mount-added 10.0.2.2
+[  24.88] > servers
+[  24.88]   Ok([Server { name: "10.0.2.2", address: ServerAddress { scheme: Sftp, user: None, host: "10.0.2.2", port: Some(2223), path: "/"
+[10.0.2.2]:2223 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBpzJEat
+[10.0.2.2]:2223 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlz
+[10.0.2.2]:2223 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDUaD+H
