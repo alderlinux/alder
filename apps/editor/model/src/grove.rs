@@ -15,25 +15,26 @@ use groves_core::{
 };
 use std::path::PathBuf;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CodeError {
-    Unavailable,
+    Unavailable(groves_core::port::PortError),
     Gone,
-    Catalogue,
+    Catalogue(alder_apps::AppsError),
     NoOffer,
-    Refused,
-    Launch,
+    Refused(open::Refused),
+    Launch(open::RunError),
 }
 
 impl CodeError {
-    pub fn message(self) -> &'static str {
+    /// Keep port diagnostics out of user-facing messages.
+    pub fn message(&self) -> &'static str {
         match self {
-            Self::Unavailable => "Groves is unavailable.",
+            Self::Unavailable(_) => "Groves is unavailable.",
             Self::Gone => "The grove is no longer available.",
-            Self::Catalogue => "Cannot list installed apps.",
+            Self::Catalogue(_) => "Cannot list installed apps.",
             Self::NoOffer => "VS Code is unavailable in this grove.",
-            Self::Refused => "Cannot open this folder in VS Code.",
-            Self::Launch => "Could not open this folder in VS Code.",
+            Self::Refused(_) => "Cannot open this folder in VS Code.",
+            Self::Launch(_) => "Could not open this folder in VS Code.",
         }
     }
 }
@@ -96,9 +97,9 @@ impl GroveFolder {
         apps: &dyn Apps,
         launcher: &dyn Launcher,
     ) -> Result<(), CodeError> {
-        let list = groves.list().map_err(|_| CodeError::Unavailable)?;
+        let list = groves.list().map_err(CodeError::Unavailable)?;
         self.confirmed(&list).ok_or(CodeError::Gone)?;
-        let snapshot = Snapshot::read(apps, &[]).map_err(|_| CodeError::Catalogue)?;
+        let snapshot = Snapshot::read(apps, &[]).map_err(CodeError::Catalogue)?;
         let target = Target::Path(self.folder.clone());
         let offer = open::offers(&target, &snapshot, &list)
             .into_iter()
@@ -107,8 +108,8 @@ impl GroveFolder {
                     && offer.place == Place::Grove(self.name.clone())
             })
             .ok_or(CodeError::NoOffer)?;
-        let steps = open::plan(&offer, &snapshot, &list).map_err(|_| CodeError::Refused)?;
-        open::run(&steps, groves, launcher).map_err(|_| CodeError::Launch)
+        let steps = open::plan(&offer, &snapshot, &list).map_err(CodeError::Refused)?;
+        open::run(&steps, groves, launcher).map_err(CodeError::Launch)
     }
 }
 
@@ -189,10 +190,12 @@ mod tests {
         list[0].home = "/elsewhere".into();
         assert!(state.current_folder(&roots, &list).is_none());
         let launcher = FakeLauncher::new();
-        assert_eq!(
+        assert!(matches!(
             folder.open_in_code(&FakeGroves::unavailable(), &apps, &launcher),
-            Err(CodeError::Unavailable)
-        );
+            Err(CodeError::Unavailable(
+                groves_core::port::PortError::Unavailable(_)
+            ))
+        ));
         assert_eq!(
             folder.open_in_code(&groves, &FakeApps::default(), &launcher),
             Err(CodeError::NoOffer)
@@ -200,7 +203,10 @@ mod tests {
         launcher.fail_next(LaunchError::Failed("refused".into()));
         assert_eq!(
             folder.open_in_code(&groves, &apps, &launcher),
-            Err(CodeError::Launch)
+            Err(CodeError::Launch(open::RunError::Launch {
+                at: 0,
+                error: LaunchError::Failed("refused".into()),
+            }))
         );
         let name = GroveName::parse("rust").unwrap();
         groves.set_state(&name, GroveState::Deleting, None);
