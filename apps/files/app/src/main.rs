@@ -24,8 +24,16 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
     let (state, command) = model::step(state, model::Event::Started);
     match command {
         model::Command::None => (),
+        model::Command::List(..) | model::Command::Open(..) => {
+            return Err("unexpected command at startup".into());
+        }
     }
-    let view = model::view(&state).map_err(|e| e.to_string())?;
+    let view = match model::view(&state).map_err(|e| e.to_string())? {
+        model::WindowView::Empty(view) => view,
+        model::WindowView::Browser(_) => {
+            return Err("this window cannot draw the browser yet".into());
+        }
+    };
     Ok(Options {
         scheme,
         icon: view.icon.as_str().into(),
@@ -63,6 +71,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
     #[cfg(feature = "fixture")]
     if let Some(name) = fixture {
         let state = model::fixtures::named(name)
+            .map_err(|e| format!("--fixture {name:?}: {e}"))?
             .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?;
         return prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"));
     }
@@ -143,14 +152,19 @@ mod tests {
 
     #[cfg(feature = "fixture")]
     #[test]
-    fn fixture_mode_selects_only_named_states() {
-        let empty = parse(&args(&["--fixture", "empty"])).unwrap();
-        let expected = prepare(model::fixtures::empty(), AppScheme::System).unwrap();
+    fn fixture_mode_selects_only_named_states() -> Result<(), String> {
+        let empty = parse(&args(&["--fixture", "empty"]))?;
+        let expected = prepare(model::fixtures::empty(), AppScheme::System)?;
         assert_eq!((empty.icon, empty.title), (expected.icon, expected.title));
+        let home = parse(&args(&["--fixture", "home"]));
+        assert!(
+            matches!(home, Err(e) if e.contains("home") && e.contains("cannot draw the browser"))
+        );
         let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));
         assert!(matches!(refused, Err(e) if e.contains("only one fixture")));
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());
         assert!(parse(&args(&["--fixture"])).is_err());
+        Ok(())
     }
 
     #[cfg(not(feature = "fixture"))]

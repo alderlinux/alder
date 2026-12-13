@@ -1,0 +1,151 @@
+//! The three single-browser claims from the Files RFC.
+use super::*;
+use alder_fileops::{Mtime, Size};
+use proptest::prelude::*;
+
+fn item(name: Name, id: u64, kind: EntryKind, bytes: u64, millis: u64) -> Item {
+    let size = Size::new(bytes);
+    let mtime = Mtime::new(millis);
+    Item::from(Entry {
+        name,
+        kind,
+        size,
+        mtime,
+        stamp: Stamp {
+            id: EntryId::new(id),
+            size,
+            mtime,
+            hash: None,
+        },
+    })
+}
+
+proptest! {
+    #[test]
+    fn fl1_history_round_trips(tape in prop::collection::vec(0..10u8, 1..64)) {
+        let mut state = State::default();
+        for op in tape {
+            let event = match op {
+                0 => Event::Back,
+                1 => Event::Forward,
+                2 => Event::Up,
+                n => Event::GoTo(Path::parse(&format!("/a/{n}"))?),
+            };
+            state = step(state, event).0;
+            if let Some(previous) = state.back.last() {
+                let (back, cmd) = step(state.clone(), Event::Back);
+                prop_assert_eq!(back.current(), Some(previous));
+                prop_assert!(matches!(cmd, Command::List(..)));
+                let (forward, cmd) = step(back, Event::Forward);
+                prop_assert!(matches!(cmd, Command::List(..)));
+                prop_assert_eq!(forward.current(), state.current());
+                prop_assert_eq!(&forward.back, &state.back);
+                prop_assert_eq!(&forward.forward, &state.forward);
+            }
+        }
+    }
+
+    #[test]
+    fn fl2_selection_is_listed(tape in prop::collection::vec((0..7u8, 0..16u64), 1..64)) {
+        let path = Path::root();
+        let mut state = step(State::default(), Event::GoTo(path.clone())).0;
+        let entry = |id| -> Result<Item, alder_fileops::PathError> {
+            Ok(item(Name::new(&format!("file-{id}"))?, id, EntryKind::File, id, 0))
+        };
+        for (op, id) in tape {
+            let key = entry(id)?.key();
+            let old = state.selection.clone();
+            let event = match op {
+                0..=2 => {
+                    let (loading, command) = step(state, Event::GoTo(path.clone()));
+                    state = loading;
+                    let Command::List(request, _) = command else { return Err(TestCaseError::fail("not loading")) };
+                    let entries = (0..id).map(entry).collect::<Result<Vec<_>, _>>()?;
+                    Event::Listed(request, Ok(Listing { entries, ..Listing::default() }))
+                }
+                3 => Event::Select(vec![key.clone(), entry(1)?.key()]),
+                4 => Event::Activate(key.clone()),
+                5 => Event::GoTo(Path::parse("/other")?),
+                _ => Event::ViewChanged(ViewMode::List),
+            };
+            let before = state.entries().iter().find(|e| e.key() == key).map(|e| e.entry.stamp);
+            let (next, command) = step(state, event);
+            if op == 4 {
+                let expected = before.map_or(Command::None, |stamp| Command::Open(path.join(&key.name), stamp));
+                prop_assert_eq!(command, expected);
+            }
+            state = next;
+            let listed: BTreeSet<_> = state.entries().iter().map(Item::key).collect();
+            prop_assert!(state.selection.is_subset(&listed));
+            if op <= 2 {
+                prop_assert_eq!(&state.selection, &old.intersection(&listed).cloned().collect());
+            } else if op == 3 {
+                let requested = BTreeSet::from([key, entry(1)?.key()]);
+                prop_assert_eq!(&state.selection, &requested.intersection(&listed).cloned().collect());
+            }
+        }
+    }
+
+    #[test]
+    fn fl3_sort_is_total(input in prop::collection::btree_map(
+        "[aAbBéÉ]{1,4}(\\.[aAbB])?", (0..3u8, 0..4u64, 0..4u64, any::<u16>()), 1..26
+    )) {
+        let mut entries = Vec::new();
+        let mut shuffled = Vec::new();
+        for (name, (kind, bytes, millis, rank)) in input {
+            let kind = match kind { 0 => EntryKind::Folder, 1 => EntryKind::File, _ => EntryKind::Link };
+            let entry = item(Name::new(&name)?, u64::try_from(entries.len())?, kind, bytes, millis);
+            shuffled.push((rank, entry.clone()));
+            entries.push(entry);
+        }
+        shuffled.sort_by_key(|(rank, _)| *rank);
+        let permuted: Vec<_> = shuffled.into_iter().map(|(_, e)| e).collect();
+        for field in [SortField::Name, SortField::Size, SortField::Modified, SortField::Type] {
+            for descending in [false, true] {
+                for folders_first in [false, true] {
+                    let sort = Sort { field, descending, folders_first };
+                    let mut a = entries.clone();
+                    let mut b = permuted.clone();
+                    sort.apply(&mut a);
+                    sort.apply(&mut b);
+                    prop_assert_eq!(&a, &b);
+                    // For every pair, including non-neighbours, the ranking alone must agree
+                    // with the whole listing even if the pair arrived in the other order.
+                    for (i, last) in a.iter().enumerate() {
+                        for first in a.iter().take(i) {
+                            let mut pair = [last.clone(), first.clone()];
+                            sort.apply(&mut pair);
+                            prop_assert_eq!(pair, [first.clone(), last.clone()]);
+                        }
+                    }
+                    for (left, right) in a.iter().zip(a.iter().skip(1)) {
+                        let (l, r) = (&left.entry, &right.entry);
+                        if folders_first && (l.kind == EntryKind::Folder) != (r.kind == EntryKind::Folder) {
+                            prop_assert_eq!(l.kind, EntryKind::Folder);
+                            continue;
+                        }
+                        let (l, r) = if descending { (r, l) } else { (l, r) };
+                        let order = match field {
+                            SortField::Name => l.name.as_str().to_lowercase().cmp(&r.name.as_str().to_lowercase()),
+                            SortField::Size => l.size.cmp(&r.size),
+                            SortField::Modified => l.mtime.cmp(&r.mtime),
+                            SortField::Type => {
+                                let kind = |e: &Entry| match e.kind {
+                                    EntryKind::Folder => (0, None),
+                                    EntryKind::File => (1, e.name.as_str().split('.').nth(1).map(str::to_lowercase)),
+                                    EntryKind::Link => (2, None),
+                                };
+                                kind(l).cmp(&kind(r))
+                            }
+                        };
+                        prop_assert!(!order.is_gt());
+                    }
+                }
+            }
+        }
+        let mut expected = entries.clone();
+        expected.sort_by_key(|e| (e.entry.kind != EntryKind::Folder, e.entry.name.as_str().to_lowercase()));
+        Sort::default().apply(&mut entries);
+        prop_assert_eq!(entries, expected);
+    }
+}

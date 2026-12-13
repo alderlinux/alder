@@ -1,0 +1,191 @@
+use alder_fileops::{GroveName, Path, Volume};
+use alder_view::{
+    Action, ActionId, Brand, Chip, Dye, IconName, Label, Lead, Monogram, Row, RowId, Section,
+    Sidebar, Text, Tone, Trailing, ViewError,
+};
+
+use crate::messages::bytes;
+
+/// The caller supplies the order, identity, location and appearance of groves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Grove {
+    /// Stable name for the row id and the chip.
+    pub name: GroveName,
+    /// The folder represented by this row.
+    pub home: Path,
+    /// Distribution letter.
+    pub monogram: Monogram,
+    /// Token role for the monogram.
+    pub dye: Dye,
+    /// Whether to show a running dot.
+    pub running: bool,
+}
+
+impl Grove {
+    pub(crate) fn chip(&self) -> Chip {
+        Chip::Grove {
+            monogram: self.monogram,
+            dye: self.dye,
+            name: Text::new(self.name.as_str()),
+        }
+    }
+}
+
+/// Sidebar data from the caller; never inferred from the process environment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Places {
+    /// The user’s home path when known.
+    pub home: Option<Path>,
+    /// Groves in display order. Empty omits the section.
+    pub groves: Vec<Grove>,
+    /// Mounted volumes from the Volumes port.
+    pub volumes: Vec<Volume>,
+    /// Named network places before Connect to server.
+    pub network: Vec<(RowId, Text)>,
+    /// Number of items in the Trash.
+    pub trash_count: u32,
+}
+
+fn row(id: RowId, lead: Lead, title: &str, trailing: Trailing) -> Result<Row, ViewError> {
+    Ok(Row {
+        id,
+        lead,
+        title: Text::new(title),
+        label: Label::new(title)?,
+        subtitle: None,
+        trailing,
+        enabled: true,
+    })
+}
+
+fn place(id: &str, icon: &str, title: &str, trailing: Trailing) -> Result<Row, ViewError> {
+    row(
+        RowId::new(id)?,
+        Lead::Icon(IconName::new(icon)?),
+        title,
+        trailing,
+    )
+}
+
+fn device(volume: &Volume) -> Result<Row, ViewError> {
+    let id = volume.id.get();
+    let (icon, trailing) = if volume.ejectable {
+        let action = Action::new(
+            ActionId::new(format!("eject-{id}"))?,
+            Text::new("Eject"),
+            Label::new(format!("Eject {}", volume.label))?,
+        )
+        .with_icon(IconName::new("eject")?);
+        ("usb", Trailing::Action(action))
+    } else {
+        (
+            "laptop",
+            Trailing::Text(Text::new(format!("{} free", bytes(volume.free)))),
+        )
+    };
+    place(
+        &format!("volume-{id}"),
+        icon,
+        volume.label.as_str(),
+        trailing,
+    )
+}
+
+impl Places {
+    pub(crate) fn sidebar(&self, current: &Path) -> Result<Sidebar, ViewError> {
+        let mut selected = None;
+        if let Some(home) = &self.home {
+            if current == home {
+                selected = Some(RowId::new("home")?);
+            } else if current.parent().as_ref() == Some(home)
+                && let Some(name) = current.name()
+                && matches!(name.as_str(), "Projects" | "Downloads" | "Pictures")
+            {
+                selected = Some(RowId::new(name.as_str().to_ascii_lowercase())?);
+            }
+        }
+        let mut sections = vec![Section {
+            heading: None,
+            rows: vec![
+                place("home", "house", "Home", Trailing::None)?,
+                place("recent", "clock", "Recents", Trailing::None)?,
+                place("starred", "star", "Starred", Trailing::None)?,
+                place("projects", "folder-git-2", "Projects", Trailing::None)?,
+                place("downloads", "download", "Downloads", Trailing::None)?,
+                place("pictures", "image", "Pictures", Trailing::None)?,
+            ],
+        }];
+        if !self.groves.is_empty() {
+            let mut rows = Vec::new();
+            for grove in &self.groves {
+                let id = RowId::new(format!("g-{}", grove.name))?;
+                if current == &grove.home {
+                    selected = Some(id.clone());
+                }
+                rows.push(row(
+                    id,
+                    Lead::Grove(grove.monogram, grove.dye),
+                    grove.name.as_str(),
+                    Trailing::Dot(if grove.running {
+                        Tone::Ok
+                    } else {
+                        Tone::Neutral
+                    }),
+                )?);
+            }
+            sections.push(Section {
+                heading: Some(Text::new("Groves")),
+                rows,
+            });
+        }
+        let mut devices = Vec::new();
+        for volume in &self.volumes {
+            let row = device(volume)?;
+            if current == &volume.mount && selected.is_none() {
+                selected = Some(row.id.clone());
+            }
+            devices.push(row);
+        }
+        sections.push(Section {
+            heading: Some(Text::new("Devices")),
+            rows: devices,
+        });
+        let mut network = Vec::new();
+        for (id, title) in &self.network {
+            network.push(row(
+                id.clone(),
+                Lead::Icon(IconName::new("server")?),
+                title.as_str(),
+                Trailing::None,
+            )?);
+        }
+        network.push(place(
+            "connect",
+            "plus",
+            "Connect to server…",
+            Trailing::None,
+        )?);
+        sections.push(Section {
+            heading: Some(Text::new("Network")),
+            rows: network,
+        });
+        sections.push(Section {
+            heading: None,
+            rows: vec![place(
+                "trash",
+                "trash-2",
+                "Trash",
+                Trailing::Count(self.trash_count),
+            )?],
+        });
+        Sidebar::new(
+            Label::new("Places")?,
+            Some(Brand {
+                icon: IconName::new("folder")?,
+                title: Text::new("Files"),
+            }),
+            sections,
+            selected,
+        )
+    }
+}

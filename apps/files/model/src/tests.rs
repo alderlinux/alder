@@ -1,0 +1,342 @@
+use super::*;
+use alder_fileops::{FileSpec, MemFs, Tree, Watch};
+use alder_view::{Lead, RowId, Text, Tone, Trailing};
+use std::error::Error;
+
+type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+
+fn browser(state: &State) -> TestResult<Box<BrowserView>> {
+    match view(state)? {
+        WindowView::Browser(v) => Ok(v),
+        WindowView::Empty(_) => Err("expected a browser".into()),
+    }
+}
+
+fn list(command: Command) -> TestResult<(RequestId, Path)> {
+    match command {
+        Command::List(id, path) => Ok((id, path)),
+        other => Err(format!("expected List, got {other:?}").into()),
+    }
+}
+
+#[test]
+fn the_empty_model_says_no_folder_is_open() -> TestResult {
+    let WindowView::Empty(v) = view(&fixtures::empty())? else {
+        return Err("expected empty".into());
+    };
+    assert_eq!(v.title.as_str(), "No folder open");
+    assert!(v.actions.is_empty());
+    assert!(fixtures::named("unknown")?.is_none());
+    Ok(())
+}
+
+#[test]
+fn starting_changes_nothing_and_asks_for_nothing() {
+    let (next, command) = step(fixtures::empty(), Event::Started);
+    assert_eq!(next, fixtures::empty());
+    assert_eq!(command, Command::None);
+}
+
+#[test]
+fn home_matches_the_grid_and_status_in_15_files_home() -> TestResult {
+    let (state, fs) = fixtures::home()?;
+    assert_eq!(fixtures::named("home")?, Some(state.clone()));
+    let v = browser(&state)?;
+    assert_eq!(fs.list(&v.path)?.len(), 17);
+    assert_eq!(v.title.as_str(), "Home");
+    assert_eq!(v.mode, ViewMode::Grid);
+    assert_eq!(v.sort, Sort::default());
+    assert!(v.can_go_back && !v.can_go_forward && v.can_go_up);
+    assert_eq!(v.load, Load::Idle);
+    assert_eq!(
+        v.status.to_string(),
+        "9 folders, 8 files · 212 GB free of 512 GB"
+    );
+    assert_eq!(
+        v.selection.ok_or("no selection")?.to_string(),
+        "“Pictures” selected, 1,206 items"
+    );
+    let expected = [
+        ("Desktop", "Empty"),
+        ("Documents", "38 items"),
+        ("Downloads", "6 items"),
+        ("Groves", "4 groves"),
+        ("Music", "214 items"),
+        ("Pictures", "1,206 items"),
+        ("Projects", "9 repositories"),
+        ("Public", "Empty"),
+        ("Videos", "17 items"),
+        ("budget-2027.ods", "48 KB"),
+        ("cv-rowan-2026.pdf", "96 KB"),
+        ("fonts-backup.zip", "86 MB"),
+        ("keymap.svg", "18 KB"),
+        ("rowan.jpg", "2.1 MB"),
+        ("tax-return-2025.pdf", "412 KB"),
+        ("todo.txt", "1 KB"),
+        ("tram-28.mov", "212 MB"),
+    ];
+    assert_eq!(v.entries.len(), expected.len());
+    for (entry, (name, detail)) in v.entries.iter().zip(expected) {
+        assert_eq!(entry.key.name.as_str(), name);
+        assert_eq!(entry.label.as_str(), name);
+        assert_eq!(entry.selected, name == "Pictures");
+        assert_eq!(entry.starred, name == "Projects");
+        assert_eq!(entry.secondary.ok_or("missing detail")?.to_string(), detail);
+        if entry.kind == EntryKind::File {
+            assert_eq!(entry.modified.to_string(), "Today, 08:02");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn home_sidebar_includes_the_callers_places_in_order() -> TestResult {
+    let (state, _) = fixtures::home()?;
+    let v = browser(&state)?;
+    let sidebar = &v.sidebar;
+    assert_eq!(sidebar.selected(), Some(&RowId::new("home")?));
+    let [pinned, groves, devices, network, trash] = sidebar.sections() else {
+        return Err("missing sections".into());
+    };
+    let titles = |s: &alder_view::Section| {
+        s.rows
+            .iter()
+            .map(|r| r.title.as_str().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        titles(pinned),
+        [
+            "Home",
+            "Recents",
+            "Starred",
+            "Projects",
+            "Downloads",
+            "Pictures"
+        ]
+    );
+    assert_eq!(groves.heading, Some(Text::new("Groves")));
+    assert_eq!(titles(groves), ["work", "rust", "sandbox", "data"]);
+    for (row, (letter, tone)) in groves.rows.iter().zip([
+        ('U', Tone::Ok),
+        ('F', Tone::Ok),
+        ('A', Tone::Neutral),
+        ('D', Tone::Neutral),
+    ]) {
+        assert!(matches!(row.lead, Lead::Grove(m, _) if m.letter() == letter));
+        assert_eq!(row.trailing, Trailing::Dot(tone));
+    }
+    assert_eq!(titles(devices), ["This laptop", "KINGSTON"]);
+    let [laptop, usb] = devices.rows.as_slice() else {
+        return Err("missing devices".into());
+    };
+    assert_eq!(laptop.trailing, Trailing::Text(Text::new("212 GB free")));
+    assert!(
+        matches!(&usb.trailing, Trailing::Action(a) if a.label.as_str() == "Eject KINGSTON" && a.enabled)
+    );
+    assert_eq!(titles(network), ["nas · Photos", "Connect to server…"]);
+    assert_eq!(titles(trash), ["Trash"]);
+    assert_eq!(
+        trash.rows.first().map(|r| &r.trailing),
+        Some(&Trailing::Count(12))
+    );
+    let mut places = state.places.clone();
+    places.groves.clear();
+    let no_groves = browser(&step(state, Event::PlacesChanged(places)).0)?;
+    assert_eq!(
+        no_groves.sidebar.sections().iter().collect::<Vec<_>>(),
+        [pinned, devices, network, trash]
+    );
+    Ok(())
+}
+
+#[test]
+fn activation_up_and_a_new_branch_of_history() -> TestResult {
+    let (state, _) = fixtures::home()?;
+    let home = state.current().ok_or("no home")?.clone();
+    let key = state.selection().first().ok_or("no selection")?.clone();
+    let (inside, cmd) = step(state, Event::Activate(key.clone()));
+    assert_eq!(list(cmd)?.1, home.join(&key.name));
+    assert!(inside.entries().is_empty() && inside.selection().is_empty());
+    let (back, cmd) = step(inside.clone(), Event::Back);
+    assert_eq!(list(cmd)?.1, home);
+    assert!(browser(&back)?.can_go_forward);
+    let (root, cmd) = step(back, Event::GoTo(Path::root()));
+    assert_eq!(list(cmd)?.1, Path::root());
+    assert_eq!(
+        step(root.clone(), Event::Forward),
+        (root.clone(), Command::None)
+    );
+    assert_eq!(step(root.clone(), Event::Up), (root, Command::None));
+    assert_eq!(list(step(inside, Event::Up).1)?.1, home);
+    Ok(())
+}
+
+#[test]
+fn stale_success_and_failure_cannot_replace_the_current_answer() -> TestResult {
+    let path = Path::root();
+    let (state, first) = step(State::default(), Event::GoTo(path.clone()));
+    let (state, second) = step(state, Event::GoTo(path.clone()));
+    let (state, latest) = step(state, Event::GoTo(path.clone()));
+    let stale = Event::Listed(list(first)?.0, Err(FsError::Io));
+    assert_eq!(step(state.clone(), stale), (state.clone(), Command::None));
+    let error = FsError::PermissionDenied(path);
+    let (state, cmd) = step(state, Event::Listed(list(latest)?.0, Err(error.clone())));
+    assert_eq!(cmd, Command::None);
+    assert_eq!(browser(&state)?.load, Load::Failed(error));
+    let stale = Event::Listed(list(second)?.0, Ok(Listing::default()));
+    assert_eq!(step(state.clone(), stale), (state, Command::None));
+    Ok(())
+}
+
+#[test]
+fn watch_refresh_keeps_only_surviving_entries_and_does_not_add_history() -> TestResult {
+    let mut fs = MemFs::build()
+        .file("/a/keep", FileSpec::text("a"))
+        .file("/a/replace", FileSpec::text("b"))
+        .finish()?;
+    let path = Path::parse("/a")?;
+    let watch = fs.watch(&path)?;
+    let (state, cmd) = step(State::default(), Event::GoTo(path.clone()));
+    let (state, _) = step(
+        state,
+        Event::Listed(list(cmd)?.0, Ok(fixtures::listing(&fs, &path)?)),
+    );
+    let keys = state.entries().iter().map(Item::key).collect::<Vec<_>>();
+    let [keep, replace] = keys.as_slice() else {
+        return Err("missing listing".into());
+    };
+    let (mut state, _) = step(state, Event::Select(keys.clone()));
+    assert_eq!(
+        browser(&state)?
+            .selection
+            .ok_or("no selection")?
+            .to_string(),
+        "2 selected, 2 B"
+    );
+    let other = Event::Changed(Change::Gone {
+        path: Path::parse("/another/file")?,
+    });
+    assert_eq!(step(state.clone(), other), (state.clone(), Command::None));
+    fs.outside_write(&path.join(&keep.name), b"new bytes")?;
+    fs.outside_remove(&path.join(&replace.name))?;
+    fs.outside_write(&path.join(&replace.name), b"new file")?;
+    let changes = watch.drain();
+    assert!(!changes.is_empty());
+    for change in changes {
+        let (loading, cmd) = step(state, Event::Changed(change));
+        let (id, folder) = list(cmd)?;
+        assert_eq!(folder, path);
+        state = step(
+            loading,
+            Event::Listed(id, Ok(fixtures::listing(&fs, &folder)?)),
+        )
+        .0;
+    }
+    assert_eq!(state.selection(), &BTreeSet::from([keep.clone()]));
+    assert_eq!(
+        step(state.clone(), Event::Activate(replace.clone())).1,
+        Command::None
+    );
+    assert!(!browser(&state)?.can_go_back);
+    let sort = Sort {
+        field: SortField::Size,
+        descending: true,
+        folders_first: false,
+    };
+    let state = step(state, Event::SortChanged(sort)).0;
+    let state = step(state, Event::ViewChanged(ViewMode::List)).0;
+    let v = browser(&state)?;
+    assert_eq!(v.mode, ViewMode::List);
+    assert_eq!(v.sort, sort);
+    assert_eq!(
+        v.selection.ok_or("no selection")?.to_string(),
+        "“keep” selected, 9 B"
+    );
+    let target = path.join(&keep.name);
+    let stamp = fs.stat(&target)?.stamp;
+    assert_eq!(
+        step(state.clone(), Event::Activate(keep.clone())).1,
+        Command::Open(target, stamp)
+    );
+    let (state, cmd) = step(state, Event::GoTo(path));
+    let (failed, _) = step(state, Event::Listed(list(cmd)?.0, Err(FsError::Io)));
+    assert!(failed.entries().is_empty() && failed.selection().is_empty());
+    Ok(())
+}
+
+#[test]
+fn folder_counts_are_not_file_sizes() {
+    assert_eq!(Secondary::Folder(Contents::Items(1)).to_string(), "1 item");
+    assert_eq!(
+        Secondary::Folder(Contents::Items(1_234_567)).to_string(),
+        "1,234,567 items"
+    );
+    assert_eq!(
+        Secondary::Folder(Contents::Groves(1)).to_string(),
+        "1 grove"
+    );
+    assert_eq!(
+        Secondary::Folder(Contents::Repositories(1)).to_string(),
+        "1 repository"
+    );
+    assert_eq!(
+        Status {
+            folders: 1,
+            files: 1,
+            space: None
+        }
+        .to_string(),
+        "1 folder, 1 file"
+    );
+}
+
+#[test]
+fn aliases_have_separate_selection_and_activation_targets() -> TestResult {
+    let fs = MemFs::build()
+        .file("/a", FileSpec::text("one inode"))
+        .finish()?;
+    let first = fs.stat(&Path::parse("/a")?)?;
+    let second = Entry {
+        name: Name::new("b")?,
+        ..first.clone()
+    };
+    let stamp = first.stamp;
+    let alias = Item::from(second);
+    let key = alias.key();
+    let (state, cmd) = step(State::default(), Event::GoTo(Path::root()));
+    let listing = Listing {
+        entries: vec![Item::from(first), alias],
+        ..Listing::default()
+    };
+    let state = step(state, Event::Listed(list(cmd)?.0, Ok(listing))).0;
+    let state = step(state, Event::Select(vec![key.clone()])).0;
+    assert_eq!(
+        browser(&state)?.selection,
+        Some(Selection::One(
+            key.name.clone(),
+            Some(Secondary::Size(messages::bytes(stamp.size)))
+        ))
+    );
+    assert_eq!(
+        step(state, Event::Activate(key)).1,
+        Command::Open(Path::parse("/b")?, stamp)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_superseded_read_cannot_repopulate_a_folder_even_after_returning() -> TestResult {
+    let (home, fs) = fixtures::home()?;
+    let path = home.current().ok_or("no home")?.clone();
+    let (loading, cmd) = step(home, Event::GoTo(path.clone()));
+    let stale = Event::Listed(list(cmd)?.0, Ok(fixtures::listing(&fs, &path)?));
+    let away = step(loading, Event::Up).0;
+    let (back, cmd) = step(away, Event::Back);
+    let (request, folder) = list(cmd)?;
+    assert_eq!(folder, path);
+    assert_eq!(step(back.clone(), stale), (back.clone(), Command::None));
+    assert!(back.entries().is_empty());
+    assert_eq!(browser(&back)?.load, Load::Loading(request));
+    Ok(())
+}
