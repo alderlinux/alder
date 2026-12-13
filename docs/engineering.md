@@ -106,6 +106,18 @@ Rules that follow from the map:
 - **Presentation is thin.** A GTK component maps a view model to widgets and events to messages. It keeps no state it cannot rebuild and makes no decision. A component that grows logic gets it moved inward until it can be tested without a display.
 - **Code moves inward to gain guarantees.** Proving something means moving the decision into a kernel crate (moved, not copied; production calls it), stating the theorem and adding a mutant that must break it.
 
+## The app scaffold
+
+`cargo xtask new-app <name>` (#336) writes an app's two crates and wires them in, so every app starts the same. The name is lower-case letters and digits (`cargo xtask new-app notes`); it refuses an app that exists and writes nothing then. It creates:
+
+- `apps/<name>/model` (`alder-<name>-model`; core, model): `State`, `Event`, `Command`, `step`, `view()` returning `alder-view` data, a `fixtures` module (`NAMES`, `named`), and `tests.rs` with a property-test skeleton. The skeleton's `kind()` is an exhaustive `match` on `Event`, so a new event is a compile error until it is listed and drawn by the strategy: draw every event, with valid, stale and unknown ids.
+- `apps/<name>/app` (`alder-<name>`; edge, app): an `AdwApplication` `dev.alderlinux.<Name>` with one window in Alder's colours, `--scheme system|light|dark`, and, behind the off-by-default cargo feature `fixture`, `--fixture <name>`. The binary matches the model's `Command` with no wildcard and logs and exits 1 if `view()` fails: a window never opens blank, and a fixture the window cannot draw is not a fixture (a test runs every name in `NAMES`).
+- `apps/<name>/data/`: the desktop entry, the D-Bus service file and a placeholder icon. No GSettings schema; preferences are an `alder-config` area (#593) the app's own issue adds.
+- `docs/evidence/apps/<name>/README.md`: where the app's evidence goes, beside the mockups it answers to.
+- The two members in the workspace `Cargo.toml` (listed by name, as `apps/*/*` would also match Groves' `app` folder), the bus name in `rings.toml` `[bus]`, and the two rows in the crate map above.
+
+The templates are in `tools/xtask/templates/app/`. A test generates `demo` in a copy of the repository and runs its tests, builds it and runs `cargo xtask graph` (`ALDER_NEW_APP_E2E=1`, in CI's GTK job); `cargo tauten check` passes on a generated app with the baseline unchanged.
+
 ## Nominal types
 
 Identifiers and units are never bare integers or strings.
@@ -140,6 +152,7 @@ Core code that needs the world takes a capability as a parameter (`&dyn Clock`, 
 | `cargo xtask logging --deny` | CI `basics`, [`print-allowed.toml`](../tools/xtask/print-allowed.toml) | `println!`, `eprintln!` or `dbg!` outside the listed command-line entry points (#474). Blocking. |
 | `cargo clippy --locked --workspace --all-targets -- -D warnings` | CI `clippy` | Any Clippy warning. Blocking. |
 | `cargo xtask taste tokens` | CI `basics`, [`design/taste-allow.toml`](../design/taste-allow.toml) | A literal colour, radius, duration or font family in the Rust of `alder-ui` and the app crates, in CSS, or in the mockup sources, that the allowlist does not list; an allowlist entry that no longer matches. Generated files and test code are skipped. The list only shrinks. |
+| `cargo xtask fixtures [--deny]` | CI `basics`, [`fixture-mockups.toml`](../tools/xtask/fixture-mockups.toml) | A string in an app's `fixtures.rs` (or a text it `include_str!`s) that its named mockup source does not contain, or a fixtures file with named fixtures and no entry. Warning only until the tree is clean (#336); `--deny` fails. |
 | `cargo xtask claims` | CI `basics`, [verification.md](verification.md) | A claim that says it is tested and has no test named with its ID, a claim marked "Not written" that has one, a test named with an ID the document does not list. |
 | `cargo deny check` | CI `deny`, [`deny.toml`](../deny.toml) | A new advisory, a yanked crate, a licence outside the list, a git or registry source that is not listed. |
 | Proof gate (`cargo tauten proofs`) | Local and nightly; added in Phase 0 | Drift between the kernel and its committed translation, a claim that no longer builds, an unexpected axiom, a mutant that survives. |

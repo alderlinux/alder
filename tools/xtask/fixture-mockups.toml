@@ -1,0 +1,16 @@
+# Which mockup source each app's fixtures copy (`cargo xtask fixtures`). The fixtures' strings
+# must appear in these files, so a fixture is the mockup's content and not a retyping of it
+# (#336, the review of #728 and #766). A fixture with no mockup says so: `none = "reason"`.
+# `ignore` lists literals that are not display text (a name the mockup spells differently).
+
+[[fixture]]
+file = "apps/terminal/model/src/fixtures.rs"
+mockup = ["design/mockups/src/16-terminal.html", "design/mockups/src/terminal.js"]
+
+[[fixture]]
+file = "apps/editor/model/src/fixtures.rs"
+mockup = ["design/mockups/src/17-editor.html", "design/mockups/src/editor.js"]
+
+[[fixture]]
+file = "apps/welcome/model/src/fixtures.rs"
+mockup = ["design/mockups/src/m2-2-welcome.html", "design/mockups/src/m2-2b-welcome-restore.html", "design/mockups/src/backup.js"]

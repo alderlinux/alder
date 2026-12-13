@@ -2,8 +2,10 @@ mod affected;
 mod claims;
 mod config_defaults;
 mod config_docs;
+mod fixtures;
 mod graph;
 mod logging;
+mod new_app;
 mod permit;
 mod plants;
 mod shot;
@@ -45,6 +47,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         return config_docs::run(flags, &root.canonicalize()?);
     }
     if let Some((cmd, flags)) = args.split_first()
+        && cmd == "fixtures"
+    {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return fixtures::run(flags, &root.canonicalize()?);
+    }
+    if let Some((cmd, flags)) = args.split_first()
+        && cmd == "new-app"
+    {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return new_app::run(flags, &root.canonicalize()?);
+    }
+    if let Some((cmd, flags)) = args.split_first()
         && cmd == "spawn"
     {
         return run_spawn(flags);
@@ -57,7 +71,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | config-defaults [--check] | config-docs [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | config-defaults [--check] | config-docs [--check] | fixtures [--deny] | new-app <name> | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([
