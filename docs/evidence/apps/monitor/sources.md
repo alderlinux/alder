@@ -55,8 +55,8 @@ last section.
 
 ## Found on the way
 
-- `alder-procfs` reads an unreadable `/proc/<pid>/io` and a missing cgroup `io.stat` as zero bytes
-  (`ProcFs`, `CgroupFs`; `alder_proc::Usage` has no way to say "absent"). That is the opposite of MN2 and
-  the RFC's own row "Another user's `io` is unreadable: its disk figures are absent, not zero". With `io` not
-  delegated (above) it is what every grove will show by default. It needs a change to `Usage` or a parallel
-  list; it is not part of this issue and is left for the Monitor model's owner to decide.
+- `alder-procfs` read an unreadable `/proc/<pid>/io` and a missing cgroup `io.stat` as zero bytes, the
+  opposite of MN2 and of the RFC's row "Another user's `io` is unreadable: its disk figures are absent, not
+  zero". Fixed in #808: `Usage` and `Rates` carry `read`, `written`, `net_rx` and `net_tx` as `Option`, and
+  `ProcFs` and `CgroupFs` report `None` for a file that is missing or unreadable (and `None` for the
+  per-process network counters, which `/proc` does not have). An empty `io.stat` is a real zero.

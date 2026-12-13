@@ -3,28 +3,52 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    BytesPerSec, CpuLoad, GroupKey, Groups, Millis, ProcError, ProcSnapshot, ProcessRef, Usage,
+    Bytes, BytesPerSec, CpuLoad, GroupKey, Groups, Millis, ProcError, ProcSnapshot, ProcessRef,
+    Usage,
 };
 
 /// What a process or group did per second between two snapshots.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rates {
     pub cpu: CpuLoad,
-    pub read: BytesPerSec,
-    pub written: BytesPerSec,
-    pub net_rx: BytesPerSec,
-    pub net_tx: BytesPerSec,
+    pub read: Option<BytesPerSec>,
+    pub written: Option<BytesPerSec>,
+    pub net_rx: Option<BytesPerSec>,
+    pub net_tx: Option<BytesPerSec>,
 }
 
 impl Rates {
     fn checked_add(&self, o: &Rates) -> Option<Rates> {
         Some(Rates {
             cpu: self.cpu.checked_add(o.cpu)?,
-            read: self.read.checked_add(o.read)?,
-            written: self.written.checked_add(o.written)?,
-            net_rx: self.net_rx.checked_add(o.net_rx)?,
-            net_tx: self.net_tx.checked_add(o.net_tx)?,
+            read: add_opt(self.read, o.read)?,
+            written: add_opt(self.written, o.written)?,
+            net_rx: add_opt(self.net_rx, o.net_rx)?,
+            net_tx: add_opt(self.net_tx, o.net_tx)?,
         })
+    }
+}
+
+fn add_opt(a: Option<BytesPerSec>, b: Option<BytesPerSec>) -> Option<Option<BytesPerSec>> {
+    match (a, b) {
+        (Some(x), Some(y)) => x.checked_add(y).map(Some),
+        (x, None) => Some(x),
+        (None, y) => Some(y),
+    }
+}
+
+/// The rate of one optional counter: absent unless both readings are there.
+fn counter_rate(
+    prev: Option<Bytes>,
+    next: Option<Bytes>,
+    elapsed: Millis,
+) -> Result<Option<BytesPerSec>, ProcError> {
+    match (prev, next) {
+        (Some(p), Some(n)) => Ok(Some(BytesPerSec::new(per_second(
+            n.saturating_sub(p).get(),
+            elapsed,
+        )?))),
+        _ => Ok(None),
     }
 }
 
@@ -39,7 +63,8 @@ pub(crate) fn per_second(delta: u64, elapsed: Millis) -> Result<u64, ProcError> 
 }
 
 /// The rates of one process (or one total) between two readings of its counters. A counter
-/// that went down (the process was replaced, or the counter wrapped) counts as no progress.
+/// that went down (the process was replaced, or the counter wrapped) counts as no progress. A
+/// rate whose counter is absent in either reading is `None`, not zero.
 /// [`ProcError::ZeroElapsed`] if `elapsed` is zero.
 pub fn rates_between(prev: &Usage, next: &Usage, elapsed: Millis) -> Result<Rates, ProcError> {
     // CPU: microseconds per millisecond is tenths of a core; hundredths of a percent are 10x that.
@@ -52,22 +77,10 @@ pub fn rates_between(prev: &Usage, next: &Usage, elapsed: Millis) -> Result<Rate
     let cpu = u64::try_from(cpu).ok().ok_or(ProcError::Overflow)?;
     Ok(Rates {
         cpu: CpuLoad::new(cpu),
-        read: BytesPerSec::new(per_second(
-            next.read.saturating_sub(prev.read).get(),
-            elapsed,
-        )?),
-        written: BytesPerSec::new(per_second(
-            next.written.saturating_sub(prev.written).get(),
-            elapsed,
-        )?),
-        net_rx: BytesPerSec::new(per_second(
-            next.net_rx.saturating_sub(prev.net_rx).get(),
-            elapsed,
-        )?),
-        net_tx: BytesPerSec::new(per_second(
-            next.net_tx.saturating_sub(prev.net_tx).get(),
-            elapsed,
-        )?),
+        read: counter_rate(prev.read, next.read, elapsed)?,
+        written: counter_rate(prev.written, next.written, elapsed)?,
+        net_rx: counter_rate(prev.net_rx, next.net_rx, elapsed)?,
+        net_tx: counter_rate(prev.net_tx, next.net_tx, elapsed)?,
     })
 }
 

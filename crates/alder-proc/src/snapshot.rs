@@ -4,24 +4,30 @@ use crate::{Bytes, CgroupPath, Command, CpuMicros, Millis, Pid, ProcError, Proce
 
 /// What a process or a cgroup has used. `cpu`, `read`, `written`, `net_rx` and `net_tx` are
 /// counters that only grow while the process lives; `memory` is a gauge.
+///
+/// `read`, `written`, `net_rx` and `net_tx` are `None` when the source is absent (a file the
+/// user may not read, a controller that is not delegated, a figure the kernel has no per-process
+/// count of): absent is not zero. A sum is `None` only when every part is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Usage {
     pub cpu: CpuMicros,
     pub memory: Bytes,
-    pub read: Bytes,
-    pub written: Bytes,
-    pub net_rx: Bytes,
-    pub net_tx: Bytes,
+    pub read: Option<Bytes>,
+    pub written: Option<Bytes>,
+    pub net_rx: Option<Bytes>,
+    pub net_tx: Option<Bytes>,
 }
 
 impl Usage {
+    /// Nothing used and nothing known of the optional sources: the identity of
+    /// [`Usage::checked_add`].
     pub const ZERO: Usage = Usage {
         cpu: CpuMicros::new(0),
         memory: Bytes::new(0),
-        read: Bytes::new(0),
-        written: Bytes::new(0),
-        net_rx: Bytes::new(0),
-        net_tx: Bytes::new(0),
+        read: None,
+        written: None,
+        net_rx: None,
+        net_tx: None,
     };
 
     /// The field-wise sum; `None` if any field overflows.
@@ -29,11 +35,20 @@ impl Usage {
         Some(Usage {
             cpu: self.cpu.checked_add(other.cpu)?,
             memory: self.memory.checked_add(other.memory)?,
-            read: self.read.checked_add(other.read)?,
-            written: self.written.checked_add(other.written)?,
-            net_rx: self.net_rx.checked_add(other.net_rx)?,
-            net_tx: self.net_tx.checked_add(other.net_tx)?,
+            read: add_opt(self.read, other.read)?,
+            written: add_opt(self.written, other.written)?,
+            net_rx: add_opt(self.net_rx, other.net_rx)?,
+            net_tx: add_opt(self.net_tx, other.net_tx)?,
         })
+    }
+}
+
+/// The sum of two optional counters: absent only if both are; the outer `None` is overflow.
+fn add_opt(a: Option<Bytes>, b: Option<Bytes>) -> Option<Option<Bytes>> {
+    match (a, b) {
+        (Some(x), Some(y)) => x.checked_add(y).map(Some),
+        (x, None) => Some(x),
+        (None, y) => Some(y),
     }
 }
 

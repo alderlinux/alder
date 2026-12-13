@@ -7,8 +7,8 @@ use std::time::Instant;
 
 use alder_proc::machine::{ProcessDetail, ProcessDetails};
 use alder_proc::{
-    Bytes, Command, CpuMicros, Delivery, Millis, Pid, ProcError, ProcRecord, ProcSnapshot,
-    ProcessRef, Procs, Signal, Signals, Usage,
+    Command, CpuMicros, Delivery, Millis, Pid, ProcError, ProcRecord, ProcSnapshot, ProcessRef,
+    Procs, Signal, Signals, Usage,
 };
 
 use crate::parse;
@@ -73,9 +73,13 @@ impl ProcFs {
             Some(text) => parse::status_rss(&text).map_err(malformed)?,
             None => return Ok(None),
         };
+        // A file the user may not read is absent, not zero.
         let (read, written) = match read_text_permitted(&dir.join("io"))? {
-            Some(text) => parse::proc_io(&text).map_err(malformed)?,
-            None => (Bytes::new(0), Bytes::new(0)),
+            Some(text) => {
+                let (r, w) = parse::proc_io(&text).map_err(malformed)?;
+                (Some(r), Some(w))
+            }
+            None => (None, None),
         };
         let cmd = match fs::read(dir.join("cmdline")) {
             Ok(bytes) => parse::cmdline(&bytes),
@@ -101,8 +105,8 @@ impl ProcFs {
                 memory,
                 read,
                 written,
-                net_rx: Bytes::new(0),
-                net_tx: Bytes::new(0),
+                net_rx: None,
+                net_tx: None,
             },
         }))
     }
