@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Files, an unknown SSH computer, in dark</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="files2.css"><link rel="stylesheet" href="archives.css"><link rel="stylesheet" href="trust.css">
+<link rel="stylesheet" href="terminal.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="files2.js"></script><script src="trust.js"></script>
+<body><script>
+const { desk, icon } = Alder, F = Files, G = Files2;
+// Connecting to a server Files cannot vouch for: the question comes before any password. The first connection to an SFTP server, in warm charcoal.
+document.body.innerHTML = desk('dusk', `
+  ${G.app({ ...F.GEOM, side: { current: 'none' } }, {
+    head: F.head({ path: [[icon('server', 15), 'Network']] }), body: G.servers(),
+    foot: F.foot('<span>2 connected</span><span class="faint">·</span><span>3 found on Fen 5 GHz</span>', '<span>Connecting…</span>'),
+    overlay: Trust.newHost() })}
+  ${Scenes.bar({ focus: 'files', time: '20:14' })}
+`);
+</script></body>
