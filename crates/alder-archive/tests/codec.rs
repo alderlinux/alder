@@ -247,3 +247,44 @@ fn an_encrypted_zip_member_says_it_needs_a_password() {
     assert_eq!(planned.len(), 1);
     assert_eq!(refused[0].why, Refusal::NeedsPassword);
 }
+
+#[test]
+fn every_format_is_browsed_and_one_entry_opened() {
+    use alder_fileops::{Archives, EntryKind};
+    let members = vec![
+        Member::folder("d"),
+        Member::file("d/a.txt", b"alpha"),
+        Member::file("b.txt", b"beta"),
+    ];
+    for format in [Format::Zip, Format::TarGz, Format::TarZst] {
+        let mut fs = MemFs::build().folder("/w/tmp").finish().expect("fs");
+        let path = p(&format!("/w/x.{}", format.extension()));
+        fs.write(
+            &path,
+            &RealCodec.pack(format, &members).expect("pack"),
+            WriteMode::CreateNew,
+        )
+        .expect("write");
+        let opened = Archives::new(RealCodec).open(&fs, &path).expect("open");
+        assert_eq!(opened.info().format, format);
+        assert_eq!(opened.space_needed().bytes(), 9);
+        let top: Vec<(String, EntryKind)> = opened
+            .list(&Path::root())
+            .expect("list")
+            .into_iter()
+            .map(|e| (e.name.to_string(), e.kind))
+            .collect();
+        assert_eq!(
+            top,
+            vec![
+                ("b.txt".to_owned(), EntryKind::File),
+                ("d".to_owned(), EntryKind::Folder)
+            ],
+            "{format:?}"
+        );
+        let at = opened
+            .open_entry(&mut fs, &p("/d/a.txt"), &p("/w/tmp"))
+            .expect("open entry");
+        assert_eq!(fs.read(&at).expect("read"), b"alpha");
+    }
+}

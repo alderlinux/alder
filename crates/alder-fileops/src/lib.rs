@@ -93,6 +93,7 @@
 
 pub mod archive;
 mod archive_conformance;
+mod archive_read;
 pub mod conformance;
 pub mod details;
 pub mod devices;
@@ -115,6 +116,7 @@ pub mod watch;
 
 pub use alder_fileops_kernel::DeletePermit;
 pub use archive::{ArchiveError, Codec, Format, MemCodec, Member, MemberKind, Refusal, Staging};
+pub use archive_read::{ArchiveEntry, ArchiveInfo, Archives, Opened};
 pub use details::{Access, Cancel, Details, Measured, Permissions, Properties, RawAccess};
 pub use devices::{
     Device, DeviceAccess, DeviceEvent, DeviceId, DeviceKind, DeviceState, Devices, Secret,
