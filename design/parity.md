@@ -102,8 +102,14 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`18f-files-extract-conflict-dark.png`](mockups/18f-files-extract-conflict-dark.png) | `DP-FILES-18F-1` to `-3` | 2 S, 1 L | After 1.0 |
 | [`18g-files-extract-password.png`](mockups/18g-files-extract-password.png) | `DP-FILES-18G-1` to `-3` | 3 S | After 1.0 |
 | [`18h-files-extract-damaged-dark.png`](mockups/18h-files-extract-damaged-dark.png) | `DP-FILES-18H-1` to `-3` | 2 S, 1 L | After 1.0 |
+| [`20-files-trust-new-host.png`](mockups/20-files-trust-new-host.png) | `DP-FILES-20-1` to `-3` | 3 S | After 1.0 |
+| [`20b-files-trust-key-changed.png`](mockups/20b-files-trust-key-changed.png) | `DP-FILES-20B-1` to `-4` | 4 S | After 1.0 |
+| [`20c-files-trust-certificate.png`](mockups/20c-files-trust-certificate.png) | `DP-FILES-20C-1` to `-4` | 4 S | After 1.0 |
+| [`20d-files-trust-new-host-dark.png`](mockups/20d-files-trust-new-host-dark.png) | `DP-FILES-20D-1` to `-3` | 2 S, 1 L | After 1.0 |
+| [`20e-files-trust-key-changed-dark.png`](mockups/20e-files-trust-key-changed-dark.png) | `DP-FILES-20E-1` to `-3` | 2 S, 1 L | After 1.0 |
+| [`20f-files-trust-certificate-dark.png`](mockups/20f-files-trust-certificate-dark.png) | `DP-FILES-20F-1` to `-3` | 2 S, 1 L | After 1.0 |
 
-That is 292 points: 123 for the milestones, 67 for Monitor and 100 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
+That is 312 points: 123 for the milestones, 67 for Monitor and 120 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
 
 **A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
 

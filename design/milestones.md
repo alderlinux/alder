@@ -1136,6 +1136,38 @@ Drawn in #452, the series continuing Files after `15z` (the single letters ran o
 - **S** The files that could not be read are counted, with a sentence on what to do (download it again, or ask for a new copy).
 - **L** Show the files opens the folder; Close is the one copper button.
 
+#### Connect to server: the trust questions, `20` to `20f`
+
+Drawn in #851, over the Network page the Connect dialog (`15n`) was opened from. Light is `20` to `20c`; the same three questions in warm charcoal are `20d` to `20f`. **Owner approval of these images is pending.** The questions come before any password and before a listing. The words state the choice and never justify it.
+
+#### `20-files-trust-new-host.png`: a computer Files has not met
+
+- **S** The dialog names the computer and where it is (name, address, port) and the kind of key, and gives the key's SHA256 fingerprint as text that can be selected, with a Copy button.
+- **S** There are three answers: Cancel, Always trust and Connect; Connect is the one copper button. A line says what each of the two that proceed does: Connect trusts for this visit only, Always trust remembers the key and says if it ever changes.
+- **S** Nothing is sent to the computer, and no password is asked, until an answer is chosen.
+
+#### `20b-files-trust-key-changed.png`: the key has changed
+
+- **S** The first line says plainly that the key has changed. A band gives the usual harmless cause (the computer was reinstalled or its keys renewed) and the other one (a different computer is answering), and says to cancel and ask if the change was not expected.
+- **S** The fingerprint Files remembers, with the date it was first seen, and the one the computer shows now are both shown, apart, each selectable; the new one can be copied.
+- **S** The warning is the warn colour on the icon and the band, not red, and there is no alarm wording.
+- **S** No button is the default and none is copper. Cancel stands apart from the two that proceed, Connect once and Replace the saved key.
+
+#### `20c-files-trust-certificate.png`: a certificate that is not trusted
+
+- **S** The dialog says who the server claims to be, who signed its certificate (or that it signed its own), until when it is valid and its address and port.
+- **S** The first line says Files cannot check the server and the sentence under it says why: nobody this computer trusts signed the certificate.
+- **S** The SHA256 fingerprint is shown as selectable text with a Copy button.
+- **S** The answers and what they do are those of `20`: Cancel, Always trust, Connect (copper).
+
+#### `20d-files-trust-new-host-dark.png`, `20e-files-trust-key-changed-dark.png`, `20f-files-trust-certificate-dark.png`
+
+Each is the same question as its light image, in warm charcoal.
+
+- **S** The content and the answers are those of `20`, `20b` and `20c` respectively, with no copper button in `20e`.
+- **S** The fingerprints stay in the mono face, selectable, on a raised ground.
+- **L** The warn band of `20e` and the lock of `20f` keep their contrast; copper marks only Connect in `20d` and `20f`.
+
 **Decided (owner, 12 December 2026; images from #409, PR #434, accepted as drawn):**
 
 - A phone's storage opens by itself once unlocked. MTP is copy-only: nothing is written back.
