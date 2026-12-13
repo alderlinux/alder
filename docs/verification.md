@@ -131,11 +131,11 @@ Assumed, not shown: that Podman names a container's cgroup `libpod-<id>` (which 
 
 ### Editor: no edit is lost, and a system file is written only as it was shown
 
-`alder-editor-model`, and for AD the privileged helper (`alder-admin`, `alder-admind`). Stated in the [Alder Editor RFC](rfcs/2026-12-12-alder-editor.md); nothing is written, so every row is not run. Editor also relies on F9 and KB1 to KB3 as stated on this page. Tracked in the issues of the `Apps: Editor` milestone (ED) and #763 (AD).
+`alder-editor-model`, and for AD the privileged helper (`alder-admin`, `alder-admind`). Stated in the [Alder Editor RFC](rfcs/2026-12-12-alder-editor.md). Editor also relies on F9 and KB1 to KB3 as stated on this page. Tracked in the issues of the `Apps: Editor` milestone (ED) and #763 (AD).
 
 | Claim | Statement | How |
 | --- | --- | --- |
-| ED1 `no_edit_closed_away` | A document with edits that are in no file is removed only by a command that keeps its text or by the person discarding it; exactly one document is current when any is open. | Not written. Planned: property-tested (#380). |
+| ED1 `no_edit_closed_away` | A document with edits that are in no file is removed only by a command that keeps its text or by the person discarding it; exactly one document is current when any is open. | Property-tested in `alder-editor-model` (`ed1_no_edit_closed_away`) across all document events, including stale completions. Checks the matching Keep acknowledgement, not draft durability (#386). |
 | ED2 `loss_is_bounded` | Whenever Editor is killed, the text recovered is the text as it was no more than ten seconds before. | Not written. Planned: fault-tested on `MemFs`, cut after every effect (#386). |
 | ED3 `drafts_read_anything` | `drafts::read` is total over arbitrary bytes, refuses what it does not understand with a typed value, and never causes a draft to be deleted or rewritten. | Not written. Planned: property-tested and fuzzed. |
 | ED4 `draft_goes_only_when_safe` | A draft is removed only after its text is in its file with a stamp the save returned, or after the person discarded the document. | Not written. Planned: property-tested. |

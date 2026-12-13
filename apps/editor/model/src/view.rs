@@ -65,7 +65,7 @@ pub enum WindowView {
 }
 fn name(origin: &Origin) -> Text {
     match origin {
-        Origin::Untitled(n) => Text::new(format!("Untitled {n}")),
+        Origin::Untitled(n) => Text::new(format!("Untitled {}", n.0)),
         Origin::File(f, _) => Text::new(f.path.name().map_or("/", Name::as_str)),
     }
 }
