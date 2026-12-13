@@ -74,7 +74,11 @@ grove itself. The app checks the current listing and service row, the
 folder and its ancestors, and the current catalogue again on activation.
 A launch after Start is checked again. Path-based launches cannot bind an
 inode atomically. Tests cover missing offers, removal (including during
-Start), a reused name with a different home and a replaced folder.
+Start), a reused name with a different home and a replaced folder. A model
+test also checks that a pending folder action survives the expected
+Stopped → Running update, but not a subsequent stop, selection change,
+service loss or a new listing. A live service update racing a GTK redraw
+has not been exercised (#440).
 
 Differences from 15c:
 

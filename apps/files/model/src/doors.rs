@@ -108,6 +108,22 @@ impl Doors {
         key.is_none_or(|k| state.selection().contains(k)) && state.doors(key).as_ref() == Some(self)
     }
 
+    /// A Start announcement can redraw the view before the launch completes.
+    /// Follow that transition once, but never a stop, removal or new listing.
+    pub fn follow_start(&mut self, state: &State) -> bool {
+        if self.current(state) {
+            return true;
+        }
+        if self.info.state == GroveState::Stopped {
+            let running = self.started();
+            if running.current(state) {
+                *self = running;
+                return true;
+            }
+        }
+        false
+    }
+
     /// The folder that must still exist when the action runs.
     pub fn folder(&self) -> &Path {
         &self.folder

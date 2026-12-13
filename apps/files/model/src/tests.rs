@@ -922,6 +922,39 @@ fn project_row_and_marks_follow_the_listing_not_the_sort_position() -> TestResul
 }
 
 #[test]
+fn a_pending_folder_handoff_survives_start_but_not_retargeting() -> TestResult {
+    use groves_core::port::GroveState;
+    let (state, _) = fixtures::grove_rust()?;
+    let service = fixtures::groves();
+    let rust = GroveName::parse("rust").map_err(|e| e.to_string())?;
+    service.set_state(&rust, GroveState::Stopped, None);
+    let stopped = step(
+        state,
+        Event::GrovesChanged(fixtures::sample_places(&service)?),
+    )
+    .0;
+    let mut pending = stopped
+        .doors(stopped.selection().first())
+        .ok_or("missing folder")?;
+    assert!(pending.follow_start(&stopped));
+    service.set_state(&rust, GroveState::Running, None);
+    let running = step(
+        stopped.clone(),
+        Event::GrovesChanged(fixtures::sample_places(&service)?),
+    )
+    .0;
+    assert!(!pending.current(&running));
+    assert!(pending.follow_start(&running));
+    assert!(pending.current(&running));
+    assert!(!pending.follow_start(&stopped));
+    assert!(!pending.follow_start(&step(running.clone(), Event::GrovesChanged(None)).0));
+    assert!(!pending.follow_start(&step(running.clone(), Event::Select(Vec::new())).0));
+    let same = running.current().ok_or("missing home")?.clone();
+    assert!(!pending.follow_start(&step(running, Event::GoTo(same)).0));
+    Ok(())
+}
+
+#[test]
 fn grove_rust_has_only_the_confirmed_home_and_selected_folder_doors() -> TestResult {
     use alder_apps::{
         door::{Door, Place},

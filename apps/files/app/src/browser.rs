@@ -49,7 +49,7 @@ pub struct Browser {
     state: RefCell<State>,
     source: Source,
     catalogue: RefCell<Arc<alder_apps::open::Snapshot>>,
-    pending_door: RefCell<Option<Arc<AtomicBool>>>,
+    pending_door: RefCell<Option<(model::doors::Doors, Arc<AtomicBool>)>>,
     grove_watch: Cell<Option<groves_core::port::Subscription>>,
     viewport: RefCell<Option<(Rows, glib::WeakRef<gtk::Adjustment>)>>,
     icons: crate::style::Icons,
@@ -179,6 +179,14 @@ impl Browser {
         let state = model::step(State::default(), Event::PlacesChanged(live.places())).0;
         let browser = Self::new(window, state, Source::Live(live), icons);
         let weak = Rc::downgrade(&browser);
+        // Replacing the listing widgets is not the same as closing the window:
+        // a successful Start can itself trigger a service-driven redraw.
+        window.connect_unmap(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.cancel_door();
+            }
+        });
+        let weak = Rc::downgrade(&browser);
         let guard = model::groves::follow(crate::live::groves(), move |result| {
             let Some(this) = weak.upgrade() else { return };
             let groves = result.unwrap_or_else(|error| {
@@ -270,6 +278,14 @@ impl Browser {
         let state = self.state.take();
         let previous = state.current().cloned();
         let (next, cmd) = model::step(state, event);
+        let stale = self
+            .pending_door
+            .borrow_mut()
+            .as_mut()
+            .is_some_and(|(doors, _)| !doors.follow_start(&next));
+        if stale {
+            self.cancel_door();
+        }
         self.state.replace(next);
         match cmd {
             Command::None => (),
@@ -298,7 +314,6 @@ impl Browser {
                     self.redraw(Event::Listed(id, result), None);
                 }
                 Source::Live(live) => {
-                    self.cancel_door();
                     let refresh = previous.as_ref() == Some(&path);
                     let reading = live.read(path);
                     if !refresh {
@@ -350,7 +365,7 @@ impl Browser {
     }
 
     fn cancel_door(&self) {
-        if let Some(flag) = self.pending_door.take() {
+        if let Some((_, flag)) = self.pending_door.take() {
             flag.store(true, Ordering::Release);
         }
     }
@@ -402,7 +417,8 @@ impl Browser {
                     if this.pending_door.borrow().is_some() {
                         return;
                     }
-                    this.pending_door.replace(Some(cancelled.clone()));
+                    this.pending_door
+                        .replace(Some((doors.clone(), cancelled.clone())));
                     let weak = Rc::downgrade(&this);
                     glib::spawn_future_local(async move {
                         let result = adw::gio::spawn_blocking(move || choice.live()).await;
@@ -604,12 +620,6 @@ impl Browser {
         let selection = crate::listing::selection(&view.entries);
         let rows = Rows::new(view.mode, selection.n_items());
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let weak = Rc::downgrade(self);
-        content.connect_unmap(move |_| {
-            if let Some(this) = weak.upgrade() {
-                this.cancel_door();
-            }
-        });
         let menu = view
             .grove
             .as_ref()
