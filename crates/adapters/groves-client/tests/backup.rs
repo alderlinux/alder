@@ -117,6 +117,23 @@ fn answer(
         "LeaveOut" => {
             invocation.return_value(Some(&(fake.leave_out().unwrap(),).to_variant()));
         }
+        "List" => {
+            let rows: Vec<(String, String, String, i32, bool)> = fake
+                .definitions()
+                .unwrap()
+                .into_iter()
+                .map(|r| {
+                    // A grove whose image cannot be pulled ends in error, as in the real service.
+                    let state = if r.image.contains("unreachable") {
+                        "error"
+                    } else {
+                        "running"
+                    };
+                    (r.name, r.image, state.to_owned(), 0, false)
+                })
+                .collect();
+            invocation.return_value(Some(&(rows,).to_variant()));
+        }
         "Rebuild" => {
             let (name, image, settings) = params.get::<(String, String, String)>().unwrap();
             let record = groves_core::record::Record {
@@ -207,6 +224,16 @@ fn backup_reads_and_rebuilds_groves_over_the_interface() {
         Err(SourceError::NameTaken(_))
     ));
 
+    // Rebuilt means it came up: a grove whose image cannot be pulled ends in error in Groves, and
+    // that is a failure however `Rebuild` answered (#842).
+    let mut unpullable = record("badbox", 1);
+    unpullable.image = "unreachable.invalid/nothing/img:1".to_owned();
+    match GroveSource::rebuild(&client, &unpullable) {
+        Err(SourceError::Failed(words)) => assert!(words.contains("could not create"), "{words}"),
+        other => panic!("{other:?}"),
+    }
+    GroveSource::rebuild(&client, &record("afterwards", 1)).unwrap();
+
     // A record newer than Groves reads, or a name that is a path, is refused in Groves' words.
     assert!(matches!(
         GroveSource::rebuild(&client, &record("newer", 2)),
@@ -216,7 +243,7 @@ fn backup_reads_and_rebuilds_groves_over_the_interface() {
         GroveSource::rebuild(&client, &record("a b", 1)),
         Err(SourceError::Failed(_)) | Err(SourceError::NameTaken(_))
     ));
-    assert_eq!(GroveSource::records(&client).unwrap().len(), 2);
+    assert_eq!(GroveSource::records(&client).unwrap().len(), 4);
 
     stop.store(true, Ordering::Relaxed);
     context.wakeup();
