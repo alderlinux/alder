@@ -193,7 +193,14 @@ pub fn trust_question(host: &str, message: &str, choices: &[String]) -> TrustQue
             .lines()
             .find_map(|l| l.trim().strip_prefix(label).map(|v| v.trim().to_owned()))
     };
+    let sent = message
+        .split_once("The identity sent by the remote computer is \u{201c}")
+        .and_then(|(_, rest)| rest.split_once('\u{201d}'))
+        .map(|(identity, _)| identity.to_owned())
+        // ssh did not pass the fingerprint on: GVfs shows three question marks.
+        .filter(|identity| identity != "???");
     let fingerprint = field("Fingerprint (SHA1):")
+        .or(sent)
         .or_else(|| field("Fingerprint:"))
         .or_else(|| {
             message
@@ -442,7 +449,7 @@ impl GioServers {
                     tracing::info!(address = %tried.redacted(), kind = ?e.kind::<gio::IOErrorEnum>(), "connect failed");
                     ServerEvent::Failed {
                         id,
-                        error: if declined.get() {
+                        error: if declined.get() || identity_refused(e.message()) {
                             ConnectError::NotTrusted
                         } else {
                             map_connect_error(
@@ -467,6 +474,12 @@ impl GioServers {
         });
         Ok(id)
     }
+}
+
+/// A changed SSH host key is not asked about: ssh refuses it, and GVfs reports a plain failure
+/// whose text says so (seen in the VM, #850). That is `NotTrusted`, not `Refused`.
+pub fn identity_refused(message: &str) -> bool {
+    message.contains("Host key verification failed")
 }
 
 /// GVfs's SMB backend reports a server that does not answer as a plain `Failed` whose text says
@@ -1022,6 +1035,22 @@ mod tests {
             trust_question("h", &signed, &choices).signer.as_deref(),
             Some("Some CA")
         );
+    }
+
+    #[test]
+    fn a_host_key_question_and_a_refused_one_are_read() {
+        let choices = vec!["Log In Anyway".to_owned(), "Cancel Login".to_owned()];
+        let unknown = "Identity Verification Failed\nVerifying the identity of \u{201c}10.0.2.2\u{201d} failed, this happens when you log in to a computer the first time.\n\nThe identity sent by the remote computer is \u{201c}???\u{201d}. If you want";
+        let q = trust_question("10.0.2.2", unknown, &choices);
+        assert_eq!(q.kind, TrustKind::HostKey);
+        assert_eq!(q.fingerprint, "", "ssh did not say");
+        let shown = unknown.replace("???", "SHA256:abc");
+        assert_eq!(
+            trust_question("h", &shown, &choices).fingerprint,
+            "SHA256:abc"
+        );
+        assert!(identity_refused("Host key verification failed"));
+        assert!(!identity_refused("Permission denied"));
     }
 
     #[test]

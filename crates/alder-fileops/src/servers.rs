@@ -324,6 +324,8 @@ pub struct TrustQuestion {
     /// When a certificate expires, as a date (none for a host key).
     pub expires: Option<String>,
     /// Set when Alder has seen this server before with another identity: the dangerous case.
+    /// The GIO adapter never sets it: ssh refuses a changed host key before GVfs can ask, so that
+    /// connect ends as `NotTrusted` with no question.
     pub changed: bool,
 }
 
