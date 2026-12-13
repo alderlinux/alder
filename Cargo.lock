@@ -546,6 +546,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-welcome"
+version = "0.1.0"
+dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
+ "alder-config",
+ "alder-config-gio",
+ "alder-domain",
+ "alder-log",
+ "alder-tokens",
+ "alder-ui",
+ "alder-welcome-model",
+ "libadwaita",
+ "tracing",
+]
+
+[[package]]
+name = "alder-welcome-model"
+version = "0.1.0"
+dependencies = [
+ "alder-config",
+ "alder-view",
+ "proptest",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome
+Comment=Your apps and where to start
+Exec=/usr/libexec/alder-welcome
+Icon=dev.alderlinux.Welcome
+Terminal=false
+Categories=Utility;GTK;
+StartupNotify=true

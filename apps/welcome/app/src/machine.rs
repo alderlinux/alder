@@ -1,0 +1,113 @@
+//! What Welcome asks of the machine: which apps are installed, whether there is a network, the
+//! switch in the configuration, and the launches of "Start here". Each is a small function over a
+//! port or a GIO object; the decisions are the model's.
+
+use alder_apps::door::{Door, SettingsPage};
+use alder_apps::open::{Launch, Launcher};
+use alder_config::{ConfigStore, Value};
+use alder_domain::AppId;
+use alder_welcome_model::{AppKey, SCHEMA, SHOW_AT_SIGN_IN, StartRow, Status, Why};
+use libadwaita::gio;
+use libadwaita::gio::prelude::*;
+
+/// The desktop ids that stand for an app on this machine. Terminal is the image's own; the others
+/// are Flatpaks that the first run fetches.
+fn desktop_ids(key: AppKey) -> &'static [&'static str] {
+    match key {
+        AppKey::Terminal => &["dev.alderlinux.Terminal", "org.alder.TerminalSystem"],
+        AppKey::VsCode => &["com.visualstudio.code"],
+        AppKey::Chrome => &["com.google.Chrome"],
+    }
+}
+
+/// The installed app's desktop entry, if the machine has one.
+pub fn installed(key: AppKey) -> Option<gio::AppInfo> {
+    gio::AppInfo::all().into_iter().find(|info| {
+        info.id().is_some_and(|id| {
+            desktop_ids(key)
+                .iter()
+                .any(|want| id.strip_suffix(".desktop") == Some(*want))
+        })
+    })
+}
+
+/// How one app stands now. An app that is not installed is on its way from Flathub when there is
+/// a network (the first-run unit tries again every minute), and waits for one when there is not.
+pub fn status(key: AppKey, network_up: bool) -> Status {
+    if installed(key).is_some() {
+        Status::Ready
+    } else if key == AppKey::Terminal {
+        // The terminal is the image's own, not a download: it is not "installing".
+        Status::Waiting(Why::Queued)
+    } else if network_up {
+        Status::Installing { done: 0, total: 0 }
+    } else {
+        Status::Waiting(Why::NoNetwork)
+    }
+}
+
+/// Whether the network is there.
+pub fn network_up() -> bool {
+    gio::NetworkMonitor::default().is_network_available()
+}
+
+/// The switch, as the configuration has it.
+pub fn show_at_sign_in(store: &alder_config_gio::Store) -> bool {
+    store.get(&SCHEMA).0.bool(&SHOW_AT_SIGN_IN)
+}
+
+/// Remember the switch.
+pub fn write_show(store: &alder_config_gio::Store, on: bool) {
+    if let Err(e) = store.set(&SCHEMA, &SHOW_AT_SIGN_IN, Value::Bool(on)) {
+        tracing::warn!("could not remember the switch: {e:?}");
+    }
+}
+
+/// What a row of "Start here" starts.
+fn launch_for(row: StartRow) -> Option<Launch> {
+    Some(match row {
+        StartRow::Find => Launch::Activate(AppId::new("dev.alderlinux.Launcher")),
+        StartRow::Grove => Launch::Action {
+            app: AppId::new("dev.alderlinux.Groves"),
+            action: "NewGrove".to_owned(),
+        },
+        StartRow::MoreApps => Launch::Activate(AppId::new("io.github.kolunmi.Bazaar")),
+        StartRow::Appearance => Launch::Door(Door::Settings(SettingsPage::parse("appearance")?)),
+    })
+}
+
+/// Open the thing a row names. A failure is logged and the window stays as it is.
+pub fn open(launcher: &dyn Launcher, row: StartRow) {
+    let Some(what) = launch_for(row) else {
+        return;
+    };
+    if let Err(e) = launcher.launch(&what) {
+        tracing::warn!("could not open {row:?}: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alder_apps::open::FakeLauncher;
+
+    #[test]
+    fn every_row_launches_something() {
+        for row in StartRow::ALL {
+            assert!(launch_for(row).is_some(), "{row:?}");
+        }
+    }
+
+    #[test]
+    fn a_row_is_opened_through_the_launcher() {
+        let fake = FakeLauncher::default();
+        open(&fake, StartRow::Grove);
+        assert_eq!(
+            fake.launched(),
+            vec![Launch::Action {
+                app: AppId::new("dev.alderlinux.Groves"),
+                action: "NewGrove".to_owned()
+            }]
+        );
+    }
+}
