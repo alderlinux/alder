@@ -38,6 +38,87 @@ impl QuickTile {
     }
 }
 
+impl QuickTile {
+    /// Every tile there is, in the order the panel offers them when none is chosen.
+    pub const ALL: [QuickTile; 6] = [
+        QuickTile::Wifi,
+        QuickTile::Bluetooth,
+        QuickTile::DoNotDisturb,
+        QuickTile::NightLight,
+        QuickTile::DarkStyle,
+        QuickTile::PowerProfile,
+    ];
+
+    /// The name in `desk.toml`; `from_id` reads it back.
+    pub fn id(self) -> &'static str {
+        match self {
+            QuickTile::Wifi => "wifi",
+            QuickTile::Bluetooth => "bluetooth",
+            QuickTile::DoNotDisturb => "do_not_disturb",
+            QuickTile::NightLight => "night_light",
+            QuickTile::DarkStyle => "dark_style",
+            QuickTile::PowerProfile => "power_profile",
+        }
+    }
+
+    /// What the edit list calls it.
+    pub fn name(self) -> &'static str {
+        match self {
+            QuickTile::Wifi => "Wi-Fi",
+            QuickTile::Bluetooth => "Bluetooth",
+            QuickTile::DoNotDisturb => "Do not disturb",
+            QuickTile::NightLight => "Night light",
+            QuickTile::DarkStyle => "Dark style",
+            QuickTile::PowerProfile => "Power mode",
+        }
+    }
+}
+
+/// Which way a tile moves in the edit list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shift {
+    Earlier,
+    Later,
+}
+
+/// `shown` with `tile` moved one place; at the end of the list it stays where it is.
+pub fn shifted(shown: &[QuickTile], tile: QuickTile, by: Shift) -> Vec<QuickTile> {
+    let mut next = shown.to_vec();
+    let Some(at) = next.iter().position(|t| *t == tile) else {
+        return next;
+    };
+    let to = match by {
+        Shift::Earlier => at.checked_sub(1),
+        Shift::Later => at.checked_add(1).filter(|i| *i < next.len()),
+    };
+    if let Some(to) = to {
+        next.swap(at, to);
+    }
+    next
+}
+
+/// `shown` without `tile`.
+pub fn hidden_from(shown: &[QuickTile], tile: QuickTile) -> Vec<QuickTile> {
+    shown.iter().copied().filter(|t| *t != tile).collect()
+}
+
+/// `shown` with `tile` added at the end, if it is not there already.
+pub fn shown_with(shown: &[QuickTile], tile: QuickTile) -> Vec<QuickTile> {
+    let mut next = shown.to_vec();
+    if !next.contains(&tile) {
+        next.push(tile);
+    }
+    next
+}
+
+/// The tiles that are not shown, in the order of [`QuickTile::ALL`].
+pub fn not_shown(shown: &[QuickTile]) -> Vec<QuickTile> {
+    QuickTile::ALL
+        .into_iter()
+        .filter(|t| !shown.contains(t))
+        .collect()
+}
+
 fn texts(values: Vec<Value>) -> Vec<String> {
     values
         .into_iter()
@@ -176,6 +257,60 @@ mod tests {
         assert_eq!(
             pins_override(Some(" a, b ,,c")),
             Some(vec!["a".into(), "b".into(), "c".into()])
+        );
+    }
+
+    fn some_tiles() -> impl Strategy<Value = Vec<QuickTile>> {
+        proptest::sample::subsequence(QuickTile::ALL.to_vec(), 0..=6).prop_shuffle()
+    }
+
+    #[test]
+    fn every_tile_name_reads_back() {
+        for t in QuickTile::ALL {
+            assert_eq!(QuickTile::from_id(t.id()), Some(t));
+        }
+    }
+
+    proptest! {
+        // Editing never loses or repeats a tile: what is shown and what is not always make the whole.
+        #[test]
+        fn editing_keeps_every_tile_exactly_once(
+            shown in some_tiles(),
+            tile in proptest::sample::select(QuickTile::ALL.to_vec()),
+            later in any::<bool>(),
+        ) {
+            let moved = shifted(&shown, tile, if later { Shift::Later } else { Shift::Earlier });
+            let mut a = moved.clone();
+            let mut b = shown.clone();
+            a.sort_by_key(|t| t.id());
+            b.sort_by_key(|t| t.id());
+            prop_assert_eq!(a, b);
+            for edited in [hidden_from(&shown, tile), shown_with(&shown, tile)] {
+                let mut all: Vec<&str> = edited.iter().chain(not_shown(&edited).iter()).map(|t| t.id()).collect();
+                let n = all.len();
+                all.sort_unstable();
+                all.dedup();
+                prop_assert_eq!(all.len(), n);
+                prop_assert_eq!(n, QuickTile::ALL.len());
+            }
+            prop_assert!(shown_with(&shown, tile).contains(&tile));
+            prop_assert!(!hidden_from(&shown, tile).contains(&tile));
+        }
+    }
+
+    #[test]
+    fn a_tile_moves_one_place_and_stops_at_the_ends() {
+        let l = [QuickTile::Wifi, QuickTile::Bluetooth, QuickTile::DarkStyle];
+        assert_eq!(
+            shifted(&l, QuickTile::Bluetooth, Shift::Earlier)[0],
+            QuickTile::Bluetooth
+        );
+        assert_eq!(shifted(&l, QuickTile::Wifi, Shift::Earlier), l);
+        assert_eq!(shifted(&l, QuickTile::DarkStyle, Shift::Later), l);
+        assert_eq!(
+            shifted(&l, QuickTile::NightLight, Shift::Later),
+            l,
+            "a tile not shown does not move"
         );
     }
 
