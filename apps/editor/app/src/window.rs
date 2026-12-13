@@ -1,7 +1,8 @@
 //! A window owns its model. Switching tabs never re-creates a buffer or its undo history.
 use crate::{
     chrome::{self, SendEvent},
-    commands::Commands,
+    commands::{Action, Commands},
+    find::Find,
     guides,
     outline::OutlinePane,
 };
@@ -59,6 +60,7 @@ struct Window {
     state: RefCell<State>,
     shown: RefCell<Vec<Tab>>,
     header: chrome::Tabs,
+    find: Rc<Find>,
     outline: Rc<OutlinePane>,
     #[cfg(feature = "fixture")]
     project: Option<(gtk::Box, model::fixtures::Project)>,
@@ -86,8 +88,9 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     let folder = gtk::Box::new(gtk::Orientation::Vertical, 0);
     folder.append(&chrome::no_project().map_err(|e| e.to_string())?);
     let (side, show) = chrome::sidebar(&outline.root, &folder);
-    let header =
-        chrome::Tabs::new(&window, &show, &outline.preview.toggle).map_err(|e| e.to_string())?;
+    let find = Find::new(&tokens);
+    let header = chrome::Tabs::new(&window, &show, &outline.preview.toggle, &find.toggle)
+        .map_err(|e| e.to_string())?;
     let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     strip.add_css_class("editor-strip");
     let position = gtk::Label::new(None);
@@ -111,9 +114,13 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     let source = gtk::Overlay::new();
     source.set_child(Some(&stack));
     source.add_overlay(&outline.guides);
+    source.add_overlay(&find.outline);
     split.append(&source);
     split.append(&outline.preview.root);
-    content.append(&split);
+    let editing = gtk::Overlay::new();
+    editing.set_child(Some(&split));
+    editing.add_overlay(&find.panel);
+    content.append(&editing);
     let messages = adw::ToastOverlay::new();
     messages.set_child(Some(&content));
     window.set_content(Some(&widgets::app_window(
@@ -132,6 +139,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         state: RefCell::new(options.state.clone()),
         shown: RefCell::default(),
         header,
+        find,
         outline,
         #[cfg(feature = "fixture")]
         project: options.project.clone().map(|project| (folder, project)),
@@ -162,15 +170,27 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         {
             return glib::Propagation::Proceed;
         }
-        let event = commands.resolve(key, modifiers, &ui.shown.borrow());
-        if let Some(event) = event {
-            send(event);
+        if key == gtk::gdk::Key::Escape && ui.find.toggle.is_active() {
+            ui.find.toggle.set_active(false);
+            return glib::Propagation::Stop;
+        }
+        let action = commands.resolve(key, modifiers, &ui.shown.borrow());
+        if let Some(action) = action {
+            match action {
+                Action::Document(event) => send(event),
+                Action::Find => ui.find.open(false),
+                Action::Replace => ui.find.open(true),
+            }
             return glib::Propagation::Stop;
         }
         glib::Propagation::Proceed
     });
     window.add_controller(keys);
     driver.render(true);
+    #[cfg(feature = "fixture")]
+    if let Some(find) = options.find {
+        driver.find.seed(find);
+    }
     window.connect_close_request(move |window| {
         if window.visible_dialog().is_some() {
             return glib::Propagation::Stop;
@@ -293,6 +313,7 @@ impl Window {
         }
         self.strip.set_visible(strip.is_some());
         let Some((id, strip)) = self.state.borrow().current().zip(strip) else {
+            self.find.front(None);
             self.outline.clear();
             self.stack.set_visible_child(&self.empty);
             return;
@@ -344,6 +365,7 @@ impl Window {
                 let view = source(&self.tokens, id, text, &strip, self.sender());
                 let page = gtk::ScrolledWindow::builder().child(&view).build();
                 guides::watch_scroll(&page, &self.outline.guides);
+                self.find.watch(&view, &page);
                 self.stack.add_child(&page);
                 page
             })
@@ -352,6 +374,7 @@ impl Window {
         let Some(view) = page.child().and_downcast::<View>() else {
             return;
         };
+        self.find.front(Some(&view));
         match strip.language {
             model::Language::Markdown | model::Language::Rust | model::Language::Toml => {
                 self.outline.show(id, &view, &strip)
@@ -362,7 +385,7 @@ impl Window {
     }
 }
 
-fn register_schemes() {
+pub(super) fn register_schemes() {
     let manager = StyleSchemeManager::default();
     // The installed schemes normally come through XDG_DATA_DIRS.
     let installed = format!("/usr/share/{STYLES_DIR}");
@@ -388,7 +411,7 @@ fn definition(language: model::Language) -> Option<sourceview5::Language> {
     LanguageManager::default().language(id)
 }
 
-fn source(
+pub(super) fn source(
     tokens: &Tokens,
     id: DocumentId,
     text: &str,

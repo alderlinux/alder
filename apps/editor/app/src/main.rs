@@ -5,6 +5,7 @@
 
 mod chrome;
 mod commands;
+mod find;
 mod guides;
 mod outline;
 mod preview;
@@ -29,6 +30,8 @@ struct Options {
     project: Option<model::fixtures::Project>,
     #[cfg(feature = "fixture")]
     script: Option<model::fixtures::Script>,
+    #[cfg(feature = "fixture")]
+    find: Option<model::fixtures::Find>,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -54,6 +57,8 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         project: None,
         #[cfg(feature = "fixture")]
         script: None,
+        #[cfg(feature = "fixture")]
+        find: None,
     })
 }
 
@@ -93,6 +98,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         options.fixture_text = Some(input.text);
         options.project = input.project;
         options.script = input.script;
+        options.find = input.find;
         return Ok(options);
     }
     prepare(model::State::default(), scheme)
@@ -174,6 +180,7 @@ mod tests {
         for (name, text) in [
             ("lisbon", model::fixtures::LISBON_TEXT),
             ("rust-code", model::fixtures::RUST_CODE_TEXT),
+            ("find-open", model::fixtures::FIND_TEXT),
         ] {
             let options = parse(&args(&["--fixture", name])).unwrap();
             assert_eq!(options.state, model::fixtures::named(name).unwrap());
