@@ -32,3 +32,24 @@ From the Calendar Flatpak (python and GStreamer in the sandbox), against the fix
 with live previews; KCalc picked), `OpenPipeWireRemote`, then `pipewiresrc` on the returned node:
 5 frames received (a window that does not change sends few). `streams = [(60, {pipewire-serial,
 source_type: 2})]`.
+
+## Correction and fix (second pass, #867)
+
+Reading plasma-integration (`qt6/src/platformtheme/khintssettings.cpp`): in a sandbox the platform
+theme reloads the palette only when `org.kde.kdeglobals.General ColorScheme` changes
+(`slotPortalSettingChanged`, line 331), and `slotNotifyChange(PaletteChanged)` starts with
+`mKdeGlobals->reparseConfiguration()` (line 233), which reads the *file*. `loadPalettes()` (line 425)
+builds only the `QPalette` from the portal's `Colors:*` groups; everything else (Breeze's Header
+colours, KColorScheme objects an app builds itself) comes from the shared file. So the file the
+sandbox sees must be current. It is the bind-mounted inode of `~/.config/kdeglobals` (the
+sandbox's `$XDG_CONFIG_HOME/kdeglobals`), which a rename leaves behind. The earlier symlink
+experiment did not test this: its directory was not where the sandbox looks.
+
+Fix: `alder-appearance` makes `~/.config/kdeglobals` a link to `~/.config/alder/kde/kdeglobals`,
+shares that directory read-only (`--filesystem=xdg-config/alder/kde:ro`), drops the single-file
+grant (`--nofilesystem=xdg-config/kdeglobals`) and adds the directory to the sandbox's
+`XDG_CONFIG_DIRS`. Result in the VM: a KCalc that is open during a dark to light switch repaints
+fully (`2026-12-13-flatpak-kcalc-live-to-light.png`), and back.
+
+Still partial: Dolphin (`2026-12-13-flatpak-dolphin-live-to-light.png`; file area and header stay
+dark). It builds its own palettes, so this looks like the app's, not the file's. Left open on #867.

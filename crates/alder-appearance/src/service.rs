@@ -331,21 +331,59 @@ pub fn apply(store: &Store, tokens: &Tokens, pref: &Preference) -> Result<(), Er
     apply_plan(&plan_for(store, tokens, pref)?, None)
 }
 
+/// Where the real `kdeglobals` lives, below the config directory: a directory of its own, so a
+/// Flatpak sandbox can follow it (see [`link_kdeglobals`]).
+const KDEGLOBALS_DIR: &str = "alder/kde";
+
+/// Make `~/.config/kdeglobals` a link to `~/.config/alder/kde/kdeglobals`.
+///
+/// A Flatpak shares one file by binding its inode, and `kdeglobals` is replaced by rename (by this
+/// service and by `plasma-apply-colorscheme`), so a running sandbox would read the colours it
+/// started with for ever: a KDE app open during a light/dark switch repainted only the parts that
+/// came through the Settings portal. A directory is shared live. Writers follow the link, so the
+/// file is still written where KDE expects it. A link the user made elsewhere is left alone.
+fn link_kdeglobals(config: &std::path::Path) -> std::io::Result<()> {
+    let link = config.join("kdeglobals");
+    let dir = config.join(KDEGLOBALS_DIR);
+    let real = dir.join("kdeglobals");
+    match fs::symlink_metadata(&link) {
+        Ok(meta) if meta.file_type().is_symlink() => return Ok(()),
+        Ok(_) => {
+            fs::create_dir_all(&dir)?;
+            fs::rename(&link, &real)?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::create_dir_all(&dir)?,
+        Err(e) => return Err(e),
+    }
+    std::os::unix::fs::symlink(
+        std::path::Path::new(KDEGLOBALS_DIR).join("kdeglobals"),
+        &link,
+    )
+}
+
 /// Make the GTK files, and `kdeglobals` for Qt apps, readable inside Flatpak sandboxes, read-only.
 /// Idempotent.
 pub fn flatpak_access() {
-    background(
-        "flatpak",
-        &[
-            "override",
-            "--user",
-            "--filesystem=xdg-config/gtk-4.0:ro",
-            "--filesystem=xdg-config/gtk-3.0:ro",
-            // Qt apps in Flatpak read the colour scheme, fonts and icons from here (KDE's own apps ask
-            // for it themselves; this covers every other Qt app).
-            "--filesystem=xdg-config/kdeglobals:ro",
-        ],
-    );
+    let mut args = vec![
+        "override".to_owned(),
+        "--user".to_owned(),
+        "--filesystem=xdg-config/gtk-4.0:ro".to_owned(),
+        "--filesystem=xdg-config/gtk-3.0:ro".to_owned(),
+        // Qt apps in Flatpak read the colour scheme, fonts and icons from `kdeglobals` (KDE's own
+        // apps ask for it themselves; this covers every other Qt app). The file is shared as a
+        // directory and found through XDG_CONFIG_DIRS, because the single-file grant the apps
+        // would otherwise get goes stale at the first rename (see `link_kdeglobals`).
+        format!("--filesystem=xdg-config/{KDEGLOBALS_DIR}:ro"),
+        "--nofilesystem=xdg-config/kdeglobals".to_owned(),
+    ];
+    if let Some(dir) = config_dir() {
+        args.push(format!(
+            "--env=XDG_CONFIG_DIRS=/app/etc/xdg:/etc/xdg:{}",
+            dir.join(KDEGLOBALS_DIR).display()
+        ));
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    background("flatpak", &args);
 }
 
 struct State {
@@ -567,6 +605,11 @@ fn report(shared: &Shared, diagnostics: &[Diagnostic]) {
 pub fn serve(tokens: Tokens) -> Result<(), Error> {
     let store = Rc::new(Store::open());
     let (pref, diagnostics) = load(&store, &tokens);
+    if let Some(config) = config_dir()
+        && let Err(e) = link_kdeglobals(&config)
+    {
+        tracing::warn!("kdeglobals link: {e}");
+    }
     // Files first: the session waits for the name, so apps find them in place.
     let first = plan_for(&store, &tokens, &pref);
     if let Err(e) = first
@@ -697,4 +740,51 @@ pub fn ask(what: &str, value: &str) -> Result<(), String> {
 /// Open Settings, for the notification's action.
 pub fn open_settings() {
     background("systemsettings", &["kcm_colors"]);
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+
+    #[test]
+    fn a_regular_file_moves_into_the_directory_and_is_linked_to() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("kdeglobals"), "[General]\nColorScheme=A\n").unwrap();
+        link_kdeglobals(tmp.path()).unwrap();
+        let link = tmp.path().join("kdeglobals");
+        assert!(
+            fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            fs::read_to_string(&link).unwrap(),
+            "[General]\nColorScheme=A\n"
+        );
+        assert!(tmp.path().join(KDEGLOBALS_DIR).join("kdeglobals").is_file());
+    }
+
+    #[test]
+    fn a_missing_file_gets_the_directory_and_a_link_and_a_second_run_changes_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        link_kdeglobals(tmp.path()).unwrap();
+        link_kdeglobals(tmp.path()).unwrap();
+        let target = fs::read_link(tmp.path().join("kdeglobals")).unwrap();
+        assert_eq!(
+            target,
+            std::path::Path::new(KDEGLOBALS_DIR).join("kdeglobals")
+        );
+    }
+
+    #[test]
+    fn a_link_the_user_made_is_left_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink("elsewhere", tmp.path().join("kdeglobals")).unwrap();
+        link_kdeglobals(tmp.path()).unwrap();
+        assert_eq!(
+            fs::read_link(tmp.path().join("kdeglobals")).unwrap(),
+            std::path::Path::new("elsewhere")
+        );
+    }
 }
