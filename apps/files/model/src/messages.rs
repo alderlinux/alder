@@ -29,7 +29,7 @@ impl fmt::Display for Count {
     }
 }
 
-/// What a folder count measures, as supplied by the caller.
+/// The supplied folder detail; counts are never byte sizes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Contents {
     /// All direct children; zero is shown as Empty.
@@ -38,12 +38,14 @@ pub enum Contents {
     Groves(u64),
     /// Repositories, when supplied by the caller.
     Repositories(u64),
+    /// A known total, supplied without walking the folder.
+    Aggregate(Size),
 }
 
-/// The secondary line below a name in grid view.
+/// Secondary line in the grid and Size column in the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Secondary {
-    /// An annotated folder count.
+    /// An annotated folder count or known byte total.
     Folder(Contents),
     /// A file size in the shared decimal format.
     Size(SizeText),
@@ -63,6 +65,7 @@ impl fmt::Display for Secondary {
         use Contents::{Groves, Items, Repositories};
         match *self {
             Self::Size(value) => value.fmt(f),
+            Self::Folder(Contents::Aggregate(total)) => bytes(total).fmt(f),
             Self::Folder(Items(0)) => f.write_str("Empty"),
             Self::Folder(Items(1)) => f.write_str("1 item"),
             Self::Folder(Items(n)) => write!(f, "{} items", Count(n)),

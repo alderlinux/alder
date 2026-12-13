@@ -9,7 +9,7 @@ use alder_view::{
     Trailing, ViewError,
 };
 
-use crate::{BrowserView, Event, Places, State};
+use crate::{BrowserView, Event, Places, Sort, SortField, State, ViewMode};
 
 /// The number of columns in the Home grid in `15-files-home`.
 pub const COLUMNS: u16 = 6;
@@ -25,7 +25,7 @@ pub struct Controls {
     /// Every available shortcut, checked for ambiguity.
     pub keys: Keymap,
     app: Context,
-    grid: Context,
+    listing: Context,
     targets: BTreeMap<CommandId, Path>,
 }
 
@@ -85,14 +85,17 @@ fn path_bar(path: &Path, home: Option<&Path>) -> Result<(Vec<Path>, HeaderForm),
 }
 
 impl Controls {
-    /// Build the controls for this listing. Features outside grid navigation are
+    /// Build the controls for this listing. Features outside folder navigation are
     /// drawn disabled, not wired to commands that claim to do work.
     ///
     /// # Errors
     /// Refuses malformed view names, selections or ambiguous commands.
     pub fn new(state: &State, view: &BrowserView) -> Result<Self, CommandError> {
         let app = Context::new("app")?;
-        let grid = Context::new("grid")?;
+        let listing = Context::new(match view.mode {
+            ViewMode::Grid => "grid",
+            ViewMode::List => "list",
+        })?;
         let mut commands = Vec::new();
         for (id, name, key) in [
             ("left", "Select left", "Left"),
@@ -101,10 +104,22 @@ impl Controls {
             ("below", "Select below", "Down"),
             ("open", "Open selection", "Enter"),
         ] {
+            if view.mode == ViewMode::List && matches!(id, "left" | "right") {
+                continue;
+            }
             commands.push(
-                Command::new(CommandId::new(id)?, name, grid.clone())?
+                Command::new(CommandId::new(id)?, name, listing.clone())?
                     .with_chord(Chord::parse(key)?),
             );
+        }
+        if view.mode == ViewMode::List {
+            for (id, title) in [
+                ("sort.name", "Sort by name"),
+                ("sort.size", "Sort by size"),
+                ("sort.modified", "Sort by modification time"),
+            ] {
+                commands.push(Command::new(CommandId::new(id)?, title, listing.clone())?);
+            }
         }
         let up = Command::new(CommandId::new("up")?, "Parent folder", app.clone())?
             .with_chord(Chord::parse("Backspace")?);
@@ -149,8 +164,22 @@ impl Controls {
             ],
             trailing: vec![
                 tool("search", "Search", "search", None, false, false)?,
-                tool("grid", "Grid view", "layout-grid", None, true, true)?,
-                tool("list", "List view", "list", None, false, false)?,
+                tool(
+                    "grid",
+                    "Grid view",
+                    "layout-grid",
+                    None,
+                    true,
+                    view.mode == ViewMode::Grid,
+                )?,
+                tool(
+                    "list",
+                    "List view",
+                    "list",
+                    None,
+                    true,
+                    view.mode == ViewMode::List,
+                )?,
                 tool("details", "Details pane", "panel-right", None, false, false)?,
                 tool("menu", "Main menu", "menu", None, false, false)?,
             ],
@@ -202,16 +231,16 @@ impl Controls {
             foot,
             keys,
             app,
-            grid,
+            listing,
             targets,
         })
     }
 
-    /// Resolve grid keys only when the grid has focus; Tab and buttons keep GTK semantics.
-    pub fn resolve(&self, chord: &Chord, in_grid: bool) -> Option<&CommandId> {
-        if in_grid {
+    /// Resolve listing keys only when the listing has focus; Tab and buttons keep GTK semantics.
+    pub fn resolve(&self, chord: &Chord, in_listing: bool) -> Option<&CommandId> {
+        if in_listing {
             self.keys
-                .resolve(&[self.grid.clone(), self.app.clone()], chord)
+                .resolve(&[self.listing.clone(), self.app.clone()], chord)
         } else {
             self.keys.resolve(std::slice::from_ref(&self.app), chord)
         }
@@ -235,16 +264,30 @@ impl Controls {
             return None;
         }
         let current = state.selection().first();
+        let sort_by = |field| {
+            Event::SortChanged(Sort {
+                field,
+                descending: state.sort.field == field && !state.sort.descending,
+                ..state.sort
+            })
+        };
         match id.as_str() {
             "back" => Some(Event::Back),
             "forward" => Some(Event::Forward),
             "up" => Some(Event::Up),
-            "grid" => Some(Event::ViewChanged(crate::ViewMode::Grid)),
+            "grid" => Some(Event::ViewChanged(ViewMode::Grid)),
+            "list" => Some(Event::ViewChanged(ViewMode::List)),
+            "sort.name" => Some(sort_by(SortField::Name)),
+            "sort.size" => Some(sort_by(SortField::Size)),
+            "sort.modified" => Some(sort_by(SortField::Modified)),
             "open" => Some(Event::Activate(current?.clone())),
             direction @ ("left" | "right" | "above" | "below") => {
                 let entries = state.entries();
                 let pos = current.and_then(|key| state.position(key));
-                let columns = usize::from(COLUMNS);
+                let columns = match state.mode {
+                    ViewMode::Grid => usize::from(COLUMNS),
+                    ViewMode::List => 1,
+                };
                 let next = match (pos, direction) {
                     (None, _) => 0,
                     (Some(i), "left") => i.checked_sub(1)?,

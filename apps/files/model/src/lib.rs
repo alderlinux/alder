@@ -32,7 +32,7 @@ pub struct EntryKey {
 pub struct Item {
     /// Metadata including the stamp to pass on activation.
     pub entry: Entry,
-    /// Direct child count for a folder, if known.
+    /// Direct child count or supplied byte total for a folder, if known.
     pub contents: Option<Contents>,
     /// Whether to draw the star emblem.
     pub starred: bool,

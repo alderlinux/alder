@@ -1,0 +1,92 @@
+//! Column headers choose the sort. The model, not a GTK sort model, orders the entries.
+use alder_fileops::EntryKind;
+use alder_files_model::{EntryView, Sort, SortField};
+use libadwaita::{gio, gtk, prelude::*};
+
+fn name(entry: &EntryView, size: i32) -> gtk::Widget {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    if entry.kind == EntryKind::Folder {
+        row.append(&crate::grid::art(entry, size));
+    } else {
+        let (mime, _) = gio::content_type_guess(Some(entry.key.name.as_str()), None);
+        let icon = if gio::content_type_is_unknown(&mime) {
+            gtk::Image::from_icon_name("file-text-symbolic")
+        } else {
+            gtk::Image::from_gicon(&gio::content_type_get_symbolic_icon(&mime))
+        };
+        icon.add_css_class("files-entry-icon");
+        icon.set_valign(gtk::Align::Center);
+        row.append(&icon);
+    }
+    let label = gtk::Label::new(Some(entry.key.name.as_str()));
+    label.add_css_class("files-entry-name");
+    label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    row.append(&label);
+    row.update_property(&[gtk::accessible::Property::Label(entry.label.as_str())]);
+    row.upcast()
+}
+
+fn detail(value: &str) -> gtk::Widget {
+    let label = gtk::Label::new(Some(value));
+    label.add_css_class("files-detail");
+    label.set_xalign(1.0);
+    label.upcast()
+}
+
+pub fn list(
+    selection: &gtk::SingleSelection,
+    sort: Sort,
+    size: i32,
+    on_sort: impl Fn(&str) + 'static,
+) -> Result<gtk::ColumnView, String> {
+    let list = gtk::ColumnView::new(Some(selection.clone()));
+    list.add_css_class("files-list");
+    for (field, id, title, factory) in [
+        (
+            SortField::Name,
+            "sort.name",
+            "NAME",
+            crate::listing::factory(move |e| name(e, size)),
+        ),
+        (
+            SortField::Size,
+            "sort.size",
+            "SIZE",
+            crate::listing::factory(|e| {
+                detail(&e.secondary.map(|s| s.to_string()).unwrap_or_default())
+            }),
+        ),
+        (
+            SortField::Modified,
+            "sort.modified",
+            "MODIFIED",
+            crate::listing::factory(|e| detail(&e.modified.to_string())),
+        ),
+    ] {
+        let column = gtk::ColumnViewColumn::new(Some(title), Some(factory));
+        column.set_id(Some(id));
+        column.set_expand(field == SortField::Name);
+        // GTK requires a sorter to expose an interactive header and direction
+        // indicator. Leave the comparison chain empty: FL3 supplies the order.
+        column.set_sorter(Some(&gtk::MultiSorter::new()));
+        list.append_column(&column);
+        if field == sort.field {
+            let direction = if sort.descending {
+                gtk::SortType::Descending
+            } else {
+                gtk::SortType::Ascending
+            };
+            list.sort_by_column(Some(&column), direction);
+        }
+    }
+    let sorter = list
+        .sorter()
+        .and_downcast::<gtk::ColumnViewSorter>()
+        .ok_or("missing column sorter")?;
+    sorter.connect_changed(move |sorter, _| {
+        if let Some(id) = sorter.primary_sort_column().and_then(|col| col.id()) {
+            on_sort(&id);
+        }
+    });
+    Ok(list)
+}

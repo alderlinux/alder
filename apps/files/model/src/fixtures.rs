@@ -1,4 +1,4 @@
-//! The Home of `15-files-home`, using the same ports, reducer and sorter as any folder.
+//! Home and its project from `15` and `15b`, using the same ports, reducer and sorter as any folder.
 use std::error::Error;
 
 use alder_fileops::{
@@ -8,10 +8,24 @@ use alder_view::{Dye, Monogram, RowId, Text};
 
 use crate::{
     Command, Contents, EntryKind, Event, Grove, Item, Listing, Path, Places, State, Timestamp,
-    UtcOffset, step,
+    UtcOffset, ViewMode, step,
 };
 
 const HOME: &str = "/home/rowan";
+const PROJECT: &str = "/home/rowan/Projects/alder";
+const BUILD_SIZE: Size = Size::new(18_200_000_000);
+// 13 December 2026, 08:14 UTC. MemFs accepts file times, but folder times
+// are additional listing metadata, just like the annotations for Projects.
+const NOW: u64 = 1_797_149_640_000;
+const PROJECT_FOLDERS: [(&str, u32, u64); 7] = [
+    (".github", 3, 1_796_774_400_000),
+    ("crates", 6, 1_797_147_600_000),
+    ("design", 9, 1_797_148_920_000),
+    ("docs", 31, 1_797_033_600_000),
+    ("image", 12, 1_796_860_800_000),
+    ("tools", 6, 1_797_144_660_000),
+    ("target", 1, 1_797_149_580_000),
+];
 const GROVES: [(&str, char, Dye, bool); 4] = [
     ("work", 'U', Dye::Ochre, true),
     ("rust", 'F', Dye::Fen, true),
@@ -35,7 +49,7 @@ fn tree() -> Result<MemFs, alder_fileops::BuildError> {
             VolumeSpec::new("KINGSTON", Size::new(32_000_000_000)).ejectable(),
         )
         // The rest of the laptop, sparse. MemFs computes free space from actual sizes.
-        .file("/var/other", FileSpec::sized(Size::new(299_699_325_000)))
+        .file("/var/other", FileSpec::sized(Size::new(281_499_180_448)))
         .folder(&format!("{HOME}/Desktop"))
         .folder(&format!("{HOME}/Public"));
     for (name, count) in [
@@ -49,8 +63,32 @@ fn tree() -> Result<MemFs, alder_fileops::BuildError> {
             fs = fs.file(&format!("{HOME}/{name}/item-{n}"), FileSpec::text(""));
         }
     }
-    for n in 1..=9 {
+    for n in 1..=8 {
         fs = fs.folder(&format!("{HOME}/Projects/project-{n}"));
+    }
+    for (folder, count, _) in PROJECT_FOLDERS {
+        for n in 1..=count {
+            let spec = if folder == "target" {
+                FileSpec::sized(BUILD_SIZE)
+            } else {
+                FileSpec::text("")
+            };
+            fs = fs.file(&format!("{PROJECT}/{folder}/item-{n}"), spec);
+        }
+    }
+    for (name, bytes, modified) in [
+        ("Cargo.toml", 1_200, 1_797_147_600_000),
+        ("Cargo.lock", 96_000, 1_797_147_600_000),
+        ("README.md", 8_400, 1_797_148_920_000),
+        ("CONTRIBUTING.md", 3_100, 1_795_824_000_000),
+        ("LICENSE", 35_000, 1_793_577_600_000),
+        ("Justfile", 640, 1_797_148_680_000),
+        (".gitignore", 212, 1_793_750_400_000),
+    ] {
+        fs = fs.file(
+            &format!("{PROJECT}/{name}"),
+            FileSpec::sized(Size::new(bytes)).modified(Mtime::new(modified)),
+        );
     }
     for (name, ..) in GROVES {
         fs = fs.folder(&format!("{HOME}/Groves/{name}"));
@@ -67,7 +105,7 @@ fn tree() -> Result<MemFs, alder_fileops::BuildError> {
     ] {
         fs = fs.file(
             &format!("{HOME}/{name}"),
-            FileSpec::sized(Size::new(bytes)).modified(Mtime::new(28_920_000)),
+            FileSpec::sized(Size::new(bytes)).modified(Mtime::new(1_797_148_920_000)),
         );
     }
     for n in 1..=12 {
@@ -83,15 +121,24 @@ fn tree() -> Result<MemFs, alder_fileops::BuildError> {
 /// Returns the port's error if a listing or folder detail cannot be read.
 pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsError> {
     let mut entries = Vec::new();
-    let in_home = path.to_string() == HOME;
+    let location = path.to_string();
+    let in_home = location == HOME;
     for entry in fs.list(path)? {
         let mut item = Item::from(entry);
         if item.entry.kind == EntryKind::Folder {
             let count = fs.details(&path.join(&item.entry.name))?.items;
+            if location == PROJECT
+                && let Some((_, _, millis)) = PROJECT_FOLDERS
+                    .iter()
+                    .find(|(name, ..)| *name == item.entry.name.as_str())
+            {
+                item.entry.mtime = Mtime::new(*millis);
+            }
             item.starred = in_home && item.entry.name.as_str() == "Projects";
             item.contents = match (in_home, item.entry.name.as_str()) {
                 (true, "Projects") => count.map(Contents::Repositories),
                 (true, "Groves") => count.map(Contents::Groves),
+                (_, "target") if location == PROJECT => Some(Contents::Aggregate(BUILD_SIZE)),
                 _ => count.map(Contents::Items),
             };
         }
@@ -99,7 +146,7 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
     }
     Ok(Listing {
         entries,
-        now: Timestamp::from_millis(29_640_000),
+        now: Timestamp::from_millis(NOW),
         offset: UtcOffset::UTC,
     })
 }
@@ -128,20 +175,44 @@ pub fn home() -> Result<(State, MemFs), Box<dyn Error>> {
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
         trash_count: u32::try_from(fs.count()?)?,
     };
-    let mut state = step(empty(), Event::PlacesChanged(places)).0;
-    for path in [Path::parse("/home")?, home] {
+    let state = step(empty(), Event::PlacesChanged(places)).0;
+    let state = visit(state, &fs, [Path::parse("/home")?, home], "Pictures")?;
+    Ok((state, fs))
+}
+
+fn visit(
+    mut state: State,
+    fs: &MemFs,
+    paths: impl IntoIterator<Item = Path>,
+    selected: &str,
+) -> Result<State, Box<dyn Error>> {
+    for path in paths {
         let (loading, Command::List(request, path)) = step(state, Event::GoTo(path)) else {
-            return Err("Home fixture did not request a listing".into());
+            return Err("fixture did not request a listing".into());
         };
-        state = step(loading, Event::Listed(request, Ok(listing(&fs, &path)?))).0;
+        state = step(loading, Event::Listed(request, Ok(listing(fs, &path)?))).0;
     }
-    let pictures = state
+    let key = state
         .entries()
         .iter()
-        .find(|i| i.entry.name.as_str() == "Pictures")
-        .ok_or("Home fixture is missing Pictures")?
+        .find(|item| item.entry.name.as_str() == selected)
+        .ok_or_else(|| format!("fixture is missing {selected}"))?
         .key();
-    Ok((step(state, Event::Select(vec![pictures])).0, fs))
+    Ok(step(state, Event::Select(vec![key])).0)
+}
+
+/// The `15b` list. Enter through Projects so Back and the path bar both work.
+///
+/// # Errors
+/// Reports malformed fixture data or a failed listing.
+pub fn project() -> Result<(State, MemFs), Box<dyn Error>> {
+    let (state, fs) = home()?;
+    let paths = [
+        Path::parse(&format!("{HOME}/Projects"))?,
+        Path::parse(PROJECT)?,
+    ];
+    let state = visit(state, &fs, paths, "README.md")?;
+    Ok((step(state, Event::ViewChanged(ViewMode::List)).0, fs))
 }
 
 /// An unknown name gives `None`.
@@ -152,6 +223,7 @@ pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
     match name {
         "empty" => Ok(Some(empty())),
         "home" => home().map(|(state, _)| Some(state)),
+        "project" => project().map(|(state, _)| Some(state)),
         _ => Ok(None),
     }
 }

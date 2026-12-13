@@ -1,10 +1,12 @@
-//! Alder Files: the browser window and its in-memory Home fixture.
+//! Alder Files: the browser window and its in-memory fixtures.
 //!
 //! `alder-files [--scheme system|light|dark]`; with the `fixture` feature also
 //! `--fixture <name>`.
 
 mod browser;
 mod grid;
+mod list;
+mod listing;
 mod style;
 
 use alder_fileops::MemFs;
@@ -91,9 +93,13 @@ fn parse(args: &[String]) -> Result<Options, String> {
     if let Some(name) = fixture {
         let (state, tree) = match name.as_str() {
             "empty" => (model::fixtures::empty(), None),
-            "home" => {
-                let (state, tree) =
-                    model::fixtures::home().map_err(|e| format!("--fixture {name:?}: {e}"))?;
+            "home" | "project" => {
+                let (state, tree) = if name == "home" {
+                    model::fixtures::home()
+                } else {
+                    model::fixtures::project()
+                }
+                .map_err(|e| format!("--fixture {name:?}: {e}"))?;
                 (state, Some(tree))
             }
             _ => return Err(format!("--fixture: unknown fixture {name:?}")),
@@ -163,7 +169,7 @@ fn main() -> ExitCode {
                     &window,
                     *state.clone(),
                     tree.clone(),
-                    options.style.icon,
+                    options.style.icons,
                 ) {
                     tracing::error!(%reason, "cannot show browser");
                     window.close();
@@ -214,6 +220,11 @@ mod tests {
         let home = parse(&args(&["--fixture", "home"]))?;
         assert!(home.fixture && empty.fixture && !parse(&[])?.fixture);
         assert!(matches!(home.page, Page::Browser(s, _) if s.entries().len() == 17));
+        let project = parse(&args(&["--fixture", "project"]))?;
+        assert!(
+            project.fixture
+                && matches!(project.page, Page::Browser(s, _) if s.entries().len() == 14)
+        );
         let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));
         assert!(matches!(refused, Err(e) if e.contains("only one fixture")));
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());

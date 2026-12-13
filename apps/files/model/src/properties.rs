@@ -152,7 +152,18 @@ proptest! {
 
 proptest! {
     #[test]
-    fn fl2_arrow_keys_stay_in_the_listing(len in 0..32u64, tape in prop::collection::vec(
+    fn fl3_folder_total_sorts_against_file_bytes(total in any::<u64>(), bytes in any::<u64>(), descending in any::<bool>()) {
+        let mut folder = item(Name::new("folder")?, 1, EntryKind::Folder, 0, 0);
+        folder.contents = Some(Contents::Aggregate(Size::new(total)));
+        let file = item(Name::new("file")?, 2, EntryKind::File, bytes, 0);
+        let mut pair = [folder, file];
+        Sort { field: SortField::Size, descending, folders_first: false }.apply(&mut pair);
+        let folder_first = if descending { total >= bytes } else { total < bytes };
+        prop_assert_eq!(pair.first().map(|i| i.entry.kind == EntryKind::Folder), Some(folder_first));
+    }
+
+    #[test]
+    fn fl2_arrow_keys_stay_in_the_listing(len in 0..32u64, list in any::<bool>(), tape in prop::collection::vec(
         prop_oneof![Just("Left"), Just("Right"), Just("Up"), Just("Down")], 1..64)) {
         let (loading, Command::List(id, _)) = step(State::default(), Event::GoTo(Path::root())) else {
             return Err(TestCaseError::fail("missing root request"));
@@ -162,12 +173,19 @@ proptest! {
             listing.entries.push(item(Name::new(&format!("file-{n}"))?, n, EntryKind::File, n, 0));
         }
         let mut state = step(loading, Event::Listed(id, Ok(listing))).0;
+        if list {
+            state = step(state, Event::ViewChanged(ViewMode::List)).0;
+        }
         let WindowView::Browser(view) = view(&state)? else {
-            return Err(TestCaseError::fail("missing grid"));
+            return Err(TestCaseError::fail("missing listing"));
         };
         let controls = controls::Controls::new(&state, &view)?;
         for key in tape {
             let chord = alder_command::Chord::parse(key)?;
+            if list && matches!(key, "Left" | "Right") {
+                prop_assert!(controls.resolve(&chord, true).is_none());
+                continue;
+            }
             let Some(id) = controls.resolve(&chord, true) else {return Err(TestCaseError::fail("missing shortcut"))};
             if let Some(event) = controls.event(&state, id) {
                 state = step(state, event).0;

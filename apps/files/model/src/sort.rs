@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 
-use crate::{EntryKey, EntryKind, Item};
+use crate::{Contents, EntryKey, EntryKind, Item};
 use alder_fileops::{Mtime, Size};
 
 /// Primary ordering; ties always resolve by name.
@@ -55,7 +55,10 @@ impl Sort {
         let name = entry.name.as_str().to_lowercase();
         let primary = match self.field {
             SortField::Name => Primary::Name,
-            SortField::Size => Primary::Size(entry.size),
+            SortField::Size => Primary::Size(match (entry.kind, item.contents) {
+                (EntryKind::Folder, Some(Contents::Aggregate(total))) => total,
+                _ => entry.size,
+            }),
             SortField::Modified => Primary::Modified(entry.mtime),
             SortField::Type => match entry.kind {
                 EntryKind::Folder => Primary::Folder,
