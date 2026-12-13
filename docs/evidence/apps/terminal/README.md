@@ -66,10 +66,10 @@ The live binary gets the **unavailable fake** until #439, so new windows, the pl
 
 ## Reproduce
 
-From the repository root, in the Fedora build container:
+From the repository root, in the Fedora build container. The commands below regenerate the current window. To reproduce the historical captures exactly, use `6981319` for `three-tabs` (including tall), `22ead33` for `host-only` and `cdf22e7` for `three-splits` and `new-tab-menu`, running only the corresponding commands. Those revisions predate the active search button.
 
 ```sh
-export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=6 -e XDG_CACHE_HOME=/src/target/xdg-cache'
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CACHE_HOME=/src/target/xdg-cache'
 image/vm/dev-build.sh build --locked -p alder-terminal --features fixture
 out=docs/evidence/apps/terminal
 for scheme in light dark; do
