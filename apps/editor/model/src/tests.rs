@@ -198,6 +198,180 @@ fn save_as_reconciles_the_watched_path_only() {
     assert_eq!(document(&finished, id).status, SaveState::Conflicted);
 }
 
+fn start_reload(state: State, id: DocumentId, event: Event) -> (State, RequestId) {
+    let (state, Command::Reload(target, request)) = step(state, event) else {
+        panic!("expected reload")
+    };
+    assert_eq!(target, id);
+    assert!(state.is_reloading(id, request));
+    (state, request)
+}
+
+fn assert_ignored(state: &State, event: Event) {
+    assert_eq!(step(state.clone(), event), (state.clone(), Command::None));
+}
+
+#[test]
+fn clean_change_reloads_only_the_latest_report_and_updates_the_next_save() {
+    let Some((state, id)) = fixtures::lisbon() else {
+        panic!("missing fixture")
+    };
+    let original = document(&state, id).origin.clone();
+    let Origin::File(_, base) = original else {
+        panic!("expected file")
+    };
+    let (state, old) = start_reload(state, id, Event::ChangedOnDisk(id, Some(stamp(2))));
+    assert_ignored(&state, Event::ChangedOnDisk(id, Some(stamp(2))));
+    let reverted = step(state.clone(), Event::ChangedOnDisk(id, Some(base))).0;
+    assert_ignored(&reverted, Event::Reloaded(id, old, stamp(2)));
+    assert_ignored(&state, Event::SaveRequested(id));
+    let (state, new) = start_reload(state, id, Event::ChangedOnDisk(id, Some(stamp(3))));
+    assert!(!state.is_reloading(id, old));
+    assert_ignored(&state, Event::Reloaded(id, old, stamp(2)));
+    assert_ignored(&state, Event::ReloadFailed(id, old));
+    assert_eq!(document(&state, id).origin, original);
+    assert_eq!(document(&state, id).status, SaveState::Saved);
+    let state = step(state, Event::Reloaded(id, new, stamp(3))).0;
+    assert!(!state.is_reloading(id, new));
+    assert_ignored(&state, Event::Reloaded(id, new, stamp(4)));
+    assert_ignored(&state, Event::ChangedOnDisk(id, Some(stamp(3))));
+    assert!(matches!(
+        step(state, Event::SaveRequested(id)).1,
+        Command::Write { expected: Some(s), .. } if s == stamp(3)
+    ));
+}
+
+#[test]
+fn edits_during_or_after_a_failed_clean_reload_cannot_overwrite_disk() {
+    let Some((state, id)) = fixtures::lisbon() else {
+        panic!("missing fixture")
+    };
+    let original = document(&state, id).origin.clone();
+    for disk in [None, Some(stamp(2))] {
+        let (pending, request) = start_reload(state.clone(), id, Event::ChangedOnDisk(id, disk));
+        let failed = step(pending.clone(), Event::ReloadFailed(id, request)).0;
+        assert_eq!(document(&failed, id).status, SaveState::Saved);
+        assert_ignored(&failed, Event::SaveRequested(id));
+        let (retry, _) = start_reload(failed.clone(), id, Event::Reload(id));
+        assert_ignored(&retry, Event::Reloaded(id, request, stamp(2)));
+        for state in [pending, failed] {
+            let edited = step(state, Event::TextChanged(id)).0;
+            assert_eq!(document(&edited, id).status, SaveState::Conflicted);
+            assert_eq!(document(&edited, id).origin, original);
+            assert!(!edited.is_reloading(id, request));
+            assert_ignored(&edited, Event::Reloaded(id, request, stamp(2)));
+            assert_ignored(&edited, Event::SaveRequested(id));
+            assert!(matches!(
+                step(edited, Event::Overwrite(id)).1,
+                Command::Write { expected, .. } if expected == disk
+            ));
+        }
+    }
+}
+
+#[test]
+fn overwrite_targets_the_last_report_even_after_a_divergent_save() {
+    let (state, id, file, base) = edited_lisbon();
+    assert_ignored(&state, Event::Overwrite(id));
+    let (state, save) = start_write(state, Event::SaveRequested(id));
+    let state = step(state, Event::ChangedOnDisk(id, None)).0;
+    let state = step(state, Event::ChangedOnDisk(id, Some(stamp(3)))).0;
+    let state = step(state, Event::Saved(id, save, stamp(2))).0;
+    assert_eq!(
+        document(&state, id).origin,
+        Origin::File(file.clone(), base)
+    );
+    let Ok(WindowView::Documents { tabs, strip }) = view(&state) else {
+        panic!("expected tabs")
+    };
+    assert_eq!(strip.status, SaveState::Conflicted);
+    assert!(
+        tabs.iter()
+            .any(|t| t.id == id && t.status == SaveState::Conflicted)
+    );
+    let (
+        state,
+        Command::Write {
+            request, expected, ..
+        },
+    ) = step(state, Event::Overwrite(id))
+    else {
+        panic!("expected overwrite")
+    };
+    assert_eq!(expected, Some(stamp(3)));
+    assert_ignored(&state, Event::Reload(id));
+    assert_ignored(&state, Event::Saved(id, save, stamp(8)));
+    let state = step(state, Event::SaveFailed(id, request)).0;
+    assert_eq!(document(&state, id).status, SaveState::Conflicted);
+    let latest = Stamp {
+        hash: Some(ContentHash::new(1)),
+        ..stamp(4)
+    };
+    let state = step(state, Event::ChangedOnDisk(id, Some(latest))).0;
+    assert_ignored(&state, Event::ChangedOnDisk(id, Some(stamp(4))));
+    let (
+        state,
+        Command::Write {
+            request, expected, ..
+        },
+    ) = step(state, Event::Overwrite(id))
+    else {
+        panic!("expected overwrite retry")
+    };
+    assert_eq!(expected, Some(latest));
+    let state = step(state, Event::ChangedOnDisk(id, Some(stamp(5)))).0;
+    let saved = step(state, Event::Saved(id, request, stamp(5))).0;
+    assert_eq!(document(&saved, id).status, SaveState::Saved);
+    assert_eq!(document(&saved, id).origin, Origin::File(file, stamp(5)));
+}
+
+#[test]
+fn conflict_reload_keeps_the_revision_before_reading_and_never_closes_it() {
+    let (state, id, file, base) = edited_lisbon();
+    let state = step(state, Event::ChangedOnDisk(id, Some(stamp(2)))).0;
+    let (keeping, Command::Keep(target, keep)) = step(state, Event::Reload(id)) else {
+        panic!("expected keep")
+    };
+    assert_eq!(target, id);
+    assert_ignored(&keeping, Event::Overwrite(id));
+    assert_ignored(&keeping, Event::Kept(id, RequestId(0)));
+    let failed = step(keeping.clone(), Event::KeepFailed(id, keep)).0;
+    assert_ignored(&failed, Event::Kept(id, keep));
+    assert_eq!(document(&failed, id).status, SaveState::Conflicted);
+    for event in [
+        Event::TextChanged(id),
+        Event::ChangedOnDisk(id, Some(stamp(3))),
+    ] {
+        let changed = step(keeping.clone(), event).0;
+        assert_ignored(&changed, Event::Kept(id, keep));
+        assert_eq!(document(&changed, id).status, SaveState::Conflicted);
+    }
+    let (reading, read) = start_reload(keeping, id, Event::Kept(id, keep));
+    assert_ignored(&reading, Event::Kept(id, keep));
+    assert_ignored(&reading, Event::Overwrite(id));
+    let (closing, Command::Keep(_, close)) = step(reading.clone(), Event::Close(id)) else {
+        panic!("expected close keep")
+    };
+    assert_ignored(&closing, Event::Reloaded(id, read, stamp(2)));
+    assert_ignored(&closing, Event::Kept(id, keep));
+    let changed = step(closing, Event::TextChanged(id)).0;
+    assert_ignored(&changed, Event::Kept(id, close));
+    let failed = step(reading.clone(), Event::ReloadFailed(id, read)).0;
+    assert_eq!(document(&failed, id).status, SaveState::Conflicted);
+    assert_eq!(
+        document(&failed, id).origin,
+        Origin::File(file.clone(), base)
+    );
+    let edited = step(reading.clone(), Event::TextChanged(id)).0;
+    assert_ignored(&edited, Event::Reloaded(id, read, stamp(2)));
+    assert_eq!(document(&edited, id).status, SaveState::Conflicted);
+    let (reading, latest) = start_reload(reading, id, Event::ChangedOnDisk(id, Some(stamp(3))));
+    assert_ignored(&reading, Event::Reloaded(id, read, stamp(2)));
+    let saved = step(reading, Event::Reloaded(id, latest, stamp(3))).0;
+    assert_eq!(document(&saved, id).status, SaveState::Saved);
+    assert_eq!(document(&saved, id).origin, Origin::File(file, stamp(3)));
+}
+
 proptest! {
     #[test]
     fn only_the_matching_completion_reconciles_all_monitor_reports(
@@ -255,6 +429,74 @@ proptest! {
     }
 
     #[test]
+    fn every_conflict_is_recoverable_and_no_edit_is_dropped_without_keep(
+        tape in prop::collection::vec((0..15u8, any::<usize>(), 0..4u64, any::<bool>()), 1..64),
+    ) {
+        let Some((mut state, _)) = fixtures::lisbon() else { panic!("missing Lisbon fixture") };
+        let mut kept = std::collections::BTreeSet::new();
+        for (op, index, version, stale) in tape {
+            let Some(index) = index.checked_rem(state.docs.len()) else { break };
+            let Some(&id) = state.docs.keys().nth(index) else {
+                break;
+            };
+            let doc = document(&state, id);
+            let request = |req: Option<RequestId>| match req {
+                Some(r) if !stale => r,
+                _ => RequestId(0),
+            };
+            let keep = request(doc.keeping.map(|(r, _)| r));
+            let reload = request(doc.reloading);
+            let write = request(doc.writing.as_ref().map(|p| p.request));
+            let event = match op {
+                0 | 1 => Event::TextChanged(id),
+                2..=4 => Event::ChangedOnDisk(id, (version != 0).then_some(stamp(version))),
+                5 => Event::Close(id),
+                6 => Event::Overwrite(id),
+                7 => Event::Reload(id),
+                8 => Event::Kept(id, keep),
+                9 => Event::KeepFailed(id, keep),
+                10 => Event::Reloaded(id, reload, stamp(version)),
+                11 => Event::ReloadFailed(id, reload),
+                12 => Event::SaveRequested(id),
+                13 => Event::Saved(id, write, stamp(version)),
+                _ => Event::SaveFailed(id, write),
+            };
+            let (next, cmd) = step(state.clone(), event.clone());
+            if event == Event::TextChanged(id) {
+                kept.remove(&id);
+            }
+            if event == Event::Kept(id, keep) && doc.keeping == Some((keep, AfterKeep::Reload)) {
+                kept.insert(id);
+            }
+            if doc.status != SaveState::Saved {
+                if !next.docs.contains_key(&id) {
+                    prop_assert_eq!(event, Event::Kept(id, keep));
+                    prop_assert_eq!(doc.keeping, Some((keep, AfterKeep::Close)));
+                } else if matches!(cmd, Command::Reload(..)) || (matches!(event, Event::Reloaded(..))
+                    && document(&next, id).status == SaveState::Saved) {
+                    prop_assert!(kept.contains(&id));
+                }
+            }
+            for (&target, d) in &next.docs {
+                if d.status == SaveState::Conflicted {
+                    // Even an outstanding close or reload may fail. Recovery must still work.
+                    let mut recovery = next.clone();
+                    if let Some((r, _)) = d.keeping {
+                        recovery = step(recovery, Event::KeepFailed(target, r)).0;
+                    }
+                    if let Some(r) = d.reloading {
+                        recovery = step(recovery, Event::ReloadFailed(target, r)).0;
+                    }
+                    let (writing, r) = start_write(recovery, Event::Overwrite(target));
+                    let saved = step(writing, Event::Saved(target, r, stamp(8))).0;
+                    prop_assert_eq!(document(&saved, target).status, SaveState::Saved);
+                }
+            }
+            state = next;
+        }
+    }
+
+    #[test]
     fn edited_text_survives_close_until_the_matching_keep(tape in prop::collection::vec((0..8u8,any::<usize>()),1..96)) {
         let mut s=State::default();
         let mut numbers=BTreeMap::new();
@@ -272,7 +514,7 @@ proptest! {
             if let Command::Keep(id,r)=cmd {keeps.push((id,r));prop_assert!(next.docs.contains_key(&id));}
             for (&id,doc) in &s.docs {
                 if doc.status!=SaveState::Saved && !next.docs.contains_key(&id) {
-                    prop_assert!(matches!(event,Event::Kept(d,r) if d==id && Some(r)==doc.keeping && keeps.contains(&(id,r))));
+                    prop_assert!(matches!(event,Event::Kept(d,r) if d==id && Some((r,AfterKeep::Close))==doc.keeping && keeps.contains(&(id,r))));
                 }
             }
             prop_assert_eq!(next.docs.keys().filter(|id|Some(**id)==next.current).count(),usize::from(!next.docs.is_empty()));
