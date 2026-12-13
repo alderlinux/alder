@@ -23,6 +23,8 @@ struct Options {
     scheme: AppScheme,
     style: style::Style,
     page: Page,
+    #[cfg(feature = "fixture")]
+    fixture: bool,
 }
 
 enum Page {
@@ -53,6 +55,8 @@ fn prepare(state: model::State, tree: Option<MemFs>, scheme: AppScheme) -> Resul
         scheme,
         style: style::Style::load()?,
         page,
+        #[cfg(feature = "fixture")]
+        fixture: false,
     })
 }
 
@@ -94,8 +98,10 @@ fn parse(args: &[String]) -> Result<Options, String> {
             }
             _ => return Err(format!("--fixture: unknown fixture {name:?}")),
         };
-        return prepare(state, tree, scheme)
-            .map_err(|reason| format!("--fixture {name:?}: {reason}"));
+        let mut options = prepare(state, tree, scheme)
+            .map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
+        options.fixture = true;
+        return Ok(options);
     }
     prepare(model::State::default(), None, scheme)
 }
@@ -117,6 +123,11 @@ fn main() -> ExitCode {
     };
 
     let app = adw::Application::builder().application_id(APP_ID).build();
+    #[cfg(feature = "fixture")]
+    if options.fixture {
+        // Never activate an existing Files window or receive a live launch in a fixture.
+        app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
+    }
     let scheme = options.scheme;
     app.connect_activate(move |app| {
         if let Some(window) = app.active_window() {
@@ -201,6 +212,7 @@ mod tests {
         let empty = parse(&args(&["--fixture", "empty"]))?;
         assert!(matches!(empty.page, Page::Empty(v) if v.title.as_str() == "No folder open"));
         let home = parse(&args(&["--fixture", "home"]))?;
+        assert!(home.fixture && empty.fixture && !parse(&[])?.fixture);
         assert!(matches!(home.page, Page::Browser(s, _) if s.entries().len() == 17));
         let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));
         assert!(matches!(refused, Err(e) if e.contains("only one fixture")));
