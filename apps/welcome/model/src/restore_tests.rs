@@ -63,7 +63,7 @@ fn two_backups() -> Event {
 #[test]
 fn opening_looks_at_the_drives() {
     let (s, commands) = run(vec![Event::Opened]);
-    assert_eq!(commands, vec![Command::Scan]);
+    assert_eq!(commands, vec![Command::Scan, Command::CheckRunning]);
     assert!(s.scan.is_none() && s.step == Step::Choose);
 }
 
@@ -399,4 +399,72 @@ fn back_returns_to_step_one_and_forgets_the_answer() {
     let (s, _) = step(s, Event::BackPressed);
     assert_eq!(s.step, Step::Choose);
     assert!(s.answer.is_none() && s.preview.is_none());
+}
+
+fn restoring(done: u64) -> Status {
+    Status::Running(
+        Job::Restoring,
+        Progress {
+            phase: Phase::Restoring,
+            done: counts(done, 1),
+            expected: Some(counts(100, 1)),
+        },
+    )
+}
+
+#[test]
+fn a_restore_already_running_is_followed_when_the_dialog_opens() {
+    let (s, _) = run(vec![Event::Opened, Event::Attached(restoring(40))]);
+    assert_eq!(s.step, Step::Running);
+    assert!(s.started);
+    // And its result is shown when it ends.
+    let (s, _) = step(
+        s,
+        Event::StatusChanged(Status::Restored(RestoreOutcome::default())),
+    );
+    assert_eq!(s.step, Step::Done);
+}
+
+#[test]
+fn a_backup_running_or_a_restore_seen_after_the_person_moved_on_is_not_attached() {
+    let backing_up = Status::Running(
+        Job::BackingUp,
+        Progress {
+            phase: Phase::Copying,
+            done: counts(1, 1),
+            expected: None,
+        },
+    );
+    let (s, _) = run(vec![Event::Opened, Event::Attached(backing_up)]);
+    assert_eq!(s.step, Step::Choose);
+    let (s, _) = step(at_review(0), Event::Attached(restoring(1)));
+    assert_eq!(s.step, Step::Review);
+}
+
+#[test]
+fn a_failed_grove_offers_groves_and_the_press_opens_it() {
+    let outcome = RestoreOutcome {
+        groves: vec![
+            (name("rust"), GroveState::Running),
+            (name("node"), GroveState::Failed("no".into())),
+        ],
+        ..RestoreOutcome::default()
+    };
+    let (s, _) = step(running(), Event::StatusChanged(Status::Restored(outcome)));
+    let Body::Done { open_groves, .. } = view(&s, ctx()).body else {
+        panic!()
+    };
+    assert!(open_groves);
+    let (_, commands) = step(s, Event::OpenGrovesPressed);
+    assert_eq!(commands, vec![Command::OpenGroves]);
+    // All well: no button.
+    let all_well = RestoreOutcome {
+        groves: vec![(name("rust"), GroveState::Running)],
+        ..RestoreOutcome::default()
+    };
+    let (s, _) = step(running(), Event::StatusChanged(Status::Restored(all_well)));
+    let Body::Done { open_groves, .. } = view(&s, ctx()).body else {
+        panic!()
+    };
+    assert!(!open_groves);
 }

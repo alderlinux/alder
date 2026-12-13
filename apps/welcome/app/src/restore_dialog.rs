@@ -55,7 +55,9 @@ fn unreachable(command: &Command) -> Vec<Event> {
         Command::Scan => vec![Event::Scanned(restore::Scan::default())],
         Command::Preview(id) => vec![Event::Previewed(*id, Err(Unavailable))],
         Command::Start(..) => vec![Event::Started(Err(Unavailable))],
-        Command::CancelJob | Command::Close => Vec::new(),
+        Command::CheckRunning | Command::CancelJob | Command::OpenGroves | Command::Close => {
+            Vec::new()
+        }
     }
 }
 
@@ -136,23 +138,21 @@ fn choice_row(title: &str, line: &str, chosen: bool) -> gtk::ListBoxRow {
 impl Dialog {
     fn send(self: &Rc<Self>, event: Event) {
         let (next, commands) = restore::step(self.state.borrow().clone(), event);
-        let known = next
-            .scan
-            .as_ref()
-            .map(|s| s.found.clone())
-            .unwrap_or_default();
         *self.state.borrow_mut() = next;
         for command in commands {
             if command == Command::Close {
                 self.window.close();
                 continue;
             }
+            if command == Command::OpenGroves {
+                crate::machine::open_groves(&alder_apps_gio::GioLauncher::without_token());
+                continue;
+            }
             let me = Rc::clone(self);
-            let known = known.clone();
             glib::spawn_future_local(async move {
                 let c = command.clone();
                 let result = gio::spawn_blocking(move || match Client::connect() {
-                    Ok(client) => execute(&client, &drives(), &known, &c),
+                    Ok(client) => execute(&client, &drives(), &c),
                     Err(_) => unreachable(&c),
                 })
                 .await;
@@ -299,6 +299,7 @@ impl Dialog {
                 heading: h,
                 line,
                 groves,
+                open_groves,
             } => {
                 let h = heading(h.as_str());
                 h.add_css_class(if *ok { "success" } else { "error" });
@@ -309,6 +310,13 @@ impl Dialog {
                 self.body.append(&l);
                 if let Some(list) = grove_rows(groves) {
                     self.body.append(&list);
+                }
+                if *open_groves {
+                    let button = gtk::Button::with_label("Open Groves");
+                    button.set_halign(gtk::Align::Start);
+                    let me = Rc::clone(self);
+                    button.connect_clicked(move |_| me.send(Event::OpenGrovesPressed));
+                    self.body.append(&button);
                 }
             }
         }
