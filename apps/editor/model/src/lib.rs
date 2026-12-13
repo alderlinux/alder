@@ -12,7 +12,7 @@ pub use view::{Language, Strip, Tab, WindowView, language, view};
 /// A buffer in one window; not reused after a close.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DocumentId(u64);
-/// A particular save or keep request. Late acknowledgements cannot complete another one.
+/// A particular save, keep or reload. Late acknowledgements cannot complete another request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestId(u64);
 /// One-based line and column in the buffer, supplied by the text view.
@@ -77,20 +77,59 @@ impl DiskReports {
         }
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WriteKind {
+    Save,
+    Overwrite,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Pending {
+    kind: WriteKind,
     request: RequestId,
     destination: File,
     edited_since: bool,
     reports: DiskReports,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AfterKeep {
+    Close,
+    Reload,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Document {
     origin: Origin,
+    // Latest observation, not the confirmed base. For a file, None means known deleted.
+    disk: Option<Stamp>,
     status: SaveState,
     caret: Caret,
     writing: Option<Pending>,
-    keeping: Option<RequestId>,
+    keeping: Option<(RequestId, AfterKeep)>,
+    reloading: Option<RequestId>,
+}
+impl Document {
+    // A listing without a hash must not erase a matching, more precise observation.
+    fn observe(&mut self, disk: Option<Stamp>) -> bool {
+        match (self.disk, disk) {
+            (Some(old), Some(new)) if old.matches(&new) => {
+                self.disk = Some(Stamp {
+                    hash: old.hash.or(new.hash),
+                    ..old
+                });
+                false
+            }
+            (None, None) => false,
+            (None, Some(_)) | (Some(_), _) => {
+                self.disk = disk;
+                true
+            }
+        }
+    }
+    fn disk_changed(&self) -> bool {
+        match &self.origin {
+            Origin::File(_, base) => !self.disk.is_some_and(|s| s.matches(base)),
+            Origin::Untitled(_) => false,
+        }
+    }
 }
 /// Ordered tabs and the one current document, or none in an empty window.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -114,9 +153,18 @@ pub enum Event {
     SaveRequested(DocumentId),
     SaveAs(DocumentId, File),
     Saved(DocumentId, RequestId, Stamp),
+    /// If the watched file mismatched the write's expectation, report its current
+    /// version via `ChangedOnDisk` too. A failed Save As elsewhere isn't that file.
     SaveFailed(DocumentId, RequestId),
-    /// Reports the confirmed file's version (None if deleted), not a pending Save As
-    /// destination. The driver must discard late callbacks from a replaced watch.
+    /// Explicit consent to replace the observed version of a conflicted file.
+    Overwrite(DocumentId),
+    /// Use the disk version, keeping unsaved edits first.
+    Reload(DocumentId),
+    Reloaded(DocumentId, RequestId, Stamp),
+    ReloadFailed(DocumentId, RequestId),
+    /// Reports the confirmed file's version (`None` only for confirmed deletion,
+    /// never an unknown version), not a pending Save As destination. The driver
+    /// must discard late callbacks from a replaced watch.
     ChangedOnDisk(DocumentId, Option<Stamp>),
     Kept(DocumentId, RequestId),
     KeepFailed(DocumentId, RequestId),
@@ -126,13 +174,19 @@ pub enum Event {
 pub enum Command {
     None,
     ChooseDestination(DocumentId),
+    /// Replace only a matching `expected` version. `None` is create-only, never
+    /// permission to replace an existing file. Report a mismatch, do not retry blindly.
     Write {
         id: DocumentId,
         request: RequestId,
         file: File,
         expected: Option<Stamp>,
     },
+    /// Preserve this revision before acknowledging it. Do not close the buffer yourself.
     Keep(DocumentId, RequestId),
+    /// Read the confirmed file off-buffer. Check [`State::is_reloading`] before
+    /// installing the result; report a failed read with [`Event::ReloadFailed`].
+    Reload(DocumentId, RequestId),
     IdExhausted,
 }
 
@@ -140,6 +194,13 @@ impl State {
     /// The current buffer's stable identity.
     pub fn current(&self) -> Option<DocumentId> {
         self.current
+    }
+    /// The driver must check this and install the text and deliver `Reloaded`
+    /// in one turn, without interleaved edits or a synthetic `TextChanged`.
+    pub fn is_reloading(&self, id: DocumentId, request: RequestId) -> bool {
+        self.docs
+            .get(&id)
+            .is_some_and(|d| d.reloading == Some(request))
     }
     fn next(&mut self) -> Option<u64> {
         self.sequence = self.sequence.checked_add(1)?;
@@ -153,11 +214,16 @@ impl State {
         self.docs.insert(
             id,
             Document {
+                disk: match &origin {
+                    Origin::File(_, base) => Some(*base),
+                    Origin::Untitled(_) => None,
+                },
                 origin,
                 status: SaveState::Saved,
                 caret: Caret::default(),
                 writing: None,
                 keeping: None,
+                reloading: None,
             },
         );
         self.current = Some(id);
@@ -174,16 +240,23 @@ impl State {
                 .map(|(id, _)| *id);
         }
     }
-    fn write(&mut self, id: DocumentId, file: File) -> Command {
+    fn write(&mut self, id: DocumentId, file: File, kind: WriteKind) -> Command {
         let Some(d) = self.docs.get(&id) else {
             return Command::None;
         };
-        if d.writing.is_some() || d.keeping.is_some() || d.status == SaveState::Conflicted {
+        if d.writing.is_some() || d.keeping.is_some() || d.reloading.is_some() {
             return Command::None;
         }
-        let expected = match &d.origin {
-            Origin::File(f, s) => (f.path == file.path).then_some(*s),
-            Origin::Untitled(_) => None,
+        let expected = match kind {
+            WriteKind::Overwrite if d.status == SaveState::Conflicted => d.disk,
+            WriteKind::Overwrite => return Command::None,
+            WriteKind::Save if d.status == SaveState::Conflicted || d.disk_changed() => {
+                return Command::None;
+            }
+            WriteKind::Save => match &d.origin {
+                Origin::File(f, s) => (f.path == file.path).then_some(*s),
+                Origin::Untitled(_) => None,
+            },
         };
         let Some(request) = self.next().map(RequestId) else {
             return Command::IdExhausted;
@@ -191,6 +264,7 @@ impl State {
         if let Some(d) = self.docs.get_mut(&id) {
             d.status = SaveState::Saving;
             d.writing = Some(Pending {
+                kind,
                 request,
                 destination: file.clone(),
                 edited_since: false,
@@ -203,6 +277,56 @@ impl State {
             file,
             expected,
         }
+    }
+    fn keep(&mut self, id: DocumentId, then: AfterKeep) -> Command {
+        let Some(request) = self.next().map(RequestId) else {
+            return Command::IdExhausted;
+        };
+        if let Some(d) = self.docs.get_mut(&id) {
+            d.reloading = None;
+            d.keeping = Some((request, then));
+        }
+        Command::Keep(id, request)
+    }
+    fn reload(&mut self, id: DocumentId) -> Command {
+        let Some(request) = self.next().map(RequestId) else {
+            return Command::IdExhausted;
+        };
+        if let Some(d) = self.docs.get_mut(&id) {
+            d.reloading = Some(request);
+        }
+        Command::Reload(id, request)
+    }
+    fn changed_on_disk(&mut self, id: DocumentId, disk: Option<Stamp>) -> Command {
+        let Some(d) = self.docs.get_mut(&id) else {
+            return Command::None;
+        };
+        if !matches!(d.origin, Origin::File(..)) {
+            return Command::None;
+        }
+        let newer = d.observe(disk);
+        if let Some(p) = &mut d.writing {
+            p.reports.record(disk);
+            return Command::None;
+        }
+        if d.status == SaveState::Saved && !d.disk_changed() {
+            d.reloading = None;
+            return Command::None;
+        }
+        if !newer && d.reloading.is_some() {
+            return Command::None;
+        }
+        if newer && matches!(d.keeping, Some((_, AfterKeep::Reload))) {
+            // The user's choice was for the previous disk version.
+            d.keeping = None;
+        }
+        if d.reloading.take().is_some() || d.status == SaveState::Saved {
+            return self.reload(id);
+        }
+        if d.disk_changed() {
+            d.status = SaveState::Conflicted;
+        }
+        Command::None
     }
     fn event(&mut self, event: Event) -> Command {
         match event {
@@ -232,23 +356,22 @@ impl State {
                 if d.status == SaveState::Saved {
                     self.remove(id);
                 } else if d.keeping.is_none() {
-                    let Some(request) = self.next().map(RequestId) else {
-                        return Command::IdExhausted;
-                    };
-                    if let Some(d) = self.docs.get_mut(&id) {
-                        d.keeping = Some(request);
-                    }
-                    return Command::Keep(id, request);
+                    return self.keep(id, AfterKeep::Close);
                 }
             }
             Event::Kept(id, req) => {
-                if self.docs.get(&id).is_some_and(|d| d.keeping == Some(req)) {
-                    self.remove(id);
+                if let Some(d) = self.docs.get_mut(&id)
+                    && let Some((_, then)) = d.keeping.take_if(|(r, _)| *r == req)
+                {
+                    match then {
+                        AfterKeep::Close => self.remove(id),
+                        AfterKeep::Reload => return self.reload(id),
+                    }
                 }
             }
             Event::KeepFailed(id, req) => {
                 if let Some(d) = self.docs.get_mut(&id)
-                    && d.keeping == Some(req)
+                    && d.keeping.is_some_and(|(r, _)| r == req)
                 {
                     d.keeping = None;
                 }
@@ -261,10 +384,13 @@ impl State {
             Event::TextChanged(id) => {
                 if let Some(d) = self.docs.get_mut(&id) {
                     d.keeping = None;
+                    d.reloading = None;
                     if let Some(p) = d.writing.as_mut() {
                         p.edited_since = true;
-                    }
-                    if d.status != SaveState::Conflicted {
+                        d.status = SaveState::Edited;
+                    } else if d.disk_changed() {
+                        d.status = SaveState::Conflicted;
+                    } else if d.status != SaveState::Conflicted {
                         d.status = SaveState::Edited;
                     }
                 }
@@ -277,12 +403,19 @@ impl State {
             Event::SaveRequested(id) => {
                 if let Some(d) = self.docs.get(&id) {
                     return match &d.origin {
-                        Origin::File(f, _) => self.write(id, f.clone()),
+                        Origin::File(f, _) => self.write(id, f.clone(), WriteKind::Save),
                         Origin::Untitled(_) => Command::ChooseDestination(id),
                     };
                 }
             }
-            Event::SaveAs(id, file) => return self.write(id, file),
+            Event::SaveAs(id, file) => return self.write(id, file, WriteKind::Save),
+            Event::Overwrite(id) => {
+                if let Some(d) = self.docs.get(&id)
+                    && let Origin::File(file, _) = &d.origin
+                {
+                    return self.write(id, file.clone(), WriteKind::Overwrite);
+                }
+            }
             Event::Saved(id, request, stamp) => {
                 if let Some(d) = self.docs.get_mut(&id)
                     && let Some(p) = d.writing.take_if(|p| p.request == request)
@@ -294,6 +427,7 @@ impl State {
                         d.status = SaveState::Conflicted;
                     } else {
                         d.origin = Origin::File(p.destination, stamp);
+                        d.disk = Some(stamp);
                         d.status = if p.edited_since {
                             SaveState::Edited
                         } else {
@@ -307,22 +441,45 @@ impl State {
                     && let Some(p) = d.writing.take_if(|p| p.request == request)
                 {
                     d.status = match &d.origin {
-                        Origin::File(_, base) if p.reports.conflicts_with(base) => {
+                        Origin::File(_, base)
+                            if p.kind == WriteKind::Overwrite || p.reports.conflicts_with(base) =>
+                        {
                             SaveState::Conflicted
                         }
                         Origin::File(..) | Origin::Untitled(_) => SaveState::Edited,
                     };
                 }
             }
-            Event::ChangedOnDisk(id, disk) => {
-                if let Some(d) = self.docs.get_mut(&id)
-                    && let Origin::File(_, base) = &d.origin
+            Event::ChangedOnDisk(id, disk) => return self.changed_on_disk(id, disk),
+            Event::Reload(id) => {
+                if let Some(d) = self.docs.get(&id)
+                    && d.keeping.is_none()
+                    && d.reloading.is_none()
                 {
-                    if let Some(p) = &mut d.writing {
-                        p.reports.record(disk);
-                    } else if !disk.is_some_and(|s| s.matches(base)) {
-                        d.status = SaveState::Conflicted;
+                    if d.status == SaveState::Conflicted {
+                        return self.keep(id, AfterKeep::Reload);
                     }
+                    if d.status == SaveState::Saved && d.disk_changed() {
+                        return self.reload(id);
+                    }
+                }
+            }
+            Event::Reloaded(id, request, stamp) => {
+                if let Some(d) = self.docs.get_mut(&id)
+                    && d.reloading == Some(request)
+                    && let Origin::File(_, base) = &mut d.origin
+                {
+                    d.reloading = None;
+                    *base = stamp;
+                    d.disk = Some(stamp);
+                    d.status = SaveState::Saved;
+                }
+            }
+            Event::ReloadFailed(id, request) => {
+                if let Some(d) = self.docs.get_mut(&id)
+                    && d.reloading == Some(request)
+                {
+                    d.reloading = None;
                 }
             }
         }
