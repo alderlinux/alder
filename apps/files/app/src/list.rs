@@ -1,12 +1,15 @@
 //! Column headers choose the sort. The model, not a GTK sort model, orders the entries.
 use alder_fileops::EntryKind;
-use alder_files_model::{EntryView, Sort, SortField};
+use alder_files_model::{
+    EntryView, Sort, SortField,
+    project::{Change, Mark},
+};
 use libadwaita::{gio, gtk, prelude::*};
 
 fn name(entry: &EntryView, size: i32) -> gtk::Widget {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     if entry.kind == EntryKind::Folder {
-        row.append(&crate::grid::art(entry, size));
+        row.append(&crate::grid::art(entry, size, false));
     } else {
         let (mime, _) = gio::content_type_guess(Some(entry.key.name.as_str()), None);
         let icon = if gio::content_type_is_unknown(&mime) {
@@ -22,13 +25,21 @@ fn name(entry: &EntryView, size: i32) -> gtk::Widget {
     label.add_css_class("files-entry-name");
     label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     row.append(&label);
+    crate::project_row::dim(&row, entry.git);
+    if let Some(mark @ (Mark::Inside(_) | Mark::File(Change::Ignored))) = entry.git {
+        let note = gtk::Label::new(Some(&mark.description()));
+        note.add_css_class("files-note");
+        note.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        row.append(&note);
+    }
     row.update_property(&[gtk::accessible::Property::Label(entry.label.as_str())]);
     row.upcast()
 }
 
-fn detail(value: &str) -> gtk::Widget {
+fn detail(value: &str, git: Option<Mark>) -> gtk::Widget {
     let label = gtk::Label::new(Some(value));
     label.add_css_class("files-detail");
+    crate::project_row::dim(&label, git);
     label.set_xalign(1.0);
     label.upcast()
 }
@@ -36,6 +47,7 @@ fn detail(value: &str) -> gtk::Widget {
 pub fn list(
     selection: &gtk::SingleSelection,
     sort: Sort,
+    show_git: bool,
     size: i32,
     on_sort: impl Fn(&str) + 'static,
 ) -> Result<gtk::ColumnView, String> {
@@ -53,14 +65,17 @@ pub fn list(
             "sort.size",
             "SIZE",
             crate::listing::factory(|e| {
-                detail(&e.secondary.map(|s| s.to_string()).unwrap_or_default())
+                detail(
+                    &e.secondary.map(|s| s.to_string()).unwrap_or_default(),
+                    e.git,
+                )
             }),
         ),
         (
             SortField::Modified,
             "sort.modified",
             "MODIFIED",
-            crate::listing::factory(|e| detail(&e.modified.to_string())),
+            crate::listing::factory(|e| detail(&e.modified.to_string(), e.git)),
         ),
     ] {
         let column = gtk::ColumnViewColumn::new(Some(title), Some(factory));
@@ -70,6 +85,11 @@ pub fn list(
         // indicator. Leave the comparison chain empty: FL3 supplies the order.
         column.set_sorter(Some(&gtk::MultiSorter::new()));
         list.append_column(&column);
+        if show_git && field == SortField::Name {
+            let badges =
+                crate::listing::factory(|entry| crate::project_row::badge(entry.git).upcast());
+            list.append_column(&gtk::ColumnViewColumn::new(Some("GIT"), Some(badges)));
+        }
         if field == sort.field {
             let direction = if sort.descending {
                 gtk::SortType::Descending

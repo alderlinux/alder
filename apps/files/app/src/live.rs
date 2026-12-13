@@ -23,7 +23,8 @@ pub fn groves() -> Rc<dyn Groves> {
 }
 
 pub struct Live {
-    home: Path,
+    pub home: Path,
+    pub projects: RefCell<crate::projects::Projects>,
     cancel: RefCell<Option<Box<dyn FnOnce()>>>,
     watch: RefCell<Option<Subscription>>,
 }
@@ -38,6 +39,7 @@ impl Live {
     pub fn new(home: Path) -> Self {
         Self {
             home,
+            projects: RefCell::default(),
             cancel: RefCell::default(),
             watch: RefCell::default(),
         }
@@ -52,6 +54,7 @@ impl Live {
 
     pub fn read(&self, path: Path) -> gio::JoinHandle<Reply> {
         self.stop();
+        self.projects.borrow_mut().listing(None);
         let fs = GioFs::new();
         let cancel = fs.canceller();
         self.cancel.replace(Some(Box::new(move || cancel.cancel())));

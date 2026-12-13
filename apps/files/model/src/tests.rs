@@ -851,3 +851,72 @@ fn unavailable_home_keeps_ordinary_folders_and_uses_no_grove_art_or_count() -> T
     assert_eq!(tile.secondary, Some(Secondary::Folder(Contents::Items(4))));
     Ok(())
 }
+
+#[test]
+fn project_row_and_marks_follow_the_listing_not_the_sort_position() -> TestResult {
+    use project::{Change, Mark};
+    let (state, fs) = fixtures::project()?;
+    let view = browser(&state)?;
+    let project = view.project.as_ref().ok_or("missing project")?;
+    assert_eq!(project.checkout.branch, "main");
+    assert_eq!(project.checkout.ahead_behind, Some((2, 0)));
+    assert_eq!(
+        project.checkout.detail(view.now),
+        "4 changed, 1 new · last commit 2 hours ago"
+    );
+    assert_eq!(
+        view.status_line().as_deref(),
+        Some("7 folders, 7 files · 4 changed, 1 new")
+    );
+    assert_eq!(
+        project
+            .open_in
+            .items
+            .iter()
+            .map(|i| i.job)
+            .collect::<Vec<_>>(),
+        [alder_view::Job::Terminal, alder_view::Job::VsCode]
+    );
+    let grid = step(state, Event::ViewChanged(ViewMode::Grid)).0;
+    let sorted = step(
+        grid,
+        Event::SortChanged(Sort {
+            descending: true,
+            ..Sort::default()
+        }),
+    )
+    .0;
+    let changed = browser(&sorted)?;
+    for (name, mark) in [
+        ("design", Mark::Inside(1)),
+        ("crates", Mark::Inside(1)),
+        ("Justfile", Mark::File(Change::Added)),
+        ("target", Mark::File(Change::Ignored)),
+        ("README.md", Mark::File(Change::Modified)),
+        ("Cargo.toml", Mark::File(Change::Modified)),
+    ] {
+        let entry = changed
+            .entries
+            .iter()
+            .find(|e| e.key.name.as_str() == name)
+            .ok_or("missing entry")?;
+        assert_eq!(entry.git, Some(mark));
+        assert!(mark.badge().is_none_or(|(_, tone)| tone != Tone::Accent));
+    }
+    let (pending, cmd) = step(sorted, Event::GoTo(view.path.clone()));
+    let old = list(cmd)?.0;
+    let (pending, cmd) = step(pending, Event::GoTo(view.path.clone()));
+    let id = list(cmd)?.0;
+    let loaded = step(
+        pending,
+        Event::Listed(id, Ok(fixtures::listing(&fs, &view.path)?)),
+    )
+    .0;
+    assert_eq!(
+        step(loaded.clone(), Event::ProjectRead(old, None)).0,
+        loaded
+    );
+    let off = browser(&step(loaded, Event::ProjectRead(id, None)).0)?;
+    assert!(off.project.is_none() && off.entries.iter().all(|e| e.git.is_none()));
+    Ok(())
+}

@@ -19,6 +19,9 @@ layer = "app"
 fixture = []
 
 [dependencies]
+gix = { version = "=0.91.0", default-features = false, features = ["sha1", "status"] }
+alder-config = { path = "../../../crates/alder-config" }
+alder-config-gio = { path = "../../../crates/alder-config-gio" }
 alder-apps = { path = "../../../crates/alder-apps" }
 alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
 alder-command = { path = "../../../crates/alder-command" }

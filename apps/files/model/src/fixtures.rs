@@ -147,6 +147,7 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
         entries,
         now: Timestamp::from_millis(NOW),
         offset: UtcOffset::UTC,
+        project: project_context(path),
     })
 }
 
@@ -246,4 +247,51 @@ pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
         "project" => project().map(|(state, _)| Some(state)),
         _ => Ok(None),
     }
+}
+
+fn project_context(path: &Path) -> Option<crate::project::Project> {
+    use crate::project::{self, Change, Changes, Checkout, FakeGit, GitStatus};
+    use alder_apps::{open::Snapshot, parse_entry};
+    let root = Path::parse(PROJECT).ok()?;
+    if path != &root {
+        return None;
+    }
+    let changes = Changes::collect(
+        [
+            ("crates/item-1".into(), Change::Modified),
+            ("design/item-1".into(), Change::Modified),
+            ("target".into(), Change::Ignored),
+            ("Cargo.toml".into(), Change::Modified),
+            ("README.md".into(), Change::Modified),
+            ("Justfile".into(), Change::Added),
+        ]
+        .into(),
+    )?;
+    let git = FakeGit(
+        [(
+            root,
+            Checkout {
+                branch: "main".into(),
+                commit: Some(Timestamp::from_millis(1_797_142_440_000)),
+                ahead_behind: Some((2, 0)),
+                changes: Some(changes),
+            },
+        )]
+        .into(),
+    );
+    let apps = Snapshot {
+        apps: vec![
+            parse_entry(
+                "dev.alderlinux.Terminal",
+                "[Desktop Entry]\nType=Application\nName=Terminal\n",
+            )?,
+            parse_entry(
+                "com.visualstudio.code",
+                "[Desktop Entry]\nType=Application\nName=VS Code\nMimeType=x-scheme-handler/vscode;\n",
+            )?,
+        ],
+        ..Snapshot::default()
+    };
+    let offers = project::offers(&Path::parse(HOME).ok()?, path, &apps, &[]);
+    project::project(git.checkout(path)?, &offers).ok()
 }

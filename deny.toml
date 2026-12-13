@@ -91,3 +91,22 @@ allow-git = []
 # `shlex`, ...; BSD-3-Clause, MIT, Apache-2.0) generate the bindings at build time and are not in the
 # image. They need `pipewire-devel` and `clang-devel` where the workspace is built, and libpipewire in
 # the image (already there). No licence was added to the allow list.
+
+# Files (#404): gix =0.91.0 for local, read-only status. No default features;
+# sha1 and status only. gix-* (MIT or Apache-2.0, except gix-imara-diff,
+# Apache-2.0) cover the repository, object store, index, refs, config, attributes,
+# worktree and comparisons. This includes command/transport types, not network
+# clients. No Git executable; repository-supplied programs are disabled.
+# Additional lockfile entries, including optional and other-platform edges:
+#   bytes, paths and encoding: bstr, bitflags, percent-encoding (MIT or Apache-2.0),
+#   unicode-normalization (MIT or Apache-2.0 plus Unicode-3.0), unicode-bom and
+#   dunce (Apache-2.0 available), tinyvec (MIT available), faster-hex (MIT),
+#   same-file, walkdir (MIT available), sha1dc for hashing (MIT or Apache-2.0).
+#   storage and concurrency: allocator-api2, arc-swap, crossbeam-{channel,utils},
+#   hashbrown, lock_api, memmap2, parking_lot, parking_lot_core, portable-atomic
+#   and portable-atomic-util (MIT or Apache-2.0), foldhash (Zlib), clru, dashmap
+#   and nonempty (MIT).
+#   time, diagnostics and platform support: jiff, jiff-core, jiff-static, jiff-tzdb,
+#   jiff-tzdb-platform and winapi-util (MIT available), defmt, defmt-macros,
+#   defmt-parser (MIT or Apache-2.0), prodash, redox_syscall and winreg (MIT).
+# All crates.io; no exception or policy change.

@@ -4,10 +4,13 @@
 //! `--fixture <name>`.
 
 mod browser;
+mod git;
 mod grid;
 mod list;
 mod listing;
 mod live;
+mod project_row;
+mod projects;
 mod style;
 
 use alder_apps::door::{self, Door, DoorApp, FilesDoor};
