@@ -135,7 +135,12 @@ fn fl6_git_is_read_only() -> TestResult {
         );
     }
     fs::write(root.join("example.txt"), "before\n")?;
+    let before_refresh = snapshot(&root)?;
     let next = Scan::new().checkout(&folder).ok_or("missing refresh")?;
+    assert!(
+        snapshot(&root)? == before_refresh,
+        "refresh changed checkout"
+    );
     assert!(
         !next
             .changes

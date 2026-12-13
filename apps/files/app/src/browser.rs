@@ -487,9 +487,13 @@ impl Browser {
         if let Some(project) = &view.project {
             let this = self.clone();
             let folder = view.path.clone();
+            // A refresh may replace a project row without changing the path.
+            let source = content.downgrade();
             let row =
                 crate::project_row::row(view.title.as_str(), view.now, project, move |action| {
-                    if this.state.borrow().current() != Some(&folder) {
+                    if source.upgrade().is_none_or(|widget| !widget.is_mapped())
+                        || this.state.borrow().current() != Some(&folder)
+                    {
                         return;
                     }
                     let Some(live) = this.source.live() else {
