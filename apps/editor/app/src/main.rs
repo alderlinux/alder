@@ -1,7 +1,11 @@
-//! Alder Editor: an empty libadwaita window in Alder's colours (the scaffold).
+//! Alder Editor: model-driven tabs with a GtkSourceView buffer per document.
 //!
 //! `alder-editor [--scheme system|light|dark]`; with the `fixture` feature also
 //! `--fixture <name>`.
+
+mod chrome;
+mod commands;
+mod window;
 
 use alder_editor_model as model;
 use alder_ui::AppScheme;
@@ -15,8 +19,9 @@ const USAGE: &str = "usage: alder-editor [--scheme system|light|dark]";
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
-    icon: String,
-    title: String,
+    state: model::State,
+    #[cfg(feature = "fixture")]
+    fixture: bool,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -32,16 +37,12 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
             return Err("unexpected command at startup".into());
         }
     }
-    let view = match model::view(&state).map_err(|e| e.to_string())? {
-        model::WindowView::Empty(view) => view,
-        model::WindowView::Documents { .. } => {
-            return Err("this window cannot draw documents yet".into());
-        }
-    };
+    model::view(&state).map_err(|e| e.to_string())?;
     Ok(Options {
         scheme,
-        icon: view.icon.as_str().into(),
-        title: view.title.as_str().into(),
+        state,
+        #[cfg(feature = "fixture")]
+        fixture: false,
     })
 }
 
@@ -76,7 +77,10 @@ fn parse(args: &[String]) -> Result<Options, String> {
     if let Some(name) = fixture {
         let state = model::fixtures::named(name)
             .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?;
-        return prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"));
+        let mut options =
+            prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
+        options.fixture = true;
+        return Ok(options);
     }
     prepare(model::State::default(), scheme)
 }
@@ -98,27 +102,22 @@ fn main() -> ExitCode {
     };
 
     let app = adw::Application::builder().application_id(APP_ID).build();
-    let scheme = options.scheme;
+    #[cfg(feature = "fixture")]
+    if options.fixture {
+        app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
+    }
     app.connect_activate(move |app| {
         if let Some(window) = app.active_window() {
             window.present();
             return;
         }
-        alder_ui::install_app_stylesheet(scheme);
-        let window = adw::ApplicationWindow::builder()
-            .application(app)
-            .title("Editor")
-            .default_width(900)
-            .default_height(640)
-            .build();
-        let page = adw::StatusPage::new();
-        page.set_icon_name(Some(&options.icon));
-        page.set_title(&options.title);
-        let content = adw::ToolbarView::new();
-        content.add_top_bar(&adw::HeaderBar::new());
-        content.set_content(Some(&page));
-        window.set_content(Some(&content));
-        window.present();
+        sourceview5::init();
+        alder_ui::install_app_stylesheet(options.scheme);
+        #[cfg(any(debug_assertions, feature = "fixture"))]
+        alder_ui::widgets::register_dev_icons();
+        if let Err(error) = window::present(app, &options) {
+            tracing::error!(%error, "cannot open Editor");
+        }
     });
     // The arguments are ours; GApplication is only told the bus-activation flag.
     let service = args.iter().any(|a| a == "--gapplication-service");
@@ -157,10 +156,11 @@ mod tests {
     #[test]
     fn fixture_mode_selects_only_named_states() {
         let empty = parse(&args(&["--fixture", "empty"])).unwrap();
-        let expected = prepare(model::fixtures::empty(), AppScheme::System).unwrap();
-        assert_eq!((empty.icon, empty.title), (expected.icon, expected.title));
-        let refused = parse(&args(&["--fixture", "lisbon"]));
-        assert!(matches!(refused, Err(e) if e.contains("lisbon") && e.contains("cannot draw")));
+        assert!(empty.fixture && empty.state == model::fixtures::empty());
+        let lisbon = parse(&args(&["--fixture", "lisbon"])).unwrap();
+        assert!(lisbon.fixture && lisbon.state == model::fixtures::lisbon().unwrap().0);
+        assert!(!parse(&[]).unwrap().fixture);
+        assert!(parse(&args(&["--fixture", "empty", "--fixture", "lisbon"])).is_err());
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());
         assert!(parse(&args(&["--fixture"])).is_err());
     }
