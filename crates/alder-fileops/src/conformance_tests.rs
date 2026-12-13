@@ -66,3 +66,35 @@ impl conformance::Stage for MemFs {
 fn memfs_passes_the_devices_suite() {
     assert_eq!(conformance::devices(make), Ok(()));
 }
+
+impl conformance::NetStage for MemFs {
+    fn offer(
+        &mut self,
+        name: &str,
+        address: &str,
+        credentials: Option<(&str, &str)>,
+        online: bool,
+    ) {
+        let mut spec = crate::ServerSpec::new(name, address).unwrap().found();
+        if let Some((user, password)) = credentials {
+            spec = spec.requires(user, password);
+        }
+        if !online {
+            spec = spec.offline();
+        }
+        self.offer_server(spec);
+    }
+
+    fn advance(&mut self, by: std::time::Duration) {
+        MemFs::advance(self, by);
+    }
+
+    fn drop_connection(&mut self, place: &Path) {
+        MemFs::drop_connection(self, place).unwrap();
+    }
+}
+
+#[test]
+fn memfs_passes_the_servers_suite() {
+    assert_eq!(conformance::servers(make), Ok(()));
+}

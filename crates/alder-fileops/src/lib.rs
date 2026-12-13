@@ -33,6 +33,10 @@
 //!   `measure` (cancellable, reports as it goes); the mode rules are pure ([`details`]);
 //! - [`Devices`] (#782): `devices` (mounted or not, phones, `Locked`), `mount`, `mount_with`,
 //!   `eject` (to `SafeToRemove`, F16) and `subscribe` ([`DeviceEvent`]s on a [`Feed`]);
+//! - [`Servers`] (#783): [`ServerAddress::parse`] at the edge, `connect` (by event: credentials,
+//!   `Connected { place }`, `Failed`), `answer`, `cancel`, `servers`, `bookmark`, `forget`,
+//!   `disconnect`, `reconnect`, `recent` and `subscribe`; a lost connection is `Lost` and then
+//!   [`FsError::Disconnected`] (F17);
 //! - [`Volumes`]: `volumes` (the mounted subset), `eject`; and [`volume_of`] to pick the volume holding a path.
 //!
 //! The in-memory implementation ([`memfs`]):
@@ -88,6 +92,7 @@ pub mod ports;
 pub mod recents;
 mod recents_mem;
 pub mod save;
+pub mod servers;
 pub mod trash;
 pub mod types;
 pub mod watch;
@@ -98,13 +103,17 @@ pub use devices::{
     Device, DeviceAccess, DeviceEvent, DeviceId, DeviceKind, DeviceState, Devices, Secret,
 };
 pub use events::Feed;
-pub use memfs::{BuildError, DeviceSpec, FileSpec, MemFs, MemFsBuilder, VolumeSpec};
+pub use memfs::{BuildError, DeviceSpec, FileSpec, MemFs, MemFsBuilder, ServerSpec, VolumeSpec};
 pub use ports::{Trash, Tree, Volumes, volume_of};
 pub use recents::{
     Noted, Recent, Recents, RecentsCall, RecentsChange, RecentsError, RecentsEvents, RecentsPolicy,
     RecentsPublisher,
 };
 pub use recents_mem::MemRecents;
+pub use servers::{
+    AddressError, AskFor, CONNECT_TIMEOUT, ConnectError, ConnectId, Credentials, Keep,
+    RECENT_LIMIT, Scheme, Server, ServerAddress, ServerEvent, ServerKind, Servers,
+};
 pub use trash::{ExpiryPermit, TRASH_DAYS, TrashPlace, expired, expires};
 pub use types::{
     Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, JobId, Mtime, Name, Path,
@@ -127,6 +136,9 @@ mod details_tests;
 
 #[cfg(test)]
 mod devices_tests;
+
+#[cfg(test)]
+mod servers_tests;
 
 #[cfg(test)]
 mod trash_tests;

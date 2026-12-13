@@ -39,9 +39,12 @@ use crate::{
 };
 
 mod devs;
+mod net;
 
 use devs::DeviceRec;
 pub use devs::DeviceSpec;
+use net::Net;
+pub use net::ServerSpec;
 
 #[derive(Clone, Debug)]
 enum Content {
@@ -226,6 +229,7 @@ pub struct MemFs {
     device_feeds: Vec<crate::events::Sender<crate::DeviceEvent>>,
     /// Paths below a device's mount written and not yet synced.
     unsynced: std::collections::BTreeSet<Path>,
+    net: Net,
 }
 
 impl Default for MemFs {
@@ -246,6 +250,7 @@ impl Default for MemFs {
             next_device: 1,
             device_feeds: Vec::new(),
             unsynced: std::collections::BTreeSet::new(),
+            net: Net::default(),
         }
     }
 }
@@ -460,6 +465,7 @@ impl MemFs {
 
 impl Tree for MemFs {
     fn list(&self, dir: &Path) -> Result<Vec<Entry>, FsError> {
+        self.guard(dir)?;
         if !self.is_folder(dir) {
             return Err(if self.nodes.contains_key(dir) {
                 FsError::NotAFolder(dir.clone())
@@ -483,15 +489,18 @@ impl Tree for MemFs {
     }
 
     fn stat(&self, path: &Path) -> Result<Entry, FsError> {
+        self.guard(path)?;
         let name = Self::name_of(path)?;
         Ok(self.node(path)?.entry(name))
     }
 
     fn read(&self, path: &Path) -> Result<Vec<u8>, FsError> {
+        self.guard(path)?;
         self.file(path)?.content.to_vec()
     }
 
     fn create_folder(&mut self, path: &Path) -> Result<Entry, FsError> {
+        self.guard(path)?;
         self.check_parent(path)?;
         if self.nodes.contains_key(path) {
             return Err(FsError::Exists(path.clone()));
@@ -516,6 +525,7 @@ impl Tree for MemFs {
     }
 
     fn write(&mut self, path: &Path, data: &[u8], mode: WriteMode) -> Result<Stamp, FsError> {
+        self.guard(path)?;
         self.check_parent(path)?;
         let new_len = Size::new(u64::try_from(data.len()).ok().ok_or(FsError::Io)?);
         let (old_len, existing) = match self.nodes.get(path) {
@@ -563,6 +573,7 @@ impl Tree for MemFs {
     }
 
     fn sync(&mut self, path: &Path) -> Result<(), FsError> {
+        self.guard(path)?;
         if !path.is_root() {
             self.node(path)?;
         }
@@ -572,6 +583,8 @@ impl Tree for MemFs {
     }
 
     fn rename(&mut self, from: &Path, to: &Path, mode: RenameMode) -> Result<Stamp, FsError> {
+        self.guard(from)?;
+        self.guard(to)?;
         if from.is_root() || to.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -629,6 +642,7 @@ impl Tree for MemFs {
     }
 
     fn remove(&mut self, path: &Path) -> Result<(), FsError> {
+        self.guard(path)?;
         if path.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -644,6 +658,8 @@ impl Tree for MemFs {
     }
 
     fn compare(&self, a: &Path, b: &Path) -> Result<Comparison, FsError> {
+        self.guard(a)?;
+        self.guard(b)?;
         let left = self.file(a)?;
         let right = self.file(b)?;
         Ok(if left.content.same_bytes(&right.content) {
@@ -1110,6 +1126,11 @@ impl MemFsBuilder {
             },
         );
         Ok(())
+    }
+
+    /// Puts a file at `path`; its folder exists.
+    fn put_file(fs: &mut MemFs, path: &Path, spec: FileSpec) -> Result<(), BuildError> {
+        Self::insert_leaf(fs, path, EntryKind::File, spec)
     }
 
     fn insert_leaf(

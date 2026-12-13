@@ -3,6 +3,7 @@
 use std::fmt;
 
 use crate::devices::DeviceId;
+use crate::servers::ConnectId;
 use crate::trash::TrashPlace;
 
 /// Identity of a job (a copy, a move, a Trash, a save). Allocated by whoever starts the job.
@@ -397,6 +398,10 @@ pub enum FsError {
     DeviceLocked(DeviceId),
     /// Not something this system does (an encrypted drive).
     NotSupportedHere(DeviceId),
+    /// The connection to a network place dropped; what the app has listed is out of date.
+    Disconnected(Path),
+    /// No connection attempt is waiting under this id.
+    NoSuchConnection(ConnectId),
     /// The operation was cut short (power, disconnection, cancellation); its effect may or may
     /// not have happened, and the caller re-reads state.
     Interrupted,
@@ -426,6 +431,8 @@ impl fmt::Display for FsError {
             FsError::WrongPassword(id) => write!(f, "device {}: wrong password", id.get()),
             FsError::DeviceLocked(id) => write!(f, "device {} is locked", id.get()),
             FsError::NotSupportedHere(id) => write!(f, "device {}: not supported here", id.get()),
+            FsError::Disconnected(p) => write!(f, "{p}: the connection was lost"),
+            FsError::NoSuchConnection(id) => write!(f, "connection {} not found", id.get()),
             FsError::Interrupted => f.write_str("interrupted"),
             FsError::Io => f.write_str("input/output error"),
         }
