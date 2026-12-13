@@ -16,7 +16,10 @@ fn apply(shared: &Shared, config: &alder_config::Config) {
 /// Reads the settings and follows the file. Keep the result for as long as the bar runs.
 pub fn follow(shared: &Shared) -> Followed {
     let store = shared.borrow().store.clone();
-    let (config, _diagnostics) = store.get(&desk::SCHEMA);
+    let (config, diagnostics) = store.get(&desk::SCHEMA);
+    for d in &diagnostics {
+        tracing::warn!("desk.toml: {d:?}");
+    }
     apply(shared, &config);
     let s = shared.clone();
     store.follow(&desk::SCHEMA, move |update| {

@@ -27,7 +27,6 @@ const PROPS: &str = "org.freedesktop.DBus.Properties";
 
 pub struct Session {
     conn: gio::DBusConnection,
-    notifyd: gio::DBusActionGroup,
     /// Our hold on the Night light (KWin's `inhibit` cookie); dropped with the process.
     hold: Cell<Option<u32>>,
 }
@@ -35,28 +34,60 @@ pub struct Session {
 impl Session {
     pub fn connect() -> Option<Session> {
         let conn = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
-        let notifyd = gio::DBusActionGroup::get(&conn, Some(NOTIFYD), NOTIFYD_PATH);
         Some(Session {
             conn,
-            notifyd,
             hold: Cell::new(None),
         })
     }
 
-    /// Whether Do not disturb is on; `None` when the notification service is not running.
+    /// Whether Do not disturb is on; `None` when the notification service is not running. Asked
+    /// with `org.gtk.Actions.Describe`, a plain call, so the answer is the service's own and does
+    /// not depend on a GIO action group having filled in yet.
     pub fn dnd(&self) -> Option<bool> {
-        // Listing asks the service once, so the state below is its answer and not a guess.
-        let known = self.notifyd.list_actions();
-        if !known.iter().any(|a| a.as_str() == "dnd") {
-            return None;
-        }
-        self.notifyd
-            .action_state("dnd")
-            .and_then(|v| v.get::<bool>())
+        let r = self
+            .conn
+            .call_sync(
+                Some(NOTIFYD),
+                NOTIFYD_PATH,
+                "org.gtk.Actions",
+                "Describe",
+                Some(&("dnd",).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                TIMEOUT_MS,
+                gio::Cancellable::NONE,
+            )
+            .ok()?;
+        // ((enabled, parameter type, [state]),)
+        let description = r.child_value(0);
+        let states = description.child_value(2);
+        let state = states.child_value(0);
+        state.as_variant().unwrap_or(state).get::<bool>()
     }
 
     pub fn set_dnd(&self, on: bool) {
-        self.notifyd.change_action_state("dnd", &on.to_variant());
+        let sent = self.conn.call_sync(
+            Some(NOTIFYD),
+            NOTIFYD_PATH,
+            "org.gtk.Actions",
+            "SetState",
+            // (name, the state as a `v`, no platform data as `a{sv}`).
+            Some(
+                &(
+                    "dnd",
+                    on.to_variant(),
+                    std::collections::HashMap::<String, Variant>::new(),
+                )
+                    .to_variant(),
+            ),
+            None,
+            gio::DBusCallFlags::NONE,
+            TIMEOUT_MS,
+            gio::Cancellable::NONE,
+        );
+        if let Err(e) = sent {
+            tracing::warn!("do not disturb: {e}");
+        }
     }
 
     fn night_prop(&self, name: &str) -> Option<Variant> {
@@ -259,8 +290,16 @@ impl Session {
     /// Calls `changed` when the notification service or KWin's Night light say something moved.
     pub fn watch(&self, changed: impl Fn() + Clone + 'static) {
         let cb = changed.clone();
-        self.notifyd
-            .connect_action_state_changed(None, move |_, _, _| cb());
+        let id = self.conn.subscribe_to_signal(
+            Some(NOTIFYD),
+            Some("org.gtk.Actions"),
+            Some("Changed"),
+            Some(NOTIFYD_PATH),
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |_| cb(),
+        );
+        std::mem::forget(id);
         // A player starting, stopping, or changing what it plays or whether it plays.
         let cb = changed.clone();
         let id = self.conn.subscribe_to_signal(
