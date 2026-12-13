@@ -29,6 +29,8 @@ use crate::{
     Properties, RenameMode, Subscription, Trash, Tree, Volumes, Watch, WriteMode,
 };
 
+pub use crate::search_conformance::{Item as SearchItem, Outcome as SearchOutcome, search};
+
 /// A suite's result: `Err` carries what disagreed.
 pub type Verdict = Result<(), String>;
 

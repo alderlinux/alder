@@ -21,7 +21,7 @@ The rule for adding a row is the RFC's: a second real user, not a guess. What wa
 | [Recent files](#recent-files) | | `alder-fileops`; port `Recents` | `alder-fileops-gio` | `Row` | F E sh | #469, #470 |
 | [Sizes, rates, durations, ages and "now"](#quantities-and-now) | | `alder-domain::quantity` | | text only | M F G T E sh | #463, #472 |
 | [Commands, keys and ranking](#commands-keys-and-ranking) | | `alder-command` | | `PaletteEntry`; palette, keycaps | all | #315, #316, #333, #466 |
-| [File and content search](#file-and-content-search) | | | `alder-search` | palette | F sh E | #407, #395 |
+| [File and content search](#file-and-content-search) | | `alder-fileops`; port `Search`, `MemSearch` | `alder-search` | palette | F sh E | #768, #407, #395 |
 | [Toasts in a window](#toasts-and-notifications) | | | | `Toast`; `toast` | F G T E | #314, #330 |
 | [Processes, series and End](#processes) | | `alder-proc`; ports `Procs`, `Cgroups` | `alder-procfs` | `Series`, `Meter`; charts | M G T | #317 to #319, #347 |
 | [Configuration](#configuration) | | `alder-config`; port `ConfigStore`, `FakeConfig` | `alder-config-gio` | `Banner` | all | #592, #593 to #600 |
@@ -81,7 +81,7 @@ Port `Recents` in `alder-fileops` (#469): `list`, `note_opened`, `forget`, `clea
 
 ### File and content search
 
-One index behind one adapter, `alder-search`, created by the first of Files' search (#407), the launcher's files provider and Editor's quick open that ships. Unchanged from the RFC.
+One port, `Search` in `alder-fileops` (#768): a `Query` in, a `SearchRun` out (hits, then one `End` that lists the places not covered and why, FL8), with `MemSearch` as the fake and one walk (`search_walk::walk`) that both sides run. One adapter, `alder-search` (#768): LocalSearch for the folders it indexes, a walk for the rest. Ranking stays `alder-command`'s. Files' search (#407), the launcher's files provider and Editor's quick open use it.
 
 ### Toasts and notifications
 

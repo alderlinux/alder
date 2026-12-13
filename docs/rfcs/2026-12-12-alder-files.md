@@ -130,11 +130,11 @@ The three ports stay in Files' model because Files is their only user ([shared c
 **LocalSearch** (GNOME's indexer, with TinySPARQL) for the places it indexes, and **a walk** for the places it does not. Both packages are in the image already, for the GNOME apps that need them.
 
 - The index is asked over the session bus. Files never starts, stops or configures it, and never keeps an index of its own.
-- LocalSearch does not cover everything: by default it indexes the well-known folders, not all of Home, and not `~/Groves`. For a folder it does not cover, the adapter walks: names first, then the contents of text files under a size bound, honouring `.gitignore`, off the main thread, cancelled by the next keystroke.
+- LocalSearch does not cover everything. **Corrected by #768** (evidence: `docs/evidence/apps/files/search-localsearch.md`): the image's default is `index-recursive-directories = ['$HOME']`, so all of Home, `~/Groves` included, is indexed unless the person changed it; removable drives, network places, phones and any folder holding a `.git` or `.nomedia` are not. The adapter never trusts the index inside a grove's home and walks it. For a folder it does not cover, the adapter walks: names first, then the contents of text files under a size bound, honouring `.gitignore`, off the main thread, cancelled by the next keystroke.
 - Every answer ends with the places not covered and why, and the view shows that line (`15e`, FL8). With the indexer absent, everything is walked and the line says so.
 - Ranking is `alder-command`'s one function, in the model. The adapter returns candidates.
 
-Not verified: LocalSearch's bus name and query forms on Fedora 45, and which folders it indexes there by default. #768 states them as checked.
+Checked by #768, in the image's own LocalSearch 3.12 on a private bus (not on the dev VM): the bus name is `org.freedesktop.LocalSearch3`, names and full text are `CONSTRUCT` queries answered as JSON-LD through `Serialize`, and the folders it indexes are read from the miner's settings. Not seen: content hits (the extractor was not running in the container).
 
 ### Git: the library
 

@@ -68,6 +68,11 @@
 //! kept are the caller's), [`Noted`], [`RecentsChange`], [`RecentsError`]; implemented by
 //! [`MemRecents`], built from a literal list, which records [`MemRecents::calls`].
 //!
+//! Search ([`search`], #768): the port [`Search`] (`search(`[`Query`]`) ->` [`SearchRun`], a stream
+//! of [`Hit`]s and one [`End`] that says which places were not covered and why, FL8), [`Latest`]
+//! (a new query cancels the one before it), the walk both the fake and the adapter use
+//! ([`search_walk::walk`], [`search_walk::Ignore`]) and [`MemSearch`], the fake over [`MemFs`].
+//!
 //! The job machine ([`job`], #323): [`job::prepare`] (a [`job::Request`] to a [`job::Prepared`]
 //! through the ports), [`job::JobMachine`] and [`job::step`] (events in, [`job::JobCommand`]s
 //! out, plain data), [`job::execute`] and [`job::run`] (through [`Tree`] and [`Trash`]),
@@ -92,6 +97,10 @@ pub mod ports;
 pub mod recents;
 mod recents_mem;
 pub mod save;
+pub mod search;
+mod search_conformance;
+mod search_mem;
+pub mod search_walk;
 pub mod servers;
 pub mod trash;
 pub mod types;
@@ -111,6 +120,10 @@ pub use recents::{
     RecentsPublisher,
 };
 pub use recents_mem::MemRecents;
+pub use search::{
+    End, Hit, IndexUse, Latest, LookIn, Matched, MemSearch, NotCovered, Query, QueryError, Search,
+    SearchEvent, SearchRun, Stop, TEXT_BOUND, Why,
+};
 pub use servers::{
     AddressError, AskFor, CONNECT_TIMEOUT, ConnectError, ConnectId, Credentials, Keep,
     RECENT_LIMIT, Scheme, Server, ServerAddress, ServerEvent, ServerKind, Servers,
@@ -129,6 +142,9 @@ mod conformance_tests;
 mod job_tests;
 #[cfg(test)]
 mod journal_tests;
+#[cfg(test)]
+mod search_tests;
+
 #[cfg(test)]
 mod tests;
 

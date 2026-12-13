@@ -400,6 +400,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-search"
+version = "0.1.0"
+dependencies = [
+ "alder-fileops",
+ "gio",
+ "glib",
+ "groves-core",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "alder-settings"
 version = "0.1.0"
 dependencies = [
