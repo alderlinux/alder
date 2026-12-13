@@ -172,8 +172,9 @@ pub fn home() -> Result<(State, MemFs), Box<dyn Error>> {
         home: Some(home.clone()),
         groves,
         volumes: fs.volumes()?,
+        show_eject: true,
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
-        trash_count: u32::try_from(fs.count()?)?,
+        trash_count: Some(u32::try_from(fs.count()?)?),
     };
     let state = step(empty(), Event::PlacesChanged(places)).0;
     let state = visit(state, &fs, [Path::parse("/home")?, home], "Pictures")?;

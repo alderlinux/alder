@@ -47,6 +47,17 @@ pub struct BrowserView {
     pub selection: Option<Selection>,
 }
 
+impl BrowserView {
+    /// No answer yet, or a failed read, is not an empty directory.
+    pub fn status_line(&self) -> Option<String> {
+        match self.load {
+            Load::Idle => Some(self.status.to_string()),
+            Load::Loading(_) if !self.entries.is_empty() => Some(self.status.to_string()),
+            Load::Loading(_) | Load::Failed(_) | Load::IdExhausted => None,
+        }
+    }
+}
+
 /// Grid and list share ordering and identity, including across a mode change.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EntryView {

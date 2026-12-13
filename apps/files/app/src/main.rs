@@ -1,40 +1,52 @@
 //! Alder Files: the browser window and its in-memory fixtures.
 //!
-//! `alder-files [--scheme system|light|dark]`; with the `fixture` feature also
+//! `alder-files [--scheme system|light|dark] [PATH]`; with the `fixture` feature also
 //! `--fixture <name>`.
 
 mod browser;
 mod grid;
 mod list;
 mod listing;
+mod live;
 mod style;
 
+use alder_apps::door::{self, Door, DoorApp, FilesDoor};
+#[cfg(feature = "fixture")]
 use alder_fileops::MemFs;
+use alder_fileops::Path;
+use alder_fileops_gio::convert;
+#[cfg(feature = "fixture")]
 use alder_files_model as model;
 use alder_ui::AppScheme;
 use libadwaita as adw;
 use libadwaita::glib::ExitCode;
 use libadwaita::prelude::*;
-use std::rc::Rc;
+use std::{
+    cell::RefCell,
+    path::Component,
+    rc::{Rc, Weak},
+};
 
 const APP_ID: &str = "dev.alderlinux.Files";
-const USAGE: &str = "usage: alder-files [--scheme system|light|dark]";
+const USAGE: &str = "usage: alder-files [--scheme system|light|dark] [PATH]";
 
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
     style: style::Style,
     page: Page,
-    #[cfg(feature = "fixture")]
-    fixture: bool,
 }
 
 enum Page {
+    Live(Option<Path>),
+    #[cfg(feature = "fixture")]
     Empty(alder_view::EmptyState),
+    #[cfg(feature = "fixture")]
     Browser(Box<model::State>, Rc<MemFs>),
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
+#[cfg(feature = "fixture")]
 fn prepare(state: model::State, tree: Option<MemFs>, scheme: AppScheme) -> Result<Options, String> {
     let (state, command) = model::step(state, model::Event::Started);
     match command {
@@ -57,8 +69,6 @@ fn prepare(state: model::State, tree: Option<MemFs>, scheme: AppScheme) -> Resul
         scheme,
         style: style::Style::load()?,
         page,
-        #[cfg(feature = "fixture")]
-        fixture: false,
     })
 }
 
@@ -66,6 +76,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
     let mut scheme = AppScheme::System;
     #[cfg(feature = "fixture")]
     let mut fixture = None;
+    let mut requested = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -86,11 +97,23 @@ fn parse(args: &[String]) -> Result<Options, String> {
             }
             // The bus starts the app with this; GApplication reads it, not us.
             "--gapplication-service" => {}
-            other => return Err(format!("unknown argument {other:?}")),
+            "--folder" if requested.is_none() => {
+                requested = Some(
+                    it.next()
+                        .filter(|p| !p.starts_with("--"))
+                        .ok_or("--folder: missing path")?
+                        .as_str(),
+                )
+            }
+            path if requested.is_none() && !path.starts_with('-') => requested = Some(path),
+            other => return Err(format!("unknown or extra argument {other:?}")),
         }
     }
     #[cfg(feature = "fixture")]
     if let Some(name) = fixture {
+        if requested.is_some() {
+            return Err("--fixture cannot open a live folder".into());
+        }
         let (state, tree) = match name.as_str() {
             "empty" => (model::fixtures::empty(), None),
             "home" | "project" => {
@@ -104,19 +127,137 @@ fn parse(args: &[String]) -> Result<Options, String> {
             }
             _ => return Err(format!("--fixture: unknown fixture {name:?}")),
         };
-        let mut options = prepare(state, tree, scheme)
-            .map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
-        options.fixture = true;
-        return Ok(options);
+        return prepare(state, tree, scheme)
+            .map_err(|reason| format!("--fixture {name:?}: {reason}"));
     }
-    prepare(model::State::default(), None, scheme)
+    if requested.is_some() && args.iter().any(|a| a == "--gapplication-service") {
+        return Err("service activation cannot specify a folder".into());
+    }
+    Ok(Options {
+        scheme,
+        style: style::Style::load()?,
+        page: Page::Live(requested.map(folder).transpose()?),
+    })
+}
+
+/// A path is a folder, not a request to activate an arbitrary file. Resolve
+/// relative arguments in the invoking process, before GApplication forwarding.
+fn folder(argument: &str) -> Result<Path, String> {
+    let args = ["--folder".into(), argument.into()];
+    let Door::Files(FilesDoor::Open(path)) =
+        door::parse(DoorApp::Files, &args).map_err(|e| e.to_string())?
+    else {
+        return Err("expected a folder".into());
+    };
+    if argument.is_empty() || adw::glib::Uri::parse_scheme(argument).is_some() {
+        return Err("expected a local folder path".into());
+    }
+    let mut absolute = if path.is_absolute() {
+        std::path::PathBuf::new()
+    } else {
+        std::env::current_dir().map_err(|e| e.to_string())?
+    };
+    let mut named = false;
+    for part in path.components() {
+        match part {
+            Component::CurDir => (),
+            Component::ParentDir if !named => {
+                absolute.pop();
+            }
+            // An intermediate component may be a symlink. Don't guess its parent.
+            Component::ParentDir => {
+                return Err("use a path without internal .. components".into());
+            }
+            Component::Prefix(_) | Component::RootDir => absolute.push(part),
+            Component::Normal(_) => {
+                named = true;
+                absolute.push(part);
+            }
+        }
+    }
+    convert::path_of(&absolute).ok_or_else(|| "expected an absolute UTF-8 folder path".into())
+}
+
+fn present(
+    app: &adw::Application,
+    options: &Options,
+    active: &RefCell<Weak<browser::Browser>>,
+    folder: Option<Path>,
+) {
+    if let Some(window) = app.active_window() {
+        if let Some(path) = folder
+            && let Some(browser) = active.borrow().upgrade()
+        {
+            browser.go_to(path);
+        }
+        window.present();
+        return;
+    }
+    if !alder_ui::install_app_stylesheet(options.scheme) {
+        return;
+    }
+    #[cfg(feature = "fixture")]
+    alder_ui::widgets::register_dev_icons();
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("Files")
+        .default_width(options.style.width)
+        .default_height(options.style.height)
+        .build();
+    options
+        .style
+        .install(&libadwaita::gtk::prelude::WidgetExt::display(&window));
+    match &options.page {
+        Page::Live(_) => {
+            let Some(home) = convert::path_of(&adw::glib::home_dir()) else {
+                tracing::error!("Home is not an absolute UTF-8 path");
+                window.close();
+                return;
+            };
+            let browser = browser::Browser::live(&window, home.clone(), options.style.icons);
+            browser.go_to(folder.unwrap_or(home));
+            active.replace(Rc::downgrade(&browser));
+        }
+        #[cfg(feature = "fixture")]
+        Page::Empty(view) => {
+            let page = adw::StatusPage::new();
+            page.set_icon_name(Some(view.icon.as_str()));
+            page.set_title(view.title.as_str());
+            let content = adw::ToolbarView::new();
+            content.add_top_bar(&adw::HeaderBar::new());
+            content.set_content(Some(&page));
+            window.set_content(Some(&content));
+        }
+        #[cfg(feature = "fixture")]
+        Page::Browser(state, tree) => {
+            let browser = browser::Browser::new(
+                &window,
+                *state.clone(),
+                browser::Source::Sample(tree.clone()),
+                options.style.icons,
+            );
+            if let Err(reason) = browser.render(&window, None) {
+                tracing::error!(%reason, "cannot show browser");
+                window.close();
+                return;
+            }
+        }
+    }
+    window.present();
 }
 
 fn main() -> ExitCode {
     let _log = alder_log::init(&alder_domain::AppId::new(APP_ID));
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Ok(args) = std::env::args_os()
+        .skip(1)
+        .map(std::ffi::OsString::into_string)
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        tracing::error!("expected UTF-8 arguments");
+        return ExitCode::from(2);
+    };
     let options = match parse(&args) {
-        Ok(options) => options,
+        Ok(options) => Rc::new(options),
         Err(message) => {
             let extra = if cfg!(feature = "fixture") {
                 " [--fixture <name>]"
@@ -127,66 +268,37 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-
     let app = adw::Application::builder().application_id(APP_ID).build();
-    #[cfg(feature = "fixture")]
-    if options.fixture {
-        // Never activate an existing Files window or receive a live launch in a fixture.
-        app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
+    let active = Rc::new(RefCell::new(Weak::new()));
+    let mut run_args = vec!["alder-files".to_owned()];
+    if args.iter().any(|a| a == "--gapplication-service") {
+        run_args.push("--gapplication-service".into());
     }
-    let scheme = options.scheme;
-    app.connect_activate(move |app| {
-        if let Some(window) = app.active_window() {
-            window.present();
-            return;
-        }
-        if !alder_ui::install_app_stylesheet(scheme) {
-            return;
+    match &options.page {
+        Page::Live(path) => {
+            if let Some(path) = path {
+                run_args.push(path.to_string());
+            }
+            app.set_flags(adw::gio::ApplicationFlags::HANDLES_OPEN);
+            let options = options.clone();
+            let active = active.clone();
+            app.connect_open(move |app, files, _| {
+                let [file] = files else {
+                    tracing::error!("expected one folder");
+                    return;
+                };
+                let Some(path) = file.path().as_deref().and_then(convert::path_of) else {
+                    tracing::error!("expected a local UTF-8 folder path");
+                    return;
+                };
+                present(app, &options, &active, Some(path));
+            });
         }
         #[cfg(feature = "fixture")]
-        alder_ui::widgets::register_dev_icons();
-        let window = adw::ApplicationWindow::builder()
-            .application(app)
-            .title("Files")
-            .default_width(options.style.width)
-            .default_height(options.style.height)
-            .build();
-        options
-            .style
-            .install(&libadwaita::gtk::prelude::WidgetExt::display(&window));
-        match &options.page {
-            Page::Empty(view) => {
-                let page = adw::StatusPage::new();
-                page.set_icon_name(Some(view.icon.as_str()));
-                page.set_title(view.title.as_str());
-                let content = adw::ToolbarView::new();
-                content.add_top_bar(&adw::HeaderBar::new());
-                content.set_content(Some(&page));
-                window.set_content(Some(&content));
-            }
-            Page::Browser(state, tree) => {
-                if let Err(reason) = browser::Browser::show(
-                    &window,
-                    *state.clone(),
-                    tree.clone(),
-                    options.style.icons,
-                ) {
-                    tracing::error!(%reason, "cannot show browser");
-                    window.close();
-                    return;
-                }
-            }
-        }
-        window.present();
-    });
-    // The arguments are ours; GApplication is only told the bus-activation flag.
-    let service = args.iter().any(|a| a == "--gapplication-service");
-    let run_args: &[&str] = if service {
-        &["alder-files", "--gapplication-service"]
-    } else {
-        &["alder-files"]
-    };
-    app.run_with_args(run_args)
+        Page::Browser(..) | Page::Empty(_) => app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE),
+    }
+    app.connect_activate(move |app| present(app, &options, &active, None));
+    app.run_with_args(&run_args)
 }
 
 #[cfg(test)]
@@ -200,6 +312,34 @@ mod tests {
     #[test]
     fn no_arguments_follow_the_system() {
         assert!(matches!(parse(&[]), Ok(o) if o.scheme == AppScheme::System));
+    }
+
+    #[test]
+    fn folder_arguments_are_local_and_resolved_before_forwarding() -> Result<(), String> {
+        for arguments in [
+            args(&["/test/./folder name/"]),
+            args(&["--folder", "/test/folder name"]),
+        ] {
+            assert!(
+                matches!(parse(&arguments)?.page, Page::Live(Some(path)) if path.to_string() == "/test/folder name")
+            );
+        }
+        let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+        assert_eq!(
+            Some(folder("./child")?),
+            convert::path_of(&cwd.join("child"))
+        );
+        for arguments in [
+            args(&["/one", "/two"]),
+            args(&["--folder"]),
+            args(&["--folder", "--fixture"]),
+            args(&["sftp://host/path"]),
+            args(&["/link/../path"]),
+            args(&[""]),
+        ] {
+            assert!(parse(&arguments).is_err());
+        }
+        Ok(())
     }
 
     #[test]
@@ -218,13 +358,11 @@ mod tests {
         let empty = parse(&args(&["--fixture", "empty"]))?;
         assert!(matches!(empty.page, Page::Empty(v) if v.title.as_str() == "No folder open"));
         let home = parse(&args(&["--fixture", "home"]))?;
-        assert!(home.fixture && empty.fixture && !parse(&[])?.fixture);
+        assert!(matches!(parse(&[])?.page, Page::Live(None)));
+        assert!(parse(&args(&["--fixture", "home", "/sample"])).is_err());
         assert!(matches!(home.page, Page::Browser(s, _) if s.entries().len() == 17));
         let project = parse(&args(&["--fixture", "project"]))?;
-        assert!(
-            project.fixture
-                && matches!(project.page, Page::Browser(s, _) if s.entries().len() == 14)
-        );
+        assert!(matches!(project.page, Page::Browser(s, _) if s.entries().len() == 14));
         let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));
         assert!(matches!(refused, Err(e) if e.contains("only one fixture")));
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());

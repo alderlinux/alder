@@ -22,6 +22,18 @@ fn item(name: Name, id: u64, kind: EntryKind, bytes: u64, millis: u64) -> Item {
 
 proptest! {
     #[test]
+    fn local_listing_keeps_exactly_the_visible_entries(names in prop::collection::vec("[.a-z]{3,12}", 0..40)) {
+        let mut entries = Vec::new();
+        for name in &names {
+            entries.push(item(Name::new(name)?, 1, EntryKind::File, 0, 0).entry);
+        }
+        let listing = Listing::local(entries, Timestamp::default(), UtcOffset::UTC);
+        let visible: Vec<_> = listing.entries.iter().map(|i| i.entry.name.as_str()).collect();
+        let expected: Vec<_> = names.iter().map(String::as_str).filter(|n| !n.starts_with('.')).collect();
+        prop_assert_eq!(visible, expected);
+    }
+
+    #[test]
     fn fl1_history_round_trips(tape in prop::collection::vec(0..10u8, 1..64)) {
         let mut state = State::default();
         for op in tape {
