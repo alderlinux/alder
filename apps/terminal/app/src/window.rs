@@ -2,10 +2,12 @@
 //! as long as the tab is selected, and never hold the window alive.
 use crate::backend::{Backend, Launch, Listener, Report, Style, vte::Grid};
 use crate::commands::Commands;
+use crate::groves;
 use crate::header::{self, Header};
 use alder_terminal_model::{self as model, Command, Event, PaneId, Target, WindowView};
 use alder_tokens::Tokens;
 use alder_view::Text;
+use groves_core::port::Groves;
 use libadwaita::{self as adw, glib, gtk, prelude::*};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -16,6 +18,8 @@ struct Window {
     header: Header,
     stack: gtk::Stack,
     sessions: BTreeMap<PaneId, Grid>,
+    groves: Rc<dyn Groves>,
+    waiting: BTreeMap<PaneId, groves::Pending>,
     state: model::State,
     tokens: Tokens,
     #[cfg(feature = "fixture")]
@@ -49,6 +53,8 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             header,
             stack,
             sessions: BTreeMap::new(),
+            groves: groves::port(),
+            waiting: BTreeMap::new(),
             state: options.state.clone(),
             tokens,
             #[cfg(feature = "fixture")]
@@ -79,7 +85,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         window.present();
         return Ok(());
     }
-    dispatch(&driver, Event::NewTab(Target::Host));
+    dispatch(&driver, Event::NewDefaultTab);
     if !driver.borrow().sessions.is_empty() {
         window.present();
     }
@@ -104,8 +110,8 @@ fn session_event(id: PaneId, report: Report) -> Event {
         }
         Report::Exited(_) => Event::SessionExited(id),
         Report::SpawnFailed => {
-            tracing::error!(?id, "could not start the shell");
-            Event::SessionExited(id)
+            tracing::warn!(?id, "could not start terminal child");
+            Event::SpawnFailed(id)
         }
     }
 }
@@ -125,6 +131,21 @@ fn listener(weak: Weak<RefCell<Window>>, id: PaneId) -> Listener {
     })
 }
 
+fn check_grove(driver: &Rc<RefCell<Window>>, id: PaneId, wake: groves::Wake) {
+    let status = {
+        let ui = driver.borrow();
+        let Some(pending) = ui.waiting.get(&id) else {
+            return;
+        };
+        pending.status(ui.groves.as_ref())
+    };
+    let event = match wake {
+        groves::Wake::Check => Event::GroveStatus(id, status),
+        groves::Wake::Deadline => Event::GroveDeadline(id, status),
+    };
+    dispatch(driver, event);
+}
+
 fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
     let mut ui = driver.borrow_mut();
     let before = ui.state.focused();
@@ -134,16 +155,54 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
     );
     let (state, command) = model::step(std::mem::take(&mut ui.state), event);
     ui.state = state;
+    let focus = select
+        || before != ui.state.focused()
+        || matches!(command, Command::Start(id, _) if ui.state.focused() == Some(id));
     match command {
-        Command::Start(id, target) => {
-            if let Err(error) = ui.start(id, target, listener(Rc::downgrade(driver), id)) {
+        Command::ReadDefault => {
+            let answer = ui.groves.default_grove();
+            drop(ui);
+            dispatch(driver, Event::DefaultRead(answer));
+            return;
+        }
+        Command::WatchGrove(id, name) => {
+            let weak = Rc::downgrade(driver);
+            let pending = groves::watch(ui.groves.as_ref(), name, move |wake| {
+                let weak = weak.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(driver) = weak.upgrade() {
+                        check_grove(&driver, id, wake);
+                    }
+                });
+            });
+            ui.waiting.insert(id, pending);
+            if let Err(error) = ui.add_grid(id, false) {
                 tracing::error!(?id, %error, "could not open tab");
                 drop(ui);
                 dispatch(driver, Event::SessionExited(id));
                 return;
             }
         }
+        Command::StartGrove(id) => {
+            let status = ui
+                .waiting
+                .get(&id)
+                .and_then(|pending| pending.start(ui.groves.as_ref()));
+            drop(ui);
+            dispatch(driver, Event::GroveStatus(id, status));
+            return;
+        }
+        Command::Start(id, target) => {
+            ui.waiting.remove(&id);
+            if let Err(error) = ui.start(id, target, listener(Rc::downgrade(driver), id)) {
+                tracing::error!(?id, %error, "could not open tab");
+                drop(ui);
+                dispatch(driver, Event::SpawnFailed(id));
+                return;
+            }
+        }
         Command::CloseWindow => {
+            ui.waiting.clear();
             if let Some(window) = ui.window.upgrade() {
                 window.close();
             }
@@ -152,7 +211,6 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
         Command::IdExhausted => tracing::error!("no remaining pane identifiers"),
         Command::None => (),
     }
-    let focus = select || before != ui.state.focused();
     if let Err(error) = ui.render(focus) {
         tracing::error!(%error, "cannot display Terminal");
     }
@@ -164,6 +222,13 @@ impl Window {
             &self.tokens,
             self.stack.settings().is_gtk_application_prefer_dark_theme(),
         )
+    }
+
+    fn add_grid(&mut self, id: PaneId, enabled: bool) -> Result<(), String> {
+        let grid = Grid::new(self.style()?);
+        let widget = grid.widget().ok_or("session has no grid")?;
+        widget.set_sensitive(enabled);
+        self.add(id, grid)
     }
 
     fn add(&mut self, id: PaneId, grid: Grid) -> Result<(), String> {
@@ -187,18 +252,24 @@ impl Window {
     }
 
     fn start(&mut self, id: PaneId, target: Target, notify: Listener) -> Result<(), String> {
-        let mut grid = Grid::new(self.style()?);
+        if !self.sessions.contains_key(&id) {
+            self.add_grid(id, true)?;
+        }
+        let grid = self.sessions.get_mut(&id).ok_or("missing grid")?;
         #[cfg(feature = "fixture")]
         if self.fixture {
             grid.replay("");
-            return self.add(id, grid);
+            return Ok(());
         }
         let launch = match target {
             Target::Host => Launch::shell(),
-            Target::Grove { .. } => return Err("no live grove target".into()),
+            Target::Grove { name, .. } => Launch::enter(&name),
         };
         grid.spawn(launch, notify).map_err(|e| format!("{e:?}"))?;
-        self.add(id, grid)
+        grid.widget()
+            .ok_or("session has no grid")?
+            .set_sensitive(true);
+        Ok(())
     }
 
     fn render(&mut self, focus: bool) -> Result<(), String> {
@@ -220,6 +291,7 @@ impl Window {
                     }
                     keep
                 });
+                self.waiting.retain(|id, _| self.sessions.contains_key(id));
                 self.header.show(tabs);
                 if !focus {
                     return Ok(());
@@ -245,6 +317,31 @@ mod tests {
     use model::Activity;
     use std::os::unix::process::ExitStatusExt;
     use std::process::ExitStatus;
+
+    #[test]
+    fn grove_child_uses_only_the_validated_name_as_an_argument() {
+        let name = groves_core::kernel::GroveName::parse("work-2").unwrap();
+        let session = Launch::enter(&name);
+        assert_eq!(session.program, "groves");
+        assert_eq!(session.args, ["enter", "work-2"]);
+        assert!(session.directory.is_none());
+    }
+
+    #[test]
+    fn a_nonzero_child_exit_is_not_a_spawn_failure() {
+        let (state, Command::Start(pane, _)) =
+            model::step(model::State::default(), Event::NewTab(Target::Host))
+        else {
+            panic!("no pane")
+        };
+        let exited = Report::Exited(ExitStatus::from_raw(1 << 8));
+        assert_eq!(session_event(pane, exited), Event::SessionExited(pane));
+        assert_eq!(
+            session_event(pane, Report::SpawnFailed),
+            Event::SpawnFailed(pane)
+        );
+        assert_eq!(state.focused(), Some(pane));
+    }
 
     #[test]
     fn reports_follow_the_original_pane_even_after_switch_and_close() {

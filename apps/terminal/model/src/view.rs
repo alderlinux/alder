@@ -55,7 +55,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
                     dye,
                     monogram,
                 } => Chip::Grove {
-                    name: name.clone(),
+                    name: Text::new(name.as_str()),
                     dye: *dye,
                     monogram: *monogram,
                 },
@@ -65,7 +65,11 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
                 pane: session.id,
                 current,
                 target,
-                title: session.title.clone(),
+                title: if session.waiting.is_some() {
+                    Text::new("Starting…")
+                } else {
+                    session.title.clone()
+                },
                 activity: tab.activity(),
             })
         })

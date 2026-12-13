@@ -2,9 +2,12 @@
 //! knows a target by its supplied identity and presentation, not how to reach it.
 
 pub mod fixtures;
+mod grove;
 mod tree;
 mod view;
 use alder_view::{Dye, Monogram, Text};
+use groves_core::kernel::GroveName;
+use groves_core::port::{GroveInfo, GroveState, PortError};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 pub use tree::Tree;
@@ -25,8 +28,8 @@ pub enum Target {
     /// A named grove. No host path or command is derived here.
     Grove {
         /// Name supplied by Groves.
-        name: Text,
-        /// Distribution's letter.
+        name: GroveName,
+        /// Grove monogram.
         monogram: Monogram,
         /// Token for the grove's colour.
         dye: Dye,
@@ -67,6 +70,8 @@ pub struct Session {
     pub title: Text,
     /// Last reported directory, in the target's namespace.
     pub directory: Option<PathBuf>,
+    /// Waiting for Groves, before a child can receive input.
+    waiting: Option<grove::Wait>,
     /// A command started in this pane and has not finished yet.
     pub running: bool,
 }
@@ -157,6 +162,11 @@ impl State {
             Event::TargetsChanged(targets) => {
                 self.groves = targets.into_iter().filter(|t| *t != Target::Host).collect()
             }
+            Event::NewDefaultTab => return Command::ReadDefault,
+            Event::DefaultRead(answer) => return self.open_default(answer),
+            Event::GroveStatus(id, status) => return self.grove_status(id, status, false),
+            Event::GroveDeadline(id, status) => return self.grove_status(id, status, true),
+            Event::SpawnFailed(id) => return self.spawn_failed(id),
             Event::NewTab(target) => {
                 let Some(id) = self.fresh() else {
                     return Command::IdExhausted;
@@ -297,6 +307,7 @@ impl Session {
             target,
             title: Text::new(""),
             directory: None,
+            waiting: None,
             running: false,
         }
     }
@@ -309,6 +320,16 @@ pub enum Event {
     Started,
     /// Replace the available grove targets, preserving their supplied order.
     TargetsChanged(Vec<Target>),
+    /// Open a window's first tab or another tab without specifying a place.
+    NewDefaultTab,
+    /// Answer to one new tab request, never cached as a preference.
+    DefaultRead(Result<Option<GroveInfo>, PortError>),
+    /// Start progress for this pending pane. None means failure or removal.
+    GroveStatus(PaneId, Option<GroveState>),
+    /// Last check before giving up, in case a change notification was lost.
+    GroveDeadline(PaneId, Option<GroveState>),
+    /// No child was started. A child that ran and exited is SessionExited instead.
+    SpawnFailed(PaneId),
     /// Append and activate a tab.
     NewTab(Target),
     /// Cycle in display order, wrapping at either end.
@@ -354,6 +375,12 @@ pub enum Event {
 pub enum Command {
     /// No further work.
     None,
+    /// Ask Groves for the current default.
+    ReadDefault,
+    /// Subscribe to the named grove and recheck it, closing the lookup/watch race.
+    WatchGrove(PaneId, GroveName),
+    /// Ask Groves to start the watched grove once.
+    StartGrove(PaneId),
     /// Start a backend session reporting events with this pane's id.
     Start(PaneId, Target),
     /// The last tab was closed.

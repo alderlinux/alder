@@ -9,9 +9,10 @@ description = "Alder Terminal's model: what the terminal holds and shows, as pla
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-view"]
+allowed-deps = ["alder-view", "groves-core"]
 
 [dependencies]
+groves-core = { path = "../../../crates/core/groves-core" }
 alder-view = { path = "../../../crates/alder-view" }
 
 [dev-dependencies]

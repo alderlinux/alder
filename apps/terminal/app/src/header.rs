@@ -1,5 +1,5 @@
 //! One draggable header, with the tab strip in place of a window title.
-use alder_terminal_model::{Activity, Event, TabView, Target};
+use alder_terminal_model::{Activity, Event, TabView};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
 use alder_view::{Chip, Dye, IconName};
@@ -41,7 +41,7 @@ impl Header {
         handle.set_child(Some(&bar));
         let add = button("plus", "list-add", "New tab", "alder-tool");
         let new = send.clone();
-        add.connect_clicked(move |_| new(Event::NewTab(Target::Host)));
+        add.connect_clicked(move |_| new(Event::NewDefaultTab));
         bar.append(&add);
         let arrow = button("chevron-down", "pan-down", "New tab options", "alder-tool");
         arrow.add_css_class("arrow");
