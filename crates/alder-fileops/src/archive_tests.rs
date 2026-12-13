@@ -552,3 +552,180 @@ proptest! {
         prop_assert_eq!(world(&fs), before);
     }
 }
+
+// ---- reading an archive as a read-only folder (#825) ----
+
+fn reader_world(list: &[Member]) -> (MemFs, Opened) {
+    let mut fs = with_archive(list);
+    fs.create_folder(&p("/w/tmp")).unwrap();
+    let opened = Archives::new(MemCodec)
+        .open(&fs, &p("/w/pack.zip"))
+        .unwrap();
+    (fs, opened)
+}
+
+#[test]
+fn an_archive_is_listed_like_a_folder_without_extracting() {
+    let mut list = members();
+    list.push(Member::file("../outside.txt", b"x"));
+    list.push(Member::file("/abs.txt", b"x"));
+    list.push(Member::link("docs/ln"));
+    let mut locked = Member::file("docs/secret.txt", b"");
+    locked.needs_password = true;
+    list.push(locked);
+    let (fs, opened) = reader_world(&list);
+    let before = world(&fs);
+    let info = opened.info();
+    assert_eq!(info.format, Format::Zip);
+    assert!(info.needs_password);
+    assert_eq!(info.unpacked, Size::new(5 + 4 + 3));
+    assert_eq!(opened.space_needed(), Size::new(12));
+    let why: Vec<Refusal> = info.skipped.iter().map(|r| r.why).collect();
+    assert_eq!(
+        why,
+        vec![Refusal::ParentSegment, Refusal::Absolute, Refusal::Link]
+    );
+    let top: Vec<(String, EntryKind)> = opened
+        .list(&Path::root())
+        .unwrap()
+        .into_iter()
+        .map(|e| (e.name.to_string(), e.kind))
+        .collect();
+    assert_eq!(
+        top,
+        vec![
+            ("docs".to_owned(), EntryKind::Folder),
+            ("top.txt".to_owned(), EntryKind::File)
+        ]
+    );
+    let docs: Vec<(String, bool, u64)> = opened
+        .list(&p("/docs"))
+        .unwrap()
+        .into_iter()
+        .map(|e| (e.name.to_string(), e.needs_password, e.size.bytes()))
+        .collect();
+    assert_eq!(
+        docs,
+        vec![
+            ("a.txt".to_owned(), false, 5),
+            ("b.txt".to_owned(), false, 4),
+            ("secret.txt".to_owned(), true, 0)
+        ]
+    );
+    assert!(matches!(
+        opened.list(&p("/nope")),
+        Err(ArchiveError::Fs(FsError::NotFound(_)))
+    ));
+    assert_eq!(world(&fs), before, "listing writes nothing");
+}
+
+#[test]
+fn one_entry_is_opened_into_the_temporary_folder_and_nowhere_else() {
+    let mut locked = Member::file("docs/secret.txt", b"");
+    locked.needs_password = true;
+    let mut list = members();
+    list.push(locked);
+    let (mut fs, opened) = reader_world(&list);
+    let before = world(&fs);
+    let at = opened
+        .open_entry(&mut fs, &p("/docs/a.txt"), &p("/w/tmp"))
+        .unwrap();
+    assert_eq!(at, p("/w/tmp/a.txt"));
+    assert_eq!(fs.read(&at).unwrap(), b"alpha");
+    let after_open = world(&fs);
+    // A locked entry is refused before anything is written; so is a folder, and a missing one.
+    assert!(matches!(
+        opened.open_entry(&mut fs, &p("/docs/secret.txt"), &p("/w/tmp")),
+        Err(ArchiveError::Fs(FsError::PermissionDenied(_)))
+    ));
+    assert!(matches!(
+        opened.open_entry(&mut fs, &p("/docs"), &p("/w/tmp")),
+        Err(ArchiveError::Fs(FsError::NotAFile(_)))
+    ));
+    assert!(opened.open_entry(&mut fs, &p("/zz"), &p("/w/tmp")).is_err());
+    assert_eq!(world(&fs), after_open);
+    // The archive itself was not touched by any of it.
+    assert!(before.iter().all(|b| after_open.iter().any(|a| a == b)));
+    assert_eq!(
+        fs.read(&p("/w/pack.zip")).unwrap(),
+        MemCodec::forge(Format::Zip, &list).unwrap()
+    );
+}
+
+#[test]
+fn a_bad_archive_is_a_typed_error() {
+    let mut fs = with_archive(&members());
+    fs.write(&p("/w/x.zip"), b"nope", WriteMode::CreateNew)
+        .unwrap();
+    assert!(matches!(
+        Archives::new(MemCodec).open(&fs, &p("/w/x.zip")),
+        Err(ArchiveError::NotAnArchive)
+    ));
+    assert!(matches!(
+        Archives::new(MemCodec).open(&fs, &p("/w/in/x.txt")),
+        Err(ArchiveError::NotAnArchive)
+    ));
+    assert!(matches!(
+        Archives::new(MemCodec).open(&fs, &p("/w/missing.zip")),
+        Err(ArchiveError::Fs(FsError::NotFound(_)))
+    ));
+}
+
+proptest! {
+    /// F18: for any member list, whatever can be listed from the root is a relative, valid
+    /// name with no `..`, listing is closed (every listed folder can be listed), and
+    /// whatever is opened lands directly under the temporary folder.
+    #[test]
+    fn f18_archive_reads_are_confined(
+        raw in proptest::collection::vec("[a-c./\\\\]{0,7}", 0..10),
+        kinds in proptest::collection::vec(0u8..4, 10),
+    ) {
+        let list: Vec<Member> = raw.iter().zip(kinds.iter().cycle()).map(|(path, k)| match k {
+            0 => Member::file(path, b"d"),
+            1 => Member::folder(path),
+            2 => Member::link(path),
+            _ => { let mut m = Member::file(path, b""); m.needs_password = true; m }
+        }).collect();
+        let (mut fs, opened) = reader_world(&list);
+        let before = world(&fs);
+        let mut stack = vec![Path::root()];
+        let mut listed = 0usize;
+        while let Some(dir) = stack.pop() {
+            let entries = opened.list(&dir).unwrap();
+            for e in entries {
+                listed += 1;
+                prop_assert!(e.name.as_str() != ".." && e.name.as_str() != "." && !e.name.as_str().contains('/'));
+                let at = dir.join(&e.name);
+                if e.kind == EntryKind::Folder {
+                    stack.push(at);
+                } else if !e.needs_password {
+                    let out = opened.open_entry(&mut fs, &at, &p("/w/tmp"));
+                    match out {
+                        Ok(path) => prop_assert_eq!(path.parent(), Some(p("/w/tmp"))),
+                        // The same name twice in different folders lands on the first.
+                        Err(ArchiveError::Fs(FsError::Exists(_))) => {}
+                        Err(other) => prop_assert!(false, "{other:?}"),
+                    }
+                }
+            }
+        }
+        prop_assert_eq!(listed, opened.info().entries);
+        // Nothing outside /w/tmp changed.
+        for b in before {
+            prop_assert!(world(&fs).contains(&b));
+        }
+        let new: Vec<String> = paths(&fs).into_iter().filter(|x| !before_paths(&fs).contains(x) || x.starts_with("/w/tmp/")).collect();
+        prop_assert!(new.iter().all(|x| x.starts_with("/w/tmp")));
+    }
+}
+
+fn before_paths(_fs: &MemFs) -> Vec<String> {
+    vec![
+        "/w".to_owned(),
+        "/w/out".to_owned(),
+        "/w/in".to_owned(),
+        "/w/in/x.txt".to_owned(),
+        "/w/pack.zip".to_owned(),
+        "/w/tmp".to_owned(),
+    ]
+}
