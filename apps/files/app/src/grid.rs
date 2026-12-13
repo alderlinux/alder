@@ -1,8 +1,8 @@
 use alder_fileops::EntryKind;
 use alder_files_model::{Contents, EntryView, Secondary, controls::COLUMNS};
-use libadwaita::{gio, glib, gtk, prelude::*};
+use libadwaita::{gio, gtk, prelude::*};
 
-fn art(entry: &EntryView, size: i32) -> gtk::Overlay {
+pub fn art(entry: &EntryView, size: i32) -> gtk::Overlay {
     let name = entry.key.name.as_str();
     let groves = matches!(
         entry.secondary,
@@ -35,7 +35,7 @@ fn art(entry: &EntryView, size: i32) -> gtk::Overlay {
                 Some("boxes-symbolic")
             }
             Contents::Repositories(_) => Some("folder-git-2-symbolic"),
-            Contents::Items(_) => None,
+            Contents::Items(_) | Contents::Aggregate(_) => None,
         };
         if let Some(icon) = emblem {
             let glyph = gtk::Image::from_icon_name(icon);
@@ -77,42 +77,11 @@ fn tile(entry: &EntryView, size: i32) -> gtk::Box {
     tile
 }
 
-pub fn grid(entries: &[EntryView], size: i32) -> (gtk::GridView, gtk::SingleSelection) {
-    let store = gio::ListStore::new::<glib::BoxedAnyObject>();
-    for entry in entries {
-        store.append(&glib::BoxedAnyObject::new(entry.clone()));
-    }
-    let selection = gtk::SingleSelection::builder()
-        .autoselect(false)
-        .can_unselect(true)
-        .model(&store)
-        .build();
-    if let Some(pos) = entries
-        .iter()
-        .position(|e| e.selected)
-        .and_then(|n| u32::try_from(n).ok())
-    {
-        selection.set_selected(pos);
-    }
-    let factory = gtk::SignalListItemFactory::new();
-    factory.connect_bind(move |_, obj| {
-        let Some(item) = obj.downcast_ref::<gtk::ListItem>() else {
-            tracing::error!("unexpected grid list item");
-            return;
-        };
-        let Some(value) = item.item().and_downcast::<glib::BoxedAnyObject>() else {
-            tracing::error!("missing grid entry");
-            return;
-        };
-        match value.try_borrow::<EntryView>() {
-            Ok(entry) => item.set_child(Some(&tile(&entry, size))),
-            Err(error) => tracing::error!(%error, "cannot bind grid entry"),
-        }
-    });
+pub fn grid(selection: &gtk::SingleSelection, size: i32) -> gtk::GridView {
+    let factory = crate::listing::factory(move |entry| tile(entry, size).upcast());
     let grid = gtk::GridView::new(Some(selection.clone()), Some(factory));
     grid.add_css_class("files-grid");
     grid.set_max_columns(COLUMNS.into());
     grid.set_min_columns(COLUMNS.into());
-    grid.update_property(&[gtk::accessible::Property::Label("Folder contents")]);
-    (grid, selection)
+    grid
 }

@@ -97,8 +97,8 @@ impl Places {
         if let Some(home) = &self.home {
             if current == home {
                 selected = Some(RowId::new("home")?);
-            } else if current.parent().as_ref() == Some(home)
-                && let Some(name) = current.name()
+            } else if current.is_below(home)
+                && let Some(name) = current.names().get(home.names().len())
                 && matches!(name.as_str(), "Projects" | "Downloads" | "Pictures")
             {
                 selected = Some(RowId::new(name.as_str().to_ascii_lowercase())?);

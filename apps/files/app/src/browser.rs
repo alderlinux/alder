@@ -1,7 +1,8 @@
-//! GTK binding for one browser. Only a folder change replaces the frame; selecting a tile
-//! updates the model and footer without rebuilding the grid or moving its scroll position.
+//! GTK binding for one browser. Selection updates the model and footer in place.
+//! A view switch rebuilds the frame, carrying the viewport across separately.
 use std::{cell::RefCell, rc::Rc};
 
+use crate::listing::{Anchor, Listing, Rows};
 use alder_command::{Chord, CommandId};
 use alder_fileops::MemFs;
 use alder_files_model::{
@@ -19,7 +20,7 @@ pub struct Browser {
     window: glib::WeakRef<adw::ApplicationWindow>,
     state: RefCell<State>,
     tree: Rc<MemFs>,
-    icon_size: i32,
+    icons: crate::style::Icons,
 }
 
 fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
@@ -93,15 +94,15 @@ impl Browser {
         window: &adw::ApplicationWindow,
         state: State,
         tree: Rc<MemFs>,
-        icon_size: i32,
+        icons: crate::style::Icons,
     ) -> Result<(), String> {
         let browser = Rc::new(Self {
             window: window.downgrade(),
             state: RefCell::new(state),
             tree,
-            icon_size,
+            icons,
         });
-        browser.render(window)
+        browser.render(window, None)
     }
 
     fn view(&self) -> Result<Box<BrowserView>, String> {
@@ -161,7 +162,7 @@ impl Browser {
                         tracing::error!("unexpected command after listing")
                     }
                 }
-                if let Err(reason) = self.render(&window) {
+                if let Err(reason) = self.render(&window, None) {
                     tracing::error!(%reason, "cannot show folder");
                 }
             }
@@ -192,26 +193,45 @@ impl Browser {
         side.upcast()
     }
 
-    fn header(self: &Rc<Self>, controls: &Rc<Controls>, grid: &gtk::GridView) -> gtk::Widget {
+    fn command(&self, controls: &Controls, name: &str) -> Option<Event> {
+        let Ok(id) = CommandId::new(name) else {
+            tracing::error!(name, "invalid header action");
+            return None;
+        };
+        controls.event(&self.state.borrow(), &id)
+    }
+
+    fn redraw(self: &Rc<Self>, event: Event, anchor: Option<Anchor>) {
+        self.dispatch(event);
+        if let Some(window) = self.window.upgrade()
+            && let Err(reason) = self.render(&window, anchor)
+        {
+            tracing::error!(%reason, "cannot update listing");
+        }
+    }
+
+    fn header(
+        self: &Rc<Self>,
+        controls: &Rc<Controls>,
+        scroll: &gtk::ScrolledWindow,
+        rows: Rows,
+        anchor: Option<Anchor>,
+    ) -> gtk::Widget {
         let this = self.clone();
         let toolbar = controls.clone();
         let crumbs = controls.clone();
-        let grid = grid.clone();
+        let adjustment = scroll.vadjustment();
         let navigate = self.clone();
         let window = self.window.clone();
         widgets::header(
             &controls.header,
             move |id| {
-                let Ok(id) = CommandId::new(id.as_str()) else {
-                    tracing::error!(id = id.as_str(), "invalid header action");
-                    return;
-                };
-                let event = toolbar.event(&this.state.borrow(), &id);
-                if let Some(event) = event {
-                    this.dispatch(event);
-                }
-                if id.as_str() == "grid" {
-                    grid.grab_focus();
+                if let Some(event) = this.command(&toolbar, id.as_str()) {
+                    if matches!(event, Event::ViewChanged(_)) {
+                        this.redraw(event, rows.anchor(&adjustment, anchor));
+                    } else {
+                        this.dispatch(event);
+                    }
                 }
             },
             move |index| {
@@ -233,11 +253,36 @@ impl Browser {
         )
     }
 
-    fn render(self: &Rc<Self>, window: &adw::ApplicationWindow) -> Result<(), String> {
+    fn render(
+        self: &Rc<Self>,
+        window: &adw::ApplicationWindow,
+        anchor: Option<Anchor>,
+    ) -> Result<(), String> {
         let view = self.view()?;
         let controls =
             Rc::new(Controls::new(&self.state.borrow(), &view).map_err(|e| e.to_string())?);
-        let (grid, selection) = crate::grid::grid(&view.entries, self.icon_size);
+        let selection = crate::listing::selection(&view.entries);
+        let rows = Rows::new(view.mode, selection.n_items());
+        let listing = match view.mode {
+            model::ViewMode::Grid => Listing::Grid(crate::grid::grid(&selection, self.icons.grid)),
+            model::ViewMode::List => {
+                let this = self.clone();
+                let actions = controls.clone();
+                Listing::List(crate::list::list(
+                    &selection,
+                    view.sort,
+                    self.icons.list,
+                    move |name| {
+                        if let Some(event) = this.command(&actions, name) {
+                            this.redraw(event, None);
+                        }
+                    },
+                )?)
+            }
+        };
+        listing
+            .widget()
+            .update_property(&[gtk::accessible::Property::Label("Folder contents")]);
         let (foot, summary) = footer(&view);
         let select = self.clone();
         selection.connect_selected_notify(move |s| {
@@ -247,14 +292,24 @@ impl Browser {
             summary.set_label(&message.map(|m| m.to_string()).unwrap_or_default());
         });
         let activate = self.clone();
-        grid.connect_activate(move |_, pos| {
+        let open = move |pos| {
             if let Some(key) = activate.key_at(pos) {
                 activate.dispatch(Event::Activate(key));
             }
-        });
+        };
+        match &listing {
+            Listing::Grid(grid) => grid.connect_activate(move |_, pos| open(pos)),
+            Listing::List(list) => list.connect_activate(move |_, pos| open(pos)),
+        };
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        content.append(&caption(&view));
+        if view.mode == model::ViewMode::Grid {
+            content.append(&caption(&view));
+        }
+        let scroll = gtk::ScrolledWindow::builder()
+            .vexpand(true)
+            .child(listing.widget())
+            .build();
         match &view.load {
             model::Load::Failed(error) => {
                 tracing::error!(%error, "cannot read sample folder");
@@ -264,29 +319,24 @@ impl Browser {
             }
             model::Load::IdExhausted => return Err("no listing request id available".into()),
             model::Load::Idle | model::Load::Loading(_) => {
-                let scroll = gtk::ScrolledWindow::builder()
-                    .vexpand(true)
-                    .child(&grid)
-                    .build();
                 content.append(&scroll);
             }
         }
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         content.append(&foot);
         let side = self.sidebar(&controls);
-        let header = self.header(&controls, &grid);
+        let header = self.header(&controls, &scroll, rows, anchor);
         let frame = widgets::app_window(Some(&side), &header, content.upcast_ref());
         frame.add_css_class("files");
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let this = self.clone();
-        let tiles = grid.clone();
+        let items = listing.clone();
         keys.connect_key_pressed(move |_, key, _, mods| {
             let Some(chord) = chord(key, mods) else {
                 return glib::Propagation::Proceed;
             };
-            let in_grid = tiles.has_focus() || tiles.focus_child().is_some();
-            let Some(id) = controls.resolve(&chord, in_grid) else {
+            let Some(id) = controls.resolve(&chord, items.focused()) else {
                 return glib::Propagation::Proceed;
             };
             let event = controls.event(&this.state.borrow(), id);
@@ -297,7 +347,7 @@ impl Browser {
                         .and_then(|key| this.state.borrow().position(key));
                     if let Some(pos) = pos.and_then(|p| u32::try_from(p).ok()) {
                         selection.set_selected(pos);
-                        tiles.scroll_to(pos, gtk::ListScrollFlags::FOCUS, None);
+                        items.focus_item(pos);
                     }
                 }
                 Some(event) => this.dispatch(event),
@@ -309,7 +359,10 @@ impl Browser {
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(&frame));
         window.set_content(Some(&overlay));
-        grid.grab_focus();
+        listing.widget().grab_focus();
+        if let Some(anchor) = anchor {
+            rows.restore(&scroll, anchor);
+        }
         Ok(())
     }
 }

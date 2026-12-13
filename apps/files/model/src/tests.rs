@@ -366,7 +366,10 @@ fn home_controls_expose_only_the_fixture_destinations() -> TestResult {
         .chain(&controls.header.trailing)
     {
         let id = CommandId::new(tool.action.id.as_str())?;
-        assert_eq!(tool.action.enabled, matches!(id.as_str(), "back" | "grid"));
+        assert_eq!(
+            tool.action.enabled,
+            matches!(id.as_str(), "back" | "grid" | "list")
+        );
         assert_eq!(controls.event(&state, &id).is_some(), tool.action.enabled);
     }
     for row in controls.places.sections().iter().flat_map(|s| &s.rows) {
@@ -448,5 +451,155 @@ fn keyboard_navigation_uses_live_selection_and_history() -> TestResult {
         );
         assert!(state.selection().is_empty());
     }
+    Ok(())
+}
+
+#[test]
+fn project_list_matches_15b_metadata_in_fl3_order() -> TestResult {
+    let (state, fs) = fixtures::project()?;
+    let view = browser(&state)?;
+    assert_eq!(view.mode, ViewMode::List);
+    assert_eq!(view.sidebar.selected(), Some(&RowId::new("projects")?));
+    assert_eq!((view.status.folders, view.status.files), (7, 7));
+    assert_eq!(
+        view.selection.ok_or("missing selection")?.to_string(),
+        "“README.md” selected, 8.4 KB"
+    );
+    let expected = [
+        (".github", "3 items", "9 Dec"),
+        ("crates", "6 items", "Today, 07:40"),
+        ("design", "9 items", "Today, 08:02"),
+        ("docs", "31 items", "Yesterday, 00:00"),
+        ("image", "12 items", "10 Dec"),
+        ("target", "18.2 GB", "Today, 08:13"),
+        ("tools", "6 items", "Today, 06:51"),
+        (".gitignore", "212 B", "4 Nov"),
+        ("Cargo.lock", "96 KB", "Today, 07:40"),
+        ("Cargo.toml", "1.2 KB", "Today, 07:40"),
+        ("CONTRIBUTING.md", "3.1 KB", "28 Nov"),
+        ("Justfile", "640 B", "Today, 07:58"),
+        ("LICENSE", "35 KB", "2 Nov"),
+        ("README.md", "8.4 KB", "Today, 08:02"),
+    ];
+    assert_eq!(view.entries.len(), expected.len());
+    for (entry, (name, detail, date)) in view.entries.iter().zip(expected) {
+        assert_eq!(entry.key.name.as_str(), name);
+        assert_eq!(entry.secondary.ok_or("missing size")?.to_string(), detail);
+        assert_eq!(entry.modified.to_string(), date);
+        assert_eq!(entry.selected, name == "README.md");
+    }
+    let target = view.path.join(&Name::new("target")?);
+    let children = fs.list(&target)?;
+    assert!(matches!(children.as_slice(), [item] if item.size.bytes() == 18_200_000_000));
+    let (loading, cmd) = step(state.clone(), Event::GoTo(view.path.clone()));
+    let (id, path) = list(cmd)?;
+    let refreshed = step(
+        loading,
+        Event::Listed(id, Ok(fixtures::listing(&fs, &path)?)),
+    )
+    .0;
+    assert_eq!(refreshed.entries(), state.entries());
+    Ok(())
+}
+
+#[test]
+fn list_headers_sort_model_entries_and_switches_keep_selection() -> TestResult {
+    use alder_command::{Chord, CommandId};
+    let (mut state, _) = fixtures::project()?;
+    let selection = state.selection().clone();
+    let controls = controls_for(&state)?;
+    let up = controls
+        .resolve(&Chord::parse("Up")?, true)
+        .ok_or("no up")?;
+    let above = step(state.clone(), controls.event(&state, up).ok_or("no row")?).0;
+    assert_eq!(
+        above.selection().first().map(|key| key.name.as_str()),
+        Some("LICENSE")
+    );
+    for (action, first, last) in [
+        ("sort.size", ".github", "Cargo.lock"),
+        ("sort.size", "target", ".gitignore"),
+        ("sort.modified", ".github", "README.md"),
+        ("sort.modified", "target", "LICENSE"),
+        ("sort.name", ".github", "README.md"),
+        ("sort.name", "tools", ".gitignore"),
+    ] {
+        let event = controls
+            .event(&state, &CommandId::new(action)?)
+            .ok_or("missing sort")?;
+        state = step(state, event).0;
+        assert_eq!(
+            state.entries().first().map(|item| item.entry.name.as_str()),
+            Some(first)
+        );
+        assert_eq!(
+            state.entries().last().map(|item| item.entry.name.as_str()),
+            Some(last)
+        );
+        let entries = state.entries().to_vec();
+        for mode in ["grid", "list"] {
+            let event = controls_for(&state)?
+                .event(&state, &CommandId::new(mode)?)
+                .ok_or("missing switch")?;
+            state = step(state, event).0;
+            assert_eq!(state.entries(), entries);
+            assert_eq!(state.selection(), &selection);
+            let controls = controls_for(&state)?;
+            assert_eq!(
+                controls
+                    .header
+                    .trailing
+                    .iter()
+                    .filter(|t| t.active)
+                    .map(|t| t.action.id.as_str())
+                    .collect::<Vec<_>>(),
+                [mode]
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn size_sort_uses_unrounded_totals_but_not_child_counts() -> TestResult {
+    let (state, _) = fixtures::project()?;
+    let mut folders = state
+        .entries()
+        .iter()
+        .filter(|i| i.entry.kind == EntryKind::Folder)
+        .cloned()
+        .collect::<Vec<_>>();
+    let Some(mut larger) = folders
+        .iter()
+        .find(|i| i.entry.name.as_str() == "target")
+        .cloned()
+    else {
+        return Err("missing target".into());
+    };
+    larger.entry.name = Name::new("another")?;
+    larger.contents = Some(Contents::Aggregate(alder_fileops::Size::new(
+        18_200_000_001,
+    )));
+    assert_eq!(
+        Secondary::for_item(&larger)
+            .ok_or("missing total")?
+            .to_string(),
+        "18.2 GB"
+    );
+    folders.push(larger);
+    Sort {
+        field: SortField::Size,
+        ..Sort::default()
+    }
+    .apply(&mut folders);
+    assert_eq!(
+        folders
+            .iter()
+            .map(|i| i.entry.name.as_str())
+            .collect::<Vec<_>>(),
+        [
+            ".github", "crates", "design", "docs", "image", "tools", "target", "another"
+        ]
+    );
     Ok(())
 }

@@ -2,8 +2,14 @@
 use alder_tokens::Tokens;
 use libadwaita::gtk;
 
+#[derive(Clone, Copy)]
+pub struct Icons {
+    pub grid: i32,
+    pub list: i32,
+}
+
 pub struct Style {
-    pub icon: i32,
+    pub icons: Icons,
     pub width: i32,
     pub height: i32,
     css: String,
@@ -28,6 +34,7 @@ impl Style {
         let sidebar = app("sidebar-width")? + 2.0 * app("sidebar-pad")?;
         let width = sidebar + 2.0 * inset + tile * f32::from(alder_files_model::controls::COLUMNS);
         let height = app("header-height")? + tile * 4.0 + app("pathbar-height")?;
+        let list_icon = app("pathbar-crumb-height")?;
         let css = format!(
             r#"
         .files button.alder-row:disabled, .files button.alder-tool:disabled,
@@ -38,6 +45,23 @@ impl Style {
         .files .files-foot {{ min-height: {foot}px; }}
         .files .files-foot label, .files .files-sort {{ color: @alder-ink-2; font-size: {small}px; }}
         .files separator {{ background: @alder-hairline; }}
+        columnview.files-list {{ margin: {pad}px; background: @alder-paper; color: @alder-ink; }}
+        .files-list header, .files-list header * {{ opacity: 1; filter: none; font-size: {caption}px; color: @alder-ink-2; }}
+        .files-list header button {{ min-height: {head_height}px; padding: 0 {pad_v}px; background: @alder-paper; }}
+        .files-list header button:first-child {{ padding-left: {name_inset}px; }}
+        .files-list header button:hover {{ background: @alder-fill-1; }}
+        .files-list listview {{ background: @alder-paper; }}
+        .files-list row {{ min-height: {row_height}px; background: @alder-paper-raised; color: @alder-ink; padding: 0; }}
+        .files-list row:first-child {{ border-radius: {card}px {card}px 0 0; }}
+        .files-list row:last-child {{ border-radius: 0 0 {card}px {card}px; }}
+        .files-list row + row {{ border-top: {line}px solid @alder-hairline; }}
+        .files-list cell {{ padding: 0 {pad_v}px; }}
+        .files-list .files-entry-icon {{ min-width: {list_icon}px; min-height: {list_icon}px; color: @alder-ink-2; background: @alder-fill-1; border-radius: {chip}px; }}
+        .files-list .files-entry-name {{ margin-left: {pad_v}px; }}
+        .files-list .files-detail {{ min-width: {column}px; color: @alder-ink-2; font-size: {small}px; font-variant-numeric: tabular-nums; }}
+        .files-list row:hover {{ background: @alder-fill-1; }}
+        .files-list row:selected {{ background: @alder-accent-soft; }}
+        .files-list row:selected .files-entry-name {{ color: @alder-accent-text; font-weight: bold; }}
         gridview.files-grid {{ background: @alder-paper; color: @alder-ink; padding: 0 {pad}px; }}
         gridview.files-grid > child {{ background: transparent; color: @alder-ink; padding: {half}px {gap}px; }}
         .files-grid .files-tile {{ padding: {pad_v}px {half}px; border-radius: {card}px; }}
@@ -47,11 +71,15 @@ impl Style {
         .files-grid > child:selected .files-tile {{ background: @alder-accent-soft; }}
         .files-grid > child:selected .files-name {{ background: @alder-accent; color: @alder-accent-ink; font-weight: bold; }}
         .files-grid > child:selected .files-meta {{ color: @alder-accent-text; }}
-        .files-grid .files-groves {{ color: @alder-grove-fen; }}
-        .files-grid .files-repos {{ color: @alder-grove-slate; margin-top: {gap}px; }}
-        .files-grid .files-star {{ background: @alder-paper-raised; color: @alder-warn; padding: {line}px; border-radius: {pill}px; }}
+        .files .files-groves {{ color: @alder-grove-fen; }}
+        .files .files-repos {{ color: @alder-grove-slate; margin-top: {gap}px; }}
+        .files .files-star {{ background: @alder-paper-raised; color: @alder-warn; padding: {line}px; border-radius: {pill}px; }}
         "#,
             header = app("header-height")?,
+            head_height = app("table-head-height")?,
+            row_height = space("10")?,
+            column = app("usage-col-width")?,
+            name_inset = app("table-pad-start")? + list_icon + space("3")?,
             caption = tokens.type_size("caption"),
             small = tokens.type_size("small"),
             foot = app("pathbar-height")?,
@@ -66,7 +94,10 @@ impl Style {
         );
         let pixels = |v: f32| v.round() as i32;
         Ok(Self {
-            icon: pixels(icon),
+            icons: Icons {
+                grid: pixels(icon),
+                list: pixels(list_icon),
+            },
             width: pixels(width),
             height: pixels(height),
             css,
