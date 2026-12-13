@@ -80,8 +80,14 @@ fn carry(store: &Store, key: &Key, value: &str) {
 
 /// Run a helper in the background and reap it; a missing helper is not an error.
 fn background(program: &str, args: &[&str]) {
+    background_env(program, args, &[]);
+}
+
+/// [`background`] with environment variables set for the helper.
+fn background_env(program: &str, args: &[&str], envs: &[(&str, &str)]) {
     match Command::new(program)
         .args(args)
+        .envs(envs.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -305,7 +311,14 @@ pub fn apply_plan(plan: &Plan, before: Option<&Plan>) -> Result<(), Error> {
         )
     };
     if before.is_none_or(|b| colours(b) != colours(plan)) {
-        background("plasma-apply-colorscheme", &[&plan.kde_scheme]);
+        // The service starts before the compositor (apps must find the files in place), so it has no
+        // `WAYLAND_DISPLAY`, and the tool, a Qt application, aborts looking for a display (#215).
+        // It only writes `kdeglobals` and sends D-Bus notices: it needs no screen.
+        background_env(
+            "plasma-apply-colorscheme",
+            &[&plan.kde_scheme],
+            &[("QT_QPA_PLATFORM", "offscreen")],
+        );
     }
     match errors.into_iter().next() {
         Some(e) => Err(e),
@@ -318,7 +331,8 @@ pub fn apply(store: &Store, tokens: &Tokens, pref: &Preference) -> Result<(), Er
     apply_plan(&plan_for(store, tokens, pref)?, None)
 }
 
-/// Make the GTK files readable inside Flatpak sandboxes, read-only. Idempotent.
+/// Make the GTK files, and `kdeglobals` for Qt apps, readable inside Flatpak sandboxes, read-only.
+/// Idempotent.
 pub fn flatpak_access() {
     background(
         "flatpak",
@@ -327,6 +341,9 @@ pub fn flatpak_access() {
             "--user",
             "--filesystem=xdg-config/gtk-4.0:ro",
             "--filesystem=xdg-config/gtk-3.0:ro",
+            // Qt apps in Flatpak read the colour scheme, fonts and icons from here (KDE's own apps ask
+            // for it themselves; this covers every other Qt app).
+            "--filesystem=xdg-config/kdeglobals:ro",
         ],
     );
 }
