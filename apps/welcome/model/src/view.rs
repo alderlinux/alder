@@ -92,9 +92,7 @@ fn app_view(key: AppKey, status: Status) -> AppView {
             false,
             None,
         ),
-        Status::Waiting(Why::Queued) => {
-            ("Coming from Flathub".to_owned(), String::new(), false, None)
-        }
+        Status::Waiting(Why::Queued) => (format!("Coming from {from}"), String::new(), false, None),
     };
     AppView {
         key,
@@ -108,6 +106,10 @@ fn app_view(key: AppKey, status: Status) -> AppView {
 
 fn start_view(row: StartRow) -> StartView {
     let (title, line) = match row {
+        StartRow::Restore => (
+            "Restore from a backup",
+            "Coming from another Alder? Bring back your files and groves.",
+        ),
         StartRow::Find => (
             "Find anything",
             "Press Super and type: apps, files, settings, windows.",

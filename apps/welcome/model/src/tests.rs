@@ -19,10 +19,11 @@ fn starting_watches_the_apps_and_reads_the_switch() {
 }
 
 #[test]
-fn the_window_lists_three_apps_and_four_rows() {
+fn the_window_lists_three_apps_and_five_rows() {
     let v = view(&State::default(), "26.12 · beta");
     assert_eq!(v.apps.len(), 3);
-    assert_eq!(v.start.len(), 4);
+    assert_eq!(v.start.len(), 5);
+    assert_eq!(v.start[0].row, StartRow::Restore);
     assert_eq!(v.version.as_str(), "26.12 · beta");
 }
 
@@ -127,4 +128,11 @@ proptest! {
         prop_assert!(state.closed);
         prop_assert_eq!(commands, vec![Command::Close]);
     }
+}
+
+#[test]
+fn a_waiting_terminal_does_not_come_from_flathub() {
+    let v = view(&State::default(), "");
+    assert_eq!(v.apps[0].line.as_str(), "Coming from the Alder apps");
+    assert_eq!(v.apps[1].line.as_str(), "Coming from Flathub");
 }

@@ -20,6 +20,10 @@ fixture = []
 
 [dependencies]
 alder-welcome-model = { path = "../model" }
+alder-backup = { path = "../../../crates/alder-backup" }
+alder-backup-client = { path = "../../../crates/alder-backup-client" }
+alder-fileops = { path = "../../../crates/alder-fileops" }
+alder-fileops-gio = { path = "../../../crates/alder-fileops-gio" }
 alder-apps = { path = "../../../crates/alder-apps" }
 alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
 alder-config = { path = "../../../crates/alder-config" }

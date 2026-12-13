@@ -581,9 +581,13 @@ version = "0.1.0"
 dependencies = [
  "alder-apps",
  "alder-apps-gio",
+ "alder-backup",
+ "alder-backup-client",
  "alder-config",
  "alder-config-gio",
  "alder-domain",
+ "alder-fileops",
+ "alder-fileops-gio",
  "alder-log",
  "alder-tokens",
  "alder-ui",
@@ -596,7 +600,10 @@ dependencies = [
 name = "alder-welcome-model"
 version = "0.1.0"
 dependencies = [
+ "alder-backup",
  "alder-config",
+ "alder-domain",
+ "alder-fileops",
  "alder-view",
  "proptest",
 ]

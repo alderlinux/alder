@@ -9,11 +9,14 @@ description = "Alder Welcome's model: what the first-run window holds and shows,
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-view", "alder-config"]
+allowed-deps = ["alder-view", "alder-config", "alder-backup", "alder-fileops", "alder-domain"]
 
 [dependencies]
 alder-view = { path = "../../../crates/alder-view" }
 alder-config = { path = "../../../crates/alder-config" }
+alder-backup = { path = "../../../crates/alder-backup" }
+alder-fileops = { path = "../../../crates/alder-fileops" }
+alder-domain = { path = "../../../crates/alder-domain" }
 
 [dev-dependencies]
 proptest = "1"

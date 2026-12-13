@@ -66,6 +66,8 @@ pub fn write_show(store: &alder_config_gio::Store, on: bool) {
 /// What a row of "Start here" starts.
 fn launch_for(row: StartRow) -> Option<Launch> {
     Some(match row {
+        // Opened in the window itself: the restore dialog.
+        StartRow::Restore => return None,
         StartRow::Find => Launch::Activate(AppId::new("dev.alderlinux.Launcher")),
         StartRow::Grove => Launch::Action {
             app: AppId::new("dev.alderlinux.Groves"),
@@ -92,9 +94,13 @@ mod tests {
     use alder_apps::open::FakeLauncher;
 
     #[test]
-    fn every_row_launches_something() {
+    fn every_row_but_restore_launches_something() {
         for row in StartRow::ALL {
-            assert!(launch_for(row).is_some(), "{row:?}");
+            assert_eq!(
+                launch_for(row).is_some(),
+                row != StartRow::Restore,
+                "{row:?}"
+            );
         }
     }
 
