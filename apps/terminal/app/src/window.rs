@@ -1,5 +1,6 @@
 //! Drive the window model. Sessions live as long as their stable pane id, not
 //! as long as the tab is selected, and never hold the window alive.
+mod notifications;
 use crate::backend::{Backend, Launch, Listener, Report, Style, vte::Grid};
 use crate::commands::Commands;
 use crate::groves;
@@ -10,6 +11,7 @@ use alder_tokens::Tokens;
 use alder_view::Text;
 use groves_core::port::Groves;
 use libadwaita::{self as adw, glib, gtk, prelude::*};
+pub(crate) use notifications::time;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
@@ -21,6 +23,7 @@ struct Window {
     search: Option<Rc<Search>>,
     overlay: gtk::Overlay,
     sessions: BTreeMap<PaneId, Grid>,
+    notices: notifications::Notices,
     pages: BTreeMap<model::TabId, crate::panes::Page>,
     send: header::SendEvent,
     groves: Rc<dyn Groves>,
@@ -98,6 +101,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             search: None,
             overlay,
             sessions: BTreeMap::new(),
+            notices: notifications::Notices::new(app, weak.clone()),
             pages: BTreeMap::new(),
             send,
             groves: groves::port(),
@@ -163,7 +167,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     window.add_weak_ref_notify_local(move || settings.disconnect(changed));
     #[cfg(feature = "fixture")]
     if options.fixture {
-        driver.borrow_mut().show_fixture()?;
+        driver.borrow_mut().show_fixture(options.show_blocks)?;
         if options.show_menu {
             let button = driver.borrow().header.menu.button.clone();
             button.add_tick_callback(|button, _| {
@@ -247,6 +251,7 @@ fn session_event(id: PaneId, report: Report) -> Event {
     match report {
         Report::Title(title) => Event::Title(id, Text::new(title)),
         Report::Output => Event::Output(id),
+        Report::Mark(mark) => Event::Mark(id, mark),
         Report::DirectoryUri(uri) => {
             let local = uri
                 .and_then(|uri| glib::filename_from_uri(&uri).ok())
@@ -269,6 +274,16 @@ fn session_event(id: PaneId, report: Report) -> Event {
 
 fn listener(weak: Weak<RefCell<Window>>, id: PaneId) -> Listener {
     Rc::new(move |report| {
+        // Shell batches are already outside the VTE signal. Consume the
+        // corresponding row observation before accepting any other batch.
+        if let Report::Mark(mark) = report {
+            if let Some(driver) = weak.upgrade()
+                && driver.borrow().sessions.contains_key(&id)
+            {
+                dispatch(&driver, Event::Mark(id, mark));
+            }
+            return;
+        }
         // Never change the widget hierarchy inside a grid signal. A queued
         // report cannot affect a replacement tab, even after a failed spawn.
         let weak = weak.clone();
@@ -401,6 +416,14 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
                 return;
             }
         }
+        Command::Completed(id, block) => {
+            if let Some(grid) = ui.sessions.get(&id) {
+                grid.ledger.complete(block);
+                if let Some(duration) = block.notification {
+                    ui.notices.send(id, duration);
+                }
+            }
+        }
         Command::CloseWindow => {
             ui.waiting.clear();
             if let Some(window) = ui.window.upgrade() {
@@ -506,11 +529,16 @@ impl Window {
     }
 
     #[cfg(feature = "fixture")]
-    fn show_fixture(&mut self) -> Result<(), String> {
+    fn show_fixture(&mut self, show_blocks: bool) -> Result<(), String> {
         if let WindowView::Tabs(tabs) = model::view(&self.state).map_err(|e| e.to_string())? {
             for pane in tabs.into_iter().flat_map(|tab| tab.panes) {
                 let mut grid = Grid::new(self.style()?);
                 grid.replay(model::fixtures::recording(&pane));
+                if show_blocks && Some(pane.id) == self.state.focused() {
+                    grid.ledger.replay(
+                        model::fixtures::three_tab_blocks().ok_or("missing command recording")?,
+                    );
+                }
                 self.add(pane.id, grid)?;
             }
         }
@@ -571,6 +599,7 @@ impl Window {
                 self.sessions
                     .retain(|id, _| tabs.iter().any(|tab| tab.panes.iter().any(|p| p.id == *id)));
                 self.waiting.retain(|id, _| self.sessions.contains_key(id));
+                self.notices.retain(|id| self.sessions.contains_key(&id));
                 let mut focus = focus;
                 for tab in &tabs {
                     let page = self
@@ -578,7 +607,7 @@ impl Window {
                         .entry(tab.id)
                         .or_insert_with(|| crate::panes::Page::new(&self.stack));
                     let tree = self.state.tree(tab.id).ok_or("missing tab tree")?;
-                    let changed = page.show(tab, tree, &self.sessions, &self.send)?;
+                    let changed = page.show(tab, tree, &self.sessions, &self.send, &self.tokens)?;
                     if tab.current && (changed || focus) {
                         self.stack.set_visible_child(&page.root);
                         focus = true;

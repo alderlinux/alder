@@ -187,6 +187,65 @@ mod tests {
         }
     }
 
+    #[test]
+    fn only_marked_commands_complete_and_the_child_exit_ends_delivery() {
+        use alder_terminal_model::{
+            Command, Event, State, Target,
+            blocks::{Mark, Status},
+            step,
+        };
+        use std::time::Duration;
+        let (state, Command::Start(id, _)) = step(State::default(), Event::NewTab(Target::Host))
+        else {
+            panic!()
+        };
+        let (state, _) = step(state, Event::NewTab(Target::Host));
+        let state = RefCell::new(state);
+        let end = Mark::End {
+            at: Duration::from_secs(12),
+            status: Some(Status(101)),
+            prompt: true,
+        };
+        let mark = |m| Frame::Event(Report::Mark(m));
+        let mut session = Scripted::new([
+            Frame::Output("unmarked prompt $\n".into()),
+            mark(end),
+            mark(Mark::Prompt),
+            mark(Mark::Start(Duration::from_secs(2))),
+            Frame::Output("ordinary output\n".into()),
+            mark(end),
+            mark(end),
+            mark(Mark::Start(Duration::from_secs(13))),
+            Frame::Event(Report::Exited(ExitStatus::from_raw(0))),
+            mark(end),
+        ]);
+        let blocks = Rc::new(RefCell::new(Vec::new()));
+        let out = blocks.clone();
+        session
+            .spawn(
+                launch(),
+                Rc::new(move |report| {
+                    if let Report::Mark(m) = report {
+                        let (next, command) = step(state.take(), Event::Mark(id, m));
+                        state.replace(next);
+                        if let Command::Completed(pane, block) = command {
+                            assert_eq!(id, pane);
+                            out.borrow_mut().push(block);
+                        }
+                    }
+                }),
+            )
+            .unwrap();
+        while session.advance() {}
+        assert_eq!(blocks.borrow().len(), 1);
+        assert_eq!(blocks.borrow()[0].status, Some(Status(101)));
+        assert_eq!(
+            blocks.borrow()[0].notification,
+            Some(Duration::from_secs(10))
+        );
+        assert_eq!((session.copies, session.pastes), (0, 0));
+    }
+
     fn find(session: &Scripted, text: &str, case: bool, regex: bool) -> Result<Matches, Error> {
         let source = session.scrollback();
         gtk::glib::MainContext::new().block_on(search::find(

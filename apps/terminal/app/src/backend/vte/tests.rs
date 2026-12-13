@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-fn until(message: &str, ready: impl Fn() -> bool) {
+pub(super) fn until(message: &str, ready: impl Fn() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !ready() {
         assert!(Instant::now() < deadline, "timeout: {message}");
@@ -36,6 +36,7 @@ fn live_shell_on_disposable_display() {
     let settled = Instant::now();
     until("stable", || settled.elapsed() >= Duration::from_millis(250));
     live_search(&grid, &window);
+    super::marks::check_ranges(&grid.ledger);
 
     let mut launch = Launch::shell();
     launch.directory = Some("/tmp".into());
@@ -67,10 +68,16 @@ fn live_shell_on_disposable_display() {
     until("title", || {
         reports.borrow().contains(&Report::Title("ready".into()))
     });
-    assert!(
+    until("directory", || {
         reports
             .borrow()
             .contains(&Report::DirectoryUri(Some("file:///tmp".into())))
+    });
+    assert!(
+        !reports
+            .borrow()
+            .iter()
+            .any(|report| matches!(report, Report::Mark(_)))
     );
     let columns = grid.terminal.column_count();
     window.set_default_size(480, 320);
@@ -162,4 +169,83 @@ fn live_search(grid: &Grid, window: &gtk::Window) {
     term.set_scrollback_lines(512);
     window.set_default_size(720, 400);
     until("restore", || term.column_count() == cols);
+}
+
+/// In a private Wayland session only. Type false, then `sleep .3; seq 1 65`,
+/// then `sleep 2`. No shell input is supplied by this test or by Terminal.
+#[test]
+fn live_profile_blocks_on_disposable_display() {
+    if std::env::var("ALDER_TEST_BLOCKS").as_deref() != Ok("1") {
+        return;
+    }
+    use alder_terminal_model::{
+        Command, Event, State, Target,
+        blocks::{Mark, Status},
+        step,
+    };
+    gtk::init().unwrap();
+    let mut grid = Grid::new(Style::from_tokens(&Tokens::load().unwrap(), false).unwrap());
+    let window = gtk::Window::new();
+    window.set_default_size(720, 400);
+    window.set_child(grid.widget().as_ref());
+    window.set_title(Some("Profile test"));
+    window.present();
+    grid.terminal.grab_focus();
+    let (state, Command::Start(id, _)) = step(State::default(), Event::NewTab(Target::Host)) else {
+        panic!()
+    };
+    let state = RefCell::new(state);
+    let ledger = grid.ledger.clone();
+    let observed = Rc::new(RefCell::new(Vec::new()));
+    let record = observed.clone();
+    let mut launch = Launch::shell();
+    launch.args = vec![
+        "--noprofile".into(),
+        "--rcfile".into(),
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../image/rootfs/etc/profile.d/zz-alder-prompt.sh"
+        )
+        .into(),
+        "-i".into(),
+    ];
+    launch
+        .environment
+        .push(("HISTFILE".into(), "/dev/null".into()));
+    grid.spawn(
+        launch,
+        Rc::new(move |report| {
+            if let Report::Mark(mark) = report {
+                let (next, command) = step(state.take(), Event::Mark(id, mark));
+                state.replace(next);
+                if let Command::Completed(_, block) = command {
+                    ledger.complete(block);
+                }
+                record.borrow_mut().push(mark);
+            }
+        }),
+    )
+    .unwrap();
+    until("first prompt", || observed.borrow().contains(&Mark::Prompt));
+    until("three commands", || {
+        observed
+            .borrow()
+            .iter()
+            .filter(|m| matches!(m, Mark::End { .. } | Mark::Coalesced(_)))
+            .count()
+            >= 3
+    });
+    let (_, spans) = grid.ledger.spans().unwrap();
+    assert_eq!(spans.len(), 3, "marks: {:?}", observed.borrow());
+    assert_eq!(spans[0].block.status, Some(Status(1)));
+    assert!(!spans[0].copy);
+    let output = grid.ledger.output(&spans[1]).unwrap();
+    assert!(output.lines().eq((1..=65).map(|n| n.to_string())));
+    assert!(spans[2].block.time_label().is_some());
+    let cols = grid.terminal.column_count();
+    window.set_default_size(450, 320);
+    until("rewrap", || grid.terminal.column_count() < cols);
+    assert!(grid.ledger.spans().is_none());
+    assert!(grid.ledger.output(&spans[1]).is_none());
+    window.close();
 }

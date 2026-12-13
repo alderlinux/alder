@@ -1,6 +1,8 @@
 //! GTK adapter. VTE owns the PTY, input method, selection, resizing and scrollback.
 
+mod marks;
 mod scrollback;
+pub(crate) use marks::{Ledger, Span};
 
 #[cfg(test)]
 mod tests;
@@ -17,6 +19,7 @@ pub struct Grid {
     pending: gio::Cancellable,
     query: String,
     history: std::rc::Rc<scrollback::History>,
+    pub(crate) ledger: std::rc::Rc<Ledger>,
 }
 
 fn rgba(c: alder_tokens::Rgba) -> gdk::RGBA {
@@ -27,8 +30,10 @@ fn rgba(c: alder_tokens::Rgba) -> gdk::RGBA {
 impl Grid {
     pub fn new(style: Style) -> Self {
         let terminal = Terminal::new();
+        let history = std::rc::Rc::new(scrollback::History::new(&terminal));
         let mut grid = Self {
-            history: std::rc::Rc::new(scrollback::History::new(&terminal)),
+            ledger: Ledger::new(&terminal, history.clone()),
+            history,
             terminal,
             started: false,
             pending: gio::Cancellable::new(),
@@ -54,10 +59,12 @@ impl Grid {
     }
 
     fn listen(&self, notify: Listener) {
+        self.ledger.listen(notify.clone());
         let output = notify.clone();
         self.terminal
             .connect_contents_changed(move |_| output(Report::Output));
         let changed = notify.clone();
+        let weak = self.terminal.downgrade();
         self.terminal
             .connect_termprop_changed(None, move |term, name| {
                 match name {
@@ -67,7 +74,16 @@ impl Grid {
                     // vte4 0.10 does not bind ref_termprop_uri. Read the corresponding
                     // GObject property, including a reset, without parsing shell output.
                     "vte.cwd" => {
-                        changed(Report::DirectoryUri(term.property("current-directory-uri")))
+                        // VTE allows only termprop accessors inside this signal.
+                        let weak = weak.clone();
+                        let changed = changed.clone();
+                        glib::idle_add_local_once(move || {
+                            if let Some(term) = weak.upgrade() {
+                                changed(Report::DirectoryUri(
+                                    term.property("current-directory-uri"),
+                                ));
+                            }
+                        });
                     }
                     _ => (),
                 }

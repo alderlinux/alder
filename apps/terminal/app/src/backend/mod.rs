@@ -68,6 +68,8 @@ pub enum StartError {
 /// A directory is reported as a URI. Do not treat a remote OSC 7 as a local path.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Report {
+    /// An atomic batch of shell properties, stamped by the backend.
+    Mark(alder_terminal_model::blocks::Mark),
     Output,
     Title(String),
     DirectoryUri(Option<String>),
