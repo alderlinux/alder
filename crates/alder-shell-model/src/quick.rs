@@ -173,6 +173,24 @@ pub fn brightness_value(percent: u8, max: i32) -> Option<i32> {
     i32::try_from(v.clamp(1, i64::from(max))).ok()
 }
 
+/// A media player on the session bus (MPRIS), as read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Player {
+    /// The bus name, `org.mpris.MediaPlayer2.<name>`.
+    pub bus: String,
+    pub playing: bool,
+    pub title: String,
+    pub artist: String,
+}
+
+/// The media card (`05-quick-settings`): the player to show, or `None` and the card is absent and
+/// the panel shorter. A playing player wins; among equals the first listed does. A player with no
+/// title is not showing anything, so it never gets a card.
+pub fn media_card(players: &[Player]) -> Option<&Player> {
+    let titled = || players.iter().filter(|p| !p.title.trim().is_empty());
+    titled().find(|p| p.playing).or_else(|| titled().next())
+}
+
 /// The Do not disturb tile: copper while toasts are held back. `None` when the notification
 /// service is not running, which draws it disabled.
 pub fn dnd_tile(on: Option<bool>) -> Tile {
@@ -345,6 +363,48 @@ mod tests {
             let p = brightness_percent(value, max);
             prop_assert!(p.is_none() == (max <= 0) && p.is_none_or(|p| p <= 100));
             prop_assert_eq!(brightness_value(percent, max).is_none(), max <= 0);
+        }
+    }
+
+    fn player(bus: &str, playing: bool, title: &str) -> Player {
+        Player {
+            bus: bus.into(),
+            playing,
+            title: title.into(),
+            artist: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_media_card_prefers_what_is_playing_and_is_absent_with_nothing_to_show() {
+        assert_eq!(media_card(&[]), None);
+        let paused = player("a", false, "Paused song");
+        let playing = player("b", true, "Live song");
+        let blank = player("c", true, "  ");
+        assert_eq!(
+            media_card(&[paused.clone(), playing.clone()]),
+            Some(&playing)
+        );
+        assert_eq!(media_card(std::slice::from_ref(&paused)), Some(&paused));
+        assert_eq!(media_card(&[blank]), None);
+    }
+
+    proptest! {
+        // Whatever is listed, the card is one of the listed players, and a playing titled player is
+        // never passed over for a paused one.
+        #[test]
+        fn the_media_card_is_a_listed_player_and_playing_wins(
+            flags in proptest::collection::vec((any::<bool>(), "[a-z ]{0,3}"), 0..8),
+        ) {
+            let players: Vec<Player> = flags
+                .iter()
+                .enumerate()
+                .map(|(i, (on, t))| player(&i.to_string(), *on, t))
+                .collect();
+            let card = media_card(&players);
+            prop_assert!(card.is_none_or(|c| players.contains(c)));
+            let any_playing = players.iter().any(|p| p.playing && !p.title.trim().is_empty());
+            prop_assert_eq!(card.is_some_and(|c| c.playing), any_playing);
         }
     }
 

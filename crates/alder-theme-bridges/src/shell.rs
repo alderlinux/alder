@@ -180,6 +180,9 @@ fn quick_settings(t: &Tokens, p: &Palette, blur: bool) -> String {
 .qs .qs-end {{ background: none; border: none; box-shadow: none; min-width: 32px; min-height: 32px; padding: 0;
   border-radius: {control_r}px; color: @alder-ink-2; }}
 .qs .qs-end:hover {{ background: @alder-fill-2; }}
+.qs .qs-media {{ padding: 10px 12px; border-radius: {card_r}px; background: @alder-fill-2; }}
+.qs .qs-media .m-title {{ font-weight: 600; }}
+.qs .qs-media .m-artist {{ font-size: 12px; opacity: 0.7; }}
 .qs scale trough {{ min-height: 4px; border-radius: {pill}px; background: @alder-fill-3; border: none; }}
 .qs scale highlight {{ background: @alder-accent; border-radius: {pill}px; border: none; }}
 .qs scale slider {{ min-width: 18px; min-height: 18px; margin: -7px; border-radius: {pill}px;
