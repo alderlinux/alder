@@ -437,7 +437,54 @@ impl alder_backup::GroveSource for GroveClient {
         GroveRecords::rebuild(self, &wire).map_err(|e| match e {
             PortError::NameTaken(_) => alder_backup::SourceError::NameTaken(record.name.clone()),
             other => alder_backup::SourceError::Failed(other.to_string()),
-        })
+        })?;
+        // `Rebuild` returns once Groves has taken the grove on; the image is pulled afterwards.
+        // Rebuilt means it came up, so wait for that (#842).
+        self.until_built(record.name.as_str())
+    }
+}
+
+/// How long a rebuilt grove may take to come up (an image to pull), and how long Groves may take to
+/// list it at all.
+const BUILD_PATIENCE: std::time::Duration = std::time::Duration::from_secs(20 * 60);
+const LISTED_PATIENCE: std::time::Duration = std::time::Duration::from_secs(15);
+
+impl GroveClient {
+    /// Wait until the grove called `name` is no longer being created; a grove that ends in
+    /// error is a failure, whatever `Rebuild` answered.
+    fn until_built(&self, name: &str) -> Result<(), alder_backup::SourceError> {
+        let failed = |words: &str| alder_backup::SourceError::Failed(words.to_owned());
+        let started = std::time::Instant::now();
+        loop {
+            let seen = self
+                .list()
+                .map_err(|e| alder_backup::SourceError::Failed(e.to_string()))?
+                .into_iter()
+                .find(|g| g.name.as_str() == name);
+            match seen.map(|g| g.state) {
+                Some(GroveState::Running | GroveState::Stopped | GroveState::Updating) => {
+                    return Ok(());
+                }
+                Some(GroveState::Error | GroveState::ImageMissing) => {
+                    return Err(failed(
+                        "Groves could not create it. Open Groves to see why and try again.",
+                    ));
+                }
+                Some(GroveState::Creating | GroveState::Deleting | GroveState::Other(_)) => {
+                    if started.elapsed() > BUILD_PATIENCE {
+                        return Err(failed(
+                            "It was still being created when Home backup stopped waiting.",
+                        ));
+                    }
+                }
+                None => {
+                    if started.elapsed() > LISTED_PATIENCE {
+                        return Err(failed("Groves did not list it after taking it on."));
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
     }
 }
 

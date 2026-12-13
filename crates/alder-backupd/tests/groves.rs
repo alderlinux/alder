@@ -192,6 +192,23 @@ fn answer(
             invocation.return_value(Some(&(rows,).to_variant()));
         }
         "LeaveOut" => invocation.return_value(Some(&(fake.leave_out().unwrap(),).to_variant())),
+        "List" => {
+            let rows: Vec<(String, String, String, i32, bool)> = fake
+                .definitions()
+                .unwrap()
+                .into_iter()
+                .map(|r| {
+                    // A grove whose image cannot be pulled ends in error, as in the real service.
+                    let state = if r.image.contains("unreachable") {
+                        "error"
+                    } else {
+                        "running"
+                    };
+                    (r.name, r.image, state.to_owned(), 0, false)
+                })
+                .collect();
+            invocation.return_value(Some(&(rows,).to_variant()));
+        }
         "Rebuild" => {
             let (name, image, settings) = params.get::<(String, String, String)>().unwrap();
             let record = groves_core::record::Record {
