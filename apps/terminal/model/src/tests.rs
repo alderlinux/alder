@@ -35,8 +35,9 @@ fn assert_valid(state: &State) {
 
 proptest! {
     #[test]
-    fn arbitrary_tab_and_pane_events_preserve_focus_and_tree(tape in prop::collection::vec((0..9u8, any::<usize>()), 1..96)) {
+    fn arbitrary_tab_and_pane_events_preserve_focus_and_tree(tape in prop::collection::vec((0..14u8, any::<usize>()), 1..96)) {
         let mut state = State::default();
+        let mut running = BTreeSet::new();
         for (op, n) in tape {
             let before = ids(&state);
             let event = if before.is_empty() || op == 0 { Event::NewTab(Target::Host) } else {
@@ -45,7 +46,12 @@ proptest! {
                 match op {
                     1 | 2 => Event::Split { pane, target: Target::Host, axis: if op == 1 {Axis::Horizontal} else {Axis::Vertical} },
                     3 => Event::ClosePane(pane), 4 => Event::SessionExited(pane), 5 => Event::CloseTab(owner),
-                    6 => Event::FocusPane(pane), 7 => Event::FocusTab(owner), _ => Event::CommandFinished(pane),
+                    6 => Event::FocusPane(pane), 7 => Event::FocusTab(owner),
+                    8 => Event::CommandFinished(pane), 9 => Event::CommandStarted(pane),
+                    10 => Event::Title(pane, Text::new("build")),
+                    11 => Event::Directory(pane, PathBuf::from("/work")),
+                    12 => Event::TargetsChanged(vec![Target::Host]),
+                    _ => Event::Started,
                 }
             };
             let (removed, removed_tab) = match event {
@@ -56,8 +62,21 @@ proptest! {
                 Event::CloseTab(id) => { let mut r = vec![]; leaves(state.tree(id).unwrap(), &mut r); (r, Some(id)) }
                 _ => (Vec::new(), None),
             };
+            if let Event::CommandStarted(id) = event {
+                running.insert(id);
+            } else if let Event::CommandFinished(id) = event {
+                running.remove(&id);
+            }
             let (next, cmd) = step(state, event);
             assert_valid(&next);
+            if let WindowView::Tabs(tabs) = view(&next).unwrap() {
+                for tab in tabs {
+                    let mut panes = Vec::new();
+                    leaves(next.tree(tab.id).unwrap(), &mut panes);
+                    prop_assert_eq!(tab.activity == Activity::Running, panes.iter().any(|id| running.contains(id)));
+                    prop_assert!(!tab.current || tab.activity != Activity::Finished);
+                }
+            }
             if !removed.is_empty() {
                 prop_assert_eq!(ids(&next), before.into_iter().filter(|id| !removed.contains(id)).collect::<Vec<_>>());
                 prop_assert!(removed_tab.is_none_or(|id| next.tree(id).is_none()));
@@ -66,6 +85,45 @@ proptest! {
             state = next;
         }
     }
+}
+
+fn mark(state: &State, id: TabId) -> Activity {
+    let WindowView::Tabs(tabs) = view(state).unwrap() else {
+        panic!("expected tabs")
+    };
+    tabs.iter().find(|tab| tab.id == id).unwrap().activity
+}
+
+#[test]
+fn a_background_finish_waits_for_other_panes_and_a_visit_acknowledges_it() {
+    let mut state = State::default();
+    state.event(Event::NewTab(Target::Host));
+    let a = state.focused().unwrap();
+    let tab = TabId(a);
+    state.event(Event::Split {
+        pane: a,
+        axis: Axis::Horizontal,
+        target: Target::Host,
+    });
+    let b = state.focused().unwrap();
+    state.event(Event::Split {
+        pane: b,
+        axis: Axis::Vertical,
+        target: Target::Host,
+    });
+    state.event(Event::NewTab(Target::Host));
+    state.event(Event::CommandStarted(a));
+    state.event(Event::CommandStarted(b));
+    state.event(Event::CommandFinished(b));
+    assert_eq!(mark(&state, tab), Activity::Running);
+    let mut visited = state.clone();
+    visited.event(Event::FocusTab(tab));
+    assert_eq!(mark(&visited, tab), Activity::Running);
+    visited.event(Event::NewTab(Target::Host));
+    visited.event(Event::ClosePane(a));
+    assert_eq!(mark(&visited, tab), Activity::Quiet);
+    state.event(Event::SessionExited(a));
+    assert_eq!(mark(&state, tab), Activity::Finished);
 }
 
 #[test]

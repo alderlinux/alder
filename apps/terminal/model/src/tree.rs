@@ -18,6 +18,13 @@ impl Tree {
         }
     }
 
+    pub(crate) fn any_running(&self) -> bool {
+        match self {
+            Self::Pane(s) => s.running,
+            Self::Split(_, a, b) => a.any_running() || b.any_running(),
+        }
+    }
+
     /// A session by its stable identity.
     pub fn get(&self, id: PaneId) -> Option<&Session> {
         match self {
