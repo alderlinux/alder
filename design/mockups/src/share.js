@@ -37,7 +37,7 @@
     const t = (g, n, m, x = {}) => `<div class="fl-tile ${x.sel ? 'sel' : ''}"><div class="art">${F.folder(80, g)}${x.shared ? `<span class="fl-emb shared">${icon('share-2', 11, 2.4)}</span>` : ''}</div><div class="nm">${n}</div><div class="mt">${m}</div></div>`;
     return `<div class="fl-pad"><div class="fl-sect"><span class="label">In Home</span><span class="fl-sort">Name${icon('arrow-down', 12, 2.2)}<span class="faint">· folders first</span></span></div>
       <div class="fl-grid">${t('file-text', 'Documents', '38 items')}${t('download', 'Downloads', '6 items')}${t('music', 'Music', '214 items')}
-      ${t('image', 'Pictures', o.shared ? '1,206 items · shared' : '1,206 items', { sel: true, shared: o.shared })}${t('video', 'Videos', '17 items')}${t('folder-git-2', 'Projects', '9 repositories')}</div></div>`;
+      ${t('image', 'Pictures', o.shared ? '1,206 items · shared' : '1,206 items', { sel: true, shared: o.shared })}${t('folder-git-2', 'Projects', '9 repositories')}${t('video', 'Videos', '17 items')}</div></div>`;
   }
   const side = (shared) => {
     let h = F.side({ current: 'pictures' });

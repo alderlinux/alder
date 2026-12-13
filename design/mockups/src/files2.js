@@ -149,10 +149,10 @@
     const t = (o, cls = '') => `<div class="fl-tile ${cls}"><div class="art">${o.art}<span class="fl-star">${icon('star', 11, 2.4)}</span>${o.emblem ? `<span class="fl-emb">${o.emblem}</span>` : ''}</div><div class="nm">${o.name}</div><div class="mt">${o.meta}</div></div>`;
     const f = (g, n, m, x = {}) => ({ art: F.folder(80, g), name: n, meta: m, ...x });
     return `<div class="fl-pad"><div class="fl-sect"><span class="label">Starred</span><span class="fl-sort">Name${icon('arrow-down', 12, 2.2)}<span class="faint">· wherever they are</span></span></div>
-      <div class="fl-grid">${t(f('folder-git-2', 'Projects', '9 repositories'))}${t(f('image', 'Lisbon', 'Pictures › 214 items'))}
+      <div class="fl-grid">${t(f('image', 'Lisbon', 'Pictures › 214 items'))}${t(f('folder-git-2', 'Projects', '9 repositories'))}
         ${t({ art: F.groveFolder('rust', 80), name: 'rust', meta: 'Grove · running' })}
-        ${t({ art: `<div class="fl-ph-wrap">${ph(2, 92, 62)}</div>`, name: 'IMG_4790.HEIC', meta: '2.4 MB' })}
         ${t({ art: F.groveFolder('work', 80), name: 'work', meta: 'Grove · stopped' })}
+        ${t({ art: `<div class="fl-ph-wrap">${ph(2, 92, 62)}</div>`, name: 'IMG_4790.HEIC', meta: '2.4 MB' })}
         ${t({ art: `<div class="fl-page pdf" style="width:58px;height:76px"><b>Lease</b><i></i><i></i><span class="fl-ext" style="background:var(--danger)">PDF</span></div>`, name: 'lease-renewal-2027.pdf', meta: '214 KB' })}</div>
       <div class="fl-sect" style="margin-top:20px"><span class="label">Not available now</span><span class="fl-sort faint">Stars are kept; the files are not reachable</span></div>
       <div class="fl-grid">${t({ art: F.folder(80, ''), name: 'Trip 2024', meta: '<span style="color:var(--warn-text)">KINGSTON unplugged</span>', emblem: icon('usb', 11, 2.2) }, 'dim')}
