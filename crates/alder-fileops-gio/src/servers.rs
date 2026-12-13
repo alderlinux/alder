@@ -32,7 +32,7 @@ use std::sync::{Arc, Mutex};
 use alder_fileops::servers::{CONNECT_TIMEOUT, CREDENTIAL_TRIES, RECENT_LIMIT};
 use alder_fileops::{
     AskFor, ConnectError, ConnectId, Credentials, Feed, FsError, Keep, Mtime, Path, Scheme, Server,
-    ServerAddress, ServerEvent, ServerKind, Servers,
+    ServerAddress, ServerEvent, ServerKind, Servers, Trust, TrustKind, TrustQuestion,
 };
 use gio::prelude::*;
 
@@ -161,14 +161,88 @@ pub fn render_state(bookmarks: &[ServerAddress], recents: &[ServerAddress]) -> S
     out
 }
 
+/// The identities the person said `Always` to, one per line (`trust <host> <fingerprint>`).
+pub fn parse_trusted(text: &str) -> BTreeSet<(String, String)> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("trust "))
+        .filter_map(|rest| rest.split_once(' '))
+        .map(|(host, fingerprint)| (host.to_owned(), fingerprint.to_owned()))
+        .collect()
+}
+
+pub fn render_trusted(trusted: &BTreeSet<(String, String)>) -> String {
+    trusted
+        .iter()
+        .map(|(host, fingerprint)| format!("trust {host} {fingerprint}\n"))
+        .collect()
+}
+
+/// What GVfs asks about a server's identity, in the contract's words. A multiple-choice question
+/// that offers `Log In Anyway` is an SSH host key; any other is a certificate. The fingerprint,
+/// signer and expiry are read from the text GVfs shows (`Fingerprint (SHA1): ..`, `Verified by:
+/// ..`, `Expires: ..`, or an `SHA256:` token for a host key); a field that is not there is empty.
+/// A message that says the identity changed sets `changed`.
+pub fn trust_question(host: &str, message: &str, choices: &[String]) -> TrustQuestion {
+    let kind = if choices.iter().any(|c| c == FIRST_USE_CHOICE) {
+        TrustKind::HostKey
+    } else {
+        TrustKind::Certificate
+    };
+    let field = |label: &str| {
+        message
+            .lines()
+            .find_map(|l| l.trim().strip_prefix(label).map(|v| v.trim().to_owned()))
+    };
+    let fingerprint = field("Fingerprint (SHA1):")
+        .or_else(|| field("Fingerprint:"))
+        .or_else(|| {
+            message
+                .split_whitespace()
+                .find(|w| {
+                    w.trim_matches(|c: char| {
+                        !c.is_alphanumeric() && c != ':' && c != '/' && c != '+' && c != '='
+                    })
+                    .starts_with("SHA256:")
+                })
+                .map(|w| {
+                    w.trim_matches(|c: char| {
+                        !c.is_alphanumeric() && c != ':' && c != '/' && c != '+' && c != '='
+                    })
+                    .to_owned()
+                })
+        })
+        .unwrap_or_default();
+    let identity = field("Identity:");
+    let signer = field("Verified by:").filter(|v| Some(v) != identity.as_ref());
+    let lower = message.to_lowercase();
+    TrustQuestion {
+        kind,
+        host: host.to_owned(),
+        fingerprint,
+        signer,
+        expires: field("Expires:"),
+        changed: lower.contains("has changed")
+            || lower.contains("changed")
+                && kind == TrustKind::HostKey
+                && lower.contains("identification"),
+    }
+}
+
 fn same_server(a: &ServerAddress, b: &ServerAddress) -> bool {
     a.scheme() == b.scheme() && a.host() == b.host() && a.port() == b.port()
 }
+
+/// A question about identity that waits for `trust`: its choices and what was shown.
+type Waiting = Rc<RefCell<Option<(Vec<String>, TrustQuestion)>>>;
 
 struct Pending {
     cancel: gio::Cancellable,
     op: gio::MountOperation,
     asking: Rc<Cell<bool>>,
+    /// The choices of a question about the server's identity while it waits for `trust`.
+    trust: Waiting,
+    /// Set by `trust(No)`: the connect ends as `NotTrusted`.
+    declined: Rc<Cell<bool>>,
 }
 
 struct Inner {
@@ -181,6 +255,8 @@ struct Inner {
     /// Places this adapter is unmounting itself: not `Lost`.
     leaving: BTreeSet<Path>,
     state_file: std::path::PathBuf,
+    /// Identities said `Always` to: (host, fingerprint).
+    trusted: BTreeSet<(String, String)>,
 }
 
 impl Inner {
@@ -189,7 +265,7 @@ impl Inner {
     }
 
     fn save(&self) {
-        let text = render_state(&self.bookmarks, &self.recents);
+        let text = render_state(&self.bookmarks, &self.recents) + &render_trusted(&self.trusted);
         if let Some(dir) = self.state_file.parent()
             && let Err(e) = std::fs::create_dir_all(dir)
         {
@@ -215,9 +291,9 @@ impl GioServers {
     /// Servers whose bookmarks and recent addresses live in `state_file` (Files' state, not its
     /// configuration), and whose lost connections are published to `lost`.
     pub fn new(lost: LostPlaces, state_file: std::path::PathBuf) -> GioServers {
-        let (bookmarks, recents) = std::fs::read_to_string(&state_file)
-            .map(|t| parse_state(&t))
-            .unwrap_or_default();
+        let text = std::fs::read_to_string(&state_file).unwrap_or_default();
+        let (bookmarks, recents) = parse_state(&text);
+        let trusted = parse_trusted(&text);
         GioServers {
             lost,
             _monitor: gio::VolumeMonitor::get(),
@@ -230,27 +306,32 @@ impl GioServers {
                 connected: BTreeMap::new(),
                 leaving: BTreeSet::new(),
                 state_file,
+                trusted,
             })),
         }
     }
 
     fn start(&mut self, address: &ServerAddress, remember: bool) -> Result<ConnectId, FsError> {
-        let (id, cancel, op, asking) = {
+        let (id, cancel, op, asking, trusting, declined) = {
             let mut inner = self.inner.borrow_mut();
             inner.next = inner.next.checked_add(1).ok_or(FsError::Io)?;
             let id = ConnectId::new(inner.next);
             let cancel = gio::Cancellable::new();
             let op = gio::MountOperation::new();
             let asking = Rc::new(Cell::new(false));
+            let trusting = Rc::new(RefCell::new(None));
+            let declined = Rc::new(Cell::new(false));
             inner.pending.insert(
                 id,
                 Pending {
                     cancel: cancel.clone(),
                     op: op.clone(),
                     asking: asking.clone(),
+                    trust: trusting.clone(),
+                    declined: declined.clone(),
                 },
             );
-            (id, cancel, op, asking)
+            (id, cancel, op, asking, trusting, declined)
         };
         let asks = Rc::new(Cell::new(0u8));
         let exhausted = Rc::new(Cell::new(false));
@@ -287,33 +368,54 @@ impl GioServers {
                 });
             });
         }
-        // Questions that are not about a password. GVfs asks them as multiple choice: the SSH
-        // host key seen for the first time offers "Log In Anyway", which is accepted (and
-        // remembered by ssh); anything else, such as a TLS certificate the system does not
-        // trust, is declined, and the connect ends as `NotTrusted`.
-        let untrusted = Rc::new(Cell::new(false));
+        // Questions about the server's identity. GVfs asks them as multiple choice: an SSH host
+        // key seen for the first time offers "Log In Anyway", a certificate the system does not
+        // trust offers "Yes" and "No". Somebody subscribed is asked (`NeedsTrust`, answered by
+        // `trust`); with nobody to ask, a first-seen host key is accepted (ssh remembers it) and
+        // anything else is declined, and the connect ends as `NotTrusted`.
         {
-            let untrusted = untrusted.clone();
+            let (inner, asking, trusting, declined) = (
+                self.inner.clone(),
+                asking.clone(),
+                trusting.clone(),
+                declined.clone(),
+            );
+            let host = address.host().to_owned();
             // gio-rs does not generate this signal, so it is connected by name.
             op.connect_local("ask-question", false, move |values| {
                 let op = values.first()?.get::<gio::MountOperation>().ok()?;
-                let choices = values.get(2)?.get::<glib::StrV>().ok()?;
+                let message = values.get(1)?.get::<String>().ok()?;
+                let choices: Vec<String> = values
+                    .get(2)?
+                    .get::<glib::StrV>()
+                    .ok()?
+                    .iter()
+                    .map(|c| c.to_string())
+                    .collect();
+                // The class handler runs after ours and would answer `Unhandled`.
                 op.stop_signal_emission_by_name("ask-question");
-                match choices.iter().position(|c| c.as_str() == FIRST_USE_CHOICE) {
-                    Some(index) => {
-                        op.set_choice(i32::try_from(index).unwrap_or(0));
-                        op.reply(gio::MountOperationResult::Handled);
-                    }
-                    None => {
-                        // Answered as a refusal, not aborted: GVfs's WebDAV backend went on to
-                        // mount the share after an aborted certificate question (seen in the VM).
-                        untrusted.set(true);
-                        let no = choices
-                            .iter()
-                            .position(|c| DECLINE_CHOICES.contains(&c.as_str()))
-                            .unwrap_or(choices.len().saturating_sub(1));
-                        op.set_choice(i32::try_from(no).unwrap_or(1));
-                        op.reply(gio::MountOperationResult::Handled);
+                let question = trust_question(&host, &message, &choices);
+                let already = inner
+                    .borrow()
+                    .trusted
+                    .contains(&(host.clone(), question.fingerprint.clone()))
+                    && !question.fingerprint.is_empty();
+                if already {
+                    answer_question(&op, &choices, true, &declined);
+                } else {
+                    let first_use = question.kind == TrustKind::HostKey && !question.changed;
+                    *trusting.borrow_mut() = Some((choices.clone(), question.clone()));
+                    asking.set(true);
+                    let nobody = {
+                        let mut inner = inner.borrow_mut();
+                        inner.send(ServerEvent::NeedsTrust { id, question });
+                        inner.feeds.is_empty()
+                    };
+                    if nobody {
+                        // Nobody to ask: the defaults.
+                        trusting.borrow_mut().take();
+                        asking.set(false);
+                        answer_question(&op, &choices, first_use, &declined);
                     }
                 }
                 None
@@ -340,7 +442,7 @@ impl GioServers {
                     tracing::info!(address = %tried.redacted(), kind = ?e.kind::<gio::IOErrorEnum>(), "connect failed");
                     ServerEvent::Failed {
                         id,
-                        error: if untrusted.get() {
+                        error: if declined.get() {
                             ConnectError::NotTrusted
                         } else {
                             map_connect_error(
@@ -392,6 +494,32 @@ fn declare_lost(inner: &mut Inner, lost: &LostPlaces, place: Path) {
         tracing::warn!("a network connection was lost");
         inner.send(ServerEvent::Lost { place, at });
     }
+}
+
+/// Answers a multiple-choice question about identity: `proceed` takes the choice that goes on
+/// ("Log In Anyway", or the first, "Yes"), otherwise the one that declines, and marks the connect
+/// declined. A refusal is a chosen answer, not an abort: GVfs's WebDAV backend went on to mount
+/// the share after an aborted certificate question (seen in the VM, #833).
+fn answer_question(
+    op: &gio::MountOperation,
+    choices: &[String],
+    proceed: bool,
+    declined: &Cell<bool>,
+) {
+    let index = if proceed {
+        choices
+            .iter()
+            .position(|c| c == FIRST_USE_CHOICE)
+            .unwrap_or(0)
+    } else {
+        declined.set(true);
+        choices
+            .iter()
+            .position(|c| DECLINE_CHOICES.contains(&c.as_str()))
+            .unwrap_or(choices.len().saturating_sub(1))
+    };
+    op.set_choice(i32::try_from(index).unwrap_or(0));
+    op.reply(gio::MountOperationResult::Handled);
 }
 
 /// The answer GVfs offers for an SSH host key it has not seen before.
@@ -578,6 +706,32 @@ impl Servers for GioServers {
         });
         pending.asking.set(false);
         op.reply(gio::MountOperationResult::Handled);
+        Ok(())
+    }
+
+    fn trust(&mut self, id: ConnectId, answer: Trust) -> Result<(), FsError> {
+        let mut inner = self.inner.borrow_mut();
+        let pending = inner
+            .pending
+            .get(&id)
+            .ok_or(FsError::NoSuchConnection(id))?;
+        let (choices, question) = pending
+            .trust
+            .borrow_mut()
+            .take()
+            .ok_or(FsError::NoSuchConnection(id))?;
+        pending.asking.set(false);
+        let (op, declined) = (pending.op.clone(), pending.declined.clone());
+        answer_question(&op, &choices, answer != Trust::No, &declined);
+        if answer == Trust::Always {
+            // Remembered by identity: the same fingerprint for this host is not asked again.
+            // (For SSH, accepting also writes known_hosts, so `Once` cannot be told from
+            // `Always` there; the fingerprint is only known for what the text shows.)
+            if !question.fingerprint.is_empty() {
+                inner.trusted.insert((question.host, question.fingerprint));
+                inner.save();
+            }
+        }
         Ok(())
     }
 
@@ -851,6 +1005,32 @@ mod tests {
         let refused = "Failed to mount Windows share: Connection refused";
         assert_eq!(reclassified(Some(E::Failed), refused), Some(E::Failed));
         assert_eq!(reclassified(Some(E::Cancelled), said), Some(E::Cancelled));
+    }
+
+    #[test]
+    fn a_certificate_question_is_read_from_the_text_gvfs_shows() {
+        let message = "Identity Verification Failed\n\n\tThe signing certificate authority is not known.\n\nCertificate information:\n\tIdentity: 10.0.2.2\n\tVerified by: 10.0.2.2\n\tExpires: 12/15/26\n\tFingerprint (SHA1): 40 34 6D B4\n\nAre you really sure you would like to continue?";
+        let choices = vec!["Yes".to_owned(), "No".to_owned()];
+        let q = trust_question("10.0.2.2", message, &choices);
+        assert_eq!(q.kind, TrustKind::Certificate);
+        assert_eq!(q.fingerprint, "40 34 6D B4");
+        assert_eq!(q.signer, None, "signed by itself");
+        assert_eq!(q.expires.as_deref(), Some("12/15/26"));
+        assert!(!q.changed);
+        let signed = message.replace("Verified by: 10.0.2.2", "Verified by: Some CA");
+        assert_eq!(
+            trust_question("h", &signed, &choices).signer.as_deref(),
+            Some("Some CA")
+        );
+    }
+
+    #[test]
+    fn identities_said_always_to_round_trip_through_the_state_file() {
+        let mut trusted = BTreeSet::new();
+        trusted.insert(("nas.local".to_owned(), "40 34 6D B4".to_owned()));
+        let text = render_state(&[a("smb://nas.local/x")], &[]) + &render_trusted(&trusted);
+        assert_eq!(parse_trusted(&text), trusted);
+        assert_eq!(parse_state(&text).0.len(), 1);
     }
 
     #[test]

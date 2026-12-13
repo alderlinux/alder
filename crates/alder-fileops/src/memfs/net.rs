@@ -14,7 +14,8 @@ use super::{BuildError, FileSpec, MemFs, MemFsBuilder};
 use crate::events::Feed;
 use crate::servers::{
     AskFor, CONNECT_TIMEOUT, CREDENTIAL_TRIES, ConnectError, ConnectId, Credentials, Keep,
-    RECENT_LIMIT, Server, ServerAddress, ServerEvent, ServerKind, Servers,
+    RECENT_LIMIT, Server, ServerAddress, ServerEvent, ServerKind, Servers, Trust, TrustKind,
+    TrustQuestion,
 };
 use crate::{FsError, Mtime, Path};
 
@@ -29,6 +30,7 @@ pub struct ServerSpec {
     credentials: Option<(String, String)>,
     refuses: bool,
     not_supported: bool,
+    identity: Option<(TrustKind, String)>,
 }
 
 impl ServerSpec {
@@ -43,6 +45,7 @@ impl ServerSpec {
             credentials: None,
             refuses: false,
             not_supported: false,
+            identity: None,
         })
     }
 
@@ -75,6 +78,13 @@ impl ServerSpec {
         self
     }
 
+    /// The server shows this identity (an SSH host key, or a certificate the system does not
+    /// trust): the first connect asks, and so does one after it changed.
+    pub fn vouched_by(mut self, kind: TrustKind, fingerprint: &str) -> ServerSpec {
+        self.identity = Some((kind, fingerprint.to_owned()));
+        self
+    }
+
     pub fn not_supported(mut self) -> ServerSpec {
         self.not_supported = true;
         self
@@ -90,6 +100,8 @@ enum Phase {
     Asking {
         tries: u8,
     },
+    /// Waiting for [`Servers::trust`]; no clock runs.
+    Trusting,
 }
 
 #[derive(Clone, Debug)]
@@ -116,6 +128,8 @@ pub(super) struct Net {
     bookmarks: Vec<ServerAddress>,
     recents: Vec<ServerAddress>,
     remembered: BTreeMap<String, Credentials>,
+    /// The identities the person said `Always` to, by server.
+    trusted: BTreeMap<String, String>,
     feeds: Vec<crate::events::Sender<ServerEvent>>,
     next: u64,
 }
@@ -200,6 +214,24 @@ impl MemFs {
             let row = self.net.server_row(&spec, ServerKind::Found);
             self.net.send(ServerEvent::Found(row));
         }
+    }
+
+    /// Script: the server at `address` now shows this identity (its host key changed, or it
+    /// got a certificate the system does not trust).
+    pub fn set_identity(&mut self, address: &ServerAddress, kind: TrustKind, fingerprint: &str) {
+        for o in &mut self.net.offers {
+            if same_server(&o.address, address) {
+                o.identity = Some((kind, fingerprint.to_owned()));
+            }
+        }
+    }
+
+    /// Whether a connect is waiting for [`Servers::trust`].
+    pub fn trust_waiting(&self, id: ConnectId) -> bool {
+        self.net
+            .attempts
+            .iter()
+            .any(|a| a.id == id && matches!(a.phase, Phase::Trusting))
     }
 
     /// Script: a server is switched on or off. It is not announced; a connect finds out.
@@ -357,10 +389,49 @@ impl MemFs {
                 id,
                 error: ConnectError::NotSupported,
             });
-        } else if offer.credentials.is_some() {
-            let known = self.net.remembered.get(&key(address)).cloned();
+        } else if let Some(question) = self.unproven(address, &offer) {
+            let first_use = question.kind == TrustKind::HostKey && !question.changed;
+            let mut attempt = attempt;
+            attempt.phase = Phase::Trusting;
+            self.net.attempts.push(attempt);
+            self.net.send(ServerEvent::NeedsTrust { id, question });
+            if self.net.feeds.is_empty() {
+                // Nobody to ask: a first-seen host key is accepted and remembered, anything else
+                // is declined.
+                self.trust(id, if first_use { Trust::Always } else { Trust::No })?;
+            }
+        } else {
+            self.continue_connect(attempt, &offer)?;
+        }
+        Ok(id)
+    }
+}
+
+impl MemFs {
+    /// The question to ask about a server's identity, if it shows one that is not trusted yet.
+    fn unproven(&self, address: &ServerAddress, offer: &ServerSpec) -> Option<TrustQuestion> {
+        let (kind, fingerprint) = offer.identity.clone()?;
+        let known = self.net.trusted.get(&key(address));
+        if known == Some(&fingerprint) {
+            return None;
+        }
+        Some(TrustQuestion {
+            kind,
+            host: address.host().to_owned(),
+            fingerprint,
+            signer: (kind == TrustKind::Certificate).then(|| "Some Authority".to_owned()),
+            expires: (kind == TrustKind::Certificate).then(|| "2027-01-01".to_owned()),
+            changed: known.is_some(),
+        })
+    }
+
+    /// What follows once the server's identity is settled: its password, or the connection.
+    fn continue_connect(&mut self, attempt: Attempt, offer: &ServerSpec) -> Result<(), FsError> {
+        let (id, address) = (attempt.id, attempt.address.clone());
+        if offer.credentials.is_some() {
+            let known = self.net.remembered.get(&key(&address)).cloned();
             match known {
-                Some(creds) if self.check_credentials(address, &creds) => {
+                Some(creds) if self.check_credentials(&address, &creds) => {
                     self.net_connected(&attempt)?;
                 }
                 Some(_) | None => {
@@ -379,10 +450,10 @@ impl MemFs {
                     self.net.attempts.push(attempt);
                 }
             }
+            Ok(())
         } else {
-            self.net_connected(&attempt)?;
+            self.net_connected(&attempt)
         }
-        Ok(id)
     }
 }
 
@@ -424,7 +495,7 @@ impl Servers for MemFs {
         }
         let tries = match attempt.phase {
             Phase::Asking { tries } => tries.saturating_add(1),
-            Phase::Silent { .. } => 1,
+            Phase::Silent { .. } | Phase::Trusting => 1,
         };
         if tries >= CREDENTIAL_TRIES {
             self.net.send(ServerEvent::Failed {
@@ -449,6 +520,45 @@ impl Servers for MemFs {
             self.net.attempts.push(again);
         }
         Ok(())
+    }
+
+    fn trust(&mut self, id: ConnectId, answer: Trust) -> Result<(), FsError> {
+        let idx = self
+            .net
+            .attempts
+            .iter()
+            .position(|a| a.id == id && matches!(a.phase, Phase::Trusting))
+            .ok_or(FsError::NoSuchConnection(id))?;
+        let attempt = self.net.attempts.remove(idx);
+        let offer = self
+            .net
+            .offer(&attempt.address)
+            .cloned()
+            .filter(|o| o.online);
+        let Some(offer) = offer else {
+            self.net.send(ServerEvent::Failed {
+                id,
+                error: ConnectError::Refused,
+            });
+            return Ok(());
+        };
+        match answer {
+            Trust::No => {
+                self.net.send(ServerEvent::Failed {
+                    id,
+                    error: ConnectError::NotTrusted,
+                });
+                Ok(())
+            }
+            Trust::Once | Trust::Always => {
+                if let (Trust::Always, Some((_, fingerprint))) = (answer, &offer.identity) {
+                    self.net
+                        .trusted
+                        .insert(key(&attempt.address), fingerprint.clone());
+                }
+                self.continue_connect(attempt, &offer)
+            }
+        }
     }
 
     fn cancel(&mut self, id: ConnectId) -> Result<(), FsError> {

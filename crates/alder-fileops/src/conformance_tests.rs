@@ -92,6 +92,11 @@ impl conformance::NetStage for MemFs {
     fn drop_connection(&mut self, place: &Path) {
         MemFs::drop_connection(self, place).unwrap();
     }
+
+    fn show_identity(&mut self, address: &str, kind: crate::TrustKind, fingerprint: &str) {
+        let address = crate::ServerAddress::parse(address).unwrap();
+        MemFs::set_identity(self, &address, kind, fingerprint);
+    }
 }
 
 #[test]

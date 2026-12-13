@@ -19,7 +19,7 @@ use alder_fileops_kernel::DeletePermit;
 use crate::devices::{Device, DeviceEvent, DeviceId, DeviceKind, DeviceState, Devices, Secret};
 use crate::servers::{
     CONNECT_TIMEOUT, ConnectError, ConnectId, Credentials, Keep, ServerAddress, ServerEvent,
-    ServerKind, Servers,
+    ServerKind, Servers, Trust, TrustKind, TrustQuestion,
 };
 
 use crate::recents::{Noted, Recents, RecentsChange, RecentsEvents, RecentsPolicy};
@@ -956,6 +956,9 @@ pub trait NetStage {
     fn advance(&mut self, by: std::time::Duration);
     /// The connection at `place` drops.
     fn drop_connection(&mut self, place: &Path);
+    /// The server at `address` (offered already) now shows this identity: a host key or a
+    /// certificate the system does not trust. Showing another one later is a change.
+    fn show_identity(&mut self, address: &str, kind: crate::TrustKind, fingerprint: &str);
 }
 
 fn addr(text: &str) -> Result<ServerAddress, String> {
@@ -978,6 +981,7 @@ fn ended(events: &[ServerEvent], id: ConnectId) -> Vec<&ServerEvent> {
             ServerEvent::Found(_)
             | ServerEvent::Gone(_)
             | ServerEvent::NeedsCredentials { .. }
+            | ServerEvent::NeedsTrust { .. }
             | ServerEvent::Disconnected { .. }
             | ServerEvent::Lost { .. } => false,
         })
@@ -1161,7 +1165,177 @@ where
         recent.first().map(|a| a.host().to_owned()),
         Some(format!("h{}.local", crate::servers::RECENT_LIMIT + 2)),
         "newest first",
-    )
+    )?;
+    trust_questions(make)
+}
+
+fn asked_trust(events: &[ServerEvent], id: ConnectId) -> Option<TrustQuestion> {
+    events.iter().find_map(|e| match e {
+        ServerEvent::NeedsTrust { id: i, question } if *i == id => Some(question.clone()),
+        ServerEvent::Found(_)
+        | ServerEvent::Gone(_)
+        | ServerEvent::NeedsTrust { .. }
+        | ServerEvent::NeedsCredentials { .. }
+        | ServerEvent::Connected { .. }
+        | ServerEvent::Failed { .. }
+        | ServerEvent::Disconnected { .. }
+        | ServerEvent::Lost { .. } => None,
+    })
+}
+
+/// A server that cannot prove who it is (#850): the question comes first, `No` ends as
+/// `NotTrusted`, `Always` is remembered and `Once` is not, a changed identity asks again and says
+/// so, and with nobody subscribed the defaults apply.
+fn trust_questions<F, M>(make: M) -> Verdict
+where
+    F: Tree + Servers + NetStage,
+    M: Fn() -> (F, Path),
+{
+    let (mut fs, _root) = make();
+    let feed = ok(fs.subscribe(), "subscribe")?;
+    fs.offer("Key", "sftp://key.local", Some(("rowan", "pw")), true);
+    fs.show_identity("sftp://key.local", TrustKind::HostKey, "SHA256:one");
+    let key = addr("sftp://rowan@key.local/x")?;
+
+    let id = ok(fs.connect(&key, false), "connect")?;
+    let events = feed.drain();
+    let question = asked_trust(&events, id).ok_or("a host key seen first asks")?;
+    check(
+        question.kind == TrustKind::HostKey
+            && question.fingerprint == "SHA256:one"
+            && !question.changed
+            && question.host == "key.local",
+        "the question names the host key and is not a change",
+    )?;
+    check(
+        ended(&events, id).is_empty()
+            && !events
+                .iter()
+                .any(|e| matches!(e, ServerEvent::NeedsCredentials { .. })),
+        "nothing else happens before the answer, and no password is asked",
+    )?;
+    ok(fs.trust(id, Trust::No), "trust")?;
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Failed {
+                error: ConnectError::NotTrusted,
+                ..
+            }]
+        ),
+        "No ends as NotTrusted",
+    )?;
+    refuses(
+        fs.trust(id, Trust::Once),
+        FsError::NoSuchConnection(id),
+        "an ended connect is not waiting for trust",
+    )?;
+
+    // Always is remembered: the next connect goes to the password.
+    let id = ok(fs.connect(&key, false), "connect")?;
+    check(
+        asked_trust(&feed.drain(), id).is_some(),
+        "No was not remembered",
+    )?;
+    ok(fs.trust(id, Trust::Always), "trust")?;
+    check(
+        feed.drain().iter().any(
+            |e| matches!(e, ServerEvent::NeedsCredentials { id: i, again: false, .. } if *i == id),
+        ),
+        "after the answer the password is asked",
+    )?;
+    ok(fs.answer(id, creds("rowan", "pw"), Keep::Never), "answer")?;
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Connected { .. }]
+        ),
+        "and the server connects",
+    )?;
+    let id = ok(fs.connect(&key, false), "connect")?;
+    check(
+        asked_trust(&feed.drain(), id).is_none(),
+        "an identity said Always to is not asked again",
+    )?;
+    ok(fs.cancel(id), "cancel")?;
+    feed.drain();
+
+    // A changed identity asks again, and says so; Once is not remembered.
+    fs.show_identity("sftp://key.local", TrustKind::HostKey, "SHA256:two");
+    let id = ok(fs.connect(&key, false), "connect")?;
+    let question = asked_trust(&feed.drain(), id).ok_or("a changed host key asks")?;
+    check(
+        question.changed && question.fingerprint == "SHA256:two",
+        "the question says the identity changed",
+    )?;
+    ok(fs.trust(id, Trust::Once), "trust")?;
+    ok(fs.cancel(id), "cancel")?;
+    feed.drain();
+    let id = ok(fs.connect(&key, false), "connect")?;
+    check(
+        asked_trust(&feed.drain(), id).is_some(),
+        "Once is not remembered",
+    )?;
+    ok(fs.cancel(id), "cancel")?;
+
+    // A certificate: asked as one.
+    fs.offer("Dav", "https://dav.local", None, true);
+    fs.show_identity("https://dav.local", TrustKind::Certificate, "AB:CD");
+    let id = ok(fs.connect(&addr("https://dav.local/")?, false), "connect")?;
+    let question = asked_trust(&feed.drain(), id).ok_or("a certificate asks")?;
+    check(
+        question.kind == TrustKind::Certificate,
+        "a certificate is asked as one",
+    )?;
+    ok(fs.trust(id, Trust::Once), "trust")?;
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Connected { .. }]
+        ),
+        "a server with no password connects once trusted",
+    )?;
+
+    // Nobody subscribed, so nobody to ask: a first-seen host key is accepted, a changed one and
+    // a certificate are declined. Seen through `servers()`, since no event can be read.
+    let (mut quiet, _root) = make();
+    quiet.offer("Key", "sftp://key.local", None, true);
+    quiet.show_identity("sftp://key.local", TrustKind::HostKey, "SHA256:one");
+    quiet.offer("Dav", "https://dav.local", None, true);
+    quiet.show_identity("https://dav.local", TrustKind::Certificate, "AB:CD");
+    let connected = |fs: &F| -> Result<usize, String> {
+        Ok(ok(fs.servers(), "servers")?
+            .iter()
+            .filter(|s| matches!(s.kind, ServerKind::Connected { .. }))
+            .count())
+    };
+    let key = addr("sftp://key.local/x")?;
+    ok(quiet.connect(&key, false), "connect")?;
+    same(connected(&quiet)?, 1, "a first-seen host key is accepted")?;
+    let place = match ok(quiet.servers(), "servers")?
+        .first()
+        .map(|s| s.kind.clone())
+    {
+        Some(ServerKind::Connected { place }) => place,
+        other => return Err(format!("the host key's server is connected: {other:?}")),
+    };
+    ok(quiet.disconnect(&place), "disconnect")?;
+    ok(quiet.connect(&key, false), "connect")?;
+    same(connected(&quiet)?, 1, "and it is remembered")?;
+    ok(quiet.disconnect(&place), "disconnect")?;
+    quiet.show_identity("sftp://key.local", TrustKind::HostKey, "SHA256:two");
+    ok(quiet.connect(&key, false), "connect")?;
+    same(connected(&quiet)?, 0, "a changed host key is declined")?;
+    ok(
+        quiet.connect(&addr("https://dav.local/")?, false),
+        "connect",
+    )?;
+    same(
+        connected(&quiet)?,
+        0,
+        "an untrusted certificate is declined",
+    )?;
+    Ok(())
 }
 
 pub fn volumes<F: Tree + Volumes, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
