@@ -37,7 +37,10 @@ impl Scripted {
             return false;
         };
         match self.tape.pop_front() {
-            Some(Frame::Output(text)) => self.output.push_str(&text),
+            Some(Frame::Output(text)) => {
+                self.output.push_str(&text);
+                notify(Report::Output);
+            }
             Some(Frame::Event(report)) => {
                 let ended = matches!(report, Report::Exited(_) | Report::SpawnFailed);
                 notify(report);
@@ -130,6 +133,7 @@ mod tests {
             *events.borrow(),
             [
                 Report::Title("server".into()),
+                Report::Output,
                 Report::DirectoryUri(Some("file:///work".into())),
                 Report::Exited(exit)
             ]
