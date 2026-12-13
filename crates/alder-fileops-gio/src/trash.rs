@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 use std::path::{Path as StdPath, PathBuf};
 
 use alder_fileops::{
-    DeletePermit, EntryKind, ExpiryPermit, FsError, Mtime, Path, Size, Trash, TrashId, TrashItem,
-    TrashPlace, Tree,
+    DeletePermit, EntryKind, ExpiryPermit, FsError, GroveName, Mtime, Name, Path, Size, Trash,
+    TrashId, TrashItem, TrashPlace, Tree,
 };
 use gio::prelude::*;
 
@@ -25,6 +25,8 @@ struct Found {
     payload: PathBuf,
     original: PathBuf,
     deleted: Mtime,
+    /// Whose Trash it is in.
+    place: TrashPlace,
 }
 
 fn fnv(text: &str) -> u64 {
@@ -40,19 +42,42 @@ fn id_of(info: &StdPath) -> TrashId {
     TrashId::new(fnv(&info.to_string_lossy()))
 }
 
-/// Every trash directory that exists: the home trash and each mount's `.Trash-$uid`.
-fn trash_dirs(home: PathBuf) -> Vec<PathBuf> {
-    let mut dirs = vec![home];
+/// Every trash directory that exists, and whose it is: the home Trash, each grove's
+/// (`<groves>/<name>/.local/share/Trash`: a grove's home is its own `XDG_DATA_HOME`, read from
+/// the freedesktop specification and Groves' layout) and each mount's `.Trash-$uid`.
+fn trash_dirs(home: PathBuf, groves: &StdPath) -> Vec<(PathBuf, TrashPlace)> {
+    let mut dirs = vec![(home, TrashPlace::Computer)];
+    if let Ok(read) = std::fs::read_dir(groves) {
+        for entry in read.flatten() {
+            let Some(name) = entry
+                .file_name()
+                .to_str()
+                .and_then(|n| GroveName::parse(n).ok())
+            else {
+                continue;
+            };
+            let trash = entry.path().join(".local/share/Trash");
+            dirs.push((trash, TrashPlace::Grove(name)));
+        }
+    }
     let uid = uid();
     let (mounts, _) = gio_unix::MountEntry::mounts();
     for mount in mounts {
         let top = mount.mount_path();
-        dirs.push(top.join(format!(".Trash-{uid}")));
-        dirs.push(top.join(".Trash").join(uid.to_string()));
+        let place = if top == StdPath::new("/") {
+            TrashPlace::Computer
+        } else {
+            match Name::new(mount.guess_name().as_str()) {
+                Ok(label) => TrashPlace::Drive(label),
+                Err(_unnamed) => continue,
+            }
+        };
+        dirs.push((top.join(format!(".Trash-{uid}")), place.clone()));
+        dirs.push((top.join(".Trash").join(uid.to_string()), place));
     }
-    dirs.sort();
-    dirs.dedup();
-    dirs.retain(|d| d.join("info").is_dir());
+    dirs.sort_by(|a, b| a.0.cmp(&b.0));
+    dirs.dedup_by(|a, b| a.0 == b.0);
+    dirs.retain(|(d, _)| d.join("info").is_dir());
     dirs
 }
 
@@ -86,9 +111,9 @@ fn read_info(text: &str, trash_dir: &StdPath) -> Option<(PathBuf, Mtime)> {
     Some((original?, deleted))
 }
 
-fn scan(home: PathBuf) -> Vec<Found> {
+fn scan(fs: &GioFs) -> Vec<Found> {
     let mut found = Vec::new();
-    for dir in trash_dirs(home) {
+    for (dir, place) in trash_dirs(fs.home_trash(), &fs.groves_root()) {
         let Ok(read) = std::fs::read_dir(dir.join("info")) else {
             continue;
         };
@@ -114,6 +139,7 @@ fn scan(home: PathBuf) -> Vec<Found> {
                     payload,
                     original,
                     deleted,
+                    place: place.clone(),
                 });
             }
         }
@@ -136,12 +162,54 @@ fn item_of(fs: &GioFs, found: &Found) -> Option<TrashItem> {
             entry.size
         },
         deleted: found.deleted,
-        // Only the home Trash is read until #784.
-        place: TrashPlace::Computer,
+        place: found.place.clone(),
     })
 }
 
+/// Removes an item for good: the payload first, then its record, so a failure in the middle
+/// leaves a record without a payload (which is not listed) and never a payload without one.
+fn purge_found(found: &Found) -> Result<(), FsError> {
+    let payload = &found.payload;
+    let removed = match std::fs::symlink_metadata(payload) {
+        Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(payload),
+        Ok(_) => std::fs::remove_file(payload),
+        Err(e) => Err(e),
+    };
+    match removed {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            return Err(FsError::PermissionDenied(
+                convert::path_of(payload).unwrap_or_else(Path::root),
+            ));
+        }
+        Err(_other) => return Err(FsError::Io),
+    }
+    match std::fs::remove_file(&found.info) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_other) => Err(FsError::Io),
+    }
+}
+
 impl GioFs {
+    /// The item with this id, or [`FsError::NotInTrash`].
+    fn find_item(&self, id: TrashId) -> Result<Found, FsError> {
+        scan(self)
+            .into_iter()
+            .find(|f| id_of(&f.info) == id)
+            .ok_or(FsError::NotInTrash(id))
+    }
+
+    /// Fails with [`FsError::Interrupted`] once the adapter has been cancelled.
+    fn checkpoint(&self) -> Result<(), FsError> {
+        if self.cancellable_is_cancelled() {
+            Err(FsError::Interrupted)
+        } else {
+            Ok(())
+        }
+    }
+
     /// Trashes into the home Trash if `path` is on its filesystem; `None` if it is not.
     fn trash_into_home(
         &self,
@@ -218,6 +286,7 @@ impl GioFs {
                 payload,
                 original: original.to_path_buf(),
                 deleted: convert::mtime(u64::try_from(now.to_unix()).unwrap_or(0), 0),
+                place: TrashPlace::Computer,
             }));
         }
         Err(FsError::Io)
@@ -236,23 +305,18 @@ impl Trash for GioFs {
             return item_of(self, &info).ok_or(FsError::Io);
         }
         // Another filesystem: let GIO choose the trash directory and find what it wrote.
-        let before: BTreeSet<PathBuf> = scan(home.clone()).into_iter().map(|f| f.info).collect();
+        let before: BTreeSet<PathBuf> = scan(self).into_iter().map(|f| f.info).collect();
         convert::file(path)
             .trash(self.token())
             .map_err(|e| map(&e, path))?;
-        let appeared = scan(home)
+        let appeared = scan(self)
             .into_iter()
             .find(|f| !before.contains(&f.info) && f.original == wanted);
         appeared.and_then(|f| item_of(self, &f)).ok_or(FsError::Io)
     }
 
     fn restore(&mut self, id: TrashId) -> Result<Path, FsError> {
-        let Some(found) = scan(self.home_trash())
-            .into_iter()
-            .find(|f| id_of(&f.info) == id)
-        else {
-            return Err(FsError::NotInTrash(id));
-        };
+        let found = self.find_item(id)?;
         let (Some(original), Some(payload)) = (
             convert::path_of(&found.original),
             convert::path_of(&found.payload),
@@ -286,30 +350,58 @@ impl Trash for GioFs {
     }
 
     fn items(&self) -> Result<Vec<TrashItem>, FsError> {
-        Ok(scan(self.home_trash())
-            .iter()
-            .filter_map(|f| item_of(self, f))
-            .collect())
+        Ok(scan(self).iter().filter_map(|f| item_of(self, f)).collect())
     }
 
     fn count(&self) -> Result<usize, FsError> {
         Ok(self.items()?.len())
     }
 
-    // The next four are the contract of #780; the real implementation is #784.
-    fn restore_to(&mut self, _id: TrashId, _folder: &Path) -> Result<Path, FsError> {
-        Err(FsError::Io)
+    fn restore_to(&mut self, id: TrashId, folder: &Path) -> Result<Path, FsError> {
+        let found = self.find_item(id)?;
+        let payload = convert::path_of(&found.payload).ok_or(FsError::Io)?;
+        let name = convert::path_of(&found.original)
+            .and_then(|p| p.name().cloned())
+            .ok_or(FsError::Io)?;
+        if !folder.is_root() {
+            match self.stat(folder) {
+                Ok(e) if e.kind == EntryKind::Folder => {}
+                Ok(_) => return Err(FsError::NotAFolder(folder.clone())),
+                Err(e) => return Err(e),
+            }
+        }
+        let target = folder.join(&name);
+        if self.stat(&target).is_ok() {
+            return Err(FsError::Exists(target));
+        }
+        convert::file(&payload)
+            .move_(
+                &convert::file(&target),
+                gio::FileCopyFlags::NOFOLLOW_SYMLINKS | gio::FileCopyFlags::NO_FALLBACK_FOR_MOVE,
+                self.token(),
+                None::<&mut dyn FnMut(i64, i64)>,
+            )
+            .map_err(|e| map(&e, &target))?;
+        if let Err(_leftover) = std::fs::remove_file(&found.info) {}
+        Ok(target)
     }
 
-    fn purge(&mut self, _id: TrashId, _permit: DeletePermit) -> Result<(), FsError> {
-        Err(FsError::Io)
+    fn purge(&mut self, id: TrashId, _permit: DeletePermit) -> Result<(), FsError> {
+        let found = self.find_item(id)?;
+        purge_found(&found)
     }
 
     fn empty(&mut self, _permit: DeletePermit) -> Result<(), FsError> {
-        Err(FsError::Io)
+        // One item at a time, in listing order; a failure stops there and the rest stay listed.
+        for found in scan(self) {
+            self.checkpoint()?;
+            purge_found(&found)?;
+        }
+        Ok(())
     }
 
-    fn purge_expired(&mut self, _permit: ExpiryPermit) -> Result<(), FsError> {
-        Err(FsError::Io)
+    fn purge_expired(&mut self, permit: ExpiryPermit) -> Result<(), FsError> {
+        let found = self.find_item(permit.id())?;
+        purge_found(&found)
     }
 }

@@ -103,6 +103,7 @@ pub use devices::{
     Device, DeviceAccess, DeviceEvent, DeviceId, DeviceKind, DeviceState, Devices, Secret,
 };
 pub use events::Feed;
+pub use groves_core::kernel::GroveName;
 pub use memfs::{BuildError, DeviceSpec, FileSpec, MemFs, MemFsBuilder, ServerSpec, VolumeSpec};
 pub use ports::{Trash, Tree, Volumes, volume_of};
 pub use recents::{
