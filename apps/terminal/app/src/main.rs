@@ -3,6 +3,8 @@
 //! `alder-terminal [--scheme system|light|dark]`; with the `fixture` feature also
 //! `--fixture <name>`.
 
+pub mod backend;
+
 use alder_terminal_model as model;
 use alder_ui::AppScheme;
 use libadwaita as adw;

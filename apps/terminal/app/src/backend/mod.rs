@@ -1,0 +1,98 @@
+//! One session per pane. The caller supplies the command and routes reports by pane id.
+//! The grid, not the window model, owns the scrollback and clipboard interaction.
+
+pub mod scripted;
+pub mod vte;
+
+use alder_tokens::{TerminalColours, Tokens};
+use libadwaita::gtk;
+use std::process::ExitStatus;
+use std::rc::Rc;
+
+/// An argv, not shell text. Environment entries supplement the inherited environment.
+/// Never log these fields or the grid contents.
+pub struct Launch {
+    pub program: String,
+    pub args: Vec<String>,
+    pub environment: Vec<(String, String)>,
+    pub directory: Option<String>,
+}
+
+impl Launch {
+    /// The host shell only. Choosing between host and grove belongs to the caller.
+    pub fn shell() -> Self {
+        Self {
+            program: std::env::var("SHELL")
+                .ok()
+                .filter(|path| std::path::Path::new(path).is_absolute())
+                .unwrap_or_else(|| "/bin/sh".into()),
+            args: Vec::new(),
+            environment: Vec::new(),
+            directory: None,
+        }
+    }
+
+    fn validate(&self) -> Result<(), StartError> {
+        if self.program.is_empty()
+            || self.program.contains('\0')
+            || self.args.iter().any(|s| s.contains('\0'))
+            || self.directory.as_ref().is_some_and(|s| s.contains('\0'))
+            || self
+                .environment
+                .iter()
+                .any(|(k, v)| k.is_empty() || k.contains(['=', '\0']) || v.contains('\0'))
+        {
+            return Err(StartError::InvalidCommand);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum StartError {
+    InvalidCommand,
+    AlreadyStarted,
+}
+
+/// A directory is reported as a URI. Do not treat a remote OSC 7 as a local path.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Report {
+    Title(String),
+    DirectoryUri(Option<String>),
+    Exited(ExitStatus),
+    SpawnFailed,
+}
+
+pub type Listener = Rc<dyn Fn(Report)>;
+
+pub struct Style {
+    pub family: String,
+    pub colours: TerminalColours,
+}
+
+impl Style {
+    pub fn from_tokens(tokens: &Tokens, dark: bool) -> Result<Self, String> {
+        Ok(Self {
+            family: tokens.font("mono").ok_or("missing mono font")?.into(),
+            colours: tokens.terminal_colours(dark)?,
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Direction {
+    Next,
+    Previous,
+}
+
+pub trait Backend {
+    /// Start once. Asynchronous failure is delivered to the listener.
+    fn spawn(&mut self, launch: Launch, notify: Listener) -> Result<(), StartError>;
+    /// A display-free replay has no widget.
+    fn widget(&self) -> Option<gtk::Widget>;
+    fn apply(&mut self, style: Style);
+    fn copy(&mut self);
+    fn paste(&mut self);
+    /// Literal scrollback search. An empty query clears the search.
+    fn search(&mut self, query: &str, direction: Direction) -> bool;
+}
