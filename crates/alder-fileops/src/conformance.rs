@@ -19,8 +19,8 @@ use alder_fileops_kernel::DeletePermit;
 use crate::recents::{Noted, Recents, RecentsChange, RecentsEvents, RecentsPolicy};
 use crate::save::{self, SaveError};
 use crate::{
-    Change, Comparison, EntryKind, ExpiryPermit, FsError, Mtime, Name, Path, RenameMode,
-    Subscription, Trash, Tree, Volumes, Watch, WriteMode,
+    Access, Cancel, Change, Comparison, EntryKind, ExpiryPermit, FsError, Mtime, Name, Path,
+    Properties, RenameMode, Subscription, Trash, Tree, Volumes, Watch, WriteMode,
 };
 
 /// A suite's result: `Err` carries what disagreed.
@@ -614,6 +614,119 @@ pub fn purging<F: Tree + Trash, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     same(fs.empty(permit), Ok(()), "empty")?;
     same(fs.count(), Ok(0), "empty leaves the Trash empty")?;
     same(fs.empty(permit), Ok(()), "emptying an empty Trash")
+}
+
+/// An entry's details and permissions (#781), not yet in [`all`].
+pub fn details<F: Tree + Properties, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
+    let (mut fs, root) = make();
+    let a = put(&mut fs, &root, "a.txt", "hello")?;
+    let d = dir(&mut fs, &root, "d")?;
+    put(&mut fs, &d, "one.txt", "12345")?;
+    let inner = dir(&mut fs, &d, "inner")?;
+    put(&mut fs, &inner, "two.txt", "123")?;
+
+    let info = ok(fs.details(&a), "details of a file")?;
+    same(
+        info.mime.as_str().to_owned(),
+        "text/plain".to_owned(),
+        "a text file's type",
+    )?;
+    same(info.size.bytes(), 5, "its size")?;
+    same(info.items, None, "a file has no items")?;
+    check(info.modified.is_some(), "a modification time")?;
+    check(info.owned_by_me, "the person owns what they made")?;
+    check(
+        !info.owner.is_empty() && !info.group.is_empty(),
+        "owner and group by name",
+    )?;
+    check(
+        info.permissions.owner == Access::ReadWrite,
+        "the owner of a new file reads and writes it",
+    )?;
+    let folder = ok(fs.details(&d), "details of a folder")?;
+    same(
+        folder.mime.as_str().to_owned(),
+        "inode/directory".to_owned(),
+        "a folder's type",
+    )?;
+    same(folder.items, Some(2), "items directly inside, not below")?;
+    check(!folder.permissions.runs_as_program, "a folder does not run")?;
+    let ghost = root.join(&n("ghost")?);
+    refuses(
+        fs.details(&ghost).map(|_| ()),
+        FsError::NotFound(ghost.clone()),
+        "details of a missing path",
+    )?;
+
+    // Reading and writing back what was read changes nothing.
+    ok(
+        fs.set_permissions(&a, &info.permissions),
+        "set the same permissions",
+    )?;
+    same(
+        ok(fs.details(&a), "details")?.permissions,
+        info.permissions,
+        "unchanged",
+    )?;
+
+    // Changing one class changes that class.
+    let mut want = info.permissions;
+    want.owner = Access::ReadOnly;
+    ok(fs.set_permissions(&a, &want), "make it read only")?;
+    same(
+        ok(fs.details(&a), "details")?.permissions.owner,
+        Access::ReadOnly,
+        "read only reads back",
+    )?;
+    want.owner = Access::ReadWrite;
+    want.runs_as_program = true;
+    ok(fs.set_permissions(&a, &want), "allow running")?;
+    check(
+        ok(fs.details(&a), "details")?.permissions.runs_as_program,
+        "runs as a program reads back",
+    )?;
+    refuses(
+        fs.set_permissions(&ghost, &info.permissions),
+        FsError::NotFound(ghost),
+        "set_permissions of a missing path",
+    )?;
+
+    // Writing in a folder.
+    same(
+        fs.can_write(&root),
+        Ok(true),
+        "the test's folder takes new items",
+    )?;
+    refuses(
+        fs.can_write(&a),
+        FsError::NotAFolder(a.clone()),
+        "can_write of a file",
+    )?;
+
+    // Measuring: everything below, reported as it goes, and cancellable.
+    let mut seen = Vec::new();
+    let total = ok(
+        fs.measure(&d, &Cancel::new(), &mut |m| seen.push(m)),
+        "measure",
+    )?;
+    same(total.bytes.bytes(), 8, "bytes of everything inside")?;
+    same(total.items, 3, "entries inside (two files and a folder)")?;
+    check(
+        seen.last().is_some_and(|last| *last == total),
+        "the last report is the total",
+    )?;
+    let cancel = Cancel::new();
+    cancel.cancel();
+    same(
+        fs.measure(&d, &cancel, &mut |_| {}),
+        Err(FsError::Interrupted),
+        "a cancelled measure stops",
+    )?;
+    refuses(
+        fs.measure(&a, &Cancel::new(), &mut |_| {}).map(|_| ()),
+        FsError::NotAFolder(a),
+        "measure of a file",
+    )
 }
 
 pub fn volumes<F: Tree + Volumes, M: Fn() -> (F, Path)>(make: &M) -> Verdict {

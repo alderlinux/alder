@@ -27,6 +27,9 @@ use std::fmt;
 use alder_fileops_kernel::DeletePermit;
 use groves_core::kernel::GroveName;
 
+use alder_apps::MimeType;
+
+use crate::details::{Cancel, Details, Measured, Permissions, Properties};
 use crate::trash::{ExpiryPermit, TrashPlace};
 use crate::watch::{Change, Publisher, Subscription, Watch};
 use crate::{
@@ -87,12 +90,48 @@ impl Content {
     }
 }
 
+/// What an entry has besides its bytes: who owns it and how, and the times a filesystem may keep.
+#[derive(Clone, Debug)]
+struct Meta {
+    owner: String,
+    group: String,
+    /// The real mode bits: the adapter's octal, which never leaves this module.
+    mode: u32,
+    created: Option<Mtime>,
+    opened: Option<Mtime>,
+    /// A place nothing can be created in whatever the mode says (a phone, an archive).
+    read_only: bool,
+    mime: Option<MimeType>,
+}
+
+impl Meta {
+    fn new(kind: EntryKind, created: Mtime) -> Meta {
+        Meta {
+            owner: PERSON.to_owned(),
+            group: PERSON.to_owned(),
+            mode: if kind == EntryKind::Folder {
+                0o755
+            } else {
+                0o644
+            },
+            created: Some(created),
+            opened: None,
+            read_only: false,
+            mime: None,
+        }
+    }
+}
+
+/// The person asking, as far as ownership goes.
+const PERSON: &str = "me";
+
 #[derive(Clone, Debug)]
 struct Node {
     id: EntryId,
     kind: EntryKind,
     content: Content,
     mtime: Mtime,
+    meta: Meta,
 }
 
 impl Node {
@@ -450,6 +489,7 @@ impl Tree for MemFs {
             kind: EntryKind::Folder,
             content: Content::Data(Vec::new()),
             mtime: self.clock,
+            meta: Meta::new(EntryKind::Folder, self.clock),
         };
         let entry = node.entry(name);
         self.nodes.insert(path.clone(), node);
@@ -482,11 +522,18 @@ impl Tree for MemFs {
             None => self.fresh_id()?,
         };
         self.begin_effect()?;
+        // Rewriting a file keeps who owns it and how; only a new file gets the defaults.
+        let meta = self
+            .nodes
+            .get(path)
+            .map(|n| n.meta.clone())
+            .unwrap_or_else(|| Meta::new(EntryKind::File, self.clock));
         let node = Node {
             id,
             kind: EntryKind::File,
             content: Content::Data(data.to_vec()),
             mtime: self.clock,
+            meta,
         };
         let stamp = node.stamp(true);
         self.nodes.insert(path.clone(), node);
@@ -714,6 +761,128 @@ impl Trash for MemFs {
     }
 }
 
+/// The type a fixture file has by its extension, when the builder does not say.
+fn guess_mime(name: &Name, kind: EntryKind) -> Option<MimeType> {
+    let text = match kind {
+        EntryKind::Folder => "inode/directory",
+        EntryKind::Link => "inode/symlink",
+        EntryKind::File => match name.as_str().rsplit_once('.').map(|(_, e)| e) {
+            Some("txt") => "text/plain",
+            Some("md") => "text/markdown",
+            Some("rs") => "text/rust",
+            Some("png") => "image/png",
+            Some("jpg" | "jpeg") => "image/jpeg",
+            Some("pdf") => "application/pdf",
+            _ => "application/octet-stream",
+        },
+    };
+    MimeType::parse(text).ok()
+}
+
+impl Properties for MemFs {
+    fn details(&self, path: &Path) -> Result<Details, FsError> {
+        let name = Self::name_of(path)?;
+        let node = self.node(path)?;
+        let is_folder = node.kind == EntryKind::Folder;
+        let items = is_folder.then(|| {
+            let n = self
+                .nodes
+                .keys()
+                .filter(|p| p.parent().as_ref() == Some(path))
+                .count();
+            u64::try_from(n).unwrap_or(u64::MAX)
+        });
+        Ok(Details {
+            mime: node
+                .meta
+                .mime
+                .clone()
+                .or_else(|| guess_mime(&name, node.kind))
+                .ok_or(FsError::Io)?,
+            size: node.size(),
+            items,
+            modified: Some(node.mtime),
+            created: node.meta.created,
+            opened: node.meta.opened,
+            owner: node.meta.owner.clone(),
+            group: node.meta.group.clone(),
+            owned_by_me: node.meta.owner == PERSON,
+            permissions: Permissions::from_mode(node.meta.mode, is_folder),
+        })
+    }
+
+    fn set_permissions(&mut self, path: &Path, permissions: &Permissions) -> Result<(), FsError> {
+        Self::name_of(path)?;
+        let node = self.node(path)?;
+        if node.meta.owner != PERSON {
+            return Err(FsError::PermissionDenied(path.clone()));
+        }
+        let is_folder = node.kind == EntryKind::Folder;
+        let mode = permissions.apply_to(node.meta.mode, is_folder);
+        if mode == node.meta.mode {
+            return Ok(());
+        }
+        self.begin_effect()?;
+        if let Some(node) = self.nodes.get_mut(path) {
+            node.meta.mode = mode;
+        }
+        Ok(())
+    }
+
+    fn can_write(&self, folder: &Path) -> Result<bool, FsError> {
+        if !self.is_folder(folder) {
+            return Err(if self.nodes.contains_key(folder) {
+                FsError::NotAFolder(folder.clone())
+            } else {
+                FsError::NotFound(folder.clone())
+            });
+        }
+        let Some(node) = self.nodes.get(folder) else {
+            // The root: always a folder, writable unless a fixture says otherwise.
+            return Ok(true);
+        };
+        let class = if node.meta.owner == PERSON { 6 } else { 0 };
+        let allowed = (node.meta.mode >> class) & 0o2 != 0;
+        Ok(allowed && !node.meta.read_only)
+    }
+
+    fn measure(
+        &self,
+        folder: &Path,
+        cancel: &Cancel,
+        progress: &mut dyn FnMut(Measured),
+    ) -> Result<Measured, FsError> {
+        if !self.is_folder(folder) {
+            return Err(if self.nodes.contains_key(folder) {
+                FsError::NotAFolder(folder.clone())
+            } else {
+                FsError::NotFound(folder.clone())
+            });
+        }
+        let mut total = Measured::default();
+        for (_, node) in self
+            .nodes
+            .range(folder.clone()..)
+            .take_while(|(p, _)| p.starts_with(folder))
+            .filter(|(p, _)| p.is_below(folder))
+        {
+            if cancel.is_cancelled() {
+                return Err(FsError::Interrupted);
+            }
+            total.items = total.items.saturating_add(1);
+            total.bytes = total
+                .bytes
+                .checked_add(node.size())
+                .unwrap_or(Size::new(u64::MAX));
+            progress(total);
+        }
+        if total.items == 0 {
+            progress(total);
+        }
+        Ok(total)
+    }
+}
+
 impl Volumes for MemFs {
     fn volumes(&self) -> Result<Vec<Volume>, FsError> {
         let mut out: Vec<Volume> = self.volumes.iter().map(|v| self.volume_view(v)).collect();
@@ -833,6 +1002,8 @@ pub enum BuildError {
     BadPath(PathError),
     /// A parent is a file, or the path is already something else.
     Conflict(Path),
+    /// A setting names an entry that no earlier line described.
+    Missing(Path),
     /// Too many entries for the identity counter.
     Exhausted,
 }
@@ -842,6 +1013,7 @@ impl fmt::Display for BuildError {
         match self {
             BuildError::BadPath(e) => write!(f, "bad path: {e}"),
             BuildError::Conflict(p) => write!(f, "{p}: conflicts with an earlier entry"),
+            BuildError::Missing(p) => write!(f, "{p}: no such entry to set"),
             BuildError::Exhausted => f.write_str("too many entries"),
         }
     }
@@ -892,6 +1064,7 @@ impl MemFsBuilder {
                 kind: EntryKind::Folder,
                 content: Content::Data(Vec::new()),
                 mtime: Mtime::new(0),
+                meta: Meta::new(EntryKind::Folder, Mtime::new(0)),
             },
         );
         Ok(())
@@ -917,6 +1090,7 @@ impl MemFsBuilder {
                 kind,
                 content: spec.content,
                 mtime: spec.mtime,
+                meta: Meta::new(kind, spec.mtime),
             },
         );
         Ok(())
@@ -981,6 +1155,7 @@ impl MemFsBuilder {
                 kind: EntryKind::File,
                 content: spec.content,
                 mtime: spec.mtime,
+                meta: Meta::new(EntryKind::File, spec.mtime),
             };
             fs.trash.insert(
                 trash_id,
@@ -1000,6 +1175,53 @@ impl MemFsBuilder {
     pub fn groves(self, folder: &str) -> Self {
         self.step(|fs| {
             fs.groves = Some(Self::parse(folder)?);
+            Ok(())
+        })
+    }
+
+    /// Gives the entry at `path` an owner and a group (the person asking is `me`). The entry
+    /// must exist: call this after the entry is described.
+    pub fn owned_by(self, path: &str, owner: &str, group: &str) -> Self {
+        self.meta(path, |m| {
+            m.owner = owner.to_owned();
+            m.group = group.to_owned();
+        })
+    }
+
+    /// Gives the entry at `path` permissions, as words.
+    pub fn permissions(self, path: &str, permissions: Permissions) -> Self {
+        self.step(|fs| {
+            let path = Self::parse(path)?;
+            let node = fs.nodes.get_mut(&path).ok_or(BuildError::Missing(path))?;
+            let is_folder = node.kind == EntryKind::Folder;
+            node.meta.mode = permissions.apply_to(node.meta.mode, is_folder);
+            Ok(())
+        })
+    }
+
+    /// Makes a folder a place nothing can be created in, as a phone or an archive is.
+    pub fn read_only(self, path: &str) -> Self {
+        self.meta(path, |m| m.read_only = true)
+    }
+
+    /// Sets the times a filesystem may keep; `None` is "this filesystem does not have it".
+    pub fn times(self, path: &str, created: Option<Mtime>, opened: Option<Mtime>) -> Self {
+        self.meta(path, |m| {
+            m.created = created;
+            m.opened = opened;
+        })
+    }
+
+    /// Sets the type of the entry at `path` (otherwise guessed from its extension).
+    pub fn mime(self, path: &str, mime: MimeType) -> Self {
+        self.meta(path, |m| m.mime = Some(mime))
+    }
+
+    fn meta(self, path: &str, f: impl FnOnce(&mut Meta)) -> Self {
+        self.step(|fs| {
+            let path = Self::parse(path)?;
+            let node = fs.nodes.get_mut(&path).ok_or(BuildError::Missing(path))?;
+            f(&mut node.meta);
             Ok(())
         })
     }

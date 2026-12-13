@@ -12,6 +12,7 @@ layer = "model"
 allowed-deps = []
 
 [dependencies]
+alder-apps = { path = "../alder-apps" }
 alder-domain = { path = "../alder-domain" }
 alder-fileops-kernel = { path = "../alder-fileops-kernel" }
 alder-view = { path = "../alder-view" }

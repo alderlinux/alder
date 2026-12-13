@@ -197,6 +197,7 @@ dependencies = [
 name = "alder-fileops"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
  "alder-domain",
  "alder-fileops-kernel",
  "alder-view",

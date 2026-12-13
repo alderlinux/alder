@@ -28,12 +28,16 @@
 //!   kernel's `DeletePermit`) and `purge_expired` (needs an [`ExpiryPermit`]); the 30-day rule is
 //!   [`trash::expires`] and [`trash::expired`], and each [`TrashItem`] says whose Trash it is in
 //!   ([`TrashPlace`]) (#780);
+//! - [`Properties`] (#781): `details` (a [`Details`]: type, size, items inside, times, owner and
+//!   group, [`Permissions`] as three [`Access`] words), `set_permissions`, `can_write` and
+//!   `measure` (cancellable, reports as it goes); the mode rules are pure ([`details`]);
 //! - [`Volumes`]: `volumes`, `eject`; and [`volume_of`] to pick the volume holding a path.
 //!
 //! The in-memory implementation ([`memfs`]):
-//! - [`MemFs`] implements all three ports. [`MemFs::build`] takes a literal description
+//! - [`MemFs`] implements all the ports. [`MemFs::build`] takes a literal description
 //!   ([`MemFsBuilder`]: `folder`, `file` with a [`FileSpec`], `link`, `volume` with a
-//!   [`VolumeSpec`], `trashed`, `clock`), reporting a [`BuildError`].
+//!   [`VolumeSpec`], `trashed`, `clock`, and for an entry's details `owned_by`, `permissions`,
+//!   `read_only`, `times`, `mime`), reporting a [`BuildError`].
 //! - Failure injection: [`MemFs::fail_after`] (one failure after N applied effects),
 //!   [`MemFs::cut_after`] (a power cut: everything fails with [`FsError::Interrupted`] from
 //!   there), [`MemFs::clear_fault`], and [`MemFs::effects_applied`] to count.
@@ -72,6 +76,7 @@
 //! pinned by the same words as `MemFs`'s: the method documentation of [`ports`].
 
 pub mod conformance;
+pub mod details;
 pub mod job;
 pub mod journal;
 pub mod memfs;
@@ -84,6 +89,7 @@ pub mod types;
 pub mod watch;
 
 pub use alder_fileops_kernel::DeletePermit;
+pub use details::{Access, Cancel, Details, Measured, Permissions, Properties, RawAccess};
 pub use memfs::{BuildError, FileSpec, MemFs, MemFsBuilder, VolumeSpec};
 pub use ports::{Trash, Tree, Volumes, volume_of};
 pub use recents::{
@@ -107,6 +113,9 @@ mod job_tests;
 mod journal_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod details_tests;
 
 #[cfg(test)]
 mod trash_tests;
