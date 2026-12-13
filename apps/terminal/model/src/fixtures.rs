@@ -2,6 +2,7 @@
 
 use crate::{Command, Event, State, Target, step};
 use alder_view::{Dye, Monogram, Text};
+use groves_core::{fake::FakeGroves, kernel::GroveName, port::Groves};
 
 /// A window with no tabs.
 pub fn empty() -> State {
@@ -11,12 +12,12 @@ pub fn empty() -> State {
 /// `16-terminal`: work/alder, work/hugo server (running), rust/cargo watch.
 pub fn three_tabs() -> Option<State> {
     let work = Target::Grove {
-        name: Text::new("work"),
+        name: GroveName::parse("work").ok()?,
         monogram: Monogram::new('U').ok()?,
         dye: Dye::Ochre,
     };
     let rust = Target::Grove {
-        name: Text::new("rust"),
+        name: GroveName::parse("rust").ok()?,
         monogram: Monogram::new('F').ok()?,
         dye: Dye::Slate,
     };
@@ -43,18 +44,33 @@ pub fn three_tabs() -> Option<State> {
     Some(step(state, Event::FocusPane(first?)).0)
 }
 
+/// The unavailable service, through the same decision as a new live window.
+pub fn host_only() -> Option<State> {
+    let port = FakeGroves::unavailable();
+    let (state, Command::Start(_, Target::Host)) =
+        step(empty(), Event::DefaultRead(port.default_grove()))
+    else {
+        return None;
+    };
+    Some(state)
+}
+
 /// A fixture by name.
 pub fn named(name: &str) -> Option<State> {
     match name {
         "empty" => Some(empty()),
         "three-tabs" => three_tabs(),
+        "host-only" => host_only(),
         _ => None,
     }
 }
 
-/// Output for the sessions of `three-tabs`. These are bytes to feed to the grid,
+/// Output for the recorded sessions. These are bytes to feed to the grid,
 /// never input to a shell. SGR indices select the backend's ANSI palette.
 pub fn recording(tab: &crate::TabView) -> &'static str {
+    if matches!(tab.target, alder_view::Chip::Tag { .. }) {
+        return "\x1b[90m[\x1b[32mrowan@alder \x1b[34m~\x1b[90m]$\x1b[0m ";
+    }
     match tab.title.as_str() {
         "alder" => ALDER,
         "hugo server" => "[rowan@work ~]$ hugo server\n",

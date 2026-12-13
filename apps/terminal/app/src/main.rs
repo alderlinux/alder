@@ -5,6 +5,7 @@
 
 pub mod backend;
 mod commands;
+mod groves;
 mod header;
 mod window;
 
@@ -30,7 +31,12 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
     let (state, command) = model::step(state, model::Event::Started);
     match command {
         model::Command::None => (),
-        model::Command::Start(..) | model::Command::CloseWindow | model::Command::IdExhausted => {
+        model::Command::ReadDefault
+        | model::Command::WatchGrove(..)
+        | model::Command::StartGrove(..)
+        | model::Command::Start(..)
+        | model::Command::CloseWindow
+        | model::Command::IdExhausted => {
             return Err("unexpected command at startup".into());
         }
     }
@@ -154,6 +160,8 @@ mod tests {
     fn fixture_mode_selects_only_named_states() {
         let empty = parse(&args(&["--fixture", "empty"])).unwrap();
         assert!(empty.fixture && empty.state == model::fixtures::empty());
+        let host = parse(&args(&["--fixture", "host-only"])).unwrap();
+        assert!(host.fixture && host.state == model::fixtures::host_only().unwrap());
         let tabs = parse(&args(&["--fixture", "three-tabs"])).unwrap();
         assert!(tabs.fixture && tabs.state == model::fixtures::three_tabs().unwrap());
         assert!(!parse(&[]).unwrap().fixture);

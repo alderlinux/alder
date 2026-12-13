@@ -32,6 +32,16 @@ impl Launch {
         }
     }
 
+    /// The validated name is a single argv element, never shell text.
+    pub fn enter(name: &groves_core::kernel::GroveName) -> Self {
+        Self {
+            program: "groves".into(),
+            args: vec!["enter".into(), name.as_str().into()],
+            environment: Vec::new(),
+            directory: None,
+        }
+    }
+
     fn validate(&self) -> Result<(), StartError> {
         if self.program.is_empty()
             || self.program.contains('\0')

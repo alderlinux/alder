@@ -1,6 +1,6 @@
 //! Resolve in the capture phase, before the focused grid can consume a Terminal key.
 use alder_command::{Chord, Command, CommandError, CommandId, CommandTable, Context, Keymap};
-use alder_terminal_model::{Event, Target};
+use alder_terminal_model::Event;
 use libadwaita::gtk::{self, gdk, glib, prelude::*};
 
 pub struct Commands {
@@ -48,7 +48,7 @@ impl Commands {
         let chord = Chord::parse(&format!("{prefix}+{name}")).ok()?;
         let id = self.keys.resolve(std::slice::from_ref(&self.app), &chord)?;
         match id.as_str() {
-            "tab.new" => Some(Event::NewTab(Target::Host)),
+            "tab.new" => Some(Event::NewDefaultTab),
             "tab.close" => Some(Event::CloseCurrent),
             "tab.previous" => Some(Event::PreviousTab),
             "tab.next" => Some(Event::NextTab),
@@ -82,10 +82,7 @@ mod tests {
         let ctrl = M::CONTROL_MASK;
         let both = ctrl | M::SHIFT_MASK;
         assert_eq!(commands.keys.palette().unwrap().len(), 4);
-        assert_eq!(
-            commands.resolve(Key::T, both),
-            Some(Event::NewTab(Target::Host))
-        );
+        assert_eq!(commands.resolve(Key::T, both), Some(Event::NewDefaultTab));
         assert_eq!(
             commands.resolve(Key::w, both | M::LOCK_MASK),
             Some(Event::CloseCurrent)
