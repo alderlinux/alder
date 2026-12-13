@@ -78,6 +78,13 @@ fn launch_for(row: StartRow) -> Option<Launch> {
     })
 }
 
+/// Open Groves, from a restore that left a grove failed: its card has Try again.
+pub fn open_groves(launcher: &dyn Launcher) {
+    if let Err(e) = launcher.launch(&Launch::Activate(AppId::new("dev.alderlinux.Groves"))) {
+        tracing::warn!("could not open Groves: {e}");
+    }
+}
+
 /// Open the thing a row names. A failure is logged and the window stays as it is.
 pub fn open(launcher: &dyn Launcher, row: StartRow) {
     let Some(what) = launch_for(row) else {

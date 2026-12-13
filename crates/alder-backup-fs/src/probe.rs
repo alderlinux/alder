@@ -89,8 +89,20 @@ pub fn free_space(folder: &StdPath) -> Result<Size, Fault> {
     Ok(Size::new(st.f_bavail.saturating_mul(st.f_frsize)))
 }
 
+/// The id of the backup kept in `dir`: the same every time, for every process, so a person (or a
+/// service that restarted) can name a backup again. FNV-1a of the path, kept under 2^53 so that no
+/// JSON reader rounds it.
+fn id_of(dir: &StdPath) -> BackupId {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in dir.as_os_str().as_encoded_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    BackupId::new(h & ((1 << 53) - 1))
+}
+
 /// The backups at `folder`: one for each computer's folder that holds a manifest, newest first.
-/// The id is the position in this list.
+/// The id comes from where the backup is kept, not from its place in this list.
 pub fn find(folder: &StdPath) -> Vec<(Found, PathBuf)> {
     let Ok(rd) = fs::read_dir(folder.join(ROOT)) else {
         return Vec::new();
@@ -120,8 +132,8 @@ pub fn find(folder: &StdPath) -> Vec<(Found, PathBuf)> {
         })
         .collect();
     found.sort_by(|a, b| b.0.at.cmp(&a.0.at).then(a.0.computer.cmp(&b.0.computer)));
-    for (i, (f, _)) in found.iter_mut().enumerate() {
-        f.id = BackupId::new(u64::try_from(i).unwrap_or(u64::MAX));
+    for (f, dir) in &mut found {
+        f.id = id_of(dir);
     }
     found
 }

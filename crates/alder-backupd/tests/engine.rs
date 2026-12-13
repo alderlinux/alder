@@ -150,6 +150,34 @@ fn back_up_change_back_up_and_restore_into_a_fresh_home() {
 }
 
 #[test]
+fn a_backups_id_is_the_same_after_the_service_restarts_and_names_it_without_a_find() {
+    let (root, drive) = setup();
+    put(&root.path().join("home"), "Documents/a.txt", b"alpha");
+    let e = engine(root.path(), "home", &drive);
+    e.set_settings(Settings {
+        location: Some(location()),
+        when_connected: false,
+        exclusions: Exclusions::defaults(),
+    })
+    .unwrap();
+    e.back_up_now().unwrap();
+    wait_for_end(&e);
+
+    fs::create_dir_all(root.path().join("fresh")).unwrap();
+    let first = engine(root.path(), "fresh", &drive);
+    let id = first.find(&location()).unwrap()[0].id;
+    // The service exited when idle and came back: no find has been made, and the id still works.
+    let second = engine(root.path(), "fresh", &drive);
+    assert_eq!(second.preview_restore(id).unwrap().new.files, 1);
+    assert_eq!(second.find(&location()).unwrap()[0].id, id);
+    // An id that names no backup is still refused.
+    assert_eq!(
+        second.preview_restore(alder_backup::BackupId::new(7)),
+        Err(BackupError::NoSuchBackup(alder_backup::BackupId::new(7)))
+    );
+}
+
+#[test]
 fn a_restore_asks_when_files_differ_and_replaces_only_when_told() {
     let (root, drive) = setup();
     let e = engine(root.path(), "home", &drive);

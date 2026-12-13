@@ -42,8 +42,8 @@ struct Shared {
     job: Option<Status>,
     cancel: Arc<AtomicBool>,
     generation: u64,
-    /// The backups the last `find` returned, by id.
-    found: Vec<PathBuf>,
+    /// The backups every `find` returned, by id (an id is made from where the backup is kept).
+    found: std::collections::BTreeMap<u64, PathBuf>,
     last_use: Instant,
 }
 
@@ -119,7 +119,7 @@ impl Engine {
                 job: None,
                 cancel: Arc::new(AtomicBool::new(false)),
                 generation: 0,
-                found: Vec::new(),
+                found: std::collections::BTreeMap::new(),
                 last_use: Instant::now(),
             })),
             listeners: RefCell::new(Vec::new()),
@@ -382,7 +382,9 @@ impl Backup for Engine {
         self.touch();
         let folder = self.folder_of(location).ok_or(BackupError::NotConnected)?;
         let found = find(&folder);
-        lock(&self.shared).found = found.iter().map(|(_, dir)| dir.clone()).collect();
+        lock(&self.shared)
+            .found
+            .extend(found.iter().map(|(f, dir)| (f.id.get(), dir.clone())));
         Ok(found.into_iter().map(|(f, _)| f).collect())
     }
 
@@ -470,12 +472,30 @@ impl Backup for Engine {
 
 impl Engine {
     fn backup_of(&self, id: BackupId) -> Result<PathBuf, BackupError> {
-        let index = usize::try_from(id.get()).unwrap_or(usize::MAX);
-        lock(&self.shared)
-            .found
-            .get(index)
-            .cloned()
-            .ok_or(BackupError::NoSuchBackup(id))
+        let known = |this: &Self| lock(&this.shared).found.get(&id.get()).cloned();
+        if let Some(dir) = known(self) {
+            return Ok(dir);
+        }
+        // This service may have started since the id was given out (it exits when idle): look
+        // where backups are kept, the configured location and the top of every drive.
+        self.look_everywhere();
+        known(self).ok_or(BackupError::NoSuchBackup(id))
+    }
+
+    fn look_everywhere(&self) {
+        let mut folders: Vec<PathBuf> = Vec::new();
+        if let Some(location) = self.current().location {
+            folders.extend(self.folder_of(&location));
+        }
+        if let Ok(volumes) = self.volumes.volumes() {
+            folders.extend(volumes.iter().map(|v| join(StdPath::new("/"), &v.mount)));
+        }
+        for folder in folders {
+            let found = find(&folder);
+            lock(&self.shared)
+                .found
+                .extend(found.into_iter().map(|(f, dir)| (f.id.get(), dir)));
+        }
     }
 }
 

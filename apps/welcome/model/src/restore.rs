@@ -127,6 +127,11 @@ pub enum Event {
     BackPressed,
     /// Done in step 4.
     DonePressed,
+    /// A restore that this dialog did not start is running (the dialog was closed and opened
+    /// again, or Welcome was): follow it.
+    Attached(Status),
+    /// Open Groves, from the result.
+    OpenGrovesPressed,
 }
 
 /// What the app should do.
@@ -140,6 +145,10 @@ pub enum Command {
     Start(BackupId, Option<Choice>),
     /// Stop the running job.
     CancelJob,
+    /// Ask whether a restore is already running.
+    CheckRunning,
+    /// Open the Groves app.
+    OpenGroves,
     /// Close the dialog.
     Close,
 }
@@ -151,6 +160,7 @@ pub fn step(mut s: Restore, event: Event) -> (Restore, Vec<Command>) {
         Event::Opened => {
             s = Restore::default();
             out.push(Command::Scan);
+            out.push(Command::CheckRunning);
         }
         Event::DrivesChanged => {
             if s.step == Step::Choose {
@@ -270,6 +280,22 @@ pub fn step(mut s: Restore, event: Event) -> (Restore, Vec<Command>) {
             Step::Choose | Step::Review => out.push(Command::Close),
             Step::Done => {}
         },
+        Event::Attached(status) => {
+            if s.step == Step::Choose
+                && let Status::Running(Job::Restoring, progress) = status
+            {
+                s.step = Step::Running;
+                s.started = true;
+                s.progress = Some(progress);
+                s.ending = None;
+                s.problem = None;
+            }
+        }
+        Event::OpenGrovesPressed => {
+            if s.step == Step::Done {
+                out.push(Command::OpenGroves);
+            }
+        }
         Event::DonePressed => {
             if s.step == Step::Done {
                 out.push(Command::Close);

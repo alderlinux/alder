@@ -124,6 +124,8 @@ pub enum Body {
         line: Text,
         /// Each grove.
         groves: Vec<GroveLine>,
+        /// Whether a grove failed, so the result offers Groves, where it can be tried again.
+        open_groves: bool,
     },
 }
 
@@ -448,6 +450,10 @@ fn done_body(s: &Restore) -> Body {
                 ok: true,
                 heading: Text::new("Your files are back"),
                 line: Text::new(line),
+                open_groves: o
+                    .groves
+                    .iter()
+                    .any(|(_, state)| matches!(state, GroveState::Failed(_))),
                 groves: lines,
             }
         }
@@ -462,6 +468,7 @@ fn done_body(s: &Restore) -> Body {
                     files(done)
                 )),
                 groves: Vec::new(),
+                open_groves: false,
             }
         }
         None => Body::Done {
@@ -469,6 +476,7 @@ fn done_body(s: &Restore) -> Body {
             heading: Text::new("The restore did not finish"),
             line: Text::new(String::new()),
             groves: Vec::new(),
+            open_groves: false,
         },
     }
 }
