@@ -28,3 +28,5 @@ KWin 6.8.4 in the dev VM, `alder-appearance serve` started by hand, a hot-plugge
 | `leftHanded` set by hand on `event5` with an empty `input.toml`, service restarted | Still true: a key Alder never set is left alone. |
 
 Not exercised: a touchpad (the VM has none), so the touchpad keys are covered by the conformance suite and the stub bus only.
+
+Clean up afterwards: delete `~/.config/alder/input.toml` in the guest. Its home persists across refreshes, and `left_handed = true` swaps left and right for every later click check (#841). `image/vm/click.sh` warns when it finds it.
