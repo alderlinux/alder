@@ -378,6 +378,72 @@ pub fn parse_wpctl_volume(out: &str) -> Option<Volume> {
     Some(Volume::from_fraction(f, muted))
 }
 
+/// One audio output.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sink {
+    pub id: u32,
+    pub name: String,
+    /// The output sound plays on now.
+    pub default: bool,
+}
+
+/// The outputs in `wpctl status`: the lines of the "Sinks:" section, each
+/// `│  *   47. Built-in Audio Analog Stereo  [vol: 0.40]` with `*` marking the default. Anything
+/// that does not read so is skipped, so a changed layout is no outputs and not a wrong one.
+pub fn parse_wpctl_sinks(status: &str) -> Vec<Sink> {
+    let tree = |c: char| c.is_whitespace() || matches!(c, '│' | '├' | '└' | '─');
+    let mut sinks = Vec::new();
+    let mut inside = false;
+    for line in status.lines() {
+        let body = line.trim_start_matches(tree);
+        if body.trim_end() == "Sinks:" {
+            inside = true;
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        if body.trim().is_empty() || body.trim_end().ends_with(':') {
+            break;
+        }
+        let (default, rest) = match body.strip_prefix('*') {
+            Some(r) => (true, r.trim_start()),
+            None => (false, body),
+        };
+        let Some((id, name)) = rest.split_once(". ") else {
+            continue;
+        };
+        let Ok(id) = id.trim().parse::<u32>() else {
+            continue;
+        };
+        let name = name.split("[vol").next().unwrap_or(name).trim();
+        if !name.is_empty() {
+            sinks.push(Sink {
+                id,
+                name: name.to_owned(),
+                default,
+            });
+        }
+    }
+    sinks
+}
+
+/// The audio outputs now, through `wpctl`; none when it is not there.
+pub fn sinks() -> Vec<Sink> {
+    Command::new("wpctl")
+        .arg("status")
+        .output()
+        .map(|o| parse_wpctl_sinks(&String::from_utf8_lossy(&o.stdout)))
+        .unwrap_or_default()
+}
+
+/// Plays on output `id` from now on.
+pub fn set_default_sink(id: u32) {
+    run(Command::new("wpctl")
+        .args(["set-default", &id.to_string()])
+        .status());
+}
+
 /// Run a `wpctl` command; a failure is logged, the panel re-reads the volume afterwards.
 fn run(status: std::io::Result<std::process::ExitStatus>) {
     if let Err(e) = status {
@@ -409,6 +475,35 @@ pub fn toggle_mute() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const STATUS: &str = "PipeWire 'pipewire-0' [1.4.9]\n\nAudio\n ├─ Devices:\n │      46. Built-in Audio                      [alsa]\n │\n ├─ Sinks:\n │  *   47. Built-in Audio Analog Stereo        [vol: 0.40]\n │      48. HDMI / DisplayPort                  [vol: 1.00 MUTED]\n │\n ├─ Sink endpoints:\n │\n └─ Streams:\n";
+
+    #[test]
+    fn the_outputs_are_read_from_the_sinks_section_only() {
+        let got = parse_wpctl_sinks(STATUS);
+        assert_eq!(
+            got,
+            [
+                Sink {
+                    id: 47,
+                    name: "Built-in Audio Analog Stereo".into(),
+                    default: true
+                },
+                Sink {
+                    id: 48,
+                    name: "HDMI / DisplayPort".into(),
+                    default: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn no_outputs_and_odd_text_are_no_outputs() {
+        assert!(parse_wpctl_sinks("").is_empty());
+        assert!(parse_wpctl_sinks("Audio\n ├─ Sinks:\n │\n").is_empty());
+        assert!(parse_wpctl_sinks("Sinks:\n x. nonsense\n   . \n").is_empty());
+    }
 
     #[test]
     fn parses_wpctl() {
