@@ -19,8 +19,8 @@
 
 use alder_fileops_kernel as kernel;
 pub use alder_fileops_kernel::{
-    Answer, Command as KernelCommand, Conflict, DeletePermit, EntryId as JobEntry, Event, Progress,
-    ReplacePermit, Rest,
+    Answer, Command as KernelCommand, Conflict, DeletePermit, EntryId as JobEntry, Event, Policy,
+    Progress, ReplacePermit, Rest,
 };
 use alder_view as view;
 
@@ -503,6 +503,34 @@ impl JobMachine {
     }
 }
 
+/// How many entries in a row may fail, after earlier ones went through, before the place is
+/// taken to be gone. A drive pulled out from under a copy does not always answer `NotFound` at
+/// once: the file system turns read-only first, so for a moment every write is refused with
+/// `PermissionDenied` or `Io` while the mount is still listed (seen in the VM, #803).
+pub const FAILURES_BEFORE_GONE: u32 = 5;
+
+/// Counts what an effect loop sees, for the one case [`JobMachine::place_gone`] cannot tell from
+/// the error alone: a place that kept working and then refuses everything.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Streak {
+    worked: bool,
+    failed_in_a_row: u32,
+}
+
+impl Streak {
+    /// Notes the outcome of one effect (`None` for success); `true` when the last
+    /// [`FAILURES_BEFORE_GONE`] effects in a row all failed after an earlier one worked.
+    pub fn saw(&mut self, error: Option<&FsError>) -> bool {
+        if error.is_none() {
+            self.worked = true;
+            self.failed_in_a_row = 0;
+            return false;
+        }
+        self.failed_in_a_row = self.failed_in_a_row.saturating_add(1);
+        self.worked && self.failed_in_a_row >= FAILURES_BEFORE_GONE
+    }
+}
+
 /// The machine: the next state and the command to carry out. Total.
 pub fn step(mut machine: JobMachine, event: Event) -> (JobMachine, JobCommand) {
     let Some(job) = machine.job.take() else {
@@ -674,6 +702,7 @@ pub fn run<F: Tree + Trash>(
     let mut idle_in_a_row = 0u32;
     let mut finished = false;
     let mut place_lost = None;
+    let mut streak = Streak::default();
     // Every entry takes a bounded number of events: a transfer, a sync, a removal, a failure, an
     // answer or two and the pumps between them.
     let budget = machine.info.len().saturating_mul(12).saturating_add(16);
@@ -730,8 +759,11 @@ pub fn run<F: Tree + Trash>(
                 match execute(fs, other) {
                     Some(done) => {
                         let mut event = done.event;
+                        let streak_says = streak.saw(done.error.as_ref().map(|e| &e.1));
                         if let Some(e) = done.error {
-                            if place_lost.is_none() && machine.place_gone(fs, e.0, &e.1) {
+                            if place_lost.is_none()
+                                && (streak_says || machine.place_gone(fs, e.0, &e.1))
+                            {
                                 event = Event::Lost(e.0);
                                 place_lost = Some(e.clone());
                             }

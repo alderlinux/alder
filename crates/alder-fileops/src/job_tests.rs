@@ -494,3 +494,24 @@ fn a_missing_file_does_not_stop_the_others() {
     assert!(ran.place_lost.is_none());
     assert_eq!(names(&fs, "/home/me/Pictures"), ["b.jpg"]);
 }
+
+/// A place that never worked is not "gone": a read-only destination refuses the first file and
+/// the rest alike, and each is reported. One that worked and then refuses five in a row is.
+#[test]
+fn a_place_that_worked_and_then_refuses_everything_is_taken_as_gone() {
+    let refused = FsError::PermissionDenied(p("/run/media/me/STICK/x"));
+    let mut never = Streak::default();
+    assert!((0..20).all(|_| !never.saw(Some(&refused))));
+    let mut was = Streak::default();
+    assert!(!was.saw(None));
+    for _ in 0..FAILURES_BEFORE_GONE - 1 {
+        assert!(!was.saw(Some(&refused)));
+    }
+    assert!(was.saw(Some(&refused)));
+    // One success in between starts the count again.
+    let mut flaky = Streak::default();
+    for _ in 0..4 {
+        assert!(!flaky.saw(Some(&refused)));
+        assert!(!flaky.saw(None));
+    }
+}
