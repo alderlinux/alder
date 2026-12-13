@@ -47,6 +47,8 @@ impl Style {
         .files separator {{ background: @alder-hairline; }}
         .files .files-project {{ margin: {pad}px {pad}px 0; padding: {pad_v}px; border: {line}px solid @alder-hairline; border-radius: {card}px; background: @alder-paper-raised; }}
         .files .files-project-icon {{ padding: {gap}px; margin-right: {pad_v}px; color: @alder-ink-2; background: @alder-fill-1; border-radius: {chip}px; }}
+        .files .files-grove-title {{ margin-bottom: {half}px; }}
+        .files .files-grove-title .alder-chip, .files .files-project > .alder-btn {{ margin-right: {gap}px; }}
         .files .files-project-name {{ font-weight: bold; }}
         .files .files-branch, .files .files-badge {{ padding: {line}px {half}px; border-radius: {chip}px; font-size: {small}px; font-variant-numeric: tabular-nums; }}
         .files .files-branch {{ margin-left: {gap}px; color: @alder-ink-2; background: @alder-fill-1; }}

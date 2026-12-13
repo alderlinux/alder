@@ -9,24 +9,27 @@ use crate::messages::bytes;
 /// The caller supplies the order, identity, location and appearance of groves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grove {
-    /// Stable name for the row id and the chip.
-    pub name: GroveName,
+    /// Original port row, also used by shared handoff planning.
+    pub info: groves_core::port::GroveInfo,
     /// The folder represented by this row.
     pub home: Path,
     /// Monogram supplied by the port.
     pub monogram: Monogram,
     /// Token role for the monogram.
     pub dye: Dye,
-    /// Whether to show a running dot.
-    pub running: bool,
 }
 
 impl Grove {
+    fn running(&self) -> bool {
+        use groves_core::port::GroveState;
+        matches!(self.info.state, GroveState::Running | GroveState::Updating)
+    }
+
     pub(crate) fn chip(&self) -> Chip {
         Chip::Grove {
             monogram: self.monogram,
             dye: self.dye,
-            name: Text::new(self.name.as_str()),
+            name: Text::new(self.info.name.as_str()),
         }
     }
 }
@@ -127,15 +130,15 @@ impl Places {
         {
             let mut rows = Vec::new();
             for grove in groves {
-                let id = RowId::new(format!("g-{}", grove.name))?;
-                if active == Some(&grove.name) {
+                let id = RowId::new(format!("g-{}", grove.info.name))?;
+                if active == Some(&grove.info.name) {
                     selected = Some(id.clone());
                 }
                 rows.push(row(
                     id,
                     Lead::Grove(grove.monogram, grove.dye),
-                    grove.name.as_str(),
-                    Trailing::Dot(if grove.running {
+                    grove.info.name.as_str(),
+                    Trailing::Dot(if grove.running() {
                         Tone::Ok
                     } else {
                         Tone::Neutral

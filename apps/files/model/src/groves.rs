@@ -7,7 +7,7 @@ use alder_view::{Dye, Monogram};
 use groves_core::{
     curated::Tile,
     location::Roots,
-    port::{GroveInfo, GroveState, Groves, PortError, Subscription},
+    port::{GroveInfo, Groves, PortError, Subscription},
 };
 
 use crate::Grove;
@@ -27,7 +27,6 @@ fn place(info: GroveInfo) -> Result<Grove, PortError> {
         .to_str()
         .ok_or_else(|| PortError::Malformed("non-UTF-8 grove home".into()))?;
     Ok(Grove {
-        name: info.name,
         home: Path::parse(home).map_err(|e| PortError::Malformed(e.to_string()))?,
         monogram: Monogram::new(info.monogram).map_err(|e| PortError::Malformed(e.to_string()))?,
         dye: match info.dye {
@@ -38,7 +37,7 @@ fn place(info: GroveInfo) -> Result<Grove, PortError> {
             Tile::Moss => Dye::Moss,
             Tile::Heather => Dye::Heather,
         },
-        running: matches!(info.state, GroveState::Running | GroveState::Updating),
+        info,
     })
 }
 

@@ -11,6 +11,15 @@ use crate::{
 };
 
 const HOME: &str = "/home/rowan";
+const RUST: &str = "/home/rowan/Groves/rust";
+const RUST_FOLDERS: [(&str, u32, u64); 5] = [
+    ("Projects", 0, 1_797_149_640_000),
+    ("scratch", 23, 1_797_149_580_000),
+    ("bench", 8, 1_797_149_520_000),
+    ("Downloads", 2, 1_797_149_460_000),
+    ("crates-cache", 0, 1_797_149_400_000),
+];
+const CACHE_SIZE: Size = Size::new(1_400_000_000);
 const PROJECT: &str = "/home/rowan/Projects/alder";
 const BUILD_SIZE: Size = Size::new(18_200_000_000);
 // 13 December 2026, 08:14 UTC. MemFs accepts file times, but folder times
@@ -37,7 +46,7 @@ pub fn empty() -> State {
     State::default()
 }
 
-fn tree() -> Result<MemFs, alder_fileops::BuildError> {
+fn tree(grove_rust: bool) -> Result<MemFs, alder_fileops::BuildError> {
     let mut fs = MemFs::build()
         .volume(
             "/",
@@ -48,7 +57,14 @@ fn tree() -> Result<MemFs, alder_fileops::BuildError> {
             VolumeSpec::new("KINGSTON", Size::new(32_000_000_000)).ejectable(),
         )
         // The rest of the laptop, sparse. MemFs computes free space from actual sizes.
-        .file("/var/other", FileSpec::sized(Size::new(281_499_180_448)))
+        .file(
+            "/var/other",
+            FileSpec::sized(Size::new(if grove_rust {
+                272_099_180_448
+            } else {
+                281_499_180_448
+            })),
+        )
         .folder(&format!("{HOME}/Desktop"))
         .folder(&format!("{HOME}/Public"));
     for (name, count) in [
@@ -89,7 +105,43 @@ fn tree() -> Result<MemFs, alder_fileops::BuildError> {
             FileSpec::sized(Size::new(bytes)).modified(Mtime::new(modified)),
         );
     }
-    fs = fs.folder(&format!("{HOME}/Groves/rust/src"));
+    if grove_rust {
+        for (folder, count, _) in RUST_FOLDERS {
+            fs = fs.folder(&format!("{RUST}/{folder}"));
+            for n in 1..=count {
+                fs = fs.file(&format!("{RUST}/{folder}/item-{n}"), FileSpec::text(""));
+            }
+        }
+        fs = fs
+            .file(
+                &format!("{RUST}/crates-cache/archive"),
+                FileSpec::sized(CACHE_SIZE),
+            )
+            .file(
+                &format!("{RUST}/.cargo/cache"),
+                FileSpec::sized(Size::new(7_997_859_380)),
+            )
+            .folder(&format!("{RUST}/.rustup"));
+        for n in 1..=16 {
+            fs = fs.file(&format!("{RUST}/.hidden-{n}"), FileSpec::text(""));
+        }
+        for (name, bytes, modified) in [
+            ("flamegraph.svg", 1_800_000, 1_797_149_340_000),
+            ("tokenizer.rs", 6_000, 1_797_149_280_000),
+            ("perf-notes.md", 2_000, 1_797_149_220_000),
+            ("rust-toolchain.toml", 140, 1_797_149_160_000),
+            ("build.log", 310_000, 1_797_149_100_000),
+            ("hyperfine.json", 22_000, 1_797_149_040_000),
+            ("ideas.txt", 480, 1_797_148_980_000),
+        ] {
+            fs = fs.file(
+                &format!("{RUST}/{name}"),
+                FileSpec::sized(Size::new(bytes)).modified(Mtime::new(modified)),
+            );
+        }
+    } else {
+        fs = fs.folder(&format!("{RUST}/src"));
+    }
     for (name, ..) in GROVES {
         fs = fs.folder(&format!("{HOME}/Groves/{name}"));
     }
@@ -123,20 +175,31 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
     let mut entries = Vec::new();
     let location = path.to_string();
     let in_home = location == HOME;
+    let mut hidden = 0usize;
     for entry in fs.list(path)? {
+        if location == RUST && entry.name.as_str().starts_with('.') {
+            hidden = hidden.saturating_add(1);
+            continue;
+        }
         let mut item = Item::from(entry);
         if item.entry.kind == EntryKind::Folder {
             let count = fs.details(&path.join(&item.entry.name))?.items;
-            if location == PROJECT
-                && let Some((_, _, millis)) = PROJECT_FOLDERS
-                    .iter()
-                    .find(|(name, ..)| *name == item.entry.name.as_str())
+            let folders = match location.as_str() {
+                PROJECT => &PROJECT_FOLDERS[..],
+                RUST => &RUST_FOLDERS[..],
+                _ => &[],
+            };
+            if let Some((_, _, millis)) = folders
+                .iter()
+                .find(|(name, ..)| *name == item.entry.name.as_str())
             {
                 item.entry.mtime = Mtime::new(*millis);
             }
             item.starred = in_home && item.entry.name.as_str() == "Projects";
             item.contents = match (in_home, item.entry.name.as_str()) {
                 (true, "Projects") => count.map(Contents::Repositories),
+                (_, "Projects") if location == RUST => Some(Contents::Projects),
+                (_, "crates-cache") if location == RUST => Some(Contents::Aggregate(CACHE_SIZE)),
                 (_, "target") if location == PROJECT => Some(Contents::Aggregate(BUILD_SIZE)),
                 _ => count.map(Contents::Items),
             };
@@ -148,6 +211,11 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
         now: Timestamp::from_millis(NOW),
         offset: UtcOffset::UTC,
         project: project_context(path),
+        grove_notes: (hidden > 0).then(|| crate::doors::HomeNotes {
+            detail: Text::new("Fedora 45, limited to 6 cores and 8 GB."),
+            used: Size::new(9_400_000_000),
+            hidden: Text::new(format!("{hidden} hidden (.cargo, .rustup, …)")),
+        }),
     })
 }
 
@@ -156,6 +224,11 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
 /// # Errors
 /// Reports invalid fixture data and failures to load the initial places and listing.
 pub fn home() -> Result<(State, MemFs), Box<dyn Error>> {
+    home_with(&groves(), false)
+}
+
+/// The scripted service for the sample sidebar, header and handoffs.
+pub fn groves() -> FakeGroves {
     let rows = GROVES.map(|(name, image, state, _)| Row {
         name: name.into(),
         image: image.into(),
@@ -163,7 +236,16 @@ pub fn home() -> Result<(State, MemFs), Box<dyn Error>> {
         updates: -1,
         is_default: false,
     });
-    home_with(&FakeGroves::new(format!("{HOME}/Groves"), &rows))
+    FakeGroves::new(format!("{HOME}/Groves"), &rows)
+}
+
+/// Start the sample window with its recorded availability, never a live port.
+pub fn service_for(state: &State) -> FakeGroves {
+    if state.places.groves.is_some() {
+        groves()
+    } else {
+        FakeGroves::unavailable()
+    }
 }
 
 /// The same folders and places as Home, but with the Groves service absent.
@@ -171,21 +253,32 @@ pub fn home() -> Result<(State, MemFs), Box<dyn Error>> {
 /// # Errors
 /// Reports invalid fixture data or a failed listing.
 pub fn home_no_groves() -> Result<(State, MemFs), Box<dyn Error>> {
-    home_with(&FakeGroves::unavailable())
+    home_with(&FakeGroves::unavailable(), false)
 }
 
-fn home_with(service: &FakeGroves) -> Result<(State, MemFs), Box<dyn Error>> {
-    let fs = tree()?;
+/// Refresh a sample while retaining the drawing's distribution initials.
+///
+/// # Errors
+/// Refuses an incomplete or malformed script.
+pub fn sample_places(service: &FakeGroves) -> Result<Option<Vec<crate::Grove>>, Box<dyn Error>> {
     let mut groves = crate::groves::snapshot(service)?;
     // The drawing uses distro letters; real port monograms are name initials.
     if let Some(rows) = &mut groves {
-        if rows.len() != GROVES.len() {
-            return Err("incomplete grove fixture".into());
-        }
-        for (grove, (_, _, _, letter)) in rows.iter_mut().zip(GROVES) {
-            grove.monogram = Monogram::new(letter)?;
+        for grove in rows {
+            if let Some((_, _, _, letter)) = GROVES
+                .iter()
+                .find(|(name, ..)| *name == grove.info.name.as_str())
+            {
+                grove.monogram = Monogram::new(*letter)?;
+            }
         }
     }
+    Ok(groves)
+}
+
+fn home_with(service: &FakeGroves, grove_rust: bool) -> Result<(State, MemFs), Box<dyn Error>> {
+    let fs = tree(grove_rust)?;
+    let groves = sample_places(service)?;
     let home = Path::parse(HOME)?;
     let places = Places {
         home: Some(home.clone()),
@@ -235,6 +328,26 @@ pub fn project() -> Result<(State, MemFs), Box<dyn Error>> {
     Ok((step(state, Event::ViewChanged(ViewMode::List)).0, fs))
 }
 
+/// The `15c` sample, visited through the Groves folder.
+///
+/// # Errors
+/// Reports invalid sample data or an unreadable listing.
+pub fn grove_rust() -> Result<(State, MemFs), Box<dyn Error>> {
+    let (state, fs) = home_with(&groves(), true)?;
+    let state = visit(
+        state,
+        &fs,
+        [Path::parse(&format!("{HOME}/Groves"))?, Path::parse(RUST)?],
+        "scratch",
+    )?;
+    let sort = crate::Sort {
+        field: crate::SortField::Modified,
+        descending: true,
+        folders_first: true,
+    };
+    Ok((step(state, Event::SortChanged(sort)).0, fs))
+}
+
 /// An unknown name gives `None`.
 ///
 /// # Errors
@@ -244,6 +357,7 @@ pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
         "empty" => Ok(Some(empty())),
         "home" => home().map(|(state, _)| Some(state)),
         "home-no-groves" => home_no_groves().map(|(state, _)| Some(state)),
+        "grove-rust" => grove_rust().map(|(state, _)| Some(state)),
         "project" => project().map(|(state, _)| Some(state)),
         _ => Ok(None),
     }
@@ -251,7 +365,6 @@ pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
 
 fn project_context(path: &Path) -> Option<crate::project::Project> {
     use crate::project::{self, Change, Changes, Checkout, FakeGit, GitStatus};
-    use alder_apps::{open::Snapshot, parse_entry};
     let root = Path::parse(PROJECT).ok()?;
     if path != &root {
         return None;
@@ -279,8 +392,20 @@ fn project_context(path: &Path) -> Option<crate::project::Project> {
         )]
         .into(),
     );
-    let apps = Snapshot {
+    let apps = catalogue()?;
+    let offers = project::offers(&Path::parse(HOME).ok()?, path, &apps, &[]);
+    project::project(git.checkout(path)?, &offers).ok()
+}
+
+/// The installed applications of the sample desk, never the user's catalogue.
+pub fn catalogue() -> Option<alder_apps::open::Snapshot> {
+    use alder_apps::{open::Snapshot, parse_entry};
+    Some(Snapshot {
         apps: vec![
+            parse_entry(
+                "dev.alderlinux.Groves",
+                "[Desktop Entry]\nType=Application\nName=Groves\n",
+            )?,
             parse_entry(
                 "dev.alderlinux.Terminal",
                 "[Desktop Entry]\nType=Application\nName=Terminal\n",
@@ -291,7 +416,5 @@ fn project_context(path: &Path) -> Option<crate::project::Project> {
             )?,
         ],
         ..Snapshot::default()
-    };
-    let offers = project::offers(&Path::parse(HOME).ok()?, path, &apps, &[]);
-    project::project(git.checkout(path)?, &offers).ok()
+    })
 }

@@ -38,6 +38,8 @@ pub enum Contents {
     Groves(u64),
     /// Repositories, when supplied by the caller.
     Repositories(u64),
+    /// An explicitly supplied Projects annotation in a grove.
+    Projects,
     /// A known total, supplied without walking the folder.
     Aggregate(Size),
 }
@@ -80,6 +82,7 @@ impl fmt::Display for Secondary {
         use Contents::{Groves, Items, Repositories};
         match *self {
             Self::Size(value) => value.fmt(f),
+            Self::Folder(Contents::Projects) => f.write_str("Your ~/Projects"),
             Self::Folder(Contents::Aggregate(total)) => bytes(total).fmt(f),
             Self::Folder(Items(0)) => f.write_str("Empty"),
             Self::Folder(Items(1)) => f.write_str("1 item"),

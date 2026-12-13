@@ -8,6 +8,8 @@
 | `home-no-groves` | Warm charcoal (default dark) | [home-no-groves-dark.png](home-no-groves-dark.png) | [15-files-home.png](../../../../design/mockups/15-files-home.png), same layout without the Groves section |
 | `project` | Light (checked first) | [project-light.png](project-light.png) | [15b-files-project-list.png](../../../../design/mockups/15b-files-project-list.png), project row and list |
 | `project` | Warm charcoal (default dark) | [project-dark.png](project-dark.png) | [15b-files-project-list.png](../../../../design/mockups/15b-files-project-list.png), project row and list structure; the reference is light |
+| `grove-rust` | Light (checked first) | [grove-rust-light.png](grove-rust-light.png) | [15c-files-grove-dark.png](../../../../design/mockups/15c-files-grove-dark.png), same structure; the reference is dark |
+| `grove-rust` | Warm charcoal (default dark) | [grove-rust-dark.png](grove-rust-dark.png) | [15c-files-grove-dark.png](../../../../design/mockups/15c-files-grove-dark.png) |
 
 These are headless GTK windows at 1300 × 828, scale 1, not a booted Alder
 session. The reference also shows the desktop, wallpaper, window shadow and
@@ -35,11 +37,11 @@ button is the **rust** chip and the next reads **src**. Clicking the chip
 returns to the grove home; the sidebar highlights rust at either level.
 Without the service the same path has text, not an invented chip. Unlike
 [15c-files-grove-dark.png](../../../../design/mockups/15c-files-grove-dark.png),
-the shared location omits the Home and Groves prefixes. Only the sidebar
-and path are compared with 15c: its home contents, state banner, doors and
-menu are not part of this change. The kit's chip replaces the first crumb's
-contents, preserving the named button and action. If the kit structure
-changes, the path still works as text. The chip has a smaller monogram and
+the shared location omits the Home and Groves prefixes. The sidebar
+and path were compared with 15c in #401; the home itself is compared below.
+The kit's chip replaces the first crumb's contents, preserving the named
+button and action. If the kit structure changes, the path still works as
+text. The chip has a smaller monogram and
 a pill background rather than the drawing's standalone distribution tile.
 
 In the private headless session, clicking **rust** in Home's sidebar, then
@@ -56,6 +58,61 @@ checks Creating → Running, Stop, Start, unavailability and removal while
 folder and volume replies are independent. The fake cannot insert a new name
 into an existing script. A second script adds **rust** in front of **work**
 through the same snapshot path; that insertion is not a simulated bus signal.
+
+## A grove’s home (#406)
+
+`grove-rust` opens the exact home of **rust**, with the scripted service
+reporting **Running**. There are **5 folders, 7 files** in Modified order,
+plus 18 hidden entries. The selected **scratch** has 23 children. This is a
+separate `MemFs` sample from the `src` navigation check above. No real
+Groves service, external application or user folder was used.
+
+The home uses the shared grove target; the menu uses the selected folder
+inside that grove. Terminal and VS Code must be offered in the confirmed
+grove, never on the host instead. **Open in Groves** targets the named
+grove itself. The app checks the current listing and service row, the
+folder and its ancestors, and the current catalogue again on activation.
+A launch after Start is checked again. Path-based launches cannot bind an
+inode atomically. Tests cover missing offers, removal (including during
+Start), a reused name with a different home and a replaced folder. A model
+test also checks that a pending folder action survives the expected
+Stopped → Running update, but not a subsequent stop, selection change,
+service loss or a new listing. A live service update racing a GTK redraw
+has not been exercised (#440).
+
+Differences from 15c:
+
+- The shared breadcrumb omits Home and Groves. The banner uses the kit's
+  compact chip and status pill, not the large standalone distribution tile.
+  Distribution initials (#902), Fedora 45, the limits, the Projects label,
+  hidden summary and 9.4 GB total are recorded sample data. `GroveInfo`
+  supplies no distribution details, limits, usage or bind information;
+  Files does not infer these from live paths. Real service wiring is #440.
+- The kit draws text buttons; the third says **Open in Groves**, not
+  **Groves**. The menu has **Open** and the two shared handoffs under
+  **In the rust grove**. It sits directly below `scratch`
+  rather than offset to its right, covering `perf-notes.md`. It is shorter
+  and narrower, with no distribution or app icons, keyboard hints, hover
+  highlight or extra menu commands.
+  No Open in another grove (#928), new tab, Copy path, Star, Rename or
+  Move to Trash is offered here.
+- Projects is a sample directory, not a link or shared mount. There is no
+  link badge, custom bench artwork or dimmed cache tile. Theme icons stand
+  in for the flame graph, page previews and type badges. The existing Home
+  differences in sidebar and header controls, typography, spacing, tile
+  and icon proportions and Trash badge apply here too.
+
+### Interaction checks (#406)
+
+In the private GTK session, the secondary button on a folder in Grid and
+on its Name in List opened the grove menu. The Menu key opened it for
+`scratch`. **Open** navigated into `rust › scratch` (23 files), keeping the
+chip and removing the banner. Choosing the Terminal action on `scratch`
+recorded a sample launch. On the stopped **sandbox** home, **Start** changed
+the pill and sidebar dot to running. In a fresh run the stopped Terminal
+handoff also started **sandbox** and showed the sample-action toast. The
+script uses `FakeGroves` and `FakeLauncher`, not D-Bus or external programs
+for these actions. Both #404 project captures reproduced byte for byte.
 
 ## Live local folders (#399)
 
@@ -213,6 +270,18 @@ for scheme in light dark; do
     image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/files/$fixture-$scheme.png" \
       --size 1300x828 --bus -- target/debug/alder-files --scheme "$scheme" --fixture "$fixture"
   done
+done
+```
+
+For the grove sample, use the same build and environment. Focus the
+selected tile with Left/Right, then open its actual folder menu:
+
+```sh
+for scheme in light dark; do
+  image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/files/grove-rust-$scheme.png" \
+    --size 1300x828 --bus --timeout 45 \
+    --then 'wtype -k Shift_L -s 100 -k Left -s 110 -k Right -s 120 -k Menu' --type '' \
+    -- target/debug/alder-files --scheme "$scheme" --fixture grove-rust
 done
 ```
 

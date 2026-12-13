@@ -36,6 +36,10 @@ pub struct BrowserView {
     pub location: Location,
     /// The chip of a confirmed grove, at its home and in its descendants.
     pub grove: Option<Chip>,
+    /// Only available at the confirmed home of a listed grove.
+    pub grove_home: Option<crate::doors::Doors>,
+    /// Supplied grove facts, if any.
+    pub grove_notes: Option<crate::doors::HomeNotes>,
     /// Which presentation is active.
     pub mode: ViewMode,
     /// Active column, direction and grouping.
@@ -65,6 +69,14 @@ impl BrowserView {
             let mut counts = self.status.clone();
             counts.space = None;
             return Some(format!("{counts} · {}", changes.summary()));
+        }
+        if let Some(notes) = &self.grove_notes {
+            let mut counts = self.status.clone();
+            counts.space = None;
+            return Some(format!(
+                "{counts} · {} in this grove",
+                crate::messages::bytes(notes.used)
+            ));
         }
         match self.load {
             Load::Idle => Some(self.status.to_string()),
@@ -152,11 +164,8 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             &crate::groves::roots(home),
         )
     });
-    let active = places
-        .groves
-        .iter()
-        .flatten()
-        .find(|g| location.grove() == Some(&g.name) && path.starts_with(&g.home));
+    let active = state.active_grove();
+    let grove_home = state.doors(None);
     let title = if places.home.as_ref() == Some(path) {
         "Home"
     } else {
@@ -169,9 +178,11 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         can_go_back: !state.back.is_empty(),
         can_go_forward: !state.forward.is_empty(),
         can_go_up: !path.is_root(),
-        sidebar: places.sidebar(path, active.map(|g| &g.name))?,
+        sidebar: places.sidebar(path, active.map(|g| &g.info.name))?,
         location,
         grove: active.map(Grove::chip),
+        grove_notes: grove_home.as_ref().and(state.listing.grove_notes.clone()),
+        grove_home,
         mode: state.mode,
         sort: state.sort,
         load: state.load.clone(),
