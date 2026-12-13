@@ -73,6 +73,11 @@
 //! (a new query cancels the one before it), the walk both the fake and the adapter use
 //! ([`search_walk::walk`], [`search_walk::Ignore`]) and [`MemSearch`], the fake over [`MemFs`].
 //!
+//! Compress and extract ([`archive`], #738): [`Staging`] (an archive job's first half: stage into a
+//! hidden folder, then the job machine's own move asks the conflicts and renames into place),
+//! [`archive::confine`] (F11: what an archive may write, and what is refused), [`Codec`] and
+//! [`MemCodec`], and the journal's [`journal::Journal::record_created`] (F13).
+//!
 //! The job machine ([`job`], #323): [`job::prepare`] (a [`job::Request`] to a [`job::Prepared`]
 //! through the ports), [`job::JobMachine`] and [`job::step`] (events in, [`job::JobCommand`]s
 //! out, plain data), [`job::execute`] and [`job::run`] (through [`Tree`] and [`Trash`]),
@@ -86,6 +91,8 @@
 //! reads a clock or an environment variable, or starts a process. The adapter's behaviour is
 //! pinned by the same words as `MemFs`'s: the method documentation of [`ports`].
 
+pub mod archive;
+mod archive_conformance;
 pub mod conformance;
 pub mod details;
 pub mod devices;
@@ -107,6 +114,7 @@ pub mod types;
 pub mod watch;
 
 pub use alder_fileops_kernel::DeletePermit;
+pub use archive::{ArchiveError, Codec, Format, MemCodec, Member, MemberKind, Refusal, Staging};
 pub use details::{Access, Cancel, Details, Measured, Permissions, Properties, RawAccess};
 pub use devices::{
     Device, DeviceAccess, DeviceEvent, DeviceId, DeviceKind, DeviceState, Devices, Secret,
@@ -134,6 +142,9 @@ pub use types::{
     PathError, RenameMode, Size, Stamp, TrashId, TrashItem, Volume, VolumeId, WriteMode,
 };
 pub use watch::{Change, Publisher, Subscription, Watch};
+
+#[cfg(test)]
+mod archive_tests;
 
 #[cfg(test)]
 mod conformance_tests;

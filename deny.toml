@@ -57,3 +57,10 @@ allow-git = []
 #                       standard-error formatter used when there is no journal. Default features
 #                       are off; `env-filter` brings `regex` and `matchers` (MIT or Apache-2.0).
 # No new licence and no new source: the allow list above is unchanged.
+
+# Archives (alder-archive, #738), the one place these are used. Added with their reasons:
+#   zip, tar            the formats' readers and writers; no network, no unsafe of ours. Features:
+#                       deflate through flate2 only (no AES, bzip2, lzma, xz, ppmd: not offered).
+#   flate2              gzip for tar.gz, and zip's deflate.
+#   zstd                tar.zst; builds the bundled libzstd (BSD-3-Clause, already allowed).
+# No new licence and no new source: the allow list above is unchanged.

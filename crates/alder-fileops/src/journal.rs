@@ -24,6 +24,13 @@ enum Step {
     Restore { item: TrashId, original: Path },
     /// Rename what is at `now` (which must still be `stamp`) back to `back`.
     Rename { now: Path, back: Path, stamp: Stamp },
+    /// Remove what a job created: a file only while it is `stamp`, a folder only when nothing
+    /// but what this action removes is in it (F13).
+    Remove {
+        path: Path,
+        stamp: Stamp,
+        folder: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +46,13 @@ enum What {
     RenameMany {
         count: usize,
     },
+    /// What an extract or a compress job made (#738); `replaced` entries were overwritten
+    /// under a permit and are not brought back.
+    Created {
+        extract: bool,
+        count: usize,
+        replaced: usize,
+    },
 }
 
 /// One undoable action.
@@ -51,7 +65,7 @@ pub struct Recorded {
 impl Recorded {
     /// How many items it covers.
     pub fn items(&self) -> usize {
-        if let What::RenameMany { count } = self.what {
+        if let What::RenameMany { count } | What::Created { count, .. } = self.what {
             count
         } else {
             self.steps.len()
@@ -132,6 +146,7 @@ impl Journal {
                     item: item.id,
                     original: item.original.clone(),
                 }),
+                Done::Replaced { .. } | Done::MadeFolder { .. } => {}
                 Done::Renamed { from, to, stamp } => {
                     trash = false;
                     steps.push(Step::Rename {
@@ -177,6 +192,43 @@ impl Journal {
             });
         }
         Ok(stamp)
+    }
+
+    /// Records what a finished archive job created (#738), so one Undo removes it and nothing
+    /// else: every entry the job's renames brought in (a folder that came whole is listed
+    /// entry by entry, with the stamps it has now), each removed only while it is as the job
+    /// left it. Entries replaced under a permit are counted, and not brought back. Nothing is
+    /// recorded if the job created nothing.
+    pub fn record_created<T: Tree>(&mut self, fs: &T, extract: bool, done: &[Done]) {
+        let mut found: Vec<(Path, Stamp, bool)> = Vec::new();
+        let mut replaced = 0_usize;
+        for d in done {
+            match d {
+                Done::Renamed { to, stamp, .. } => collect(fs, to, *stamp, &mut found),
+                Done::Replaced { .. } => replaced = replaced.saturating_add(1),
+                Done::MadeFolder { path, stamp } => found.push((path.clone(), *stamp, true)),
+                Done::Trashed(_) => {}
+            }
+        }
+        // Files first, then folders deepest first: the order they can be removed in.
+        found.sort_by_key(|(path, _, folder)| (*folder, std::cmp::Reverse(path.names().len())));
+        let count = found.len();
+        let steps = found
+            .into_iter()
+            .map(|(path, stamp, folder)| Step::Remove {
+                path,
+                stamp,
+                folder,
+            })
+            .collect();
+        self.push(Recorded {
+            what: What::Created {
+                extract,
+                count,
+                replaced,
+            },
+            steps,
+        });
     }
 
     /// Renames many entries as one undoable action (#824). Each pair is `(from, to)`; the
@@ -295,6 +347,21 @@ impl Journal {
             What::Move => format!("Moved {items}"),
             What::Rename { from, to } => format!("Renamed {from} to {to}"),
             What::RenameMany { .. } => format!("Renamed {items}"),
+            What::Created {
+                extract, replaced, ..
+            } => {
+                let mut text = if *extract {
+                    format!("Extracted {items}")
+                } else {
+                    "Made the archive".to_owned()
+                };
+                if *replaced > 0 {
+                    text.push_str(&format!(
+                        " ({replaced} replaced; Undo does not bring them back)"
+                    ));
+                }
+                text
+            }
         };
         let undo = view::Action::new(
             view::ActionId::new(ACTION_UNDO)?,
@@ -323,6 +390,7 @@ impl Journal {
                 Step::Rename { now, back, .. } => fs
                     .rename(now, back, crate::RenameMode::NoReplace)
                     .map(|_| ()),
+                Step::Remove { path, .. } => fs.remove(path),
             };
             match result {
                 Ok(()) => {
@@ -405,6 +473,23 @@ fn temporary_name<T: Tree>(fs: &T, at: &Path, batch: &[&(Path, Path)]) -> Result
     }
 }
 
+/// An entry the job created, and everything below it if it is a folder.
+fn collect<T: Tree>(fs: &T, path: &Path, stamp: Stamp, out: &mut Vec<(Path, Stamp, bool)>) {
+    let Ok(entry) = fs.stat(path) else {
+        return;
+    };
+    if entry.kind == EntryKind::Folder {
+        out.push((path.clone(), entry.stamp, true));
+        if let Ok(children) = fs.list(path) {
+            for child in children {
+                collect(fs, &path.join(&child.name), child.stamp, out);
+            }
+        }
+    } else {
+        out.push((path.clone(), stamp, false));
+    }
+}
+
 /// The id of the toast's Undo.
 pub const ACTION_UNDO: &str = "undo";
 
@@ -445,6 +530,36 @@ fn check<F: Tree + Trash>(fs: &F, steps: &[Step]) -> Result<(), UndoError> {
                 }
                 free(fs, original)?;
                 folder_there(fs, original)?;
+            }
+            Step::Remove {
+                path,
+                stamp,
+                folder,
+            } => {
+                let entry = match fs.stat(path) {
+                    Ok(entry) => entry,
+                    Err(FsError::NotFound(_) | FsError::NotAFolder(_)) => {
+                        return Err(UndoError::Changed(path.clone()));
+                    }
+                    Err(e) => return Err(UndoError::Failed(e)),
+                };
+                if *folder {
+                    // Only what this action removes may be in it.
+                    if entry.kind != EntryKind::Folder {
+                        return Err(UndoError::Changed(path.clone()));
+                    }
+                    for child in fs.list(path).map_err(UndoError::Failed)? {
+                        let at = path.join(&child.name);
+                        let ours = steps
+                            .iter()
+                            .any(|s| matches!(s, Step::Remove { path: p, .. } if *p == at));
+                        if !ours {
+                            return Err(UndoError::Changed(at));
+                        }
+                    }
+                } else if !entry.stamp.matches(stamp) {
+                    return Err(UndoError::Changed(path.clone()));
+                }
             }
             Step::Rename { now, back, stamp } => {
                 // The steps run one after another, so each sees what the earlier ones
