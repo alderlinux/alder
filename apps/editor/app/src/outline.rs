@@ -1,4 +1,5 @@
-//! A single debounced scan for the front Markdown buffer. Only text crosses to the worker.
+//! Outline and preview share one debounced snapshot of the front Markdown buffer.
+use crate::preview::{Page, Preview};
 use alder_editor_model::{DocumentId, Heading, Outline, current_heading};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
@@ -14,6 +15,7 @@ use std::{
 
 pub struct OutlinePane {
     pub root: gtk::Box,
+    pub preview: Preview,
     count: gtk::Label,
     viewport: gtk::Viewport,
     footer: gtk::Label,
@@ -34,6 +36,7 @@ struct Revision {
 }
 
 struct Rows {
+    preview: Option<Page>,
     headings: Vec<Heading>,
     buttons: BTreeMap<NonZeroU32, gtk::Button>,
     selected: Option<NonZeroU32>,
@@ -59,7 +62,8 @@ impl OutlinePane {
         root.append(&caption);
         root.append(&scroll);
         root.append(&footer);
-        Ok(Rc::new(Self {
+        let pane = Rc::new(Self {
+            preview: Preview::new(tokens),
             root,
             count,
             viewport,
@@ -69,12 +73,31 @@ impl OutlinePane {
             timer: RefCell::default(),
             running: Cell::default(),
             active: RefCell::default(),
-        }))
+        });
+        let weak = Rc::downgrade(&pane);
+        pane.preview.toggle.connect_toggled(move |_| {
+            if let Some(pane) = weak.upgrade() {
+                pane.refresh();
+            }
+        });
+        let settings = pane.root.settings();
+        let weak = Rc::downgrade(&pane);
+        let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |_| {
+            if let Some(pane) = weak.upgrade()
+                && pane.preview.root.is_visible()
+            {
+                pane.refresh();
+            }
+        });
+        pane.root
+            .add_weak_ref_notify_local(move || settings.disconnect(changed));
+        Ok(pane)
     }
 
     pub fn clear(&self) {
         self.cancel_timer();
         self.active.take();
+        self.preview.available(false);
         self.viewport.set_child(gtk::Widget::NONE);
         self.count.set_label("");
         self.footer.set_visible(false);
@@ -88,6 +111,7 @@ impl OutlinePane {
             self.cancel_timer();
             self.viewport.set_sensitive(false);
         }
+        self.preview.available(true);
         let revision = Rc::new(Revision {
             id,
             view: view.downgrade(),
@@ -99,11 +123,17 @@ impl OutlinePane {
     }
 
     pub fn changed(self: &Rc<Self>, id: DocumentId) {
+        if self.active.borrow().as_ref().is_some_and(|r| r.id == id) {
+            self.refresh();
+        }
+    }
+
+    fn refresh(self: &Rc<Self>) {
         let active = self.active.borrow().clone();
-        if let Some(revision) = active.filter(|r| r.id == id)
+        if let Some(revision) = active
             && let Some(view) = revision.view.upgrade()
         {
-            self.show(id, &view, revision.line.get());
+            self.show(revision.id, &view, revision.line.get());
         }
     }
 
@@ -132,15 +162,24 @@ impl OutlinePane {
                 pane.running.set(true);
                 let revision = Rc::downgrade(active);
                 let weak = weak.clone();
+                let preview = pane.preview.toggle.is_active();
                 glib::spawn_future_local(async move {
-                    let result = gio::spawn_blocking(move || Outline::from_markdown(&text)).await;
+                    let result = gio::spawn_blocking(move || {
+                        let outline = Outline::from_markdown(&text);
+                        let blocks = preview.then(|| alder_editor_model::preview::parse(&text));
+                        (outline, blocks)
+                    })
+                    .await;
                     let Some(pane) = weak.upgrade() else { return };
                     pane.running.set(false);
                     let Some(revision) = revision.upgrade() else {
                         return;
                     };
                     match result {
-                        Ok(Ok(outline)) => pane.install(&revision, outline),
+                        Ok((Ok(outline), blocks)) => {
+                            let preview = blocks.map(|blocks| pane.preview.install(blocks));
+                            pane.install(&revision, outline, preview);
+                        }
                         _ => {
                             pane.clear();
                             pane.count.set_label("Outline unavailable");
@@ -153,7 +192,7 @@ impl OutlinePane {
         self.timer.replace(Some(timer));
     }
 
-    fn install(&self, revision: &Rc<Revision>, outline: Outline) {
+    fn install(&self, revision: &Rc<Revision>, outline: Outline, preview: Option<Page>) {
         let weak = Rc::downgrade(revision);
         let kit = widgets::sidebar(
             &outline.sidebar,
@@ -203,6 +242,7 @@ impl OutlinePane {
         self.footer.set_label(outline.footer.as_str());
         self.footer.set_visible(true);
         revision.rows.replace(Some(Rows {
+            preview,
             headings: outline.headings,
             buttons,
             selected: None,
@@ -220,6 +260,9 @@ impl OutlinePane {
         let Some(rows) = rendered.as_mut() else {
             return;
         };
+        if let Some(page) = &rows.preview {
+            page.follow(line);
+        }
         let selected = current_heading(&rows.headings, line).map(|h| h.line);
         if rows.selected == selected {
             return;
@@ -305,6 +348,9 @@ mod tests {
                     .clone()
             };
             assert!(button(17).has_css_class("on"));
+            assert!(pane.preview.root.is_visible());
+            assert!(pane.preview.toggle.is_sensitive());
+            let lisbon = pane.preview.root.child().unwrap();
             let old = button(6);
             old.emit_clicked();
             assert_eq!(buffer.iter_at_mark(&buffer.get_insert()).line(), 5);
@@ -314,6 +360,7 @@ mod tests {
             assert!(!button(17).has_css_class("on"));
             pane.changed(groceries);
             assert!(settled());
+            assert_eq!(pane.preview.root.child(), Some(lisbon));
 
             buffer.insert_at_cursor("line\n");
             pane.changed(note);
@@ -323,6 +370,7 @@ mod tests {
             // Discard a scan already in flight, even when the same id comes back.
             let stale = Rc::downgrade(pane.active.borrow().as_ref().unwrap());
             pane.show(groceries, &second, NonZeroU32::MIN);
+            assert!(pane.preview.root.child().is_none());
             buffer.undo();
             pane.show(note, &first, strip.caret.line);
             assert!(stale.upgrade().is_none());
@@ -338,7 +386,24 @@ mod tests {
             assert_eq!(second.buffer().cursor_position(), 8);
             assert_eq!(buffer.iter_at_mark(&buffer.get_insert()).line(), 5);
             pane.changed(groceries);
+            wait(&|| pane.running.get());
+            pane.preview.toggle.set_active(false);
+            assert!(!pane.preview.root.is_visible());
+            pane.show(note, &first, strip.caret.line);
+            wait(&settled);
+            assert!(pane.preview.root.child().is_none());
+            assert!(!pane.preview.toggle.is_active());
+            assert_eq!(pane.count.text(), "5 headings");
+            pane.preview.toggle.set_active(true);
+            pane.preview.toggle.set_active(false);
+            pane.preview.toggle.set_active(true);
+            wait(&settled);
+            assert!(pane.preview.root.child().is_some());
+            assert!(!buffer.can_undo());
+            pane.changed(note);
             pane.clear();
+            assert!(!pane.preview.root.is_visible());
+            assert!(!pane.preview.toggle.is_sensitive());
             assert!(settled());
             assert!(pane.viewport.child().is_none());
         });

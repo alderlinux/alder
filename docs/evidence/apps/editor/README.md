@@ -1,5 +1,43 @@
 # Editor
 
+## Native Markdown preview (#385)
+
+| Fixture | Headless GTK window, 1300 × 828 | Mockup |
+| --- | --- | --- |
+| `lisbon`, light | [Light](lisbon-preview-light.png) | [17-editor.png](../../../../design/mockups/17-editor.png) |
+| `lisbon`, warm charcoal | [Dark](lisbon-preview-dark.png) | [17-editor.png](../../../../design/mockups/17-editor.png) (structure; the reference is light) |
+
+### What the marker and toggle mean
+
+The [preview model](../../../../apps/editor/model/src/preview.rs) groups each heading and its contents through the line before the next heading, regardless of depth. The copper bar marks that section's heading. Line 20 is in **Days** (17–22); line 23 starts **Food to try**. Before the first heading, or without headings, each standalone element has its own source span. No element is marked in a gap between these spans.
+
+Preview starts on for Markdown. The header toggle remembers its setting in this window; other languages hide the pane and disable the toggle. Source and preview scroll independently. Outline and preview share the front buffer's debounced snapshot and one worker. A tab change, edit or toggle invalidates the previous request. No preview parse is requested while hidden. GTK copies the input and creates the widgets on its own thread; parsing and building the block tree happen off-thread. No large-document performance budget was measured.
+
+The [native widgets](../../../../apps/editor/app/src/preview.rs) use plain labels with Pango attributes, never a web view or document-provided markup. Links are visual only, with no open action. Task checkboxes are insensitive and cannot edit the document. Unsupported structures such as HTML, images, fenced code and nested lists show as source text, not loaded content. No URI is opened. The parser is `pulldown-cmark` with default features off, enabling tables and task markers at parse time.
+
+### Comparison, light first
+
+- The two panes share the width equally, so the source is wider and the preview narrower than drawn. The serif title uses the brand family and display token. The heading sizes, leading, wrapping, margins, list spacing and bullet positions differ. The lead's bold text uses its paragraph colour. The checkboxes use the native disabled appearance; tick and border weights differ. Links have a solid underline. Table columns, rules, alignment, inline-code background and quote inset differ slightly. The code span has no rounded padding. The copper bar follows the section independently of the source's scroll position.
+- The [outline comparison](#markdown-outline-384) still applies to rows and metrics: **169 words · 1 min read**, not the illustrative 152, and no autosave claim. The [Markdown syntax and gutter differences](#generated-syntax-schemes-383) remain, including headings, delimiters, checked items, links, table, inline code, quote, native gutter and current-line band.
+- The [window chrome](#original-tabbed-window-381-before-syntax-highlighting) still differs in spacing, weights, icons, switch, tab close buttons, Notes chip and strip. The preview button is now active. Search and menu remain dim. These fullscreen captures omit the desktop, outer shadow, pointer and taskbar. Warm charcoal uses the same layout.
+
+### Reproduce the preview captures
+
+```sh
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CACHE_HOME=/src/target/xdg-cache'
+image/vm/dev-build.sh build --locked -p alder-editor --features fixture
+for scheme in light dark; do
+  image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/editor/lisbon-preview-$scheme.png" \
+    --size 1300x828 --with 'wtype -s 15000' -- target/debug/alder-editor --fixture lisbon --scheme "$scheme"
+done
+```
+
+### Behaviour checked
+
+In a disposable Fedora Sway session, clicked **Food to try**, then **Getting there**, and appended a word. Both the outline and preview changed. The toggle hid the preview and kept it hidden on **Groceries.md**. Showing it there produced an empty page, not the Lisbon text. Entered a new heading, checked and unchecked tasks, a link, an HTML span and an image reference: the link showed its label; the last two stayed literal. **Untitled 1** had no preview. Returning to Lisbon restored its own text and preview. Ctrl+Z removed the edit from both; Ctrl+W kept the unsaved tab open. No real files or external app were used.
+
+`cargo test --locked -p alder-editor --features fixture -- --ignored` on the disposable display also checked non-markup labels, insensitive checkboxes, marker movement and toggling during an in-flight scan. `xtask shot` makes [Alder's fonts](../../../../design/fonts) available. The separate pointer drill without that font setup showed Greek-looking fallback glyphs in the title; neither committed capture showed that problem. No booted image, desktop session or installed font setup was exercised.
+
 ## Markdown outline (#384)
 
 | Fixture | Headless GTK window, 1300 × 828 | Mockup |
@@ -15,6 +53,8 @@
 - The [original chrome differences](#original-tabbed-window-381-before-syntax-highlighting) remain: fullscreen without the desk or exterior shadow, slightly different header, switch and strip spacing, weights and icons, all tabs with a file icon and close button, filled Notes tag with pencil, dim preview/search/menu. The Outline is now populated. Warm charcoal uses the same layout.
 
 ### Reproduce the outline captures
+
+From the repository root at `bbfbb7e`, before the preview was added:
 
 ```sh
 export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=6 -e XDG_CACHE_HOME=/src/target/xdg-cache'

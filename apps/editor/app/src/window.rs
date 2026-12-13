@@ -51,7 +51,8 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     let folder = gtk::Box::new(gtk::Orientation::Vertical, 0);
     folder.append(&chrome::no_project().map_err(|e| e.to_string())?);
     let (side, show) = chrome::sidebar(&outline.root, &folder);
-    let header = chrome::Tabs::new(&window, &show).map_err(|e| e.to_string())?;
+    let header =
+        chrome::Tabs::new(&window, &show, &outline.preview.toggle).map_err(|e| e.to_string())?;
     let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     strip.add_css_class("editor-strip");
     let position = gtk::Label::new(None);
@@ -70,7 +71,11 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         .upcast::<gtk::Widget>();
     stack.add_child(&empty);
     content.append(&strip);
-    content.append(&stack);
+    let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    split.set_homogeneous(true);
+    split.append(&stack);
+    split.append(&outline.preview.root);
+    content.append(&split);
     let messages = adw::ToastOverlay::new();
     messages.set_child(Some(&content));
     window.set_content(Some(&widgets::app_window(

@@ -6,6 +6,7 @@
 mod chrome;
 mod commands;
 mod outline;
+mod preview;
 mod window;
 
 use alder_editor_model as model;
