@@ -49,6 +49,9 @@ unknown-git = "deny"
 # with its reason.
 allow-git = []
 
+# Editor (#381): sourceview5 and sourceview5-sys (MIT) bind Fedora's GtkSourceView 5
+# for the text buffer, undo, input methods and gutter. No new source or licence allowance.
+
 # Terminal (#365): vte4 and vte4-sys (MIT) bind Fedora's GTK 4 VTE widget, the only
 # terminal engine. v0_78 exposes shell properties. vte4 uses io-lifetimes (MIT or
 # Apache-2.0) for file descriptor ownership. No new source or licence allowance.

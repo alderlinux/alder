@@ -1,0 +1,332 @@
+//! Editor-specific contents of the kit frame: sidebar switch, document tabs and strip.
+use alder_editor_model::{Event, SaveState, Strip, Tab};
+use alder_tokens::Tokens;
+use alder_ui::widgets::{self, WindowAction};
+use alder_view::{
+    Action, ActionId, Chip, Header, HeaderForm, IconName, Label, Section, Sidebar, Text, Tool,
+    ViewError,
+};
+use libadwaita::{
+    self as adw,
+    gtk::{
+        self, Align,
+        Orientation::{Horizontal, Vertical},
+        gio, glib, pango,
+    },
+    prelude::*,
+};
+use std::rc::Rc;
+
+pub type SendEvent = Rc<dyn Fn(Event)>;
+
+fn image(glyph: &str, fallback: &str) -> gtk::Image {
+    gtk::Image::from_gicon(&gio::ThemedIcon::from_names(&[
+        &format!("{glyph}-symbolic"),
+        &format!("{fallback}-symbolic"),
+    ]))
+}
+
+fn button(glyph: &str, fallback: &str, name: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .child(&image(glyph, fallback))
+        .tooltip_text(name)
+        .has_frame(false)
+        .valign(Align::Center)
+        .build();
+    button.add_css_class("alder-tool");
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
+    button
+}
+
+pub fn sidebar() -> Result<(gtk::Box, gtk::Button), ViewError> {
+    let side = gtk::Box::new(Vertical, 0);
+    side.add_css_class("editor-side");
+    side.set_hexpand(false);
+    let head = gtk::Box::new(Horizontal, 0);
+    head.add_css_class("alder-header");
+    let hide = button("panel-left", "sidebar-show", "Hide sidebar");
+    hide.add_css_class("on");
+    let show = button("panel-left", "sidebar-show", "Show sidebar");
+    side.bind_property("visible", &show, "visible")
+        .invert_boolean()
+        .sync_create()
+        .build();
+    let weak = side.downgrade();
+    hide.connect_clicked(move |_| {
+        if let Some(side) = weak.upgrade() {
+            side.set_visible(false);
+        }
+    });
+    let weak = side.downgrade();
+    show.connect_clicked(move |_| {
+        if let Some(side) = weak.upgrade() {
+            side.set_visible(true);
+        }
+    });
+    head.append(&hide);
+    let pages = gtk::Stack::new();
+    pages.set_vexpand(true);
+    // #384 supplies the outline rows; this switch selects real, empty kit sidebars.
+    for name in ["Outline", "Folder"] {
+        let view = Sidebar::new(
+            Label::new(name)?,
+            None,
+            vec![Section {
+                heading: Some(Text::new(name)),
+                rows: Vec::new(),
+            }],
+            None,
+        )?;
+        pages.add_titled(&widgets::sidebar(&view, |_| {}, |_| {}), Some(name), name);
+    }
+    let switch = gtk::StackSwitcher::builder()
+        .stack(&pages)
+        .hexpand(true)
+        .valign(Align::Center)
+        .build();
+    switch.add_css_class("editor-switch");
+    head.append(&switch);
+    side.append(&head);
+    side.append(&pages);
+    Ok((side, show))
+}
+
+fn tools(window: &adw::ApplicationWindow) -> Result<gtk::Widget, ViewError> {
+    let mut trailing = Vec::new();
+    for (id, icon, title) in [
+        ("preview", "panel-right", "Markdown preview"),
+        ("search", "search", "Search"),
+        ("menu", "menu", "Main menu"),
+    ] {
+        let action = Action::new(ActionId::new(id)?, Text::new(title), Label::new(title)?)
+            .with_icon(IconName::new(icon)?)
+            .disabled();
+        trailing.push(Tool {
+            action,
+            active: false,
+        });
+    }
+    let header = Header {
+        leading: Vec::new(),
+        form: HeaderForm::Title(Text::new("")),
+        trailing,
+    };
+    let weak = window.downgrade();
+    let tools = widgets::header(
+        &header,
+        |_| {},
+        |_| {},
+        move |action| {
+            let Some(window) = weak.upgrade() else { return };
+            match action {
+                WindowAction::Close => window.close(),
+                WindowAction::Minimize => window.minimize(),
+                WindowAction::Maximize if window.is_maximized() => window.unmaximize(),
+                WindowAction::Maximize => window.maximize(),
+            }
+        },
+    );
+    tools.set_hexpand(false);
+    Ok(tools)
+}
+
+pub struct Tabs {
+    pub handle: gtk::WindowHandle,
+    viewport: gtk::Viewport,
+    row: gtk::Box,
+    pub add: gtk::Button,
+}
+
+impl Tabs {
+    pub fn new(window: &adw::ApplicationWindow, show: &gtk::Button) -> Result<Self, ViewError> {
+        let handle = gtk::WindowHandle::new();
+        let bar = gtk::Box::new(Horizontal, 0);
+        bar.add_css_class("editor-bar");
+        bar.append(show);
+        let row = gtk::Box::new(Horizontal, 0);
+        row.add_css_class("editor-tabs");
+        row.set_accessible_role(gtk::AccessibleRole::TabList);
+        let add = button("plus", "list-add", "New document (Ctrl+N)");
+        let viewport = gtk::Viewport::builder().child(&row).build();
+        bar.append(
+            &gtk::ScrolledWindow::builder()
+                .child(&viewport)
+                .propagate_natural_width(true)
+                .vscrollbar_policy(gtk::PolicyType::Never)
+                .build(),
+        );
+        bar.append(&add);
+        let space = gtk::Box::new(Horizontal, 0);
+        space.set_hexpand(true);
+        bar.append(&space);
+        bar.append(&tools(window)?);
+        handle.set_child(Some(&bar));
+        Ok(Self {
+            handle,
+            viewport,
+            row,
+            add,
+        })
+    }
+
+    pub fn show(&self, tabs: &[Tab], dispatch: &SendEvent) {
+        clear(&self.row);
+        for tab in tabs {
+            let item = gtk::Box::new(Horizontal, 0);
+            item.set_valign(Align::Center);
+            item.add_css_class("editor-tab");
+            let select = gtk::Button::new();
+            select.add_css_class("alder-tool");
+            select.set_accessible_role(gtk::AccessibleRole::Tab);
+            select.update_state(&[gtk::accessible::State::Selected(Some(tab.current))]);
+            let label = tab.name.as_str();
+            select.update_property(&[gtk::accessible::Property::Label(label)]);
+            let content = gtk::Box::new(Horizontal, 0);
+            content.add_css_class("tab-label");
+            content.append(&image("file-text", "text-x-generic"));
+            content.append(&gtk::Label::new(Some(label)));
+            if tab.status != SaveState::Saved {
+                let dot = gtk::Box::new(Horizontal, 0);
+                dot.set_valign(Align::Center);
+                dot.add_css_class("unsaved");
+                content.append(&dot);
+                select
+                    .update_property(&[gtk::accessible::Property::Description("Unsaved changes")]);
+            }
+            select.set_child(Some(&content));
+            let send = dispatch.clone();
+            let id = tab.id;
+            select.connect_clicked(move |_| send(Event::Select(id)));
+            item.append(&select);
+            let close = button("x", "window-close", &format!("Close {label}"));
+            close.add_css_class("close-tab");
+            let send = dispatch.clone();
+            close.connect_clicked(move |_| send(Event::Close(id)));
+            item.append(&close);
+            if tab.current {
+                item.add_css_class("current");
+                let viewport = self.viewport.downgrade();
+                item.add_tick_callback(move |item, _| {
+                    if item.width() == 0 {
+                        return glib::ControlFlow::Continue;
+                    }
+                    if let Some(viewport) = viewport.upgrade() {
+                        viewport.scroll_to(item, None);
+                    }
+                    glib::ControlFlow::Break
+                });
+            }
+            self.row.append(&item);
+        }
+    }
+}
+
+fn clear(row: &gtk::Box) {
+    while let Some(child) = row.first_child() {
+        row.remove(&child);
+    }
+}
+
+pub fn strip(row: &gtk::Box, strip: &Strip, position: &gtk::Label) {
+    clear(row);
+    if let Some(chip) = &strip.location {
+        let mut chip = chip.clone();
+        if let Chip::Tag {
+            icon: Some(icon), ..
+        } = &mut chip
+            && !gtk::IconTheme::for_display(&row.display())
+                .has_icon(&format!("{}-symbolic", icon.as_str()))
+            && let Ok(fallback) = IconName::new("document-edit")
+        {
+            *icon = fallback;
+        }
+        row.append(&widgets::chip(&chip));
+    }
+    let name = gtk::Label::builder()
+        .label(strip.name.as_str())
+        .hexpand(true)
+        .xalign(0.0)
+        .ellipsize(pango::EllipsizeMode::End)
+        .build();
+    name.add_css_class("filename");
+    row.append(&name);
+    row.append(&gtk::Label::new(Some(strip.language.label().as_str())));
+    row.append(position);
+    let status = match strip.status {
+        SaveState::Saved if strip.location.is_none() => "New",
+        SaveState::Saved => {
+            let check = image("check", "object-select");
+            check.add_css_class("saved");
+            row.append(&check);
+            "Saved"
+        }
+        SaveState::Edited => "Not saved",
+        SaveState::Saving => "Saving…",
+        SaveState::Conflicted => "Changed on disk",
+    };
+    let state = gtk::Label::new(Some(status));
+    state.add_css_class("save-state");
+    row.append(&state);
+}
+
+pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(), String> {
+    let app = |name| {
+        tokens
+            .app(name)
+            .ok_or_else(|| format!("missing app.{name}"))
+    };
+    let css = format!(
+        r#"
+.editor-bar {{ background: @alder-paper; box-shadow: inset 0 -{hair}px @alder-hairline; padding-left: {pad}px; }}
+.editor-side {{ min-width: {sidebar}px; background: @alder-paper-side; border-right: {hair}px solid @alder-hairline; }}
+.editor-bar .alder-tool:disabled {{ color: @alder-ink-2; }}
+.editor-side .alder-side {{ border: none; }}
+.editor-side .alder-header {{ padding: 0 {gap}px; border-spacing: {gap}px; }}
+.editor-switch {{ background: @alder-fill-2; border-radius: {radius}px; padding: {hair}px; }}
+.editor-switch button {{ min-width: 0; background: transparent; color: @alder-ink-2; border: none; box-shadow: none; min-height: {switch}px; padding: 0 {pad}px; border-radius: {chip}px; }}
+.editor-switch button:checked label {{ font-weight: bold; }}
+.editor-switch button:checked {{ background: @alder-paper-raised; color: @alder-ink; box-shadow: 0 0 0 {hair}px @alder-hairline; }}
+.editor-tabs {{ border-spacing: {small_gap}px; padding: 0 {hair}px; }}
+.editor-tab {{ min-height: {height}px; padding: 0 {gap}px 0 {pad}px; border-radius: {radius}px; }}
+.editor-tab label, .editor-switch label {{ font-weight: normal; }}
+.editor-tab .close-tab {{ margin-left: {space}px; }}
+.editor-tab.current {{ background: @alder-paper-raised; box-shadow: 0 0 0 {hair}px @alder-hairline; }}
+.editor-tab.current label, .editor-strip .filename {{ font-weight: bold; color: @alder-ink; }}
+.editor-tab image, .editor-strip {{ color: @alder-ink-3; }}
+.tab-label {{ border-spacing: {space}px; }}
+.editor-tab button.close-tab {{ min-width: {close}px; min-height: {close}px; }}
+.editor-tab button.close-tab image {{ -gtk-icon-size: {small}px; }}
+.editor-tab .unsaved {{ background: @alder-ink-2; min-width: {dot}px; min-height: {dot}px; border-radius: {pill}px; }}
+.editor-strip {{ min-height: {height}px; padding: 0 {inset}px; background: @alder-paper-raised; box-shadow: inset 0 -{hair}px @alder-hairline; border-spacing: {gap}px; }}
+.editor-strip .position {{ margin: 0 {space}px; }}
+.editor-strip .saved {{ color: @alder-ok; }}
+.editor-strip .save-state {{ color: @alder-ink-2; }}
+.editor-source, .editor-source * {{ font-family: "{mono}", monospace; font-size: {size}px; }}
+"#,
+        sidebar = app("sidebar-width")? + app("tool")? + app("header-gap")?,
+        hair = app("row-gap")?,
+        gap = app("crumb-gap")?,
+        pad = app("row-pad")?,
+        space = app("header-gap")?,
+        small_gap = app("tag-gap")?,
+        inset = app("banner-pad-start")?,
+        radius = tokens.radius("control"),
+        chip = tokens.radius("chip"),
+        pill = tokens.radius("pill"),
+        height = app("pathbar-height")?,
+        switch = app("pathbar-crumb-height")?,
+        dot = app("pill-dot")?,
+        close = app("chip-height")?,
+        small = app("icon-sm")?,
+        size = tokens.type_size("body"),
+        mono = tokens.font("mono").ok_or("missing mono family")?,
+    );
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(&css);
+    gtk::style_context_add_provider_for_display(
+        display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+    );
+    Ok(())
+}

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Alder Editor: the text editor on the desk (scaffold)"
+description = "Alder Editor: a tabbed GtkSourceView window"
 
 [[bin]]
 name = "alder-editor"
@@ -19,6 +19,11 @@ layer = "app"
 fixture = []
 
 [dependencies]
+alder-command = { path = "../../../crates/alder-command" }
+alder-theme-bridges = { path = "../../../crates/alder-theme-bridges" }
+alder-tokens = { path = "../../../crates/alder-tokens" }
+alder-view = { path = "../../../crates/alder-view" }
+sourceview5 = "0.11"
 alder-editor-model = { path = "../model" }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
