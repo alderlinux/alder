@@ -445,6 +445,46 @@ impl Panel {
         }
         content.append(&grid);
 
+        // ---- brightness: only where the screen has a backlight to set ----
+        let bright = if self.fixture {
+            Some(60)
+        } else {
+            self.session.as_ref().and_then(|s| s.brightness())
+        };
+        if let Some(percent) = bright {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            row.add_css_class("qs-sl");
+            let sun = gtk::Image::from_icon_name("display-brightness-symbolic");
+            sun.add_css_class("qs-end");
+            let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 1.0, 100.0, 1.0);
+            scale.set_hexpand(true);
+            scale.set_draw_value(false);
+            scale.set_value(f64::from(percent));
+            let pc = self.clone();
+            scale.connect_value_changed(move |s| {
+                pc.dragging.set(true);
+                if !pc.fixture
+                    && let Some(sess) = &pc.session
+                {
+                    sess.set_brightness(volume_from(s.value()));
+                }
+                let pc = pc.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
+                    pc.dragging.set(false);
+                });
+            });
+            // The volume row has an arrow at its end: leave its room so the two sliders line up.
+            let room = gtk::Button::new();
+            room.add_css_class("qs-end");
+            room.set_child(Some(&gtk::Image::from_icon_name("go-next-symbolic")));
+            room.set_opacity(0.0);
+            room.set_sensitive(false);
+            row.append(&sun);
+            row.append(&scale);
+            row.append(&room);
+            content.append(&row);
+        }
+
         // ---- volume ----
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         row.add_css_class("qs-sl");

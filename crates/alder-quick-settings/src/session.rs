@@ -17,6 +17,9 @@ const NOTIFYD_PATH: &str = "/dev/alderlinux/Notifyd";
 const KWIN: &str = "org.kde.KWin";
 const NIGHT_PATH: &str = "/org/kde/KWin/NightLight";
 const NIGHT: &str = "org.kde.KWin.NightLight";
+const POWER: &str = "org.kde.Solid.PowerManagement";
+const BRIGHTNESS_PATH: &str = "/org/kde/Solid/PowerManagement/Actions/BrightnessControl";
+const BRIGHTNESS: &str = "org.kde.Solid.PowerManagement.Actions.BrightnessControl";
 const PROPS: &str = "org.freedesktop.DBus.Properties";
 
 pub struct Session {
@@ -120,11 +123,64 @@ impl Session {
         }
     }
 
+    fn brightness_call(&self, method: &str, args: Option<&Variant>) -> Option<Variant> {
+        self.conn
+            .call_sync(
+                Some(POWER),
+                BRIGHTNESS_PATH,
+                BRIGHTNESS,
+                method,
+                args,
+                None,
+                gio::DBusCallFlags::NONE,
+                TIMEOUT_MS,
+                gio::Cancellable::NONE,
+            )
+            .ok()
+    }
+
+    /// The screen brightness in percent; `None` when the power service is not there or the
+    /// screen has nothing to set (a desktop monitor).
+    pub fn brightness(&self) -> Option<u8> {
+        let value = self
+            .brightness_call("brightness", None)?
+            .child_value(0)
+            .get::<i32>()?;
+        let max = self
+            .brightness_call("brightnessMax", None)?
+            .child_value(0)
+            .get::<i32>()?;
+        alder_shell_model::quick::brightness_percent(value, max)
+    }
+
+    pub fn set_brightness(&self, percent: u8) {
+        let Some(max) = self
+            .brightness_call("brightnessMax", None)
+            .and_then(|r| r.child_value(0).get::<i32>())
+        else {
+            return;
+        };
+        if let Some(v) = alder_shell_model::quick::brightness_value(percent, max) {
+            self.brightness_call("setBrightness", Some(&(v,).to_variant()));
+        }
+    }
+
     /// Calls `changed` when the notification service or KWin's Night light say something moved.
     pub fn watch(&self, changed: impl Fn() + Clone + 'static) {
         let cb = changed.clone();
         self.notifyd
             .connect_action_state_changed(None, move |_, _, _| cb());
+        let cb = changed.clone();
+        let id = self.conn.subscribe_to_signal(
+            Some(POWER),
+            Some(BRIGHTNESS),
+            Some("brightnessChanged"),
+            Some(BRIGHTNESS_PATH),
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |_| cb(),
+        );
+        std::mem::forget(id);
         let id = self.conn.subscribe_to_signal(
             Some(KWIN),
             Some(PROPS),

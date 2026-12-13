@@ -144,6 +144,28 @@ pub fn dark_style_tile(dark: Option<bool>) -> Tile {
     }
 }
 
+/// The screen brightness as a percentage, from the device's value and its maximum. `None` when
+/// the device has no brightness to set (a maximum of zero or less, as a desktop monitor reports).
+pub fn brightness_percent(value: i32, max: i32) -> Option<u8> {
+    if max <= 0 {
+        return None;
+    }
+    let v = i64::from(value.clamp(0, max));
+    let pct = v.saturating_mul(100).saturating_add(i64::from(max) / 2) / i64::from(max);
+    u8::try_from(pct.clamp(0, 100)).ok()
+}
+
+/// The device value for a slider position, never below 1 so the screen cannot be turned black
+/// from the panel. `None` when the device has no brightness to set.
+pub fn brightness_value(percent: u8, max: i32) -> Option<i32> {
+    if max <= 0 {
+        return None;
+    }
+    let p = i64::from(percent.min(100));
+    let v = p.saturating_mul(i64::from(max)).saturating_add(50) / 100;
+    i32::try_from(v.clamp(1, i64::from(max))).ok()
+}
+
 /// The Do not disturb tile: copper while toasts are held back. `None` when the notification
 /// service is not running, which draws it disabled.
 pub fn dnd_tile(on: Option<bool>) -> Tile {
@@ -298,6 +320,26 @@ pub fn status_icons(wifi: &Wifi, volume: Volume, battery: Option<Battery>) -> Ve
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    proptest! {
+        // The slider and the device agree: a position set comes back as the same position, and the
+        // device value is always in 1..=max.
+        #[test]
+        fn a_brightness_set_reads_back_the_same(percent in 1u8..=100, max in 1i32..100_000) {
+            let v = brightness_value(percent, max);
+            prop_assert!(v.is_some_and(|v| (1..=max).contains(&v)));
+            if max >= 100 {
+                prop_assert_eq!(brightness_percent(v.unwrap_or(0), max), Some(percent));
+            }
+        }
+
+        #[test]
+        fn brightness_is_total(value in any::<i32>(), max in any::<i32>(), percent in any::<u8>()) {
+            let p = brightness_percent(value, max);
+            prop_assert!(p.is_none() == (max <= 0) && p.is_none_or(|p| p <= 100));
+            prop_assert_eq!(brightness_value(percent, max).is_none(), max <= 0);
+        }
+    }
 
     #[test]
     fn dnd_and_night_light_are_copper_only_when_on_and_tappable_only_when_there() {
