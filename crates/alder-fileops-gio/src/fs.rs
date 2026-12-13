@@ -114,9 +114,11 @@ impl GioFs {
             return Ok(());
         }
         let info = self.query(&parent)?;
-        match convert::entry(&info).map(|e| e.kind) {
-            Some(EntryKind::Folder) => Ok(()),
-            Some(EntryKind::File | EntryKind::Link) | None => Err(FsError::NotAFolder(parent)),
+        // The type, not the entry: the root of a mounted share is named "/", which is no entry.
+        if info.file_type() == gio::FileType::Directory {
+            Ok(())
+        } else {
+            Err(FsError::NotAFolder(parent))
         }
     }
 

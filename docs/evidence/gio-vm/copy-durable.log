@@ -1,0 +1,16 @@
+# #849, run in the dev VM on the merged adapters plus this change (copy syncs each file and folder).
+# A copy to the stick, then the stick pulled right after the job said done: all 33 files whole
+# (before the change the same pull left nothing).
+[  14.59] > copy /var/home/alder/proofsrc /run/media/alder/PROOFSTICK 0
+[  14.80]   copy finished: 70 effects, 0 errors, progress Some(Progress { total: 35, done: 35, ... bytes_done: 6150444 })
+[  31.12]   VERIFY dest files whole=33 partial_or_wrong=0; source files in place=33
+# The stick pulled in the middle of a 1500-file copy (twice): every entry counted done is there
+# whole (144 done = the folder and 143 files, 143 found; 250 done, 250 found), none partial.
+[  50.17]   copy finished: 294 effects, 5 errors, progress Some(Progress { total: 1501, done: 144, skipped: 1352, failed: 5, ... })
+[  67.01]   VERIFY dest files whole=143 partial_or_wrong=0; source files in place=1500
+[  80.91]   copy finished: 506 effects, 5 errors, progress Some(Progress { total: 1501, done: 250, skipped: 1246, failed: 5, ... })
+[  97.27]   VERIFY dest files whole=250 partial_or_wrong=0; source files in place=1500
+# Copies to network places (the sync is accepted where the share has no flush call):
+# SMB share and SFTP: 70 effects, 0 errors, VERIFY whole=33 for each.
+# Found on the way: the parent check of a copy into a share's root failed (NotAFolder), fixed.
+# Eject flushes: an unmount writes everything back; see drives.log (the image checks clean after eject).
