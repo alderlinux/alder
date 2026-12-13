@@ -15,6 +15,8 @@ use crate::error::map;
 pub struct GioFs {
     cancellable: gio::Cancellable,
     home_trash: Option<std::path::PathBuf>,
+    groves: Option<std::path::PathBuf>,
+    lost: crate::servers::LostPlaces,
 }
 
 impl GioFs {
@@ -30,7 +32,37 @@ impl GioFs {
         GioFs {
             cancellable: gio::Cancellable::new(),
             home_trash: Some(dir),
+            groves: None,
+            lost: crate::servers::LostPlaces::default(),
         }
+    }
+
+    /// An adapter that reads grove Trashes under `root` (`<root>/<name>/.local/share/Trash`)
+    /// instead of `~/Groves`. Tests use it.
+    #[must_use]
+    pub fn with_groves_root(mut self, root: std::path::PathBuf) -> GioFs {
+        self.groves = Some(root);
+        self
+    }
+
+    /// The places whose connection dropped, shared with [`crate::GioServers`]: every call below
+    /// one answers [`FsError::Disconnected`].
+    pub fn lost_places(&self) -> crate::servers::LostPlaces {
+        self.lost.clone()
+    }
+
+    pub(crate) fn guard(&self, path: &Path) -> Result<(), FsError> {
+        match self.lost.under(path) {
+            Some(place) => Err(FsError::Disconnected(place)),
+            None => Ok(()),
+        }
+    }
+
+    /// The folder that holds every grove's home.
+    pub(crate) fn groves_root(&self) -> std::path::PathBuf {
+        self.groves
+            .clone()
+            .unwrap_or_else(|| glib::home_dir().join("Groves"))
     }
 
     pub(crate) fn home_trash(&self) -> std::path::PathBuf {
@@ -53,6 +85,10 @@ impl GioFs {
     /// Clears a cancellation.
     pub fn reset(&mut self) {
         self.cancellable = gio::Cancellable::new();
+    }
+
+    pub(crate) fn cancellable_is_cancelled(&self) -> bool {
+        self.cancellable.is_cancelled()
     }
 
     pub(crate) fn token(&self) -> Option<&gio::Cancellable> {
@@ -127,6 +163,7 @@ impl Canceller {
 
 impl Tree for GioFs {
     fn list(&self, dir: &Path) -> Result<Vec<Entry>, FsError> {
+        self.guard(dir)?;
         let info = if dir.is_root() {
             None
         } else {
@@ -156,6 +193,7 @@ impl Tree for GioFs {
     }
 
     fn stat(&self, path: &Path) -> Result<Entry, FsError> {
+        self.guard(path)?;
         if path.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -164,6 +202,7 @@ impl Tree for GioFs {
     }
 
     fn read(&self, path: &Path) -> Result<Vec<u8>, FsError> {
+        self.guard(path)?;
         if self.stat(path)?.kind != EntryKind::File {
             return Err(FsError::NotAFile(path.clone()));
         }
@@ -174,6 +213,7 @@ impl Tree for GioFs {
     }
 
     fn create_folder(&mut self, path: &Path) -> Result<Entry, FsError> {
+        self.guard(path)?;
         if path.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -185,6 +225,7 @@ impl Tree for GioFs {
     }
 
     fn write(&mut self, path: &Path, data: &[u8], mode: WriteMode) -> Result<Stamp, FsError> {
+        self.guard(path)?;
         if path.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -233,6 +274,7 @@ impl Tree for GioFs {
     }
 
     fn sync(&mut self, path: &Path) -> Result<(), FsError> {
+        self.guard(path)?;
         let entry = self.stat(path)?;
         let target = std::path::PathBuf::from(path.to_string());
         let opened = std::fs::File::open(&target);
@@ -242,6 +284,8 @@ impl Tree for GioFs {
     }
 
     fn rename(&mut self, from: &Path, to: &Path, mode: RenameMode) -> Result<Stamp, FsError> {
+        self.guard(from)?;
+        self.guard(to)?;
         if from.is_root() || to.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -281,6 +325,7 @@ impl Tree for GioFs {
     }
 
     fn remove(&mut self, path: &Path) -> Result<(), FsError> {
+        self.guard(path)?;
         if path.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -291,6 +336,8 @@ impl Tree for GioFs {
     }
 
     fn compare(&self, a: &Path, b: &Path) -> Result<Comparison, FsError> {
+        self.guard(a)?;
+        self.guard(b)?;
         let (left, right) = (self.stat(a)?, self.stat(b)?);
         for (entry, path) in [(&left, a), (&right, b)] {
             if entry.kind != EntryKind::File {

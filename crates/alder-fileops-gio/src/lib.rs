@@ -50,16 +50,27 @@
 //! 9. A file monitor reports what inotify reports: events are coalesced by the kernel and by
 //!    GIO, and an event for a very short-lived file may never arrive. The [`Watch`] promises
 //!    only what its documentation does.
+//! 10. **Devices and servers (#784)** need a GLib main loop on the thread that calls them (the
+//!     app's), and gvfs with its fuse mount; see the module documentation of [`GioDevices`] and
+//!     [`GioServers`] for what was and was not run. Grove Trashes are read from
+//!     `<groves>/<name>/.local/share/Trash`.
 
 pub mod convert;
+mod details;
+mod devices;
 pub mod error;
 mod fs;
 mod recents;
+mod servers;
 mod trash;
 mod volumes;
 mod watch;
 
+pub use devices::{Facts, GioDevices, device_of, diff, map_mount_error};
 pub use fs::GioFs;
 pub use recents::GioRecents;
+pub use servers::{
+    GioServers, LostPlaces, address_of_uri, gio_uri, map_connect_error, parse_state, render_state,
+};
 
 pub use alder_fileops::FsError as Error;

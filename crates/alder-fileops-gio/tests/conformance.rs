@@ -31,3 +31,13 @@ fn make() -> (GioFs, Path) {
 fn the_adapter_passes_the_shared_suite() {
     assert_eq!(conformance::all(make, std::thread::sleep), Ok(()));
 }
+
+#[test]
+fn the_adapter_passes_the_trash_page_suite() {
+    assert_eq!(conformance::purging(&make), Ok(()));
+}
+
+#[test]
+fn the_adapter_passes_the_details_suite() {
+    assert_eq!(conformance::details(&make), Ok(()));
+}
