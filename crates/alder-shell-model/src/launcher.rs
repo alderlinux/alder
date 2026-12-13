@@ -24,6 +24,10 @@ pub enum Kind {
     Window,
     /// A desk action: lock, sleep, restart, sign out.
     Action,
+    /// The answer to a `=` sum. Never found by a search; made by [`prefixed`].
+    Calc,
+    /// A `>` command line, run through the Terminal. Made by [`prefixed`].
+    Command,
     /// A handoff offered for a grove ("Open in Terminal"). Last, so that a query for an app never
     /// opens one on Enter.
     Offer,
@@ -38,6 +42,8 @@ impl Kind {
             Kind::File => "Files",
             Kind::Window => "Windows",
             Kind::Action => "Actions",
+            Kind::Calc => "Calculator",
+            Kind::Command => "Command",
             Kind::Offer => "Open",
         }
     }
@@ -289,6 +295,43 @@ pub fn home(entries: &[Entry], recents: &[Entry], pins: &[crate::AppId]) -> Home
     let windows = entries.iter().filter(|e| e.kind == Kind::Window);
     let recent = windows.chain(recents).take(HOME_RECENT).cloned().collect();
     Home { pinned, recent }
+}
+
+/// The one row a prefixed query gives: `=` and a sum is the calculator, `>` and a line is a
+/// command for the Terminal. `None` for any other query. The calculator row's key is the result
+/// as it is copied (empty while the text is not a sum, when the name says why); the command row's
+/// key is the line (empty until there is one).
+pub fn prefixed(query: &str) -> Option<Entry> {
+    let q = query.trim_start();
+    if let Some(sum) = q.strip_prefix('=') {
+        let sum = sum.trim();
+        let mut e = match crate::calc::eval(sum) {
+            Ok(v) => {
+                let shown = crate::calc::show(v);
+                let mut e = Entry::new(Kind::Calc, &shown, &shown);
+                e.trailing = "Copy".to_owned();
+                e
+            }
+            Err(why) => Entry::new(Kind::Calc, "", &why.to_string()),
+        };
+        e.detail = sum.to_owned();
+        return Some(e);
+    }
+    let line = q.strip_prefix('>')?.trim();
+    let mut e = Entry::new(
+        Kind::Command,
+        line,
+        if line.is_empty() {
+            "Type a command"
+        } else {
+            line
+        },
+    );
+    if !line.is_empty() {
+        e.detail = "Run in Terminal".to_owned();
+        e.trailing = "Run".to_owned();
+    }
+    Some(e)
 }
 
 /// The desk actions the launcher offers (`04-launcher`: "Actions"). The key is what the edge
@@ -553,6 +596,26 @@ mod tests {
 
     fn app(id: &str) -> Entry {
         Entry::new(Kind::App, &format!("{id}.desktop"), id)
+    }
+
+    #[test]
+    fn a_prefix_makes_one_row_and_other_queries_make_none() {
+        let sum = prefixed("= 2*(3+4)").unwrap_or_else(|| panic!("a row"));
+        assert_eq!(
+            (sum.kind, sum.key.as_str(), sum.detail.as_str()),
+            (Kind::Calc, "14", "2*(3+4)")
+        );
+        let bad = prefixed("=1/0").unwrap_or_else(|| panic!("a row"));
+        assert!(bad.key.is_empty() && bad.name == "Cannot divide by zero");
+        let cmd = prefixed("  > ls -la ").unwrap_or_else(|| panic!("a row"));
+        assert_eq!(
+            (cmd.kind, cmd.key.as_str(), cmd.detail.as_str()),
+            (Kind::Command, "ls -la", "Run in Terminal")
+        );
+        assert!(prefixed(">").is_some_and(|e| e.key.is_empty()));
+        for none in ["", "rust", "a=b", "1+1"] {
+            assert_eq!(prefixed(none), None, "{none}");
+        }
     }
 
     #[test]

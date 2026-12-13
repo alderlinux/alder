@@ -15,6 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod calc;
 pub mod calendar;
 pub mod desk;
 pub mod jump;
