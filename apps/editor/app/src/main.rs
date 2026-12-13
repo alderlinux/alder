@@ -21,7 +21,7 @@ struct Options {
     scheme: AppScheme,
     state: model::State,
     #[cfg(feature = "fixture")]
-    fixture: bool,
+    fixture_text: Option<&'static str>,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -42,7 +42,7 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         scheme,
         state,
         #[cfg(feature = "fixture")]
-        fixture: false,
+        fixture_text: None,
     })
 }
 
@@ -75,11 +75,11 @@ fn parse(args: &[String]) -> Result<Options, String> {
     }
     #[cfg(feature = "fixture")]
     if let Some(name) = fixture {
-        let state = model::fixtures::named(name)
+        let (state, text) = model::fixtures::named_with_text(name)
             .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?;
         let mut options =
             prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
-        options.fixture = true;
+        options.fixture_text = Some(text);
         return Ok(options);
     }
     prepare(model::State::default(), scheme)
@@ -103,7 +103,7 @@ fn main() -> ExitCode {
 
     let app = adw::Application::builder().application_id(APP_ID).build();
     #[cfg(feature = "fixture")]
-    if options.fixture {
+    if options.fixture_text.is_some() {
         app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
     }
     app.connect_activate(move |app| {
@@ -156,10 +156,17 @@ mod tests {
     #[test]
     fn fixture_mode_selects_only_named_states() {
         let empty = parse(&args(&["--fixture", "empty"])).unwrap();
-        assert!(empty.fixture && empty.state == model::fixtures::empty());
-        let lisbon = parse(&args(&["--fixture", "lisbon"])).unwrap();
-        assert!(lisbon.fixture && lisbon.state == model::fixtures::lisbon().unwrap().0);
-        assert!(!parse(&[]).unwrap().fixture);
+        assert_eq!(empty.fixture_text, Some(""));
+        assert_eq!(empty.state, model::fixtures::empty());
+        for (name, text) in [
+            ("lisbon", model::fixtures::LISBON_TEXT),
+            ("rust-code", model::fixtures::RUST_CODE_TEXT),
+        ] {
+            let options = parse(&args(&["--fixture", name])).unwrap();
+            assert_eq!(options.state, model::fixtures::named(name).unwrap());
+            assert_eq!(options.fixture_text, Some(text));
+        }
+        assert!(parse(&[]).unwrap().fixture_text.is_none());
         assert!(parse(&args(&["--fixture", "empty", "--fixture", "lisbon"])).is_err());
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());
         assert!(parse(&args(&["--fixture"])).is_err());

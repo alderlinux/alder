@@ -6,12 +6,15 @@ use crate::{
 use alder_editor_model::{
     self as model, Caret, Command, DocumentId, Event, SaveState, State, Tab, WindowView,
 };
-use alder_theme_bridges::{Mode, sourceview::scheme_id};
+use alder_theme_bridges::{
+    Mode,
+    sourceview::{STYLES_DIR, scheme_id},
+};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
 use libadwaita::{self as adw, glib, gtk, prelude::*};
 use sourceview5::{
-    Buffer, StyleSchemeManager, View,
+    Buffer, LanguageManager, StyleSchemeManager, View,
     prelude::{BufferExt, ViewExt},
 };
 use std::{cell::RefCell, collections::BTreeMap, num::NonZeroU32, rc::Rc};
@@ -28,7 +31,7 @@ struct Window {
     pages: RefCell<BTreeMap<DocumentId, gtk::ScrolledWindow>>,
     tokens: Tokens,
     #[cfg(feature = "fixture")]
-    note: Option<DocumentId>,
+    seed: Option<(DocumentId, &'static str)>,
 }
 
 pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
@@ -39,12 +42,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         .title("Editor")
         .build();
     chrome::install_style(&WidgetExt::display(&window), &tokens)?;
-    #[cfg(any(debug_assertions, feature = "fixture"))]
-    StyleSchemeManager::default().prepend_search_path(&format!(
-        "{}/../../../image/rootfs/usr/share/{}",
-        env!("CARGO_MANIFEST_DIR"),
-        alder_theme_bridges::sourceview::STYLES_DIR
-    ));
+    register_schemes();
     let (side, show) = chrome::sidebar().map_err(|e| e.to_string())?;
     let header = chrome::Tabs::new(&window, &show).map_err(|e| e.to_string())?;
     let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -91,7 +89,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         pages: RefCell::default(),
         tokens,
         #[cfg(feature = "fixture")]
-        note: options.state.current(),
+        seed: options.state.current().zip(options.fixture_text),
     });
     let send = driver.sender();
     driver
@@ -246,14 +244,14 @@ impl Window {
             .borrow_mut()
             .entry(id)
             .or_insert_with(|| {
+                #[cfg(not(feature = "fixture"))]
                 let text = "";
                 #[cfg(feature = "fixture")]
-                let text = if Some(id) == self.note {
-                    model::fixtures::LISBON_TEXT
-                } else {
-                    text
-                };
-                let view = source(&self.tokens, id, text, strip.caret, self.sender());
+                let text = self
+                    .seed
+                    .filter(|(target, _)| *target == id)
+                    .map_or("", |(_, text)| text);
+                let view = source(&self.tokens, id, text, &strip, self.sender());
                 let page = gtk::ScrolledWindow::builder().child(&view).build();
                 self.stack.add_child(&page);
                 page
@@ -266,9 +264,44 @@ impl Window {
     }
 }
 
-fn source(tokens: &Tokens, id: DocumentId, text: &str, caret: Caret, send: SendEvent) -> View {
+fn register_schemes() {
+    let manager = StyleSchemeManager::default();
+    // The installed schemes normally come through XDG_DATA_DIRS.
+    let installed = format!("/usr/share/{STYLES_DIR}");
+    if !manager.search_path().iter().any(|path| path == &installed) {
+        manager.append_search_path(&installed);
+    }
+    #[cfg(any(debug_assertions, feature = "fixture", test))]
+    manager.prepend_search_path(&format!(
+        "{}/../../../image/rootfs/usr/share/{STYLES_DIR}",
+        env!("CARGO_MANIFEST_DIR")
+    ));
+}
+
+fn definition(language: model::Language) -> Option<sourceview5::Language> {
+    use model::Language;
+    let id = match language {
+        Language::Markdown => "markdown",
+        Language::Rust => "rust",
+        Language::Toml => "toml",
+        Language::Shell => "sh",
+        Language::Plain => return None,
+    };
+    LanguageManager::default().language(id)
+}
+
+fn source(
+    tokens: &Tokens,
+    id: DocumentId,
+    text: &str,
+    strip: &model::Strip,
+    send: SendEvent,
+) -> View {
     let buffer = Buffer::new(None);
-    buffer.set_highlight_syntax(false);
+    let language = definition(strip.language);
+    buffer.set_language(language.as_ref());
+    buffer.set_highlight_syntax(language.is_some());
+    let caret = strip.caret;
     buffer.set_text(text);
     buffer.set_enable_undo(true);
     if let (Ok(line), Ok(column)) = (
@@ -332,11 +365,30 @@ fn style(buffer: &Buffer, settings: &gtk::Settings) {
 mod tests {
     use super::*;
 
+    fn assert_highlight(buffer: &Buffer, mode: Mode, language: &str, first_style: &str) {
+        let scheme = buffer.style_scheme().unwrap();
+        assert_eq!(scheme.id().as_str(), scheme_id(mode));
+        assert_eq!(buffer.language().unwrap().id().as_str(), language);
+        assert!(buffer.is_highlight_syntax());
+        buffer.ensure_highlight(&buffer.start_iter(), &buffer.end_iter());
+        let colour = scheme.style(first_style).unwrap().foreground().unwrap();
+        let expected = gtk::gdk::RGBA::parse(colour).unwrap();
+        assert!(
+            buffer
+                .start_iter()
+                .tags()
+                .iter()
+                .any(|tag| tag.foreground_rgba() == Some(expected)),
+            "{language}: no {first_style} tag in {mode:?}"
+        );
+    }
+
     #[test]
     #[ignore = "requires a disposable GTK display"]
     fn source_seeds_before_listening_and_reports_only_its_own_edits() {
         gtk::init().unwrap();
         sourceview5::init();
+        register_schemes();
         let (state, id) = model::fixtures::lisbon().unwrap();
         let WindowView::Documents { strip, .. } = model::view(&state).unwrap() else {
             panic!("no strip")
@@ -347,10 +399,42 @@ mod tests {
             &Tokens::load().unwrap(),
             id,
             model::fixtures::LISBON_TEXT,
-            strip.caret,
+            &strip,
             Rc::new(move |event| sink.borrow_mut().push(event)),
         );
-        let buffer = view.buffer();
+        let buffer = view.buffer().downcast::<Buffer>().unwrap();
+        let (rust_state, rust_id) = model::fixtures::rust_code().unwrap();
+        let WindowView::Documents {
+            strip: rust_strip, ..
+        } = model::view(&rust_state).unwrap()
+        else {
+            panic!("no Rust strip")
+        };
+        let sink = events.clone();
+        let rust = source(
+            &Tokens::load().unwrap(),
+            rust_id,
+            model::fixtures::RUST_CODE_TEXT,
+            &rust_strip,
+            Rc::new(move |event| sink.borrow_mut().push(event)),
+        );
+        let code = rust.buffer().downcast::<Buffer>().unwrap();
+        let cursor = code.iter_at_mark(&code.get_insert());
+        assert_eq!((cursor.line(), cursor.line_offset()), (26, 76));
+        // The kit sets this property when the window scheme changes. Exercise live
+        // buffers in both directions without reseeding or touching the undo stack.
+        let settings = view.settings();
+        let previous = settings.is_gtk_application_prefer_dark_theme();
+        for mode in [Mode::Light, Mode::Dark, Mode::Light] {
+            settings.set_gtk_application_prefer_dark_theme(mode == Mode::Dark);
+            assert_highlight(&buffer, mode, "markdown", "markdown:header");
+            assert_highlight(&code, mode, "rust", "def:keyword");
+        }
+        settings.set_gtk_application_prefer_dark_theme(previous);
+        assert!(definition(model::Language::Plain).is_none());
+        assert_eq!(definition(model::Language::Toml).unwrap().id(), "toml");
+        assert_eq!(definition(model::Language::Shell).unwrap().id(), "sh");
+        assert!(!code.can_undo());
         assert!(events.borrow().is_empty());
         assert!(view.shows_line_numbers() && view.is_highlight_current_line());
         assert!(!buffer.can_undo());
