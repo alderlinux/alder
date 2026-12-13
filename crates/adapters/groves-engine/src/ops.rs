@@ -518,7 +518,8 @@ impl Engine {
 
     /// What to run to "enter" a grove: the user's login shell (or `command`),
     /// as the host user, in `~/Projects` when it exists in the grove's home,
-    /// otherwise the home. TERM and a few other variables come from this process.
+    /// otherwise the home. TERM and a few other variables come from this process, `VTE_VERSION`
+    /// among them: the grove's bash profile (#757) sends VTE's terminal properties only under VTE.
     #[must_use]
     pub fn enter_spec(&self, name: &str, command: Option<Vec<String>>) -> ExecSpec {
         let home = self.grove_home_of(name);
@@ -539,7 +540,14 @@ impl Engine {
         spec.user = Some(self.host.user_name.clone());
         spec.working_dir = Some(workdir);
         spec.env.push(format!("HOME={home}"));
-        for key in ["TERM", "COLORTERM", "LANG", "WAYLAND_DISPLAY", "DISPLAY"] {
+        for key in [
+            "TERM",
+            "COLORTERM",
+            "VTE_VERSION",
+            "LANG",
+            "WAYLAND_DISPLAY",
+            "DISPLAY",
+        ] {
             if let Ok(val) = std::env::var(key) {
                 spec.env.push(format!("{key}={val}"));
             }
