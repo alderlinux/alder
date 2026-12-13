@@ -46,6 +46,7 @@ pub struct Tab {
     pub id: DocumentId,
     pub name: Text,
     pub current: bool,
+    pub grove: Option<Chip>,
     pub status: SaveState,
 }
 /// The location and cursor strip describes the current document only.
@@ -86,6 +87,13 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             id,
             name: name(&d.origin),
             current: state.current == Some(id),
+            grove: match &d.origin {
+                Origin::File(file, _) => file
+                    .location
+                    .clone()
+                    .filter(|c| matches!(c, Chip::Grove { .. })),
+                Origin::Untitled(_) => None,
+            },
             status: d.status,
         })
         .collect();

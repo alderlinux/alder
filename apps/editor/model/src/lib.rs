@@ -2,14 +2,19 @@
 //! identify the buffer the driver must save or keep, never a snapshot of some other tab.
 
 pub mod fixtures;
+mod grove;
 mod outline;
 pub mod preview;
+mod symbols;
+mod syntax;
 mod view;
 use alder_fileops::{Path, Stamp};
 use alder_view::Chip;
+pub use grove::{CodeError, GroveFolder};
 pub use outline::{Heading, HeadingLevel, Outline, current_heading, outline};
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
+pub use symbols::{Symbol, symbols};
 pub use view::{Language, Strip, Tab, WindowView, language, view};
 
 /// A buffer in one window; not reused after a close.
@@ -19,7 +24,7 @@ pub struct DocumentId(u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestId(u64);
 /// One-based line and column in the buffer, supplied by the text view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Caret {
     pub line: NonZeroU32,
     pub column: NonZeroU32,

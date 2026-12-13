@@ -51,6 +51,13 @@ unknown-git = "deny"
 # with its reason.
 allow-git = []
 
+# Editor (#387): tree-sitter (std only), tree-sitter-language and the Rust,
+# TOML (tree-sitter-toml-ng) and Markdown (tree-sitter-md, block grammar)
+# grammars are MIT. The runtime uses streaming-iterator (MIT or Apache-2.0).
+# Build only: serde_json preserve_order adds foldhash 0.2.0 (Zlib).
+# Single-buffer outlines only; no Wasm or bindgen. All from crates.io,
+# no new source or licence allowance.
+
 # Editor (#385): pulldown-cmark (MIT), parser only (no default HTML writer or CLI),
 # for native Markdown preview. unicase (MIT or Apache-2.0) compares references;
 # bitflags (MIT or Apache-2.0) and memchr (MIT or Unlicense) are already used.

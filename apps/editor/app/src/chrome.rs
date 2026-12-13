@@ -221,7 +221,11 @@ impl Tabs {
             select.update_property(&[gtk::accessible::Property::Label(label)]);
             let content = gtk::Box::new(Horizontal, 0);
             content.add_css_class("tab-label");
-            content.append(&image("file-text", "text-x-generic"));
+            if let Some(grove) = &tab.grove {
+                content.append(&widgets::chip(grove));
+            } else {
+                content.append(&image("file-text", "text-x-generic"));
+            }
             content.append(&gtk::Label::new(Some(label)));
             if tab.status != SaveState::Saved {
                 let dot = gtk::Box::new(Horizontal, 0);
@@ -265,7 +269,12 @@ fn clear(row: &gtk::Box) {
     }
 }
 
-pub fn strip(row: &gtk::Box, strip: &Strip, position: &gtk::Label) {
+pub fn strip(
+    row: &gtk::Box,
+    strip: &Strip,
+    position: &gtk::Label,
+    folder: Option<&alder_editor_model::GroveFolder>,
+) {
     clear(row);
     if let Some(chip) = &strip.location {
         let mut chip = chip.clone();
@@ -280,6 +289,15 @@ pub fn strip(row: &gtk::Box, strip: &Strip, position: &gtk::Label) {
         }
         row.append(&widgets::chip(&chip));
     }
+    let path = folder.map(|f| f.breadcrumb()).filter(|p| !p.is_empty());
+    if let Some(path) = &path {
+        let crumbs = gtk::Label::builder()
+            .label(format!("{path} /"))
+            .xalign(0.0)
+            .ellipsize(pango::EllipsizeMode::Start)
+            .build();
+        row.append(&crumbs);
+    }
     let name = gtk::Label::builder()
         .label(strip.name.as_str())
         .hexpand(true)
@@ -290,6 +308,15 @@ pub fn strip(row: &gtk::Box, strip: &Strip, position: &gtk::Label) {
     row.append(&name);
     row.append(&gtk::Label::new(Some(strip.language.label().as_str())));
     row.append(position);
+    if matches!(
+        strip.language,
+        alder_editor_model::Language::Rust | alder_editor_model::Language::Toml
+    ) {
+        row.append(&gtk::Label::new(Some(&format!(
+            "Spaces: {}",
+            crate::guides::WIDTH
+        ))));
+    }
     let status = match strip.status {
         SaveState::Saved if strip.location.is_none() => "New",
         SaveState::Saved => {
@@ -305,6 +332,22 @@ pub fn strip(row: &gtk::Box, strip: &Strip, position: &gtk::Label) {
     let state = gtk::Label::new(Some(status));
     state.add_css_class("save-state");
     row.append(&state);
+}
+
+pub fn code_button() -> gtk::Button {
+    let content = gtk::Box::new(Horizontal, 0);
+    content.add_css_class("tab-label");
+    content.append(&image("file-code", "text-x-generic"));
+    let name = "Open folder in VS Code";
+    content.append(&gtk::Label::new(Some(name)));
+    let button = gtk::Button::builder()
+        .child(&content)
+        .valign(Align::Center)
+        .focus_on_click(false)
+        .build();
+    button.add_css_class("code-folder");
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
+    button
 }
 
 pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(), String> {
@@ -341,6 +384,14 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .outline-caption label:first-child {{ font-weight: bold; font-size: {caption}px; }}
 .outline-title {{ font-weight: bold; }}
 .outline-marker {{ min-width: {close}px; font-family: var(--editor-font-mono); font-size: {caption}px; font-weight: bold; color: @alder-ink-3; }}
+.editor-side .outline-marker.symbol {{ background: @alder-fill-1; border-radius: {tick_radius}px; min-width: {symbol}px; min-height: {icon}px; color: {keyword}; }}
+.editor-side .outline-marker.symbol-type {{ color: {kind}; }}
+.editor-side .outline-marker.symbol-test {{ color: {test}; }}
+.editor-side .dark .outline-marker.symbol {{ color: {keyword_dark}; }}
+.editor-side .dark .outline-marker.symbol-type {{ color: {kind_dark}; }}
+.editor-side .dark .outline-marker.symbol-test {{ color: {test_dark}; }}
+.editor-strip .code-folder {{ padding: 0 {pad}px; min-height: {switch}px; border-radius: {chip}px; background: @alder-fill-2; color: @alder-ink-2; }}
+.editor-strip .code-folder:hover {{ background: @alder-fill-1; color: @alder-ink; }}
 .outline-footer {{ padding: {foot}px {inset}px; border-top: {hair}px solid @alder-hairline; color: @alder-ink-2; font-size: {small_text}px; }}
 .editor-bar {{ background: @alder-paper; box-shadow: inset 0 -{hair}px @alder-hairline; padding-left: {pad}px; }}
 .editor-side {{ min-width: {sidebar}px; background: @alder-paper-side; border-right: {hair}px solid @alder-hairline; }}
@@ -384,6 +435,10 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
         title = tokens.type_size("title"),
         prose = tokens.type_size("body-lg"),
         leading = tokens.type_size("heading") / tokens.type_size("title"),
+        kind = alder_theme_bridges::css(tokens.syntax.palette(false).get("type")),
+        kind_dark = alder_theme_bridges::css(tokens.syntax.palette(true).get("type")),
+        test = alder_theme_bridges::css(tokens.syntax.palette(false).get("macro")),
+        test_dark = alder_theme_bridges::css(tokens.syntax.palette(true).get("macro")),
         keyword = alder_theme_bridges::css(tokens.syntax.palette(false).get("keyword")),
         keyword_dark = alder_theme_bridges::css(tokens.syntax.palette(true).get("keyword")),
         sidebar = app("sidebar-width")? + app("tool")? + app("header-gap")?,
@@ -397,6 +452,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
         chip = tokens.radius("chip"),
         pill = tokens.radius("pill"),
         height = app("pathbar-height")?,
+        symbol = app("header-height")?,
         switch = app("pathbar-crumb-height")?,
         dot = app("pill-dot")?,
         close = app("chip-height")?,

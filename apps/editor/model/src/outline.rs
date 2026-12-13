@@ -1,4 +1,5 @@
-//! ATX headings in a single Markdown buffer. No inline parsing or project state.
+//! Outline of one buffer. Markdown lists top-level ATX headings, not inline content.
+use crate::{Caret, Language, Strip, Symbol};
 use alder_view::{Label, Lead, Row, RowId, Section, Sidebar, Text, Trailing, ViewError};
 use std::num::NonZeroU32;
 
@@ -42,42 +43,22 @@ fn atx(text: &str, line: NonZeroU32) -> Option<Heading> {
 
 /// Top-level ATX headings, in source order. An unterminated fence covers the rest of the file.
 pub fn outline(text: &str) -> Vec<Heading> {
-    // Match GtkTextBuffer's paragraph boundaries, including CRLF as one break.
-    let mut after_cr = false;
-    let lines = text
-        .split_inclusive(['\r', '\n', '\u{2029}'])
-        .filter(|line| {
-            let continuation = after_cr && *line == "\n";
-            after_cr = line.ends_with('\r');
-            !continuation
-        });
+    let mut source = crate::syntax::paragraphs(text);
+    // The block grammar requires a terminator for an empty ATX heading at EOF.
+    if !source.ends_with('\n') {
+        source.to_mut().push('\n');
+    }
     let mut headings = Vec::new();
-    let mut fence = None;
-    for (number, line) in (1..=u32::MAX).zip(lines) {
-        let line = line.trim_end_matches(['\r', '\n', '\u{2029}']);
-        if line.starts_with("    ") {
-            continue;
-        }
-        let content = line.trim_start_matches(' ');
-        if let Some(marker @ ('`' | '~')) = content.chars().next() {
-            let tail = content.trim_start_matches(marker);
-            let width = content.len().saturating_sub(tail.len());
-            if let Some((opening, minimum)) = fence {
-                if marker == opening
-                    && width >= minimum
-                    && tail.trim_matches([' ', '\t']).is_empty()
-                {
-                    fence = None;
-                }
-            } else if width >= 3 && (marker != '`' || !tail.contains('`')) {
-                fence = Some((marker, width));
-            }
-        } else if fence.is_none()
-            && let Some(heading) = NonZeroU32::new(number).and_then(|n| atx(content, n))
+    crate::syntax::walk(&source, tree_sitter_md::LANGUAGE.into(), |node| {
+        if node.kind() == "atx_heading"
+            && let Some(line) = crate::syntax::line(node.start_position())
+            && let Some(raw) = source.get(node.byte_range()).and_then(|s| s.lines().next())
+            && let Some(heading) = atx(raw.trim_start_matches(' '), line)
         {
             headings.push(heading);
         }
-    }
+        matches!(node.kind(), "document" | "section")
+    });
     headings
 }
 
@@ -89,6 +70,7 @@ pub fn current_heading(headings: &[Heading], line: NonZeroU32) -> Option<&Headin
 
 /// Presentation of a snapshot. Words are whitespace-separated source tokens, including markup.
 pub struct Outline {
+    pub symbols: Vec<Symbol>,
     pub headings: Vec<Heading>,
     pub caption: Text,
     pub footer: Text,
@@ -96,6 +78,45 @@ pub struct Outline {
 }
 
 impl Outline {
+    pub fn for_strip(text: &str, strip: &Strip) -> Result<Self, ViewError> {
+        if strip.language == Language::Markdown {
+            return Self::from_markdown(text);
+        }
+        let footer = if let Some(alder_view::Chip::Grove { name, .. }) = &strip.location {
+            Text::new(format!(
+                "In the {} grove.\nSaving is not available yet.",
+                name.as_str()
+            ))
+        } else {
+            Text::new("")
+        };
+        Self::from_code(text, strip.language, strip.name.clone(), footer)
+    }
+
+    /// Markdown follows the last heading. Code follows the innermost containing declaration.
+    pub fn current(&self, caret: Caret) -> Option<Caret> {
+        if let Some(h) = current_heading(&self.headings, caret.line) {
+            return Some(Caret {
+                line: h.line,
+                column: NonZeroU32::MIN,
+            });
+        }
+        self.current_symbol(caret).map(|s| s.range.start)
+    }
+
+    pub fn current_symbol(&self, caret: Caret) -> Option<&Symbol> {
+        let end = self.symbols.partition_point(|s| s.range.start <= caret);
+        self.symbols
+            .get(..end)?
+            .iter()
+            .rev()
+            // The insertion point immediately after a token still belongs to it.
+            .find(|s| {
+                s.range.contains(&caret)
+                    || (s.range.end == caret && caret.column != NonZeroU32::MIN)
+            })
+    }
+
     pub fn from_markdown(text: &str) -> Result<Self, ViewError> {
         let headings = outline(text);
         let count = headings.len();
@@ -118,6 +139,7 @@ impl Outline {
             })
             .collect::<Result<_, ViewError>>()?;
         Ok(Self {
+            symbols: Vec::new(),
             headings,
             caption: Text::new(format!(
                 "{count} heading{}",

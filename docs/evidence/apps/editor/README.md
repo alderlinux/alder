@@ -1,5 +1,44 @@
 # Editor
 
+## A code file in a grove (#387)
+
+| Fixture | Headless GTK window, 1300 × 828 | Mockup |
+| --- | --- | --- |
+| `rust-code`, light | [Light](rust-grove-light.png) | [17b-editor-code-dark.png](../../../../design/mockups/17b-editor-code-dark.png) (structure; the reference is dark) |
+| `rust-code`, warm charcoal | [Dark](rust-grove-dark.png) | [17b-editor-code-dark.png](../../../../design/mockups/17b-editor-code-dark.png) |
+
+### What the fixture demonstrates
+
+The initial buffer starts with the [unchanged 32 lines](../../../../apps/editor/model/src/rust-code.txt) from [editor.js](../../../../design/mockups/src/editor.js). The [continuation](../../../../apps/editor/model/src/rust-code-tail.txt) supplies example source below the viewport, not a compiled crate. Tree-sitter finds the ten declarations at lines **6, 12, 15, 36, 52, 67, 88, 104, 109 and 121**. At line 27, column 77, the innermost declaration is `apply`. Its row is copper and its body has the stronger indent rule. `event.rs` and `Cargo.toml` are separate, initially empty buffers.
+
+[Symbols](../../../../apps/editor/model/src/symbols.rs) and the [Markdown outline](../../../../apps/editor/model/src/outline.rs) now use tree-sitter in the same debounced, single-worker snapshot as the preview. Rust lists declarations, not references or a project's index. TOML lists tables, arrays of tables and keys. Columns are GTK character offsets, not parser byte offsets. The Markdown block grammar replaces the fence scanner: only top-level ATX nodes contribute rows, using the existing title and caret rules. The input accounts for GTK paragraph separators, including CRLF as one line, and an implicit line terminator for an empty heading at EOF. Both #384 properties and the example headings and fence cases still pass; this is not a claim of full CommonMark support. The #385 preview remains a separate `pulldown-cmark` rendering of the original snapshot, only for Markdown with preview on.
+
+The [handoff](../../../../apps/editor/model/src/grove.rs) targets the file's **containing folder**, `Projects/alder/crates/alder-shell-model/src` inside the `rust` grove, not an inferred project root. The grove name and home must agree with the listed grove. At activation Editor rechecks the list and selects only the shared VS Code offer in that grove. The app uses scripted ports only: the successful button toast reports a recorded request, not a launch. Ordinary windows have an unavailable Groves port until #441. No real files, saves (#382), grove starts or VS Code launches were exercised.
+
+### Comparison, light first
+
+- The strip shows the grove, relative path, language, position, spaces, status and handoff. The kit's chip has the port's **R**, not the drawing's **F**. Per the [milestone](../../../../design/milestones.md), the tabs also carry the chip rather than the mockup's file icons. All have close buttons; the unsaved dot sits beside the close button. The handoff has a generic document icon rather than a blue code tile. Weights, button shapes, path spacing, switch, window controls and icon positions differ slightly. Search and menu are dim; the disabled preview tool is still visible, but there is no preview pane.
+- The symbol badges use the syntax palette on a neutral fill. Their widths, indents, row heights and label weights differ, and the long test names ellipsize at different characters. The footer has no boxes icon and says saving is unavailable instead of promising writes to the grove. “Saved” in the strip is the scripted initial status only.
+- [Native syntax and gutter differences](#generated-syntax-schemes-383) remain: muted italic comments, clay scope prefixes, many named types, variants and `self` in ink, unaccented function names, punctuation and ligatures. The gutter accommodates three digits. The current-line band, number weight and thin caret differ. GtkSourceView's matching parentheses use a subtle underline rather than boxes; the generated bracket and current-line backgrounds coincide. The non-interactive [indent overlay](../../../../apps/editor/app/src/guides.rs) draws token hairlines at visible four-column boundaries using native text coordinates; the space drawer alone draws whitespace glyphs. Rule positions and contrast differ slightly. No local syntax or bracket scheme overrides.
+- Warm charcoal retains this layout. Both shots are fullscreen, without the desktop, taskbar, pointer or exterior shadow. No installed image, real service, reference-machine latency or large-buffer budget was tested.
+
+### Behaviour checked
+
+In disposable Fedora Sway, activated the handoff, clicked `focus_survives_resync` and `apply` (lines 109 and 15, column 5), inserted a line and comment, and exercised undo. The following symbols moved down a line and the tab stayed unsaved. `event.rs` showed no stale rows. Entering two TOML tables and keys in `Cargo.toml` produced four navigable rows; clicking `package` moved to line 1. Returning to Rust restored its own buffer and selection; a new plain-text tab showed no symbols. The display test also switches between Markdown and Rust during a scan, checking that a stale completion cannot install another tab's preview or rows. Scripted model tests check the exact attached folder, starting a stopped grove first, and rejection of missing, unavailable, mismatched and unusable groves, missing Code and a refused launch without a host retry.
+
+A repeat capture after the last changes matched the warm-charcoal shot byte for byte. Light differed only at the blinking caret (18 pixels). A light `lisbon` capture also matched the [#385 preview](lisbon-preview-light.png) byte for byte.
+
+### Reproduce the grove captures
+
+```sh
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CACHE_HOME=/src/target/xdg-cache'
+image/vm/dev-build.sh build --locked -p alder-editor --features fixture
+for scheme in light dark; do
+  image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/editor/rust-grove-$scheme.png" \
+    --size 1300x828 --with 'wtype -s 15000' -- target/debug/alder-editor --fixture rust-code --scheme "$scheme"
+done
+```
+
 ## Native Markdown preview (#385)
 
 | Fixture | Headless GTK window, 1300 × 828 | Mockup |
@@ -22,6 +61,8 @@ The [native widgets](../../../../apps/editor/app/src/preview.rs) use plain label
 - The [window chrome](#original-tabbed-window-381-before-syntax-highlighting) still differs in spacing, weights, icons, switch, tab close buttons, Notes chip and strip. The preview button is now active. Search and menu remain dim. These fullscreen captures omit the desktop, outer shadow, pointer and taskbar. Warm charcoal uses the same layout.
 
 ### Reproduce the preview captures
+
+From the repository root at `cd9164f`, before the tree-sitter outline:
 
 ```sh
 export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CACHE_HOME=/src/target/xdg-cache'
