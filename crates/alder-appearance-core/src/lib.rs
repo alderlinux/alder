@@ -10,6 +10,7 @@
 
 pub mod derived;
 pub mod devices;
+pub mod kdeglobals;
 
 pub use derived::{Inputs, KdeFile, KeyWrite, derived, set_keys};
 
