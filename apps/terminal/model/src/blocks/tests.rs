@@ -102,6 +102,23 @@ fn sibling_is_visible_and_only_a_hidden_end_at_threshold_notifies() {
         assert_eq!(state.tabs[&owner].activity(), Activity::Finished);
         assert!(state.mark(id, end(ms), NOTIFY_AFTER).is_none());
     }
+    // Long hidden commands without a known status, or without a usable
+    // timestamp pair, cannot generate a desktop message.
+    for (start, finish) in [
+        (
+            Duration::ZERO,
+            Mark::End {
+                at: NOTIFY_AFTER,
+                status: None,
+                prompt: true,
+            },
+        ),
+        (NOTIFY_AFTER, end(1)),
+    ] {
+        state.mark(id, Mark::Start(start), NOTIFY_AFTER);
+        let block = state.mark(id, finish, NOTIFY_AFTER).unwrap();
+        assert!(block.notification.is_none());
+    }
     let block = state
         .mark(id, Mark::Coalesced(Status(1)), NOTIFY_AFTER)
         .unwrap();
