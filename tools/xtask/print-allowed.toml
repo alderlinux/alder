@@ -10,4 +10,5 @@ allowed = [
     "apps/groves/xtask/", # a developer tool
     "crates/alder-backupd/src/main.rs", # `alder-backupd volumes`: lists volume ids for a developer; the service logs
     "crates/alder-procfs/examples/", # `read_machine`: a developer probe whose output is its interface
+    "crates/alder-admin-client/examples/", # `admin_cli`: calls the helper from a shell for the VM drill; its output is its interface
 ]
