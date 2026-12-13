@@ -66,11 +66,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
                 current,
                 target,
                 title: session.title.clone(),
-                activity: if current {
-                    Activity::Quiet
-                } else {
-                    tab.activity
-                },
+                activity: tab.activity(),
             })
         })
         .collect::<Result<_, _>>()?;

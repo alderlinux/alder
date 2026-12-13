@@ -42,7 +42,7 @@ pub enum Axis {
     Vertical,
 }
 
-/// What a hidden tab places after its title.
+/// Activity across all the sessions of a tab.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Activity {
     /// No mark.
@@ -65,13 +65,27 @@ pub struct Session {
     pub title: Text,
     /// Last reported directory, in the target's namespace.
     pub directory: Option<PathBuf>,
+    /// A command started in this pane and has not finished yet.
+    pub running: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Tab {
     root: Tree,
     selected: PaneId,
-    activity: Activity,
+    unseen_finish: bool,
+}
+
+impl Tab {
+    fn activity(&self) -> Activity {
+        if self.root.any_running() {
+            Activity::Running
+        } else if self.unseen_finish {
+            Activity::Finished
+        } else {
+            Activity::Quiet
+        }
+    }
 }
 
 /// Tabs in insertion order. Each remembers its selected leaf; only the active tab has focus.
@@ -109,9 +123,7 @@ impl State {
     fn activate(&mut self, id: TabId) {
         if let Some(t) = self.tabs.get_mut(&id) {
             self.active = Some(id);
-            if t.activity == Activity::Finished {
-                t.activity = Activity::Quiet;
-            }
+            t.unseen_finish = false;
         }
     }
     fn after_close(&mut self, id: TabId) -> Command {
@@ -149,7 +161,7 @@ impl State {
                     Tab {
                         root: Tree::Pane(session),
                         selected: id,
-                        activity: Activity::Quiet,
+                        unseen_finish: false,
                     },
                 );
                 self.activate(TabId(id));
@@ -191,7 +203,7 @@ impl State {
                         Tab {
                             root,
                             selected,
-                            activity: tab.activity,
+                            unseen_finish: tab.unseen_finish,
                         },
                     );
                 }
@@ -218,14 +230,12 @@ impl State {
             Event::CommandStarted(id) | Event::CommandFinished(id) => {
                 if let Some(owner) = self.owner(id)
                     && let Some(tab) = self.tabs.get_mut(&owner)
+                    && let Some(session) = tab.root.get_mut(id)
                 {
-                    tab.activity = if matches!(event, Event::CommandStarted(_)) {
-                        Activity::Running
-                    } else if self.active != Some(owner) {
-                        Activity::Finished
-                    } else {
-                        Activity::Quiet
-                    };
+                    session.running = matches!(event, Event::CommandStarted(_));
+                    if !session.running && self.active != Some(owner) {
+                        tab.unseen_finish = true;
+                    }
                 }
             }
         }
@@ -242,6 +252,7 @@ impl Session {
             target,
             title: Text::new(""),
             directory: None,
+            running: false,
         }
     }
 }
