@@ -12,6 +12,7 @@ use vte4::{Format, PtyFlags, Regex, Terminal, prelude::*};
 pub struct Grid {
     terminal: Terminal,
     started: bool,
+    pending: gio::Cancellable,
     query: String,
 }
 
@@ -25,6 +26,7 @@ impl Grid {
         let mut grid = Self {
             terminal: Terminal::new(),
             started: false,
+            pending: gio::Cancellable::new(),
             query: String::new(),
         };
         grid.terminal.search_set_wrap_around(true);
@@ -32,7 +34,24 @@ impl Grid {
         grid
     }
 
+    /// Replay output only, once the grid has its actual width. No child or PTY.
+    #[cfg(feature = "fixture")]
+    pub fn replay(&mut self, text: &str) {
+        self.started = true;
+        self.terminal
+            .set_cursor_blink_mode(vte4::CursorBlinkMode::Off);
+        let tape = std::cell::Cell::new(Some(text.replace('\n', "\r\n")));
+        self.terminal.connect_map(move |terminal| {
+            if let Some(text) = tape.take() {
+                terminal.feed(text.as_bytes());
+            }
+        });
+    }
+
     fn listen(&self, notify: Listener) {
+        let output = notify.clone();
+        self.terminal
+            .connect_contents_changed(move |_| output(Report::Output));
         let changed = notify.clone();
         self.terminal
             .connect_termprop_changed(None, move |term, name| {
@@ -51,6 +70,13 @@ impl Grid {
         self.terminal.connect_child_exited(move |_, status| {
             notify(Report::Exited(ExitStatus::from_raw(status)));
         });
+    }
+}
+
+impl Drop for Grid {
+    fn drop(&mut self) {
+        // Close while spawning: cancel the request as well as releasing VTE's PTY.
+        self.pending.cancel();
     }
 }
 
@@ -78,7 +104,7 @@ impl Backend for Grid {
             glib::SpawnFlags::SEARCH_PATH,
             || {},
             -1,
-            None::<&gio::Cancellable>,
+            Some(&self.pending),
             move |result| {
                 if result.is_err() {
                     notify(Report::SpawnFailed);

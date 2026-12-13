@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Alder Terminal: the terminal on the desk (scaffold)"
+description = "Alder Terminal: the terminal on the desk"
 
 [[bin]]
 name = "alder-terminal"
@@ -19,6 +19,8 @@ layer = "app"
 fixture = []
 
 [dependencies]
+alder-command = { path = "../../../crates/alder-command" }
+alder-view = { path = "../../../crates/alder-view" }
 alder-terminal-model = { path = "../model" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
 vte4 = { version = "0.10", features = ["v0_78"] }

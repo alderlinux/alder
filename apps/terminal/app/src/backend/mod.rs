@@ -57,6 +57,7 @@ pub enum StartError {
 /// A directory is reported as a URI. Do not treat a remote OSC 7 as a local path.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Report {
+    Output,
     Title(String),
     DirectoryUri(Option<String>),
     Exited(ExitStatus),
@@ -65,6 +66,7 @@ pub enum Report {
 
 pub type Listener = Rc<dyn Fn(Report)>;
 
+#[derive(Clone)]
 pub struct Style {
     pub family: String,
     pub colours: TerminalColours,

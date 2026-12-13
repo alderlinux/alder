@@ -305,3 +305,32 @@ fn the_empty_model_says_no_shell_is_running() {
         matches!(view(&fixtures::empty()), Ok(WindowView::Empty(v)) if v.title.as_str() == "No shell running" && v.actions.is_empty())
     );
 }
+
+proptest! {
+    #[test]
+    fn cycling_wraps_in_strip_order_and_acknowledges_hidden_output(count in 2usize..24, pick in any::<usize>()) {
+        let mut state = State::default();
+        for _ in 0..count {
+            state.event(Event::NewTab(Target::Host));
+        }
+        let order = ids(&state);
+        let i = pick % count;
+        let here = order[i];
+        let next = order[(i + 1) % count];
+        state.event(Event::FocusPane(here));
+        state.event(Event::Output(here));
+        state.event(Event::Output(next));
+        prop_assert_eq!(mark(&state, TabId(here)), Activity::Quiet);
+        prop_assert_eq!(mark(&state, TabId(next)), Activity::Unseen);
+        state.event(Event::NextTab);
+        prop_assert_eq!(state.focused(), Some(next));
+        state.event(Event::PreviousTab);
+        prop_assert_eq!(state.focused(), Some(here));
+        prop_assert_eq!(mark(&state, TabId(next)), Activity::Quiet);
+        state.event(Event::CloseCurrent);
+        let before = state.clone();
+        state.event(Event::Output(here));
+        prop_assert_eq!(&state, &before);
+        prop_assert!(!ids(&state).contains(&here));
+    }
+}

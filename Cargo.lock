@@ -517,11 +517,13 @@ dependencies = [
 name = "alder-terminal"
 version = "0.1.0"
 dependencies = [
+ "alder-command",
  "alder-domain",
  "alder-log",
  "alder-terminal-model",
  "alder-tokens",
  "alder-ui",
+ "alder-view",
  "libadwaita",
  "tracing",
  "vte4",

@@ -50,6 +50,8 @@ pub enum Activity {
     Quiet,
     /// Activity dot.
     Running,
+    /// Output arrived while the tab was hidden.
+    Unseen,
     /// Completed in the background; cleared when the tab is visited.
     Finished,
 }
@@ -73,6 +75,7 @@ pub struct Session {
 struct Tab {
     root: Tree,
     selected: PaneId,
+    unseen_output: bool,
     unseen_finish: bool,
 }
 
@@ -82,6 +85,8 @@ impl Tab {
             Activity::Running
         } else if self.unseen_finish {
             Activity::Finished
+        } else if self.unseen_output {
+            Activity::Unseen
         } else {
             Activity::Quiet
         }
@@ -124,6 +129,7 @@ impl State {
         if let Some(t) = self.tabs.get_mut(&id) {
             self.active = Some(id);
             t.unseen_finish = false;
+            t.unseen_output = false;
         }
     }
     fn after_close(&mut self, id: TabId) -> Command {
@@ -161,6 +167,7 @@ impl State {
                     Tab {
                         root: Tree::Pane(session),
                         selected: id,
+                        unseen_output: false,
                         unseen_finish: false,
                     },
                 );
@@ -179,6 +186,30 @@ impl State {
                     tab.selected = id;
                     self.activate(owner);
                     return Command::Start(id, target);
+                }
+            }
+            Event::PreviousTab | Event::NextTab => {
+                use std::ops::Bound::{Excluded, Unbounded};
+                if let Some(id) = self.active {
+                    let neighbour = if event == Event::NextTab {
+                        self.tabs
+                            .range((Excluded(id), Unbounded))
+                            .next()
+                            .or_else(|| self.tabs.first_key_value())
+                    } else {
+                        self.tabs
+                            .range(..id)
+                            .next_back()
+                            .or_else(|| self.tabs.last_key_value())
+                    };
+                    if let Some((&other, _)) = neighbour {
+                        self.activate(other);
+                    }
+                }
+            }
+            Event::CloseCurrent => {
+                if let Some(id) = self.active {
+                    return self.event(Event::CloseTab(id));
                 }
             }
             Event::CloseTab(id) => {
@@ -203,6 +234,7 @@ impl State {
                         Tab {
                             root,
                             selected,
+                            unseen_output: tab.unseen_output,
                             unseen_finish: tab.unseen_finish,
                         },
                     );
@@ -225,6 +257,19 @@ impl State {
             Event::Directory(id, dir) => {
                 if let Some(session) = self.session_mut(id) {
                     session.directory = Some(dir);
+                }
+            }
+            Event::Output(id) => {
+                if let Some(owner) = self.owner(id)
+                    && self.active != Some(owner)
+                    && let Some(tab) = self.tabs.get_mut(&owner)
+                {
+                    tab.unseen_output = true;
+                }
+            }
+            Event::DirectoryCleared(id) => {
+                if let Some(session) = self.session_mut(id) {
+                    session.directory = None;
                 }
             }
             Event::CommandStarted(id) | Event::CommandFinished(id) => {
@@ -266,6 +311,12 @@ pub enum Event {
     TargetsChanged(Vec<Target>),
     /// Append and activate a tab.
     NewTab(Target),
+    /// Cycle in display order, wrapping at either end.
+    NextTab,
+    /// Cycle in reverse display order.
+    PreviousTab,
+    /// Remove the tab that owns focus.
+    CloseCurrent,
     /// Remove a tab and every session it owns.
     CloseTab(TabId),
     /// Close a single session.
@@ -287,6 +338,10 @@ pub enum Event {
     Title(PaneId, Text),
     /// A session reported its working directory.
     Directory(PaneId, PathBuf),
+    /// The session no longer reports a local directory.
+    DirectoryCleared(PaneId),
+    /// The grid received output.
+    Output(PaneId),
     /// The session ended: remove its pane.
     SessionExited(PaneId),
     /// Shell integration reported activity.
