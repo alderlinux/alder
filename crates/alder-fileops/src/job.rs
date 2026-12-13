@@ -463,6 +463,46 @@ impl JobMachine {
     }
 }
 
+impl JobMachine {
+    /// Whether `error`, from the effect for `entry`, means the place is gone rather than that
+    /// this one file is. A lost connection and an unknown device say so themselves. A
+    /// `NotFound` is a gone place when the destination folder, or the folder the entry's
+    /// selected source sat in, can no longer be found either: a drive that was pulled takes
+    /// the whole mount with it, a deleted file does not.
+    pub fn place_gone<F: Tree>(&self, fs: &F, entry: JobEntry, error: &FsError) -> bool {
+        if matches!(error, FsError::Disconnected(_) | FsError::NoSuchDevice(_)) {
+            return true;
+        }
+        if !matches!(error, FsError::NotFound(_)) {
+            return false;
+        }
+        let gone = |path: &Path| {
+            matches!(
+                fs.stat(path),
+                Err(FsError::NotFound(_) | FsError::Disconnected(_) | FsError::NoSuchDevice(_))
+            )
+        };
+        let mut anchors = vec![self.destination.clone()];
+        // The top of the selection that holds this entry, and the folder it sat in.
+        let mut at = self.index(entry);
+        for _ in 0..self.info.len() {
+            let Some(info) = at.and_then(|i| self.info.get(i)) else {
+                break;
+            };
+            match info.parent {
+                Some(p) => at = Some(p),
+                None => {
+                    if let Some(dir) = info.source.parent() {
+                        anchors.push(dir);
+                    }
+                    break;
+                }
+            }
+        }
+        anchors.iter().any(gone)
+    }
+}
+
 /// The machine: the next state and the command to carry out. Total.
 pub fn step(mut machine: JobMachine, event: Event) -> (JobMachine, JobCommand) {
     let Some(job) = machine.job.take() else {
@@ -612,6 +652,9 @@ pub struct Run {
     pub done: Vec<Done>,
     /// Whether every entry was resolved (false if a conflict was left unanswered).
     pub finished: bool,
+    /// The one reason the run stopped early because its place was gone: the entry that found
+    /// out, and why. The entries after it were skipped, not tried.
+    pub place_lost: Option<(JobEntry, FsError)>,
 }
 
 /// The dialog's answer to a [`Question`]: the answer, and "do the same for the rest" if ticked.
@@ -630,6 +673,7 @@ pub fn run<F: Tree + Trash>(
     let mut event = Event::Pump;
     let mut idle_in_a_row = 0u32;
     let mut finished = false;
+    let mut place_lost = None;
     // Every entry takes a bounded number of events: a transfer, a sync, a removal, a failure, an
     // answer or two and the pumps between them.
     let budget = machine.info.len().saturating_mul(12).saturating_add(16);
@@ -685,13 +729,18 @@ pub fn run<F: Tree + Trash>(
                 idle_in_a_row = 0;
                 match execute(fs, other) {
                     Some(done) => {
+                        let mut event = done.event;
                         if let Some(e) = done.error {
+                            if place_lost.is_none() && machine.place_gone(fs, e.0, &e.1) {
+                                event = Event::Lost(e.0);
+                                place_lost = Some(e.clone());
+                            }
                             errors.push(e);
                         }
                         if let Some(what) = done.done {
                             done_log.push(what);
                         }
-                        done.event
+                        event
                     }
                     None => Event::Pump,
                 }
@@ -704,6 +753,7 @@ pub fn run<F: Tree + Trash>(
         errors,
         done: done_log,
         finished,
+        place_lost,
     }
 }
 

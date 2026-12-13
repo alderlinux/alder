@@ -761,6 +761,69 @@ mod stepping {
         (job, log)
     }
 
+    proptest! {
+        /// #803: when the place is lost at any point, the failing entry fails, nothing that had
+        /// not started is tried, no source is removed without its sync (F5) and the counts add
+        /// up at every step (F10).
+        #[test]
+        fn a_lost_place_stops_the_rest_at_once(
+            count in 1u32..8,
+            moving in any::<bool>(),
+            lose_at in 0usize..30,
+        ) {
+            let op = if moving { Op::Move { same_device: false } } else { Op::Copy };
+            let mut job = Job::start(op, files(count), dest(&[]), Policy::default()).unwrap();
+            let mut event = Event::Pump;
+            let mut synced: Vec<EntryId> = Vec::new();
+            let mut lost = false;
+            let mut commands = 0usize;
+            for _ in 0..200 {
+                let (next, command) = step(job, event);
+                job = next;
+                let p = progress(&job);
+                prop_assert_eq!(p.done + p.waiting + p.skipped + p.failed + p.awaiting, p.total);
+                if lost {
+                    prop_assert!(
+                        matches!(command, Command::Finished),
+                        "tried {:?} after the place was lost", command
+                    );
+                    break;
+                }
+                let hit = commands == lose_at;
+                event = match command {
+                    Command::Transfer { entry, .. } | Command::Trash(entry) | Command::Unlink(entry, _) => {
+                        commands += 1;
+                        lost = hit;
+                        if hit { Event::Lost(entry) } else { Event::Completed(entry) }
+                    }
+                    Command::RemoveSource(entry) => {
+                        prop_assert!(synced.contains(&entry), "{:?} removed without its sync", entry);
+                        commands += 1;
+                        lost = hit;
+                        if hit { Event::Lost(entry) } else { Event::Completed(entry) }
+                    }
+                    Command::Sync(entry) => {
+                        commands += 1;
+                        if hit {
+                            lost = true;
+                            Event::Lost(entry)
+                        } else {
+                            synced.push(entry);
+                            Event::Synced(entry)
+                        }
+                    }
+                    Command::Ask(..) | Command::Idle => Event::Pump,
+                    Command::Finished => break,
+                };
+            }
+            if lost {
+                let p = progress(&job);
+                prop_assert_eq!(p.failed, 1);
+                prop_assert_eq!(p.waiting + p.awaiting, 0);
+            }
+        }
+    }
+
     fn files(count: u32) -> Vec<Source> {
         (1..=count)
             .map(|i| src(i, None, &alloc::format!("f{i}"), Kind::File, Target::Absent))
