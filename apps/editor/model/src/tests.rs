@@ -82,6 +82,36 @@ fn rust_code_tabs_source_and_caret_match_the_mockup() {
 }
 
 #[test]
+fn only_the_explicit_rust_project_lists_its_fixture_files() {
+    assert!(fixtures::fixture("lisbon").unwrap().project.is_none());
+    assert!(fixtures::fixture("empty").unwrap().project.is_none());
+    let fixture = fixtures::fixture("rust-code").unwrap();
+    let project = fixture.project.unwrap();
+    let sidebar = |state: &State| {
+        let WindowView::Documents { tabs, .. } = view(state).unwrap() else {
+            panic!("expected tabs")
+        };
+        project.sidebar(&tabs).unwrap()
+    };
+    let folder = sidebar(&fixture.state).unwrap();
+    assert_eq!(folder.selected().unwrap().as_str(), "model.rs");
+    let rows = &folder.sections()[0].rows;
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.title.as_str())
+            .collect::<Vec<_>>(),
+        ["model.rs", "event.rs", "Cargo.toml"]
+    );
+    assert!(matches!(rows[2].trailing, alder_view::Trailing::Dot(_)));
+    let event = project.document(&rows[1].id).unwrap();
+    let state = step(fixture.state, Event::Select(event)).0;
+    assert_eq!(sidebar(&state).unwrap().selected(), Some(&rows[1].id));
+    let state = step(state, Event::Close(event)).0;
+    assert!(!sidebar(&state).unwrap().sections()[0].rows[1].enabled);
+    assert!(sidebar(&step(state, Event::NewUntitled).0).is_none());
+}
+
+#[test]
 fn filename_classification_needs_no_disk() {
     for (name, want) in [
         ("README.MD", Language::Markdown),

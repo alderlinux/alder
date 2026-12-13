@@ -2,9 +2,11 @@
 //! identify the buffer the driver must save or keep, never a snapshot of some other tab.
 
 pub mod fixtures;
+mod outline;
 mod view;
 use alder_fileops::{Path, Stamp};
 use alder_view::Chip;
+pub use outline::{Heading, HeadingLevel, Outline, current_heading, outline};
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 pub use view::{Language, Strip, Tab, WindowView, language, view};
