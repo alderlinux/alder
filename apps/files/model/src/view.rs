@@ -1,0 +1,135 @@
+use alder_domain::quantity::{DayTimeText, day_and_time};
+use alder_fileops::volume_of;
+use alder_view::{Chip, EmptyState, IconName, Label, Sidebar, Text, ViewError};
+
+use crate::{
+    EntryKey, EntryKind, Grove, Load, Path, Secondary, Selection, Sort, State, Status, Timestamp,
+    ViewMode,
+};
+
+/// A scaffold with nothing open, or a browser (including an empty folder).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WindowView {
+    /// No path has been requested.
+    Empty(EmptyState),
+    /// A path has been requested.
+    Browser(Box<BrowserView>),
+}
+
+/// Everything needed to present the current browser.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowserView {
+    /// Current location for the path field.
+    pub path: Path,
+    /// Short location name, including Home.
+    pub title: Text,
+    /// Whether Back has a destination.
+    pub can_go_back: bool,
+    /// Whether Forward has a destination.
+    pub can_go_forward: bool,
+    /// Whether there is a parent folder.
+    pub can_go_up: bool,
+    /// Validated Places rows and selection.
+    pub sidebar: Sidebar,
+    /// The caller’s chip at a grove home.
+    pub grove: Option<Chip>,
+    /// Which presentation is active.
+    pub mode: ViewMode,
+    /// Active column, direction and grouping.
+    pub sort: Sort,
+    /// Outstanding request or failure, if any.
+    pub load: Load,
+    /// Grid tiles or list rows in display order.
+    pub entries: Vec<EntryView>,
+    /// Folder summary and volume space.
+    pub status: Status,
+    /// Right-hand summary, absent without a selection.
+    pub selection: Option<Selection>,
+}
+
+/// Grid and list share ordering and identity, including across a mode change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryView {
+    /// Identity and original spelling for navigation and selection.
+    pub key: EntryKey,
+    /// Accessible name, even for whitespace-only file names.
+    pub label: Label,
+    /// Folder, file or symbolic link.
+    pub kind: EntryKind,
+    /// Tile detail, absent when a folder count is unknown.
+    pub secondary: Option<Secondary>,
+    /// Modified column in the viewer’s time zone.
+    pub modified: DayTimeText,
+    /// Whether to draw selection.
+    pub selected: bool,
+    /// Whether to draw the star emblem.
+    pub starred: bool,
+}
+
+/// Describe the browser without performing a listing.
+///
+/// # Errors
+/// Propagates invalid labels, icons, or inconsistent sidebar ids.
+pub fn view(state: &State) -> Result<WindowView, ViewError> {
+    let Some(path) = state.current() else {
+        return Ok(WindowView::Empty(EmptyState {
+            icon: IconName::new("folder-symbolic")?,
+            title: Text::new("No folder open"),
+            body: None,
+            actions: Vec::new(),
+        }));
+    };
+    let mut entries = Vec::new();
+    let mut selected = Vec::new();
+    for item in state.entries() {
+        let key = item.key();
+        let is_selected = state.selection.contains(&key);
+        if is_selected {
+            selected.push(item);
+        }
+        let label = if key.name.as_str().trim().is_empty() {
+            Label::new(format!("“{}”", key.name))?
+        } else {
+            Label::new(key.name.as_str())?
+        };
+        entries.push(EntryView {
+            key,
+            label,
+            kind: item.entry.kind,
+            secondary: Secondary::for_item(item),
+            modified: day_and_time(
+                state.listing.now,
+                Timestamp::from_millis(item.entry.mtime.millis()),
+                state.listing.offset,
+            ),
+            selected: is_selected,
+            starred: item.starred,
+        });
+    }
+    let places = &state.places;
+    let title = if places.home.as_ref() == Some(path) {
+        "Home"
+    } else {
+        path.name().map_or("/", |n| n.as_str())
+    };
+    let volume = volume_of(&places.volumes, path);
+    Ok(WindowView::Browser(Box::new(BrowserView {
+        path: path.clone(),
+        title: Text::new(title),
+        can_go_back: !state.back.is_empty(),
+        can_go_forward: !state.forward.is_empty(),
+        can_go_up: !path.is_root(),
+        sidebar: places.sidebar(path)?,
+        grove: places
+            .groves
+            .iter()
+            .find(|g| &g.home == path)
+            .map(Grove::chip),
+        mode: state.mode,
+        sort: state.sort,
+        load: state.load.clone(),
+        entries,
+        status: Status::new(state.entries(), volume),
+        selection: Selection::new(&selected),
+    })))
+}

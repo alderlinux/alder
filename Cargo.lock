@@ -295,7 +295,10 @@ dependencies = [
 name = "alder-files-model"
 version = "0.1.0"
 dependencies = [
+ "alder-domain",
+ "alder-fileops",
  "alder-view",
+ "proptest",
 ]
 
 [[package]]
