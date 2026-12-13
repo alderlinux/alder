@@ -9,6 +9,7 @@ mod groves;
 mod header;
 mod menu;
 mod panes;
+mod search;
 mod window;
 
 use alder_terminal_model as model;
@@ -28,6 +29,8 @@ struct Options {
     fixture: bool,
     #[cfg(feature = "fixture")]
     show_menu: bool,
+    #[cfg(feature = "fixture")]
+    show_search: bool,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -56,6 +59,8 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         fixture: false,
         #[cfg(feature = "fixture")]
         show_menu: false,
+        #[cfg(feature = "fixture")]
+        show_search: false,
     })
 }
 
@@ -94,6 +99,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
         options.fixture = true;
         options.show_menu = name == "new-tab-menu";
+        options.show_search = name == "search-open";
         return Ok(options);
     }
     prepare(model::State::default(), scheme)
@@ -181,6 +187,8 @@ mod tests {
         );
         let split = parse(&args(&["--fixture", "three-splits"])).unwrap();
         assert!(split.fixture && !split.show_menu && split.state.is_split());
+        let search = parse(&args(&["--fixture", "search-open"])).unwrap();
+        assert!(search.show_search && search.state == split.state);
         let tabs = parse(&args(&["--fixture", "three-tabs"])).unwrap();
         assert!(tabs.fixture && tabs.state == model::fixtures::three_tabs().unwrap());
         assert!(!parse(&[]).unwrap().fixture);

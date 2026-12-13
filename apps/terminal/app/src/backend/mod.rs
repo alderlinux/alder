@@ -2,6 +2,7 @@
 //! The grid, not the window model, owns the scrollback and clipboard interaction.
 
 pub mod scripted;
+pub mod search;
 pub mod vte;
 
 use alder_tokens::{TerminalColours, Tokens};
@@ -107,4 +108,6 @@ pub trait Backend {
     fn paste(&mut self);
     /// Literal scrollback search. An empty query clears the search.
     fn search(&mut self, query: &str, direction: Direction) -> bool;
+    /// A read-only search surface. The backend retains ownership of all cells.
+    fn scrollback(&self) -> Rc<dyn search::Scrollback>;
 }

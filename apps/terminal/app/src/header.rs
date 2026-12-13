@@ -11,13 +11,14 @@ pub type SendEvent = Rc<dyn Fn(Event)>;
 pub struct Header {
     pub handle: gtk::WindowHandle,
     pub menu: crate::menu::Menu,
+    pub search: gtk::Button,
     viewport: gtk::Viewport,
     strip: gtk::Box,
     shown: Vec<TabView>,
     send: SendEvent,
 }
 
-fn button(icon: &str, fallback: &str, name: &str, class: &str) -> gtk::Button {
+pub(super) fn button(icon: &str, fallback: &str, name: &str, class: &str) -> gtk::Button {
     let button = gtk::Button::builder()
         .child(&crate::menu::image(icon, fallback))
         .has_frame(false)
@@ -52,15 +53,16 @@ impl Header {
                 .vscrollbar_policy(gtk::PolicyType::Never)
                 .build(),
         );
-        // These surfaces have their own issues. Don't offer a working-looking dead control.
-        for (glyph, fallback, name) in [
-            ("search", "system-search", "Search"),
-            ("menu", "open-menu", "Main menu"),
-        ] {
-            let tool = button(glyph, fallback, name, "alder-tool");
-            tool.set_sensitive(false);
-            bar.append(&tool);
-        }
+        let search = button(
+            "search",
+            "system-search",
+            "Search in pane (Ctrl+Shift+F)",
+            "alder-tool",
+        );
+        bar.append(&search);
+        let main_menu = button("menu", "open-menu", "Main menu", "alder-tool");
+        main_menu.set_sensitive(false);
+        bar.append(&main_menu);
         let rule = gtk::Box::new(Horizontal, 0);
         rule.add_css_class("alder-rule");
         rule.set_valign(Align::Center);
@@ -81,6 +83,7 @@ impl Header {
         }
         Self {
             handle,
+            search,
             menu,
             viewport,
             strip,
@@ -242,6 +245,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
     }
     css.push_str(&crate::menu::style(tokens)?);
     css.push_str(&crate::panes::style(tokens)?);
+    css.push_str(&crate::search::style(tokens)?);
     let provider = gtk::CssProvider::new();
     provider.load_from_string(&css);
     gtk::style_context_add_provider_for_display(

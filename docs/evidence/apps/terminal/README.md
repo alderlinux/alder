@@ -1,14 +1,16 @@
-# Terminal: the tabbed window, groves and split panes (#366–#369)
+# Terminal: tabs, groves, splits and scrollback search (#366–#370)
 
 | Fixture | Headless GTK window | Approved mockup |
 | --- | --- | --- |
 | `three-tabs`, light, 1300 × 852 | [Light](three-tabs-light.png) | [16-terminal.png](../../../../design/mockups/16-terminal.png) |
 | `host-only`, light, 1300 × 852 | [Light](host-only-light.png) | [16-terminal.png](../../../../design/mockups/16-terminal.png) (window), [16c-terminal-new-tab.png](../../../../design/mockups/16c-terminal-new-tab.png) (host name and lock) |
 | `three-splits`, light, 1300 × 852 | [Light](three-splits-light.png) | [16b-terminal-splits-dark.png](../../../../design/mockups/16b-terminal-splits-dark.png) (structure; the mockup is dark) |
+| `search-open`, light, 1300 × 852 | [Light](search-open-light.png) | [16b-terminal-splits-dark.png](../../../../design/mockups/16b-terminal-splits-dark.png) (structure; the mockup is dark) |
 | `new-tab-menu`, light, 1300 × 852 | [Light](new-tab-menu-light.png) | [16c-terminal-new-tab.png](../../../../design/mockups/16c-terminal-new-tab.png) |
 | `three-tabs`, warm charcoal, 1300 × 852 | [Dark](three-tabs-dark.png) | [16-terminal.png](../../../../design/mockups/16-terminal.png) (structure; the mockup is light) |
 | `host-only`, warm charcoal, 1300 × 852 | [Dark](host-only-dark.png) | [16-terminal.png](../../../../design/mockups/16-terminal.png) (structure), [16c-terminal-new-tab.png](../../../../design/mockups/16c-terminal-new-tab.png) (host name and lock) |
 | `three-splits`, warm charcoal, 1300 × 852 | [Dark](three-splits-dark.png) | [16b-terminal-splits-dark.png](../../../../design/mockups/16b-terminal-splits-dark.png) |
+| `search-open`, warm charcoal, 1300 × 852 | [Dark](search-open-dark.png) | [16b-terminal-splits-dark.png](../../../../design/mockups/16b-terminal-splits-dark.png) |
 | `new-tab-menu`, warm charcoal, 1300 × 852 | [Dark](new-tab-menu-dark.png) | [16c-terminal-new-tab.png](../../../../design/mockups/16c-terminal-new-tab.png) (structure; the mockup is light) |
 | `three-tabs`, light, 1300 × 920 | [Full transcript](three-tabs-tall.png) | [16-terminal.png](../../../../design/mockups/16-terminal.png) (extra height to show every row) |
 
@@ -16,7 +18,7 @@ The model supplies the three sessions and the transcript from [terminal.js](../.
 
 ## Comparison, light first
 
-- The window has one header. From left to right: new tab and arrow, `work alder` (raised, ochre underline and close), `work hugo server` (activity dot), `rust cargo watch`, search, menu, rule and window controls. The kit's chip has a smaller flat monogram (14 rather than 16 logical pixels), different dyes from the mockup's distribution gradients and different lettering. The tab shadow, weights, spacing, icon sizes and positions differ slightly. Inactive titles use ink, names ink-2. The arrow opens the new-tab menu as of #368. The right-hand search and main menu are still insensitive. The fullscreen capture also dims minimise and maximise. The picture excludes the surrounding desktop, taskbar and external shadow.
+- The window has one header. From left to right: new tab and arrow, `work alder` (raised, ochre underline and close), `work hugo server` (activity dot), `rust cargo watch`, search, menu, rule and window controls. The kit's chip has a smaller flat monogram (14 rather than 16 logical pixels), different dyes from the mockup's distribution gradients and different lettering. The tab shadow, weights, spacing, icon sizes and positions differ slightly. Inactive titles use ink, names ink-2. The arrow opens the new-tab menu as of #368. The older captures show insensitive search and main menu buttons. Search is now enabled (#370); the main menu is not. The fullscreen capture also dims minimise and maximise. The picture excludes the surrounding desktop, taskbar and external shadow.
 - The [Terminal RFC](../../../rfcs/2026-12-12-alder-terminal.md) and the existing backend use 13.5 **points**; [terminal.css](../../../../design/mockups/src/terminal.css) uses 13.5 **pixels**. The grid is larger, with a slightly smaller left inset, uniform row spacing and no extra gaps between commands. At the mockup window size the first two lines (`git pull --rebase` and `Updating …`) are in scrollback. The taller capture changes only the window height. VTE renders the ANSI colours, glyphs and block cursor (copper rather than ink). The grid ground is the terminal token: paper-raised in light, deeper than paper-raised in warm charcoal.
 - No command gutter, exit or timing labels, scroll-edge marks, hover highlight, path underline, pointer, tooltip or hover actions. These belong to later work. See `three-splits` and `new-tab-menu` below for the other surfaces.
 - `three-tabs` keeps the drawn distribution letters U and F. The Groves port supplies **name** monograms W and R for `work` and `rust`, and supplies its own dyes. The fixture is a visual reference, not a live port response.
@@ -28,9 +30,20 @@ The model supplies the three sessions and the transcript from [terminal.js](../.
 
 - Light is a scheme comparison; 16b draws warm charcoal only. The same window, font, cursor, colours and header differences as in `three-tabs` apply. At 13.5 points rather than pixels, the Clippy command, diagnostics, test results and server output wrap more and fill more of the grids. There are no extra gaps around command blocks.
 - The kit's flat distribution chips, label backgrounds, type, hairlines and focus underline differ from the drawn tiles, blended ground and 96-pixel line. Inactive grids use the available opacity token (75%, not 62%). The pane count uses the theme's split-view icon, and the check uses the kit colours and a theme glyph. The check here is a recorded model event; there is no live command-mark parsing or shell toast.
-- No search field, match highlights, thumb or scroll-edge marks (#370); no command bars, durations or watcher/server time labels (#372). The desktop, taskbar and notification in 16b are outside the window capture.
+- Search is closed here (see `search-open` below); no command bars, durations or watcher/server time labels (#372). The desktop, taskbar and notification in 16b are outside the window capture.
 
 **Ctrl+Shift+D** splits right and **Ctrl+Shift+S** splits down in the focused target, without guessing a directory. A split in a grove, including one from the menu, rechecks its name and uses the start/wait rules below, but never substitutes the host on failure. A waiting grid takes no input. **Alt+arrows** cross the longest shared edge, with display order breaking ties and no wrapping; an unsplit grid keeps those keys. Drag a divider to resize. **Ctrl+Shift+W** closes the focused pane; the last pane closes the tab. The tab's × closes the whole tab. A close or child exit promotes the neighbouring subtree (#870). Confirmation for running commands is separate work (#759).
+
+## Scrollback search beside [16b](../../../../design/mockups/16b-terminal-splits-dark.png)
+
+`search-open` is `three-splits` with the field open on the left **rust** pane. The fixture supplies `warning` and the second position, not a total or coordinates. Both schemes show **2 of 4** from the actual VTE recording: two diagnostics and two occurrences on the summary line, including the prefix of `warnings`.
+
+- Light is checked first; only warm charcoal has a drawn reference. The split, header, colours, type, wrapping and deferred gutter/desktop differences above apply. The GTK field, count, icon shapes, option buttons, separators, padding, inset, corner radius, shadow and caret differ from the HTML. The grid cursor is hollow while the field has focus.
+- The overlay tints the cells and outlines the current hit in copper instead of replacing the text colour on solid copper. VTE alone draws the glyphs. The four yellow ticks follow actual scrollback rows, not the mockup's hand-placed percentages. Two ticks sit close together on the same row. Dense marks may coincide. This recording fits the left viewport at the capture size, so there is no artificial thumb. When there is history above the viewport, the edge also shows its viewport indicator.
+
+**Ctrl+Shift+F** or the search button opens the focused pane's field. **Enter** and **Shift+Enter** (or the arrows) wrap forward and back. **Aa** starts on; `.*` enables Rust `regex` syntax (Unicode, no lookaround or backreferences). Matches are non-overlapping within logical lines: soft wraps join, hard breaks do not. Empty queries clear the result; zero-width matches don't count. Invalid patterns show “Invalid regex” rather than copying user input into the error. **Esc** closes and restores the grid. Switching panes or tabs discards the search. No query or output is logged or saved by search; it doesn't use the clipboard or VTE selection.
+
+VTE's native directional search returns only a boolean. For this field the backend instead exports rows in batches; a common scanner supplies the count, navigation, highlight spans and marks. Resizing and output invalidate the result; a continuously changing pane may not settle until output pauses. VTE exports logical columns; visual alignment on bidirectionally reordered text is unverified. “Search too large” replaces the entire result on reaching a limit, not a partial count: 4 KiB expression, 256 KiB compiled pattern, 4,096 columns, 32,768 rows, 32 KiB logical line, 16 MiB input, 65,536 hits or 64 MiB of cumulative candidate suffixes during match iteration.
 
 ## New-tab menu beside [16c](../../../../design/mockups/16c-terminal-new-tab.png)
 
@@ -53,14 +66,14 @@ The live binary gets the **unavailable fake** until #439, so new windows, the pl
 
 ## Reproduce
 
-From the repository root, in the Fedora build container:
+From the repository root, in the Fedora build container. The commands below regenerate the current window. To reproduce the historical captures exactly, use `6981319` for `three-tabs` (including tall), `22ead33` for `host-only` and `cdf22e7` for `three-splits` and `new-tab-menu`, running only the corresponding commands. Those revisions predate the active search button.
 
 ```sh
-export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=6 -e XDG_CACHE_HOME=/src/target/xdg-cache'
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CACHE_HOME=/src/target/xdg-cache'
 image/vm/dev-build.sh build --locked -p alder-terminal --features fixture
 out=docs/evidence/apps/terminal
 for scheme in light dark; do
-  for fixture in three-tabs host-only three-splits; do
+  for fixture in three-tabs host-only three-splits search-open; do
     image/vm/dev-build.sh xtask shot --out "$out/$fixture-$scheme.png" --size 1300x852 -- target/debug/alder-terminal --fixture "$fixture" --scheme "$scheme"
   done
   image/vm/dev-build.sh xtask shot --out "$out/new-tab-menu-$scheme.png" --size 1300x852 \
@@ -69,6 +82,8 @@ for scheme in light dark; do
 done
 image/vm/dev-build.sh xtask shot --out "$out/three-tabs-tall.png" --size 1300x920 -- target/debug/alder-terminal --fixture three-tabs --scheme light
 ```
+
+For #370, two captures per scheme matched byte for byte. In `search-open` the keyboard toggles changed `WARNING` from zero to four hits and matched `warning[s]?`; `[` showed an error and `^` gave zero hits. The pointer opened the field from the header, advanced, went back and dismissed it. The shell, `groves` and launcher markers were untouched. The opt-in `ALDER_TEST_VTE=1` test in disposable Sway exercised a nonzero history origin with leading blank lines and a moved cursor, hard versus soft breaks, wide and combining characters, tabs, rewrap and additional output. A separate live bash run searched 120 numbered lines for `named-1`, stepped from 1 to 2 and back through 1 to 32, then checked that a second pane had no hits. Escape and directional focus returned typing to the expected shell PIDs. These are headless Fedora checks, not a VM or an Alder desktop session.
 
 For #369, two captures of each scheme for both `three-splits` and `new-tab-menu` matched byte for byte. In disposable headless Sway, Ctrl+Shift+D then Ctrl+Shift+S gave three different bash PIDs. The same PIDs survived directional focus, dragging both separators, clicking between panes and switching to a fourth shell in a second tab and back. Closing the lower-right pane selected the upper-right one. Exiting that shell returned to the original left one. Removing the disposable shell symlink before a split produced “Cannot open Alder (system)” and left the original PID taking input. All four PIDs disappeared on closure. In `new-tab-menu`, both keyboard and pointer controls split right in `rust` and down in `data` without invoking the shell, `groves` or the desktop-entry markers. Real stopped-grove readiness and cancellation remain model/port tests, not a VM run.
 
