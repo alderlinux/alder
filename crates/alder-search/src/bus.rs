@@ -102,9 +102,7 @@ impl Index for BusIndex {
                 let mut bytes = Vec::new();
                 let read = reader.by_ref().take(ANSWER_BOUND).read_to_end(&mut bytes);
                 // The receiver is gone only if the caller gave up; there is no one to tell.
-                if tx.send(read.map(|_n| bytes)).is_err() {
-                    return;
-                }
+                drop(tx.send(read.map(|_n| bytes)));
             });
         if spawned.is_err() {
             return Err(IndexError::Unavailable);
