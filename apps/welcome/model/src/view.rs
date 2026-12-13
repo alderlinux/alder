@@ -108,6 +108,10 @@ fn app_view(key: AppKey, status: Status) -> AppView {
 
 fn start_view(row: StartRow) -> StartView {
     let (title, line) = match row {
+        StartRow::Restore => (
+            "Restore from a backup",
+            "Coming from another Alder? Bring back your files and groves.",
+        ),
         StartRow::Find => (
             "Find anything",
             "Press Super and type: apps, files, settings, windows.",

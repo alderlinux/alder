@@ -19,10 +19,11 @@ fn starting_watches_the_apps_and_reads_the_switch() {
 }
 
 #[test]
-fn the_window_lists_three_apps_and_four_rows() {
+fn the_window_lists_three_apps_and_five_rows() {
     let v = view(&State::default(), "26.12 · beta");
     assert_eq!(v.apps.len(), 3);
-    assert_eq!(v.start.len(), 4);
+    assert_eq!(v.start.len(), 5);
+    assert_eq!(v.start[0].row, StartRow::Restore);
     assert_eq!(v.version.as_str(), "26.12 · beta");
 }
 

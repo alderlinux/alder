@@ -7,6 +7,8 @@
 //! the person can read and walk away from.
 
 pub mod fixtures;
+pub mod restore;
+pub mod restore_view;
 mod view;
 
 use alder_config::{Area, Fallback, Key, Kind, Schema};
@@ -95,6 +97,8 @@ pub enum Status {
 /// A row of "Start here".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StartRow {
+    /// Restore from a backup: the dialog of #573, in this window.
+    Restore,
     /// Find anything: the launcher.
     Find,
     /// Create the first grove.
@@ -107,7 +111,13 @@ pub enum StartRow {
 
 impl StartRow {
     /// Every row, in the order the window lists them.
-    pub const ALL: [Self; 4] = [Self::Find, Self::Grove, Self::MoreApps, Self::Appearance];
+    pub const ALL: [Self; 5] = [
+        Self::Restore,
+        Self::Find,
+        Self::Grove,
+        Self::MoreApps,
+        Self::Appearance,
+    ];
 }
 
 /// What Welcome knows.
@@ -210,5 +220,7 @@ pub fn step(mut state: State, event: Event) -> (State, Vec<Command>) {
     (state, commands)
 }
 
+#[cfg(test)]
+mod restore_tests;
 #[cfg(test)]
 mod tests;

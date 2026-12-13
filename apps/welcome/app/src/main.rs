@@ -8,6 +8,8 @@
 //! ordinary one, and what it learns about the machine arrives as events.
 
 mod machine;
+mod restore_dialog;
+mod restore_io;
 mod window;
 
 use alder_ui::AppScheme;
@@ -25,6 +27,8 @@ struct Options {
     autostart: bool,
     #[cfg(feature = "fixture")]
     fixture: Option<String>,
+    #[cfg(feature = "fixture")]
+    restore: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
@@ -33,6 +37,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
         autostart: false,
         #[cfg(feature = "fixture")]
         fixture: None,
+        #[cfg(feature = "fixture")]
+        restore: None,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -52,6 +58,13 @@ fn parse(args: &[String]) -> Result<Options, String> {
                     options.fixture = Some(name.clone());
                 }
                 other => return Err(format!("--fixture: unknown fixture {other:?}")),
+            },
+            #[cfg(feature = "fixture")]
+            "--restore" => match it.next() {
+                Some(name) if model::fixtures::restore_named(name).is_some() => {
+                    options.restore = Some(name.clone());
+                }
+                other => return Err(format!("--restore: unknown step {other:?}")),
             },
             other => return Err(format!("unknown argument {other:?}")),
         }
@@ -78,6 +91,14 @@ fn main() -> ExitCode {
     #[cfg(not(feature = "fixture"))]
     let fixture: Option<model::State> = None;
 
+    #[cfg(feature = "fixture")]
+    let restore = options
+        .restore
+        .as_deref()
+        .and_then(model::fixtures::restore_named);
+    #[cfg(not(feature = "fixture"))]
+    let restore: Option<model::restore::Restore> = None;
+
     let app = adw::Application::builder().application_id(APP_ID).build();
     let scheme = options.scheme;
     app.connect_activate(move |app| {
@@ -86,7 +107,7 @@ fn main() -> ExitCode {
             return;
         }
         alder_ui::install_app_stylesheet(scheme);
-        window::open(app, fixture.clone());
+        window::open(app, fixture.clone(), restore.clone());
     });
     // The arguments are ours; GApplication is told none of them.
     app.run_with_args(&["alder-welcome"])

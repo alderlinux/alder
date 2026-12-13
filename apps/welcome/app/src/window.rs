@@ -98,14 +98,14 @@ fn left_panel() -> gtk::Widget {
     overlay.upcast()
 }
 
-fn heading(text: &str) -> gtk::Label {
+pub(crate) fn heading(text: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
     label.add_css_class("heading");
     label.set_xalign(0.0);
     label
 }
 
-fn card() -> gtk::ListBox {
+pub(crate) fn card() -> gtk::ListBox {
     let list = gtk::ListBox::new();
     list.add_css_class("boxed-list");
     list.set_selection_mode(gtk::SelectionMode::None);
@@ -113,7 +113,7 @@ fn card() -> gtk::ListBox {
 }
 
 /// A two-line text block.
-fn lines(title: &str, line: &str) -> gtk::Box {
+pub(crate) fn lines(title: &str, line: &str) -> gtk::Box {
     let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
     text.set_hexpand(true);
     let t = gtk::Label::new(Some(title));
@@ -169,6 +169,7 @@ fn app_row(v: &model::AppView) -> gtk::ListBoxRow {
 
 fn start_icon(row: StartRow) -> &'static str {
     match row {
+        StartRow::Restore => "drive-harddisk-symbolic",
         StartRow::Find => "system-search-symbolic",
         StartRow::Grove => "package-x-generic-symbolic",
         StartRow::MoreApps => "system-software-install-symbolic",
@@ -200,6 +201,9 @@ impl Shell {
             match command {
                 Command::WatchApps | Command::ReadShow => {}
                 Command::WriteShow(on) => machine::write_show(&self.store, on),
+                Command::Open(StartRow::Restore) => {
+                    crate::restore_dialog::open(&self.window);
+                }
                 Command::Open(row) => machine::open(self.launcher.as_ref(), row),
                 Command::Close => self.window.close(),
             }
@@ -248,7 +252,11 @@ impl Shell {
 }
 
 /// Open the window. `fixture` shows a named state instead of the machine's.
-pub fn open(app: &adw::Application, fixture: Option<State>) {
+pub fn open(
+    app: &adw::Application,
+    fixture: Option<State>,
+    restore: Option<alder_welcome_model::restore::Restore>,
+) {
     if let Some(display) = gtk::gdk::Display::default() {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(&panel_css());
@@ -331,5 +339,9 @@ pub fn open(app: &adw::Application, fixture: Option<State>) {
             me.refresh_apps();
         });
     }
-    window.present();
+    // A restore fixture shows the dialog alone (a screenshot of one window).
+    match restore {
+        Some(state) => crate::restore_dialog::open_at(&window, Some(state)),
+        None => window.present(),
+    }
 }
