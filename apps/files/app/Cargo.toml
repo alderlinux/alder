@@ -19,8 +19,12 @@ layer = "app"
 fixture = []
 
 [dependencies]
+alder-apps = { path = "../../../crates/alder-apps" }
+alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
 alder-command = { path = "../../../crates/alder-command" }
 alder-fileops = { path = "../../../crates/alder-fileops" }
+alder-fileops-gio = { path = "../../../crates/alder-fileops-gio" }
+groves-core = { path = "../../../crates/core/groves-core" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
 alder-view = { path = "../../../crates/alder-view" }
 alder-files-model = { path = "../model" }
@@ -29,3 +33,6 @@ alder-log = { path = "../../../crates/alder-log" }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-ui = { path = "../../../crates/alder-ui" }
 libadwaita = { version = "0.9", features = ["v1_5"] }
+
+[dev-dependencies]
+tempfile = "3"

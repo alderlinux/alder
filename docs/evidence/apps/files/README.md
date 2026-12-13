@@ -11,6 +11,38 @@ These are headless GTK windows at 1300 × 828, scale 1, not a booted Alder
 session. The reference also shows the desktop, wallpaper, window shadow and
 panel. The comparison here is of the window interior.
 
+## Live local folders (#399)
+
+| Local Home, no `--fixture` | Light (checked first) | Warm charcoal |
+| --- | --- | --- |
+| [15-files-home.png](../../../../design/mockups/15-files-home.png) | [live-light.png](live-light.png) | [live-dark.png](live-dark.png) |
+
+Captured with `grim` in disposable headless Sway (Fedora build container,
+private session bus, 1300 × 828 fullscreen, Cairo). Use a fresh temporary HOME
+and separate temporary XDG data, config and cache directories. Create the nine
+folders and eight sparse files of the Home sample in that HOME, using the names
+and byte sizes in `apps/files/model/src/fixtures.rs`. Add a hidden `.private`
+folder. Run the fixture-enabled development binary **without** `--fixture`,
+once with `--scheme light` and once with `--scheme dark`. This uses development
+icons but the live ports. Mount names and capacity depend on the machine.
+
+Compared with 15, no tile starts selected, and Back and Forward start disabled.
+Devices shows the container mounts and available space, not the drawn laptop
+and USB stick. The browser does not invent Trash or child counts, favourites,
+repository badges, network shares or Groves data. The same kit chrome and
+icon differences as the Home sample apply. No Continue row or thumbnails.
+
+In this temporary Home, keyboard navigation entered Documents, an empty folder.
+Creating a child made it appear without a refresh; Right and Enter opened it.
+A separate session checked rename, switching folders via a second invocation,
+a missing-folder reason and Back. A controlled desktop handler recorded one
+activation for a spaced filename after Enter, none on selection or startup.
+
+With 10,000 generated files the first visible item changed from `sample-00000.txt`
+to `sample-00048.txt` and `sample-00096.txt` after 50 and 100 wheel events.
+Elapsed times of 0.441 and 1.048 seconds include input pacing, captures and
+settling. These are interaction checks, not frame times or hardware evidence.
+
 ## Project list (#400)
 
 Only the list area of `15b` is compared. All seven folders and seven files

@@ -288,15 +288,20 @@ dependencies = [
 name = "alder-files"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
  "alder-command",
  "alder-domain",
  "alder-fileops",
+ "alder-fileops-gio",
  "alder-files-model",
  "alder-log",
  "alder-tokens",
  "alder-ui",
  "alder-view",
+ "groves-core",
  "libadwaita",
+ "tempfile",
  "tracing",
 ]
 

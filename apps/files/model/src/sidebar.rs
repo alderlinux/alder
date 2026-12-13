@@ -40,10 +40,12 @@ pub struct Places {
     pub groves: Vec<Grove>,
     /// Mounted volumes from the Volumes port.
     pub volumes: Vec<Volume>,
+    /// Show the eject affordance on removable devices instead of available space.
+    pub show_eject: bool,
     /// Named network places before Connect to server.
     pub network: Vec<(RowId, Text)>,
-    /// Number of items in the Trash.
-    pub trash_count: u32,
+    /// Number of items in the Trash, only when known.
+    pub trash_count: Option<u32>,
 }
 
 fn row(id: RowId, lead: Lead, title: &str, trailing: Trailing) -> Result<Row, ViewError> {
@@ -67,28 +69,29 @@ fn place(id: &str, icon: &str, title: &str, trailing: Trailing) -> Result<Row, V
     )
 }
 
-fn device(volume: &Volume) -> Result<Row, ViewError> {
+fn device(volume: &Volume, show_eject: bool) -> Result<Row, ViewError> {
     let id = volume.id.get();
-    let (icon, trailing) = if volume.ejectable {
+    let icon = if volume.ejectable { "usb" } else { "laptop" };
+    let trailing = if volume.ejectable && show_eject {
         let action = Action::new(
             ActionId::new(format!("eject-{id}"))?,
             Text::new("Eject"),
             Label::new(format!("Eject {}", volume.label))?,
         )
         .with_icon(IconName::new("eject")?);
-        ("usb", Trailing::Action(action))
+        Trailing::Action(action)
     } else {
-        (
-            "laptop",
-            Trailing::Text(Text::new(format!("{} free", bytes(volume.free)))),
-        )
+        Trailing::Text(Text::new(format!("{} free", bytes(volume.free))))
     };
-    place(
-        &format!("volume-{id}"),
-        icon,
-        volume.label.as_str(),
-        trailing,
-    )
+    // A valid mount name can be all whitespace; the kit and command table
+    // require a nonblank accessible name. Keep the mount and row id intact.
+    let label = volume.label.as_str();
+    let title = if label.trim().is_empty() {
+        "Volume"
+    } else {
+        label
+    };
+    place(&format!("volume-{id}"), icon, title, trailing)
 }
 
 impl Places {
@@ -140,7 +143,7 @@ impl Places {
         }
         let mut devices = Vec::new();
         for volume in &self.volumes {
-            let row = device(volume)?;
+            let row = device(volume, self.show_eject)?;
             if current == &volume.mount && selected.is_none() {
                 selected = Some(row.id.clone());
             }
@@ -175,7 +178,7 @@ impl Places {
                 "trash",
                 "trash-2",
                 "Trash",
-                Trailing::Count(self.trash_count),
+                self.trash_count.map_or(Trailing::None, Trailing::Count),
             )?],
         });
         Sidebar::new(

@@ -603,3 +603,64 @@ fn size_sort_uses_unrounded_totals_but_not_child_counts() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn local_devices_show_available_space_even_on_removable_media() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    state.places.show_eject = false;
+    let view = browser(&state)?;
+    let devices = view
+        .sidebar
+        .sections()
+        .iter()
+        .find(|s| s.heading.as_ref().is_some_and(|h| h.as_str() == "Devices"))
+        .ok_or("missing devices")?;
+    assert!(state.places.volumes.iter().any(|v| v.ejectable));
+    for (row, volume) in devices.rows.iter().zip(&state.places.volumes) {
+        assert_eq!(
+            row.trailing,
+            Trailing::Text(Text::new(format!("{} free", messages::bytes(volume.free))))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_blank_mount_name_cannot_hide_the_entire_listing() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    let volume = state.places.volumes.first_mut().ok_or("missing volume")?;
+    volume.label = Name::new("   ")?;
+    let id = RowId::new(format!("volume-{}", volume.id.get()))?;
+    let mount = volume.mount.clone();
+    let controls = controls_for(&state)?;
+    assert_eq!(controls.place(&id), Some(Event::GoTo(mount)));
+    Ok(())
+}
+
+#[test]
+fn failed_reads_are_not_empty_folders_and_unknown_trash_has_no_count() -> TestResult {
+    let path = Path::parse("/example")?;
+    let (state, cmd) = step(State::default(), Event::GoTo(path.clone()));
+    let (request, _) = list(cmd)?;
+    let pending = browser(&state)?;
+    assert!(pending.status_line().is_none());
+    let trash = pending
+        .sidebar
+        .sections()
+        .last()
+        .and_then(|s| s.rows.first())
+        .ok_or("missing Trash")?;
+    assert_eq!(trash.id, RowId::new("trash")?);
+    assert_eq!(trash.trailing, Trailing::None);
+    let error = FsError::PermissionDenied(path);
+    let failed = step(state.clone(), Event::Listed(request, Err(error.clone()))).0;
+    let view = browser(&failed)?;
+    assert_eq!(view.load, Load::Failed(error));
+    assert!(view.status_line().is_none());
+    let empty = step(state, Event::Listed(request, Ok(Listing::default()))).0;
+    assert_eq!(
+        browser(&empty)?.status_line().as_deref(),
+        Some("0 folders, 0 files")
+    );
+    Ok(())
+}

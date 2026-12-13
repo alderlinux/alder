@@ -69,6 +69,21 @@ pub struct Listing {
     pub offset: UtcOffset,
 }
 
+impl Listing {
+    /// The initial local view hides dot entries and needs no per-child queries.
+    pub fn local(entries: Vec<Entry>, now: Timestamp, offset: UtcOffset) -> Self {
+        Self {
+            entries: entries
+                .into_iter()
+                .filter(|entry| !entry.name.as_str().starts_with('.'))
+                .map(Item::from)
+                .collect(),
+            now,
+            offset,
+        }
+    }
+}
+
 /// How to present the same ordered listing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ViewMode {
@@ -158,6 +173,11 @@ impl State {
         self.current.as_ref()
     }
 
+    /// Only the matching reply may install an associated watch and volume snapshot.
+    pub fn awaiting(&self, id: RequestId) -> bool {
+        self.load == Load::Loading(id)
+    }
+
     /// The listing in display order, independent of presentation mode.
     pub fn entries(&self) -> &[Item] {
         &self.listing.entries
@@ -216,7 +236,7 @@ impl State {
     }
 
     fn listed(&mut self, id: RequestId, result: Result<Listing, FsError>) {
-        if self.load != Load::Loading(id) {
+        if !self.awaiting(id) {
             return;
         }
         match result {

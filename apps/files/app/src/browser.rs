@@ -3,8 +3,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use crate::listing::{Anchor, Listing, Rows};
+use crate::live::{Live, Reply};
 use alder_command::{Chord, CommandId};
-use alder_fileops::MemFs;
+use alder_fileops::{FsError, Path};
 use alder_files_model::{
     self as model, BrowserView, Command, Event, State, WindowView, controls::Controls,
 };
@@ -16,10 +17,27 @@ use libadwaita::{
     prelude::*,
 };
 
+pub enum Source {
+    #[cfg(feature = "fixture")]
+    Sample(Rc<alder_fileops::MemFs>),
+    Live(Live),
+}
+
+impl Source {
+    fn live(&self) -> Option<&Live> {
+        match self {
+            #[cfg(feature = "fixture")]
+            Self::Sample(_) => None,
+            Self::Live(live) => Some(live),
+        }
+    }
+}
+
 pub struct Browser {
     window: glib::WeakRef<adw::ApplicationWindow>,
     state: RefCell<State>,
-    tree: Rc<MemFs>,
+    source: Source,
+    viewport: RefCell<Option<(Rows, glib::WeakRef<gtk::Adjustment>)>>,
     icons: crate::style::Icons,
 }
 
@@ -52,6 +70,7 @@ fn caption(view: &BrowserView) -> gtk::Box {
     row.add_css_class("files-caption");
     let title = gtk::Label::new(Some(&format!("In {}", view.title.as_str()).to_uppercase()));
     title.add_css_class("files-heading");
+    title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     title.set_xalign(0.0);
     title.set_hexpand(true);
     row.append(&title);
@@ -79,7 +98,7 @@ fn caption(view: &BrowserView) -> gtk::Box {
 fn footer(view: &BrowserView) -> (gtk::Box, gtk::Label) {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.add_css_class("files-foot");
-    let summary = gtk::Label::new(Some(&view.status.to_string()));
+    let summary = gtk::Label::new(view.status_line().as_deref());
     summary.set_xalign(0.0);
     summary.set_hexpand(true);
     row.append(&summary);
@@ -90,19 +109,48 @@ fn footer(view: &BrowserView) -> (gtk::Box, gtk::Label) {
 }
 
 impl Browser {
-    pub fn show(
+    pub fn new(
         window: &adw::ApplicationWindow,
         state: State,
-        tree: Rc<MemFs>,
+        source: Source,
         icons: crate::style::Icons,
-    ) -> Result<(), String> {
-        let browser = Rc::new(Self {
+    ) -> Rc<Self> {
+        Rc::new(Self {
             window: window.downgrade(),
             state: RefCell::new(state),
-            tree,
+            source,
             icons,
+            viewport: RefCell::default(),
+        })
+    }
+
+    pub fn live(
+        window: &adw::ApplicationWindow,
+        home: Path,
+        icons: crate::style::Icons,
+    ) -> Rc<Self> {
+        let live = Live::new(home);
+        let state = model::step(
+            State::default(),
+            Event::PlacesChanged(live.places(Vec::new())),
+        )
+        .0;
+        let browser = Self::new(window, state, Source::Live(live), icons);
+        let weak = Rc::downgrade(&browser);
+        glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+            let Some(browser) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            if let Some(change) = browser.source.live().and_then(Live::change) {
+                browser.dispatch(Event::Changed(change));
+            }
+            glib::ControlFlow::Continue
         });
-        browser.render(window, None)
+        browser
+    }
+
+    pub fn go_to(self: &Rc<Self>, path: Path) {
+        self.dispatch(Event::GoTo(path));
     }
 
     fn view(&self) -> Result<Box<BrowserView>, String> {
@@ -121,52 +169,116 @@ impl Browser {
     }
 
     fn dispatch(self: &Rc<Self>, event: Event) {
-        let Some(window) = self.window.upgrade() else {
+        let state = self.state.take();
+        let previous = state.current().cloned();
+        let (next, cmd) = model::step(state, event);
+        self.state.replace(next);
+        match cmd {
+            Command::None => (),
+            Command::Open(path, stamp) => {
+                let Some(live) = self.source.live() else {
+                    self.toast("Sample files cannot be opened.", Tone::Neutral);
+                    return;
+                };
+                let opening = live.open(path, stamp);
+                let weak = Rc::downgrade(self);
+                glib::spawn_future_local(async move {
+                    let result = opening
+                        .await
+                        .unwrap_or_else(|_| Err("Could not start the application.".into()));
+                    if let Err(reason) = result
+                        && let Some(this) = weak.upgrade()
+                    {
+                        this.toast(&reason, Tone::Danger);
+                    }
+                });
+            }
+            Command::List(id, path) => match &self.source {
+                #[cfg(feature = "fixture")]
+                Source::Sample(tree) => {
+                    let result = model::fixtures::listing(tree, &path);
+                    self.redraw(Event::Listed(id, result), None);
+                }
+                Source::Live(live) => {
+                    let refresh = previous.as_ref() == Some(&path);
+                    let reading = live.read(path);
+                    if !refresh {
+                        self.update(None);
+                    }
+                    let weak = Rc::downgrade(self);
+                    glib::spawn_future_local(async move {
+                        let result = reading.await;
+                        let Some(this) = weak.upgrade() else { return };
+                        if !this.state.borrow().awaiting(id) {
+                            return;
+                        }
+                        this.complete(id, result, refresh);
+                    });
+                }
+            },
+        }
+    }
+
+    fn complete(
+        self: &Rc<Self>,
+        id: model::RequestId,
+        result: std::thread::Result<Reply>,
+        refresh: bool,
+    ) {
+        let (Some(live), Ok(reply)) = (self.source.live(), result) else {
+            self.redraw(Event::Listed(id, Err(FsError::Io)), None);
             return;
         };
-        let (mut next, cmd) = model::step(self.state.take(), event);
-        match cmd {
-            Command::None => {
-                self.state.replace(next);
-            }
-            Command::Open(_, _) => {
-                self.state.replace(next);
-                let message = Toast {
-                    text: Text::new("Sample files cannot be opened."),
-                    tone: Tone::Neutral,
-                    undo: None,
-                };
-                if let Some(overlay) = window.content().and_downcast::<gtk::Overlay>() {
-                    // Replace the previous toast, including its hidden revealer.
-                    if let Some(old) = overlay
-                        .last_child()
-                        .filter(|w| w.has_css_class("sample-toast"))
-                    {
-                        overlay.remove_overlay(&old);
-                    }
-                    let toast = widgets::toast(&message, |_| {}, || {});
-                    toast.add_css_class("sample-toast");
-                    toast.set_halign(gtk::Align::Center);
-                    toast.set_valign(gtk::Align::End);
-                    overlay.add_overlay(&toast);
-                }
-            }
-            Command::List(id, path) => {
-                let result = model::fixtures::listing(&self.tree, &path);
-                let follow;
-                (next, follow) = model::step(next, Event::Listed(id, result));
-                self.state.replace(next);
-                match follow {
-                    Command::None => (),
-                    Command::List(..) | Command::Open(..) => {
-                        tracing::error!("unexpected command after listing")
-                    }
-                }
-                if let Err(reason) = self.render(&window, None) {
-                    tracing::error!(%reason, "cannot show folder");
-                }
+        let mut warning = None;
+        match reply.volumes {
+            Ok(volumes) => self.dispatch(Event::PlacesChanged(live.places(volumes))),
+            Err(error) => warning = Some(format!("Could not update Devices: {error}")),
+        }
+        if reply.listing.is_ok() {
+            match reply.watch {
+                Ok(watch) => live.listen(watch),
+                Err(error) => warning = Some(format!("Automatic updates unavailable: {error}")),
             }
         }
+        let anchor = if refresh {
+            self.viewport
+                .borrow()
+                .as_ref()
+                .and_then(|(rows, adj)| rows.anchor(&adj.upgrade()?, None))
+        } else {
+            None
+        };
+        self.redraw(Event::Listed(id, reply.listing), anchor);
+        if let Some(reason) = warning {
+            self.toast(&reason, Tone::Warn);
+        }
+    }
+
+    fn toast(&self, text: &str, tone: Tone) {
+        let Some(overlay) = self
+            .window
+            .upgrade()
+            .and_then(|w| w.content())
+            .and_downcast::<gtk::Overlay>()
+        else {
+            return;
+        };
+        if let Some(old) = overlay
+            .last_child()
+            .filter(|w| w.has_css_class("files-toast"))
+        {
+            overlay.remove_overlay(&old);
+        }
+        let message = Toast {
+            text: Text::new(text),
+            tone,
+            undo: None,
+        };
+        let toast = widgets::toast(&message, |_| {}, || {});
+        toast.add_css_class("files-toast");
+        toast.set_halign(gtk::Align::Center);
+        toast.set_valign(gtk::Align::End);
+        overlay.add_overlay(&toast);
     }
 
     fn sidebar(self: &Rc<Self>, controls: &Rc<Controls>) -> gtk::Widget {
@@ -203,6 +315,10 @@ impl Browser {
 
     fn redraw(self: &Rc<Self>, event: Event, anchor: Option<Anchor>) {
         self.dispatch(event);
+        self.update(anchor);
+    }
+
+    fn update(self: &Rc<Self>, anchor: Option<Anchor>) {
         if let Some(window) = self.window.upgrade()
             && let Err(reason) = self.render(&window, anchor)
         {
@@ -253,7 +369,7 @@ impl Browser {
         )
     }
 
-    fn render(
+    pub fn render(
         self: &Rc<Self>,
         window: &adw::ApplicationWindow,
         anchor: Option<Anchor>,
@@ -285,21 +401,33 @@ impl Browser {
             .update_property(&[gtk::accessible::Property::Label("Folder contents")]);
         let (foot, summary) = footer(&view);
         let select = self.clone();
+        // A refresh replaces the whole listing. Never interpret an old GTK
+        // position against the entries of a different snapshot.
+        let source = listing.widget().downgrade();
         selection.connect_selected_notify(move |s| {
+            if source.upgrade().is_none_or(|widget| !widget.is_mapped()) {
+                return;
+            }
             let keys = select.key_at(s.selected()).into_iter().collect();
             select.dispatch(Event::Select(keys));
             let message = select.state.borrow().selection_summary();
             summary.set_label(&message.map(|m| m.to_string()).unwrap_or_default());
         });
         let activate = self.clone();
-        let open = move |pos| {
-            if let Some(key) = activate.key_at(pos) {
+        let open = move |widget: &gtk::Widget, pos| {
+            if widget.is_mapped()
+                && let Some(key) = activate.key_at(pos)
+            {
                 activate.dispatch(Event::Activate(key));
             }
         };
         match &listing {
-            Listing::Grid(grid) => grid.connect_activate(move |_, pos| open(pos)),
-            Listing::List(list) => list.connect_activate(move |_, pos| open(pos)),
+            Listing::Grid(grid) => {
+                grid.connect_activate(move |grid, pos| open(grid.upcast_ref(), pos))
+            }
+            Listing::List(list) => {
+                list.connect_activate(move |list, pos| open(list.upcast_ref(), pos))
+            }
         };
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
@@ -310,12 +438,26 @@ impl Browser {
             .vexpand(true)
             .child(listing.widget())
             .build();
+        self.viewport
+            .replace(Some((rows, scroll.vadjustment().downgrade())));
         match &view.load {
             model::Load::Failed(error) => {
-                tracing::error!(%error, "cannot read sample folder");
-                let reason = gtk::Label::new(Some(&error.to_string()));
+                let failure = alder_view::EmptyState {
+                    icon: alder_view::IconName::new("folder").map_err(|e| e.to_string())?,
+                    title: Text::new("Cannot open this folder"),
+                    body: Some(Text::new(error.to_string())),
+                    actions: Vec::new(),
+                };
+                let reason = widgets::empty_state(&failure, |_| {});
                 reason.set_vexpand(true);
                 content.append(&reason);
+            }
+            model::Load::Loading(_) if view.entries.is_empty() => {
+                let busy = gtk::Spinner::new();
+                busy.set_vexpand(true);
+                busy.set_valign(gtk::Align::Center);
+                busy.start();
+                content.append(&busy);
             }
             model::Load::IdExhausted => return Err("no listing request id available".into()),
             model::Load::Idle | model::Load::Loading(_) => {
