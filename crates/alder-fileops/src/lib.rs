@@ -31,7 +31,9 @@
 //! - [`Properties`] (#781): `details` (a [`Details`]: type, size, items inside, times, owner and
 //!   group, [`Permissions`] as three [`Access`] words), `set_permissions`, `can_write` and
 //!   `measure` (cancellable, reports as it goes); the mode rules are pure ([`details`]);
-//! - [`Volumes`]: `volumes`, `eject`; and [`volume_of`] to pick the volume holding a path.
+//! - [`Devices`] (#782): `devices` (mounted or not, phones, `Locked`), `mount`, `mount_with`,
+//!   `eject` (to `SafeToRemove`, F16) and `subscribe` ([`DeviceEvent`]s on a [`Feed`]);
+//! - [`Volumes`]: `volumes` (the mounted subset), `eject`; and [`volume_of`] to pick the volume holding a path.
 //!
 //! The in-memory implementation ([`memfs`]):
 //! - [`MemFs`] implements all the ports. [`MemFs::build`] takes a literal description
@@ -77,6 +79,8 @@
 
 pub mod conformance;
 pub mod details;
+pub mod devices;
+pub mod events;
 pub mod job;
 pub mod journal;
 pub mod memfs;
@@ -90,7 +94,11 @@ pub mod watch;
 
 pub use alder_fileops_kernel::DeletePermit;
 pub use details::{Access, Cancel, Details, Measured, Permissions, Properties, RawAccess};
-pub use memfs::{BuildError, FileSpec, MemFs, MemFsBuilder, VolumeSpec};
+pub use devices::{
+    Device, DeviceAccess, DeviceEvent, DeviceId, DeviceKind, DeviceState, Devices, Secret,
+};
+pub use events::Feed;
+pub use memfs::{BuildError, DeviceSpec, FileSpec, MemFs, MemFsBuilder, VolumeSpec};
 pub use ports::{Trash, Tree, Volumes, volume_of};
 pub use recents::{
     Noted, Recent, Recents, RecentsCall, RecentsChange, RecentsError, RecentsEvents, RecentsPolicy,
@@ -116,6 +124,9 @@ mod tests;
 
 #[cfg(test)]
 mod details_tests;
+
+#[cfg(test)]
+mod devices_tests;
 
 #[cfg(test)]
 mod trash_tests;

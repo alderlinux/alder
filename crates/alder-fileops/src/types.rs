@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use crate::devices::DeviceId;
 use crate::trash::TrashPlace;
 
 /// Identity of a job (a copy, a move, a Trash, a save). Allocated by whoever starts the job.
@@ -385,6 +386,17 @@ pub enum FsError {
     NoSuchVolume(VolumeId),
     /// The volume cannot be ejected now.
     Busy(VolumeId),
+    NoSuchDevice(DeviceId),
+    /// Work is in flight on the device, or something written below its mount is not yet synced.
+    DeviceBusy(DeviceId),
+    /// The device asks for a password; answer with `Devices::mount_with`.
+    NeedsPassword(DeviceId),
+    /// The password given was wrong; it asks again.
+    WrongPassword(DeviceId),
+    /// A phone that is locked or not set to transfer files.
+    DeviceLocked(DeviceId),
+    /// Not something this system does (an encrypted drive).
+    NotSupportedHere(DeviceId),
     /// The operation was cut short (power, disconnection, cancellation); its effect may or may
     /// not have happened, and the caller re-reads state.
     Interrupted,
@@ -408,6 +420,12 @@ impl fmt::Display for FsError {
             FsError::NotInTrash(id) => write!(f, "trash item {} not found", id.get()),
             FsError::NoSuchVolume(id) => write!(f, "volume {} not found", id.get()),
             FsError::Busy(id) => write!(f, "volume {} is busy", id.get()),
+            FsError::NoSuchDevice(id) => write!(f, "device {} not found", id.get()),
+            FsError::DeviceBusy(id) => write!(f, "device {} is busy", id.get()),
+            FsError::NeedsPassword(id) => write!(f, "device {} needs a password", id.get()),
+            FsError::WrongPassword(id) => write!(f, "device {}: wrong password", id.get()),
+            FsError::DeviceLocked(id) => write!(f, "device {} is locked", id.get()),
+            FsError::NotSupportedHere(id) => write!(f, "device {}: not supported here", id.get()),
             FsError::Interrupted => f.write_str("interrupted"),
             FsError::Io => f.write_str("input/output error"),
         }
