@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use alder_apps::open::{Launch, Launcher};
 use alder_domain::AppId;
-use alder_shell_model::desk::QuickTile;
+use alder_shell_model::desk::{QuickTile, Shift, hidden_from, not_shown, shifted, shown_with};
 use alder_shell_model::quick::{
     Battery, Bluetooth, NightLight, Player, Profile, Tile, Volume, Wifi, bluetooth_tile,
     dark_style_tile, dnd_tile, media_card, night_light_tile, profile_tile, wifi_tile,
@@ -93,6 +93,8 @@ pub struct Panel {
     following: RefCell<Option<alder_config_gio::Followed>>,
     /// Whether the desk is dark, as the appearance service says; `None` when it is not running.
     dark: Cell<Option<bool>>,
+    /// Whether the tile list is being edited.
+    editing: Cell<bool>,
     /// The user's session services: Do not disturb and Night light.
     session: Option<crate::session::Session>,
 }
@@ -167,6 +169,7 @@ impl Panel {
             tiles: RefCell::default(),
             following: RefCell::default(),
             dark: Cell::new(None),
+            editing: Cell::new(false),
             session: crate::session::Session::connect(),
         });
         p.follow_style();
@@ -209,6 +212,11 @@ impl Panel {
                 glib::idle_add_local_once(move || pc.refresh());
             });
         }
+        // A fixture shot of the edit view (the shot tool cannot click).
+        #[cfg(feature = "fixture")]
+        if p.fixture && std::env::var_os("ALDER_QS_EDIT").is_some() {
+            p.editing.set(true);
+        }
         if let Some(s) = &p.session {
             let pc = p.clone();
             s.watch(move || {
@@ -242,6 +250,9 @@ impl Panel {
         self.open.set(open);
         self.mode
             .set_state(&(if open { "open" } else { "hidden" }).to_variant());
+        if !open {
+            self.editing.set(false);
+        }
         if open {
             self.refresh();
             self.window.set_keyboard_mode(KeyboardMode::Exclusive);
@@ -306,6 +317,11 @@ impl Panel {
         }
         let content = gtk::Box::new(gtk::Orientation::Vertical, 14);
         content.add_css_class("qs-body");
+        if self.editing.get() {
+            self.draw_edit(&content);
+            self.body.append(&content);
+            return;
+        }
 
         // ---- tiles ----
         let grid = gtk::Grid::new();
@@ -566,8 +582,105 @@ impl Panel {
             pc.set_open(false);
         });
         foot.append(&settings);
+        let edit = gtk::Button::new();
+        edit.add_css_class("tool");
+        edit.set_child(Some(&gtk::Image::from_icon_name("document-edit-symbolic")));
+        edit.set_tooltip_text(Some("Edit tiles"));
+        let pc = self.clone();
+        edit.connect_clicked(move |_| {
+            pc.editing.set(true);
+            pc.refresh();
+        });
+        foot.append(&edit);
         foot.append(&self.power_button());
         self.body.append(&foot);
+    }
+
+    /// The edit view: the shown tiles in order with arrows and Hide, the others with Add, and Done.
+    /// Every change is written to `desk.toml` at once and the panel redraws from the file.
+    fn draw_edit(self: &Rc<Self>, content: &gtk::Box) {
+        let shown = self.tiles.borrow().clone();
+        let head = gtk::Label::new(Some("Edit tiles"));
+        head.add_css_class("m-title");
+        head.set_xalign(0.0);
+        content.append(&head);
+        let row = |tile: QuickTile| {
+            let r = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+            let l = gtk::Label::new(Some(tile.name()));
+            l.set_xalign(0.0);
+            l.set_hexpand(true);
+            r.append(&l);
+            r
+        };
+        let button = |label: &str, icon: Option<&str>| {
+            let b = match icon {
+                Some(i) => gtk::Button::from_icon_name(i),
+                None => gtk::Button::with_label(label),
+            };
+            b.add_css_class("qs-end");
+            b.set_tooltip_text(Some(label));
+            b
+        };
+        for tile in shown.iter().copied() {
+            let r = row(tile);
+            for (label, icon, next) in [
+                (
+                    "Move earlier",
+                    "go-up-symbolic",
+                    shifted(&shown, tile, Shift::Earlier),
+                ),
+                (
+                    "Move later",
+                    "go-down-symbolic",
+                    shifted(&shown, tile, Shift::Later),
+                ),
+                ("Hide", "list-remove-symbolic", hidden_from(&shown, tile)),
+            ] {
+                let b = button(label, Some(icon));
+                let pc = self.clone();
+                b.connect_clicked(move |_| pc.save_tiles(&next));
+                r.append(&b);
+            }
+            content.append(&r);
+        }
+        for tile in not_shown(&shown) {
+            let r = row(tile);
+            r.add_css_class("dim");
+            let b = button("Add", Some("list-add-symbolic"));
+            let (pc, next) = (self.clone(), shown_with(&shown, tile));
+            b.connect_clicked(move |_| pc.save_tiles(&next));
+            r.append(&b);
+            content.append(&r);
+        }
+        let done = gtk::Button::with_label("Done");
+        done.add_css_class("qs-menu-item");
+        let pc = self.clone();
+        done.connect_clicked(move |_| {
+            pc.editing.set(false);
+            pc.refresh();
+        });
+        content.append(&done);
+    }
+
+    /// Writes the tile list to `desk.toml`. The panel follows the file, so it redraws from what
+    /// was written; a refusal is logged and the list stays as it was.
+    fn save_tiles(self: &Rc<Self>, next: &[QuickTile]) {
+        use alder_config::{ConfigStore, Value, areas::desk};
+        let value = Value::List(
+            next.iter()
+                .map(|t| Value::Text(t.id().to_owned()))
+                .collect(),
+        );
+        if self.fixture {
+            *self.tiles.borrow_mut() = next.to_vec();
+            self.refresh();
+            return;
+        }
+        let store = alder_config_gio::Store::open();
+        match store.set(&desk::SCHEMA, &desk::QUICK_TILES, value) {
+            Ok(_) => {}
+            Err(e) => tracing::warn!("quick settings tiles: {e:?}"),
+        }
     }
 
     /// The player's card: what it plays and the three transport buttons.
