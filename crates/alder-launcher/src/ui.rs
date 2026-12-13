@@ -128,13 +128,19 @@ impl Launcher {
         results.add_css_class("results");
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         foot.add_css_class("lfoot");
-        for (k, t) in [("\u{21b5}", "Open"), ("Tab", "Filter")] {
+        for (keys, t) in [
+            (&["\u{21b5}"][..], "Open"),
+            (&["Tab"][..], "Filter"),
+            (&["Ctrl", "K"][..], "Actions"),
+        ] {
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            b.append(&keycap(k));
+            for k in keys {
+                b.append(&keycap(k));
+            }
             b.append(&gtk::Label::new(Some(t)));
             foot.append(&b);
         }
-        let hint = gtk::Label::new(Some("Apps, files, settings, open windows and actions"));
+        let hint = gtk::Label::new(Some("Type \"=\" to calculate, \">\" to run a command"));
         hint.set_hexpand(true);
         hint.set_xalign(1.0);
         foot.append(&hint);
@@ -333,6 +339,17 @@ impl Launcher {
                 s.grid_at = grid_move(s.grid_at, s.grid.len(), columns, step);
                 drop(s);
                 self.mark_grid_selection();
+            }
+            gdk::Key::k | gdk::Key::K if mods.contains(gdk::ModifierType::CONTROL_MASK) => {
+                // Ctrl+K: the actions, as the footer says.
+                if surface == Surface::Search {
+                    let mut s = self.st.borrow_mut();
+                    s.filter = Filter::Actions;
+                    s.selected = 0;
+                    drop(s);
+                    self.entry.set_text("");
+                    self.render_results();
+                }
             }
             gdk::Key::Return | gdk::Key::KP_Enter => match surface {
                 Surface::Search => {
@@ -571,6 +588,8 @@ impl Launcher {
                 None => gtk::Image::from_icon_name("application-x-executable"),
             },
             Kind::Grove => gtk::Image::from_icon_name("package-x-generic-symbolic"),
+            Kind::Calc => gtk::Image::from_icon_name("accessories-calculator-symbolic"),
+            Kind::Command => gtk::Image::from_icon_name("utilities-terminal-symbolic"),
             Kind::Action => gtk::Image::from_icon_name(match e.key.as_str() {
                 "lock" => "system-lock-screen-symbolic",
                 "sleep" => "weather-clear-night-symbolic",
@@ -630,6 +649,13 @@ impl Launcher {
         };
         let home = launcher::home(&entries, &recents, &pins);
         let mut groups: Vec<Group> = search(&entries, &q, filter);
+        // `=` and `>` replace the results with their one row.
+        if let Some(e) = launcher::prefixed(&q) {
+            groups = vec![Group {
+                kind: e.kind,
+                entries: vec![e],
+            }];
+        }
         if at_home {
             // The groves stay below the start page; apps and the rest are in Pinned and the grid.
             groups.retain(|g| matches!(g.kind, Kind::Grove | Kind::Offer));
@@ -788,7 +814,8 @@ impl Launcher {
         if on {
             let t = gtk::Label::new(Some(match e.kind {
                 Kind::Window => "Open window",
-                Kind::Action => "Run",
+                Kind::Action | Kind::Command => "Run",
+                Kind::Calc => "Copy",
                 Kind::Grove => "Open in Terminal",
                 Kind::App | Kind::Setting | Kind::File | Kind::Offer => "Open",
             }));
@@ -978,8 +1005,41 @@ impl Launcher {
                 }
             }
             Kind::Action => run_action(&e.key),
+            Kind::Calc => {
+                // No result yet (the text is not a sum): stay, so the row can say why.
+                if e.key.is_empty() {
+                    return;
+                }
+                if let Some(display) = gdk::Display::default() {
+                    display.clipboard().set_text(&e.key);
+                }
+            }
+            Kind::Command => {
+                if e.key.is_empty() {
+                    return;
+                }
+                run_in_terminal(&e.key);
+            }
         }
         self.set_surface(Surface::Hidden);
+    }
+}
+
+/// Hands a command line to the Terminal, the way Groves' "Open in Terminal" does: the launcher
+/// never runs a shell itself. The line runs in the person's shell and waits for Enter, so a quick
+/// command's output can be read.
+fn run_in_terminal(line: &str) {
+    use alder_apps::open::{Launch, Launcher};
+    let script = format!("{line}\nprintf '\\nDone. Press Enter to close. '; read -r _");
+    let launch = Launch::RunInTerminal {
+        terminal: alder_shell_model::AppId::new("dev.alderlinux.Terminal"),
+        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        cwd: None,
+    };
+    tracing::info!("run in terminal: {line}");
+    let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
+    if let Err(e) = launcher.launch(&launch) {
+        tracing::warn!("run in terminal: {e}");
     }
 }
 
