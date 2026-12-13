@@ -1,6 +1,6 @@
-//! Outline and preview share one debounced snapshot of the front Markdown buffer.
+//! Outline and preview share one debounced snapshot of the front buffer.
 use crate::preview::{Page, Preview};
-use alder_editor_model::{DocumentId, Heading, Outline, current_heading};
+use alder_editor_model::{Caret, DocumentId, Language, Outline, Strip};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
 use libadwaita::{gio, glib, gtk, prelude::*};
@@ -16,6 +16,7 @@ use std::{
 pub struct OutlinePane {
     pub root: gtk::Box,
     pub preview: Preview,
+    pub guides: gtk::DrawingArea,
     count: gtk::Label,
     viewport: gtk::Viewport,
     footer: gtk::Label,
@@ -31,15 +32,16 @@ pub struct OutlinePane {
 struct Revision {
     id: DocumentId,
     view: glib::WeakRef<View>,
-    line: Cell<NonZeroU32>,
+    strip: Strip,
+    caret: Cell<Caret>,
     rows: RefCell<Option<Rows>>,
 }
 
 struct Rows {
     preview: Option<Page>,
-    headings: Vec<Heading>,
-    buttons: BTreeMap<NonZeroU32, gtk::Button>,
-    selected: Option<NonZeroU32>,
+    outline: Outline,
+    buttons: BTreeMap<Caret, gtk::Button>,
+    selected: Option<Caret>,
 }
 
 impl OutlinePane {
@@ -48,7 +50,11 @@ impl OutlinePane {
         let caption = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         caption.add_css_class("outline-caption");
         let title = gtk::Label::new(Some("OUTLINE"));
-        let count = gtk::Label::builder().hexpand(true).xalign(1.0).build();
+        let count = gtk::Label::builder()
+            .hexpand(true)
+            .xalign(1.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
         caption.append(&title);
         caption.append(&count);
         let viewport = gtk::Viewport::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
@@ -57,13 +63,21 @@ impl OutlinePane {
             .vexpand(true)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .build();
-        let footer = gtk::Label::builder().xalign(0.0).visible(false).build();
+        let footer = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .visible(false)
+            .build();
         footer.add_css_class("outline-footer");
         root.append(&caption);
         root.append(&scroll);
         root.append(&footer);
         let pane = Rc::new(Self {
             preview: Preview::new(tokens),
+            guides: gtk::DrawingArea::builder()
+                .can_target(false)
+                .focusable(false)
+                .build(),
             root,
             count,
             viewport,
@@ -80,13 +94,45 @@ impl OutlinePane {
                 pane.refresh();
             }
         });
-        let settings = pane.root.settings();
         let weak = Rc::downgrade(&pane);
-        let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |_| {
-            if let Some(pane) = weak.upgrade()
-                && pane.preview.root.is_visible()
+        let tokens = tokens.clone();
+        pane.guides.set_draw_func(move |_, context, _, _| {
+            let Some(pane) = weak.upgrade() else { return };
+            let active = pane.active.borrow();
+            let Some(revision) = active.as_ref() else {
+                return;
+            };
+            let Some(view) = revision.view.upgrade() else {
+                return;
+            };
+            let rows = revision.rows.borrow();
+            let range = rows
+                .as_ref()
+                .and_then(|r| r.outline.current_symbol(revision.caret.get()))
+                .map(|s| &s.range);
+            if let Err(error) =
+                crate::guides::draw(&view, revision.strip.language, range, &tokens, context)
             {
-                pane.refresh();
+                tracing::warn!(%error, "cannot draw indentation");
+            }
+        });
+        let settings = pane.root.settings();
+        let scheme = |root: &gtk::Box, settings: &gtk::Settings| {
+            if settings.is_gtk_application_prefer_dark_theme() {
+                root.add_css_class("dark");
+            } else {
+                root.remove_css_class("dark");
+            }
+        };
+        scheme(&pane.root, &settings);
+        let weak = Rc::downgrade(&pane);
+        let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |settings| {
+            if let Some(pane) = weak.upgrade() {
+                scheme(&pane.root, settings);
+                pane.guides.queue_draw();
+                if pane.preview.root.is_visible() {
+                    pane.refresh();
+                }
             }
         });
         pane.root
@@ -97,28 +143,36 @@ impl OutlinePane {
     pub fn clear(&self) {
         self.cancel_timer();
         self.active.take();
+        self.guides.queue_draw();
         self.preview.available(false);
         self.viewport.set_child(gtk::Widget::NONE);
         self.count.set_label("");
         self.footer.set_visible(false);
     }
 
-    pub fn show(self: &Rc<Self>, id: DocumentId, view: &View, line: NonZeroU32) {
-        if self.active.borrow().as_ref().is_none_or(|r| r.id != id) {
+    pub fn show(self: &Rc<Self>, id: DocumentId, view: &View, strip: &Strip) {
+        if self
+            .active
+            .borrow()
+            .as_ref()
+            .is_none_or(|r| r.id != id || r.strip.language != strip.language)
+        {
             self.clear();
         } else {
             // Avoid flashing an empty sidebar while typing. Old rows can no longer navigate.
             self.cancel_timer();
             self.viewport.set_sensitive(false);
         }
-        self.preview.available(true);
+        self.preview.available(strip.language == Language::Markdown);
         let revision = Rc::new(Revision {
             id,
             view: view.downgrade(),
-            line: Cell::new(line),
+            strip: strip.clone(),
+            caret: Cell::new(strip.caret),
             rows: RefCell::default(),
         });
         self.active.replace(Some(revision));
+        self.guides.queue_draw();
         self.schedule();
     }
 
@@ -133,7 +187,9 @@ impl OutlinePane {
         if let Some(revision) = active
             && let Some(view) = revision.view.upgrade()
         {
-            self.show(revision.id, &view, revision.line.get());
+            let mut strip = revision.strip.clone();
+            strip.caret = revision.caret.get();
+            self.show(revision.id, &view, &strip);
         }
     }
 
@@ -162,10 +218,12 @@ impl OutlinePane {
                 pane.running.set(true);
                 let revision = Rc::downgrade(active);
                 let weak = weak.clone();
-                let preview = pane.preview.toggle.is_active();
+                let preview =
+                    active.strip.language == Language::Markdown && pane.preview.toggle.is_active();
+                let strip = active.strip.clone();
                 glib::spawn_future_local(async move {
                     let result = gio::spawn_blocking(move || {
-                        let outline = Outline::from_markdown(&text);
+                        let outline = Outline::for_strip(&text, &strip);
                         let blocks = preview.then(|| alder_editor_model::preview::parse(&text));
                         (outline, blocks)
                     })
@@ -180,7 +238,7 @@ impl OutlinePane {
                             let preview = blocks.map(|blocks| pane.preview.install(blocks));
                             pane.install(&revision, outline, preview);
                         }
-                        _ => {
+                        Ok((Err(_), _)) | Err(_) => {
                             pane.clear();
                             pane.count.set_label("Outline unavailable");
                         }
@@ -200,14 +258,17 @@ impl OutlinePane {
                 let Some(view) = weak.upgrade().and_then(|r| r.view.upgrade()) else {
                     return;
                 };
-                let Ok(line) = row.as_str().parse::<NonZeroU32>() else {
-                    return;
+                let (line, column) = row.as_str().split_once(':').unwrap_or((row.as_str(), "1"));
+                let index = |s: &str| {
+                    s.parse::<NonZeroU32>()
+                        .ok()
+                        .and_then(|v| i32::try_from(v.get() - 1).ok())
                 };
-                let Ok(index) = i32::try_from(line.get() - 1) else {
+                let (Some(line), Some(column)) = (index(line), index(column)) else {
                     return;
                 };
                 let buffer = view.buffer();
-                if let Some(at) = buffer.iter_at_line(index) {
+                if let Some(at) = buffer.iter_at_line_offset(line, column) {
                     buffer.place_cursor(&at);
                     view.scroll_mark_onscreen(&buffer.get_insert());
                     view.grab_focus();
@@ -218,52 +279,78 @@ impl OutlinePane {
         // A kit section without caption, brand or trailing actions is one button per row.
         let mut buttons = BTreeMap::new();
         let mut next = kit.first_child();
-        for heading in &outline.headings {
+        let headings = outline.headings.iter().map(|h| {
+            (
+                Caret {
+                    line: h.line,
+                    column: NonZeroU32::MIN,
+                },
+                "#".repeat(usize::from(h.level.get())),
+                i32::from(h.level.get()) - 1,
+                None,
+            )
+        });
+        let symbols = outline.symbols.iter().map(|s| {
+            let class = match s.kind {
+                "struct" | "enum" | "trait" | "[]" | "[[]]" => "symbol-type",
+                "test" => "symbol-test",
+                _ => "symbol-keyword",
+            };
+            (
+                s.range.start,
+                s.kind.to_owned(),
+                i32::from(s.nested),
+                Some(class),
+            )
+        });
+        for (at, text, depth, class) in headings.chain(symbols) {
             let Some(button) = next.and_downcast::<gtk::Button>() else {
                 break;
             };
             next = button.next_sibling();
             if let Some(content) = button.child().and_downcast::<gtk::Box>() {
-                let hashes = "#".repeat(usize::from(heading.level.get()));
-                let marker = gtk::Label::new(Some(&hashes));
+                let marker = gtk::Label::new(Some(&text));
                 marker.add_css_class("outline-marker");
                 content.prepend(&marker);
-                let depth = i32::from(heading.level.get()) - 1;
                 content.set_margin_start(depth * self.indent);
-                if depth == 0 {
+                if let Some(class) = class {
+                    marker.add_css_class("symbol");
+                    marker.set_valign(gtk::Align::Center);
+                    marker.add_css_class(class);
+                } else if depth == 0 {
                     content.add_css_class("outline-title");
                 }
             }
-            buttons.insert(heading.line, button);
+            buttons.insert(at, button);
         }
         self.viewport.set_child(Some(&kit));
         self.viewport.set_sensitive(true);
         self.count.set_label(outline.caption.as_str());
         self.footer.set_label(outline.footer.as_str());
-        self.footer.set_visible(true);
+        self.footer.set_visible(!outline.footer.as_str().is_empty());
         revision.rows.replace(Some(Rows {
             preview,
-            headings: outline.headings,
+            outline,
             buttons,
             selected: None,
         }));
-        self.follow(revision.line.get());
+        self.follow(revision.caret.get());
     }
 
-    pub fn follow(&self, line: NonZeroU32) {
+    pub fn follow(&self, caret: Caret) {
         let active = self.active.borrow();
         let Some(revision) = active.as_ref() else {
             return;
         };
-        revision.line.set(line);
+        revision.caret.set(caret);
         let mut rendered = revision.rows.borrow_mut();
         let Some(rows) = rendered.as_mut() else {
             return;
         };
         if let Some(page) = &rows.preview {
-            page.follow(line);
+            page.follow(caret.line);
         }
-        let selected = current_heading(&rows.headings, line).map(|h| h.line);
+        let selected = rows.outline.current(caret);
         if rows.selected == selected {
             return;
         }
@@ -272,6 +359,7 @@ impl OutlinePane {
             old.update_state(&[gtk::accessible::State::Selected(Some(false))]);
         }
         rows.selected = selected;
+        self.guides.queue_draw();
         if let Some(button) = selected.and_then(|n| rows.buttons.get(&n)) {
             button.add_css_class("on");
             button.update_state(&[gtk::accessible::State::Selected(Some(true))]);
@@ -330,7 +418,7 @@ mod tests {
                 }
             };
             let settled = || !pane.running.get() && pane.timer.borrow().is_none();
-            pane.show(note, &first, strip.caret.line);
+            pane.show(note, &first, &strip);
             wait(&settled);
             assert_eq!(pane.count.text(), "5 headings");
             let button = |line| {
@@ -343,7 +431,10 @@ mod tests {
                     .as_ref()
                     .unwrap()
                     .buttons
-                    .get(&NonZeroU32::new(line).unwrap())
+                    .get(&Caret {
+                        line: NonZeroU32::new(line).unwrap(),
+                        ..Caret::default()
+                    })
                     .unwrap()
                     .clone()
             };
@@ -355,7 +446,10 @@ mod tests {
             old.emit_clicked();
             assert_eq!(buffer.iter_at_mark(&buffer.get_insert()).line(), 5);
             assert!(!buffer.can_undo());
-            pane.follow(NonZeroU32::new(6).unwrap());
+            pane.follow(Caret {
+                line: NonZeroU32::new(6).unwrap(),
+                ..Caret::default()
+            });
             assert!(old.has_css_class("on"));
             assert!(!button(17).has_css_class("on"));
             pane.changed(groceries);
@@ -369,15 +463,29 @@ mod tests {
             wait(&|| pane.running.get());
             // Discard a scan already in flight, even when the same id comes back.
             let stale = Rc::downgrade(pane.active.borrow().as_ref().unwrap());
-            pane.show(groceries, &second, NonZeroU32::MIN);
+            pane.show(
+                groceries,
+                &second,
+                &Strip {
+                    caret: Caret::default(),
+                    ..strip.clone()
+                },
+            );
             assert!(pane.preview.root.child().is_none());
             buffer.undo();
-            pane.show(note, &first, strip.caret.line);
+            pane.show(note, &first, &strip);
             assert!(stale.upgrade().is_none());
             wait(&settled);
             assert!(button(6).is_sensitive());
             assert_eq!(pane.footer.text(), "169 words · 1 min read");
-            pane.show(groceries, &second, NonZeroU32::MIN);
+            pane.show(
+                groceries,
+                &second,
+                &Strip {
+                    caret: Caret::default(),
+                    ..strip.clone()
+                },
+            );
             assert!(pane.viewport.child().is_none());
             wait(&settled);
             assert_eq!(pane.count.text(), "1 heading");
@@ -389,7 +497,7 @@ mod tests {
             wait(&|| pane.running.get());
             pane.preview.toggle.set_active(false);
             assert!(!pane.preview.root.is_visible());
-            pane.show(note, &first, strip.caret.line);
+            pane.show(note, &first, &strip);
             wait(&settled);
             assert!(pane.preview.root.child().is_none());
             assert!(!pane.preview.toggle.is_active());
@@ -400,6 +508,42 @@ mod tests {
             wait(&settled);
             assert!(pane.preview.root.child().is_some());
             assert!(!buffer.can_undo());
+            pane.changed(note);
+            wait(&|| pane.running.get());
+            let (rust, id) = fixtures::rust_code().unwrap();
+            let WindowView::Documents { strip: code, .. } = view(&rust).unwrap() else {
+                panic!("no code")
+            };
+            let source = View::new();
+            source.buffer().set_text(fixtures::RUST_CODE_TEXT);
+            pane.show(id, &source, &code);
+            wait(&settled);
+            assert!(!pane.preview.root.is_visible());
+            assert!(!pane.preview.toggle.is_sensitive());
+            assert!(pane.preview.toggle.is_active());
+            assert_eq!(pane.count.text(), "model.rs");
+            let active = pane.active.borrow().clone().unwrap();
+            let start = Caret {
+                line: NonZeroU32::new(15).unwrap(),
+                column: NonZeroU32::new(5).unwrap(),
+            };
+            let apply = active.rows.borrow().as_ref().unwrap().buttons[&start].clone();
+            assert!(apply.has_css_class("on"));
+            drop(active);
+            apply.emit_clicked();
+            assert_eq!(
+                source
+                    .buffer()
+                    .iter_at_mark(&source.buffer().get_insert())
+                    .line(),
+                14
+            );
+            pane.changed(id);
+            wait(&|| pane.running.get());
+            pane.show(note, &first, &strip);
+            wait(&settled);
+            assert!(pane.preview.root.is_visible() && pane.preview.root.child().is_some());
+            assert_eq!(pane.count.text(), "5 headings");
             pane.changed(note);
             pane.clear();
             assert!(!pane.preview.root.is_visible());

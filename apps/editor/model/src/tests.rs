@@ -65,6 +65,7 @@ fn rust_code_tabs_source_and_caret_match_the_mockup() {
             ("Cargo.toml", false, SaveState::Edited),
         ]
     );
+    assert!(tabs.iter().all(|t| t.grove == strip.location));
     assert!(matches!(strip.location, Some(Chip::Grove { name, .. }) if name.as_str() == "rust"));
     assert_eq!(
         (
@@ -74,7 +75,9 @@ fn rust_code_tabs_source_and_caret_match_the_mockup() {
         ),
         (Language::Rust, 27, 77)
     );
-    assert_eq!(fixtures::RUST_CODE_TEXT.lines().count(), 32);
+    let excerpt = include_str!("rust-code.txt");
+    assert_eq!(excerpt.lines().count(), 32);
+    assert!(fixtures::RUST_CODE_TEXT.starts_with(excerpt));
     assert_eq!(
         fixtures::RUST_CODE_TEXT.lines().nth(26).unwrap().get(76..),
         Some(";")

@@ -1,10 +1,11 @@
 //! Named states. Buffer content is fixture input for the text view, not editor state.
 use super::{Caret, DocumentId, Event, File, SaveState, State, Tab, step};
+use alder_apps::FakeApps;
 use alder_fileops::{EntryId, Mtime, Path, Size, Stamp};
 use alder_view::{
-    Chip, Dye, IconName, Label, Lead, Monogram, Row, RowId, Section, Sidebar, Text, Tone, Trailing,
-    ViewError,
+    Chip, IconName, Label, Lead, Row, RowId, Section, Sidebar, Text, Tone, Trailing, ViewError,
 };
+use groves_core::{fake::FakeGroves, location::Roots, port::Groves};
 use std::num::NonZeroU32;
 
 /// The editor with nothing open.
@@ -14,8 +15,11 @@ pub fn empty() -> State {
 
 /// The source of the note shown beside the preview in `17-editor`.
 pub const LISBON_TEXT: &str = include_str!("lisbon.md");
-/// The 32 displayed lines of `MODEL` in `design/mockups/src/editor.js`, not a complete crate.
-pub const RUST_CODE_TEXT: &str = include_str!("rust-code.txt");
+/// The 32 displayed lines of `MODEL`, followed by example source for the rest of its outline.
+pub const RUST_CODE_TEXT: &str = concat!(
+    include_str!("rust-code.txt"),
+    include_str!("rust-code-tail.txt")
+);
 
 fn open(state: State, path: &str, location: Chip, id: EntryId, text: &str) -> Option<State> {
     let file = File {
@@ -70,37 +74,54 @@ pub fn rust_code() -> Option<(State, DocumentId)> {
     Some((fixture.state, id))
 }
 
-fn rust_fixture() -> Option<(Fixture, DocumentId)> {
-    let location = Chip::Grove {
-        monogram: Monogram::new('F').ok()?,
-        dye: Dye::Slate,
-        name: Text::new("rust"),
+/// In-memory ports for the named example only, never the desktop's catalogue.
+#[derive(Clone)]
+pub struct Script {
+    pub roots: Roots,
+    pub groves: FakeGroves,
+    pub apps: FakeApps,
+}
+
+pub(crate) fn rust_ports() -> Option<Script> {
+    let roots = Roots {
+        home: "/home/example".into(),
+        groves: "/home/example/Groves".into(),
     };
+    let groves = FakeGroves::new(
+        &roots.groves,
+        &[groves_core::port::Row {
+            name: "rust".into(),
+            image: "registry.fedoraproject.org/fedora:44".into(),
+            state: "running".into(),
+            updates: -1,
+            is_default: false,
+        }],
+    );
+    let code = alder_apps::parse_entry(
+        "org.example.Code",
+        "[Desktop Entry]\nName=Code\nType=Application\nMimeType=x-scheme-handler/vscode;\n",
+    )?;
+    Some(Script {
+        roots,
+        groves,
+        apps: FakeApps::with_entries(vec![code]),
+    })
+}
+
+fn rust_fixture() -> Option<(Fixture, DocumentId)> {
+    let script = rust_ports()?;
+    let list = script.groves.list().ok()?;
     let root = "/home/example/Groves/rust/Projects/alder";
     let src = format!("{root}/crates/alder-shell-model/src");
-    let state = open(
-        empty(),
-        &format!("{src}/model.rs"),
-        location.clone(),
-        EntryId::new(1),
-        RUST_CODE_TEXT,
-    )?;
+    let add = |state, path: &str, id, text| {
+        let folder = super::GroveFolder::locate(&Path::parse(path).ok()?, &script.roots)?;
+        open(state, path, folder.chip(&list)?, EntryId::new(id), text)
+    };
+    let state = add(empty(), &format!("{src}/model.rs"), 1, RUST_CODE_TEXT)?;
     let model = state.current()?;
-    let state = open(
-        state,
-        &format!("{src}/event.rs"),
-        location.clone(),
-        EntryId::new(2),
-        "",
-    )?;
+    let state = add(state, &format!("{src}/event.rs"), 2, "")?;
     let event = state.current()?;
-    let state = open(
-        state,
-        &format!("{root}/Cargo.toml"),
-        location,
-        EntryId::new(3),
-        "",
-    )?;
+    let state = add(state, &format!("{root}/Cargo.toml"), 3, "")?;
     let manifest = state.current()?;
     let state = step(state, Event::TextChanged(manifest)).0;
     let state = step(state, Event::Select(model)).0;
@@ -118,6 +139,7 @@ fn rust_fixture() -> Option<(Fixture, DocumentId)> {
             state: step(state, Event::Caret(model, pos)).0,
             text: RUST_CODE_TEXT,
             project: Some(project),
+            script: Some(script),
         },
         model,
     ))
@@ -180,6 +202,7 @@ pub struct Fixture {
     pub state: State,
     pub text: &'static str,
     pub project: Option<Project>,
+    pub script: Option<Script>,
 }
 
 pub fn fixture(name: &str) -> Option<Fixture> {
@@ -193,6 +216,7 @@ pub fn fixture(name: &str) -> Option<Fixture> {
         state,
         text,
         project: None,
+        script: None,
     })
 }
 

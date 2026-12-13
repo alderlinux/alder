@@ -2,8 +2,10 @@
 use crate::{
     chrome::{self, SendEvent},
     commands::Commands,
+    guides,
     outline::OutlinePane,
 };
+use alder_apps::{FakeApps, open::FakeLauncher};
 use alder_editor_model::{
     self as model, Caret, Command, DocumentId, Event, SaveState, State, Tab, WindowView,
 };
@@ -13,6 +15,7 @@ use alder_theme_bridges::{
 };
 use alder_tokens::Tokens;
 use alder_ui::widgets;
+use groves_core::{fake::FakeGroves, location::Roots, port::Groves};
 use libadwaita::{self as adw, glib, gtk, prelude::*};
 use sourceview5::{
     Buffer, LanguageManager, StyleSchemeManager, View,
@@ -20,7 +23,39 @@ use sourceview5::{
 };
 use std::{cell::RefCell, collections::BTreeMap, num::NonZeroU32, rc::Rc};
 
+struct Handoff {
+    roots: Option<Roots>,
+    groves: Box<dyn Groves>,
+    apps: FakeApps,
+    launcher: FakeLauncher,
+}
+
+/// The single Groves factory. The desktop service is unavailable until #441.
+fn handoff(_options: &super::Options) -> Handoff {
+    #[cfg(feature = "fixture")]
+    if let Some(model::fixtures::Script {
+        roots,
+        groves,
+        apps,
+    }) = _options.script.clone()
+    {
+        return Handoff {
+            roots: Some(roots),
+            groves: Box::new(groves),
+            apps,
+            launcher: FakeLauncher::new(),
+        };
+    }
+    Handoff {
+        roots: None,
+        groves: Box::new(FakeGroves::unavailable()),
+        apps: FakeApps::default(),
+        launcher: FakeLauncher::new(),
+    }
+}
+
 struct Window {
+    handoff: Handoff,
     state: RefCell<State>,
     shown: RefCell<Vec<Tab>>,
     header: chrome::Tabs,
@@ -73,7 +108,10 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     content.append(&strip);
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     split.set_homogeneous(true);
-    split.append(&stack);
+    let source = gtk::Overlay::new();
+    source.set_child(Some(&stack));
+    source.add_overlay(&outline.guides);
+    split.append(&source);
     split.append(&outline.preview.root);
     content.append(&split);
     let messages = adw::ToastOverlay::new();
@@ -90,6 +128,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         page as i32,
     );
     let driver = Rc::new(Window {
+        handoff: handoff(options),
         state: RefCell::new(options.state.clone()),
         shown: RefCell::default(),
         header,
@@ -259,10 +298,35 @@ impl Window {
             return;
         };
         if changed {
-            chrome::strip(&self.strip, &strip, &self.position);
+            let folder = self.handoff.roots.as_ref().and_then(|roots| {
+                let list = self.handoff.groves.list().ok()?;
+                self.state.borrow().current_folder(roots, &list)
+            });
+            chrome::strip(&self.strip, &strip, &self.position, folder.as_ref());
+            if let Some(folder) = folder {
+                let button = chrome::code_button();
+                let weak = Rc::downgrade(self);
+                button.connect_clicked(move |_| {
+                    let Some(ui) = weak.upgrade() else { return };
+                    if ui.state.borrow().current() != Some(id) {
+                        return;
+                    }
+                    let ports = &ui.handoff;
+                    let message = match folder.open_in_code(
+                        ports.groves.as_ref(),
+                        &ports.apps,
+                        &ports.launcher,
+                    ) {
+                        Ok(()) => "Example request recorded. VS Code was not opened.",
+                        Err(error) => error.message(),
+                    };
+                    ui.messages.add_toast(adw::Toast::new(message));
+                });
+                self.strip.append(&button);
+            }
         }
         if !focus {
-            self.outline.follow(strip.caret.line);
+            self.outline.follow(strip.caret);
             return;
         }
         let page = self
@@ -279,19 +343,22 @@ impl Window {
                     .map_or("", |(_, text)| text);
                 let view = source(&self.tokens, id, text, &strip, self.sender());
                 let page = gtk::ScrolledWindow::builder().child(&view).build();
+                guides::watch_scroll(&page, &self.outline.guides);
                 self.stack.add_child(&page);
                 page
             })
             .clone();
         self.stack.set_visible_child(&page);
-        if let Some(view) = page.child().and_downcast::<View>() {
-            if strip.language == model::Language::Markdown {
-                self.outline.show(id, &view, strip.caret.line);
-            } else {
-                self.outline.clear();
+        let Some(view) = page.child().and_downcast::<View>() else {
+            return;
+        };
+        match strip.language {
+            model::Language::Markdown | model::Language::Rust | model::Language::Toml => {
+                self.outline.show(id, &view, &strip)
             }
-            view.grab_focus();
+            model::Language::Shell | model::Language::Plain => self.outline.clear(),
         }
+        view.grab_focus();
     }
 }
 
@@ -345,6 +412,14 @@ fn source(
     let view = View::with_buffer(&buffer);
     view.add_css_class("editor-source");
     view.set_monospace(true);
+    if matches!(
+        strip.language,
+        model::Language::Rust | model::Language::Toml
+    ) {
+        view.set_tab_width(guides::WIDTH);
+        view.set_insert_spaces_instead_of_tabs(true);
+        buffer.set_highlight_matching_brackets(true);
+    }
     view.set_show_line_numbers(true);
     view.set_highlight_current_line(true);
     view.set_left_margin(tokens.space("8").unwrap_or_default() as i32);
@@ -453,6 +528,9 @@ mod tests {
             Rc::new(move |event| sink.borrow_mut().push(event)),
         );
         let code = rust.buffer().downcast::<Buffer>().unwrap();
+        assert!(code.is_highlight_matching_brackets());
+        assert_eq!(rust.tab_width(), guides::WIDTH);
+        assert!(rust.is_insert_spaces_instead_of_tabs());
         let cursor = code.iter_at_mark(&code.get_insert());
         assert_eq!((cursor.line(), cursor.line_offset()), (26, 76));
         // The kit sets this property when the window scheme changes. Exercise live
@@ -490,6 +568,18 @@ mod tests {
                 .as_str(),
             model::fixtures::LISBON_TEXT
         );
+    }
+
+    #[test]
+    fn ordinary_windows_have_no_grove_or_launcher_fallback() {
+        let options = crate::parse(&[]).unwrap();
+        let ports = handoff(&options);
+        assert!(ports.roots.is_none());
+        assert!(matches!(
+            ports.groves.list(),
+            Err(groves_core::port::PortError::Unavailable(_))
+        ));
+        assert!(ports.launcher.launched().is_empty());
     }
 
     #[test]

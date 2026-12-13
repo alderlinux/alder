@@ -5,6 +5,7 @@
 
 mod chrome;
 mod commands;
+mod guides;
 mod outline;
 mod preview;
 mod window;
@@ -26,6 +27,8 @@ struct Options {
     fixture_text: Option<&'static str>,
     #[cfg(feature = "fixture")]
     project: Option<model::fixtures::Project>,
+    #[cfg(feature = "fixture")]
+    script: Option<model::fixtures::Script>,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -49,6 +52,8 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         fixture_text: None,
         #[cfg(feature = "fixture")]
         project: None,
+        #[cfg(feature = "fixture")]
+        script: None,
     })
 }
 
@@ -87,6 +92,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             .map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
         options.fixture_text = Some(input.text);
         options.project = input.project;
+        options.script = input.script;
         return Ok(options);
     }
     prepare(model::State::default(), scheme)

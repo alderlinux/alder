@@ -9,12 +9,21 @@ description = "Alder Editor's model: what the editor holds and shows, as plain d
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-view", "alder-fileops", "pulldown-cmark"]
+allowed-deps = [
+    "alder-apps", "alder-fileops", "alder-view", "groves-core", "pulldown-cmark",
+    "tree-sitter", "tree-sitter-md", "tree-sitter-rust", "tree-sitter-toml-ng",
+]
 
 [dev-dependencies]
 proptest = "1"
 
 [dependencies]
+alder-apps = { path = "../../../crates/alder-apps" }
+groves-core = { path = "../../../crates/core/groves-core" }
 pulldown-cmark = { version = "0.13", default-features = false }
 alder-fileops = { path = "../../../crates/alder-fileops" }
 alder-view = { path = "../../../crates/alder-view" }
+tree-sitter = "0.27.2"
+tree-sitter-rust = "0.24.2"
+tree-sitter-toml-ng = "0.7.0"
+tree-sitter-md = { version = "0.5.4", default-features = false }
