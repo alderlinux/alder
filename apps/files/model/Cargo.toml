@@ -9,13 +9,14 @@ description = "Alder Files's model: what the browser holds and shows, as plain d
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-command", "alder-domain", "alder-fileops", "alder-view"]
+allowed-deps = ["alder-command", "alder-domain", "alder-fileops", "alder-view", "groves-core"]
 
 [dependencies]
 alder-command = { path = "../../../crates/alder-command" }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-fileops = { path = "../../../crates/alder-fileops" }
 alder-view = { path = "../../../crates/alder-view" }
+groves-core = { path = "../../../crates/core/groves-core" }
 
 [dev-dependencies]
 proptest = "1"

@@ -8,7 +8,7 @@ use alder_domain::{
 };
 use alder_fileops::{EntryKind, Name, Size, Volume};
 
-use crate::Item;
+use crate::{Item, State};
 
 pub(crate) fn bytes(value: Size) -> SizeText {
     size(Bytes(value.bytes()))
@@ -49,6 +49,21 @@ pub enum Secondary {
     Folder(Contents),
     /// A file size in the shared decimal format.
     Size(SizeText),
+}
+
+impl State {
+    pub(crate) fn secondary(&self, item: &Item) -> Option<Secondary> {
+        if item.entry.kind == EntryKind::Folder
+            && item.entry.name.as_str() == "Groves"
+            && let Some(home) = self.places.home.as_ref()
+            && self.current() == Some(home)
+            && let Some(groves) = &self.places.groves
+            && let Ok(count) = u64::try_from(groves.len())
+        {
+            return Some(Secondary::Folder(Contents::Groves(count)));
+        }
+        Secondary::for_item(item)
+    }
 }
 
 impl Secondary {
@@ -137,10 +152,10 @@ pub enum Selection {
 }
 
 impl Selection {
-    pub(crate) fn new(items: &[&Item]) -> Option<Self> {
+    pub(crate) fn new(state: &State, items: &[&Item]) -> Option<Self> {
         match items {
             [] => None,
-            [one] => Some(Self::One(one.entry.name.clone(), Secondary::for_item(one))),
+            [one] => Some(Self::One(one.entry.name.clone(), state.secondary(one))),
             many => {
                 let total = many.iter().try_fold(Size::default(), |sum, item| {
                     if item.entry.kind == EntryKind::Folder {

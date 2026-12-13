@@ -1,14 +1,13 @@
 //! Home and its project from `15` and `15b`, using the same ports, reducer and sorter as any folder.
 use std::error::Error;
 
-use alder_fileops::{
-    FileSpec, GroveName, MemFs, Mtime, Properties, Size, Trash, Tree, VolumeSpec, Volumes,
-};
-use alder_view::{Dye, Monogram, RowId, Text};
+use alder_fileops::{FileSpec, MemFs, Mtime, Properties, Size, Trash, Tree, VolumeSpec, Volumes};
+use alder_view::{Monogram, RowId, Text};
+use groves_core::{fake::FakeGroves, port::Row};
 
 use crate::{
-    Command, Contents, EntryKind, Event, Grove, Item, Listing, Path, Places, State, Timestamp,
-    UtcOffset, ViewMode, step,
+    Command, Contents, EntryKind, Event, Item, Listing, Path, Places, State, Timestamp, UtcOffset,
+    ViewMode, step,
 };
 
 const HOME: &str = "/home/rowan";
@@ -26,11 +25,11 @@ const PROJECT_FOLDERS: [(&str, u32, u64); 7] = [
     ("tools", 6, 1_797_144_660_000),
     ("target", 1, 1_797_149_580_000),
 ];
-const GROVES: [(&str, char, Dye, bool); 4] = [
-    ("work", 'U', Dye::Ochre, true),
-    ("rust", 'F', Dye::Fen, true),
-    ("sandbox", 'A', Dye::Slate, false),
-    ("data", 'D', Dye::Clay, false),
+const GROVES: [(&str, &str, &str, char); 4] = [
+    ("work", "ubuntu:26.04", "running", 'U'),
+    ("rust", "fedora:45", "running", 'F'),
+    ("sandbox", "arch:latest", "stopped", 'A'),
+    ("data", "debian:13", "stopped", 'D'),
 ];
 
 /// The original scaffold with no folder open.
@@ -90,6 +89,7 @@ fn tree() -> Result<MemFs, alder_fileops::BuildError> {
             FileSpec::sized(Size::new(bytes)).modified(Mtime::new(modified)),
         );
     }
+    fs = fs.folder(&format!("{HOME}/Groves/rust/src"));
     for (name, ..) in GROVES {
         fs = fs.folder(&format!("{HOME}/Groves/{name}"));
     }
@@ -137,7 +137,6 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
             item.starred = in_home && item.entry.name.as_str() == "Projects";
             item.contents = match (in_home, item.entry.name.as_str()) {
                 (true, "Projects") => count.map(Contents::Repositories),
-                (true, "Groves") => count.map(Contents::Groves),
                 (_, "target") if location == PROJECT => Some(Contents::Aggregate(BUILD_SIZE)),
                 _ => count.map(Contents::Items),
             };
@@ -156,16 +155,35 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
 /// # Errors
 /// Reports invalid fixture data and failures to load the initial places and listing.
 pub fn home() -> Result<(State, MemFs), Box<dyn Error>> {
+    let rows = GROVES.map(|(name, image, state, _)| Row {
+        name: name.into(),
+        image: image.into(),
+        state: state.into(),
+        updates: -1,
+        is_default: false,
+    });
+    home_with(&FakeGroves::new(format!("{HOME}/Groves"), &rows))
+}
+
+/// The same folders and places as Home, but with the Groves service absent.
+///
+/// # Errors
+/// Reports invalid fixture data or a failed listing.
+pub fn home_no_groves() -> Result<(State, MemFs), Box<dyn Error>> {
+    home_with(&FakeGroves::unavailable())
+}
+
+fn home_with(service: &FakeGroves) -> Result<(State, MemFs), Box<dyn Error>> {
     let fs = tree()?;
-    let mut groves = Vec::new();
-    for (name, letter, dye, running) in GROVES {
-        groves.push(Grove {
-            name: GroveName::parse(name).map_err(|e| format!("invalid fixture grove: {e}"))?,
-            home: Path::parse(&format!("{HOME}/Groves/{name}"))?,
-            monogram: Monogram::new(letter)?,
-            dye,
-            running,
-        });
+    let mut groves = crate::groves::snapshot(service)?;
+    // The drawing uses distro letters; real port monograms are name initials.
+    if let Some(rows) = &mut groves {
+        if rows.len() != GROVES.len() {
+            return Err("incomplete grove fixture".into());
+        }
+        for (grove, (_, _, _, letter)) in rows.iter_mut().zip(GROVES) {
+            grove.monogram = Monogram::new(letter)?;
+        }
     }
     let home = Path::parse(HOME)?;
     let places = Places {
@@ -224,6 +242,7 @@ pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
     match name {
         "empty" => Ok(Some(empty())),
         "home" => home().map(|(state, _)| Some(state)),
+        "home-no-groves" => home_no_groves().map(|(state, _)| Some(state)),
         "project" => project().map(|(state, _)| Some(state)),
         _ => Ok(None),
     }

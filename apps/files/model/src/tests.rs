@@ -1,5 +1,5 @@
 use super::*;
-use alder_fileops::{FileSpec, MemFs, Tree, Watch};
+use alder_fileops::{FileSpec, GroveName, MemFs, Tree, Watch};
 use alder_view::{Lead, RowId, Text, Tone, Trailing};
 use std::error::Error;
 
@@ -141,7 +141,7 @@ fn home_sidebar_includes_the_callers_places_in_order() -> TestResult {
         Some(&Trailing::Count(12))
     );
     let mut places = state.places.clone();
-    places.groves.clear();
+    places.groves = None;
     let no_groves = browser(&step(state, Event::PlacesChanged(places)).0)?;
     assert_eq!(
         no_groves.sidebar.sections().iter().collect::<Vec<_>>(),
@@ -662,5 +662,192 @@ fn failed_reads_are_not_empty_folders_and_unknown_trash_has_no_count() -> TestRe
         browser(&empty)?.status_line().as_deref(),
         Some("0 folders, 0 files")
     );
+    Ok(())
+}
+
+#[test]
+fn grove_watch_refreshes_order_and_state_without_overwriting_pending_folder_or_volumes()
+-> TestResult {
+    use groves_core::{
+        fake::FakeGroves,
+        port::{GroveState, Groves, Row},
+    };
+    use std::{cell::RefCell, rc::Rc};
+    let row = |name: &str, state: &str| Row {
+        name: name.into(),
+        image: "fedora:45".into(),
+        state: state.into(),
+        updates: -1,
+        is_default: false,
+    };
+    let root = "/home/rowan/Groves";
+    let initial = FakeGroves::new(root, &[row("work", "stopped")]);
+    let (home, fs) = fixtures::home_no_groves()?;
+    let home = step(home, Event::GrovesChanged(groves::snapshot(&initial)?)).0;
+    let home_path = home.current().ok_or("missing Home")?.clone();
+    let (mut state, cmd) = step(home, Event::GoTo(home_path));
+    let (request, path) = list(cmd)?;
+    // The fake can announce a state transition or removal but cannot insert a
+    // row. Supply the new name through a second script and the same snapshot.
+    let service = Rc::new(FakeGroves::new(
+        root,
+        &[row("rust", "creating"), row("work", "stopped")],
+    ));
+    let updates = Rc::new(RefCell::new(Vec::new()));
+    let events = updates.clone();
+    let guard = groves::follow(service.clone(), move |answer| {
+        events.borrow_mut().push(answer)
+    });
+    let next = |state| -> TestResult<State> {
+        let rows = updates.borrow_mut().pop().ok_or("no grove update")??;
+        let (state, cmd) = step(state, Event::GrovesChanged(rows));
+        assert_eq!(cmd, Command::None);
+        Ok(state)
+    };
+    state = next(state)?;
+    let rust = GroveName::parse("rust").map_err(|e| e.to_string())?;
+    let active = |state: &State| -> TestResult<Vec<(String, bool)>> {
+        let view = browser(state)?;
+        let section = view
+            .sidebar
+            .sections()
+            .iter()
+            .find(|s| s.heading == Some(Text::new("Groves")))
+            .ok_or("service absent")?;
+        Ok(section
+            .rows
+            .iter()
+            .map(|row| {
+                (
+                    row.title.as_str().to_owned(),
+                    row.trailing == Trailing::Dot(Tone::Ok),
+                )
+            })
+            .collect())
+    };
+    assert_eq!(
+        active(&state)?,
+        [("rust".into(), false), ("work".into(), false)]
+    );
+    service.set_state(&rust, GroveState::Running, None);
+    state = next(state)?;
+    let volumes = state.places.volumes.clone();
+    state = step(state, Event::VolumesChanged(Vec::new())).0;
+    assert!(state.awaiting(request));
+    state = step(
+        state,
+        Event::Listed(request, Ok(fixtures::listing(&fs, &path)?)),
+    )
+    .0;
+    assert_eq!(
+        active(&state)?,
+        [("rust".into(), true), ("work".into(), false)]
+    );
+    assert_eq!(
+        state
+            .selection_summary()
+            .ok_or("lost selection")?
+            .to_string(),
+        "“Pictures” selected, 1,206 items"
+    );
+    service.stop(&rust)?;
+    state = next(state)?;
+    assert_eq!(
+        active(&state)?,
+        [("rust".into(), false), ("work".into(), false)]
+    );
+    assert!(state.places.volumes.is_empty());
+    state = step(state, Event::VolumesChanged(volumes.clone())).0;
+    service.start(&rust)?;
+    state = next(state)?;
+    assert_eq!(
+        active(&state)?,
+        [("rust".into(), true), ("work".into(), false)]
+    );
+    service.fail_next(groves_core::port::PortError::Unavailable("offline".into()));
+    service.set_state(&rust, GroveState::Stopped, None);
+    state = next(state)?;
+    assert!(state.places.groves.is_none());
+    service.remove(&rust);
+    state = next(state)?;
+    assert_eq!(active(&state)?, [("work".into(), false)]);
+    let view = browser(&state)?;
+    let groves = view
+        .entries
+        .iter()
+        .find(|item| item.key.name.as_str() == "Groves")
+        .ok_or("no Groves folder")?;
+    assert_eq!(
+        groves.secondary,
+        Some(Secondary::Folder(Contents::Groves(1)))
+    );
+    let selected = step(state.clone(), Event::Select(vec![groves.key.clone()])).0;
+    assert_eq!(
+        selected
+            .selection_summary()
+            .ok_or("no summary")?
+            .to_string(),
+        "“Groves” selected, 1 grove"
+    );
+    assert_eq!(state.places.volumes, volumes);
+    drop(guard);
+    service.remove(&GroveName::parse("work").map_err(|e| e.to_string())?);
+    assert!(updates.borrow().is_empty());
+    Ok(())
+}
+
+#[test]
+fn grove_path_is_a_chip_and_relative_crumbs_only_for_a_known_grove() -> TestResult {
+    use alder_view::{Chip, Dye, HeaderForm};
+    let (home, fs) = fixtures::home()?;
+    let root = Path::parse("/home/rowan/Groves/rust")?;
+    let src = Path::parse("/home/rowan/Groves/rust/src")?;
+    fs.list(&src)?;
+    let state = step(home, Event::GoTo(src.clone())).0;
+    let current = browser(&state)?;
+    assert!(
+        matches!(current.grove, Some(Chip::Grove { monogram, dye: Dye::Fen, ref name })
+            if monogram.letter() == 'F' && name.as_str() == "rust")
+    );
+    let controls = controls_for(&state)?;
+    let HeaderForm::Path(crumbs) = &controls.header.form else {
+        return Err("not a path".into());
+    };
+    let [first, last] = crumbs.as_slice() else {
+        return Err("expected two crumbs".into());
+    };
+    assert_eq!(first.text.as_str(), "rust");
+    assert_eq!(first.label.as_str(), "Go to rust");
+    assert_eq!(last.text.as_str(), "src");
+    assert_eq!(controls.crumb(0), Some(Event::GoTo(root.clone())));
+    assert_eq!(controls.crumb(1), Some(Event::GoTo(src)));
+    let id = RowId::new("g-rust")?;
+    assert_eq!(controls.places.selected(), Some(&id));
+    assert_eq!(controls.place(&id), Some(Event::GoTo(root)));
+    let absent = step(state, Event::GrovesChanged(None)).0;
+    assert!(browser(&absent)?.grove.is_none());
+    assert_eq!(controls_for(&absent)?.place(&id), None);
+    assert_eq!(controls_for(&absent)?.crumb(0), controls.crumb(0));
+    Ok(())
+}
+
+#[test]
+fn unavailable_home_keeps_ordinary_folders_and_uses_no_grove_art_or_count() -> TestResult {
+    let (state, fs) = fixtures::home_no_groves()?;
+    assert_eq!(fixtures::named("home-no-groves")?, Some(state.clone()));
+    assert_eq!(fs.list(&Path::parse("/home/rowan/Groves")?)?.len(), 4);
+    let view = browser(&state)?;
+    assert!(
+        view.sidebar
+            .sections()
+            .iter()
+            .all(|s| s.heading != Some(Text::new("Groves")))
+    );
+    let tile = view
+        .entries
+        .iter()
+        .find(|item| item.key.name.as_str() == "Groves")
+        .ok_or("no Groves folder")?;
+    assert_eq!(tile.secondary, Some(Secondary::Folder(Contents::Items(4))));
     Ok(())
 }

@@ -313,6 +313,7 @@ dependencies = [
  "alder-domain",
  "alder-fileops",
  "alder-view",
+ "groves-core",
  "proptest",
 ]
 

@@ -42,7 +42,7 @@ fn paths(places: &Places) -> Result<BTreeMap<CommandId, Path>, CommandError> {
             );
         }
     }
-    for g in &places.groves {
+    for g in places.groves.iter().flatten() {
         paths.insert(
             CommandId::new(format!("place.g-{}", g.name))?,
             g.home.clone(),
@@ -57,23 +57,27 @@ fn paths(places: &Places) -> Result<BTreeMap<CommandId, Path>, CommandError> {
     Ok(paths)
 }
 
-fn path_bar(path: &Path, home: Option<&Path>) -> Result<(Vec<Path>, HeaderForm), ViewError> {
-    let mut paths = vec![path.clone()];
-    let mut current = path.clone();
-    while Some(&current) != home {
-        let Some(parent) = current.parent() else {
-            break;
-        };
-        current = parent;
-        paths.push(current.clone());
-    }
+fn path_bar(view: &BrowserView) -> Result<(Vec<Path>, HeaderForm), ViewError> {
+    let segments = view.location.segments();
+    let ancestors = std::iter::successors(Some(view.path.clone()), Path::parent);
+    // System has no realm prefix. Keep the absolute path including its root.
+    let mut paths: Vec<_> = if segments.is_empty() {
+        ancestors.collect()
+    } else {
+        ancestors.take(segments.len()).collect()
+    };
     paths.reverse();
     let mut crumbs = Vec::new();
-    for p in &paths {
-        let (name, icon) = if Some(p) == home {
-            ("Home", Some(IconName::new("house")?))
+    for (index, path) in paths.iter().enumerate() {
+        let name = segments
+            .get(index)
+            .map_or_else(|| path.name().map_or("/", Name::as_str), String::as_str);
+        let icon = if index == 0
+            && matches!(view.location, groves_core::location::Location::Home { .. })
+        {
+            Some(IconName::new("house")?)
         } else {
-            (p.name().map_or("/", Name::as_str), None)
+            None
         };
         crumbs.push(Crumb {
             icon,
@@ -141,7 +145,7 @@ impl Controls {
             action.enabled = enabled;
             Ok(Tool { action, active })
         };
-        let (crumbs, form) = path_bar(&view.path, state.places.home.as_ref())?;
+        let (crumbs, form) = path_bar(view)?;
         let header = Header {
             form,
             leading: vec![
