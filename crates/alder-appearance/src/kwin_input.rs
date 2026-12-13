@@ -94,8 +94,20 @@ fn classify(id: &str, e: &glib::Error) -> DeviceError {
 pub fn device_from(id: &str, p: &HashMap<String, Variant>) -> Device {
     let b = |k: &str| p.get(k).and_then(Variant::get::<bool>).unwrap_or(false);
     let f = |k: &str| p.get(k).and_then(Variant::get::<f64>).unwrap_or(0.0);
+    let text = |k: &str| {
+        p.get(k)
+            .and_then(Variant::get::<String>)
+            .unwrap_or_default()
+    };
+    let number = |k: &str| p.get(k).and_then(Variant::get::<u32>).unwrap_or(0);
     Device {
         id: id.to_owned(),
+        ident: format!(
+            "{}|{}|{}",
+            number("vendor"),
+            number("product"),
+            text("name")
+        ),
         pointer: b("pointer"),
         touchpad: b("touchpad"),
         supports_left_handed: b("supportsLeftHanded"),
