@@ -49,6 +49,11 @@ unknown-git = "deny"
 # with its reason.
 allow-git = []
 
+# Editor (#385): pulldown-cmark (MIT), parser only (no default HTML writer or CLI),
+# for native Markdown preview. unicase (MIT or Apache-2.0) compares references;
+# bitflags (MIT or Apache-2.0) and memchr (MIT or Unlicense) are already used.
+# All from crates.io, with no new source or licence allowance.
+
 # Editor (#381): sourceview5 and sourceview5-sys (MIT) bind Fedora's GtkSourceView 5
 # for the text buffer, undo, input methods and gutter. No new source or licence allowance.
 

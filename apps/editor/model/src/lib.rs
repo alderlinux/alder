@@ -3,6 +3,7 @@
 
 pub mod fixtures;
 mod outline;
+pub mod preview;
 mod view;
 use alder_fileops::{Path, Stamp};
 use alder_view::Chip;

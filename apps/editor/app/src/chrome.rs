@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 pub type SendEvent = Rc<dyn Fn(Event)>;
 
-fn image(glyph: &str, fallback: &str) -> gtk::Image {
+pub fn image(glyph: &str, fallback: &str) -> gtk::Image {
     gtk::Image::from_gicon(&gio::ThemedIcon::from_names(&[
         &format!("{glyph}-symbolic"),
         &format!("{fallback}-symbolic"),
@@ -128,7 +128,6 @@ pub fn folder(
 fn tools(window: &adw::ApplicationWindow) -> Result<gtk::Widget, ViewError> {
     let mut trailing = Vec::new();
     for (id, icon, title) in [
-        ("preview", "panel-right", "Markdown preview"),
         ("search", "search", "Search"),
         ("menu", "menu", "Main menu"),
     ] {
@@ -172,7 +171,11 @@ pub struct Tabs {
 }
 
 impl Tabs {
-    pub fn new(window: &adw::ApplicationWindow, show: &gtk::Button) -> Result<Self, ViewError> {
+    pub fn new(
+        window: &adw::ApplicationWindow,
+        show: &gtk::Button,
+        preview: &gtk::ToggleButton,
+    ) -> Result<Self, ViewError> {
         let handle = gtk::WindowHandle::new();
         let bar = gtk::Box::new(Horizontal, 0);
         bar.add_css_class("editor-bar");
@@ -193,6 +196,7 @@ impl Tabs {
         let space = gtk::Box::new(Horizontal, 0);
         space.set_hexpand(true);
         bar.append(&space);
+        bar.append(preview);
         bar.append(&tools(window)?);
         handle.set_child(Some(&bar));
         Ok(Self {
@@ -311,6 +315,28 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
     };
     let css = format!(
         r#"
+.editor-preview {{ background: @alder-paper; border-left: {hair}px solid @alder-hairline-strong; }}
+.preview-paper {{ --preview-brand: "{brand}", serif; padding: {top}px {outer}px {top}px {inner}px; color: @alder-ink; font-size: {prose}px; }}
+.preview-section + .preview-section {{ margin-top: {inset}px; }}
+.preview-marker {{ min-width: {stroke}px; min-height: {close}px; margin: {thin}px {indent}px 0 0; border-radius: {pill}px; }}
+.preview-marker.on {{ background: @alder-accent; }}
+.preview-title {{ font-family: var(--preview-brand); font-size: {display}px; margin-bottom: {pad}px; }}
+.preview-heading {{ font-size: {title}px; font-weight: bold; margin-bottom: {gap}px; }}
+.preview-item label, .preview-paragraph, .preview-quote {{ font-size: {prose}px; line-height: {leading}; }}
+.preview-title + .preview-paragraph {{ font-size: {title}px; color: @alder-ink-2; }}
+.preview-paragraph + .preview-paragraph {{ margin-top: {gap}px; }}
+.preview-item {{ border-spacing: {space}px; padding: {thin}px 0; }}
+.preview-item > label:first-child, .preview-done {{ color: @alder-ink-3; }}
+.preview-item checkbutton {{ min-height: {icon}px; padding: 0; margin: 0; opacity: 1; }}
+.preview-item checkbutton check {{ opacity: 1; min-width: {icon}px; min-height: {icon}px; padding: 0; margin: 0; border-radius: {tick_radius}px; box-shadow: inset 0 0 0 {hair}px @alder-ink-3; }}
+.preview-item checkbutton check:checked {{ background: @alder-ok; color: @alder-paper-raised; box-shadow: none; }}
+.preview-done {{ text-decoration-line: line-through; }}
+.preview-table {{ font-size: {size}px; margin-top: {small_gap}px; }}
+.preview-table label {{ border-bottom: {hair}px solid @alder-hairline; padding: {cell}px {pad}px {cell}px 0; }}
+.preview-table label.preview-last {{ padding-right: 0; }}
+.preview-table label.preview-column {{ font-size: {caption}px; font-weight: bold; text-transform: uppercase; color: @alder-ink-3; border-color: @alder-hairline-strong; }}
+.preview-quote {{ margin-top: {end}px; padding: {pad}px {end}px; color: @alder-ink-2; background: @alder-fill-1; border-radius: {radius}px; box-shadow: inset {stroke}px 0 0 {keyword}; }}
+.preview-paper.dark .preview-quote {{ box-shadow: inset {stroke}px 0 0 {keyword_dark}; }}
 .outline-caption {{ padding: {inset}px {inset}px 0; color: @alder-ink-3; font-size: {small_text}px; }}
 .outline-caption label:first-child {{ font-weight: bold; font-size: {caption}px; }}
 .outline-title {{ font-weight: bold; }}
@@ -343,6 +369,23 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .editor-source, .editor-side {{ --editor-font-mono: "{mono}", monospace; }}
 .editor-source, .editor-source * {{ font-family: var(--editor-font-mono); font-size: {size}px; }}
 "#,
+        brand = tokens.font("brand").ok_or("missing brand family")?,
+        top = app("pathbar-crumb-height")?,
+        outer = tokens.space("10").ok_or("missing page margin")?,
+        inner = app("mono-md")?,
+        indent = app("pal-foot-gap")?,
+        thin = app("seg-gap")?,
+        stroke = app("ring-stroke")?,
+        icon = app("icon")?,
+        tick_radius = app("key-radius")?,
+        cell = app("caption-pad-bottom")?,
+        end = app("banner-pad-end")?,
+        display = tokens.type_size("display"),
+        title = tokens.type_size("title"),
+        prose = tokens.type_size("body-lg"),
+        leading = tokens.type_size("heading") / tokens.type_size("title"),
+        keyword = alder_theme_bridges::css(tokens.syntax.palette(false).get("keyword")),
+        keyword_dark = alder_theme_bridges::css(tokens.syntax.palette(true).get("keyword")),
         sidebar = app("sidebar-width")? + app("tool")? + app("header-gap")?,
         hair = app("row-gap")?,
         gap = app("crumb-gap")?,
