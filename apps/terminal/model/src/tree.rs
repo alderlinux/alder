@@ -1,4 +1,4 @@
-use crate::{Axis, PaneId, Session};
+use crate::{Axis, Divider, DividerId, PaneId, Session, Share};
 
 /// A tab has one session or two nonempty subtrees, never an empty split.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -6,7 +6,7 @@ pub enum Tree {
     /// A shell session.
     Pane(Session),
     /// Two panes or groups, in display order.
-    Split(Axis, Box<Tree>, Box<Tree>),
+    Split(Divider, Box<Tree>, Box<Tree>),
 }
 
 impl Tree {
@@ -44,7 +44,11 @@ impl Tree {
         match self {
             Self::Pane(s) if s.id == id => {
                 *self = Self::Split(
-                    axis,
+                    Divider {
+                        axis,
+                        id: DividerId(session.id),
+                        share: Share::HALF,
+                    },
                     Box::new(Self::Pane(s.clone())),
                     Box::new(Self::Pane(session)),
                 );
@@ -70,12 +74,12 @@ impl Tree {
     /// Remove a known leaf. Only the split that collapses chooses a neighbour;
     /// ancestors carry it up unchanged. `None` means the tab is empty.
     pub(crate) fn without(self, id: PaneId) -> Option<(Self, PaneId)> {
-        let Self::Split(axis, a, b) = self else {
+        let Self::Split(divider, a, b) = self else {
             return None;
         };
         if a.get(id).is_some() {
             Some(match a.without(id) {
-                Some((left, next)) => (Self::Split(axis, Box::new(left), b), next),
+                Some((left, next)) => (Self::Split(divider, Box::new(left), b), next),
                 None => {
                     let next = b.first().id;
                     (*b, next)
@@ -83,7 +87,7 @@ impl Tree {
             })
         } else {
             Some(match b.without(id) {
-                Some((right, next)) => (Self::Split(axis, a, Box::new(right)), next),
+                Some((right, next)) => (Self::Split(divider, a, Box::new(right)), next),
                 None => {
                     let next = a.last().id;
                     (*a, next)

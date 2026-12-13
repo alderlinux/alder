@@ -1,6 +1,6 @@
 //! Exact inputs for the named mockups. Build fixture sessions through the same reducer as a window.
 
-use crate::{Command, Event, State, Target, step};
+use crate::{Axis, Command, Event, Share, State, Target, Tree, step};
 use alder_view::Text;
 use groves_core::{
     curated::Tile,
@@ -40,6 +40,11 @@ fn menu_rows() -> Option<Vec<GroveInfo>> {
 /// `16c-terminal-new-tab`: the open chooser over the recorded tabs.
 pub fn new_tab_menu() -> Option<State> {
     let mut state = recorded_tabs(menu_rows()?)?;
+    distributions(&mut state)?;
+    Some(state)
+}
+
+fn distributions(state: &mut State) -> Option<()> {
     for row in &mut state.groves {
         row.distribution = Some(Text::new(match row.info.name.as_str() {
             "work" => "Ubuntu 26.04",
@@ -49,7 +54,7 @@ pub fn new_tab_menu() -> Option<State> {
             _ => return None,
         }));
     }
-    Some(state)
+    Some(())
 }
 
 /// `16-terminal`: work/alder, work/hugo server (running), rust/cargo watch.
@@ -98,11 +103,71 @@ pub fn host_only() -> Option<State> {
     Some(state)
 }
 
+/// `16b-terminal-splits-dark`: rust beside rust over work, with a hidden completion.
+pub fn three_splits() -> Option<State> {
+    let mut state = step(empty(), Event::TargetsChanged(menu_rows()?)).0;
+    distributions(&mut state)?;
+    let target = |name: &str| {
+        state
+            .menu()
+            .iter()
+            .find(|row| row.info.name.as_str() == name)
+            .map(|row| row.target.clone())
+    };
+    let rust = target("rust")?;
+    let work = target("work")?;
+    let Command::Start(left, _) = state.event(Event::NewTab(rust.clone())) else {
+        return None;
+    };
+    let Command::Start(top, _) = state.event(Event::Split {
+        pane: left,
+        axis: Axis::Horizontal,
+        target: rust.clone(),
+    }) else {
+        return None;
+    };
+    let Command::Start(bottom, _) = state.event(Event::Split {
+        pane: top,
+        axis: Axis::Vertical,
+        target: work.clone(),
+    }) else {
+        return None;
+    };
+    let Tree::Split(divider, _, _) = state.tree(state.active?)? else {
+        return None;
+    };
+    // The left pane has flex 1.32 and the right column flex 1 in 16b.
+    state.event(Event::Resize(divider.id, Share::new(132, 232)?));
+    for (pane, title, path) in [
+        (left, "alder", "~/Projects/alder"),
+        (top, "cargo watch", "~/Projects/alder/crates/snap"),
+        (bottom, "hugo server", "~/Projects/site"),
+    ] {
+        state.event(Event::Title(pane, Text::new(title)));
+        state.event(Event::Directory(pane, path.into()));
+    }
+    state.event(Event::CommandStarted(top));
+    state.event(Event::CommandStarted(bottom));
+    let Command::Start(release, _) = state.event(Event::NewTab(rust)) else {
+        return None;
+    };
+    state.event(Event::Title(release, Text::new("release build")));
+    state.event(Event::CommandStarted(release));
+    let Command::Start(site, _) = state.event(Event::NewTab(work)) else {
+        return None;
+    };
+    state.event(Event::Title(site, Text::new("site")));
+    state.event(Event::FocusPane(left));
+    state.event(Event::CommandFinished(release));
+    Some(state)
+}
+
 /// A fixture by name.
 pub fn named(name: &str) -> Option<State> {
     match name {
         "empty" => Some(empty()),
         "three-tabs" => three_tabs(),
+        "three-splits" => three_splits(),
         "host-only" => host_only(),
         "new-tab-menu" => new_tab_menu(),
         _ => None,
@@ -111,11 +176,14 @@ pub fn named(name: &str) -> Option<State> {
 
 /// Output for the recorded sessions. These are bytes to feed to the grid,
 /// never input to a shell. SGR indices select the backend's ANSI palette.
-pub fn recording(tab: &crate::TabView) -> &'static str {
-    if matches!(tab.target, alder_view::Chip::Tag { .. }) {
+pub fn recording(pane: &crate::PaneView) -> &'static str {
+    if matches!(pane.target, alder_view::Chip::Tag { .. }) {
         return "\x1b[90m[\x1b[32mrowan@alder \x1b[34m~\x1b[90m]$\x1b[0m ";
     }
-    match tab.title.as_str() {
+    match pane.title.as_str() {
+        "alder" if pane.detail.as_str() == "~/Projects/alder" => CLIPPY,
+        "cargo watch" if pane.detail.as_str() == "~/Projects/alder/crates/snap" => WATCH,
+        "hugo server" if pane.detail.as_str() == "~/Projects/site" => HUGO,
         "alder" => ALDER,
         "hugo server" => "[rowan@work ~]$ hugo server\n",
         "cargo watch" => "[rowan@rust ~]$ cargo watch\n",
@@ -169,3 +237,49 @@ To github.com:alderlinux/alder.git
 ",
     prompt!(),
 );
+
+// Recorded pane output from 16b. Search, timing labels and gutter marks are not grid text.
+const CLIPPY: &str = "\x1b[90m[\x1b[32mrowan@rust \x1b[34malder\x1b[90m]$\x1b[0m cargo clippy --all-targets -p alder-shell-model
+\x1b[1;32m    Checking\x1b[0m alder-shell-model v0.1.0 (crates/alder-shell-model)
+\x1b[1;33mwarning\x1b[39m: this `if` has identical blocks\x1b[0m
+   \x1b[34m-->\x1b[0m crates/alder-shell-model/src/model.rs:142:9
+    \x1b[34m|\x1b[0m
+\x1b[34m142 |\x1b[0m         if self.pinned.contains(&app) { order } else { order }
+    \x1b[34m|\x1b[0m         \x1b[1;33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\x1b[0m
+    \x1b[34m=\x1b[0m \x1b[1mhelp\x1b[0m: for further information visit https://rust-lang.github.io/rust-clippy/…
+
+\x1b[1;33mwarning\x1b[39m: redundant clone\x1b[0m
+   \x1b[34m-->\x1b[0m crates/alder-shell-model/src/props.rs:58:43
+    \x1b[34m|\x1b[0m
+\x1b[34m58  |\x1b[0m     let snapshot = history.last().cloned().clone();
+    \x1b[34m|\x1b[0m                                           \x1b[1;33m^^^^^^^^\x1b[36m help: remove this\x1b[0m
+
+\x1b[1;33mwarning\x1b[39m: `alder-shell-model` (lib) generated 2 warnings\x1b[0m
+\x1b[1;32m    Finished\x1b[0m `dev` profile [unoptimized + debuginfo] target(s) in 9.38s
+\x1b[90m[\x1b[32mrowan@rust \x1b[34malder\x1b[90m]$\x1b[0m git diff --stat
+ crates/alder-shell-model/src/model.rs | 6 \x1b[32m+++\x1b[31m---\x1b[0m
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+\x1b[90m[\x1b[32mrowan@rust \x1b[34malder\x1b[90m]$\x1b[0m ";
+
+const WATCH: &str = "\x1b[90m[\x1b[32mrowan@rust \x1b[34msnap\x1b[90m]$\x1b[0m cargo watch -x test
+\x1b[90m[Running 'cargo test']\x1b[0m
+running 9 tests
+\x1b[32m.........\x1b[0m
+test result: \x1b[32mok\x1b[0m. 9 passed; 0 failed; finished in 0.07s
+\x1b[90m[Finished running. Exit status: 0]\x1b[0m
+
+\x1b[90m[Running 'cargo test']\x1b[0m
+running 9 tests
+\x1b[32m.........\x1b[0m
+test result: \x1b[32mok\x1b[0m. 9 passed; 0 failed; finished in 0.06s
+\x1b[90m[Finished running. Exit status: 0]\x1b[0m\x1b[?25l";
+
+const HUGO: &str = "\x1b[90m[\x1b[32mrowan@work \x1b[34msite\x1b[90m]$\x1b[0m hugo server
+Watching for changes in ~/Projects/site/{content,layouts,static}
+Built in 212 ms
+Web Server is available at http://localhost:1313/
+Press Ctrl+C to stop
+
+Change detected, rebuilding site (#14).
+\x1b[90m2026-12-10 20:11:42\x1b[0m Source changed /content/notes/terminal.md
+Total in 38 ms\x1b[?25l";

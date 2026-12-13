@@ -1,5 +1,5 @@
 //! New-tab choices are named, not indices into a filtered or refreshed list.
-use crate::{Command, Event, GroveInfo, GroveName, GroveState, State, Target};
+use crate::{Command, Event, GroveInfo, GroveName, GroveState, Placement, State, Target};
 use alder_view::{Text, Tone};
 use std::collections::BTreeMap;
 
@@ -120,11 +120,21 @@ impl State {
         }
     }
 
-    pub(super) fn choose(&mut self, name: GroveName, rows: Vec<GroveInfo>) -> Command {
+    pub(super) fn choose(
+        &mut self,
+        name: GroveName,
+        place: Placement,
+        rows: Vec<GroveInfo>,
+    ) -> Command {
+        if let Placement::Split(pane, _) = place
+            && self.focused() != Some(pane)
+        {
+            return Command::None;
+        }
         let Some(row) = ordered(rows).into_iter().find(|row| row.info.name == name) else {
             return Command::Notice(Text::new(format!("Grove {name} is no longer available")));
         };
-        self.open_grove(row.info, true)
+        self.open_grove(row.info, Some(place))
     }
 
     pub(super) fn explicit_tab(&mut self, target: Target) -> Command {

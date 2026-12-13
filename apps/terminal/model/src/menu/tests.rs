@@ -60,13 +60,13 @@ fn filter_does_not_renumber_or_change_a_choice() {
     let mut state = state.clone();
     assert_eq!(
         state.event(Event::ChooseGrove(name.clone())),
-        Command::ReadGrove(name.clone())
+        Command::ReadGrove(name.clone(), Placement::Tab)
     );
     let list = port(&[("rust".into(), true), ("other".into(), false)])
         .list()
         .unwrap();
     assert!(
-        matches!(state.event(Event::GroveRead(name.clone(), list)), Command::Start(_, Target::Grove {name: actual, ..}) if actual == name)
+        matches!(state.event(Event::GroveRead(name.clone(), Placement::Tab, list)), Command::Start(_, Target::Grove {name: actual, ..}) if actual == name)
     );
 }
 
@@ -76,7 +76,7 @@ fn stale_or_failed_explicit_choices_never_fall_back_or_disturb_a_live_tab() {
     let before = state.clone();
     let name = GroveName::parse("data").unwrap();
     assert!(matches!(
-        state.event(Event::GroveRead(name.clone(), vec![])),
+        state.event(Event::GroveRead(name.clone(), Placement::Tab, vec![])),
         Command::Notice(_)
     ));
     assert_eq!(state, before);
@@ -86,7 +86,7 @@ fn stale_or_failed_explicit_choices_never_fall_back_or_disturb_a_live_tab() {
         .map(|r| r.info.clone())
         .collect::<Vec<_>>();
     let Command::WatchGrove(id, selected) =
-        state.event(Event::GroveRead(name.clone(), list.clone()))
+        state.event(Event::GroveRead(name.clone(), Placement::Tab, list.clone()))
     else {
         panic!("must wait")
     };
@@ -101,9 +101,11 @@ fn stale_or_failed_explicit_choices_never_fall_back_or_disturb_a_live_tab() {
     ));
     assert_eq!(state.focused(), before.focused());
     assert_eq!(view(&state), view(&before));
-    let Command::Start(id, Target::Grove { .. }) =
-        state.event(Event::GroveRead(GroveName::parse("work").unwrap(), list))
-    else {
+    let Command::Start(id, Target::Grove { .. }) = state.event(Event::GroveRead(
+        GroveName::parse("work").unwrap(),
+        Placement::Tab,
+        list,
+    )) else {
         panic!("must enter")
     };
     assert!(matches!(
@@ -138,10 +140,10 @@ fn filtering_can_reach_a_grove_beyond_the_numbered_keys() {
     assert_eq!(state.menu_choice(MenuKey::Number(10)), None);
     assert_eq!(
         state.event(Event::ChooseGrove(row.info.name.clone())),
-        Command::ReadGrove(name.clone())
+        Command::ReadGrove(name.clone(), Placement::Tab)
     );
     assert!(
-        matches!(state.event(Event::GroveRead(name.clone(),rows)),Command::Start(_,Target::Grove{name:target,..}) if target==name)
+        matches!(state.event(Event::GroveRead(name.clone(), Placement::Tab, rows)),Command::Start(_,Target::Grove{name:target,..}) if target==name)
     );
 }
 
@@ -150,7 +152,8 @@ fn a_failed_background_choice_does_not_steal_focus_or_end_another_session() {
     let mut state = fixtures::new_tab_menu().unwrap();
     let rows = state.menu().iter().map(|r| r.info.clone()).collect();
     let name = GroveName::parse("sandbox").unwrap();
-    let Command::WatchGrove(id, _) = state.event(Event::GroveRead(name, rows)) else {
+    let Command::WatchGrove(id, _) = state.event(Event::GroveRead(name, Placement::Tab, rows))
+    else {
         panic!("must wait")
     };
     state.event(Event::PreviousTab);

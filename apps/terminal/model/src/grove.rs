@@ -1,5 +1,7 @@
 //! New tabs use Groves' answer, not a default inferred from tab or list order.
-use super::{Command, Event, GroveInfo, GroveState, PaneId, PortError, Session, State, Target};
+use super::{
+    Command, Event, GroveInfo, GroveState, PaneId, Placement, PortError, Session, State, Target,
+};
 use crate::menu::Selection;
 use alder_view::{Dye, Monogram, Text};
 use groves_core::curated::Tile;
@@ -36,12 +38,12 @@ impl State {
         let Ok(Some(info)) = answer else {
             return self.event(Event::NewTab(Target::Host));
         };
-        self.open_grove(info, false)
+        self.open_grove(info, None)
     }
 
-    pub(super) fn open_grove(&mut self, info: GroveInfo, explicit: bool) -> Command {
+    pub(super) fn open_grove(&mut self, info: GroveInfo, explicit: Option<Placement>) -> Command {
         let unavailable = |state: &mut Self| {
-            if explicit {
+            if explicit.is_some() {
                 Command::Notice(Text::new(format!("Cannot open grove {}", info.name)))
             } else {
                 state.event(Event::NewTab(Target::Host))
@@ -57,10 +59,10 @@ impl State {
         let Some(target) = Target::from_info(&info) else {
             return unavailable(self);
         };
-        let command = if explicit {
-            self.explicit_tab(target)
-        } else {
-            self.event(Event::NewTab(target))
+        let command = match explicit {
+            Some(Placement::Split(pane, axis)) => self.event(Event::Split { pane, axis, target }),
+            Some(Placement::Tab) => self.explicit_tab(target),
+            None => self.event(Event::NewTab(target)),
         };
         if watch
             && let Command::Start(id, _) = command
@@ -115,7 +117,10 @@ impl State {
             };
             // Restore before removing the failed tab so an unrelated neighbour
             // is not visited (and its unread output acknowledged) on the way.
+            // The original launch may have gained a sibling while waiting.
+            // In that case the tab stays open and normal pane promotion applies.
             if self.active == Some(owner)
+                && !self.is_split()
                 && let Some(previous) = previous
             {
                 self.activate(previous);

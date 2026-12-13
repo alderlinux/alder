@@ -19,6 +19,8 @@ struct Window {
     stack: gtk::Stack,
     overlay: gtk::Overlay,
     sessions: BTreeMap<PaneId, Grid>,
+    pages: BTreeMap<model::TabId, crate::panes::Page>,
+    send: header::SendEvent,
     groves: Rc<dyn Groves>,
     waiting: BTreeMap<PaneId, groves::Pending>,
     state: model::State,
@@ -35,7 +37,10 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         .title("Terminal")
         .build();
     header::install_style(&WidgetExt::display(&window), &tokens)?;
-    let stack = gtk::Stack::new();
+    let stack = gtk::Stack::builder()
+        .hhomogeneous(false)
+        .vhomogeneous(false)
+        .build();
     stack.add_css_class("terminal-body");
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&stack));
@@ -77,7 +82,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
                 }
             });
         });
-        let header = Header::new(send, menu);
+        let header = Header::new(send.clone(), menu);
         window.set_content(Some(&alder_ui::widgets::app_window(
             None,
             header.handle.upcast_ref(),
@@ -89,6 +94,8 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             stack,
             overlay,
             sessions: BTreeMap::new(),
+            pages: BTreeMap::new(),
+            send,
             groves: groves::port(),
             waiting: BTreeMap::new(),
             state: options.state.clone(),
@@ -109,9 +116,9 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         .menu
         .popover
         .add_controller(commands.clone().controller(numbered.clone(), move |event| {
-            if let Some(driver) = receiver.upgrade() {
-                shortcut(&driver, event);
-            }
+            receiver
+                .upgrade()
+                .is_some_and(|driver| shortcut(&driver, event))
         }));
     window.add_controller(commands.controller(numbered, move |event| shortcut(&keys, event)));
     let weak = Rc::downgrade(&driver);
@@ -153,10 +160,14 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     Ok(())
 }
 
-fn shortcut(driver: &Rc<RefCell<Window>>, event: Event) {
+fn shortcut(driver: &Rc<RefCell<Window>>, event: Event) -> bool {
+    if matches!(event, Event::MoveFocus(_)) && !driver.borrow().state.is_split() {
+        return false;
+    }
     let button = driver.borrow().header.menu.button.clone();
     button.popdown();
     dispatch(driver, event);
+    true
 }
 
 fn session_event(id: PaneId, report: Report) -> Event {
@@ -215,10 +226,16 @@ fn check_grove(driver: &Rc<RefCell<Window>>, id: PaneId, wake: groves::Wake) {
 
 fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
     let mut ui = driver.borrow_mut();
+    // GTK already moved the divider. Recording the share must not remount
+    // the tree or take focus while the person is dragging it.
+    if matches!(event, Event::Resize(..)) {
+        ui.state = model::step(std::mem::take(&mut ui.state), event).0;
+        return;
+    }
     let before = ui.state.focused();
     let select = matches!(
         event,
-        Event::FocusTab(_) | Event::NextTab | Event::PreviousTab
+        Event::FocusTab(_) | Event::FocusPane(_) | Event::NextTab | Event::PreviousTab
     );
     let (state, command) = model::step(std::mem::take(&mut ui.state), event);
     ui.state = state;
@@ -243,10 +260,10 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
             }
         }
         Command::Notice(text) => ui.notice(text),
-        Command::ReadGrove(name) => {
+        Command::ReadGrove(name, place) => {
             let rows = ui.current_rows();
             drop(ui);
-            dispatch(driver, Event::GroveRead(name, rows));
+            dispatch(driver, Event::GroveRead(name, place, rows));
             return;
         }
         Command::ReadDefault => {
@@ -393,7 +410,21 @@ impl Window {
     fn add(&mut self, id: PaneId, grid: Grid) -> Result<(), String> {
         let widget = grid.widget().ok_or("session has no grid")?;
         widget.add_css_class("terminal-grid");
-        self.stack.add_child(&widget);
+        let send = self.send.clone();
+        widget.connect_has_focus_notify(move |widget| {
+            if widget.has_focus() {
+                let weak = widget.downgrade();
+                let send = send.clone();
+                glib::idle_add_local_once(move || {
+                    if weak
+                        .upgrade()
+                        .is_some_and(|w| w.is_mapped() && w.has_focus())
+                    {
+                        send(Event::FocusPane(id));
+                    }
+                });
+            }
+        });
         self.sessions.insert(id, grid);
         Ok(())
     }
@@ -401,10 +432,10 @@ impl Window {
     #[cfg(feature = "fixture")]
     fn show_fixture(&mut self) -> Result<(), String> {
         if let WindowView::Tabs(tabs) = model::view(&self.state).map_err(|e| e.to_string())? {
-            for tab in tabs {
+            for pane in tabs.into_iter().flat_map(|tab| tab.panes) {
                 let mut grid = Grid::new(self.style()?);
-                grid.replay(model::fixtures::recording(&tab));
-                self.add(tab.pane, grid)?;
+                grid.replay(model::fixtures::recording(&pane));
+                self.add(pane.id, grid)?;
             }
         }
         self.render(true)
@@ -432,10 +463,14 @@ impl Window {
     }
 
     fn focused_grid(&self) -> Option<gtk::Widget> {
-        self.state
-            .focused()
-            .and_then(|id| self.sessions.get(&id))
-            .and_then(Backend::widget)
+        let grid = self.sessions.get(&self.state.focused()?)?.widget()?;
+        // The waiting pane's frame takes focus instead of leaving keystrokes
+        // with the previous shell while its own grid is insensitive.
+        if grid.is_sensitive() {
+            Some(grid)
+        } else {
+            grid.parent()
+        }
     }
 
     fn render(&mut self, focus: bool) -> Result<(), String> {
@@ -450,21 +485,35 @@ impl Window {
                 self.stack.add_child(&page);
             }
             WindowView::Tabs(tabs) => {
-                self.sessions.retain(|id, grid| {
-                    let keep = tabs.iter().any(|tab| tab.pane == *id);
-                    if !keep && let Some(widget) = grid.widget() {
-                        self.stack.remove(&widget);
+                self.pages.retain(|id, page| {
+                    let keep = tabs.iter().any(|tab| tab.id == *id);
+                    if !keep {
+                        self.stack.remove(&page.root);
                     }
                     keep
                 });
+                self.sessions
+                    .retain(|id, _| tabs.iter().any(|tab| tab.panes.iter().any(|p| p.id == *id)));
                 self.waiting.retain(|id, _| self.sessions.contains_key(id));
-                self.header.show(tabs);
-                if !focus {
-                    return Ok(());
+                let mut focus = focus;
+                for tab in &tabs {
+                    let page = self
+                        .pages
+                        .entry(tab.id)
+                        .or_insert_with(|| crate::panes::Page::new(&self.stack));
+                    let tree = self.state.tree(tab.id).ok_or("missing tab tree")?;
+                    let changed = page.show(tab, tree, &self.sessions, &self.send)?;
+                    if tab.current && (changed || focus) {
+                        self.stack.set_visible_child(&page.root);
+                        focus = true;
+                    }
                 }
-                let grid = self.focused_grid().ok_or("no grid for focused pane")?;
-                self.stack.set_visible_child(&grid);
-                grid.grab_focus();
+                self.header.show(tabs);
+                if focus && !self.header.menu.popover.is_visible() {
+                    self.focused_grid()
+                        .ok_or("no grid for focused pane")?
+                        .grab_focus();
+                }
             }
         }
         Ok(())

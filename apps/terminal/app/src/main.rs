@@ -8,6 +8,7 @@ mod commands;
 mod groves;
 mod header;
 mod menu;
+mod panes;
 mod window;
 
 use alder_terminal_model as model;
@@ -34,7 +35,7 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
     let (state, command) = model::step(state, model::Event::Started);
     match command {
         model::Command::None => (),
-        model::Command::ReadGrove(_)
+        model::Command::ReadGrove(..)
         | model::Command::ShowMenu
         | model::Command::OpenGroves
         | model::Command::Notice(_)
@@ -178,6 +179,8 @@ mod tests {
                 && menu.show_menu
                 && menu.state == model::fixtures::new_tab_menu().unwrap()
         );
+        let split = parse(&args(&["--fixture", "three-splits"])).unwrap();
+        assert!(split.fixture && !split.show_menu && split.state.is_split());
         let tabs = parse(&args(&["--fixture", "three-tabs"])).unwrap();
         assert!(tabs.fixture && tabs.state == model::fixtures::three_tabs().unwrap());
         assert!(!parse(&[]).unwrap().fixture);
