@@ -12,6 +12,17 @@ fn leaves(tree: &Tree, ids: &mut Vec<PaneId>) {
         }
     }
 }
+fn sibling(tree: &Tree, id: PaneId) -> Option<&Tree> {
+    let Tree::Split(_, a, b) = tree else {
+        return None;
+    };
+    match (&**a, &**b) {
+        (Tree::Pane(s), _) if s.id == id => Some(b),
+        (_, Tree::Pane(s)) if s.id == id => Some(a),
+        _ => sibling(a, id).or_else(|| sibling(b, id)),
+    }
+}
+
 fn ids(state: &State) -> Vec<PaneId> {
     let mut ids = Vec::new();
     for tab in state.tabs.values() {
@@ -35,7 +46,7 @@ fn assert_valid(state: &State) {
 
 proptest! {
     #[test]
-    fn arbitrary_tab_and_pane_events_preserve_focus_and_tree(tape in prop::collection::vec((0..14u8, any::<usize>()), 1..96)) {
+    fn tm1_tree_is_valid(tape in prop::collection::vec((0..14u8, any::<usize>()), 1..96)) {
         let mut state = State::default();
         let mut running = BTreeSet::new();
         for (op, n) in tape {
@@ -67,8 +78,28 @@ proptest! {
             } else if let Event::CommandFinished(id) = event {
                 running.remove(&id);
             }
+            // A surviving tab remembers a selection even when another tab is active.
+            let expected = match event {
+                Event::ClosePane(id) | Event::SessionExited(id) => {
+                    let owner = state.owner(id).unwrap();
+                    let tab = &state.tabs[&owner];
+                    sibling(&tab.root, id).map(|other| {
+                        let mut allowed = Vec::new();
+                        if tab.selected == id {
+                            leaves(other, &mut allowed);
+                        } else {
+                            allowed.push(tab.selected);
+                        }
+                        (owner, allowed)
+                    })
+                }
+                _ => None,
+            };
             let (next, cmd) = step(state, event);
             assert_valid(&next);
+            if let Some((owner, allowed)) = expected {
+                prop_assert!(allowed.contains(&next.tabs[&owner].selected));
+            }
             if let WindowView::Tabs(tabs) = view(&next).unwrap() {
                 for tab in tabs {
                     let mut panes = Vec::new();
@@ -85,6 +116,48 @@ proptest! {
             state = next;
         }
     }
+}
+
+fn split(state: &mut State, pane: PaneId, axis: Axis) -> PaneId {
+    state.event(Event::Split {
+        pane,
+        axis,
+        target: Target::Host,
+    });
+    state.focused().unwrap()
+}
+
+#[test]
+fn closing_a_pane_focuses_the_near_edge_of_its_sibling() {
+    let mut state = State::default();
+    state.event(Event::NewTab(Target::Host));
+    let a = state.focused().unwrap();
+    let b = split(&mut state, a, Axis::Horizontal);
+    let c = split(&mut state, b, Axis::Horizontal);
+    // a | (b | c): closing b promotes c, not the equally close a.
+    for (closed, expected) in [(a, b), (b, c), (c, b)] {
+        let (focused, _) = step(state.clone(), Event::FocusPane(closed));
+        let (next, _) = step(focused, Event::ClosePane(closed));
+        assert_eq!(next.focused(), Some(expected));
+    }
+    let (next, _) = step(state, Event::ClosePane(b));
+    assert_eq!(next.focused(), Some(c));
+}
+
+#[test]
+fn an_exiting_session_promotes_the_last_leaf_on_its_left_even_while_hidden() {
+    let mut state = State::default();
+    state.event(Event::NewTab(Target::Host));
+    let left = state.focused().unwrap();
+    let right = split(&mut state, left, Axis::Horizontal);
+    let bottom = split(&mut state, left, Axis::Vertical);
+    state.event(Event::FocusPane(right));
+    state.event(Event::NewTab(Target::Host));
+    let visible = state.focused();
+    state.event(Event::SessionExited(right));
+    assert_eq!(state.focused(), visible);
+    state.event(Event::FocusTab(TabId(left)));
+    assert_eq!(state.focused(), Some(bottom));
 }
 
 fn mark(state: &State, id: TabId) -> Activity {
