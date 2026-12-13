@@ -562,6 +562,16 @@ pub enum Done {
         to: Path,
         stamp: crate::Stamp,
     },
+    /// A rename that replaced a file under a permit: it cannot be taken back, and an undo that
+    /// took back what the job created says so (#738).
+    Replaced {
+        to: Path,
+    },
+    /// A folder the job made (not one that was already there).
+    MadeFolder {
+        path: Path,
+        stamp: crate::Stamp,
+    },
 }
 
 fn outcome(entry: JobEntry, done: Event, result: Result<(), FsError>) -> Executed {
@@ -625,18 +635,27 @@ pub fn execute<F: Tree + Trash>(fs: &mut F, command: &JobCommand) -> Option<Exec
                 Event::Completed(*entry),
                 fs.rename(from, to, mode).map(|stamp| {
                     // A rename that replaced a file cannot be taken back.
-                    (!*replace).then(|| Done::Renamed {
-                        from: from.clone(),
-                        to: to.clone(),
-                        stamp,
+                    Some(if *replace {
+                        Done::Replaced { to: to.clone() }
+                    } else {
+                        Done::Renamed {
+                            from: from.clone(),
+                            to: to.clone(),
+                            stamp,
+                        }
                     })
                 }),
             )
         }
-        JobCommand::MakeFolder { entry, to } => outcome(
+        JobCommand::MakeFolder { entry, to } => outcome_with(
             *entry,
             Event::Completed(*entry),
-            fs.create_folder(to).map(|_| ()),
+            fs.create_folder(to).map(|made| {
+                Some(Done::MadeFolder {
+                    path: to.clone(),
+                    stamp: made.stamp,
+                })
+            }),
         ),
         JobCommand::Sync { entry, path } => outcome(*entry, Event::Synced(*entry), fs.sync(path)),
         JobCommand::RemoveSource { entry, path } | JobCommand::Unlink { entry, path } => {
