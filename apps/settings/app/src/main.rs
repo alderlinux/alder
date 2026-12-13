@@ -15,21 +15,33 @@ const USAGE: &str = "usage: alder-settings [--scheme system|light|dark]";
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
-    #[cfg(feature = "fixture")]
-    fixture: Option<model::State>,
+    icon: String,
+    title: String,
+}
+
+// Resolve the first page before GTK starts. Never open a window for a failed render.
+fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
+    let (state, command) = model::step(state, model::Event::Started);
+    match command {
+        model::Command::None => (),
+    }
+    let view = model::view(&state).map_err(|e| e.to_string())?;
+    Ok(Options {
+        scheme,
+        icon: view.icon.as_str().into(),
+        title: view.title.as_str().into(),
+    })
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
-    let mut options = Options {
-        scheme: AppScheme::System,
-        #[cfg(feature = "fixture")]
-        fixture: None,
-    };
+    let mut scheme = AppScheme::System;
+    #[cfg(feature = "fixture")]
+    let mut fixture = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--scheme" => {
-                options.scheme = match it.next().map(String::as_str) {
+                scheme = match it.next().map(String::as_str) {
                     Some("system") => AppScheme::System,
                     Some("light") => AppScheme::Light,
                     Some("dark") => AppScheme::Dark,
@@ -39,17 +51,22 @@ fn parse(args: &[String]) -> Result<Options, String> {
             #[cfg(feature = "fixture")]
             "--fixture" => {
                 let name = it.next().ok_or("--fixture: missing name")?;
-                options.fixture = Some(
-                    model::fixtures::named(name)
-                        .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?,
-                );
+                if fixture.replace(name).is_some() {
+                    return Err("--fixture: specify only one fixture".into());
+                }
             }
             // The bus starts the app with this; GApplication reads it, not us.
             "--gapplication-service" => {}
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
-    Ok(options)
+    #[cfg(feature = "fixture")]
+    if let Some(name) = fixture {
+        let state = model::fixtures::named(name)
+            .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?;
+        return prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"));
+    }
+    prepare(model::State::default(), scheme)
 }
 
 fn main() -> ExitCode {
@@ -58,15 +75,15 @@ fn main() -> ExitCode {
     let options = match parse(&args) {
         Ok(options) => options,
         Err(message) => {
-            tracing::error!(%message, usage = USAGE, "bad command line");
+            let extra = if cfg!(feature = "fixture") {
+                " [--fixture <name>]"
+            } else {
+                ""
+            };
+            tracing::error!(%message, usage = %format_args!("{USAGE}{extra}"), "cannot start");
             return ExitCode::from(2);
         }
     };
-    #[cfg(feature = "fixture")]
-    let state = options.fixture.unwrap_or_default();
-    #[cfg(not(feature = "fixture"))]
-    let state = model::State::default();
-    let (state, _command) = model::step(state, model::Event::Started);
 
     let app = adw::Application::builder().application_id(APP_ID).build();
     let scheme = options.scheme;
@@ -83,10 +100,8 @@ fn main() -> ExitCode {
             .default_height(640)
             .build();
         let page = adw::StatusPage::new();
-        if let Ok(view) = model::view(&state) {
-            page.set_icon_name(Some(view.icon.as_str()));
-            page.set_title(view.title.as_str());
-        }
+        page.set_icon_name(Some(&options.icon));
+        page.set_title(&options.title);
         let content = adw::ToolbarView::new();
         content.add_top_bar(&adw::HeaderBar::new());
         content.set_content(Some(&page));
@@ -129,9 +144,11 @@ mod tests {
     #[cfg(feature = "fixture")]
     #[test]
     fn fixture_mode_selects_only_named_states() {
-        assert!(
-            matches!(parse(&args(&["--fixture", "empty"])), Ok(o) if o.fixture == Some(model::fixtures::empty()))
-        );
+        let empty = parse(&args(&["--fixture", "empty"])).unwrap();
+        let expected = prepare(model::fixtures::empty(), AppScheme::System).unwrap();
+        assert_eq!((empty.icon, empty.title), (expected.icon, expected.title));
+        let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));
+        assert!(matches!(refused, Err(e) if e.contains("only one fixture")));
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());
         assert!(parse(&args(&["--fixture"])).is_err());
     }
