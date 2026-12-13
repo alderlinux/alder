@@ -114,9 +114,11 @@ impl GioFs {
             return Ok(());
         }
         let info = self.query(&parent)?;
-        match convert::entry(&info).map(|e| e.kind) {
-            Some(EntryKind::Folder) => Ok(()),
-            Some(EntryKind::File | EntryKind::Link) | None => Err(FsError::NotAFolder(parent)),
+        // The type, not the entry: the root of a mounted share is named "/", which is no entry.
+        if info.file_type() == gio::FileType::Directory {
+            Ok(())
+        } else {
+            Err(FsError::NotAFolder(parent))
         }
     }
 
@@ -276,12 +278,31 @@ impl Tree for GioFs {
 
     fn sync(&mut self, path: &Path) -> Result<(), FsError> {
         self.guard(path)?;
-        let entry = self.stat(path)?;
+        self.stat(path)?;
         let target = std::path::PathBuf::from(path.to_string());
-        let opened = std::fs::File::open(&target);
-        let file = opened.map_err(|e| io_error(&e, path))?;
-        let _ = entry;
-        file.sync_all().map_err(|e| io_error(&e, path))
+        // The file (or folder) itself, then the folder that holds it: a new name is durable
+        // only once its folder is (#849).
+        let flush = |what: &std::path::Path| {
+            match std::fs::File::open(what).and_then(|f| f.sync_all()) {
+                Ok(()) => Ok(()),
+                // A place without a flush call (a network share through gvfs-fuse): what was
+                // written there is acknowledged by the server when the write returns.
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::Unsupported | std::io::ErrorKind::InvalidInput
+                    ) =>
+                {
+                    Ok(())
+                }
+                Err(e) => Err(io_error(&e, path)),
+            }
+        };
+        flush(&target)?;
+        match target.parent() {
+            Some(parent) => flush(parent),
+            None => Ok(()),
+        }
     }
 
     fn rename(&mut self, from: &Path, to: &Path, mode: RenameMode) -> Result<Stamp, FsError> {

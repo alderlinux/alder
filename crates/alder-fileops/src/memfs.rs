@@ -229,6 +229,9 @@ pub struct MemFs {
     device_feeds: Vec<crate::events::Sender<crate::DeviceEvent>>,
     /// Paths below a device's mount written and not yet synced.
     unsynced: std::collections::BTreeSet<Path>,
+    /// Files and folders created below a device's mount that a power cut would lose: they stay
+    /// until `sync` names them (which also makes their containing folders durable).
+    volatile: std::collections::BTreeSet<Path>,
     net: Net,
 }
 
@@ -250,6 +253,7 @@ impl Default for MemFs {
             next_device: 1,
             device_feeds: Vec::new(),
             unsynced: std::collections::BTreeSet::new(),
+            volatile: std::collections::BTreeSet::new(),
             net: Net::default(),
         }
     }
@@ -517,6 +521,7 @@ impl Tree for MemFs {
         };
         let entry = node.entry(name);
         self.nodes.insert(path.clone(), node);
+        self.note_volatile(path);
         self.announce(Change::Appeared {
             path: path.clone(),
             stamp: entry.stamp,
@@ -563,6 +568,9 @@ impl Tree for MemFs {
         let stamp = node.stamp(true);
         self.nodes.insert(path.clone(), node);
         self.note_unsynced(path);
+        if existing.is_none() {
+            self.note_volatile(path);
+        }
         let path = path.clone();
         self.announce(if existing.is_some() {
             Change::Changed { path, stamp }
@@ -579,6 +587,13 @@ impl Tree for MemFs {
         }
         self.begin_effect()?;
         self.unsynced.remove(path);
+        // The file and the folders that hold it: what `fsync` of both makes durable.
+        self.volatile.remove(path);
+        let mut up = path.parent();
+        while let Some(dir) = up {
+            self.volatile.remove(&dir);
+            up = dir.parent();
+        }
         Ok(())
     }
 

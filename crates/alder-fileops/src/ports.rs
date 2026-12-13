@@ -44,7 +44,9 @@ pub trait Tree {
     /// space than the growth needs refuses with [`FsError::NoSpace`], leaving the file as it was.
     fn write(&mut self, path: &Path, data: &[u8], mode: WriteMode) -> Result<Stamp, FsError>;
 
-    /// A durability barrier: after it returns, what was written to `path` survives a power cut.
+    /// A durability barrier: after it returns, what was written to `path` survives a power cut,
+    /// and so does its name in the folder that holds it (the file and the folder are both
+    /// flushed; a folder `path` is flushed too). A copy is not done until this has returned (#849).
     /// The save protocol (#324) calls it between writing the temporary file and renaming it.
     /// [`FsError::NotFound`] if absent.
     fn sync(&mut self, path: &Path) -> Result<(), FsError>;

@@ -432,6 +432,26 @@ impl MemFs {
             .map(|d| d.id)
     }
 
+    /// Notes that a file or folder below a device's mount exists only in memory until synced.
+    pub(super) fn note_volatile(&mut self, path: &Path) {
+        if self.device_holding(path).is_some() {
+            self.volatile.insert(path.clone());
+        }
+    }
+
+    /// Script: the power fails. Everything created below a device's mount and not made durable
+    /// with `sync` is gone, folders last; what was synced stays. Faults are cleared (the
+    /// "reboot"), and nothing is announced.
+    pub fn power_loss(&mut self) {
+        self.fault = super::Fault::None;
+        let mut lost: Vec<Path> = std::mem::take(&mut self.volatile).into_iter().collect();
+        lost.sort_by_key(|p| std::cmp::Reverse(p.to_string().len()));
+        for path in lost {
+            self.nodes.remove(&path);
+            self.unsynced.remove(&path);
+        }
+    }
+
     /// Notes that something below a device's mount was written and is not yet synced.
     pub(super) fn note_unsynced(&mut self, path: &Path) {
         if self.device_holding(path).is_some() {
