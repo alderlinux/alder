@@ -215,7 +215,7 @@ What would change the choice: VTE dropping a platform Alder needs, or a measured
 
 - Read: the milestone's issues (#362 to #377, #439, #479), #297, #184, #282, #433, #444; `design/v3.md`; the mockups `16` to `16g` (looked at `16d` for the keys); `apps/terminal/model` on `main`; `alder_apps::door`; `rings.toml`; `image/rootfs/etc/profile.d/zz-alder-prompt.sh`; `image/Containerfile`'s package comments.
 - Fetched and read: VTE `master` at 0.85.0 from `github.com/GNOME/vte` (`src/vteseq.cc`, `src/vte.sh.in`, `src/termpropsregistry.cc`), and VTE's documentation page for `vte.shell.postexec`. Read locally: the `vte4` crate 0.10.0.
-- Not run: any terminal, VTE, the profile, the VM. Not verified: the VTE version in Fedora 45; that `VTE_VERSION` crosses `groves enter`; that a block's row can be recovered from VTE after scrolling; which keys the image's `xdg-terminal-exec` reads; VTE's latency against the polish programme's budget.
+- Not run: any terminal, VTE, the VM. Run by #757, on a real interactive bash on a pty in the Fedora 45 container with `vte-profile` 0.84.1 (`vte.sh` read in full): the profile's exact bytes, with and without `vte.sh`; `vte.sh`'s hooks are removed, so each mark is sent once. Not verified: the VTE version in Fedora 45; that `VTE_VERSION` crosses `groves enter` (#757 passes it through `enter_spec`, as it does `TERM`; read, not run in a grove); that a block's row can be recovered from VTE after scrolling; which keys the image's `xdg-terminal-exec` reads; VTE's latency against the polish programme's budget.
 
 **Rollout**, in the milestone's order. Each step is one issue and one pull request.
 
