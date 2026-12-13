@@ -104,9 +104,9 @@ fn activate(application: &gtk::Application) {
         grid_button: true,
         pager_names: false,
     }));
-    let _following = pinning::follow(&shared);
+    let following = pinning::follow(&shared);
     launcher_entry::watch(&shared);
-    let _settings = settings::follow(&shared);
+    let settings = settings::follow(&shared);
     let previews = previews::Previews::new(&shared);
     shared.borrow_mut().previews = Some(previews);
     let bar = bar::Bar::new(application, &shared);
@@ -134,8 +134,13 @@ fn activate(application: &gtk::Application) {
     }
     open_menu_for_shot(&shared);
     // The closures own the state; keep it for the life of the application.
+    // The two followers of `desk.toml` stop when dropped, so they live here too: dropped at the end
+    // of this function, the pins and the settings would be read once and never followed.
     let keep = shared.clone();
-    application.connect_shutdown(move |_| drop(keep.clone()));
+    application.connect_shutdown(move |_| {
+        drop(keep.clone());
+        let _ = (&following, &settings);
+    });
 }
 
 /// `$ALDER_JUMPLIST_OPEN` (an app id) opens that app's jump list a moment after the bar shows.
