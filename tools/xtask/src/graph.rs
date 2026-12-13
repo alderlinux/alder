@@ -13,6 +13,12 @@ pub struct Policy {
     /// Crates that may start a process, each with its reason (`cargo xtask spawn`).
     #[serde(default, rename = "spawn")]
     _spawn: BTreeMap<String, String>,
+    /// Permit constructors and the modules allowed to name them (`crate::permit`).
+    #[serde(default, rename = "permit")]
+    _permit: BTreeMap<String, toml::Value>,
+    /// Generated files and their owning crates (`crate::permit`).
+    #[serde(default, rename = "generated")]
+    _generated: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -152,6 +158,15 @@ impl Graph {
 
     /// The ring rules, and the names in `served` (a bus name and the service file that names it)
     /// against `[bus]`.
+    /// The names of the workspace's crates.
+    pub fn names(&self) -> Vec<String> {
+        self.0
+            .values()
+            .filter(|c| c.member)
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
     pub fn check(&self, policy: &Policy, served: &[(String, String)]) -> BTreeSet<String> {
         let mut out = BTreeSet::new();
         for (name, file) in served {

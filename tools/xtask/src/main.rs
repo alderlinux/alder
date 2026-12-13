@@ -4,6 +4,7 @@ mod config_defaults;
 mod config_docs;
 mod graph;
 mod logging;
+mod permit;
 mod plants;
 mod shot;
 mod spawn;
@@ -78,12 +79,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let policy: Policy = toml::from_str(&fs::read_to_string(root.join("rings.toml"))?)?;
     let map = fs::read_to_string(root.join("docs/engineering.md"))?;
     let served = served_names(root)?;
+    let root = root.clone();
     let graph = Graph::load(metadata, &map)?;
     if self_check {
         plants::run(&graph, &policy, &served)?;
         println!("self-check: detected every planted violation");
     } else {
-        let findings = graph.check(&policy, &served);
+        let mut findings: Vec<String> = graph.check(&policy, &served).into_iter().collect();
+        findings.extend(permit::find(&root, &graph.names())?);
         for finding in &findings {
             println!("{finding}");
         }

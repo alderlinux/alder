@@ -48,3 +48,53 @@ alder-system = "existing: wpctl for the volume; move behind a port"
 alder-appearance = "existing: the gsettings and portal helpers; move behind a port"
 alder-terminal = "Terminal's backend: the person's shell on the host and `groves enter <name>` in a tab, nothing else (Terminal RFC, question 9)"
 alder-files = "Files: installed thumbnailers, each in a sandbox, and `net usershare`, with fixed argument vectors, nothing else (Files RFC, question 11)"
+
+# Permits (R7, RFC section 3): proof that the user answered a specific question. Only the dialog
+# makes one, and the compiler cannot close that across crates because each constructor is public.
+# Each constructor, with the source files (modules) that may name it. `cargo xtask graph` fails for
+# a non-test use anywhere else, and for a public constructor of a `*Permit` type listed nowhere
+# here. An app's dialog module is added to its permit's list in the change that builds the dialog;
+# until then the defining module is the only one, and nothing else makes one.
+[permit."ForceQuitPermit::confirmed"]
+modules = ["crates/alder-proc/src/end.rs"]
+reason = "Monitor's Force quit dialog (14e); the end machine reads it back and nothing else makes one"
+[permit."OverwritePermit::for_disk_version"]
+modules = ["crates/alder-fileops/src/save.rs"]
+reason = "the editor's 'changed on disk: Overwrite' handler"
+[permit."ExpiryPermit::for_item"]
+modules = ["crates/alder-fileops/src/trash.rs"]
+reason = "clearing an item that passed the 30-day limit; it checks the item is expired itself"
+[permit."DeletePermit::confirmed"]
+modules = ["crates/alder-fileops-kernel/src/types.rs"]
+reason = "Files' 'This cannot be undone' dialog"
+[permit."ReplacePermit::Entry"]
+modules = [
+  "crates/alder-fileops/src/job.rs",
+  "crates/alder-fileops-kernel/src/plan.rs",
+]
+reason = "the conflict dialog's Replace answer (job.rs makes it); the kernel's plan compares against it"
+[permit."ReplacePermit::Rest"]
+modules = [
+  "crates/alder-fileops/src/job.rs",
+  "crates/alder-fileops-kernel/src/plan.rs",
+  "crates/alder-fileops-kernel/src/step.rs",
+]
+reason = "the conflict dialog's 'do the same for the rest' answer (job.rs makes it); the kernel compares against it"
+[permit."ResetPermit::confirmed_by_dialog"]
+modules = [
+  "crates/kernel/groves-kernel/src/actions.rs",
+  "apps/groves/app/groves-ui/src/app.rs",
+]
+reason = "Groves' Reset confirmation; the kernel's actions probe whether Reset is allowed"
+[permit."DeletePermit::confirmed_by_dialog"]
+modules = [
+  "crates/kernel/groves-kernel/src/actions.rs",
+  "apps/groves/app/groves-ui/src/app.rs",
+]
+reason = "Groves' Delete confirmation; the kernel's actions probe whether Delete is allowed"
+
+# Generated files and the crate that owns what they say (`cargo xtask config-defaults` and
+# `config-docs` write them from alder-config's schemas). The path must exist.
+[generated]
+"image/rootfs/usr/share/alder/defaults" = "alder-config"
+"docs/reference/configuration.md" = "alder-config"
