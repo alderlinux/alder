@@ -36,7 +36,7 @@ pub(crate) struct App {
     pub pins_fixed: bool,
     pub store: Rc<alder_config_gio::Store>,
     pub kwin: Option<KwinWindows>,
-    pub bar: Option<bar::Bar>,
+    pub bar: Option<Rc<bar::Bar>>,
     pub hover: alder_shell_model::preview::Hover,
     pub previews: Option<previews::Previews>,
     /// Progress and counts apps report through the launcher-entry signal.
@@ -110,7 +110,7 @@ fn activate(application: &gtk::Application) {
     let previews = previews::Previews::new(&shared);
     shared.borrow_mut().previews = Some(previews);
     let bar = bar::Bar::new(application, &shared);
-    shared.borrow_mut().bar = Some(bar);
+    shared.borrow_mut().bar = Some(Rc::new(bar));
 
     match alder_kwin::connect() {
         Ok(mut k) => {

@@ -379,23 +379,29 @@ pub(crate) fn button_for(shared: &Shared, app: &alder_shell_model::AppId) -> Opt
 }
 
 /// Redraw what changed.
+///
+/// The widgets are touched with no borrow of the shared state held: removing the icon under the
+/// pointer sends the cards' `leave` event, which comes back into the app (#847).
 pub fn refresh(shared: &Shared) {
-    let (items, entries, progress) = {
+    let (items, entries, progress, bar, names, grid_button, windows) = {
         let a = shared.borrow();
+        let Some(bar) = a.bar.clone() else { return };
         (
             a.list.taskbar(&a.pins),
             pager(&a.desktops, &a.list),
             a.progress.clone(),
+            bar,
+            a.pager_names,
+            a.grid_button,
+            a.list.len(),
         )
     };
-    let a = shared.borrow();
-    let Some(bar) = &a.bar else { return };
     let items_changed = bar.shown.borrow().0 != items;
     let progress_changed = *bar.shown_progress.borrow() != progress;
     if items_changed {
         tracing::debug!(
             "window list: {} windows, {} icons: {}",
-            a.list.len(),
+            windows,
             items.len(),
             items
                 .iter()
@@ -418,8 +424,7 @@ pub fn refresh(shared: &Shared) {
                 .append(&task_button(item, progress.get(&item.app), shared));
         }
     }
-    let names = a.pager_names;
-    bar.grid.set_visible(a.grid_button);
+    bar.grid.set_visible(grid_button);
     if bar.shown.borrow().1 != entries || bar.shown_names.get() != names {
         while let Some(c) = bar.pager.first_child() {
             bar.pager.remove(&c);
@@ -431,7 +436,6 @@ pub fn refresh(shared: &Shared) {
     bar.shown_names.set(names);
     *bar.shown.borrow_mut() = (items, entries);
     *bar.shown_progress.borrow_mut() = progress;
-    drop(a);
     if items_changed {
         previews::on_windows_changed(shared);
     }
