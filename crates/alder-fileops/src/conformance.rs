@@ -17,6 +17,10 @@ use std::time::Duration;
 use alder_fileops_kernel::DeletePermit;
 
 use crate::devices::{Device, DeviceEvent, DeviceId, DeviceKind, DeviceState, Devices, Secret};
+use crate::servers::{
+    CONNECT_TIMEOUT, ConnectError, ConnectId, Credentials, Keep, ServerAddress, ServerEvent,
+    ServerKind, Servers,
+};
 
 use crate::recents::{Noted, Recents, RecentsChange, RecentsEvents, RecentsPolicy};
 use crate::save::{self, SaveError};
@@ -937,6 +941,223 @@ where
         fs.mount(phone),
         FsError::NoSuchDevice(phone),
         "a pulled device is unknown",
+    )
+}
+
+/// The network a server suite needs: servers that exist, and time and trouble.
+pub trait NetStage {
+    /// A server on the network at `address`, found by discovery, asking for `credentials` if
+    /// given, answering unless `online` is false.
+    fn offer(&mut self, name: &str, address: &str, credentials: Option<(&str, &str)>, online: bool);
+    /// Time passes (the fake's clock; an adapter replays).
+    fn advance(&mut self, by: std::time::Duration);
+    /// The connection at `place` drops.
+    fn drop_connection(&mut self, place: &Path);
+}
+
+fn addr(text: &str) -> Result<ServerAddress, String> {
+    ok(ServerAddress::parse(text), text)
+}
+
+fn creds(user: &str, password: &str) -> Credentials {
+    Credentials {
+        user: user.to_owned(),
+        domain: None,
+        password: Secret::new(password),
+    }
+}
+
+fn ended(events: &[ServerEvent], id: ConnectId) -> Vec<&ServerEvent> {
+    events
+        .iter()
+        .filter(|e| match e {
+            ServerEvent::Connected { id: i, .. } | ServerEvent::Failed { id: i, .. } => *i == id,
+            ServerEvent::Found(_)
+            | ServerEvent::Gone(_)
+            | ServerEvent::NeedsCredentials { .. }
+            | ServerEvent::Disconnected { .. }
+            | ServerEvent::Lost { .. } => false,
+        })
+        .collect()
+}
+
+/// Network places (#783), not yet in [`all`]: a server that answers, one that asks for a
+/// password (wrong, then right), one that does not answer (within 20 seconds), a cancel, a
+/// connection that is lost and comes back, bookmarks and recent addresses.
+pub fn servers<F, M>(make: M) -> Verdict
+where
+    F: Tree + Servers + NetStage,
+    M: Fn() -> (F, Path),
+{
+    let (mut fs, _root) = make();
+    let feed = ok(fs.subscribe(), "subscribe")?;
+    fs.offer("NAS", "smb://nas.local", None, true);
+    fs.offer("Pi", "sftp://pi.local", Some(("rowan", "pw")), true);
+    fs.offer("Off", "nfs://off.local", None, false);
+
+    // A server that answers.
+    let nas = addr("smb://nas.local/Photos")?;
+    let id = ok(fs.connect(&nas, true), "connect")?;
+    let events = feed.drain();
+    let place = match ended(&events, id).as_slice() {
+        [ServerEvent::Connected { place, .. }] => place.clone(),
+        other => return Err(format!("a plain server connects at once: {other:?}")),
+    };
+    ok(fs.list(&place), "the place can be listed")?;
+    let rows = ok(fs.servers(), "servers")?;
+    check(
+        rows.iter().any(|r| {
+            r.address == nas
+                && matches!(&r.kind, ServerKind::Connected { place: p } if *p == place)
+                && r.bookmarked
+                && r.reachable
+        }),
+        "connected, bookmarked and reachable",
+    )?;
+    same(ok(fs.recent(), "recent")?, vec![nas.clone()], "recent")?;
+
+    // A password: wrong, asks again; then right.
+    let pi = addr("sftp://rowan@pi.local/home")?;
+    let id = ok(fs.connect(&pi, false), "connect")?;
+    check(
+        feed.drain().iter().any(
+            |e| matches!(e, ServerEvent::NeedsCredentials { id: i, again: false, .. } if *i == id),
+        ),
+        "asks for credentials",
+    )?;
+    ok(fs.answer(id, creds("rowan", "nope"), Keep::Never), "answer")?;
+    let events = feed.drain();
+    check(
+        events.iter().any(
+            |e| matches!(e, ServerEvent::NeedsCredentials { id: i, again: true, .. } if *i == id),
+        ),
+        "wrong credentials ask again, and are not Unreachable",
+    )?;
+    check(
+        ended(&events, id).is_empty(),
+        "and the connect has not ended",
+    )?;
+    ok(fs.answer(id, creds("rowan", "pw"), Keep::Session), "answer")?;
+    let events = feed.drain();
+    check(
+        matches!(
+            ended(&events, id).as_slice(),
+            [ServerEvent::Connected { .. }]
+        ),
+        "the right credentials connect",
+    )?;
+    refuses(
+        fs.answer(id, creds("rowan", "pw"), Keep::Never),
+        FsError::NoSuchConnection(id),
+        "an ended connect is not waiting",
+    )?;
+
+    // Three wrong answers end as WrongCredentials.
+    let again = addr("sftp://pi.local:2222/x")?;
+    fs.offer("Pi2", "sftp://pi.local:2222", Some(("rowan", "pw")), true);
+    let id = ok(fs.connect(&again, false), "connect")?;
+    for _ in 0..3 {
+        ok(fs.answer(id, creds("rowan", "bad"), Keep::Never), "answer")?;
+    }
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Failed {
+                error: ConnectError::WrongCredentials,
+                ..
+            }]
+        ),
+        "three wrong answers end as WrongCredentials",
+    )?;
+
+    // A server that does not answer: nothing at 19.9 s, Unreachable by 20 s.
+    let off = addr("nfs://off.local/share")?;
+    let id = ok(fs.connect(&off, false), "connect")?;
+    fs.advance(CONNECT_TIMEOUT.saturating_sub(std::time::Duration::from_millis(100)));
+    check(
+        ended(&feed.drain(), id).is_empty(),
+        "still trying at 19.9 s",
+    )?;
+    fs.advance(std::time::Duration::from_millis(100));
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Failed { error: ConnectError::Unreachable { tried, after }, .. }]
+                if *tried == off && *after <= CONNECT_TIMEOUT
+        ),
+        "Unreachable within 20 seconds",
+    )?;
+
+    // A connect that is cancelled ends once, as Cancelled.
+    let id = ok(fs.connect(&off, false), "connect")?;
+    ok(fs.cancel(id), "cancel")?;
+    fs.advance(CONNECT_TIMEOUT.saturating_mul(2));
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Failed {
+                error: ConnectError::Cancelled,
+                ..
+            }]
+        ),
+        "a cancelled connect ends once, as Cancelled",
+    )?;
+    refuses(fs.cancel(id), FsError::NoSuchConnection(id), "cancel twice")?;
+
+    // A connection that is lost: Lost, then Disconnected below it, then back.
+    ok(fs.list(&place), "listed before")?;
+    fs.drop_connection(&place);
+    check(
+        feed.drain()
+            .iter()
+            .any(|e| matches!(e, ServerEvent::Lost { place: p, .. } if *p == place)),
+        "Lost",
+    )?;
+    refuses(
+        fs.list(&place).map(|_| ()),
+        FsError::Disconnected(place.clone()),
+        "listing a lost place",
+    )?;
+    let id = ok(fs.reconnect(&place), "reconnect")?;
+    check(
+        matches!(ended(&feed.drain(), id).as_slice(), [ServerEvent::Connected { place: p, .. }] if *p == place),
+        "reconnect connects to the same place",
+    )?;
+    ok(fs.list(&place), "listed again")?;
+
+    // Disconnect, forget, and the recent list's bound.
+    ok(fs.disconnect(&place), "disconnect")?;
+    check(
+        feed.drain()
+            .iter()
+            .any(|e| matches!(e, ServerEvent::Disconnected { place: p } if *p == place)),
+        "Disconnected",
+    )?;
+    ok(fs.forget(&nas), "forget")?;
+    check(
+        !ok(fs.servers(), "servers")?
+            .iter()
+            .any(|r| r.address == nas && r.bookmarked),
+        "a forgotten server is not bookmarked",
+    )?;
+    for i in 0..(crate::servers::RECENT_LIMIT + 3) {
+        let host = format!("h{i}.local");
+        fs.offer(&host, &format!("smb://{host}"), None, true);
+        ok(
+            fs.connect(&addr(&format!("smb://{host}/s"))?, false),
+            "connect",
+        )?;
+    }
+    let recent = ok(fs.recent(), "recent")?;
+    same(
+        recent.len(),
+        crate::servers::RECENT_LIMIT,
+        "recent is bounded",
+    )?;
+    same(
+        recent.first().map(|a| a.host().to_owned()),
+        Some(format!("h{}.local", crate::servers::RECENT_LIMIT + 2)),
+        "newest first",
     )
 }
 
