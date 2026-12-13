@@ -20,6 +20,9 @@ const NIGHT: &str = "org.kde.KWin.NightLight";
 const POWER: &str = "org.kde.Solid.PowerManagement";
 const BRIGHTNESS_PATH: &str = "/org/kde/Solid/PowerManagement/Actions/BrightnessControl";
 const BRIGHTNESS: &str = "org.kde.Solid.PowerManagement.Actions.BrightnessControl";
+const MPRIS_PREFIX: &str = "org.mpris.MediaPlayer2.";
+const MPRIS_PATH: &str = "/org/mpris/MediaPlayer2";
+const MPRIS_PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const PROPS: &str = "org.freedesktop.DBus.Properties";
 
 pub struct Session {
@@ -165,11 +168,122 @@ impl Session {
         }
     }
 
+    /// The media players on the session bus, as the player interface reports them.
+    pub fn players(&self) -> Vec<alder_shell_model::quick::Player> {
+        let call = |dest: &str, path: &str, iface: &str, method: &str, args: Option<&Variant>| {
+            self.conn
+                .call_sync(
+                    Some(dest),
+                    path,
+                    iface,
+                    method,
+                    args,
+                    None,
+                    gio::DBusCallFlags::NONE,
+                    TIMEOUT_MS,
+                    gio::Cancellable::NONE,
+                )
+                .ok()
+        };
+        let Some(names) = call(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ListNames",
+            None,
+        ) else {
+            return Vec::new();
+        };
+        let names: Vec<String> = names.child_value(0).get().unwrap_or_default();
+        names
+            .into_iter()
+            .filter(|n| n.starts_with(MPRIS_PREFIX))
+            .filter_map(|bus| {
+                let get = |name: &str| {
+                    call(
+                        &bus,
+                        MPRIS_PATH,
+                        PROPS,
+                        "Get",
+                        Some(&(MPRIS_PLAYER, name).to_variant()),
+                    )
+                    .and_then(|r| r.child_value(0).as_variant())
+                };
+                let playing = get("PlaybackStatus")?.str() == Some("Playing");
+                let meta = get("Metadata")?;
+                let field = |key: &str| {
+                    (0..meta.n_children()).find_map(|i| {
+                        let e = meta.child_value(i);
+                        (e.child_value(0).str() == Some(key)).then(|| {
+                            let v = e.child_value(1);
+                            v.as_variant().unwrap_or(v)
+                        })
+                    })
+                };
+                let title = field("xesam:title")
+                    .and_then(|v| v.str().map(str::to_owned))
+                    .unwrap_or_default();
+                // The artist is a list of names; the card shows them joined.
+                let artist = field("xesam:artist")
+                    .and_then(|v| v.get::<Vec<String>>())
+                    .map(|a| a.join(", "))
+                    .unwrap_or_default();
+                Some(alder_shell_model::quick::Player {
+                    bus,
+                    playing,
+                    title,
+                    artist,
+                })
+            })
+            .collect()
+    }
+
+    /// `PlayPause`, `Next` or `Previous` to one player.
+    pub fn player_command(&self, bus: &str, method: &str) {
+        let sent = self.conn.call_sync(
+            Some(bus),
+            MPRIS_PATH,
+            MPRIS_PLAYER,
+            method,
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            TIMEOUT_MS,
+            gio::Cancellable::NONE,
+        );
+        if let Err(e) = sent {
+            tracing::warn!("media {method} to {bus}: {e}");
+        }
+    }
+
     /// Calls `changed` when the notification service or KWin's Night light say something moved.
     pub fn watch(&self, changed: impl Fn() + Clone + 'static) {
         let cb = changed.clone();
         self.notifyd
             .connect_action_state_changed(None, move |_, _, _| cb());
+        // A player starting, stopping, or changing what it plays or whether it plays.
+        let cb = changed.clone();
+        let id = self.conn.subscribe_to_signal(
+            None,
+            Some(PROPS),
+            Some("PropertiesChanged"),
+            Some(MPRIS_PATH),
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |_| cb(),
+        );
+        std::mem::forget(id);
+        let cb = changed.clone();
+        let id = self.conn.subscribe_to_signal(
+            Some("org.freedesktop.DBus"),
+            Some("org.freedesktop.DBus"),
+            Some("NameOwnerChanged"),
+            None,
+            Some(MPRIS_PREFIX.trim_end_matches('.')),
+            gio::DBusSignalFlags::MATCH_ARG0_NAMESPACE,
+            move |_| cb(),
+        );
+        std::mem::forget(id);
         let cb = changed.clone();
         let id = self.conn.subscribe_to_signal(
             Some(POWER),

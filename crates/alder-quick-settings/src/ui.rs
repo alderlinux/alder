@@ -7,8 +7,8 @@ use alder_apps::open::{Launch, Launcher};
 use alder_domain::AppId;
 use alder_shell_model::desk::QuickTile;
 use alder_shell_model::quick::{
-    Battery, Bluetooth, NightLight, Profile, Tile, Volume, Wifi, bluetooth_tile, dark_style_tile,
-    dnd_tile, night_light_tile, profile_tile, wifi_tile,
+    Battery, Bluetooth, NightLight, Player, Profile, Tile, Volume, Wifi, bluetooth_tile,
+    dark_style_tile, dnd_tile, media_card, night_light_tile, profile_tile, wifi_tile,
 };
 use alder_system::System;
 use gtk::prelude::*;
@@ -445,6 +445,24 @@ impl Panel {
         }
         content.append(&grid);
 
+        // ---- media card: only while a player has something to show ----
+        let players = if self.fixture {
+            vec![Player {
+                bus: String::new(),
+                playing: true,
+                title: "Weightless".into(),
+                artist: "Marconi Union".into(),
+            }]
+        } else {
+            self.session
+                .as_ref()
+                .map(|s| s.players())
+                .unwrap_or_default()
+        };
+        if let Some(card) = media_card(&players) {
+            content.append(&self.media_card(card));
+        }
+
         // ---- brightness: only where the screen has a backlight to set ----
         let bright = if self.fixture {
             Some(60)
@@ -557,6 +575,56 @@ impl Panel {
         foot.append(&settings);
         foot.append(&self.power_button());
         self.body.append(&foot);
+    }
+
+    /// The player's card: what it plays and the three transport buttons.
+    fn media_card(self: &Rc<Self>, p: &Player) -> gtk::Box {
+        let card = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        card.add_css_class("qs-media");
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        text.set_hexpand(true);
+        text.set_valign(gtk::Align::Center);
+        let title = gtk::Label::new(Some(&p.title));
+        title.add_css_class("m-title");
+        title.set_xalign(0.0);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        text.append(&title);
+        if !p.artist.is_empty() {
+            let artist = gtk::Label::new(Some(&p.artist));
+            artist.add_css_class("m-artist");
+            artist.set_xalign(0.0);
+            artist.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            text.append(&artist);
+        }
+        card.append(&text);
+        let buttons = [
+            ("media-skip-backward-symbolic", "Previous", "Previous"),
+            (
+                if p.playing {
+                    "media-playback-pause-symbolic"
+                } else {
+                    "media-playback-start-symbolic"
+                },
+                if p.playing { "Pause" } else { "Play" },
+                "PlayPause",
+            ),
+            ("media-skip-forward-symbolic", "Next", "Next"),
+        ];
+        for (icon, tip, method) in buttons {
+            let b = gtk::Button::from_icon_name(icon);
+            b.add_css_class("qs-end");
+            b.set_tooltip_text(Some(tip));
+            let (pc, bus) = (self.clone(), p.bus.clone());
+            b.connect_clicked(move |_| {
+                if !pc.fixture
+                    && let Some(s) = &pc.session
+                {
+                    s.player_command(&bus, method);
+                }
+            });
+            card.append(&b);
+        }
+        card
     }
 
     fn power_button(self: &Rc<Self>) -> gtk::MenuButton {
