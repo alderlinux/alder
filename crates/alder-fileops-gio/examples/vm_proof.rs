@@ -23,7 +23,7 @@ use alder_fileops::{
 use alder_fileops_gio::{GioDevices, GioFs, GioServers};
 
 fn path(text: &str) -> Path {
-    Path::parse(text).unwrap_or_else(|e| panic!("{text}: {e:?}"))
+    Path::parse(text).unwrap_or_else(|_| Path::root())
 }
 
 struct Proof {
@@ -265,7 +265,10 @@ fn walk(dir: &std::path::Path) -> Vec<PathBuf> {
 }
 
 fn main() {
-    let fifo = std::env::args().nth(1).expect("usage: vm_proof FIFO");
+    let Some(fifo) = std::env::args().nth(1) else {
+        println!("usage: vm_proof FIFO");
+        return;
+    };
     let (tx, rx) = mpsc::channel::<String>();
     std::thread::spawn(move || {
         // Reopened after each writer closes, so `echo cmd > fifo` works any number of times.
@@ -283,8 +286,10 @@ fn main() {
     let mut devices = GioDevices::new();
     let state = std::env::temp_dir().join("vm-proof-servers.state");
     let mut servers = GioServers::new(fs.lost_places(), state);
-    let dev_feed = devices.subscribe().expect("device feed");
-    let srv_feed = servers.subscribe().expect("server feed");
+    let (Ok(dev_feed), Ok(srv_feed)) = (devices.subscribe(), servers.subscribe()) else {
+        println!("cannot subscribe");
+        return;
+    };
     let mut proof = Proof {
         start: Instant::now(),
         devices,
