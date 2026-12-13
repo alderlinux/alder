@@ -1,5 +1,5 @@
 use super::*;
-use alder_fileops::{EntryId, Mtime, Name, Size};
+use alder_fileops::{ContentHash, EntryId, Mtime, Name, Size};
 use proptest::prelude::*;
 
 #[test]
@@ -95,7 +95,165 @@ fn save_completion_never_erases_a_later_edit_or_disk_conflict() {
     assert_eq!(step(s, Event::SaveRequested(id)).1, Command::None);
 }
 
+fn document(state: &State, id: DocumentId) -> &Document {
+    let Some(doc) = state.docs.get(&id) else {
+        panic!("missing document")
+    };
+    doc
+}
+
+fn edited_lisbon() -> (State, DocumentId, File, Stamp) {
+    let Some((state, id)) = fixtures::lisbon() else {
+        panic!("missing Lisbon fixture")
+    };
+    let Origin::File(file, base) = document(&state, id).origin.clone() else {
+        panic!("Lisbon should have a file")
+    };
+    (step(state, Event::TextChanged(id)).0, id, file, base)
+}
+
+fn start_write(state: State, event: Event) -> (State, RequestId) {
+    let (state, Command::Write { request, .. }) = step(state, event) else {
+        panic!("expected write")
+    };
+    (state, request)
+}
+
+#[test]
+fn monitor_echo_before_or_after_saved_accepts_the_new_base() {
+    let (state, id, file, _) = edited_lisbon();
+    let (state, request) = start_write(state, Event::SaveRequested(id));
+    let saved = Stamp {
+        hash: Some(ContentHash::new(7)),
+        ..stamp(5)
+    };
+    let echo = Event::ChangedOnDisk(id, Some(stamp(5)));
+    let done = Event::Saved(id, request, saved);
+    let (pending, cmd) = step(state.clone(), echo.clone());
+    assert_eq!(cmd, Command::None);
+    assert_eq!(document(&pending, id).status, SaveState::Saving);
+    let (before, cmd) = step(pending, done.clone());
+    assert_eq!(cmd, Command::None);
+    let (after, cmd) = step(step(state, done).0, echo);
+    assert_eq!((after, cmd), (before.clone(), Command::None));
+    assert_eq!(document(&before, id).status, SaveState::Saved);
+    assert_eq!(document(&before, id).origin, Origin::File(file, saved));
+    assert!(matches!(
+        step(before, Event::SaveRequested(id)).1,
+        Command::Write { expected: Some(s), .. } if s == saved
+    ));
+}
+
+#[test]
+fn foreign_write_or_deletion_survives_a_later_echo_and_a_failed_save() {
+    let (state, id, file, base) = edited_lisbon();
+    let (state, request) = start_write(state, Event::SaveRequested(id));
+    for disk in [Some(stamp(6)), None] {
+        let pending = step(state.clone(), Event::ChangedOnDisk(id, disk)).0;
+        assert_eq!(document(&pending, id).status, SaveState::Saving);
+        for (echo, done) in [
+            (stamp(5), Event::Saved(id, request, stamp(5))),
+            (base, Event::SaveFailed(id, request)),
+        ] {
+            let pending = step(pending.clone(), Event::ChangedOnDisk(id, Some(echo))).0;
+            let (finished, cmd) = step(pending, done);
+            assert_eq!(cmd, Command::None);
+            let doc = document(&finished, id);
+            assert_eq!(doc.status, SaveState::Conflicted);
+            assert_eq!(doc.origin, Origin::File(file.clone(), base));
+            assert!(doc.writing.is_none());
+        }
+    }
+}
+
+#[test]
+fn save_as_reconciles_the_watched_path_only() {
+    let (state, id, file, base) = edited_lisbon();
+    let Ok(path) = Path::parse("/home/example/copy.md") else {
+        panic!("invalid test path")
+    };
+    let copy = File {
+        path,
+        location: None,
+    };
+    let (pending, request) = start_write(state.clone(), Event::SaveAs(id, copy.clone()));
+    let pending = step(pending, Event::ChangedOnDisk(id, None)).0;
+    let saved = step(pending.clone(), Event::Saved(id, request, stamp(5))).0;
+    assert_eq!(document(&saved, id).origin, Origin::File(copy, stamp(5)));
+    assert_eq!(document(&saved, id).status, SaveState::Saved);
+    let failed = step(pending, Event::SaveFailed(id, request)).0;
+    assert_eq!(
+        document(&failed, id).origin,
+        Origin::File(file.clone(), base)
+    );
+    assert_eq!(document(&failed, id).status, SaveState::Conflicted);
+
+    let same_path = File {
+        location: None,
+        ..file
+    };
+    let (pending, request) = start_write(state, Event::SaveAs(id, same_path));
+    let pending = step(pending, Event::ChangedOnDisk(id, Some(stamp(6)))).0;
+    let finished = step(pending, Event::Saved(id, request, stamp(5))).0;
+    assert_eq!(document(&finished, id).status, SaveState::Conflicted);
+}
+
 proptest! {
+    #[test]
+    fn only_the_matching_completion_reconciles_all_monitor_reports(
+        success in any::<bool>(),
+        edited in any::<bool>(),
+        reports in prop::collection::vec(0..5u8, 0..12),
+    ) {
+        let (state, id, file, base) = edited_lisbon();
+        let (pending, stale) = start_write(state, Event::SaveRequested(id));
+        let pending = step(pending, Event::ChangedOnDisk(id, Some(base))).0;
+        let retry = step(pending, Event::SaveFailed(id, stale)).0;
+        prop_assert_eq!(document(&retry, id).status, SaveState::Edited);
+        let (mut pending, request) = start_write(retry, Event::SaveRequested(id));
+        let saved = Stamp { hash: Some(ContentHash::new(1)), ..stamp(5) };
+        let target = if success { saved } else { base };
+        let mut foreign = false;
+        if edited {
+            pending = step(pending, Event::TextChanged(id)).0;
+        }
+        for report in reports {
+            let disk = match report {
+                0 => None,
+                1 => Some(base),
+                2 => Some(stamp(5)),
+                3 => Some(saved),
+                _ => Some(Stamp { hash: Some(ContentHash::new(2)), ..saved }),
+            };
+            foreign |= !disk.is_some_and(|s| s.matches(&target));
+            pending = step(pending, Event::ChangedOnDisk(id, disk)).0;
+            let doc = document(&pending, id);
+            prop_assert_eq!(doc.status, if edited { SaveState::Edited } else { SaveState::Saving });
+            prop_assert_eq!(doc.writing.as_ref().map(|p| p.request), Some(request));
+        }
+        for event in [Event::Saved(id, stale, stamp(9)), Event::SaveFailed(id, stale)] {
+            prop_assert_eq!(step(pending.clone(), event), (pending.clone(), Command::None));
+        }
+        let done = if success {
+            Event::Saved(id, request, saved)
+        } else {
+            Event::SaveFailed(id, request)
+        };
+        let (finished, cmd) = step(pending, done);
+        let doc = document(&finished, id);
+        prop_assert_eq!(cmd, Command::None);
+        prop_assert!(doc.writing.is_none());
+        prop_assert_eq!(&doc.origin, &Origin::File(file, if foreign { base } else { target }));
+        let expected = if foreign {
+            SaveState::Conflicted
+        } else if edited || !success {
+            SaveState::Edited
+        } else {
+            SaveState::Saved
+        };
+        prop_assert_eq!(doc.status, expected);
+    }
+
     #[test]
     fn edited_text_survives_close_until_the_matching_keep(tape in prop::collection::vec((0..8u8,any::<usize>()),1..96)) {
         let mut s=State::default();

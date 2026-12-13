@@ -49,11 +49,40 @@ pub enum SaveState {
     Saving,
     Conflicted,
 }
+/// A write can explain repeated reports of one version, never a deletion or two
+/// distinct versions. Keep the most informative stamp, not a log of callbacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DiskReports {
+    Quiet,
+    Version(Stamp),
+    Diverged,
+}
+impl DiskReports {
+    fn record(&mut self, disk: Option<Stamp>) {
+        *self = match (*self, disk) {
+            (Self::Diverged, _) | (_, None) => Self::Diverged,
+            (Self::Quiet, Some(stamp)) => Self::Version(stamp),
+            (Self::Version(old), Some(new)) if !old.matches(&new) => Self::Diverged,
+            (Self::Version(old), Some(new)) => Self::Version(Stamp {
+                hash: old.hash.or(new.hash),
+                ..old
+            }),
+        };
+    }
+    fn conflicts_with(self, stamp: &Stamp) -> bool {
+        match self {
+            Self::Quiet => false,
+            Self::Version(disk) => !disk.matches(stamp),
+            Self::Diverged => true,
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Pending {
     request: RequestId,
     destination: File,
     edited_since: bool,
+    reports: DiskReports,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Document {
@@ -86,6 +115,8 @@ pub enum Event {
     SaveAs(DocumentId, File),
     Saved(DocumentId, RequestId, Stamp),
     SaveFailed(DocumentId, RequestId),
+    /// Reports the confirmed file's version (None if deleted), not a pending Save As
+    /// destination. The driver must discard late callbacks from a replaced watch.
     ChangedOnDisk(DocumentId, Option<Stamp>),
     Kept(DocumentId, RequestId),
     KeepFailed(DocumentId, RequestId),
@@ -163,6 +194,7 @@ impl State {
                 request,
                 destination: file.clone(),
                 edited_since: false,
+                reports: DiskReports::Quiet,
             });
         }
         Command::Write {
@@ -253,32 +285,44 @@ impl State {
             Event::SaveAs(id, file) => return self.write(id, file),
             Event::Saved(id, request, stamp) => {
                 if let Some(d) = self.docs.get_mut(&id)
-                    && d.writing.as_ref().is_some_and(|p| p.request == request)
-                    && let Some(p) = d.writing.take()
+                    && let Some(p) = d.writing.take_if(|p| p.request == request)
                 {
-                    d.origin = Origin::File(p.destination, stamp);
-                    d.status = if p.edited_since {
-                        SaveState::Edited
+                    if let Origin::File(file, _) = &d.origin
+                        && file.path == p.destination.path
+                        && p.reports.conflicts_with(&stamp)
+                    {
+                        d.status = SaveState::Conflicted;
                     } else {
-                        SaveState::Saved
-                    };
+                        d.origin = Origin::File(p.destination, stamp);
+                        d.status = if p.edited_since {
+                            SaveState::Edited
+                        } else {
+                            SaveState::Saved
+                        };
+                    }
                 }
             }
             Event::SaveFailed(id, request) => {
                 if let Some(d) = self.docs.get_mut(&id)
-                    && d.writing.as_ref().is_some_and(|p| p.request == request)
+                    && let Some(p) = d.writing.take_if(|p| p.request == request)
                 {
-                    d.writing = None;
-                    d.status = SaveState::Edited;
+                    d.status = match &d.origin {
+                        Origin::File(_, base) if p.reports.conflicts_with(base) => {
+                            SaveState::Conflicted
+                        }
+                        Origin::File(..) | Origin::Untitled(_) => SaveState::Edited,
+                    };
                 }
             }
             Event::ChangedOnDisk(id, disk) => {
                 if let Some(d) = self.docs.get_mut(&id)
                     && let Origin::File(_, base) = &d.origin
-                    && !disk.is_some_and(|s| s.matches(base))
                 {
-                    d.writing = None;
-                    d.status = SaveState::Conflicted;
+                    if let Some(p) = &mut d.writing {
+                        p.reports.record(disk);
+                    } else if !disk.is_some_and(|s| s.matches(base)) {
+                        d.status = SaveState::Conflicted;
+                    }
                 }
             }
         }
