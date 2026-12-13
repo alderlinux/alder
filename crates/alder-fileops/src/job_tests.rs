@@ -410,11 +410,108 @@ fn the_machine_is_total_on_nonsense() {
             Event::Completed(kernel::EntryId(n)),
             Event::Synced(kernel::EntryId(n)),
             Event::Failed(kernel::EntryId(n)),
+            Event::Lost(kernel::EntryId(n)),
             Event::Answered(kernel::EntryId(n), kernel::Answer::Skip),
             Event::Pump,
         ] {
             let (next, _) = step(m, event);
             m = next;
         }
+    }
+}
+
+/// #803: a drive pulled out in the middle of a copy. The first file is whole on the stick, the
+/// second fails, the rest are not tried, and the one reason is the run's. Nothing at the source
+/// changes.
+#[test]
+fn a_pulled_drive_stops_the_rest_at_once() {
+    let mut builder = MemFs::build()
+        .device(DeviceSpec::new("STICK", DeviceKind::Drive, Size::new(1_000_000)).mounted());
+    for name in ["a", "b", "c", "d", "e"] {
+        builder = builder.file(&format!("/home/me/in/{name}.jpg"), FileSpec::text(name));
+    }
+    let mut fs = builder.finish().unwrap();
+    let id = fs.devices().unwrap()[0].id;
+    let sources = ["a", "b", "c", "d", "e"].map(|n| format!("/home/me/in/{n}.jpg"));
+    let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
+    let req = request(JobOp::Copy, &sources, "/run/media/me/STICK");
+    let mut m = machine(&fs, &req);
+    let mut event = Event::Pump;
+    let mut copies = 0;
+    let mut errors = Vec::new();
+    let mut lost = None;
+    for _ in 0..60 {
+        let (next, command) = step(m, event);
+        m = next;
+        if matches!(command, JobCommand::Finished) {
+            break;
+        }
+        if matches!(command, JobCommand::Copy { .. }) {
+            copies += 1;
+            if copies == 2 {
+                fs.pull_out(id).unwrap();
+            }
+        }
+        event = match execute(&mut fs, &command) {
+            Some(done) => {
+                let mut event = done.event;
+                if let Some((entry, error)) = done.error {
+                    if m.place_gone(&fs, entry, &error) {
+                        event = Event::Lost(entry);
+                        lost = Some(entry);
+                    }
+                    errors.push(error);
+                }
+                event
+            }
+            None => Event::Pump,
+        };
+    }
+    assert_eq!(copies, 2, "no copy was tried after the drive went");
+    assert_eq!(errors.len(), 1, "one reason, not one per file: {errors:?}");
+    assert!(lost.is_some());
+    let ring = m.progress().unwrap();
+    assert_eq!((ring.done, ring.failed, ring.skipped), (1, 1, 3));
+    assert_eq!(
+        names(&fs, "/home/me/in"),
+        ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"]
+    );
+}
+
+/// A file that is simply missing is that file's failure, not the place's.
+#[test]
+fn a_missing_file_does_not_stop_the_others() {
+    let mut fs = photos();
+    let req = request(
+        JobOp::Copy,
+        &["/home/me/in/a.jpg", "/home/me/in/b.jpg"],
+        "/home/me/Pictures",
+    );
+    let m = machine(&fs, &req);
+    fs.remove(&p("/home/me/in/a.jpg")).unwrap();
+    let ran = run(m, &mut fs, |_| None);
+    assert_eq!(ran.errors.len(), 1);
+    assert!(ran.place_lost.is_none());
+    assert_eq!(names(&fs, "/home/me/Pictures"), ["b.jpg"]);
+}
+
+/// A place that never worked is not "gone": a read-only destination refuses the first file and
+/// the rest alike, and each is reported. One that worked and then refuses five in a row is.
+#[test]
+fn a_place_that_worked_and_then_refuses_everything_is_taken_as_gone() {
+    let refused = FsError::PermissionDenied(p("/run/media/me/STICK/x"));
+    let mut never = Streak::default();
+    assert!((0..20).all(|_| !never.saw(Some(&refused))));
+    let mut was = Streak::default();
+    assert!(!was.saw(None));
+    for _ in 0..FAILURES_BEFORE_GONE - 1 {
+        assert!(!was.saw(Some(&refused)));
+    }
+    assert!(was.saw(Some(&refused)));
+    // One success in between starts the count again.
+    let mut flaky = Streak::default();
+    for _ in 0..4 {
+        assert!(!flaky.saw(Some(&refused)));
+        assert!(!flaky.saw(None));
     }
 }
