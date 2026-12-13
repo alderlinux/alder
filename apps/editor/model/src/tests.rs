@@ -85,6 +85,32 @@ fn rust_code_tabs_source_and_caret_match_the_mockup() {
 }
 
 #[test]
+fn find_open_has_four_real_matches_and_the_same_symbol_rows() {
+    let fixture = fixtures::fixture("find-open").unwrap();
+    let find = fixture.find.unwrap();
+    assert!(find.case_sensitive);
+    assert_eq!((find.query, find.replacement), ("focused", "active"));
+    assert!(fixture.text.starts_with(include_str!("rust-code.txt")));
+    assert_eq!(fixture.text.matches(find.query).count(), 4);
+    let rows = |text| {
+        crate::symbols(text, Language::Rust)
+            .into_iter()
+            .map(|s| (s.kind, s.name, s.range.start))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(rows(fixture.text), rows(fixtures::RUST_CODE_TEXT));
+    let WindowView::Documents { strip, .. } = view(&fixture.state).unwrap() else {
+        panic!("no strip")
+    };
+    assert_eq!((strip.caret.line.get(), strip.caret.column.get()), (23, 26));
+    assert_eq!(
+        fixture.text.lines().nth(22).unwrap().find(find.query),
+        Some(25)
+    );
+    assert!(fixtures::fixture("rust-code").unwrap().find.is_none());
+}
+
+#[test]
 fn only_the_explicit_rust_project_lists_its_fixture_files() {
     assert!(fixtures::fixture("lisbon").unwrap().project.is_none());
     assert!(fixtures::fixture("empty").unwrap().project.is_none());

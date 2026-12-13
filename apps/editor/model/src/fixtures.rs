@@ -21,6 +21,17 @@ pub const RUST_CODE_TEXT: &str = concat!(
     include_str!("rust-code-tail.txt")
 );
 
+/// Same visible excerpt, but the rest of the example uses `selected` for the active
+/// window. Only the four occurrences drawn in 17f belong to this file.
+pub const FIND_TEXT: &str = concat!(include_str!("rust-code.txt"), include_str!("find-tail.txt"));
+
+#[derive(Clone, Copy)]
+pub struct Find {
+    pub query: &'static str,
+    pub replacement: &'static str,
+    pub case_sensitive: bool,
+}
+
 fn open(state: State, path: &str, location: Chip, id: EntryId, text: &str) -> Option<State> {
     let file = File {
         path: Path::parse(path).ok()?,
@@ -70,7 +81,7 @@ pub fn lisbon() -> Option<(State, DocumentId)> {
 
 /// `17b-editor-code-dark`: the rust grove, with the caret in `model.rs`.
 pub fn rust_code() -> Option<(State, DocumentId)> {
-    let (fixture, id) = rust_fixture()?;
+    let (fixture, id) = rust_fixture(RUST_CODE_TEXT, None)?;
     Some((fixture.state, id))
 }
 
@@ -108,7 +119,7 @@ pub(crate) fn rust_ports() -> Option<Script> {
     })
 }
 
-fn rust_fixture() -> Option<(Fixture, DocumentId)> {
+fn rust_fixture(text: &'static str, find: Option<Find>) -> Option<(Fixture, DocumentId)> {
     let script = rust_ports()?;
     let list = script.groves.list().ok()?;
     let root = "/home/example/Groves/rust/Projects/alder";
@@ -117,7 +128,7 @@ fn rust_fixture() -> Option<(Fixture, DocumentId)> {
         let folder = super::GroveFolder::locate(&Path::parse(path).ok()?, &script.roots)?;
         open(state, path, folder.chip(&list)?, EntryId::new(id), text)
     };
-    let state = add(empty(), &format!("{src}/model.rs"), 1, RUST_CODE_TEXT)?;
+    let state = add(empty(), &format!("{src}/model.rs"), 1, text)?;
     let model = state.current()?;
     let state = add(state, &format!("{src}/event.rs"), 2, "")?;
     let event = state.current()?;
@@ -125,9 +136,10 @@ fn rust_fixture() -> Option<(Fixture, DocumentId)> {
     let manifest = state.current()?;
     let state = step(state, Event::TextChanged(manifest)).0;
     let state = step(state, Event::Select(model)).0;
+    let (line, column) = if find.is_some() { (23, 26) } else { (27, 77) };
     let pos = Caret {
-        line: NonZeroU32::new(27)?,
-        column: NonZeroU32::new(77)?,
+        line: NonZeroU32::new(line)?,
+        column: NonZeroU32::new(column)?,
     };
     let project = Project([
         (model, "model.rs"),
@@ -137,7 +149,8 @@ fn rust_fixture() -> Option<(Fixture, DocumentId)> {
     Some((
         Fixture {
             state: step(state, Event::Caret(model, pos)).0,
-            text: RUST_CODE_TEXT,
+            text,
+            find,
             project: Some(project),
             script: Some(script),
         },
@@ -203,13 +216,25 @@ pub struct Fixture {
     pub text: &'static str,
     pub project: Option<Project>,
     pub script: Option<Script>,
+    pub find: Option<Find>,
 }
 
 pub fn fixture(name: &str) -> Option<Fixture> {
     let (state, text) = match name {
         "empty" => (empty(), ""),
         "lisbon" => (lisbon()?.0, LISBON_TEXT),
-        "rust-code" => return rust_fixture().map(|(fixture, _)| fixture),
+        "rust-code" => return rust_fixture(RUST_CODE_TEXT, None).map(|(fixture, _)| fixture),
+        "find-open" => {
+            return rust_fixture(
+                FIND_TEXT,
+                Some(Find {
+                    query: "focused",
+                    replacement: "active",
+                    case_sensitive: true,
+                }),
+            )
+            .map(|(fixture, _)| fixture);
+        }
         _ => return None,
     };
     Some(Fixture {
@@ -217,6 +242,7 @@ pub fn fixture(name: &str) -> Option<Fixture> {
         text,
         project: None,
         script: None,
+        find: None,
     })
 }
 

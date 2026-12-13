@@ -1,5 +1,38 @@
 # Editor
 
+## Find and replace (#389)
+
+| Fixture | Headless GTK window, 1300 × 828 | Mockup |
+| --- | --- | --- |
+| `find-open`, light | [Light](find-open-light.png) | [17f-editor-find-dark.png](../../../../design/mockups/17f-editor-find-dark.png) (structure; the reference is dark) |
+| `find-open`, warm charcoal | [Dark](find-open-dark.png) | [17f-editor-find-dark.png](../../../../design/mockups/17f-editor-find-dark.png) |
+
+The [fixture](../../../../apps/editor/model/src/fixtures.rs) shares the [32 visible lines](../../../../apps/editor/model/src/rust-code.txt) with `rust-code`. Its [continuation](../../../../apps/editor/model/src/find-tail.txt) uses `selected` for the active window, unlike `rust-code`. Both are example source, not compiled crates. The same ten real declarations start at the same positions. With case on, `focused` occurs on lines **8, 22, 23 and 27**. The caret starts at **23:26**; GtkSourceView reports **3 of 4**. `active` is replacement text, not a change to the initial buffer.
+
+### Comparison, light first
+
+- The panel overlays the upper right of the editing area without reflowing or dimming the text. Both rows are open; count and toggles sit inside Find. Compared with [17f](../../../../design/mockups/src/17f-editor-find-dark.html), the panel is slightly wider, the fields differ in length, and the border, shadow, corners, spacing, icons, toggle labels, count contrast, button weights and native blinking entry caret differ. The panel can cover underlying content. The current match has a square copper hairline and stronger copper fill, not the drawing’s thicker rounded outline. The native current-line band is still visible.
+- Ordinary matches use the generated `search-match`, **not** 17f’s ochre number tint. In Fedora GtkSourceView **5.22.0**, constructing a `GtkSourceStyle` with `background` and `background-set=true` returned the requested colour but `background-set` read back false. Applying it to a fresh text tag set no background; the capture with the attempted override still showed the generated fill. [Editor](../../../../apps/editor/app/src/find.rs) therefore leaves those marks to native search. No second match scan or private scheme. The generated [light](../../../../image/rootfs/usr/share/gtksourceview-5/styles/alder-light.xml) and [dark](../../../../image/rootfs/usr/share/gtksourceview-5/styles/alder-dark.xml) schemes specify the same fill for ordinary matches and **focused text selection**. In a separate pointer drill, selecting text on the current line rendered `#EFEBE4` in light and `#38312B` in charcoal: close to, but not identical to, the ordinary marks. The current match is distinct from both and is not a text selection.
+- In the captures, ordinary/current backgrounds sampled from `focused` were `#F5E8DD` / `#E8CBB9` in light and `#413227` / `#5C412E` in charcoal. For these ink-coloured identifiers, the sRGB relative-luminance contrast ratios of ink to those fills were **13.30:1 / 10.41:1** and **10.33:1 / 7.85:1** respectively. Ordinary marks against the page itself are subtle (1.16:1 and 1.31:1). This check does not cover every syntax foreground.
+- The [grove comparison](#a-code-file-in-a-grove-387) still applies to the shared **R** chip rather than **F**, chips instead of tab icons, close buttons, unsaved dot, path spacing, kit controls, disabled menu and preview, outline badge sizes, row heights, indent, ellipses, gutter, guides, native syntax colours and font differences. Find is now active. Unlike 17f, the strip includes the scripted VS Code handoff. The footer has no boxes icon and reports unavailable saving instead of promising writes. “Saved” is fixture state only. Both captures omit the desktop, taskbar, pointer and exterior window treatment.
+
+### Behaviour checked
+
+In disposable Fedora Sway, Enter and Shift+Enter moved from the third to the fourth match and back. Ctrl+F focused Find, Ctrl+H focused Replace. Enter in Replace changed one occurrence and advanced; **All 3** changed the rest. Escape returned to the source. Two separate undos reversed the batch then the single edit. Switching tabs closed search, reopening in the empty tab retained the fields but found no matches, and closing a clean tab with search open left no panel. In `lisbon`, changing **Days** to **Nights** updated the source, outline and live preview. Undo restored all three; the tab remained unsaved and Ctrl+W did not discard it.
+
+The opt-in [GTK tests](../../../../apps/editor/app/src/find.rs) cover native wraparound, options, invalid regex and replacement, empty query, deletion, capture groups, read-only refusal, stale callbacks, edits, tab switches and live light → dark → light tag changes. They also check **four occurrences on one line** and separate undo boundaries. [RFC replacement test row 4](../../../rfcs/2026-12-12-alder-editor.md#the-replacement-test) mentions `grep -c`, which counts matching **lines**, not occurrences: it would report one on that input. Editor reports four and replaces four. This is not the VM replacement test. No real document I/O, installed session, assistive technology, reference-hardware timing or large-file budget was exercised.
+
+### Reproduce the find captures
+
+```sh
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CACHE_HOME=/src/target/xdg-cache'
+image/vm/dev-build.sh build --locked -p alder-editor --features fixture
+for scheme in light dark; do
+  image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/editor/find-open-$scheme.png" \
+    --size 1300x828 --with 'wtype -s 60000' -- target/debug/alder-editor --fixture find-open --scheme "$scheme"
+done
+```
+
 ## A code file in a grove (#387)
 
 | Fixture | Headless GTK window, 1300 × 828 | Mockup |

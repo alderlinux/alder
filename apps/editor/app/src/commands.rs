@@ -3,6 +3,13 @@ use alder_command::{Chord, Command, CommandError, CommandId, CommandTable, Conte
 use alder_editor_model::{Event, Tab};
 use libadwaita::gtk::gdk;
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Action {
+    Document(Event),
+    Find,
+    Replace,
+}
+
 pub struct Commands {
     keys: Keymap,
     context: Context,
@@ -17,6 +24,8 @@ impl Commands {
             ("file.close", "Close document", "Ctrl+W"),
             ("tab.next", "Next tab", "Ctrl+Tab"),
             ("file.save", "Save", "Ctrl+S"),
+            ("edit.find", "Find", "Ctrl+F"),
+            ("edit.replace", "Replace", "Ctrl+H"),
         ] {
             commands.push(
                 Command::new(CommandId::new(id)?, name, context.clone())?
@@ -35,7 +44,7 @@ impl Commands {
         key: gdk::Key,
         modifiers: gdk::ModifierType,
         tabs: &[Tab],
-    ) -> Option<Event> {
+    ) -> Option<Action> {
         use gdk::ModifierType as M;
         if modifiers & !M::LOCK_MASK != M::CONTROL_MASK {
             return None;
@@ -51,10 +60,14 @@ impl Commands {
         let mut iter = tabs.iter();
         let current = iter.find(|tab| tab.current);
         match id.as_str() {
-            "file.new" => Some(Event::NewUntitled),
-            "file.close" => Some(Event::Close(current?.id)),
-            "tab.next" => Some(Event::Select(iter.next().or_else(|| tabs.first())?.id)),
-            "file.save" => Some(Event::SaveRequested(current?.id)),
+            "edit.find" => current.map(|_| Action::Find),
+            "edit.replace" => current.map(|_| Action::Replace),
+            "file.new" => Some(Action::Document(Event::NewUntitled)),
+            "file.close" => Some(Action::Document(Event::Close(current?.id))),
+            "tab.next" => Some(Action::Document(Event::Select(
+                iter.next().or_else(|| tabs.first())?.id,
+            ))),
+            "file.save" => Some(Action::Document(Event::SaveRequested(current?.id))),
             _ => None,
         }
     }
@@ -74,27 +87,30 @@ mod tests {
             panic!("no tabs")
         };
         let ctrl = M::CONTROL_MASK;
-        assert_eq!(commands.keys.palette().unwrap().len(), 4);
+        assert_eq!(commands.keys.palette().unwrap().len(), 6);
+        assert_eq!(commands.resolve(Key::f, ctrl, &tabs), Some(Action::Find));
+        assert_eq!(commands.resolve(Key::h, ctrl, &tabs), Some(Action::Replace));
+        assert_eq!(commands.resolve(Key::f, ctrl, &[]), None);
         assert_eq!(
             commands.resolve(Key::n, ctrl, &[]),
-            Some(Event::NewUntitled)
+            Some(Action::Document(Event::NewUntitled))
         );
         assert_eq!(
             commands.resolve(Key::w, ctrl, &tabs),
-            Some(Event::Close(id))
+            Some(Action::Document(Event::Close(id)))
         );
         assert_eq!(
             commands.resolve(Key::S, ctrl | M::LOCK_MASK, &tabs),
-            Some(Event::SaveRequested(id))
+            Some(Action::Document(Event::SaveRequested(id)))
         );
         assert_eq!(
             commands.resolve(Key::Tab, ctrl, &tabs),
-            Some(Event::Select(tabs[1].id))
+            Some(Action::Document(Event::Select(tabs[1].id)))
         );
         tabs.rotate_left(1);
         assert_eq!(
             commands.resolve(Key::Tab, ctrl, &tabs),
-            Some(Event::Select(tabs[0].id))
+            Some(Action::Document(Event::Select(tabs[0].id)))
         );
         assert_eq!(commands.resolve(Key::Tab, ctrl, &[]), None);
         for key in [Key::z, Key::a, Key::c, Key::v, Key::x, Key::u] {

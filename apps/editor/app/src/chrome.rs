@@ -25,7 +25,7 @@ pub fn image(glyph: &str, fallback: &str) -> gtk::Image {
     ]))
 }
 
-fn button(glyph: &str, fallback: &str, name: &str) -> gtk::Button {
+pub fn button(glyph: &str, fallback: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::builder()
         .child(&image(glyph, fallback))
         .tooltip_text(name)
@@ -126,19 +126,17 @@ pub fn folder(
 }
 
 fn tools(window: &adw::ApplicationWindow) -> Result<gtk::Widget, ViewError> {
-    let mut trailing = Vec::new();
-    for (id, icon, title) in [
-        ("search", "search", "Search"),
-        ("menu", "menu", "Main menu"),
-    ] {
-        let action = Action::new(ActionId::new(id)?, Text::new(title), Label::new(title)?)
-            .with_icon(IconName::new(icon)?)
-            .disabled();
-        trailing.push(Tool {
-            action,
-            active: false,
-        });
-    }
+    let menu = Action::new(
+        ActionId::new("menu")?,
+        Text::new("Main menu"),
+        Label::new("Main menu")?,
+    )
+    .with_icon(IconName::new("menu")?)
+    .disabled();
+    let trailing = vec![Tool {
+        action: menu,
+        active: false,
+    }];
     let header = Header {
         leading: Vec::new(),
         form: HeaderForm::Title(Text::new("")),
@@ -175,6 +173,7 @@ impl Tabs {
         window: &adw::ApplicationWindow,
         show: &gtk::Button,
         preview: &gtk::ToggleButton,
+        find: &gtk::ToggleButton,
     ) -> Result<Self, ViewError> {
         let handle = gtk::WindowHandle::new();
         let bar = gtk::Box::new(Horizontal, 0);
@@ -197,6 +196,7 @@ impl Tabs {
         space.set_hexpand(true);
         bar.append(&space);
         bar.append(preview);
+        bar.append(find);
         bar.append(&tools(window)?);
         handle.set_child(Some(&bar));
         Ok(Self {
@@ -358,6 +358,16 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
     };
     let css = format!(
         r#"
+.editor-find {{ min-width: {find_width}px; margin: {pad}px {inset}px; padding: {space}px; border-spacing: {gap}px; border-radius: {card}px; background: @alder-paper-raised; color: @alder-ink; box-shadow: 0 0 0 {hair}px @alder-hairline-strong, 0 {pad}px {height}px @alder-hairline-strong; }}
+.editor-find > box {{ border-spacing: {gap}px; }}
+.editor-find button {{ min-height: {tool}px; border-radius: {radius}px; min-width: 0; padding: 0 {pad}px; font-size: {size}px; }}
+.editor-find button.alder-tool {{ min-width: {tool}px; padding: 0; }}
+.find-field {{ min-height: {field}px; background: @alder-fill-1; box-shadow: inset 0 0 0 {hair}px @alder-hairline-strong; border-radius: {radius}px; padding: 0 {gap}px 0 {pad}px; border-spacing: {small_gap}px; }}
+.find-field:focus-within {{ box-shadow: inset 0 0 0 {thin}px @alder-accent; }}
+.find-field entry, .find-field entry:focus-within {{ color: @alder-ink; font-size: {size}px; padding: 0; min-height: 0; min-width: 0; border: none; outline: none; background: transparent; box-shadow: none; }}
+.find-field .find-count {{ color: @alder-ink-2; font-size: {small_text}px; font-variant-numeric: tabular-nums; }}
+.editor-find .find-field button {{ min-width: {inner}px; min-height: {option}px; padding: 0; border-radius: {tick_radius}px; font-family: var(--editor-font-mono); font-size: {caption}px; font-weight: bold; color: @alder-ink-2; }}
+.editor-find .find-field button:checked {{ background: @alder-fill-3; color: @alder-ink; }}
 .editor-preview {{ background: @alder-paper; border-left: {hair}px solid @alder-hairline-strong; }}
 .preview-paper {{ --preview-brand: "{brand}", serif; padding: {top}px {outer}px {top}px {inner}px; color: @alder-ink; font-size: {prose}px; }}
 .preview-section + .preview-section {{ margin-top: {inset}px; }}
@@ -417,9 +427,14 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .editor-strip .position {{ margin: 0 {space}px; }}
 .editor-strip .saved {{ color: @alder-ok; }}
 .editor-strip .save-state {{ color: @alder-ink-2; }}
-.editor-source, .editor-side {{ --editor-font-mono: "{mono}", monospace; }}
+.editor-source, .editor-side, .editor-find {{ --editor-font-mono: "{mono}", monospace; }}
 .editor-source, .editor-source * {{ font-family: var(--editor-font-mono); font-size: {size}px; }}
 "#,
+        find_width = app("empty-text-max")?,
+        card = tokens.radius("card"),
+        tool = app("banner-icon")?,
+        field = app("button-height")?,
+        option = app("app-icon")?,
         brand = tokens.font("brand").ok_or("missing brand family")?,
         top = app("pathbar-crumb-height")?,
         outer = tokens.space("10").ok_or("missing page margin")?,
