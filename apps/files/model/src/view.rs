@@ -44,6 +44,10 @@ pub struct BrowserView {
     pub load: Load,
     /// Grid tiles or list rows in display order.
     pub entries: Vec<EntryView>,
+    /// The checkout at this folder and its shared handoffs.
+    pub project: Option<crate::project::Project>,
+    /// The time of the listing, used for commit age.
+    pub now: Timestamp,
     /// Folder summary and volume space.
     pub status: Status,
     /// Right-hand summary, absent without a selection.
@@ -53,6 +57,15 @@ pub struct BrowserView {
 impl BrowserView {
     /// No answer yet, or a failed read, is not an empty directory.
     pub fn status_line(&self) -> Option<String> {
+        if let Some(changes) = self
+            .project
+            .as_ref()
+            .and_then(|p| p.checkout.changes.as_ref())
+        {
+            let mut counts = self.status.clone();
+            counts.space = None;
+            return Some(format!("{counts} · {}", changes.summary()));
+        }
         match self.load {
             Load::Idle => Some(self.status.to_string()),
             Load::Loading(_) if !self.entries.is_empty() => Some(self.status.to_string()),
@@ -74,6 +87,8 @@ pub struct EntryView {
     pub secondary: Option<Secondary>,
     /// Modified column in the viewer’s time zone.
     pub modified: DayTimeText,
+    /// A direct change or an aggregate for a folder.
+    pub git: Option<crate::project::Mark>,
     /// Whether to draw selection.
     pub selected: bool,
     /// Whether to draw the star emblem.
@@ -101,7 +116,16 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         if is_selected {
             selected.push(item);
         }
-        let label = if key.name.as_str().trim().is_empty() {
+        let git = state
+            .listing
+            .project
+            .as_ref()
+            .and_then(|p| p.checkout.changes.as_ref())
+            .and_then(|changes| changes.marks.get(&key.name))
+            .copied();
+        let label = if let Some(mark) = git {
+            Label::new(format!("{}, {}", key.name, mark.description()))?
+        } else if key.name.as_str().trim().is_empty() {
             Label::new(format!("“{}”", key.name))?
         } else {
             Label::new(key.name.as_str())?
@@ -116,6 +140,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
                 Timestamp::from_millis(item.entry.mtime.millis()),
                 state.listing.offset,
             ),
+            git,
             selected: is_selected,
             starred: item.starred,
         });
@@ -151,6 +176,8 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         sort: state.sort,
         load: state.load.clone(),
         entries,
+        project: state.listing.project.clone(),
+        now: state.listing.now,
         status: Status::new(state.entries(), volume),
         selection: Selection::new(state, &selected),
     })))

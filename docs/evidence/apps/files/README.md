@@ -6,8 +6,8 @@
 | `home` | Warm charcoal (default dark) | [home-dark.png](home-dark.png) | [15-files-home.png](../../../../design/mockups/15-files-home.png) for structure; the reference is light |
 | `home-no-groves` | Light (checked first) | [home-no-groves-light.png](home-no-groves-light.png) | [15-files-home.png](../../../../design/mockups/15-files-home.png), service unavailable |
 | `home-no-groves` | Warm charcoal (default dark) | [home-no-groves-dark.png](home-no-groves-dark.png) | [15-files-home.png](../../../../design/mockups/15-files-home.png), same layout without the Groves section |
-| `project` | Light (checked first) | [project-light.png](project-light.png) | [15b-files-project-list.png](../../../../design/mockups/15b-files-project-list.png), list area |
-| `project` | Warm charcoal (default dark) | [project-dark.png](project-dark.png) | [15b-files-project-list.png](../../../../design/mockups/15b-files-project-list.png), list structure; the reference is light |
+| `project` | Light (checked first) | [project-light.png](project-light.png) | [15b-files-project-list.png](../../../../design/mockups/15b-files-project-list.png), project row and list |
+| `project` | Warm charcoal (default dark) | [project-dark.png](project-dark.png) | [15b-files-project-list.png](../../../../design/mockups/15b-files-project-list.png), project row and list structure; the reference is light |
 
 These are headless GTK windows at 1300 × 828, scale 1, not a booted Alder
 session. The reference also shows the desktop, wallpaper, window shadow and
@@ -89,10 +89,11 @@ to `sample-00048.txt` and `sample-00096.txt` after 50 and 100 wheel events.
 Elapsed times of 0.441 and 1.048 seconds include input pacing, captures and
 settling. These are interaction checks, not frame times or hardware evidence.
 
-## Project list (#400)
+## Project list (#400, recaptured for #404)
 
-Only the list area of `15b` is compared. All seven folders and seven files
-are present, including `.github` and `.gitignore`. README.md is selected
+The comparison covers the project row, list and footer of `15b`. All
+seven folders and seven files are present, including `.github` and
+`.gitignore`. README.md is selected
 with the soft accent fill and accent text. The path is Home → Projects →
 alder, List is active, and the footer shows **“README.md” selected, 8.4 KB**.
 
@@ -107,17 +108,56 @@ Differences from the reference:
   Folder times are fixture listing data. The supplied `target` size is the
   size of its one sparse sample file, not a recursive scan. Size sorting
   uses unrounded bytes, never child counts.
-- No tabs, project row, Git column or badges, ignored-file dimming, change
-  notes or details pane. The table starts higher, spans the space to the
-  right edge and leaves space below. The status shows volume space rather
-  than Git changes. There is no hover over `Justfile`.
+- No tabs or details pane (#405), and no rendered README preview (Files
+  RFC). The row and table start higher, span the space to the right edge
+  and leave space below. There is no hover over `Justfile`.
+- The sample has **main ↑2**, **4 changed, 1 new · last commit 2 hours
+  ago** and the same counts in the footer. `crates` and `design` each have
+  a warning dot and one change inside. `Cargo.toml` and `README.md` have
+  warning **M** badges and `Justfile` a success **A**. Badges are smaller
+  and rounder than drawn. `target` is grey, including its folder icon;
+  **Ignored by Git** does not assume a particular ignore file or build tool.
+- The project icon is the kit's neutral repository folder, not the orange
+  branch tile. The branch chip has no glyph. The shared Open in bar uses
+  text buttons, with the first action accented, not two neutral buttons
+  with illustrated icons. The labels are **Open in Terminal** and **Open
+  in VS Code**. There is no **rust** control: the shared catalogue offers
+  no separate grove handoff for this folder outside a grove. The fixture
+  never launches either application.
 - GTK uses a chevron for the sort direction. Header alignment, text
   weights, row spacing, dividers and outer edge differ from the drawing.
   The theme's folder and symbolic MIME icons replace the illustrated
   folders and coloured file-type glyphs. The kit frame retains the Home
   differences below, except that both view buttons now work.
 
-### Interaction checks
+### Git checks (#404)
+
+- List → Grid kept the marked files, ignored folder and README.md selection;
+  returning to List reproduced the light capture byte for byte. Clicking
+  each handoff showed **Sample folders cannot be opened in another app.**
+- In a disposable checkout on a private Wayland display, adding a file
+  refreshed the count and drew **U** without navigating. Setting `git.show`
+  to `false` in `apps/files.toml` removed the project row, marks and dimming;
+  turning it back on restored the same pixels. Counts include hidden paths.
+  This checks the current folder's monitor, not recursive notifications.
+- `fl6_git_is_read_only` builds a temporary checkout including a hook,
+  fsmonitor, clean/smudge/process filters and external diff/textconv settings
+  pointing at a harmless marker. It checks real status and a local tracking
+  count, no marker, unchanged file bytes and unchanged file and directory
+  modification times. It tests those cases, not every possible repository.
+- Files uses `gix` with isolated options, enforced reduced trust and only
+  API-sourced sections accepted for trusted settings. A fixed `core.symlinks`
+  avoids the library's temporary symlink probe. No index updates are saved,
+  submodules are not inspected for changes and no rename detection is run.
+  Counts ahead/behind require standard local tracking metadata and bounded
+  complete histories; absent counts are not a claim of synchronisation.
+- One worker reads the checkout at the displayed root. An oversized index,
+  incomplete walk or expired one-second status budget leaves the branch
+  without badges. Cancellation is cooperative: a library or filesystem call
+  can take longer. No Git executable, network client or real handoff was
+  used to exercise the sample.
+
+### Interaction checks (#400)
 
 In the private headless session, pointer clicks on Size, Modified and Name
 in turn, twice each, produced both directions for each column. README.md

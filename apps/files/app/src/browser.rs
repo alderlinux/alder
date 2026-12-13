@@ -165,12 +165,31 @@ impl Browser {
         });
         browser.grove_watch.set(Some(guard));
         let weak = Rc::downgrade(&browser);
+        glib::spawn_future_local(async move {
+            let settings = adw::gio::spawn_blocking(crate::projects::preferences).await;
+            if let Some(this) = weak.upgrade()
+                && let Some(live) = this.source.live()
+            {
+                match settings {
+                    Ok(settings) => live.projects.borrow_mut().configure(settings),
+                    Err(_) => tracing::warn!("cannot read Files preferences"),
+                }
+            }
+        });
+        let weak = Rc::downgrade(&browser);
         glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
             let Some(browser) = weak.upgrade() else {
                 return glib::ControlFlow::Break;
             };
             if let Some(change) = browser.source.live().and_then(Live::change) {
                 browser.dispatch(Event::Changed(change));
+            }
+            let project = browser
+                .source
+                .live()
+                .and_then(|live| live.projects.borrow_mut().poll(&live.home));
+            if let Some(event) = project {
+                browser.redraw(event, browser.anchor());
             }
             glib::ControlFlow::Continue
         });
@@ -263,6 +282,9 @@ impl Browser {
             Err(error) => warning = Some(format!("Could not update Devices: {error}")),
         }
         if reply.listing.is_ok() {
+            live.projects
+                .borrow_mut()
+                .listing(self.state.borrow().current().map(|path| (id, path.clone())));
             match reply.watch {
                 Ok(watch) => live.listen(watch),
                 Err(error) => warning = Some(format!("Automatic updates unavailable: {error}")),
@@ -415,6 +437,9 @@ impl Browser {
                 Listing::List(crate::list::list(
                     &selection,
                     view.sort,
+                    view.project
+                        .as_ref()
+                        .is_some_and(|p| p.checkout.changes.is_some()),
                     self.icons.list,
                     move |name| {
                         if let Some(event) = this.command(&actions, name) {
@@ -459,6 +484,37 @@ impl Browser {
         };
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        if let Some(project) = &view.project {
+            let this = self.clone();
+            let folder = view.path.clone();
+            let row =
+                crate::project_row::row(view.title.as_str(), view.now, project, move |action| {
+                    if this.state.borrow().current() != Some(&folder) {
+                        return;
+                    }
+                    let Some(live) = this.source.live() else {
+                        this.toast(
+                            "Sample folders cannot be opened in another app.",
+                            Tone::Neutral,
+                        );
+                        return;
+                    };
+                    let opening =
+                        crate::projects::handoff(live.home.clone(), folder.clone(), action.clone());
+                    let weak = Rc::downgrade(&this);
+                    glib::spawn_future_local(async move {
+                        let result = opening
+                            .await
+                            .unwrap_or_else(|_| Err("Could not start the application.".into()));
+                        if let Err(reason) = result
+                            && let Some(this) = weak.upgrade()
+                        {
+                            this.toast(&reason, Tone::Danger);
+                        }
+                    });
+                });
+            content.append(&row);
+        }
         if view.mode == model::ViewMode::Grid {
             content.append(&caption(&view));
         }

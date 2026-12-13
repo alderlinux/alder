@@ -45,6 +45,19 @@ impl Style {
         .files .files-foot {{ min-height: {foot}px; }}
         .files .files-foot label, .files .files-sort {{ color: @alder-ink-2; font-size: {small}px; }}
         .files separator {{ background: @alder-hairline; }}
+        .files .files-project {{ margin: {pad}px {pad}px 0; padding: {pad_v}px; border: {line}px solid @alder-hairline; border-radius: {card}px; background: @alder-paper-raised; }}
+        .files .files-project-icon {{ padding: {gap}px; margin-right: {pad_v}px; color: @alder-ink-2; background: @alder-fill-1; border-radius: {chip}px; }}
+        .files .files-project-name {{ font-weight: bold; }}
+        .files .files-branch, .files .files-badge {{ padding: {line}px {half}px; border-radius: {chip}px; font-size: {small}px; font-variant-numeric: tabular-nums; }}
+        .files .files-branch {{ margin-left: {gap}px; color: @alder-ink-2; background: @alder-fill-1; }}
+        .files .files-note {{ margin-left: {pad_v}px; color: @alder-ink-3; font-size: {small}px; }}
+        .files .files-badge.inside {{ color: @alder-warn; }}
+        .files .files-badge.modified {{ color: @alder-warn-text; background: @alder-warn-soft; }}
+        .files .files-badge.added {{ color: @alder-ok-text; background: @alder-ok-soft; }}
+        .files .files-badge.untracked {{ color: @alder-info; background: @alder-info-soft; }}
+        .files .files-badge.problem {{ color: @alder-danger-text; background: @alder-danger-soft; }}
+        .files .files-ignored, .files .files-ignored label {{ color: @alder-ink-3; }}
+        .files .files-ignored image {{ filter: grayscale(1); }}
         columnview.files-list {{ margin: {pad}px; background: @alder-paper; color: @alder-ink; }}
         .files-list header, .files-list header * {{ opacity: 1; filter: none; font-size: {caption}px; color: @alder-ink-2; }}
         .files-list header button {{ min-height: {head_height}px; padding: 0 {pad_v}px; background: @alder-paper; }}

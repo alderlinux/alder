@@ -261,3 +261,29 @@ proptest! {
         prop_assert!(service.requests().is_empty());
     }
 }
+
+proptest! {
+    #[test]
+    fn project_changes_count_each_path_once_and_skip_ignored_files(states in prop::collection::vec(0..6u8, 0..90)) {
+        use project::{Change, Changes, Mark};
+        let mut paths = std::collections::BTreeMap::new();
+        for (n, state) in states.iter().enumerate() {
+            let change = match state {
+                0 => Change::Ignored,
+                1 => Change::Added.followed_by(Change::Modified),
+                2 => Change::Untracked,
+                3 => Change::Modified,
+                4 => Change::Conflict.followed_by(Change::Deleted),
+                _ => Change::Deleted,
+            };
+            if *state == 4 { prop_assert_eq!(change, Change::Conflict); }
+            prop_assert!(Mark::File(change).badge().is_none_or(|(_, tone)| tone != alder_view::Tone::Accent));
+            paths.insert(format!("src/sub/{n}"), change);
+        }
+        let changes = Changes::collect(paths).ok_or_else(|| TestCaseError::fail("invalid paths"))?;
+        prop_assert_eq!(changes.new, states.iter().filter(|&&s| s == 1 || s == 2).count());
+        prop_assert_eq!(changes.changed, states.iter().filter(|&&s| s >= 3).count());
+        let total = states.iter().filter(|&&s| s != 0).count();
+        prop_assert_eq!(changes.marks.get(&Name::new("src")?).copied(), (total != 0).then_some(Mark::Inside(total)));
+    }
+}

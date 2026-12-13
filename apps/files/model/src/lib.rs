@@ -5,6 +5,7 @@ pub mod controls;
 pub mod fixtures;
 pub mod groves;
 mod messages;
+pub mod project;
 mod sidebar;
 mod sort;
 mod view;
@@ -68,6 +69,8 @@ pub struct Listing {
     pub now: Timestamp,
     /// Local offset of the viewer.
     pub offset: UtcOffset,
+    /// Present only for a confirmed checkout at this listing.
+    pub project: Option<project::Project>,
 }
 
 impl Listing {
@@ -81,6 +84,7 @@ impl Listing {
                 .collect(),
             now,
             offset,
+            project: None,
         }
     }
 }
@@ -143,6 +147,8 @@ pub enum Event {
     Up,
     /// Answer to a List command; superseded answers are ignored.
     Listed(RequestId, Result<Listing, FsError>),
+    /// A slower status scan must match the completed listing, even on refresh.
+    ProjectRead(RequestId, Option<project::Project>),
     /// A Watch notification; only relevant paths cause a refresh.
     Changed(Change),
     /// Reorder the current listing and any subsequent answers.
@@ -305,6 +311,12 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             .map_or(Command::None, |path| state.go_to(path)),
         Event::Listed(id, result) => {
             state.listed(id, result);
+            Command::None
+        }
+        Event::ProjectRead(id, project) => {
+            if state.sequence == id.0 && state.load == Load::Idle {
+                state.listing.project = project;
+            }
             Command::None
         }
         Event::Changed(change) => {

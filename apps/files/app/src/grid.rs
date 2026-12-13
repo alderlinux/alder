@@ -2,7 +2,7 @@ use alder_fileops::EntryKind;
 use alder_files_model::{Contents, EntryView, Secondary, controls::COLUMNS};
 use libadwaita::{gio, gtk, prelude::*};
 
-pub fn art(entry: &EntryView, size: i32) -> gtk::Overlay {
+pub fn art(entry: &EntryView, size: i32, show_badge: bool) -> gtk::Overlay {
     let name = entry.key.name.as_str();
     let groves = matches!(
         entry.secondary,
@@ -56,6 +56,12 @@ pub fn art(entry: &EntryView, size: i32) -> gtk::Overlay {
         star.set_valign(gtk::Align::End);
         art.add_overlay(&star);
     }
+    if show_badge && entry.git.and_then(|mark| mark.badge()).is_some() {
+        let badge = crate::project_row::badge(entry.git);
+        badge.set_halign(gtk::Align::End);
+        badge.set_valign(gtk::Align::End);
+        art.add_overlay(&badge);
+    }
     art
 }
 
@@ -63,7 +69,8 @@ fn tile(entry: &EntryView, size: i32) -> gtk::Box {
     let tile = gtk::Box::new(gtk::Orientation::Vertical, 0);
     tile.add_css_class("files-tile");
     tile.update_property(&[gtk::accessible::Property::Label(entry.label.as_str())]);
-    tile.append(&art(entry, size));
+    crate::project_row::dim(&tile, entry.git);
+    tile.append(&art(entry, size, true));
     let name = gtk::Label::new(Some(entry.key.name.as_str()));
     name.set_halign(gtk::Align::Center);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
