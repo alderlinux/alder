@@ -64,3 +64,9 @@ allow-git = []
 #   flate2              gzip for tar.gz, and zip's deflate.
 #   zstd                tar.zst; builds the bundled libzstd (BSD-3-Clause, already allowed).
 # No new licence and no new source: the allow list above is unchanged.
+
+# Reviewed for #245 (alder-screencast): `pipewire`, `pipewire-sys`, `libspa`, `libspa-sys` (MIT) read the
+# compositor's screencast; `bindgen` and its build-time tree (`clang-sys`, `cexpr`, `nom`, `regex`,
+# `shlex`, ...; BSD-3-Clause, MIT, Apache-2.0) generate the bindings at build time and are not in the
+# image. They need `pipewire-devel` and `clang-devel` where the workspace is built, and libpipewire in
+# the image (already there). No licence was added to the allow list.

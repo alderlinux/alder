@@ -6,4 +6,4 @@ Exec=/usr/libexec/alder-taskbar
 # KWin 6.8 offers org_kde_plasma_window_management to every unsandboxed client, so nothing relies on
 # this line (measured in the Phase 0 drill: docs/kwin-findings.md). It documents the need and covers
 # KWin releases that did check the desktop file.
-X-KDE-Wayland-Interfaces=org_kde_plasma_window_management
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management;zkde_screencast_unstable_v1

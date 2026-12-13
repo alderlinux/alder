@@ -20,6 +20,7 @@ pub mod calendar;
 pub mod desk;
 pub mod jump;
 pub mod launcher;
+pub mod live;
 pub mod notify;
 pub mod preview;
 pub mod progress;

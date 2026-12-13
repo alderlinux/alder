@@ -23,6 +23,7 @@ alder-fileops = { path = "../alder-fileops" }
 alder-fileops-gio = { path = "../alder-fileops-gio" }
 alder-shell-model = { path = "../alder-shell-model" }
 alder-kwin = { path = "../alder-kwin" }
+alder-screencast = { path = "../alder-screencast" }
 alder-ui = { path = "../alder-ui", features = ["shell"] }
 alder-system = { path = "../alder-system" }
 alder-tray = { path = "../alder-tray" }
