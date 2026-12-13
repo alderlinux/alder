@@ -151,18 +151,20 @@
       ${recent(`<div style="position:absolute;inset:0;display:grid;place-items:center">${shot(214, 96)}</div>`, 'Screenshot 08-02-11.png', 'Pictures › Screenshots', 'today', 1)}
     </div>`;
     const F = (g, n, m, x = {}) => ({ art: folder(80, g), name: n, meta: m, ...x });
+    // Name, folders first, case-insensitive (claim FL3): the order the section header names.
     const tiles = [
-      F('file-text', 'Documents', '38 items'), F('download', 'Downloads', '6 items'), F('music', 'Music', '214 items'),
-      F('image', 'Pictures', '1,206 items', { sel: true }), F('video', 'Videos', '17 items'), F('folder-git-2', 'Projects', '9 repositories', { star: true }),
-      { art: folder(80, 'boxes', ['#5F9A94', '#245258']), name: 'Groves', meta: '4 groves' }, F('', 'Desktop', 'Empty'), F('', 'Public', 'Empty'),
+      F('', 'Desktop', 'Empty'), F('file-text', 'Documents', '38 items'), F('download', 'Downloads', '6 items'),
+      { art: folder(80, 'boxes', ['#5F9A94', '#245258']), name: 'Groves', meta: '4 groves' },
+      F('music', 'Music', '214 items'), F('image', 'Pictures', '1,206 items', { sel: true }),
+      F('folder-git-2', 'Projects', '9 repositories', { star: true }), F('', 'Public', 'Empty'), F('video', 'Videos', '17 items'),
+      { art: sheet(), name: 'budget-2027.ods', meta: '48 KB' },
+      { art: pdf('Curriculum vitae', { fig: '' }), name: 'cv-rowan-2026.pdf', meta: '96 KB' },
+      { art: plain('ZIP', '#56636E', 'file-archive'), name: 'fonts-backup.zip', meta: '86 MB' },
+      { art: `<div class="fl-ph-wrap">${svgArt()}</div>`, name: 'keymap.svg', meta: '18 KB' },
       { art: `<div class="fl-ph-wrap">${ph(9, 92, 62)}</div>`, name: 'rowan.jpg', meta: '2.1 MB' },
       { art: pdf('Tax return 2025'), name: 'tax-return-2025.pdf', meta: '412 KB', hover: true },
       { art: page([['Groceries', 'font-weight:800;font-size:5.4px'], [''], ['- oat milk'], ['- lemons ×4'], ['- sourdough'], ['- coffee beans'], ['- miso'], [''], ['Pharmacy', 'font-weight:800'], ['- plasters']]), name: 'todo.txt', meta: '1 KB' },
-      { art: sheet(), name: 'budget-2027.ods', meta: '48 KB' },
-      { art: plain('ZIP', '#56636E', 'file-archive'), name: 'fonts-backup.zip', meta: '86 MB' },
       { art: `<div class="fl-ph-wrap">${video(8, 92, 62, '1:12')}</div>`, name: 'tram-28.mov', meta: '212 MB' },
-      { art: `<div class="fl-ph-wrap">${svgArt()}</div>`, name: 'keymap.svg', meta: '18 KB' },
-      { art: pdf('Curriculum vitae', { fig: '' }), name: 'cv-rowan-2026.pdf', meta: '96 KB' },
     ];
     return `<div class="fl-pad">${sect('Continue', `<span class="fl-sect-r">${icon('clock', 13, 2)}Recents</span>`)}${strip}
       ${sect('In Home', `<span class="fl-sort">Name${icon('arrow-down', 12, 2.2)}<span class="faint">· folders first</span></span>`)}${grid(tiles)}</div>`;
