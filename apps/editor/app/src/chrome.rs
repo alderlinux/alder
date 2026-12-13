@@ -301,7 +301,8 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .editor-strip .position {{ margin: 0 {space}px; }}
 .editor-strip .saved {{ color: @alder-ok; }}
 .editor-strip .save-state {{ color: @alder-ink-2; }}
-.editor-source, .editor-source * {{ font-family: "{mono}", monospace; font-size: {size}px; }}
+.editor-source {{ --editor-font-mono: "{mono}", monospace; }}
+.editor-source, .editor-source * {{ font-family: var(--editor-font-mono); font-size: {size}px; }}
 "#,
         sidebar = app("sidebar-width")? + app("tool")? + app("header-gap")?,
         hair = app("row-gap")?,
