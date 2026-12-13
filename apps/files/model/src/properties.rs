@@ -1,4 +1,4 @@
-//! The three single-browser claims from the Files RFC.
+//! The single-browser claims from the Files RFC.
 use super::*;
 use alder_fileops::{Mtime, Size};
 use proptest::prelude::*;
@@ -207,5 +207,57 @@ proptest! {
                 prop_assert!(state.entries().iter().any(|item| item.key() == *key));
             }
         }
+    }
+}
+
+proptest! {
+    #[test]
+    fn fl4_places_follow_groves(script in prop::collection::vec((any::<u16>(), any::<bool>()), 0..12)) {
+        use groves_core::{fake::FakeGroves, port::{Groves, Row}};
+        use alder_view::{Lead, RowId, Text, Tone, Trailing};
+        let home = Path::parse("/home/example")?;
+        let places = Places {
+            home: Some(home.clone()),
+            network: vec![(RowId::new("network-share")?, Text::new("Share"))],
+            trash_count: Some(3),
+            ..Places::default()
+        };
+        let state = step(State::default(), Event::PlacesChanged(places)).0;
+        let state = step(state, Event::GoTo(home)).0;
+        let WindowView::Browser(original) = view(&state)? else {
+            return Err(TestCaseError::fail("missing Home"));
+        };
+        let rows: Vec<_> = script.into_iter().enumerate().map(|(i, (name, running))| Row {
+            name: format!("g{name}-{i}"),
+            image: "fedora:45".into(),
+            state: if running { "running" } else { "stopped" }.into(),
+            updates: -1,
+            is_default: false,
+        }).collect();
+        let service = FakeGroves::new("/home/example/Groves", &rows);
+        let snapshot = groves::snapshot(&service)?;
+        let state = step(state, Event::GrovesChanged(snapshot)).0;
+        let WindowView::Browser(active) = view(&state)? else {
+            return Err(TestCaseError::fail("lost Home"));
+        };
+        let sections = active.sidebar.sections();
+        let section = sections.iter().find(|s| s.heading == Some(Text::new("Groves")));
+        prop_assert_eq!(section.is_some(), !rows.is_empty());
+        if let Some(section) = section {
+            prop_assert_eq!(section.rows.len(), rows.len());
+            for (row, info) in section.rows.iter().zip(service.list()?) {
+                prop_assert_eq!(row.title.as_str(), info.name.as_str());
+                prop_assert!(matches!(row.lead, Lead::Grove(m, d)
+                    if m.letter() == info.monogram && d.token() == info.dye.token()));
+                let tone = if info.state.word() == "running" { Tone::Ok } else { Tone::Neutral };
+                prop_assert_eq!(&row.trailing, &Trailing::Dot(tone));
+            }
+        }
+        let other: Vec<_> = sections.iter().filter(|s| s.heading != Some(Text::new("Groves"))).cloned().collect();
+        prop_assert_eq!(other, original.sidebar.sections());
+        let unavailable = groves::snapshot(&FakeGroves::unavailable())?;
+        let absent = step(state, Event::GrovesChanged(unavailable)).0;
+        prop_assert_eq!(view(&absent)?, WindowView::Browser(original));
+        prop_assert!(service.requests().is_empty());
     }
 }

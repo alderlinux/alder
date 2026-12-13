@@ -1,6 +1,7 @@
 use alder_domain::quantity::{DayTimeText, day_and_time};
 use alder_fileops::volume_of;
 use alder_view::{Chip, EmptyState, IconName, Label, Sidebar, Text, ViewError};
+use groves_core::location::{Location, locate};
 
 use crate::{
     EntryKey, EntryKind, Grove, Load, Path, Secondary, Selection, Sort, State, Status, Timestamp,
@@ -31,7 +32,9 @@ pub struct BrowserView {
     pub can_go_up: bool,
     /// Validated Places rows and selection.
     pub sidebar: Sidebar,
-    /// The caller’s chip at a grove home.
+    /// Shared classification for every path, independent of port availability.
+    pub location: Location,
+    /// The chip of a confirmed grove, at its home and in its descendants.
     pub grove: Option<Chip>,
     /// Which presentation is active.
     pub mode: ViewMode,
@@ -107,7 +110,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             key,
             label,
             kind: item.entry.kind,
-            secondary: Secondary::for_item(item),
+            secondary: state.secondary(item),
             modified: day_and_time(
                 state.listing.now,
                 Timestamp::from_millis(item.entry.mtime.millis()),
@@ -118,6 +121,17 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         });
     }
     let places = &state.places;
+    let location = places.home.as_ref().map_or(Location::System, |home| {
+        locate(
+            std::path::Path::new(&path.to_string()),
+            &crate::groves::roots(home),
+        )
+    });
+    let active = places
+        .groves
+        .iter()
+        .flatten()
+        .find(|g| location.grove() == Some(&g.name) && path.starts_with(&g.home));
     let title = if places.home.as_ref() == Some(path) {
         "Home"
     } else {
@@ -130,17 +144,14 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         can_go_back: !state.back.is_empty(),
         can_go_forward: !state.forward.is_empty(),
         can_go_up: !path.is_root(),
-        sidebar: places.sidebar(path)?,
-        grove: places
-            .groves
-            .iter()
-            .find(|g| &g.home == path)
-            .map(Grove::chip),
+        sidebar: places.sidebar(path, active.map(|g| &g.name))?,
+        location,
+        grove: active.map(Grove::chip),
         mode: state.mode,
         sort: state.sort,
         load: state.load.clone(),
         entries,
         status: Status::new(state.entries(), volume),
-        selection: Selection::new(&selected),
+        selection: Selection::new(state, &selected),
     })))
 }

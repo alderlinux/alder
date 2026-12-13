@@ -1,15 +1,61 @@
-# Files · Home and project list
+# Files · Home, groves and project list
 
 | Fixture | Scheme | Window | Compare with |
 | --- | --- | --- | --- |
 | `home` | Light (checked first) | [home-light.png](home-light.png) | [15-files-home.png](../../../../design/mockups/15-files-home.png) |
 | `home` | Warm charcoal (default dark) | [home-dark.png](home-dark.png) | [15-files-home.png](../../../../design/mockups/15-files-home.png) for structure; the reference is light |
+| `home-no-groves` | Light (checked first) | [home-no-groves-light.png](home-no-groves-light.png) | [15-files-home.png](../../../../design/mockups/15-files-home.png), service unavailable |
+| `home-no-groves` | Warm charcoal (default dark) | [home-no-groves-dark.png](home-no-groves-dark.png) | [15-files-home.png](../../../../design/mockups/15-files-home.png), same layout without the Groves section |
 | `project` | Light (checked first) | [project-light.png](project-light.png) | [15b-files-project-list.png](../../../../design/mockups/15b-files-project-list.png), list area |
 | `project` | Warm charcoal (default dark) | [project-dark.png](project-dark.png) | [15b-files-project-list.png](../../../../design/mockups/15b-files-project-list.png), list structure; the reference is light |
 
 These are headless GTK windows at 1300 × 828, scale 1, not a booted Alder
 session. The reference also shows the desktop, wallpaper, window shadow and
 panel. The comparison here is of the window interior.
+
+## Groves as places (#401)
+
+Both Home samples have the same in-memory folders and the same selection.
+In `home`, the port lists **work**, **rust**, **sandbox**, **data**, in that
+order. The first two are running. The recorded fixture uses the drawing's
+U/F/A/D distribution letters; normal rows keep the port's own monograms
+(W/R/S/D for those names in the scripted fake). The Home comparisons below
+apply to both samples. List is now enabled, as in #400.
+
+`home-no-groves` uses the unavailable service, not a successful list of zero
+groves. Compared with 15, the Groves section is absent, Devices and Network
+move up, and Trash stays pinned. There is no error message. The ordinary
+Groves folder remains, with **4 items** and the usual folder icon rather
+than the coloured tile and **4 groves**. No service is inferred from files
+on disk. The live browser uses this unavailable port until #440; no real
+service or dev VM was exercised.
+
+The path field follows `Location`: under `~/Groves/rust/src`, the first
+button is the **rust** chip and the next reads **src**. Clicking the chip
+returns to the grove home; the sidebar highlights rust at either level.
+Without the service the same path has text, not an invented chip. Unlike
+[15c-files-grove-dark.png](../../../../design/mockups/15c-files-grove-dark.png),
+the shared location omits the Home and Groves prefixes. Only the sidebar
+and path are compared with 15c: its home contents, state banner, doors and
+menu are not part of this change. The kit's chip replaces the first crumb's
+contents, preserving the named button and action. If the kit structure
+changes, the path still works as text. The chip has a smaller monogram and
+a pill background rather than the drawing's standalone distribution tile.
+
+In the private headless session, clicking **rust** in Home's sidebar, then
+Right and Enter, opened **src**. Clicking the chip went back to **rust**.
+The GTK test `grove_chip_keeps_the_named_button_and_its_folder_target` ran
+separately with `GTK_A11Y=test`. With no `--fixture`, a generated temporary
+`~/Groves/rust/src` displayed text crumbs and no Groves rows; a new file
+appeared through the folder watch without changing that sidebar.
+
+FL4 (`fl4_places_follow_groves`) is property-tested, not proved: the ordered
+rows and their monograms, dyes and running dots follow `FakeGroves`, and
+unavailability leaves every other place unchanged. The scripted watch test
+checks Creating → Running, Stop, Start, unavailability and removal while
+folder and volume replies are independent. The fake cannot insert a new name
+into an existing script. A second script adds **rust** in front of **work**
+through the same snapshot path; that insertion is not a simulated bus signal.
 
 ## Live local folders (#399)
 
@@ -87,7 +133,7 @@ the first visible list entry and returned to its grid position. The footer
 kept `item-1` selected throughout. The switch carries the top entry and
 fraction of a row, clamping at the end of a shorter view.
 
-## Home (#398)
+## Home (#398, recaptured for #401)
 
 - Home is selected in Places. Four groves have monograms and state dots;
   Devices, Network and the pinned Trash (12) follow. The path shows Home,
@@ -110,8 +156,8 @@ fraction of a row, clamping at the end of a shorter view.
   sidebar and header are slightly narrower and shorter; section spacing,
   tile padding, label weights, sort text, window buttons and icon proportions
   reflect the kit and GTK rather than the HTML drawing.
-- In the #398 captures, unavailable actions were dimmed: Recents, Starred, eject, Network,
-  Trash, Search, List, Details and Menu. Only in-memory folders open. Trying
+- Unavailable actions are dimmed: Recents, Starred, eject, Network,
+  Trash, Search, Details and Menu. Only in-memory folders open. Trying
   to open a sample file shows a toast instead of starting another app.
 
 ## Reproduce
@@ -120,16 +166,17 @@ From the repository root, using the Fedora development container with the
 image's generated Alder icon theme on the data search path:
 
 ```sh
-export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=6 -e XDG_CACHE_HOME=/src/target/shotcache -e XDG_DATA_DIRS=/src/image/rootfs/usr/share:/usr/local/share:/usr/share'
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CACHE_HOME=/src/target/shotcache -e XDG_DATA_DIRS=/src/image/rootfs/usr/share:/usr/local/share:/usr/share'
 image/vm/dev-build.sh build --locked -p alder-files --features fixture
 for scheme in light dark; do
-  image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/files/project-$scheme.png" \
-    --size 1300x828 --bus -- target/debug/alder-files --scheme "$scheme" --fixture project
+  for fixture in home home-no-groves project; do
+    image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/files/$fixture-$scheme.png" \
+      --size 1300x828 --bus -- target/debug/alder-files --scheme "$scheme" --fixture "$fixture"
+  done
 done
 ```
 
-For Home, substitute `home` for `project` in both places. For the Home
-keyboard check, use a separate `--out` under `target/` and insert
+For the Home keyboard check, use a separate `--out` under `target/` and insert
 `--then 'wtype -k Shift_L -s 100 -k Left -s 100 -k Return -s 350 -k BackSpace -s 300 -M alt -k Left -m alt'`
 before `--`. From Pictures, Left selects Music, Enter opens it, Backspace
 returns to Home, and Alt+Left returns to Music (214 files). Appending

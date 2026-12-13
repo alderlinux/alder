@@ -1,6 +1,6 @@
 //! Blocking local ports. Only the subscription's nonblocking receiver and the
 //! current request's cancellation handle are used on the GTK thread.
-use std::{cell::RefCell, path::PathBuf};
+use std::{cell::RefCell, rc::Rc};
 
 use alder_apps::{
     Apps,
@@ -13,8 +13,14 @@ use alder_fileops::{
 };
 use alder_fileops_gio::GioFs;
 use alder_files_model::{Listing, Places};
-use groves_core::location::Roots;
+use groves_core::{fake::FakeGroves, port::Groves};
 use libadwaita::{gio, glib};
+
+/// #440 replaces this factory with the session client. Never infer groves by
+/// scanning Home or display the recorded sample rows on the live desk.
+pub fn groves() -> Rc<dyn Groves> {
+    Rc::new(FakeGroves::unavailable())
+}
 
 pub struct Live {
     home: Path,
@@ -37,10 +43,9 @@ impl Live {
         }
     }
 
-    pub fn places(&self, volumes: Vec<Volume>) -> Places {
+    pub fn places(&self) -> Places {
         Places {
             home: Some(self.home.clone()),
-            volumes,
             ..Places::default()
         }
     }
@@ -133,11 +138,7 @@ fn activate(
     check()?;
     let mime = fs.details(path).map_err(|e| e.to_string())?.mime;
     let snapshot = Snapshot::read(apps, std::slice::from_ref(&mime)).map_err(|e| e.to_string())?;
-    let home = PathBuf::from(home.to_string());
-    let roots = Roots {
-        groves: home.join("Groves"),
-        home,
-    };
+    let roots = alder_files_model::groves::roots(home);
     let target = Target::Path(
         PathTarget::new(path.to_string().into(), open::EntryKind::File, &roots).with_mime(mime),
     );

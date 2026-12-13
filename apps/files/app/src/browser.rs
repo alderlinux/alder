@@ -1,6 +1,9 @@
 //! GTK binding for one browser. Selection updates the model and footer in place.
 //! A view switch rebuilds the frame, carrying the viewport across separately.
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use crate::listing::{Anchor, Listing, Rows};
 use crate::live::{Live, Reply};
@@ -37,6 +40,7 @@ pub struct Browser {
     window: glib::WeakRef<adw::ApplicationWindow>,
     state: RefCell<State>,
     source: Source,
+    grove_watch: Cell<Option<groves_core::port::Subscription>>,
     viewport: RefCell<Option<(Rows, glib::WeakRef<gtk::Adjustment>)>>,
     icons: crate::style::Icons,
 }
@@ -65,6 +69,23 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
     Chord::parse(&format!("{prefix}{name}")).ok()
 }
 
+// The kit's Crumb currently has only text and an optional icon. Keep the
+// original named button, its target and its accessible label; if the kit's
+// structure changes, the ordinary text crumb still works.
+fn grove_crumb(header: &gtk::Widget) -> Option<gtk::Button> {
+    std::iter::successors(header.first_child(), |w| w.next_sibling())
+        .find(|w| w.has_css_class("alder-pathbar"))?
+        .first_child()
+        .filter(|w| w.has_css_class("alder-crumb"))
+        .and_downcast::<gtk::Button>()
+}
+
+fn show_grove_chip(header: &gtk::Widget, chip: &alder_view::Chip) {
+    if let Some(crumb) = grove_crumb(header) {
+        crumb.set_child(Some(&widgets::chip(chip)));
+    }
+}
+
 fn caption(view: &BrowserView) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.add_css_class("files-caption");
@@ -74,9 +95,6 @@ fn caption(view: &BrowserView) -> gtk::Box {
     title.set_xalign(0.0);
     title.set_hexpand(true);
     row.append(&title);
-    if let Some(grove) = &view.grove {
-        row.append(&widgets::chip(grove));
-    }
     let field = match view.sort.field {
         model::SortField::Name => "Name",
         model::SortField::Modified => "Modified",
@@ -119,6 +137,7 @@ impl Browser {
             window: window.downgrade(),
             state: RefCell::new(state),
             source,
+            grove_watch: Cell::default(),
             icons,
             viewport: RefCell::default(),
         })
@@ -130,12 +149,21 @@ impl Browser {
         icons: crate::style::Icons,
     ) -> Rc<Self> {
         let live = Live::new(home);
-        let state = model::step(
-            State::default(),
-            Event::PlacesChanged(live.places(Vec::new())),
-        )
-        .0;
+        let state = model::step(State::default(), Event::PlacesChanged(live.places())).0;
         let browser = Self::new(window, state, Source::Live(live), icons);
+        let weak = Rc::downgrade(&browser);
+        let guard = model::groves::follow(crate::live::groves(), move |result| {
+            let Some(this) = weak.upgrade() else { return };
+            let groves = result.unwrap_or_else(|error| {
+                tracing::warn!(%error, "cannot update Groves");
+                None
+            });
+            this.dispatch(Event::GrovesChanged(groves));
+            if this.state.borrow().current().is_some() {
+                this.update(this.anchor());
+            }
+        });
+        browser.grove_watch.set(Some(guard));
         let weak = Rc::downgrade(&browser);
         glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
             let Some(browser) = weak.upgrade() else {
@@ -231,7 +259,7 @@ impl Browser {
         };
         let mut warning = None;
         match reply.volumes {
-            Ok(volumes) => self.dispatch(Event::PlacesChanged(live.places(volumes))),
+            Ok(volumes) => self.dispatch(Event::VolumesChanged(volumes)),
             Err(error) => warning = Some(format!("Could not update Devices: {error}")),
         }
         if reply.listing.is_ok() {
@@ -240,18 +268,18 @@ impl Browser {
                 Err(error) => warning = Some(format!("Automatic updates unavailable: {error}")),
             }
         }
-        let anchor = if refresh {
-            self.viewport
-                .borrow()
-                .as_ref()
-                .and_then(|(rows, adj)| rows.anchor(&adj.upgrade()?, None))
-        } else {
-            None
-        };
+        let anchor = if refresh { self.anchor() } else { None };
         self.redraw(Event::Listed(id, reply.listing), anchor);
         if let Some(reason) = warning {
             self.toast(&reason, Tone::Warn);
         }
+    }
+
+    fn anchor(&self) -> Option<Anchor> {
+        self.viewport
+            .borrow()
+            .as_ref()
+            .and_then(|(rows, adj)| rows.anchor(&adj.upgrade()?, None))
     }
 
     fn toast(&self, text: &str, tone: Tone) {
@@ -468,6 +496,9 @@ impl Browser {
         content.append(&foot);
         let side = self.sidebar(&controls);
         let header = self.header(&controls, &scroll, rows, anchor);
+        if let Some(chip) = &view.grove {
+            show_grove_chip(&header, chip);
+        }
         let frame = widgets::app_window(Some(&side), &header, content.upcast_ref());
         frame.add_css_class("files");
         let keys = gtk::EventControllerKey::new();
@@ -505,6 +536,53 @@ impl Browser {
         if let Some(anchor) = anchor {
             rows.restore(&scroll, anchor);
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires a disposable GTK display with GTK_A11Y=test"]
+    fn grove_chip_keeps_the_named_button_and_its_folder_target()
+    -> Result<(), Box<dyn std::error::Error>> {
+        gtk::init()?;
+        let (home, _) = model::fixtures::home()?;
+        let path = Path::parse("/home/rowan/Groves/rust/src")?;
+        let state = model::step(home, Event::GoTo(path)).0;
+        let WindowView::Browser(view) = model::view(&state)? else {
+            return Err("no browser".into());
+        };
+        let controls = Rc::new(Controls::new(&state, &view)?);
+        let selected = Rc::new(Cell::new(None));
+        let output = selected.clone();
+        let actions = controls.clone();
+        let bar = widgets::header(
+            &controls.header,
+            |_| {},
+            move |i| output.set(actions.crumb(i)),
+            |_| {},
+        );
+        let before = grove_crumb(&bar).ok_or("missing grove crumb")?;
+        show_grove_chip(&bar, view.grove.as_ref().ok_or("missing chip")?);
+        let after = grove_crumb(&bar).ok_or("lost grove crumb")?;
+        assert_eq!(before, after);
+        assert!(
+            after
+                .child()
+                .is_some_and(|child| child.has_css_class("alder-chip"))
+        );
+        assert!(gtk::test_accessible_has_property(
+            &after,
+            gtk::AccessibleProperty::Label
+        ));
+        after.emit_clicked();
+        assert_eq!(
+            selected.take(),
+            Some(Event::GoTo(Path::parse("/home/rowan/Groves/rust")?))
+        );
         Ok(())
     }
 }

@@ -3,6 +3,7 @@
 
 pub mod controls;
 pub mod fixtures;
+pub mod groves;
 mod messages;
 mod sidebar;
 mod sort;
@@ -11,7 +12,7 @@ mod view;
 use std::collections::BTreeSet;
 
 use alder_domain::{Timestamp, UtcOffset};
-use alder_fileops::{Change, Entry, EntryId, EntryKind, FsError, Name, Path, Stamp};
+use alder_fileops::{Change, Entry, EntryId, EntryKind, FsError, Name, Path, Stamp, Volume};
 pub use messages::{Contents, Secondary, Selection, Status};
 pub use sidebar::{Grove, Places};
 pub use sort::{Sort, SortField};
@@ -152,6 +153,10 @@ pub enum Event {
     Select(Vec<EntryKey>),
     /// Enter a listed folder or ask to open a listed file.
     Activate(EntryKey),
+    /// Replace only the grove snapshot; None means the port is unavailable.
+    GrovesChanged(Option<Vec<Grove>>),
+    /// A directory reply carries fresh volume data, not a new Groves list.
+    VolumesChanged(Vec<Volume>),
     /// Replace the snapshot of sidebar inputs, including available space.
     PlacesChanged(Places),
 }
@@ -202,7 +207,7 @@ impl State {
             .iter()
             .filter_map(|key| self.entries().get(self.position(key)?))
             .collect();
-        Selection::new(&selected)
+        Selection::new(self, &selected)
     }
 
     fn reload(&mut self) -> Command {
@@ -324,6 +329,14 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             Command::None
         }
         Event::Activate(key) => state.activate(key),
+        Event::GrovesChanged(rows) => {
+            state.places.groves = rows;
+            Command::None
+        }
+        Event::VolumesChanged(volumes) => {
+            state.places.volumes = volumes;
+            Command::None
+        }
         Event::PlacesChanged(places) => {
             state.places = places;
             Command::None

@@ -114,18 +114,19 @@ fn parse(args: &[String]) -> Result<Options, String> {
         if requested.is_some() {
             return Err("--fixture cannot open a live folder".into());
         }
-        let (state, tree) = match name.as_str() {
-            "empty" => (model::fixtures::empty(), None),
-            "home" | "project" => {
-                let (state, tree) = if name == "home" {
-                    model::fixtures::home()
-                } else {
-                    model::fixtures::project()
-                }
-                .map_err(|e| format!("--fixture {name:?}: {e}"))?;
-                (state, Some(tree))
-            }
+        let browser = match name.as_str() {
+            "empty" => None,
+            "home" => Some(model::fixtures::home()),
+            "home-no-groves" => Some(model::fixtures::home_no_groves()),
+            "project" => Some(model::fixtures::project()),
             _ => return Err("--fixture: unknown fixture".into()),
+        };
+        let (state, tree) = match browser
+            .transpose()
+            .map_err(|e| format!("--fixture {name:?}: {e}"))?
+        {
+            None => (model::fixtures::empty(), None),
+            Some((state, tree)) => (state, Some(tree)),
         };
         return prepare(state, tree, scheme)
             .map_err(|reason| format!("--fixture {name:?}: {reason}"));
@@ -369,6 +370,8 @@ mod tests {
         assert!(matches!(parse(&[])?.page, Page::Live(None)));
         assert!(parse(&args(&["--fixture", "home", "/sample"])).is_err());
         assert!(matches!(home.page, Page::Browser(s, _) if s.entries().len() == 17));
+        let absent = parse(&args(&["--fixture", "home-no-groves"]))?;
+        assert!(matches!(absent.page, Page::Browser(s, _) if s.entries().len() == 17));
         let project = parse(&args(&["--fixture", "project"]))?;
         assert!(matches!(project.page, Page::Browser(s, _) if s.entries().len() == 14));
         let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));

@@ -13,7 +13,7 @@ pub struct Grove {
     pub name: GroveName,
     /// The folder represented by this row.
     pub home: Path,
-    /// Distribution letter.
+    /// Monogram supplied by the port.
     pub monogram: Monogram,
     /// Token role for the monogram.
     pub dye: Dye,
@@ -36,8 +36,8 @@ impl Grove {
 pub struct Places {
     /// The user’s home path when known.
     pub home: Option<Path>,
-    /// Groves in display order. Empty omits the section.
-    pub groves: Vec<Grove>,
+    /// Port order, or None when unavailable. An empty list also omits the section.
+    pub groves: Option<Vec<Grove>>,
     /// Mounted volumes from the Volumes port.
     pub volumes: Vec<Volume>,
     /// Show the eject affordance on removable devices instead of available space.
@@ -95,7 +95,11 @@ fn device(volume: &Volume, show_eject: bool) -> Result<Row, ViewError> {
 }
 
 impl Places {
-    pub(crate) fn sidebar(&self, current: &Path) -> Result<Sidebar, ViewError> {
+    pub(crate) fn sidebar(
+        &self,
+        current: &Path,
+        active: Option<&GroveName>,
+    ) -> Result<Sidebar, ViewError> {
         let mut selected = None;
         if let Some(home) = &self.home {
             if current == home {
@@ -118,11 +122,13 @@ impl Places {
                 place("pictures", "image", "Pictures", Trailing::None)?,
             ],
         }];
-        if !self.groves.is_empty() {
+        if let Some(groves) = &self.groves
+            && !groves.is_empty()
+        {
             let mut rows = Vec::new();
-            for grove in &self.groves {
+            for grove in groves {
                 let id = RowId::new(format!("g-{}", grove.name))?;
-                if current == &grove.home {
+                if active == Some(&grove.name) {
                     selected = Some(id.clone());
                 }
                 rows.push(row(
