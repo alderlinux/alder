@@ -45,8 +45,8 @@ sandbox sees must be current. It is the bind-mounted inode of `~/.config/kdeglob
 sandbox's `$XDG_CONFIG_HOME/kdeglobals`), which a rename leaves behind. The earlier symlink
 experiment did not test this: its directory was not where the sandbox looks.
 
-Fix: `alder-appearance` makes `~/.config/kdeglobals` a link to `~/.config/alder/kde/kdeglobals`,
-shares that directory read-only (`--filesystem=xdg-config/alder/kde:ro`), drops the single-file
+Fix: `alder-appearance` makes `~/.config/kdeglobals` a link to `~/.local/share/alder/kde/kdeglobals`,
+shares that directory read-only (`--filesystem=xdg-data/alder/kde:ro`), drops the single-file
 grant (`--nofilesystem=xdg-config/kdeglobals`) and adds the directory to the sandbox's
 `XDG_CONFIG_DIRS`. Result in the VM: a KCalc that is open during a dark to light switch repaints
 fully (`2026-12-13-flatpak-kcalc-live-to-light.png`), and back.
