@@ -508,12 +508,12 @@ fn apply_devices(store: &Store) {
     let port = crate::kwin_input::KwinDevices::new(conn, Some("org.kde.KWin"));
     let (config, _) = store.get(&alder_config::areas::input::SCHEMA);
     let before = applied_keys();
-    match alder_appearance_core::devices::apply_all(&port, &config, &before) {
-        Ok(n) => {
+    match alder_appearance_core::devices::apply_remembering(&port, &config, &before) {
+        Ok((n, remember)) => {
             if n > 0 {
                 tracing::info!("set {n} input device properties");
             }
-            remember_applied(&alder_appearance_core::devices::managed(&config));
+            remember_applied(&remember);
         }
         Err(e) => tracing::info!("input devices: {e:?}"),
     }

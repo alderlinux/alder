@@ -521,6 +521,32 @@ mod device_tests {
         );
     }
 
+    /// #862: a key removed while a device is unplugged still reverts when it comes back.
+    #[test]
+    fn a_device_away_when_the_key_is_removed_is_reverted_on_return() {
+        let set = config("[pointer]\nleft_handed = true\n");
+        let empty = config("");
+        let port = FakeDevices::new(vec![sample_mouse("a")]);
+        let (_, mut memory) = apply_remembering(&port, &set, &none()).unwrap();
+        // `b` is the device that comes and goes; it took the setting while it was here.
+        let b = sample_mouse("b");
+        port.plug(b.clone());
+        (_, memory) = apply_remembering(&port, &set, &memory).unwrap();
+        port.unplug("b");
+        // The key goes while `b` is away: `a` reverts, and `b` is remembered.
+        (_, memory) = apply_remembering(&port, &empty, &memory).unwrap();
+        assert!(port.list().unwrap().iter().all(|d| !d.left_handed));
+        assert_eq!(memory.len(), 1, "{memory:?}");
+        // KWin gives `b` back as it was left.
+        port.plug(Device {
+            left_handed: true,
+            ..b
+        });
+        (_, memory) = apply_remembering(&port, &empty, &memory).unwrap();
+        assert!(port.list().unwrap().iter().all(|d| !d.left_handed));
+        assert!(memory.is_empty(), "{memory:?}");
+    }
+
     fn none() -> std::collections::BTreeSet<String> {
         std::collections::BTreeSet::new()
     }
@@ -534,6 +560,7 @@ mod device_tests {
             -1.0f64..1.0,
         )
             .prop_map(|(id, f, tap, c, acc)| Device {
+                ident: id.clone(),
                 id,
                 pointer: f.0,
                 touchpad: f.1,
