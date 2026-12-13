@@ -151,7 +151,11 @@ pub fn brightness_percent(value: i32, max: i32) -> Option<u8> {
         return None;
     }
     let v = i64::from(value.clamp(0, max));
-    let pct = v.saturating_mul(100).saturating_add(i64::from(max) / 2) / i64::from(max);
+    let half = i64::from(max).checked_div(2)?;
+    let pct = v
+        .saturating_mul(100)
+        .saturating_add(half)
+        .checked_div(i64::from(max))?;
     u8::try_from(pct.clamp(0, 100)).ok()
 }
 
@@ -162,7 +166,10 @@ pub fn brightness_value(percent: u8, max: i32) -> Option<i32> {
         return None;
     }
     let p = i64::from(percent.min(100));
-    let v = p.saturating_mul(i64::from(max)).saturating_add(50) / 100;
+    let v = p
+        .saturating_mul(i64::from(max))
+        .saturating_add(50)
+        .checked_div(100)?;
     i32::try_from(v.clamp(1, i64::from(max))).ok()
 }
 
