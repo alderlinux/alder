@@ -1,6 +1,7 @@
 //! New tabs use Groves' answer, not a default inferred from tab or list order.
 use super::{Command, Event, GroveInfo, GroveState, PaneId, PortError, Session, State, Target};
-use alder_view::{Dye, Monogram};
+use crate::menu::Selection;
+use alder_view::{Dye, Monogram, Text};
 use groves_core::curated::Tile;
 
 #[cfg(test)]
@@ -12,18 +13,8 @@ pub(super) enum Wait {
     StartRequested,
 }
 
-impl State {
-    pub(super) fn open_default(&mut self, answer: Result<Option<GroveInfo>, PortError>) -> Command {
-        let Ok(Some(info)) = answer else {
-            return self.event(Event::NewTab(Target::Host));
-        };
-        let watch = match info.state {
-            GroveState::Running | GroveState::Updating | GroveState::Other(_) => false,
-            GroveState::Creating | GroveState::Stopped => true,
-            GroveState::Deleting | GroveState::ImageMissing | GroveState::Error => {
-                return self.event(Event::NewTab(Target::Host));
-            }
-        };
+impl Target {
+    pub(super) fn from_info(info: &GroveInfo) -> Option<Self> {
         let dye = match info.dye {
             Tile::Ochre => Dye::Ochre,
             Tile::Fen => Dye::Fen,
@@ -32,15 +23,45 @@ impl State {
             Tile::Moss => Dye::Moss,
             Tile::Heather => Dye::Heather,
         };
-        let Ok(monogram) = Monogram::new(info.monogram) else {
+        Some(Self::Grove {
+            name: info.name.clone(),
+            monogram: Monogram::new(info.monogram).ok()?,
+            dye,
+        })
+    }
+}
+
+impl State {
+    pub(super) fn open_default(&mut self, answer: Result<Option<GroveInfo>, PortError>) -> Command {
+        let Ok(Some(info)) = answer else {
             return self.event(Event::NewTab(Target::Host));
         };
-        let target = Target::Grove {
-            name: info.name.clone(),
-            monogram,
-            dye,
+        self.open_grove(info, false)
+    }
+
+    pub(super) fn open_grove(&mut self, info: GroveInfo, explicit: bool) -> Command {
+        let unavailable = |state: &mut Self| {
+            if explicit {
+                Command::Notice(Text::new(format!("Cannot open grove {}", info.name)))
+            } else {
+                state.event(Event::NewTab(Target::Host))
+            }
         };
-        let command = self.event(Event::NewTab(target));
+        let watch = match info.state {
+            GroveState::Running | GroveState::Updating | GroveState::Other(_) => false,
+            GroveState::Creating | GroveState::Stopped => true,
+            GroveState::Deleting | GroveState::ImageMissing | GroveState::Error => {
+                return unavailable(self);
+            }
+        };
+        let Some(target) = Target::from_info(&info) else {
+            return unavailable(self);
+        };
+        let command = if explicit {
+            self.explicit_tab(target)
+        } else {
+            self.event(Event::NewTab(target))
+        };
         if watch
             && let Command::Start(id, _) = command
             && let Some(session) = self.session_mut(id)
@@ -84,7 +105,27 @@ impl State {
         let Some(owner) = self.owner(id) else {
             return Command::None;
         };
-        if matches!(self.session_mut(id).map(|s| &s.target), Some(Target::Host)) {
+        let Some(session) = self.session_mut(id) else {
+            return Command::None;
+        };
+        if let Selection::Explicit(previous) = session.selection {
+            let message = match &session.target {
+                Target::Host => Text::new("Cannot open Alder (system)"),
+                Target::Grove { name, .. } => Text::new(format!("Cannot open grove {name}")),
+            };
+            // Restore before removing the failed tab so an unrelated neighbour
+            // is not visited (and its unread output acknowledged) on the way.
+            if self.active == Some(owner)
+                && let Some(previous) = previous
+            {
+                self.activate(previous);
+            }
+            if self.event(Event::SessionExited(id)) == Command::CloseWindow {
+                return Command::CloseWindow;
+            }
+            return Command::Notice(message);
+        }
+        if matches!(session.target, Target::Host) {
             return self.event(Event::SessionExited(id));
         }
         // Keep the tab (including its position and selection), but never let a

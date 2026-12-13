@@ -1,31 +1,74 @@
 //! Exact inputs for the named mockups. Build fixture sessions through the same reducer as a window.
 
 use crate::{Command, Event, State, Target, step};
-use alder_view::{Dye, Monogram, Text};
-use groves_core::{fake::FakeGroves, kernel::GroveName, port::Groves};
+use alder_view::Text;
+use groves_core::{
+    curated::Tile,
+    fake::FakeGroves,
+    port::{GroveInfo, Groves, Row},
+};
 
 /// A window with no tabs.
 pub fn empty() -> State {
     State::default()
 }
 
+// The mockup draws distribution tiles rather than the live port's name initials.
+fn menu_rows() -> Option<Vec<GroveInfo>> {
+    let rows = [
+        ("work", "ubuntu:26.04", "running", 'U'),
+        ("rust", "fedora:45", "running", 'F'),
+        ("sandbox", "arch:latest", "stopped", 'A'),
+        ("data", "debian:13", "stopped", 'D'),
+    ];
+    rows.into_iter()
+        .map(|(name, image, state, letter)| {
+            let row = Row {
+                name: name.into(),
+                image: image.into(),
+                state: state.into(),
+                updates: -1,
+                is_default: name == "work",
+            };
+            let mut info = GroveInfo::from_row(&row, std::path::Path::new("/Groves")).ok()?;
+            info.monogram = letter;
+            Some(info)
+        })
+        .collect()
+}
+
+/// `16c-terminal-new-tab`: the open chooser over the recorded tabs.
+pub fn new_tab_menu() -> Option<State> {
+    let mut state = recorded_tabs(menu_rows()?)?;
+    for row in &mut state.groves {
+        row.distribution = Some(Text::new(match row.info.name.as_str() {
+            "work" => "Ubuntu 26.04",
+            "rust" => "Fedora 45",
+            "sandbox" => "Arch Linux",
+            "data" => "Debian 13",
+            _ => return None,
+        }));
+    }
+    Some(state)
+}
+
 /// `16-terminal`: work/alder, work/hugo server (running), rust/cargo watch.
 pub fn three_tabs() -> Option<State> {
-    let work = Target::Grove {
-        name: GroveName::parse("work").ok()?,
-        monogram: Monogram::new('U').ok()?,
-        dye: Dye::Ochre,
+    let mut rows: Vec<_> = menu_rows()?.into_iter().take(2).collect();
+    // Keep 16's original recorded slate chip; 16c uses the port's Fedora dye.
+    rows.iter_mut().find(|row| row.name.as_str() == "rust")?.dye = Tile::Slate;
+    recorded_tabs(rows)
+}
+
+fn recorded_tabs(rows: Vec<GroveInfo>) -> Option<State> {
+    let target = |name: &str| {
+        rows.iter()
+            .find(|g| g.name.as_str() == name)
+            .and_then(Target::from_info)
     };
-    let rust = Target::Grove {
-        name: GroveName::parse("rust").ok()?,
-        monogram: Monogram::new('F').ok()?,
-        dye: Dye::Slate,
-    };
-    let mut state = step(
-        empty(),
-        Event::TargetsChanged(vec![work.clone(), rust.clone()]),
-    )
-    .0;
+    let work = target("work")?;
+    let rust = target("rust")?;
+    let mut state = step(empty(), Event::TargetsChanged(rows)).0;
     let mut first = None;
     for (target, title, running) in [
         (work.clone(), "alder", false),
@@ -61,6 +104,7 @@ pub fn named(name: &str) -> Option<State> {
         "empty" => Some(empty()),
         "three-tabs" => three_tabs(),
         "host-only" => host_only(),
+        "new-tab-menu" => new_tab_menu(),
         _ => None,
     }
 }

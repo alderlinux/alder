@@ -3,13 +3,14 @@ use alder_terminal_model::{Activity, Event, TabView};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
 use alder_view::{Chip, Dye, IconName};
-use libadwaita::gtk::{self, Align, Orientation::Horizontal, gio, pango, prelude::*};
+use libadwaita::gtk::{self, Align, Orientation::Horizontal, pango, prelude::*};
 use std::rc::Rc;
 
 pub type SendEvent = Rc<dyn Fn(Event)>;
 
 pub struct Header {
     pub handle: gtk::WindowHandle,
+    pub menu: crate::menu::Menu,
     viewport: gtk::Viewport,
     strip: gtk::Box,
     shown: Vec<TabView>,
@@ -17,12 +18,8 @@ pub struct Header {
 }
 
 fn button(icon: &str, fallback: &str, name: &str, class: &str) -> gtk::Button {
-    let glyph = gio::ThemedIcon::from_names(&[
-        &format!("{icon}-symbolic"),
-        &format!("{fallback}-symbolic"),
-    ]);
     let button = gtk::Button::builder()
-        .child(&gtk::Image::from_gicon(&glyph))
+        .child(&crate::menu::image(icon, fallback))
         .has_frame(false)
         .valign(Align::Center)
         .tooltip_text(name)
@@ -33,7 +30,7 @@ fn button(icon: &str, fallback: &str, name: &str, class: &str) -> gtk::Button {
 }
 
 impl Header {
-    pub fn new(send: SendEvent) -> Self {
+    pub fn new(send: SendEvent, menu: crate::menu::Menu) -> Self {
         let handle = gtk::WindowHandle::new();
         let bar = gtk::Box::new(Horizontal, 0);
         bar.add_css_class("alder-header");
@@ -43,10 +40,7 @@ impl Header {
         let new = send.clone();
         add.connect_clicked(move |_| new(Event::NewDefaultTab));
         bar.append(&add);
-        let arrow = button("chevron-down", "pan-down", "New tab options", "alder-tool");
-        arrow.add_css_class("arrow");
-        arrow.set_sensitive(false);
-        bar.append(&arrow);
+        bar.append(&menu.button);
         let strip = gtk::Box::new(Horizontal, 0);
         strip.add_css_class("terminal-strip");
         strip.set_accessible_role(gtk::AccessibleRole::TabList);
@@ -87,6 +81,7 @@ impl Header {
         }
         Self {
             handle,
+            menu,
             viewport,
             strip,
             shown: Vec::new(),
@@ -202,10 +197,9 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
     };
     let mut css = format!("
 .terminal-header {{ background: @alder-paper-side; padding-left: {pad}px; box-shadow: inset 0 -{hair}px @alder-hairline; }}
-.terminal-header button.arrow {{ min-width: {arrow}px; margin-right: {pad}px; }}
 .terminal-header button.alder-tool:disabled {{ opacity: 1; color: @alder-ink-3; }}
 .terminal-header button.alder-tool:disabled image {{ opacity: 1; color: @alder-ink-2; }}
-.terminal-header button.arrow image, .terminal-header button.alder-wc image, button.close-tab image {{ -gtk-icon-size: {small}px; }}
+.terminal-header button.alder-wc image, button.close-tab image {{ -gtk-icon-size: {small}px; }}
 .terminal-strip {{ border-spacing: {gap}px; }}
 .terminal-tab {{ min-width: {width}px; min-height: {height}px; padding: 0 {pad}px; border-radius: {radius}px; }}
 .terminal-tab.current {{ background: @alder-paper-raised; box-shadow: 0 0 0 {hair}px @alder-hairline; }}
@@ -218,7 +212,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .terminal-tab button.close-tab {{ color: @alder-ink-3; min-width: {close}px; min-height: {close}px; }}
 .terminal-body {{ background: @alder-paper-raised; }}
 .terminal-grid {{ padding: {inset}px {side}px 0; }}",
-        pad = metric("header-gap")?, hair = metric("row-gap")?, arrow = space("5")?,
+        pad = metric("header-gap")?, hair = metric("row-gap")?,
         small = metric("icon-sm")?, gap = space("1")?, width = metric("sidebar-width")?,
         height = metric("pathbar-height")?, radius = tokens.radius("control"), text_gap = metric("chip-gap")?,
         dot = metric("pill-dot")?, pill = tokens.radius("pill"), stroke = metric("stack-stroke")?,
@@ -230,6 +224,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
             "\n.terminal-tab .underline.{name} {{ background: @alder-grove-{name}; }}"
         ));
     }
+    css.push_str(&crate::menu::style(tokens)?);
     let provider = gtk::CssProvider::new();
     provider.load_from_string(&css);
     gtk::style_context_add_provider_for_display(
