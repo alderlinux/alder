@@ -372,6 +372,251 @@ fn conflict_reload_keeps_the_revision_before_reading_and_never_closes_it() {
     assert_eq!(document(&saved, id).origin, Origin::File(file, stamp(3)));
 }
 
+fn tape_file(slot: u8) -> File {
+    File {
+        path: Path::parse(&format!("/notes/{slot}.md")).unwrap(),
+        location: None,
+    }
+}
+
+#[test]
+fn shared_sequence_never_reuses_a_document_id_for_a_write_or_keep() {
+    // One monotone allocator is safe: the types separate the callers, and even
+    // the raw numbers do not alias across overlapping operations in this window.
+    let state = step(State::default(), Event::NewUntitled).0;
+    let id = state.current().unwrap();
+    let state = step(state, Event::TextChanged(id)).0;
+    let (state, write) = start_write(state, Event::SaveAs(id, tape_file(1)));
+    let (state, Command::Keep(target, keep)) = step(state, Event::Close(id)) else {
+        panic!("expected close keep")
+    };
+    assert_eq!(target, id);
+    let state = step(state, Event::NewUntitled).0;
+    let next = state.current().unwrap();
+    assert_eq!((id.0, write.0, keep.0, next.0), (1, 2, 3, 4));
+    let doc = document(&state, id);
+    assert_eq!(doc.status, SaveState::Saving);
+    assert_eq!(doc.writing.as_ref().map(|p| p.request), Some(write));
+    assert_eq!(doc.keeping, Some((keep, AfterKeep::Close)));
+    assert_ignored(&state, Event::Kept(id, write));
+    assert_ignored(&state, Event::Saved(id, keep, stamp(2)));
+    assert_ignored(&state, Event::Saved(next, write, stamp(2)));
+
+    let saved = Event::Saved(id, write, stamp(2));
+    let kept = Event::Kept(id, keep);
+    let closed = step(state.clone(), kept.clone()).0;
+    assert!(!closed.docs.contains_key(&id));
+    assert_ignored(&closed, saved.clone());
+    let written = step(state.clone(), saved.clone()).0;
+    assert_eq!(document(&written, id).status, SaveState::Saved);
+    assert_eq!(step(written, kept.clone()).0, closed);
+
+    let edited = step(state, Event::TextChanged(id)).0;
+    assert_ignored(&edited, kept.clone());
+    let edited = step(edited, saved).0;
+    assert_eq!(document(&edited, id).status, SaveState::Edited);
+    assert_ignored(&edited, kept);
+}
+
+#[test]
+fn untitled_numbers_start_at_one_survive_close_and_do_not_wrap() {
+    let state = step(State::default(), Event::NewUntitled).0;
+    let first = state.current().unwrap();
+    let state = step(state, Event::NewUntitled).0;
+    let state = step(state, Event::Close(first)).0;
+    let state = step(state, Event::NewUntitled).0;
+    let WindowView::Documents { tabs, strip } = view(&state).unwrap() else {
+        panic!("expected tabs")
+    };
+    assert_eq!(
+        tabs.iter().map(|tab| tab.name.as_str()).collect::<Vec<_>>(),
+        ["Untitled 2", "Untitled 3"]
+    );
+    assert_eq!(strip.name.as_str(), "Untitled 3");
+    let exhausted = State {
+        last_untitled: Some(UntitledNumber(NonZeroU64::MAX)),
+        ..state
+    };
+    assert_eq!(
+        step(exhausted.clone(), Event::NewUntitled),
+        (exhausted, Command::IdExhausted)
+    );
+}
+
+#[derive(Default)]
+struct TapeHistory {
+    last_closed: Option<DocumentId>,
+    issued: Vec<RequestId>,
+    writes: BTreeMap<DocumentId, RequestId>,
+    keeps: BTreeMap<DocumentId, RequestId>,
+}
+
+impl TapeHistory {
+    // Target 0 picks a closed document, 1 a mismatched request, the rest live
+    // operations. Zero is never allocated, even before there is history to replay.
+    fn event(&self, state: &State, op: u8, index: usize, target: u8, version: u8) -> Event {
+        let id = if target == 0 || state.docs.is_empty() {
+            self.last_closed.unwrap_or(DocumentId(0))
+        } else {
+            *state.docs.keys().nth(index % state.docs.len()).unwrap()
+        };
+        let doc = state.docs.get(&id);
+        let request = |current: Option<RequestId>| match current {
+            Some(r) if target != 1 => r,
+            _ => self
+                .issued
+                .iter()
+                .rev()
+                .copied()
+                .find(|&r| Some(r) != current)
+                .unwrap_or(RequestId(0)),
+        };
+        let write = request(self.writes.get(&id).copied());
+        let keep = request(doc.and_then(|d| d.keeping.map(|(r, _)| r)));
+        let reload = request(doc.and_then(|d| d.reloading));
+        let stamp = stamp(u64::from(version));
+        match op {
+            0 => Event::Started,
+            1 => Event::NewUntitled,
+            2 => Event::Open(tape_file(version), stamp),
+            3 => match doc.map(|d| &d.origin) {
+                Some(Origin::File(file, _)) => Event::Open(file.clone(), stamp),
+                Some(Origin::Untitled(_)) | None => Event::Open(tape_file(version), stamp),
+            },
+            4 => Event::Close(id),
+            5 => Event::Select(id),
+            6 => Event::TextChanged(id),
+            7 => Event::Caret(
+                id,
+                Caret {
+                    line: NonZeroU32::MIN.saturating_add(u32::from(version)),
+                    ..Caret::default()
+                },
+            ),
+            8 => Event::SaveRequested(id),
+            9 => Event::SaveAs(id, tape_file(version)),
+            10 => Event::Saved(id, write, stamp),
+            11 => Event::SaveFailed(id, write),
+            12 => Event::Overwrite(id),
+            13 => Event::Reload(id),
+            14 => Event::Reloaded(id, reload, stamp),
+            15 => Event::ReloadFailed(id, reload),
+            16 => Event::ChangedOnDisk(id, (version != 0).then_some(stamp)),
+            17 => Event::Kept(id, keep),
+            18 => Event::KeepFailed(id, keep),
+            _ => unreachable!("tape operation outside the generator range"),
+        }
+    }
+
+    fn stale(&self, before: &State, event: &Event) -> bool {
+        match *event {
+            Event::Started | Event::NewUntitled | Event::Open(..) => false,
+            Event::Saved(id, r, _) | Event::SaveFailed(id, r) => self.writes.get(&id) != Some(&r),
+            Event::Kept(id, r) | Event::KeepFailed(id, r) => {
+                before
+                    .docs
+                    .get(&id)
+                    .and_then(|d| d.keeping)
+                    .map(|(req, _)| req)
+                    != Some(r)
+            }
+            Event::Reloaded(id, r, _) | Event::ReloadFailed(id, r) => !before.is_reloading(id, r),
+            Event::Close(id)
+            | Event::Select(id)
+            | Event::TextChanged(id)
+            | Event::Caret(id, _)
+            | Event::SaveRequested(id)
+            | Event::SaveAs(id, _)
+            | Event::ChangedOnDisk(id, _)
+            | Event::Overwrite(id)
+            | Event::Reload(id) => !before.docs.contains_key(&id),
+        }
+    }
+
+    fn check(
+        &mut self,
+        before: &State,
+        event: &Event,
+        after: &State,
+        command: &Command,
+    ) -> proptest::test_runner::TestCaseResult {
+        if self.stale(before, event) {
+            prop_assert_eq!(after, before, "stale {:?}", event);
+            prop_assert_eq!(command, &Command::None);
+            return Ok(());
+        }
+        if let Event::Open(file, _) = event
+            && before
+                .docs
+                .values()
+                .any(|d| matches!(&d.origin, Origin::File(f, _) if f.path == file.path))
+        {
+            prop_assert_eq!(&before.docs, &after.docs);
+            let selected = document(after, after.current().unwrap());
+            prop_assert!(matches!(&selected.origin, Origin::File(f, _) if f.path == file.path));
+        }
+        if let Event::Saved(id, ..) | Event::SaveFailed(id, _) = event {
+            self.writes.remove(id);
+        }
+        if let Event::TextChanged(id) = event {
+            self.keeps.remove(id);
+        }
+        match *command {
+            Command::Write { id, request, .. } => {
+                prop_assert_eq!(self.writes.insert(id, request), None);
+                prop_assert_eq!(document(after, id).status, SaveState::Saving);
+                self.issued.push(request);
+            }
+            Command::Keep(id, r) => {
+                prop_assert_eq!(document(after, id).keeping.map(|(req, _)| req), Some(r));
+                self.keeps.insert(id, r);
+                self.issued.push(r);
+            }
+            Command::Reload(id, r) => {
+                prop_assert!(after.is_reloading(id, r));
+                self.issued.push(r);
+            }
+            Command::None | Command::ChooseDestination(_) | Command::IdExhausted => (),
+        }
+        for (&id, doc) in &before.docs {
+            let Some(next) = after.docs.get(&id) else {
+                if doc.status != SaveState::Saved {
+                    prop_assert!(matches!(event, Event::Kept(target, r)
+                        if *target == id && self.keeps.get(&id) == Some(r)
+                            && doc.keeping == Some((*r, AfterKeep::Close))));
+                }
+                self.last_closed = Some(id);
+                self.keeps.remove(&id);
+                self.writes.remove(&id);
+                continue;
+            };
+            if let Origin::Untitled(number) = doc.origin {
+                match &next.origin {
+                    Origin::Untitled(n) => prop_assert_eq!(*n, number),
+                    Origin::File(file, stamp) => {
+                        let pending = doc.writing.as_ref().unwrap();
+                        prop_assert_eq!(event, &Event::Saved(id, pending.request, *stamp));
+                        prop_assert_eq!(file, &pending.destination);
+                    }
+                }
+            }
+        }
+        prop_assert_eq!(after.current().is_none(), after.docs.is_empty());
+        if let Some(id) = after.current() {
+            prop_assert!(after.docs.contains_key(&id));
+        }
+        for (&id, doc) in &after.docs {
+            // A simultaneous close may also have a Keep, but never a second Write.
+            let pending = self.writes.get(&id).copied();
+            prop_assert_eq!(doc.writing.as_ref().map(|p| p.request), pending);
+            if doc.status == SaveState::Saving {
+                prop_assert!(pending.is_some());
+            }
+        }
+        Ok(())
+    }
+}
+
 proptest! {
     #[test]
     fn only_the_matching_completion_reconciles_all_monitor_reports(
@@ -497,29 +742,17 @@ proptest! {
     }
 
     #[test]
-    fn edited_text_survives_close_until_the_matching_keep(tape in prop::collection::vec((0..8u8,any::<usize>()),1..96)) {
-        let mut s=State::default();
-        let mut numbers=BTreeMap::new();
-        let mut keeps=Vec::new();
-        for (op,n) in tape {
-            let id=s.docs.keys().nth(n%s.docs.len().max(1)).copied();
-            let event=match (op,id) {
-                (0,_)|(_,None)=>Event::NewUntitled,
-                (1,Some(id))=>Event::TextChanged(id), (2|3,Some(id))=>Event::Close(id),
-                (4,Some(id))=>Event::Select(id),
-                (5|6,Some(_)) if !keeps.is_empty()=>{let (id,request)=keeps[n%keeps.len()]; if op==5 {Event::Kept(id,request)} else {Event::KeepFailed(id,request)}},
-                (_,Some(id))=>Event::SaveRequested(id),
-            };
-            let (next,cmd)=step(s.clone(),event.clone());
-            if let Command::Keep(id,r)=cmd {keeps.push((id,r));prop_assert!(next.docs.contains_key(&id));}
-            for (&id,doc) in &s.docs {
-                if doc.status!=SaveState::Saved && !next.docs.contains_key(&id) {
-                    prop_assert!(matches!(event,Event::Kept(d,r) if d==id && Some((r,AfterKeep::Close))==doc.keeping && keeps.contains(&(id,r))));
-                }
-            }
-            prop_assert_eq!(next.docs.keys().filter(|id|Some(**id)==next.current).count(),usize::from(!next.docs.is_empty()));
-            for (&id,d) in &next.docs { if let Origin::Untitled(n)=d.origin {prop_assert_eq!(*numbers.entry(id).or_insert(n),n);} }
-            s=next;
+    fn edited_text_survives_close_until_the_matching_keep(
+        from_fixture in any::<bool>(),
+        tape in prop::collection::vec((0..19u8, any::<usize>(), 0..5u8, 0..4u8), 1..96),
+    ) {
+        let mut state = if from_fixture { fixtures::lisbon().unwrap().0 } else { State::default() };
+        let mut history = TapeHistory::default();
+        for (op, index, target, version) in tape {
+            let event = history.event(&state, op, index, target, version);
+            let (next, cmd) = step(state.clone(), event.clone());
+            history.check(&state, &event, &next, &cmd)?;
+            state = next;
         }
     }
 }

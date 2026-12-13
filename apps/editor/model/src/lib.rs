@@ -6,7 +6,7 @@ mod view;
 use alder_fileops::{Path, Stamp};
 use alder_view::Chip;
 use std::collections::BTreeMap;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroU64};
 pub use view::{Language, Strip, Tab, WindowView, language, view};
 
 /// A buffer in one window; not reused after a close.
@@ -35,10 +35,21 @@ pub struct File {
     pub path: Path,
     pub location: Option<Chip>,
 }
+/// A window's one-based untitled number, not reused when a tab closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UntitledNumber(NonZeroU64);
+impl UntitledNumber {
+    fn next(previous: Option<Self>) -> Option<Self> {
+        match previous {
+            None => Some(Self(NonZeroU64::MIN)),
+            Some(n) => n.0.checked_add(1).map(Self),
+        }
+    }
+}
 /// The document's last confirmed identity and disk version, or its stable untitled number.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
-    Untitled(u64),
+    Untitled(UntitledNumber),
     File(File, Stamp),
 }
 /// What the strip tells the user about the current buffer.
@@ -137,7 +148,7 @@ pub struct State {
     docs: BTreeMap<DocumentId, Document>,
     current: Option<DocumentId>,
     sequence: u64,
-    untitled: u64,
+    last_untitled: Option<UntitledNumber>,
 }
 
 /// User actions and confirmations, targeted by stable id rather than current tab position.
@@ -332,10 +343,10 @@ impl State {
         match event {
             Event::Started => (),
             Event::NewUntitled => {
-                let Some(number) = self.untitled.checked_add(1) else {
+                let Some(number) = UntitledNumber::next(self.last_untitled) else {
                     return Command::IdExhausted;
                 };
-                self.untitled = number;
+                self.last_untitled = Some(number);
                 return self.open(Origin::Untitled(number));
             }
             Event::Open(file, stamp) => {
