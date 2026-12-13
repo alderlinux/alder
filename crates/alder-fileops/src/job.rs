@@ -78,7 +78,7 @@ impl Prepared {
     }
 }
 
-fn kernel_name(name: &Name) -> kernel::Name {
+pub(crate) fn kernel_name(name: &Name) -> kernel::Name {
     kernel::Name(name.as_str().as_bytes().to_vec())
 }
 
