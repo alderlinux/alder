@@ -94,6 +94,7 @@ gpt_auto_evidence() {
   "${SSH[@]}" 'ls -l /etc/systemd/system-generators/ 2>&1; echo "- generated mount units:"; ls /run/systemd/generator/*.mount /run/systemd/generator.early/*.mount 2>&1; echo "- gpt-auto log:"; journalctl -b -o cat --no-pager | grep -i "gpt-auto" | head; echo "- mounts on /boot, /efi:"; grep -E " /(boot|efi)( |/)" /proc/self/mountinfo; echo "- automounts:"; systemctl list-units --all --no-legend "*.automount" 2>&1; ls /run/systemd/generator* | grep -E "boot|efi"; echo "- boot/efi units:"; systemctl list-units --all --no-legend "boot.mount" "efi.mount" "boot-efi.mount" 2>&1; echo "- LoaderDevicePartUUID:"; ls /sys/firmware/efi/efivars/ 2>/dev/null | grep -i LoaderDevicePart || echo none' | sed 's/^/   /'
 }
 start_vm() {
+  claim_slot || return 1
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
   for attempt in 1 2 3 4 5; do
     if command -v wsl.exe >/dev/null && [ -n "${WSL_DISTRO_NAME:-}" ]; then

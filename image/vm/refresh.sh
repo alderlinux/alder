@@ -4,14 +4,12 @@
 #   refresh.sh [tag]      tag defaults to main-<short commit of this checkout>
 # Run it from an up-to-date main checkout, so every lane tests what main ships. The VM keeps its
 # /var and Home (it is an update, not a reinstall); /usr and the image's apps are replaced.
-# One VM at a time: if a QEMU is running that is not the dev VM, or the dev VM is in use by
-# another agent, say so first. This script stops nothing it did not start.
+# One VM per ALDER_OUT (so per lane), at most three at once; a fourth is refused. This script stops
+# nothing it did not start.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 tag=${1:-main-$(git -C "$REPO" rev-parse --short HEAD)}
-if pgrep -f '^qemu-system' >/dev/null && [ -z "$(vm_pid)" ]; then
-  echo "another QEMU is running; wait for it" >&2; exit 1
-fi
+[ -n "$(vm_pid)" ] || claim_slot || exit 1
 "$VM_DIR/build.sh" "$tag"
 # The registry the VM pulls from (127.0.0.1:5000 here, 10.0.2.2:5000 in the VM).
 if ! curl -fs http://127.0.0.1:5000/v2/ >/dev/null; then
