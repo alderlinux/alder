@@ -149,3 +149,33 @@ proptest! {
         prop_assert_eq!(entries, expected);
     }
 }
+
+proptest! {
+    #[test]
+    fn fl2_arrow_keys_stay_in_the_listing(len in 0..32u64, tape in prop::collection::vec(
+        prop_oneof![Just("Left"), Just("Right"), Just("Up"), Just("Down")], 1..64)) {
+        let (loading, Command::List(id, _)) = step(State::default(), Event::GoTo(Path::root())) else {
+            return Err(TestCaseError::fail("missing root request"));
+        };
+        let mut listing = Listing::default();
+        for n in 0..len {
+            listing.entries.push(item(Name::new(&format!("file-{n}"))?, n, EntryKind::File, n, 0));
+        }
+        let mut state = step(loading, Event::Listed(id, Ok(listing))).0;
+        let WindowView::Browser(view) = view(&state)? else {
+            return Err(TestCaseError::fail("missing grid"));
+        };
+        let controls = controls::Controls::new(&state, &view)?;
+        for key in tape {
+            let chord = alder_command::Chord::parse(key)?;
+            let Some(id) = controls.resolve(&chord, true) else {return Err(TestCaseError::fail("missing shortcut"))};
+            if let Some(event) = controls.event(&state, id) {
+                state = step(state, event).0;
+            }
+            prop_assert_eq!(state.selection().len(), usize::from(len != 0));
+            for key in state.selection() {
+                prop_assert!(state.entries().iter().any(|item| item.key() == *key));
+            }
+        }
+    }
+}

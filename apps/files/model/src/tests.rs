@@ -340,3 +340,113 @@ fn a_superseded_read_cannot_repopulate_a_folder_even_after_returning() -> TestRe
     assert_eq!(browser(&back)?.load, Load::Loading(request));
     Ok(())
 }
+
+fn controls_for(state: &State) -> TestResult<controls::Controls> {
+    Ok(controls::Controls::new(state, browser(state)?.as_ref())?)
+}
+
+#[test]
+fn home_controls_expose_only_the_fixture_destinations() -> TestResult {
+    use alder_command::CommandId;
+    let (state, fs) = fixtures::home()?;
+    let controls = controls_for(&state)?;
+    let home = state.current().ok_or("no home")?.clone();
+    assert_eq!(controls.crumb(0), Some(Event::GoTo(home.clone())));
+    assert_eq!(controls.crumb(1), None);
+    assert_eq!(controls.places.selected(), Some(&RowId::new("home")?));
+    assert_eq!(controls.foot.selected(), None);
+    let [trash] = controls.foot.sections() else {
+        return Err("expected pinned Trash".into());
+    };
+    assert!(matches!(trash.rows.as_slice(), [row] if row.id.as_str() == "trash" && !row.enabled));
+    for tool in controls
+        .header
+        .leading
+        .iter()
+        .chain(&controls.header.trailing)
+    {
+        let id = CommandId::new(tool.action.id.as_str())?;
+        assert_eq!(tool.action.enabled, matches!(id.as_str(), "back" | "grid"));
+        assert_eq!(controls.event(&state, &id).is_some(), tool.action.enabled);
+    }
+    for row in controls.places.sections().iter().flat_map(|s| &s.rows) {
+        let event = controls.place(&row.id);
+        let id = CommandId::new(format!("place.{}", row.id.as_str()))?;
+        assert_eq!(event, controls.event(&state, &id));
+        assert_eq!(event.is_some(), row.enabled);
+        if let Some(event) = event {
+            let (next, cmd) = step(state.clone(), event);
+            let (_, path) = list(cmd)?;
+            fs.list(&path)?;
+            let next = controls_for(&next)?;
+            assert_eq!(next.places.selected(), Some(&row.id));
+            assert_eq!(next.foot.selected(), None);
+        } else {
+            assert!(matches!(
+                row.id.as_str(),
+                "recent" | "starred" | "nas" | "connect"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn keyboard_navigation_uses_live_selection_and_history() -> TestResult {
+    use alder_command::Chord;
+    let (mut state, fs) = fixtures::home()?;
+    let controls = controls_for(&state)?;
+    assert!(
+        controls
+            .resolve(&Chord::parse("Alt+Right")?, true)
+            .is_none()
+    );
+    for (key, target) in [
+        ("Down", "fonts-backup.zip"),
+        ("Left", "cv-rowan-2026.pdf"),
+        ("Up", "Music"),
+        ("Right", "Pictures"),
+    ] {
+        let chord = Chord::parse(key)?;
+        assert!(controls.resolve(&chord, false).is_none());
+        let id = controls
+            .resolve(&chord, true)
+            .ok_or("missing grid shortcut")?;
+        let event = controls.event(&state, id).ok_or("no selection event")?;
+        state = step(state, event).0;
+        assert_eq!(
+            state.selection().first().map(|key| key.name.as_str()),
+            Some(target)
+        );
+        assert_eq!(state.selection_summary(), browser(&state)?.selection);
+    }
+    let home = state.current().ok_or("no home")?.clone();
+    for (key, target) in [
+        ("Enter", "Pictures"),
+        ("Backspace", "Home"),
+        ("Alt+Left", "Pictures"),
+        ("Alt+Right", "Home"),
+    ] {
+        let controls = controls_for(&state)?;
+        let id = controls
+            .resolve(&Chord::parse(key)?, key == "Enter")
+            .ok_or("missing navigation shortcut")?;
+        let event = controls
+            .event(&state, id)
+            .ok_or("missing navigation event")?;
+        let (loading, cmd) = step(state, event);
+        let (request, path) = list(cmd)?;
+        state = step(
+            loading,
+            Event::Listed(request, Ok(fixtures::listing(&fs, &path)?)),
+        )
+        .0;
+        assert_eq!(browser(&state)?.title.as_str(), target);
+        assert_eq!(
+            controls_for(&state)?.crumb(0),
+            Some(Event::GoTo(home.clone()))
+        );
+        assert!(state.selection().is_empty());
+    }
+    Ok(())
+}

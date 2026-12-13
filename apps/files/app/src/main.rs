@@ -1,13 +1,19 @@
-//! Alder Files: an empty libadwaita window in Alder's colours (the scaffold).
+//! Alder Files: the browser window and its in-memory Home fixture.
 //!
 //! `alder-files [--scheme system|light|dark]`; with the `fixture` feature also
 //! `--fixture <name>`.
 
+mod browser;
+mod grid;
+mod style;
+
+use alder_fileops::MemFs;
 use alder_files_model as model;
 use alder_ui::AppScheme;
 use libadwaita as adw;
 use libadwaita::glib::ExitCode;
 use libadwaita::prelude::*;
+use std::rc::Rc;
 
 const APP_ID: &str = "dev.alderlinux.Files";
 const USAGE: &str = "usage: alder-files [--scheme system|light|dark]";
@@ -15,12 +21,17 @@ const USAGE: &str = "usage: alder-files [--scheme system|light|dark]";
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
-    icon: String,
-    title: String,
+    style: style::Style,
+    page: Page,
+}
+
+enum Page {
+    Empty(alder_view::EmptyState),
+    Browser(Box<model::State>, Rc<MemFs>),
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
-fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
+fn prepare(state: model::State, tree: Option<MemFs>, scheme: AppScheme) -> Result<Options, String> {
     let (state, command) = model::step(state, model::Event::Started);
     match command {
         model::Command::None => (),
@@ -28,16 +39,20 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
             return Err("unexpected command at startup".into());
         }
     }
-    let view = match model::view(&state).map_err(|e| e.to_string())? {
-        model::WindowView::Empty(view) => view,
-        model::WindowView::Browser(_) => {
-            return Err("this window cannot draw the browser yet".into());
+    let page = match model::view(&state).map_err(|e| e.to_string())? {
+        model::WindowView::Empty(view) => Page::Empty(view),
+        model::WindowView::Browser(view) => {
+            model::controls::Controls::new(&state, &view).map_err(|e| e.to_string())?;
+            Page::Browser(
+                Box::new(state),
+                Rc::new(tree.ok_or("browser has no fixture tree")?),
+            )
         }
     };
     Ok(Options {
         scheme,
-        icon: view.icon.as_str().into(),
-        title: view.title.as_str().into(),
+        style: style::Style::load()?,
+        page,
     })
 }
 
@@ -70,12 +85,19 @@ fn parse(args: &[String]) -> Result<Options, String> {
     }
     #[cfg(feature = "fixture")]
     if let Some(name) = fixture {
-        let state = model::fixtures::named(name)
-            .map_err(|e| format!("--fixture {name:?}: {e}"))?
-            .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?;
-        return prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"));
+        let (state, tree) = match name.as_str() {
+            "empty" => (model::fixtures::empty(), None),
+            "home" => {
+                let (state, tree) =
+                    model::fixtures::home().map_err(|e| format!("--fixture {name:?}: {e}"))?;
+                (state, Some(tree))
+            }
+            _ => return Err(format!("--fixture: unknown fixture {name:?}")),
+        };
+        return prepare(state, tree, scheme)
+            .map_err(|reason| format!("--fixture {name:?}: {reason}"));
     }
-    prepare(model::State::default(), scheme)
+    prepare(model::State::default(), None, scheme)
 }
 
 fn main() -> ExitCode {
@@ -101,20 +123,43 @@ fn main() -> ExitCode {
             window.present();
             return;
         }
-        alder_ui::install_app_stylesheet(scheme);
+        if !alder_ui::install_app_stylesheet(scheme) {
+            return;
+        }
+        #[cfg(feature = "fixture")]
+        alder_ui::widgets::register_dev_icons();
         let window = adw::ApplicationWindow::builder()
             .application(app)
             .title("Files")
-            .default_width(900)
-            .default_height(640)
+            .default_width(options.style.width)
+            .default_height(options.style.height)
             .build();
-        let page = adw::StatusPage::new();
-        page.set_icon_name(Some(&options.icon));
-        page.set_title(&options.title);
-        let content = adw::ToolbarView::new();
-        content.add_top_bar(&adw::HeaderBar::new());
-        content.set_content(Some(&page));
-        window.set_content(Some(&content));
+        options
+            .style
+            .install(&libadwaita::gtk::prelude::WidgetExt::display(&window));
+        match &options.page {
+            Page::Empty(view) => {
+                let page = adw::StatusPage::new();
+                page.set_icon_name(Some(view.icon.as_str()));
+                page.set_title(view.title.as_str());
+                let content = adw::ToolbarView::new();
+                content.add_top_bar(&adw::HeaderBar::new());
+                content.set_content(Some(&page));
+                window.set_content(Some(&content));
+            }
+            Page::Browser(state, tree) => {
+                if let Err(reason) = browser::Browser::show(
+                    &window,
+                    *state.clone(),
+                    tree.clone(),
+                    options.style.icon,
+                ) {
+                    tracing::error!(%reason, "cannot show browser");
+                    window.close();
+                    return;
+                }
+            }
+        }
         window.present();
     });
     // The arguments are ours; GApplication is only told the bus-activation flag.
@@ -154,12 +199,9 @@ mod tests {
     #[test]
     fn fixture_mode_selects_only_named_states() -> Result<(), String> {
         let empty = parse(&args(&["--fixture", "empty"]))?;
-        let expected = prepare(model::fixtures::empty(), AppScheme::System)?;
-        assert_eq!((empty.icon, empty.title), (expected.icon, expected.title));
-        let home = parse(&args(&["--fixture", "home"]));
-        assert!(
-            matches!(home, Err(e) if e.contains("home") && e.contains("cannot draw the browser"))
-        );
+        assert!(matches!(empty.page, Page::Empty(v) if v.title.as_str() == "No folder open"));
+        let home = parse(&args(&["--fixture", "home"]))?;
+        assert!(matches!(home.page, Page::Browser(s, _) if s.entries().len() == 17));
         let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));
         assert!(matches!(refused, Err(e) if e.contains("only one fixture")));
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());

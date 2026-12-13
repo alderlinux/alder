@@ -283,10 +283,14 @@ dependencies = [
 name = "alder-files"
 version = "0.1.0"
 dependencies = [
+ "alder-command",
  "alder-domain",
+ "alder-fileops",
  "alder-files-model",
  "alder-log",
+ "alder-tokens",
  "alder-ui",
+ "alder-view",
  "libadwaita",
  "tracing",
 ]
@@ -295,6 +299,7 @@ dependencies = [
 name = "alder-files-model"
 version = "0.1.0"
 dependencies = [
+ "alder-command",
  "alder-domain",
  "alder-fileops",
  "alder-view",
