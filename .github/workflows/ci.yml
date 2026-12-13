@@ -94,7 +94,7 @@ jobs:
           "$HOME/.cargo/bin/rustup" toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --no-fail-fast ${{ needs.plan.outputs.outer_args }}
-      - name: `cargo xtask new-app` generates an app that builds, tests and passes the graph (#336)
+      - name: "cargo xtask new-app generates an app that builds, tests and passes the graph (#336)"
         run: ALDER_NEW_APP_E2E=1 cargo test --locked -p xtask a_generated_app
 
   # `cargo xtask shot` (docs/design-parity.md): the gallery in light and dark, as artefacts.
