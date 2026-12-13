@@ -2,11 +2,45 @@
 //! against the `Backup` port, giving back the events it causes. No toolkit: the dialog runs this
 //! on a worker, and a test runs it against `FakeBackup`.
 
-use alder_backup::{Backup, Location};
+use alder_backup::{Backup, BackupError, BackupId, Found, Location};
 use alder_welcome_model::restore::{Command, Event, Scan};
 
-/// Carry out one command. `drives` says which locations to look at; `Close` is the dialog's own.
-pub fn execute(backup: &dyn Backup, drives: &[Location], command: &Command) -> Vec<Event> {
+/// Run `op` on the id the service gives the backup `id` now. The service numbers what its last
+/// `find` returned, and forgets the numbers when it exits (it does, when idle) or looks at another
+/// drive, so an id from the scan can be stale or can name another backup. Look again, drive by
+/// drive, and use the id of the one with the same computer and time before looking at the next.
+fn with_fresh_id<T>(
+    backup: &dyn Backup,
+    drives: &[Location],
+    known: &[Found],
+    id: BackupId,
+    op: impl Fn(BackupId) -> Result<T, BackupError>,
+) -> Result<T, BackupError> {
+    let Some(wanted) = known.iter().find(|f| f.id == id) else {
+        return op(id);
+    };
+    for location in drives {
+        let Ok(now) = backup.find(location) else {
+            continue;
+        };
+        if let Some(same) = now
+            .iter()
+            .find(|f| f.computer == wanted.computer && f.at == wanted.at)
+        {
+            return op(same.id);
+        }
+    }
+    Err(BackupError::NoSuchBackup(id))
+}
+
+/// Carry out one command. `drives` says which locations to look at, `known` is what the scan
+/// found; `Close` is the dialog's own.
+pub fn execute(
+    backup: &dyn Backup,
+    drives: &[Location],
+    known: &[Found],
+    command: &Command,
+) -> Vec<Event> {
     match command {
         Command::Scan => {
             let mut found = Vec::new();
@@ -22,9 +56,12 @@ pub fn execute(backup: &dyn Backup, drives: &[Location], command: &Command) -> V
                 found,
             })]
         }
-        Command::Preview(id) => vec![Event::Previewed(*id, backup.preview_restore(*id))],
+        Command::Preview(id) => vec![Event::Previewed(
+            *id,
+            with_fresh_id(backup, drives, known, *id, |b| backup.preview_restore(b)),
+        )],
         Command::Start(id, choice) => {
-            let started = backup.restore(*id, *choice);
+            let started = with_fresh_id(backup, drives, known, *id, |b| backup.restore(b, *choice));
             let ok = started.is_ok();
             let mut events = vec![Event::Started(started)];
             if ok && let Ok(status) = backup.status() {
@@ -63,6 +100,14 @@ mod tests {
         feed(Restore::default(), backup, drives, events)
     }
 
+    fn known_of(state: &Restore) -> Vec<alder_backup::Found> {
+        state
+            .scan
+            .as_ref()
+            .map(|s| s.found.clone())
+            .unwrap_or_default()
+    }
+
     fn feed(
         mut state: Restore,
         backup: &dyn Backup,
@@ -75,7 +120,7 @@ mod tests {
                 let (next, commands) = restore::step(state, event);
                 state = next;
                 for c in &commands {
-                    queue.extend(execute(backup, drives, c));
+                    queue.extend(execute(backup, drives, &known_of(&state), c));
                 }
             }
         }
@@ -103,6 +148,39 @@ mod tests {
             vec![Event::Opened, Event::NextPressed, Event::RestorePressed],
         );
         assert_eq!(s.step, Step::Done, "{s:?}");
+    }
+
+    #[test]
+    fn an_id_the_service_no_longer_knows_is_looked_up_again() {
+        let loc = location();
+        let stored =
+            stored_nothing_differs(&loc, BackupId::new(1), Name::new("Rowan's laptop").unwrap());
+        let fake = FakeBackup::new(Fixture::never_set_up().with_backup(stored));
+        let drives = [loc];
+        let real = fake.find(&drives[0]).unwrap();
+        // The scan saw the backup as number 41 (the service has since exited and renumbered).
+        let stale = alder_backup::Found {
+            id: BackupId::new(41),
+            ..real[0].clone()
+        };
+        let events = execute(
+            &fake,
+            &drives,
+            &[stale],
+            &Command::Preview(BackupId::new(41)),
+        );
+        assert!(
+            matches!(events.as_slice(), [Event::Previewed(_, Ok(_))]),
+            "{events:?}"
+        );
+        let gone = execute(&fake, &drives, &[], &Command::Preview(BackupId::new(41)));
+        assert!(
+            matches!(
+                gone.as_slice(),
+                [Event::Previewed(_, Err(BackupError::NoSuchBackup(_)))]
+            ),
+            "{gone:?}"
+        );
     }
 
     #[test]

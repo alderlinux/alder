@@ -136,6 +136,11 @@ fn choice_row(title: &str, line: &str, chosen: bool) -> gtk::ListBoxRow {
 impl Dialog {
     fn send(self: &Rc<Self>, event: Event) {
         let (next, commands) = restore::step(self.state.borrow().clone(), event);
+        let known = next
+            .scan
+            .as_ref()
+            .map(|s| s.found.clone())
+            .unwrap_or_default();
         *self.state.borrow_mut() = next;
         for command in commands {
             if command == Command::Close {
@@ -143,10 +148,11 @@ impl Dialog {
                 continue;
             }
             let me = Rc::clone(self);
+            let known = known.clone();
             glib::spawn_future_local(async move {
                 let c = command.clone();
                 let result = gio::spawn_blocking(move || match Client::connect() {
-                    Ok(client) => execute(&client, &drives(), &c),
+                    Ok(client) => execute(&client, &drives(), &known, &c),
                     Err(_) => unreachable(&c),
                 })
                 .await;

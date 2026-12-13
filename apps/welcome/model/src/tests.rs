@@ -129,3 +129,10 @@ proptest! {
         prop_assert_eq!(commands, vec![Command::Close]);
     }
 }
+
+#[test]
+fn a_waiting_terminal_does_not_come_from_flathub() {
+    let v = view(&State::default(), "");
+    assert_eq!(v.apps[0].line.as_str(), "Coming from the Alder apps");
+    assert_eq!(v.apps[1].line.as_str(), "Coming from Flathub");
+}

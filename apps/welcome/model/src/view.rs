@@ -92,9 +92,7 @@ fn app_view(key: AppKey, status: Status) -> AppView {
             false,
             None,
         ),
-        Status::Waiting(Why::Queued) => {
-            ("Coming from Flathub".to_owned(), String::new(), false, None)
-        }
+        Status::Waiting(Why::Queued) => (format!("Coming from {from}"), String::new(), false, None),
     };
     AppView {
         key,
