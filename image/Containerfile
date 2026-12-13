@@ -27,7 +27,7 @@ ARG FEDORA=45
 # Built on the same Fedora base as the OS, so the binaries link against exactly the GTK 4 and
 # gtk4-layer-shell the image ships. Compilers stay out of the OS image.
 FROM quay.io/fedora/fedora-bootc:${FEDORA} AS build
-RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel \
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
       wayland-devel libxkbcommon-devel glib2-devel \
     && dnf clean all
 COPY Cargo.toml Cargo.lock rust-toolchain.toml /src/
