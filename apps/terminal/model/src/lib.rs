@@ -190,11 +190,11 @@ impl State {
                 if let Some(owner) = self.owner(id)
                     && let Some(tab) = self.tabs.remove(&owner)
                 {
-                    let Some(root) = tab.root.without(id) else {
+                    let Some((root, neighbour)) = tab.root.without(id) else {
                         return self.after_close(owner);
                     };
                     let selected = if tab.selected == id {
-                        root.first().id
+                        neighbour
                     } else {
                         tab.selected
                     };

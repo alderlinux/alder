@@ -172,7 +172,7 @@ Assumed, not proved: that `openat2` refuses a link at every depth on the kernels
 
 | Claim | Statement | How |
 | --- | --- | --- |
-| TM1 `tree_is_valid` | Whenever a tab exists exactly one pane is focused; closing any pane leaves a valid tree; closing the last pane closes its tab; closing the last tab asks the window to close. | Not written. Planned: property-tested; the model's tests of #364 take the ID. |
+| TM1 `tree_is_valid` | Whenever a tab exists exactly one pane is focused; closing any pane leaves a valid tree; closing the last pane closes its tab; closing the last tab asks the window to close. | Property-tested in `alder-terminal-model` (`tm1_tree_is_valid`): mixed tab and pane events, including selection in the promoted sibling subtree on close or exit. Unit tests check which edge of that subtree takes focus (#870). |
 | TM2 `grove_first` | A new tab that names no place opens in the default grove when Groves reports one, and on the host only when the person chose it, there is no grove, or Groves does not answer; no sequence of port answers gives an error state or no tab. | Not written. Planned: property-tested against the scripted `Groves` fake (#367). |
 | TM3 `host_is_marked` | A session on the host is shown as "Alder (system)" with the lock in every tab, pane label and menu row; a session in a grove never is. | Not written. Planned: property-tested over `view()`. |
 | TM4 `targets_ordered` | The new-tab menu lists the default grove first, the other groves by name and the host last, each once. | Not written. Planned: property-tested (#368). |
