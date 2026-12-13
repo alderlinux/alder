@@ -15,6 +15,7 @@ grep -vE '^\s*#' Containerfile | grep -nE 'image/dev|alder-dev|10\.0\.2\.2|chpas
 # matched only as that exact reverse-DNS prefix, so `alder-dev`, `*-dev*` and `dev-*` still fail.
 find rootfs \( -iname '*dev*' -o -iname '*uinput*' -o -iname 'authorized_keys*' -o -name 'id_*' -o -name '*.pem' \) \
   ! -name 'dev.alderlinux.*' \
+  ! -path 'rootfs/usr/lib/systemd/user/plasma-powerdevil.service.d*' \
   | grep . && bad "rootfs holds files that look development-only (above)"
 grep -rnE '10\.0\.2\.2|alder:alder|ssh-(ed25519|rsa)|PRIVATE KEY' rootfs \
   && bad "rootfs holds registry, password or key material (lines above)"
