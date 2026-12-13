@@ -117,6 +117,22 @@ impl Header {
     }
 }
 
+pub(super) fn target_chip(chip: &Chip, widget: &gtk::Widget) -> gtk::Widget {
+    // The kit draws a grove's monogram inside its chip. Adwaita spells the host
+    // lock differently from the design icon set.
+    let mut target = chip.clone();
+    if let Chip::Tag {
+        icon: Some(icon), ..
+    } = &mut target
+        && icon.as_str() == "lock"
+        && !gtk::IconTheme::for_display(&widget.display()).has_icon("lock-symbolic")
+        && let Ok(lock) = IconName::new("system-lock-screen")
+    {
+        *icon = lock;
+    }
+    widgets::chip(&target)
+}
+
 fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
     let item = gtk::Overlay::new();
     item.set_hexpand(false);
@@ -134,19 +150,7 @@ fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
     let focus = send.clone();
     select.connect_clicked(move |_| focus(Event::FocusTab(id)));
     let content = gtk::Box::new(Horizontal, 0);
-    // The kit draws a grove's monogram inside its chip. Adwaita spells the host
-    // lock differently from the design icon set.
-    let mut target = tab.target.clone();
-    if let Chip::Tag {
-        icon: Some(icon), ..
-    } = &mut target
-        && icon.as_str() == "lock"
-        && !gtk::IconTheme::for_display(&item.display()).has_icon("lock-symbolic")
-        && let Ok(lock) = IconName::new("system-lock-screen")
-    {
-        *icon = lock;
-    }
-    content.append(&widgets::chip(&target));
+    content.append(&target_chip(&tab.target, item.upcast_ref()));
     let title = gtk::Label::builder()
         .label(tab.title.as_str())
         .single_line_mode(true)
@@ -157,7 +161,19 @@ fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
         .build();
     title.add_css_class("session-title");
     content.append(&title);
-    if tab.activity != Activity::Quiet {
+    if tab.activity == Activity::Finished {
+        let check = crate::menu::image("check", "object-select");
+        check.add_css_class("finished");
+        check.set_valign(Align::Center);
+        check.set_tooltip_text(Some("Command finished"));
+        content.append(&check);
+    } else if tab.panes.len() > 1 && (tab.current || tab.activity == Activity::Quiet) {
+        let count = gtk::Box::new(Horizontal, 0);
+        count.add_css_class("pane-count");
+        count.append(&crate::menu::image("columns-2", "view-dual"));
+        count.append(&gtk::Label::new(Some(&tab.panes.len().to_string())));
+        content.append(&count);
+    } else if tab.activity != Activity::Quiet {
         let dot = gtk::Box::new(Horizontal, 0);
         dot.set_valign(Align::Center);
         dot.add_css_class("activity");
@@ -169,7 +185,7 @@ fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
         item.add_css_class("current");
         let line = gtk::Box::new(Horizontal, 0);
         line.add_css_class("underline");
-        if let Chip::Grove { dye, .. } = &target {
+        if let Chip::Grove { dye, .. } = &tab.target {
             line.add_css_class(dye.token());
         }
         line.set_valign(Align::End);
@@ -225,6 +241,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
         ));
     }
     css.push_str(&crate::menu::style(tokens)?);
+    css.push_str(&crate::panes::style(tokens)?);
     let provider = gtk::CssProvider::new();
     provider.load_from_string(&css);
     gtk::style_context_add_provider_for_display(

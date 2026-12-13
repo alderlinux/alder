@@ -5,6 +5,8 @@ pub mod fixtures;
 mod grove;
 mod menu;
 pub use menu::{MenuGrove, MenuKey};
+mod splits;
+pub use splits::{Direction, Divider, DividerId, Placement, Share};
 mod tree;
 mod view;
 use alder_view::{Dye, Monogram, Text};
@@ -13,7 +15,7 @@ use groves_core::port::{GroveInfo, GroveState, PortError};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 pub use tree::Tree;
-pub use view::{TabView, WindowView, view};
+pub use view::{PaneView, TabView, WindowView, view};
 
 /// Stable within this window, including across closes and delayed backend events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -167,8 +169,25 @@ impl State {
             Event::Started => (),
             Event::TargetsChanged(targets) => self.groves = menu::ordered(targets),
             Event::ChooseHost => return self.explicit_tab(Target::Host),
-            Event::ChooseGrove(name) => return Command::ReadGrove(name),
-            Event::GroveRead(name, rows) => return self.choose(name, rows),
+            Event::ChooseGrove(name) => return Command::ReadGrove(name, Placement::Tab),
+            Event::GroveRead(name, place, rows) => return self.choose(name, place, rows),
+            Event::SplitCurrent(axis) => return self.split_choice(axis, None),
+            Event::SplitGrove(name, axis) => return self.split_choice(axis, Some(name)),
+            Event::CloseFocused => {
+                if let Some(id) = self.focused() {
+                    return self.event(Event::ClosePane(id));
+                }
+            }
+            Event::MoveFocus(direction) => {
+                if let Some(tab) = self.active.and_then(|id| self.tabs.get_mut(&id))
+                    && let Some(id) = tab.root.neighbour(tab.selected, direction)
+                {
+                    tab.selected = id;
+                }
+            }
+            Event::Resize(id, share) => {
+                self.tabs.values_mut().any(|tab| tab.root.resize(id, share));
+            }
             Event::ShowMenu => return Command::ShowMenu,
             Event::OpenGroves => return Command::OpenGroves,
             Event::NewDefaultTab => return Command::ReadDefault,
@@ -201,7 +220,9 @@ impl State {
                     return Command::IdExhausted;
                 };
                 if let Some(tab) = self.tabs.get_mut(&owner) {
-                    tab.root.split(pane, axis, Session::new(id, target.clone()));
+                    let mut session = Session::new(id, target.clone());
+                    session.selection = menu::Selection::Explicit(None);
+                    tab.root.split(pane, axis, session);
                     tab.selected = id;
                     self.activate(owner);
                     return Command::Start(id, target);
@@ -335,7 +356,7 @@ pub enum Event {
     /// The menu or a shortcut selected this grove by name.
     ChooseGrove(GroveName),
     /// Current port rows for a named choice; an unavailable service yields no rows.
-    GroveRead(GroveName, Vec<GroveInfo>),
+    GroveRead(GroveName, Placement, Vec<GroveInfo>),
     /// Open the chooser from the keyboard.
     ShowMenu,
     /// Hand off creation to Groves.
@@ -360,6 +381,16 @@ pub enum Event {
     CloseCurrent,
     /// Remove a tab and every session it owns.
     CloseTab(TabId),
+    /// Close only the selected pane, or its tab if it is the last.
+    CloseFocused,
+    /// Move to an adjacent pane in the current tab.
+    MoveFocus(Direction),
+    /// Dragged the separator between two subtrees.
+    Resize(DividerId, Share),
+    /// Split in the focused target, revalidating any grove.
+    SplitCurrent(Axis),
+    /// Split in a grove chosen from the menu.
+    SplitGrove(GroveName, Axis),
     /// Close a single session.
     ClosePane(PaneId),
     /// Split a leaf and focus the new session.
@@ -396,7 +427,7 @@ pub enum Command {
     /// No further work.
     None,
     /// Revalidate the selected name, not its former position.
-    ReadGrove(GroveName),
+    ReadGrove(GroveName, Placement),
     /// Present the same chooser as the arrow button.
     ShowMenu,
     /// Ask the launcher to open Groves.

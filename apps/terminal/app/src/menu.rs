@@ -1,6 +1,6 @@
 //! The arrow owns a native popover, rebuilt from an unfiltered snapshot on each open.
 use crate::{commands::Commands, header::SendEvent};
-use alder_terminal_model::{Event, MenuGrove, MenuKey, Target};
+use alder_terminal_model::{Axis, Event, MenuGrove, MenuKey, Target};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
 use libadwaita::gtk::{
@@ -99,9 +99,9 @@ fn content(rows: Vec<MenuGrove>, commands: &Commands, choose: SendEvent, limit: 
     let list = gtk::Box::new(Vertical, 0);
     let mut items = Vec::new();
     for row in rows {
-        let button = grove(&row, commands, &choose);
-        list.append(&button);
-        items.push((row, button));
+        let item = grove(row, commands, &choose);
+        list.append(&item.container);
+        items.push(item);
     }
     let empty = gtk::Label::new(Some(if items.is_empty() {
         "No groves available"
@@ -135,7 +135,7 @@ fn content(rows: Vec<MenuGrove>, commands: &Commands, choose: SendEvent, limit: 
 
 fn wire_filter(
     search: &gtk::SearchEntry,
-    items: Vec<(MenuGrove, gtk::Button)>,
+    items: Vec<GroveRow>,
     empty: gtk::Label,
     new: gtk::Button,
 ) {
@@ -143,15 +143,15 @@ fn wire_filter(
     let filter = items.clone();
     search.connect_changed(move |entry| {
         let text = entry.text();
-        for (row, button) in filter.iter() {
-            button.set_visible(row.matches(&text));
+        for item in filter.iter() {
+            item.container.set_visible(item.row.matches(&text));
         }
-        empty.set_visible(!filter.iter().any(|(_, button)| button.is_visible()));
+        empty.set_visible(!filter.iter().any(|item| item.container.is_visible()));
     });
     let next = items.clone();
     search.connect_activate(move |_| {
-        if let Some((_, button)) = items.iter().find(|(_, button)| button.is_visible()) {
-            button.emit_clicked();
+        if let Some(item) = items.iter().find(|item| item.container.is_visible()) {
+            item.open.emit_clicked();
         }
     });
     // Skip the scroller itself, especially when it has no matches.
@@ -163,8 +163,8 @@ fn wire_filter(
         {
             let first = next
                 .iter()
-                .find(|(_, button)| button.is_visible())
-                .map_or(&new, |(_, button)| button);
+                .find(|item| item.container.is_visible())
+                .map_or(&new, |item| &item.open);
             first.grab_focus();
             return glib::Propagation::Stop;
         }
@@ -206,7 +206,13 @@ fn keys(line: &gtk::Box, commands: &Commands, key: Option<MenuKey>) {
     }
 }
 
-fn grove(row: &MenuGrove, commands: &Commands, choose: &SendEvent) -> gtk::Button {
+struct GroveRow {
+    row: MenuGrove,
+    container: gtk::Box,
+    open: gtk::Button,
+}
+
+fn grove(row: MenuGrove, commands: &Commands, choose: &SendEvent) -> GroveRow {
     let line = line();
     if let Target::Grove { monogram, dye, .. } = row.target {
         line.append(&widgets::monogram(
@@ -241,7 +247,7 @@ fn grove(row: &MenuGrove, commands: &Commands, choose: &SendEvent) -> gtk::Butto
     detail.append(&widgets::status_pill(tone, &status));
     words.append(&detail);
     line.append(&words);
-    keys(&line, commands, row.key);
+
     let name = format!(
         "{}{}, {}",
         row.info.name,
@@ -254,10 +260,46 @@ fn grove(row: &MenuGrove, commands: &Commands, choose: &SendEvent) -> gtk::Butto
         Event::ChooseGrove(row.info.name.clone()),
         choose,
     );
+    let container = gtk::Box::new(Horizontal, 0);
+    container.add_css_class("grove-row");
     if let Target::Grove { dye, .. } = row.target {
-        button.add_css_class(dye.token());
+        container.add_css_class(dye.token());
     }
-    button
+    button.set_hexpand(true);
+    container.append(&button);
+    for (axis, direction) in [(Axis::Horizontal, "right"), (Axis::Vertical, "down")] {
+        let label = format!("Split {direction} in {}", row.info.name);
+        let icon = image("columns-2", "view-dual");
+        if axis == Axis::Vertical {
+            icon.add_css_class("down");
+        }
+        let split = gtk::Button::builder()
+            .child(&icon)
+            .valign(Align::Center)
+            .tooltip_text(&label)
+            .build();
+        split.add_css_class("split");
+        split.update_property(&[gtk::accessible::Property::Label(&label)]);
+        let send = choose.clone();
+        let target = row.info.name.clone();
+        split.connect_clicked(move |_| send(Event::SplitGrove(target.clone(), axis)));
+        container.append(&split);
+    }
+    if row.key.is_some() {
+        let tail = gtk::Box::new(Horizontal, 0);
+        tail.add_css_class("tail");
+        keys(&tail, commands, row.key);
+        let click = gtk::GestureClick::new();
+        let open = button.clone();
+        click.connect_released(move |_, _, _, _| open.emit_clicked());
+        tail.add_controller(click);
+        container.append(&tail);
+    }
+    GroveRow {
+        row,
+        container,
+        open: button,
+    }
 }
 
 fn host(commands: &Commands, choose: &SendEvent) -> gtk::Button {
@@ -296,6 +338,7 @@ pub fn style(tokens: &Tokens) -> Result<String, String> {
             .app(name)
             .ok_or_else(|| format!("no app.{name} token"))
     };
+    let stroke = metric("stack-stroke")?;
     let mut css = format!("
 .terminal-header menubutton.arrow > button {{ min-width: {arrow}px; min-height: {tool}px; padding: 0; background: transparent; color: @alder-ink-2; }}
 .terminal-header menubutton.arrow {{ margin-right:{gap}px; }}
@@ -308,6 +351,14 @@ popover.terminal-menu > contents {{ background: @alder-paper-raised; padding: {p
 .terminal-menu .head {{ border-spacing:{pad}px; }}
 .terminal-menu button.choice {{ min-height:{height}px; padding:0 {row_pad}px; border-radius:{radius}px; background: transparent; box-shadow:none; color:@alder-ink; }}
 .terminal-menu button.choice:hover, .terminal-menu button.choice:focus-visible {{ background: @alder-fill-2; }}
+.terminal-menu .grove-row {{ border-radius:{radius}px; padding-right:{row_pad}px; }}
+.terminal-menu .grove-row:hover, .terminal-menu .grove-row:focus-within {{ background:@alder-fill-2; }}
+.terminal-menu .grove-row button.choice {{ background:transparent; }}
+.terminal-menu .grove-row .tail {{ margin-left:{row_pad}px; }}
+.terminal-menu button.split {{ padding:0; min-width:{split}px; min-height:{split}px; border-radius:{radius}px; opacity:0; margin-left:{stroke}px; background:@alder-paper-raised; color:@alder-ink-2; }}
+.terminal-menu .grove-row:hover button.split, .terminal-menu .grove-row:focus-within button.split {{ opacity:1; }}
+.terminal-menu button.split:hover {{ color:@alder-ink; background:@alder-fill-3; }}
+.terminal-menu button.split image.down {{ -gtk-icon-transform:rotate(90deg); }}
 .terminal-menu .detail {{ color:@alder-ink-2; font-size:{small}px; font-weight:normal; }}
 .terminal-menu .name {{ font-weight:bold; }}
 .terminal-menu .alder-tag image {{ -gtk-icon-size:{caption}px; }}
@@ -315,6 +366,7 @@ popover.terminal-menu > contents {{ background: @alder-paper-raised; padding: {p
 .terminal-menu .host-mark {{ background:@alder-fill-2; padding:{pad}px; border-radius:{radius}px; }}
 .terminal-menu button.host {{ min-height:{host}px; color:@alder-ink-2; }}
 .terminal-menu separator {{ background:@alder-hairline; margin:{pad}px 0; }}",
+        split = metric("empty-icon")?,
         arrow = tokens.space("5").ok_or("no arrow spacing")?, tool = metric("tool")?,
         gap = metric("header-gap")?, icon = metric("icon-sm")?, pad = metric("pal-pad")?,
         row_pad = metric("row-pad")?, width = metric("dlg-width")? - metric("dlg-pad")?,
@@ -322,10 +374,9 @@ popover.terminal-menu > contents {{ background: @alder-paper-raised; padding: {p
         height = metric("dlg-head-height")?, radius = tokens.radius("control"),
         small = tokens.type_size("small"), more = metric("pal-foot-height")?, host = metric("pal-field-height")?,
     );
-    let stroke = metric("stack-stroke")?;
     for dye in alder_view::Dye::ALL {
         let name = dye.token();
-        css.push_str(&format!("\n.terminal-menu button.choice.{name}:hover, .terminal-menu button.choice.{name}:focus-visible {{ box-shadow:inset {stroke}px 0 @alder-grove-{name}; }}"));
+        css.push_str(&format!("\n.terminal-menu .grove-row.{name}:hover, .terminal-menu .grove-row.{name}:focus-within {{ box-shadow:inset {stroke}px 0 @alder-grove-{name}; }}"));
     }
     Ok(css)
 }

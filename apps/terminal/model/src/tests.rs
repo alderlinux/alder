@@ -46,7 +46,7 @@ fn assert_valid(state: &State) {
 
 proptest! {
     #[test]
-    fn tm1_tree_is_valid(tape in prop::collection::vec((0..14u8, any::<usize>()), 1..96)) {
+    fn tm1_tree_is_valid(tape in prop::collection::vec((0..18u8, any::<usize>()), 1..96)) {
         let mut state = State::default();
         let mut running = BTreeSet::new();
         for (op, n) in tape {
@@ -62,6 +62,8 @@ proptest! {
                     10 => Event::Title(pane, Text::new("build")),
                     11 => Event::Directory(pane, PathBuf::from("/work")),
                     12 => Event::TargetsChanged(vec![]),
+                    13 => Event::MoveFocus(Direction::Left), 14 => Event::MoveFocus(Direction::Right),
+                    15 => Event::MoveFocus(Direction::Up), 16 => Event::MoveFocus(Direction::Down),
                     _ => Event::Started,
                 }
             };
@@ -104,6 +106,8 @@ proptest! {
                 for tab in tabs {
                     let mut panes = Vec::new();
                     leaves(next.tree(tab.id).unwrap(), &mut panes);
+                    prop_assert!(tab.panes.iter().map(|view|view.id).eq(panes.iter().copied()));
+                    prop_assert!(tab.panes.iter().any(|view| view.id==tab.pane && view.target==tab.target));
                     prop_assert_eq!(tab.activity == Activity::Running, panes.iter().any(|id| running.contains(id)));
                     prop_assert!(!tab.current || tab.activity != Activity::Finished);
                 }
