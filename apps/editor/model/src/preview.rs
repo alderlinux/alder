@@ -71,13 +71,13 @@ impl Content {
         let mut link = false;
         let mut supported = true;
         for (event, _) in events {
-            match event {
-                Event::Start(_) => depth = depth.saturating_add(1),
-                Event::End(_) => depth = depth.saturating_sub(1),
-                _ => (),
-            }
-            if depth == 0 {
-                break;
+            if matches!(event, Event::Start(_)) {
+                depth = depth.saturating_add(1);
+            } else if matches!(event, Event::End(_)) {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    break;
+                }
             }
             if !supported {
                 continue;
@@ -88,27 +88,51 @@ impl Content {
                 Event::SoftBreak => " ".into(),
                 Event::HardBreak => "\n".into(),
                 Event::Start(Tag::Paragraph) if !content.spans.is_empty() => "\n\n".into(),
-                other => {
-                    match other {
-                        Event::Start(Tag::Paragraph | Tag::TableCell)
-                        | Event::End(TagEnd::Paragraph | TagEnd::TableHead | TagEnd::TableRow) => {}
-                        Event::Start(Tag::Strong) => strong = strong.saturating_add(1),
-                        Event::End(TagEnd::Strong) => strong = strong.saturating_sub(1),
-                        Event::Start(Tag::Emphasis) => emphasis = emphasis.saturating_add(1),
-                        Event::End(TagEnd::Emphasis) => emphasis = emphasis.saturating_sub(1),
-                        Event::Start(Tag::Link { .. }) => link = true,
-                        Event::End(TagEnd::Link) => link = false,
-                        Event::TaskListMarker(checked) => content.task = Some(checked),
-                        Event::Start(Tag::TableHead | Tag::TableRow) => {
-                            content.table.push(Vec::new())
-                        }
-                        Event::End(TagEnd::TableCell) => {
-                            if let Some(row) = content.table.last_mut() {
-                                row.push(std::mem::take(&mut content.spans));
-                            }
-                        }
-                        _ => supported = false,
+                Event::Start(Tag::Paragraph | Tag::TableCell)
+                | Event::End(TagEnd::Paragraph | TagEnd::TableHead | TagEnd::TableRow) => continue,
+                Event::Start(Tag::Strong) => {
+                    strong = strong.saturating_add(1);
+                    continue;
+                }
+                Event::End(TagEnd::Strong) => {
+                    strong = strong.saturating_sub(1);
+                    continue;
+                }
+                Event::Start(Tag::Emphasis) => {
+                    emphasis = emphasis.saturating_add(1);
+                    continue;
+                }
+                Event::End(TagEnd::Emphasis) => {
+                    emphasis = emphasis.saturating_sub(1);
+                    continue;
+                }
+                Event::Start(Tag::Link { .. }) | Event::End(TagEnd::Link) => {
+                    link = matches!(event, Event::Start(_));
+                    continue;
+                }
+                Event::TaskListMarker(checked) => {
+                    content.task = Some(checked);
+                    continue;
+                }
+                Event::Start(Tag::TableHead | Tag::TableRow) => {
+                    content.table.push(Vec::new());
+                    continue;
+                }
+                Event::End(TagEnd::TableCell) => {
+                    if let Some(row) = content.table.last_mut() {
+                        row.push(std::mem::take(&mut content.spans));
                     }
+                    continue;
+                }
+                Event::Start(_)
+                | Event::End(_)
+                | Event::InlineMath(_)
+                | Event::DisplayMath(_)
+                | Event::Html(_)
+                | Event::InlineHtml(_)
+                | Event::FootnoteReference(_)
+                | Event::Rule => {
+                    supported = false;
                     continue;
                 }
             };
@@ -146,16 +170,13 @@ pub fn parse(source: &str) -> Vec<Block> {
     let mut blocks: Vec<Block> = Vec::new();
     let mut number = None;
     while let Some((event, range)) = events.next() {
-        match event {
-            Event::Start(Tag::List(start)) => {
-                number = start;
-                continue;
-            }
-            Event::End(TagEnd::List(_)) => {
-                number = None;
-                continue;
-            }
-            _ => (),
+        if let Event::Start(Tag::List(start)) = event {
+            number = start;
+            continue;
+        }
+        if let Event::End(TagEnd::List(_)) = event {
+            number = None;
+            continue;
         }
         let raw = source
             .get(range.clone())
