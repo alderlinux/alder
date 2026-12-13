@@ -58,7 +58,7 @@ impl Stream {
                 .spawn(move || wl::run(&uuid, &stop, &tx))
         };
         if let Err(e) = started {
-            let _ = tx.send(Update::Failed(format!("cannot start the thread: {e}")));
+            crate::say(&tx, Update::Failed(format!("cannot start the thread: {e}")));
         }
         Stream { rx, stop }
     }
@@ -83,3 +83,10 @@ impl Drop for Stream {
 }
 
 pub(crate) type Updates = Sender<Update>;
+
+/// Sends an update. The receiver is gone when the card was closed: nothing to tell, nobody to tell.
+pub(crate) fn say(to: &Updates, update: Update) {
+    if to.send(update).is_err() {
+        tracing::debug!("a stream's owner is gone");
+    }
+}

@@ -25,7 +25,9 @@ pub struct Quit(pw::channel::Sender<()>);
 
 impl Quit {
     pub fn send(&self) {
-        let _ = self.0.send(());
+        if self.0.send(()).is_err() {
+            tracing::debug!("the reader had already stopped");
+        }
     }
 }
 
@@ -44,7 +46,7 @@ pub fn start(node: u32, updates: Updates) -> Option<(Quit, JoinHandle<()>)> {
         .spawn(move || {
             if let Err(e) = read(node, &updates, rx) {
                 tracing::warn!("screencast node {node}: {e}");
-                let _ = updates.send(Update::Failed(e.to_string()));
+                crate::say(&updates, Update::Failed(e.to_string()));
             }
         })
         .ok()?;
@@ -62,7 +64,10 @@ fn read(node: u32, updates: &Updates, quit: pw::channel::Receiver<()>) -> Result
         .error({
             let (ml, updates) = (mainloop.clone(), updates.clone());
             move |_, _, res, msg| {
-                let _ = updates.send(Update::Failed(format!("PipeWire error {res}: {msg}")));
+                crate::say(
+                    &updates,
+                    Update::Failed(format!("PipeWire error {res}: {msg}")),
+                );
                 ml.quit();
             }
         })
@@ -85,7 +90,7 @@ fn read(node: u32, updates: &Updates, quit: pw::channel::Receiver<()>) -> Result
         let (pending, updates) = (pending.clone(), updates.clone());
         move |_| {
             if let Some(f) = pending.borrow_mut().take() {
-                let _ = updates.send(Update::Frame(f));
+                crate::say(&updates, Update::Frame(f));
             }
         }
     });
@@ -101,7 +106,7 @@ fn read(node: u32, updates: &Updates, quit: pw::channel::Receiver<()>) -> Result
             let ml = mainloop.clone();
             move |_, d, _, new| {
                 if let pw::stream::StreamState::Error(e) = new {
-                    let _ = d.updates.send(Update::Failed(e));
+                    crate::say(&d.updates, Update::Failed(e));
                     ml.quit();
                 }
             }
@@ -113,8 +118,8 @@ fn read(node: u32, updates: &Updates, quit: pw::channel::Receiver<()>) -> Result
             }
             let ok = spa::param::format_utils::parse_format(param)
                 .is_ok_and(|(t, s)| t == MediaType::Video && s == MediaSubtype::Raw);
-            if ok {
-                let _ = d.info.parse(param);
+            if ok && d.info.parse(param).is_err() {
+                tracing::warn!("a video format that does not parse");
             }
         })
         .process(|stream, d| {
@@ -218,6 +223,9 @@ fn enum_format() -> Result<Vec<u8>, pw::Error> {
         std::io::Cursor::new(Vec::new()),
         &pw::spa::pod::Value::Object(obj),
     )
-    .map_err(|_| pw::Error::CreationFailed)?;
+    .map_err(|e| {
+        tracing::warn!("the format request does not serialise: {e:?}");
+        pw::Error::CreationFailed
+    })?;
     Ok(cursor.into_inner())
 }

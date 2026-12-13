@@ -48,7 +48,7 @@ struct State {
 pub fn run(uuid: &str, stop: &AtomicBool, updates: &Updates) {
     let fail = |why: String| {
         tracing::warn!("screencast {uuid}: {why}");
-        let _ = updates.send(Update::Failed(why));
+        crate::say(updates, Update::Failed(why));
     };
     let conn = match Connection::connect_to_env() {
         Ok(c) => c,
@@ -93,10 +93,14 @@ pub fn run(uuid: &str, stop: &AtomicBool, updates: &Updates) {
         }
     }
     stream.close();
-    let _ = conn.flush();
+    if conn.flush().is_err() {
+        tracing::debug!("the Wayland connection was already gone");
+    }
     if let Some((quit, thread)) = state.reader.take() {
         quit.send();
-        let _ = thread.join();
+        if thread.join().is_err() {
+            tracing::warn!("the PipeWire reader panicked");
+        }
     }
 }
 
@@ -140,11 +144,11 @@ impl Dispatch<ZkdeScreencastStreamUnstableV1, ()> for State {
                 }
             }
             stream_ev::Event::Failed { error } => {
-                let _ = state.updates.send(Update::Failed(error));
+                crate::say(&state.updates, Update::Failed(error));
                 state.done = true;
             }
             stream_ev::Event::Closed => {
-                let _ = state.updates.send(Update::Closed);
+                crate::say(&state.updates, Update::Closed);
                 state.done = true;
             }
         }
