@@ -20,6 +20,8 @@ fixture = []
 
 [dependencies]
 alder-terminal-model = { path = "../model" }
+alder-tokens = { path = "../../../crates/alder-tokens" }
+vte4 = { version = "0.10", features = ["v0_78"] }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
