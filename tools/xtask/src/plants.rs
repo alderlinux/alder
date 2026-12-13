@@ -36,6 +36,33 @@ pub fn run(graph: &Graph, policy: &Policy, served: &[(String, String)]) -> Resul
     if !graph.check(policy, &with_plant).contains(expected) {
         return Err(format!("self-check missed: {expected}"));
     }
+    // #740: a permit made from a module the table does not list, and a public permit
+    // constructor the table does not list.
+    let defining = "pub struct PlantPermit(());\nimpl PlantPermit {\n    pub const fn confirmed() -> Self {\n        Self(())\n    }\n}\n";
+    let planted = |path: &str, text: &str| crate::permit::Source {
+        path: path.into(),
+        text: text.into(),
+    };
+    let rules = crate::permit::plant_rules();
+    let call = crate::permit::scan(
+        &rules,
+        &[
+            planted("plant/dialog.rs", defining),
+            planted("plant/unlisted.rs", "let p = PlantPermit::confirmed();\n"),
+        ],
+    );
+    let expected = "R7 one_owner: PlantPermit::confirmed is named in plant/unlisted.rs:1, which `[permit]` does not allow";
+    if !call.iter().any(|f| f == expected) {
+        return Err(format!("self-check missed: {expected}"));
+    }
+    let ctor = crate::permit::scan(
+        &std::collections::BTreeMap::new(),
+        &[planted("plant/dialog.rs", defining)],
+    );
+    let expected = "R7 one_owner: PlantPermit::confirmed (plant/dialog.rs) is a public permit constructor that `[permit]` does not list";
+    if !ctor.iter().any(|f| f == expected) {
+        return Err(format!("self-check missed: {expected}"));
+    }
     for (rule, tier, layer, dep_tier, dep_layer) in CASES {
         let mut copy = graph.clone();
         let mut policy = policy.clone();
