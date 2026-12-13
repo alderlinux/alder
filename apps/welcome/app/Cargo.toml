@@ -1,0 +1,32 @@
+[package]
+name = "alder-welcome"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder Welcome: the window that opens on the first sign-in"
+
+[[bin]]
+name = "alder-welcome"
+path = "src/main.rs"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[features]
+# `--fixture <name>`: show a model fixture instead of the machine's state. Off by default.
+fixture = []
+
+[dependencies]
+alder-welcome-model = { path = "../model" }
+alder-apps = { path = "../../../crates/alder-apps" }
+alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
+alder-config = { path = "../../../crates/alder-config" }
+alder-config-gio = { path = "../../../crates/alder-config-gio" }
+alder-domain = { path = "../../../crates/alder-domain" }
+alder-log = { path = "../../../crates/alder-log" }
+alder-tokens = { path = "../../../crates/alder-tokens" }
+alder-ui = { path = "../../../crates/alder-ui" }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+libadwaita = { version = "0.9", features = ["v1_5"] }

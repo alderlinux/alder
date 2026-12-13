@@ -74,6 +74,13 @@ podman run --rm "$img" bash -euc '
       gnome-console gnome-terminal gnome-system-monitor ptyxis nautilus gnome-text-editor kate konsole dolphin gwenview okular ark kcalc; do
     ! rpm -q "$pkg" >/dev/null 2>&1 || fail "$pkg is installed"
   done
+  # Welcome (#190): a binary, a launcher, an icon, and an autostart entry that opens it only while its switch is on.
+  test -x /usr/libexec/alder-welcome || fail "no alder-welcome"
+  grep -q "^Exec=/usr/libexec/alder-welcome --autostart" /etc/xdg/autostart/dev.alderlinux.Welcome.desktop || fail "Welcome is not started at sign-in"
+  grep -q "^Exec=/usr/libexec/alder-welcome$" /usr/share/applications/dev.alderlinux.Welcome.desktop || fail "Welcome has no launcher"
+  test -f /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Welcome.svg || fail "Welcome has no icon"
+  cfg=$(mktemp -d); mkdir -p "$cfg/alder/apps"; printf "show_at_sign_in = false\n" > "$cfg/alder/apps/welcome.toml"
+  XDG_CONFIG_HOME="$cfg" timeout 20 /usr/libexec/alder-welcome --autostart || fail "Welcome with its switch off must exit quietly (rc $?)"
   for d in org.gnome.Software org.gnome.tweaks org.gnome.Tweaks org.gnome.Extensions org.gnome.Console \
       org.gnome.Terminal org.gnome.SystemMonitor gnome-system-monitor-kde org.gnome.Nautilus org.gnome.TextEditor org.gnome.Ptyxis io.missioncenter.MissionCenter; do
     test ! -e /usr/share/applications/$d.desktop || fail "$d has a launcher"

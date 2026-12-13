@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome
+Comment=Open Welcome at sign-in while its switch is on
+Exec=/usr/libexec/alder-welcome --autostart
+Icon=dev.alderlinux.Welcome
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

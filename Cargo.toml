@@ -19,6 +19,8 @@ members = [
     "apps/settings/model",
     "apps/settings/app",
     "apps/terminal/model",
+    "apps/welcome/model",
+    "apps/welcome/app",
     "apps/terminal/app",
 ]
 # `crates/*` is today's flat layout; the ring directories hold Groves until #340 re-lays the rest out.
