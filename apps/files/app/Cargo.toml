@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Alder Files: the file browser on the desk (scaffold)"
+description = "Alder Files: the file browser on the desk"
 
 [[bin]]
 name = "alder-files"
@@ -19,6 +19,10 @@ layer = "app"
 fixture = []
 
 [dependencies]
+alder-command = { path = "../../../crates/alder-command" }
+alder-fileops = { path = "../../../crates/alder-fileops" }
+alder-tokens = { path = "../../../crates/alder-tokens" }
+alder-view = { path = "../../../crates/alder-view" }
 alder-files-model = { path = "../model" }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }

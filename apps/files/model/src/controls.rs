@@ -1,0 +1,260 @@
+//! Navigation shared by keys, places and the path bar. Command availability comes from
+//! the current browser, never from whether a particular button happened to be drawn.
+use std::collections::BTreeMap;
+
+use alder_command::{Chord, Command, CommandError, CommandId, CommandTable, Context, Keymap};
+use alder_fileops::{Name, Path};
+use alder_view::{
+    Action, ActionId, Crumb, Header, HeaderForm, IconName, Label, RowId, Sidebar, Text, Tool,
+    Trailing, ViewError,
+};
+
+use crate::{BrowserView, Event, Places, State};
+
+/// The number of columns in the Home grid in `15-files-home`.
+pub const COLUMNS: u16 = 6;
+
+/// The frame, with the last sidebar section pinned below the scrolling places.
+pub struct Controls {
+    /// Header actions, including the navigation buttons and the clickable path.
+    pub header: Header,
+    /// Scrollable sections with the original selection.
+    pub places: Sidebar,
+    /// The Trash section.
+    pub foot: Sidebar,
+    /// Every available shortcut, checked for ambiguity.
+    pub keys: Keymap,
+    app: Context,
+    grid: Context,
+    targets: BTreeMap<CommandId, Path>,
+}
+
+fn paths(places: &Places) -> Result<BTreeMap<CommandId, Path>, CommandError> {
+    let mut paths = BTreeMap::new();
+    if let Some(home) = &places.home {
+        paths.insert(CommandId::new("place.home")?, home.clone());
+        for folder in ["Projects", "Downloads", "Pictures"] {
+            let name = Name::new(folder)
+                .map_err(|e| CommandError::Shape(format!("invalid place: {e}")))?;
+            paths.insert(
+                CommandId::new(format!("place.{}", folder.to_ascii_lowercase()))?,
+                home.join(&name),
+            );
+        }
+    }
+    for g in &places.groves {
+        paths.insert(
+            CommandId::new(format!("place.g-{}", g.name))?,
+            g.home.clone(),
+        );
+    }
+    for v in &places.volumes {
+        paths.insert(
+            CommandId::new(format!("place.volume-{}", v.id.get()))?,
+            v.mount.clone(),
+        );
+    }
+    Ok(paths)
+}
+
+fn path_bar(path: &Path, home: Option<&Path>) -> Result<(Vec<Path>, HeaderForm), ViewError> {
+    let mut paths = vec![path.clone()];
+    let mut current = path.clone();
+    while Some(&current) != home {
+        let Some(parent) = current.parent() else {
+            break;
+        };
+        current = parent;
+        paths.push(current.clone());
+    }
+    paths.reverse();
+    let mut crumbs = Vec::new();
+    for p in &paths {
+        let (name, icon) = if Some(p) == home {
+            ("Home", Some(IconName::new("house")?))
+        } else {
+            (p.name().map_or("/", Name::as_str), None)
+        };
+        crumbs.push(Crumb {
+            icon,
+            text: Text::new(name),
+            label: Label::new(format!("Go to {name}"))?,
+        });
+    }
+    Ok((paths, HeaderForm::Path(crumbs)))
+}
+
+impl Controls {
+    /// Build the controls for this listing. Features outside grid navigation are
+    /// drawn disabled, not wired to commands that claim to do work.
+    ///
+    /// # Errors
+    /// Refuses malformed view names, selections or ambiguous commands.
+    pub fn new(state: &State, view: &BrowserView) -> Result<Self, CommandError> {
+        let app = Context::new("app")?;
+        let grid = Context::new("grid")?;
+        let mut commands = Vec::new();
+        for (id, name, key) in [
+            ("left", "Select left", "Left"),
+            ("right", "Select right", "Right"),
+            ("above", "Select above", "Up"),
+            ("below", "Select below", "Down"),
+            ("open", "Open selection", "Enter"),
+        ] {
+            commands.push(
+                Command::new(CommandId::new(id)?, name, grid.clone())?
+                    .with_chord(Chord::parse(key)?),
+            );
+        }
+        let up = Command::new(CommandId::new("up")?, "Parent folder", app.clone())?
+            .with_chord(Chord::parse("Backspace")?);
+        commands.push(if view.can_go_up { up } else { up.disabled() });
+        let mut tool = |id: &str,
+                        name: &str,
+                        icon: &str,
+                        key: Option<&str>,
+                        enabled,
+                        active|
+         -> Result<Tool, CommandError> {
+            let mut command = Command::new(CommandId::new(id)?, name, app.clone())?;
+            if let Some(key) = key {
+                command = command.with_chord(Chord::parse(key)?);
+            }
+            commands.push(if enabled { command } else { command.disabled() });
+            let mut action = Action::new(ActionId::new(id)?, Text::new(name), Label::new(name)?)
+                .with_icon(IconName::new(icon)?);
+            action.enabled = enabled;
+            Ok(Tool { action, active })
+        };
+        let (crumbs, form) = path_bar(&view.path, state.places.home.as_ref())?;
+        let header = Header {
+            form,
+            leading: vec![
+                tool(
+                    "back",
+                    "Back",
+                    "chevron-left",
+                    Some("Alt+Left"),
+                    view.can_go_back,
+                    false,
+                )?,
+                tool(
+                    "forward",
+                    "Forward",
+                    "chevron-right",
+                    Some("Alt+Right"),
+                    view.can_go_forward,
+                    false,
+                )?,
+            ],
+            trailing: vec![
+                tool("search", "Search", "search", None, false, false)?,
+                tool("grid", "Grid view", "layout-grid", None, true, true)?,
+                tool("list", "List view", "list", None, false, false)?,
+                tool("details", "Details pane", "panel-right", None, false, false)?,
+                tool("menu", "Main menu", "menu", None, false, false)?,
+            ],
+        };
+        let mut targets = paths(&state.places)?;
+        for (index, path) in crumbs.into_iter().enumerate() {
+            let id = CommandId::new(format!("path.{index}"))?;
+            commands.push(Command::new(
+                id.clone(),
+                format!("Go to {path}"),
+                app.clone(),
+            )?);
+            targets.insert(id, path);
+        }
+        let mut sections = view.sidebar.sections().to_vec();
+        for row in sections.iter_mut().flat_map(|s| &mut s.rows) {
+            let id = CommandId::new(format!("place.{}", row.id.as_str()))?;
+            row.enabled = targets.contains_key(&id);
+            let command = Command::new(id, row.title.as_str(), app.clone())?;
+            commands.push(if row.enabled {
+                command
+            } else {
+                command.disabled()
+            });
+            if let Trailing::Action(action) = &mut row.trailing {
+                action.enabled = false;
+                commands.push(
+                    Command::new(
+                        CommandId::new(action.id.as_str())?,
+                        action.label.as_str(),
+                        app.clone(),
+                    )?
+                    .disabled(),
+                );
+            }
+        }
+        let trash = sections.pop().ok_or(ViewError::UnknownSelection)?;
+        let foot = Sidebar::new(Label::new("Trash")?, None, vec![trash], None)?;
+        let places = Sidebar::new(
+            view.sidebar.label().clone(),
+            view.sidebar.brand().cloned(),
+            sections,
+            view.sidebar.selected().cloned(),
+        )?;
+        let keys = Keymap::new(CommandTable::new("dev.alderlinux.Files", commands)?, [])?;
+        Ok(Self {
+            header,
+            places,
+            foot,
+            keys,
+            app,
+            grid,
+            targets,
+        })
+    }
+
+    /// Resolve grid keys only when the grid has focus; Tab and buttons keep GTK semantics.
+    pub fn resolve(&self, chord: &Chord, in_grid: bool) -> Option<&CommandId> {
+        if in_grid {
+            self.keys
+                .resolve(&[self.grid.clone(), self.app.clone()], chord)
+        } else {
+            self.keys.resolve(std::slice::from_ref(&self.app), chord)
+        }
+    }
+
+    /// A sidebar button's location, if it has one in this browser.
+    pub fn place(&self, id: &RowId) -> Option<Event> {
+        let command = CommandId::new(format!("place.{}", id.as_str())).ok()?;
+        self.targets.get(&command).cloned().map(Event::GoTo)
+    }
+
+    /// A step in the header's path.
+    pub fn crumb(&self, index: usize) -> Option<Event> {
+        let command = CommandId::new(format!("path.{index}")).ok()?;
+        self.targets.get(&command).cloned().map(Event::GoTo)
+    }
+
+    /// Resolve the action against the live selection, not a position captured at bind time.
+    pub fn event(&self, state: &State, id: &CommandId) -> Option<Event> {
+        if !self.keys.table().get(id)?.enabled() {
+            return None;
+        }
+        let current = state.selection().first();
+        match id.as_str() {
+            "back" => Some(Event::Back),
+            "forward" => Some(Event::Forward),
+            "up" => Some(Event::Up),
+            "grid" => Some(Event::ViewChanged(crate::ViewMode::Grid)),
+            "open" => Some(Event::Activate(current?.clone())),
+            direction @ ("left" | "right" | "above" | "below") => {
+                let entries = state.entries();
+                let pos = current.and_then(|key| state.position(key));
+                let columns = usize::from(COLUMNS);
+                let next = match (pos, direction) {
+                    (None, _) => 0,
+                    (Some(i), "left") => i.checked_sub(1)?,
+                    (Some(i), "right") => i.checked_add(1)?,
+                    (Some(i), "above") => i.checked_sub(columns)?,
+                    (Some(i), _) => i.checked_add(columns)?,
+                };
+                Some(Event::Select(vec![entries.get(next)?.key()]))
+            }
+            _ => self.targets.get(id).cloned().map(Event::GoTo),
+        }
+    }
+}

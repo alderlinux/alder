@@ -1,6 +1,7 @@
 //! One Files browser. The edge runs [`Command`]s and sends back [`Event`]s; neither
 //! [`step`] nor [`view`] needs a filesystem, clock, or toolkit.
 
+pub mod controls;
 pub mod fixtures;
 mod messages;
 mod sidebar;
@@ -167,6 +168,23 @@ impl State {
         &self.selection
     }
 
+    /// Translate an entry identity to a position in the current display order.
+    pub fn position(&self, key: &EntryKey) -> Option<usize> {
+        self.entries()
+            .iter()
+            .position(|i| i.entry.stamp.id == key.id && i.entry.name == key.name)
+    }
+
+    /// A selection-only change need not rebuild the entire view.
+    pub fn selection_summary(&self) -> Option<Selection> {
+        let selected: Vec<_> = self
+            .selection
+            .iter()
+            .filter_map(|key| self.entries().get(self.position(key)?))
+            .collect();
+        Selection::new(&selected)
+    }
+
     fn reload(&mut self) -> Command {
         let Some(path) = self.current.as_ref() else {
             return Command::None;
@@ -231,11 +249,7 @@ impl State {
         let Some(path) = self.current() else {
             return Command::None;
         };
-        let Some(item) = self
-            .entries()
-            .iter()
-            .find(|i| i.entry.stamp.id == key.id && i.entry.name == key.name)
-        else {
+        let Some(item) = self.position(&key).and_then(|pos| self.entries().get(pos)) else {
             return Command::None;
         };
         let target = path.join(&key.name);
