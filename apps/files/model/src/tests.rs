@@ -626,6 +626,18 @@ fn local_devices_show_available_space_even_on_removable_media() -> TestResult {
 }
 
 #[test]
+fn a_blank_mount_name_cannot_hide_the_entire_listing() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    let volume = state.places.volumes.first_mut().ok_or("missing volume")?;
+    volume.label = Name::new("   ")?;
+    let id = RowId::new(format!("volume-{}", volume.id.get()))?;
+    let mount = volume.mount.clone();
+    let controls = controls_for(&state)?;
+    assert_eq!(controls.place(&id), Some(Event::GoTo(mount)));
+    Ok(())
+}
+
+#[test]
 fn failed_reads_are_not_empty_folders_and_unknown_trash_has_no_count() -> TestResult {
     let path = Path::parse("/example")?;
     let (state, cmd) = step(State::default(), Event::GoTo(path.clone()));

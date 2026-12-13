@@ -28,7 +28,7 @@ use std::{
 };
 
 const APP_ID: &str = "dev.alderlinux.Files";
-const USAGE: &str = "usage: alder-files [--scheme system|light|dark] [PATH]";
+const USAGE: &str = "usage: alder-files [--scheme system|light|dark] [[--folder] PATH]";
 
 /// What the command line asked for.
 struct Options {
@@ -85,7 +85,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
                     Some("system") => AppScheme::System,
                     Some("light") => AppScheme::Light,
                     Some("dark") => AppScheme::Dark,
-                    other => return Err(format!("--scheme: unknown scheme {other:?}")),
+                    _ => return Err("--scheme: expected system, light or dark".into()),
                 }
             }
             #[cfg(feature = "fixture")]
@@ -106,7 +106,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 )
             }
             path if requested.is_none() && !path.starts_with('-') => requested = Some(path),
-            other => return Err(format!("unknown or extra argument {other:?}")),
+            _ => return Err("unknown or extra argument".into()),
         }
     }
     #[cfg(feature = "fixture")]
@@ -125,7 +125,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 .map_err(|e| format!("--fixture {name:?}: {e}"))?;
                 (state, Some(tree))
             }
-            _ => return Err(format!("--fixture: unknown fixture {name:?}")),
+            _ => return Err("--fixture: unknown fixture".into()),
         };
         return prepare(state, tree, scheme)
             .map_err(|reason| format!("--fixture {name:?}: {reason}"));
@@ -340,6 +340,14 @@ mod tests {
             assert!(parse(&arguments).is_err());
         }
         Ok(())
+    }
+
+    #[test]
+    fn invalid_arguments_do_not_echo_paths_into_startup_logs() {
+        for first in ["/folder", "--scheme", "--fixture"] {
+            let result = parse(&args(&[first, "/private/folder"]));
+            assert!(matches!(result, Err(message) if !message.contains("/private/folder")));
+        }
     }
 
     #[test]

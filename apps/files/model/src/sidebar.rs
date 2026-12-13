@@ -83,12 +83,15 @@ fn device(volume: &Volume, show_eject: bool) -> Result<Row, ViewError> {
     } else {
         Trailing::Text(Text::new(format!("{} free", bytes(volume.free))))
     };
-    place(
-        &format!("volume-{id}"),
-        icon,
-        volume.label.as_str(),
-        trailing,
-    )
+    // A valid mount name can be all whitespace; the kit and command table
+    // require a nonblank accessible name. Keep the mount and row id intact.
+    let label = volume.label.as_str();
+    let title = if label.trim().is_empty() {
+        "Volume"
+    } else {
+        label
+    };
+    place(&format!("volume-{id}"), icon, title, trailing)
 }
 
 impl Places {

@@ -401,21 +401,33 @@ impl Browser {
             .update_property(&[gtk::accessible::Property::Label("Folder contents")]);
         let (foot, summary) = footer(&view);
         let select = self.clone();
+        // A refresh replaces the whole listing. Never interpret an old GTK
+        // position against the entries of a different snapshot.
+        let source = listing.widget().downgrade();
         selection.connect_selected_notify(move |s| {
+            if source.upgrade().is_none_or(|widget| !widget.is_mapped()) {
+                return;
+            }
             let keys = select.key_at(s.selected()).into_iter().collect();
             select.dispatch(Event::Select(keys));
             let message = select.state.borrow().selection_summary();
             summary.set_label(&message.map(|m| m.to_string()).unwrap_or_default());
         });
         let activate = self.clone();
-        let open = move |pos| {
-            if let Some(key) = activate.key_at(pos) {
+        let open = move |widget: &gtk::Widget, pos| {
+            if widget.is_mapped()
+                && let Some(key) = activate.key_at(pos)
+            {
                 activate.dispatch(Event::Activate(key));
             }
         };
         match &listing {
-            Listing::Grid(grid) => grid.connect_activate(move |_, pos| open(pos)),
-            Listing::List(list) => list.connect_activate(move |_, pos| open(pos)),
+            Listing::Grid(grid) => {
+                grid.connect_activate(move |grid, pos| open(grid.upcast_ref(), pos))
+            }
+            Listing::List(list) => {
+                list.connect_activate(move |list, pos| open(list.upcast_ref(), pos))
+            }
         };
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
