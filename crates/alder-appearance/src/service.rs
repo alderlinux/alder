@@ -618,7 +618,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
     let on_acquired = move |conn: gio::DBusConnection, _: &str| {
         for_acquired.borrow_mut().conn = Some(conn.clone());
         let for_portal = for_acquired.clone();
-        crate::portal::serve(&conn, move || {
+        crate::portal::serve(&conn, kde_path(KdeFile::Kdeglobals), move || {
             portal_values(&for_portal.borrow()).unwrap_or(alder_appearance_core::PortalValues {
                 color_scheme: 0,
                 accent: (0.0, 0.0, 0.0),
