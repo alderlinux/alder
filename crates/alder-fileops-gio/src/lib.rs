@@ -70,7 +70,8 @@ pub use devices::{Facts, GioDevices, device_of, diff, map_mount_error};
 pub use fs::GioFs;
 pub use recents::GioRecents;
 pub use servers::{
-    GioServers, LostPlaces, address_of_uri, gio_uri, map_connect_error, parse_state, render_state,
+    GioServers, LostPlaces, address_of_uri, gio_uri, map_connect_error, parse_state, reclassified,
+    render_state,
 };
 
 pub use alder_fileops::FsError as Error;

@@ -1,0 +1,93 @@
+################ untrusted certificate (the self-signed certificate is not in the system store)
+[  13.30] > connect https://10.0.2.2:8443/
+[  13.30]   connect -> Ok(ConnectId(1))
+[  13.42] SERVER EVENT Failed { id: ConnectId(1), error: NotTrusted }
+# (certificate now in the store, as an administrator would add it)
+################ smb
+# connect, then wrong passwords three times (asked again twice, then WrongCredentials)
+[  19.23] > connect smb://10.0.2.2/files
+[  19.23]   connect -> Ok(ConnectId(2))
+[  19.31] SERVER EVENT NeedsCredentials { id: ConnectId(2), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: true, password: true }, again: false }
+[  23.43]   answer -> Ok(())
+[  23.44] SERVER EVENT NeedsCredentials { id: ConnectId(2), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: true, password: true }, again: true }
+[  28.60]   answer -> Ok(())
+[  28.61] SERVER EVENT NeedsCredentials { id: ConnectId(2), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: true, password: true }, again: true }
+[  33.77]   answer -> Ok(())
+[  33.79] SERVER EVENT Failed { id: ConnectId(2), error: WrongCredentials }
+# connect again with the right password
+[  38.99]   connect -> Ok(ConnectId(3))
+[  39.06] SERVER EVENT NeedsCredentials { id: ConnectId(3), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: tru
+[  43.19]   answer -> Ok(())
+RAW mount-added files on 10.0.2.2
+[  43.21] SERVER EVENT Connected { id: ConnectId(3), place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("smb-share:server=10.0.2.2,share=files")]) }
+# list the place
+[  48.36] > ls /run/user/1000/gvfs/smb-share:server=10.0.2.2,share=files
+[  49.24]   1 entries: hello.txt
+# stop the server container: Lost, then Disconnected below the place
+  (stopped at 01:00:06)
+[  58.02] SERVER EVENT Lost { place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("smb-share:server=10.0.2.2,share=files")]), at: Mtime(1797123612526) }
+  (now 01:00:23)
+[  68.74] > ls /run/user/1000/gvfs/smb-share:server=10.0.2.2,share=files
+[  68.74]   error Disconnected(Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("smb-share:server=10.0.2.2,share=files")]))
+################ sftp
+# connect, then wrong passwords three times (asked again twice, then WrongCredentials)
+[  71.58] > connect sftp://10.0.2.2:2223/
+[  71.58]   connect -> Ok(ConnectId(4))
+[  71.66] SERVER EVENT NeedsCredentials { id: ConnectId(4), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: false, password: true }, again: false }
+[  75.78]   answer -> Ok(())
+[  75.83] SERVER EVENT NeedsCredentials { id: ConnectId(4), realm: "10.0.2.2", ask_for: AskFor { user: false, domain: false, password: true }, again: true }
+[  81.00]   answer -> Ok(())
+[  81.02] SERVER EVENT NeedsCredentials { id: ConnectId(4), realm: "10.0.2.2", ask_for: AskFor { user: false, domain: false, password: true }, again: true }
+[  86.21]   answer -> Ok(())
+[  86.23] SERVER EVENT Failed { id: ConnectId(4), error: WrongCredentials }
+# connect again with the right password
+[  91.44]   connect -> Ok(ConnectId(5))
+[  91.51] SERVER EVENT NeedsCredentials { id: ConnectId(5), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: fal
+[  95.65]   answer -> Ok(())
+RAW mount-added 10.0.2.2
+[  95.71] SERVER EVENT Connected { id: ConnectId(5), place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("sftp:host=10.0.2.2,port=2223")]) }
+# list the place
+[ 100.82] > ls /run/user/1000/gvfs/sftp:host=10.0.2.2,port=2223
+[ 100.83]   29 entries: .dockerenv app bin build_version command config defaults dev docker-mods etc home init
+# stop the server container: Lost, then Disconnected below the place
+  (stopped at 01:00:59)
+[ 104.28] SERVER EVENT Lost { place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("sftp:host=10.0.2.2,port=2223")]), at: Mtime(1797123658791) }
+  (now 01:01:15)
+[ 121.53] > ls /run/user/1000/gvfs/sftp:host=10.0.2.2,port=2223
+[ 121.53]   error Disconnected(Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("sftp:host=10.0.2.2,port=2223")]))
+################ https
+# connect, then wrong passwords three times (asked again twice, then WrongCredentials)
+[ 124.37] > connect https://10.0.2.2:8443/
+[ 124.37]   connect -> Ok(ConnectId(6))
+[ 124.49] SERVER EVENT NeedsCredentials { id: ConnectId(6), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: false, password: true }, again: false }
+[ 128.58]   answer -> Ok(())
+[ 128.62] SERVER EVENT NeedsCredentials { id: ConnectId(6), realm: "10.0.2.2", ask_for: AskFor { user: false, domain: false, password: true }, again: true }
+[ 133.76]   answer -> Ok(())
+[ 133.80] SERVER EVENT NeedsCredentials { id: ConnectId(6), realm: "10.0.2.2", ask_for: AskFor { user: false, domain: false, password: true }, again: true }
+[ 138.98]   answer -> Ok(())
+[ 139.04] SERVER EVENT Failed { id: ConnectId(6), error: WrongCredentials }
+# connect again with the right password
+[ 144.20]   connect -> Ok(ConnectId(7))
+[ 144.32] SERVER EVENT NeedsCredentials { id: ConnectId(7), realm: "10.0.2.2", ask_for: AskFor { user: true, domain: fal
+[ 148.41]   answer -> Ok(())
+RAW mount-added 10.0.2.2:8443
+[ 148.47] SERVER EVENT Connected { id: ConnectId(7), place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("dav:host=10.0.2.2,port=8443,ssl=true")]) }
+# list the place
+[ 153.64] > ls /run/user/1000/gvfs/dav:host=10.0.2.2,port=8443,ssl=true
+[ 153.65]   0 entries: 
+# stop the server container: Lost, then Disconnected below the place
+  (stopped at 01:01:52)
+[ 164.02] SERVER EVENT Lost { place: Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("dav:host=10.0.2.2,port=8443,ssl=true")]), at: Mtime(1797123718524) }
+  (now 01:02:08)
+[ 173.98] > ls /run/user/1000/gvfs/dav:host=10.0.2.2,port=8443,ssl=true
+[ 173.98]   error Disconnected(Path([Name("run"), Name("user"), Name("1000"), Name("gvfs"), Name("dav:host=10.0.2.2,port=8443,ssl=true")]))
+################ silent address
+[ 176.82] > connect smb://192.0.2.1/files
+[ 176.82]   connect -> Ok(ConnectId(8))
+[ 181.89] SERVER EVENT Failed { id: ConnectId(8), error: Unreachable { tried: ServerAddress { scheme: Smb, user: None, host: "192.0.2.1", port: None, path: "/files" }, after: 20s } }
+[ 200.04] > connect sftp://192.0.2.1:22/
+[ 200.04]   connect -> Ok(ConnectId(9))
+[ 218.05] SERVER EVENT Failed { id: ConnectId(9), error: Unreachable { tried: ServerAddress { scheme: Sftp, user: None, host: "192.0.2.1", port: Some(22), path: "/" }, after: 20s } }
+[ 223.22] > connect https://192.0.2.1:8443/
+[ 223.22]   connect -> Ok(ConnectId(10))
+[ 241.23] SERVER EVENT Failed { id: ConnectId(10), error: Unreachable { tried: ServerAddress { scheme: Https, user: None, host: "192.0.2.1", port: Some(8443), path: "/" }, after: 20s } }

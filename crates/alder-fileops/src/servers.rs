@@ -290,6 +290,11 @@ pub enum ConnectError {
     Refused,
     /// The server speaks something this system does not.
     NotSupported,
+    /// The server could not show who it is: a TLS certificate the system does not trust (a
+    /// self-signed WebDAV server), or an SSH host key that is not the one remembered. An SSH
+    /// host key seen for the first time is accepted and remembered, as `ssh -o
+    /// StrictHostKeyChecking=accept-new` does; asking about it is the Connect dialog's to design.
+    NotTrusted,
     Cancelled,
 }
 

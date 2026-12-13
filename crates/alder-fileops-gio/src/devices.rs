@@ -153,6 +153,9 @@ struct Shared {
 /// The adapter. Not `Send`-bound by the port; create it on the thread that runs the main loop.
 pub struct GioDevices {
     shared: Arc<Shared>,
+    /// GIO frees its volume monitor, and with it every handler connected to it, when the last
+    /// reference goes; this one keeps the signals coming for as long as the adapter lives.
+    _monitor: gio::VolumeMonitor,
 }
 
 impl Default for GioDevices {
@@ -180,7 +183,7 @@ fn facts_of(volume: &gio::Volume) -> Facts {
         let root = mount.root();
         let path = root.path()?;
         let info = root
-            .query_filesystem_info("filesystem:size,filesystem:free", gio::Cancellable::NONE)
+            .query_filesystem_info("filesystem::size,filesystem::free", gio::Cancellable::NONE)
             .ok()?;
         Some((
             path,
@@ -190,7 +193,7 @@ fn facts_of(volume: &gio::Volume) -> Facts {
     });
     let read_only = volume.get_mount().is_some_and(|m| {
         m.root()
-            .query_filesystem_info("filesystem:readonly", gio::Cancellable::NONE)
+            .query_filesystem_info("filesystem::readonly", gio::Cancellable::NONE)
             .is_ok_and(|i| i.boolean("filesystem::readonly"))
     });
     let ejectable = volume.can_eject()
@@ -212,6 +215,7 @@ fn facts_of(volume: &gio::Volume) -> Facts {
 impl GioDevices {
     pub fn new() -> GioDevices {
         GioDevices {
+            _monitor: gio::VolumeMonitor::get(),
             shared: Arc::new(Shared {
                 over: Mutex::new(Overlay::default()),
                 last: Mutex::new(Vec::new()),
@@ -225,6 +229,12 @@ impl GioDevices {
         let mut devices: Vec<Device> = monitor
             .volumes()
             .iter()
+            // An ejected stick leaves its empty drive behind for a moment as a volume called
+            // "Drive" (seen in the VM, #784); a drive with no medium is not a device to list.
+            .filter(|v| {
+                v.drive()
+                    .is_none_or(|d| !(d.is_media_removable() && !d.has_media()))
+            })
             .filter_map(|v| device_of(&facts_of(v)))
             .collect();
         devices.sort_by_key(|d| d.id);

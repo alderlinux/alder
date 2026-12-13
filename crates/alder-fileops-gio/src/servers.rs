@@ -206,6 +206,9 @@ impl Inner {
 pub struct GioServers {
     lost: LostPlaces,
     inner: Rc<RefCell<Inner>>,
+    /// GIO frees its volume monitor, and the handlers on it, when the last reference goes; this
+    /// one keeps `Lost` coming for as long as the adapter lives.
+    _monitor: gio::VolumeMonitor,
 }
 
 impl GioServers {
@@ -217,6 +220,7 @@ impl GioServers {
             .unwrap_or_default();
         GioServers {
             lost,
+            _monitor: gio::VolumeMonitor::get(),
             inner: Rc::new(RefCell::new(Inner {
                 next: 0,
                 pending: BTreeMap::new(),
@@ -266,6 +270,10 @@ impl GioServers {
                     return;
                 }
                 asking.set(true);
+                // The class handler runs after ours and answers `Unhandled`, which fails the
+                // mount before the person has seen the question. Our answer comes later, from
+                // `answer`, so the emission stops here.
+                op.stop_signal_emission_by_name("ask-password");
                 let ask_for = AskFor {
                     user: flags.contains(gio::AskPasswordFlags::NEED_USERNAME),
                     domain: flags.contains(gio::AskPasswordFlags::NEED_DOMAIN),
@@ -277,6 +285,38 @@ impl GioServers {
                     ask_for,
                     again: asks.get() > 1,
                 });
+            });
+        }
+        // Questions that are not about a password. GVfs asks them as multiple choice: the SSH
+        // host key seen for the first time offers "Log In Anyway", which is accepted (and
+        // remembered by ssh); anything else, such as a TLS certificate the system does not
+        // trust, is declined, and the connect ends as `NotTrusted`.
+        let untrusted = Rc::new(Cell::new(false));
+        {
+            let untrusted = untrusted.clone();
+            // gio-rs does not generate this signal, so it is connected by name.
+            op.connect_local("ask-question", false, move |values| {
+                let op = values.first()?.get::<gio::MountOperation>().ok()?;
+                let choices = values.get(2)?.get::<glib::StrV>().ok()?;
+                op.stop_signal_emission_by_name("ask-question");
+                match choices.iter().position(|c| c.as_str() == FIRST_USE_CHOICE) {
+                    Some(index) => {
+                        op.set_choice(i32::try_from(index).unwrap_or(0));
+                        op.reply(gio::MountOperationResult::Handled);
+                    }
+                    None => {
+                        // Answered as a refusal, not aborted: GVfs's WebDAV backend went on to
+                        // mount the share after an aborted certificate question (seen in the VM).
+                        untrusted.set(true);
+                        let no = choices
+                            .iter()
+                            .position(|c| DECLINE_CHOICES.contains(&c.as_str()))
+                            .unwrap_or(choices.len().saturating_sub(1));
+                        op.set_choice(i32::try_from(no).unwrap_or(1));
+                        op.reply(gio::MountOperationResult::Handled);
+                    }
+                }
+                None
             });
         }
         // The 20 seconds: a one-shot timer that cancels the mount, re-armed while the person is
@@ -300,36 +340,159 @@ impl GioServers {
                     tracing::info!(address = %tried.redacted(), kind = ?e.kind::<gio::IOErrorEnum>(), "connect failed");
                     ServerEvent::Failed {
                         id,
-                        error: map_connect_error(
-                            e.kind::<gio::IOErrorEnum>(),
-                            timed_out.get(),
-                            exhausted.get(),
-                            &tried,
-                        ),
+                        error: if untrusted.get() {
+                            ConnectError::NotTrusted
+                        } else {
+                            map_connect_error(
+                                reclassified(e.kind::<gio::IOErrorEnum>(), e.message()),
+                                timed_out.get(),
+                                exhausted.get(),
+                                &tried,
+                            )
+                        },
                     }
                 }
             };
+            let place = match &event {
+                ServerEvent::Connected { place, .. } => Some(place.clone()),
+                _ => None,
+            };
             inner.send(event);
+            drop(inner);
+            if let Some(place) = place {
+                probe(shared.clone(), lost.clone(), place);
+            }
         });
         Ok(id)
     }
 }
 
+/// GVfs's SMB backend reports a server that does not answer as a plain `Failed` whose text says
+/// "Connection timed out" (seen in the VM, #784); the kind alone would show it as refused.
+pub fn reclassified(kind: Option<gio::IOErrorEnum>, message: &str) -> Option<gio::IOErrorEnum> {
+    let text = message.to_lowercase();
+    let silent = ["timed out", "unreachable", "no route to host"]
+        .iter()
+        .any(|phrase| text.contains(phrase));
+    match kind {
+        Some(gio::IOErrorEnum::Failed) | None if silent => Some(gio::IOErrorEnum::HostUnreachable),
+        other => other,
+    }
+}
+
+/// Says a place is lost, once: a connection that dropped, or a mount that went away and was not
+/// ours to unmount.
+fn declare_lost(inner: &mut Inner, lost: &LostPlaces, place: Path) {
+    if inner.connected.contains_key(&place)
+        && !inner.leaving.contains(&place)
+        && lost.under(&place).is_none()
+    {
+        lost.mark(&place);
+        let at = Mtime::new(u64::try_from(glib::real_time() / 1000).unwrap_or(0));
+        tracing::warn!("a network connection was lost");
+        inner.send(ServerEvent::Lost { place, at });
+    }
+}
+
+/// The answer GVfs offers for an SSH host key it has not seen before.
+const FIRST_USE_CHOICE: &str = "Log In Anyway";
+/// What GVfs calls the answer that declines.
+const DECLINE_CHOICES: [&str; 3] = ["No", "Cancel Login", "Cancel"];
+
+/// How often a connected place is asked whether it still answers, and how many answers in a row
+/// must fail before it is `Lost`. GVfs keeps a mount whose server went away (the share stays
+/// listed and every call fails), so the unmount signal alone never says so (seen in the VM, #784).
+const PROBE_EVERY_SECONDS: u32 = 5;
+const PROBE_FAILURES: u8 = 2;
+/// How long one probe may take before it counts as a failure.
+const PROBE_PATIENCE_SECONDS: u32 = 8;
+
+/// Whether `error` from a probe says the server is not there, as opposed to a refusal of this one
+/// question (cancelled, no permission, or not found).
+fn server_gone(error: &glib::Error) -> bool {
+    !matches!(
+        error.kind::<gio::IOErrorEnum>(),
+        Some(
+            gio::IOErrorEnum::Cancelled
+                | gio::IOErrorEnum::PermissionDenied
+                | gio::IOErrorEnum::NotFound
+        )
+    )
+}
+
+/// Watches one connected place until it is lost, disconnected or forgotten.
+fn probe(inner: Rc<RefCell<Inner>>, lost: LostPlaces, place: Path) {
+    let file = crate::convert::file(&place);
+    let failures = Rc::new(Cell::new(0u8));
+    let busy = Rc::new(Cell::new(false));
+    glib::timeout_add_seconds_local(PROBE_EVERY_SECONDS, move || {
+        let watching = {
+            let inner = inner.borrow();
+            inner.connected.contains_key(&place)
+                && !inner.leaving.contains(&place)
+                && lost.under(&place).is_none()
+        };
+        if !watching {
+            return glib::ControlFlow::Break;
+        }
+        if busy.replace(true) {
+            return glib::ControlFlow::Continue;
+        }
+        let cancel = gio::Cancellable::new();
+        let patience = cancel.clone();
+        glib::timeout_add_seconds_local_once(PROBE_PATIENCE_SECONDS, move || patience.cancel());
+        let (inner, lost, place, failures, busy, file) = (
+            inner.clone(),
+            lost.clone(),
+            place.clone(),
+            failures.clone(),
+            busy.clone(),
+            file.clone(),
+        );
+        file.clone().query_info_async(
+            "standard::type",
+            gio::FileQueryInfoFlags::NONE,
+            glib::Priority::DEFAULT,
+            Some(&cancel.clone()),
+            move |result| {
+                busy.set(false);
+                // A probe that ran out of patience was cancelled by the timer above, which is a
+                // failure; one that was cancelled for any other reason cannot be told apart, and
+                // two in a row are needed anyway.
+                let failed = match &result {
+                    Ok(_) => false,
+                    Err(e) => server_gone(e) || cancel.is_cancelled(),
+                };
+                if failed {
+                    failures.set(failures.get().saturating_add(1));
+                    if failures.get() >= PROBE_FAILURES {
+                        declare_lost(&mut inner.borrow_mut(), &lost, place);
+                    }
+                } else {
+                    failures.set(0);
+                }
+            },
+        );
+        glib::ControlFlow::Continue
+    });
+}
+
+/// How long before `CONNECT_TIMEOUT` the mount is cancelled, so that the failure, which GVfs
+/// delivers a moment after the cancel, still arrives inside it (20.5 s was measured without).
+const CANCEL_EARLY: std::time::Duration = std::time::Duration::from_secs(2);
+
 fn arm(cancel: gio::Cancellable, asking: Rc<Cell<bool>>, timed_out: Rc<Cell<bool>>) {
-    glib::timeout_add_seconds_local_once(
-        u32::try_from(CONNECT_TIMEOUT.as_secs()).unwrap_or(20),
-        move || {
-            if cancel.is_cancelled() {
-                return;
-            }
-            if asking.get() {
-                arm(cancel, asking, timed_out);
-            } else {
-                timed_out.set(true);
-                cancel.cancel();
-            }
-        },
-    );
+    glib::timeout_add_local_once(CONNECT_TIMEOUT.saturating_sub(CANCEL_EARLY), move || {
+        if cancel.is_cancelled() {
+            return;
+        }
+        if asking.get() {
+            arm(cancel, asking, timed_out);
+        } else {
+            timed_out.set(true);
+            cancel.cancel();
+        }
+    });
 }
 
 fn connected(
@@ -562,13 +725,7 @@ impl Servers for GioServers {
                 else {
                     return;
                 };
-                let mut inner = inner.borrow_mut();
-                if inner.connected.contains_key(&place) && !inner.leaving.contains(&place) {
-                    lost.mark(&place);
-                    let at = Mtime::new(u64::try_from(glib::real_time() / 1000).unwrap_or(0));
-                    tracing::warn!("a network connection was lost");
-                    inner.send(ServerEvent::Lost { place, at });
-                }
+                declare_lost(&mut inner.borrow_mut(), &lost, place);
             });
             let seen = Rc::new(RefCell::new(
                 found().into_iter().map(|(_, a)| a).collect::<Vec<_>>(),
@@ -680,6 +837,20 @@ mod tests {
             m(Some(E::PermissionDenied), false, true),
             ConnectError::Unreachable { .. }
         ));
+    }
+
+    #[test]
+    fn a_silent_smb_server_is_unreachable_not_refused() {
+        use gio::IOErrorEnum as E;
+        let said = "Failed to mount Windows share: Connection timed out";
+        assert_eq!(
+            reclassified(Some(E::Failed), said),
+            Some(E::HostUnreachable)
+        );
+        assert_eq!(reclassified(None, said), Some(E::HostUnreachable));
+        let refused = "Failed to mount Windows share: Connection refused";
+        assert_eq!(reclassified(Some(E::Failed), refused), Some(E::Failed));
+        assert_eq!(reclassified(Some(E::Cancelled), said), Some(E::Cancelled));
     }
 
     #[test]
