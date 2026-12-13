@@ -234,6 +234,18 @@ impl Find {
         });
         self.query.add_controller(keys);
         let weak = Rc::downgrade(self);
+        self.replacement.connect_changed(move |_| {
+            // A replacement error belongs to the previous input, not the query.
+            // Restore the native count without restarting or moving the match.
+            if let Some(find) = weak.upgrade()
+                && let Some(search) = find.active.borrow().as_ref()
+                && !search.queued.get()
+                && search.context.occurrences_count() > 0
+            {
+                find.update_count(search);
+            }
+        });
+        let weak = Rc::downgrade(self);
         self.replacement.connect_activate(move |_| {
             if let Some(find) = weak.upgrade() {
                 find.replace(false);
@@ -735,6 +747,8 @@ mod tests {
             assert_eq!(find.count.text(), "Invalid replacement");
             assert!(!buffer.can_undo());
             find.replacement.set_text("dog");
+            assert_eq!(find.count.text(), "1 of 3");
+            assert!(!buffer.can_undo());
             view.set_editable(false);
             find.replace(true);
             assert!(!buffer.can_undo());
