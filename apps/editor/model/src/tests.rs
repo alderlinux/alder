@@ -580,11 +580,17 @@ impl TapeHistory {
         }
         for (&id, doc) in &before.docs {
             let Some(next) = after.docs.get(&id) else {
-                if doc.status != SaveState::Saved {
-                    prop_assert!(matches!(event, Event::Kept(target, r)
-                        if *target == id && self.keeps.get(&id) == Some(r)
-                            && doc.keeping == Some((*r, AfterKeep::Close))));
-                }
+                // A save may finish between Close and its Keep acknowledgement.
+                let clean_close = doc.status == SaveState::Saved
+                    && matches!(event, Event::Close(target) if *target == id);
+                let kept_close = matches!(event, Event::Kept(target, r)
+                    if *target == id && self.keeps.get(&id) == Some(r)
+                        && doc.keeping == Some((*r, AfterKeep::Close)));
+                prop_assert!(
+                    clean_close || kept_close,
+                    "unexpected removal on {:?}",
+                    event
+                );
                 self.last_closed = Some(id);
                 self.keeps.remove(&id);
                 self.writes.remove(&id);
@@ -742,7 +748,7 @@ proptest! {
     }
 
     #[test]
-    fn edited_text_survives_close_until_the_matching_keep(
+    fn ed1_no_edit_closed_away(
         from_fixture in any::<bool>(),
         tape in prop::collection::vec((0..19u8, any::<usize>(), 0..5u8, 0..4u8), 1..96),
     ) {
