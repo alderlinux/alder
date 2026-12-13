@@ -19,6 +19,8 @@ layer = "app"
 fixture = []
 
 [dependencies]
+alder-apps = { path = "../../../crates/alder-apps" }
+alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
 groves-core = { path = "../../../crates/core/groves-core" }
 alder-command = { path = "../../../crates/alder-command" }
 alder-view = { path = "../../../crates/alder-view" }

@@ -85,6 +85,33 @@ pub fn watch(port: &dyn Groves, name: GroveName, wake: impl Fn(Wake) + 'static) 
     }
 }
 
+/// Open the app, not the door to an existing grove: there is no name yet.
+pub fn open_app(port: &dyn Groves) -> Result<(), String> {
+    use alder_apps_gio::{Dirs, GioApps, GioLauncher};
+    let apps = GioApps::new(Dirs::from_environment());
+    // An app activation needs neither MIME handlers nor a preferred terminal.
+    let snapshot = alder_apps::open::Snapshot {
+        apps: alder_apps::Apps::list(&apps).map_err(|e| e.to_string())?,
+        ..Default::default()
+    };
+    launch(&snapshot, port, &GioLauncher::without_token())
+}
+
+fn launch(
+    snapshot: &alder_apps::open::Snapshot,
+    port: &dyn Groves,
+    launcher: &dyn alder_apps::open::Launcher,
+) -> Result<(), String> {
+    use alder_apps::{door::DoorApp, open};
+    let target = open::Target::App(DoorApp::Groves.app_id());
+    let offer = open::offers(&target, snapshot, &[])
+        .into_iter()
+        .find(|offer| offer.label == open::OpenLabel::Open)
+        .ok_or("Groves is not installed")?;
+    let plan = open::plan(&offer, snapshot, &[]).map_err(|e| format!("{e:?}"))?;
+    open::run(&plan, port, launcher).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +119,24 @@ mod tests {
         fake::Request,
         port::{PortError, Row},
     };
+
+    #[test]
+    fn new_grove_activates_the_app_not_a_named_grove() {
+        use alder_apps::{
+            AppEntry,
+            door::DoorApp,
+            open::{FakeLauncher, Launch, Snapshot},
+        };
+        let id = DoorApp::Groves.app_id();
+        let port = FakeGroves::unavailable();
+        let launcher = FakeLauncher::new();
+        let mut snapshot = Snapshot::default();
+        assert!(launch(&snapshot, &port, &launcher).is_err());
+        snapshot.apps.push(AppEntry::new(id.clone(), "Groves"));
+        launch(&snapshot, &port, &launcher).unwrap();
+        assert_eq!(launcher.launched(), [Launch::Activate(id)]);
+        assert!(port.requests().is_empty());
+    }
 
     fn stopped() -> (Rc<FakeGroves>, GroveName) {
         let row = Row {

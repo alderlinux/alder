@@ -7,6 +7,7 @@ pub mod backend;
 mod commands;
 mod groves;
 mod header;
+mod menu;
 mod window;
 
 use alder_terminal_model as model;
@@ -24,6 +25,8 @@ struct Options {
     state: model::State,
     #[cfg(feature = "fixture")]
     fixture: bool,
+    #[cfg(feature = "fixture")]
+    show_menu: bool,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -31,7 +34,11 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
     let (state, command) = model::step(state, model::Event::Started);
     match command {
         model::Command::None => (),
-        model::Command::ReadDefault
+        model::Command::ReadGrove(_)
+        | model::Command::ShowMenu
+        | model::Command::OpenGroves
+        | model::Command::Notice(_)
+        | model::Command::ReadDefault
         | model::Command::WatchGrove(..)
         | model::Command::StartGrove(..)
         | model::Command::Start(..)
@@ -46,6 +53,8 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         state,
         #[cfg(feature = "fixture")]
         fixture: false,
+        #[cfg(feature = "fixture")]
+        show_menu: false,
     })
 }
 
@@ -83,6 +92,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         let mut options =
             prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
         options.fixture = true;
+        options.show_menu = name == "new-tab-menu";
         return Ok(options);
     }
     prepare(model::State::default(), scheme)
@@ -162,6 +172,12 @@ mod tests {
         assert!(empty.fixture && empty.state == model::fixtures::empty());
         let host = parse(&args(&["--fixture", "host-only"])).unwrap();
         assert!(host.fixture && host.state == model::fixtures::host_only().unwrap());
+        let menu = parse(&args(&["--fixture", "new-tab-menu"])).unwrap();
+        assert!(
+            menu.fixture
+                && menu.show_menu
+                && menu.state == model::fixtures::new_tab_menu().unwrap()
+        );
         let tabs = parse(&args(&["--fixture", "three-tabs"])).unwrap();
         assert!(tabs.fixture && tabs.state == model::fixtures::three_tabs().unwrap());
         assert!(!parse(&[]).unwrap().fixture);

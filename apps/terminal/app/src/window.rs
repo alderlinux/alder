@@ -17,6 +17,7 @@ struct Window {
     window: glib::WeakRef<adw::ApplicationWindow>,
     header: Header,
     stack: gtk::Stack,
+    overlay: gtk::Overlay,
     sessions: BTreeMap<PaneId, Grid>,
     groves: Rc<dyn Groves>,
     waiting: BTreeMap<PaneId, groves::Pending>,
@@ -36,22 +37,57 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     header::install_style(&WidgetExt::display(&window), &tokens)?;
     let stack = gtk::Stack::new();
     stack.add_css_class("terminal-body");
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&stack));
+    let limit = tokens.app("dlg-width").ok_or("no menu size token")?.round() as i32;
+    let offset = tokens.app("tool").ok_or("no tool size token")?.round() as i32;
     let driver = Rc::new_cyclic(|weak: &Weak<RefCell<Window>>| {
         let target = weak.clone();
-        let header = Header::new(Rc::new(move |event| {
+        let send: header::SendEvent = Rc::new(move |event| {
             if let Some(driver) = target.upgrade() {
                 dispatch(&driver, event);
             }
-        }));
+        });
+        let load = weak.clone();
+        let menu = crate::menu::Menu::new(
+            commands.clone(),
+            send.clone(),
+            move || {
+                let Some(driver) = load.upgrade() else {
+                    return vec![];
+                };
+                let mut ui = driver.borrow_mut();
+                ui.refresh_targets();
+                ui.state.menu().to_vec()
+            },
+            limit,
+            offset,
+        );
+        let restore = weak.clone();
+        menu.popover.connect_closed(move |_| {
+            let restore = restore.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(driver) = restore.upgrade() {
+                    let ui = driver.borrow();
+                    if !ui.header.menu.popover.is_visible()
+                        && let Some(grid) = ui.focused_grid()
+                    {
+                        grid.grab_focus();
+                    }
+                }
+            });
+        });
+        let header = Header::new(send, menu);
         window.set_content(Some(&alder_ui::widgets::app_window(
             None,
             header.handle.upcast_ref(),
-            stack.upcast_ref(),
+            overlay.upcast_ref(),
         )));
         RefCell::new(Window {
             window: window.downgrade(),
             header,
             stack,
+            overlay,
             sessions: BTreeMap::new(),
             groves: groves::port(),
             waiting: BTreeMap::new(),
@@ -61,8 +97,23 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             fixture: options.fixture,
         })
     });
+    // A popover is a separate GTK native; its keys need the same table as the
+    // window. Only the window controller owns the driver, never the popover.
     let keys = driver.clone();
-    window.add_controller(commands.controller(move |event| dispatch(&keys, event)));
+    let receiver = Rc::downgrade(&driver);
+    let numbered = move |key| receiver.upgrade()?.borrow_mut().numbered(key);
+    let receiver = Rc::downgrade(&driver);
+    driver
+        .borrow()
+        .header
+        .menu
+        .popover
+        .add_controller(commands.clone().controller(numbered.clone(), move |event| {
+            if let Some(driver) = receiver.upgrade() {
+                shortcut(&driver, event);
+            }
+        }));
+    window.add_controller(commands.controller(numbered, move |event| shortcut(&keys, event)));
     let weak = Rc::downgrade(&driver);
     let settings = window.settings();
     let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |_| {
@@ -82,6 +133,16 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     #[cfg(feature = "fixture")]
     if options.fixture {
         driver.borrow_mut().show_fixture()?;
+        if options.show_menu {
+            let button = driver.borrow().header.menu.button.clone();
+            button.add_tick_callback(|button, _| {
+                if button.width() == 0 {
+                    return glib::ControlFlow::Continue;
+                }
+                button.popup();
+                glib::ControlFlow::Break
+            });
+        }
         window.present();
         return Ok(());
     }
@@ -90,6 +151,12 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         window.present();
     }
     Ok(())
+}
+
+fn shortcut(driver: &Rc<RefCell<Window>>, event: Event) {
+    let button = driver.borrow().header.menu.button.clone();
+    button.popdown();
+    dispatch(driver, event);
 }
 
 fn session_event(id: PaneId, report: Report) -> Event {
@@ -159,13 +226,53 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
         || before != ui.state.focused()
         || matches!(command, Command::Start(id, _) if ui.state.focused() == Some(id));
     match command {
+        Command::ShowMenu => {
+            let button = ui.header.menu.button.clone();
+            drop(ui);
+            button.popup();
+            return;
+        }
+        Command::OpenGroves => {
+            #[cfg(feature = "fixture")]
+            if ui.fixture {
+                return;
+            }
+            if let Err(reason) = groves::open_app(ui.groves.as_ref()) {
+                tracing::warn!(%reason,"cannot open Groves");
+                ui.notice(Text::new("Could not open Groves"));
+            }
+        }
+        Command::Notice(text) => ui.notice(text),
+        Command::ReadGrove(name) => {
+            let rows = ui.current_rows();
+            drop(ui);
+            dispatch(driver, Event::GroveRead(name, rows));
+            return;
+        }
         Command::ReadDefault => {
+            #[cfg(feature = "fixture")]
+            if ui.fixture {
+                let answer = ui.current_rows().into_iter().find(|row| row.is_default);
+                drop(ui);
+                dispatch(driver, Event::DefaultRead(Ok(answer)));
+                return;
+            }
             let answer = ui.groves.default_grove();
             drop(ui);
             dispatch(driver, Event::DefaultRead(answer));
             return;
         }
         Command::WatchGrove(id, name) => {
+            #[cfg(feature = "fixture")]
+            if ui.fixture {
+                // A recorded choice can show a fresh grid, never request Start.
+                drop(ui);
+                dispatch(
+                    driver,
+                    Event::GroveStatus(id, Some(groves_core::port::GroveState::Running)),
+                );
+                return;
+            }
             let weak = Rc::downgrade(driver);
             let pending = groves::watch(ui.groves.as_ref(), name, move |wake| {
                 let weak = weak.clone();
@@ -179,7 +286,7 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
             if let Err(error) = ui.add_grid(id, false) {
                 tracing::error!(?id, %error, "could not open tab");
                 drop(ui);
-                dispatch(driver, Event::SessionExited(id));
+                dispatch(driver, Event::SpawnFailed(id));
                 return;
             }
         }
@@ -217,6 +324,58 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
 }
 
 impl Window {
+    fn numbered(&mut self, key: model::MenuKey) -> Option<Event> {
+        if !self.header.menu.popover.is_visible() {
+            self.refresh_targets();
+        }
+        self.state.menu_choice(key)
+    }
+
+    fn current_rows(&self) -> Vec<groves_core::port::GroveInfo> {
+        #[cfg(feature = "fixture")]
+        if self.fixture {
+            return self
+                .state
+                .menu()
+                .iter()
+                .map(|row| row.info.clone())
+                .collect();
+        }
+        self.groves.list().unwrap_or_default()
+    }
+
+    fn refresh_targets(&mut self) {
+        #[cfg(feature = "fixture")]
+        if self.fixture {
+            return;
+        }
+        let rows = self.current_rows();
+        self.state = model::step(std::mem::take(&mut self.state), Event::TargetsChanged(rows)).0;
+    }
+
+    fn notice(&self, text: Text) {
+        let layer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        layer.set_halign(gtk::Align::Center);
+        layer.set_valign(gtk::Align::End);
+        let weak = layer.downgrade();
+        let overlay = self.overlay.downgrade();
+        let toast = alder_view::Toast {
+            text,
+            tone: alder_view::Tone::Warn,
+            undo: None,
+        };
+        layer.append(&alder_ui::widgets::toast(
+            &toast,
+            |_| {},
+            move || {
+                if let (Some(overlay), Some(layer)) = (overlay.upgrade(), weak.upgrade()) {
+                    overlay.remove_overlay(&layer);
+                }
+            },
+        ));
+        self.overlay.add_overlay(&layer);
+    }
+
     fn style(&self) -> Result<Style, String> {
         Style::from_tokens(
             &self.tokens,
@@ -272,6 +431,13 @@ impl Window {
         Ok(())
     }
 
+    fn focused_grid(&self) -> Option<gtk::Widget> {
+        self.state
+            .focused()
+            .and_then(|id| self.sessions.get(&id))
+            .and_then(Backend::widget)
+    }
+
     fn render(&mut self, focus: bool) -> Result<(), String> {
         match model::view(&self.state).map_err(|e| e.to_string())? {
             WindowView::Empty(view) => {
@@ -296,12 +462,7 @@ impl Window {
                 if !focus {
                     return Ok(());
                 }
-                let grid = self
-                    .state
-                    .focused()
-                    .and_then(|id| self.sessions.get(&id))
-                    .and_then(Backend::widget)
-                    .ok_or("no grid for focused pane")?;
+                let grid = self.focused_grid().ok_or("no grid for focused pane")?;
                 self.stack.set_visible_child(&grid);
                 grid.grab_focus();
             }

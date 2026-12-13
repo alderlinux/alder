@@ -61,7 +61,7 @@ proptest! {
                     8 => Event::CommandFinished(pane), 9 => Event::CommandStarted(pane),
                     10 => Event::Title(pane, Text::new("build")),
                     11 => Event::Directory(pane, PathBuf::from("/work")),
-                    12 => Event::TargetsChanged(vec![Target::Host]),
+                    12 => Event::TargetsChanged(vec![]),
                     _ => Event::Started,
                 }
             };

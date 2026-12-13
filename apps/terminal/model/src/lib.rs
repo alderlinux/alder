@@ -3,6 +3,8 @@
 
 pub mod fixtures;
 mod grove;
+mod menu;
+pub use menu::{MenuGrove, MenuKey};
 mod tree;
 mod view;
 use alder_view::{Dye, Monogram, Text};
@@ -72,6 +74,7 @@ pub struct Session {
     pub directory: Option<PathBuf>,
     /// Waiting for Groves, before a child can receive input.
     waiting: Option<grove::Wait>,
+    selection: menu::Selection,
     /// A command started in this pane and has not finished yet.
     pub running: bool,
 }
@@ -104,13 +107,16 @@ pub struct State {
     tabs: BTreeMap<TabId, Tab>,
     active: Option<TabId>,
     sequence: u64,
-    groves: Vec<Target>,
+    groves: Vec<MenuGrove>,
 }
 
 impl State {
-    /// New-tab targets in supplied grove order, then the host, even with no groves.
+    /// New-tab targets in menu order, then the host, even with no groves.
     pub fn targets(&self) -> impl Iterator<Item = &Target> {
-        self.groves.iter().chain(std::iter::once(&Target::Host))
+        self.groves
+            .iter()
+            .map(|row| &row.target)
+            .chain(std::iter::once(&Target::Host))
     }
     /// The focused leaf across the entire window.
     pub fn focused(&self) -> Option<PaneId> {
@@ -159,9 +165,12 @@ impl State {
     fn event(&mut self, event: Event) -> Command {
         match event {
             Event::Started => (),
-            Event::TargetsChanged(targets) => {
-                self.groves = targets.into_iter().filter(|t| *t != Target::Host).collect()
-            }
+            Event::TargetsChanged(targets) => self.groves = menu::ordered(targets),
+            Event::ChooseHost => return self.explicit_tab(Target::Host),
+            Event::ChooseGrove(name) => return Command::ReadGrove(name),
+            Event::GroveRead(name, rows) => return self.choose(name, rows),
+            Event::ShowMenu => return Command::ShowMenu,
+            Event::OpenGroves => return Command::OpenGroves,
             Event::NewDefaultTab => return Command::ReadDefault,
             Event::DefaultRead(answer) => return self.open_default(answer),
             Event::GroveStatus(id, status) => return self.grove_status(id, status, false),
@@ -308,6 +317,7 @@ impl Session {
             title: Text::new(""),
             directory: None,
             waiting: None,
+            selection: menu::Selection::Automatic,
             running: false,
         }
     }
@@ -318,8 +328,18 @@ impl Session {
 pub enum Event {
     /// Window activation; does not implicitly start a shell.
     Started,
-    /// Replace the available grove targets, preserving their supplied order.
-    TargetsChanged(Vec<Target>),
+    /// Replace the menu snapshot, leaving existing sessions alone.
+    TargetsChanged(Vec<GroveInfo>),
+    /// Explicit request for the host.
+    ChooseHost,
+    /// The menu or a shortcut selected this grove by name.
+    ChooseGrove(GroveName),
+    /// Current port rows for a named choice; an unavailable service yields no rows.
+    GroveRead(GroveName, Vec<GroveInfo>),
+    /// Open the chooser from the keyboard.
+    ShowMenu,
+    /// Hand off creation to Groves.
+    OpenGroves,
     /// Open a window's first tab or another tab without specifying a place.
     NewDefaultTab,
     /// Answer to one new tab request, never cached as a preference.
@@ -375,6 +395,14 @@ pub enum Event {
 pub enum Command {
     /// No further work.
     None,
+    /// Revalidate the selected name, not its former position.
+    ReadGrove(GroveName),
+    /// Present the same chooser as the arrow button.
+    ShowMenu,
+    /// Ask the launcher to open Groves.
+    OpenGroves,
+    /// An explicit choice failed; do not substitute another session.
+    Notice(Text),
     /// Ask Groves for the current default.
     ReadDefault,
     /// Subscribe to the named grove and recheck it, closing the lookup/watch race.

@@ -527,6 +527,8 @@ dependencies = [
 name = "alder-terminal"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
  "alder-command",
  "alder-domain",
  "alder-log",
