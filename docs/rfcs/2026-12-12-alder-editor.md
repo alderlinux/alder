@@ -238,8 +238,9 @@ A small service on the **system** bus, started by D-Bus activation through syste
         sent             false when there is no such process any more; nothing was sent
 
       Asks polkit (action dev.alderlinux.admin.end-process), then opens the process, reads its
-      start time again and signals it through that handle. Refused for pid 1, a kernel thread
-      and the helper itself.
+      start time again and signals it through that handle. Refused for pid 0, pid 1, a kernel
+      thread and the helper itself (the Refused message then begins with protected-process; a
+      signal other than the two begins with bad-signal).
     -->
     <method name="SignalProcess">
       <arg name="pid" type="u" direction="in"/>
@@ -345,7 +346,7 @@ What would change these: a reading of gvfsd-admin as above; a second app that ne
 
 **Not verified, and where each is checked:**
 
-- That `openat2`'s `RESOLVE_NO_SYMLINKS` behaves as AD2 needs on the image's kernel, that a temporary file can be given the target's SELinux label before the rename, and that the hardened unit can still write `/etc` under Fedora's policy: [#763](https://github.com/alderlinux/alder/issues/763), in the VM with SELinux enforcing.
+- That `openat2`'s `RESOLVE_NO_SYMLINKS` behaves as AD2 needs on the image's kernel, that a temporary file can be given the target's SELinux label before the rename, and that the hardened unit can still write `/etc` under Fedora's policy: [#763](https://github.com/alderlinux/alder/issues/763), in the VM with SELinux enforcing. **Checked** (13 December 2026, [evidence](../evidence/apps/editor/admind-vm.md)): all three hold. One correction to the unit the RFC left open: `RestrictSUIDSGID=yes` must not be set, because its seccomp filter cannot read the mode inside `openat2`'s argument struct and so makes `openat2` fail with `ENOSYS`.
 - That polkit shows a message supplied by a root caller, and that Plasma's agent presents it: the same issue.
 - gvfsd-admin's grant, as said under Alternatives: not read.
 - bootc's treatment of `/etc` on rollback: acceptance test 8.

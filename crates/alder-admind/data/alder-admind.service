@@ -1,0 +1,43 @@
+[Unit]
+Description=Alder administrator helper (dev.alderlinux.Admin1)
+Documentation=https://github.com/alderlinux/alder/blob/main/docs/rfcs/2026-12-12-alder-editor.md
+
+[Service]
+Type=dbus
+BusName=dev.alderlinux.Admin1
+ExecStart=/usr/libexec/alder-admind
+# Runs as root, writes one file below /etc or signals one process, and nothing else. It exits by
+# itself thirty seconds after the last call.
+User=root
+
+# No network at all (the system bus is a file socket and still works), no home folders, and /etc the
+# only place it may write.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+# Not RestrictSUIDSGID=yes: its seccomp filter cannot read the mode in openat2's argument struct, so it
+# makes openat2, which every path here goes through, fail with ENOSYS (found in the dev VM).
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+NoNewPrivileges=yes
+UMask=0077
+
+# Only what the two methods need: CAP_CHOWN and CAP_FOWNER to give a replacement the owner, group and
+# mode of the file it replaces; CAP_DAC_OVERRIDE to read and write below /etc whoever owns it;
+# CAP_KILL to signal another user's process.
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_KILL
+AmbientCapabilities=

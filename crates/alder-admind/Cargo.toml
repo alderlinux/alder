@@ -1,0 +1,29 @@
+[package]
+name = "alder-admind"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The privileged helper: owns dev.alderlinux.Admin1 on the system bus, runs as root, and writes one file below /etc or signals one process for a caller polkit has authorised."
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[[bin]]
+name = "alder-admind"
+path = "src/main.rs"
+
+[dependencies]
+alder-admin = { path = "../alder-admin" }
+alder-admin-client = { path = "../alder-admin-client" }
+alder-domain = { path = "../alder-domain" }
+alder-log = { path = "../alder-log" }
+gio = "0.22"
+glib = "0.22"
+rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"

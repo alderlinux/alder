@@ -1,0 +1,18 @@
+[package]
+name = "alder-admin"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The privileged helper's contract and logic with no bus and no root: the path rule (admit), the answers and refusals, the ports Admin, Backend, Tree, Processes and Authority with in-memory fakes, the write and signal procedures. No I/O."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["sha2"]
+
+[dependencies]
+sha2 = "0.10"
+
+[dev-dependencies]
+proptest = "1"

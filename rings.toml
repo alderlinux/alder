@@ -33,6 +33,7 @@ alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-
 "dev.alderlinux.Notifyd" = "alder-notifyd"
 "org.freedesktop.Notifications" = "alder-notifyd"
 "dev.alderlinux.Backup1" = "alder-backupd"
+"dev.alderlinux.Admin1" = "alder-admind"
 "org.kde.StatusNotifierWatcher" = "alder-tray"
 "org.kde.StatusNotifierHost-<pid>" = "alder-tray"
 

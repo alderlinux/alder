@@ -1,0 +1,51 @@
+<node>
+  <interface name="dev.alderlinux.Admin1">
+    <!-- The interface version: 1. -->
+    <property name="Version" type="u" access="read"/>
+
+    <!--
+      Replace the bytes of one regular file strictly below /etc, or create it.
+
+        path      absolute and normalised; no ".", ".." or empty component
+        expected  the SHA-256, in lower-case hexadecimal, of the bytes the caller believes are
+                  on disk; "" means the file must not exist, and it is created (root:root, 0644)
+        content   a file descriptor open for reading, positioned at the start of the new bytes;
+                  at most 8 MiB are read
+        written   the SHA-256 of the bytes now on disk
+
+      The write is: check the path; ask polkit (action dev.alderlinux.admin.write-file); open
+      the folder without following any link; compare the hash; write a temporary file beside the
+      target with the target's owner, group, mode and security label; sync; rename; sync the folder.
+
+      Errors, all under dev.alderlinux.Admin1.Error: NotAuthorized; Changed (the hash on disk
+      is not `expected`; nothing was written); Refused, whose message begins with one of
+      outside-etc, bad-path, is-a-link, not-a-file, too-large; Failed (the file is as it was).
+    -->
+    <method name="WriteFile">
+      <arg name="path" type="s" direction="in"/>
+      <arg name="expected" type="s" direction="in"/>
+      <arg name="content" type="h" direction="in"/>
+      <arg name="written" type="s" direction="out"/>
+    </method>
+
+    <!--
+      Send one signal to one process, for Monitor's End and Force quit.
+
+        pid, start_time  the process, as alder-proc names it: the start time is field 22 of
+                         /proc/<pid>/stat. A pid with another start time is another process.
+        signal           "terminate" or "kill"
+        sent             false when there is no such process any more; nothing was sent
+
+      Asks polkit (action dev.alderlinux.admin.end-process), then opens the process, reads its
+      start time again and signals it through that handle. Refused for pid 1, a kernel thread
+      and the helper itself (the Refused message then begins with protected-process; a signal
+      other than the two begins with bad-signal).
+    -->
+    <method name="SignalProcess">
+      <arg name="pid" type="u" direction="in"/>
+      <arg name="start_time" type="t" direction="in"/>
+      <arg name="signal" type="s" direction="in"/>
+      <arg name="sent" type="b" direction="out"/>
+    </method>
+  </interface>
+</node>
