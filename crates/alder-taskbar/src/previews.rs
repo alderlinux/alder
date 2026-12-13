@@ -90,16 +90,28 @@ impl Previews {
 
 /// The pointer entered the icon `button` of `app` (which has windows).
 pub fn enter(shared: &Shared, app: &AppId, button: &gtk::Button) {
-    if let Some(p) = shared.borrow_mut().previews.as_mut() {
+    // GTK sends enter to the buttons of a bar while `App::apply` rebuilds it, with `shared`
+    // borrowed: do it on the next idle then (#859).
+    let Ok(mut inner) = shared.try_borrow_mut() else {
+        let (s, a, b) = (shared.clone(), app.clone(), button.clone());
+        glib::idle_add_local_once(move || enter(&s, &a, &b));
+        return;
+    };
+    if let Some(p) = inner.previews.as_mut() {
         p.anchor = Some(button.clone().upcast());
     }
+    drop(inner);
     send(shared, Event::Enter(app.clone()));
 }
 
 /// Feed the hover machine, act on what it says, and arm its timer.
 pub fn send(shared: &Shared, event: Event) {
     let command = {
-        let mut a = shared.borrow_mut();
+        let Ok(mut a) = shared.try_borrow_mut() else {
+            let (s, e) = (shared.clone(), event);
+            glib::idle_add_local_once(move || send(&s, e));
+            return;
+        };
         let (next, command) = preview::step(&a.hover, &event, now());
         a.hover = next;
         command
