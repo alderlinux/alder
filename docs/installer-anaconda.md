@@ -1,6 +1,6 @@
 # An offline Anaconda installer for First Boot
 
-**#999, 14 December 2026 · source review only.** For [#997](https://github.com/alderlinux/alder/issues/997), try **Image Builder `generic-iso` + local Anaconda WebUI + an embedded Alder bootc image** first. Upstream documents the parts, not a successful offline Alder install. No image built, VM booted or disk tested here. This is a private prototype recommendation, not a release decision or a new front end (#212).
+**#999, 14 December 2026 · source review only.** For the [private media prototype](https://github.com/alderlinux/alder/issues/1002) and [installation rehearsal](https://github.com/alderlinux/alder/issues/997), try **Image Builder `generic-iso` + local Anaconda WebUI + an embedded Alder bootc image** first. Upstream documents the parts, not a successful offline Alder install. No image built, VM booted or disk tested here. This is a private prototype recommendation, not a release decision or a new front end (#212).
 
 ## What the evidence covers
 
@@ -37,7 +37,7 @@ Disposable file-backed UEFI VMs only, read-only ISO, **no host storage or passth
 | Two disks | Repeat with a bootable synthetic bystander with known data and its own ESP. Verify it is byte-identical to its pre-install state, then boot it independently. Target must boot alone with fresh firmware variables and its own EFI files. |
 | Layout and trust | Check one LUKS2 volume, zstd btrfs, separate root and `/var/home` subvolumes ([#253](https://github.com/alderlinux/alder/issues/253)). Repeat with Secure Boot. Separately allow test updates: signed A → B → A, reject an untrusted update, compare home marker checksum and subvolume ID. This does not test reinstall preservation. |
 
-Missing signing or firmware coverage is **unverified**, not a pass. Require the installed-system evidence before recommending hardware. Reference-laptop qualification and signed, checksummed media (#158), image signing/provenance (#68) and promotion of the same digest (#157) remain separate. The [base](rfcs/2026-12-10-base-image-and-updates.md) and [release](rfcs/2026-12-10-releases-and-signing.md) RFCs remain drafts.
+Keep installer and desktop verdicts separate. The [release inventory](evidence/first-boot/desktop-inventory.md) identifies missing desktop applications. Record the exact point reached even if the session is not yet usable. Missing signing or firmware coverage is **unverified**, not a pass. Require the installed-system evidence before recommending hardware. Reference-laptop qualification and signed, checksummed media (#158), image signing/provenance (#68) and promotion of the same digest (#157) remain separate. The [base](rfcs/2026-12-10-base-image-and-updates.md) and [release](rfcs/2026-12-10-releases-and-signing.md) RFCs remain drafts.
 
 [atomic]: https://github.com/rhinstaller/anaconda-webui/blob/94/docs/release-notes/release-notes.rst?plain=1#L6-L36
 [select]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/anaconda.py#L155-L232
