@@ -28,9 +28,8 @@ impl Window {
             return;
         }
         if self.state.focused().is_some() {
-            self.opening = None;
+            self.finish_opening();
         }
-        self.targets(vec![]);
         self.popup = self.begin();
         let lookup = self.popup.clone();
         let now = Instant::now();
@@ -39,6 +38,7 @@ impl Window {
             let rows = groves::rows(lookup.as_deref(), None, end).await;
             if let Some(driver) = driver.upgrade() {
                 let mut ui = driver.borrow_mut();
+                ui.menu_task = None;
                 if ui.header.menu.popover.is_visible() {
                     ui.targets(rows);
                     fill(ui.state.menu().to_vec());
@@ -47,19 +47,35 @@ impl Window {
         }));
     }
 
-    pub(super) fn numbered(&mut self, driver: Weak<RefCell<Self>>, key: MenuKey) -> Option<Event> {
-        #[cfg(feature = "fixture")]
-        if self.fixture {
-            return self.state.menu_choice(key);
+    // Key propagation is synchronous. Bind digits to the last complete default
+    // or menu snapshot; additions and reordering wait for the next refresh.
+    // Never apply an old mapping to a popup that hasn't received its rows yet.
+    pub(super) fn numbered(&self, key: MenuKey) -> Option<Event> {
+        if self.header.menu.popover.is_visible() && self.menu_task.is_some() {
+            return None;
         }
-        if self.header.menu.popover.is_visible() {
-            return self.state.menu_choice(key);
+        self.state.menu_choice(key)
+    }
+
+    fn start_opening(&mut self, task: groves::Task) {
+        self.opening = Some(task);
+        self.search = None;
+        // A popover can restore focus before its closed handler runs. Exclude
+        // every grid from focus traversal until the model has a destination.
+        self.stack.set_can_focus(false);
+        self.overlay.set_focusable(true);
+        if !self.header.menu.popover.is_visible() {
+            self.overlay.grab_focus();
         }
-        // An unassigned shortcut must not cancel the first tab of the window.
-        if self.state.focused().is_some() {
-            self.read(driver, Read::Numbered(key));
+    }
+
+    pub(super) fn finish_opening(&mut self) -> bool {
+        if self.opening.take().is_none() {
+            return false;
         }
-        None
+        self.overlay.set_focusable(false);
+        self.stack.set_can_focus(true);
+        true
     }
 
     pub(super) fn read(&mut self, driver: Weak<RefCell<Self>>, read: Read) {
@@ -67,7 +83,7 @@ impl Window {
         if matches!(read, Read::Default) && self.groves.full() {
             return;
         }
-        self.opening = None;
+        self.finish_opening();
         let lookup = if matches!(read, Read::Named(..)) && self.header.menu.popover.is_visible() {
             self.popup.take()
         } else {
@@ -76,13 +92,101 @@ impl Window {
         let now = Instant::now();
         let end = now.checked_add(groves::WAIT).unwrap_or(now);
         let initial = now.checked_add(groves::INITIAL).unwrap_or(now);
-        self.opening = Some(groves::Task::new(async move {
-            let Some(event) = read.answer(lookup.as_deref(), initial).await else {
-                return;
-            };
+        self.start_opening(groves::Task::new(async move {
+            let (event, snapshot) = read.answer(lookup.as_deref(), initial).await;
             if let Some(driver) = driver.upgrade() {
+                if let Some(rows) = snapshot {
+                    let mut ui = driver.borrow_mut();
+                    if !ui.header.menu.popover.is_visible() || ui.menu_task.is_some() {
+                        ui.targets(rows);
+                    }
+                }
                 deliver(&driver, event, lookup.map(|lookup| (lookup, end)));
             }
         }));
+    }
+}
+
+#[cfg(all(test, feature = "fixture"))]
+mod tests {
+    use super::super::*;
+    use gtk::gdk::{Key, ModifierType as M};
+    use libadwaita::gio;
+
+    // Run alone with a private display and bus. The fixture only replays grids;
+    // the delayed responses below never request a worker or start a child.
+    #[test]
+    fn unresolved_choices_keep_input_off_the_host() {
+        if std::env::var("ALDER_TEST_TERMINAL_FOCUS").as_deref() != Ok("1") {
+            return;
+        }
+        adw::init().unwrap();
+        let app = adw::Application::builder()
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        app.register(gio::Cancellable::NONE).unwrap();
+        let options = crate::parse(&["--fixture".into(), "host-only".into()]).unwrap();
+        let (window, driver) = build(&app, &options).unwrap();
+        driver.borrow_mut().show_fixture(false).unwrap();
+        window.present();
+        let drain = || {
+            let context = glib::MainContext::default();
+            while context.iteration(false) {}
+        };
+        drain();
+        let focus = || RootExt::focus(&window).unwrap();
+        let host = driver.borrow().focus_target().unwrap();
+        let sink = driver.borrow().overlay.clone().upcast::<gtk::Widget>();
+        assert_eq!(focus(), host);
+
+        let button = driver.borrow().header.menu.button.clone();
+        button.popup();
+        drain();
+        driver
+            .borrow_mut()
+            .start_opening(groves::Task::new(std::future::pending()));
+        button.popdown();
+        drain();
+        assert_eq!(focus(), sink);
+        assert!(!host.grab_focus());
+        let name = groves_core::kernel::GroveName::parse("gone").unwrap();
+        dispatch(
+            &driver,
+            Event::GroveRead(name, model::Placement::Tab, vec![]),
+        );
+        assert_eq!(focus(), host);
+
+        let queue_default = || {
+            let weak = Rc::downgrade(&driver);
+            driver
+                .borrow_mut()
+                .start_opening(groves::Task::new(async move {
+                    dispatch(&weak.upgrade().unwrap(), Event::DefaultRead(Ok(None)));
+                }));
+            assert_eq!(focus(), sink);
+        };
+        queue_default();
+        let keys = window
+            .observe_controllers()
+            .iter::<glib::Object>()
+            .find_map(|c| c.unwrap().downcast::<gtk::EventControllerKey>().ok())
+            .unwrap();
+        let mods = M::CONTROL_MASK | M::ALT_MASK;
+        assert!(!keys.emit_by_name::<bool>("key-pressed", &[&Key::_9, &0u32, &mods]));
+        drain();
+        assert_ne!(focus(), host);
+        assert_ne!(focus(), sink);
+        assert_eq!(focus(), driver.borrow().focus_target().unwrap());
+
+        queue_default();
+        let mods = M::CONTROL_MASK | M::SHIFT_MASK;
+        assert!(keys.emit_by_name::<bool>("key-pressed", &[&Key::D, &0u32, &mods]));
+        let split = driver.borrow().state.focused();
+        drain();
+        assert!(driver.borrow().state.is_split());
+        assert_eq!(driver.borrow().state.focused(), split);
+        assert_eq!(focus(), driver.borrow().focus_target().unwrap());
+        assert_ne!(focus(), sink);
+        window.close();
     }
 }

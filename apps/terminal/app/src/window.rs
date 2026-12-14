@@ -39,7 +39,10 @@ struct Window {
     fixture: bool,
 }
 
-pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
+fn build(
+    app: &adw::Application,
+    options: &super::Options,
+) -> Result<(adw::ApplicationWindow, Rc<RefCell<Window>>), String> {
     let commands = Commands::new().map_err(|e| e.to_string())?;
     let tokens = Tokens::load()?;
     let window = adw::ApplicationWindow::builder()
@@ -88,9 +91,9 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
                     let ui = driver.borrow();
                     if ui.search.is_none()
                         && !ui.header.menu.popover.is_visible()
-                        && let Some(grid) = ui.focused_grid()
+                        && let Some(target) = ui.focus_target()
                     {
-                        grid.grab_focus();
+                        target.grab_focus();
                     }
                 }
             });
@@ -142,12 +145,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     // window. Only the window controller owns the driver, never the popover.
     let keys = driver.clone();
     let receiver = Rc::downgrade(&driver);
-    let numbered = move |key| {
-        receiver
-            .upgrade()?
-            .borrow_mut()
-            .numbered(receiver.clone(), key)
-    };
+    let numbered = move |key| receiver.upgrade()?.borrow().numbered(key);
     let receiver = Rc::downgrade(&driver);
     driver
         .borrow()
@@ -181,6 +179,11 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         }
     });
     window.add_weak_ref_notify_local(move || settings.disconnect(changed));
+    Ok((window, driver))
+}
+
+pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
+    let (window, driver) = build(app, options)?;
     #[cfg(feature = "fixture")]
     if options.fixture {
         driver.borrow_mut().show_fixture(options.show_blocks)?;
@@ -247,8 +250,8 @@ fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
     match action {
         Action::Close => {
             ui.search = None;
-            if let Some(grid) = ui.focused_grid() {
-                grid.grab_focus();
+            if let Some(target) = ui.focus_target() {
+                target.grab_focus();
             }
         }
         Action::Next => search.navigate(Direction::Next),
@@ -333,23 +336,18 @@ fn deliver(
     lookup: Option<(Rc<groves::Lookup>, std::time::Instant)>,
 ) {
     let mut ui = driver.borrow_mut();
-    if matches!(
+    let close = matches!(
         event,
-        Event::ChooseHost
-            | Event::CloseFocused
-            | Event::CloseCurrent
-            | Event::ClosePane(_)
-            | Event::CloseTab(_)
-    ) {
-        ui.opening = None;
-        if ui.state.focused().is_none() && !matches!(event, Event::ChooseHost) {
-            let window = ui.window.upgrade();
-            drop(ui);
-            if let Some(window) = window {
-                window.close();
-            }
-            return;
+        Event::CloseFocused | Event::CloseCurrent | Event::ClosePane(_) | Event::CloseTab(_)
+    );
+    if close && ui.state.focused().is_none() {
+        ui.cancel_reads();
+        let window = ui.window.upgrade();
+        drop(ui);
+        if let Some(window) = window {
+            window.close();
         }
+        return;
     }
     // GTK already moved the divider. Recording the share must not remount
     // the tree or take focus while the person is dragging it.
@@ -362,9 +360,20 @@ fn deliver(
         event,
         Event::FocusTab(_) | Event::FocusPane(_) | Event::NextTab | Event::PreviousTab
     );
+    let resolved = close
+        || matches!(
+            event,
+            Event::ChooseHost | Event::GroveRead(..) | Event::DefaultRead(_)
+        );
+    let split = matches!(event, Event::SplitCurrent(_) | Event::Split { .. });
     let (state, command) = model::step(std::mem::take(&mut ui.state), event);
     ui.state = state;
-    let focus = select
+    // A synchronous split supersedes an unresolved choice, but a Start
+    // reported by a previously waiting pane belongs only to that pane.
+    let restore =
+        (resolved || (split && matches!(command, Command::Start(..)))) && ui.finish_opening();
+    let focus = restore
+        || select
         || before != ui.state.focused()
         || matches!(command, Command::Start(id, _) if ui.state.focused() == Some(id));
     if focus {
@@ -498,7 +507,7 @@ impl Window {
     fn cancel_reads(&mut self) {
         self.menu_task = None;
         self.popup = None;
-        self.opening = None;
+        self.finish_opening();
         self.launching = None;
         self.waiting.clear();
     }
@@ -600,7 +609,10 @@ impl Window {
         Ok(())
     }
 
-    fn focused_grid(&self) -> Option<gtk::Widget> {
+    fn focus_target(&self) -> Option<gtk::Widget> {
+        if self.opening.is_some() {
+            return Some(self.overlay.clone().upcast());
+        }
         let grid = self.sessions.get(&self.state.focused()?)?.widget()?;
         // The waiting pane's frame takes focus instead of leaving keystrokes
         // with the previous shell while its own grid is insensitive.
@@ -654,7 +666,7 @@ impl Window {
                         .is_some_and(|id| !self.waiting.contains_key(&id)),
                 );
                 if focus && self.search.is_none() && !self.header.menu.popover.is_visible() {
-                    self.focused_grid()
+                    self.focus_target()
                         .ok_or("no grid for focused pane")?
                         .grab_focus();
                 }

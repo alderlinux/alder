@@ -1,6 +1,6 @@
 //! Keep a single subscription and deadline through lookup, revalidation and Start.
 mod lookup;
-use alder_terminal_model::{self as model, Event, MenuKey, PaneId, Placement};
+use alder_terminal_model::{Event, PaneId, Placement};
 use groves_core::{
     kernel::GroveName,
     port::{GroveInfo, Groves},
@@ -12,7 +12,6 @@ use std::{cell::Cell, rc::Rc, time::Instant};
 pub enum Read {
     Default,
     Named(GroveName, Placement),
-    Numbered(MenuKey),
 }
 
 pub async fn rows(
@@ -25,26 +24,22 @@ pub async fn rows(
 }
 
 impl Read {
-    pub async fn answer(self, lookup: Option<&Lookup>, end: Instant) -> Option<Event> {
-        let (name, place) = match self {
+    pub async fn answer(
+        self,
+        lookup: Option<&Lookup>,
+        end: Instant,
+    ) -> (Event, Option<Vec<GroveInfo>>) {
+        match self {
             Self::Default => {
                 let list = rows(lookup, None, end).await;
-                return Some(Event::DefaultRead(Ok(list
-                    .into_iter()
-                    .find(|row| row.is_default))));
+                let default = list.iter().find(|row| row.is_default).cloned();
+                (Event::DefaultRead(Ok(default)), Some(list))
             }
-            Self::Numbered(key) => {
-                let list = rows(lookup, None, end).await;
-                let (menu, _) = model::step(model::State::default(), Event::TargetsChanged(list));
-                let Event::ChooseGrove(name) = menu.menu_choice(key)? else {
-                    return None;
-                };
-                (name, Placement::Tab)
+            Self::Named(name, place) => {
+                let list = rows(lookup, Some(&name), end).await;
+                (Event::GroveRead(name, place, list), None)
             }
-            Self::Named(name, place) => (name, place),
-        };
-        let list = rows(lookup, Some(&name), end).await;
-        Some(Event::GroveRead(name, place, list))
+        }
     }
 }
 

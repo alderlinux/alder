@@ -156,14 +156,19 @@ async fn exercise(bus: &gio::TestDBus) {
     let pool = Lookups::default();
     let begin = || pool.begin(client.clone()).unwrap();
     let end = || Instant::now() + WAIT;
-    let unavailable = Read::Default.answer(Some(&begin()), end()).await.unwrap();
+    let (unavailable, _) = Read::Default.answer(Some(&begin()), end()).await;
     assert!(matches!(
         model::step(State::default(), unavailable).1,
         Command::Start(_, Target::Host)
     ));
     own(&service, true);
     let lookup = begin();
-    let answer = Read::Default.answer(Some(&lookup), end()).await.unwrap();
+    let (answer, snapshot) = Read::Default.answer(Some(&lookup), end()).await;
+    let menu = model::step(State::default(), Event::TargetsChanged(snapshot.unwrap())).0;
+    assert_eq!(menu.menu_choice(model::MenuKey::Number(1)), None);
+    assert!(
+        matches!(menu.menu_choice(model::MenuKey::Number(2)), Some(Event::ChooseGrove(name)) if name.as_str() == "other")
+    );
     assert_eq!(
         *script.calls.borrow(),
         [("List".into(), false), ("List".into(), true)]
@@ -227,8 +232,17 @@ async fn exercise(bus: &gio::TestDBus) {
     );
     // Position two holds a different name on delivery. No replacement or host.
     script.replace_after_list.set(true);
-    let key = Read::Numbered(MenuKey::Number(2));
-    let choice = key.answer(Some(&begin()), end()).await.unwrap();
+    let numbered = begin();
+    let list = numbered.rows(None, end()).await.unwrap();
+    let menu = model::step(menu, Event::TargetsChanged(list)).0;
+    let selected = menu.menu_choice(model::MenuKey::Number(2)).unwrap();
+    let (_, Command::ReadGrove(target, place)) = model::step(menu, selected) else {
+        panic!("no named choice")
+    };
+    let (choice, _) = Read::Named(target, place)
+        .answer(Some(&numbered), end())
+        .await;
+    drop(numbered);
     assert!(matches!(&choice, Event::GroveRead(name, _, _) if name.as_str() == "gone"));
     assert!(matches!(
         model::step(State::default(), choice).1,

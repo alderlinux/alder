@@ -167,10 +167,7 @@ impl Commands {
                 Some("search.close") => search(Action::Close),
                 Some("search.next") => search(Action::Next),
                 Some("search.previous") => search(Action::Previous),
-                // A numbered lookup outside the popup completes asynchronously.
-                Some(id) => {
-                    Self::event(id, &numbered).map_or_else(|| id.starts_with("tab.grove."), &send)
-                }
+                Some(id) => Self::event(id, &numbered).is_some_and(&send),
                 None => false,
             };
             if handled {
