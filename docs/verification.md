@@ -74,6 +74,27 @@ What is assumed, not proved: that bootc does what its commands say, that the reg
 
 What is assumed, not proved: that Podman does what its API says, and that Distrobox's container-side scripts keep the contract Groves records.
 
+### Groves: one lifecycle writer for the command line and the cards
+
+Planned under #955, from the [accepted Groves authority RFC](rfcs/2026-12-14-groves-authority.md#claims-and-acceptance-tests) (#956). Generate event sequences and inject failures into `groves_core::coordinator::step` around `groves_kernel::step`, the client reducer and the entry planner. Each negative control must break its property. These claims cover Groves' commands, not other Podman users or code running inside a grove. None is tested or proved.
+
+| Claim | Statement | Negative control | How |
+| --- | --- | --- | --- |
+| GA1 `one_writer` | Only the owning coordinator issues lifecycle effects. A racing Start and entry issue at most one start for the same container. | Let entry start independently. | Not written. |
+| GA2 `late_is_inert` | A replacement owner, job, container or tab never receives an earlier result or its continuation. | Reuse a removed grove's name and match a late reply by name alone. | Not written. |
+| GA3 `selection_survives_handoff` | A same-name replacement before start or forwarded activation is neither started nor entered for the original selection. | Drop the container ID from the start step or Terminal door and resolve by name. | Not written. |
+| GA4 `jobs_invalidate` | Every job transition advances the snapshot revision, even when the grove row is unchanged. | Suppress invalidation for progress, cancellation or completion on an unchanged row. | Not written. |
+| GA5 `observed_before_success` | Acceptance, optimistic state, timeout and missing exit status never establish success. | Complete on the Start reply, then fail inspection. | Not written. |
+| GA6 `restore_origin` | A grove started for update must be verified stopped again before success. Package failure or bus loss still takes the restoration path under lock. Never stop a previously running grove. | Skip the stop on package failure or release the lock on bus loss mid-upgrade. | Not written. |
+| GA7 `adopted_update_is_explicit` | Updating an adopted box requires an explicit single-box request after shared-home disclosure. | Queue a stopped adopted box with available updates in windowless Update all. | Not written. |
+| GA8 `keep_work` | Plans never delete Projects, shared roots or host Home. Moving a managed private home to Trash requires separate consent. Cancellation cleans up only its own partial container. | Substitute a shared home, reuse a permit or clean up a name collision. | Not written. |
+| GA9 `entry_stays_in_place` | An explicit folder maps inside the selected grove or is refused. Only a missing in-scope folder permits fallback to that grove's verified home. | Substitute the current default, a sibling path or a host shell. | Not written. |
+
+Separate [rollout checks](rfcs/2026-12-14-groves-authority.md#evidence-and-rollout), not run:
+
+- **Edge:** race two private buses against one store to check ownership and lock exclusion, then exercise loss, restart and GTK activation (#957). Check wire compatibility and CLI output (#958, #959), real Podman targets and exec, PTYs, mount and path checks through cold and forwarded Terminal handoffs (#960, #1008, #479), and job and consent dialog wiring (#961, #962).
+- **Disposable Alder VM (#963):** alternate CLI and card initiators, enter through Alder Terminal, interrupt jobs and compare outcomes and synthetic home and Projects markers. Check #151 separately; a fake cannot establish the handoff.
+
 ### Notifications: none lost, none early
 
 `alder_kernel::notify::{receive, expire, present}`
