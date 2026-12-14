@@ -286,3 +286,31 @@ Press Ctrl+C to stop
 Change detected, rebuilding site (#14).
 \x1b[90m2026-12-10 20:11:42\x1b[0m Source changed /content/notes/terminal.md
 Total in 38 ms\x1b[?25l";
+
+/// Logical line counts and shell marks recorded alongside ALDER. Only this
+/// fixture knows where its prompts are; live text is never parsed as a prompt.
+pub fn three_tab_blocks() -> Option<Vec<(usize, crate::blocks::Block)>> {
+    use crate::blocks::{Mark, NOTIFY_AFTER, Status};
+    use std::time::Duration;
+    let mut state = three_tabs()?;
+    let id = state.focused()?;
+    let mut clock = Duration::ZERO;
+    let mut blocks = Vec::new();
+    state.mark(id, Mark::Prompt, NOTIFY_AFTER);
+    let marks = [(0, 1200), (101, 4100), (0, 6800), (0, 2300), (0, 100)];
+    for (record, (code, ms)) in ALDER.split(prompt!()).skip(1).zip(marks) {
+        state.mark(id, Mark::Start(clock), NOTIFY_AFTER);
+        clock = clock.checked_add(Duration::from_millis(ms))?;
+        let block = state.mark(
+            id,
+            Mark::End {
+                at: clock,
+                status: Some(Status(code)),
+                prompt: true,
+            },
+            NOTIFY_AFTER,
+        )?;
+        blocks.push((record.lines().count(), block));
+    }
+    Some(blocks)
+}

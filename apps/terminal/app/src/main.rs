@@ -6,6 +6,7 @@
 pub mod backend;
 mod commands;
 mod groves;
+mod gutter;
 mod header;
 mod menu;
 mod panes;
@@ -31,6 +32,8 @@ struct Options {
     show_menu: bool,
     #[cfg(feature = "fixture")]
     show_search: bool,
+    #[cfg(feature = "fixture")]
+    show_blocks: bool,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -46,6 +49,7 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         | model::Command::WatchGrove(..)
         | model::Command::StartGrove(..)
         | model::Command::Start(..)
+        | model::Command::Completed(..)
         | model::Command::CloseWindow
         | model::Command::IdExhausted => {
             return Err("unexpected command at startup".into());
@@ -61,6 +65,8 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         show_menu: false,
         #[cfg(feature = "fixture")]
         show_search: false,
+        #[cfg(feature = "fixture")]
+        show_blocks: false,
     })
 }
 
@@ -100,6 +106,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         options.fixture = true;
         options.show_menu = name == "new-tab-menu";
         options.show_search = name == "search-open";
+        options.show_blocks = name == "three-tabs";
         return Ok(options);
     }
     prepare(model::State::default(), scheme)
@@ -190,7 +197,11 @@ mod tests {
         let search = parse(&args(&["--fixture", "search-open"])).unwrap();
         assert!(search.show_search && search.state == split.state);
         let tabs = parse(&args(&["--fixture", "three-tabs"])).unwrap();
-        assert!(tabs.fixture && tabs.state == model::fixtures::three_tabs().unwrap());
+        assert!(
+            tabs.fixture
+                && tabs.show_blocks
+                && tabs.state == model::fixtures::three_tabs().unwrap()
+        );
         assert!(!parse(&[]).unwrap().fixture);
         assert!(parse(&args(&["--fixture", "empty", "--fixture", "three-tabs"])).is_err());
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());

@@ -34,6 +34,7 @@ impl Page {
         tree: &Tree,
         sessions: &BTreeMap<PaneId, Grid>,
         send: &SendEvent,
+        tokens: &Tokens,
     ) -> Result<bool, String> {
         // Insertion and removal are the only topology edits. Their fresh IDs
         // distinguish even a one-for-one replacement after failed startup.
@@ -44,12 +45,12 @@ impl Page {
             .ne(tab.panes.iter().map(|p| p.id));
         if changed {
             for leaf in self.leaves.drain(..) {
-                leaf.frame.remove(&leaf.grid);
+                leaf.layer.set_child(gtk::Widget::NONE);
             }
             if let Some(child) = self.root.first_child() {
                 self.root.remove(&child);
             }
-            let layout = mount(tree, sessions, &mut self.leaves, send)?;
+            let layout = mount(tree, sessions, &mut self.leaves, send, tokens)?;
             self.root.append(&layout);
         }
         for (leaf, view) in self.leaves.iter().zip(&tab.panes) {
@@ -63,12 +64,14 @@ struct Leaf {
     id: PaneId,
     frame: gtk::Box,
     grid: gtk::Widget,
+    layer: gtk::Overlay,
     detail: gtk::Label,
     label: gtk::Overlay,
 }
 
 impl Leaf {
-    fn new(id: PaneId, grid: gtk::Widget, send: SendEvent) -> Self {
+    fn new(id: PaneId, session: &Grid, send: SendEvent, tokens: &Tokens) -> Result<Self, String> {
+        let grid = session.widget().ok_or("missing pane grid")?;
         let frame = gtk::Box::new(Vertical, 0);
         frame.set_hexpand(true);
         frame.set_vexpand(true);
@@ -83,22 +86,24 @@ impl Leaf {
         detail.add_css_class("directory");
         frame.append(&label);
         grid.set_vexpand(true);
-        frame.append(&grid);
+        let layer = crate::gutter::layer(&grid, session, tokens)?;
+        frame.append(&layer);
         let click = gtk::GestureClick::new();
         click.set_propagation_phase(gtk::PropagationPhase::Capture);
         click.connect_pressed(move |_, _, _, _| send(Event::FocusPane(id)));
         frame.add_controller(click);
-        Self {
+        Ok(Self {
             id,
+            layer,
             frame,
             grid,
             detail,
             label,
-        }
+        })
     }
 
     fn show(&self, view: &PaneView, split: bool, selected: bool) {
-        self.frame.set_focusable(!self.grid.is_sensitive());
+        self.layer.set_focusable(!self.grid.is_sensitive());
         self.label.set_visible(split);
         if !split {
             return;
@@ -133,14 +138,12 @@ fn mount(
     sessions: &BTreeMap<PaneId, Grid>,
     leaves: &mut Vec<Leaf>,
     send: &SendEvent,
+    tokens: &Tokens,
 ) -> Result<gtk::Widget, String> {
     match tree {
         Tree::Pane(session) => {
-            let grid = sessions
-                .get(&session.id)
-                .and_then(Backend::widget)
-                .ok_or("missing pane grid")?;
-            let leaf = Leaf::new(session.id, grid, send.clone());
+            let grid = sessions.get(&session.id).ok_or("missing pane grid")?;
+            let leaf = Leaf::new(session.id, grid, send.clone(), tokens)?;
             let frame = leaf.frame.clone();
             leaves.push(leaf);
             Ok(frame.upcast())
@@ -155,8 +158,8 @@ fn mount(
                 .resize_end_child(true)
                 .shrink_start_child(false)
                 .shrink_end_child(false)
-                .start_child(&mount(a, sessions, leaves, send)?)
-                .end_child(&mount(b, sessions, leaves, send)?)
+                .start_child(&mount(a, sessions, leaves, send, tokens)?)
+                .end_child(&mount(b, sessions, leaves, send, tokens)?)
                 .build();
             wire_divider(&paned, *divider, send.clone());
             Ok(paned.upcast())

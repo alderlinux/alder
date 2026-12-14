@@ -1,6 +1,7 @@
 //! Terminal's toolkit-free window model. Only the driver starts a session; the reducer
 //! knows a target by its supplied identity and presentation, not how to reach it.
 
+pub mod blocks;
 pub mod fixtures;
 mod grove;
 mod menu;
@@ -79,6 +80,7 @@ pub struct Session {
     selection: menu::Selection,
     /// A command started in this pane and has not finished yet.
     pub running: bool,
+    phase: blocks::Phase,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -312,6 +314,11 @@ impl State {
                     session.directory = None;
                 }
             }
+            Event::Mark(id, mark) => {
+                if let Some(block) = self.mark(id, mark, blocks::NOTIFY_AFTER) {
+                    return Command::Completed(id, block);
+                }
+            }
             Event::CommandStarted(id) | Event::CommandFinished(id) => {
                 if let Some(owner) = self.owner(id)
                     && let Some(tab) = self.tabs.get_mut(&owner)
@@ -340,6 +347,7 @@ impl Session {
             waiting: None,
             selection: menu::Selection::Automatic,
             running: false,
+            phase: blocks::Phase::default(),
         }
     }
 }
@@ -416,6 +424,8 @@ pub enum Event {
     Output(PaneId),
     /// The session ended: remove its pane.
     SessionExited(PaneId),
+    /// An observed shell-property batch from one session.
+    Mark(PaneId, blocks::Mark),
     /// Shell integration reported activity.
     CommandStarted(PaneId),
     /// Shell integration reported completion.
@@ -442,6 +452,8 @@ pub enum Command {
     StartGrove(PaneId),
     /// Start a backend session reporting events with this pane's id.
     Start(PaneId, Target),
+    /// Associate completion with backend rows and deliver any one-shot notification.
+    Completed(PaneId, blocks::Block),
     /// The last tab was closed.
     CloseWindow,
     /// There is no unused pane identity left.
