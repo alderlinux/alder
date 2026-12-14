@@ -245,8 +245,9 @@ fraction of a row, clamping at the end of a shorter view.
   `tax-return-2025.pdf` in these captures.
 - The installed Alder folder shapes, shading, glyphs and glyph colours differ
   from the drawing. Projects uses a symbolic repository emblem and an outline
-  star. Groves uses the themed symbolic folder in the Fen dye with the boxes
-  glyph, not the reference's filled teal folder ([#895](https://github.com/alderlinux/alder/issues/895)).
+  star. The confirmed Groves collection uses the filled teal `folder-groves`
+  artwork from 15, including its boxes mark ([#895](https://github.com/alderlinux/alder/issues/895)).
+  The same icon is used in List. A theme without it falls back to `folder`.
 - The kit brand shows the theme folder rather than the orange app tile and
   has no trailing square-plus. The kit displays Grid and List as adjacent
   tools, not one segmented background. The Trash count is a badge. The
