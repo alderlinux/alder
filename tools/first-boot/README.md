@@ -20,11 +20,13 @@ TCG and virtio support. Requires the matching plain firmware files
 These paths, device options and guest compatibility are unverified. No fallback
 to other firmware, remote display or hardware acceleration.
 
-Allow 6 GiB guest RAM plus overhead and **80 GiB plus the ISO size and overhead**
-free in `/var/tmp`. Each invocation uses a private temporary directory, a full
-ISO copy and two sparse raw disks that can grow to their full sizes. Free space
-is not reserved. Hashing reads 80 GiB twice, including holes; expect a pause
-before the window opens and again after it closes. Emulation may be slow.
+Allow 6 GiB guest RAM plus overhead. Before copying, the helper checks for
+**84 GiB plus the ISO size** free in `/var/tmp`: 80 GiB for both sparse disks
+at full size and 4 GiB of headroom. This does not reserve space; other writes
+can still exhaust it. The private copy is limited to the original ISO size.
+Hashing reads that copy once and 80 GiB of disks twice, including holes;
+expect a pause before the window opens and again after it closes. Emulation
+may be slow.
 
 Use only a trusted, identified local non-dev `.iso` from #1002. The helper
 checks regular-file type, sector alignment and the ISO 9660 `CD001` marker,
@@ -55,15 +57,18 @@ ambiguous, the medium is selectable, or review shows unexpected changes.
   guest reboot offline, then shut down. Exit status does not prove installation
   or boot: closing a window can also return zero.
 
-Record the printed before/after SHA-256 values by disk name and byte count
-and the actual steps reached, with identifiers and secrets redacted. This
-compares final logical contents, not writes later undone. The bystander has
-only a marker, **no EFI partition or bootable OS**. Secure Boot, signing,
-updates and rollback are not tested.
+Record the printed SHA-256 of the private `media.iso` copy, the before/after
+hashes by disk name and byte count, and the actual steps reached, with
+identifiers and secrets redacted. The disk hashes compare final logical
+contents, not writes later undone. The bystander has only a marker, **no EFI
+partition or bootable OS**. Secure Boot, signing, updates and rollback are
+not tested.
 
 Treat errors, interruptions, space exhaustion or missing observations as
 incomplete results. The helper removes its directory on normal exit and
-handled failures, including Ctrl-C. Nothing is retained for retry; deletion
-is not secure erasure. A crash or forced kill can leave a VM or directory
+handled failures, including Ctrl-C. On SIGINT, SIGTERM or SIGHUP during VM
+startup or execution, it waits for startup to return, kills any running VM
+and reaps it before cleanup. Nothing is retained for retry; deletion is not
+secure erasure. A crash or forced kill can leave a VM or directory
 behind. Check that the VM is stopped and identify only your own abandoned
 `/var/tmp/alder-rehearsal-*` directory before removing it. Never clean by glob.

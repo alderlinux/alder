@@ -17,6 +17,9 @@ VARS = OVMF / "OVMF_VARS_4M.fd"
 TARGET = "target.raw"
 BYSTANDER = "bystander.raw"
 GIB = 1024**3
+TARGET_GIB = 64
+BYSTANDER_GIB = 16
+HEADROOM_GIB = 4
 
 
 def copy_iso(source, directory):
@@ -33,11 +36,23 @@ def copy_iso(source, directory):
             iso.seek(16 * 2048 + 1)
             if iso.read(5) != b"CD001" or info.st_size % 2048:
                 raise ValueError("expected ISO 9660 media")
+            required = info.st_size + (TARGET_GIB + BYSTANDER_GIB + HEADROOM_GIB) * GIB
+            if shutil.disk_usage(directory).free < required:
+                raise ValueError(f"need {required} free bytes in {directory.parent}")
             iso.seek(0)
-            with (directory / "media.iso").open("xb") as copy:
-                shutil.copyfileobj(iso, copy)
-                if copy.tell() != info.st_size:
+            remaining = info.st_size
+            with (directory / "media.iso").open("x+b") as copy:
+                while remaining:
+                    chunk = iso.read(min(remaining, 1024**2))
+                    if not chunk:
+                        raise ValueError("ISO size changed during copy")
+                    copy.write(chunk)
+                    remaining -= len(chunk)
+                if iso.read(1):
                     raise ValueError("ISO size changed during copy")
+                copy.seek(0)
+                digest = hashlib.file_digest(copy, "sha256").hexdigest()
+            print("media.iso", info.st_size, "SHA256", digest, flush=True)
     finally:
         os.close(fd)
 
@@ -82,9 +97,40 @@ def launch(directory, *, media):
     env = {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "WAYLAND_DISPLAY") if k in os.environ}
     env.update(GDK_BACKEND="wayland", HOME=str(directory))
     # Compare the disks even on nonzero exit; a failed launch never advances.
-    return subprocess.run(
-        args, check=False, cwd=directory, env=env, stdin=subprocess.DEVNULL
-    ).returncode
+    return run_vm(args, directory, env)
+
+
+def run_vm(args, directory, env):
+    # A raising handler could lose the child inside Popen. Record signals
+    # instead of masking them (the child would inherit the mask).
+    interrupted = False
+
+    def defer(signum, frame):
+        nonlocal interrupted
+        interrupted = True
+
+    previous = {}
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            previous[sig] = signal.signal(sig, defer)
+        status = None
+        child = subprocess.Popen(args, cwd=directory, env=env, stdin=subprocess.DEVNULL)
+        try:
+            while not interrupted and status is None:
+                try:
+                    status = child.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+        finally:
+            if status is None:
+                child.kill()
+                child.wait()
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    if interrupted:
+        raise KeyboardInterrupt
+    return status
 
 
 def rehearse(mode, iso):
@@ -96,9 +142,9 @@ def rehearse(mode, iso):
         directory = Path(temp)
         copy_iso(iso, directory)
         with (directory / TARGET).open("xb") as target:
-            target.truncate(64 * GIB)
+            target.truncate(TARGET_GIB * GIB)
         with (directory / BYSTANDER).open("xb") as other:
-            other.truncate(16 * GIB)
+            other.truncate(BYSTANDER_GIB * GIB)
             other.seek(8 * GIB)
             other.write(b"Alder rehearsal bystander")
 
