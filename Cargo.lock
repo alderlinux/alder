@@ -556,6 +556,7 @@ dependencies = [
  "alder-tokens",
  "alder-ui",
  "alder-view",
+ "groves-client",
  "groves-core",
  "libadwaita",
  "regex",

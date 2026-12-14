@@ -73,11 +73,22 @@ The menu reads a fresh list on open. Choosing a grove rechecks its **name**, eve
 
 ## What the default-grove check covers
 
-The live binary gets the **unavailable fake** until #439, so new windows, the plus button and Ctrl+Shift+T currently reach the host. No real Groves service, `groves enter` child or VM drill was exercised. The model and driver tests use the scripted port, not a second implementation of default selection.
+Outside `--fixture`, Terminal now uses `groves-client` (#1003). Each outstanding lookup has a private GLib context on a worker, with the Groves and bus-name watches installed before the first List. A new choice supersedes an unresolved choice, not a pane already waiting. Dismissing the menu cancels its read; selecting a row transfers its watch through named revalidation. Closing a waiting pane drops its task. A dispatched Start cannot be recalled. At most eight workers per window, including cancelled calls still returning; a further default request at capacity is not redirected to the host.
+
+- A fresh List allows normal windowless bus activation; later reads and Start do not. A service that cannot be activated is unavailable. `Groves1` cannot distinguish **still reconciling** from **no groves**: retry empty snapshots at 200 ms intervals for up to two seconds. A slower reconciliation can still yield the marked host on an automatic request. The next request looks again. Each call has a one-second timeout; the four-second lookup budget is part of the thirty-second total, not added to it.
+- The wire identity is a name, not a container ID. Observed owner loss, removal of the chosen name or overflow of the 64-change queue invalidates the choice. A replacement unreported by the service, or a change between the final check and `groves enter`, cannot be detected atomically.
 
 - TM2 qualification: the tests check a **usable** default, not that every row marked default can be entered. No answer, no default, a malformed answer, `error`, `image-missing` or `deleting` opens the marked host, never another grove. A future state word preserves the requested default on initial lookup.
-- `creating` and `stopped` show “Starting…” with input disabled. Watch and recheck the named grove, requesting Start only once if stopped. `running` or `updating` allows entry; a queued Start or an unknown word alone does not. The driver rechecks at a 30-second deadline in case a signal was lost. A failed start, removal while waiting, timeout or failure to spawn falls back once to a fresh, marked host session. No input is replayed.
+- `creating` and `stopped` show “Starting…” with input disabled. Watch and recheck the named grove, requesting Start only once if stopped. `running` or `updating` allows entry; a queued Start or an unknown word alone does not. The driver rechecks on changes and reserves time for a final read before the deadline in case a signal was lost. A failed start, removal while waiting, timeout or failure to spawn falls back once to a fresh, marked host session. No input is replayed.
 - After spawn the session is left alone, even after grove removal. VTE reports a child exit, not whether `groves enter` reached a shell: even a fast, nonzero exit ends the pane and never launches a replacement host shell. Real-service timing and this distinction need checking in #439.
+
+The driver tests use scripted answers, not containers. Run the wire test alone in a disposable Fedora build container with a temporary `HOME` (GLib's `GTestDBus` changes the process environment):
+
+```sh
+ALDER_TEST_GROVES=1 cargo test --locked -p alder-terminal private_bus_lookup_start_and_revalidation
+```
+
+This exercised the real client against a private scripted service, including the activation flags, absence, cold empty List, delayed Running after a single Start, refusal, changed identities, timeout and closure during a delayed reply. The simulated UI context also serves the replies. No real service activation, Podman, `groves enter`, GTK interaction or desktop session was tested in #1003. The two-grove development VM check and comparison with 16 remain #439.
 
 ## Reproduce
 
