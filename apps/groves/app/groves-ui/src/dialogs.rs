@@ -547,13 +547,19 @@ fn new_grove_sheet(
     buttons.append(&create);
 
     // Live validation.
+    // The entries and Create own signal handlers which call this closure. Do
+    // not retain the sheet (or the draft image name) after it is dismissed.
     let validate = {
-        let name_row = name_row.clone();
-        let other = other_row.clone();
+        let name_row = name_row.downgrade();
+        let other = other_row.downgrade();
         let choice = choice.clone();
-        let error = error.clone();
-        let create = create.clone();
+        let error = error.downgrade();
+        let create = create.downgrade();
         move || -> Option<(GroveName, ImageRef)> {
+            let name_row = name_row.upgrade()?;
+            let other = other.upgrade()?;
+            let error = error.upgrade()?;
+            let create = create.upgrade()?;
             let name_text = name_row.text().to_string();
             let name = GroveName::parse(&name_text);
             let image_text = match CURATED.get(*choice.borrow()) {
@@ -602,15 +608,18 @@ fn new_grove_sheet(
     }
     validate();
     {
-        let d = dialog.clone();
+        let dialog = dialog.downgrade();
         cancel.connect_clicked(move |_| {
-            d.close();
+            if let Some(d) = dialog.upgrade() {
+                d.close();
+            }
         });
     }
     {
-        let d = dialog.clone();
+        let dialog = dialog.downgrade();
         let v = validate.clone();
         create.connect_clicked(move |_| {
+            let Some(d) = dialog.upgrade() else { return };
             if let Some((name, image)) = v() {
                 let options = Options {
                     own_home: own_home.is_active(),
@@ -854,5 +863,11 @@ mod tests {
         name.set_text("");
         cards[2].set_active(true);
         assert_eq!(name.text(), CURATED[2].suggested);
+
+        let sheet_ref = sheet.downgrade();
+        let draft_ref = image.downgrade();
+        drop((footer, create, fields, radios, root, sheet));
+        assert!(sheet_ref.upgrade().is_none());
+        assert!(draft_ref.upgrade().is_none());
     }
 }
