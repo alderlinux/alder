@@ -146,7 +146,7 @@ to `sample-00048.txt` and `sample-00096.txt` after 50 and 100 wheel events.
 Elapsed times of 0.441 and 1.048 seconds include input pacing, captures and
 settling. These are interaction checks, not frame times or hardware evidence.
 
-## Project list (#400, recaptured for #404)
+## Project list (#400, recaptured for #404 and #987)
 
 The comparison covers the project row, list and footer of `15b`. All
 seven folders and seven files are present, including `.github` and
@@ -177,8 +177,8 @@ Differences from the reference:
 - The project icon is the kit's neutral repository folder, not the orange
   branch tile. The branch chip has no glyph. The shared Open in bar uses
   text buttons, with the first action accented, not two neutral buttons
-  with illustrated icons. The labels are **Open in Terminal** and **Open
-  in VS Code**. There is no **rust** control: the shared catalogue offers
+  with illustrated icons. At full width the labels are **Open in Terminal**
+  and **Open in VS Code**. There is no **rust** control: the shared catalogue offers
   no separate grove handoff for this folder outside a grove. The fixture
   never launches either application.
 - GTK uses a chevron for the sort direction. Header alignment, text
@@ -186,6 +186,57 @@ Differences from the reference:
   The theme's folder and symbolic MIME icons replace the illustrated
   folders and coloured file-type glyphs. The kit frame retains the Home
   differences below, except that both view buttons now work.
+
+### Project actions at three widths (#987, 15b)
+
+| Window | Light | Warm charcoal | Project row |
+| --- | --- | --- | --- |
+| 1300 × 828 | [wide](project-light.png) | [wide](project-dark.png) | Both full labels; both recaptures match #404 byte for byte. |
+| 1005 × 880 | [compact](project-compact-light.png) | [compact](project-compact-dark.png) | **Terminal** and **VS Code**, with counts and commit age intact. |
+| 900 × 880 | [wrapped](project-wrapped-light.png) | [wrapped](project-wrapped-dark.png) | The group moves below the summary. Both full labels fit again. |
+
+The constrained shots show the same window resized, without a details
+pane. The window minimum leaves enough room for both full actions at the
+sample text size. To exercise less space, the disposable GTK user
+stylesheet set only `.files .files-project { margin-right: 210px; }` instead
+of the normal 20 px. The blank space is deliberate. For the `project` fixture
+in headless Sway, put that rule in a temporary `gtk-4.0/gtk.css` and pass its
+parent config directory as `XDG_CONFIG_HOME` to the program **after** the
+`xtask shot` separator (`-- env XDG_CONFIG_HOME=… target/debug/alder-files …`).
+Nothing in the app sets these test widths. To reproduce the two constrained
+sizes directly, use `--size 1005x880` or `--size 900x880`, `--bus` and
+`--then 'wtype -k Shift_L -s 50 -M shift -k ISO_Left_Tab -s 60 -k ISO_Left_Tab -m shift -s 5000'`
+before the separator. Keep the virtual keyboard connected through capture:
+disconnecting it early can remove the focus ring. With that keyboard held,
+all four constrained shots and both ordinary wide shots reproduced byte for byte.
+
+From the list, Shift+Tab twice focused VS Code. Changing the headless output
+from 1300 to 1005 to 900 and back to 1300 at height 880 kept the focus ring
+inside the row and **README.md** selected. Enter on VS Code after resizing,
+and on Terminal in a separate compact run, showed the sample refusal. No live
+folder or application was opened. Unlike 15b, the host folder has no offered
+grove, so neither a split action nor its chevron could be exercised (#928).
+
+Files uses `AdwWrapBox` (libadwaita 1.7 minimum for Files; tested with 1.10
+and GTK 4.24 on Fedora 45). The deprecated `AdwSqueezer` is confined to
+choosing between two labels inside the same button by measured fit. It needs
+no fixed breakpoint and never swaps the launch control. The shared kit stays
+GTK-only. On a disposable display run:
+
+```sh
+GTK_A11Y=test cargo test --locked -p alder-files --features fixture \
+  project_actions_shorten_wrap_and_keep_focus_and_targets -- --ignored
+```
+
+The test passed at default size and with a temporary user rule
+`.files .files-project label { font-size: 150%; }`. It checks measured layout,
+focus, tooltip text, accessible label presence and the two fixture action IDs
+recorded on click. A separate row in that test stresses long project and
+branch names, a visible start explanation and an insensitive action. The
+existing `handoff_rechecks_the_folder_and_offer_before_launch` test passed
+with temporary data and a fake launcher. The light `grove-rust` recapture
+matched #406 byte for byte. No screen reader, system text-scale setting,
+real desktop session or live launch was tested.
 
 ### Git checks (#404)
 
@@ -264,7 +315,7 @@ From the repository root, using the Fedora development container with the
 image's generated Alder icon theme on the data search path:
 
 ```sh
-export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CACHE_HOME=/src/target/shotcache -e XDG_DATA_DIRS=/src/image/rootfs/usr/share:/usr/local/share:/usr/share'
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=2 -e XDG_CACHE_HOME=/src/target/shotcache -e XDG_DATA_DIRS=/src/image/rootfs/usr/share:/usr/local/share:/usr/share'
 image/vm/dev-build.sh build --locked -p alder-files --features fixture
 for scheme in light dark; do
   for fixture in home home-no-groves project; do

@@ -26,7 +26,7 @@ pub use header::header;
 pub use icons::{icon, register_dev_icons};
 pub use meter::{meter, segmented_meter};
 pub use notice::{banner, empty_state, toast, toast_for};
-pub use open::{open_in, open_in_bar, open_with};
+pub use open::{open_in, open_in_bar, open_with, project_open_in_bar};
 pub use palette::{keycap, keycaps, palette};
 pub use sidebar::sidebar;
 pub use usage::{table, usage_row};
