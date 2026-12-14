@@ -203,7 +203,12 @@ of the normal 20 px. The blank space is deliberate. For the `project` fixture
 in headless Sway, put that rule in a temporary `gtk-4.0/gtk.css` and pass its
 parent config directory as `XDG_CONFIG_HOME` to the program **after** the
 `xtask shot` separator (`-- env XDG_CONFIG_HOME=… target/debug/alder-files …`).
-Nothing in the app sets these test widths.
+Nothing in the app sets these test widths. To reproduce the two constrained
+sizes directly, use `--size 1005x880` or `--size 900x880`, `--bus` and
+`--then 'wtype -k Shift_L -s 50 -M shift -k ISO_Left_Tab -s 60 -k ISO_Left_Tab -m shift -s 5000'`
+before the separator. Keep the virtual keyboard connected through capture:
+disconnecting it early can remove the focus ring. With that keyboard held,
+all four constrained shots and both ordinary wide shots reproduced byte for byte.
 
 From the list, Shift+Tab twice focused VS Code. Changing the headless output
 from 1300 to 1005 to 900 and back to 1300 at height 880 kept the focus ring
