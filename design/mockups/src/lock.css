@@ -5,6 +5,9 @@
 .lk-scrim { position: absolute; inset: 0; background: var(--scrim); }
 .lk-clock { position: absolute; left: 0; right: 0; top: 150px; text-align: center; color: var(--paper); text-shadow: 0 2px 28px var(--scrim); }
 .theme-dark .lk-clock { color: var(--ink); }
+/* Resolve the light brand at the root: the wallpaper, not the card theme, selects the ink. */
+:root { --clock-on-dawn: var(--brand); }
+[data-wallpaper="dawn"] .lk-clock { color: var(--clock-on-dawn); text-shadow: none; }
 .lk-clock .t { font: 400 148px/1 var(--font-brand); letter-spacing: -.03em; font-variation-settings: 'opsz' 144, 'SOFT' 60; font-variant-numeric: tabular-nums; }
 .lk-clock .d { font: 500 22px/1.2 var(--font-ui); margin-top: 14px; letter-spacing: .005em; }
 .lk-card { position: absolute; left: calc(50% - 190px); top: 470px; width: 380px; padding: 26px 26px 22px; border-radius: var(--r-panel); background: var(--frost-panel); box-shadow: var(--shadow-panel); display: flex; flex-direction: column; align-items: center; }
