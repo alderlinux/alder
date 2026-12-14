@@ -383,8 +383,10 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 .fsveil .tile {{ min-width: 148px; }}
 .fsveil entry.fs-entry:focus-within {{ outline: none; box-shadow: inset 0 0 0 1px {fs_edge}; }}
 .fsveil entry.fs-entry image {{ -gtk-icon-size: 18px; margin-right: 8px; color: {fs_ink_2}; }}
-.fsveil .tile label {{ color: {fs_ink}; font-size: 12.5px; font-weight: 500; }}
+.fsveil .tile > label {{ color: {fs_ink}; font-size: 12.5px; font-weight: 500; }}
 .fsveil flowboxchild.on {{ background: {fs_fill_on}; border-radius: 14px; box-shadow: inset 0 0 0 1px {fs_edge}; }}
+.fsveil .tile .alder-mono {{ margin: 0 -{sp1}px -{sp1}px 0;
+  box-shadow: 0 0 0 2px {fs_ink}, 0 2px 5px {icon_shadow}; }}
 .fsveil .tile-icon {{ -gtk-icon-shadow: 0 3px 5px {icon_shadow}; }}
 
 /* The taskbar's launcher buttons: the mark and the grid button, pressed while their surface is open. */
@@ -392,6 +394,7 @@ window.alder-bar .tb-btn.pressed {{ background: @alder-fill-2; box-shadow: inset
 ",
         veil = rgba_alpha(p, "shadow", 0.22),
         fs_veil = rgba_alpha(p, "shadow", 0.58),
+        sp1 = t.space("1").unwrap_or(0.0),
         panel_bg = c(panel),
         sheet = t.radius("sheet"),
         pill = t.radius("pill"),

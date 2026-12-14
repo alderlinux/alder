@@ -98,13 +98,30 @@ impl Filter {
         }
     }
 
-    /// The next chip, wrapping from the last back to All.
-    pub fn next(self) -> Filter {
-        step(&Self::ALL, self, false)
+    /// A successful list, even an empty one, makes Groves available. A failed
+    /// refresh of the active Groves filter returns to All without changing the query.
+    pub fn effective(self, groves_available: bool) -> Filter {
+        if self == Self::Groves && !groves_available {
+            Self::All
+        } else {
+            self
+        }
     }
 
-    pub fn previous(self) -> Filter {
-        step(&Self::ALL, self, true)
+    pub fn visible(groves_available: bool) -> Vec<Filter> {
+        Self::ALL
+            .into_iter()
+            .filter(|f| f.effective(groves_available) == *f)
+            .collect()
+    }
+
+    /// Tab and Shift+Tab wrap over exactly the chips on screen.
+    pub fn tab(self, groves_available: bool, back: bool) -> Filter {
+        step(
+            &Self::visible(groves_available),
+            self.effective(groves_available),
+            back,
+        )
     }
 
     fn admits(self, kind: Kind) -> bool {
@@ -374,7 +391,64 @@ pub fn flatten(groups: &[Group]) -> Vec<&Entry> {
     groups.iter().flat_map(|g| g.entries.iter()).collect()
 }
 
-/// Where the selection goes after `delta` steps (wrapping) in a list of `len` results.
+/// A new query or filter selects its first result, even if it arrives late.
+/// A refresh must never silently redirect Enter to a different target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Selection {
+    First,
+    At(usize),
+    Cleared,
+}
+
+impl Selection {
+    pub fn index(self) -> Option<usize> {
+        match self {
+            Self::At(i) => Some(i),
+            Self::First | Self::Cleared => None,
+        }
+    }
+
+    fn refresh<T>(self, old: &[T], new: &[T], same: impl Fn(&T, &T) -> bool) -> Self {
+        match self {
+            Self::First if !new.is_empty() => Self::At(0),
+            Self::First | Self::Cleared => self,
+            Self::At(i) => old
+                .get(i)
+                .and_then(|target| new.iter().position(|item| same(target, item)))
+                .map_or(Self::Cleared, Self::At),
+        }
+    }
+
+    pub fn results(self, old: &[Entry], new: &[Entry]) -> Self {
+        self.refresh(old, new, |a, b| a.kind == b.kind && a.key == b.key)
+    }
+
+    pub fn tiles(self, old: &[GridApp], new: &[GridApp]) -> Self {
+        self.refresh(old, new, |a, b| a.key == b.key)
+    }
+
+    pub fn arrow(self, len: usize, delta: isize) -> Self {
+        if len == 0 {
+            return self;
+        }
+        match self.index() {
+            Some(at) => Self::At(move_selection(at, len, delta)),
+            None if delta < 0 => Self::At(len.saturating_sub(1)),
+            None => Self::At(0),
+        }
+    }
+
+    pub fn grid_arrow(self, len: usize, columns: usize, step: GridStep) -> Self {
+        if len == 0 {
+            return self;
+        }
+        match self.index() {
+            Some(at) => Self::At(grid_move(at, len, columns, step)),
+            None => Self::At(0),
+        }
+    }
+}
+
 /// Where the arrow keys move the selection in the grid of apps, which is `columns` wide and has
 /// `len` tiles. Left and right step one tile, up and down one row; the selection stops at the
 /// ends instead of wrapping, and down from a short last row lands on the last tile.
@@ -416,6 +490,7 @@ pub enum GridStep {
     Down,
 }
 
+/// Where the selection goes after `delta` steps (wrapping) in a list of `len` results.
 pub fn move_selection(selected: usize, len: usize, delta: isize) -> usize {
     let Some(last) = len.checked_sub(1) else {
         return 0;
@@ -546,7 +621,10 @@ pub struct GridApp {
     pub name: String,
     pub category: Option<Category>,
     pub pinned: bool,
+    /// Desktop origin alone is enough for the From groves category.
     pub from_grove: bool,
+    /// Only a matching grove from the service can supply a badge.
+    pub chip: Option<GroveChip>,
 }
 
 /// Whether `needle`'s letters occur in `hay` in order. The grid's name filter; search
@@ -821,12 +899,90 @@ mod tests {
         let mut f = Filter::All;
         let mut seen = vec![f];
         for _ in 1..Filter::ALL.len() {
-            f = f.next();
+            f = f.tab(true, false);
             seen.push(f);
         }
         assert_eq!(seen, Filter::ALL);
-        assert_eq!(f.next(), Filter::All);
-        assert_eq!(Filter::All.previous(), Filter::Actions);
+        assert_eq!(f.tab(true, false), Filter::All);
+        assert_eq!(Filter::All.tab(true, true), Filter::Actions);
+    }
+
+    #[test]
+    fn only_visible_filters_are_reachable_in_either_direction() {
+        for available in [false, true] {
+            let chips = Filter::visible(available);
+            assert_eq!(chips.contains(&Filter::Groves), available);
+            let mut at = Filter::All;
+            for &chip in &chips {
+                assert_eq!(at, chip);
+                at = chip.tab(available, false);
+                assert_eq!(at.tab(available, true), chip);
+            }
+            assert_eq!(at, Filter::All);
+        }
+        assert_eq!(Filter::Windows.tab(false, false), Filter::Actions);
+        assert_eq!(Filter::Groves.effective(false), Filter::All);
+        assert_eq!(Filter::Groves.effective(true), Filter::Groves);
+        assert_eq!(Filter::Files.effective(false), Filter::Files);
+    }
+
+    #[test]
+    fn late_grove_does_not_steal_the_selection_from_a_matching_app() {
+        let mut builder = app("Builder");
+        builder.detail = "rust".into();
+        let query = "rust";
+        let results = |entries: &[Entry], filter| {
+            search(entries, query, filter)
+                .into_iter()
+                .flat_map(|g| g.entries)
+                .collect::<Vec<_>>()
+        };
+        let before = results(std::slice::from_ref(&builder), Filter::All);
+        let after = results(&[builder, e(Kind::Grove, "rust")], Filter::All);
+        let selected = Selection::First
+            .results(&[], &before)
+            .results(&before, &after);
+        assert_eq!(selected.index(), Some(1));
+        assert_eq!(after[1].key, "Builder.desktop");
+        assert_eq!(selected.results(&after, &before).index(), Some(0));
+    }
+
+    #[test]
+    fn missing_target_does_not_reassign_enter_even_on_another_refresh() {
+        let grove = e(Kind::Grove, "rust");
+        let before = [grove];
+        let after = [e(Kind::App, "rust")];
+        let initial = Selection::First.results(&[], &[]).results(&[], &before);
+        assert_eq!(initial.index(), Some(0));
+        let lost = initial.results(&before, &after).results(&after, &after);
+        assert_eq!(lost.index(), None);
+        assert_eq!(lost.arrow(after.len(), 1).index(), Some(0));
+        assert_eq!(lost.arrow(3, -1).index(), Some(2));
+    }
+
+    proptest! {
+        #[test]
+        fn refresh_keeps_only_the_same_result_target(
+            mut before in prop::collection::vec(arb_entry(), 1..20),
+            n in 0usize..20,
+            keep in any::<bool>(),
+        ) {
+            let i = n % before.len();
+            let chosen = before[i].clone();
+            let same = |e: &Entry| e.kind == chosen.kind && e.key == chosen.key;
+            let mut after = before.clone();
+            after.reverse();
+            if !keep {
+                after.retain(|e| !same(e));
+            }
+            after.insert(0, e(Kind::Action, "extra"));
+            before[i].detail = "old state".into();
+            let index = Selection::At(i).results(&before, &after).index();
+            prop_assert_eq!(index.is_some(), keep);
+            if let Some(at) = index {
+                prop_assert!(after.get(at).is_some_and(same));
+            }
+        }
     }
 
     #[test]
@@ -869,6 +1025,34 @@ mod tests {
     }
 
     #[test]
+    fn grid_selection_survives_a_badge_and_reorder_but_not_removal() {
+        let mut tile = GridApp {
+            key: "builder.desktop".into(),
+            name: "Builder".into(),
+            category: None,
+            pinned: false,
+            from_grove: true,
+            chip: None,
+        };
+        let before = [tile.clone()];
+        let mut host = tile.clone();
+        host.key = "host.desktop".into();
+        host.from_grove = false;
+        tile.chip = Some(GroveChip {
+            name: "rust".into(),
+            monogram: 'R',
+            dye: alder_view::Dye::Fen,
+        });
+        let after = [host.clone(), tile];
+        let selected = Selection::First.tiles(&[], &before).tiles(&before, &after);
+        assert_eq!(selected.index(), Some(1));
+        let lost = selected.tiles(&after, &[host]);
+        assert_eq!(lost.index(), None);
+        assert_eq!(lost.grid_arrow(1, 4, GridStep::Right).index(), Some(0));
+        assert_eq!(grid(&before, Category::Groves, ""), before);
+    }
+
+    #[test]
     fn grid_filters_and_sorts() {
         let app = |n: &str, c, pinned| GridApp {
             key: n.into(),
@@ -876,6 +1060,7 @@ mod tests {
             category: c,
             pinned,
             from_grove: false,
+            chip: None,
         };
         let apps = vec![
             app("Terminal", Some(Category::Development), true),
