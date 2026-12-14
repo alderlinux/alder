@@ -5,7 +5,7 @@
 use crate::curated::{identify, Tile};
 use crate::definition::Definition;
 use crate::format;
-use crate::stats::Memory;
+use crate::stats::{Memory, MemoryLimit};
 use groves_kernel::{offered, Actions, Operation, State};
 use std::num::NonZeroU32;
 
@@ -314,10 +314,11 @@ fn stats(i: &CardInput<'_>) -> [Stat; 4] {
         (true, Some(m)) => Stat {
             label: "MEMORY",
             value: format::bytes(m.used),
-            sub: m.limit.map_or_else(
-                || "no limit".to_owned(),
-                |l| format!("of {}", format::bytes(l)),
-            ),
+            sub: match m.limit {
+                MemoryLimit::Unknown => String::new(),
+                MemoryLimit::Unlimited => "no limit".to_owned(),
+                MemoryLimit::Bytes(n) => format!("of {}", format::bytes(n)),
+            },
             tone: Tone::Neutral,
         },
         _ => Stat {

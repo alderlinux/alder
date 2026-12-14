@@ -728,11 +728,21 @@ mod diagnosis {
 
 mod card_readings {
     use super::*;
-    use groves_core::stats::Memory;
+    use groves_core::stats::{memory, Memory, MemoryLimit};
     use groves_core::view::{card, cpu_limit, memory_limit, CardInput, Disk, Middle, Updates};
     use std::num::NonZeroU32;
 
     proptest! {
+        #[test]
+        fn positive_sample_limit_needs_known_host_memory(mem_usage: u64, mem_limit in 1..=u64::MAX) {
+            let sample = ContainerStats { mem_usage, mem_limit, ..Default::default() };
+            for total in [None, Some(0)] {
+                let reading = memory(&sample, total);
+                prop_assert_eq!(reading.used, mem_usage);
+                prop_assert_eq!(reading.limit, MemoryLimit::Unknown);
+            }
+        }
+
         #[test]
         fn disk_parts_are_independent_and_stopped_cards_hide_live_readings(
             grove in proptest::option::of(any::<u64>()),
@@ -747,7 +757,7 @@ mod card_readings {
                 disk: Disk { grove, image },
                 cpu_tenths: Some(0),
                 cores: NonZeroU32::new(cores),
-                memory: Some(Memory { used: 0, limit: None }),
+                memory: Some(Memory { used: 0, limit: MemoryLimit::Unlimited }),
                 updates: Some(Updates { available: 2, checked_ago: 172_800 }),
                 progress: None,
                 is_default: false,

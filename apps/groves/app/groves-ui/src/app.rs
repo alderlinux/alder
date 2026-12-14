@@ -6,7 +6,7 @@ use alder_proc::series::{Range, Series};
 use groves_core::definition::{Definition, Options};
 use groves_core::history::{Entry, Kind};
 use groves_core::reconcile::{initial_state, sync_event};
-use groves_core::stats::{cpu_tenths_percent, memory, Memory};
+use groves_core::stats::{cpu_tenths_percent, memory, Memory, MemoryLimit};
 use groves_core::view::{card, CardInput, CardView, Disk, Updates};
 use groves_core::wire::{ContainerStats, ContainerSummary};
 use groves_engine::{Engine, Snapshot};
@@ -223,14 +223,16 @@ impl Grove {
     }
 
     fn sample(&mut self, s: ContainerStats, host: Option<&HostInfo>) {
-        self.cpu_tenths = self
-            .prev_stats
-            .as_ref()
-            .and_then(|prev| cpu_tenths_percent(prev, &s, self.cores(host)?.get()));
+        let previous = self.prev_stats.as_ref();
+        if previous.is_some_and(|prev| s.system_nano < prev.system_nano) {
+            return;
+        }
+        self.cpu_tenths =
+            previous.and_then(|prev| cpu_tenths_percent(prev, &s, self.cores(host)?.get()));
         if let Some(t) = self.cpu_tenths {
             self.cpu_series.push(u64::from(t));
         }
-        self.memory = Some(memory(&s, host.map_or(u64::MAX, |h| h.mem_total)));
+        self.memory = Some(memory(&s, host.map(|h| h.mem_total)));
         self.mem_series.push(s.mem_usage);
         self.prev_stats = Some(s);
     }
@@ -1563,7 +1565,7 @@ fn build_fixture() -> Option<Vec<Grove>> {
     work.cpu_tenths = Some(124);
     work.memory = Some(Memory {
         used: gib * 3 / 2,
-        limit: None,
+        limit: MemoryLimit::Unlimited,
     });
     work.disk_rw = Some(gib * 4);
     work.updates = Some((12, Instant::now()));
@@ -1611,7 +1613,7 @@ fn build_fixture() -> Option<Vec<Grove>> {
     rust.cpu_tenths = Some(31);
     rust.memory = Some(Memory {
         used: gib * 2,
-        limit: Some(gib * 8),
+        limit: MemoryLimit::Bytes(gib * 8),
     });
     rust.disk_rw = Some(gib * 9 / 2);
     rust.updates = Some((0, Instant::now()));
@@ -1880,6 +1882,65 @@ mod reading_tests {
     }
 
     #[test]
+    fn older_sample_changes_neither_readings_nor_the_next_cpu_interval() {
+        let mut work = fixture_groves().remove(0);
+        work.observe_container(Some(ContainerSummary {
+            id: "a".into(),
+            state: "running".into(),
+            ..Default::default()
+        }));
+        let host = HostInfo {
+            cpus: 1,
+            ..Default::default()
+        };
+        let sample = |system_nano, cpu_nano, mem_usage| ContainerStats {
+            container_id: "a".into(),
+            system_nano,
+            cpu_nano,
+            mem_usage,
+            ..Default::default()
+        };
+        work.sample(sample(10, 1, 100), Some(&host));
+        work.sample(sample(20, 6, 200), Some(&host));
+        work.sample(sample(15, 2, 150), Some(&host));
+        assert_eq!(work.cpu_tenths, Some(500));
+        assert_eq!(work.memory.unwrap().used, 200);
+        assert_eq!(work.prev_stats, Some(sample(20, 6, 200)));
+
+        work.sample(sample(30, 8, 300), Some(&host));
+        assert_eq!(work.cpu_tenths, Some(200));
+        assert_eq!(work.cpu_series.values(), [500, 200]);
+        assert_eq!(work.mem_series.values(), [100, 200, 300]);
+    }
+
+    #[test]
+    fn live_memory_keeps_usage_but_only_captions_verified_limits() {
+        for (total, mem_limit, caption) in [
+            (None, 1_000, ""),
+            (Some(0), 1_000, ""),
+            (None, 0, "no limit"),
+            (Some(2_000), 1_000, "of 1 KB"),
+            (Some(1_000), 1_000, "no limit"),
+            (Some(500), 1_000, "no limit"),
+        ] {
+            let mut work = fixture_groves().remove(0);
+            let host = total.map(|mem_total| HostInfo {
+                mem_total,
+                ..Default::default()
+            });
+            let sample = ContainerStats {
+                mem_usage: 250,
+                mem_limit,
+                ..Default::default()
+            };
+            work.sample(sample, host.as_ref());
+            let [_, _, memory, _] = stats(&work, &[], host.as_ref());
+            assert_eq!(memory.value, "250 B");
+            assert_eq!(memory.sub, caption);
+        }
+    }
+
+    #[test]
     fn live_cpu_uses_the_same_capacity_for_calculation_and_caption() {
         for (host, limit, value, sub) in [
             (None, None, "—", "measuring"),
@@ -1913,7 +1974,7 @@ mod reading_tests {
             assert_eq!(cpu.value, value);
             assert_eq!(cpu.sub, sub);
             work.sample(sample(15), host.as_ref());
-            assert_eq!(work.cpu_tenths, None);
+            assert_eq!(stats(&work, &[], host.as_ref())[1], cpu);
             work.observe_container(Some(ContainerSummary {
                 id: "a".into(),
                 state: "running".into(),
