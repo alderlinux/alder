@@ -4,9 +4,11 @@ Groves is the Alder project's app for development environments. A **grove** is o
 
 The name comes from the tree: alders grow in groves. One grove is one environment, and several stand side by side on the same ground without touching it.
 
-Groves is written in Rust with GTK 4 and libadwaita. It talks to Podman through its socket; it does not run the `distrobox` command and does not need it installed. It is built to run on any distribution with Podman, but ships only with Alder (not on Flathub: owner decision, 11 December 2026). On Alder it is preinstalled and installed natively, unsandboxed, the terminal it opens is Ghostty, and the shell names the grove a window runs in.
+Groves is written in Rust with GTK 4 and libadwaita. It talks to Podman through its socket; it does not run the `distrobox` command and does not need it installed. It can be built from source on other desktops, but ships only with Alder, installed natively and unsandboxed by the [image recipe](../../../image/Containerfile). The owner parked Flathub distribution on 11 December 2026 ([#514](https://github.com/alderlinux/alder/issues/514)).
 
-**Where this text comes from.** It is the Groves specification approved with Alder's [design language v3](https://github.com/alderlinux/alder/blob/main/design/v3.md) on 10 December 2026, whose original is [`design/groves.md`](https://github.com/alderlinux/alder/blob/main/design/groves.md) in Alder's repository. This copy is the one the app is built to. It adds what Groves does on desktops other than Alder, which the original leaves out: the built-in terminal, the command line and the diagnosis screens ([On any desktop](#on-any-desktop)). A change to the words, the states or the flows is made in both.
+**One job, one app (owner, 12 December 2026).** Groves manages groves, not terminals ([#433](https://github.com/alderlinux/alder/issues/433)). [Alder Terminal](../../../docs/rfcs/2026-12-12-alder-terminal.md) is the only terminal Alder will ship, with VTE as its only backend. Until it ships the image has no terminal ([#459](https://github.com/alderlinux/alder/pull/459)). The [first vertical slice](status.md) is historical: its terminal tests and untested launch paths predate these decisions.
+
+**Where this text comes from.** It is the Groves specification approved with Alder's [design language v3](https://github.com/alderlinux/alder/blob/main/design/v3.md) on 10 December 2026, whose original is [`design/groves.md`](https://github.com/alderlinux/alder/blob/main/design/groves.md) in Alder's repository. This copy is the one the app is built to. It adds what Groves does on desktops other than Alder, which the original leaves out: the command line and the diagnosis screens ([On any desktop](#on-any-desktop)). A change to the words, the states or the flows is made in both.
 
 **The mockups are the contract**: what they show is what gets built. They are in [`design/`](design), copied from Alder's repository, where their sources are. They show Groves on Alder's desk, with Alder's taskbar under it; in this repository only the Groves window is the contract, except in [In the shell](#in-the-shell). Where an element depends on something not yet proven, the [Depends on](#depends-on) table says so and names the fallback.
 
@@ -14,19 +16,19 @@ The decisions behind the engine are in the [Groves](https://github.com/alderlinu
 
 ## What 0.1 is
 
-**The cards.** The owner decided on 10 December 2026 that the first release, 0.1, ships the cards of the full design in this document, which the first code already draws. Open VS Code is on every card in 0.1 as **best effort**: it works where VS Code and its Dev Containers extension are on the host, and the app says why where it cannot. The supported mechanism, and the desktop's own terminal, are 1.0.
+**The cards.** The owner decided on 10 December 2026 that the first release, 0.1, ships the cards of the full design in this document, which the first code already draws. Open VS Code is on every card in 0.1 as **best effort**: it works where VS Code and its Dev Containers extension are on the host, and the app says why where it cannot. The supported VS Code mechanism is 1.0.
 
 The approved design also draws 0.1 in a smaller form, as a plain list. That form is not built:
 
 ![Groves 0.1 as the design first drew it: a list](design/m1-4-groves-early.png)
 
-Its seven points still apply, read on cards: a row is a card, and delete is in the card's More menu and still asks first.
+Its seven points still apply, read on cards: a row is a card, and delete is in the card's More menu and still asks first. The terminal point follows the [12 December 2026 redraw](https://github.com/alderlinux/alder/pull/492); a missing-terminal toast does not meet it.
 
 The points, from [milestones in pictures](https://github.com/alderlinux/alder/blob/main/design/milestones.md), all structure:
 
 1. `DP-M1-4-1` The window lists every grove with its monogram, name, distribution and state in a word.
 2. `DP-M1-4-2` Each row has Open terminal and Open VS Code, in that order, and a delete button that asks first.
-3. `DP-M1-4-3` Open terminal opens Ghostty inside that grove; the tab title begins with the grove's name. A stopped grove is started first, and its row then reads Running. (On Alder. Elsewhere it is the built-in terminal or the desktop's own.)
+3. `DP-M1-4-3` Open terminal opens a tab in Alder Terminal inside that grove; the tab title begins with the grove's name. A stopped grove is started first, and its row then reads Running.
 4. `DP-M1-4-4` New grove creates one from a short list of distributions and a name.
 5. `DP-M1-4-5` A box that was made with Distrobox appears in the list and can be opened the same way.
 6. `DP-M1-4-6` The state changes when the container is started or stopped from a terminal, without a refresh button.
@@ -51,7 +53,7 @@ The mockups use Alder's [v3](https://github.com/alderlinux/alder/blob/main/desig
 | [`08c-grove-create.png`](design/08c-grove-create.png) | New grove: distribution, name, options |
 | [`08d-grove-update.png`](design/08d-grove-update.png) | Update all in progress, the toast when one grove finishes, and the progress on the taskbar icon |
 | [`08e-groves-launcher.png`](design/08e-groves-launcher.png) | A grove as a launcher result, with its actions, and the grove chip on an exported app and a window |
-| [`08f-groves-terminal-code.png`](design/08f-groves-terminal-code.png) | Ghostty with a tab in a grove, VS Code attached to the same grove, and the taskbar preview naming the grove of each window |
+| [`08f-groves-terminal-code.png`](../../../design/mockups/08f-groves-terminal-code.png) | Alder Terminal with a tab in a grove, VS Code attached to the same grove, and the taskbar preview naming the grove of each window. Redrawn on 12 December 2026 ([#492](https://github.com/alderlinux/alder/pull/492)); the [older copy](design/08f-groves-terminal-code.png) is historical. |
 | [`08g-groves-first-run.png`](design/08g-groves-first-run.png) | No groves yet |
 | [`08h-groves-states.png`](design/08h-groves-states.png) | Card anatomy, the menu, and the states |
 | [`08i-groves-in-the-shell.png`](design/08i-groves-in-the-shell.png) | Every place the shell names a grove, and what each needs |
@@ -63,7 +65,7 @@ The mockups use Alder's [v3](https://github.com/alderlinux/alder/blob/main/desig
 - The word is new to people, so the interface explains it once, in one sentence, where it first appears: "A grove is its own Linux, such as Ubuntu, Fedora or Arch, with its own packages and tools." After that it is used without explanation. It does not collide with **workspace**, which keeps its meaning of a virtual desktop in the taskbar's pager.
 - Phrases, for consistency: "New grove", "Create grove", "All groves", "3 groves · 1 running", "Open rust in VS Code", "Update rust", "Delete this grove". A grove is referred to by its name alone wherever the context is clear.
 - "Box", "container" and "Distrobox" appear only where a developer needs them: the base image line, the footer (`Podman 6.2.1 · rootless`), the first-run hint and error details.
-- Distribution logos are trademarks. A grove is marked by a **monogram**: one letter on a tile coloured from Alder's accent family (ochre, fen blue, slate, clay, moss, heather). Never copper, which stays reserved for focus and the primary action. Ghostty, VS Code, Chrome and Bazaar are drawn with labelled placeholder icons in the mockups; the real apps bring their own.
+- Distribution logos are trademarks. A grove is marked by a **monogram**: one letter on a tile coloured from Alder's accent family (ochre, fen blue, slate, clay, moss, heather). Never copper, which stays reserved for focus and the primary action. VS Code, Chrome and Bazaar are drawn with labelled placeholder icons in the mockups; the real apps bring their own.
 
 ## Information architecture
 
@@ -165,11 +167,11 @@ Error carries what failed (creating, starting, updating or deleting) and the cau
 
 ## What each action does
 
-- **Open terminal**: a terminal in that grove, in the grove's last directory or `~/Projects`. The tab title is `<grove>: <directory>`. Groves has a terminal built in, which works on every desktop with nothing configured; a setting chooses the desktop's own terminal instead. On Alder the button opens Ghostty, and Groves keeps **one Ghostty window for each grove**: the button adds a tab to that grove's window, or opens it. (That is decision 9 of design v3. It is the designer's default, taken as decided at the owner's request, and the owner may change it. It is what lets Alder's shell put a grove chip on a window and have it stay true.)
+- **Open terminal**: Groves starts a stopped grove first, then asks for the shared "Open in Terminal" offer for that grove ([#476](https://github.com/alderlinux/alder/issues/476)). For Alder Terminal the plan is a typed `Door::Terminal`, equivalent to `alder-terminal --place grove=NAME --folder PATH`. The [parser](../../../crates/alder-apps/src/door.rs) requires both arguments. [Groves](../app/groves-ui/src/open.rs) chooses the grove's `Projects` folder if present, otherwise its home. With no terminal installed the button shows the toast "No terminal is installed". There is no embedded fallback.
 - **Open VS Code**: VS Code attached to the grove, opening the folder last used there, otherwise `~/Projects`.
 - **Update**: runs the distribution's own upgrade (`apt`, `dnf`, `pacman`, `zypper`) inside the grove. Open terminals keep running. Progress on the card; a toast when done ("rust is up to date. 14 packages updated in 52 s."); an error stays on the card and in the notification centre. **Update all** does every grove that has updates or has not been checked, one after another.
 - **Stop / Start**: stops or starts the container. Nothing is lost.
-- **Make default for new tabs**: new terminal tabs and windows open in this grove. Exactly one grove, or none, is the default. On Alder this configures Ghostty, and the host shell stays reachable from the launcher ("Terminal on Alder"). On other desktops it applies to Groves' own terminal.
+- **Make default for new tabs**: Groves saves the choice (one grove or none), even while the image has no terminal. It launches nothing. Under the [Terminal RFC](../../../docs/rfcs/2026-12-12-alder-terminal.md), Alder Terminal asks Groves for the default when opening a tab or window without an explicit place. It keeps no copy. With no default or no answer it opens "Alder (system)", also available from the new-tab menu. An explicit request from a card always names that grove.
 - **Export an app…**: lists the graphical apps and commands installed in the grove; an exported app appears among the desktop's apps, marked with its grove (on Alder, with the grove chip), an exported command is on the host's `PATH`.
 - **Open home in Files**: opens `~/Groves/<name>`, or the user's home if the grove shares it.
 - **Reset…**: rebuilds the grove from its base image. The dialog says what goes (installed packages, system changes) and what stays (its home, Projects, its name, its options).
@@ -225,7 +227,7 @@ Groves is an ordinary libadwaita app and follows the desktop it runs on: the use
 
 **Podman.** Groves needs Podman, and when Podman is missing, too old, without its socket or without the rootless prerequisites, Groves shows a screen that says which and what to do, per distribution. Docker is not supported, and the app says so plainly. On Alder all of it is preset and none of these screens appears.
 
-**The built-in terminal.** "Open terminal" works with nothing configured, because the terminal is in the app: an ordinary window with a tab for each session, titled with the grove's name. It needs no access to the host. A setting chooses the desktop's own terminal instead, which needs Groves to be allowed to start a program on the host.
+**Terminal on another desktop.** If the [shared plan](../../../crates/alder-apps/src/open/plan.rs) resolves the terminal role to another installed terminal, it asks that terminal to run `groves enter NAME`. This is not a second terminal in the Alder image.
 
 **Existing Distrobox boxes.** A box made with `distrobox create` shows up as a card, with a note that it shares the host's home. Groves enters, starts, stops, updates and deletes it like its own and never changes its definition. A grove that Groves made is a real Distrobox box while Distrobox's scripts are in use, so `distrobox enter rust` works on it too.
 
@@ -235,7 +237,9 @@ Groves is an ordinary libadwaita app and follows the desktop it runs on: the use
 
 **Launcher.** A grove is a kind of result, next to apps, files, settings and windows, with its own filter chip ([`08e-groves-launcher.png`](design/08e-groves-launcher.png)). Typing its name puts it first. `Enter` opens a terminal, and the other actions are listed under it with their keys. Exported apps are ordinary app results that carry the grove chip. For daily use the launcher is the way into a grove; the Groves window is for looking after them. The launcher reads Groves' D-Bus interface (`dev.alderlinux.Groves1`); it never talks to Podman.
 
-**Terminal.** Ghostty is not modified. It is a GTK 4 app and looks like one: libadwaita's header bar, tab bar and window buttons, coloured by the generated Ghostty theme and Alder's GTK colours ([`08f-groves-terminal-code.png`](design/08f-groves-terminal-code.png)). Groves starts it with a command that enters the grove, and the grove's shell sets the tab title. There is no "new tab in…" menu inside Ghostty, because Ghostty has none; the default grove covers new tabs and the launcher covers the rest.
+**Terminal.** In the [12 December 2026 design](../../../docs/rfcs/2026-12-12-alder-terminal.md), Alder Terminal opens a tab in the requested place and folder, running `groves enter NAME` for a grove. Terminal owns the tab, its title and its colour: the grove's monogram and name precede the program's title, and the current tab is underlined in the grove's colour ([`08f`](../../../design/mockups/08f-groves-terminal-code.png)). The shell owns the grove chip on the window preview.
+
+**In development.** The image's [`/usr/libexec/alder-terminal`](../../../image/rootfs/usr/libexec/alder-terminal) is a shell helper, not the terminal app. Groves uses the shared offer, but the development build of Alder Terminal still uses a [fake Groves port](../../terminal/app/src/groves.rs). Connecting to the real service ([#439](https://github.com/alderlinux/alder/issues/439)), accepting the place and folder ([#479](https://github.com/alderlinux/alder/issues/479)) and shipping Terminal in the image ([#377](https://github.com/alderlinux/alder/issues/377)) are still to come.
 
 **VS Code.** Also unmodified: its own title bar, activity bar and status bar, with a generated Alder colour theme and Alder's fonts. It attaches through the Dev Containers extension with Podman, so its remote indicator at the bottom left reads "Container fedora-toolbox:45 (rust)". That text is the extension's, not Alder's. The mechanism is supported on Alder, where the image configures it, and best effort elsewhere.
 
@@ -245,7 +249,7 @@ Groves is an ordinary libadwaita app and follows the desktop it runs on: the use
 
 **Backup.** Backup is Alder Settings' (Settings → Backup, [Home backup RFC](../../../docs/rfcs/2026-12-12-home-backup.md)): it copies Home, and a grove's home is a folder in Home, so Groves does not back anything up and has no button, menu entry or dialog for it. Groves contributes two things only it can do, over `dev.alderlinux.Groves1` and with no window open: `Definitions()` says which groves there are (a name, an image and the settings, as a record; an adopted Distrobox box is not listed) so the manifest can list them, and `Rebuild(record)` creates a grove from such a record over the home that a restore has put back, under a name no grove has (it never replaces one). `LeaveOut()` names what Groves rebuilds itself and asks a backup to skip: its definitions file and the file naming the default grove, never a grove's home. A rebuilt grove goes through creating to running like any new one. Containers and installed packages are not backed up; they come back from the image. "Backups" stays in what Groves itself leaves out.
 
-**Opening other apps.** One job, one app: Groves does not start a terminal, an editor or the file manager itself. "Open terminal", "Open VS Code" and "Open home in Files" (the card, the detail page and the menu) build an `alder-apps` offer for the grove ("Open in Terminal", "Open in VS Code", "Show in Files"), plan it against what is installed, and hand the plan to the adapter's launcher, so the button and the launcher's or Files' row are the same plan carried out by the same code. A stopped grove is started by Groves' own machinery first, then the launch runs. A missing terminal or VS Code is the launcher's typed error, shown as the toast ("No terminal is installed", "VS Code is not installed"). `Groves1.OpenTerminal` runs the same plan; `OpenEditor` is gone (interface `Version` 2: an older caller gets `UnknownMethod`). Groves takes the door every Alder app has: `groves --grove NAME`, or the application's `show-grove` action, raises the window on that grove's page, and a name that is no grove leaves the window where it was. What stays Groves': `systemctl --user enable --now podman.socket`, and `groves enter` and `groves run`.
+**Opening other apps.** One job, one app: Groves does not start a terminal, an editor or the file manager itself. "Open terminal", "Open VS Code" and "Open home in Files" (the card, the detail page and the menu) build an `alder-apps` offer for the grove ("Open in Terminal", "Open in VS Code", "Show in Files"), plan it against what is installed, and hand the plan to the adapter's launcher, so the button and the launcher's or Files' row are the same plan carried out by the same code. A stopped grove is started by Groves' own machinery first, then the launch runs. If there is no matching offer or the launcher reports the app missing, Groves shows a toast ("No terminal is installed", "VS Code is not installed"). `Groves1.OpenTerminal` runs the same plan; `OpenEditor` is gone (interface `Version` 2: an older caller gets `UnknownMethod`). Groves takes the door every Alder app has: `groves --grove NAME`, or the application's `show-grove` action, raises the window on that grove's page, and a name that is no grove leaves the window where it was. What stays Groves': `systemctl --user enable --now podman.socket`, and `groves enter` and `groves run`.
 
 **VS Code, the first time (#308).** VS Code attaches to a grove through Microsoft's Dev Containers extension, which runs `docker`; Alder has Podman, and its VS Code is a Flatpak with no `docker` in the sandbox. The first "Open VS Code" therefore asks once ("Set up VS Code for groves?") and, on consent, installs the extension with `code --install-extension` and gives the Flatpak a `docker` that runs the host's Podman: a script in Groves' data directory (`groves/bin/docker`, `flatpak-spawn --host podman "$@"`) put first on the app's PATH by a Flatpak override. The user's `settings.json` is never touched. What is missing is read from files (VS Code's `extensions.json`, the shim, the override), so an open that needs nothing starts no process; if the extension is removed later, the next open repairs it without asking again. The folder link names the container as Podman does (`rust`, not Docker's `/rust`). VS Code's own one-time "Attaching to a container may execute arbitrary code" notice is not ours to suppress.
 
@@ -257,7 +261,7 @@ Groves is an ordinary libadwaita app and follows the desktop it runs on: the use
 
 ## In the shell
 
-A grove is where a window runs, so Alder's shell says so wherever a window is named. This is the part of Groves that only Alder has; on another desktop, Groves built from source works without it. It is built in [Alder's repository](https://github.com/alderlinux/alder), and [`design/groves.md`](https://github.com/alderlinux/alder/blob/main/design/groves.md#in-the-shell) there governs it. What it needs from here is the D-Bus interface, and a terminal window for each grove that says which grove it is.
+A grove is where a window runs, so Alder's shell says so wherever a window is named. This is the part of Groves that only Alder has; on another desktop, Groves built from source works without it. It is built in [Alder's repository](https://github.com/alderlinux/alder), and [`design/groves.md`](https://github.com/alderlinux/alder/blob/main/design/groves.md#in-the-shell) there governs it. Groves supplies the D-Bus interface. The design calls for a terminal window per grove so the shell can name the grove on its preview.
 
 ![Groves in the shell](design/08i-groves-in-the-shell.png)
 
@@ -281,21 +285,21 @@ The mockups are a promise, so each element that rests on something unproven is l
 | Resource limits (6 of 12 cores, 8 of 32 GB) | `--cpus` and `--memory` on rootless Podman, and `podman update` to change them later | The "Limit resources" option and the "Change" links are not shown; the cells read "no limit". |
 | "14 available" | Running the package manager's check inside a running grove, at start and daily | The cell shows only when the grove was last updated, and Update is always offered, without a count. |
 | "9 of 14" and the package name during an update | Parsing each package manager's progress output | A moving bar without a count, and the last line of output. |
-| Open terminal as a new tab of that grove's Ghostty window | Ghostty offering this over its IPC. Groves keeps one Ghostty window for each grove, so the grove chip on a window stays true | A new Ghostty window each time. |
-| A full-screen program in the built-in terminal | Copying the exec stream fast enough, with resize and signals | The desktop's own terminal, started on the host. |
-| Tab title `rust: ~/Projects/alder/shell` | A small shell snippet added to the grove at creation | Ghostty's default title from the shell, `rowan@rust: ~/…`, which still names the grove. |
-| New tabs open in the default grove | Ghostty's `command` setting pointing at a helper | New tabs open on the host; groves are entered from the launcher or Groves. |
+| Open terminal in a grove | The shared offer and [Terminal's door](https://github.com/alderlinux/alder/issues/479) for the grove and folder | Without a terminal: "No terminal is installed". |
+| A full-screen program in the tab | VTE and `groves enter` | None: full-screen programs are part of [Terminal's replacement test](../../../docs/rfcs/2026-12-12-alder-terminal.md#the-replacement-test). |
+| Tab title beginning with `rust` | Terminal labels the tab with the grove before the title reported by the program | The grove's name stays visible even when the program does not name it. |
+| New tabs open in the default grove | Terminal reads `Groves::default_grove` ([#367](https://github.com/alderlinux/alder/issues/367)) | With no default or no answer, "Alder (system)". |
 | VS Code attached to a grove | Microsoft's VS Code with the Dev Containers extension, configured for Podman | VS Code opens the folder on the host with an integrated terminal profile that enters the grove. The button stays; the status bar then shows no container. |
-| The grove chip on a terminal window | Groves starting Ghostty with an app id that names the grove, and the shell reading it from KWin's window list. Proposed, not built | No chip. The tab title still names the grove. |
+| The grove chip on a terminal window | The shell can identify the window's grove. One window per grove is [design v3's default](../../../design/v3.md#decisions), not a guarantee of the door. | No chip. The tab title still names the grove. |
 | The grove chip on a VS Code window | The window title, which the Dev Containers extension ends with the container's name. Proposed | No chip on VS Code windows. Not an acceptance point. |
 | The grove chip on an exported app | The desktop entry Groves writes for the app carrying the grove's name in a key of its own | The name as written: "Hotspot (on rust)". |
 | The grove chip on a toast | A hint on Groves' own notifications. For a notice sent from inside a grove, matching the sender's process to a container through its cgroup. Proposed | The chip on Groves' own notices only. |
 | Progress and attention on the taskbar icon | The launcher-entry D-Bus signal that Plasma's task manager also reads. Groves sends `com.canonical.Unity.LauncherEntry.Update` for `application://dev.alderlinux.Groves.desktop` (`progress`: finished jobs plus each running job's own "9 of 14", over all jobs of the batch; `urgent`: a grove is in error) and Alder's shell reads it (#244). It works with the window closed, because a running job keeps Groves alive; a job that ends with no window sends a notification (#249) | No bar on the icon. The card and the toast still say it. |
 | Groves in the taskbar icon's menu | Desktop-file actions for New grove and Update all (`gapplication action dev.alderlinux.Groves new-grove`/`update-all`; Update all waits for the list when Groves was cold). The list of groves is no new interface: the taskbar asks `Groves1.List` and a click is the same plan as Open in Terminal (#249) | New grove and Update all only. |
-| Ghostty window radius 14 | libadwaita's `--window-radius` variable in the generated `gtk.css` | libadwaita's own radius, one pixel larger. |
+| Alder Terminal window radius 14 | libadwaita's `--window-radius` variable in the generated `gtk.css` | libadwaita's own radius, one pixel larger. |
 | Boxes made with Distrobox appearing as cards | Recognising them by the labels Distrobox puts on its containers | They are listed as plain containers under Images, without the Open actions. |
 | Any image, not only the curated ones | Distrobox's first-start scripts keeping the contract Groves records | The curated images only, started by Groves' own init. |
-| Open VS Code and the desktop's own terminal, from a sandbox | Being allowed to start a program on the host (native on Alder, `flatpak-spawn` in a local Flatpak) | The built-in terminal. For VS Code, a `vscode://` link opened through the desktop's portal, which is untested. |
+| Open VS Code from a sandbox | Being allowed to start a program on the host (native on Alder, `flatpak-spawn` in a local Flatpak) | A `vscode://` link opened through the desktop's portal, which is untested. |
 | Frame shape, shadow and window buttons of VS Code and Chrome | The apps themselves | Whatever they draw. These are not acceptance points. |
 
 ## Not drawn yet
@@ -307,7 +311,6 @@ The mockups cover the overview, one grove, creation, updating, the launcher, the
 - The update log.
 - Groves in the dark style. Every colour used is a token with a value in each of the four dark palettes, and the state colours have dark variants in `tokens.json`.
 - The Groves filter of the launcher, and the overview with several grove windows.
-- The built-in terminal's window.
 - The diagnosis screens: Podman missing, too old, socket off, rootless prerequisites missing, Docker only.
 - An adopted box's card, with its note.
 - The list form of 0.1 beyond the one image above: its New grove and its delete confirmation.
@@ -329,5 +332,5 @@ The mockups cover the overview, one grove, creation, updating, the launcher, the
 6. The home folder for groves is `~/Groves/<name>`. Visible in Files, which is honest; some will prefer it hidden under `~/.local/share`.
 7. Which D-Bus interface serves the list of groves in the taskbar icon's menu, and whether other desktops' docks would read the same one.
 8. How much of Alder's look does Groves carry on other desktops: the user's theme entirely, or Alder's accent and type inside a libadwaita window?
-9. One Ghostty window for each grove is design v3's default (decision 9). The alternative is tabs from several groves in one window, which loses the grove chip. The owner may change it.
+9. One Alder Terminal window for each grove is design v3's default (decision 9): add a tab to that grove's window or open it. The alternative is tabs from several groves in one window, which loses the grove chip. The owner may change it.
 10. Answered: 0.1 is the cards, with Open VS Code as best effort. See [above](#what-01-is).
