@@ -1,0 +1,42 @@
+# Private x86_64 installer runtime, never the system to deploy. Build only in
+# the disposable builder with the verified Fedora manifest locally named :45.
+# Adapted from image-builder v92.0.0 doc/20-advanced/20-bootc/10-isos.md.
+FROM quay.io/fedora/fedora-bootc:45
+
+RUN dnf -y install anaconda anaconda-install-img-deps anaconda-dracut \
+    dracut-live dracut-config-generic dracut-network net-tools plymouth \
+    cockpit-ws cockpit-bridge anaconda-webui \
+    firefox gnome-kiosk mesa-dri-drivers default-fonts-core-sans \
+    grub2-efi-x64-cdboot grub2-pc-modules grub2-tools-extra \
+    xorrisofs squashfs-tools isomd5sum podman python-unversioned-command \
+    && dnf clean all
+
+COPY iso.yaml /usr/lib/image-builder/bootc/iso.yaml
+COPY interactive-defaults.ks /usr/share/anaconda/interactive-defaults.ks
+
+# Only the live runtime boots into Anaconda. No user, password change, SSH
+# listener or automated storage choices. Keep Fedora's base account screen.
+RUN set -eu; \
+    mkdir -p /boot/efi; cp -ra /usr/lib/efi/*/*/EFI /boot/efi/; \
+    for file in shimx64.efi mmx64.efi gcdx64.efi; do test -s "/boot/efi/EFI/fedora/$file"; done; \
+    for tool in podman mksquashfs xorriso implantisomd5 grub2-mkimage python; do command -v "$tool"; done; \
+    if test -f /usr/share/anaconda/list-harddrives-stub; then \
+        mv /usr/share/anaconda/list-harddrives-stub /usr/bin/list-harddrives; \
+    fi; \
+    mv /etc/yum.repos.d /etc/anaconda.repos.d; \
+    test -f /usr/lib/systemd/system/anaconda.target; \
+    ln -sfn /usr/lib/systemd/system/anaconda.target /etc/systemd/system/default.target; \
+    rm -f /usr/lib/systemd/system-generators/systemd-gpt-auto-generator; \
+    for unit in sshd.service sshd.socket; do ln -sfn /dev/null "/etc/systemd/system/$unit"; done; \
+    for unit in pipewire.service pipewire.socket; do \
+        dir="/etc/systemd/user/$unit.d"; mkdir -p "$dir"; \
+        printf '[Unit]\nConditionUser=\n' > "$dir/allowroot.conf"; \
+    done
+
+RUN set -eu; \
+    set -- /usr/lib/modules/*/vmlinuz; test "$#" = 1; test -s "$1"; \
+    modules=${1%/*}; kernel=${modules##*/}; mkdir -p "$(realpath /root)"; \
+    DRACUT_NO_XATTR=1 dracut --force --zstd --reproducible --no-hostonly \
+      --add 'anaconda dmsquash-live' "$modules/initramfs.img" "$kernel"; \
+    lsinitrd -m "$modules/initramfs.img" > /tmp/modules; \
+    grep -x anaconda /tmp/modules; grep -x dmsquash-live /tmp/modules; rm /tmp/modules
