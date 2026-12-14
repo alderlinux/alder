@@ -91,6 +91,17 @@ fn groves_rules(t: &Tokens) -> String {
 .groves-card.focused, .groves-card:focus-within {{ border: 2px solid @accent_bg_color; padding: 15px; }}
 .groves-card.dimmed {{ opacity: 0.55; }}
 
+/* New grove: keep the radio's keyboard and checked state; draw the check at the end. */
+.groves-distribution {{ background: @card_bg_color; border: 1px solid @alder-hairline; border-radius: {card}px; padding: 12px 9px; }}
+.groves-distribution:hover {{ background: @alder-fill-1; }}
+.groves-distribution:checked {{ border: 2px solid @accent_bg_color; padding: 11px 8px; }}
+.groves-distribution:focus {{ box-shadow: 0 0 0 3px @alder-accent-soft; outline: 2px solid @accent_bg_color; outline-offset: 2px; }}
+.groves-distribution > radio {{ -gtk-icon-size: 0px; -gtk-icon-source: none; min-height: 0; min-width: 0; margin: 0; padding: 0; border: none; opacity: 0; }}
+.groves-distribution .alder-mono.lg {{ min-width: 34px; min-height: 34px; border-radius: {control}px; }}
+.groves-distribution-title {{ font-weight: 600; font-size: {body}px; }}
+.groves-tick {{ background: @accent_bg_color; color: @accent_fg_color; border-radius: {pill}px; opacity: 0; }}
+.groves-distribution:checked .groves-tick {{ opacity: 1; }}
+
 /* Header bar: soft rounded buttons, square window controls */
 headerbar {{ box-shadow: none; }}
 headerbar button:not(.suggested-action) {{ border-radius: {chip}px; background: @alder-fill-2; box-shadow: none; }}

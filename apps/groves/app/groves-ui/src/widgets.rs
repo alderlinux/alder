@@ -75,7 +75,7 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
 }
 
 /// The kit's monogram in a grove's dye: the card's size (`""`), the sidebar's (`"small"`) or the page's (`"large"`).
-fn tile_widget(ch: char, tile: Tile, size: &str) -> gtk::Widget {
+pub(crate) fn tile_widget(ch: char, tile: Tile, size: &str) -> gtk::Widget {
     let dye = match tile {
         Tile::Ochre => Dye::Ochre,
         Tile::Fen => Dye::Fen,
