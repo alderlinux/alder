@@ -1,7 +1,7 @@
 # Private UEFI rehearsal (#1007)
 
-This is a manual test helper, not an installer. **Synthetic tests only so far:**
-no real QEMU launch, firmware, media, installation or Alder session verified here.
+This is a manual test helper, not an installer. **No Alder media, installation
+or installed session has been tested here.**
 See the [First Boot checklist](../../docs/installer-anaconda.md#997-rehearsal-not-results)
 for the evidence still owed by #997.
 
@@ -11,13 +11,24 @@ From the repository root, run the tests without QEMU, firmware or media:
 python3 -B -m unittest discover -v -s tools/first-boot
 ```
 
+## What was checked
+
+On 2026-12-14, a separate smoke test called `launch()` twice on Ubuntu under
+WSL2, with QEMU 10.2.1, OVMF 2025.11 and an isolated headless Sway display.
+It used 32 MiB blank regular files instead of an ISO and full-sized disks.
+The first VM reached TianoCore and attempted the DVD; both disk hashes were
+unchanged. With the DVD and bystander removed and fresh variables, the second
+VM attempted the remaining disk. Both reported no bootable device, as expected,
+and exited zero on window close. This checks the two device configurations,
+not the CLI's ISO checks, cancellation, installer or a successful boot.
+
 ## For a future private run
 
 Assumes an ordinary non-root user on Linux with Python 3.11+, procfs, a local
 Wayland desktop and a trusted `/usr/bin/qemu-system-x86_64` with GTK, q35,
 TCG and virtio support. Requires the matching plain firmware files
 `/usr/share/OVMF/OVMF_CODE_4M.fd` and `/usr/share/OVMF/OVMF_VARS_4M.fd`.
-These paths, device options and guest compatibility are unverified. No fallback
+Compatibility with the actual installer and guest is unverified. No fallback
 to other firmware, remote display or hardware acceleration.
 
 Allow 6 GiB guest RAM plus overhead. Before copying, the helper checks for

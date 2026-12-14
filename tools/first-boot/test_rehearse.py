@@ -37,8 +37,8 @@ class Rehearsal(unittest.TestCase):
             self.enterContext(patch.object(rehearse, name, firmware))
 
     def tearDown(self):
-        for call in self.run_vm.call_args_list:
-            self.assertFalse(call.kwargs["cwd"].exists())
+        for invocation in self.run_vm.call_args_list:
+            self.assertFalse(invocation.kwargs["cwd"].exists())
         self.assertEqual(self.iso.read_bytes(), self.media)
         self.assertEqual(rehearse.VARS.read_bytes(), b"VARS")
 
