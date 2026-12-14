@@ -8,7 +8,7 @@ use alder_view::{
 };
 use groves_core::curated::Tile;
 use groves_core::format;
-use groves_core::view::{Block, CardView, Middle, Pill, Stat, Tone};
+use groves_core::view::{cpu_limit, memory_limit, Block, CardView, Middle, Pill, Stat, Tone};
 use groves_kernel::{GroveId, State};
 use relm4::adw::prelude::*;
 use relm4::prelude::*;
@@ -1050,13 +1050,11 @@ fn detail_page(
             let (cpu_spark, mem_spark, bar) = (Spark::new(), Spark::new(), Bar::new());
             let disk_note = label("", &["groves-stat-sub"]);
             let when_note = label("", &["groves-stat-sub"]);
+            let host = app.engine();
             let can_change = !g.def.adopted
-                && app
-                    .engine()
+                && host
+                    .as_ref()
                     .is_some_and(|e| groves_core::limits::can_update(e.client.podman_semver()));
-            let (cores, mem_total) = app
-                .engine()
-                .map_or((1, 0), |e| (e.info.cpus, e.info.mem_total));
             for (n, s) in stats.iter().enumerate() {
                 let cell = stat_cell(s);
                 let holder = gtk::Overlay::builder().hexpand(true).build();
@@ -1066,7 +1064,9 @@ fn detail_page(
                     sp.area.set_halign(gtk::Align::End);
                     sp.area.set_valign(gtk::Align::Start);
                     sp.area.set_margin_top(22);
-                    holder.add_overlay(&sp.area);
+                    if matches!(g.state, State::Running) {
+                        holder.add_overlay(&sp.area);
+                    }
                 };
                 let limit_row = |text: String| {
                     let r = gtk::Box::builder().spacing(8).margin_top(6).build();
@@ -1092,21 +1092,17 @@ fn detail_page(
                     }
                     1 => {
                         spark_for(&cpu_spark);
-                        limit_row(match g.def.options.cpu_limit {
-                            Some(c) => format!("Limit: {c} of {cores} cores"),
-                            None => "No limit".to_owned(),
-                        });
+                        limit_row(cpu_limit(
+                            g.def.options.cpu_limit,
+                            host.as_ref().map(|e| e.info.cpus),
+                        ));
                     }
                     2 => {
                         spark_for(&mem_spark);
-                        limit_row(match g.def.options.memory_limit {
-                            Some(m) => format!(
-                                "Limit: {} of {}",
-                                format::bytes(m),
-                                format::bytes(mem_total)
-                            ),
-                            None => "No limit".to_owned(),
-                        });
+                        limit_row(memory_limit(
+                            g.def.options.memory_limit,
+                            host.as_ref().map(|e| e.info.mem_total),
+                        ));
                     }
                     _ => cell.root.append(&when_note),
                 }
@@ -1323,22 +1319,9 @@ fn refresh_extras(app: &App, g: &crate::app::Grove, ex: &Extras) {
         &g.mem_series.values(),
         g.def.options.memory_limit.unwrap_or(0),
     ));
-    if let Some(d) = app.card_input(g).disk {
-        let whole = d.grove.saturating_add(d.image);
-        ex.bar.set(if whole == 0 {
-            0.0
-        } else {
-            d.grove as f64 / whole as f64
-        });
-        ex.disk_note.set_label(&format!(
-            "{} image · {} packages",
-            format::bytes(d.image),
-            format::bytes(d.grove)
-        ));
-    } else {
-        ex.bar.set(0.0);
-        ex.disk_note.set_label("not measured yet");
-    }
+    let disk = g.disk(&app.image_sizes);
+    ex.bar.set(disk.share());
+    ex.disk_note.set_label(&disk.detail());
     let updated = g
         .history
         .iter()

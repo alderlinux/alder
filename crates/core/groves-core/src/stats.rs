@@ -1,6 +1,6 @@
 //! Honest stats: a number is shown only when it can be measured. All
-//! integer arithmetic; a value that cannot be known is `None` and the card
-//! shows a dash.
+//! integer arithmetic; the card shows a dash for missing measurements and
+//! omits comparisons with unknown limits.
 
 use crate::wire::ContainerStats;
 
@@ -30,18 +30,29 @@ pub fn cpu_tenths_percent(
 pub struct Memory {
     /// Resident bytes.
     pub used: u64,
-    /// The limit, or `None` when there is none (Podman reports the host's
-    /// total memory as the limit then).
-    pub limit: Option<u64>,
+    /// What the sample establishes about the limit.
+    pub limit: MemoryLimit,
 }
 
-/// Interpret a sample. A limit at or above the host's memory is no limit.
+/// Podman can report the host's total memory instead of a grove limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemoryLimit {
+    /// A positive sample limit without a known host total to compare it to.
+    Unknown,
+    /// Zero or at least the host's total memory.
+    Unlimited,
+    /// A limit below the host's total, in bytes.
+    Bytes(u64),
+}
+
+/// Interpret a sample. Missing or zero host memory is not a capacity.
 #[must_use]
-pub fn memory(sample: &ContainerStats, host_total: u64) -> Memory {
-    let limit = if sample.mem_limit == 0 || sample.mem_limit >= host_total {
-        None
-    } else {
-        Some(sample.mem_limit)
+pub fn memory(sample: &ContainerStats, host_total: Option<u64>) -> Memory {
+    let limit = match (sample.mem_limit, host_total) {
+        (0, _) => MemoryLimit::Unlimited,
+        (_, None | Some(0)) => MemoryLimit::Unknown,
+        (n, Some(total)) if n < total => MemoryLimit::Bytes(n),
+        (_, Some(_)) => MemoryLimit::Unlimited,
     };
     Memory {
         used: sample.mem_usage,

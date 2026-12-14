@@ -76,7 +76,7 @@ pub fn watch_stats(
                 for c in all {
                     if let Ok(i) = engine2.client.inspect_container(c.name()) {
                         tx2.emit(Msg::Disk {
-                            name: c.name().to_owned(),
+                            container_id: i.id,
                             rw: i.size_rw.and_then(|n| u64::try_from(n).ok()),
                         });
                     }
@@ -108,7 +108,7 @@ pub fn measure_disk(engine: Arc<Engine>, tx: Tx, name: String) {
     spawn(move || {
         if let Ok(i) = engine.client.inspect_container(&name) {
             tx.emit(Msg::Disk {
-                name,
+                container_id: i.id,
                 rw: i.size_rw.and_then(|n| u64::try_from(n).ok()),
             });
         }
