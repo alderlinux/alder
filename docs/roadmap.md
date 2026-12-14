@@ -6,7 +6,7 @@ Each phase ends in something a person can use, and each has an exit test: an act
 
 | Milestone | Where | Ends when |
 | --- | --- | --- |
-| [Groves 0.1](#groves-ships-first) | [`apps/groves`](../apps/groves) | The five-distribution exit test awaits the owner's decision ([#533](https://github.com/alderlinux/alder/issues/533)). The diagram's Flathub plan is parked. |
+| [Groves 0.1](#groves-ships-first) | [`apps/groves`](../apps/groves) | [Working plan](#groves-01-working-test-plan): the native Alder test and the separate five-host portability check must both pass. The diagram's Flathub plan is parked. |
 | [Phase 0: prove it](#phase-0-prove-it-6-to-8-weeks) | here | The five gates are answered, and the update drill passes. |
 | [M1: alpha, the author lives in it](#m1-alpha-the-author-lives-in-it) | here | The author uses Alder as their only desktop for two weeks, on the first reference laptop. |
 | [M2: public beta (MVP)](#m2-public-beta-the-mvp) | here | A stranger installs it on a reference machine and is still using it a week later; every budget is met on two machines. |
@@ -32,9 +32,25 @@ Groves, the app for development environments, can be built and tested without Al
 
 What Groves proves early: the engineering method on something small, the design language in real GTK, and whether anyone wants it. The [Groves RFC](rfcs/2026-12-10-groves.md) records the original plan. The source and [backlog](https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves) moved here on 12 December 2026 ([#341](https://github.com/alderlinux/alder/issues/341), [#342](https://github.com/alderlinux/alder/issues/342)).
 
-> **Historical exit test, pending and not passed.** With Flathub parked, the first step cannot be run as written. The test below stands until the owner answers [#533](https://github.com/alderlinux/alder/issues/533) and [#793](https://github.com/alderlinux/alder/issues/793). The [local Flatpak run](../apps/groves/docs/status.md) covered only one host.
+### Groves 0.1 working test plan
 
-**Exit test (Groves 0.1).** On Fedora Workstation, Fedora Silverblue, Ubuntu, Arch and Debian: install from Flathub; create an Ubuntu grove; watch real progress; open a terminal in it and install a compiler; close the app and reopen it to the same state; adopt an existing Distrobox box without changing it; delete the grove and find its home in the Trash only when asked.
+Both checks are required. Use disposable test systems and synthetic accounts, boxes and files only. While Flathub is parked, neither check requires publication there or installation from it. This [working plan](https://github.com/alderlinux/alder/issues/1034) records no pass, waives no gate and leaves the [release decision](../GOVERNANCE.md) with the owner.
+
+**Native release test ([#533](https://github.com/alderlinux/alder/issues/533)).** Boot the [Alder release image](../image/README.md#the-release-image-and-the-development-overlay) without the development overlay. Sign in as an ordinary user and launch the preinstalled `/usr/bin/groves` with that user's rootless Podman. Record the booted image digest from `bootc status`, the Groves, Terminal and Podman versions and, for each step, what was observed and whether it passed, failed or was blocked.
+
+1. Create an Ubuntu grove. Watch the card show real pull and setup progress, then Running.
+2. Choose **Open terminal** on the card. Alder Terminal must open a tab inside the grove, with the grove's name first in the title. In that tab verify Ubuntu in `/etc/os-release`, install a compiler and run it. Without Alder Terminal this step is blocked: neither the missing-terminal toast nor a direct `groves run` counts.
+3. Close Groves and reopen it. The same grove still shows the same state.
+4. Stop the grove from a host terminal. Watch the card change to Stopped without refreshing. Choose **Open terminal** again: the grove starts, the card reads Running and the tab opens in it.
+5. Adopt an existing box made by Distrobox. Open it from its card. Compare before and after: its definition, mounts and home are unchanged.
+6. Confirm deletion of the Ubuntu grove with the default choice. The container is gone; `~/Groves/<name>` and its files stay in place, not in the Trash. Repeat with a second grove, explicitly choosing to move its home to the Trash. Find that home and its files there. A shared `~/Projects` file survives both deletions.
+7. Complete and record the [design parity review](design-parity.md) against the [Groves mockups](../apps/groves/docs/parity.md), including the [seven 0.1 points read on cards](../apps/groves/docs/design.md#what-01-is).
+
+**Portability ([#531](https://github.com/alderlinux/alder/issues/531)).** On every release candidate run a separate job on each **host**: Fedora Workstation, Fedora Silverblue, Ubuntu, Arch and Debian. Five guest images on one host do not count. On each host create, enter, update and delete a grove; check that its home and a project file survive. Record each result with the Groves and Podman versions. Note missing defaults (socket, subordinate ID ranges, cgroup controllers) and check that the diagnosis screens cover them. These jobs cannot substitute for the booted Alder test, or vice versa.
+
+> **Historical exit test, not passed** ([#533](https://github.com/alderlinux/alder/issues/533), [#793](https://github.com/alderlinux/alder/issues/793)). The [one-host result](../apps/groves/docs/status.md#the-01-exit-test-36-run-on-10-december-2026) used a local Flatpak, not Flathub. It did not exercise adoption of a real Distrobox box or moving a home to the Trash.
+>
+> **Exit test (Groves 0.1).** On Fedora Workstation, Fedora Silverblue, Ubuntu, Arch and Debian: install from Flathub; create an Ubuntu grove; watch real progress; open a terminal in it and install a compiler; close the app and reopen it to the same state; stop the grove from a host terminal and see the card follow; adopt an existing Distrobox box without changing it; delete the grove and find its home in the Trash only when asked.
 
 ## Phase 0: prove it (6 to 8 weeks)
 
