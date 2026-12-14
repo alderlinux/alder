@@ -6,6 +6,7 @@
 mod chrome;
 mod commands;
 mod find;
+mod focus;
 mod guides;
 mod outline;
 mod preview;

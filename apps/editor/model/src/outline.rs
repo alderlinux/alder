@@ -73,6 +73,8 @@ pub struct Outline {
     pub symbols: Vec<Symbol>,
     pub headings: Vec<Heading>,
     pub caption: Text,
+    /// Computed once with the outline, never by reading the live view on the UI thread.
+    pub words: usize,
     pub footer: Text,
     pub sidebar: Sidebar,
 }
@@ -141,6 +143,7 @@ impl Outline {
         Ok(Self {
             symbols: Vec::new(),
             headings,
+            words,
             caption: Text::new(format!(
                 "{count} heading{}",
                 if count == 1 { "" } else { "s" }
@@ -202,6 +205,7 @@ mod tests {
     fn lisbon_has_five_headings_and_the_caret_is_in_days() {
         let view = Outline::from_markdown(crate::fixtures::LISBON_TEXT).unwrap();
         assert_eq!(view.caption.as_str(), "5 headings");
+        assert_eq!(view.words, 169);
         assert_eq!(view.footer.as_str(), "169 words · 1 min read");
         assert_eq!(
             view.headings

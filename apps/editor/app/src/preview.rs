@@ -15,6 +15,7 @@ use std::{cell::Cell, collections::BTreeMap, num::NonZeroU32};
 pub struct Preview {
     pub root: gtk::ScrolledWindow,
     pub toggle: gtk::ToggleButton,
+    suspended: Cell<bool>,
     tokens: Tokens,
 }
 
@@ -43,14 +44,21 @@ impl Preview {
         Self {
             root,
             toggle,
+            suspended: Cell::default(),
             tokens: tokens.clone(),
         }
+    }
+
+    pub fn suspend(&self, suspended: bool) {
+        self.suspended.set(suspended);
+        self.root
+            .set_visible(!suspended && self.toggle.is_sensitive() && self.toggle.is_active());
     }
 
     pub fn available(&self, markdown: bool) {
         self.toggle.set_sensitive(markdown);
         let visible = markdown && self.toggle.is_active();
-        self.root.set_visible(visible);
+        self.root.set_visible(visible && !self.suspended.get());
         if visible {
             self.toggle.add_css_class("on");
         } else {

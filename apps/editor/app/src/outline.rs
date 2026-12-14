@@ -18,6 +18,7 @@ pub struct OutlinePane {
     pub preview: Preview,
     pub guides: gtk::DrawingArea,
     count: gtk::Label,
+    pub words: gtk::Label,
     viewport: gtk::Viewport,
     footer: gtk::Label,
     indent: i32,
@@ -80,6 +81,7 @@ impl OutlinePane {
                 .build(),
             root,
             count,
+            words: gtk::Label::new(Some("…")),
             viewport,
             footer,
             indent: tokens.space("4").ok_or("missing outline indent")? as i32,
@@ -130,7 +132,7 @@ impl OutlinePane {
             if let Some(pane) = weak.upgrade() {
                 scheme(&pane.root, settings);
                 pane.guides.queue_draw();
-                if pane.preview.root.is_visible() {
+                if pane.preview.toggle.is_sensitive() && pane.preview.toggle.is_active() {
                     pane.refresh();
                 }
             }
@@ -147,6 +149,7 @@ impl OutlinePane {
         self.preview.available(false);
         self.viewport.set_child(gtk::Widget::NONE);
         self.count.set_label("");
+        self.words.set_label("…");
         self.footer.set_visible(false);
     }
 
@@ -325,6 +328,11 @@ impl OutlinePane {
         }
         self.viewport.set_child(Some(&kit));
         self.viewport.set_sensitive(true);
+        let words = outline.words;
+        self.words.set_label(&format!(
+            "{words} word{}",
+            if words == 1 { "" } else { "s" }
+        ));
         self.count.set_label(outline.caption.as_str());
         self.footer.set_label(outline.footer.as_str());
         self.footer.set_visible(!outline.footer.as_str().is_empty());
@@ -477,6 +485,7 @@ mod tests {
             assert!(stale.upgrade().is_none());
             wait(&settled);
             assert!(button(6).is_sensitive());
+            assert_eq!(pane.words.text(), "169 words");
             assert_eq!(pane.footer.text(), "169 words · 1 min read");
             pane.show(
                 groceries,
