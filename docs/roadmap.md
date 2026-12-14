@@ -34,9 +34,9 @@ What Groves proves early: the engineering method on something small, the design 
 
 ### Groves 0.1 working test plan
 
-Both checks are required. While Flathub is parked, neither requires publication there or installation from it. This plan records no pass, waives no gate and leaves the [release decision](../GOVERNANCE.md) with the owner.
+Both checks are required. Use disposable test systems and synthetic accounts, boxes and files only. While Flathub is parked, neither check requires publication there or installation from it. This [working plan](https://github.com/alderlinux/alder/issues/1034) records no pass, waives no gate and leaves the [release decision](../GOVERNANCE.md) with the owner.
 
-**Native release test ([#533](https://github.com/alderlinux/alder/issues/533)).** Boot the [Alder release image](../image/README.md#the-release-image-and-the-development-overlay) without the development overlay. Sign in as an ordinary user and launch the preinstalled `/usr/bin/groves` with that user's rootless Podman. Record the booted image digest from `bootc status`, the Groves and Podman versions and, for each step, what was observed and whether it passed, failed or was blocked.
+**Native release test ([#533](https://github.com/alderlinux/alder/issues/533)).** Boot the [Alder release image](../image/README.md#the-release-image-and-the-development-overlay) without the development overlay. Sign in as an ordinary user and launch the preinstalled `/usr/bin/groves` with that user's rootless Podman. Record the booted image digest from `bootc status`, the Groves, Terminal and Podman versions and, for each step, what was observed and whether it passed, failed or was blocked.
 
 1. Create an Ubuntu grove. Watch the card show real pull and setup progress, then Running.
 2. Choose **Open terminal** on the card. Alder Terminal must open a tab inside the grove, with the grove's name first in the title. In that tab verify Ubuntu in `/etc/os-release`, install a compiler and run it. Without Alder Terminal this step is blocked: neither the missing-terminal toast nor a direct `groves run` counts.
