@@ -1,0 +1,249 @@
+"""Synthetic files only. Never launch QEMU."""
+
+import contextlib
+import hashlib
+import io
+import os
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import call, patch
+
+import rehearse
+
+
+class Rehearsal(unittest.TestCase):
+    def setUp(self):
+        self.run_vm = self.enterContext(patch("subprocess.Popen"))
+        self.child = self.run_vm.return_value
+        self.child.wait.return_value = 0
+        self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.enterContext(patch("os.geteuid", return_value=1000))
+        self.enterContext(patch("os.getuid", return_value=1000))
+        self.enterContext(patch.object(rehearse, "GIB", 65536))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.iso = self.root / "name,driver=other file.iso"
+        self.media = bytes(16 * 2048) + b"\x01CD001" + bytes(2042)
+        self.iso.write_bytes(self.media)
+        self.usage = self.enterContext(patch("shutil.disk_usage")).return_value
+        self.usage.free = len(self.media) + (64 + 16 + 4) * rehearse.GIB
+        for name in ("CODE", "VARS"):
+            firmware = self.root / name
+            firmware.write_bytes(name.encode())
+            self.enterContext(patch.object(rehearse, name, firmware))
+
+    def tearDown(self):
+        for invocation in self.run_vm.call_args_list:
+            self.assertFalse(invocation.kwargs["cwd"].exists())
+        self.assertEqual(self.iso.read_bytes(), self.media)
+        self.assertEqual(rehearse.VARS.read_bytes(), b"VARS")
+
+    def test_cancel_unchanged(self):
+        rehearse.rehearse("cancel", self.iso)
+        self.run_vm.assert_called_once()
+        self.child.kill.assert_not_called()
+        self.assertIn(
+            f"media.iso {len(self.media)} SHA256 {hashlib.sha256(self.media).hexdigest()}",
+            self.output.getvalue().splitlines(),
+        )
+
+    def test_insufficient_space_refused_before_copy(self):
+        self.usage.free -= 1
+        with self.assertRaisesRegex(ValueError, "free bytes"):
+            rehearse.copy_iso(self.iso, self.root)
+        self.assertFalse((self.root / "media.iso").exists())
+
+    def test_iso_copy_bounded_by_original_size(self):
+        for changed in (self.media[:-1], self.media + bytes(2048)):
+            with (
+                self.subTest(size=len(changed)),
+                patch("builtins.open", return_value=io.BytesIO(changed)),
+                self.assertRaisesRegex(ValueError, "size changed"),
+            ):
+                rehearse.copy_iso(self.iso, self.root)
+            copy = self.root / "media.iso"
+            self.assertEqual(copy.read_bytes(), changed[:len(self.media)])
+            copy.unlink()
+        self.assertNotIn("SHA256", self.output.getvalue())
+
+    def test_exact_media_and_cold_boot_arguments(self):
+        # Independent allowlist at the subprocess boundary, not the command builder.
+        common = [
+            "/usr/bin/qemu-system-x86_64", "-no-user-config", "-nodefaults",
+            "-machine", "q35,accel=tcg", "-cpu", "max", "-smp", "4", "-m", "6144",
+            "-nic", "none", "-monitor", "none", "-serial", "none", "-parallel", "none",
+            "-display", "gtk,gl=off", "-device", "virtio-vga",
+            "-device", "qemu-xhci", "-device", "usb-tablet",
+            "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={self.root}/CODE",
+        ]
+        target = [
+            "-drive", "if=none,id=target,format=raw,file=target.raw",
+            "-device", "virtio-blk-pci,drive=target,serial=ALDER-TARGET",
+        ]
+        media = common + ["-drive", "if=pflash,unit=1,format=raw,file=media-vars.fd"] + target + [
+            "-no-reboot",
+            "-drive", "if=none,id=other,format=raw,file=bystander.raw",
+            "-device", "virtio-blk-pci,drive=other,serial=DO-NOT-SELECT",
+            "-drive", "if=none,id=cd,media=cdrom,format=raw,readonly=on,file=media.iso",
+            "-device", "ide-cd,drive=cd,bootindex=1",
+        ]
+        cold = common + ["-drive", "if=pflash,unit=1,format=raw,file=cold-vars.fd"] + target
+
+        def inspect(args, *, cwd, env, stdin):
+            self.assertEqual(cwd.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(env["GDK_BACKEND"], "wayland")
+            self.assertNotIn("DISPLAY", env)
+            self.assertEqual(stdin, subprocess.DEVNULL)
+            if self.run_vm.call_count == 1:
+                self.assertEqual(args, media)
+                self.assertEqual((cwd / "media.iso").read_bytes(), self.media)
+                self.assertEqual((cwd / "media-vars.fd").read_bytes(), b"VARS")
+                (cwd / "media-vars.fd").write_bytes(b"used")
+                self.assertEqual((cwd / "target.raw").stat().st_size, 64 * 65536)
+                self.assertEqual((cwd / "bystander.raw").stat().st_size, 16 * 65536)
+                with (cwd / "target.raw").open("r+b") as disk:
+                    disk.write(b"changed")
+            else:
+                self.assertEqual(args, cold)
+                self.assertFalse((cwd / "media.iso").exists())
+                self.assertFalse((cwd / "bystander.raw").exists())
+                self.assertEqual((cwd / "cold-vars.fd").read_bytes(), b"VARS")
+                with (cwd / "target.raw").open("rb") as disk:
+                    self.assertEqual(disk.read(7), b"changed")
+            return self.child
+
+        self.run_vm.side_effect = inspect
+        rehearse.rehearse("boot", self.iso)
+        self.assertEqual(self.run_vm.call_count, 2)
+
+    def test_sparse_changes_fail_closed(self):
+        for mode, name in [
+            ("cancel", "target.raw"), ("cancel", "bystander.raw"), ("boot", "bystander.raw")
+        ]:
+            with self.subTest(mode=mode, name=name):
+                def change(args, *, cwd, name=name, **kwargs):
+                    with (cwd / name).open("r+b") as disk:
+                        disk.seek(-1, os.SEEK_END)
+                        disk.write(b"!")
+                    return self.child
+
+                self.run_vm.reset_mock()
+                self.run_vm.side_effect = change
+                with self.assertRaisesRegex(ValueError, name.split(".")[0] + " changed"):
+                    rehearse.rehearse(mode, self.iso)
+                self.run_vm.assert_called_once()
+
+    def test_swapped_disk_names_fail_closed(self):
+        def swap(args, *, cwd, **kwargs):
+            (cwd / "target.raw").rename(cwd / "old.raw")
+            (cwd / "bystander.raw").rename(cwd / "target.raw")
+            (cwd / "old.raw").rename(cwd / "bystander.raw")
+            return self.child
+
+        self.run_vm.side_effect = swap
+        with self.assertRaisesRegex(ValueError, "replaced or resized"):
+            rehearse.rehearse("boot", self.iso)
+        self.run_vm.assert_called_once()
+
+    def test_replaced_target_is_not_booted(self):
+        def replace(args, *, cwd, **kwargs):
+            (cwd / "target.raw").rename(cwd / "old.raw")
+            (cwd / "target.raw").symlink_to(self.iso)
+            return self.child
+
+        self.run_vm.side_effect = replace
+        with self.assertRaisesRegex(ValueError, "not a regular disk"):
+            rehearse.rehearse("boot", self.iso)
+        self.run_vm.assert_called_once()
+
+    def test_unchanged_target_is_not_booted(self):
+        with self.assertRaisesRegex(ValueError, "target unchanged"):
+            rehearse.rehearse("boot", self.iso)
+        self.run_vm.assert_called_once()
+
+    def test_launch_failure_and_interruption(self):
+        self.child.wait.return_value = 1
+        for failure, expected in [
+            (FileNotFoundError(), FileNotFoundError),
+            (KeyboardInterrupt(), KeyboardInterrupt),
+            (self.child, ValueError),
+        ]:
+            with self.subTest(failure=failure):
+                self.run_vm.reset_mock()
+                self.run_vm.side_effect = [failure]
+                with self.assertRaises(expected):
+                    rehearse.rehearse("boot", self.iso)
+                self.run_vm.assert_called_once()
+                self.assertFalse(self.run_vm.call_args.kwargs["cwd"].exists())
+
+    def test_interrupt_during_acquisition_reaps_before_cleanup(self):
+        def spawn(args, *, cwd, **kwargs):
+            signal.getsignal(sig)(sig, None)
+            return self.child
+
+        def reap():
+            signal.getsignal(sig)(sig, None)  # A second interruption must not break cleanup.
+            self.assertTrue(self.run_vm.call_args.kwargs["cwd"].exists())
+            return -9
+
+        self.run_vm.side_effect = spawn
+        self.child.wait.side_effect = reap
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(sig=sig), patch("signal.pthread_sigmask") as mask:
+                previous = signal.getsignal(sig)
+                self.child.reset_mock()
+                with self.assertRaises(KeyboardInterrupt):
+                    rehearse.rehearse("boot", self.iso)
+                self.assertEqual(self.child.method_calls, [call.kill(), call.wait()])
+                self.assertIs(signal.getsignal(sig), previous)
+                mask.assert_not_called()
+
+    def test_interrupt_while_waiting_kills_and_reaps(self):
+        def wait(timeout=None):
+            if timeout is not None:
+                signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+                raise subprocess.TimeoutExpired("mock", timeout)
+            return -9
+
+        self.child.wait.side_effect = wait
+        with self.assertRaises(KeyboardInterrupt):
+            rehearse.rehearse("boot", self.iso)
+        self.assertEqual(self.child.method_calls, [call.wait(timeout=1), call.kill(), call.wait()])
+
+    def test_bad_media(self):
+        (self.root / "link.iso").symlink_to(self.iso)
+        (self.root / "folder.iso").mkdir()
+        os.mkfifo(self.root / "pipe.iso")
+        (self.root / "bad.iso").write_bytes(bytes(len(self.media)))
+        (self.root / "disk.raw").write_bytes(self.media)
+        for name in ("link.iso", "folder.iso", "pipe.iso", "bad.iso", "disk.raw", "missing.iso"):
+            with self.subTest(name=name), self.assertRaises((ValueError, OSError)):
+                rehearse.rehearse("cancel", self.root / name)
+        self.run_vm.assert_not_called()
+
+    def test_device_metadata_rejected_before_reading(self):
+        with patch("os.fstat") as info, patch("builtins.open") as read:
+            info.return_value.st_mode = stat.S_IFBLK
+            with self.assertRaisesRegex(ValueError, "regular ISO"):
+                rehearse.copy_iso(self.iso, self.root)
+            read.assert_not_called()
+
+    def test_root_and_extra_arguments_refused(self):
+        with patch("os.geteuid", return_value=0), self.assertRaisesRegex(ValueError, "root"):
+            rehearse.rehearse("cancel", self.iso)
+        with (
+            patch.object(sys, "argv", ["rehearse", "boot", str(self.iso), "extra.raw"]),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as error,
+        ):
+            rehearse.main()
+        self.assertEqual(error.exception.code, 2)
+        self.run_vm.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
