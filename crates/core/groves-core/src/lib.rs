@@ -8,6 +8,9 @@
 #![forbid(unsafe_code)]
 
 pub mod conformance;
+// Stage the coordinator without introducing a second live writer.
+#[cfg(test)]
+mod coordinator;
 pub mod curated;
 pub mod definition;
 pub mod diagnosis;
