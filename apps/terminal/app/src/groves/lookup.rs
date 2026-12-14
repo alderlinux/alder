@@ -37,12 +37,13 @@ pub(super) fn client(bus: gio::DBusConnection) -> GroveClient {
     .with_timeout(CALL_MS)
 }
 
-/// A worker observes only a cancellation flag and a write-once name, never
-/// the GTK selection. In particular it checks the flag before dispatching Start.
+/// One cancellation flag, a write-once name and a single service connection.
+/// The worker never reads GTK state. Only the first List may activate Groves.
 #[derive(Default)]
 struct Guard {
     cancelled: AtomicBool,
     target: OnceLock<GroveName>,
+    pinned: OnceLock<GroveClient>,
 }
 
 impl Guard {
@@ -165,7 +166,7 @@ impl Lookup {
     async fn call<T: Send + 'static>(
         &self,
         deadline: Instant,
-        f: impl FnOnce(GroveClient) -> Option<T> + Send + 'static,
+        f: impl FnOnce(&Guard, gio::DBusConnection) -> Option<T> + Send + 'static,
     ) -> Option<T> {
         if Instant::now() >= deadline {
             return None;
@@ -177,7 +178,7 @@ impl Lookup {
             if !guard.valid() || Instant::now() >= deadline {
                 return None;
             }
-            f(client(bus))
+            f(&guard, bus)
         });
         let reply =
             glib::future_with_timeout(deadline.saturating_duration_since(Instant::now()), async {
@@ -201,23 +202,28 @@ impl Lookup {
         {
             return None;
         }
-        let mut activate = name.is_none();
+        // A split or shortcut can be a cold request too. A choice handed
+        // over by the menu already has an owner and must not reactivate it.
+        let fresh = self.guard.pinned.get().is_none();
         let cold = Instant::now().checked_add(COLD)?.min(end);
         self.changed(name)?;
         loop {
             let rows = self
-                .call(end, move |client| {
-                    let port = if activate {
-                        client.with_autostart(RETRY)
-                    } else {
-                        client
-                    };
-                    port.list().ok()
+                .call(end, move |guard, bus| {
+                    if let Some(port) = guard.pinned.get() {
+                        return port.list().ok();
+                    }
+                    let port =
+                        client(bus).with_autostart(cold.saturating_duration_since(Instant::now()));
+                    let rows = port.list().ok()?;
+                    // Owner loss between List and GetNameOwner invalidates the
+                    // lookup via the preinstalled watch before delivery.
+                    guard.pinned.set(port.pinned().ok()?).ok()?;
+                    Some(rows)
                 })
                 .await?;
-            activate = false;
             let dirty = self.changed(name)?;
-            if !dirty && (name.is_some() || !rows.is_empty() || Instant::now() >= cold) {
+            if !dirty && (!fresh || !rows.is_empty() || Instant::now() >= cold) {
                 return Some(rows);
             }
             glib::timeout_future(RETRY.min(end.saturating_duration_since(Instant::now()))).await;
@@ -230,7 +236,8 @@ impl Lookup {
             return None;
         }
         self.changed(Some(&name))?;
-        self.call(end, move |port| port.start(&name).ok()).await
+        self.call(end, move |guard, _| guard.pinned.get()?.start(&name).ok())
+            .await
     }
 
     /// Signals are hints only. A quiet service gets a final check before timeout.

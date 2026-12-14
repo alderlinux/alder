@@ -60,6 +60,8 @@ fn own(service: &gio::DBusConnection, request: bool) {
 struct Script {
     calls: RefCell<Vec<(String, bool)>>,
     running: Cell<bool>,
+    starting: Cell<u8>,
+    empty: Cell<bool>,
     replace_after_list: Cell<bool>,
     refuse: Cell<bool>,
     delayed: RefCell<Option<gio::DBusMethodInvocation>>,
@@ -84,6 +86,13 @@ impl Script {
                     .borrow_mut()
                     .push((method.into(), no_activation));
                 match method {
+                    "List" if script.starting.get() > 0 => {
+                        script.starting.set(script.starting.get().saturating_sub(1));
+                        reply.return_dbus_error(
+                            "org.freedesktop.DBus.Error.UnknownObject",
+                            "starting",
+                        );
+                    }
                     "List" if script.hold.get() => {
                         script.delayed.replace(Some(reply));
                     }
@@ -115,7 +124,7 @@ impl Script {
         } else {
             "other"
         };
-        let rows = if self.calls.borrow().len() == 1 {
+        let rows = if self.empty.replace(false) {
             vec![]
         } else {
             vec![
@@ -162,6 +171,7 @@ async fn exercise(bus: &gio::TestDBus) {
         Command::Start(_, Target::Host)
     ));
     own(&service, true);
+    script.empty.set(true);
     let lookup = begin();
     let (answer, snapshot) = Read::Default.answer(Some(&lookup), end()).await;
     let menu = model::step(State::default(), Event::TargetsChanged(snapshot.unwrap())).0;
@@ -230,6 +240,25 @@ async fn exercise(bus: &gio::TestDBus) {
             .count(),
         1
     );
+    // A fresh named request (split or shortcut) can encounter a service
+    // whose object and then list are not ready yet. Only discovery activates.
+    let fresh = begin();
+    let offset = script.calls.borrow().len();
+    script.starting.set(2);
+    script.empty.set(true);
+    let deadline = Instant::now() + INITIAL;
+    let rows = fresh.rows(Some(&name), deadline).await.unwrap();
+    assert!(rows.iter().any(|row| row.name == name));
+    assert_eq!(
+        script.calls.borrow()[offset..],
+        [
+            ("List".into(), false),
+            ("List".into(), false),
+            ("List".into(), false),
+            ("List".into(), true),
+        ]
+    );
+    drop(fresh);
     // Position two holds a different name on delivery. No replacement or host.
     script.replace_after_list.set(true);
     let numbered = begin();

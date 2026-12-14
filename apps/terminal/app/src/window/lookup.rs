@@ -57,8 +57,8 @@ impl Window {
         self.state.menu_choice(key)
     }
 
-    fn start_opening(&mut self, task: groves::Task) {
-        self.opening = Some(task);
+    fn start_opening(&mut self, place: model::Placement, task: groves::Task) {
+        self.opening = Some((place, task));
         self.search = None;
         // A popover can restore focus before its closed handler runs. Exclude
         // every grid from focus traversal until the model has a destination.
@@ -92,18 +92,25 @@ impl Window {
         let now = Instant::now();
         let end = now.checked_add(groves::WAIT).unwrap_or(now);
         let initial = now.checked_add(groves::INITIAL).unwrap_or(now);
-        self.start_opening(groves::Task::new(async move {
-            let (event, snapshot) = read.answer(lookup.as_deref(), initial).await;
-            if let Some(driver) = driver.upgrade() {
-                if let Some(rows) = snapshot {
-                    let mut ui = driver.borrow_mut();
-                    if !ui.header.menu.popover.is_visible() || ui.menu_task.is_some() {
-                        ui.targets(rows);
+        let place = match &read {
+            Read::Default => model::Placement::Tab,
+            Read::Named(_, place) => *place,
+        };
+        self.start_opening(
+            place,
+            groves::Task::new(async move {
+                let (event, snapshot) = read.answer(lookup.as_deref(), initial).await;
+                if let Some(driver) = driver.upgrade() {
+                    if let Some(rows) = snapshot {
+                        let mut ui = driver.borrow_mut();
+                        if !ui.header.menu.popover.is_visible() || ui.menu_task.is_some() {
+                            ui.targets(rows);
+                        }
                     }
+                    deliver(&driver, event, lookup.map(|lookup| (lookup, end)));
                 }
-                deliver(&driver, event, lookup.map(|lookup| (lookup, end)));
-            }
-        }));
+            }),
+        );
     }
 }
 
@@ -142,9 +149,10 @@ mod tests {
         let button = driver.borrow().header.menu.button.clone();
         button.popup();
         drain();
-        driver
-            .borrow_mut()
-            .start_opening(groves::Task::new(std::future::pending()));
+        driver.borrow_mut().start_opening(
+            model::Placement::Tab,
+            groves::Task::new(std::future::pending()),
+        );
         button.popdown();
         drain();
         assert_eq!(focus(), sink);
@@ -158,11 +166,12 @@ mod tests {
 
         let queue_default = || {
             let weak = Rc::downgrade(&driver);
-            driver
-                .borrow_mut()
-                .start_opening(groves::Task::new(async move {
+            driver.borrow_mut().start_opening(
+                model::Placement::Tab,
+                groves::Task::new(async move {
                     dispatch(&weak.upgrade().unwrap(), Event::DefaultRead(Ok(None)));
-                }));
+                }),
+            );
             assert_eq!(focus(), sink);
         };
         queue_default();
@@ -187,6 +196,25 @@ mod tests {
         assert_eq!(driver.borrow().state.focused(), split);
         assert_eq!(focus(), driver.borrow().focus_target().unwrap());
         assert_ne!(focus(), sink);
-        window.close();
+
+        // Queue another tab, but let the last child exit before the answer
+        // is dispatched. No stale grid or tab should survive the gap.
+        dispatch(&driver, Event::CloseCurrent);
+        drain();
+        let last = driver.borrow().state.focused().unwrap();
+        queue_default();
+        dispatch(&driver, Event::SessionExited(last));
+        assert!(window.is_visible());
+        assert!(driver.borrow().sessions.is_empty());
+        assert!(driver.borrow().pages.is_empty());
+        drain();
+        let opened = driver.borrow().state.focused().unwrap();
+        assert_ne!(opened, last);
+        assert_eq!(focus(), driver.borrow().focus_target().unwrap());
+        queue_default();
+        dispatch(&driver, Event::CloseCurrent);
+        drain();
+        assert!(!window.is_visible());
+        assert!(driver.borrow().opening.is_none());
     }
 }

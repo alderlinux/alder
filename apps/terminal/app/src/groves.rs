@@ -117,7 +117,7 @@ pub async fn open_app(bus: Option<gio::DBusConnection>) -> Result<(), String> {
         alder_apps::Apps::list(&apps).map_err(|e| e.to_string())
     })
     .await
-    .map_err(|_| "Cannot list apps")??;
+    .map_err(|failure| format!("Cannot list apps: {failure:?}"))??;
     let snapshot = alder_apps::open::Snapshot {
         apps,
         ..Default::default()

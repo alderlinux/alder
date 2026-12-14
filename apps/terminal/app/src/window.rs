@@ -28,7 +28,7 @@ struct Window {
     pages: BTreeMap<model::TabId, crate::panes::Page>,
     send: header::SendEvent,
     groves: groves::Lookups,
-    opening: Option<groves::Task>,
+    opening: Option<(model::Placement, groves::Task)>,
     launching: Option<groves::Task>,
     menu_task: Option<groves::Task>,
     popup: Option<Rc<groves::Lookup>>,
@@ -486,6 +486,10 @@ fn deliver(
                 }
             }
         }
+        // The last child can exit while a new tab is being looked up. The
+        // tab does not depend on that child; a split does. Explicit close
+        // still cancels the lookup above.
+        Command::CloseWindow if matches!(ui.opening, Some((model::Placement::Tab, _))) => (),
         Command::CloseWindow => {
             ui.cancel_reads();
             let window = ui.window.upgrade();
@@ -626,6 +630,14 @@ impl Window {
     fn render(&mut self, focus: bool) -> Result<(), String> {
         match model::view(&self.state).map_err(|e| e.to_string())? {
             WindowView::Empty(view) => {
+                for page in std::mem::take(&mut self.pages).into_values() {
+                    self.stack.remove(&page.root);
+                }
+                self.sessions.clear();
+                self.waiting.clear();
+                self.notices.retain(|_| false);
+                self.header.show(Vec::new());
+                self.header.search.set_sensitive(false);
                 if self.stack.visible_child().is_some() {
                     return Ok(());
                 }
