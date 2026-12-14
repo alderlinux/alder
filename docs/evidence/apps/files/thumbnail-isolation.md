@@ -23,8 +23,8 @@ or resource guarantee. #405 could show the same validated thumbnail as a
   enables `glycin-core`'s external backend. In **4.0.5**, the default
   [`Auto` selector](https://gitlab.gnome.org/GNOME/glycin/-/blob/21fab33bb25a3ad76f0032b2cfbc7f3459197d87/glycin-core/src/api/common.rs#L21-83)
   normally chooses `Bwrap` on the host and `FlatpakSpawn` in Flatpak. It chooses
-  `NotSandboxed` [when](https://gitlab.gnome.org/GNOME/glycin/-/blob/21fab33bb25a3ad76f0032b2cfbc7f3459197d87/glycin-core/src/util.rs#L150-206)
-  `GLYCIN_DISABLE_SANDBOX=i-know-the-risks` is set, when a Flatpak build's app ID ends in `Devel`,
+  `NotSandboxed` [under an environment override](https://gitlab.gnome.org/GNOME/glycin/-/blob/21fab33bb25a3ad76f0032b2cfbc7f3459197d87/glycin-core/src/util.rs#L150-206),
+  when a Flatpak build's app ID ends in `Devel`,
   or when the [host probe](https://gitlab.gnome.org/GNOME/glycin/-/blob/21fab33bb25a3ad76f0032b2cfbc7f3459197d87/glycin-core/src/sandbox.rs#L651-725)
   recognises blocked syscalls or namespace setup. A missing executable is not
   that probe result. An unsandboxed child is still a child, not isolation.
@@ -68,9 +68,10 @@ or resource guarantee. #405 could show the same validated thumbnail as a
 
 The [accepted RFC](../../../rfcs/2026-12-12-alder-files.md#what-files-may-start)
 and [spawn list](../../../../rings.toml) cover installed sandboxed thumbnailers
-and `net usershare`, not a separate loader launch. Before implementation, seek
-owner approval for an RFC clarification or amendment and explicit spawn review,
-plus dependency, feature, licence and `deny.toml` review. Candidate location:
+and `net usershare`, not a separate loader launch. The [independent review](https://github.com/alderlinux/alder/issues/1036)
+should check these constraints. Enabling the loader would require an accepted
+RFC clarification or amendment and explicit spawn, dependency, feature,
+licence and `deny.toml` review. Candidate location:
 `alder-files` (ring 4, edge), behind the model's `Thumbnails` port and fake.
 
 Static review only. No cache read, build, decoder run, session or image test.
