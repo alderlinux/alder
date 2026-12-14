@@ -1,6 +1,6 @@
 # An offline Anaconda installer for First Boot
 
-**#999, 14 December 2026 · source review only.** For the [private media prototype](https://github.com/alderlinux/alder/issues/1002) and [installation rehearsal](https://github.com/alderlinux/alder/issues/997), try **Image Builder `generic-iso` + local Anaconda WebUI + an embedded Alder bootc image** first. Upstream documents the parts, not a successful offline Alder install. No image built, VM booted or disk tested here. This is a private prototype recommendation, not a release decision or a new front end (#212).
+**#999, 14 December 2026 · source review only.** For the [private media prototype](https://github.com/alderlinux/alder/issues/1002) and [installation rehearsal](https://github.com/alderlinux/alder/issues/997), try **Image Builder `generic-iso` + local Anaconda WebUI + an embedded Alder bootc image** first. Upstream documents the parts, not a successful offline Alder install. The original research did not boot a VM. The later builder probe below is not an installation test. This is a private prototype recommendation, not a release decision or a new front end (#212).
 
 ## What the evidence covers
 
@@ -14,9 +14,13 @@
 **Owner decision, 14 December 2026 ([#1011](https://github.com/alderlinux/alder/issues/1011)).** For #1002 the owner approved a fresh, disposable Fedora VM. Confine all build privileges, including loop devices and mounts, to that VM. Use only throwaway virtual storage and allow network access only to fetch upstream dependencies. No host shares, physical disks, personal container stores, secrets or forwarding of host services. This is a trust boundary, not a build or test result.
 
 - [ ] Pin and record the builder versions and Alder input commit. Build the `release` target, not `base` or a development overlay. CI drill logs are not a payload or ISO.
-- [ ] Record the payload and runtime digests, ISO checksum and measured size privately. Do not tag, upload, publish, promote or release the candidate.
+- [ ] Record the payload and runtime digests, ISO checksum and measured size privately. A local working name is not a release tag. Do not upload, publish, promote or release the candidate.
 - [ ] Verify the checksum before attaching the ISO read-only to separate installer VMs with no NIC (#997, [#1007](https://github.com/alderlinux/alder/issues/1007)). No automatic partitioning or wiping. First cancel at review and verify unchanged disk hashes before any install.
 - [ ] On success or failure, destroy the builder and its storage. Discard the private ISO and test VMs with their disks after rehearsal. Keep only redacted evidence.
+
+**Builder preflight, 14 December 2026.** Verified the Fedora 45 signature on the [Cloud checksum](https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-45-1.4-x86_64-CHECKSUM) with [Fedora’s key](https://fedoraproject.org/fedora.gpg) (`4F50 A611 4CD5 C697 6A7F 1179 655A 4B02 F577 861E`). `Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2` matched SHA-256 `50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0`.
+
+Booted the unmodified base through a fresh 120 GiB qcow2 overlay on QEMU 10.2.1/KVM and plain OVMF with fresh variables. The only other guest drive was a read-only NoCloud seed. No NIC or host shares. Guest checks found only loopback, Fedora 45, kernel `7.2.11-300.fc45`, Podman `6.1.3-1.fc45`, and neither `osbuild` nor `image-builder`. A guest-only tmpfs mount and unmount succeeded. Shut down and discarded the overlay, seed disk and variables. This verifies the VM boundary and basic guest privileges, not loop-device assembly, a release payload, ISO or installed session. The checklist belongs to each #1002 run.
 
 ## Minimal prototype
 
