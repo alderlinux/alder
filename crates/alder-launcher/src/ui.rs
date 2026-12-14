@@ -632,7 +632,7 @@ impl Launcher {
         let q = self.entry.text().to_string();
         let (filter, available) = {
             let mut s = self.st.borrow_mut();
-            s.filter = s.filter.effective(s.groves.available);
+            (s.filter, s.selected) = s.filter.refresh(s.groves.available, s.selected);
             (s.filter, s.groves.available)
         };
         let entries = self.all_entries();
@@ -947,6 +947,10 @@ impl Launcher {
         b.append(&name);
         let c = gtk::FlowBoxChild::new();
         c.set_widget_name(&a.key);
+        if let Some(chip) = &a.chip {
+            let label = format!("{}, from the {} grove", a.name, chip.name);
+            c.update_property(&[gtk::accessible::Property::Label(&label)]);
+        }
         c.set_child(Some(&b));
         c
     }

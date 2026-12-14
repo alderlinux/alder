@@ -170,6 +170,16 @@ Assumed, not proved: that `openat2` refuses a link at every depth on the kernels
 | KB2 `palette_is_complete` | Every enabled command is in the palette, and the chord shown beside it is the chord that runs it. | Property-tested (`kb2_palette_is_complete`). Not proved. |
 | KB3 `rank_is_a_function` | The same query over the same entries gives the same order, in whatever order they are given; an exact prefix ranks above a subsequence. | Property-tested (`kb3_rank_is_a_function`, `kb3_order_follows_score`) and a golden corpus of queries and orders. Not proved. |
 
+### Launcher: a refresh does not redirect Enter
+
+`alder-shell-model::launcher` (#954). `refresh_keeps_only_the_same_result_target`
+property-tests an existing selection across reordering, insertion, changed detail
+and removal. The result must have the same kind and key, or be unselected.
+This assumes stable keys within a kind; it does not verify the external target
+behind a desktop ID. Grid reorder and badge changes, loss of a filter with no
+matches, keyboard recovery and traversal of visible chips have example tests.
+The adapter tests exercise stale, failed and successful empty replies. Not proved.
+
 ### Terminal: groves first, and what is not marked is not shown
 
 `alder-terminal-model` ([RFC](rfcs/2026-12-12-alder-terminal.md)). The machine's decisions; none is proved. Each row becomes "Property-tested" in the pull request whose test carries its ID.

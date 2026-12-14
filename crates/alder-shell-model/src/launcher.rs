@@ -108,6 +108,18 @@ impl Filter {
         }
     }
 
+    /// A service failure can broaden an empty Groves search to All. That
+    /// isn't a new user query: don't arm Enter on an unrelated first result.
+    pub fn refresh(self, available: bool, selection: Selection) -> (Filter, Selection) {
+        let filter = self.effective(available);
+        if filter != self {
+            (filter, Selection::Cleared)
+        } else {
+            (filter, selection)
+        }
+    }
+
+    /// Filter chips in the same order as keyboard traversal.
     pub fn visible(groves_available: bool) -> Vec<Filter> {
         Self::ALL
             .into_iter()
@@ -924,6 +936,20 @@ mod tests {
         assert_eq!(Filter::Groves.effective(false), Filter::All);
         assert_eq!(Filter::Groves.effective(true), Filter::Groves);
         assert_eq!(Filter::Files.effective(false), Filter::Files);
+    }
+
+    #[test]
+    fn losing_an_empty_groves_filter_does_not_arm_an_unrelated_app() {
+        let waiting = Selection::First.results(&[], &[]);
+        let apps = [app("Builder")];
+        let (filter, selection) = Filter::Groves.refresh(false, waiting);
+        assert_eq!(filter, Filter::All);
+        let refreshed = selection.results(&[], &apps);
+        assert_eq!(refreshed.index(), None);
+        assert_eq!(refreshed.arrow(apps.len(), 1).index(), Some(0));
+        // An ordinary pending query still selects its first late result.
+        let (_, same) = Filter::All.refresh(false, waiting);
+        assert_eq!(same.results(&[], &apps).index(), Some(0));
     }
 
     #[test]
