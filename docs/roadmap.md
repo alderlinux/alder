@@ -6,7 +6,7 @@ Each phase ends in something a person can use, and each has an exit test: an act
 
 | Milestone | Where | Ends when |
 | --- | --- | --- |
-| [Groves 0.1](#groves-ships-first) | [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves) | Groves is on Flathub and works on five distributions. |
+| [Groves 0.1](#groves-ships-first) | [`apps/groves`](../apps/groves) | The five-distribution exit test awaits the owner's decision ([#533](https://github.com/alderlinux/alder/issues/533)). The diagram's Flathub plan is parked. |
 | [Phase 0: prove it](#phase-0-prove-it-6-to-8-weeks) | here | The five gates are answered, and the update drill passes. |
 | [M1: alpha, the author lives in it](#m1-alpha-the-author-lives-in-it) | here | The author uses Alder as their only desktop for two weeks, on the first reference laptop. |
 | [M2: public beta (MVP)](#m2-public-beta-the-mvp) | here | A stranger installs it on a reference machine and is still using it a week later; every budget is met on two machines. |
@@ -20,15 +20,19 @@ Each phase ends in something a person can use, and each has an exit test: an act
 
 ## Groves ships first
 
-Groves, the app for development environments, needs no compositor, no shell and no image. It starts now and does not wait for Phase 0. It is the first thing with Alder's name on it that a person can install.
+Groves, the app for development environments, can be built and tested without Alder's shell or image. It ships with Alder: the [image recipe](../image/Containerfile) installs it natively as `/usr/bin/groves`. The owner parked Flathub distribution on 11 December 2026 ([#514](https://github.com/alderlinux/alder/issues/514)).
 
-- **Groves 0.1:** create a grove from the curated list or any image, open it in the embedded terminal, the seven states, update, delete, adopt existing Distrobox boxes, and plain diagnosis screens when Podman is missing or misconfigured. On Flathub as `dev.alderlinux.Groves`.
-- **Groves 1.0:** export apps to the host, open VS Code attached, the desktop's own terminal, Alder's own fast init for the curated images, reset and recovery, limits, translations, an accessibility pass. Images: [`08-groves`](../design/mockups/08-groves.png), [`08b-grove-detail`](../design/mockups/08b-grove-detail.png), [`08c-grove-create`](../design/mockups/08c-grove-create.png), [`08h-groves-states`](../design/mockups/08h-groves-states.png).
+- **Groves 0.1:** create a grove from the curated list or any image, open it in Alder Terminal once it ships, see the seven states, update, delete, adopt existing Distrobox boxes, and get plain diagnosis screens when Podman is missing or misconfigured.
+- **Groves 1.0:** export apps to the host, open VS Code attached, Alder's own fast init for the curated images, reset and recovery, limits, translations, an accessibility pass. Images: [`08-groves`](../design/mockups/08-groves.png), [`08b-grove-detail`](../design/mockups/08b-grove-detail.png), [`08c-grove-create`](../design/mockups/08c-grove-create.png), [`08h-groves-states`](../design/mockups/08h-groves-states.png).
 - **On Alder:** preinstalled in M1; in M2 the shell names the grove a window runs in ([`08i-groves-in-the-shell`](../design/mockups/08i-groves-in-the-shell.png)).
 
 **Decided by the owner on 10 December 2026: Groves 0.1 is the cards.** Design v3 also draws 0.1 in a smaller form, a plain list ([`m1-4-groves-early`](../design/mockups/m1-4-groves-early.png)); the first code already draws the cards of the full design, and 0.1 ships those. The seven points under that image still apply, read on cards. Open VS Code is in 0.1 as best effort: it works where VS Code and its Dev Containers extension are on the host, and says why where it cannot; the supported mechanism is 1.0. Alder's M1 needs both Open actions.
 
-What it proves early: the engineering method on something small, the design language in real GTK, and whether anyone wants it. Its plan is in the [Groves RFC](rfcs/2026-12-10-groves.md) and its backlog in its own repository.
+**Terminal (owner, 12 December 2026).** Groves has no terminal of its own ([#433](https://github.com/alderlinux/alder/issues/433)). "Open terminal" uses the shared [Open in Terminal offer](https://github.com/alderlinux/alder/issues/476) to request a tab in [Alder Terminal](rfcs/2026-12-12-alder-terminal.md), whose only backend is VTE. Until it ships the image has no terminal ([#459](https://github.com/alderlinux/alder/pull/459)) and the action shows the toast "No terminal is installed".
+
+What Groves proves early: the engineering method on something small, the design language in real GTK, and whether anyone wants it. The [Groves RFC](rfcs/2026-12-10-groves.md) records the original plan. The source and [backlog](https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves) moved here on 12 December 2026 ([#341](https://github.com/alderlinux/alder/issues/341), [#342](https://github.com/alderlinux/alder/issues/342)).
+
+> **Historical exit test, pending and not passed.** With Flathub parked, the first step cannot be run as written. The test below stands until the owner answers [#533](https://github.com/alderlinux/alder/issues/533) and [#793](https://github.com/alderlinux/alder/issues/793). The [local Flatpak run](../apps/groves/docs/status.md) covered only one host.
 
 **Exit test (Groves 0.1).** On Fedora Workstation, Fedora Silverblue, Ubuntu, Arch and Debian: install from Flathub; create an Ubuntu grove; watch real progress; open a terminal in it and install a compiler; close the app and reopen it to the same state; adopt an existing Distrobox box without changing it; delete the grove and find its home in the Trash only when asked.
 
@@ -81,8 +85,8 @@ What it looks like: [`m1-1-desk`](../design/mockups/m1-1-desk.png), [`m1-2-launc
 - **Lock and login:** drawn first (v3 does not draw them), then built.
 - **Not yet, by design:** live pictures in previews, the notification centre and calendar, Alder's overview, the pinned grid and the full-screen app grid, Alder's own Settings, dark, Alder's window decoration.
 - **Design system:** `alder-ui` and the stylesheet, the icon set, the appearance service and the bridges for libadwaita, GTK 3, the KDE-drawn surfaces and VS Code, all generated from the tokens.
-- **Apps:** no terminal until Alder Terminal ships (the "Apps: Terminal" milestone, Ghostty is not shipped); Bazaar as the store; GNOME's everyday apps; the browser and VS Code installed at first run. Settings is KDE System Settings, in Alder's colours.
-- **Groves on Alder:** preinstalled, Podman's socket enabled, a grove opens in Alder Terminal once it ships, one window for each grove.
+- **Apps:** no terminal until Alder Terminal passes its [replacement test](rfcs/2026-12-12-alder-terminal.md#the-replacement-test) and ships; Bazaar as the store; GNOME's everyday apps; the browser and VS Code installed at first run. Settings is KDE System Settings, in Alder's colours.
+- **Groves on Alder:** preinstalled, Podman's socket enabled, a grove opens in a tab in Alder Terminal once it ships. One window per grove is the [design default](../design/v3.md#decisions).
 - **Image:** CI on every merge, signed digests, a `:stable` tag, an installer image, background staging of updates.
 - **Polish:** integer scale and greyscale text by default; Chromium tuned to match; a colour profile, touchpad tuning and speaker tuning for the first laptop; the seams from firmware to desktop; the defaults document; the hardware checklist.
 - **Machines:** the first reference laptop, and one desktop.
