@@ -7,10 +7,9 @@ use std::rc::Rc;
 
 use alder_apps::open::{Launch, Launcher as LaunchPort, Step, plan, run};
 use alder_kwin::{Event, KwinWindows};
-use alder_shell_model::launcher::GroveChip;
 use alder_shell_model::launcher::{
-    self, Category, Entry, Filter, GridApp, GridStep, Group, Kind, Surface, grid, grid_move,
-    move_selection, search,
+    self, Category, Entry, Filter, GridApp, GridStep, Group, GroveChip, Kind, Selection, Surface,
+    grid, search,
 };
 use alder_shell_model::{Desktops, WindowList};
 use alder_view::{Chip, Monogram, Text};
@@ -29,7 +28,7 @@ struct State {
     surface: Surface,
     filter: Filter,
     category: Category,
-    selected: usize,
+    selected: Selection,
     apps: Apps,
     groves: Loader,
     files: Vec<Entry>,
@@ -43,7 +42,7 @@ struct State {
     flat: Vec<Entry>,
     grid: Vec<GridApp>,
     /// The tile the arrow keys are on in the grid.
-    grid_at: usize,
+    grid_at: Selection,
     /// The pinned apps, from `desk.toml` (or `$ALDER_PINS`, for tests and fixtures only).
     pins: Vec<String>,
 }
@@ -210,7 +209,7 @@ impl Launcher {
                 surface: Surface::Hidden,
                 filter: Filter::All,
                 category: Category::All,
-                selected: 0,
+                selected: Selection::First,
                 apps: Apps::default(),
                 groves: Loader::default(),
                 files: Vec::new(),
@@ -222,7 +221,7 @@ impl Launcher {
                 flat: Vec::new(),
                 grid: Vec::new(),
                 pins: Vec::new(),
-                grid_at: 0,
+                grid_at: Selection::First,
             }),
             following: RefCell::new(None),
         });
@@ -239,12 +238,12 @@ impl Launcher {
     fn wire(self: &Rc<Self>, panel: &gtk::Box, panel_page: &gtk::Box, grid_page: &gtk::Box) {
         let l = self.clone();
         self.entry.connect_changed(move |_| {
-            l.st.borrow_mut().selected = 0;
+            l.st.borrow_mut().selected = Selection::First;
             l.render_results();
         });
         let l = self.clone();
         self.grid_entry.connect_changed(move |_| {
-            l.st.borrow_mut().grid_at = 0;
+            l.st.borrow_mut().grid_at = Selection::First;
             l.render_grid();
         });
 
@@ -303,17 +302,13 @@ impl Launcher {
                     } else {
                         s.category.next()
                     };
-                    s.grid_at = 0;
+                    s.grid_at = Selection::First;
                     drop(s);
                     self.render_grid();
                 } else {
                     let mut s = self.st.borrow_mut();
-                    s.filter = if back {
-                        s.filter.previous()
-                    } else {
-                        s.filter.next()
-                    };
-                    s.selected = 0;
+                    s.filter = s.filter.tab(s.groves.available, back);
+                    s.selected = Selection::First;
                     drop(s);
                     self.render_results();
                 }
@@ -321,7 +316,7 @@ impl Launcher {
             gdk::Key::Down | gdk::Key::Up if surface == Surface::Search => {
                 let d = if key == gdk::Key::Down { 1 } else { -1 };
                 let mut s = self.st.borrow_mut();
-                s.selected = move_selection(s.selected, s.flat.len(), d);
+                s.selected = s.selected.arrow(s.flat.len(), d);
                 drop(s);
                 self.render_results();
             }
@@ -336,7 +331,7 @@ impl Launcher {
                 };
                 let columns = self.grid_columns();
                 let mut s = self.st.borrow_mut();
-                s.grid_at = grid_move(s.grid_at, s.grid.len(), columns, step);
+                s.grid_at = s.grid_at.grid_arrow(s.grid.len(), columns, step);
                 drop(s);
                 self.mark_grid_selection();
             }
@@ -345,7 +340,7 @@ impl Launcher {
                 if surface == Surface::Search {
                     let mut s = self.st.borrow_mut();
                     s.filter = Filter::Actions;
-                    s.selected = 0;
+                    s.selected = Selection::First;
                     drop(s);
                     self.entry.set_text("");
                     self.render_results();
@@ -355,7 +350,7 @@ impl Launcher {
                 Surface::Search => {
                     let e = {
                         let s = self.st.borrow();
-                        s.flat.get(s.selected).cloned()
+                        s.selected.index().and_then(|i| s.flat.get(i)).cloned()
                     };
                     if let Some(e) = e {
                         self.open(&e);
@@ -364,7 +359,10 @@ impl Launcher {
                 Surface::Grid => {
                     let chosen = {
                         let s = self.st.borrow();
-                        s.grid.get(s.grid_at).map(|a| a.key.clone())
+                        s.grid_at
+                            .index()
+                            .and_then(|i| s.grid.get(i))
+                            .map(|a| a.key.clone())
                     };
                     if let Some(k) = chosen {
                         self.open_app(&k);
@@ -420,7 +418,8 @@ impl Launcher {
             let mut s = self.st.borrow_mut();
             s.filter = Filter::All;
             s.category = Category::All;
-            s.selected = 0;
+            s.selected = Selection::First;
+            s.grid_at = Selection::First;
         }
         self.rebuild_apps();
         let ticket = self.st.borrow_mut().groves.start();
@@ -428,13 +427,12 @@ impl Launcher {
         glib::spawn_future_local(async move {
             let home = glib::home_dir();
             let rows = gio::spawn_blocking(move || ask_groves(&home)).await;
-            let Ok(rows) = rows else { return };
-            let taken = l.st.borrow_mut().groves.finish(ticket, rows);
+            let taken =
+                l.st.borrow_mut()
+                    .groves
+                    .finish(ticket, rows.unwrap_or_default());
             if taken {
-                l.rebuild_apps();
-                if l.st.borrow().surface == Surface::Search {
-                    l.render_results();
-                }
+                l.refresh_apps();
             }
         });
     }
@@ -458,15 +456,19 @@ impl Launcher {
             let Some(l) = l.upgrade() else { return };
             l.st.borrow_mut().pins = alder_shell_model::desk::pins(&update.config);
             l.st.borrow_mut().recents_on = update.config.bool(&desk::LAUNCHER_RECENTS);
-            l.rebuild_apps();
-            let surface = l.st.borrow().surface;
-            if surface == Surface::Search {
-                l.render_results();
-            } else if surface == Surface::Grid {
-                l.render_grid();
-            }
+            l.refresh_apps();
         });
         *self.following.borrow_mut() = Some(followed);
+    }
+
+    fn refresh_apps(self: &Rc<Self>) {
+        self.rebuild_apps();
+        let surface = self.st.borrow().surface;
+        match surface {
+            Surface::Search => self.render_results(),
+            Surface::Grid => self.render_grid(),
+            Surface::Hidden => {}
+        }
     }
 
     /// The app list, with the grove chips of the groves known now.
@@ -628,7 +630,11 @@ impl Launcher {
 
     fn render_results(self: &Rc<Self>) {
         let q = self.entry.text().to_string();
-        let filter = self.st.borrow().filter;
+        let (filter, available) = {
+            let mut s = self.st.borrow_mut();
+            (s.filter, s.selected) = s.filter.refresh(s.groves.available, s.selected);
+            (s.filter, s.groves.available)
+        };
         let entries = self.all_entries();
         // Before anything is typed, under All: the start page of `04-launcher`.
         let at_home = q.trim().is_empty() && filter == Filter::All;
@@ -668,21 +674,21 @@ impl Launcher {
         flat.extend(launcher::flatten(&groups).into_iter().cloned());
         let selected = {
             let mut s = self.st.borrow_mut();
-            s.selected = s.selected.min(flat.len().saturating_sub(1));
-            s.flat = flat.clone();
-            s.selected
+            s.selected = s.selected.results(&s.flat, &flat);
+            s.flat = flat;
+            s.selected.index()
         };
 
         while let Some(c) = self.chips.first_child() {
             self.chips.remove(&c);
         }
-        for f in Filter::ALL {
+        for f in Filter::visible(available) {
             let b = filter_chip(f, f == filter);
             let l = self.clone();
             b.connect_clicked(move |_| {
                 let mut s = l.st.borrow_mut();
                 s.filter = f;
-                s.selected = 0;
+                s.selected = Selection::First;
                 drop(s);
                 l.render_results();
                 l.entry.grab_focus();
@@ -715,7 +721,7 @@ impl Launcher {
             tiles.set_min_children_per_line(7);
             tiles.set_homogeneous(true);
             for e in &home.pinned {
-                tiles.append(&self.pinned_tile(e, index == selected));
+                tiles.append(&self.pinned_tile(e, Some(index) == selected));
                 index += 1;
             }
             self.results.append(&tiles);
@@ -726,7 +732,7 @@ impl Launcher {
             h.set_xalign(0.0);
             self.results.append(&h);
             for e in &home.recent {
-                self.results.append(&self.row(e, index == selected));
+                self.results.append(&self.row(e, Some(index) == selected));
                 index += 1;
             }
         }
@@ -736,11 +742,11 @@ impl Launcher {
             h.set_xalign(0.0);
             self.results.append(&h);
             for e in &g.entries {
-                self.results.append(&self.row(e, index == selected));
+                self.results.append(&self.row(e, Some(index) == selected));
                 index += 1;
             }
         }
-        if flat.is_empty() {
+        if index == 0 {
             let l = gtk::Label::new(Some("Nothing found"));
             l.add_css_class("empty");
             self.results.append(&l);
@@ -851,7 +857,10 @@ impl Launcher {
             let b = chip(c.label(), c == cat);
             let l = self.clone();
             b.connect_clicked(move |_| {
-                l.st.borrow_mut().category = c;
+                let mut s = l.st.borrow_mut();
+                s.category = c;
+                s.grid_at = Selection::First;
+                drop(s);
                 l.render_grid();
                 l.grid_entry.grab_focus();
             });
@@ -861,7 +870,10 @@ impl Launcher {
         for a in &apps {
             self.flow.append(&self.tile(a));
         }
-        self.st.borrow_mut().grid = apps;
+        let mut s = self.st.borrow_mut();
+        s.grid_at = s.grid_at.tiles(&s.grid, &apps);
+        s.grid = apps;
+        drop(s);
         self.mark_grid_selection();
     }
 
@@ -886,15 +898,11 @@ impl Launcher {
 
     /// Shows which tile Enter opens.
     fn mark_grid_selection(&self) {
-        let at = {
-            let mut s = self.st.borrow_mut();
-            s.grid_at = s.grid_at.min(s.grid.len().saturating_sub(1));
-            s.grid_at
-        };
+        let at = self.st.borrow().grid_at.index();
         let mut i = 0usize;
         let mut child = self.flow.first_child();
         while let Some(c) = child {
-            if i == at {
+            if Some(i) == at {
                 c.add_css_class("on");
             } else {
                 c.remove_css_class("on");
@@ -916,10 +924,33 @@ impl Launcher {
         let name = gtk::Label::new(Some(&a.name));
         name.set_ellipsize(gtk::pango::EllipsizeMode::End);
         name.set_max_width_chars(14);
-        b.append(&img);
+        if let Some(chip) = &a.chip
+            && let Ok(letter) = Monogram::new(chip.monogram)
+        {
+            let icon = gtk::Overlay::new();
+            icon.set_halign(gtk::Align::Center);
+            icon.set_child(Some(&img));
+            let badge = alder_ui::widgets::monogram(
+                letter,
+                chip.dye,
+                alder_ui::widgets::MonogramSize::Small,
+            );
+            badge.set_halign(gtk::Align::End);
+            badge.set_valign(gtk::Align::End);
+            badge.set_can_target(false);
+            icon.set_tooltip_text(Some(&chip.name));
+            icon.add_overlay(&badge);
+            b.append(&icon);
+        } else {
+            b.append(&img);
+        }
         b.append(&name);
         let c = gtk::FlowBoxChild::new();
         c.set_widget_name(&a.key);
+        if let Some(chip) = &a.chip {
+            let label = format!("{}, from the {} grove", a.name, chip.name);
+            c.update_property(&[gtk::accessible::Property::Label(&label)]);
+        }
         c.set_child(Some(&b));
         c
     }

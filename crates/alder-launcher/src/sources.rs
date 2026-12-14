@@ -85,7 +85,6 @@ pub fn apps(pins: &[String], source: &dyn AppsPort, groves: &[GroveInfo]) -> App
         }
         e.chip = crate::groves::chip_of_app(&app.origin, groves);
         e.trailing = "Open".into();
-        out.entries.push(e);
         let cats: Vec<&str> = app.categories.iter().map(String::as_str).collect();
         out.grid.push(GridApp {
             key: id,
@@ -93,7 +92,9 @@ pub fn apps(pins: &[String], source: &dyn AppsPort, groves: &[GroveInfo]) -> App
             category: Category::of(&cats),
             pinned: pins.iter().any(|p| p == &short),
             from_grove: grove.is_some(),
+            chip: e.chip.clone(),
         });
+        out.entries.push(e);
     }
     out
 }
@@ -282,6 +283,58 @@ mod tests {
         let code = got.entries.iter().find(|e| e.name == "Code");
         assert_eq!(code.map(|e| e.detail.as_str()), Some("rust"));
         assert_eq!(code.map(|e| e.key.as_str()), Some("code.desktop"));
+    }
+
+    #[test]
+    fn only_matching_exports_share_the_search_chip_without_changing_the_tile_key() {
+        use alder_shell_model::launcher::{GroveChip, grid};
+        use groves_core::port::Row;
+        let info = GroveInfo::from_row(
+            &Row {
+                name: "rust".into(),
+                image: "fedora".into(),
+                state: "stopped".into(),
+                updates: -1,
+                is_default: false,
+            },
+            Path::new("/home/u/Groves"),
+        )
+        .unwrap();
+        let export = |id, name| {
+            let mut entry = app(id, "Builder");
+            entry.origin = Origin::Grove(GroveName::parse(name).unwrap());
+            entry
+        };
+        let mut flatpak = app("org.example.Builder", "Builder");
+        flatpak.origin = Origin::Flatpak;
+        let source = FakeApps::with_entries(vec![
+            app("host", "Builder"),
+            flatpak,
+            export("other", "rust-next"),
+            export("code", "rust"),
+        ]);
+        let got = apps(&[], &source, &[info]);
+        let expected = GroveChip {
+            name: "rust".into(),
+            monogram: 'R',
+            dye: alder_view::Dye::Fen,
+        };
+        assert_eq!(got.grid.len(), 4);
+        for tile in &got.grid {
+            let result = got.entries.iter().find(|e| e.key == tile.key).unwrap();
+            assert_eq!(tile.chip, result.chip);
+            assert_eq!(
+                tile.chip.as_ref(),
+                (tile.key == "code.desktop").then_some(&expected)
+            );
+        }
+        let exports = grid(&got.grid, Category::Groves, "");
+        assert_eq!(
+            exports.iter().map(|a| a.key.as_str()).collect::<Vec<_>>(),
+            ["code.desktop", "other.desktop"]
+        );
+        let unresolved = apps(&[], &source, &[]);
+        assert!(unresolved.grid.iter().all(|a| a.chip.is_none()));
     }
 
     #[test]

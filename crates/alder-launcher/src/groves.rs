@@ -17,6 +17,8 @@ use groves_core::port::{GroveInfo, GroveState, Groves};
 /// What Groves and the app list gave, ready for the launcher.
 #[derive(Default)]
 pub struct GroveRows {
+    /// List succeeded, independently of the number of groves or offers.
+    pub available: bool,
     pub entries: Vec<Entry>,
     /// The offer behind each `Kind::Offer` entry, by its key.
     pub offers: HashMap<String, Offer>,
@@ -101,8 +103,8 @@ fn state_words(state: &GroveState) -> String {
     word.to_owned()
 }
 
-/// The rows for the groves `source` lists. With Groves not on the bus (or nothing installed to
-/// open with) the answer is empty: the launcher then shows no grove rows.
+/// A failed List clears rows, metadata and availability together. Missing
+/// apps can remove offers, but do not hide the groves themselves.
 pub fn load(source: &dyn Groves, apps: &dyn Apps, home: &Path) -> GroveRows {
     let Ok(infos) = source.list() else {
         return GroveRows::default();
@@ -112,7 +114,10 @@ pub fn load(source: &dyn Groves, apps: &dyn Apps, home: &Path) -> GroveRows {
         home: home.to_path_buf(),
         groves: home.join("Groves"),
     };
-    let mut rows = GroveRows::default();
+    let mut rows = GroveRows {
+        available: true,
+        ..GroveRows::default()
+    };
     for info in &infos {
         let chip = chip(info);
         let name = info.name.as_str();
@@ -166,7 +171,7 @@ pub fn chip_of_app(origin: &Origin, infos: &[GroveInfo]) -> Option<GroveChip> {
     };
     infos
         .iter()
-        .find(|i| i.name.as_str() == name.to_string())
+        .find(|i| i.name.as_str() == name.as_str())
         .map(chip)
 }
 
@@ -290,6 +295,35 @@ mod tests {
         assert!(!loader.finish(old, rows));
         assert!(loader.rows().entries.is_empty());
         assert!(loader.finish(new, GroveRows::default()));
+    }
+
+    #[test]
+    fn only_the_latest_answer_can_change_availability_or_cached_metadata() {
+        let mut loader = Loader::default();
+        let apps = FakeApps::default();
+        let home = Path::new("/home/u");
+        let loaded = || load(&one_grove(), &apps, home);
+        let failed = || load(&FakeGroves::unavailable(), &apps, home);
+        assert!(!loader.available);
+        let old = loader.start();
+        let new = loader.start();
+        assert!(loader.finish(new, loaded()));
+        assert!(!loader.finish(old, failed()));
+        assert!(loader.available);
+        assert_eq!(loader.infos.len(), 1);
+
+        let old = loader.start();
+        let new = loader.start();
+        assert!(loader.finish(new, failed()));
+        assert!(!loader.finish(old, loaded()));
+        assert!(!loader.available);
+        assert!(loader.entries.is_empty() && loader.infos.is_empty() && loader.offers.is_empty());
+
+        let empty = FakeGroves::new("/home/u/Groves", &[]);
+        let ticket = loader.start();
+        assert!(loader.finish(ticket, load(&empty, &apps, home)));
+        assert!(loader.available);
+        assert!(loader.entries.is_empty() && loader.infos.is_empty());
     }
 
     #[test]
