@@ -1,7 +1,7 @@
 //! The client of `dev.alderlinux.Groves1`: the one way any other Alder
 //! process learns about groves, behind the [`Groves`] port.
 //!
-//! Calls block the caller for at most [`TIMEOUT_MS`] and never start Groves:
+//! By default, calls block for at most [`TIMEOUT_MS`] and never start Groves:
 //! asking about groves must not open a window. When Groves is not on the bus
 //! the answer is [`PortError::Unavailable`]. Signals arrive on the thread
 //! default main context of the thread that called [`GroveClient::watch`].
@@ -52,13 +52,28 @@ pub const RESOURCES_SINCE: u32 = 3;
 const NOT_FOUND: &str = "dev.alderlinux.Groves1.Error.NotFound";
 const NAME_TAKEN: &str = "dev.alderlinux.Groves1.Error.NameTaken";
 
+enum Destination {
+    Service,
+    Owner(String),
+    Peer,
+}
+
+impl Destination {
+    fn name(&self) -> Option<&str> {
+        match self {
+            Self::Service => Some(BUS_NAME),
+            Self::Owner(owner) => Some(owner),
+            Self::Peer => None,
+        }
+    }
+}
+
 /// A connection to the session bus and what is needed to read groves.
 pub struct GroveClient {
     connection: DBusConnection,
     roots: Roots,
     timeout_ms: i32,
-    /// The bus name calls go to; `None` on a peer-to-peer connection, which has no bus.
-    destination: Option<&'static str>,
+    destination: Destination,
     /// `Some`: the bus starts Groves when it is not running, and a call that fails only because
     /// Groves has not finished starting is tried again for this long.
     patience: Option<std::time::Duration>,
@@ -73,13 +88,7 @@ impl GroveClient {
     pub fn connect(roots: Roots) -> Result<Self, PortError> {
         let connection = gio::bus_get_sync(BusType::Session, Cancellable::NONE)
             .map_err(|e| PortError::Unavailable(e.message().to_owned()))?;
-        Ok(Self {
-            connection,
-            roots,
-            timeout_ms: TIMEOUT_MS,
-            destination: Some(BUS_NAME),
-            patience: None,
-        })
+        Ok(Self::with_connection(connection, roots))
     }
 
     /// Use an existing connection (a private bus in a test).
@@ -89,7 +98,7 @@ impl GroveClient {
             connection,
             roots,
             timeout_ms: TIMEOUT_MS,
-            destination: Some(BUS_NAME),
+            destination: Destination::Service,
             patience: None,
         }
     }
@@ -99,17 +108,70 @@ impl GroveClient {
     #[must_use]
     pub fn with_peer_connection(connection: DBusConnection, roots: Roots) -> Self {
         Self {
-            destination: None,
+            destination: Destination::Peer,
             ..Self::with_connection(connection, roots)
         }
+    }
+
+    /// Address calls and subscriptions only to the current owner's unique bus name.
+    /// This never starts Groves, even with [`Self::with_autostart`]. Pinning again
+    /// checks the same owner, never a replacement. The lookup takes at most
+    /// [`TIMEOUT_MS`], or the client's shorter timeout.
+    ///
+    /// This pins a connection, not a grove's identity or a lease on [`BUS_NAME`].
+    /// An owner that gives up the name but stays connected can still answer.
+    /// Subscribe before reading, cancel pending work and invalidate selections
+    /// on observed name loss or removal, and revalidate before acting. Cancellation
+    /// cannot recall a call already sent.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::Unavailable`] on a peer connection or if the owner is absent
+    /// or unreachable, [`PortError::Malformed`] for an invalid owner reply, or
+    /// [`PortError::Refused`] if the bus refuses the lookup.
+    pub fn pinned(&self) -> Result<Self, PortError> {
+        let name = self
+            .destination
+            .name()
+            .ok_or_else(|| PortError::Unavailable("a direct peer has no bus owner".to_owned()))?;
+        let reply = self
+            .connection
+            .call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "GetNameOwner",
+                Some(&(name,).to_variant()),
+                None,
+                DBusCallFlags::NO_AUTO_START,
+                self.timeout_ms.clamp(0, TIMEOUT_MS),
+                Cancellable::NONE,
+            )
+            .map_err(|e| map_error(&e))?;
+        let (owner,) = reply
+            .get::<(String,)>()
+            .filter(|(owner,)| gio::dbus_is_unique_name(owner))
+            .ok_or_else(|| {
+                PortError::Malformed("GetNameOwner did not return a unique name".to_owned())
+            })?;
+        Ok(Self {
+            connection: self.connection.clone(),
+            roots: self.roots.clone(),
+            timeout_ms: self.timeout_ms,
+            destination: Destination::Owner(owner),
+            patience: None,
+        })
     }
 
     /// The same client for a caller that needs Groves and may wait for it (Home backup): the bus
     /// starts Groves if it is not running, and a call that fails only because Groves has not yet
     /// exported its object or reached Podman is tried again for up to `patience`.
+    /// Has no effect on a [pinned client](Self::pinned).
     #[must_use]
     pub fn with_autostart(mut self, patience: std::time::Duration) -> Self {
-        self.patience = Some(patience);
+        if !matches!(self.destination, Destination::Owner(_)) {
+            self.patience = Some(patience);
+        }
         self
     }
 
@@ -139,7 +201,7 @@ impl GroveClient {
         let started = std::time::Instant::now();
         loop {
             let reply = self.connection.call_sync(
-                self.destination,
+                self.destination.name(),
                 OBJECT_PATH,
                 interface,
                 method,
@@ -244,11 +306,17 @@ impl Groves for GroveClient {
     }
 
     fn watch(&self, on_change: Box<dyn Fn(&Change)>) -> Subscription {
+        // Keep the existing sender filter even on peers: gio's signal callback
+        // requires a sender name, which a direct peer need not provide.
+        let sender = match &self.destination {
+            Destination::Owner(owner) => owner.as_str(),
+            Destination::Service | Destination::Peer => BUS_NAME,
+        };
         let on_change: std::rc::Rc<dyn Fn(&Change)> = on_change.into();
         let changed = {
             let on_change = std::rc::Rc::clone(&on_change);
             self.connection.subscribe_to_signal(
-                Some(BUS_NAME),
+                Some(sender),
                 Some(INTERFACE),
                 Some("GroveChanged"),
                 Some(OBJECT_PATH),
@@ -271,7 +339,7 @@ impl Groves for GroveClient {
             )
         };
         let removed = self.connection.subscribe_to_signal(
-            Some(BUS_NAME),
+            Some(sender),
             Some(INTERFACE),
             Some("GroveRemoved"),
             Some(OBJECT_PATH),
@@ -332,7 +400,7 @@ impl GroveResources for GroveClient {
 
     fn watch_resources(&self, on_change: Box<dyn Fn(&Resources)>) -> Subscription {
         Box::new(self.connection.subscribe_to_signal(
-            self.destination,
+            self.destination.name(),
             Some(INTERFACE),
             Some("ResourcesChanged"),
             Some(OBJECT_PATH),
