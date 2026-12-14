@@ -725,3 +725,90 @@ mod diagnosis {
         }
     }
 }
+
+mod card_readings {
+    use super::*;
+    use groves_core::stats::Memory;
+    use groves_core::view::{card, cpu_limit, memory_limit, CardInput, Disk, Middle, Updates};
+    use std::num::NonZeroU32;
+
+    proptest! {
+        #[test]
+        fn disk_parts_are_independent_and_stopped_cards_hide_live_readings(
+            grove in proptest::option::of(any::<u64>()),
+            image in proptest::option::of(any::<u64>()),
+            running in any::<bool>(),
+            cores in 0u32..128,
+        ) {
+            let def = def("work", true);
+            let view = card(&CardInput {
+                def: &def,
+                state: if running { &State::Running } else { &State::Stopped },
+                disk: Disk { grove, image },
+                cpu_tenths: Some(0),
+                cores: NonZeroU32::new(cores),
+                memory: Some(Memory { used: 0, limit: None }),
+                updates: Some(Updates { available: 2, checked_ago: 172_800 }),
+                progress: None,
+                is_default: false,
+            });
+            let Middle::Stats(stats) = view.middle else { panic!("expected stats") };
+            let [disk, cpu, memory, updates] = *stats;
+            prop_assert_eq!(disk.value, grove.map(format::bytes).unwrap_or_else(|| "—".into()));
+            prop_assert_eq!(disk.sub.contains("image"), image.is_some());
+            if let Some(n) = image {
+                prop_assert_eq!(disk.sub, format!("{} image", format::bytes(n)));
+            }
+            prop_assert_eq!(updates.value, "2 available");
+            if running {
+                prop_assert_eq!(cpu.value, "0%");
+                prop_assert_eq!(cpu.sub, match cores {
+                    0 => String::new(),
+                    1 => "of 1 core".to_owned(),
+                    n => format!("of {n} cores"),
+                });
+                prop_assert_eq!(memory.value, "0 B");
+                prop_assert_eq!(updates.sub, "checked 2 days ago");
+            } else {
+                prop_assert_eq!(cpu.value, "—");
+                prop_assert_eq!(cpu.sub, "stopped");
+                prop_assert_eq!(memory.value, "—");
+                prop_assert!(memory.sub.is_empty());
+                prop_assert_eq!(updates.sub, "as of 2 days ago");
+                prop_assert_eq!(view.update_count, None);
+            }
+        }
+    }
+
+    #[test]
+    fn disk_share_requires_both_parts_and_a_nonzero_total() {
+        let share = |grove, image| Disk { grove, image }.share();
+        assert_eq!(share(Some(4), None), None);
+        assert_eq!(share(None, Some(4)), None);
+        assert_eq!(share(Some(0), Some(0)), None);
+        assert_eq!(share(Some(0), Some(4)), Some(0.0));
+        assert_eq!(share(Some(4), Some(0)), Some(1.0));
+        assert_eq!(share(Some(u64::MAX), Some(u64::MAX)), Some(0.5));
+    }
+
+    #[test]
+    fn detail_limits_do_not_invent_host_totals() {
+        for unknown in [None, Some(0)] {
+            assert_eq!(cpu_limit(Some(1), unknown), "Limit: 1 core");
+            assert_eq!(cpu_limit(Some(4), unknown), "Limit: 4 cores");
+            assert_eq!(
+                memory_limit(Some(8 << 30), unknown.map(u64::from)),
+                "Limit: 8.6 GB"
+            );
+        }
+        assert_eq!(cpu_limit(Some(0), Some(8)), "Limit: —");
+        assert_eq!(cpu_limit(Some(1), Some(1)), "Limit: 1 of 1 core");
+        assert_eq!(cpu_limit(Some(4), Some(8)), "Limit: 4 of 8 cores");
+        assert_eq!(
+            memory_limit(Some(1_000), Some(2_000)),
+            "Limit: 1 KB of 2 KB"
+        );
+        assert_eq!(cpu_limit(None, Some(4)), "No limit");
+        assert_eq!(memory_limit(None, None), "No limit");
+    }
+}

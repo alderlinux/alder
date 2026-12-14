@@ -164,6 +164,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stat_values_keep_tabular_figures() {
+        let rules = groves_rules(&Tokens::load().unwrap());
+        let value = rules
+            .lines()
+            .find(|line| line.starts_with(".groves-stat-value {"))
+            .unwrap();
+        assert!(value.contains(r#"font-feature-settings: "tnum";"#));
+    }
+
+    #[test]
     fn card_image_stat_headings_and_limits_use_the_second_ink() {
         let tokens = Tokens::load().expect("the tokens parse");
         let rules = groves_rules(&tokens);

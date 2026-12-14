@@ -14,10 +14,12 @@ use groves_kernel::{
     step, Cause, Command, DeletePermit, Event, GroveId, GroveName, ImageRef, ResetPermit, State,
     Transition,
 };
+use groves_podman::HostInfo;
 use relm4::adw::prelude::*;
 use relm4::prelude::*;
 use relm4::{adw, gtk};
 use std::collections::VecDeque;
+use std::num::NonZeroU32;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -60,7 +62,7 @@ pub enum Msg {
         Option<Box<groves_core::wire::ContainerInspect>>,
     ),
     Disk {
-        name: String,
+        container_id: String,
         rw: Option<u64>,
     },
     Updates(GroveId, Option<u32>),
@@ -186,6 +188,87 @@ impl Grove {
             mem_series: Series::new(Range::Minute),
         }
     }
+
+    fn has_container(&self, id: &str) -> bool {
+        !id.is_empty() && self.container.as_ref().is_some_and(|c| c.id == id)
+    }
+
+    fn observe_container(&mut self, container: Option<ContainerSummary>) {
+        let started_at = container.as_ref().map(|c| c.started_at);
+        let replaced = self.container.as_ref().map(|c| &c.id) != container.as_ref().map(|c| &c.id);
+        if replaced {
+            self.disk_rw = None;
+        }
+        if replaced || self.started_at != started_at {
+            self.clear_live_readings();
+        }
+        self.container = container;
+        self.started_at = started_at;
+    }
+
+    fn clear_live_readings(&mut self) {
+        self.prev_stats = None;
+        self.cpu_tenths = None;
+        self.memory = None;
+        self.cpu_series = Series::new(Range::Minute);
+        self.mem_series = Series::new(Range::Minute);
+    }
+
+    fn cores(&self, host: Option<&HostInfo>) -> Option<NonZeroU32> {
+        self.def
+            .options
+            .cpu_limit
+            .or_else(|| host.map(|h| h.cpus))
+            .and_then(NonZeroU32::new)
+    }
+
+    fn sample(&mut self, s: ContainerStats, host: Option<&HostInfo>) {
+        self.cpu_tenths = self
+            .prev_stats
+            .as_ref()
+            .and_then(|prev| cpu_tenths_percent(prev, &s, self.cores(host)?.get()));
+        if let Some(t) = self.cpu_tenths {
+            self.cpu_series.push(u64::from(t));
+        }
+        self.memory = Some(memory(&s, host.map_or(u64::MAX, |h| h.mem_total)));
+        self.mem_series.push(s.mem_usage);
+        self.prev_stats = Some(s);
+    }
+
+    pub fn disk(&self, images: &[(String, u64)]) -> Disk {
+        let image = self
+            .container
+            .as_ref()
+            .filter(|c| !c.image_id.is_empty())
+            .and_then(|c| images.iter().find(|(id, _)| *id == c.image_id))
+            .map(|(_, size)| *size);
+        Disk {
+            grove: self.disk_rw,
+            image,
+        }
+    }
+
+    fn card_input(
+        &self,
+        images: &[(String, u64)],
+        host: Option<&HostInfo>,
+        is_default: bool,
+    ) -> CardInput<'_> {
+        CardInput {
+            def: &self.def,
+            state: &self.state,
+            disk: self.disk(images),
+            cpu_tenths: self.cpu_tenths,
+            cores: self.cores(host),
+            memory: self.memory,
+            updates: self.updates.map(|(n, at)| Updates {
+                available: n,
+                checked_ago: at.elapsed().as_secs(),
+            }),
+            progress: self.progress.clone(),
+            is_default,
+        }
+    }
 }
 
 /// How the app is doing with Podman.
@@ -271,7 +354,12 @@ impl App {
         match step(Some(&g.state), event) {
             Ok(t) => {
                 match t.state {
-                    Some(s) => g.state = s,
+                    Some(s) => {
+                        if matches!(s, State::Stopped | State::Creating) {
+                            g.clear_live_readings();
+                        }
+                        g.state = s;
+                    }
                     None => {
                         self.groves.remove(i);
                     }
@@ -283,41 +371,18 @@ impl App {
         }
     }
 
-    pub fn card_input<'a>(&'a self, g: &'a Grove) -> CardInput<'a> {
-        let image_size = g
-            .container
-            .as_ref()
-            .and_then(|c| self.image_sizes.iter().find(|(id, _)| *id == c.image_id))
-            .map_or(0, |(_, s)| *s);
-        let cores = g
-            .def
-            .options
-            .cpu_limit
-            .or_else(|| self.engine().map(|e| e.info.cpus))
-            .unwrap_or(1);
-        CardInput {
-            def: &g.def,
-            state: &g.state,
-            disk: g.disk_rw.map(|rw| Disk {
-                grove: rw,
-                image: image_size,
-            }),
-            cpu_tenths: g.cpu_tenths,
-            cores,
-            memory: g.memory,
-            updates: g.updates.map(|(n, at)| Updates {
-                available: n,
-                checked_ago: at.elapsed().as_secs(),
-            }),
-            progress: g.progress.clone(),
-            is_default: self.default_grove.as_ref() == Some(&g.def.id),
-        }
-    }
-
     pub fn cards(&self) -> Vec<(GroveId, CardView)> {
+        let engine = self.engine();
         self.groves
             .iter()
-            .map(|g| (g.def.id.clone(), card(&self.card_input(g))))
+            .map(|g| {
+                let input = g.card_input(
+                    &self.image_sizes,
+                    engine.as_ref().map(|e| &e.info),
+                    self.default_grove.as_ref() == Some(&g.def.id),
+                );
+                (g.def.id.clone(), card(&input))
+            })
             .collect()
     }
 
@@ -349,9 +414,13 @@ impl App {
             match existing {
                 Some(p) => {
                     let mut g = old.remove(p);
+                    if g.def.options.cpu_limit != obs.def.options.cpu_limit
+                        || g.def.options.memory_limit != obs.def.options.memory_limit
+                    {
+                        g.clear_live_readings();
+                    }
                     g.def = obs.def;
-                    g.container = obs.container;
-                    g.started_at = g.container.as_ref().map(|c| c.started_at);
+                    g.observe_container(obs.container);
                     let busy = matches!(
                         g.state,
                         State::Creating | State::Updating(_) | State::Deleting
@@ -421,8 +490,7 @@ impl App {
                     }
                 }
                 if !matches!(g.state, State::Running) {
-                    g.cpu_series = Series::new(Range::Minute);
-                    g.mem_series = Series::new(Range::Minute);
+                    g.clear_live_readings();
                 }
             }
         }
@@ -779,26 +847,13 @@ impl App {
                 self.toast = Some(format!("Could not read Podman's state: {e}"));
             }
             Msg::Stats(samples) => {
-                let host_mem = self.engine().map_or(u64::MAX, |e| e.info.mem_total);
-                let cores_default = self.engine().map_or(1, |e| e.info.cpus);
+                let engine = self.engine();
                 for s in samples {
-                    if let Some(g) = self
-                        .groves
-                        .iter_mut()
-                        .find(|g| g.def.name.as_str() == s.name)
-                    {
-                        let cores = g.def.options.cpu_limit.unwrap_or(cores_default);
-                        if let Some(prev) = &g.prev_stats {
-                            g.cpu_tenths = cpu_tenths_percent(prev, &s, cores);
-                        }
-                        g.memory = Some(memory(&s, host_mem));
-                        if let Some(t) = g.cpu_tenths {
-                            g.cpu_series.push(u64::from(t));
-                        }
-                        if let Some(m) = g.memory {
-                            g.mem_series.push(m.used);
-                        }
-                        g.prev_stats = Some(s);
+                    if let Some(g) = self.groves.iter_mut().find(|g| {
+                        matches!(g.state, State::Running | State::Updating(_))
+                            && g.has_container(&s.container_id)
+                    }) {
+                        g.sample(s, engine.as_ref().map(|e| &e.info));
                     }
                 }
             }
@@ -813,8 +868,12 @@ impl App {
                     }
                 }
             }
-            Msg::Disk { name, rw } => {
-                if let Some(g) = self.groves.iter_mut().find(|g| g.def.name.as_str() == name) {
+            Msg::Disk { container_id, rw } => {
+                if let Some(g) = self
+                    .groves
+                    .iter_mut()
+                    .find(|g| g.has_container(&container_id))
+                {
                     g.disk_rw = rw;
                 }
             }
@@ -1103,8 +1162,7 @@ impl App {
                     if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
                         g.def.options.cpu_limit = cpu;
                         g.def.options.memory_limit = memory;
-                        g.cpu_series = Series::new(Range::Minute);
-                        g.mem_series = Series::new(Range::Minute);
+                        g.clear_live_readings();
                     }
                     if let Some(engine) = self.engine() {
                         worker::save(engine, self.defs_to_save(), tx.clone());
@@ -1762,6 +1820,110 @@ fn handle_command_line() {
         }
         gtk::glib::ExitCode::SUCCESS
     });
+}
+
+#[cfg(test)]
+mod reading_tests {
+    use super::*;
+    use groves_core::view::{Middle, Stat};
+
+    fn stats(g: &Grove, images: &[(String, u64)], host: Option<&HostInfo>) -> [Stat; 4] {
+        let Middle::Stats(stats) = card(&g.card_input(images, host, false)).middle else {
+            panic!("expected the stats strip");
+        };
+        *stats
+    }
+
+    #[test]
+    fn fixture_has_no_image_sizes_or_host_capacity() {
+        let groves = build_fixture().unwrap();
+        let [disk, cpu, memory, _] = stats(&groves[0], &[], None);
+        assert_eq!(disk.value, "4.3 GB");
+        assert!(disk.sub.is_empty());
+        assert_eq!(cpu.value, "12.4%");
+        assert!(cpu.sub.is_empty());
+        assert_eq!(memory.sub, "no limit");
+        let [disk, cpu, memory, _] = stats(&groves[1], &[], None);
+        assert_eq!(disk.sub, "not measured");
+        assert_eq!(cpu.value, "—");
+        assert_eq!(memory.value, "—");
+        let [_, cpu, memory, _] = stats(&groves[2], &[], None);
+        assert_eq!(cpu.sub, "of 4 cores");
+        assert_eq!(memory.sub, "of 8.6 GB");
+    }
+
+    #[test]
+    fn disk_follows_current_image_and_container_not_the_name() {
+        let mut work = fixture_groves().remove(0);
+        let images = [("old".into(), 1000), ("new".into(), 0), (String::new(), 99)];
+        assert_eq!(work.disk(&images).image, None);
+        let container = |id: &str, image: &str| {
+            Some(ContainerSummary {
+                id: id.into(),
+                image_id: image.into(),
+                state: "running".into(),
+                ..Default::default()
+            })
+        };
+        work.observe_container(container("a", "old"));
+        assert_eq!(stats(&work, &images, None)[0].sub, "1 KB image");
+        work.disk_rw = Some(0);
+        assert_eq!(work.disk(&images).detail(), "1 KB image · 0 B writable");
+        work.observe_container(container("b", "new"));
+        assert!(!work.has_container("a"));
+        assert_eq!(work.disk(&images).grove, None);
+        assert_eq!(work.disk(&images).detail(), "0 B image");
+        assert_eq!(stats(&work, &images, None)[0].sub, "0 B image");
+        assert_eq!(work.disk(&images[..1]).image, None);
+        work.observe_container(container("c", ""));
+        assert_eq!(work.disk(&images).image, None);
+    }
+
+    #[test]
+    fn live_cpu_uses_the_same_capacity_for_calculation_and_caption() {
+        for (host, limit, value, sub) in [
+            (None, None, "—", "measuring"),
+            (Some(0), None, "—", "measuring"),
+            (Some(1), None, "100%", "of 1 core"),
+            (Some(8), None, "12.5%", "of 8 cores"),
+            (Some(8), Some(1), "100%", "of 1 core"),
+            (None, Some(4), "25%", "of 4 cores"),
+        ] {
+            let mut work = fixture_groves().remove(0);
+            work.def.options.cpu_limit = limit;
+            work.observe_container(Some(ContainerSummary {
+                id: "a".into(),
+                state: "running".into(),
+                ..Default::default()
+            }));
+            let host = host.map(|cpus| HostInfo {
+                cpus,
+                ..Default::default()
+            });
+            let sample = |n| ContainerStats {
+                container_id: "a".into(),
+                cpu_nano: n,
+                system_nano: n,
+                ..Default::default()
+            };
+            work.sample(sample(10), host.as_ref());
+            assert_eq!(stats(&work, &[], host.as_ref())[1].value, "—");
+            work.sample(sample(20), host.as_ref());
+            let [_, cpu, _, _] = stats(&work, &[], host.as_ref());
+            assert_eq!(cpu.value, value);
+            assert_eq!(cpu.sub, sub);
+            work.sample(sample(15), host.as_ref());
+            assert_eq!(work.cpu_tenths, None);
+            work.observe_container(Some(ContainerSummary {
+                id: "a".into(),
+                state: "running".into(),
+                started_at: 42,
+                ..Default::default()
+            }));
+            assert!(work.prev_stats.is_none() && work.memory.is_none());
+            assert!(work.cpu_series.is_empty() && work.mem_series.is_empty());
+        }
+    }
 }
 
 #[cfg(test)]

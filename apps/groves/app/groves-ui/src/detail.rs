@@ -130,6 +130,9 @@ impl Bar {
             )]
             let _ = cr.fill();
             let share: f64 = *f.borrow();
+            if share == 0.0 {
+                return;
+            }
             let part = (w * share.clamp(0.0, 1.0)).max(h);
             cr.set_source_rgba(
                 f64::from(c.red()),
@@ -147,7 +150,9 @@ impl Bar {
         Self { area, fraction }
     }
 
-    pub fn set(&self, fraction: f64) {
+    pub fn set(&self, share: Option<f64>) {
+        self.area.set_visible(share.is_some());
+        let Some(fraction) = share else { return };
         if (*self.fraction.borrow() - fraction).abs() > f64::EPSILON {
             *self.fraction.borrow_mut() = fraction;
             self.area.queue_draw();

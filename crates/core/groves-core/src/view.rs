@@ -7,6 +7,7 @@ use crate::definition::Definition;
 use crate::format;
 use crate::stats::Memory;
 use groves_kernel::{offered, Actions, Operation, State};
+use std::num::NonZeroU32;
 
 /// Colour meaning of a pill or a value. Colour is never the only cue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,10 +72,71 @@ pub enum Middle {
 /// Disk figures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Disk {
-    /// The grove's own size (writable layer plus home).
-    pub grove: u64,
-    /// Its base image.
-    pub image: u64,
+    /// The container's writable layer, measured separately from its image.
+    pub grove: Option<u64>,
+    /// The base image's size when its ID matched the snapshot.
+    pub image: Option<u64>,
+}
+
+impl Disk {
+    fn sub(self) -> String {
+        match (self.grove, self.image) {
+            (_, Some(image)) => format!("{} image", format::bytes(image)),
+            (Some(_), None) => String::new(),
+            (None, None) => "not measured".to_owned(),
+        }
+    }
+
+    /// Fraction for the detail bar, at the same precision as the sparklines.
+    /// No split is defined when either part is unknown or both are zero.
+    #[must_use]
+    pub fn share(self) -> Option<f64> {
+        let rw = u128::from(self.grove?);
+        let total = rw.checked_add(u128::from(self.image?))?;
+        let millionths = rw.checked_mul(1_000_000)?.checked_div(total)?;
+        Some(f64::from(u32::try_from(millionths).ok()?) / 1_000_000.0)
+    }
+
+    /// Detail can break down the total only when both parts are known.
+    #[must_use]
+    pub fn detail(self) -> String {
+        match (self.grove, self.image) {
+            (Some(rw), Some(_)) => format!("{} · {} writable", self.sub(), format::bytes(rw)),
+            (None, None) => "not measured yet".to_owned(),
+            _ => self.sub(),
+        }
+    }
+}
+
+fn core_count(n: u32) -> String {
+    if n == 1 {
+        "1 core".to_owned()
+    } else {
+        format!("{n} cores")
+    }
+}
+
+/// Configured CPU limit on the detail page. Zero is not a host capacity.
+#[must_use]
+pub fn cpu_limit(limit: Option<u32>, host: Option<u32>) -> String {
+    match (limit, host.and_then(NonZeroU32::new)) {
+        (None, _) => "No limit".to_owned(),
+        (Some(0), _) => "Limit: —".to_owned(),
+        (Some(n), Some(total)) => format!("Limit: {n} of {}", core_count(total.get())),
+        (Some(n), None) => format!("Limit: {}", core_count(n)),
+    }
+}
+
+/// Configured memory limit on the detail page, with host memory if known.
+#[must_use]
+pub fn memory_limit(limit: Option<u64>, host: Option<u64>) -> String {
+    match (limit, host.filter(|n| *n > 0)) {
+        (None, _) => "No limit".to_owned(),
+        (Some(n), Some(total)) => {
+            format!("Limit: {} of {}", format::bytes(n), format::bytes(total))
+        }
+        (Some(n), None) => format!("Limit: {}", format::bytes(n)),
+    }
 }
 
 /// What is known about updates.
@@ -93,12 +155,12 @@ pub struct CardInput<'a> {
     pub def: &'a Definition,
     /// Lifecycle state.
     pub state: &'a State,
-    /// Disk, when measured.
-    pub disk: Option<Disk>,
+    /// Independent disk readings.
+    pub disk: Disk,
     /// CPU in tenths of a percent, when measured.
     pub cpu_tenths: Option<u32>,
     /// Cores the percentage is of.
-    pub cores: u32,
+    pub cores: Option<NonZeroU32>,
     /// Memory, when measured.
     pub memory: Option<Memory>,
     /// Updates, when checked.
@@ -220,25 +282,19 @@ fn middle(i: &CardInput<'_>) -> Middle {
 
 fn stats(i: &CardInput<'_>) -> [Stat; 4] {
     let running = matches!(i.state, State::Running);
-    let disk = match i.disk {
-        Some(d) => Stat {
-            label: "DISK",
-            value: format::bytes(d.grove),
-            sub: format!("{} image", format::bytes(d.image)),
-            tone: Tone::Neutral,
-        },
-        None => Stat {
-            label: "DISK",
-            value: DASH.to_owned(),
-            sub: "not measured".to_owned(),
-            tone: Tone::Neutral,
-        },
+    let disk = Stat {
+        label: "DISK",
+        value: i.disk.grove.map_or_else(|| DASH.to_owned(), format::bytes),
+        sub: i.disk.sub(),
+        tone: Tone::Neutral,
     };
     let cpu = match (running, i.cpu_tenths) {
         (true, Some(t)) => Stat {
             label: "CPU",
             value: format::percent(t),
-            sub: format!("of {} cores", i.cores),
+            sub: i
+                .cores
+                .map_or_else(String::new, |n| format!("of {}", core_count(n.get()))),
             tone: Tone::Neutral,
         },
         (true, None) => Stat {
