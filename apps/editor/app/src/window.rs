@@ -3,6 +3,7 @@ use crate::{
     chrome::{self, SendEvent},
     commands::{Action, Commands},
     find::Find,
+    focus::{self, Focus},
     guides,
     outline::OutlinePane,
 };
@@ -60,6 +61,8 @@ struct Window {
     state: RefCell<State>,
     shown: RefCell<Vec<Tab>>,
     header: chrome::Tabs,
+    side: gtk::Box,
+    focus: Rc<Focus>,
     find: Rc<Find>,
     outline: Rc<OutlinePane>,
     #[cfg(feature = "fixture")]
@@ -76,6 +79,15 @@ struct Window {
 }
 
 pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
+    let (window, _) = build(app, options)?;
+    window.present();
+    Ok(())
+}
+
+fn build(
+    app: &adw::Application,
+    options: &super::Options,
+) -> Result<(adw::ApplicationWindow, Rc<Window>), String> {
     let commands = Commands::new().map_err(|e| e.to_string())?;
     let tokens = Tokens::load()?;
     let window = adw::ApplicationWindow::builder()
@@ -108,6 +120,8 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         .build()
         .upcast::<gtk::Widget>();
     stack.add_child(&empty);
+    let focus = Focus::new(&window, &content)?;
+    content.append(&focus.top);
     content.append(&strip);
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     split.set_homogeneous(true);
@@ -115,12 +129,15 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     source.set_child(Some(&stack));
     source.add_overlay(&outline.guides);
     source.add_overlay(&find.outline);
-    split.append(&source);
+    source.add_overlay(&focus.veil);
+    focus.column.set_child(Some(&source));
+    split.append(&focus.column);
     split.append(&outline.preview.root);
     let editing = gtk::Overlay::new();
     editing.set_child(Some(&split));
     editing.add_overlay(&find.panel);
     content.append(&editing);
+    content.append(&focus.pill);
     let messages = adw::ToastOverlay::new();
     messages.set_child(Some(&content));
     window.set_content(Some(&widgets::app_window(
@@ -139,6 +156,8 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         state: RefCell::new(options.state.clone()),
         shown: RefCell::default(),
         header,
+        side,
+        focus,
         find,
         outline,
         #[cfg(feature = "fixture")]
@@ -158,6 +177,19 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         .header
         .add
         .connect_clicked(move |_| send(Event::NewUntitled));
+    let toggle = adw::gio::SimpleAction::new("focus-mode", None);
+    let parent = window.downgrade();
+    let ui = Rc::downgrade(&driver);
+    toggle.connect_activate(move |_, _| {
+        if parent
+            .upgrade()
+            .is_some_and(|w| w.visible_dialog().is_none())
+            && let Some(ui) = ui.upgrade()
+        {
+            ui.toggle_focus();
+        }
+    });
+    window.add_action(&toggle);
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let parent = window.downgrade();
@@ -170,6 +202,10 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         {
             return glib::Propagation::Proceed;
         }
+        if key == gtk::gdk::Key::Escape && ui.focus.active() {
+            toggle.activate(None);
+            return glib::Propagation::Stop;
+        }
         if key == gtk::gdk::Key::Escape && ui.find.toggle.is_active() {
             ui.find.toggle.set_active(false);
             return glib::Propagation::Stop;
@@ -177,9 +213,14 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         let action = commands.resolve(key, modifiers, &ui.shown.borrow());
         if let Some(action) = action {
             match action {
+                Action::Focus => toggle.activate(None),
                 Action::Document(event) => send(event),
-                Action::Find => ui.find.open(false),
-                Action::Replace => ui.find.open(true),
+                Action::Find | Action::Replace => {
+                    if ui.focus.active() {
+                        toggle.activate(None);
+                    }
+                    ui.find.open(action == Action::Replace);
+                }
             }
             return glib::Propagation::Stop;
         }
@@ -191,18 +232,18 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     if let Some(find) = options.find {
         driver.find.seed(find);
     }
+    let ui = driver.clone();
     window.connect_close_request(move |window| {
         if window.visible_dialog().is_some() {
             return glib::Propagation::Stop;
         }
-        if !has_unsaved(&driver.shown.borrow()) {
+        if !has_unsaved(&ui.shown.borrow()) {
             return glib::Propagation::Proceed;
         }
         confirm_discard(window);
         glib::Propagation::Stop
     });
-    window.present();
-    Ok(())
+    Ok((window, driver))
 }
 
 fn has_unsaved(tabs: &[Tab]) -> bool {
@@ -258,6 +299,30 @@ fn apply(state: State, event: Event) -> (State, Option<&'static str>) {
 }
 
 impl Window {
+    fn front(&self) -> Option<View> {
+        self.stack
+            .visible_child()
+            .and_downcast::<gtk::ScrolledWindow>()?
+            .child()
+            .and_downcast::<View>()
+    }
+
+    fn toggle_focus(&self) {
+        let Some(view) = self.front() else { return };
+        let active = !self.focus.active();
+        // Remember keyboard focus before hiding any children; restore it only
+        // once all previously visible children (including Find) are back.
+        if active {
+            self.focus.remember(&view, &self.side);
+        }
+        self.header.handle.set_visible(!active);
+        self.strip.set_visible(!active);
+        self.outline.preview.suspend(active);
+        self.outline.guides.set_visible(!active);
+        self.find.suspend(active);
+        self.focus.toggle(&view, &self.side, &self.tokens);
+    }
+
     fn sender(self: &Rc<Self>) -> SendEvent {
         let target = Rc::downgrade(self);
         Rc::new(move |event| {
@@ -266,8 +331,19 @@ impl Window {
                 event,
                 Event::Select(_) | Event::Close(_) | Event::NewUntitled
             );
+            // Never leave a hidden tab switch or close in focus mode. Saving
+            // still goes through the ordinary unavailable-backend guard.
+            if focus && ui.focus.active() {
+                ui.toggle_focus();
+            }
             if let Event::TextChanged(id) = &event {
                 ui.outline.changed(*id);
+                if ui.focus.active()
+                    && ui.state.borrow().current() == Some(*id)
+                    && let Some(view) = ui.front()
+                {
+                    ui.focus.edited(&view, &ui.tokens);
+                }
             }
             let (state, message) = apply(ui.state.take(), event);
             ui.state.replace(state);
@@ -288,6 +364,10 @@ impl Window {
             }
         };
         if let Some(strip) = &strip {
+            self.focus.status.set_label(chrome::save_status(strip));
+            if self.focus.active() {
+                self.focus.veil.queue_draw();
+            }
             self.position.set_label(&format!(
                 "Ln {}, Col {}",
                 strip.caret.line, strip.caret.column
@@ -311,7 +391,8 @@ impl Window {
             });
             self.shown.replace(tabs);
         }
-        self.strip.set_visible(strip.is_some());
+        self.strip
+            .set_visible(strip.is_some() && !self.focus.active());
         let Some((id, strip)) = self.state.borrow().current().zip(strip) else {
             self.find.front(None);
             self.outline.clear();
@@ -365,6 +446,7 @@ impl Window {
                 let view = source(&self.tokens, id, text, &strip, self.sender());
                 let page = gtk::ScrolledWindow::builder().child(&view).build();
                 guides::watch_scroll(&page, &self.outline.guides);
+                guides::watch_scroll(&page, &self.focus.veil);
                 self.find.watch(&view, &page);
                 self.stack.add_child(&page);
                 page
@@ -434,7 +516,7 @@ pub(super) fn source(
     }
     let view = View::with_buffer(&buffer);
     view.add_css_class("editor-source");
-    view.set_monospace(true);
+    focus::layout(&view, tokens, false);
     if matches!(
         strip.language,
         model::Language::Rust | model::Language::Toml
@@ -443,13 +525,6 @@ pub(super) fn source(
         view.set_insert_spaces_instead_of_tabs(true);
         buffer.set_highlight_matching_brackets(true);
     }
-    view.set_show_line_numbers(true);
-    view.set_highlight_current_line(true);
-    view.set_left_margin(tokens.space("8").unwrap_or_default() as i32);
-    view.set_top_margin(tokens.app("banner-pad-end").unwrap_or_default() as i32);
-    let gap = tokens.app("crumb-gap").unwrap_or_default() as i32;
-    view.set_pixels_above_lines(gap / 2);
-    view.set_pixels_below_lines(gap / 2);
     let settings = view.settings();
     style(&buffer, &settings);
     let weak = buffer.downgrade();
@@ -591,6 +666,90 @@ mod tests {
                 .as_str(),
             model::fixtures::LISBON_TEXT
         );
+    }
+
+    #[cfg(feature = "fixture")]
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn focus_mode_round_trips_the_live_view_and_restores_only_the_prior_chrome() {
+        gtk::test_synced(|| {
+            let app = adw::Application::new(None, adw::gio::ApplicationFlags::NON_UNIQUE);
+            app.register(adw::gio::Cancellable::NONE).unwrap();
+            sourceview5::init();
+            let options = crate::parse(&["--fixture".into(), "lisbon".into()]).unwrap();
+            let (window, ui) = build(&app, &options).unwrap();
+            window.present();
+            let wait = |done: &dyn Fn() -> bool| {
+                let deadline =
+                    std::time::Instant::now() + ui.tokens.duration("toast-life").unwrap();
+                while !done() {
+                    assert!(std::time::Instant::now() < deadline, "focus did not settle");
+                    glib::MainContext::default().iteration(false);
+                    std::thread::yield_now();
+                }
+            };
+            let toggle = || WidgetExt::activate_action(&window, "win.focus-mode", None).unwrap();
+            let view = ui.front().unwrap();
+            let buffer = view.buffer().downcast::<Buffer>().unwrap();
+            let preview = &ui.outline.preview;
+            wait(&|| view.width() > 0 && preview.root.child().is_some());
+            let selection = || {
+                buffer
+                    .selection_bounds()
+                    .map(|(a, b)| (a.offset(), b.offset()))
+            };
+            buffer.select_range(&buffer.iter_at_offset(10), &buffer.iter_at_offset(4));
+            let scheme = buffer.style_scheme();
+            let old_width = view.width();
+            toggle();
+            wait(&|| view.width() != old_width);
+            assert!(ui.focus.active() && view.is_focus());
+            assert_eq!(ui.focus.words.text(), "169 words");
+            assert_eq!(ui.focus.status.text(), "Saved");
+            assert!(!ui.header.handle.is_visible() && !ui.strip.is_visible());
+            assert!(!ui.side.is_visible() && !preview.root.is_visible());
+            assert!(!view.shows_line_numbers() && !view.is_highlight_current_line());
+            assert_eq!(view.wrap_mode(), gtk::WrapMode::WordChar);
+            assert_eq!(selection(), Some((4, 10)));
+            assert!(buffer.is_highlight_syntax() && !buffer.can_undo());
+            assert_eq!(buffer.style_scheme(), scheme);
+            toggle();
+            wait(&|| view.width() == old_width);
+            assert_eq!(selection(), Some((4, 10)));
+            assert!(ui.side.is_visible() && preview.root.is_visible());
+            assert!(view.shows_line_numbers() && view.is_highlight_current_line());
+            assert_eq!(view.wrap_mode(), gtk::WrapMode::None);
+
+            ui.side.set_visible(false);
+            preview.toggle.set_active(false);
+            ui.find.open(true);
+            let before = gtk::prelude::GtkWindowExt::focus(&window);
+            assert!(before.is_some() && ui.find.panel.is_visible());
+            toggle();
+            assert!(view.is_focus() && !ui.find.panel.is_visible());
+            buffer.place_cursor(&buffer.end_iter());
+            buffer.insert_at_cursor("\nword ");
+            wait(&|| ui.focus.words.text() == "170 words");
+            assert_eq!(ui.focus.status.text(), "Not saved");
+            assert!(!ui.strip.is_visible() && !preview.root.is_visible());
+            let cursor = buffer.cursor_position();
+            toggle();
+            assert_eq!(gtk::prelude::GtkWindowExt::focus(&window), before);
+            assert!(ui.find.panel.is_visible() && ui.strip.is_visible());
+            assert!(!ui.side.is_visible() && !preview.root.is_visible());
+            assert_eq!(ui.front().as_ref(), Some(&view));
+            assert_eq!(view.buffer(), buffer.clone().upcast::<gtk::TextBuffer>());
+            assert_eq!(buffer.cursor_position(), cursor);
+            assert_eq!(buffer.style_scheme(), scheme);
+            buffer.undo();
+            assert_eq!(
+                buffer
+                    .text(&buffer.start_iter(), &buffer.end_iter(), true)
+                    .as_str(),
+                model::fixtures::LISBON_TEXT
+            );
+            window.destroy();
+        });
     }
 
     #[test]

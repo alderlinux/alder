@@ -125,7 +125,10 @@ pub fn folder(
     Ok(())
 }
 
-fn tools(window: &adw::ApplicationWindow) -> Result<gtk::Widget, ViewError> {
+pub fn tools(
+    window: &adw::ApplicationWindow,
+    menu_visible: bool,
+) -> Result<gtk::Widget, ViewError> {
     let menu = Action::new(
         ActionId::new("menu")?,
         Text::new("Main menu"),
@@ -133,10 +136,10 @@ fn tools(window: &adw::ApplicationWindow) -> Result<gtk::Widget, ViewError> {
     )
     .with_icon(IconName::new("menu")?)
     .disabled();
-    let trailing = vec![Tool {
+    let trailing = Vec::from_iter(menu_visible.then_some(Tool {
         action: menu,
         active: false,
-    }];
+    }));
     let header = Header {
         leading: Vec::new(),
         form: HeaderForm::Title(Text::new("")),
@@ -197,7 +200,7 @@ impl Tabs {
         bar.append(&space);
         bar.append(preview);
         bar.append(find);
-        bar.append(&tools(window)?);
+        bar.append(&tools(window, true)?);
         handle.set_child(Some(&bar));
         Ok(Self {
             handle,
@@ -317,21 +320,24 @@ pub fn strip(
             crate::guides::WIDTH
         ))));
     }
-    let status = match strip.status {
+    if strip.status == SaveState::Saved && strip.location.is_some() {
+        let check = image("check", "object-select");
+        check.add_css_class("saved");
+        row.append(&check);
+    }
+    let state = gtk::Label::new(Some(save_status(strip)));
+    state.add_css_class("save-state");
+    row.append(&state);
+}
+
+pub fn save_status(strip: &Strip) -> &'static str {
+    match strip.status {
         SaveState::Saved if strip.location.is_none() => "New",
-        SaveState::Saved => {
-            let check = image("check", "object-select");
-            check.add_css_class("saved");
-            row.append(&check);
-            "Saved"
-        }
+        SaveState::Saved => "Saved",
         SaveState::Edited => "Not saved",
         SaveState::Saving => "Saving…",
         SaveState::Conflicted => "Changed on disk",
-    };
-    let state = gtk::Label::new(Some(status));
-    state.add_css_class("save-state");
-    row.append(&state);
+    }
 }
 
 pub fn code_button() -> gtk::Button {
@@ -429,7 +435,22 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .editor-strip .save-state {{ color: @alder-ink-2; }}
 .editor-source, .editor-side, .editor-find {{ --editor-font-mono: "{mono}", monospace; }}
 .editor-source, .editor-source * {{ font-family: var(--editor-font-mono); font-size: {size}px; }}
+.editor-focus, .editor-focus .alder-header {{ background: {paper}; }}
+.editor-focus.dark, .editor-focus.dark .alder-header {{ background: {paper_dark}; }}
+.editor-focus .alder-header {{ box-shadow: none; border: none; }}
+.editor-focus .alder-rule {{ opacity: 0; }}
+.editor-focus .alder-wcs:not(:hover):not(:focus-within) {{ opacity: {quiet}; }}
+.editor-focus .focus-exit {{ padding: {foot}px; }}
+.editor-focus .focus-exit:hover button {{ background: @alder-fill-3; color: @alder-ink; }}
+.editor-focus {{ --focus-font-ui: "{ui}", sans-serif; }}
+.editor-focus .editor-source, .editor-focus .editor-source * {{ font-family: var(--focus-font-ui); font-size: {title}px; }}
+.focus-pill {{ background: @alder-fill-1; color: @alder-ink-3; border-radius: {pill}px; padding: 0 {end}px; margin: {foot}px 0 {option}px; min-height: {tool}px; border-spacing: {space}px; font-size: {small_text}px; font-variant-numeric: tabular-nums; }}
+.focus-pill > label:first-child {{ color: @alder-ink-2; font-weight: bold; }}
 "#,
+        ui = tokens.font("ui").ok_or("missing UI family")?,
+        quiet = app("chart-dashed-opacity")?,
+        paper = alder_theme_bridges::css(tokens.syntax.palette(false).get("background")),
+        paper_dark = alder_theme_bridges::css(tokens.syntax.palette(true).get("background")),
         find_width = app("empty-text-max")?,
         card = tokens.radius("card"),
         tool = app("banner-icon")?,

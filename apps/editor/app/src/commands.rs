@@ -8,6 +8,7 @@ pub enum Action {
     Document(Event),
     Find,
     Replace,
+    Focus,
 }
 
 pub struct Commands {
@@ -26,6 +27,7 @@ impl Commands {
             ("file.save", "Save", "Ctrl+S"),
             ("edit.find", "Find", "Ctrl+F"),
             ("edit.replace", "Replace", "Ctrl+H"),
+            ("view.focus", "Focus mode", "F11"),
         ] {
             commands.push(
                 Command::new(CommandId::new(id)?, name, context.clone())?
@@ -46,20 +48,25 @@ impl Commands {
         tabs: &[Tab],
     ) -> Option<Action> {
         use gdk::ModifierType as M;
-        if modifiers & !M::LOCK_MASK != M::CONTROL_MASK {
+        let modifiers = modifiers & !M::LOCK_MASK;
+        let chord = if modifiers.is_empty() && key == gdk::Key::F11 {
+            Chord::parse("F11")
+        } else if modifiers == M::CONTROL_MASK {
+            match key {
+                gdk::Key::Tab => Chord::parse("Ctrl+Tab"),
+                key => Chord::parse(&format!("Ctrl+{}", key.to_unicode()?)),
+            }
+        } else {
             return None;
         }
-        let key = match key {
-            gdk::Key::Tab => "Tab".to_owned(),
-            key => key.to_unicode()?.to_string(),
-        };
-        let chord = Chord::parse(&format!("Ctrl+{key}")).ok()?;
+        .ok()?;
         let id = self
             .keys
             .resolve(std::slice::from_ref(&self.context), &chord)?;
         let mut iter = tabs.iter();
         let current = iter.find(|tab| tab.current);
         match id.as_str() {
+            "view.focus" => current.map(|_| Action::Focus),
             "edit.find" => current.map(|_| Action::Find),
             "edit.replace" => current.map(|_| Action::Replace),
             "file.new" => Some(Action::Document(Event::NewUntitled)),
@@ -87,7 +94,17 @@ mod tests {
             panic!("no tabs")
         };
         let ctrl = M::CONTROL_MASK;
-        assert_eq!(commands.keys.palette().unwrap().len(), 6);
+        assert_eq!(commands.keys.palette().unwrap().len(), 7);
+        for modifiers in [M::empty(), M::LOCK_MASK] {
+            assert_eq!(
+                commands.resolve(Key::F11, modifiers, &tabs),
+                Some(Action::Focus)
+            );
+            assert_eq!(commands.resolve(Key::F11, modifiers, &[]), None);
+        }
+        for modifiers in [ctrl, M::SHIFT_MASK, M::ALT_MASK, M::SUPER_MASK] {
+            assert_eq!(commands.resolve(Key::F11, modifiers, &tabs), None);
+        }
         assert_eq!(commands.resolve(Key::f, ctrl, &tabs), Some(Action::Find));
         assert_eq!(commands.resolve(Key::h, ctrl, &tabs), Some(Action::Replace));
         assert_eq!(commands.resolve(Key::f, ctrl, &[]), None);

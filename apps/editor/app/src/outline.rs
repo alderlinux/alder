@@ -130,7 +130,7 @@ impl OutlinePane {
             if let Some(pane) = weak.upgrade() {
                 scheme(&pane.root, settings);
                 pane.guides.queue_draw();
-                if pane.preview.root.is_visible() {
+                if pane.preview.toggle.is_sensitive() && pane.preview.toggle.is_active() {
                     pane.refresh();
                 }
             }

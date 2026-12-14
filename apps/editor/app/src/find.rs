@@ -296,6 +296,25 @@ impl Find {
             .add_weak_ref_notify_local(move || settings.disconnect(changed));
     }
 
+    // Keep the query and match position, but never let a pending scan move the
+    // caret in focus mode. Normal edit/caret notifications invalidate stale hits.
+    pub fn suspend(&self, suspended: bool) {
+        self.panel
+            .set_visible(!suspended && self.toggle.is_active());
+        self.outline.set_visible(!suspended);
+        if let Some(search) = self.active.borrow().as_ref() {
+            search.select.set(false);
+            search.context.set_highlight(!suspended);
+            if let Some((start, end)) = search.range() {
+                if suspended {
+                    search.buffer.remove_tag(&search.tag, &start, &end);
+                } else {
+                    search.buffer.apply_tag(&search.tag, &start, &end);
+                }
+            }
+        }
+    }
+
     pub fn open(&self, replace: bool) {
         if self.front.upgrade().is_none() {
             return;

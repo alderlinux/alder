@@ -1,5 +1,41 @@
 # Editor
 
+## Focus mode (#390)
+
+| Fixture | Headless GTK window, 1300 × 828 | Mockup |
+| --- | --- | --- |
+| `lisbon`, F11, light | [Light](lisbon-focus-light.png) | [17g-editor-focus.png](../../../../design/mockups/17g-editor-focus.png) |
+| `lisbon`, F11, warm charcoal | [Dark](lisbon-focus-dark.png) | [17g-editor-focus.png](../../../../design/mockups/17g-editor-focus.png) (structure; the reference is light) |
+
+### Comparison, light first
+
+- The [required fixture](../../../../apps/editor/model/src/lisbon.md) is **Lisbon in March**, not **A slower kind of week** in [17g](../../../../design/mockups/src/17g-editor-focus.html). Its caret is at **20:25** in the Sintra task rather than at the end of a prose paragraph. The count is **169**, not 186: whitespace-separated source words, as in the outline. “Saved” is the initial model status only. The list, link and part of the table are visible; the document continues below the viewport.
+- No tabs, sidebar, strip, preview, search, line numbers, guides or current-line band. The centred writing column is at most **700 logical px** (the launcher-width clamp less one banner-icon inset on each side). This is the same editable GtkSourceView, not rendered Markdown. It keeps hard breaks, inline heading marks, generated syntax colours, native bold headings and the thin blinking caret. It uses the UI title size rather than the drawing’s 17 px prose, large serif title and separately sized subheads. Line spacing, wrapping, heading margins and the space above the pill differ. The pill has its own space; scrolling text cannot cover it.
+- Per the [milestone](../../../../design/milestones.md#17g-editor-focuspng-focus-mode), only the caret’s GTK paragraph, including soft wraps, is at full strength. A non-interactive layer of the scheme’s background leaves **38%** of the other lines visible. Unlike the drawing, the title and current section heading also fade. Warm charcoal uses the dark syntax background and the same geometry.
+- The top-left exit stays visible as drawn, highlights on hover and has a tooltip. Its fallback restore arrows differ from the focus glyph. The kit window controls are slightly lower and less faint; the pill’s spacing, weights, size, keycap and dividers differ. Both captures are fullscreen with no desktop, taskbar, pointer or exterior shadow.
+
+### Behaviour checked
+
+In disposable Fedora Sway, F11 entered and toggled back; Escape and the top-left button also left focus. Checked the sidebar and preview both on and off, moving the caret, editing, count and unsaved status, undo, horizontal scroll on a long line, vertical scroll at the end of `find-open`, and returning to Find with **3 of 4** still current. Ctrl+F/H, Ctrl+Tab, Ctrl+N and Ctrl+W left focus before acting. Ctrl+S reported unavailable saving. F11 did not enter on the empty window or change mode behind the discard dialog; Escape cancelled that dialog first.
+
+The opt-in GTK tests check the [veil](../../../../apps/editor/app/src/focus.rs) on wrapped and empty paragraphs, and [the live window](../../../../apps/editor/app/src/window.rs) for buffer identity, selection, syntax, undo, count, status, preview and keyboard focus restoration. No typewriter scrolling, real file operations, installed session, assistive technology, large-file or hardware budget tests. The main menu remains disabled; the command is `view.focus` in the keymap and `win.focus-mode` in GTK.
+
+### Reproduce the focus captures
+
+```sh
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CACHE_HOME=/src/target/xdg-cache'
+image/vm/dev-build.sh build --locked -p alder-editor --features fixture
+for scheme in light dark; do
+  image/vm/dev-build.sh xtask shot --out "docs/evidence/apps/editor/lisbon-focus-$scheme.png" \
+    --size 1300x828 --with 'wtype -s 60000' --then 'wtype -k F11' -- \
+    target/debug/alder-editor --fixture lisbon --scheme "$scheme"
+done
+# Optional: same logical window at scale 2 (2600 × 1656 pixels, not committed).
+image/vm/dev-build.sh xtask shot --out target/lisbon-focus-2x.png \
+  --size 1300x828 --scale 2 --with 'wtype -s 60000' --then 'wtype -k F11' -- \
+  target/debug/alder-editor --fixture lisbon --scheme light
+```
+
 ## Find and replace (#389)
 
 | Fixture | Headless GTK window, 1300 × 828 | Mockup |
