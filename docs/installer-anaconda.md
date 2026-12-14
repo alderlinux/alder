@@ -1,0 +1,70 @@
+# An offline Anaconda installer for First Boot
+
+**#999, 14 December 2026 · source review only.** For [#997](https://github.com/alderlinux/alder/issues/997), try **Image Builder `generic-iso` + local Anaconda WebUI + an embedded Alder bootc image** first. Upstream documents the parts, not a successful offline Alder install. No image built, VM booted or disk tested here. This is a private prototype recommendation, not a release decision or a new front end (#212).
+
+## What the evidence covers
+
+- [Alder's recipe](../image/Containerfile) targets Fedora 45. The [base probe](landscape.md#fedora-atomic-and-bootc) found bootc 1.17.1. Sources below: Anaconda `fedora-45` (45.30), upstream WebUI 94 and Image Builder v92.0.0, **not** a verified set of Fedora RPMs.
+- [Fedora 45 WebUI notes][atomic] put Atomic desktops on WebUI, not every Fedora ISO. The separate remote browser mode is a technology preview. [Anaconda selects WebUI][select] in graphical mode when installed, otherwise GTK; `inst.graphical` alone does not force GTK. Use the [local browser launcher][local], not `inst.webui.remote`, RDP or a second machine.
+- [Anaconda's bootc support][ks] dates to Fedora 44. The [WebUI source picker][picker] is for DNF, not a bootc image chooser. Supply the payload in the media defaults. WebUI has [disk selection, encryption, account creation and review][steps], but the [KDE profile][kde] hides accounts in **both** interfaces. Start with the [base Fedora profile][profile] and require an ordinary account in the installer, not a first-login wizard.
+- **Offline is the deciding test.** Even for local images, [45.30's bootc source][source] reports network required and estimates just 500 MB. [WebUI's network page][network] checks for an active checkpoint or dialog, not connectivity; [GTK's network spoke][gtk-network] can be mandatory and incomplete offline. Neither the presence of the screens nor the space estimate proves the install will finish.
+
+## Minimal prototype
+
+1. **Builder.** Follow the [migration guide][migration], not the old `bootc-image-builder --type iso` command. Use `image-builder build` with `generic-iso` (`bootc-generic-iso` is [an alias][alias]). `--bootc-ref` names the **installer runtime**, not the OS to deploy. A bootable live filesystem alone is not an installer.
+2. **Runtime.** Adapt the [Rawhide WebUI example][example] to Fedora 45 x86-64: a separate installer container with [Anaconda image dependencies][deps], WebUI, Cockpit, Firefox and GNOME Kiosk, Anaconda startup, matching kernel/live initramfs and Fedora shim/GRUB EFI files. Check the actual package set (WebUI 94 needs [an opener][opener]) and launch locally. The example uses a registry source; that is **not offline**.
+3. **Payload.** Preload the non-dev Alder image by verified digest into the builder's store. Give it a unique name `P` and pass `--bootc-installer-payload-ref P` to [embed it][offline]. In the runtime's `/usr/share/anaconda/interactive-defaults.ks`, supply only the source and update reference (schematic):
+
+   ```text
+   bootc --source-imgref=containers-storage:P --target-imgref=T
+   ```
+
+   `P` must resolve inside the ISO to that payload. Agree a test registry image and tag `T` for subsequent updates, [without a transport prefix][refs]. The target is neither the ISO nor the local store. It does not establish a permanent channel or prove reachability: bootc 1.17.1 [conditionally checks the target][fetch]. [Interactive defaults][defaults] are [deprecated][deprecated]; recheck on upgrade. Do not substitute an automated Kickstart that can [proceed without confirmation][auto].
+4. **Target.** Anaconda plans storage, including the [EFI system partition][esp]. It [passes LUKS arguments and both references to bootc][deploy] for filesystem deployment and GRUB setup. Test one selected disk only: upstream cautions against spanning disks and arbitrary mount points. Do not infer the installed layout from the ISO's filesystem.
+
+**Fallback.** For a WebUI-only failure, try a separate `anaconda-gui` runtime without WebUI, retaining the same defaults and checks ([GTK storage][storage], [user][user]). If offline deployment itself fails, stop and isolate it upstream.
+
+**Why not Titanoboa first?** [Bluefin's workflow][bluefin] pins [Titanoboa][titan] to assemble live media. Its [non-LTS Anaconda hook][hook] hides accounts, uses `ostreecontainer` from local storage with signature verification disabled, then switches to a registry in `%post`. Image Builder's native `bootc` example avoids that extra switch. Don't copy Bluefin's trust settings.
+
+## #997 rehearsal, not results
+
+Disposable file-backed UEFI VMs only, read-only ISO, **no host storage or passthrough**, no NIC through second boot. Record recipe, commands, package/tool and firmware versions, ISO hash, runtime and payload digests, `T` and redacted logs. Fail closed on any mismatch.
+
+| Case | Evidence required |
+| --- | --- |
+| Cancel | Medium cannot be selected. Review identifies target and changes. Cancel before commitment; compare full disk hashes before and after. |
+| Fresh encrypted install | Explicit confirmation, user creation, offline completion. Remove ISO. Unlock, sign into Alder, use a terminal, log out and boot again. No development overlay or account, test SSH keys or local registry. Check `bootc status` digest and update source, failed units (including the [remount warning][offline]) and actual mounts. |
+| Two disks | Repeat with a bootable synthetic bystander with known data and its own ESP. Verify it is byte-identical to its pre-install state, then boot it independently. Target must boot alone with fresh firmware variables and its own EFI files. |
+| Layout and trust | Check one LUKS2 volume, zstd btrfs, separate root and `/var/home` subvolumes ([#253](https://github.com/alderlinux/alder/issues/253)). Repeat with Secure Boot. Separately allow test updates: signed A → B → A, reject an untrusted update, compare home marker checksum and subvolume ID. This does not test reinstall preservation. |
+
+Missing signing or firmware coverage is **unverified**, not a pass. Require the installed-system evidence before recommending hardware. Reference-laptop qualification and signed, checksummed media (#158), image signing/provenance (#68) and promotion of the same digest (#157) remain separate. The [base](rfcs/2026-12-10-base-image-and-updates.md) and [release](rfcs/2026-12-10-releases-and-signing.md) RFCs remain drafts.
+
+[atomic]: https://github.com/rhinstaller/anaconda-webui/blob/94/docs/release-notes/release-notes.rst?plain=1#L6-L36
+[select]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/anaconda.py#L155-L232
+[local]: https://github.com/rhinstaller/anaconda-webui/blob/94/webui-desktop#L105-L195
+[ks]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/docs/release-notes/release-notes.rst?plain=1#L8-L28
+[picker]: https://github.com/rhinstaller/anaconda-webui/blob/94/src/components/source/index.js#L20-L25
+[steps]: https://github.com/rhinstaller/anaconda-webui/blob/94/docs/installation-steps.rst?plain=1#L52-L107
+[kde]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/data/profile.d/fedora-kde.conf#L19-L29
+[profile]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/data/profile.d/fedora.conf
+[source]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/modules/payloads/source/bootc/bootc.py#L76-L103
+[network]: https://github.com/rhinstaller/anaconda-webui/blob/94/src/components/network/NetworkConfiguration.jsx#L81-L95
+[gtk-network]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/ui/gui/spokes/network.py#L1557-L1569
+[migration]: https://github.com/osbuild/image-builder/blob/v92.0.0/doc/20-advanced/20-bootc/50-migration.md?plain=1#L85-L94
+[alias]: https://github.com/osbuild/image-builder/blob/v92.0.0/data/distrodefs/bootc-generic/imagetypes.yaml#L206-L233
+[example]: https://github.com/osbuild/image-builder/blob/v92.0.0/doc/20-advanced/20-bootc/10-isos.md?plain=1#L200-L320
+[deps]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/anaconda.spec.in#L252-L318
+[opener]: https://github.com/rhinstaller/anaconda-webui/blob/94/packaging/anaconda-webui.spec.in#L38-L66
+[offline]: https://github.com/osbuild/image-builder/blob/v92.0.0/doc/20-advanced/20-bootc/10-isos.md?plain=1#L175-L196
+[refs]: https://github.com/pykickstart/pykickstart/blob/r3.77/pykickstart/commands/bootc.py#L73-L103
+[fetch]: https://github.com/bootc-dev/bootc/blob/v1.17.1/crates/lib/src/install.rs#L1871-L1873
+[defaults]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/startup_utils.py#L461-L495
+[deprecated]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/data/interactive-defaults.ks
+[auto]: https://github.com/rhinstaller/anaconda-webui/blob/94/docs/release-notes/release-notes.rst?plain=1#L95-L108
+[esp]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/modules/storage/platform.py#L187-L232
+[deploy]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/modules/payloads/payload/rpm_ostree/installation.py#L846-L877
+[storage]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/ui/gui/spokes/storage.py#L406-L449
+[user]: https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/ui/gui/spokes/user.py#L467-L497
+[bluefin]: https://github.com/projectbluefin/iso/blob/1d08f8054eb67deb10309dd5c75d5be0aafbde3b/.github/workflows/reusable-build-iso-anaconda.yml#L197-L219
+[titan]: https://github.com/ublue-os/titanoboa/blob/840217d97bd0bc9a52466508c54d8dda5c5ba2fd/Justfile#L429-L447
+[hook]: https://github.com/projectbluefin/iso/blob/1d08f8054eb67deb10309dd5c75d5be0aafbde3b/iso_files/configure_iso_anaconda.sh#L69-L155
