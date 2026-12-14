@@ -22,6 +22,8 @@
 
 Booted the unmodified base through a fresh 120 GiB qcow2 overlay on QEMU 10.2.1/KVM and plain OVMF with fresh variables. The only other guest drive was a read-only NoCloud seed. No NIC or host shares. Guest checks found only loopback, Fedora 45, kernel `7.2.11-300.fc45`, Podman `6.1.3-1.fc45`, and neither `osbuild` nor `image-builder`. A guest-only tmpfs mount and unmount succeeded. Shut down and discarded the overlay, seed disk and variables. This verifies the VM boundary and basic guest privileges, not loop-device assembly, a release payload, ISO or installed session. The checklist belongs to each #1002 run.
 
+**Separate #1002 input check.** The [source archive and OCI input notes](evidence/first-boot/builder-inputs.md) record the guest loop test, Image Builder version, imported Fedora base and a failed build without dependency access. This is not an offline installation result.
+
 ## Minimal prototype
 
 1. **Builder.** Follow the [migration guide][migration], not the old `bootc-image-builder --type iso` command. Use `image-builder build` with `generic-iso` (`bootc-generic-iso` is [an alias][alias]). `--bootc-ref` names the **installer runtime**, not the OS to deploy. A bootable live filesystem alone is not an installer.
