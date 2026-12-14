@@ -9,6 +9,15 @@
 - [Anaconda's bootc support][ks] dates to Fedora 44. The [WebUI source picker][picker] is for DNF, not a bootc image chooser. Supply the payload in the media defaults. WebUI has [disk selection, encryption, account creation and review][steps], but the [KDE profile][kde] hides accounts in **both** interfaces. Start with the [base Fedora profile][profile] and require an ordinary account in the installer, not a first-login wizard.
 - **Offline is the deciding test.** Even for local images, [45.30's bootc source][source] reports network required and estimates just 500 MB. [WebUI's network page][network] checks for an active checkpoint or dialog, not connectivity; [GTK's network spoke][gtk-network] can be mandatory and incomplete offline. Neither the presence of the screens nor the space estimate proves the install will finish.
 
+## Private ISO builder
+
+**Owner decision, 14 December 2026 ([#1011](https://github.com/alderlinux/alder/issues/1011)).** For #1002 the owner approved a fresh, disposable Fedora VM. Confine all build privileges, including loop devices and mounts, to that VM. Use only throwaway virtual storage and allow network access only to fetch upstream dependencies. No host shares, physical disks, personal container stores, secrets or forwarding of host services. This is a trust boundary, not a build or test result.
+
+- [ ] Pin and record the builder versions and Alder input commit. Build the `release` target, not `base` or a development overlay. CI drill logs are not a payload or ISO.
+- [ ] Record the payload and runtime digests, ISO checksum and measured size privately. Do not tag, upload, publish, promote or release the candidate.
+- [ ] Verify the checksum before attaching the ISO read-only to separate installer VMs with no NIC (#997, [#1007](https://github.com/alderlinux/alder/issues/1007)). No automatic partitioning or wiping. First cancel at review and verify unchanged disk hashes before any install.
+- [ ] On success or failure, destroy the builder and its storage. Discard the private ISO and test VMs with their disks after rehearsal. Keep only redacted evidence.
+
 ## Minimal prototype
 
 1. **Builder.** Follow the [migration guide][migration], not the old `bootc-image-builder --type iso` command. Use `image-builder build` with `generic-iso` (`bootc-generic-iso` is [an alias][alias]). `--bootc-ref` names the **installer runtime**, not the OS to deploy. A bootable live filesystem alone is not an installer.
