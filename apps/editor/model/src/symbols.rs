@@ -119,6 +119,7 @@ impl Outline {
             headings: Vec::new(),
             symbols,
             caption: name,
+            words: text.split_whitespace().count(),
             footer,
             sidebar: Sidebar::new(
                 Label::new("Outline")?,

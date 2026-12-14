@@ -14,17 +14,19 @@ pub struct Focus {
     pub pill: gtk::Box,
     pub veil: gtk::DrawingArea,
     pub column: adw::Clamp,
-    pub words: gtk::Label,
     pub status: gtk::Label,
     content: gtk::Box,
     previous: glib::WeakRef<gtk::Widget>,
-    count_timer: Cell<Option<glib::SourceId>>,
     scroll: Cell<Option<Scroll>>,
     reflow: Cell<Option<gtk::TickCallbackId>>,
 }
 
 impl Focus {
-    pub fn new(window: &adw::ApplicationWindow, content: &gtk::Box) -> Result<Rc<Self>, String> {
+    pub fn new(
+        window: &adw::ApplicationWindow,
+        content: &gtk::Box,
+        words: &gtk::Label,
+    ) -> Result<Rc<Self>, String> {
         let top = gtk::WindowHandle::builder().visible(false).build();
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let corner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -46,9 +48,8 @@ impl Focus {
             .visible(false)
             .build();
         pill.add_css_class("focus-pill");
-        let words = gtk::Label::new(None);
         let status = gtk::Label::new(None);
-        pill.append(&words);
+        pill.append(words);
         pill.append(&gtk::Label::new(Some("·")));
         pill.append(&status);
         pill.append(&gtk::Label::new(Some("·")));
@@ -84,11 +85,9 @@ impl Focus {
             pill,
             veil,
             column,
-            words,
             status,
             content: content.clone(),
             previous: glib::WeakRef::new(),
-            count_timer: Cell::default(),
             scroll: Cell::default(),
             reflow: Cell::default(),
         }))
@@ -121,11 +120,7 @@ impl Focus {
                     tracing::warn!(%error, "cannot fade paragraphs");
                 }
             });
-            count(view, &self.words);
         } else {
-            if let Some(timer) = self.count_timer.take() {
-                timer.remove();
-            }
             self.content.remove_css_class("editor-focus");
             self.veil.unset_draw_func();
         }
@@ -184,23 +179,8 @@ impl Focus {
         self.reflow.set(Some(tick));
     }
 
-    pub fn edited(self: &Rc<Self>, view: &View, tokens: &Tokens) {
+    pub fn edited(&self) {
         self.scroll.take();
-        if let Some(timer) = self.count_timer.take() {
-            timer.remove();
-        }
-        let view = view.downgrade();
-        let weak = Rc::downgrade(self);
-        let id =
-            glib::timeout_add_local_once(tokens.duration("fast").unwrap_or_default(), move || {
-                if let Some(focus) = weak.upgrade() {
-                    focus.count_timer.take();
-                    if let Some(view) = view.upgrade() {
-                        count(&view, &focus.words);
-                    }
-                }
-            });
-        self.count_timer.replace(Some(id));
     }
 }
 
@@ -245,16 +225,6 @@ fn theme(content: &gtk::Box, settings: &gtk::Settings) {
     } else {
         content.remove_css_class("dark");
     }
-}
-
-fn count(view: &View, label: &gtk::Label) {
-    let buffer = view.buffer();
-    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
-    let words = text.split_whitespace().count();
-    label.set_label(&format!(
-        "{words} word{}",
-        if words == 1 { "" } else { "s" }
-    ));
 }
 
 pub fn layout(view: &View, tokens: &Tokens, active: bool) {

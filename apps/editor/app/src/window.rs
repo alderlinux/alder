@@ -120,7 +120,7 @@ fn build(
         .build()
         .upcast::<gtk::Widget>();
     stack.add_child(&empty);
-    let focus = Focus::new(&window, &content)?;
+    let focus = Focus::new(&window, &content, &outline.words)?;
     content.append(&focus.top);
     content.append(&strip);
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -338,11 +338,8 @@ impl Window {
             }
             if let Event::TextChanged(id) = &event {
                 ui.outline.changed(*id);
-                if ui.focus.active()
-                    && ui.state.borrow().current() == Some(*id)
-                    && let Some(view) = ui.front()
-                {
-                    ui.focus.edited(&view, &ui.tokens);
+                if ui.focus.active() && ui.state.borrow().current() == Some(*id) {
+                    ui.focus.edited();
                 }
             }
             let (state, message) = apply(ui.state.take(), event);
@@ -704,7 +701,7 @@ mod tests {
             toggle();
             wait(&|| view.width() != old_width);
             assert!(ui.focus.active() && view.is_focus());
-            assert_eq!(ui.focus.words.text(), "169 words");
+            assert_eq!(ui.outline.words.text(), "169 words");
             assert_eq!(ui.focus.status.text(), "Saved");
             assert!(!ui.header.handle.is_visible() && !ui.strip.is_visible());
             assert!(!ui.side.is_visible() && !preview.root.is_visible());
@@ -729,7 +726,7 @@ mod tests {
             assert!(view.is_focus() && !ui.find.panel.is_visible());
             buffer.place_cursor(&buffer.end_iter());
             buffer.insert_at_cursor("\nword ");
-            wait(&|| ui.focus.words.text() == "170 words");
+            wait(&|| ui.outline.words.text() == "170 words");
             assert_eq!(ui.focus.status.text(), "Not saved");
             assert!(!ui.strip.is_visible() && !preview.root.is_visible());
             let cursor = buffer.cursor_position();
