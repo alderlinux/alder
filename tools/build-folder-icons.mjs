@@ -1,5 +1,5 @@
 // Draws the Alder icon theme's folder icons (issue 238) from the Fen palette in design/tokens.json:
-// the folders are copper, each special folder carries one emblem in another of the palette's accents.
+// copper folders, plus the teal Groves folder from the Files Home drawing.
 // Usage: node tools/build-folder-icons.mjs        (rewrites the files; the output is committed)
 //        node tools/build-folder-icons.mjs --check (fails if the committed files differ)
 import fs from 'node:fs';
@@ -60,6 +60,26 @@ ${e}
 `;
 }
 
+// 15-files-home: the Groves app gradient, mixed with white at 62% and 86% for the
+// front panel. Resolve the stops here because SVG icon loaders need not support color-mix.
+// Keep files.js's 64-unit drawing inside the sheet's usual 48-unit coordinate system.
+function grovesFolder() {
+  const src = fs.readFileSync(path.join(root, 'design/mockups/src/icons.js'), 'utf8');
+  const { boxes } = JSON.parse(src.slice(src.indexOf('{', src.indexOf('window.ICONS')), src.lastIndexOf('}') + 1));
+  if (!boxes) throw new Error('Missing Lucide boxes artwork');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 48 48">
+<defs><linearGradient id="grovesb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5F9A94"/><stop offset="1" stop-color="#245258"/></linearGradient>
+<linearGradient id="grovesf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9CC0BD"/><stop offset="1" stop-color="#75A8A3"/></linearGradient></defs>
+<g transform="scale(.75)">
+<path d="M5 15a5 5 0 0 1 5-5h13.6a5 5 0 0 1 3.7 1.64l2.7 2.96A5 5 0 0 0 33.7 16.24H54a5 5 0 0 1 5 5V48a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5Z" fill="url(#grovesb)"/>
+<path d="M5 25.5a5 5 0 0 1 5-5h44a5 5 0 0 1 5 5V48a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5Z" fill="url(#grovesf)"/>
+<path d="M5.5 25.5A4.5 4.5 0 0 1 10 21h44a4.5 4.5 0 0 1 4.5 4.5" fill="none" stroke="#fff" stroke-opacity=".55"/>
+<g transform="translate(23.5 28.5) scale(.71)" stroke="#245258" stroke-opacity=".62" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${boxes}</g>
+</g>
+</svg>
+`;
+}
+
 const files = new Map();
 const places = 'image/rootfs/usr/share/icons/Alder/scalable/places';
 files.set(`${places}/folder.svg`, svg('folder', 'f0', false, null));
@@ -67,6 +87,8 @@ files.set(`${places}/folder-open.svg`, svg('folder-open', 'f1', true, null));
 files.set(`${places}/inode-directory.svg`, svg('inode-directory', 'f2', false, null));
 let n = 3;
 for (const name of Object.keys(emblems)) files.set(`${places}/${name}.svg`, svg(name, `f${n++}`, false, name));
+
+files.set(`${places}/folder-groves.svg`, grovesFolder());
 
 // The sheet shown in the pull request: every icon at 64 and 32 on paper, and on warm charcoal.
 function sheet() {

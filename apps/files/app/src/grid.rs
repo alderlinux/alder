@@ -4,13 +4,17 @@ use libadwaita::{gio, gtk, prelude::*};
 
 pub fn art(entry: &EntryView, size: i32, show_badge: bool) -> gtk::Overlay {
     let name = entry.key.name.as_str();
-    let groves = matches!(
-        entry.secondary,
-        Some(Secondary::Folder(Contents::Groves(_)))
-    );
     let image = match entry.kind {
+        EntryKind::Folder
+            if matches!(
+                entry.secondary,
+                Some(Secondary::Folder(Contents::Groves(_)))
+            ) =>
+        {
+            // Fall back to the ordinary folder on systems without the Alder theme.
+            gtk::Image::from_gicon(&gio::ThemedIcon::with_default_fallbacks("folder-groves"))
+        }
         EntryKind::Folder => gtk::Image::from_icon_name(match name {
-            _ if groves => "folder-symbolic",
             "Documents" => "folder-documents",
             "Downloads" => "folder-download",
             "Music" => "folder-music",
@@ -28,26 +32,13 @@ pub fn art(entry: &EntryView, size: i32, show_badge: bool) -> gtk::Overlay {
     let art = gtk::Overlay::new();
     art.set_halign(gtk::Align::Center);
     art.set_child(Some(&image));
-    if let Some(Secondary::Folder(kind)) = entry.secondary {
-        let emblem = match kind {
-            Contents::Groves(_) => {
-                image.add_css_class("files-groves");
-                Some("boxes-symbolic")
-            }
-            Contents::Repositories(_) | Contents::Projects => Some("folder-git-2-symbolic"),
-            Contents::Items(_) | Contents::Aggregate(_) => None,
-        };
-        if let Some(icon) = emblem {
-            let glyph = gtk::Image::from_icon_name(icon);
-            glyph.add_css_class(if groves {
-                "files-groves"
-            } else {
-                "files-repos"
-            });
-            glyph.set_halign(gtk::Align::Center);
-            glyph.set_valign(gtk::Align::Center);
-            art.add_overlay(&glyph);
-        }
+    if let Some(Secondary::Folder(Contents::Repositories(_) | Contents::Projects)) = entry.secondary
+    {
+        let glyph = gtk::Image::from_icon_name("folder-git-2-symbolic");
+        glyph.add_css_class("files-repos");
+        glyph.set_halign(gtk::Align::Center);
+        glyph.set_valign(gtk::Align::Center);
+        art.add_overlay(&glyph);
     }
     if entry.starred {
         let star = gtk::Image::from_icon_name("star-symbolic");
