@@ -105,10 +105,10 @@ headerbar windowcontrols.end {{ border-left: 1px solid @alder-hairline; padding-
 .groves-stat-card .groves-stat {{ padding: 14px 16px; }}
 .groves-stat-card {{ background: @card_bg_color; border-radius: {control}px; border: 1px solid @alder-hairline; }}
 .groves-stat-sep {{ min-width: 1px; background: @alder-hairline; }}
-.groves-stat-label {{ font-size: {caption}px; font-weight: 600; letter-spacing: 0.06em; color: @alder-ink-3; }}
+.groves-stat-label {{ font-size: {caption}px; font-weight: 600; letter-spacing: 0.06em; color: @alder-ink-2; }}
 .groves-stat-value {{ font-size: {body_lg}px; font-weight: 600; font-feature-settings: "tnum"; }}
 .groves-stat-value.warn {{ color: @alder-warn-text; }}
-.groves-stat-sub {{ font-size: {small}px; color: @alder-ink-3; }}
+.groves-stat-sub {{ font-size: {small}px; color: @alder-ink-2; }}
 
 /* Detail view: sparklines and the disk bar draw in the text colour of their widget */
 .groves-spark {{ color: @alder-ok; }}
@@ -151,6 +151,32 @@ headerbar windowcontrols.end {{ border-left: 1px solid @alder-hairline; padding-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn card_image_stat_headings_and_limits_use_the_second_ink() {
+        let tokens = Tokens::load().expect("the tokens parse");
+        let rules = groves_rules(&tokens);
+        for selector in [".groves-card-sub", ".groves-stat-label", ".groves-stat-sub"] {
+            let prefix = format!("{selector} {{");
+            let rule = rules
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .unwrap();
+            assert!(rule.contains("color: @alder-ink-2;"), "{rule}");
+        }
+        for (style, palette) in [("light", &tokens.light), ("dark", &tokens.dark)] {
+            let appearance = appearance::Appearance {
+                style: style.into(),
+                accent: tokens.accent_names().1.into(),
+            };
+            let kit = alder_ui::app_stylesheet(&tokens, &appearance);
+            let ink = alder_ui::rgba(palette.get("ink-2"));
+            assert!(
+                kit.contains(&format!("@define-color alder-ink-2 {ink};")),
+                "{style}"
+            );
+        }
+    }
 
     /// Every colour name the rules use is one the kit or libadwaita defines.
     #[test]
