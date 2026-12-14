@@ -1,5 +1,6 @@
 //! Drive the window model. Sessions live as long as their stable pane id, not
 //! as long as the tab is selected, and never hold the window alive.
+mod lookup;
 mod notifications;
 use crate::backend::{Backend, Launch, Listener, Report, Style, vte::Grid};
 use crate::commands::Commands;
@@ -9,7 +10,7 @@ use crate::search::{Action, Search};
 use alder_terminal_model::{self as model, Command, Event, PaneId, Target, WindowView};
 use alder_tokens::Tokens;
 use alder_view::Text;
-use groves_core::port::Groves;
+use groves::Read;
 use libadwaita::{self as adw, glib, gtk, prelude::*};
 pub(crate) use notifications::time;
 use std::cell::RefCell;
@@ -26,7 +27,11 @@ struct Window {
     notices: notifications::Notices,
     pages: BTreeMap<model::TabId, crate::panes::Page>,
     send: header::SendEvent,
-    groves: Rc<dyn Groves>,
+    groves: groves::Lookups,
+    opening: Option<(model::Placement, groves::Task)>,
+    launching: Option<groves::Task>,
+    menu_task: Option<groves::Task>,
+    popup: Option<Rc<groves::Lookup>>,
     waiting: BTreeMap<PaneId, groves::Pending>,
     state: model::State,
     tokens: Tokens,
@@ -34,7 +39,10 @@ struct Window {
     fixture: bool,
 }
 
-pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
+fn build(
+    app: &adw::Application,
+    options: &super::Options,
+) -> Result<(adw::ApplicationWindow, Rc<RefCell<Window>>), String> {
     let commands = Commands::new().map_err(|e| e.to_string())?;
     let tokens = Tokens::load()?;
     let window = adw::ApplicationWindow::builder()
@@ -62,28 +70,30 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         let menu = crate::menu::Menu::new(
             commands.clone(),
             send.clone(),
-            move || {
-                let Some(driver) = load.upgrade() else {
-                    return vec![];
-                };
-                let mut ui = driver.borrow_mut();
-                ui.refresh_targets();
-                ui.state.menu().to_vec()
+            move |fill| {
+                if let Some(driver) = load.upgrade() {
+                    driver.borrow_mut().load_menu(load.clone(), fill);
+                }
             },
             limit,
             offset,
         );
         let restore = weak.clone();
         menu.popover.connect_closed(move |_| {
+            if let Some(driver) = restore.upgrade() {
+                let mut ui = driver.borrow_mut();
+                ui.menu_task = None;
+                ui.popup = None;
+            }
             let restore = restore.clone();
             glib::idle_add_local_once(move || {
                 if let Some(driver) = restore.upgrade() {
                     let ui = driver.borrow();
                     if ui.search.is_none()
                         && !ui.header.menu.popover.is_visible()
-                        && let Some(grid) = ui.focused_grid()
+                        && let Some(target) = ui.focus_target()
                     {
-                        grid.grab_focus();
+                        target.grab_focus();
                     }
                 }
             });
@@ -104,7 +114,11 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             notices: notifications::Notices::new(app, weak.clone()),
             pages: BTreeMap::new(),
             send,
-            groves: groves::port(),
+            groves: groves::Lookups::default(),
+            opening: None,
+            launching: None,
+            menu_task: None,
+            popup: None,
             waiting: BTreeMap::new(),
             state: options.state.clone(),
             tokens,
@@ -131,7 +145,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     // window. Only the window controller owns the driver, never the popover.
     let keys = driver.clone();
     let receiver = Rc::downgrade(&driver);
-    let numbered = move |key| receiver.upgrade()?.borrow_mut().numbered(key);
+    let numbered = move |key| receiver.upgrade()?.borrow().numbered(key);
     let receiver = Rc::downgrade(&driver);
     driver
         .borrow()
@@ -165,6 +179,11 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         }
     });
     window.add_weak_ref_notify_local(move || settings.disconnect(changed));
+    Ok((window, driver))
+}
+
+pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
+    let (window, driver) = build(app, options)?;
     #[cfg(feature = "fixture")]
     if options.fixture {
         driver.borrow_mut().show_fixture(options.show_blocks)?;
@@ -191,10 +210,15 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         }
         return Ok(());
     }
+    let weak = Rc::downgrade(&driver);
+    window.connect_close_request(move |_| {
+        if let Some(driver) = weak.upgrade() {
+            driver.borrow_mut().cancel_reads();
+        }
+        glib::Propagation::Proceed
+    });
     dispatch(&driver, Event::NewDefaultTab);
-    if !driver.borrow().sessions.is_empty() {
-        window.present();
-    }
+    window.present();
     Ok(())
 }
 
@@ -226,8 +250,8 @@ fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
     match action {
         Action::Close => {
             ui.search = None;
-            if let Some(grid) = ui.focused_grid() {
-                grid.grab_focus();
+            if let Some(target) = ui.focus_target() {
+                target.grab_focus();
             }
         }
         Action::Next => search.navigate(Direction::Next),
@@ -242,8 +266,13 @@ fn shortcut(driver: &Rc<RefCell<Window>>, event: Event) -> bool {
         return false;
     }
     let button = driver.borrow().header.menu.button.clone();
-    button.popdown();
-    dispatch(driver, event);
+    if matches!(event, Event::ChooseGrove(_)) {
+        dispatch(driver, event);
+        button.popdown();
+    } else {
+        button.popdown();
+        dispatch(driver, event);
+    }
     true
 }
 
@@ -297,23 +326,29 @@ fn listener(weak: Weak<RefCell<Window>>, id: PaneId) -> Listener {
     })
 }
 
-fn check_grove(driver: &Rc<RefCell<Window>>, id: PaneId, wake: groves::Wake) {
-    let status = {
-        let ui = driver.borrow();
-        let Some(pending) = ui.waiting.get(&id) else {
-            return;
-        };
-        pending.status(ui.groves.as_ref())
-    };
-    let event = match wake {
-        groves::Wake::Check => Event::GroveStatus(id, status),
-        groves::Wake::Deadline => Event::GroveDeadline(id, status),
-    };
-    dispatch(driver, event);
+fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
+    deliver(driver, event, None);
 }
 
-fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
+fn deliver(
+    driver: &Rc<RefCell<Window>>,
+    event: Event,
+    lookup: Option<(Rc<groves::Lookup>, std::time::Instant)>,
+) {
     let mut ui = driver.borrow_mut();
+    let close = matches!(
+        event,
+        Event::CloseFocused | Event::CloseCurrent | Event::ClosePane(_) | Event::CloseTab(_)
+    );
+    if close && ui.state.focused().is_none() {
+        ui.cancel_reads();
+        let window = ui.window.upgrade();
+        drop(ui);
+        if let Some(window) = window {
+            window.close();
+        }
+        return;
+    }
     // GTK already moved the divider. Recording the share must not remount
     // the tree or take focus while the person is dragging it.
     if matches!(event, Event::Resize(..)) {
@@ -325,9 +360,20 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
         event,
         Event::FocusTab(_) | Event::FocusPane(_) | Event::NextTab | Event::PreviousTab
     );
+    let resolved = close
+        || matches!(
+            event,
+            Event::ChooseHost | Event::GroveRead(..) | Event::DefaultRead(_)
+        );
+    let split = matches!(event, Event::SplitCurrent(_) | Event::Split { .. });
     let (state, command) = model::step(std::mem::take(&mut ui.state), event);
     ui.state = state;
-    let focus = select
+    // A synchronous split supersedes an unresolved choice, but a Start
+    // reported by a previously waiting pane belongs only to that pane.
+    let restore =
+        (resolved || (split && matches!(command, Command::Start(..)))) && ui.finish_opening();
+    let focus = restore
+        || select
         || before != ui.state.focused()
         || matches!(command, Command::Start(id, _) if ui.state.focused() == Some(id));
     if focus {
@@ -345,29 +391,51 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
             if ui.fixture {
                 return;
             }
-            if let Err(reason) = groves::open_app(ui.groves.as_ref()) {
-                tracing::warn!(%reason,"cannot open Groves");
-                ui.notice(Text::new("Could not open Groves"));
+            if ui.launching.is_none() {
+                let bus = ui
+                    .window
+                    .upgrade()
+                    .and_then(|window| window.application()?.dbus_connection());
+                let weak = Rc::downgrade(driver);
+                ui.launching = Some(groves::Task::new(async move {
+                    let result = groves::open_app(bus).await;
+                    if let Some(driver) = weak.upgrade() {
+                        let mut ui = driver.borrow_mut();
+                        ui.launching = None;
+                        if let Err(reason) = result {
+                            tracing::warn!(%reason, "cannot open Groves");
+                            ui.notice(Text::new("Could not open Groves"));
+                        }
+                    }
+                }));
             }
         }
         Command::Notice(text) => ui.notice(text),
         Command::ReadGrove(name, place) => {
-            let rows = ui.current_rows();
-            drop(ui);
-            dispatch(driver, Event::GroveRead(name, place, rows));
+            #[cfg(feature = "fixture")]
+            if ui.fixture {
+                let rows = ui.state.menu().iter().map(|row| row.info.clone()).collect();
+                drop(ui);
+                dispatch(driver, Event::GroveRead(name, place, rows));
+                return;
+            }
+            ui.read(Rc::downgrade(driver), Read::Named(name, place));
             return;
         }
         Command::ReadDefault => {
             #[cfg(feature = "fixture")]
             if ui.fixture {
-                let answer = ui.current_rows().into_iter().find(|row| row.is_default);
+                let answer = ui
+                    .state
+                    .menu()
+                    .iter()
+                    .find(|row| row.info.is_default)
+                    .map(|row| row.info.clone());
                 drop(ui);
                 dispatch(driver, Event::DefaultRead(Ok(answer)));
                 return;
             }
-            let answer = ui.groves.default_grove();
-            drop(ui);
-            dispatch(driver, Event::DefaultRead(answer));
+            ui.read(Rc::downgrade(driver), Read::Default);
             return;
         }
         Command::WatchGrove(id, name) => {
@@ -381,15 +449,12 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
                 );
                 return;
             }
-            let weak = Rc::downgrade(driver);
-            let pending = groves::watch(ui.groves.as_ref(), name, move |wake| {
-                let weak = weak.clone();
-                glib::idle_add_local_once(move || {
-                    if let Some(driver) = weak.upgrade() {
-                        check_grove(&driver, id, wake);
-                    }
-                });
-            });
+            let Some((lookup, end)) = lookup else {
+                drop(ui);
+                dispatch(driver, Event::GroveStatus(id, None));
+                return;
+            };
+            let pending = groves::Pending::new(id, name, lookup, end, ui.send.clone());
             ui.waiting.insert(id, pending);
             if let Err(error) = ui.add_grid(id, false) {
                 tracing::error!(?id, %error, "could not open tab");
@@ -399,12 +464,9 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
             }
         }
         Command::StartGrove(id) => {
-            let status = ui
-                .waiting
-                .get(&id)
-                .and_then(|pending| pending.start(ui.groves.as_ref()));
-            drop(ui);
-            dispatch(driver, Event::GroveStatus(id, status));
+            if let Some(pending) = ui.waiting.get(&id) {
+                pending.start();
+            }
             return;
         }
         Command::Start(id, target) => {
@@ -424,9 +486,15 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
                 }
             }
         }
+        // The last child can exit while a new tab is being looked up. The
+        // tab does not depend on that child; a split does. Explicit close
+        // still cancels the lookup above.
+        Command::CloseWindow if matches!(ui.opening, Some((model::Placement::Tab, _))) => (),
         Command::CloseWindow => {
-            ui.waiting.clear();
-            if let Some(window) = ui.window.upgrade() {
+            ui.cancel_reads();
+            let window = ui.window.upgrade();
+            drop(ui);
+            if let Some(window) = window {
                 window.close();
             }
             return;
@@ -440,33 +508,12 @@ fn dispatch(driver: &Rc<RefCell<Window>>, event: Event) {
 }
 
 impl Window {
-    fn numbered(&mut self, key: model::MenuKey) -> Option<Event> {
-        if !self.header.menu.popover.is_visible() {
-            self.refresh_targets();
-        }
-        self.state.menu_choice(key)
-    }
-
-    fn current_rows(&self) -> Vec<groves_core::port::GroveInfo> {
-        #[cfg(feature = "fixture")]
-        if self.fixture {
-            return self
-                .state
-                .menu()
-                .iter()
-                .map(|row| row.info.clone())
-                .collect();
-        }
-        self.groves.list().unwrap_or_default()
-    }
-
-    fn refresh_targets(&mut self) {
-        #[cfg(feature = "fixture")]
-        if self.fixture {
-            return;
-        }
-        let rows = self.current_rows();
-        self.state = model::step(std::mem::take(&mut self.state), Event::TargetsChanged(rows)).0;
+    fn cancel_reads(&mut self) {
+        self.menu_task = None;
+        self.popup = None;
+        self.finish_opening();
+        self.launching = None;
+        self.waiting.clear();
     }
 
     fn notice(&self, text: Text) {
@@ -566,7 +613,10 @@ impl Window {
         Ok(())
     }
 
-    fn focused_grid(&self) -> Option<gtk::Widget> {
+    fn focus_target(&self) -> Option<gtk::Widget> {
+        if self.opening.is_some() {
+            return Some(self.overlay.clone().upcast());
+        }
         let grid = self.sessions.get(&self.state.focused()?)?.widget()?;
         // The waiting pane's frame takes focus instead of leaving keystrokes
         // with the previous shell while its own grid is insensitive.
@@ -580,6 +630,14 @@ impl Window {
     fn render(&mut self, focus: bool) -> Result<(), String> {
         match model::view(&self.state).map_err(|e| e.to_string())? {
             WindowView::Empty(view) => {
+                for page in std::mem::take(&mut self.pages).into_values() {
+                    self.stack.remove(&page.root);
+                }
+                self.sessions.clear();
+                self.waiting.clear();
+                self.notices.retain(|_| false);
+                self.header.show(Vec::new());
+                self.header.search.set_sensitive(false);
                 if self.stack.visible_child().is_some() {
                     return Ok(());
                 }
@@ -620,7 +678,7 @@ impl Window {
                         .is_some_and(|id| !self.waiting.contains_key(&id)),
                 );
                 if focus && self.search.is_none() && !self.header.menu.popover.is_visible() {
-                    self.focused_grid()
+                    self.focus_target()
                         .ok_or("no grid for focused pane")?
                         .grab_focus();
                 }

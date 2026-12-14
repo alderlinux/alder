@@ -1,100 +1,132 @@
-//! The service can acknowledge Start before a grove is ready. Keep a watch
-//! only until that pane starts, closes or falls back to the host.
+//! Keep a single subscription and deadline through lookup, revalidation and Start.
+mod lookup;
+use alder_terminal_model::{Event, PaneId, Placement};
 use groves_core::{
-    fake::FakeGroves,
     kernel::GroveName,
-    port::{Change, GroveState, Groves, Subscription},
+    port::{GroveInfo, Groves},
 };
-use libadwaita::glib;
-use std::{cell::Cell, rc::Rc};
+use libadwaita::{gio, glib};
+pub use lookup::{INITIAL, Lookup, Lookups, WAIT};
+use std::{cell::Cell, rc::Rc, time::Instant};
 
-/// #439 replaces this factory with the session client. No service is a normal case.
-pub fn port() -> Rc<dyn Groves> {
-    Rc::new(FakeGroves::unavailable())
+pub enum Read {
+    Default,
+    Named(GroveName, Placement),
+}
+
+pub async fn rows(
+    lookup: Option<&Lookup>,
+    name: Option<&GroveName>,
+    end: Instant,
+) -> Vec<GroveInfo> {
+    let Some(lookup) = lookup else { return vec![] };
+    lookup.rows(name, end).await.unwrap_or_default()
+}
+
+impl Read {
+    pub async fn answer(
+        self,
+        lookup: Option<&Lookup>,
+        end: Instant,
+    ) -> (Event, Option<Vec<GroveInfo>>) {
+        match self {
+            Self::Default => {
+                let list = rows(lookup, None, end).await;
+                let default = list.iter().find(|row| row.is_default).cloned();
+                (Event::DefaultRead(Ok(default)), Some(list))
+            }
+            Self::Named(name, place) => {
+                let list = rows(lookup, Some(&name), end).await;
+                (Event::GroveRead(name, place, list), None)
+            }
+        }
+    }
+}
+
+/// Dropping the owner (window, popup or pending pane) cancels delivery.
+pub struct Task(glib::JoinHandle<()>);
+
+impl Task {
+    pub fn new(work: impl Future<Output = ()> + 'static) -> Self {
+        Self(glib::MainContext::ref_thread_default().spawn_local(work))
+    }
+}
+
+impl Drop for Task {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 pub struct Pending {
-    _watch: Subscription,
-    deadline: glib::JoinHandle<()>,
-    name: GroveName,
-    removed: Rc<Cell<bool>>,
-}
-
-impl Drop for Pending {
-    fn drop(&mut self) {
-        self.deadline.abort();
-    }
+    _task: Task,
+    start: Rc<Cell<bool>>,
 }
 
 impl Pending {
-    /// Acknowledgement is not readiness: check again even without a signal.
-    pub fn start(&self, port: &dyn Groves) -> Option<GroveState> {
-        if self.removed.get() {
-            return None;
-        }
-        port.start(&self.name).ok()?;
-        self.status(port)
+    pub fn start(&self) {
+        self.start.set(true);
     }
 
-    /// Read the named row again at delivery, never the possibly new default.
-    pub fn status(&self, port: &dyn Groves) -> Option<GroveState> {
-        if self.removed.get() {
-            return None;
-        }
-        port.list()
-            .ok()?
-            .into_iter()
-            .find(|g| g.name == self.name)
-            .map(|g| g.state)
-    }
-}
-
-#[derive(Clone, Copy)]
-pub enum Wake {
-    Check,
-    Deadline,
-}
-
-/// Queue delivery: the fake can announce a change inside `start`.
-pub fn watch(port: &dyn Groves, name: GroveName, wake: impl Fn(Wake) + 'static) -> Pending {
-    // Bound the entire wait: a vanished service may never announce a change.
-    const START_DEADLINE_SECS: u32 = 30;
-    let removed = Rc::new(Cell::new(false));
-    let gone = removed.clone();
-    let wake = Rc::new(wake);
-    let changed = wake.clone();
-    let watched = name.clone();
-    let subscription = port.watch(Box::new(move |change| match change {
-        Change::Changed { name, .. } if name == &watched => changed(Wake::Check),
-        Change::Removed(name) if name == &watched => {
-            gone.set(true);
-            changed(Wake::Check);
-        }
-        Change::Changed { .. } | Change::Removed(_) => (),
-    }));
-    wake(Wake::Check);
-    let deadline = glib::MainContext::ref_thread_default().spawn_local(async move {
-        glib::timeout_future_seconds(START_DEADLINE_SECS).await;
-        wake(Wake::Deadline);
-    });
-    Pending {
-        _watch: subscription,
-        deadline,
-        name,
-        removed,
+    pub fn new(
+        id: PaneId,
+        name: GroveName,
+        lookup: Rc<Lookup>,
+        end: Instant,
+        send: crate::header::SendEvent,
+    ) -> Self {
+        let start = Rc::new(Cell::new(false));
+        let requested = start.clone();
+        let task = Task::new(async move {
+            loop {
+                let status = lookup.rows(Some(&name), end).await.and_then(|rows| {
+                    rows.into_iter()
+                        .find(|row| row.name == name)
+                        .map(|row| row.state)
+                });
+                if end.saturating_duration_since(Instant::now()) <= lookup::FINAL_CHECK {
+                    send(Event::GroveDeadline(id, status));
+                    return;
+                }
+                send(Event::GroveStatus(id, status));
+                // The reducer alone requests Start, at most once. Even a successful
+                // reply only authorises another read, never entry.
+                let next = if requested.replace(false) {
+                    lookup.start(name.clone(), end).await
+                } else {
+                    lookup.wait(&name, end).await
+                };
+                if next.is_none() {
+                    send(Event::GroveStatus(id, None));
+                    return;
+                }
+            }
+        });
+        Self { _task: task, start }
     }
 }
 
 /// Open the app, not the door to an existing grove: there is no name yet.
-pub fn open_app(port: &dyn Groves) -> Result<(), String> {
+pub async fn open_app(bus: Option<gio::DBusConnection>) -> Result<(), String> {
     use alder_apps_gio::{Dirs, GioApps, GioLauncher};
-    let apps = GioApps::new(Dirs::from_environment());
-    // An app activation needs neither MIME handlers nor a preferred terminal.
+    let bus = bus.ok_or("No session bus")?;
+    // Read the desktop catalogue off GTK; GioLauncher activates asynchronously
+    // on the main context. An App plan makes no calls through the Groves port.
+    let apps = gio::spawn_blocking(move || {
+        let apps = GioApps::new(Dirs::from_environment());
+        alder_apps::Apps::list(&apps).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|failure| format!("Cannot list apps: {failure:?}"))??;
     let snapshot = alder_apps::open::Snapshot {
-        apps: alder_apps::Apps::list(&apps).map_err(|e| e.to_string())?,
+        apps,
         ..Default::default()
     };
-    launch(&snapshot, port, &GioLauncher::without_token())
+    launch(
+        &snapshot,
+        &lookup::client(bus),
+        &GioLauncher::without_token(),
+    )
 }
 
 fn launch(
@@ -113,12 +145,12 @@ fn launch(
 }
 
 #[cfg(test)]
-mod tests {
+mod tests;
+
+#[cfg(test)]
+mod launch_tests {
     use super::*;
-    use groves_core::{
-        fake::Request,
-        port::{PortError, Row},
-    };
+    use groves_core::fake::FakeGroves;
 
     #[test]
     fn new_grove_activates_the_app_not_a_named_grove() {
@@ -136,61 +168,5 @@ mod tests {
         launch(&snapshot, &port, &launcher).unwrap();
         assert_eq!(launcher.launched(), [Launch::Activate(id)]);
         assert!(port.requests().is_empty());
-    }
-
-    fn stopped() -> (Rc<FakeGroves>, GroveName) {
-        let row = Row {
-            name: "work".into(),
-            image: "ubuntu:latest".into(),
-            state: "stopped".into(),
-            updates: -1,
-            is_default: true,
-        };
-        (
-            Rc::new(FakeGroves::new("/Groves", &[row])),
-            GroveName::parse("work").unwrap(),
-        )
-    }
-
-    #[test]
-    fn subscribes_before_start_rechecks_on_delivery_and_stops_watching_on_drop() {
-        let ctx = glib::MainContext::new();
-        ctx.with_thread_default(|| {
-            let (port, name) = stopped();
-            let wakes = Rc::new(Cell::new(0));
-            let received = wakes.clone();
-            let pending = watch(port.as_ref(), name.clone(), move |_| {
-                received.set(received.get() + 1)
-            });
-            assert!(port.requests().is_empty());
-            assert_eq!(pending.status(port.as_ref()), Some(GroveState::Stopped));
-            assert_eq!(pending.start(port.as_ref()), Some(GroveState::Running));
-            assert_eq!(port.requests(), [Request::Start(name.clone())]);
-            // Both the initial recheck and the synchronous change.
-            assert_eq!(wakes.get(), 2);
-            assert_eq!(pending.status(port.as_ref()), Some(GroveState::Running));
-            drop(pending);
-            port.set_state(&name, GroveState::Stopped, None);
-            assert_eq!(wakes.get(), 2);
-        })
-        .unwrap();
-    }
-
-    #[test]
-    fn removal_cancels_entry_and_refused_start_is_not_readiness() {
-        let ctx = glib::MainContext::new();
-        ctx.with_thread_default(|| {
-            let (port, name) = stopped();
-            let pending = watch(port.as_ref(), name.clone(), |_| {});
-            port.remove(&name);
-            assert_eq!(pending.status(port.as_ref()), None);
-            assert_eq!(pending.start(port.as_ref()), None);
-            assert!(port.requests().is_empty());
-            let (port, name) = stopped();
-            port.fail_next(PortError::Refused("could not start".into()));
-            let pending = watch(port.as_ref(), name, |_| {});
-            assert_eq!(pending.start(port.as_ref()), None);
-        })
-        .unwrap();
     }
 }

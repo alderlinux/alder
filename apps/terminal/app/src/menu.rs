@@ -11,6 +11,8 @@ use libadwaita::gtk::{
 };
 use std::rc::Rc;
 
+pub type Fill = Box<dyn FnOnce(Vec<MenuGrove>)>;
+
 pub struct Menu {
     pub button: gtk::MenuButton,
     pub popover: gtk::Popover,
@@ -27,7 +29,7 @@ impl Menu {
     pub fn new(
         commands: Commands,
         send: SendEvent,
-        load: impl Fn() -> Vec<MenuGrove> + 'static,
+        load: impl Fn(Fill) + 'static,
         limit: i32,
         offset: i32,
     ) -> Self {
@@ -60,22 +62,25 @@ impl Menu {
         });
         popover.add_controller(escape);
         popover.connect_show(move |popup| {
-            let rows = load();
             let weak = popup.downgrade();
             let send = send.clone();
             let choose: SendEvent = Rc::new(move |event| {
-                if let Some(popup) = weak.upgrade() {
+                if let Some(popup) = weak.upgrade()
+                    && popup.is_visible()
+                {
+                    send(event);
                     popup.popdown();
                 }
-                send(event);
             });
-            popup.set_child(Some(&content(rows, &commands, choose, limit)));
+            let (page, fill) = content(commands.clone(), choose, limit);
+            popup.set_child(Some(&page));
+            load(fill);
         });
         Self { button, popover }
     }
 }
 
-fn content(rows: Vec<MenuGrove>, commands: &Commands, choose: SendEvent, limit: i32) -> gtk::Box {
+fn content(commands: Commands, choose: SendEvent, limit: i32) -> (gtk::Box, Fill) {
     let content = gtk::Box::new(Vertical, 0);
     let search = gtk::SearchEntry::builder()
         .placeholder_text("Open a tab in…")
@@ -97,19 +102,9 @@ fn content(rows: Vec<MenuGrove>, commands: &Commands, choose: SendEvent, limit: 
     caption.add_css_class("group");
     content.append(&caption);
     let list = gtk::Box::new(Vertical, 0);
-    let mut items = Vec::new();
-    for row in rows {
-        let item = grove(row, commands, &choose);
-        list.append(&item.container);
-        items.push(item);
-    }
-    let empty = gtk::Label::new(Some(if items.is_empty() {
-        "No groves available"
-    } else {
-        "No matching groves"
-    }));
+    let empty = gtk::Label::new(None);
     empty.add_css_class("detail");
-    empty.set_visible(items.is_empty());
+    empty.set_visible(false);
     list.append(&empty);
     let scroll = gtk::ScrolledWindow::builder()
         .child(&list)
@@ -127,10 +122,24 @@ fn content(rows: Vec<MenuGrove>, commands: &Commands, choose: SendEvent, limit: 
     let new = action(&more, "New grove… Opens Groves", Event::OpenGroves, &choose);
     new.add_css_class("new-grove");
     content.append(&new);
-    wire_filter(&search, items, empty, new);
     content.append(&gtk::Separator::new(Horizontal));
-    content.append(&host(commands, &choose));
-    content
+    content.append(&host(&commands, &choose));
+    // Fill only the grove section; don't replace the search field or its focus.
+    let fill = Box::new(move |rows: Vec<MenuGrove>| {
+        let mut items = Vec::new();
+        empty.set_text(if rows.is_empty() {
+            "No groves available"
+        } else {
+            "No matching groves"
+        });
+        for row in rows {
+            let item = grove(row, &commands, &choose);
+            list.append(&item.container);
+            items.push(item);
+        }
+        wire_filter(&search, items, empty, new);
+    });
+    (content, fill)
 }
 
 fn wire_filter(
@@ -141,13 +150,15 @@ fn wire_filter(
 ) {
     let items = Rc::new(items);
     let filter = items.clone();
-    search.connect_changed(move |entry| {
+    let apply = move |entry: &gtk::SearchEntry| {
         let text = entry.text();
         for item in filter.iter() {
             item.container.set_visible(item.row.matches(&text));
         }
         empty.set_visible(!filter.iter().any(|item| item.container.is_visible()));
-    });
+    };
+    apply(search);
+    search.connect_changed(apply);
     let next = items.clone();
     search.connect_activate(move |_| {
         if let Some(item) = items.iter().find(|item| item.container.is_visible()) {
