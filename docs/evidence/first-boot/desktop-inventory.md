@@ -4,7 +4,7 @@
 
 **Blocked.** The recipe provides an Alder session to select, but does not establish how an ordinary first account reaches it. It supplies neither a graphical terminal nor a file manager, even after the listed downloads. There is no supported fallback for either in this tree. An offline installer could reach the greeter without meeting the desktop goal.
 
-This is a source audit, not a build or boot result. No image, installed system or VM was inspected. The current package combination is marked unbuilt in the [release recipe](../../../image/Containerfile). Package resolution, presets, files supplied indirectly, effective defaults and actual launches remain unverified.
+This is a source audit. At this revision [CI built and checked the release image](https://github.com/alderlinux/alder/actions/runs/49323030064), despite older “not built” annotations in the [recipe](../../../image/Containerfile). The [drill](../../../.github/workflows/drill.yml) booted the **development overlay**, not an installation from release media. This inventory did not inspect the resulting filesystem or session; effective presets, indirect dependencies, defaults and actual launches still need installed-system evidence.
 
 ## Reproduce the inventory
 
