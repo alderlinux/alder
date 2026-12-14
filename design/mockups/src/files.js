@@ -181,13 +181,15 @@
   const fi = (kind, c) => `<span class="fl-fi" style="--c:${c}">${icon(kind, 15)}</span>`;
   const sf = (g = '') => folder(26, g);
   function projectList() {
+    const open = (app, name) => `<span class="btn sm" role="button" aria-label="Open in ${name}" title="Open in ${name}">${appIcon(app, 18)}<span><span class="fl-verb">Open in </span>${name}</span></span>`;
     const strip = `<div class="fl-proj">
-      <span class="gico" style="width:36px;height:36px;border-radius:10px;background:var(--accent-soft);color:var(--accent-text)">${icon('git-branch', 18)}</span>
+      <div class="fl-summary"><span class="gico" style="width:36px;height:36px;border-radius:10px;background:var(--accent-soft);color:var(--accent-text)">${icon('git-branch', 18)}</span>
       <div class="t"><b>alder <span class="fl-branch">${icon('git-branch', 12, 2.2)}main</span><span class="fl-ahead">↑2</span></b>
-        <small>4 changed, 1 new · last commit 2 hours ago</small></div>
-      <div style="flex:1"></div><span class="btn sm">${appIcon('terminal', 18)}Open in Terminal</span>
-      <span class="btn sm">${appIcon('vscode', 18)}Open in VS Code</span>
-      <span class="btn sm fl-split"><span>${distro('fedora', 16)}rust</span><i></i>${icon('chevron-down', 13, 2)}</span>
+        <small>4 changed, 1 new · last commit 2 hours ago</small></div></div>
+      <div class="fl-proj-actions">
+        ${open('terminal', 'Terminal')}${open('vscode', 'VS Code')}
+        <span class="btn sm fl-split"><span>${distro('fedora', 16)}rust</span><i></i>${icon('chevron-down', 13, 2)}</span>
+      </div>
     </div>`;
     const rows = [
       [sf(), '.github', '', '3 items', '9 Dec'],

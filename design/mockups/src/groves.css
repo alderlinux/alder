@@ -42,13 +42,12 @@
 .gv-name .chip { height: 19px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--ink-2); background: var(--fill-2);
   display: inline-flex; align-items: center; gap: 4px; }
 .gv-sub { color: var(--ink-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gv-sub .mono { color: var(--ink-3); }
 .gv-stats { display: grid; grid-template-columns: 1fr 1fr 1fr 1.36fr; height: 64px; border-radius: var(--r-control); background: var(--fill-1); box-shadow: inset 0 0 0 1px var(--hairline); }
 .gv-stat { padding: 9px 0 0 12px; min-width: 0; }
 .gv-stat + .gv-stat { border-left: 1px solid var(--hairline); }
-.gv-stat .label { font-size: 10px; display: block; }
+.gv-stat .label { font-size: 10px; display: block; color: var(--ink-2); }
 .gv-stat b { display: block; font-weight: 600; font-size: 14px; line-height: 1.3; margin-top: 1px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
-.gv-stat small { display: block; color: var(--ink-3); font-size: 11px; line-height: 1.3; white-space: nowrap; }
+.gv-stat small { display: block; color: var(--ink-2); font-size: 11px; line-height: 1.3; white-space: nowrap; }
 .gv-stat.off b { color: var(--ink-3); font-weight: 500; }
 .gv-stat.warn b { color: var(--warn-text); }
 .gv-stat.stale b { color: var(--ink-2); font-weight: 540; }

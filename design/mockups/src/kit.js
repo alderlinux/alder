@@ -245,7 +245,7 @@
   }
 
   function desk(mood, inner, cls = '') {
-    return `<div class="desk theme-${mood === 'dusk' ? 'dark' : 'light'} ${cls}"><div class="wall">${wallpaper(mood)}</div>${inner}</div>`;
+    return `<div class="desk theme-${mood === 'dusk' ? 'dark' : 'light'} ${cls}" data-wallpaper="${mood}"><div class="wall">${wallpaper(mood)}</div>${inner}</div>`;
   }
 
   window.Alder = { wallpaper, icon, mark, appIcon, APPS, PINS, DISTROS, distro, win, winControls, desk, rng, mix };

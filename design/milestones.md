@@ -465,7 +465,7 @@ Drawn in #242, as they will be built: the locker takes its screen from the shell
 #### `19-lock-screen.png`: the lock screen, at rest
 
 - **S** The wallpaper is dimmed with the scrim token, not blurred; no windows, bar or notices show.
-- **S** The clock is large, in the brand serif (Fraunces), with the date under it in Inter.
+- **S** The clock is large, in the brand serif (Fraunces), with the date under it in Inter. Choose their ink for the wallpaper: light-palette brand green over Fen at dawn, pale lettering over dusk and night. Check the dimmed sky under both, not just the card theme.
 - **S** One frost-panel card holds the avatar (the account's initial in the brand colour), the name, one password field and one round unlock arrow.
 - **S** The field has the focus (the copper ring) and the word "Password"; the arrow is dimmed until there is something to send, and the line under says "Type your password to unlock."
 - **S** No power or session controls: they belong to the login screen.
@@ -766,7 +766,7 @@ Numbers in the images are example data for one story: a 12-core laptop with 32 G
 - **S** One headline says what is happening; when nothing is working hard it says "Everything's running
   smoothly" and nothing else is raised.
 - **S** Four tiles: Processor, Memory, Graphics, Network. Each has its figure, one line of detail and a chart of the
-  last minute; Memory has a stacked bar of Apps, Groves and System instead.
+  last minute; Memory has a stacked bar of Apps, Groves and System instead. Use `ink-2` for the resource name and the accompanying temperature, capacity or connection.
 - **S** "Using the most" lists six apps and groves by use, with processor and memory beside bars; "Groves" shows
   each running grove against its limits, and "Open Groves" opens Groves.
 - **S** "This laptop" lists storage, temperature and battery on three rows.
@@ -924,7 +924,7 @@ Images `15` to `15u` in [`mockups/`](mockups). Light is the hero; the dark ones 
 #### `15b-files-project-list.png`: a project
 
 - **S** A folder that is a git checkout shows a project row above its files: branch, commits ahead, the changed and new counts, the last commit's age.
-- **S** The row offers Open in Terminal, Open in VS Code and a split button for each running grove. Nothing else is offered there.
+- **S** The row offers Open in Terminal, Open in VS Code and a split button for each running grove. Nothing else is offered there. When space is tight, use **Terminal** and **VS Code** with the full names in tooltips and accessibility labels. If the group still does not fit, move it below the summary. Keep both halves of the split button, including the chevron and their focus rings, inside the row. The design does not establish which destinations are available for a host folder ([#928](https://github.com/alderlinux/alder/issues/928)).
 - **S** Each file has a git badge: M changed (ochre), A or U new (moss), D deleted (clay); a folder with changes inside shows a dot.
 - **S** A path ignored by git is greyed and says why. Tabs share the width; the current one has a close button.
 - **S** The details pane previews the file, names it, offers Open in the default app, star, share and more, and states the git change with its diff.
