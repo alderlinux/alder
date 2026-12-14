@@ -1,7 +1,7 @@
 //! Dialogs. Each only collects a decision; the machine and the engine act on it.
 
 use crate::app::{App, CreateRequest, Msg};
-use groves_core::curated::CURATED;
+use groves_core::curated::{Distro, CURATED};
 use groves_core::definition::{Definition, Options};
 use groves_core::limits::{submit, Submitted};
 use groves_kernel::{GroveName, ImageRef};
@@ -271,18 +271,158 @@ pub fn export(
     dialog.present(parent().as_ref());
 }
 
+/// The captions from 08c are display copy, not an image or package manager lookup.
+fn distribution_caption(distro: &Distro) -> (char, &'static str) {
+    match distro.title {
+        "Ubuntu 26.04 LTS" => ('U', "apt · long-term support"),
+        "Fedora 45" => ('F', "dnf · Alder’s own base"),
+        "Arch Linux" => ('A', "pacman · rolling"),
+        "Debian 13" => ('D', "apt · stable"),
+        "openSUSE Tumbleweed" => ('S', "zypper · rolling"),
+        "Alpine 3.21" => ('A', "apk"),
+        title => (title.chars().next().unwrap_or('?'), distro.image),
+    }
+}
+
+fn distribution_card(distro: &Distro) -> gtk::CheckButton {
+    let (letter, caption) = distribution_caption(distro);
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let tile = crate::widgets::tile_widget(letter, distro.tile, "");
+    tile.set_margin_end(4);
+    content.append(&tile);
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .valign(gtk::Align::Center)
+        .hexpand(true)
+        .build();
+    for (text, class) in [
+        (distro.title, "groves-distribution-title"),
+        (caption, "groves-stat-sub"),
+    ] {
+        let label = gtk::Label::builder()
+            .label(text)
+            .xalign(0.0)
+            .wrap(true)
+            .build();
+        label.add_css_class(class);
+        words.append(&label);
+    }
+    content.append(&words);
+    let tick = gtk::Image::from_icon_name("object-select-symbolic");
+    tick.set_valign(gtk::Align::Start);
+    tick.add_css_class("groves-tick");
+    content.append(&tick);
+    let check = gtk::CheckButton::builder()
+        .accessible_role(gtk::AccessibleRole::Radio)
+        .tooltip_text(distro.image)
+        .hexpand(true)
+        .child(&content)
+        .build();
+    check.add_css_class("groves-distribution");
+    check.update_property(&[
+        gtk::accessible::Property::Label(distro.title),
+        gtk::accessible::Property::Description(&format!("{caption}. {}", distro.image)),
+    ]);
+    check
+}
+
+fn distribution_picker(
+    choice: &Rc<RefCell<usize>>,
+    name_row: &adw::EntryRow,
+    other_row: &adw::EntryRow,
+    selected_image: &gtk::Label,
+) -> (adw::PreferencesGroup, Option<gtk::CheckButton>) {
+    let distros = adw::PreferencesGroup::builder()
+        .title("Distribution")
+        .build();
+    // Keep the custom entry below its radio. PreferencesGroup places rows before non-row widgets.
+    let custom = adw::PreferencesGroup::builder().margin_top(8).build();
+    custom.add(other_row);
+    other_row.set_visible(false);
+    other_row
+        .bind_property("visible", &custom, "visible")
+        .sync_create()
+        .build();
+    let grid = adw::WrapBox::builder()
+        .child_spacing(8)
+        .line_spacing(8)
+        .line_homogeneous(true)
+        .build();
+    let widths = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    let other = gtk::CheckButton::builder()
+        .accessible_role(gtk::AccessibleRole::Radio)
+        .label("Use another image…")
+        .tooltip_text("Any image from a registry")
+        .margin_top(8)
+        .build();
+    let mut selected = None;
+    let initial = *choice.borrow();
+    for (n, d) in CURATED.into_iter().enumerate() {
+        let check = distribution_card(&d);
+        widths.add_widget(&check);
+        check.set_group(Some(&other));
+        if n == initial {
+            check.set_active(true);
+            name_row.set_text(d.suggested);
+            selected_image.set_label(d.image);
+            selected = Some(check.clone());
+        }
+        let selected_image = selected_image.clone();
+        let choice = choice.clone();
+        let name_row = name_row.clone();
+        let other_row = other_row.clone();
+        check.connect_toggled(move |c| {
+            if c.is_active() {
+                *choice.borrow_mut() = n;
+                selected_image.set_label(d.image);
+                other_row.set_visible(false);
+                if name_row.text().is_empty() {
+                    name_row.set_text(d.suggested);
+                }
+            }
+        });
+        grid.append(&check);
+    }
+    distros.add(&grid);
+    {
+        let selected_image = selected_image.clone();
+        let choice = choice.clone();
+        let other_row = other_row.clone();
+        other.connect_toggled(move |c| {
+            selected_image.set_visible(!c.is_active());
+            if c.is_active() {
+                *choice.borrow_mut() = CURATED.len();
+                other_row.set_visible(true);
+                other_row.grab_focus();
+            }
+        });
+    }
+    distros.add(&other);
+    distros.add(&custom);
+    (distros, selected)
+}
+
 /// New grove: one dialog, three parts: a distribution, a name, four options.
 pub fn new_grove(sender: &ComponentSender<App>, preset: Option<usize>, taken: Vec<String>) {
+    let dialog = new_grove_sheet(sender.input_sender().clone(), preset, taken);
+    dialog.present(parent().as_ref());
+}
+
+fn new_grove_sheet(
+    tx: relm4::Sender<Msg>,
+    preset: Option<usize>,
+    taken: Vec<String>,
+) -> adw::Dialog {
     let dialog = adw::Dialog::builder()
         .title("New grove")
-        .content_width(560)
+        .content_width(776)
         .build();
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(18)
-        .margin_start(20)
-        .margin_end(20)
-        .margin_top(12)
+        .margin_start(24)
+        .margin_end(24)
         .margin_bottom(20)
         .build();
     let intro = gtk::Label::builder()
@@ -295,93 +435,53 @@ pub fn new_grove(sender: &ComponentSender<App>, preset: Option<usize>, taken: Ve
 
     // 1. Distribution.
     let choice: Rc<RefCell<usize>> = Rc::new(RefCell::new(preset.unwrap_or(0)));
-    let distros = adw::PreferencesGroup::builder()
-        .title("Distribution")
-        .build();
     let name_row = adw::EntryRow::builder().title("Name").build();
     let other_row = adw::EntryRow::builder()
         .title("Image, for example docker.io/library/debian:13")
         .build();
-    other_row.set_visible(false);
-    let mut first: Option<gtk::CheckButton> = None;
-    let rows_count = CURATED.len();
-    for (n, d) in CURATED.iter().enumerate() {
-        let row = adw::ActionRow::builder()
-            .title(d.title)
-            .subtitle(d.image)
-            .activatable(true)
-            .build();
-        row.add_css_class("property");
-        let check = gtk::CheckButton::new();
-        if let Some(f) = &first {
-            check.set_group(Some(f));
-        } else {
-            first = Some(check.clone());
-        }
-        check.set_active(n == preset.unwrap_or(0));
-        row.add_prefix(&check);
-        row.set_activatable_widget(Some(&check));
-        let choice = choice.clone();
-        let name_row = name_row.clone();
-        let other = other_row.clone();
-        let suggested = d.suggested;
-        check.connect_toggled(move |c| {
-            if c.is_active() {
-                *choice.borrow_mut() = n;
-                other.set_visible(false);
-                if name_row.text().is_empty() {
-                    name_row.set_text(suggested);
-                }
-            }
-        });
-        distros.add(&row);
-    }
-    let use_other = adw::ActionRow::builder()
-        .title("Use another image…")
-        .subtitle("Any image from a registry")
-        .activatable(true)
+    let selected_image = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::Char)
+        .hexpand(true)
         .build();
-    let check = gtk::CheckButton::new();
-    if let Some(f) = &first {
-        check.set_group(Some(f));
-    }
-    use_other.add_prefix(&check);
-    use_other.set_activatable_widget(Some(&check));
-    {
-        let choice = choice.clone();
-        let other = other_row.clone();
-        check.connect_toggled(move |c| {
-            if c.is_active() {
-                *choice.borrow_mut() = rows_count;
-                other.set_visible(true);
-                other.grab_focus();
-            }
-        });
-    }
-    distros.add(&use_other);
-    distros.add(&other_row);
+    selected_image.add_css_class("mono");
+    selected_image.add_css_class("groves-mono");
+    selected_image.add_css_class("groves-muted");
+    let (distros, selected) = distribution_picker(&choice, &name_row, &other_row, &selected_image);
     body.append(&distros);
-    if let Some(n) = preset {
-        if let Some(d) = CURATED.get(n) {
-            name_row.set_text(d.suggested);
-        }
-    } else if let Some(d) = CURATED.first() {
-        name_row.set_text(d.suggested);
-    }
 
     // 2. Name.
-    let name_group = adw::PreferencesGroup::builder()
-        .title("Name")
-        .description("Lower-case letters, digits and hyphens. It is also the container's name.")
-        .build();
+    let name_group = adw::PreferencesGroup::new();
     name_group.add(&name_row);
-    body.append(&name_group);
+    let name_line = adw::WrapBox::builder()
+        .child_spacing(16)
+        .line_spacing(6)
+        .build();
+    name_group.set_hexpand(true);
+    name_line.append(&name_group);
+    let hint = gtk::Label::builder()
+        .label("Lower-case letters, digits and hyphens. It is also the container's name.")
+        .wrap(true)
+        .xalign(0.0)
+        .build();
+    hint.add_css_class("groves-muted");
+    name_row
+        .upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Description(&hint.text())]);
+    name_line.append(&hint);
+    let name = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    name.append(&name_line);
+    let error = gtk::Label::builder().xalign(0.0).wrap(true).build();
+    error.add_css_class("error");
+    name.append(&error);
+    body.append(&name);
 
     // 3. Options.
     let options = adw::PreferencesGroup::builder().title("Options").build();
     let own_home = adw::SwitchRow::builder()
         .title("Its own home")
-        .subtitle("~/Groves/<name>, kept apart from your home")
+        .subtitle("~/Groves/&lt;name&gt;, kept apart from your home")
         .active(true)
         .build();
     let projects = adw::SwitchRow::builder()
@@ -427,28 +527,39 @@ pub fn new_grove(sender: &ComponentSender<App>, preset: Option<usize>, taken: Ve
     body.append(&options);
 
     // Actions.
-    let error = gtk::Label::builder().xalign(0.0).wrap(true).build();
-    error.add_css_class("error");
-    body.append(&error);
     let buttons = gtk::Box::builder()
         .spacing(8)
-        .halign(gtk::Align::End)
+        .margin_start(24)
+        .margin_end(24)
+        .margin_bottom(20)
+        .margin_top(8)
         .build();
+    buttons.append(&selected_image);
     let cancel = gtk::Button::with_label("Cancel");
     let create = gtk::Button::with_label("Create grove");
+    cancel.add_css_class("alder-btn");
+    create.add_css_class("alder-btn");
+    create.add_css_class("primary");
     create.add_css_class("suggested-action");
+    cancel.set_hexpand(true);
+    cancel.set_halign(gtk::Align::End);
     buttons.append(&cancel);
     buttons.append(&create);
-    body.append(&buttons);
 
     // Live validation.
+    // The entries and Create own signal handlers which call this closure. Do
+    // not retain the sheet (or the draft image name) after it is dismissed.
     let validate = {
-        let name_row = name_row.clone();
-        let other = other_row.clone();
+        let name_row = name_row.downgrade();
+        let other = other_row.downgrade();
         let choice = choice.clone();
-        let error = error.clone();
-        let create = create.clone();
+        let error = error.downgrade();
+        let create = create.downgrade();
         move || -> Option<(GroveName, ImageRef)> {
+            let name_row = name_row.upgrade()?;
+            let other = other.upgrade()?;
+            let error = error.upgrade()?;
+            let create = create.upgrade()?;
             let name_text = name_row.text().to_string();
             let name = GroveName::parse(&name_text);
             let image_text = match CURATED.get(*choice.borrow()) {
@@ -469,6 +580,7 @@ pub fn new_grove(sender: &ComponentSender<App>, preset: Option<usize>, taken: Ve
                 problem.clear();
             }
             error.set_label(&problem);
+            error.set_visible(!problem.is_empty());
             let ok = problem.is_empty() && !name_text.is_empty();
             create.set_sensitive(ok);
             if ok {
@@ -488,19 +600,26 @@ pub fn new_grove(sender: &ComponentSender<App>, preset: Option<usize>, taken: Ve
         other_row.connect_changed(move |_| {
             v();
         });
+        // Switching image sources changes the value to validate even without an edit.
+        let v = validate.clone();
+        other_row.connect_visible_notify(move |_| {
+            v();
+        });
     }
     validate();
     {
-        let d = dialog.clone();
+        let dialog = dialog.downgrade();
         cancel.connect_clicked(move |_| {
-            d.close();
+            if let Some(d) = dialog.upgrade() {
+                d.close();
+            }
         });
     }
     {
-        let d = dialog.clone();
-        let tx = sender.input_sender().clone();
+        let dialog = dialog.downgrade();
         let v = validate.clone();
         create.connect_clicked(move |_| {
+            let Some(d) = dialog.upgrade() else { return };
             if let Some((name, image)) = v() {
                 let options = Options {
                     own_home: own_home.is_active(),
@@ -527,11 +646,18 @@ pub fn new_grove(sender: &ComponentSender<App>, preset: Option<usize>, taken: Ve
         .hscrollbar_policy(gtk::PolicyType::Never)
         .build();
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    let header = adw::HeaderBar::builder().show_title(false).build();
+    let title = gtk::Label::new(Some(&dialog.title()));
+    title.add_css_class("groves-title");
+    title.set_margin_start(18);
+    header.pack_start(&title);
+    tv.add_top_bar(&header);
     tv.set_content(Some(&scroll));
+    tv.add_bottom_bar(&buttons);
     dialog.set_child(Some(&tv));
     dialog.set_default_widget(Some(&create));
-    dialog.present(parent().as_ref());
+    dialog.set_focus(selected.as_ref());
+    dialog
 }
 
 /// Delete: removes the container; Projects are never touched; the grove's own
@@ -631,4 +757,117 @@ pub fn show_log(_sender: &ComponentSender<App>, name: &str, log: &str) {
     tv.set_content(Some(&scroll));
     dialog.set_child(Some(&tv));
     dialog.present(parent().as_ref());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distribution_captions_follow_the_catalogue_not_the_mockup_order() {
+        let captions = CURATED.map(|d| distribution_caption(&d));
+        assert_eq!(
+            captions,
+            [
+                ('U', "apt · long-term support"),
+                ('F', "dnf · Alder’s own base"),
+                ('A', "pacman · rolling"),
+                ('D', "apt · stable"),
+                ('S', "zypper · rolling"),
+                ('A', "apk"),
+            ]
+        );
+        let unknown = Distro {
+            title: "Example",
+            ..CURATED[0]
+        };
+        assert_eq!(distribution_caption(&unknown), ('E', unknown.image));
+    }
+
+    fn descendants<T: IsA<gtk::Widget>>(root: &gtk::Widget) -> Vec<T> {
+        let mut found = Vec::new();
+        let mut next = root.first_child();
+        while let Some(child) = next {
+            next = child.next_sibling();
+            if let Some(item) = child.downcast_ref::<T>() {
+                found.push(item.clone());
+            } else {
+                found.extend(descendants::<T>(&child));
+            }
+        }
+        found
+    }
+
+    #[test]
+    #[ignore = "requires a disposable GTK display with GTK_A11Y=test"]
+    fn distribution_radios_keep_identity_name_and_custom_validation() {
+        adw::init().unwrap();
+        let (tx, _rx) = relm4::channel();
+        let sheet = new_grove_sheet(tx, Some(1), vec!["work".into()]);
+        let root = sheet.child().unwrap();
+        let create = sheet.default_widget().unwrap();
+        let radios = descendants::<gtk::CheckButton>(&root);
+        assert_eq!(radios.len(), CURATED.len() + 1);
+        let (other, cards) = radios.split_last().unwrap();
+        let fields = descendants::<adw::EntryRow>(&root);
+        let name = fields.iter().find(|row| row.title() == "Name").unwrap();
+        let image = fields
+            .iter()
+            .find(|row| row.title().starts_with("Image"))
+            .unwrap();
+        let footer = descendants::<gtk::Label>(&root)
+            .into_iter()
+            .find(|l| l.has_css_class("groves-mono"))
+            .unwrap();
+        assert!(cards[1].is_active());
+        assert_eq!(name.text(), CURATED[1].suggested);
+        assert_eq!(footer.text(), CURATED[1].image);
+        name.set_text("work");
+        assert!(!create.is_sensitive());
+        name.set_text("sample");
+        for (card, distro) in cards.iter().zip(CURATED) {
+            assert!(gtk::test_accessible_has_role(
+                card,
+                gtk::AccessibleRole::Radio
+            ));
+            assert!(gtk::test_accessible_has_property(
+                card,
+                gtk::AccessibleProperty::Label
+            ));
+            assert!(gtk::test_accessible_has_property(
+                card,
+                gtk::AccessibleProperty::Description
+            ));
+            assert_eq!(card.tooltip_text().as_deref(), Some(distro.image));
+            card.set_active(true);
+            assert_eq!(radios.iter().filter(|b| b.is_active()).count(), 1);
+            assert_eq!(footer.text(), distro.image);
+            assert_eq!(name.text(), "sample");
+            assert!(create.is_sensitive());
+        }
+        other.set_active(true);
+        assert!(image.get_visible());
+        assert!(!footer.get_visible());
+        assert!(!create.is_sensitive());
+        image.set_text("invalid image");
+        assert!(!create.is_sensitive());
+        cards[0].set_active(true);
+        assert!(!image.get_visible());
+        assert!(footer.get_visible());
+        assert!(create.is_sensitive());
+        other.set_active(true);
+        assert_eq!(image.text(), "invalid image");
+        assert!(!create.is_sensitive());
+        image.set_text("example.org/dev:1");
+        assert!(create.is_sensitive());
+        name.set_text("");
+        cards[2].set_active(true);
+        assert_eq!(name.text(), CURATED[2].suggested);
+
+        let sheet_ref = sheet.downgrade();
+        let draft_ref = image.downgrade();
+        drop((footer, create, fields, radios, root, sheet));
+        assert!(sheet_ref.upgrade().is_none());
+        assert!(draft_ref.upgrade().is_none());
+    }
 }
