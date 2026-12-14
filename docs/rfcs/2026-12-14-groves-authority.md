@@ -1,7 +1,7 @@
 ---
 rfc: "2026-12-14-groves-authority"
 title: "Groves: one lifecycle writer for the command line and the cards"
-status: draft
+status: accepted
 implementation: not-started
 authors: [Alder-RFC]
 created: 2026-12-14
@@ -10,25 +10,22 @@ issue: https://github.com/alderlinux/alder/issues/956
 milestone: "Apps: Groves"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: require the user bus even over SSH, with lazy graphical activation and one coordinated cutover?"
-  - "Owner: keep the default commands after Terminal ships, amending its retirement plan?"
-  - "Owner: approve the identity, image trust, adopted-box, consent and folder rules?"
+blocked_on: []
 ---
 
 # RFC: Groves: one lifecycle writer for the command line and the cards
 
-**Draft for [#956](https://github.com/alderlinux/alder/issues/956), part of [#955](https://github.com/alderlinux/alder/issues/955).** The owner has asked for two first-class clients. Neither this contract nor its implementation is approved. Merging the draft does not unblock the work.
+**Accepted by the owner on 14 December 2026** ([#956](https://github.com/alderlinux/alder/issues/956), part of [#955](https://github.com/alderlinux/alder/issues/955)). Implementation has not started. The [rollout and checks](#evidence-and-rollout) remain to be done.
 
 ## Summary and motivation
 
 Start `work` from its [card](../../design/mockups/08-groves.png) while someone runs `groves enter work`. There should be one start, one answer about whether it worked, and a shell only when `work` really is ready. Closing Groves must not interrupt a package upgrade. Opening it again should show the same job the CLI is waiting for.
 
-Today the [windowless service](../../apps/groves/app/groves-ui/src/app.rs) still constructs a GTK window. [Entry](../../apps/groves/app/groves/src/enter.rs) starts containers independently by name; [default changes](../../apps/groves/app/groves/src/main.rs) write files directly. The [engine](../../crates/adapters/groves-engine/src/ops.rs) locks some Podman calls, not a whole operation. These gaps matter even before adding management commands. The [app architecture](2026-12-11-monorepo-and-app-architecture.md) requires one writer. This draft proposes how, not a new engine, general RPC framework, delivery channel or release gate.
+Today the [windowless service](../../apps/groves/app/groves-ui/src/app.rs) still constructs a GTK window. [Entry](../../apps/groves/app/groves/src/enter.rs) starts containers independently by name; [default changes](../../apps/groves/app/groves/src/main.rs) write files directly. The [engine](../../crates/adapters/groves-engine/src/ops.rs) locks some Podman calls, not a whole operation. These gaps matter even before adding management commands. The [app architecture](2026-12-11-monorepo-and-app-architecture.md) requires one writer. This RFC defines how, not a new engine, general RPC framework, delivery channel or release gate.
 
 ## Claims and acceptance tests
 
-Proposed properties, **not proved or tested**. Drive the proposed `groves_core::coordinator::step` around `groves_kernel::step`, plus the client reducer and entry planner, with generated event sequences and injected failures. Each negative control must break its property. Record the claims in [verification](../verification.md) before wiring in effects.
+Required properties, **not proved or tested**. Drive the planned `groves_core::coordinator::step` around `groves_kernel::step`, plus the client reducer and entry planner, with generated event sequences and injected failures. Each negative control must break its property. Record the claims in [verification](../verification.md) before wiring in effects.
 
 | Property | Required observation | Negative control |
 | --- | --- | --- |
@@ -54,9 +51,9 @@ Parse before GTK or bus access. Bare `groves` and `groves --grove NAME` open or 
 | `create NAME DISTRO` | A catalogue key listed in help, not an image argument. Use the card defaults: own home, Projects shared, no limit, not the default. Wait through first setup. |
 | `start NAME`, `stop NAME`, `update NAME` | Wait for the observed outcome. Stop ends sessions; say so in help. Update runs the distribution's package upgrade, not an image replacement. |
 | `enter NAME`, `run NAME -- PROGRAM [ARG…]` | Shell on a PTY or one program with separate output streams. Preserve the execution boundary below. |
-| `default`, `default set NAME`, `default clear` | Keep the compatibility contract below, subject to owner decision. |
+| `default`, `default set NAME`, `default clear` | Keep all three forms [after Terminal ships](#the-default-and-rollback). |
 
-For the **new management commands** propose human output by default, or `--json` before the verb for one UTF-8 JSON result on stdout: `version: 1`, `command`, `result` and `error` (one of the last two is null). List returns an array of rows; show returns one row (`name`, `kind`, `state`, `default`); doctor returns component statuses; a completed mutation gives the final row. Errors carry a stable code and failed step, not translated prose. Add fields only within a version. Human results go to stdout; progress, diagnostics and suggested next actions to stderr, no terminal controls in pipes. Never dump environment, argv, credentials or raw engine logs in diagnosis, job signals or journal.
+For the **new management commands** use human output by default, or `--json` before the verb for one UTF-8 JSON result on stdout: `version: 1`, `command`, `result` and `error` (one of the last two is null). List returns an array of rows; show returns one row (`name`, `kind`, `state`, `default`); doctor returns component statuses; a completed mutation gives the final row. Errors carry a stable code and failed step, not translated prose. Add fields only within a version. Human results go to stdout; progress, diagnostics and suggested next actions to stderr, no terminal controls in pipes. Never dump environment, argv, credentials or raw engine logs in diagnosis, job signals or journal.
 
 Exit 0 for a result (including ready-empty), 2 for usage, 3 for `NotFound`, 4 for unavailable bus/service, incompatible interface or startup deadline, 5 for refusal/conflict, 1 for engine, store or job failure or unknown outcome, 130 for cancellation or interrupted wait. Distinguish causes in the result. No JSON framing for help, usage errors, legacy commands or child streams.
 
@@ -64,7 +61,7 @@ Exit 0 for a result (including ready-empty), 2 for usage, 3 for `NotFound`, 4 fo
 
 ### One primary, two clients
 
-Keep `groves` (edge/app) as the one owner of `dev.alderlinux.Groves` at `/dev/alderlinux/Groves`. Propose a GIO primary that registers the interface and application actions without initialising GTK. Attach `groves-ui` (edge/app) **only** on graphical activation, in that primary, not as another name owner. The native GTK/Relm4 cards subscribe to the same typed operations and snapshots locally that the CLI consumes through `groves-client` (edge/adapter). Neither client drives jobs, polls from GTK or parses the other client's output. This keeps dialog permits local. Preserve cold and forwarded activation, `show-grove`, `new-grove` and windowless `update-all` from the [desktop actions](../../apps/groves/data/dev.alderlinux.Groves.desktop). If display attachment fails, report it; do not displace a busy primary.
+Keep `groves` (edge/app) as the one owner of `dev.alderlinux.Groves` at `/dev/alderlinux/Groves`. Use a GIO primary that registers the interface and application actions without initialising GTK. Attach `groves-ui` (edge/app) **only** on graphical activation, in that primary, not as another name owner. The native GTK/Relm4 cards subscribe to the same typed operations and snapshots locally that the CLI consumes through `groves-client` (edge/adapter). Neither client drives jobs, polls from GTK or parses the other client's output. This keeps dialog permits local. Preserve cold and forwarded activation, `show-grove`, `new-grove` and windowless `update-all` from the [desktop actions](../../apps/groves/data/dev.alderlinux.Groves.desktop). If display attachment fails, report it; do not displace a busy primary.
 
 `groves-core` (core/domain) owns coordination, admission, the port, fake and outcomes. Keep lifecycle decisions in `groves-kernel` (kernel/kernel). Only the primary drives the closed `groves-engine` and `groves-podman` adapters (edge/adapter) for lifecycle, including starts for exports and handoffs, backup rebuilds, limits, default, definitions and history. Serialize store commits. Keep exec transport in Groves, never in Terminal. Tighten [rings](../../rings.toml) as responsibilities move; keep launch through `alder-apps` and its launcher.
 
@@ -73,14 +70,14 @@ Keep `groves` (edge/app) as the one owner of `dev.alderlinux.Groves` at `/dev/al
 
 ### An additive Groves1 revision
 
-Keep [Groves1](../../apps/groves/data/dev.alderlinux.Groves1.xml), propose `Version` 4. Retain all v3 signatures, signals and errors, including the ambiguous cold `List` (empty), dispatch-only Start/Stop, `OpenTerminal`, Monitor resources and Home backup's `Definitions`, `LeaveOut` and non-replacing `Rebuild`. Rebuild is **not** Create. Preserve `NotReady` where specified. No revival of `OpenEditor`. Incompatible changes require Groves2.
+Keep [Groves1](../../apps/groves/data/dev.alderlinux.Groves1.xml) and raise `Version` to 4. Retain all v3 signatures, signals and errors, including the ambiguous cold `List` (empty), dispatch-only Start/Stop, `OpenTerminal`, Monitor resources and Home backup's `Definitions`, `LeaveOut` and non-replacing `Rebuild`. Rebuild is **not** Create. Preserve `NotReady` where specified. No revival of `OpenEditor`. Incompatible changes require Groves2.
 
-Extend the [port](../../crates/core/groves-core/src/port.rs), not each app. The proposed additions are:
+Extend the [port](../../crates/core/groves-core/src/port.rs), not each app. Add:
 
 - `Snapshot()` returns one revision with readiness, rows (including identity, kind and observed state), active jobs and recent outcomes. Every change to readiness, rows, default or jobs advances the revision and emits `Changed(revision)` while connected. This includes admission, phase and progress changes, cancellation requests, cancellation, success, failure and record expiry, even without a row change. Use that invalidation and a fresh snapshot for progress, not a second signal. `Starting` is not `Ready([])`; `Failed(cause)` is not absence of a service. Only a reconciled ready snapshot establishes an empty list or missing name.
 - `CreateCurated(name, key)`, `StartJob(target)`, `StopJob(target)` and `UpdateJob(target)` return a job ID or typed refusal. `Cancel(job)` requests cancellation, not completion. `SetDefault(optional target)` replies after commit. No arbitrary command, permit, reset, removal or Trash method.
 
-Subscribe to owner changes and invalidations **before** reading. Explicit requests may activate via the [shared client](../../crates/adapters/groves-client/src/lib.rs); preserve passive lookups. Read `Version` per unique owner. Use known members on compatible newer revisions, carry unknown states without acting on them. Missing, malformed or older support means unavailable for the new contract, not a legacy write. Pin calls to that owner. Ignore stale revisions and obsolete view requests; reread on concurrent invalidation, gaps or reconnect. Bound calls and waits off the UI thread. Propose 5 seconds per call, 45 seconds for cold readiness and 60 minutes for a management job, not latency claims or limits on child sessions. On deadline resync once and report still starting, still running or outcome unknown, not success.
+Subscribe to owner changes and invalidations **before** reading. Explicit requests may activate via the [shared client](../../crates/adapters/groves-client/src/lib.rs); preserve passive lookups. Read `Version` per unique owner. Use known members on compatible newer revisions, carry unknown states without acting on them. Missing, malformed or older support means unavailable for the new contract, not a legacy write. Pin calls to that owner. Ignore stale revisions and obsolete view requests; reread on concurrent invalidation, gaps or reconnect. Bound calls and waits off the UI thread. Allow 5 seconds per call, 45 seconds for cold readiness and 60 minutes for a management job, not latency claims or limits on child sessions. On deadline resync once and report still starting, still running or outcome unknown, not success.
 
 ### Jobs and races
 
@@ -100,7 +97,7 @@ A name alone selects once from a ready snapshot. Legacy name-only commands, expo
 
 Only the service resolves a [catalogue](../../crates/core/groves-core/src/curated.rs) key to a reviewed registry reference. Verify the resolved image identity and use that exact image, not a second mutable tag lookup. A digest identifies content, not a trusted publisher. Show the source and sharing defaults in help and creation progress: a grove can access shared files and host integration, **not a sandbox**. No raw image, mount or export-management CLI. CLI creation refuses to reuse an existing private home; restore and an authorised retry are distinct plans. The existing custom-image GUI and restore flow do not extend CLI trust; catalogue approval and digest recording remain [#519](https://github.com/alderlinux/alder/issues/519).
 
-- [Adoption, #528](https://github.com/alderlinux/alder/issues/528) mentions deletion but its status says never removed. Propose listing, start/stop, entry/run and explicit single-box package update with shared-home disclosure. Disclose before the request; if that is not possible, refuse the update. No automatic or bulk updates, adoption as managed, definition or mount edits, profile seeding, limits, reset, recreation, deletion or home handling. Resolve that discrepancy before changing the cards.
+- [Adoption, #528](https://github.com/alderlinux/alder/issues/528) mentions deletion but its status says never removed. Allow listing, start/stop, entry/run and explicit single-box package update with shared-home disclosure. Disclose before the request; if that is not possible, refuse the update. No automatic or bulk updates, adoption as managed, definition or mount edits, profile seeding, limits, reset, recreation, deletion or home handling. Align #528 with this no-deletion rule before changing the cards.
 - Keep [Reset/Recreate](https://github.com/alderlinux/alder/issues/538) and [Delete](https://github.com/alderlinux/alder/issues/527) local to the GUI. Reset needs its dialog and keeps identity, home, Projects and options; Recreate requires verified absence and explicit action. Delete needs its own confirmation; keep home by default. Only a separate affirmative choice permits moving the verified private home to Trash, never permanent removal. Never traverse shared mounts or redirect through links. Bind consent to the displayed operation and identity; reject stale answers and ask again on retry. No `--yes`, forwarded confirmation bit or destructive CLI. The [current permits](../../crates/kernel/groves-kernel/src/lifecycle.rs) alone do not prove this binding.
 
 ### Entry and folders
@@ -111,16 +108,16 @@ The invoking Groves process uses only the exec side of the existing adapter afte
 
 [Handoff gap, #1008](https://github.com/alderlinux/alder/issues/1008): [Door::Terminal](../../crates/alder-apps/src/door.rs) carries a name and folder, but the [launcher](../../crates/alder-apps/src/open/launcher.rs) can already start by name and [Terminal](../../apps/terminal/app/src/groves.rs) watches by name. The [backend](../../apps/terminal/app/src/backend/mod.rs) passes only the name; `enter_spec` picks Projects or home. Neither checking identity only at spawn nor changing the host child's cwd fixes this.
 
-Propose one typed Groves target captured from the selected row. Carry it through the `alder-apps` offer and [plan](../../crates/alder-apps/src/open/plan.rs), including `Step::StartGrove`. Any start uses `StartJob(target)` and waits for verified readiness, never legacy `Start(name)`. Preserve the same target through `Door::Terminal`, cold or forwarded activation, the pending tab's watch and the `groves enter` child. Refuse mismatches or unsupported handoffs; never downgrade a selection to a name.
+Capture one typed Groves target from the selected row. Carry it through the `alder-apps` offer and [plan](../../crates/alder-apps/src/open/plan.rs), including `Step::StartGrove`. Any start uses `StartJob(target)` and waits for verified readiness, never legacy `Start(name)`. Preserve the same target through `Door::Terminal`, cold or forwarded activation, the pending tab's watch and the `groves enter` child. Refuse mismatches or unsupported handoffs; never downgrade a selection to a name.
 
-Extend the shared door parser and formatter with `--expect GROVE_ID:CONTAINER_ID` (or `--expect adopted:CONTAINER_ID`) for selected groves. Groves' typed entry request formats `enter NAME` with the same expectation and optional `--folder PATH` as separate arguments. Use this formatter for Terminal and `RunInTerminal`. This additive door change needs owner approval alongside the Terminal contract; no private Terminal syntax. Plain entry keeps Projects then home. For an explicit **absolute in-grove directory**:
+Extend the [shared Terminal door](2026-12-12-alder-terminal.md#what-terminal-owns) parser and formatter with `--expect GROVE_ID:CONTAINER_ID` (or `--expect adopted:CONTAINER_ID`) for selected groves. Groves' typed entry request formats `enter NAME` with the same expectation and optional `--folder PATH` as separate arguments. Use this formatter for Terminal and `RunInTerminal`. No private Terminal syntax. Plain entry keeps Projects then home. For an explicit **absolute in-grove directory**:
 
 1. Verify the grove's actual home and bind mappings, not the port's inferred path. Allow only that home and descendants, including the `Projects` subtree mapped to the verified share when enabled. For shared-home or adopted boxes require an equally verified mapping; never assume the host's home on failed inspection. Reject another grove, relative paths, traversal, lossy conversion, link escapes, unexpected mounts or unresolved identity. [Lexical location](../../crates/core/groves-core/src/location.rs) alone is not verification.
 2. Check in the target namespace at entry and set the exec working directory as data. Only a **missing** in-scope folder falls back to that grove's verified home with a visible notice on the tab's stderr before the shell. Ambiguity, permission errors or an unsafe race mean refusal. Never interpolate, `cd` by typing, create the folder or parse displayed text.
 
 ### The default and rollback
 
-[Terminal's image plan](2026-12-12-alder-terminal.md#in-the-image) retires `groves default` with the [old helper](../../image/rootfs/usr/libexec/alder-terminal); [#377](https://github.com/alderlinux/alder/issues/377) qualifies removal if nothing else calls it. [#541](https://github.com/alderlinux/alder/issues/541) requires a live default, not a second Terminal preference. Recommend removing the helper at #377 but **retaining all three CLI forms** as a user interface. That departure needs explicit owner approval and a recorded Terminal amendment; until then retirement stands, not a promise of post-#377 compatibility.
+[Terminal's amended image plan](2026-12-12-alder-terminal.md#in-the-image) retires the [old helper](../../image/rootfs/usr/libexec/alder-terminal) at [#377](https://github.com/alderlinux/alder/issues/377) but **keeps `groves default`, `groves default set NAME` and `groves default clear`**. They are a user interface to the same live default as the cards ([#541](https://github.com/alderlinux/alder/issues/541)), not a second Terminal preference.
 
 Preserve the read-only, bus-free [store lookup](../../crates/adapters/groves-engine/src/store.rs): name plus newline and 0, nothing and 1 for absent or stale, as the [image check](../../image/check-apps.sh) expects. Set and clear require the writer, silent 0 on commit, diagnostic and 1 on failure, 2 for usage or missing HOME. Serialize with card changes and deletion. Store at most one defined ID, clear on deletion and never transfer by name. Terminal reads the port, not this helper. Keep `groves.json` v1, `default-grove`, history, exports and backup exclusions unchanged; no new persistent job format. Upgrade or roll back the whole `/usr` client/service set together after quiescing the old session; no mixed writer generations. Test A → B → A with existing data. Rollback cannot undo package changes.
 
@@ -130,21 +127,23 @@ Leaving the worker in GTK still requires a display. A standalone offline CLI wit
 
 ## Evidence and rollout
 
-Read at `b3fb05d`: sources linked above, [worker](../../apps/groves/app/groves-ui/src/worker.rs), [bridge](../../apps/groves/app/groves-ui/src/dbus.rs), [lifecycle properties](../../crates/kernel/groves-kernel/tests/lifecycle_props.rs), [port tests](../../crates/core/groves-core/tests/port.rs), [XML conformance](../../crates/adapters/groves-client/tests/interface.rs), [service](../../apps/groves/app/groves/tests/service.rs) and [CLI](../../apps/groves/app/groves/tests/cli.rs) tests. The service test uses a display; the CLI fixture creates a container directly. Neither demonstrates the proposed contract. No build, bus, GTK, Podman or VM run for this draft. Lazy display attachment, full-ID operations and safe working-directory resolution need real probes.
+Read at `b3fb05d`: sources linked above, [worker](../../apps/groves/app/groves-ui/src/worker.rs), [bridge](../../apps/groves/app/groves-ui/src/dbus.rs), [lifecycle properties](../../crates/kernel/groves-kernel/tests/lifecycle_props.rs), [port tests](../../crates/core/groves-core/tests/port.rs), [XML conformance](../../crates/adapters/groves-client/tests/interface.rs), [service](../../apps/groves/app/groves/tests/service.rs) and [CLI](../../apps/groves/app/groves/tests/cli.rs) tests. The service test uses a display; the CLI fixture creates a container directly. Neither demonstrates this contract. No build, bus, GTK, Podman or VM run for this RFC. Lazy display attachment, full-ID operations and safe working-directory resolution need real probes.
 
-Only after owner acceptance, in [#955's delivery order](https://github.com/alderlinux/alder/issues/955). Stage the extraction and new mutations in tests until all existing writers switch together:
+Implementation follows [#955's delivery order](https://github.com/alderlinux/alder/issues/955). Stage the extraction and new mutations in tests until all existing writers switch together:
 
 1. [#957](https://github.com/alderlinux/alder/issues/957): extract in place, retaining the cards. On disposable private buses race activation, remove display variables, test lock exclusion, idle expiry, work holds, loss and restart. Then attach the real window and forward a second launch.
 2. [#958](https://github.com/alderlinux/alder/issues/958): land XML, port, fake and adapter together. Replay identical race, failure, version and reconnect traces; retest old callers, resources and backup. [#959](https://github.com/alderlinux/alder/issues/959): check command dispatch, pipes, redaction and output fixtures.
 3. [#960](https://github.com/alderlinux/alder/issues/960): cut over all starts and default writes before exposing new mutations. Exercise stopped exported apps and real PTYs. Coordinate #1008 before [#479](https://github.com/alderlinux/alder/issues/479): test successful, absent, stale and disallowed folders, including spaces and non-ASCII, cold and forwarded. No intermediate dual-writer image.
 4. [#961](https://github.com/alderlinux/alder/issues/961) and [#962](https://github.com/alderlinux/alder/issues/962): expose daily jobs and bind [card states](../../design/mockups/08h-groves-states.png), including reopen mid-job. [#963](https://github.com/alderlinux/alder/issues/963): in a disposable Alder VM create from CLI, enter via Alder Terminal, run, stop on the card, update from CLI, reverse initiators, inject interruption and compare outcomes and synthetic home/Projects markers. Check [#151](https://github.com/alderlinux/alder/issues/151) separately; a fake cannot pass the handoff.
 
-## Unresolved questions for the owner
+## Owner decisions
 
-1. Require the user bus for management and entry (except the legacy default read), including SSH, and keep GTK local but lazy? Approve the coordinated migration and compatibility limits above?
-2. Keep read/set/clear after #377 by amending the Terminal plan, or retire them together with the old helper?
-3. Approve the catalogue trust boundary, identity checks through the extended Terminal door, adopted action set (especially update and deletion), local-only consent and explicit folder mapping? No destructive CLI is proposed under either answer.
+1. Require the user bus for management and entry, even over SSH, except for the legacy default read. Attach GTK only on graphical activation. Switch writers together under the compatibility limits above.
+2. Retire only the Terminal helper at #377. Keep default read, set and clear.
+3. Use the reviewed catalogue for CLI creation. Carry the selected identity and explicit folder through the shared Terminal door. Allow an adopted box to be updated only individually after disclosure, never deleted. Keep destructive consent local to the GUI; no destructive CLI.
 
 ## Decision log
 
 2026-12-14: Drafted for #956. #955 records the direction: native cards and a first-class CLI sharing one lifecycle authority. The protocol, cutover, default exception and identity/consent rules are recommendations only. **Owner decision pending; keep #956 open.**
+
+2026-12-14: Owner **accepted this RFC as presented**, including all three [decisions](#owner-decisions) and the [Terminal amendment](2026-12-12-alder-terminal.md#decision-log). One writer lets the cards and CLI share jobs without racing; pinning the selection prevents entering a replacement container under the same name. Implementation and verification remain under #955.
