@@ -33,6 +33,7 @@ proptest! {
     ) {
         if let Some(found) = recognise(&text, Path::new(&cwd), &work(), &roots()) {
             prop_assert!(found.path.starts_with("/home/u/Groves/work"));
+            prop_assert!(!found.path.starts_with("/home/u/Groves/work/Projects"));
             prop_assert!(!found.path.components().any(|c| c == Component::ParentDir));
             prop_assert_eq!(found.location.grove().unwrap().as_str(), "work");
             prop_assert_eq!(locate(&found.path, &roots()), found.location);
@@ -74,9 +75,14 @@ fn tm7_rejects_escapes_bad_positions_and_non_paths() {
     assert!(diagnostic(&"a".repeat(65536)).is_none());
     assert!(recognise("a.rs", Path::new("."), &Place::Host, &roots()).is_none());
     assert!(recognise("a.rs", Path::new("/home/u"), &work(), &roots()).is_none());
+    let parent = diagnostic("../x.rs:8").unwrap();
+    let home = diagnostic("~/x.rs:8").unwrap();
+    assert_eq!(parent.path, home.path);
+    assert_eq!(parent.at, home.at);
+    assert_eq!(parent.location, home.location);
     assert_eq!(
-        diagnostic("../x.rs:8").unwrap(),
-        diagnostic("~/x.rs:8").unwrap()
+        parent.lookup_path(),
+        Path::new("/home/u/Groves/work/alder/../x.rs")
     );
     assert_eq!(
         diagnostic("/home/u/Groves/work/x.rs:8").unwrap().at,
@@ -93,6 +99,38 @@ fn tm7_rejects_escapes_bad_positions_and_non_paths() {
 }
 
 #[test]
+fn tm7_rejects_unverified_projects_and_canceled_components() {
+    for token in [
+        "~/Projects",
+        "~/Projects/x.rs",
+        "../Projects/x.rs",
+        "/home/u/Groves/work/Projects/x.rs",
+        "link/../x.rs",
+        "sub/../../x.rs",
+        "~/../work/x.rs",
+    ] {
+        assert!(diagnostic(token).is_none(), "{token}");
+    }
+    for cwd in [
+        "/home/u/Groves/work/Projects/src",
+        "/home/u/Groves/work/link/..",
+    ] {
+        assert!(recognise("x.rs", Path::new(cwd), &work(), &roots()).is_none());
+    }
+    assert!(diagnostic("~/Projects-old/x.rs").is_some());
+    assert!(diagnostic("src/Projects/x.rs").is_some());
+    assert!(
+        recognise(
+            "Projects/x.rs",
+            Path::new("/home/u"),
+            &Place::Host,
+            &roots()
+        )
+        .is_some()
+    );
+}
+
+#[test]
 fn only_the_advertised_route_runs_and_only_editor_gets_positions() {
     let file = diagnostic("src/preview.rs:112:21").unwrap();
     let mut snap = Snapshot::default();
@@ -101,8 +139,8 @@ fn only_the_advertised_route_runs_and_only_editor_gets_positions() {
     let text = MimeType::parse("text/plain").unwrap();
     editor.mime_types.push(text.clone());
     let mut other = alder_apps::parse_entry(
-        "example.Text",
-        "[Desktop Entry]\nType=Application\nName=Text\nExec=text",
+        "example.Viewer",
+        "[Desktop Entry]\nType=Application\nName=Viewer\nExec=viewer",
     )
     .unwrap();
     let other_id = other.id.clone();
@@ -121,7 +159,8 @@ fn only_the_advertised_route_runs_and_only_editor_gets_positions() {
         .unwrap();
     snap.apps.push(other);
     let plain = file.offer(EntryKind::File, &snap).unwrap();
-    assert_eq!(title(&plain), "Open in default text editor");
+    assert!(snap.defaults.is_empty());
+    assert_eq!(title(&plain), "Open");
     launcher
         .launch(&file.confirm(&plain, EntryKind::File, &snap).unwrap())
         .unwrap();

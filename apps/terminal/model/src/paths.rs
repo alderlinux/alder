@@ -25,6 +25,7 @@ impl crate::State {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reference {
     path: PathBuf,
+    traversal: Option<PathBuf>,
     location: Location,
     at: Option<Position>,
 }
@@ -36,12 +37,29 @@ fn number(s: &str) -> Option<u32> {
     s.parse().ok()
 }
 
+// A grove can mount host Projects over its own Projects. The shadow
+// directory cannot identify the child's entry. Refuse it until #1074.
+fn grove_location(
+    name: &groves_core::kernel::GroveName,
+    path: &Path,
+    roots: &Roots,
+) -> Option<Location> {
+    let location = from_inside(name, path, roots);
+    if let Location::Grove { path, .. } = &location
+        && !path.starts_with("Projects")
+    {
+        return Some(location);
+    }
+    None
+}
+
 /// Recognise `path[:line[:column]]` relative to a known local OSC 7 directory.
 /// No quoting, globbing, variables, URI decoding or fallback to Terminal's cwd.
 pub fn recognise(text: &str, cwd: &Path, place: &Place, roots: &Roots) -> Option<Reference> {
     if text.len() > 4096
         || cwd.as_os_str().len() > 4096
         || !cwd.is_absolute()
+        || cwd.components().any(|c| c == Component::ParentDir)
         || cwd.to_str()?.chars().any(char::is_control)
     {
         return None;
@@ -68,9 +86,7 @@ pub fn recognise(text: &str, cwd: &Path, place: &Place, roots: &Roots) -> Option
     let home = match place {
         Place::Host => roots.home.clone(),
         Place::Grove(name) => {
-            if from_inside(name, cwd, roots).grove() != Some(name) {
-                return None;
-            }
+            grove_location(name, cwd, roots)?;
             roots.groves.join(name.as_str())
         }
     };
@@ -84,17 +100,24 @@ pub fn recognise(text: &str, cwd: &Path, place: &Place, roots: &Roots) -> Option
     {
         return None;
     }
-    let full = base.join(name);
-    let mut path = PathBuf::new();
-    for c in full.components() {
+    // Only leading parents relative to cwd can be checked without guessing
+    // what a canceled component meant. Keep their full walk for the edge.
+    let mut components = Path::new(name).components().peekable();
+    let mut path = base.to_owned();
+    let mut traversal = None;
+    while components.next_if_eq(&Component::ParentDir).is_some() {
+        if raw.starts_with("~/")
+            || (matches!(place, Place::Grove(_)) && path == home)
+            || !path.pop()
+        {
+            return None;
+        }
+        traversal.get_or_insert_with(|| base.join(name));
+    }
+    for c in components {
         match c {
-            Component::ParentDir => {
-                if (matches!(place, Place::Grove(_)) && path == home) || !path.pop() {
-                    return None;
-                }
-            }
+            Component::ParentDir | Component::Prefix(_) => return None,
             Component::CurDir => (),
-            Component::Prefix(_) => return None,
             Component::RootDir | Component::Normal(_) => path.push(c),
         }
     }
@@ -104,7 +127,7 @@ pub fn recognise(text: &str, cwd: &Path, place: &Place, roots: &Roots) -> Option
     let location = match place {
         Place::Host => locate(&path, roots),
         Place::Grove(grove) => {
-            let location = from_inside(grove, &path, roots);
+            let location = grove_location(grove, &path, roots)?;
             let host = path_text(&location, roots, place, PathForm::Absolute)?;
             if path != Path::new(&host) {
                 return None;
@@ -112,13 +135,24 @@ pub fn recognise(text: &str, cwd: &Path, place: &Place, roots: &Roots) -> Option
             location
         }
     };
-    Some(Reference { path, location, at })
+    Some(Reference {
+        path,
+        traversal,
+        location,
+        at,
+    })
 }
 
 impl Reference {
     /// Absolute path for the adapter's entry check.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The adapter must check this spelling too, including the real cwd
+    /// traversed by `../`, before using the normalized host path.
+    pub fn lookup_path(&self) -> &Path {
+        self.traversal.as_deref().unwrap_or(&self.path)
     }
 
     /// Pick only the editor, the plain-text handler or Files. Ask for a role
@@ -140,7 +174,7 @@ impl Reference {
             if let Some(editor) = roles.iter().find(|o| o.label == OpenLabel::Editor) {
                 return Some(editor.clone());
             }
-            // Ask specifically for the text editor, never a handler inferred from a suffix.
+            // Ask only for the plain-text handler, never one inferred from a suffix.
             let text = target.with_mime(MimeType::parse("text/plain").ok()?);
             if let Some(default) = open::offers(&Target::Path(text), apps, &[])
                 .into_iter()
@@ -176,9 +210,6 @@ pub fn title(offer: &Offer) -> String {
         && let Some(at) = path.at
     {
         return format!("{} at line {}", offer.label.text(), at.line);
-    }
-    if offer.label == OpenLabel::Open {
-        return "Open in default text editor".into();
     }
     offer.label.text().into()
 }

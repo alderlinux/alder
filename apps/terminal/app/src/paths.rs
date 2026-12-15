@@ -13,8 +13,10 @@ use alder_terminal_model::paths::{self, Reference};
 use alder_tokens::Tokens;
 use groves_core::location::Place;
 use libadwaita::gtk::{self, Align, gdk, gio, glib, prelude::*};
+use rustix::fs::{CWD, FileType, Mode, OFlags, ResolveFlags, Stat, fstat, openat2};
 use std::{
     cell::RefCell,
+    os::fd::OwnedFd,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -36,39 +38,89 @@ pub fn directory(uri: &str, place: &Place) -> Option<PathBuf> {
     Some(dir)
 }
 
-/// Check each component without following a symlink out of a grove. This
-/// verifies an observation, not a file descriptor lease across the handoff.
-fn kind(path: &Path) -> Option<EntryKind> {
-    let mut prefix = PathBuf::new();
-    for part in path.components() {
-        prefix.push(part);
-        let ty = prefix.symlink_metadata().ok()?.file_type();
-        if prefix == path {
-            return if ty.is_dir() {
-                Some(EntryKind::Folder)
-            } else if ty.is_file() {
-                Some(EntryKind::File)
-            } else {
-                None
-            };
-        }
-        if !ty.is_dir() {
-            return None;
-        }
-    }
-    None
+/// Keep the observed inode alive for the lifetime of its offer. Do not
+/// read the file, open devices for IO or follow any part of a symlink chain.
+struct Pinned {
+    _fd: OwnedFd,
+    stat: Stat,
 }
 
-async fn inspect(reference: &Reference, fixture: bool) -> Option<(EntryKind, Snapshot)> {
-    if fixture {
-        return Some((EntryKind::File, alder_terminal_model::fixtures::path_apps()));
+struct Entry {
+    kind: EntryKind,
+    pin: Option<Pinned>, // Only the childless recording has no inode.
+}
+
+impl Entry {
+    fn open(path: &Path) -> Option<Self> {
+        let fd = openat2(
+            CWD,
+            path,
+            OFlags::PATH | OFlags::CLOEXEC,
+            Mode::empty(),
+            ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_MAGICLINKS,
+        )
+        .ok()?;
+        let stat = fstat(&fd).ok()?;
+        let file_type = FileType::from_raw_mode(stat.st_mode);
+        let kind = if file_type == FileType::RegularFile {
+            EntryKind::File
+        } else if file_type == FileType::Directory {
+            EntryKind::Folder
+        } else {
+            return None;
+        };
+        Some(Self {
+            kind,
+            pin: Some(Pinned { _fd: fd, stat }),
+        })
     }
-    let path = reference.path().to_owned();
+
+    fn same(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && match (&self.pin, &other.pin) {
+                (Some(a), Some(b)) => {
+                    a.stat.st_dev == b.stat.st_dev && a.stat.st_ino == b.stat.st_ino
+                }
+                (None, None) => true,
+                _ => false,
+            }
+    }
+}
+
+fn resolve(reference: &Reference) -> Option<Entry> {
+    let entry = Entry::open(reference.lookup_path())?;
+    if reference.lookup_path() != reference.path() && !entry.same(&Entry::open(reference.path())?) {
+        return None;
+    }
+    Some(entry)
+}
+
+fn live_inspection(
+    reference: &Reference,
+    catalogue: impl FnOnce() -> Option<Snapshot>,
+) -> Option<(Entry, Snapshot)> {
+    // The catalogue can block. Resolve the complete path afterwards,
+    // including the original cwd for a leading `../`.
+    let apps = catalogue()?;
+    Some((resolve(reference)?, apps))
+}
+
+async fn inspect(reference: Reference, fixture: bool) -> Option<(Entry, Snapshot)> {
+    if fixture {
+        return Some((
+            Entry {
+                kind: EntryKind::File,
+                pin: None,
+            },
+            alder_terminal_model::fixtures::path_apps(),
+        ));
+    }
     gio::spawn_blocking(move || {
-        let kind = kind(&path)?;
-        let apps = GioApps::new(Dirs::from_environment());
-        let text = MimeType::parse("text/plain").ok()?;
-        Some((kind, Snapshot::read(&apps, &[text]).ok()?))
+        live_inspection(&reference, || {
+            let apps = GioApps::new(Dirs::from_environment());
+            let text = MimeType::parse("text/plain").ok()?;
+            Snapshot::read(&apps, &[text]).ok()
+        })
     })
     .await
     .ok()?
@@ -83,8 +135,10 @@ fn tooltip(offer: &Offer, grid: &gtk::Widget, x: f64, y: f64) -> Option<gtk::Box
     tip.set_accessible_role(gtk::AccessibleRole::Tooltip);
     let fallback = if offer.label == alder_apps::open::OpenLabel::ShowInFiles {
         "folder-open"
-    } else {
+    } else if offer.label == alder_apps::open::OpenLabel::Editor {
         "document-edit"
+    } else {
+        "document-open"
     };
     tip.append(&crate::menu::image(offer.label.icon(), fallback));
     tip.append(&gtk::Label::new(Some(&paths::title(offer))));
@@ -110,22 +164,59 @@ fn tooltip(offer: &Offer, grid: &gtk::Widget, x: f64, y: f64) -> Option<gtk::Box
     Some(tip)
 }
 
-#[derive(Default)]
-struct Hover {
-    reference: Option<Reference>,
-    shown: Option<(Offer, gtk::Box)>,
-    pressed: bool,
-    task: Option<Task>,
+struct Shown {
+    offer: Offer,
+    entry: Entry,
 }
 
-impl Hover {
-    fn clear(&mut self) {
+#[derive(Default)]
+struct Pointer {
+    reference: Option<Reference>,
+    shown: Option<(Rc<Shown>, gtk::Box)>,
+    pressed: bool,
+    preview: Option<Task>,
+    confirmation: Option<Task>,
+}
+
+impl Pointer {
+    // A completed release belongs to the pane, not to the pointer's next hit.
+    fn leave(&mut self) {
         if let Some((_, tip)) = self.shown.take()
             && let Some(layer) = tip.parent().and_downcast::<gtk::Overlay>()
         {
             layer.remove_overlay(&tip);
         }
-        *self = Self::default();
+        self.reference = None;
+        self.pressed = false;
+        self.preview = None;
+    }
+
+    fn invalidate(&mut self) {
+        self.leave();
+        self.confirmation = None;
+    }
+
+    fn confirm(
+        &mut self,
+        shown: Rc<Shown>,
+        reference: Reference,
+        inspection: impl Future<Output = Option<(Entry, Snapshot)>> + 'static,
+        recheck: impl FnOnce() -> Option<Reference> + 'static,
+        handoff: Sender,
+    ) {
+        self.confirmation = Some(Task::new(async move {
+            if let Some((entry, apps)) = inspection.await
+                && recheck().as_ref() == Some(&reference)
+                && shown.entry.same(&entry)
+                && let Some(launch) = reference.confirm(&shown.offer, entry.kind, &apps)
+            {
+                handoff(Handoff {
+                    launch,
+                    entry,
+                    reference,
+                });
+            }
+        }));
     }
 }
 
@@ -134,17 +225,35 @@ fn ctrl(gesture: &gtk::GestureClick) -> bool {
         == gdk::ModifierType::CONTROL_MASK
 }
 
-fn launch(launch: Launch) {
+pub(crate) struct Handoff {
+    launch: Launch,
+    entry: Entry,
+    reference: Reference,
+}
+
+impl Handoff {
+    pub(crate) fn deliver(self, launcher: &dyn Launcher) -> bool {
+        // The worker may have waited in a queue. Check again immediately
+        // before the launcher takes a path (not a descriptor).
+        if self.entry.pin.is_some()
+            && !resolve(&self.reference).is_some_and(|now| self.entry.same(&now))
+        {
+            return false;
+        }
+        launcher.launch(&self.launch).is_ok()
+    }
+}
+
+fn launch(handoff: Handoff) {
+    let result = gio::spawn_blocking(move || handoff.deliver(&GioLauncher::without_token()));
     glib::spawn_future_local(async move {
-        let result =
-            gio::spawn_blocking(move || GioLauncher::without_token().launch(&launch)).await;
-        if !matches!(result, Ok(Ok(()))) {
+        if !matches!(result.await, Ok(true)) {
             tracing::warn!("cannot open terminal path");
         }
     });
 }
 
-type Handoff = Rc<dyn Fn(Launch)>;
+type Sender = Rc<dyn Fn(Handoff)>;
 type Hit = Rc<dyn Fn(f64, f64) -> Option<Reference>>;
 
 pub fn install(
@@ -154,7 +263,7 @@ pub fn install(
     fixture: bool,
     tokens: &Tokens,
 ) -> Result<(), String> {
-    let handoff = (!fixture).then(|| Rc::new(launch) as Handoff);
+    let handoff = (!fixture).then(|| Rc::new(launch) as Sender);
     connect(grid, widget, place, fixture, tokens, handoff).map(drop)
 }
 
@@ -164,12 +273,12 @@ pub(crate) fn connect(
     place: Place,
     fixture: bool,
     tokens: &Tokens,
-    handoff: Option<Handoff>,
+    handoff: Option<Sender>,
 ) -> Result<Hit, String> {
     let delay = tokens.duration("fast").ok_or("missing hover delay")?;
-    let state = Rc::new(RefCell::new(Hover::default()));
+    let state = Rc::new(RefCell::new(Pointer::default()));
     let reset = state.clone();
-    let probe = grid.path_probe(move || reset.borrow_mut().clear())?;
+    let probe = grid.path_probe(move || reset.borrow_mut().invalidate())?;
     let roots = roots(if fixture {
         "/home/rowan".into()
     } else {
@@ -180,21 +289,21 @@ pub(crate) fn connect(
         paths::recognise(&text, &directory(&uri, &place)?, &place, &roots)
     });
     let reset = state.clone();
-    widget.connect_unmap(move |_| reset.borrow_mut().clear());
+    widget.connect_unmap(move |_| reset.borrow_mut().invalidate());
     if let Some(adjustment) = widget
         .dynamic_cast_ref::<gtk::Scrollable>()
         .and_then(gtk::Scrollable::vadjustment)
     {
         let reset = state.clone();
-        adjustment.connect_value_changed(move |_| reset.borrow_mut().clear());
+        adjustment.connect_value_changed(move |_| reset.borrow_mut().invalidate());
     }
     let reset = state.clone();
     widget.connect_notify_local(Some("current-directory-uri"), move |_, _| {
-        reset.borrow_mut().clear()
+        reset.borrow_mut().invalidate()
     });
     let motion = gtk::EventControllerMotion::new();
     let reset = state.clone();
-    motion.connect_leave(move |_| reset.borrow_mut().clear());
+    motion.connect_leave(move |_| reset.borrow_mut().leave());
     let moving = state.clone();
     let at = hit.clone();
     let moved = move |motion: &gtk::EventControllerMotion, x, y| {
@@ -203,22 +312,22 @@ pub(crate) fn connect(
         if hover.reference == reference {
             return;
         }
-        hover.clear();
+        hover.leave();
         let Some(reference) = reference else { return };
         hover.reference = Some(reference.clone());
         let pending = Rc::downgrade(&moving);
         let weak = motion.downgrade();
         let at = at.clone();
-        hover.task = Some(Task::new(async move {
+        hover.preview = Some(Task::new(async move {
             glib::timeout_future(delay).await;
-            if let Some((kind, apps)) = inspect(&reference, fixture).await
-                && let Some(offer) = reference.offer(kind, &apps)
+            if let Some((entry, apps)) = inspect(reference.clone(), fixture).await
+                && let Some(offer) = reference.offer(entry.kind, &apps)
                 && at(x, y) == Some(reference)
                 && let Some(state) = pending.upgrade()
                 && let Some(widget) = weak.upgrade().and_then(|m| m.widget())
                 && let Some(tip) = tooltip(&offer, &widget, x, y)
             {
-                state.borrow_mut().shown = Some((offer, tip));
+                state.borrow_mut().shown = Some((Rc::new(Shown { offer, entry }), tip));
             }
         }));
     };
@@ -233,10 +342,10 @@ pub(crate) fn connect(
 
 fn activation(
     widget: &gtk::Widget,
-    state: Rc<RefCell<Hover>>,
+    state: Rc<RefCell<Pointer>>,
     hit: Hit,
     fixture: bool,
-    handoff: Handoff,
+    handoff: Sender,
 ) {
     let click = gtk::GestureClick::new();
     click.set_button(gdk::BUTTON_PRIMARY);
@@ -268,15 +377,14 @@ fn activation(
         };
         let shown = shown.clone();
         let hit = hit.clone();
-        let handoff = handoff.clone();
-        hover.task = Some(Task::new(async move {
-            if let Some((kind, apps)) = inspect(&reference, fixture).await
-                && hit(x, y).as_ref() == Some(&reference)
-                && let Some(launch) = reference.confirm(&shown, kind, &apps)
-            {
-                handoff(launch);
-            }
-        }));
+        let inspection = inspect(reference.clone(), fixture);
+        hover.confirm(
+            shown,
+            reference,
+            inspection,
+            move || hit(x, y),
+            handoff.clone(),
+        );
     });
     widget.add_controller(click);
 }
@@ -294,45 +402,4 @@ pub fn style(tokens: &Tokens) -> Result<String, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use groves_core::kernel::GroveName;
-
-    #[test]
-    fn directory_is_local_to_the_reporting_session() {
-        let work = Place::Grove(GroveName::parse("work").unwrap());
-        let uri = "file://work/home/u/Groves/work/a%20b";
-        assert_eq!(
-            directory(uri, &work),
-            Some("/home/u/Groves/work/a b".into())
-        );
-        for bad in [
-            "file://other.invalid/home/u",
-            "https://work/",
-            "file:///tmp?x",
-            "file:///tmp#y",
-            "file:///a%00b",
-            "file:///bad%",
-        ] {
-            assert!(directory(bad, &work).is_none());
-        }
-    }
-
-    #[test]
-    fn only_plain_entries_without_link_ancestors_are_eligible() {
-        use std::{fs, os::unix::fs::symlink};
-        let root =
-            std::env::temp_dir().join(format!("alder-terminal-paths-{}", std::process::id()));
-        fs::create_dir(&root).unwrap();
-        let sub = root.join("sub");
-        fs::create_dir(&sub).unwrap();
-        fs::write(sub.join("x"), b"test").unwrap();
-        symlink(&sub, root.join("link")).unwrap();
-        assert_eq!(kind(&sub), Some(EntryKind::Folder));
-        assert_eq!(kind(&sub.join("x")), Some(EntryKind::File));
-        assert_eq!(kind(&sub.join("missing")), None);
-        assert_eq!(kind(&root.join("link")), None);
-        assert_eq!(kind(&root.join("link/x")), None);
-        fs::remove_dir_all(root).unwrap();
-    }
-}
+mod tests;

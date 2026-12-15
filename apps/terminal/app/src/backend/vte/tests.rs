@@ -270,7 +270,7 @@ fn live_paths_on_disposable_display() {
     }
     use alder_apps::{
         door::{Door, FileAt, Position},
-        open::{FakeLauncher, Launch, Launcher},
+        open::{FakeLauncher, Launch},
     };
     use groves_core::{kernel::GroveName, location::Place};
     gtk::init().unwrap();
@@ -291,7 +291,7 @@ fn live_paths_on_disposable_display() {
         place,
         true,
         &tokens,
-        Some(Rc::new(move |launch| sink.launch(&launch).unwrap())),
+        Some(Rc::new(move |handoff| assert!(handoff.deliver(&sink)))),
     )
     .unwrap();
     window.present();
