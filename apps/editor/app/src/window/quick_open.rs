@@ -308,7 +308,7 @@ impl Session {
 
     fn draw(self: &Rc<Self>, ui: &Rc<Window>) {
         let results = self.results.borrow();
-        self.message(&results.status);
+        self.message(results.message());
         let weak = Rc::downgrade(ui);
         let current = Rc::downgrade(self);
         let kit = widgets::palette(
@@ -354,20 +354,20 @@ impl Session {
         });
     }
 
-    fn choose(&self, ui: &Rc<Window>, id: Option<&ActionId>, mode: Open) {
+    fn choose(self: &Rc<Self>, ui: &Rc<Window>, id: Option<&ActionId>, mode: Open) {
         if !ui
             .quick
             .borrow()
             .as_ref()
-            .is_some_and(|s| std::ptr::eq(s.as_ref(), self))
+            .is_some_and(|s| Rc::ptr_eq(s, self))
         {
             return;
         }
         let results = self.results.borrow();
-        let Some(target) = id
-            .or(results.view.selected.as_ref())
-            .and_then(|id| results.activate(id, mode))
-        else {
+        let Some(id) = id.or(results.view.selected.as_ref()).cloned() else {
+            return;
+        };
+        let Some(target) = results.activate(&id, mode) else {
             return;
         };
         drop(results);
@@ -397,7 +397,8 @@ impl Session {
             Ok(())
         });
         if let Err(message) = result {
-            self.message(message);
+            self.results.borrow_mut().refuse(id, message);
+            self.draw(ui);
         }
     }
 }
@@ -406,6 +407,69 @@ impl Session {
 mod tests {
     use super::*;
     use gdk::{Key, ModifierType as Mods};
+
+    // Leave the fake's events queued until the test chooses to poll them, like a slow walk.
+    fn delay_file(session: &Session, name: &str) {
+        use alder_fileops::{FileSpec, MemFs, MemSearch};
+        let path = session.roots.home.join(name);
+        let fs = MemFs::build()
+            .file(path.to_str().unwrap(), FileSpec::text("note"))
+            .finish()
+            .unwrap();
+        session
+            .files
+            .borrow_mut()
+            .begin(&session.field.text(), |q| {
+                MemSearch::new(&fs, session.roots.clone()).search(q)
+            });
+        assert!(session.files.borrow().pending());
+    }
+
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn enter_during_file_search_does_not_close_the_saved_document() {
+        gtk::test_synced(|| {
+            let app = adw::Application::new(
+                Some("dev.alderlinux.Editor.DelayedSearchTest"),
+                gio::ApplicationFlags::NON_UNIQUE,
+            );
+            app.register(gio::Cancellable::NONE).unwrap();
+            sourceview5::init();
+            let options = crate::parse(&["--fixture".into(), "lisbon".into()]).unwrap();
+            let (window, ui) = super::super::build(&app, &options).unwrap();
+            window.present();
+            let note = ui.front().unwrap();
+            let original = ui.state.borrow().clone();
+            ui.open_quick("close");
+            let session = ui.quick.borrow().clone().unwrap();
+            delay_file(&session, "close.txt");
+            session.refresh(&ui);
+            session.field.emit_activate();
+            assert_eq!(*ui.state.borrow(), original);
+            assert_eq!(ui.front().unwrap(), note);
+            assert!(ui.quick.borrow().is_some());
+            assert!(session.files.borrow_mut().poll());
+            session.refresh(&ui);
+            let results = session.results.borrow();
+            let selected = results.view.selected.as_ref().unwrap();
+            assert!(
+                matches!(results.activate(selected, Open::Here), Some(Ok(Target::File(file))) if file.path.name().unwrap().as_str() == "close.txt")
+            );
+            drop(results);
+            assert_eq!(*ui.state.borrow(), original);
+            session.files.borrow_mut().recent = None;
+            session.field.set_text(">close");
+            session.field.emit_activate();
+            assert!(ui.quick.borrow().is_none());
+            assert!(
+                !ui.shown
+                    .borrow()
+                    .iter()
+                    .any(|tab| Some(tab.id) == original.current())
+            );
+            window.destroy();
+        });
+    }
 
     #[test]
     #[ignore = "requires a disposable GTK display"]
@@ -424,8 +488,13 @@ mod tests {
             let initial = ui.state.borrow().clone();
             let session = ui.quick.borrow().clone().unwrap();
             let key = |key, mods| assert_eq!(ui.quick_key(key, mods), glib::Propagation::Stop);
+            let recents = session.files.borrow_mut().recent.take();
+            session.refresh(&ui);
             key(Key::Down, Mods::empty());
             key(Key::Return, Mods::CONTROL_MASK);
+            assert!(session.status.text().contains("beside"));
+            session.files.borrow_mut().recent = recents;
+            session.refresh(&ui);
             assert!(session.status.text().contains("beside"));
             assert_eq!(*ui.state.borrow(), initial);
             assert_eq!(ui.front().unwrap(), note);
@@ -484,11 +553,40 @@ mod tests {
                     .unwrap();
             session.files.borrow_mut().recent = Some(Ok(vec![path]));
             session.field.set_text("example.md");
+            delay_file(&session, "another-example.md");
+            session.refresh(&ui);
+            let selected = session.results.borrow().view.selected.clone();
             session.field.emit_activate();
             assert!(session.status.text().contains("from disk"));
+            assert!(session.files.borrow_mut().poll());
+            session.refresh(&ui);
+            assert!(session.status.text().contains("from disk"));
+            assert_eq!(session.results.borrow().view.selected, selected);
+            assert_eq!(
+                ui.quick_key(Key::Down, Mods::empty()),
+                glib::Propagation::Stop
+            );
+            assert!(session.status.text().contains("from disk")); // already last
+            assert_eq!(
+                ui.quick_key(Key::Up, Mods::empty()),
+                glib::Propagation::Stop
+            );
+            assert!(!session.status.text().contains("from disk"));
+            session.field.emit_activate();
+            assert!(session.status.text().contains("from disk"));
+            session.field.set_text(":6");
+            assert!(!session.status.text().contains("from disk"));
             assert_eq!(*ui.state.borrow(), original);
             assert_eq!(ui.front().unwrap(), note);
-            assert!(note.buffer().can_undo());
+            let buffer = note.buffer();
+            assert!(buffer.can_undo());
+            buffer.undo();
+            assert_eq!(
+                buffer
+                    .text(&buffer.start_iter(), &buffer.end_iter(), true)
+                    .as_str(),
+                model::fixtures::LISBON_TEXT
+            );
             window.destroy();
         });
     }

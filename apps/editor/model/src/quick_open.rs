@@ -137,6 +137,10 @@ impl Files {
         changed
     }
 
+    fn waiting_for_files(&self) -> bool {
+        self.pending() || self.recent.is_none()
+    }
+
     fn status(&self) -> String {
         let mut notes = Vec::new();
         if path_of(&self.roots.home).is_none() {
@@ -148,7 +152,7 @@ impl Files {
         if matches!(self.recent, Some(Err(_))) {
             notes.push("Recent files unavailable".to_owned());
         }
-        if self.pending() || self.recent.is_none() {
+        if self.waiting_for_files() {
             notes.push("Searching…".to_owned());
         }
         for root in &self.incomplete {
@@ -198,7 +202,8 @@ pub enum Open {
 #[derive(Debug)]
 pub struct Results {
     pub view: Palette,
-    pub status: String,
+    status: String,
+    refusal: Option<&'static str>,
     targets: BTreeMap<ActionId, Target>,
     moved: bool,
 }
@@ -212,6 +217,19 @@ impl Results {
         })
     }
 
+    pub fn message(&self) -> &str {
+        self.refusal.unwrap_or(&self.status)
+    }
+
+    /// An attempted activation (including a click) explicitly chooses that row.
+    pub fn refuse(&mut self, id: ActionId, message: &'static str) {
+        if self.targets.contains_key(&id) {
+            self.view.selected = Some(id);
+            self.moved = true;
+            self.refusal = Some(message);
+        }
+    }
+
     /// A late batch may improve the ranking but must not redirect an explicit choice.
     pub fn keep_selection(&mut self, previous: &Self) {
         if previous.moved
@@ -221,6 +239,7 @@ impl Results {
         {
             self.view.selected = Some(id.clone());
             self.moved = true;
+            self.refusal = previous.refusal;
         }
     }
 
@@ -247,6 +266,7 @@ impl Results {
         if let Some(entry) = next {
             self.view.selected = Some(entry.id.clone());
             self.moved = true;
+            self.refusal = None;
         }
     }
 }
@@ -461,7 +481,8 @@ pub fn results(
 ) -> Result<Results, CommandError> {
     let mut b = Builder::default();
     let mut status = String::new();
-    match parse(query) {
+    let kind = parse(query);
+    match kind {
         QueryKind::Files(q) => {
             status = files.status();
             b.files(state, files, q)?;
@@ -505,18 +526,19 @@ pub fn results(
     if b.groups.is_empty() && status.is_empty() {
         status = "No matches".into();
     }
-    let selected = b
-        .groups
-        .iter()
-        .flat_map(|g| &g.entries)
-        .next()
-        .map(|e| e.id.clone());
+    // Never let an early Enter run e.g. Close while close.txt could still arrive.
+    // The command stays selectable by arrows, click or an explicit `>` query.
+    let waiting = matches!(kind, QueryKind::Files(_)) && files.waiting_for_files();
+    let mut selected = None;
     let mut targets = BTreeMap::new();
     for entry in b.groups.iter().flat_map(|g| &g.entries) {
         let target = b
             .targets
             .remove(&entry.id)
             .unwrap_or_else(|| Target::Command(entry.id.clone()));
+        if selected.is_none() && !(waiting && matches!(target, Target::Command(_))) {
+            selected = Some(entry.id.clone());
+        }
         targets.insert(entry.id.clone(), target);
     }
     let view = Palette::new(
@@ -536,6 +558,7 @@ pub fn results(
     Ok(Results {
         view,
         status,
+        refusal: None,
         targets,
         moved: false,
     })
@@ -563,6 +586,30 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn refusal_follows_the_same_query_and_choice(moves in prop::collection::vec(any::<bool>(), 1..12)) {
+            let (ports, example, mut files) = fixture();
+            files.begin("cargo", |q| MemSearch::new(&example.fs, ports.roots.clone()).search(q));
+            let rows = |query, files: &Files| results(query, &State::default(), files, &keys(), None, 0).unwrap();
+            let mut found = rows("cargo", &files);
+            let clicked = found.view.groups[1].entries[0].id.clone();
+            found.refuse(clicked.clone(), "Cannot open");
+            files.poll();
+            let mut refreshed = rows("cargo", &files);
+            refreshed.keep_selection(&found);
+            prop_assert_eq!(refreshed.view.selected.as_ref(), Some(&clicked));
+            prop_assert_eq!(refreshed.message(), "Cannot open");
+            let mut edited = rows("carg", &files);
+            edited.keep_selection(&refreshed);
+            prop_assert_ne!(edited.message(), "Cannot open");
+            let mut changed = false;
+            for down in moves {
+                refreshed.step(down);
+                changed |= refreshed.view.selected.as_ref() != Some(&clicked);
+                prop_assert_eq!(refreshed.message() == "Cannot open", !changed);
+            }
+        }
+
         #[test]
         fn only_file_queries_start_searches(text in ".{0,40}",prefix in prop::sample::select(vec!["", "@", ":", ">"])) {
             let (_,_,mut files) = fixture();

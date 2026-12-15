@@ -140,6 +140,44 @@ mod tests {
     }
 
     #[test]
+    fn implicit_commands_wait_for_both_file_sources() {
+        use alder_editor_model::quick_open::{Files, Open, Target, results};
+        use alder_fileops::{MemSearch, Search};
+        let commands = Commands::new().unwrap();
+        let fixture = fixtures::fixture("quick-open").unwrap();
+        let script = fixture.script.unwrap();
+        let example = fixture.quick_open.unwrap();
+        let mut files = Files::new(script.roots.clone(), &script.groves);
+        let rows = |query: &str, files: &Files| {
+            results(query, &fixture.state, files, &commands.keys, None, 0).unwrap()
+        };
+        let close = alder_view::ActionId::new("file.close").unwrap();
+        for search_pending in [true, false] {
+            files.begin("close", |q| {
+                MemSearch::new(&example.fs, script.roots.clone()).search(q)
+            });
+            if !search_pending {
+                files.poll();
+            }
+            for recents_pending in [true, false] {
+                files.recent = (!recents_pending).then(|| Ok(vec![]));
+                let mut found = rows("close", &files);
+                assert_eq!(found.view.groups[0].entries[0].id, close);
+                assert_eq!(rows(">close", &files).view.selected.as_ref(), Some(&close));
+                if search_pending || recents_pending {
+                    assert_eq!(found.view.selected, None);
+                    found.step(true);
+                }
+                assert_eq!(found.view.selected.as_ref(), Some(&close));
+                assert_eq!(
+                    found.activate(&close, Open::Here),
+                    Some(Ok(Target::Command(close.clone())))
+                );
+            }
+        }
+    }
+
+    #[test]
     fn commands_target_the_selected_tab_and_leave_editing_keys_alone() {
         let commands = Commands::new().unwrap();
         let (state, id) = fixtures::lisbon().unwrap();
