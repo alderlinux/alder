@@ -128,7 +128,7 @@ Separate [rollout checks](rfcs/2026-12-14-groves-authority.md#evidence-and-rollo
 
 ### Monitor: what is absent is never shown as zero, and a grove's limits are Groves' own
 
-`alder-monitor-model` and, for GR, the Groves port (`groves_core::port::GroveResources`), its fake, `groves-client` and Groves' D-Bus bridge. Stated in the [Alder Monitor RFC](rfcs/2026-12-12-alder-monitor.md); GR1 to GR5 are written (#349); the MN rows are not, so they are not run. PS1 to PS4 above are the claims Monitor carries from `alder-proc`. Tracked in #349 (GR) and the issues of the `Apps: Monitor` milestone (MN).
+`alder-monitor-model` and, for GR, the Groves port (`groves_core::port::GroveResources`), its fake, `groves-client` and Groves' D-Bus bridge. Stated in the [Alder Monitor RFC](rfcs/2026-12-12-alder-monitor.md); GR1 to GR5 (#349) and MN1 (#351) are written. MN2 to MN10 are not written or run. PS1 to PS4 above are the claims Monitor carries from `alder-proc`. Tracked in #349 (GR) and the issues of the `Apps: Monitor` milestone (MN).
 
 | Claim | Statement | How |
 | --- | --- | --- |
@@ -137,7 +137,7 @@ Separate [rollout checks](rfcs/2026-12-14-groves-authority.md#evidence-and-rollo
 | GR3 `cgroup_holds_the_grove` | Every process started inside a running grove is at or below the cgroup `Resources` reports, and no process outside the grove is. | `groves-engine/tests/e2e.rs`, `gr3_a_groves_processes_are_at_or_below_the_cgroup_resources_reports`, in `groves-e2e` on Podman 4.9 and 5.7 (run by hand on 5.7); a named assumption against the fake. |
 | GR4 `limits_are_groves_own` | The limits reported are the ones Groves' Limits sheet shows; no limit is `0`, never the computer's size. | `wire_resources` (`groves-core/src/limits.rs`) tested for a grove Groves made and for an adopted box; the encoding (zero is none, never the computer's size) in the conformance suite and a property test. |
 | GR5 `changes_are_announced` | Whenever a grove's cgroup or limits differ from what `Resources` last returned, `ResourcesChanged` is emitted with the new values. | The fake's script (`groves-core/tests/port.rs`) and the bridge's `announcements` (`apps/groves/app/groves-ui/src/dbus.rs`); the client reading the signal's row is tested in `groves-client`. |
-| MN1 `one_headline` | For every reading there is exactly one headline. | Not written. Planned: property-tested (#351). |
+| MN1 `one_headline` | For every reading there is exactly one headline. | Property-tested (`mn1_one_headline`: generated grove limits and counters, missing readings and quiet evidence; a saturated grove takes priority). Not proved. |
 | MN2 `absent_is_not_zero` | A quantity whose source gave nothing produces no figure, no chart point and no row that reads as zero; a page whose defining source is absent is not in the sidebar. | Not written. Planned: property-tested. |
 | MN3 `limit_only_from_groves` | A limit is shown for a grove only if `Resources` reported it; use against a memory limit is the cgroup's `memory.current`. | Not written. Planned: property-tested. |
 | MN4 `groves_down_counts_all` | With Groves unreachable, every process is still in exactly one group, container processes are in "Other", and the groups sum to the whole. | Not written. Planned: property-tested. |
