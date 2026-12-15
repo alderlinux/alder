@@ -156,10 +156,19 @@ pub struct GraphicsCard {
     pub temperature: Option<Millidegrees>,
     /// Device or driver name.
     pub name: Text,
-    /// Video memory in use against total capacity.
-    pub memory: Option<SizeOfText>,
+    /// Measured video memory, with capacity only if reported.
+    pub memory: Option<VideoMemory>,
     /// Graphics series.
     pub chart: Option<Chart>,
+}
+
+/// Intel can report the clients' memory use without a total capacity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VideoMemory {
+    /// Only memory use is known.
+    Used(SizeText),
+    /// Memory use against the device's capacity.
+    UsedOf(SizeOfText),
 }
 
 /// Network tile on the active connection.
@@ -173,7 +182,7 @@ pub struct NetworkCard {
     pub connection: Option<Text>,
     /// Network name.
     pub name: Option<Text>,
-    /// Download trace with optional dashed upload trace.
+    /// Available directions; upload is dashed only when it is the second line.
     pub chart: Option<Chart>,
 }
 
@@ -240,10 +249,10 @@ pub fn overview(r: &Readings) -> OverviewView {
         busy: percent(g.busy),
         temperature: g.temperature,
         name: g.name.clone(),
-        memory: g
-            .memory_used
-            .zip(g.memory_total)
-            .map(|(used, total)| size_of(used, total)),
+        memory: g.memory_used.map(|used| match g.memory_total {
+            Some(total) => VideoMemory::UsedOf(size_of(used, total)),
+            None => VideoMemory::Used(size(used)),
+        }),
         chart: chart(
             SeriesSlot::Graphics,
             "Graphics",
@@ -255,11 +264,15 @@ pub fn overview(r: &Readings) -> OverviewView {
         let down = n.down.map(rate);
         let up = n.up.map(rate);
         let mut traffic = chart(SeriesSlot::Network, "Down", down, &n.down_history);
-        if let Some(chart) = &mut traffic
-            && let Some(mut line) = line(SeriesSlot::Network, "Up", up, &n.up_history)
-        {
-            line.dashed = true;
-            chart.lines.push(line);
+        if let Some(upload) = line(SeriesSlot::Network, "Up", up, &n.up_history) {
+            if let Some(chart) = &mut traffic {
+                chart.lines.push(Line {
+                    dashed: true,
+                    ..upload
+                });
+            } else {
+                traffic = Some(single_line(upload));
+            }
         }
         NetworkCard {
             down,
@@ -573,10 +586,13 @@ fn chart(
     value: Option<impl std::fmt::Display>,
     points: &[Permille],
 ) -> Option<Chart> {
-    let line = line(slot, name, value, points)?;
-    Some(Chart {
+    line(slot, name, value, points).map(single_line)
+}
+
+fn single_line(line: Line) -> Chart {
+    Chart {
         label: line.series.label.clone(),
         lines: vec![line],
         guides: vec![],
-    })
+    }
 }

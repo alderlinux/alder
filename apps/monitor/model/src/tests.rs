@@ -366,7 +366,9 @@ fn cards_match_the_mockup_traces_legends_and_laptop() {
         let graphics = page.graphics.unwrap();
         assert_eq!(graphics.name.as_str(), "Radeon 890M");
         assert_eq!(graphics.temperature.unwrap().get(), gpu_temp);
-        assert_eq!(graphics.memory.unwrap().to_string(), "1.1 of 8 GB");
+        assert!(
+            matches!(graphics.memory, Some(VideoMemory::UsedOf(figure)) if figure.to_string() == "1.1 of 8 GB")
+        );
         let network = page.network.unwrap();
         assert_eq!(network.connection.unwrap().as_str(), "Wi-Fi");
         assert_eq!(network.name.unwrap().as_str(), "Fen 5 GHz");
@@ -622,4 +624,164 @@ fn six_visible_rows_alone_sum_to_a_snapshot_with_no_other_processes() {
         .iter()
         .try_fold(Usage::ZERO, |sum, row| sum.checked_add(&row.process_total));
     assert_eq!(total, r.processes.total());
+}
+
+fn add_files_scope(r: &mut Readings, path: &str, micros: u64, bytes: u64) {
+    let path = CgroupPath::parse(path).unwrap();
+    r.apps
+        .get_mut(&AppKey::new("files"))
+        .unwrap()
+        .scopes
+        .insert(path.clone());
+    let record = CgroupRecord {
+        path,
+        usage: Usage::ZERO,
+        processes: 1,
+    };
+    r.previous_cgroups
+        .as_mut()
+        .unwrap()
+        .cgroups
+        .push(record.clone());
+    r.cgroups.cgroups.push(CgroupRecord {
+        usage: Usage {
+            cpu: CpuMicros::new(micros),
+            memory: Bytes::new(bytes),
+            ..Usage::ZERO
+        },
+        ..record
+    });
+}
+
+#[test]
+fn app_scopes_equal_to_or_inside_a_grove_never_charge_the_app() {
+    let mut r = fixtures::overview_building().unwrap();
+    let expected = overview(&r);
+    let files = r.apps.get_mut(&AppKey::new("files")).unwrap();
+    files
+        .scopes
+        .insert(CgroupPath::parse("/groves/rust").unwrap());
+    assert_eq!(overview(&r), expected);
+
+    // An app scope below the grove must not take its initiating process
+    // away from the grove, or duplicate the child's charge in Files.
+    let nested = "/groves/rust/container/app";
+    let mut records = r.processes.records().to_vec();
+    let build = records
+        .iter_mut()
+        .find(|p| p.command.as_str() == "cargo build")
+        .unwrap();
+    build.cgroup = CgroupPath::parse(nested).unwrap();
+    add_files_scope(
+        &mut r,
+        nested,
+        build.usage.cpu.get(),
+        build.usage.memory.get(),
+    );
+    r.processes = ProcSnapshot::new(r.processes.at(), records).unwrap();
+    assert_eq!(overview(&r), expected);
+}
+
+#[test]
+fn an_inclusive_parent_with_another_owner_inside_has_no_unambiguous_total() {
+    for parent in ["/groves", "/apps"] {
+        let mut r = fixtures::overview_building().unwrap();
+        // Keep Files inside the six-row cut even when its rate is absent.
+        r.apps
+            .retain(|key, _| !key.as_str().starts_with("background"));
+        let records = r
+            .processes
+            .records()
+            .iter()
+            .filter(|p| !p.command.as_str().starts_with("background"))
+            .cloned()
+            .collect();
+        r.processes = ProcSnapshot::new(r.processes.at(), records).unwrap();
+        add_files_scope(&mut r, parent, 7_000_000, 9_000_000_000);
+        let page = overview(&r);
+        let rows = &page.consumers.unwrap().using_most;
+        let files = rows
+            .iter()
+            .find(|row| row.title.as_str() == "Files")
+            .unwrap();
+        assert_eq!(files.processor, None);
+        assert_eq!(files.memory, None);
+        assert_eq!(files.process_total.memory.get(), 200_000_000);
+        assert_eq!(rows[0].title.as_str(), "rust");
+        assert_eq!(rows[0].processor.as_ref().unwrap().text.as_str(), "50%");
+        assert_eq!(rows[0].memory.as_ref().unwrap().text.as_str(), "5.1 GB");
+        assert_eq!(rows[1].title.as_str(), "Chrome");
+        assert_eq!(rows[1].processor.as_ref().unwrap().text.as_str(), "5.2%");
+        assert!(page.memory.breakdown.is_none());
+    }
+}
+
+#[test]
+fn nested_scopes_of_one_app_are_charged_once_and_disjoint_scopes_still_add() {
+    let mut r = fixtures::overview_building().unwrap();
+    let expected = overview(&r);
+    add_files_scope(&mut r, "/apps/files/helper", 10_000, 100_000_000);
+    assert_eq!(overview(&r), expected);
+    add_files_scope(&mut r, "/apps/files-extra", 12_000, 100_000_000);
+    assert_eq!(
+        rows(&overview(&r)).last(),
+        Some(&("Files", "0.2%", "300 MB"))
+    );
+}
+
+#[test]
+fn graphics_keeps_used_memory_without_an_invented_capacity() {
+    let mut r = fixtures::overview_quiet().unwrap();
+    r.graphics.as_mut().unwrap().memory_total = None;
+    let memory = |r: &Readings| overview(r).graphics.unwrap().memory;
+    assert!(matches!(memory(&r), Some(VideoMemory::Used(used)) if used.to_string() == "1.1 GB"));
+    r.graphics.as_mut().unwrap().memory_used = Some(Bytes::new(0));
+    assert!(matches!(memory(&r), Some(VideoMemory::Used(used)) if used.to_string() == "0 B"));
+    r.graphics.as_mut().unwrap().memory_used = None;
+    assert_eq!(memory(&r), None);
+    r.graphics.as_mut().unwrap().memory_total = Some(Bytes::new(8_000_000_000));
+    assert_eq!(memory(&r), None);
+}
+
+#[test]
+fn upload_only_history_is_a_primary_line_and_missing_rates_do_not_plot_zeroes() {
+    let mut r = fixtures::overview_building().unwrap();
+    let network = r.network.as_mut().unwrap();
+    network.down = None;
+    let points = network.up_history.clone();
+    let card = overview(&r).network.unwrap();
+    assert_eq!(card.down, None);
+    assert_eq!(card.up.unwrap().to_string(), "180 KB/s");
+    let chart = card.chart.unwrap();
+    assert_eq!(chart.lines.len(), 1);
+    assert_eq!(chart.label.as_str(), "Up: 180 KB/s");
+    assert_eq!(chart.lines[0].series.points, points);
+    assert!(!chart.lines[0].dashed);
+    r.network.as_mut().unwrap().up = None;
+    assert!(overview(&r).network.unwrap().chart.is_none());
+    r.network.as_mut().unwrap().down = Some(alder_proc::BytesPerSec::new(0));
+    let chart = overview(&r).network.unwrap().chart.unwrap();
+    assert_eq!(chart.lines.len(), 1);
+    assert_eq!(chart.label.as_str(), "Down: 0 B/s");
+}
+
+#[test]
+fn comparative_meters_announce_the_reading_not_the_fraction_of_the_scale() {
+    let page = named("overview-building");
+    let consumers = page.consumers.unwrap();
+    let rust = &consumers.using_most[0];
+    let cpu = rust.processor.as_ref().unwrap().meter.as_ref().unwrap();
+    assert_eq!(cpu.value, Permille::FULL);
+    assert_eq!(cpu.label.as_str(), "processor: 50%");
+    let memory = rust.memory.as_ref().unwrap().meter.as_ref().unwrap();
+    assert_eq!(memory.value.get(), 637);
+    assert_eq!(memory.label.as_str(), "memory: 5.1 GB");
+    let quota = page.groves[0]
+        .processor
+        .as_ref()
+        .unwrap()
+        .meter
+        .as_ref()
+        .unwrap();
+    assert_eq!(quota.label.as_str(), "processor: 100% of limit");
 }

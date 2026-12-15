@@ -124,7 +124,7 @@ pub enum MemoryUse {
     },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) struct Totals {
     pub cpu: Option<CpuLoad>,
     pub memory: Option<Bytes>,
@@ -147,9 +147,28 @@ impl Readings {
         rates_between(&before, &after, elapsed).ok().map(|r| r.cpu)
     }
 
-    fn totals<'a>(&self, paths: impl Iterator<Item = &'a CgroupPath>) -> Totals {
+    fn totals(&self, owner: &GroupKey, scopes: &BTreeMap<&CgroupPath, GroupKey>) -> Totals {
         let mut totals = None;
-        for path in paths {
+        for (&path, key) in scopes {
+            if key != owner {
+                continue;
+            }
+            // Cgroup counters include every descendant. A parent's figures
+            // cannot be attributed to it alone if another owner is inside;
+            // suppress the aggregate rather than show a partial sum.
+            if scopes
+                .iter()
+                .any(|(child, other)| other != owner && child.starts_with(path))
+            {
+                return Totals::default();
+            }
+            // Nested scopes of the same app are covered by its outer scope.
+            if scopes
+                .iter()
+                .any(|(&outer, other)| other == owner && outer != path && path.starts_with(outer))
+            {
+                continue;
+            }
             let cpu = self.cpu_at(path);
             let memory = self.cgroups.lookup(path).map(|r| r.usage.memory);
             totals = Some(match totals {
@@ -163,33 +182,49 @@ impl Readings {
                 },
             });
         }
-        totals.unwrap_or(Totals {
-            cpu: None,
-            memory: None,
-        })
+        totals.unwrap_or_default()
     }
 
     pub(crate) fn accounts(&self) -> Accounts {
-        let mut totals = BTreeMap::new();
+        let mut scopes = BTreeMap::new();
         let mut apps = Vec::new();
         let mut groves = Vec::new();
-        for (key, app) in &self.apps {
-            totals.insert(GroupKey::App(key.clone()), self.totals(app.scopes.iter()));
-            apps.extend(app.scopes.iter().map(|path| AppScope {
-                app: key.clone(),
-                cgroup: path.clone(),
-            }));
-        }
+        // Match attribute's first-owner tie break. An app launched inside
+        // a grove belongs to that grove, including in the process partition.
         for (key, grove) in &self.groves {
-            totals.insert(
-                GroupKey::Grove(key.clone()),
-                self.totals(std::iter::once(&grove.cgroup)),
-            );
+            scopes
+                .entry(&grove.cgroup)
+                .or_insert_with(|| GroupKey::Grove(key.clone()));
             groves.push(GroveCgroup {
                 grove: key.clone(),
                 cgroup: grove.cgroup.clone(),
             });
         }
+        for (key, app) in &self.apps {
+            for path in &app.scopes {
+                if self.groves.values().any(|g| path.starts_with(&g.cgroup)) {
+                    continue;
+                }
+                scopes
+                    .entry(path)
+                    .or_insert_with(|| GroupKey::App(key.clone()));
+                apps.push(AppScope {
+                    app: key.clone(),
+                    cgroup: path.clone(),
+                });
+            }
+        }
+        let totals = self
+            .apps
+            .keys()
+            .cloned()
+            .map(GroupKey::App)
+            .chain(self.groves.keys().cloned().map(GroupKey::Grove))
+            .map(|owner| {
+                let totals = self.totals(&owner, &scopes);
+                (owner, totals)
+            })
+            .collect();
         Accounts {
             groups: attribute(&self.processes, &apps, &groves),
             totals,
@@ -209,23 +244,40 @@ impl Readings {
                     let scale = grove
                         .processor_limit
                         .map_or_else(|| self.capacity(), MilliCores::load);
+                    let share = Percent::of(used.get(), scale);
+                    let reading = if grove.processor_limit.is_some() {
+                        format!("{share} of limit")
+                    } else {
+                        share.to_string()
+                    };
                     ProcessorUse {
                         used,
                         limit: grove.processor_limit,
-                        meter: meter(SeriesSlot::Processor, used.get(), scale),
+                        meter: meter(SeriesSlot::Processor, used.get(), scale, reading),
                     }
                 });
                 let memory = totals
                     .and_then(|t| t.memory)
                     .map(|used| match grove.memory_limit {
-                        Some(limit) if limit.get() != 0 => MemoryUse::Limited {
-                            figure: size_of(used, limit),
-                            meter: meter(SeriesSlot::Memory, used.get(), limit.get()),
-                        },
-                        _ => MemoryUse::Unlimited {
-                            figure: size(used),
-                            meter: meter(SeriesSlot::Memory, used.get(), self.memory.total.get()),
-                        },
+                        Some(limit) if limit.get() != 0 => {
+                            let figure = size_of(used, limit);
+                            MemoryUse::Limited {
+                                figure,
+                                meter: meter(SeriesSlot::Memory, used.get(), limit.get(), figure),
+                            }
+                        }
+                        _ => {
+                            let figure = size(used);
+                            MemoryUse::Unlimited {
+                                figure,
+                                meter: meter(
+                                    SeriesSlot::Memory,
+                                    used.get(),
+                                    self.memory.total.get(),
+                                    figure,
+                                ),
+                            }
+                        }
                     });
                 GroveView {
                     key: key.clone(),
@@ -335,13 +387,17 @@ impl Readings {
                 .saturating_mul(10);
             figure(
                 Percent::of(cpu.get(), self.capacity()),
-                meter(SeriesSlot::Processor, cpu.get(), axis),
+                SeriesSlot::Processor,
+                cpu.get(),
+                axis,
             )
         });
         let memory = totals.memory.map(|bytes| {
             figure(
                 size(bytes),
-                meter(SeriesSlot::Memory, bytes.get(), self.row_scale.memory.get()),
+                SeriesSlot::Memory,
+                bytes.get(),
+                self.row_scale.memory.get(),
             )
         });
         Some(Consumer {
@@ -363,9 +419,14 @@ impl MilliCores {
     }
 }
 
-fn meter(slot: SeriesSlot, part: u64, whole: u64) -> Option<Meter> {
+fn meter(
+    slot: SeriesSlot,
+    part: u64,
+    whole: u64,
+    reading: impl std::fmt::Display,
+) -> Option<Meter> {
     let value = Permille::of(part, whole)?;
-    let label = Label::new(format!("{}: {}", slot.token(), Percent::of(part, whole))).ok()?;
+    let label = Label::new(format!("{}: {reading}", slot.token())).ok()?;
     Some(Meter {
         value,
         tint: Tint::Series(slot),
@@ -373,10 +434,13 @@ fn meter(slot: SeriesSlot, part: u64, whole: u64) -> Option<Meter> {
     })
 }
 
-fn figure(value: impl ToString, meter: Option<Meter>) -> Figure {
+fn figure(value: impl ToString, slot: SeriesSlot, part: u64, axis: u64) -> Figure {
+    // The bar is comparative. Announce the reading, not the bar's fill.
+    let text = Text::new(value.to_string());
+    let meter = meter(slot, part, axis, text.as_str());
     let low = meter.as_ref().is_some_and(|m| m.value.get() < 30);
     Figure {
-        text: Text::new(value.to_string()),
+        text,
         sub: None,
         meter,
         level: if low { Level::Low } else { Level::Normal },
