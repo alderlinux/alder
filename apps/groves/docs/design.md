@@ -44,7 +44,9 @@ The mockups use Alder's [v3](https://github.com/alderlinux/alder/blob/main/desig
 
 **Belongs to the style and may change:** colours, radii, type, shadows, the monogram tiles' look, pill shapes, icons, exact pixel sizes, and whether cards sit in a grid or a list.
 
-![Groves: four groves as cards](design/08-groves.png)
+**Native window references (owner, 15 December 2026).** [08j–08m in both schemes](../../../design/milestones.md#native-groves-windows) take precedence for the overview, first run, detail and New grove. They show the app without the desktop. Use the older scenes below for the other states and flows. Keep the short Open labels and the grove name initial. The distribution picker uses distribution initials.
+
+![All groves: work is Default and rust-dev has focus](../../../design/mockups/08j-groves-overview.png)
 
 | Image | Shows |
 | --- | --- |
@@ -91,7 +93,7 @@ Groves
 
 A card is 16 px of padding around three rows, 14 px apart: identity (44 px), stats (64 px), actions (32 px). Card radius 12, inner strip radius 9.
 
-1. **Mark**: the distribution monogram, 44 px.
+1. **Mark**: the grove name initial in the distribution colour, 44 px.
 2. **Name**, 16 px semibold, with a **Default** chip when new terminal tabs open in this grove.
 3. **Distribution and image**: the release in words, then the short image name in the monospace face.
 4. **State**: a pill with a word and a dot. Colour is the second cue, never the only one.
