@@ -588,6 +588,7 @@ dependencies = [
 name = "alder-terminal-model"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
  "alder-view",
  "groves-core",
  "proptest",

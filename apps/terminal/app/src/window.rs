@@ -294,14 +294,10 @@ fn session_event(id: PaneId, report: Report) -> Event {
         Report::Output => Event::Output(id),
         Report::Mark(mark) => Event::Mark(id, mark),
         Report::DirectoryUri(uri) => {
-            let local = uri
-                .and_then(|uri| glib::filename_from_uri(&uri).ok())
-                .filter(|(_, host)| {
-                    host.as_ref()
-                        .is_none_or(|name| name == "localhost" || name == &glib::host_name())
-                });
-            match local {
-                Some((dir, _)) => Event::Directory(id, dir),
+            match uri
+                .and_then(|uri| crate::paths::directory(&uri, &groves_core::location::Place::Host))
+            {
+                Some(dir) => Event::Directory(id, dir),
                 None => Event::DirectoryCleared(id),
             }
         }
@@ -582,6 +578,12 @@ impl Window {
     fn add(&mut self, id: PaneId, grid: Grid) -> Result<(), String> {
         let widget = grid.widget().ok_or("session has no grid")?;
         widget.add_css_class("terminal-grid");
+        let place = self.state.place(id).ok_or("missing pane")?;
+        #[cfg(feature = "fixture")]
+        let fixture = self.fixture;
+        #[cfg(not(feature = "fixture"))]
+        let fixture = false;
+        crate::paths::install(&grid, &widget, place, fixture, &self.tokens)?;
         let send = self.send.clone();
         widget.connect_has_focus_notify(move |widget| {
             if widget.has_focus() {

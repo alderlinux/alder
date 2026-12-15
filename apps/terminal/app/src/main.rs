@@ -10,6 +10,7 @@ mod gutter;
 mod header;
 mod menu;
 mod panes;
+mod paths;
 mod search;
 mod window;
 

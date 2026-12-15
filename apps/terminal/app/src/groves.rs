@@ -9,6 +9,13 @@ use libadwaita::{gio, glib};
 pub use lookup::{INITIAL, Lookup, Lookups, WAIT};
 use std::{cell::Cell, rc::Rc, time::Instant};
 
+pub fn roots(home: std::path::PathBuf) -> groves_core::location::Roots {
+    groves_core::location::Roots {
+        groves: home.join("Groves"),
+        home,
+    }
+}
+
 pub enum Read {
     Default,
     Named(GroveName, Placement),

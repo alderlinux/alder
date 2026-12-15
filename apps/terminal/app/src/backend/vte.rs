@@ -29,6 +29,9 @@ fn rgba(c: alder_tokens::Rgba) -> gdk::RGBA {
     gdk::RGBA::new(r, g, b, a)
 }
 
+// VTE requires PCRE2_MULTILINE in addition to its UTF defaults.
+const PCRE2_MULTILINE: u32 = 0x0000_0400;
+
 impl Grid {
     pub fn new(style: Style) -> Self {
         let terminal = Terminal::new();
@@ -46,6 +49,43 @@ impl Grid {
         grid.terminal.search_set_wrap_around(true);
         grid.apply(style);
         grid
+    }
+
+    /// Match a whole whitespace-delimited candidate, never the path part of
+    /// a URI. VTE owns wrapping, hover underline and OSC 8 cell identity.
+    pub(crate) fn path_probe<F: Fn() + 'static>(
+        &self,
+        clear: F,
+    ) -> Result<impl Fn(f64, f64) -> Option<(String, String)> + use<F>, String> {
+        let terminal = &self.terminal;
+        terminal.set_allow_hyperlink(true);
+        let flags = vte4::ffi::VTE_REGEX_FLAGS_DEFAULT.unsigned_abs() | PCRE2_MULTILINE;
+        let regex = Regex::for_match(
+            r"(?<!\S)(?=[^\s:]*[./])[\p{L}\p{N}._+~/-]++(?::[0-9]{1,10}){0,2}(?!\S)",
+            flags,
+        )
+        .map_err(|e| e.to_string())?;
+        let tag = terminal.match_add_regex(&regex, 0);
+        terminal.match_set_cursor_name(tag, "pointer");
+        terminal.connect_contents_changed(move |_| clear());
+        let weak = terminal.downgrade();
+        Ok(move |x, y| {
+            let term = weak.upgrade()?;
+            if !term.is_mapped()
+                || !term.allows_hyperlink()
+                || term.check_hyperlink_at(x, y).is_some()
+            {
+                return None;
+            }
+            let (text, id) = term.check_match_at(x, y);
+            if id != tag {
+                return None;
+            }
+            Some((
+                text?.into(),
+                term.property::<Option<String>>("current-directory-uri")?,
+            ))
+        })
     }
 
     /// Replay output only, once the grid has its actual width. No child or PTY.
@@ -199,8 +239,6 @@ impl Backend for Grid {
             return false;
         }
         if self.query != query {
-            // VTE requires PCRE2_MULTILINE in addition to its UTF defaults.
-            const PCRE2_MULTILINE: u32 = 0x0000_0400;
             let flags = vte4::ffi::VTE_REGEX_FLAGS_DEFAULT.unsigned_abs() | PCRE2_MULTILINE;
             let Ok(regex) = Regex::for_search(&glib::Regex::escape_string(query), flags) else {
                 return false;
