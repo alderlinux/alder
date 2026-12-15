@@ -43,7 +43,9 @@ Booted the unmodified base through a fresh 120 GiB qcow2 overlay on QEMU 10.2.1/
 
 **Why not Titanoboa first?** [Bluefin's workflow][bluefin] pins [Titanoboa][titan] to assemble live media. Its [non-LTS Anaconda hook][hook] hides accounts, uses `ostreecontainer` from local storage with signature verification disabled, then switches to a registry in `%post`. Image Builder's native `bootc` example avoids that extra switch. Don't copy Bluefin's trust settings.
 
-## #997 rehearsal, not results
+## #997 rehearsal
+
+**Not installable on the evidence so far.** The [offline attempts](evidence/first-boot/rehearsal.md) include a timeout and a separate, confirmed WebUI failure after storage setup. A successful pre-commit cancellation, layer metadata check or emulator exit is **not** a successful install. [#1065](https://github.com/alderlinux/alder/issues/1065) tracks the first failing operation. The checks below remain the acceptance criteria.
 
 Disposable file-backed UEFI VMs only, read-only ISO, **no host storage or passthrough**, no NIC through second boot. Record recipe, commands, package/tool and firmware versions, ISO hash, runtime and payload digests, `T` and redacted logs. Fail closed on any mismatch.
 
