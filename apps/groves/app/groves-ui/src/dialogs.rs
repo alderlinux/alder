@@ -638,7 +638,8 @@ fn new_grove_sheet(
                             "<tt>~/Groves/{name}</tt>, kept apart from your home"
                         ));
                     }
-                    _ => home.set_subtitle("Kept apart from your home"),
+                    _ if home.is_active() => home.set_subtitle("Kept apart from your home"),
+                    _ => home.set_subtitle("Shares your home on this computer"),
                 }
             }
             if ok {
@@ -911,7 +912,10 @@ mod tests {
         }
         name.set_text("sample");
         home.set_active(false);
-        assert!(!home.subtitle().unwrap().contains("~/Groves/"));
+        assert_eq!(
+            home.subtitle().as_deref(),
+            Some("Shares your home on this computer")
+        );
         home.set_active(true);
         assert!(home.subtitle().unwrap().contains("~/Groves/sample"));
         for (card, distro) in cards.iter().zip(CURATED) {
