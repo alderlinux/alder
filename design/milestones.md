@@ -238,7 +238,7 @@ the battery.
 
 ![M1: Groves 0.1](mockups/m1-4-groves-early.png)
 
-Groves ships first, on Flathub, for any distribution. In 0.1 it is a list.
+This early drawing predates the native packaging decision. Flathub distribution is parked.
 
 **Decided after this image was drawn (owner, 10 December 2026): Groves 0.1 ships the cards of the full
 design ([`08-groves.png`](mockups/08-groves.png)), not this list.** The seven points below still apply, read
@@ -247,8 +247,8 @@ effort in 0.1: it works where VS Code and its Dev Containers extension are on th
 where it cannot. Of the "Not yet" line, only export and the grove chip in the shell still hold.
 
 - **S** The window lists every grove with its monogram, name, distribution and state in a word.
-- **S** Each row has Open in Terminal and Open in VS Code, in that order, and a delete button that asks first.
-- **S** Open in Terminal opens Alder Terminal inside that grove; the tab title begins with the grove's name. A stopped
+- **S** Each card has Open terminal and Open VS Code, in that order, and a delete action that asks first.
+- **S** Open terminal opens Alder Terminal inside that grove; the tab title begins with the grove's name. A stopped
   grove is started first, and its row then reads Running.
 - **S** New grove creates one from a short list of distributions and a name.
 - **S** A box that was made with Distrobox appears in the list and can be opened the same way.
@@ -257,7 +257,34 @@ where it cannot. Of the "Not yet" line, only export and the grove chip in the sh
   on the host.
 - Not yet: cards, statistics, updates, export, the detail view, the grove chip in the shell.
 
-**Depends on:** Podman's REST socket and its event stream; Alder Terminal accepting a command to run.
+**Depends on:** Podman's REST socket and its event stream; the grove handoff to Alder Terminal.
+
+### Native Groves windows
+
+Owner-approved on 15 December 2026. These are **designs**, not screenshots. Each pair shows the same
+1440 × 840 window in light and warm charcoal. Use these for the native layout, labels and marks where
+older drawings differ. Keep the seven points above and the other [card states](mockups/08h-groves-states.png).
+The figures and names are examples, not defaults. Never add a reading, action or grove just to match a picture.
+
+#### 08j · [All groves](mockups/08j-groves-overview.png) · [Charcoal](mockups/08j-groves-overview-dark.png)
+
+- **S** The name initial, distribution, state and actions belong to the same grove. The neutral Default marker stays on work when keyboard focus moves to rust-dev. Only the focused card highlights its enabled primary action.
+- **L** Align the header, cards and totals beside the 212 px sidebar. At normal text size, fit two columns at 1260 × 556 with a 16 px gap. Align the four metric cells between cards and aim for 32 px actions. Reflow before clipping.
+
+#### 08k · [First run](mockups/08k-groves-first-run.png) · [Charcoal](mockups/08k-groves-first-run-dark.png)
+
+- **S** Show the Groves icon, explanation, New grove, three starting points and the Podman and Distrobox hint. Omit the empty Groves subgroup.
+- **L** Centre the title, copy and primary action on the same axis. The three distribution tiles have equal widths and separate captions.
+
+#### 08l · [Grove detail](mockups/08l-groves-detail.png) · [Charcoal](mockups/08l-groves-detail-dark.png)
+
+- **S** Group actions with the grove identity. Keep usage, exports, maintenance and properties distinct. No flat zero graph for missing history.
+- **L** Align the resource tiles and two columns with the page edges. Keep numeric values prominent, with limits and check age legible below.
+
+#### 08m · [New grove](mockups/08m-groves-new.png) · [Charcoal](mockups/08m-groves-new-dark.png)
+
+- **S** Keep six choices, another image, name, options and the actual source reference in one sheet. Selection has a check mark distinct from keyboard focus.
+- **L** Use a compact three-by-two grid at full width and a common inset for the sections and footer. Reflow when narrow without hiding controls.
 
 ---
 
