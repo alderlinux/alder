@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name={{Name}}
+Comment={{Name}}
+Exec=alder-{{name}}
+Icon=dev.alderlinux.{{Name}}
+Terminal=false
+Categories=Utility;GTK;
+DBusActivatable=true
+StartupNotify=true

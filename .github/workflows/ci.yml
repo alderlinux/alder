@@ -60,6 +60,8 @@ jobs:
         run: cargo xtask taste tokens
       - name: The claims in docs/verification.md match the tests
         run: cargo xtask claims
+      - name: Fixture strings are in the mockup they copy (warning only until the tree is clean, #336)
+        run: cargo xtask fixtures
 
   # Ring 0 and 1 crates (and tools) that are affected, and nothing that links a toolkit: a plain
   # runner, no system libraries.
@@ -92,6 +94,8 @@ jobs:
           "$HOME/.cargo/bin/rustup" toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --no-fail-fast ${{ needs.plan.outputs.outer_args }}
+      - name: "cargo xtask new-app generates an app that builds, tests and passes the graph (#336)"
+        run: ALDER_NEW_APP_E2E=1 cargo test --locked -p xtask a_generated_app
 
   # `cargo xtask shot` (docs/design-parity.md): the gallery in light and dark, as artefacts.
   gallery-shots:
