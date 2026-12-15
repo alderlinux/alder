@@ -5,6 +5,7 @@ pub mod scripted;
 pub mod search;
 pub mod vte;
 
+use alder_terminal_model::Foreground;
 use alder_tokens::{TerminalColours, Tokens};
 use libadwaita::gtk;
 use std::process::ExitStatus;
@@ -13,6 +14,7 @@ use std::rc::Rc;
 /// An argv, not shell text. Environment entries supplement the inherited environment.
 /// Never log these fields or the grid contents.
 pub struct Launch {
+    host_shell: bool,
     pub program: String,
     pub args: Vec<String>,
     pub environment: Vec<(String, String)>,
@@ -23,6 +25,7 @@ impl Launch {
     /// The host shell only. Choosing between host and grove belongs to the caller.
     pub fn shell() -> Self {
         Self {
+            host_shell: true,
             program: std::env::var("SHELL")
                 .ok()
                 .filter(|path| std::path::Path::new(path).is_absolute())
@@ -36,6 +39,7 @@ impl Launch {
     /// The validated name is a single argv element, never shell text.
     pub fn enter(name: &groves_core::kernel::GroveName) -> Self {
         Self {
+            host_shell: false,
             program: "groves".into(),
             args: vec!["enter".into(), name.as_str().into()],
             environment: Vec::new(),
@@ -103,6 +107,8 @@ pub enum Direction {
 pub trait Backend {
     /// Start once. Asynchronous failure is delivered to the listener.
     fn spawn(&mut self, launch: Launch, notify: Listener) -> Result<(), StartError>;
+    /// Fresh evidence for a close request or its answer, never inferred from output.
+    fn foreground(&self) -> Foreground;
     /// A display-free replay has no widget.
     fn widget(&self) -> Option<gtk::Widget>;
     fn apply(&mut self, style: Style);

@@ -3,6 +3,17 @@ use alder_view::{Chip, ViewError};
 use proptest::prelude::*;
 use std::collections::BTreeSet;
 
+// Exercise removal and focus through the actual confirmation path.
+pub(super) fn confirmed(state: &mut State, event: Event) -> Command {
+    let command = state.event(event);
+    if let Some((id, dialog)) = state.close_question() {
+        assert_eq!(command, Command::None);
+        state.event(Event::CloseAnswered(id, dialog.confirm().id.clone()))
+    } else {
+        command
+    }
+}
+
 fn leaves(tree: &Tree, ids: &mut Vec<PaneId>) {
     match tree {
         Tree::Pane(s) => ids.push(s.id),
@@ -97,7 +108,8 @@ proptest! {
                 }
                 _ => None,
             };
-            let (next, cmd) = step(state, event);
+            let mut next = state;
+            let cmd = confirmed(&mut next, event);
             assert_valid(&next);
             if let Some((owner, allowed)) = expected {
                 prop_assert!(allowed.contains(&next.tabs[&owner].selected));
@@ -140,12 +152,12 @@ fn closing_a_pane_focuses_the_near_edge_of_its_sibling() {
     let c = split(&mut state, b, Axis::Horizontal);
     // a | (b | c): closing b promotes c, not the equally close a.
     for (closed, expected) in [(a, b), (b, c), (c, b)] {
-        let (focused, _) = step(state.clone(), Event::FocusPane(closed));
-        let (next, _) = step(focused, Event::ClosePane(closed));
+        let (mut next, _) = step(state.clone(), Event::FocusPane(closed));
+        confirmed(&mut next, Event::ClosePane(closed));
         assert_eq!(next.focused(), Some(expected));
     }
-    let (next, _) = step(state, Event::ClosePane(b));
-    assert_eq!(next.focused(), Some(c));
+    confirmed(&mut state, Event::ClosePane(b));
+    assert_eq!(state.focused(), Some(c));
 }
 
 #[test]
@@ -197,7 +209,7 @@ fn a_background_finish_waits_for_other_panes_and_a_visit_acknowledges_it() {
     visited.event(Event::FocusTab(tab));
     assert_eq!(mark(&visited, tab), Activity::Running);
     visited.event(Event::NewTab(Target::Host));
-    visited.event(Event::ClosePane(a));
+    confirmed(&mut visited, Event::ClosePane(a));
     assert_eq!(mark(&visited, tab), Activity::Quiet);
     state.event(Event::SessionExited(a));
     assert_eq!(mark(&state, tab), Activity::Finished);
@@ -331,7 +343,7 @@ proptest! {
         state.event(Event::PreviousTab);
         prop_assert_eq!(state.focused(), Some(here));
         prop_assert_eq!(mark(&state, TabId(next)), Activity::Quiet);
-        state.event(Event::CloseCurrent);
+        confirmed(&mut state, Event::CloseCurrent);
         let before = state.clone();
         state.event(Event::Output(here));
         prop_assert_eq!(&state, &before);

@@ -216,7 +216,7 @@ The adapter tests exercise stale, failed and successful empty replies. Not prove
 | TM7 `path_is_total_and_confined` | The path recogniser returns for every input; a path recognised in a grove's session resolves under that grove's home or is refused. | Not written. Planned: property-tested and fuzzed (#373); rests on P3b. |
 | TM8 `door_is_a_new_tab` | A door produces exactly the events a new tab in that place and folder produces; a refused argument changes nothing. | Not written. Planned: tested per case (#479); rests on OP3. |
 | TM9 `offer_once` | The first-run offer is shown at most once per account, and state that cannot be read counts as "already shown". | Not written. Planned: property-tested (#375). |
-| TM10 `no_silent_kill` | No close command is produced for a session with a running command without the dialog's answer for that close. | Not written. Planned: property-tested (#759). |
+| TM10 `no_silent_kill` | No close command is produced for a session with a running command without the dialog's answer for that close. | Property-tested in `alder-terminal-model` (`tm10_no_silent_kill`): track pane membership independently through pane, tab and window requests, idle, busy, unknown and missing reports, cancellation, stale answers, focus changes and exits. Examples cover group changes and waiting panes. This tests the decision, not PTY sampling or GTK delivery. |
 
 Assumed, not proved: that VTE interprets what programs print as a terminal should, that `groves enter` places the child in the grove named, and that the shell sends the marks Alder's profile is written to send.
 

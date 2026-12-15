@@ -123,6 +123,6 @@ fn sibling_is_visible_and_only_a_hidden_end_at_threshold_notifies() {
         .mark(id, Mark::Coalesced(Status(1)), NOTIFY_AFTER)
         .unwrap();
     assert!(block.notification.is_none() && block.elapsed.is_none());
-    state.event(Event::ClosePane(id));
+    crate::tests::confirmed(&mut state, Event::ClosePane(id));
     assert!(state.mark(id, Mark::Prompt, NOTIFY_AFTER).is_none());
 }

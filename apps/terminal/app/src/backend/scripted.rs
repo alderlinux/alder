@@ -1,18 +1,20 @@
 //! Deterministic session for window tests. A test advances the tape one frame at a time.
 
 use super::search::{Error, Scrollback};
-use super::{Backend, Direction, Launch, Listener, Report, StartError, Style};
+use super::{Backend, Direction, Foreground, Launch, Listener, Report, StartError, Style};
 use libadwaita::gtk;
 use std::collections::VecDeque;
 use std::{ops::Range, rc::Rc};
 
 pub enum Frame {
+    Foreground(Foreground),
     Output(String),
     Event(Report),
 }
 
 pub struct Scripted {
     tape: VecDeque<Frame>,
+    foreground: Foreground,
     notify: Option<Listener>,
     pub launch: Option<Launch>,
     pub style: Option<Style>,
@@ -25,6 +27,7 @@ impl Scripted {
     pub fn new(tape: impl IntoIterator<Item = Frame>) -> Self {
         Self {
             tape: tape.into_iter().collect(),
+            foreground: Foreground::Unknown,
             notify: None,
             launch: None,
             style: None,
@@ -39,6 +42,7 @@ impl Scripted {
             return false;
         };
         match self.tape.pop_front() {
+            Some(Frame::Foreground(job)) => self.foreground = job,
             Some(Frame::Output(text)) => {
                 self.output.push_str(&text);
                 notify(Report::Output);
@@ -65,6 +69,10 @@ impl Backend for Scripted {
         self.launch = Some(launch);
         self.notify = Some(notify);
         Ok(())
+    }
+
+    fn foreground(&self) -> Foreground {
+        self.foreground
     }
 
     fn widget(&self) -> Option<gtk::Widget> {
@@ -134,11 +142,43 @@ mod tests {
 
     fn launch() -> Launch {
         Launch {
+            host_shell: false,
             program: "not-an-executable".into(),
             args: vec!["two words".into()],
             environment: vec![("LANG".into(), "C".into())],
             directory: Some("/work".into()),
         }
+    }
+
+    #[test]
+    fn foreground_is_explicit_and_sampled_again_on_answer() {
+        use alder_terminal_model::{Command, Event, State, Target, step, step_with_foregrounds};
+        let mut session = Scripted::new([
+            Frame::Foreground(Foreground::Busy),
+            Frame::Foreground(Foreground::Unknown),
+            Frame::Foreground(Foreground::Idle),
+        ]);
+        session.spawn(launch(), Rc::new(|_| {})).unwrap();
+        let (state, Command::Start(pane, _)) = step(State::default(), Event::NewTab(Target::Host))
+        else {
+            panic!()
+        };
+        let mut sample = |expected| {
+            assert!(session.advance());
+            assert_eq!(session.foreground(), expected);
+            [(pane, session.foreground())].into()
+        };
+        let (state, _) =
+            step_with_foregrounds(state, Event::CloseFocused, &sample(Foreground::Busy));
+        let (id, dialog) = state.close_question().unwrap();
+        let yes = Event::CloseAnswered(id, dialog.confirm().id.clone());
+        let (state, command) = step_with_foregrounds(state, yes, &sample(Foreground::Unknown));
+        assert_eq!(command, Command::None);
+        assert_eq!(state.focused(), Some(pane));
+        assert!(state.close_question().is_none());
+        let (_, command) =
+            step_with_foregrounds(state, Event::CloseFocused, &sample(Foreground::Idle));
+        assert_eq!(command, Command::CloseWindow);
     }
 
     #[test]

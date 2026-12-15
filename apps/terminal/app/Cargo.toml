@@ -29,6 +29,7 @@ alder-terminal-model = { path = "../model" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf-dfa"] }
 vte4 = { version = "0.10", features = ["v0_78"] }
+rustix = { version = "1", default-features = false, features = ["std", "termios"] }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
 tracing = { version = "0.1", default-features = false, features = ["std"] }

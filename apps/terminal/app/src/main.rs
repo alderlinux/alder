@@ -34,6 +34,8 @@ struct Options {
     show_search: bool,
     #[cfg(feature = "fixture")]
     show_blocks: bool,
+    #[cfg(feature = "fixture")]
+    show_close: bool,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -67,6 +69,8 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         show_search: false,
         #[cfg(feature = "fixture")]
         show_blocks: false,
+        #[cfg(feature = "fixture")]
+        show_close: false,
     })
 }
 
@@ -107,6 +111,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         options.show_menu = name == "new-tab-menu";
         options.show_search = name == "search-open";
         options.show_blocks = name == "three-tabs";
+        options.show_close = name == "close-running";
         return Ok(options);
     }
     prepare(model::State::default(), scheme)
@@ -194,6 +199,8 @@ mod tests {
         );
         let split = parse(&args(&["--fixture", "three-splits"])).unwrap();
         assert!(split.fixture && !split.show_menu && split.state.is_split());
+        let close = parse(&args(&["--fixture", "close-running"])).unwrap();
+        assert!(close.show_close && close.state == split.state);
         let search = parse(&args(&["--fixture", "search-open"])).unwrap();
         assert!(search.show_search && search.state == split.state);
         let tabs = parse(&args(&["--fixture", "three-tabs"])).unwrap();
