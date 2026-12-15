@@ -272,7 +272,7 @@ pub fn export(
 }
 
 /// The captions from 08c are display copy, not an image or package manager lookup.
-fn distribution_caption(distro: &Distro) -> (char, &'static str) {
+pub(crate) fn distribution_caption(distro: &Distro) -> (char, &'static str) {
     match distro.title {
         "Ubuntu 26.04 LTS" => ('U', "apt · long-term support"),
         "Fedora 45" => ('F', "dnf · Alder’s own base"),

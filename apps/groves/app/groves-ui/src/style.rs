@@ -1,8 +1,9 @@
 //! Groves' stylesheet: the kit's (`alder_ui`, which carries the palette, the monogram, chip,
 //! status pill, empty state and toast) and, on top of it, the rules for what only Groves draws
 //! (the sidebar, the card, the stats strip). Those are written here against the kit's named colours
-//! and the tokens' radii and type sizes; none is a value of Groves' own.
+//! and the tokens' sizes; Groves-specific measurements follow the approved app mockups.
 
+use crate::widgets::CARD_INSET;
 use alder_tokens::Tokens;
 use alder_ui::appearance;
 use alder_ui::AppScheme;
@@ -28,6 +29,9 @@ pub fn install() {
         alder_ui::widgets::register_dev_icons();
     }
     if let Some(display) = gtk::gdk::Display::default() {
+        // Register the packaged artwork before constructing either Groves mark.
+        gtk::IconTheme::for_display(&display)
+            .add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/icons"));
         let provider = gtk::CssProvider::new();
         provider.load_from_string(&groves_rules(&tokens));
         gtk::style_context_add_provider_for_display(
@@ -57,17 +61,27 @@ pub fn install() {
 fn groves_rules(t: &Tokens) -> String {
     let card = t.radius("card");
     let control = t.radius("control");
-    let chip = t.radius("chip");
+    let app = |name| t.app(name).unwrap_or_default();
+    let mark = app("app-icon");
+    let header = app("header-height");
+    let tool = app("tool");
+    let wc = app("window-control");
+    let wc_gap = app("window-control-gap");
+    let row = app("row-height");
+    let row_pad = app("row-pad");
+    let row_gap = app("row-gap");
+    let side_pad = app("sidebar-pad");
+    let dot = app("pill-dot");
+    let meter = app("meter-height");
     let pill = t.radius("pill");
     let ty = |n: &str| t.type_size(n);
-    let (caption, small, body, body_lg, title, heading, display) = (
+    let (caption, small, body, body_lg, title, heading) = (
         ty("caption"),
         ty("small"),
         ty("body"),
         ty("body-lg"),
         ty("title"),
         ty("heading"),
-        ty("display"),
     );
     format!(
         r#"
@@ -75,21 +89,36 @@ fn groves_rules(t: &Tokens) -> String {
 .groves-mono {{ font-size: {small}px; }}
 
 /* Sidebar */
-.groves-sidebar {{ background: @sidebar_bg_color; border-right: 1px solid @sidebar_border_color; }}
-.groves-sidebar-heading {{ font-size: {caption}px; font-weight: 700; letter-spacing: 0.06em; color: @alder-ink-3; margin: 14px 12px 4px 12px; }}
-.groves-sidebar row {{ border-radius: {control}px; margin: 1px 8px; padding: 4px 6px; min-height: 36px; }}
-.groves-sidebar row:selected {{ background: @alder-accent-soft; color: @alder-accent-text; }}
+.groves-sidebar {{ background: @sidebar_bg_color; }}
+list.groves-sidebar {{ padding: 3px {side_pad}px; }}
+.groves-mark {{ -gtk-icon-size: {mark}px; }}
+.groves-sidebar-heading, .groves-start {{ font-size: {caption}px; font-weight: 620; letter-spacing: 0.04em; color: @alder-ink-2; }}
+.groves-sidebar-heading {{ margin-top: 6px; }}
+.groves-sidebar row {{ border-radius: {control}px; margin: 0 0 {row_gap}px; padding: 0 {row_pad}px; min-height: {row}px; }}
+.groves-sidebar row:selected {{ background: @alder-accent-soft; color: @alder-accent-text; font-weight: 560; }}
 .groves-sidebar row:hover:not(:selected) {{ background: @alder-fill-1; }}
-.groves-dot {{ min-width: 8px; min-height: 8px; border-radius: {pill}px; background: @alder-ink-3; opacity: 0.45; }}
+.groves-caption {{ font-size: {small}px; }}
+.groves-sidebar levelbar trough, .groves-sidebar levelbar block {{ min-height: {meter}px; padding: 0; margin: 0; }}
+.groves-sidebar levelbar block.filled {{ background: @alder-ok; }}
+.groves-dot {{ min-width: {dot}px; min-height: {dot}px; border-radius: {pill}px; background: @alder-ink-3; opacity: 0.45; }}
 .groves-dot.running {{ background: @alder-ok; opacity: 1; }}
 .groves-dot.busy {{ background: @accent_bg_color; opacity: 1; }}
 .groves-dot.attention {{ background: @alder-danger; opacity: 1; }}
 .groves-dot.warn {{ background: @alder-warn; opacity: 1; }}
 
 /* Card */
-.groves-card {{ background: @card_bg_color; border-radius: {card}px; border: 1px solid @alder-hairline; padding: 16px; }}
-.groves-card.focused, .groves-card:focus-within {{ border: 2px solid @accent_bg_color; padding: 15px; }}
-.groves-card.dimmed {{ opacity: 0.55; }}
+.groves-grid {{ padding: 0 28px; }}
+.groves-narrow .groves-grid {{ padding: 0 12px; }}
+.groves-narrow .groves-stats .groves-stat {{ padding: 10px 2px 0 6px; }}
+.groves-slot {{ padding: 0; border-radius: {card}px; }}
+.groves-card {{ background: @card_bg_color; border-radius: {card}px; padding: {CARD_INSET}px; box-shadow: 0 0 0 1px @alder-hairline; }}
+.groves-slot:focus, .groves-slot:focus-within {{ outline: 2px solid @alder-accent; outline-offset: 0; box-shadow: 0 0 0 5px @alder-accent-soft; }}
+.groves-card.dimmed > * {{ opacity: 0.55; }}
+.groves-card .alder-mono.lg {{ font-size: 22px; border-radius: {card}px; }}
+.groves-sidebar .alder-mono, .groves-card .alder-mono, .groves-starter .alder-mono {{
+  background-image: linear-gradient(alpha(currentColor, 0.12), transparent 45%, alpha(@alder-hairline, 0.9));
+  box-shadow: inset 0 1px alpha(currentColor, 0.22), inset 0 0 0 1px @alder-hairline, 0 1px 2px @alder-hairline; }}
+.groves-card .alder-tag {{ box-shadow: inset 0 0 0 1px @alder-hairline; }}
 
 /* New grove: keep the radio's keyboard and checked state; draw the check at the end. */
 .groves-distribution {{ background: @card_bg_color; border: 1px solid @alder-hairline; border-radius: {card}px; padding: 12px 9px; }}
@@ -102,20 +131,24 @@ fn groves_rules(t: &Tokens) -> String {
 .groves-tick {{ background: @accent_bg_color; color: @accent_fg_color; border-radius: {pill}px; opacity: 0; }}
 .groves-distribution:checked .groves-tick {{ opacity: 1; }}
 
-/* Header bar: soft rounded buttons, square window controls */
-headerbar {{ box-shadow: none; }}
-headerbar button:not(.suggested-action) {{ border-radius: {chip}px; background: @alder-fill-2; box-shadow: none; }}
-headerbar windowcontrols button {{ border-radius: {chip}px; min-width: 30px; min-height: 30px; }}
-headerbar windowcontrols.end {{ border-left: 1px solid @alder-hairline; padding-left: 6px; margin-left: 6px; }}
-.groves-card-name {{ font-size: {title}px; font-weight: 600; }}
+/* The main window's two native header bars, not the dialogs. */
+headerbar.groves-header {{ min-height: {header}px; padding-top: 0; padding-bottom: 0; box-shadow: none; }}
+.groves-header windowcontrols button {{ min-width: {wc}px; min-height: {wc}px; padding: 0; border-radius: {pill}px; }}
+.groves-header windowcontrols.end {{ border-left: 1px solid @alder-hairline; padding: 0 8px 0 12px; margin: 6px 0 6px 8px; }}
+.groves-header windowcontrols button + button {{ margin-left: calc({wc_gap}px - 3px); }}
+.groves-header button.alder-tool:checked {{ background: @alder-fill-2; color: @alder-ink; }}
+.groves-card-name {{ font-size: {title}px; font-weight: 640; letter-spacing: -0.012em; }}
 .groves-card-sub {{ color: @alder-ink-2; font-size: {body}px; }}
+.groves-card-sub.groves-mono {{ font-size: {small}px; }}
 
 /* Stats strip */
-.groves-stats {{ border: 1px solid @alder-hairline; border-radius: {control}px; background: @alder-fill-1; }}
-.groves-stat {{ padding: 8px 14px; }}
+.groves-stats {{ box-shadow: inset 0 0 0 1px @alder-hairline; border-radius: {control}px; background: @alder-fill-1; }}
+.groves-stats .groves-stat {{ padding: 10px 4px 0 12px; }}
+.groves-stats .groves-stat + .groves-stat {{ border-left: 1px solid @alder-hairline; }}
+.groves-stats .groves-stat-label {{ font-size: 10px; font-weight: 620; }}
+.groves-stats .groves-stat-sub {{ font-size: {caption}px; }}
 .groves-stat-card .groves-stat {{ padding: 14px 16px; }}
 .groves-stat-card {{ background: @card_bg_color; border-radius: {control}px; border: 1px solid @alder-hairline; }}
-.groves-stat-sep {{ min-width: 1px; background: @alder-hairline; }}
 .groves-stat-label {{ font-size: {caption}px; font-weight: 600; letter-spacing: 0.06em; color: @alder-ink-2; }}
 .groves-stat-value {{ font-size: {body_lg}px; font-weight: 600; font-feature-settings: "tnum"; }}
 .groves-stat-value.warn {{ color: @alder-warn-text; }}
@@ -129,7 +162,7 @@ headerbar windowcontrols.end {{ border-left: 1px solid @alder-hairline; padding-
 .groves-history-row {{ padding: 6px 4px; }}
 
 /* Block that replaces the stats strip (same height) */
-.groves-block {{ border: 1px solid @alder-hairline; border-radius: {control}px; background: @alder-fill-1; padding: 10px 14px; }}
+.groves-block {{ border: 1px solid @alder-hairline; border-radius: {control}px; background: @alder-fill-1; padding: 8px 12px; }}
 .groves-block.accent {{ background: @alder-accent-soft; }}
 .groves-block.warn {{ background: @alder-warn-soft; }}
 .groves-block.danger {{ background: @alder-danger-soft; }}
@@ -138,23 +171,29 @@ headerbar windowcontrols.end {{ border-left: 1px solid @alder-hairline; padding-
 .groves-block progressbar trough {{ min-height: 4px; }}
 .groves-block progressbar progress {{ min-height: 4px; }}
 
-/* Buttons on cards */
-.groves-action {{ border-radius: {control}px; background: @alder-fill-2; padding: 6px 12px; min-height: 22px; font-weight: 500; box-shadow: none; }}
-.groves-action:hover {{ background: @alder-fill-3; }}
-.groves-action.suggested-action {{ background: @accent_bg_color; color: @accent_fg_color; }}
-.groves-count {{ background: @alder-fill-3; border-radius: {pill}px; padding: 0 7px; font-size: {small}px; font-weight: 600; }}
-.groves-card:focus-within .open-terminal {{ background: @accent_bg_color; color: @accent_fg_color; }}
-.groves-card:focus-within .open-terminal:hover {{ background: @accent_bg_color; }}
+/* The slot can itself hold keyboard focus. Keep each button's own outline too. */
+.groves-more > button {{ min-height: {tool}px; min-width: {tool}px; padding: 0; border-radius: {control}px; color: @alder-ink-2; }}
+.groves-more > button:not(:hover):not(:checked) {{ background: transparent; box-shadow: none; }}
+.groves-count {{ background: @alder-paper-raised; color: @alder-warn-text; border-radius: {pill}px; min-height: 18px; padding: 0 5px; margin-right: -4px; font-size: {caption}px; font-weight: 650; }}
+.groves-slot:focus .open-terminal:not(:disabled), .groves-slot:focus-within .open-terminal:not(:disabled) {{ background: @alder-accent; color: @alder-accent-ink; }}
 
 /* Page chrome */
-.groves-title {{ font-size: {heading}px; font-weight: 700; }}
-.groves-footer {{ color: @alder-ink-2; font-size: {body}px; padding: 10px 20px; border-top: 1px solid @alder-hairline; }}
-.groves-hero {{ font-size: {display}px; font-weight: 700; }}
+.groves-title {{ font-size: {heading}px; font-weight: 560; letter-spacing: -0.015em; }}
+.groves-footer {{ color: @alder-ink-2; font-size: {small}px; padding: 0 16px 0 28px; min-height: 33px; border-top: 1px solid @alder-hairline; }}
 .groves-muted {{ color: @alder-ink-2; }}
 .groves-faint {{ color: @alder-ink-3; }}
 .groves-kv-key {{ color: @alder-ink-3; font-size: {small}px; }}
-.groves-option-card {{ background: @card_bg_color; border: 1px solid @alder-hairline; border-radius: {control}px; padding: 10px 12px; }}
-.groves-option-card:checked, .groves-option-card.selected {{ border: 2px solid @accent_bg_color; padding: 9px 11px; }}
+
+/* First run */
+.groves-hero-mark {{ -gtk-icon-shadow: 0 8px 16px alpha(@alder-hairline, 1.8); }}
+.groves-hero {{ font-size: 34px; font-weight: 480; letter-spacing: -0.018em; margin-top: 22px; }}
+.groves-intro {{ font-size: 14.5px; line-height: 1.35; color: @alder-ink-2; margin-top: 10px; }}
+button.alder-btn.groves-create {{ min-height: 38px; padding: 0 18px; margin-top: 22px; box-shadow: 0 1px 2px @alder-hairline; }}
+.groves-start {{ margin: 34px 0 12px; }}
+button.groves-starter {{ background: @card_bg_color; box-shadow: 0 0 0 1px @alder-hairline; border-radius: {card}px; padding: 0 12px; font-weight: normal; }}
+button.groves-starter:hover {{ background: @alder-fill-1; }}
+.groves-starter .alder-mono.lg {{ min-width: 34px; min-height: 34px; border-radius: {control}px; }}
+.groves-hint {{ color: @alder-ink-2; font-size: {small}px; }}
 "#
     )
 }
@@ -162,6 +201,19 @@ headerbar windowcontrols.end {{ border-left: 1px solid @alder-hairline; padding-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyboard_focus_emphasises_only_an_enabled_primary() {
+        let rules = groves_rules(&Tokens::load().unwrap());
+        for focus in [":focus", ":focus-within"] {
+            let slot = format!(".groves-slot{focus}");
+            assert!(rules
+                .lines()
+                .any(|line| line.contains(&slot)
+                    && line.contains("outline: 2px solid @alder-accent;")));
+            assert!(rules.contains(&format!("{slot} .open-terminal:not(:disabled)")));
+        }
+    }
 
     #[test]
     fn stat_values_keep_tabular_figures() {
@@ -177,7 +229,14 @@ mod tests {
     fn card_image_stat_headings_and_limits_use_the_second_ink() {
         let tokens = Tokens::load().expect("the tokens parse");
         let rules = groves_rules(&tokens);
-        for selector in [".groves-card-sub", ".groves-stat-label", ".groves-stat-sub"] {
+        for selector in [
+            ".groves-card-sub",
+            ".groves-stat-label",
+            ".groves-stat-sub",
+            ".groves-footer",
+            ".groves-muted",
+            ".groves-intro",
+        ] {
             let prefix = format!("{selector} {{");
             let rule = rules
                 .lines()
