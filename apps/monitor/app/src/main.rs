@@ -41,7 +41,15 @@ fn parse(args: &[String]) -> Result<Options, String> {
                     return Err("specify only one fixture".into());
                 }
                 let name = it.next().ok_or("missing fixture name")?;
-                fixture = Some(model::fixtures::named(name).ok_or("unknown fixture")?);
+                let state = model::fixtures::named(name).ok_or("unknown fixture")?;
+                // Until #352 draws the Overview, never capture the empty page
+                // as evidence for a populated model fixture (#874).
+                if state.readings.is_some() {
+                    return Err(format!(
+                        "cannot display {name}: Overview is not implemented"
+                    ));
+                }
+                fixture = Some(state);
             }
             "--gapplication-service" => service = true,
             _ => return Err("unknown argument".into()),
@@ -72,7 +80,12 @@ fn main() -> ExitCode {
     let options = match parse(&args) {
         Ok(options) => options,
         Err(message) => {
-            tracing::error!(%message, "cannot start Monitor");
+            let usage = if cfg!(feature = "fixture") {
+                "alder-monitor [--scheme system|light|dark] [--fixture empty]"
+            } else {
+                "alder-monitor [--scheme system|light|dark]"
+            };
+            tracing::error!(%message, usage, "cannot start Monitor");
             return ExitCode::from(2);
         }
     };
@@ -153,6 +166,15 @@ mod tests {
         assert!(options(&["--fixture", "unknown"]).is_err());
         assert!(options(&["--fixture", "empty", "--fixture", "empty"]).is_err());
         assert!(options(&["--fixture", "empty", "--gapplication-service"]).is_err());
+    }
+
+    #[cfg(feature = "fixture")]
+    #[test]
+    fn populated_fixtures_never_silently_display_the_empty_scaffold() {
+        for name in ["overview-building", "overview-quiet"] {
+            assert!(matches!(options(&["--fixture", name]), Err(reason)
+                if reason.contains(name) && reason.contains("cannot display")));
+        }
     }
 
     #[cfg(not(feature = "fixture"))]
