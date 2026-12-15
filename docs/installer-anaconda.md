@@ -24,6 +24,8 @@ Booted the unmodified base through a fresh 120 GiB qcow2 overlay on QEMU 10.2.1/
 
 **Separate #1002 input check.** The [source archive and OCI input notes](evidence/first-boot/builder-inputs.md) record the guest loop test, Image Builder version, imported Fedora base and a failed build without dependency access. This is not an offline installation result.
 
+**Private assembly, 15 December 2026.** The [media inspection and cancellation drill](evidence/first-boot/media.md) records the non-dev payload build, offline assembly, generated kernel arguments and two manifest representations. In a separate no-NIC VM, WebUI reached target review and cancellation left both full disk hashes unchanged. The original release manifest was retained alongside a local tar representation. Check both separately. These checks do not establish what Anaconda deploys.
+
 ## Minimal prototype
 
 1. **Builder.** Follow the [migration guide][migration], not the old `bootc-image-builder --type iso` command. Use `image-builder build` with `generic-iso` (`bootc-generic-iso` is [an alias][alias]). `--bootc-ref` names the **installer runtime**, not the OS to deploy. A bootable live filesystem alone is not an installer.
