@@ -16,6 +16,8 @@ members = [
     "apps/editor/app",
     "apps/files/model",
     "apps/files/app",
+    "apps/monitor/model",
+    "apps/monitor/app",
     "apps/settings/model",
     "apps/settings/app",
     "apps/terminal/model",

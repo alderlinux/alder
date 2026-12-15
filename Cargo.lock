@@ -395,6 +395,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-monitor"
+version = "0.1.0"
+dependencies = [
+ "alder-domain",
+ "alder-log",
+ "alder-monitor-model",
+ "alder-ui",
+ "libadwaita",
+ "tracing",
+]
+
+[[package]]
+name = "alder-monitor-model"
+version = "0.1.0"
+dependencies = [
+ "alder-view",
+]
+
+[[package]]
 name = "alder-notifyd"
 version = "0.1.0"
 dependencies = [

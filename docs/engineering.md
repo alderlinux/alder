@@ -90,6 +90,8 @@ Crates in **bold** exist today. The rest are planned; each is created by the iss
 | **`alder-editor`** | edge | app | The Editor app: an `AdwApplication` (`dev.alderlinux.Editor`) with one window in Alder's colours; `--scheme`, and with the `fixture` feature `--fixture`. Data in `apps/editor/data/`. |
 | **`alder-files-model`** | core | model | The file browser's state, reducer and empty fixture, with its view expressed as `alder-view` data. |
 | **`alder-files`** | edge | app | The Files window (`dev.alderlinux.Files`), styled by `alder-ui`; accepts `--scheme` and, with the `fixture` feature, `--fixture empty`. Data in `apps/files/data/`. |
+| **`alder-monitor-model`** | core | model | Monitor's state, `step` and `empty` fixture. `view` returns an `alder-view` empty state without sampling the machine. |
+| **`alder-monitor`** | edge | app | The Monitor window (`dev.alderlinux.Monitor`), styled by `alder-ui`; accepts `--scheme` and, with the `fixture` feature, `--fixture empty`. Data in `apps/monitor/data/`. |
 | **`alder-terminal-model`** | core | model | Terminal's state, reducer and empty fixture. Its view is plain `alder-view` data. |
 | **`alder-terminal`** | edge | app | The Terminal window (`dev.alderlinux.Terminal`), styled by `alder-ui`; accepts `--scheme` and, with the `fixture` feature, `--fixture empty`. Data in `apps/terminal/data/`. |
 
