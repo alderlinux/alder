@@ -1235,20 +1235,8 @@ fn detail_page(
     ));
     identity.append(&names);
     head.append(&identity);
-    let actions = adw::WrapBox::builder()
-        .child_spacing(16)
-        .line_spacing(8)
-        .valign(gtk::Align::Center)
-        .build();
-    let row = action_row(view, id, sender, true);
-    while let Some(child) = row.first_child() {
-        row.remove(&child);
-        // Leave out the expanding spacer: Stop/Start belongs with the Open actions.
-        if child.is::<gtk::Box>() && child.first_child().is_none() {
-            continue;
-        }
-        actions.append(&child);
-    }
+    let actions = action_row(view, id, sender, true);
+    actions.set_child_spacing(16);
     head.append(&actions);
     page.append(&head);
     // Stat cards: the four of the card, with a bar, lines and limits added.
@@ -1486,7 +1474,7 @@ fn detail_page(
         let i = id.clone();
         rb.connect_clicked(move |_| tx.emit(Msg::AskReset(i.clone())));
     }
-    rb.add_css_class("groves-action");
+    rb.add_css_class("alder-btn");
     reset.add_suffix(&rb);
     if !g.def.adopted {
         maint.add(&reset);
@@ -1500,7 +1488,7 @@ fn detail_page(
         .valign(gtk::Align::Center)
         .sensitive(view.actions.delete)
         .build();
-    db.add_css_class("groves-action");
+    db.add_css_class("alder-btn");
     db.add_css_class("destructive-action");
     {
         let tx = sender.input_sender().clone();
@@ -1889,10 +1877,7 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
         };
         // The split can now collapse below the minimum width of wide
         // property tables. Keep those scrollable without widening the header.
-        if matches!(
-            screen,
-            Screen::Detail(..) | Screen::Apps(_) | Screen::Images(_)
-        ) {
+        if matches!(screen, Screen::Apps(_) | Screen::Images(_)) {
             let viewport = gtk::ScrolledWindow::builder()
                 .child(&child)
                 .vscrollbar_policy(gtk::PolicyType::Never)
