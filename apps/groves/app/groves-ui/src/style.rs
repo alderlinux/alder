@@ -75,6 +75,7 @@ fn groves_rules(t: &Tokens) -> String {
     let meter = app("meter-height");
     let pill = t.radius("pill");
     let ty = |n: &str| t.type_size(n);
+    let display = ty("display");
     let (caption, small, body, body_lg, title, heading) = (
         ty("caption"),
         ty("small"),
