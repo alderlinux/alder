@@ -11,7 +11,64 @@ From the repository root, run the tests without QEMU, firmware or media:
 python3 -B -m unittest discover -v -s tools/first-boot
 ```
 
+## Private builder inputs (#1002)
+
+The [runtime](runtime/Containerfile) is a separate Fedora 45 x86-64 Anaconda
+environment, not the Alder OS or a development overlay. It is for the
+[disposable builder](../../docs/installer-anaconda.md#private-iso-builder)
+only. Never use the workstation's container store, keys or disks. No host
+privileges are needed for the source tests above.
+
+1. In a fresh builder, verify the [pinned inputs](../../docs/evidence/first-boot/builder-inputs.md)
+   and pre-load `quay.io/fedora/fedora-bootc:45` locally. Only fetch upstream
+   dependencies. The runtime context is just the three files in `runtime/`,
+   **not** the repository or the payload source tree. Use `podman build
+   --pull=never -t localhost/alder-runtime:probe` with that directory as
+   the context. Check the RPM versions, one matching kernel and initramfs,
+   live and Anaconda dracut modules, EFI files and Anaconda default target.
+2. Separately build the verified source archive with `--pull=never --target
+   release --build-arg ALDER_BUILD=private-8198625`. Name the result
+   `localhost/alder:private-8198625` once in this fresh store. This local
+   name must match [the defaults](runtime/interactive-defaults.ks) exactly.
+   Do not substitute a tag for a digest check. Changing revision requires
+   reviewing the source archive, recipe, name, defaults and tests together.
+3. Disconnect the builder from the network. Check both manifest digests again.
+   With both images in the builder's store, the proposed Image Builder 92
+   arguments are:
+
+   ```text
+   build --output-dir /output --output-name alder --with-manifest --with-buildlog
+     --bootc-ref localhost/alder-runtime:probe
+     --bootc-installer-payload-ref localhost/alder:private-8198625
+     --bootc-default-fs ext4 generic-iso
+   ```
+
+   The filesystem flag is for the image build, not an instruction to partition
+   an installation target. `ghcr.io/alderlinux/alder:testing` is only the
+   installed system's future reference. Do not fetch or publish that tag.
+4. Before attaching any result to a test guest, verify the embedded image
+   against the release digest, inspect the actual boot entry and defaults,
+   and compare ISO size and SHA-256 before and after transfer. Reject any
+   discrepancy. Keep artifacts private. Discard the builder and virtual
+   storage even on failure. Follow the cancellation procedure below first.
+
+The tests pin the entire source defaults and boot menu and check the declared
+container inputs. They do not inspect a generated ISO, prove that Anaconda
+uses those defaults, or establish offline operation. Record each untested
+step as such; see [review #1033](https://github.com/alderlinux/alder/issues/1033).
+
 ## What was checked
+
+**Runtime only, 14 December 2026.** The three source files here built in a
+fresh Fedora 45 builder with the pinned base, restricted dependency access
+and `--pull=never --layers=false`. The build checked the three Fedora EFI
+files, required executables and both dracut modules. In the resulting
+container with no network, checked the Anaconda default target, the single
+bootc source/target line, locked root and absence of an `install` account.
+The RPM query returned `anaconda-core-45.30-1.fc45`, `anaconda-webui-90-1.fc45`,
+`dracut-live-111-5.fc45`, `firefox-162.0-1.fc45`, `gnome-kiosk-51.0-1.fc45`
+and `bootc-1.17.1-1.fc45`. This does not establish that the UI starts or that
+an account can be created. The runtime is not the release payload.
 
 On 2026-12-14, a separate smoke test called `launch()` twice on Ubuntu under
 WSL2, with QEMU 10.2.1, OVMF 2025.11 and an isolated headless Sway display.
