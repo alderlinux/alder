@@ -1153,6 +1153,35 @@ fn running_since(secs: i64) -> Option<String> {
     t.format("%H:%M").ok().map(|s| s.to_string())
 }
 
+fn detail_label(text: &str, classes: &[&str]) -> gtk::Label {
+    let text = label(text, classes);
+    text.set_wrap(true);
+    text.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    text
+}
+
+fn detail_metric(stat: &Stat, spark: Option<&Spark>) -> StatCell {
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    root.add_css_class("groves-stat-card");
+    root.append(&label(stat.label, &["groves-stat-label"]));
+    let value = detail_label("", &["groves-stat-value"]);
+    value.set_hexpand(true);
+    let reading = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    reading.append(&value);
+    if let Some(line) = spark {
+        // Reserve space beside the reading only when a line can be drawn.
+        reading.append(&line.area);
+    }
+    root.append(&reading);
+    let sub = detail_label("", &["groves-stat-sub"]);
+    sub.set_vexpand(true);
+    sub.set_valign(gtk::Align::End);
+    root.append(&sub);
+    let cell = StatCell { root, value, sub };
+    cell.set(stat);
+    cell
+}
+
 fn detail_page(
     app: &App,
     rendered: &mut Rendered,
@@ -1166,22 +1195,32 @@ fn detail_page(
     let page = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(18)
-        .margin_start(24)
-        .margin_end(24)
-        .margin_top(8)
+        .margin_start(28)
+        .margin_end(28)
+        .margin_top(18)
         .margin_bottom(24)
         .build();
-    // Header.
-    let head = gtk::Box::builder().spacing(16).build();
-    head.append(&tile_widget(view.monogram, view.tile, "large"));
+    page.add_css_class("groves-detail");
+    // Keep the mark and identity together when the actions need their own line.
+    let head = adw::WrapBox::builder()
+        .child_spacing(16)
+        .line_spacing(12)
+        .wrap_policy(adw::WrapPolicy::Natural)
+        .build();
+    let identity = gtk::Box::builder().spacing(16).hexpand(true).build();
+    identity.append(&tile_widget(view.monogram, view.tile, "large"));
     let names = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::Center)
         .hexpand(true)
         .spacing(2)
         .build();
-    let line = gtk::Box::builder().spacing(10).build();
-    line.append(&label(&view.name, &["groves-title"]));
+    let line = adw::WrapBox::builder()
+        .child_spacing(10)
+        .line_spacing(4)
+        .wrap_policy(adw::WrapPolicy::Natural)
+        .build();
+    line.append(&detail_label(&view.name, &["groves-detail-name"]));
     line.append(&pill_widget(&view.pill));
     names.append(&line);
     let since = match (&g.state, g.started_at) {
@@ -1190,86 +1229,103 @@ fn detail_page(
             .unwrap_or_default(),
         _ => String::new(),
     };
-    names.append(&label(&format!("{}{since}", view.title), &["groves-muted"]));
-    head.append(&names);
-    head.append(&action_row(view, id, sender, true));
+    names.append(&detail_label(
+        &format!("{}{since}", view.title),
+        &["groves-muted"],
+    ));
+    identity.append(&names);
+    head.append(&identity);
+    let actions = adw::WrapBox::builder()
+        .child_spacing(16)
+        .line_spacing(8)
+        .valign(gtk::Align::Center)
+        .build();
+    let row = action_row(view, id, sender, true);
+    while let Some(child) = row.first_child() {
+        row.remove(&child);
+        // Leave out the expanding spacer: Stop/Start belongs with the Open actions.
+        if child.is::<gtk::Box>() && child.first_child().is_none() {
+            continue;
+        }
+        actions.append(&child);
+    }
+    head.append(&actions);
     page.append(&head);
     // Stat cards: the four of the card, with a bar, lines and limits added.
+    let metrics = gtk::Box::builder()
+        .spacing(12)
+        .homogeneous(true)
+        .vexpand(false)
+        .build();
     let mut cells = Vec::new();
     let mut extras = None;
     match &view.middle {
         Middle::Stats(stats) => {
-            let row = gtk::Box::builder().spacing(12).homogeneous(true).build();
-            let (cpu_spark, mem_spark, bar) = (Spark::new(), Spark::new(), Bar::new());
-            let disk_note = label("", &["groves-stat-sub"]);
-            let when_note = label("", &["groves-stat-sub"]);
+            let (cpu_spark, mem_spark) = (Spark::new(), Spark::new());
+            let running = matches!(g.state, State::Running);
+            let [disk, cpu, memory, updates] = stats.as_ref();
+            let disk = detail_metric(disk, None);
+            let cpu = detail_metric(cpu, running.then_some(&cpu_spark));
+            let memory = detail_metric(memory, running.then_some(&mem_spark));
+            let updates = detail_metric(updates, None);
+            let ex = Extras {
+                cpu: cpu_spark,
+                mem: mem_spark,
+                bar: Bar::new(),
+                cpu_note: cpu.sub.clone(),
+                memory_note: memory.sub.clone(),
+                disk_note: detail_label("", &["groves-stat-sub"]),
+                when_note: detail_label("", &["groves-stat-sub"]),
+            };
+            disk.sub.set_visible(false);
+            disk.root.append(&ex.bar.area);
+            disk.root.append(&ex.disk_note);
+            updates.root.append(&ex.when_note);
             let host = app.engine();
             let can_change = !g.def.adopted
                 && host
                     .as_ref()
                     .is_some_and(|e| groves_core::limits::can_update(e.client.podman_semver()));
-            for (n, s) in stats.iter().enumerate() {
-                let cell = stat_cell(s);
-                let holder = gtk::Overlay::builder().hexpand(true).build();
-                holder.add_css_class("groves-stat-card");
-                holder.set_child(Some(&cell.root));
-                let spark_for = |sp: &Spark| {
-                    sp.area.set_halign(gtk::Align::End);
-                    sp.area.set_valign(gtk::Align::Start);
-                    sp.area.set_margin_top(22);
-                    if matches!(g.state, State::Running) {
-                        holder.add_overlay(&sp.area);
-                    }
-                };
-                let limit_row = |text: String| {
-                    let r = gtk::Box::builder().spacing(8).margin_top(6).build();
-                    let t = label(&text, &["groves-stat-sub"]);
-                    t.set_hexpand(true);
-                    r.append(&t);
-                    if can_change {
-                        let b = gtk::Button::with_label("Change");
-                        b.add_css_class("flat");
-                        b.add_css_class("groves-link");
-                        let tx = sender.input_sender().clone();
-                        let i = id.clone();
-                        b.connect_clicked(move |_| tx.emit(Msg::AskLimits(i.clone())));
-                        r.append(&b);
-                    }
-                    cell.root.append(&r);
-                };
-                match n {
-                    0 => {
-                        cell.sub.set_visible(false);
-                        cell.root.append(&bar.area);
-                        cell.root.append(&disk_note);
-                    }
-                    1 => {
-                        spark_for(&cpu_spark);
-                        limit_row(cpu_limit(
-                            g.def.options.cpu_limit,
-                            host.as_ref().map(|e| e.info.cpus),
-                        ));
-                    }
-                    2 => {
-                        spark_for(&mem_spark);
-                        limit_row(memory_limit(
-                            g.def.options.memory_limit,
-                            host.as_ref().map(|e| e.info.mem_total),
-                        ));
-                    }
-                    _ => cell.root.append(&when_note),
+            let limit_row = |cell: &StatCell, text: String| {
+                let r = gtk::Box::builder()
+                    .spacing(8)
+                    .valign(gtk::Align::End)
+                    .vexpand(true)
+                    .build();
+                let t = detail_label(&text, &["groves-stat-sub"]);
+                t.set_hexpand(true);
+                r.append(&t);
+                if can_change {
+                    let b = gtk::Button::with_label("Change");
+                    b.add_css_class("flat");
+                    b.add_css_class("groves-link");
+                    let tx = sender.input_sender().clone();
+                    let i = id.clone();
+                    b.connect_clicked(move |_| tx.emit(Msg::AskLimits(i.clone())));
+                    r.append(&b);
                 }
-                row.append(&holder);
-                cells.push(cell);
-            }
-            page.append(&row);
-            let ex = Extras {
-                cpu: cpu_spark,
-                mem: mem_spark,
-                bar,
-                disk_note,
-                when_note,
+                cell.root.append(&r);
             };
+            limit_row(
+                &cpu,
+                cpu_limit(g.def.options.cpu_limit, host.as_ref().map(|e| e.info.cpus)),
+            );
+            limit_row(
+                &memory,
+                memory_limit(
+                    g.def.options.memory_limit,
+                    host.as_ref().map(|e| e.info.mem_total),
+                ),
+            );
+            // Reflow four equal cards into two equal pairs in a narrower pane.
+            for (left, right) in [(&disk, &cpu), (&memory, &updates)] {
+                let pair = gtk::Box::builder().spacing(12).homogeneous(true).build();
+                pair.append(&left.root);
+                pair.append(&right.root);
+                metrics.append(&pair);
+            }
+            cells = vec![disk, cpu, memory, updates];
+            page.append(&metrics);
             refresh_extras(app, g, &ex);
             extras = Some(ex);
         }
@@ -1284,32 +1340,52 @@ fn detail_page(
     }
     // Two columns: upkeep on the left, facts and history on the right.
     let columns = gtk::Box::builder()
-        .spacing(18)
+        .spacing(16)
+        .margin_top(2)
         .homogeneous(true)
         .valign(gtk::Align::Start)
         .build();
     let left = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
+        .spacing(20)
         .valign(gtk::Align::Start)
         .build();
     let right = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
+        .spacing(20)
         .valign(gtk::Align::Start)
         .build();
     // Details.
-    let details = adw::PreferencesGroup::builder().title("Details").build();
-    let kv = |k: &str, v: &str| {
-        let r = adw::ActionRow::builder()
-            .title(k)
-            .subtitle(v)
-            .subtitle_selectable(true)
-            .build();
-        r.add_css_class("property");
-        r
+    let details = adw::PreferencesGroup::builder().title("DETAILS").build();
+    details.add_css_class("groves-properties");
+    let keys = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    let key = |text: &str| {
+        let k = label(text, &["groves-muted"]);
+        k.set_width_request(84);
+        keys.add_widget(&k);
+        k
     };
-    details.add(&kv("Base image", g.def.image.as_str()));
+    let property = |k: &str, value: &gtk::Label| {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        row.add_css_class("groves-property");
+        let key = key(k);
+        row.append(&key);
+        value.set_selectable(true);
+        value.set_hexpand(true);
+        value.update_relation(&[gtk::accessible::Relation::LabelledBy(&[key.upcast_ref()])]);
+        row.append(value);
+        adw::PreferencesRow::builder()
+            .title(k)
+            .child(&row)
+            .focusable(false)
+            .activatable(false)
+            .build()
+    };
+    let kv = |k: &str, v: &str| property(k, &detail_label(v, &[]));
+    details.add(&property(
+        "Base image",
+        &detail_label(g.def.image.as_str(), &["mono", "groves-mono"]),
+    ));
     // Shown with `~`, as people write it.
     let home = app.engine().map_or_else(String::new, |e| {
         let full = groves_core::spec::grove_home(&g.def, &e.host);
@@ -1318,10 +1394,11 @@ fn detail_page(
             _ => full,
         }
     });
-    let home_text = if g.def.options.own_home {
-        format!("{home} · its own")
-    } else {
-        format!("{home} · shared with this computer")
+    let home_text = match (home.is_empty(), g.def.options.own_home) {
+        (true, true) => "Its own".to_owned(),
+        (true, false) => "Shared with this computer".to_owned(),
+        (false, true) => format!("{home} · its own"),
+        (false, false) => format!("{home} · shared with this computer"),
     };
     details.add(&kv("Home", &home_text));
     details.add(&kv(
@@ -1346,8 +1423,7 @@ fn detail_page(
         }
     }
     let tabs = adw::SwitchRow::builder()
-        .title("New tabs")
-        .subtitle("Open new terminal tabs here")
+        .title("Open new terminal tabs here")
         .active(view.is_default)
         .build();
     {
@@ -1360,11 +1436,13 @@ fn detail_page(
             }
         });
     }
+    tabs.add_prefix(&key("New tabs"));
     details.add(&tabs);
     right.append(&details);
     // History.
     if !g.history.is_empty() {
-        let history = adw::PreferencesGroup::builder().title("History").build();
+        let history = adw::PreferencesGroup::builder().title("HISTORY").build();
+        history.add_css_class("groves-history");
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
@@ -1381,7 +1459,7 @@ fn detail_page(
             r.add_prefix(&dot);
             r.add_suffix(&label(
                 &groves_core::history::when(now, e.at, offset),
-                &["groves-faint"],
+                &["groves-muted"],
             ));
             history.add(&r);
         }
@@ -1389,7 +1467,7 @@ fn detail_page(
     }
     // Maintenance.
     let maint = adw::PreferencesGroup::builder()
-        .title("Maintenance")
+        .title("MAINTENANCE")
         .build();
     let reset = adw::ActionRow::builder()
         .title("Reset to the base image")
@@ -1408,6 +1486,7 @@ fn detail_page(
         let i = id.clone();
         rb.connect_clicked(move |_| tx.emit(Msg::AskReset(i.clone())));
     }
+    rb.add_css_class("groves-action");
     reset.add_suffix(&rb);
     if !g.def.adopted {
         maint.add(&reset);
@@ -1421,6 +1500,7 @@ fn detail_page(
         .valign(gtk::Align::Center)
         .sensitive(view.actions.delete)
         .build();
+    db.add_css_class("groves-action");
     db.add_css_class("destructive-action");
     {
         let tx = sender.input_sender().clone();
@@ -1448,11 +1528,30 @@ fn detail_page(
         .vexpand(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .build();
-    let clamp = adw::Clamp::builder()
-        .maximum_size(1100)
+    // The breakpoint follows the pane, not the window (the sidebar may collapse).
+    let pane = adw::BreakpointBin::builder()
+        .width_request(360)
+        .height_request(200)
         .child(&scroll)
         .build();
-    clamp.upcast()
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        920.0,
+        adw::LengthUnit::Sp,
+    ));
+    narrow.add_setter(
+        &columns,
+        "orientation",
+        Some(&gtk::Orientation::Vertical.to_value()),
+    );
+    narrow.add_setter(&columns, "homogeneous", Some(&false.to_value()));
+    narrow.add_setter(
+        &metrics,
+        "orientation",
+        Some(&gtk::Orientation::Vertical.to_value()),
+    );
+    pane.add_breakpoint(narrow);
+    pane.upcast()
 }
 
 /// What the detail view draws that is not a text: refreshed in place.
@@ -1460,6 +1559,8 @@ struct Extras {
     cpu: Spark,
     mem: Spark,
     bar: Bar,
+    cpu_note: gtk::Label,
+    memory_note: gtk::Label,
     disk_note: gtk::Label,
     when_note: gtk::Label,
 }
@@ -1471,6 +1572,17 @@ fn refresh_extras(app: &App, g: &crate::app::Grove, ex: &Extras) {
     ex.mem.set(groves_core::stats::scaled(
         &g.mem_series.values(),
         g.def.options.memory_limit.unwrap_or(0),
+    ));
+    // Avoid repeating a configured limit, but keep measuring/stopped states,
+    // host core counts and any differing limit reported by the live sample.
+    ex.cpu_note.set_visible(
+        !matches!(g.state, State::Running)
+            || g.cpu_tenths.is_none()
+            || g.def.options.cpu_limit.is_none(),
+    );
+    ex.memory_note.set_visible(crate::detail::show_memory_note(
+        g.memory.map(|m| m.limit),
+        g.def.options.memory_limit,
     ));
     let disk = g.disk(&app.image_sizes);
     ex.bar.set(disk.share());
@@ -1503,7 +1615,7 @@ fn exported_group(
     sender: &ComponentSender<App>,
 ) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
-        .title("Exported to this desktop")
+        .title("EXPORTED TO THIS DESKTOP")
         .build();
     for item in app
         .exports
@@ -1516,8 +1628,17 @@ fn exported_group(
         .title("Export an app or command…")
         .activatable(true)
         .build();
-    add.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
-    add.add_suffix(&label("Ctrl E", &["groves-faint"]));
+    let plus = gtk::Image::from_icon_name("list-add-symbolic");
+    plus.set_valign(gtk::Align::Center);
+    plus.add_css_class("groves-export-icon");
+    add.add_prefix(&plus);
+    add.add_css_class("groves-add-export");
+    if let (Ok(ctrl), Ok(e)) = (
+        alder_view::Keycap::new("Ctrl"),
+        alder_view::Keycap::new("E"),
+    ) {
+        add.add_suffix(&alder_ui::widgets::keycaps(&[ctrl, e]));
+    }
     let tx = sender.input_sender().clone();
     let i = id.clone();
     add.connect_activated(move |_| tx.emit(Msg::AskExport(i.clone())));

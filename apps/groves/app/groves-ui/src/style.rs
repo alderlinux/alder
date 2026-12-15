@@ -161,6 +161,26 @@ headerbar.groves-header {{ min-height: {header}px; padding-top: 0; padding-botto
 .groves-history-dot.latest {{ background: @alder-ok; border-color: @alder-ok; }}
 .groves-history-row {{ padding: 6px 4px; }}
 
+.groves-detail .alder-mono.xl {{ font-size: {display}px; border-radius: {card}px; }}
+.groves-detail-name {{ font-size: calc({heading}px * 1.2); font-weight: 600; letter-spacing: -0.02em; }}
+.groves-detail .groves-stat-card, .groves-detail list.boxed-list {{ border: none; border-radius: {card}px; box-shadow: 0 0 0 1px @alder-hairline; }}
+.groves-detail .groves-stat-card {{ background: @card_bg_color; min-height: 68px; padding: 14px 16px; }}
+.groves-detail .groves-stat-value {{ font-size: {heading}px; font-weight: 600; letter-spacing: -0.02em; }}
+.groves-detail preferencesgroup > box > box.header {{ min-height: 19px; margin: 0 2px; }}
+.groves-detail label.heading, .groves-detail .groves-stat-label {{ color: @alder-ink-2; font-size: {caption}px; font-weight: 620; letter-spacing: 0.04em; }}
+.groves-detail row {{ padding: 0; }}
+.groves-detail row > box.header {{ margin: 0 16px; min-height: 55px; border-spacing: 8px; }}
+.groves-detail row label.title {{ font-weight: 560; }}
+.groves-detail .groves-stat-sub, .groves-detail row label.subtitle {{ font-size: {small}px; color: @alder-ink-2; opacity: 1; }}
+.groves-detail .groves-properties row > box.header {{ min-height: 50px; }}
+.groves-detail .groves-history row > box.header {{ min-height: 36px; }}
+.groves-detail .groves-properties label.title {{ font-weight: 400; }}
+.groves-property {{ padding: 6px 16px; min-height: 37px; }}
+.groves-detail .groves-add-export > box.header {{ min-height: 44px; }}
+.groves-export-icon {{ min-width: 30px; min-height: 30px; border-radius: {control}px; color: @alder-ink-2; box-shadow: inset 0 0 0 1px @alder-hairline-strong; }}
+.groves-detail .alder-key {{ min-width: 10px; }}
+.groves-detail button.destructive-action {{ color: @alder-danger-text; }}
+
 /* Block that replaces the stats strip (same height) */
 .groves-block {{ border: 1px solid @alder-hairline; border-radius: {control}px; background: @alder-fill-1; padding: 8px 12px; }}
 .groves-block.accent {{ background: @alder-accent-soft; }}
