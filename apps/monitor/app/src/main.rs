@@ -1,0 +1,163 @@
+//! Alder Monitor: `alder-monitor [--scheme system|light|dark]`.
+//! The `fixture` feature also accepts `--fixture empty`.
+
+use alder_monitor_model as model;
+use alder_ui::AppScheme;
+use libadwaita as adw;
+use libadwaita::glib::ExitCode;
+use libadwaita::prelude::*;
+
+const APP_ID: &str = "dev.alderlinux.Monitor";
+
+struct Options {
+    scheme: AppScheme,
+    page: model::EmptyState,
+    service: bool,
+    #[cfg(feature = "fixture")]
+    fixture: bool,
+}
+
+/// Resolve the fixture and its view before GTK starts. An invalid fixture must
+/// never fall back to the live app or activate an existing window.
+fn parse(args: &[String]) -> Result<Options, String> {
+    let mut scheme = AppScheme::System;
+    let mut service = false;
+    #[cfg(feature = "fixture")]
+    let mut fixture = None;
+    let mut it = args.iter().map(String::as_str);
+    while let Some(arg) = it.next() {
+        match arg {
+            "--scheme" => {
+                scheme = match it.next() {
+                    Some("system") => AppScheme::System,
+                    Some("light") => AppScheme::Light,
+                    Some("dark") => AppScheme::Dark,
+                    _ => return Err("--scheme requires system, light or dark".into()),
+                };
+            }
+            #[cfg(feature = "fixture")]
+            "--fixture" => {
+                if fixture.is_some() {
+                    return Err("specify only one fixture".into());
+                }
+                let name = it.next().ok_or("missing fixture name")?;
+                fixture = Some(model::fixtures::named(name).ok_or("unknown fixture")?);
+            }
+            "--gapplication-service" => service = true,
+            _ => return Err("unknown argument".into()),
+        }
+    }
+    #[cfg(feature = "fixture")]
+    let (state, fixture) = match fixture {
+        Some(_) if service => return Err("a fixture cannot run as a service".into()),
+        Some(state) => (state, true),
+        None => (model::State::default(), false),
+    };
+    #[cfg(not(feature = "fixture"))]
+    let state = model::State::default();
+    let (state, model::Command::None) = model::step(state, model::Event::Started);
+    let page = model::view(&state).map_err(|error| format!("initial view: {error}"))?;
+    Ok(Options {
+        scheme,
+        page,
+        service,
+        #[cfg(feature = "fixture")]
+        fixture,
+    })
+}
+
+fn main() -> ExitCode {
+    let _log = alder_log::init(&alder_domain::AppId::new(APP_ID));
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let options = match parse(&args) {
+        Ok(options) => options,
+        Err(message) => {
+            tracing::error!(%message, "cannot start Monitor");
+            return ExitCode::from(2);
+        }
+    };
+    let app = adw::Application::builder().application_id(APP_ID).build();
+    #[cfg(feature = "fixture")]
+    if options.fixture {
+        app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
+    }
+    app.connect_startup(move |_| {
+        alder_ui::install_app_stylesheet(options.scheme);
+        #[cfg(any(debug_assertions, feature = "fixture"))]
+        alder_ui::widgets::register_dev_icons();
+    });
+    app.connect_activate(move |app| {
+        if let Some(window) = app.active_window() {
+            window.present();
+            return;
+        }
+        let content = adw::ToolbarView::new();
+        content.add_top_bar(&adw::HeaderBar::new());
+        content.set_content(Some(&alder_ui::widgets::empty_state(&options.page, |_| {})));
+        let window = adw::ApplicationWindow::builder()
+            .application(app)
+            .title("Monitor")
+            .default_width(900)
+            .default_height(640)
+            .content(&content)
+            .build();
+        window.present();
+    });
+    // Only GApplication's own service flag goes through to GLib.
+    let run_args: &[&str] = if options.service {
+        &["alder-monitor", "--gapplication-service"]
+    } else {
+        &["alder-monitor"]
+    };
+    app.run_with_args(run_args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options(args: &[&str]) -> Result<Options, String> {
+        parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn scheme_defaults_to_system_and_accepts_only_the_three_names() {
+        assert_eq!(options(&[]).unwrap().scheme, AppScheme::System);
+        for (name, expected) in [
+            ("system", AppScheme::System),
+            ("light", AppScheme::Light),
+            ("dark", AppScheme::Dark),
+        ] {
+            assert_eq!(options(&["--scheme", name]).unwrap().scheme, expected);
+        }
+        assert!(options(&["--scheme"]).is_err());
+        assert!(options(&["--scheme", "graphite"]).is_err());
+        assert!(options(&["--unknown"]).is_err());
+    }
+
+    #[test]
+    fn service_mode_is_explicit() {
+        assert!(!options(&[]).unwrap().service);
+        assert!(options(&["--gapplication-service"]).unwrap().service);
+    }
+
+    #[cfg(feature = "fixture")]
+    #[test]
+    fn fixture_mode_requires_one_known_name_and_no_service() {
+        let empty = options(&["--fixture", "empty", "--scheme", "dark"]).unwrap();
+        assert!(empty.fixture);
+        assert_eq!(empty.scheme, AppScheme::Dark);
+        assert_eq!(empty.page, model::view(&model::fixtures::empty()).unwrap());
+        assert!(!options(&[]).unwrap().fixture);
+        assert!(options(&["--fixture"]).is_err());
+        assert!(options(&["--fixture", "unknown"]).is_err());
+        assert!(options(&["--fixture", "empty", "--fixture", "empty"]).is_err());
+        assert!(options(&["--fixture", "empty", "--gapplication-service"]).is_err());
+    }
+
+    #[cfg(not(feature = "fixture"))]
+    #[test]
+    fn regular_build_refuses_the_fixture_flag() {
+        assert!(options(&["--fixture", "empty"]).is_err());
+    }
+}

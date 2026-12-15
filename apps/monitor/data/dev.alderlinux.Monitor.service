@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=dev.alderlinux.Monitor
+Exec=/usr/bin/alder-monitor --gapplication-service

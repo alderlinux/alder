@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Monitor
+Comment=View system resource usage
+Exec=alder-monitor
+Icon=dev.alderlinux.Monitor
+Terminal=false
+Categories=System;Monitor;GTK;
+StartupNotify=true
+DBusActivatable=true
