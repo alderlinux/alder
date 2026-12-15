@@ -61,17 +61,29 @@ roots, Wayland display and private bus. Only synthetic data was used.
   A concurrent `--fixture home` on that bus used the sample tree, not the
   live Home, and closing it left the live window running. Rapid switching
   with a 2,800-file folder settled on Home; closing Home restored the folder.
-  Closing a missing-folder tab also returned to the original folder.
+- With Pictures and a missing folder open, **Ctrl+PageUp** from the error
+  page selected Pictures. **Ctrl+PageDown** returned to the error and
+  **Ctrl+T** opened Home. **Ctrl+PageUp** then **Ctrl+W** closed the missing
+  folder, leaving Home active. Two more closes returned to Pictures and
+  exited. No pointer input. `pending_and_failed_folders_focus_the_shortcut_frame`
+  also checked GTK focus on the spinner and error pages.
 
 FL1 is property-tested, not proved. `fl1_interleaved_tabs` compares each
 history with its isolated event stream. Negative controls share a Back
-stack or retag an obsolete answer as current. Only the foreground listing
-has a watch. Switching cancels the old read and project scan; each worker
-has at most one waiting location. Refocusing re-lists and reconciles the
-saved selection and scroll anchor by entry identity. A handoff checks
-cancellation before each launch; it cannot undo an already issued Start
-or launch. No real handoff, Groves service, screen reader, desktop portal,
-VM, public activation contract or hardware performance test was exercised.
+stack or retag an obsolete answer as current. Switching cancels the old
+read and project scan. Only the foreground reply can install a watch.
+GIO enumeration can outlive cancellation, so a second read can run while
+the first drains. With both slots busy, only the latest location waits.
+`focused_listing_completes_while_an_obsolete_read_is_held` held a simulated
+read with a subscription until a real temporary folder loaded, then checked
+that its late reply left the folder unchanged and its subscription dropped.
+It also checked the two-read bound and coalescing during a burst.
+
+Refocusing re-lists and reconciles the saved selection and scroll anchor
+by entry identity. A handoff checks cancellation before each launch; it
+cannot undo an already issued Start or launch. No real handoff, Groves
+service, screen reader, desktop portal, VM, public activation contract or
+hardware performance test was exercised.
 
 ## Groves as places (#401)
 

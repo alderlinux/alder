@@ -50,7 +50,7 @@ pub struct Browser {
     source: Source,
     catalogue: RefCell<Arc<alder_apps::open::Snapshot>>,
     pending: RefCell<Option<Handoff>>,
-    reading: Cell<bool>,
+    reads_in_flight: Cell<u8>,
     queued: RefCell<Option<Read>>,
     grove_watch: Cell<Option<groves_core::port::Subscription>>,
     viewport: RefCell<Option<Viewport>>,
@@ -173,7 +173,7 @@ fn footer(view: &BrowserView) -> (gtk::Box, gtk::Label) {
 
 impl Browser {
     pub fn new(
-        window: &adw::ApplicationWindow,
+        window: glib::WeakRef<adw::ApplicationWindow>,
         state: State,
         source: Source,
         icons: crate::style::Icons,
@@ -186,9 +186,9 @@ impl Browser {
         Rc::new(Self {
             catalogue: RefCell::new(Arc::new(catalogue)),
             pending: RefCell::default(),
-            reading: Cell::default(),
+            reads_in_flight: Cell::default(),
             queued: RefCell::default(),
-            window: window.downgrade(),
+            window,
             state: RefCell::new(state),
             source,
             grove_watch: Cell::default(),
@@ -204,7 +204,7 @@ impl Browser {
     ) -> Rc<Self> {
         let live = Live::new(home);
         let state = model::step(State::default(), Event::PlacesChanged(live.places())).0;
-        let browser = Self::new(window, state, Source::Live(live), icons);
+        let browser = Self::new(window.downgrade(), state, Source::Live(live), icons);
         let weak = Rc::downgrade(&browser);
         // Replacing the listing widgets is not the same as closing the window:
         // a successful Start can itself trigger a service-driven redraw.
@@ -352,12 +352,14 @@ impl Browser {
                 }
                 Source::Live(live) => {
                     let refresh = !switched && previous.as_ref() == Some(&path);
-                    let read = Read { id, path };
-                    if self.reading.get() {
-                        live.stop();
-                        self.queued.replace(Some(read));
+                    // GIO may keep enumerating after cancellation. Allow one
+                    // replacement to run while the old read drains, then
+                    // coalesce further navigation to the newest location.
+                    if self.reads_in_flight.get() < 2 {
+                        self.track_read(id, live.read(path));
                     } else {
-                        self.read(live, read);
+                        live.stop();
+                        self.queued.replace(Some(Read { id, path }));
                     }
                     if !refresh {
                         self.update(None);
@@ -367,23 +369,21 @@ impl Browser {
         }
     }
 
-    // Cancellation is cooperative. Keep only the latest waiting request and
-    // drop the obsolete reply (including its monitor) before starting it.
-    fn read(self: &Rc<Self>, live: &Live, read: Read) {
-        self.reading.set(true);
-        let reading = live.read(read.path);
+    fn track_read(self: &Rc<Self>, id: model::RequestId, reading: adw::gio::JoinHandle<Reply>) {
+        self.reads_in_flight.update(|n| n.saturating_add(1));
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let result = reading.await;
             let Some(this) = weak.upgrade() else { return };
-            this.reading.set(false);
+            this.reads_in_flight.update(|n| n.saturating_sub(1));
             if let Some(next) = this.queued.take()
+                && this.state.borrow().awaiting(next.id)
                 && let Some(live) = this.source.live()
             {
                 drop(result);
-                this.read(live, next);
-            } else if this.state.borrow().awaiting(read.id) {
-                this.complete(read.id, result);
+                this.track_read(next.id, live.read(next.path));
+            } else if this.state.borrow().awaiting(id) {
+                this.complete(id, result);
             }
         });
     }
@@ -808,11 +808,6 @@ impl Browser {
             .vexpand(true)
             .child(listing.widget())
             .build();
-        self.viewport.replace(Some(Viewport {
-            rows,
-            adjustment: scroll.vadjustment().downgrade(),
-            prior: anchor,
-        }));
         match &view.load {
             model::Load::Failed(error) => {
                 let failure = alder_view::EmptyState {
@@ -896,9 +891,22 @@ impl Browser {
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(&frame));
         window.set_content(Some(&overlay));
-        listing.widget().grab_focus();
-        if let Some(anchor) = anchor {
-            rows.restore(&scroll, anchor);
+        if listing.widget().root().is_some() {
+            self.viewport.replace(Some(Viewport {
+                rows,
+                adjustment: scroll.vadjustment().downgrade(),
+                prior: anchor,
+            }));
+            listing.widget().grab_focus();
+            if let Some(anchor) = anchor {
+                rows.restore(&scroll, anchor);
+            }
+        } else {
+            // The spinner and the failure page have no focusable listing.
+            // Keep tab shortcuts on the rooted frame in both states.
+            self.viewport.take();
+            frame.set_focusable(true);
+            frame.grab_focus();
         }
         Ok(())
     }
@@ -907,6 +915,107 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_listing_completes_while_an_obsolete_read_is_held()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use alder_fileops::{Change, Subscription};
+        use std::{sync::mpsc, time::Duration};
+
+        let dir = tempfile::tempdir()?;
+        std::fs::write(dir.path().join("current.txt"), b"current")?;
+        let home = alder_fileops_gio::convert::path_of(dir.path()).ok_or("temporary folder")?;
+        let old = Path::parse("/held")?;
+        let (state, _) = model::step(State::default(), Event::NewTab(old.clone()));
+        let first = state.request();
+        let browser = Browser::new(
+            glib::WeakRef::new(),
+            state,
+            Source::Live(Live::new(home.clone())),
+            crate::style::Style::load()?.icons,
+        );
+        let (publisher, watch) = Subscription::channel();
+        let (release, held) = mpsc::channel();
+        let (started, ready) = mpsc::channel();
+        glib::MainContext::new().block_on(async {
+            // Simulate a read past the last cancellation point, with a watch
+            // already attached. Only the test can let its answer through.
+            let reading = adw::gio::spawn_blocking(move || {
+                let _ = started.send(());
+                let _ = held.recv();
+                Reply {
+                    listing: Ok(model::Listing::default()),
+                    volumes: Ok(Vec::new()),
+                    watch: Ok(watch),
+                }
+            });
+            browser.track_read(first, reading);
+            ready.recv_timeout(Duration::from_secs(5))?;
+            browser.open_folder(home.clone());
+            let wait_for_reads = async |count| {
+                glib::future_with_timeout(Duration::from_secs(5), async {
+                    while browser.reads_in_flight.get() != count {
+                        glib::timeout_future(Duration::from_millis(1)).await;
+                    }
+                })
+                .await
+            };
+            wait_for_reads(1).await?;
+            let current = browser.state.borrow().clone();
+            assert_eq!(current.current(), Some(&home));
+            assert_eq!(current.entries().len(), 1);
+            assert!(publisher.send(Change::Gone { path: old.clone() }));
+            release.send(())?;
+            wait_for_reads(0).await?;
+            assert_eq!(*browser.state.borrow(), current);
+            assert!(!publisher.send(Change::Gone { path: old }));
+
+            // No callbacks can run during the burst. Keep only the newest
+            // request behind the two outstanding reads.
+            for folder in ["a", "b", "c"] {
+                browser.open_folder(home.join(&alder_fileops::Name::new(folder)?));
+            }
+            browser.open_folder(home);
+            assert_eq!(browser.reads_in_flight.get(), 2);
+            assert_eq!(
+                browser.queued.borrow().as_ref().map(|r| r.id),
+                Some(browser.state.borrow().request())
+            );
+            wait_for_reads(0).await?;
+            assert_eq!(browser.state.borrow().entries(), current.entries());
+            Ok(())
+        })
+    }
+
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn pending_and_failed_folders_focus_the_shortcut_frame()
+    -> Result<(), Box<dyn std::error::Error>> {
+        adw::init()?;
+        let window = adw::ApplicationWindow::builder().build();
+        let (home, _) = model::fixtures::home()?;
+        let path = Path::parse("/missing")?;
+        let (state, _) = model::step(home, Event::NewTab(path.clone()));
+        let id = state.request();
+        let browser = Browser::new(
+            window.downgrade(),
+            state,
+            Source::Live(Live::new(path.clone())),
+            crate::style::Style::load()?.icons,
+        );
+        browser.render(&window, None)?;
+        window.present();
+        let focused_frame = || {
+            gtk::prelude::GtkWindowExt::focus(&window)
+                .filter(|w| w.has_css_class("files") && w.root().is_some())
+        };
+        let loading = focused_frame().ok_or("no focus while loading")?;
+        browser.redraw(Event::Listed(id, Err(FsError::NotFound(path))), None);
+        let failure = focused_frame().ok_or("no focus after failure")?;
+        assert_ne!(loading, failure);
+        window.close();
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires a disposable GTK display with GTK_A11Y=test"]

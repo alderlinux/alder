@@ -242,7 +242,7 @@ fn present(
         #[cfg(feature = "fixture")]
         Page::Browser(state, tree) => {
             let browser = browser::Browser::new(
-                &window,
+                window.downgrade(),
                 *state.clone(),
                 browser::Source::Sample {
                     tree: tree.clone(),
