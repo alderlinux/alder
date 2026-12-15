@@ -65,6 +65,7 @@ fn groves_rules(t: &Tokens) -> String {
     let mark = app("app-icon");
     let header = app("header-height");
     let tool = app("tool");
+    let icon_sm = app("icon-sm");
     let wc = app("window-control");
     let wc_gap = app("window-control-gap");
     let row = app("row-height");
@@ -229,6 +230,11 @@ headerbar.groves-header {{ min-height: {header}px; padding-top: 0; padding-botto
 
 /* Page chrome */
 .groves-title {{ font-size: {heading}px; font-weight: 560; letter-spacing: -0.015em; }}
+.groves-header box:not(.groves-narrow) > .groves-title:first-child {{ margin-left: 16px; }}
+.groves-back-arrow {{ min-width: {tool}px; }}
+.groves-parent {{ margin-left: 14px; font-size: {body}px; font-weight: 500; }}
+.groves-separator {{ -gtk-icon-size: {icon_sm}px; margin-right: 6px; color: @alder-ink-3; }}
+.groves-current {{ font-size: {body}px; font-weight: 680; color: @alder-ink; }}
 .groves-footer {{ color: @alder-ink-2; font-size: {small}px; padding: 0 16px 0 28px; min-height: 33px; border-top: 1px solid @alder-hairline; }}
 .groves-muted {{ color: @alder-ink-2; }}
 .groves-faint {{ color: @alder-ink-3; }}

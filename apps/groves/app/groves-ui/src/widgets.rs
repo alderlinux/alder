@@ -26,6 +26,7 @@ pub struct Ui {
     pub title: gtk::Label,
     pub header_actions: gtk::Box,
     pub back: gtk::Button,
+    parent_crumb: gtk::Box,
     pub bin: adw::Bin,
     pub footer_left: gtk::Label,
     pub footer_right: gtk::Label,
@@ -718,10 +719,30 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     // Content.
     let title = label("All groves", &["groves-title"]);
     title.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    let back = gtk::Button::from_icon_name("go-previous-symbolic");
-    back.set_tooltip_text(Some("All groves"));
+    // The parent and its arrow share one Back action. The kit's path field
+    // would also make the current grove a button.
+    let back_content = gtk::Box::default();
+    let arrow =
+        gtk::Image::from_icon_name(tool_icon("chevron-left-symbolic", "go-previous-symbolic"));
+    arrow.add_css_class("groves-back-arrow");
+    back_content.append(&arrow);
+    let parent_crumb = gtk::Box::builder().spacing(6).build();
+    let parent = label("All groves", &["groves-parent"]);
+    let separator =
+        gtk::Image::from_icon_name(tool_icon("chevron-right-symbolic", "go-next-symbolic"));
+    separator.add_css_class("groves-separator");
+    parent_crumb.append(&parent);
+    parent_crumb.append(&separator);
+    back_content.append(&parent_crumb);
+    let back = gtk::Button::builder()
+        .child(&back_content)
+        .tooltip_text("All groves")
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build();
     back.add_css_class("flat");
-    back.set_visible(false);
+    back.add_css_class("alder-tool");
+    back.update_property(&[gtk::accessible::Property::Label("All groves")]);
     {
         let tx = tx.clone();
         back.connect_clicked(move |_| tx.emit(Msg::Show(Page::All)));
@@ -729,7 +750,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     let header = adw::HeaderBar::builder().show_title(false).build();
     header.add_css_class("flat");
     header.add_css_class("groves-header");
-    let title_box = gtk::Box::builder().spacing(8).margin_start(22).build();
+    let title_box = gtk::Box::builder().spacing(6).margin_start(6).build();
     title_box.append(&back);
     title_box.append(&title);
     header.pack_start(&title_box);
@@ -807,26 +828,35 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .min_sidebar_width(sidebar_width)
         .max_sidebar_width(sidebar_width)
         .build();
-    // Breakpoints replace the window's minimum requisition. Use native
-    // split navigation first, then icon-only tools with the same names.
-    let collapsed = |width| {
+    // Drop the parent text before the sidebar folds. With the split view's
+    // own Back arrow visible, distinguish All groves by its sidebar icon.
+    let compact = |width, collapse_sidebar| {
         let point = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
             width,
             adw::LengthUnit::Sp,
         ));
-        point.add_setter(&split, "collapsed", Some(&true.to_value()));
+        point.add_setter(&parent, "visible", Some(&false.to_value()));
+        point.add_setter(&separator, "visible", Some(&false.to_value()));
+        if collapse_sidebar {
+            point.add_setter(&split, "collapsed", Some(&true.to_value()));
+            let grid = tool_icon("layout-grid-symbolic", "view-grid-symbolic");
+            point.add_setter(&arrow, "icon-name", Some(&grid.to_value()));
+        }
         point
     };
     window.set_size_request(420, 360);
-    window.add_breakpoint(collapsed(800.0));
-    let narrow = collapsed(600.0);
+    window.add_breakpoint(compact(880.0, false));
+    window.add_breakpoint(compact(800.0, true));
+    let narrow = compact(600.0, true);
     narrow.add_setter(&title_box, "margin-start", Some(&0.to_value()));
-    narrow.add_setter(
-        &content_body,
-        "css-classes",
-        Some(&["groves-narrow"].as_slice().to_value()),
-    );
+    for container in [&title_box, &content_body] {
+        narrow.add_setter(
+            container,
+            "css-classes",
+            Some(&["groves-narrow"].as_slice().to_value()),
+        );
+    }
     for button in [update_all, new_btn] {
         if let Some(text) = button
             .child()
@@ -913,6 +943,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         title,
         header_actions,
         back,
+        parent_crumb,
         bin,
         footer_left,
         footer_right,
@@ -1759,30 +1790,21 @@ fn images_page(app: &App) -> gtk::Widget {
     library_page("Images", intro, Some(group.upcast()))
 }
 
-fn page_title(app: &App) -> (String, bool) {
-    match &app.page {
-        Page::All => ("All groves".to_owned(), false),
-        Page::Apps => ("Exported apps".to_owned(), true),
-        Page::Images => ("Images".to_owned(), true),
-        Page::Detail(id) => (
-            app.groves
-                .iter()
-                .find(|g| &g.def.id == id)
-                .map_or_else(|| "All groves".to_owned(), |g| g.def.name.to_string()),
-            true,
-        ),
-    }
-}
-
 pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     let ui = &w.ui;
     let r = &mut w.rendered;
     // A grove that vanished while its detail was open returns to the overview.
-    let page = match &app.page {
-        Page::Detail(id) if app.groves.iter().any(|g| &g.def.id == id) => app.page.clone(),
-        Page::Detail(_) | Page::All => Page::All,
-        Page::Apps => Page::Apps,
-        Page::Images => Page::Images,
+    let (page, title) = match &app.page {
+        Page::Detail(id) => app
+            .groves
+            .iter()
+            .find(|g| &g.def.id == id)
+            .map_or((Page::All, "All groves"), |g| {
+                (app.page.clone(), g.def.name.as_str())
+            }),
+        Page::All => (Page::All, "All groves"),
+        Page::Apps => (Page::Apps, "Exported apps"),
+        Page::Images => (Page::Images, "Images"),
     };
     let query = app.search.to_lowercase();
     let all_cards = app.cards();
@@ -1923,9 +1945,9 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     r.screen = Some(screen.clone());
 
     // Header.
-    let (title, is_detail) = page_title(app);
-    ui.title.set_label(&title);
-    ui.back.set_visible(is_detail);
+    let detail = matches!(page, Page::Detail(_));
+    ui.title.set_label(title);
+    ui.title.set_tooltip_text(detail.then_some(title));
     ui.header_actions.set_visible(
         matches!(
             app.connection,
@@ -1934,6 +1956,13 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     );
     if r.header_for.as_ref() != Some(&page) {
         r.header_for = Some(page.clone());
+        ui.title.set_css_classes(if detail {
+            &["groves-current"]
+        } else {
+            &["groves-title"]
+        });
+        ui.parent_crumb.set_visible(detail);
+        ui.back.set_visible(page != Page::All);
         ui.split.set_show_content(true);
     }
 
