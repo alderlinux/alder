@@ -7,7 +7,7 @@ html,body,.split { width:100%;height:100%;background:var(--paper); }
 .side .storage { margin-top:auto;height:58px; }
 .storage>div { flex:1; }
 .storage .num { color:var(--ink-2);font-size:11.5px; margin-top:4px; }
-.gauge { height:4px;border-radius:4px;background:var(--fill-3);margin-top:5px; }
+.gauge { height:4px;border-radius:var(--r-pill);background:var(--fill-3);margin-top:5px; }
 .gauge i {display:block;background:var(--brand-2);height:100%;border-radius:inherit;}
 .gv-head .vline {width:1px;height:18px;background:var(--hairline-strong);margin:0 4px;}
 .gv-head .wc span:not(.close) {opacity:.5;}
