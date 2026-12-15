@@ -1,7 +1,8 @@
 # Private UEFI rehearsal (#1007)
 
-This is a manual test helper, not an installer. **No Alder media, installation
-or installed session has been tested here.**
+This is a manual test helper, not an installer. A [private ISO reached
+offline review](../../docs/evidence/first-boot/media.md). Cancellation left
+both disk hashes unchanged. This is not an installed session.
 See the [First Boot checklist](../../docs/installer-anaconda.md#997-rehearsal-not-results)
 for the evidence still owed by #997.
 
@@ -33,7 +34,7 @@ privileges are needed for the source tests above.
    Do not substitute a tag for a digest check. Changing revision requires
    reviewing the source archive, recipe, name, defaults and tests together.
 3. Disconnect the builder from the network. Check both manifest digests again.
-   With both images in the builder's store, the proposed Image Builder 92
+   With both images in the builder's store, the tested Image Builder 92
    arguments are:
 
    ```text
@@ -49,8 +50,11 @@ privileges are needed for the source tests above.
 4. Before attaching any result to a test guest, verify the embedded image
    against the release digest, inspect the actual boot entry and defaults,
    and compare ISO size and SHA-256 before and after transfer. Reject any
-   discrepancy. Keep artifacts private. Discard the builder and virtual
-   storage even on failure. Follow the cancellation procedure below first.
+   unexplained discrepancy. In particular [check both manifest representations](../../docs/evidence/first-boot/media.md#two-manifest-representations)
+   in a separate offline inspector. Never substitute a digest read from the
+   medium for the original release digest. Keep artifacts private. Discard
+   the builder and virtual storage even on failure. Follow the cancellation
+   procedure below first.
 
 The tests pin the entire source defaults and boot menu and check the declared
 container inputs. They do not inspect a generated ISO, prove that Anaconda
