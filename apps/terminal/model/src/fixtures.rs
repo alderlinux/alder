@@ -1,6 +1,6 @@
 //! Exact inputs for the named mockups. Build fixture sessions through the same reducer as a window.
 
-use crate::{Axis, Command, Event, Share, State, Target, Tree, step};
+use crate::{Axis, Command, Event, Foreground, Share, State, Target, Tree, step};
 use alder_view::Text;
 use groves_core::{
     curated::Tile,
@@ -165,12 +165,23 @@ pub fn three_splits() -> Option<State> {
 /// 16b searches the focused clippy pane with the second result selected.
 pub const SEARCH_OPEN: (&str, usize) = ("warning", 1);
 
+/// `close-running`: alongside the five grids of `three-splits`, in display
+/// order. Only the two sessions on the right have foreground jobs. This is
+/// recorded evidence, independent of the titles, marks and replayed output.
+pub const CLOSE_RUNNING: [Foreground; 5] = [
+    Foreground::Idle,
+    Foreground::Busy,
+    Foreground::Busy,
+    Foreground::Idle,
+    Foreground::Idle,
+];
+
 /// A fixture by name.
 pub fn named(name: &str) -> Option<State> {
     match name {
         "empty" => Some(empty()),
         "three-tabs" => three_tabs(),
-        "three-splits" | "search-open" => three_splits(),
+        "three-splits" | "search-open" | "close-running" => three_splits(),
         "host-only" => host_only(),
         "new-tab-menu" => new_tab_menu(),
         _ => None,

@@ -5,6 +5,7 @@ pub mod scripted;
 pub mod search;
 pub mod vte;
 
+use alder_terminal_model::Foreground;
 use alder_tokens::{TerminalColours, Tokens};
 use libadwaita::gtk;
 use std::process::ExitStatus;
@@ -103,6 +104,8 @@ pub enum Direction {
 pub trait Backend {
     /// Start once. Asynchronous failure is delivered to the listener.
     fn spawn(&mut self, launch: Launch, notify: Listener) -> Result<(), StartError>;
+    /// Fresh evidence for a close request or its answer, never inferred from output.
+    fn foreground(&self) -> Foreground;
     /// A display-free replay has no widget.
     fn widget(&self) -> Option<gtk::Widget>;
     fn apply(&mut self, style: Style);

@@ -52,16 +52,19 @@ fn direction_crosses_the_shared_edge_with_most_overlap_without_wrapping() {
     s.event(Event::MoveFocus(Left));
     assert_eq!(s.focused(), Some(left));
     s.event(Event::FocusPane(bottom_left));
-    s.event(Event::CloseFocused);
+    crate::tests::confirmed(&mut s, Event::CloseFocused);
     s.event(Event::MoveFocus(Right));
     assert_eq!(s.focused(), Some(lower));
-    s.event(Event::CloseFocused);
+    crate::tests::confirmed(&mut s, Event::CloseFocused);
     let before = s.clone();
     s.event(Event::Resize(divider.id, Share::new(1, 2).unwrap()));
     assert_eq!(s, before);
-    s.event(Event::CloseFocused);
+    crate::tests::confirmed(&mut s, Event::CloseFocused);
     assert_eq!(s.focused(), Some(left));
-    assert_eq!(s.event(Event::CloseFocused), Command::CloseWindow);
+    assert_eq!(
+        crate::tests::confirmed(&mut s, Event::CloseFocused),
+        Command::CloseWindow
+    );
 }
 
 #[test]
@@ -111,6 +114,7 @@ fn named_splits_recheck_the_original_leaf_and_wait_without_substitution() {
         );
         if cancel {
             assert_eq!(s.event(Event::CloseFocused), Command::None);
+            assert!(s.close_question().is_none());
         } else {
             assert!(matches!(
                 s.event(Event::GroveDeadline(id, None)),
@@ -235,6 +239,9 @@ fn failure_of_the_original_tab_launch_does_not_take_focus_from_a_new_sibling() {
         Command::Notice(_)
     ));
     assert_eq!(s.focused(), Some(sibling));
-    assert_eq!(s.event(Event::CloseFocused), Command::None);
+    assert_eq!(
+        crate::tests::confirmed(&mut s, Event::CloseFocused),
+        Command::None
+    );
     assert_eq!(s.focused(), Some(previous));
 }

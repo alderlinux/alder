@@ -2,6 +2,9 @@
 //! knows a target by its supplied identity and presentation, not how to reach it.
 
 pub mod blocks;
+mod close;
+use close::Scope;
+pub use close::{CloseId, Foreground};
 pub mod fixtures;
 mod grove;
 mod menu;
@@ -111,6 +114,8 @@ pub struct State {
     tabs: BTreeMap<TabId, Tab>,
     active: Option<TabId>,
     sequence: u64,
+    close_sequence: u64,
+    question: Option<close::Question>,
     groves: Vec<MenuGrove>,
 }
 
@@ -166,7 +171,40 @@ impl State {
             Command::None
         }
     }
+    fn remove_pane(&mut self, id: PaneId) -> Command {
+        if let Some(owner) = self.owner(id)
+            && let Some(tab) = self.tabs.remove(&owner)
+        {
+            let Some((root, neighbour)) = tab.root.without(id) else {
+                return self.after_close(owner);
+            };
+            let selected = if tab.selected == id {
+                neighbour
+            } else {
+                tab.selected
+            };
+            self.tabs.insert(
+                owner,
+                Tab {
+                    root,
+                    selected,
+                    unseen_output: tab.unseen_output,
+                    unseen_finish: tab.unseen_finish,
+                },
+            );
+        }
+        Command::None
+    }
     fn event(&mut self, event: Event) -> Command {
+        self.advance(event, &BTreeMap::new())
+    }
+    fn advance(&mut self, event: Event, jobs: &BTreeMap<PaneId, Foreground>) -> Command {
+        let before = self.focused();
+        let command = self.reduce(event, jobs);
+        self.invalidate_close(before);
+        command
+    }
+    fn reduce(&mut self, event: Event, jobs: &BTreeMap<PaneId, Foreground>) -> Command {
         match event {
             Event::Started => (),
             Event::TargetsChanged(targets) => self.groves = menu::ordered(targets),
@@ -176,9 +214,7 @@ impl State {
             Event::SplitCurrent(axis) => return self.split_choice(axis, None),
             Event::SplitGrove(name, axis) => return self.split_choice(axis, Some(name)),
             Event::CloseFocused => {
-                if let Some(id) = self.focused() {
-                    return self.event(Event::ClosePane(id));
-                }
+                return self.request_close(self.focused().map_or(Scope::Window, Scope::Pane), jobs);
             }
             Event::MoveFocus(direction) => {
                 if let Some(tab) = self.active.and_then(|id| self.tabs.get_mut(&id))
@@ -250,38 +286,13 @@ impl State {
                 }
             }
             Event::CloseCurrent => {
-                if let Some(id) = self.active {
-                    return self.event(Event::CloseTab(id));
-                }
+                return self.request_close(self.active.map_or(Scope::Window, Scope::Tab), jobs);
             }
-            Event::CloseTab(id) => {
-                if self.tabs.remove(&id).is_some() {
-                    return self.after_close(id);
-                }
-            }
-            Event::ClosePane(id) | Event::SessionExited(id) => {
-                if let Some(owner) = self.owner(id)
-                    && let Some(tab) = self.tabs.remove(&owner)
-                {
-                    let Some((root, neighbour)) = tab.root.without(id) else {
-                        return self.after_close(owner);
-                    };
-                    let selected = if tab.selected == id {
-                        neighbour
-                    } else {
-                        tab.selected
-                    };
-                    self.tabs.insert(
-                        owner,
-                        Tab {
-                            root,
-                            selected,
-                            unseen_output: tab.unseen_output,
-                            unseen_finish: tab.unseen_finish,
-                        },
-                    );
-                }
-            }
+            Event::CloseTab(id) => return self.request_close(Scope::Tab(id), jobs),
+            Event::ClosePane(id) => return self.request_close(Scope::Pane(id), jobs),
+            Event::CloseWindow => return self.request_close(Scope::Window, jobs),
+            Event::CloseAnswered(id, action) => return self.answer_close(id, action, jobs),
+            Event::SessionExited(id) => return self.remove_pane(id),
             Event::FocusTab(id) => self.activate(id),
             Event::FocusPane(id) => {
                 if let Some(owner) = self.owner(id)
@@ -385,6 +396,10 @@ pub enum Event {
     NextTab,
     /// Cycle in reverse display order.
     PreviousTab,
+    /// Ask to close the whole window, including hidden tabs.
+    CloseWindow,
+    /// The action returned by one particular close dialog.
+    CloseAnswered(CloseId, alder_view::ActionId),
     /// Remove the tab that owns focus.
     CloseCurrent,
     /// Remove a tab and every session it owns.
@@ -454,15 +469,25 @@ pub enum Command {
     Start(PaneId, Target),
     /// Associate completion with backend rows and deliver any one-shot notification.
     Completed(PaneId, blocks::Block),
-    /// The last tab was closed.
+    /// The window was closed explicitly or its last tab was removed.
     CloseWindow,
     /// There is no unused pane identity left.
     IdExhausted,
 }
 
 /// Advance one event; no backend, toolkit, clock or filesystem is consulted.
-pub fn step(mut state: State, event: Event) -> (State, Command) {
-    let command = state.event(event);
+pub fn step(state: State, event: Event) -> (State, Command) {
+    step_with_foregrounds(state, event, &BTreeMap::new())
+}
+
+/// Supply fresh evidence on both a close and its answer. Missing observations
+/// (including every live pane in `step`) are unknown, never idle.
+pub fn step_with_foregrounds(
+    mut state: State,
+    event: Event,
+    jobs: &BTreeMap<PaneId, Foreground>,
+) -> (State, Command) {
+    let command = state.advance(event, jobs);
     (state, command)
 }
 

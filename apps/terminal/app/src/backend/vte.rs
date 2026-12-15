@@ -7,7 +7,7 @@ pub(crate) use marks::{Ledger, Span};
 #[cfg(test)]
 mod tests;
 
-use super::{Backend, Direction, Launch, Listener, Report, StartError, Style};
+use super::{Backend, Direction, Foreground, Launch, Listener, Report, StartError, Style};
 use libadwaita::gtk::{self, gdk, gio, glib, pango, prelude::*};
 use std::os::unix::process::ExitStatusExt;
 use std::process::ExitStatus;
@@ -16,6 +16,7 @@ use vte4::{Format, PtyFlags, Regex, Terminal, prelude::*};
 pub struct Grid {
     terminal: Terminal,
     started: bool,
+    foreground: Foreground,
     pending: gio::Cancellable,
     query: String,
     history: std::rc::Rc<scrollback::History>,
@@ -36,6 +37,7 @@ impl Grid {
             history,
             terminal,
             started: false,
+            foreground: Foreground::Unknown,
             pending: gio::Cancellable::new(),
             query: String::new(),
         };
@@ -46,7 +48,8 @@ impl Grid {
 
     /// Replay output only, once the grid has its actual width. No child or PTY.
     #[cfg(feature = "fixture")]
-    pub fn replay(&mut self, text: &str) {
+    pub fn replay(&mut self, text: &str, foreground: Foreground) {
+        self.foreground = foreground;
         self.started = true;
         self.terminal
             .set_cursor_blink_mode(vte4::CursorBlinkMode::Off);
@@ -133,6 +136,13 @@ impl Backend for Grid {
             },
         );
         Ok(())
+    }
+
+    fn foreground(&self) -> Foreground {
+        // vte4 0.10 exposes a borrowed PTY fd but no safe foreground-group
+        // query here. Even a matching group cannot establish idle, especially
+        // through `groves enter`. Only a childless fixture supplies evidence.
+        self.foreground
     }
 
     fn widget(&self) -> Option<gtk::Widget> {

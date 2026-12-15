@@ -1,5 +1,6 @@
 //! Drive the window model. Sessions live as long as their stable pane id, not
 //! as long as the tab is selected, and never hold the window alive.
+mod close;
 mod lookup;
 mod notifications;
 use crate::backend::{Backend, Launch, Listener, Report, Style, vte::Grid};
@@ -20,6 +21,7 @@ use std::rc::{Rc, Weak};
 struct Window {
     window: glib::WeakRef<adw::ApplicationWindow>,
     header: Header,
+    dialog: Option<(model::CloseId, adw::Dialog)>,
     stack: gtk::Stack,
     search: Option<Rc<Search>>,
     overlay: gtk::Overlay,
@@ -107,6 +109,7 @@ fn build(
         RefCell::new(Window {
             window: window.downgrade(),
             header,
+            dialog: None,
             stack,
             search: None,
             overlay,
@@ -179,6 +182,13 @@ fn build(
         }
     });
     window.add_weak_ref_notify_local(move || settings.disconnect(changed));
+    let weak = Rc::downgrade(&driver);
+    window.connect_close_request(move |_| {
+        if let Some(driver) = weak.upgrade() {
+            dispatch(&driver, Event::CloseWindow);
+        }
+        glib::Propagation::Stop
+    });
     Ok((window, driver))
 }
 
@@ -186,7 +196,7 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
     let (window, driver) = build(app, options)?;
     #[cfg(feature = "fixture")]
     if options.fixture {
-        driver.borrow_mut().show_fixture(options.show_blocks)?;
+        driver.borrow_mut().show_fixture(options)?;
         if options.show_menu {
             let button = driver.borrow().header.menu.button.clone();
             button.add_tick_callback(|button, _| {
@@ -198,6 +208,9 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
             });
         }
         window.present();
+        if options.show_close {
+            dispatch(&driver, Event::CloseWindow);
+        }
         if options.show_search {
             // Stabilise the entry caret, just as replay does for the VTE cursor.
             window.settings().set_gtk_cursor_blink(false);
@@ -210,13 +223,6 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         }
         return Ok(());
     }
-    let weak = Rc::downgrade(&driver);
-    window.connect_close_request(move |_| {
-        if let Some(driver) = weak.upgrade() {
-            driver.borrow_mut().cancel_reads();
-        }
-        glib::Propagation::Proceed
-    });
     dispatch(&driver, Event::NewDefaultTab);
     window.present();
     Ok(())
@@ -224,6 +230,9 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
 
 fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
     use crate::backend::Direction;
+    if driver.borrow().dialog.is_some() {
+        return false;
+    }
     if action == Action::Open {
         let button = driver.borrow().header.menu.button.clone();
         button.popdown();
@@ -262,6 +271,9 @@ fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
 }
 
 fn shortcut(driver: &Rc<RefCell<Window>>, event: Event) -> bool {
+    if driver.borrow().dialog.is_some() {
+        return false;
+    }
     if matches!(event, Event::MoveFocus(_)) && !driver.borrow().state.is_split() {
         return false;
     }
@@ -338,17 +350,12 @@ fn deliver(
     let mut ui = driver.borrow_mut();
     let close = matches!(
         event,
-        Event::CloseFocused | Event::CloseCurrent | Event::ClosePane(_) | Event::CloseTab(_)
+        Event::CloseFocused
+            | Event::CloseCurrent
+            | Event::ClosePane(_)
+            | Event::CloseTab(_)
+            | Event::CloseWindow
     );
-    if close && ui.state.focused().is_none() {
-        ui.cancel_reads();
-        let window = ui.window.upgrade();
-        drop(ui);
-        if let Some(window) = window {
-            window.close();
-        }
-        return;
-    }
     // GTK already moved the divider. Recording the share must not remount
     // the tree or take focus while the person is dragging it.
     if matches!(event, Event::Resize(..)) {
@@ -366,7 +373,16 @@ fn deliver(
             Event::ChooseHost | Event::GroveRead(..) | Event::DefaultRead(_)
         );
     let split = matches!(event, Event::SplitCurrent(_) | Event::Split { .. });
-    let (state, command) = model::step(std::mem::take(&mut ui.state), event);
+    let jobs = if close || matches!(event, Event::CloseAnswered(..)) {
+        ui.sessions
+            .iter()
+            .map(|(&id, grid)| (id, grid.foreground()))
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
+    let (state, command) =
+        model::step_with_foregrounds(std::mem::take(&mut ui.state), event, &jobs);
     ui.state = state;
     // A synchronous split supersedes an unresolved choice, but a Start
     // reported by a previously waiting pane belongs only to that pane.
@@ -379,6 +395,15 @@ fn deliver(
     if focus {
         ui.search = None;
     }
+    // If this request canceled an unresolved lookup, Cancel should restore
+    // the original grid, not the no-longer-focusable lookup sink.
+    if restore
+        && ui.state.close_question().is_some()
+        && let Some(target) = ui.focus_target()
+    {
+        target.grab_focus();
+    }
+    ui.sync_question();
     match command {
         Command::ShowMenu => {
             let button = ui.header.menu.button.clone();
@@ -495,7 +520,8 @@ fn deliver(
             let window = ui.window.upgrade();
             drop(ui);
             if let Some(window) = window {
-                window.close();
+                // The model has already committed. Do not re-enter close-request.
+                window.destroy();
             }
             return;
         }
@@ -576,12 +602,18 @@ impl Window {
     }
 
     #[cfg(feature = "fixture")]
-    fn show_fixture(&mut self, show_blocks: bool) -> Result<(), String> {
+    fn show_fixture(&mut self, options: &super::Options) -> Result<(), String> {
         if let WindowView::Tabs(tabs) = model::view(&self.state).map_err(|e| e.to_string())? {
+            let mut jobs = model::fixtures::CLOSE_RUNNING.into_iter();
             for pane in tabs.into_iter().flat_map(|tab| tab.panes) {
                 let mut grid = Grid::new(self.style()?);
-                grid.replay(model::fixtures::recording(&pane));
-                if show_blocks && Some(pane.id) == self.state.focused() {
+                let job = if options.show_close {
+                    jobs.next().ok_or("missing foreground recording")?
+                } else {
+                    model::Foreground::Idle
+                };
+                grid.replay(model::fixtures::recording(&pane), job);
+                if options.show_blocks && Some(pane.id) == self.state.focused() {
                     grid.ledger.replay(
                         model::fixtures::three_tab_blocks().ok_or("missing command recording")?,
                     );
@@ -599,7 +631,7 @@ impl Window {
         let grid = self.sessions.get_mut(&id).ok_or("missing grid")?;
         #[cfg(feature = "fixture")]
         if self.fixture {
-            grid.replay("");
+            grid.replay("", model::Foreground::Idle);
             return Ok(());
         }
         let launch = match target {
@@ -766,7 +798,12 @@ mod tests {
         );
         assert!(session.advance());
         assert_eq!(state.borrow().tree(id).unwrap().first().directory, None);
-        let (remaining, _) = model::step(state.take(), Event::CloseTab(id));
+        let (remaining, _) = model::step_with_foregrounds(
+            state.take(),
+            Event::CloseTab(id),
+            &[(first, model::Foreground::Idle)].into(),
+        );
+        assert!(remaining.tree(id).is_none());
         state.replace(remaining.clone());
         assert!(session.advance());
         assert_eq!(*state.borrow(), remaining);

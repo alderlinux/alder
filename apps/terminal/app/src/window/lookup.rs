@@ -57,7 +57,7 @@ impl Window {
         self.state.menu_choice(key)
     }
 
-    fn start_opening(&mut self, place: model::Placement, task: groves::Task) {
+    pub(super) fn start_opening(&mut self, place: model::Placement, task: groves::Task) {
         self.opening = Some((place, task));
         self.search = None;
         // A popover can restore focus before its closed handler runs. Exclude
@@ -134,7 +134,7 @@ mod tests {
         app.register(gio::Cancellable::NONE).unwrap();
         let options = crate::parse(&["--fixture".into(), "host-only".into()]).unwrap();
         let (window, driver) = build(&app, &options).unwrap();
-        driver.borrow_mut().show_fixture(false).unwrap();
+        driver.borrow_mut().show_fixture(&options).unwrap();
         window.present();
         let drain = || {
             let context = glib::MainContext::default();
