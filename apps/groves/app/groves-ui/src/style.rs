@@ -121,16 +121,45 @@ list.groves-sidebar {{ padding: 3px {side_pad}px; }}
   box-shadow: inset 0 1px alpha(currentColor, 0.22), inset 0 0 0 1px @alder-hairline, 0 1px 2px @alder-hairline; }}
 .groves-card .alder-tag {{ box-shadow: inset 0 0 0 1px @alder-hairline; }}
 
-/* New grove: keep the radio's keyboard and checked state; draw the check at the end. */
-.groves-distribution {{ background: @card_bg_color; border: 1px solid @alder-hairline; border-radius: {card}px; padding: 12px 9px; }}
+/* New grove */
+.groves-new floating-sheet > dimming {{ background: @alder-scrim; }}
+.groves-new floating-sheet > sheet {{ box-shadow: 0 0 0 1px @alder-hairline-strong, 0 4px 10px alpha(@alder-shadow, 0.1), 0 30px 80px -10px alpha(@alder-shadow, 0.4); }}
+.groves-new headerbar {{ min-height: 0; margin: 0; }}
+.groves-new headerbar > windowhandle > box {{ padding: 24px 28px 4px; }}
+.groves-new headerbar windowcontrols.end {{ border: none; padding: 0; margin: 0; }}
+.groves-new headerbar windowcontrols button {{ min-width: 24px; min-height: 24px; padding: 0; background: none; }}
+.groves-new-title {{ font-size: {heading}px; font-weight: 640; letter-spacing: -0.02em; }}
+.groves-new preferencesgroup > box > .header {{ min-height: 0; margin: 0 2px 5px; }}
+.groves-new .heading {{ color: @alder-ink-2; font-size: {caption}px; font-weight: 620; letter-spacing: 0.06em; text-transform: uppercase; }}
+.groves-new entry {{ min-height: 32px; padding: 0 10px; border-radius: {control}px; background: @card_bg_color; box-shadow: inset 0 0 0 1px @alder-hairline-strong; }}
+.groves-new entry:focus-within {{ outline: 2px solid @accent_bg_color; outline-offset: 0; }}
+.groves-new button.alder-btn.primary:not(:disabled) {{ box-shadow: inset 0 1px alpha(currentColor, 0.2), 0 2px 3px alpha(@alder-shadow, 0.14); }}
+.groves-new button.alder-btn.primary:disabled {{ background: @alder-accent-soft; color: @alder-ink-2; opacity: 1; filter: none; }}
+.groves-new .boxed-list {{ border-radius: {card}px; box-shadow: 0 0 0 1px @alder-hairline, 0 1px 2px @alder-hairline; }}
+.groves-new row > box.header {{ margin: 0 14px; min-height: 51px; }}
+.groves-new row.groves-default-tabs > box.header {{ min-height: 39px; }}
+.groves-new row label.title {{ font-weight: 560; }}
+.groves-name-hint, .groves-new row label.subtitle {{ font-size: calc(({small}px + {body}px) / 2); color: @alder-ink-2; opacity: 1; }}
+.groves-new switch {{ padding: 2px; }}
+.groves-new switch > slider {{ min-width: 17px; min-height: 18px; }}
+
+/* Native grouped radios: a persistent check for selection, a separate keyboard halo. */
+.groves-new checkbutton {{ border-spacing: 0; }}
+.groves-new checkbutton > radio {{ -gtk-icon-size: 0px; -gtk-icon-source: none; min-height: 0; min-width: 0; margin: 0; padding: 0; border: none; opacity: 0; }}
+.groves-distribution {{ background: @card_bg_color; box-shadow: 0 0 0 1px @alder-hairline, 0 1px 2px @alder-hairline; border-radius: {card}px; padding: 13px 9px; }}
 .groves-distribution:hover {{ background: @alder-fill-1; }}
-.groves-distribution:checked {{ border: 2px solid @accent_bg_color; padding: 11px 8px; }}
-.groves-distribution:focus {{ box-shadow: 0 0 0 3px @alder-accent-soft; outline: 2px solid @accent_bg_color; outline-offset: 2px; }}
-.groves-distribution > radio {{ -gtk-icon-size: 0px; -gtk-icon-source: none; min-height: 0; min-width: 0; margin: 0; padding: 0; border: none; opacity: 0; }}
-.groves-distribution .alder-mono.lg {{ min-width: 34px; min-height: 34px; border-radius: {control}px; }}
-.groves-distribution-title {{ font-weight: 600; font-size: {body}px; }}
-.groves-tick {{ background: @accent_bg_color; color: @accent_fg_color; border-radius: {pill}px; opacity: 0; }}
-.groves-distribution:checked .groves-tick {{ opacity: 1; }}
+.groves-distribution:checked {{ box-shadow: 0 0 0 2px @accent_bg_color; }}
+.groves-distribution:focus {{ outline: 3px solid alpha(@accent_bg_color, 0.3); outline-offset: 2px; }}
+.groves-distribution .alder-mono.lg {{ min-width: 34px; min-height: 34px; border-radius: {control}px;
+  background-image: linear-gradient(alpha(currentColor, 0.12), transparent 45%, alpha(@alder-shadow, 0.12));
+  box-shadow: inset 0 1px alpha(currentColor, 0.28), inset 0 0 0 1px @alder-hairline, 0 1px 2px alpha(@alder-shadow, 0.15); }}
+.groves-distribution-title {{ letter-spacing: -0.015em; font-weight: 600; font-size: {body}px; }}
+.groves-distribution-caption {{ font-size: {small}px; color: @alder-ink-2; }}
+.groves-tick {{ min-width: 16px; min-height: 16px; background: @accent_bg_color; color: @accent_fg_color; border-radius: {pill}px; opacity: 0; }}
+.groves-new checkbutton:checked .groves-tick {{ opacity: 1; }}
+.groves-other-image {{ padding: 2px; color: @alder-ink-2; font-weight: 540; }}
+.groves-other-image:hover {{ background: @alder-fill-1; }}
+.groves-other-image:checked {{ color: @alder-accent-text; background: @alder-accent-soft; }}
 
 /* The main window's two native header bars, not the dialogs. */
 headerbar.groves-header {{ min-height: {header}px; padding-top: 0; padding-bottom: 0; box-shadow: none; }}
