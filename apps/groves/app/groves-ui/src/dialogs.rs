@@ -429,6 +429,38 @@ fn distribution_picker(
     (distros, selected)
 }
 
+// GTK scrolls to the text cursor alone. Reveal the whole Name group (including
+// the shared validation message) on focus and when wrapping changes its height.
+fn keep_validation_visible(
+    field: &impl IsA<gtk::Widget>,
+    name: &adw::PreferencesGroup,
+    viewport: &gtk::Viewport,
+) {
+    let focus = gtk::EventControllerFocus::new();
+    let reveal = {
+        let focus = focus.downgrade();
+        let name = name.downgrade();
+        let viewport = viewport.downgrade();
+        move || {
+            if !focus.upgrade().is_some_and(|f| f.contains_focus()) {
+                return;
+            }
+            if let (Some(name), Some(viewport)) = (name.upgrade(), viewport.upgrade()) {
+                viewport.scroll_to(&name, None);
+            }
+        }
+    };
+    // Let the viewport finish its own focus handling first.
+    let on_enter = reveal.clone();
+    focus.connect_enter(move |_| {
+        gtk::glib::idle_add_local_once(on_enter.clone());
+    });
+    field.add_controller(focus);
+    if let Some(adjustment) = viewport.vadjustment() {
+        adjustment.connect_changed(move |_| reveal());
+    }
+}
+
 /// New grove: one dialog, three parts: a distribution, a name, four options.
 pub fn new_grove(sender: &ComponentSender<App>, preset: Option<usize>, taken: Vec<String>) {
     let dialog = new_grove_sheet(sender.input_sender().clone(), preset, taken);
@@ -506,6 +538,7 @@ fn new_grove_sheet(
     let error = gtk::Label::builder()
         .xalign(0.0)
         .margin_top(6)
+        .margin_bottom(6)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .build();
@@ -702,12 +735,15 @@ fn new_grove_sheet(
             }
         });
     }
+    let viewport = gtk::Viewport::builder().child(&body).build();
     let scroll = gtk::ScrolledWindow::builder()
-        .child(&body)
+        .child(&viewport)
         .propagate_natural_height(true)
         .max_content_height(760)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .build();
+    keep_validation_visible(&name_row, &name, &viewport);
+    keep_validation_visible(&other_row, &name, &viewport);
     let tv = adw::ToolbarView::new();
     let header = adw::HeaderBar::builder().show_title(false).build();
     let title = gtk::Label::new(Some(&dialog.title()));
@@ -962,5 +998,72 @@ mod tests {
         drop((name, home, footer, create, fields, radios, root, sheet));
         assert!(sheet_ref.upgrade().is_none());
         assert!(draft_ref.upgrade().is_none());
+
+        // GTK must stay on the same test thread.
+        compact_sheet_keeps_validation_in_view();
+    }
+
+    fn compact_sheet_keeps_validation_in_view() {
+        let window = adw::Window::builder()
+            .default_width(420)
+            .default_height(720)
+            .resizable(false)
+            .build();
+        let (tx, _rx) = relm4::channel();
+        let sheet = new_grove_sheet(tx, Some(1), vec!["work".into()]);
+        let root = sheet.child().unwrap();
+        let view = &descendants::<gtk::Viewport>(&root)[0];
+        let name = &descendants::<gtk::Entry>(&root)[0];
+        let image = &descendants::<adw::EntryRow>(&root)[0];
+        let error = descendants::<gtk::Label>(&root)
+            .into_iter()
+            .find(|l| l.has_css_class("error"))
+            .unwrap();
+        let check = |field: &gtk::Widget, reason: &str| {
+            assert!(error.text().contains(reason));
+            wait_for_layout(reason, || {
+                let Some(visible) = view.compute_bounds(view) else {
+                    return false;
+                };
+                field.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN)
+                    && [field, error.upcast_ref()].iter().all(|item| {
+                        item.is_mapped()
+                            && item.height() > 0
+                            && item
+                                .compute_bounds(view)
+                                .is_some_and(|b| visible.contains_rect(&b))
+                    })
+            });
+        };
+        window.present();
+        sheet.present(Some(&window));
+        wait_for_layout("initial focus", || window.is_active() && view.height() > 0);
+        assert!(name.grab_focus());
+        name.set_text("bad/name");
+        check(name.upcast_ref(), "The name:");
+        name.set_text("work");
+        check(name.upcast_ref(), "already a grove");
+        name.set_text("sample");
+        assert!(!error.get_visible());
+        let radios = descendants::<gtk::CheckButton>(&root);
+        radios.last().unwrap().set_active(true);
+        image.set_text("invalid image");
+        check(image.upcast_ref(), "The image:");
+        image.set_text("example.org/dev:1");
+        assert!(!error.get_visible());
+        sheet.force_close();
+        window.close();
+    }
+
+    fn wait_for_layout(reason: &str, ready: impl Fn() -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while !ready() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "layout did not settle: {reason}"
+            );
+            gtk::glib::MainContext::default().iteration(false);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
     }
 }
