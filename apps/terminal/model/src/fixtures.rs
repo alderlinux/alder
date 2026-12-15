@@ -212,6 +212,7 @@ macro_rules! prompt {
     };
 }
 const ALDER: &str = concat!(
+    "\x1b]7;file://work/home/rowan/Groves/work/alder\x07",
     prompt!(), "git pull --rebase
 Updating 9ebf4bf..062df66
 Fast-forward
@@ -324,4 +325,13 @@ pub fn three_tab_blocks() -> Option<Vec<(usize, crate::blocks::Block)>> {
         blocks.push((record.lines().count(), block));
     }
     Some(blocks)
+}
+
+/// Recorded catalogue for the diagnostic in 16. Never consult the real desk.
+pub fn path_apps() -> alder_apps::open::Snapshot {
+    use alder_apps::{AppEntry, door::DoorApp};
+    alder_apps::open::Snapshot {
+        apps: vec![AppEntry::new(DoorApp::Editor.app_id(), "Editor")],
+        ..Default::default()
+    }
 }

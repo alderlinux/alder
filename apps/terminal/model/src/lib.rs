@@ -8,6 +8,7 @@ pub use close::{CloseId, Foreground};
 pub mod fixtures;
 mod grove;
 mod menu;
+pub mod paths;
 pub use menu::{MenuGrove, MenuKey};
 mod splits;
 pub use splits::{Direction, Divider, DividerId, Placement, Share};

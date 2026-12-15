@@ -260,3 +260,78 @@ fn live_profile_blocks_on_disposable_display() {
     assert!(grid.ledger.output(&spans[1]).is_none());
     window.close();
 }
+
+/// In an isolated Wayland session. With ALDER_TEST_PATH_CLICK also set,
+/// Ctrl+click the first token after its tooltip appears. Never starts an app.
+#[test]
+fn live_paths_on_disposable_display() {
+    if std::env::var("ALDER_TEST_PATHS").as_deref() != Ok("1") {
+        return;
+    }
+    use alder_apps::{
+        door::{Door, FileAt, Position},
+        open::{FakeLauncher, Launch},
+    };
+    use groves_core::{kernel::GroveName, location::Place};
+    gtk::init().unwrap();
+    let tokens = Tokens::load().unwrap();
+    let grid = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let window = gtk::Window::new();
+    window.set_default_size(720, 400);
+    let layer = gtk::Overlay::new();
+    let term = &grid.terminal;
+    layer.set_child(Some(term));
+    window.set_child(Some(&layer));
+    let launcher = FakeLauncher::new();
+    let sink = launcher.clone();
+    let place = Place::Grove(GroveName::parse("work").unwrap());
+    let hit = crate::paths::connect(
+        &grid,
+        term.upcast_ref(),
+        place,
+        true,
+        &tokens,
+        Some(Rc::new(move |handoff| assert!(handoff.deliver(&sink)))),
+    )
+    .unwrap();
+    window.present();
+    until("mapped", || term.width() > 0 && term.is_mapped());
+    let settled = Instant::now();
+    until("stable", || settled.elapsed() >= Duration::from_millis(250));
+    let columns = usize::try_from(term.column_count()).unwrap();
+    let output = format!(
+        "\x1b]7;file://work/home/rowan/Groves/work/alder\x07src/preview.rs:112:21\r\n\
+         https://example.invalid/src/x.rs:9\r\n\
+         \x1b]8;;https://example.invalid\x07src/x.rs:9\x1b]8;;\x07\r\n\
+         https://example.invalid/{}src/x.rs:9\r\n\
+         bad.rs:12:3:4\r\n",
+        "a".repeat(columns - "https://example.invalid/".len())
+    );
+    term.feed(output.as_bytes());
+    until("diagnostic", || term.cursor_position().1 >= 6);
+    let x = term.char_width() as f64;
+    let y = term.char_height() as f64;
+    assert!(hit(x, y / 2.0).unwrap().path().ends_with("src/preview.rs"));
+    assert!(hit(x * 30.0, y * 1.5).is_none());
+    assert!(term.check_hyperlink_at(x, y * 2.5).is_some());
+    assert!(hit(x, y * 2.5).is_none());
+    assert!(hit(x, y * 4.5).is_none(), "wrapped URI suffix");
+    assert!(hit(x, y * 5.5).is_none(), "malformed diagnostic");
+    assert!(launcher.launched().is_empty());
+    if std::env::var("ALDER_TEST_PATH_CLICK").as_deref() == Ok("1") {
+        window.set_title(Some("Ready for Ctrl+click"));
+        until("Ctrl+click", || !launcher.launched().is_empty());
+        assert_eq!(
+            launcher.launched(),
+            [Launch::Door(Door::Editor(vec![FileAt {
+                path: "/home/rowan/Groves/work/alder/src/preview.rs".into(),
+                at: Position::new(112, Some(21)),
+            }]))]
+        );
+    }
+    term.feed(b"\x1b]7;file://remote.invalid/home/rowan/Groves/work/alder\x07");
+    until("remote directory invalidates the target", || {
+        hit(x, y / 2.0).is_none()
+    });
+    window.close();
+}

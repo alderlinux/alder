@@ -3,7 +3,6 @@
 use groves_client::{BUS_NAME, GroveClient};
 use groves_core::{
     kernel::GroveName,
-    location::Roots,
     port::{Change, GroveInfo, Groves, Subscription},
 };
 use libadwaita::{gio, glib};
@@ -26,15 +25,7 @@ pub(super) const FINAL_CHECK: Duration = Duration::from_millis(1200);
 const MAX_CHANGES: usize = 64;
 
 pub(super) fn client(bus: gio::DBusConnection) -> GroveClient {
-    let home = glib::home_dir();
-    GroveClient::with_connection(
-        bus,
-        Roots {
-            groves: home.join("Groves"),
-            home,
-        },
-    )
-    .with_timeout(CALL_MS)
+    GroveClient::with_connection(bus, super::roots(glib::home_dir())).with_timeout(CALL_MS)
 }
 
 /// One cancellation flag, a write-once name and a single service connection.
