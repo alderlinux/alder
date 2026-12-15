@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 use alder_apps::open::{self, Offer, OpenLabel, PathTarget, Snapshot, Target};
 use alder_config::{Area, Fallback, Key, Kind, Schema};
 use alder_domain::{
-    Timestamp,
+    AppId, Timestamp,
     quantity::{Form, age},
 };
 use alder_fileops::{Name, Path};
-use alder_view::{OpenIn, Tone, ViewError};
+use alder_view::{ActionId, OpenIn, Tone, ViewError};
 use groves_core::port::GroveInfo;
 
 /// Disable all Git work as well as its presentation.
@@ -193,6 +193,8 @@ pub struct Project {
     pub checkout: Checkout,
     /// Shared handoffs actually offered for this folder.
     pub open_in: OpenIn,
+    /// Action IDs name roles and places, not the app filling the role.
+    pub apps: BTreeMap<ActionId, AppId>,
 }
 
 /// The same offers are rebuilt against a fresh catalogue on activation.
@@ -221,11 +223,27 @@ pub fn offers(home: &Path, folder: &Path, apps: &Snapshot, groves: &[GroveInfo])
         .collect()
 }
 
+/// The application behind this particular role when the offer was made.
+pub fn resolved(offer: &Offer, snapshot: &Snapshot) -> Option<AppId> {
+    let open::What::Role(role) = offer.what else {
+        return None;
+    };
+    snapshot.resolve(role)
+}
+
 /// # Errors
 /// Reject duplicate handoff actions.
-pub fn project(checkout: Checkout, offers: &[Offer]) -> Result<Project, ViewError> {
+pub fn project(
+    checkout: Checkout,
+    offers: &[Offer],
+    snapshot: &Snapshot,
+) -> Result<Project, ViewError> {
     Ok(Project {
         checkout,
         open_in: crate::doors::open_in(None, offers)?,
+        apps: offers
+            .iter()
+            .filter_map(|offer| Some((offer.action()?.id, resolved(offer, snapshot)?)))
+            .collect(),
     })
 }

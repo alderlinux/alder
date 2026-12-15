@@ -66,25 +66,40 @@ impl Choice {
                 .plan(&self.pick, &self.shown, &apps, &rows)
                 .ok_or_else(|| "This grove action is no longer available.".into())
         };
-        let execute = |steps: &[Step]| {
-            if self.cancelled.load(Ordering::Acquire) {
-                return Err("This view has changed.".into());
-            }
-            open::run(steps, service, launcher).map_err(|e| e.to_string())
-        };
-        let steps = plan(&self.doors)?;
-        // Starting may take time. Do not send the subsequent launch to a
-        // removed grove, a replacement folder or a stale view.
-        if let [start @ Step::StartGrove(_), launch @ Step::Launch(_)] = steps.as_slice() {
-            execute(std::slice::from_ref(start))?;
-            let fresh = plan(&self.doors.started())?;
-            if fresh.as_slice() != std::slice::from_ref(launch) {
-                return Err("The grove has changed.".into());
-            }
-            execute(&fresh)
-        } else {
-            execute(&steps)
+        run_checked(
+            plan(&self.doors)?,
+            || plan(&self.doors.started()),
+            &self.cancelled,
+            service,
+            launcher,
+        )
+    }
+}
+
+// Project offers and grove doors can both require a slow Start. Check the
+// exact launch again afterwards, including whether the tab still wants it.
+pub fn run_checked(
+    steps: Vec<Step>,
+    recheck: impl FnOnce() -> Result<Vec<Step>, String>,
+    cancelled: &AtomicBool,
+    service: &dyn Groves,
+    launcher: &dyn Launcher,
+) -> Result<(), String> {
+    let execute = |steps: &[Step]| {
+        if cancelled.load(Ordering::Acquire) {
+            return Err("This view has changed.".into());
         }
+        open::run(steps, service, launcher).map_err(|e| e.to_string())
+    };
+    if let [start @ Step::StartGrove(_), launch @ Step::Launch(_)] = steps.as_slice() {
+        execute(std::slice::from_ref(start))?;
+        let fresh = recheck()?;
+        if fresh.as_slice() != std::slice::from_ref(launch) {
+            return Err("The grove has changed.".into());
+        }
+        execute(&fresh)
+    } else {
+        execute(&steps)
     }
 }
 
@@ -229,6 +244,34 @@ mod tests {
         tree.create_folder(choice.doors.folder())?;
         assert!(choice.run(&tree, &service, catalogue, &launcher).is_err());
         assert!(launcher.launched().is_empty() && service.requests().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn cancelling_during_start_prevents_even_an_unchanged_launch() -> TestResult {
+        let service = fixtures::groves();
+        let rust = GroveName::parse("rust").map_err(|e| e.to_string())?;
+        service.set_state(&rust, GroveState::Stopped, None);
+        let launcher = FakeLauncher::new();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let flag = cancelled.clone();
+        let _watch = service.watch(Box::new(move |_| flag.store(true, Ordering::Release)));
+        let launch = Step::Launch(Launch::Door(Door::Terminal {
+            place: Place::Grove(rust.clone()),
+            folder: "/home/rowan/Groves/rust".into(),
+        }));
+        assert!(
+            run_checked(
+                vec![Step::StartGrove(rust.clone()), launch.clone()],
+                || Ok(vec![launch]),
+                &cancelled,
+                &service,
+                &launcher,
+            )
+            .is_err()
+        );
+        assert_eq!(service.requests(), [Request::Start(rust)]);
+        assert!(launcher.launched().is_empty());
         Ok(())
     }
 

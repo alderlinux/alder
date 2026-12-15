@@ -1,6 +1,13 @@
 //! Blocking local ports. Only the subscription's nonblocking receiver and the
 //! current request's cancellation handle are used on the GTK thread.
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use alder_apps::{
     Apps,
@@ -12,7 +19,7 @@ use alder_fileops::{
     Change, EntryKind, FsError, Path, Properties, Stamp, Subscription, Tree, Volume, Volumes, Watch,
 };
 use alder_fileops_gio::GioFs;
-use alder_files_model::{Listing, Places};
+use alder_files_model::{Listing, Places, RequestId};
 use groves_core::{fake::FakeGroves, port::Groves};
 use libadwaita::{gio, glib};
 
@@ -26,7 +33,7 @@ pub struct Live {
     pub home: Path,
     pub projects: RefCell<crate::projects::Projects>,
     cancel: RefCell<Option<Box<dyn FnOnce()>>>,
-    watch: RefCell<Option<Subscription>>,
+    watch: RefCell<Option<(RequestId, Subscription)>>,
 }
 
 pub struct Reply {
@@ -54,35 +61,49 @@ impl Live {
 
     pub fn read(&self, path: Path) -> gio::JoinHandle<Reply> {
         self.stop();
-        self.projects.borrow_mut().listing(None);
         let fs = GioFs::new();
         let cancel = fs.canceller();
         self.cancel.replace(Some(Box::new(move || cancel.cancel())));
         gio::spawn_blocking(move || read(fs, &path))
     }
 
-    pub fn listen(&self, watch: Subscription) {
-        self.watch.replace(Some(watch));
+    pub fn listen(&self, id: RequestId, watch: Subscription) {
+        self.watch.replace(Some((id, watch)));
     }
 
-    pub fn change(&self) -> Option<Change> {
+    pub fn change(&self) -> Option<(RequestId, Change)> {
         // Every event concerns the watched folder. One starts a new watched
         // snapshot, subsuming the rest of the burst without a queue on GTK.
-        self.watch.borrow().as_ref()?.next()
+        let watch = self.watch.borrow();
+        let (id, subscription) = watch.as_ref()?;
+        Some((*id, subscription.next()?))
     }
 
-    fn stop(&self) {
+    pub fn stop(&self) {
+        self.projects.borrow_mut().listing(None);
         self.watch.take();
         if let Some(cancel) = self.cancel.take() {
             cancel();
         }
     }
 
-    pub fn open(&self, path: Path, stamp: Stamp) -> gio::JoinHandle<Result<(), String>> {
+    pub fn open(
+        &self,
+        path: Path,
+        stamp: Stamp,
+        cancelled: Arc<AtomicBool>,
+    ) -> gio::JoinHandle<Result<(), String>> {
         let home = self.home.clone();
         gio::spawn_blocking(move || {
             let apps = GioApps::new(Dirs::from_environment());
-            activate(&home, &path, stamp, &apps, &GioLauncher::without_token())
+            activate(
+                &home,
+                &path,
+                stamp,
+                &apps,
+                &GioLauncher::without_token(),
+                &cancelled,
+            )
         })
     }
 }
@@ -126,9 +147,13 @@ fn activate(
     stamp: Stamp,
     apps: &dyn Apps,
     launcher: &dyn Launcher,
+    cancelled: &AtomicBool,
 ) -> Result<(), String> {
     let fs = GioFs::new();
     let check = || {
+        if cancelled.load(Ordering::Acquire) {
+            return Err("This view has changed.".into());
+        }
         let entry = fs.stat(path).map_err(|e| e.to_string())?;
         if entry.kind == EntryKind::Link {
             return Err("Opening symbolic links is not supported yet.".to_owned());
@@ -155,6 +180,9 @@ fn activate(
     };
     // Catalogue discovery can take time. Don't knowingly pass a replacement.
     check()?;
+    if cancelled.load(Ordering::Acquire) {
+        return Err("This view has changed.".into());
+    }
     launcher.launch(request).map_err(|e| e.to_string())
 }
 
@@ -183,11 +211,13 @@ mod tests {
             .map_err(|e| format!("read worker: {e:?}"))?;
         assert_eq!(first.listing?.entries.len(), 1);
         assert!(first.volumes?.iter().any(|v| v.mount.is_root()));
-        live.listen(first.watch?);
+        let id = alder_files_model::State::default().request();
+        live.listen(id, first.watch?);
         fs::write(dir.path().join("new.txt"), b"hello")?;
         let start = Instant::now();
         loop {
-            if let Some(change) = live.change() {
+            if let Some((source, change)) = live.change() {
+                assert_eq!(source, id);
                 assert!(change.concerns(&home));
                 break;
             }
@@ -201,7 +231,7 @@ mod tests {
             .map_err(|e| format!("refresh worker: {e:?}"))?;
         assert_eq!(update.listing?.entries.len(), 2);
         let (publisher, watch) = Subscription::channel();
-        live.listen(watch);
+        live.listen(id, watch);
         let missing = home.join(&alder_fileops::Name::new("missing")?);
         let next = live.read(missing.clone());
         assert!(!publisher.send(Change::Gone { path: home }));
@@ -232,11 +262,24 @@ mod tests {
             ..Fixture::default()
         });
         let launcher = FakeLauncher::new();
-        assert!(activate(&home, &path, stamp, &FakeApps::default(), &launcher).is_err());
+        let cancelled = AtomicBool::new(true);
+        assert!(activate(&home, &path, stamp, &apps, &launcher, &cancelled).is_err());
+        cancelled.store(false, Ordering::Release);
+        assert!(
+            activate(
+                &home,
+                &path,
+                stamp,
+                &FakeApps::default(),
+                &launcher,
+                &cancelled
+            )
+            .is_err()
+        );
         assert!(launcher.launched().is_empty());
-        activate(&home, &path, stamp, &apps, &launcher)?;
+        activate(&home, &path, stamp, &apps, &launcher, &cancelled)?;
         fs::write(&file, b"replaced by different contents")?;
-        assert!(activate(&home, &path, stamp, &apps, &launcher).is_err());
+        assert!(activate(&home, &path, stamp, &apps, &launcher, &cancelled).is_err());
         let link = dir.path().join("link.txt");
         std::os::unix::fs::symlink(&file, &link)?;
         let link = convert::path_of(&link).ok_or("link path")?;
@@ -246,7 +289,8 @@ mod tests {
                 &link,
                 GioFs::new().stat(&link)?.stamp,
                 &apps,
-                &launcher
+                &launcher,
+                &cancelled
             )
             .is_err()
         );

@@ -1,6 +1,10 @@
 //! At most one status worker and one pending location. The existing folder
 //! monitor supplies the next listing; Git does not install its own watches.
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{
+    Arc,
+    atomic::AtomicBool,
+    mpsc::{self, Receiver, TryRecvError},
+};
 
 use alder_apps::{
     Apps,
@@ -20,6 +24,7 @@ use libadwaita::gio;
 use crate::{git::Scan, live::groves};
 
 struct Worker {
+    id: RequestId,
     scan: Scan,
     result: Receiver<Option<Project>>,
 }
@@ -89,19 +94,21 @@ impl Projects {
                     None
                 }
             };
+            let source = worker.id;
             self.worker = None;
             if !self.pending && self.enabled {
                 let (id, _) = self.current.as_ref()?;
-                return Some(Event::ProjectRead(*id, Some(reply?)));
+                return (*id == source).then_some(Event::ProjectRead(source, Some(reply?)));
             }
         }
         if self.pending && self.enabled {
-            let (_, path) = self.current.clone()?;
+            let (id, path) = self.current.clone()?;
             self.pending = false;
             let home = home.clone();
             let (send, result) = mpsc::channel();
             let scan = Scan::new();
             self.worker = Some(Worker {
+                id,
                 scan: scan.clone(),
                 result,
             });
@@ -113,8 +120,12 @@ impl Projects {
                         Snapshot::default()
                     });
                     let places = groves().list().unwrap_or_default();
-                    project::project(checkout, &project::offers(&home, &path, &snapshot, &places))
-                        .ok()
+                    project::project(
+                        checkout,
+                        &project::offers(&home, &path, &snapshot, &places),
+                        &snapshot,
+                    )
+                    .ok()
                 });
                 let _closed = send.send(result);
             });
@@ -123,13 +134,19 @@ impl Projects {
     }
 }
 
-pub fn handoff(home: Path, folder: Path, action: ActionId) -> gio::JoinHandle<Result<(), String>> {
+pub struct Choice {
+    pub action: ActionId,
+    pub app: alder_domain::AppId,
+    pub cancelled: Arc<AtomicBool>,
+}
+
+pub fn handoff(home: Path, folder: Path, choice: Choice) -> gio::JoinHandle<Result<(), String>> {
     gio::spawn_blocking(move || {
         let apps = GioApps::new(Dirs::from_environment());
         activate(
             &home,
             &folder,
-            &action,
+            &choice,
             &apps,
             &GioLauncher::without_token(),
         )
@@ -139,22 +156,27 @@ pub fn handoff(home: Path, folder: Path, action: ActionId) -> gio::JoinHandle<Re
 fn activate(
     home: &Path,
     folder: &Path,
-    action: &ActionId,
+    choice: &Choice,
     apps: &dyn Apps,
     launcher: &dyn Launcher,
 ) -> Result<(), String> {
-    let snapshot = Snapshot::read(apps, &[]).map_err(|e| e.to_string())?;
     let service = groves();
-    let places = service.list().unwrap_or_default();
-    let offer = project::offers(home, folder, &snapshot, &places)
-        .into_iter()
-        .find(|o| o.action().is_some_and(|a| &a.id == action))
-        .ok_or("This action is no longer available.")?;
-    let steps = open::plan(&offer, &snapshot, &places).map_err(|e| e.to_string())?;
-    if GioFs::new().stat(folder).map_err(|e| e.to_string())?.kind != EntryKind::Folder {
-        return Err("This folder is no longer available.".into());
-    }
-    open::run(&steps, service.as_ref(), launcher).map_err(|e| e.to_string())
+    let plan = || {
+        let snapshot = Snapshot::read(apps, &[]).map_err(|e| e.to_string())?;
+        let places = service.list().unwrap_or_default();
+        let offer = project::offers(home, folder, &snapshot, &places)
+            .into_iter()
+            .find(|o| {
+                o.action().is_some_and(|a| a.id == choice.action)
+                    && project::resolved(o, &snapshot).as_ref() == Some(&choice.app)
+            })
+            .ok_or("This action is no longer available.")?;
+        if GioFs::new().stat(folder).map_err(|e| e.to_string())?.kind != EntryKind::Folder {
+            return Err("This folder is no longer available.".into());
+        }
+        open::plan(&offer, &snapshot, &places).map_err(|e| e.to_string())
+    };
+    crate::grove::run_checked(plan()?, plan, &choice.cancelled, service.as_ref(), launcher)
 }
 
 #[cfg(test)]
@@ -168,6 +190,7 @@ mod tests {
     use alder_config::{FakeConfig, Value};
     use alder_fileops_gio::convert;
     use alder_files_model::{Command, State, step};
+    use std::sync::atomic::Ordering;
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     #[test]
@@ -186,6 +209,7 @@ mod tests {
         let scan = Scan::new();
         let (_send, result) = mpsc::channel();
         projects.worker = Some(Worker {
+            id,
             scan: scan.clone(),
             result,
         });
@@ -221,11 +245,21 @@ mod tests {
             .and_then(open::Offer::action)
             .ok_or("missing offer")?;
         let launcher = FakeLauncher::new();
-        assert!(activate(&home, &folder, &action.id, &FakeApps::default(), &launcher).is_err());
+        let mut choice = Choice {
+            action: action.id,
+            app: alder_domain::AppId::new("org.example.Replaced"),
+            cancelled: Arc::default(),
+        };
+        assert!(activate(&home, &folder, &choice, &apps, &launcher).is_err());
+        choice.app = alder_domain::AppId::new("org.example.Code");
+        choice.cancelled.store(true, Ordering::Release);
+        assert!(activate(&home, &folder, &choice, &apps, &launcher).is_err());
+        choice.cancelled.store(false, Ordering::Release);
+        assert!(activate(&home, &folder, &choice, &FakeApps::default(), &launcher).is_err());
         assert!(launcher.launched().is_empty());
-        activate(&home, &folder, &action.id, &apps, &launcher)?;
+        activate(&home, &folder, &choice, &apps, &launcher)?;
         std::fs::remove_dir(&path)?;
-        assert!(activate(&home, &folder, &action.id, &apps, &launcher).is_err());
+        assert!(activate(&home, &folder, &choice, &apps, &launcher).is_err());
         assert!(
             matches!(launcher.launched().as_slice(), [Launch::OpenWith {paths, ..}] if paths == &[path])
         );

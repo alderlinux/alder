@@ -107,6 +107,7 @@ impl Controls {
             ("above", "Select above", "Up"),
             ("below", "Select below", "Down"),
             ("open", "Open selection", "Enter"),
+            ("tab.folder", "Open folder in new tab", "Ctrl+Enter"),
         ] {
             if view.mode == ViewMode::List && matches!(id, "left" | "right") {
                 continue;
@@ -124,6 +125,16 @@ impl Controls {
             ] {
                 commands.push(Command::new(CommandId::new(id)?, title, listing.clone())?);
             }
+        }
+        for (id, title, chord) in [
+            ("tab.close", "Close tab", "Ctrl+W"),
+            ("tab.next", "Next tab", "Ctrl+PageDown"),
+            ("tab.previous", "Previous tab", "Ctrl+PageUp"),
+        ] {
+            commands.push(
+                Command::new(CommandId::new(id)?, title, app.clone())?
+                    .with_chord(Chord::parse(chord)?),
+            );
         }
         let up = Command::new(CommandId::new("up")?, "Parent folder", app.clone())?
             .with_chord(Chord::parse("Backspace")?);
@@ -146,7 +157,8 @@ impl Controls {
             Ok(Tool { action, active })
         };
         let (crumbs, form) = path_bar(view)?;
-        let header = Header {
+        let new_tab = tool("tab.new", "New tab", "plus", Some("Ctrl+T"), true, false)?;
+        let mut header = Header {
             form,
             leading: vec![
                 tool(
@@ -188,6 +200,9 @@ impl Controls {
                 tool("menu", "Main menu", "menu", None, false, false)?,
             ],
         };
+        if view.tabs.len() == 1 {
+            header.trailing.insert(0, new_tab);
+        }
         let mut targets = paths(&state.places)?;
         for (index, path) in crumbs.into_iter().enumerate() {
             let id = CommandId::new(format!("path.{index}"))?;
@@ -271,11 +286,23 @@ impl Controls {
         let sort_by = |field| {
             Event::SortChanged(Sort {
                 field,
-                descending: state.sort.field == field && !state.sort.descending,
-                ..state.sort
+                descending: state.tab.sort.field == field && !state.tab.sort.descending,
+                ..state.tab.sort
             })
         };
         match id.as_str() {
+            "tab.new" => Some(Event::NewTab(
+                state.places.home.as_ref().or(state.current())?.clone(),
+            )),
+            "tab.close" => Some(Event::CloseTab(state.active_tab())),
+            "tab.next" => state.neighbour(true).map(Event::FocusTab),
+            "tab.previous" => state.neighbour(false).map(Event::FocusTab),
+            "tab.folder" => {
+                let key = current?;
+                let item = state.entries().get(state.position(key)?)?;
+                let folder = state.current()?.join(&key.name);
+                (item.entry.kind == crate::EntryKind::Folder).then_some(Event::NewTab(folder))
+            }
             "back" => Some(Event::Back),
             "forward" => Some(Event::Forward),
             "up" => Some(Event::Up),
@@ -288,7 +315,7 @@ impl Controls {
             direction @ ("left" | "right" | "above" | "below") => {
                 let entries = state.entries();
                 let pos = current.and_then(|key| state.position(key));
-                let columns = match state.mode {
+                let columns = match state.tab.mode {
                     ViewMode::Grid => usize::from(COLUMNS),
                     ViewMode::List => 1,
                 };

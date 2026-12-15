@@ -1,4 +1,4 @@
-# Files · Home, groves and project list
+# Files · Home, tabs, groves and project list
 
 | Fixture | Scheme | Window | Compare with |
 | --- | --- | --- | --- |
@@ -11,9 +11,79 @@
 | `grove-rust` | Light (checked first) | [grove-rust-light.png](grove-rust-light.png) | [15c-files-grove-dark.png](../../../../design/mockups/15c-files-grove-dark.png), same structure; the reference is dark |
 | `grove-rust` | Warm charcoal (default dark) | [grove-rust-dark.png](grove-rust-dark.png) | [15c-files-grove-dark.png](../../../../design/mockups/15c-files-grove-dark.png) |
 
-These are headless GTK windows at 1300 × 828, scale 1, not a booted Alder
+These are headless GTK windows at 1300 × 828 unless noted, scale 1, not a booted Alder
 session. The reference also shows the desktop, wallpaper, window shadow and
 panel. The comparison here is of the window interior.
+
+## Independent tabs (#1025)
+
+| Reference | Light (checked first) | Warm charcoal |
+| --- | --- | --- |
+| [15b-files-project-list.png](../../../../design/mockups/15b-files-project-list.png) | [tabs-light.png](tabs-light.png) | [tabs-dark.png](tabs-dark.png) |
+
+These are the **header and tabs** of the real window, not a separate
+rendering of the strip. Both captures use `cargo xtask shot --size 1300x880
+--bus` with `--fixture project` and `--scheme light` or `dark`. A virtual
+pointer clicked **+**, **Downloads**, **+**, **rust**, then **alder**.
+The active tab has its repository icon, fill and close button. The others
+share the width and have a divider. The close button on a background tab
+appears on hover or keyboard focus. With one tab, **+** is in the path
+header instead of showing a second row. With many, the row scrolls.
+
+The frame, icon sizes, type, spacing and close target follow the kit rather
+than matching every pixel. The `rust` tile uses the fixture monogram. No
+sidebar add button, details pane, README rendering, diff or project grove
+selector. The project row and list retain the differences [below](#project-list-400-recaptured-for-404-and-987),
+including the FL3 order. The extra height keeps the last row visible.
+The older single-tab captures predate the **+** button.
+
+### What was exercised
+
+Fedora 45, GTK 4.24.2 and libadwaita 1.10.0 under headless Sway with
+`wtype`, a virtual pointer and `grim`. Each run had a temporary Home, XDG
+roots, Wayland display and private bus. Only synthetic data was used.
+
+- **Ctrl+T** opened Home. Back and Forward (Alt+Left/Right) took the second
+  tab between Downloads and Home and the first between alder and Projects.
+  **Ctrl+PageUp/PageDown** changed tabs. Returning to the project kept List
+  and the README selection; Up selected LICENSE. Clicking the active close
+  button left the other history intact. **Ctrl+W** on the last tab exited.
+- In `--fixture home`, **Ctrl+Enter** opened the selected Pictures folder
+  in another tab. In List, with `item-1` selected offscreen, the first full
+  row was `item-1029` before and after opening Home and switching back.
+  Closing the original Home by its background × left Pictures and its
+  selection in place. The named focus and close targets for two copies of
+  Home were also tested with `GTK_A11Y=test` (`duplicate_paths_have_named_focus_and_close_buttons_with_distinct_targets`).
+- Without `--fixture`, a second folder argument opened a disposable project
+  alongside Home. Adding a file to the background project left the Home
+  capture unchanged; returning showed three new files instead of two.
+  Adding another while focused refreshed the watch and Git count to four.
+  A concurrent `--fixture home` on that bus used the sample tree, not the
+  live Home, and closing it left the live window running. Rapid switching
+  with a 2,800-file folder settled on Home; closing Home restored the folder.
+- With Pictures and a missing folder open, **Ctrl+PageUp** from the error
+  page selected Pictures. **Ctrl+PageDown** returned to the error and
+  **Ctrl+T** opened Home. **Ctrl+PageUp** then **Ctrl+W** closed the missing
+  folder, leaving Home active. Two more closes returned to Pictures and
+  exited. No pointer input. `pending_and_failed_folders_focus_the_shortcut_frame`
+  also checked GTK focus on the spinner and error pages.
+
+FL1 is property-tested, not proved. `fl1_interleaved_tabs` compares each
+history with its isolated event stream. Negative controls share a Back
+stack or retag an obsolete answer as current. Switching cancels the old
+read and project scan. Only the foreground reply can install a watch.
+GIO enumeration can outlive cancellation, so a second read can run while
+the first drains. With both slots busy, only the latest location waits.
+`focused_listing_completes_while_an_obsolete_read_is_held` held a simulated
+read with a subscription until a real temporary folder loaded, then checked
+that its late reply left the folder unchanged and its subscription dropped.
+It also checked the two-read bound and coalescing during a burst.
+
+Refocusing re-lists and reconciles the saved selection and scroll anchor
+by entry identity. A handoff checks cancellation before each launch; it
+cannot undo an already issued Start or launch. No real handoff, Groves
+service, screen reader, desktop portal, VM, public activation contract or
+hardware performance test was exercised.
 
 ## Groves as places (#401)
 
@@ -165,9 +235,10 @@ Differences from the reference:
   Folder times are fixture listing data. The supplied `target` size is the
   size of its one sparse sample file, not a recursive scan. Size sorting
   uses unrounded bytes, never child counts.
-- No tabs or details pane (#405), and no rendered README preview (Files
-  RFC). The row and table start higher, span the space to the right edge
-  and leave space below. There is no hover over `Justfile`.
+- The single-tab captures have no tab strip (see #1025 above). No details
+  pane (#405) or rendered README preview (Files RFC). The row and table
+  start higher, span the space to the right edge and leave space below.
+  There is no hover over `Justfile`.
 - The sample has **main ↑2**, **4 changed, 1 new · last commit 2 hours
   ago** and the same counts in the footer. `crates` and `design` each have
   a warning dot and one change inside. `Cargo.toml` and `README.md` have
