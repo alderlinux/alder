@@ -233,7 +233,10 @@ dependencies = [
  "alder-command",
  "alder-domain",
  "alder-editor-model",
+ "alder-fileops",
+ "alder-fileops-gio",
  "alder-log",
+ "alder-search",
  "alder-theme-bridges",
  "alder-tokens",
  "alder-ui",
@@ -249,6 +252,8 @@ name = "alder-editor-model"
 version = "0.1.0"
 dependencies = [
  "alder-apps",
+ "alder-command",
+ "alder-domain",
  "alder-fileops",
  "alder-view",
  "groves-core",

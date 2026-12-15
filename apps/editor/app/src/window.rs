@@ -1,4 +1,6 @@
 //! A window owns its model. Switching tabs never re-creates a buffer or its undo history.
+mod quick_open;
+
 use crate::{
     chrome::{self, SendEvent},
     commands::{Action, Commands},
@@ -58,6 +60,13 @@ fn handoff(_options: &super::Options) -> Handoff {
 
 struct Window {
     handoff: Handoff,
+    commands: Commands,
+    overlay: gtk::Overlay,
+    quick: RefCell<Option<Rc<quick_open::Session>>>,
+    #[cfg(feature = "fixture")]
+    example: Option<model::fixtures::QuickOpen>,
+    #[cfg(feature = "fixture")]
+    fixture: bool,
     state: RefCell<State>,
     shown: RefCell<Vec<Tab>>,
     header: chrome::Tabs,
@@ -75,7 +84,7 @@ struct Window {
     pages: RefCell<BTreeMap<DocumentId, gtk::ScrolledWindow>>,
     tokens: Tokens,
     #[cfg(feature = "fixture")]
-    seed: Option<(DocumentId, &'static str)>,
+    seed: RefCell<Option<(DocumentId, String)>>,
 }
 
 pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
@@ -140,11 +149,13 @@ fn build(
     content.append(&focus.pill);
     let messages = adw::ToastOverlay::new();
     messages.set_child(Some(&content));
-    window.set_content(Some(&widgets::app_window(
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&widgets::app_window(
         Some(side.upcast_ref()),
         header.handle.upcast_ref(),
         messages.upcast_ref(),
     )));
+    window.set_content(Some(&overlay));
     // Start with room for a page of text. GTK and the compositor can still shrink it.
     let page = tokens.app("pal-width").ok_or("missing palette width")?;
     window.set_default_size(
@@ -153,6 +164,13 @@ fn build(
     );
     let driver = Rc::new(Window {
         handoff: handoff(options),
+        commands,
+        overlay,
+        quick: RefCell::default(),
+        #[cfg(feature = "fixture")]
+        example: options.quick_open.clone(),
+        #[cfg(feature = "fixture")]
+        fixture: options.fixture_text.is_some(),
         state: RefCell::new(options.state.clone()),
         shown: RefCell::default(),
         header,
@@ -170,7 +188,12 @@ fn build(
         pages: RefCell::default(),
         tokens,
         #[cfg(feature = "fixture")]
-        seed: options.state.current().zip(options.fixture_text),
+        seed: RefCell::new(
+            options
+                .state
+                .current()
+                .zip(options.fixture_text.map(str::to_owned)),
+        ),
     });
     let send = driver.sender();
     driver
@@ -186,6 +209,7 @@ fn build(
             .is_some_and(|w| w.visible_dialog().is_none())
             && let Some(ui) = ui.upgrade()
         {
+            ui.close_quick();
             ui.toggle_focus();
         }
     });
@@ -194,13 +218,15 @@ fn build(
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let parent = window.downgrade();
     let ui = driver.clone();
-    let send = driver.sender();
     keys.connect_key_pressed(move |_, key, _, modifiers| {
         if parent
             .upgrade()
             .is_none_or(|w| w.visible_dialog().is_some())
         {
             return glib::Propagation::Proceed;
+        }
+        if ui.quick.borrow().is_some() {
+            return ui.quick_key(key, modifiers);
         }
         if key == gtk::gdk::Key::Escape && ui.focus.active() {
             toggle.activate(None);
@@ -210,18 +236,9 @@ fn build(
             ui.find.toggle.set_active(false);
             return glib::Propagation::Stop;
         }
-        let action = commands.resolve(key, modifiers, &ui.shown.borrow());
+        let action = ui.commands.resolve(key, modifiers, &ui.shown.borrow());
         if let Some(action) = action {
-            match action {
-                Action::Focus => toggle.activate(None),
-                Action::Document(event) => send(event),
-                Action::Find | Action::Replace => {
-                    if ui.focus.active() {
-                        toggle.activate(None);
-                    }
-                    ui.find.open(action == Action::Replace);
-                }
-            }
+            ui.run(action);
             return glib::Propagation::Stop;
         }
         glib::Propagation::Proceed
@@ -232,11 +249,16 @@ fn build(
     if let Some(find) = options.find {
         driver.find.seed(find);
     }
+    #[cfg(feature = "fixture")]
+    if let Some(example) = &driver.example {
+        driver.open_quick(example.query);
+    }
     let ui = driver.clone();
     window.connect_close_request(move |window| {
         if window.visible_dialog().is_some() {
             return glib::Propagation::Stop;
         }
+        ui.close_quick();
         if !has_unsaved(&ui.shown.borrow()) {
             return glib::Propagation::Proceed;
         }
@@ -299,6 +321,20 @@ fn apply(state: State, event: Event) -> (State, Option<&'static str>) {
 }
 
 impl Window {
+    fn run(self: &Rc<Self>, action: Action) {
+        match action {
+            Action::Focus => self.toggle_focus(),
+            Action::Document(event) => self.sender()(event),
+            Action::QuickOpen => self.open_quick(""),
+            Action::Find | Action::Replace => {
+                if self.focus.active() {
+                    self.toggle_focus();
+                }
+                self.find.open(action == Action::Replace);
+            }
+        }
+    }
+
     fn front(&self) -> Option<View> {
         self.stack
             .visible_child()
@@ -331,6 +367,10 @@ impl Window {
                 event,
                 Event::Select(_) | Event::Close(_) | Event::NewUntitled
             );
+            // A position selected from an old outline must not jump into another revision.
+            if focus || matches!(event, Event::TextChanged(_)) {
+                ui.close_quick();
+            }
             // Never leave a hidden tab switch or close in focus mode. Saving
             // still goes through the ordinary unavailable-backend guard.
             if focus && ui.focus.active() {
@@ -436,10 +476,12 @@ impl Window {
                 #[cfg(not(feature = "fixture"))]
                 let text = "";
                 #[cfg(feature = "fixture")]
-                let text = self
-                    .seed
+                let seed = self.seed.borrow();
+                #[cfg(feature = "fixture")]
+                let text = seed
+                    .as_ref()
                     .filter(|(target, _)| *target == id)
-                    .map_or("", |(_, text)| text);
+                    .map_or("", |(_, text)| text.as_str());
                 let view = source(&self.tokens, id, text, &strip, self.sender());
                 let page = gtk::ScrolledWindow::builder().child(&view).build();
                 guides::watch_scroll(&page, &self.outline.guides);
