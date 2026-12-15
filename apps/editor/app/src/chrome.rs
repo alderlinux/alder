@@ -364,6 +364,11 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
     };
     let css = format!(
         r#"
+.editor-quick.alder-pal {{ margin-top: {quick_top}px; box-shadow: 0 0 0 {hair}px @alder-hairline-strong, 0 {indent}px {height}px @alder-hairline-strong; }}
+.editor-quick.alder-pal entry.alder-pal-field {{ padding-right: {sidebar}px; font-size: {title}px; }}
+.editor-quick .prefixes {{ margin-right: {indent}px; border-spacing: {gap}px; color: @alder-ink-3; font-size: {small_text}px; }}
+.editor-quick.alder-pal .alder-pi:not(.on) .alder-ptitle label.alder-mark {{ color: @alder-ink; }}
+.editor-quick.alder-pal .alder-pi {{ min-height: {height}px; }}
 .editor-find {{ min-width: {find_width}px; margin: {pad}px {inset}px; padding: {space}px; border-spacing: {gap}px; border-radius: {card}px; background: @alder-paper-raised; color: @alder-ink; box-shadow: 0 0 0 {hair}px @alder-hairline-strong, 0 {pad}px {height}px @alder-hairline-strong; }}
 .editor-find > box {{ border-spacing: {gap}px; }}
 .editor-find button {{ min-height: {tool}px; border-radius: {radius}px; min-width: 0; padding: 0 {pad}px; font-size: {size}px; }}
@@ -451,6 +456,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
         quiet = app("chart-dashed-opacity")?,
         paper = alder_theme_bridges::css(tokens.syntax.palette(false).get("background")),
         paper_dark = alder_theme_bridges::css(tokens.syntax.palette(true).get("background")),
+        quick_top = app("header-height")? + app("pathbar-height")? + app("row-pad")?,
         find_width = app("empty-text-max")?,
         card = tokens.radius("card"),
         tool = app("banner-icon")?,

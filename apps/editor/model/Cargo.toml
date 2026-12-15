@@ -10,7 +10,7 @@ description = "Alder Editor's model: what the editor holds and shows, as plain d
 tier = "core"
 layer = "model"
 allowed-deps = [
-    "alder-apps", "alder-fileops", "alder-view", "groves-core", "pulldown-cmark",
+    "alder-apps", "alder-command", "alder-domain", "alder-fileops", "alder-view", "groves-core", "pulldown-cmark",
     "tree-sitter", "tree-sitter-md", "tree-sitter-rust", "tree-sitter-toml-ng",
 ]
 
@@ -18,6 +18,8 @@ allowed-deps = [
 proptest = "1"
 
 [dependencies]
+alder-domain = { path = "../../../crates/alder-domain" }
+alder-command = { path = "../../../crates/alder-command" }
 alder-apps = { path = "../../../crates/alder-apps" }
 groves-core = { path = "../../../crates/core/groves-core" }
 pulldown-cmark = { version = "0.13", default-features = false }

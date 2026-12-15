@@ -64,7 +64,7 @@ pub enum WindowView {
     Empty(EmptyState),
     Documents { tabs: Vec<Tab>, strip: Strip },
 }
-fn name(origin: &Origin) -> Text {
+pub(crate) fn name(origin: &Origin) -> Text {
     match origin {
         Origin::Untitled(n) => Text::new(format!("Untitled {}", n.0)),
         Origin::File(f, _) => Text::new(f.path.name().map_or("/", Name::as_str)),

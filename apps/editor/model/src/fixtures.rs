@@ -1,7 +1,7 @@
 //! Named states. Buffer content is fixture input for the text view, not editor state.
 use super::{Caret, DocumentId, Event, File, SaveState, State, Tab, step};
 use alder_apps::FakeApps;
-use alder_fileops::{EntryId, Mtime, Path, Size, Stamp};
+use alder_fileops::{EntryId, FileSpec, MemFs, MemRecents, Mtime, Path, Size, Stamp};
 use alder_view::{
     Chip, IconName, Label, Lead, Row, RowId, Section, Sidebar, Text, Tone, Trailing, ViewError,
 };
@@ -153,6 +153,7 @@ fn rust_fixture(text: &'static str, find: Option<Find>) -> Option<(Fixture, Docu
             find,
             project: Some(project),
             script: Some(script),
+            quick_open: None,
         },
         model,
     ))
@@ -217,12 +218,14 @@ pub struct Fixture {
     pub project: Option<Project>,
     pub script: Option<Script>,
     pub find: Option<Find>,
+    pub quick_open: Option<QuickOpen>,
 }
 
 pub fn fixture(name: &str) -> Option<Fixture> {
     let (state, text) = match name {
         "empty" => (empty(), ""),
         "lisbon" => (lisbon()?.0, LISBON_TEXT),
+        "quick-open" => return quick_open(),
         "rust-code" => return rust_fixture(RUST_CODE_TEXT, None).map(|(fixture, _)| fixture),
         "find-open" => {
             return rust_fixture(
@@ -243,6 +246,7 @@ pub fn fixture(name: &str) -> Option<Fixture> {
         project: None,
         script: None,
         find: None,
+        quick_open: None,
     })
 }
 
@@ -254,4 +258,60 @@ pub fn named_with_text(name: &str) -> Option<(State, &'static str)> {
 /// A fixture by name.
 pub fn named(name: &str) -> Option<State> {
     named_with_text(name).map(|(state, _)| state)
+}
+
+/// 17c uses the same search and recents contracts, entirely in memory.
+#[derive(Clone)]
+pub struct QuickOpen {
+    pub fs: MemFs,
+    pub recents: MemRecents,
+    pub query: &'static str,
+}
+
+fn quick_open() -> Option<Fixture> {
+    let mut note = fixture("lisbon")?;
+    let mut script = rust_ports()?;
+    let rows = ["rust", "work"].map(|name| groves_core::port::Row {
+        name: name.into(),
+        image: "registry.fedoraproject.org/fedora:44".into(),
+        state: "running".into(),
+        updates: -1,
+        is_default: false,
+    });
+    script.groves = FakeGroves::new(&script.roots.groves, &rows);
+    let settings = "/home/example/Groves/rust/.cargo/config.toml";
+    let sheet = "/home/example/Notes/cargo-cheatsheet.md";
+    let fs = MemFs::build()
+        .folder("/home/example/Groves/work")
+        .file(
+            "/home/example/Groves/rust/Projects/alder/Cargo.toml",
+            FileSpec::text("[workspace]\nresolver = \"3\"\n"),
+        )
+        .file(
+            "/home/example/Groves/rust/Projects/alder/crates/alder-shell-model/Cargo.toml",
+            FileSpec::text("[package]\nname = \"alder-shell-model\"\n"),
+        )
+        .file(
+            "/home/example/Groves/rust/Projects/alder/Cargo.lock",
+            FileSpec::text("version = 4\n"),
+        )
+        .file(settings, FileSpec::text("[build]\njobs = 4\n"))
+        .file(
+            sheet,
+            FileSpec::text("# Cargo cheatsheet\n\nRun tests with `cargo test`.\n"),
+        )
+        .finish()
+        .ok()?;
+    // config.toml matches on its parent, not its name. It comes from Recents, not the index.
+    let app = alder_domain::AppId::new("dev.alderlinux.Editor");
+    let recents = MemRecents::new()
+        .with(&Path::parse(sheet).ok()?, &app, Mtime::new(1))
+        .with(&Path::parse(settings).ok()?, &app, Mtime::new(2));
+    note.script = Some(script);
+    note.quick_open = Some(QuickOpen {
+        fs,
+        recents,
+        query: "cargo",
+    });
+    Some(note)
 }

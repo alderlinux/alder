@@ -1,5 +1,41 @@
 # Editor
 
+## Quick open (#391, partial)
+
+| Fixture | Headless GTK window, 1300 × 828 | Mockup |
+| --- | --- | --- |
+| `quick-open`, light | [Light](quick-open-light.png) | [17c-editor-palette.png](../../../../design/mockups/17c-editor-palette.png) |
+| `quick-open`, warm charcoal | [Dark](quick-open-dark.png) | [17c-editor-palette.png](../../../../design/mockups/17c-editor-palette.png) (structure; the reference is light) |
+
+### What works and what is still missing
+
+- **One field and four providers.** Ctrl+P opens the kit palette. File names use [`alder-search`](../../../../crates/alder-search/src/lib.rs), not a private index. [Editor](../../../../apps/editor/model/src/quick_open.rs) asks for names only, at most 100 hits per root, with hidden entries off. It asks under home and each running grove's home, drops the previous runs on an edit, filters out folders, links and unconfirmed grove paths, and combines duplicate paths. Open tabs take precedence. `Recent` comes from `Recents` (up to 100 entries); a recent file in a running grove appears with its chip under Files in groves. The shared home walk can itself enter `~/Groves`, so results are filtered even when the Groves port is down. An incomplete run identifies the affected root, not every missed subfolder. Ordinary windows have an unavailable Groves port pending #441; **live grove coverage has not been demonstrated**.
+- `@` uses only the front buffer's current Markdown headings or Rust/TOML declarations. `:` takes a positive decimal line within that buffer. `>` uses the same eight commands and chords as [keyboard dispatch](../../../../apps/editor/app/src/commands.rs), including Quick open. With no prefix, matching commands follow the file groups for nonempty input. The shared ranking function orders and marks each group. Up/Down stop at the ends; Enter chooses and Escape dismisses. The field and its selection survive result updates.
+- **Open is partial.** Enter selects an existing tab, jumps, runs a command, or opens an in-memory example in `quick-open`. A new real file reports that disk opening is unavailable (#382). Ctrl+Enter reports that opening beside is unavailable; it never substitutes an ordinary open. Split view and the drawing's “Open a folder from a grove…” command need separate work. This is not a parity waiver or a replacement-test result.
+
+### Comparison, light first
+
+- The [fixture](../../../../apps/editor/model/src/fixtures.rs) shows `cargo` over Lisbon, with `rust` and `work` running in `FakeGroves`. `MemSearch` finds the two manifests and lockfile. `MemRecents` supplies the cheatsheet and `.cargo/config.toml`; the latter matches its parent, not its name. KB3 breaks the prefix tie by title: **Cargo.lock** is first and selected, followed by the two **Cargo.toml** rows, then **config.toml**. The drawing has the manifests first, config third and the lockfile last. No real command matches `cargo`, so there is **no Commands group**, folder icon or Ctrl+Shift+O binding in this capture.
+- The panel has the same top offset, centred without a veil. It is a little narrower and shorter. Its outline, shadow, corners, field padding, search glyph, native blinking caret, prefix spacing, keycaps, section margins, row heights, weights and subtitle contrast differ. The running names share the uppercase group caption instead of a right-aligned sentence. All files have the kit's plain text-document icon, without a tile. The **R** chip follows the title, not a right-aligned **F**; the selected row has no return badge. Only its matched run is copper; the other matches are bold ink. The subtitles omit the illustrative Cargo-settings explanation and “opened yesterday”; there is no separate Notes label. The footer says **choose**, shows **Esc close** instead of offering Ctrl+Enter, and keeps the file scope.
+- The [Lisbon comparison](#native-markdown-preview-385) still applies behind the panel: equal pane widths, native syntax, gutter and current-line treatment, preview typography, wrapping, table and task styles, outline spacing and **169** rather than 152 words, no autosave promise, different tab icons, close buttons and dot, Notes tag, header, switch and strip spacing. Find is now enabled; the menu is not. “Saved” is fixture state only. Both captures are fullscreen without the desktop, taskbar, pointer or exterior window frame and shadow. Charcoal keeps this layout and uses the generated dark colours.
+
+### What was exercised
+
+In Fedora 45 headless Sway on a private bus with a disposable home, `wtype` moved down to the workspace manifest. Ctrl+Enter left Lisbon intact and reported the missing split; Enter then displayed the example TOML. Ctrl+P returned to Lisbon, `@days` went to 17:1, `:6` to 6:1, `>focus` entered focus mode and `>new` created a tab. In a separate ordinary window, a disposable desktop XBEL entry appeared under Recent. Searching 20 matching home files scrolled to that last, deduplicated recent entry. A matching path under an unlisted grove did not appear. Enter explained the disk limitation and Escape returned to the original edited text. This exercised shared search without a running desktop index, not the index service itself.
+
+The [display test](../../../../apps/editor/app/src/window/quick_open.rs) also checks invalid lines, stale activation after an edit, original buffer identity and preserved undo. Run `cargo test --locked -p alder-editor --features fixture -- --ignored --test-threads=1` on a disposable display. No installed Alder session, live Groves service, real file open/save, split view, screen reader, reference-machine latency or large-tree budget was tested. The private bus lacked desktop Settings and Inhibit portals; GTK warned about the existing colour-scheme setting.
+
+### Reproduce the quick-open captures
+
+```sh
+export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=4 -e XDG_CACHE_HOME=/src/target/xdg-cache'
+image/vm/dev-build.sh build --locked -p alder-editor --features fixture
+for scheme in light dark; do
+  image/vm/dev-build.sh xtask shot --bus --out "docs/evidence/apps/editor/quick-open-$scheme.png" \
+    --size 1300x828 --with 'wtype -s 60000' -- target/debug/alder-editor --fixture quick-open --scheme "$scheme"
+done
+```
+
 ## Focus mode (#390)
 
 | Fixture | Headless GTK window, 1300 × 828 | Mockup |

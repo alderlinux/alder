@@ -45,6 +45,16 @@ struct Rows {
     selected: Option<Caret>,
 }
 
+pub(super) fn jump(view: &View, at: Caret) -> Option<()> {
+    let offset = |value: NonZeroU32| i32::try_from(value.get().saturating_sub(1)).ok();
+    let buffer = view.buffer();
+    let iter = buffer.iter_at_line_offset(offset(at.line)?, offset(at.column)?)?;
+    buffer.place_cursor(&iter);
+    view.scroll_mark_onscreen(&buffer.get_insert());
+    view.grab_focus();
+    Some(())
+}
+
 impl OutlinePane {
     pub fn new(tokens: &Tokens) -> Result<Rc<Self>, String> {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -140,6 +150,16 @@ impl OutlinePane {
         pane.root
             .add_weak_ref_notify_local(move || settings.disconnect(changed));
         Ok(pane)
+    }
+
+    /// Never return rows left visible while an obsolete revision is being replaced.
+    pub fn with_current<T>(&self, read: impl FnOnce(Option<&Outline>, bool) -> T) -> T {
+        let active = self.active.borrow();
+        let Some(revision) = active.as_ref() else {
+            return read(None, false);
+        };
+        let rows = revision.rows.borrow();
+        read(rows.as_ref().map(|r| &r.outline), rows.is_none())
     }
 
     pub fn clear(&self) {
@@ -262,19 +282,8 @@ impl OutlinePane {
                     return;
                 };
                 let (line, column) = row.as_str().split_once(':').unwrap_or((row.as_str(), "1"));
-                let index = |s: &str| {
-                    s.parse::<NonZeroU32>()
-                        .ok()
-                        .and_then(|v| i32::try_from(v.get() - 1).ok())
-                };
-                let (Some(line), Some(column)) = (index(line), index(column)) else {
-                    return;
-                };
-                let buffer = view.buffer();
-                if let Some(at) = buffer.iter_at_line_offset(line, column) {
-                    buffer.place_cursor(&at);
-                    view.scroll_mark_onscreen(&buffer.get_insert());
-                    view.grab_focus();
+                if let (Ok(line), Ok(column)) = (line.parse(), column.parse()) {
+                    jump(&view, Caret { line, column });
                 }
             },
             |_| {},

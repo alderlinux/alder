@@ -5,6 +5,7 @@ pub mod fixtures;
 mod grove;
 mod outline;
 pub mod preview;
+pub mod quick_open;
 mod symbols;
 mod syntax;
 mod view;

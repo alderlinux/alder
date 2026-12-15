@@ -9,10 +9,11 @@ pub enum Action {
     Find,
     Replace,
     Focus,
+    QuickOpen,
 }
 
 pub struct Commands {
-    keys: Keymap,
+    pub keys: Keymap,
     context: Context,
 }
 
@@ -27,6 +28,7 @@ impl Commands {
             ("file.save", "Save", "Ctrl+S"),
             ("edit.find", "Find", "Ctrl+F"),
             ("edit.replace", "Replace", "Ctrl+H"),
+            ("file.quick-open", "Quick open", "Ctrl+P"),
             ("view.focus", "Focus mode", "F11"),
         ] {
             commands.push(
@@ -63,9 +65,14 @@ impl Commands {
         let id = self
             .keys
             .resolve(std::slice::from_ref(&self.context), &chord)?;
+        Self::action(id.as_str(), tabs)
+    }
+
+    pub fn action(id: &str, tabs: &[Tab]) -> Option<Action> {
         let mut iter = tabs.iter();
         let current = iter.find(|tab| tab.current);
-        match id.as_str() {
+        match id {
+            "file.quick-open" => Some(Action::QuickOpen),
             "view.focus" => current.map(|_| Action::Focus),
             "edit.find" => current.map(|_| Action::Find),
             "edit.replace" => current.map(|_| Action::Replace),
@@ -87,6 +94,52 @@ mod tests {
     use gdk::{Key, ModifierType as M};
 
     #[test]
+    fn editor_palette_is_complete() {
+        use alder_editor_model::quick_open::{Files, Open, Target, results};
+        let commands = Commands::new().unwrap();
+        let fixture = fixtures::fixture("quick-open").unwrap();
+        let script = fixture.script.unwrap();
+        let files = Files::new(script.roots, &script.groves);
+        let WindowView::Documents { tabs, .. } = view(&fixture.state).unwrap() else {
+            panic!("no tabs")
+        };
+        let found = results(">", &fixture.state, &files, &commands.keys, None, 0).unwrap();
+        let entries = &found.view.groups[0].entries;
+        let enabled: Vec<_> = commands
+            .keys
+            .table()
+            .commands()
+            .iter()
+            .filter(|c| c.enabled())
+            .collect();
+        assert_eq!(entries.len(), enabled.len());
+        for command in enabled {
+            let row = entries
+                .iter()
+                .find(|e| e.id.as_str() == command.id().as_str())
+                .unwrap();
+            assert_eq!(
+                found.activate(&row.id, Open::Here),
+                Some(Ok(Target::Command(row.id.clone())))
+            );
+            let chord = commands.keys.chord_of(command.id()).unwrap();
+            assert_eq!(row.keys, chord.keycaps().unwrap());
+            let parts: Vec<_> = row.keys.iter().map(|k| k.as_str()).collect();
+            let (key, mods) = match parts.as_slice() {
+                ["Ctrl", key] => (Key::from_name(*key).unwrap(), M::CONTROL_MASK),
+                ["F11"] => (Key::F11, M::empty()),
+                _ => panic!("unhandled binding: {parts:?}"),
+            };
+            let action = Commands::action(row.id.as_str(), &tabs).unwrap();
+            assert_eq!(commands.resolve(key, mods, &tabs), Some(action));
+        }
+        assert_eq!(
+            commands.resolve(Key::p, M::CONTROL_MASK, &[]),
+            Some(Action::QuickOpen)
+        );
+    }
+
+    #[test]
     fn commands_target_the_selected_tab_and_leave_editing_keys_alone() {
         let commands = Commands::new().unwrap();
         let (state, id) = fixtures::lisbon().unwrap();
@@ -94,7 +147,7 @@ mod tests {
             panic!("no tabs")
         };
         let ctrl = M::CONTROL_MASK;
-        assert_eq!(commands.keys.palette().unwrap().len(), 7);
+        assert_eq!(commands.keys.palette().unwrap().len(), 8);
         for modifiers in [M::empty(), M::LOCK_MASK] {
             assert_eq!(
                 commands.resolve(Key::F11, modifiers, &tabs),
