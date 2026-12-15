@@ -284,11 +284,27 @@ pub(crate) fn distribution_caption(distro: &Distro) -> (char, &'static str) {
     }
 }
 
+fn sheet_icon(name: &str, fallback: &str) -> gtk::Image {
+    let available = gtk::gdk::Display::default()
+        .is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(name));
+    gtk::Image::builder()
+        .icon_name(if available { name } else { fallback })
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .pixel_size(14)
+        .build()
+}
+
+fn selection_tick() -> gtk::Image {
+    let tick = sheet_icon("check-symbolic", "object-select-symbolic");
+    tick.add_css_class("groves-tick");
+    tick
+}
+
 fn distribution_card(distro: &Distro) -> gtk::CheckButton {
     let (letter, caption) = distribution_caption(distro);
-    let content = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 2);
     let tile = crate::widgets::tile_widget(letter, distro.tile, "");
-    tile.set_margin_end(4);
+    tile.set_margin_end(8);
     content.append(&tile);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -298,7 +314,7 @@ fn distribution_card(distro: &Distro) -> gtk::CheckButton {
         .build();
     for (text, class) in [
         (distro.title, "groves-distribution-title"),
-        (caption, "groves-stat-sub"),
+        (caption, "groves-distribution-caption"),
     ] {
         let label = gtk::Label::builder()
             .label(text)
@@ -309,9 +325,8 @@ fn distribution_card(distro: &Distro) -> gtk::CheckButton {
         words.append(&label);
     }
     content.append(&words);
-    let tick = gtk::Image::from_icon_name("object-select-symbolic");
+    let tick = selection_tick();
     tick.set_valign(gtk::Align::Start);
-    tick.add_css_class("groves-tick");
     content.append(&tick);
     let check = gtk::CheckButton::builder()
         .accessible_role(gtk::AccessibleRole::Radio)
@@ -329,7 +344,7 @@ fn distribution_card(distro: &Distro) -> gtk::CheckButton {
 
 fn distribution_picker(
     choice: &Rc<RefCell<usize>>,
-    name_row: &adw::EntryRow,
+    name_row: &gtk::Entry,
     other_row: &adw::EntryRow,
     selected_image: &gtk::Label,
 ) -> (adw::PreferencesGroup, Option<gtk::CheckButton>) {
@@ -350,12 +365,23 @@ fn distribution_picker(
         .line_homogeneous(true)
         .build();
     let widths = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    let custom_label = "Use another image…";
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    content.append(&sheet_icon(
+        "groves-layers-symbolic",
+        "image-x-generic-symbolic",
+    ));
+    content.append(&gtk::Label::new(Some(custom_label)));
+    content.append(&selection_tick());
+    // The radio spans every column so Down from any bottom card reaches it.
     let other = gtk::CheckButton::builder()
         .accessible_role(gtk::AccessibleRole::Radio)
-        .label("Use another image…")
+        .child(&content)
         .tooltip_text("Any image from a registry")
         .margin_top(8)
         .build();
+    other.add_css_class("groves-other-image");
+    other.update_property(&[gtk::accessible::Property::Label(custom_label)]);
     let mut selected = None;
     let initial = *choice.borrow();
     for (n, d) in CURATED.into_iter().enumerate() {
@@ -416,14 +442,15 @@ fn new_grove_sheet(
 ) -> adw::Dialog {
     let dialog = adw::Dialog::builder()
         .title("New grove")
-        .content_width(776)
+        .content_width(760)
         .build();
+    dialog.add_css_class("groves-new");
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
-        .margin_start(24)
-        .margin_end(24)
-        .margin_bottom(20)
+        .spacing(16)
+        .margin_start(28)
+        .margin_end(28)
+        .margin_bottom(6)
         .build();
     let intro = gtk::Label::builder()
         .label("A grove is its own Linux, such as Ubuntu, Fedora or Arch, with its own packages and tools.")
@@ -431,19 +458,24 @@ fn new_grove_sheet(
         .xalign(0.0)
         .build();
     intro.add_css_class("groves-muted");
+    intro.set_margin_bottom(4);
     body.append(&intro);
 
     // 1. Distribution.
     let choice: Rc<RefCell<usize>> = Rc::new(RefCell::new(preset.unwrap_or(0)));
-    let name_row = adw::EntryRow::builder().title("Name").build();
+    let name_row = gtk::Entry::builder().width_request(260).build();
     let other_row = adw::EntryRow::builder()
         .title("Image, for example docker.io/library/debian:13")
         .build();
+    // Never insert a hyphen into a registry reference when the footer wraps.
+    let attributes = gtk::pango::AttrList::new();
+    attributes.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
     let selected_image = gtk::Label::builder()
         .xalign(0.0)
+        .attributes(&attributes)
+        .hexpand(true)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::Char)
-        .hexpand(true)
         .build();
     selected_image.add_css_class("mono");
     selected_image.add_css_class("groves-mono");
@@ -452,47 +484,51 @@ fn new_grove_sheet(
     body.append(&distros);
 
     // 2. Name.
-    let name_group = adw::PreferencesGroup::new();
-    name_group.add(&name_row);
+    let name = adw::PreferencesGroup::builder().title("Name").build();
     let name_line = adw::WrapBox::builder()
-        .child_spacing(16)
+        .child_spacing(14)
         .line_spacing(6)
         .build();
-    name_group.set_hexpand(true);
-    name_line.append(&name_group);
+    name_line.append(&name_row);
     let hint = gtk::Label::builder()
         .label("Lower-case letters, digits and hyphens. It is also the container's name.")
         .wrap(true)
         .xalign(0.0)
+        .hexpand(true)
         .build();
-    hint.add_css_class("groves-muted");
-    name_row
-        .upcast_ref::<gtk::Widget>()
-        .update_property(&[gtk::accessible::Property::Description(&hint.text())]);
+    hint.add_css_class("groves-name-hint");
+    name_row.update_property(&[
+        gtk::accessible::Property::Label(&name.title()),
+        gtk::accessible::Property::Description(&hint.text()),
+    ]);
     name_line.append(&hint);
-    let name = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    name.append(&name_line);
-    let error = gtk::Label::builder().xalign(0.0).wrap(true).build();
+    name.add(&name_line);
+    let error = gtk::Label::builder()
+        .xalign(0.0)
+        .margin_top(6)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .build();
     error.add_css_class("error");
-    name.append(&error);
+    name.add(&error);
     body.append(&name);
 
     // 3. Options.
     let options = adw::PreferencesGroup::builder().title("Options").build();
     let own_home = adw::SwitchRow::builder()
         .title("Its own home")
-        .subtitle("~/Groves/&lt;name&gt;, kept apart from your home")
         .active(true)
         .build();
     let projects = adw::SwitchRow::builder()
         .title("Share Projects")
-        .subtitle("~/Projects is the same folder in every grove")
+        .subtitle("<tt>~/Projects</tt> is the same folder in every grove")
         .active(true)
         .build();
     let default = adw::SwitchRow::builder()
         .title("Make it the default for new terminal tabs")
         .active(false)
         .build();
+    default.add_css_class("groves-default-tabs");
     let limit = adw::SwitchRow::builder()
         .title("Limit resources")
         .subtitle("Off: the grove may use the whole computer")
@@ -529,20 +565,30 @@ fn new_grove_sheet(
     // Actions.
     let buttons = gtk::Box::builder()
         .spacing(8)
-        .margin_start(24)
-        .margin_end(24)
-        .margin_bottom(20)
-        .margin_top(8)
+        .margin_start(28)
+        .margin_end(28)
+        .margin_bottom(22)
+        .margin_top(12)
         .build();
-    buttons.append(&selected_image);
+    let download = sheet_icon("download-symbolic", "folder-download-symbolic");
+    download.add_css_class("groves-muted");
+    selected_image
+        .bind_property("visible", &download, "visible")
+        .sync_create()
+        .build();
+    let source = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    source.set_hexpand(true);
+    source.append(&download);
+    source.append(&selected_image);
+    buttons.append(&source);
     let cancel = gtk::Button::with_label("Cancel");
     let create = gtk::Button::with_label("Create grove");
     cancel.add_css_class("alder-btn");
     create.add_css_class("alder-btn");
     create.add_css_class("primary");
     create.add_css_class("suggested-action");
-    cancel.set_hexpand(true);
-    cancel.set_halign(gtk::Align::End);
+    create.set_valign(gtk::Align::Center);
+    cancel.set_valign(gtk::Align::Center);
     buttons.append(&cancel);
     buttons.append(&create);
 
@@ -555,6 +601,7 @@ fn new_grove_sheet(
         let choice = choice.clone();
         let error = error.downgrade();
         let create = create.downgrade();
+        let own_home = own_home.downgrade();
         move || -> Option<(GroveName, ImageRef)> {
             let name_row = name_row.upgrade()?;
             let other = other.upgrade()?;
@@ -583,6 +630,17 @@ fn new_grove_sheet(
             error.set_visible(!problem.is_empty());
             let ok = problem.is_empty() && !name_text.is_empty();
             create.set_sensitive(ok);
+            if let Some(home) = own_home.upgrade() {
+                match &name {
+                    Ok(n) if ok && home.is_active() => {
+                        let name = gtk::glib::markup_escape_text(n.as_str());
+                        home.set_subtitle(&format!(
+                            "<tt>~/Groves/{name}</tt>, kept apart from your home"
+                        ));
+                    }
+                    _ => home.set_subtitle("Kept apart from your home"),
+                }
+            }
             if ok {
                 name.ok().zip(image.ok())
             } else {
@@ -592,6 +650,10 @@ fn new_grove_sheet(
     };
     let validate = Rc::new(validate);
     {
+        let v = validate.clone();
+        own_home.connect_active_notify(move |_| {
+            v();
+        });
         let v = validate.clone();
         name_row.connect_changed(move |_| {
             v();
@@ -648,8 +710,7 @@ fn new_grove_sheet(
     let tv = adw::ToolbarView::new();
     let header = adw::HeaderBar::builder().show_title(false).build();
     let title = gtk::Label::new(Some(&dialog.title()));
-    title.add_css_class("groves-title");
-    title.set_margin_start(18);
+    title.add_css_class("groves-new-title");
     header.pack_start(&title);
     tv.add_top_bar(&header);
     tv.set_content(Some(&scroll));
@@ -809,8 +870,28 @@ mod tests {
         let radios = descendants::<gtk::CheckButton>(&root);
         assert_eq!(radios.len(), CURATED.len() + 1);
         let (other, cards) = radios.split_last().unwrap();
+        assert!(gtk::test_accessible_has_role(
+            other,
+            gtk::AccessibleRole::Radio
+        ));
+        assert!(gtk::test_accessible_has_property(
+            other,
+            gtk::AccessibleProperty::Label
+        ));
         let fields = descendants::<adw::EntryRow>(&root);
-        let name = fields.iter().find(|row| row.title() == "Name").unwrap();
+        let name = descendants::<gtk::Entry>(&root).into_iter().next().unwrap();
+        assert!(gtk::test_accessible_has_property(
+            &name,
+            gtk::AccessibleProperty::Label
+        ));
+        assert!(gtk::test_accessible_has_property(
+            &name,
+            gtk::AccessibleProperty::Description
+        ));
+        let home = descendants::<adw::SwitchRow>(&root)
+            .into_iter()
+            .find(|row| row.title() == "Its own home")
+            .unwrap();
         let image = fields
             .iter()
             .find(|row| row.title().starts_with("Image"))
@@ -822,9 +903,17 @@ mod tests {
         assert!(cards[1].is_active());
         assert_eq!(name.text(), CURATED[1].suggested);
         assert_eq!(footer.text(), CURATED[1].image);
-        name.set_text("work");
-        assert!(!create.is_sensitive());
+        assert!(home.subtitle().unwrap().contains("~/Groves/rust"));
+        for invalid in ["work", "not/a/name", ""] {
+            name.set_text(invalid);
+            assert!(!create.is_sensitive());
+            assert!(!home.subtitle().unwrap().contains("~/Groves/"));
+        }
         name.set_text("sample");
+        home.set_active(false);
+        assert!(!home.subtitle().unwrap().contains("~/Groves/"));
+        home.set_active(true);
+        assert!(home.subtitle().unwrap().contains("~/Groves/sample"));
         for (card, distro) in cards.iter().zip(CURATED) {
             assert!(gtk::test_accessible_has_role(
                 card,
@@ -866,7 +955,7 @@ mod tests {
 
         let sheet_ref = sheet.downgrade();
         let draft_ref = image.downgrade();
-        drop((footer, create, fields, radios, root, sheet));
+        drop((name, home, footer, create, fields, radios, root, sheet));
         assert!(sheet_ref.upgrade().is_none());
         assert!(draft_ref.upgrade().is_none());
     }
