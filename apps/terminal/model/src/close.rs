@@ -15,6 +15,9 @@ pub enum Foreground {
     Idle,
     /// A foreground command is running.
     Busy,
+    /// A distinct foreground group, not necessarily a single command. The
+    /// opaque ID is for comparing observations only, never for display.
+    Group(std::num::NonZeroI32),
     /// The backend cannot tell.
     #[default]
     Unknown,
@@ -94,6 +97,11 @@ impl Scope {
         };
         let body = if risks.iter().any(|(_, job)| *job == Foreground::Unknown) {
             format!("Work may still be running in {places}. Closing could stop it.")
+        } else if risks
+            .iter()
+            .any(|(_, job)| matches!(job, Foreground::Group(_)))
+        {
+            format!("Closing could stop foreground work in {places}.")
         } else {
             let count = risks.len();
             let noun = if count == 1 { "command" } else { "commands" };
@@ -162,7 +170,9 @@ impl State {
         for session in sessions {
             let (id, job) = observation(session, jobs);
             panes.push((id, job));
-            if let Some(job @ (Foreground::Busy | Foreground::Unknown)) = job {
+            if let Some(job) = job
+                && job != Foreground::Idle
+            {
                 risks.push((&session.target, job));
             }
         }

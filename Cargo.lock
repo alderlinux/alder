@@ -560,6 +560,7 @@ dependencies = [
  "groves-core",
  "libadwaita",
  "regex",
+ "rustix",
  "tracing",
  "vte4",
 ]

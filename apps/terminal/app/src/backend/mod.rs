@@ -14,6 +14,7 @@ use std::rc::Rc;
 /// An argv, not shell text. Environment entries supplement the inherited environment.
 /// Never log these fields or the grid contents.
 pub struct Launch {
+    host_shell: bool,
     pub program: String,
     pub args: Vec<String>,
     pub environment: Vec<(String, String)>,
@@ -24,6 +25,7 @@ impl Launch {
     /// The host shell only. Choosing between host and grove belongs to the caller.
     pub fn shell() -> Self {
         Self {
+            host_shell: true,
             program: std::env::var("SHELL")
                 .ok()
                 .filter(|path| std::path::Path::new(path).is_absolute())
@@ -37,6 +39,7 @@ impl Launch {
     /// The validated name is a single argv element, never shell text.
     pub fn enter(name: &groves_core::kernel::GroveName) -> Self {
         Self {
+            host_shell: false,
             program: "groves".into(),
             args: vec!["enter".into(), name.as_str().into()],
             environment: Vec::new(),

@@ -17,6 +17,7 @@ pub struct Grid {
     terminal: Terminal,
     started: bool,
     foreground: Foreground,
+    host_shell: bool,
     pending: gio::Cancellable,
     query: String,
     history: std::rc::Rc<scrollback::History>,
@@ -38,6 +39,7 @@ impl Grid {
             terminal,
             started: false,
             foreground: Foreground::Unknown,
+            host_shell: false,
             pending: gio::Cancellable::new(),
             query: String::new(),
         };
@@ -110,6 +112,7 @@ impl Backend for Grid {
             return Err(StartError::AlreadyStarted);
         }
         launch.validate()?;
+        self.host_shell = launch.host_shell;
         self.started = true;
         self.listen(notify.clone());
         let argv: Vec<_> = std::iter::once(launch.program.as_str())
@@ -139,10 +142,21 @@ impl Backend for Grid {
     }
 
     fn foreground(&self) -> Foreground {
-        // vte4 0.10 exposes a borrowed PTY fd but no safe foreground-group
-        // query here. Even a matching group cannot establish idle, especially
-        // through `groves enter`. Only a childless fixture supplies evidence.
-        self.foreground
+        if !self.host_shell {
+            // A proxy's PTY tells us nothing about work on the inner TTY.
+            // Only childless replay supplies explicit evidence here.
+            return self.foreground;
+        }
+        // VTE starts the shell as the session leader. Sample the PTY itself,
+        // not a process table. A matching group cannot establish idleness.
+        if let Some(pty) = self.terminal.pty()
+            && let Ok(leader) = rustix::termios::tcgetsid(pty.fd())
+            && let Ok(group) = rustix::termios::tcgetpgrp(pty.fd())
+            && group != leader
+        {
+            return Foreground::Group(group.as_raw_nonzero());
+        }
+        Foreground::Unknown
     }
 
     fn widget(&self) -> Option<gtk::Widget> {

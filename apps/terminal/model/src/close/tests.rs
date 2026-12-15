@@ -247,6 +247,32 @@ fn missing_evidence_is_not_idle_even_after_a_prompt() {
 }
 
 #[test]
+fn a_different_foreground_group_invalidates_a_busy_answer() {
+    let state = fixtures::host_only().unwrap();
+    let pane = state.focused().unwrap();
+    let jobs = |id| {
+        [(
+            pane,
+            Foreground::Group(std::num::NonZeroI32::new(id).unwrap()),
+        )]
+        .into()
+    };
+    let (state, _) = step_with_foregrounds(state, Event::CloseFocused, &jobs(123));
+    let body = state.close_question().unwrap().1.body().as_str();
+    assert!(body.contains("foreground work in Alder (system)"));
+    assert!(!body.contains("123"));
+    let yes = answer(&state, true);
+    let (still_open, cmd) = step_with_foregrounds(state.clone(), yes.clone(), &jobs(456));
+    assert_eq!(cmd, Command::None);
+    assert_eq!(still_open.focused(), Some(pane));
+    assert!(still_open.close_question().is_none());
+    assert_eq!(
+        step_with_foregrounds(state, yes, &jobs(123)).1,
+        Command::CloseWindow
+    );
+}
+
+#[test]
 fn moving_focus_and_back_does_not_revive_a_pane_question() {
     let mut state = fixtures::three_splits().unwrap();
     let pane = state.focused().unwrap();

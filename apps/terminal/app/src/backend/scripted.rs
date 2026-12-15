@@ -142,6 +142,7 @@ mod tests {
 
     fn launch() -> Launch {
         Launch {
+            host_shell: false,
             program: "not-an-executable".into(),
             args: vec!["two words".into()],
             environment: vec![("LANG".into(), "C".into())],

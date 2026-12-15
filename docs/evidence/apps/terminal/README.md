@@ -92,6 +92,18 @@ This exercised the real client against a private scripted service, including act
 
 A second check used the non-fixture binary under headless Sway with VTE, disposable home and no network. The private bus could activate only a test service, which delayed List by 750 ms and returned a running `work` with no default. Both `$SHELL` and `groves` were inert test programs. Verified the initial host accepted a test line, then pressed Ctrl+Alt+1 and typed a second line during lookup. Neither stub received that line. The new program received exactly `enter work`. Repeated with the only host child exiting during lookup: the requested tab still opened. The GTK regression also checks that explicit close cancels the unresolved request. In each run, stopped the test service and pressed Ctrl+Shift+D: the bus launched a new instance and the split received the same argv. No real Groves service, container, shell command execution or installed desktop was tested. The two-grove VM check and comparison with 16 remain #439.
 
+## Confirm before closing (#759)
+
+[Light](close-running-light.png) · [warm charcoal](close-running-dark.png) · 1300 × 852. `close-running` asks about the whole window. The two commands in `rust` and `work` are **scripted observations** over the recorded splits, not inferred from the text. Both pairs of captures matched byte for byte. There is no separate Terminal drawing for this question: it uses the kit confirmation with Cancel focused and Close destructive.
+
+Ctrl+Shift+W asks about the focused pane, a tab × about that tab’s panes even in the background, and a window close about all tabs. A waiting pane has no child yet. A host PTY with a foreground group different from the session leader is evidence of work, **not a command count**. A matching group, a failed query or a proxied grove terminal is unknown, so even a quiet shell can prompt. Live sessions are never declared idle from a shell mark. Cancel leaves the sessions open; Close rechecks the request, pane identities and observations. This is a pair of samples, not a guarantee against changes between samples.
+
+On disposable headless Sway, run the following filters separately with `cargo test --locked -p alder-terminal --features fixture FILTER`. The GTK checks use a private display and bus. The VTE check also needs a floating window, `SHELL=/bin/bash`, a temporary home and a disposable clipboard.
+
+- `ALDER_TEST_TERMINAL_CLOSE=1`, `close_requests_wait_for_the_dialog`: checked default focus, cancellation, dismissal, pending lookup cancellation, a stale button, a queued child exit before the answer and final confirmation.
+- `ALDER_TEST_TERMINAL_FOCUS=1`, `unresolved_choices_keep_input_off_the_host`: checked unresolved input and explicit close.
+- `ALDER_TEST_VTE=1`, `live_shell_on_disposable_display`: observed a distinct foreground group for a job-controlled child and unknown for the shell’s own blocking read. This is not live grove evidence or the installed replacement test.
+
 ## Reproduce
 
 From the repository root, in the Fedora build container. The commands below regenerate the current window. To reproduce the historical captures exactly, use `6981319` for the original `three-tabs` without command blocks (including tall), `22ead33` for `host-only` and `cdf22e7` for `three-splits` and `new-tab-menu`, running only the corresponding commands. Those revisions predate the active search button.
@@ -101,7 +113,7 @@ export ALDER_BUILD_PODMAN_ARGS='--userns=keep-id -e CARGO_BUILD_JOBS=3 -e XDG_CA
 image/vm/dev-build.sh build --locked -p alder-terminal --features fixture
 out=docs/evidence/apps/terminal
 for scheme in light dark; do
-  for fixture in three-tabs host-only three-splits search-open; do
+  for fixture in three-tabs host-only three-splits search-open close-running; do
     image/vm/dev-build.sh xtask shot --out "$out/$fixture-$scheme.png" --size 1300x852 -- target/debug/alder-terminal --fixture "$fixture" --scheme "$scheme"
   done
   image/vm/dev-build.sh xtask shot --out "$out/new-tab-menu-$scheme.png" --size 1300x852 \

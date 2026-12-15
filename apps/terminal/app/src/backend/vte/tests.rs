@@ -47,6 +47,8 @@ fn live_shell_on_disposable_display() {
         "-c".into(),
         r#"
         test "$PWD" = /tmp || exit 1
+        set -m
+        /bin/bash -c 'printf "\033]0;group ready\007"; read -r line' || exit 4
         printf '%s\n' "$ALDER_TEST_WORD"
         seq 1 100
         printf '\033]0;ready\007\033]7;file:///tmp\007'
@@ -65,9 +67,18 @@ fn live_shell_on_disposable_display() {
     let sink = reports.clone();
     grid.spawn(launch, Rc::new(move |event| sink.borrow_mut().push(event)))
         .unwrap();
+    until("foreground job", || {
+        reports
+            .borrow()
+            .contains(&Report::Title("group ready".into()))
+    });
+    assert!(matches!(grid.foreground(), Foreground::Group(_)));
+    grid.terminal.feed_child(b"\n");
     until("title", || {
         reports.borrow().contains(&Report::Title("ready".into()))
     });
+    // The shell is executing a builtin read in its own group, not known idle.
+    assert_eq!(grid.foreground(), Foreground::Unknown);
     until("directory", || {
         reports
             .borrow()
