@@ -49,15 +49,37 @@ pub struct Browser {
     state: RefCell<State>,
     source: Source,
     catalogue: RefCell<Arc<alder_apps::open::Snapshot>>,
-    pending_door: RefCell<Option<(model::doors::Doors, Arc<AtomicBool>)>>,
+    pending: RefCell<Option<Handoff>>,
+    reading: Cell<bool>,
+    queued: RefCell<Option<Read>>,
     grove_watch: Cell<Option<groves_core::port::Subscription>>,
-    viewport: RefCell<Option<(Rows, glib::WeakRef<gtk::Adjustment>)>>,
+    viewport: RefCell<Option<Viewport>>,
     icons: crate::style::Icons,
+}
+
+struct Viewport {
+    rows: Rows,
+    adjustment: glib::WeakRef<gtk::Adjustment>,
+    prior: Option<Anchor>,
+}
+
+struct Handoff {
+    doors: Option<model::doors::Doors>,
+    cancelled: Arc<AtomicBool>,
+}
+
+struct Read {
+    id: model::RequestId,
+    path: Path,
 }
 
 fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
     use gdk::ModifierType as M;
     let name = match key {
+        gdk::Key::t | gdk::Key::T => "T",
+        gdk::Key::w | gdk::Key::W => "W",
+        gdk::Key::Page_Up => "PageUp",
+        gdk::Key::Page_Down => "PageDown",
         gdk::Key::Left => "Left",
         gdk::Key::Right => "Right",
         gdk::Key::Up => "Up",
@@ -66,12 +88,15 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
         gdk::Key::BackSpace => "Backspace",
         _ => return None,
     };
-    if modifiers
-        .intersects(M::SHIFT_MASK | M::CONTROL_MASK | M::SUPER_MASK | M::META_MASK | M::HYPER_MASK)
-    {
+    if modifiers.intersects(M::SHIFT_MASK | M::SUPER_MASK | M::META_MASK | M::HYPER_MASK) {
         return None;
     }
-    let prefix = if modifiers.contains(M::ALT_MASK) {
+    let prefix = if modifiers.contains(M::CONTROL_MASK) {
+        if modifiers.contains(M::ALT_MASK) {
+            return None;
+        }
+        "Ctrl+"
+    } else if modifiers.contains(M::ALT_MASK) {
         "Alt+"
     } else {
         ""
@@ -160,7 +185,9 @@ impl Browser {
         };
         Rc::new(Self {
             catalogue: RefCell::new(Arc::new(catalogue)),
-            pending_door: RefCell::default(),
+            pending: RefCell::default(),
+            reading: Cell::default(),
+            queued: RefCell::default(),
             window: window.downgrade(),
             state: RefCell::new(state),
             source,
@@ -183,7 +210,7 @@ impl Browser {
         // a successful Start can itself trigger a service-driven redraw.
         window.connect_unmap(move |_| {
             if let Some(this) = weak.upgrade() {
-                this.cancel_door();
+                this.cancel_handoff();
             }
         });
         let weak = Rc::downgrade(&browser);
@@ -240,8 +267,8 @@ impl Browser {
             let Some(browser) = weak.upgrade() else {
                 return glib::ControlFlow::Break;
             };
-            if let Some(change) = browser.source.live().and_then(Live::change) {
-                browser.dispatch(Event::Changed(change));
+            if let Some((id, change)) = browser.source.live().and_then(Live::change) {
+                browser.dispatch(Event::Changed(id, change));
             }
             let project = browser
                 .source
@@ -255,8 +282,8 @@ impl Browser {
         browser
     }
 
-    pub fn go_to(self: &Rc<Self>, path: Path) {
-        self.dispatch(Event::GoTo(path));
+    pub fn open_folder(self: &Rc<Self>, path: Path) {
+        self.dispatch(Event::NewTab(path));
     }
 
     fn view(&self) -> Result<Box<BrowserView>, String> {
@@ -275,70 +302,93 @@ impl Browser {
     }
 
     fn dispatch(self: &Rc<Self>, event: Event) {
-        let state = self.state.take();
+        let mut state = self.state.take();
+        if matches!(event, Event::NewTab(_) | Event::FocusTab(_))
+            || matches!(event, Event::Listed(id, _) if state.awaiting(id))
+        {
+            let anchor = self.anchor().and_then(|a| a.remember(&state));
+            state = model::step(state, Event::Scrolled(anchor)).0;
+        }
         let previous = state.current().cloned();
+        let active = state.active_tab();
         let (next, cmd) = model::step(state, event);
         let stale = self
-            .pending_door
+            .pending
             .borrow_mut()
             .as_mut()
-            .is_some_and(|(doors, _)| !doors.follow_start(&next));
-        if stale {
-            self.cancel_door();
+            .and_then(|p| p.doors.as_mut())
+            .is_some_and(|doors| !doors.follow_start(&next));
+        if stale || matches!(cmd, Command::List(..) | Command::CloseWindow) {
+            self.cancel_handoff();
         }
+        let switched = active != next.active_tab();
         self.state.replace(next);
         match cmd {
             Command::None => (),
+            Command::Redraw => self.update(self.anchor()),
+            Command::CloseWindow => {
+                self.queued.take();
+                if let Some(live) = self.source.live() {
+                    live.stop();
+                }
+                if let Some(window) = self.window.upgrade() {
+                    window.close();
+                }
+            }
             Command::Open(path, stamp) => {
                 let Some(live) = self.source.live() else {
                     self.toast("Sample files cannot be opened.", Tone::Neutral);
                     return;
                 };
-                let opening = live.open(path, stamp);
-                let weak = Rc::downgrade(self);
-                glib::spawn_future_local(async move {
-                    let result = opening
-                        .await
-                        .unwrap_or_else(|_| Err("Could not start the application.".into()));
-                    if let Err(reason) = result
-                        && let Some(this) = weak.upgrade()
-                    {
-                        this.toast(&reason, Tone::Danger);
-                    }
-                });
+                self.handoff(None, |cancelled| live.open(path, stamp, cancelled));
             }
             Command::List(id, path) => match &self.source {
                 #[cfg(feature = "fixture")]
                 Source::Sample { tree, .. } => {
                     let result = model::fixtures::listing(tree, &path);
-                    self.redraw(Event::Listed(id, result), None);
+                    self.dispatch(Event::Listed(id, result));
+                    let anchor = Anchor::resume(&self.state.borrow());
+                    self.update(anchor);
                 }
                 Source::Live(live) => {
-                    let refresh = previous.as_ref() == Some(&path);
-                    let reading = live.read(path);
+                    let refresh = !switched && previous.as_ref() == Some(&path);
+                    let read = Read { id, path };
+                    if self.reading.get() {
+                        live.stop();
+                        self.queued.replace(Some(read));
+                    } else {
+                        self.read(live, read);
+                    }
                     if !refresh {
                         self.update(None);
                     }
-                    let weak = Rc::downgrade(self);
-                    glib::spawn_future_local(async move {
-                        let result = reading.await;
-                        let Some(this) = weak.upgrade() else { return };
-                        if !this.state.borrow().awaiting(id) {
-                            return;
-                        }
-                        this.complete(id, result, refresh);
-                    });
                 }
             },
         }
     }
 
-    fn complete(
-        self: &Rc<Self>,
-        id: model::RequestId,
-        result: std::thread::Result<Reply>,
-        refresh: bool,
-    ) {
+    // Cancellation is cooperative. Keep only the latest waiting request and
+    // drop the obsolete reply (including its monitor) before starting it.
+    fn read(self: &Rc<Self>, live: &Live, read: Read) {
+        self.reading.set(true);
+        let reading = live.read(read.path);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let result = reading.await;
+            let Some(this) = weak.upgrade() else { return };
+            this.reading.set(false);
+            if let Some(next) = this.queued.take()
+                && let Some(live) = this.source.live()
+            {
+                drop(result);
+                this.read(live, next);
+            } else if this.state.borrow().awaiting(read.id) {
+                this.complete(read.id, result);
+            }
+        });
+    }
+
+    fn complete(self: &Rc<Self>, id: model::RequestId, result: std::thread::Result<Reply>) {
         let (Some(live), Ok(reply)) = (self.source.live(), result) else {
             self.redraw(Event::Listed(id, Err(FsError::Io)), None);
             return;
@@ -353,21 +403,52 @@ impl Browser {
                 .borrow_mut()
                 .listing(self.state.borrow().current().map(|path| (id, path.clone())));
             match reply.watch {
-                Ok(watch) => live.listen(watch),
+                Ok(watch) => live.listen(id, watch),
                 Err(error) => warning = Some(format!("Automatic updates unavailable: {error}")),
             }
         }
-        let anchor = if refresh { self.anchor() } else { None };
-        self.redraw(Event::Listed(id, reply.listing), anchor);
+        self.dispatch(Event::Listed(id, reply.listing));
+        let anchor = Anchor::resume(&self.state.borrow());
+        self.update(anchor);
         if let Some(reason) = warning {
             self.toast(&reason, Tone::Warn);
         }
     }
 
-    fn cancel_door(&self) {
-        if let Some((_, flag)) = self.pending_door.take() {
-            flag.store(true, Ordering::Release);
+    fn cancel_handoff(&self) {
+        if let Some(pending) = self.pending.borrow().as_ref() {
+            pending.cancelled.store(true, Ordering::Release);
         }
+    }
+
+    fn handoff(
+        self: &Rc<Self>,
+        doors: Option<model::doors::Doors>,
+        start: impl FnOnce(Arc<AtomicBool>) -> adw::gio::JoinHandle<Result<(), String>>,
+    ) {
+        if self.pending.borrow().is_some() {
+            self.toast("Another action is still finishing.", Tone::Neutral);
+            return;
+        }
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.pending.replace(Some(Handoff {
+            doors,
+            cancelled: cancelled.clone(),
+        }));
+        let opening = start(cancelled.clone());
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let result = opening
+                .await
+                .unwrap_or_else(|_| Err("Could not start the application.".into()));
+            let Some(this) = weak.upgrade() else { return };
+            this.pending.take();
+            if !cancelled.load(Ordering::Acquire)
+                && let Err(reason) = result
+            {
+                this.toast(&reason, Tone::Danger);
+            }
+        });
     }
 
     fn door_handler(
@@ -383,12 +464,11 @@ impl Browser {
             {
                 return;
             }
-            let cancelled = Arc::new(AtomicBool::new(false));
-            let choice = crate::grove::Choice {
+            let choice = |cancelled| crate::grove::Choice {
                 doors: doors.clone(),
                 pick,
                 shown: shown.clone(),
-                cancelled: cancelled.clone(),
+                cancelled,
             };
             match &this.source {
                 #[cfg(feature = "fixture")]
@@ -397,6 +477,7 @@ impl Browser {
                     service,
                     launcher,
                 } => {
+                    let choice = choice(Arc::default());
                     let result =
                         choice.run(tree.as_ref(), service, || Ok((*shown).clone()), launcher);
                     let places = model::fixtures::sample_places(service).unwrap_or_else(|e| {
@@ -414,24 +495,9 @@ impl Browser {
                     }
                 }
                 Source::Live(_) => {
-                    if this.pending_door.borrow().is_some() {
-                        return;
-                    }
-                    this.pending_door
-                        .replace(Some((doors.clone(), cancelled.clone())));
-                    let weak = Rc::downgrade(&this);
-                    glib::spawn_future_local(async move {
-                        let result = adw::gio::spawn_blocking(move || choice.live()).await;
-                        if let Some(this) = weak.upgrade()
-                            && !cancelled.load(Ordering::Acquire)
-                        {
-                            this.pending_door.take();
-                            if let Err(reason) =
-                                result.unwrap_or_else(|_| Err("Could not open this grove.".into()))
-                            {
-                                this.toast(&reason, Tone::Danger);
-                            }
-                        }
+                    this.handoff(Some(doors.clone()), |cancelled| {
+                        let choice = choice(cancelled);
+                        adw::gio::spawn_blocking(move || choice.live())
                     });
                 }
             }
@@ -491,7 +557,7 @@ impl Browser {
         self.viewport
             .borrow()
             .as_ref()
-            .and_then(|(rows, adj)| rows.anchor(&adj.upgrade()?, None))
+            .and_then(|v| v.rows.anchor(&v.adjustment.upgrade()?, v.prior))
     }
 
     fn toast(&self, text: &str, tone: Tone) {
@@ -566,17 +632,10 @@ impl Browser {
         }
     }
 
-    fn header(
-        self: &Rc<Self>,
-        controls: &Rc<Controls>,
-        scroll: &gtk::ScrolledWindow,
-        rows: Rows,
-        anchor: Option<Anchor>,
-    ) -> gtk::Widget {
+    fn header(self: &Rc<Self>, controls: &Rc<Controls>) -> gtk::Widget {
         let this = self.clone();
         let toolbar = controls.clone();
         let crumbs = controls.clone();
-        let adjustment = scroll.vadjustment();
         let navigate = self.clone();
         let window = self.window.clone();
         widgets::header(
@@ -584,7 +643,7 @@ impl Browser {
             move |id| {
                 if let Some(event) = this.command(&toolbar, id.as_str()) {
                     if matches!(event, Event::ViewChanged(_)) {
-                        this.redraw(event, rows.anchor(&adjustment, anchor));
+                        this.redraw(event, this.anchor());
                     } else {
                         this.dispatch(event);
                     }
@@ -680,6 +739,18 @@ impl Browser {
                 list.connect_activate(move |list, pos| open(list.upcast_ref(), pos))
             }
         };
+        if view.tabs.len() > 1 {
+            let this = self.clone();
+            let new_tab = self
+                .command(&controls, "tab.new")
+                .ok_or("missing new tab action")?;
+            let source = content.downgrade();
+            content.append(&crate::tabs::strip(&view, new_tab, move |event| {
+                if source.upgrade().is_some_and(|w| w.is_mapped()) {
+                    this.dispatch(event);
+                }
+            })?);
+        }
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         if let (Some(chip), Some(doors)) = (&view.grove, &view.grove_home) {
             let offers = doors
@@ -697,12 +768,14 @@ impl Browser {
         if let Some(project) = &view.project {
             let this = self.clone();
             let folder = view.path.clone();
+            let request = self.state.borrow().request();
+            let shown = project.apps.clone();
             // A refresh may replace a project row without changing the path.
             let source = content.downgrade();
             let row =
                 crate::project_row::row(view.title.as_str(), view.now, project, move |action| {
                     if source.upgrade().is_none_or(|widget| !widget.is_mapped())
-                        || this.state.borrow().current() != Some(&folder)
+                        || this.state.borrow().request() != request
                     {
                         return;
                     }
@@ -713,18 +786,17 @@ impl Browser {
                         );
                         return;
                     };
-                    let opening =
-                        crate::projects::handoff(live.home.clone(), folder.clone(), action.clone());
-                    let weak = Rc::downgrade(&this);
-                    glib::spawn_future_local(async move {
-                        let result = opening
-                            .await
-                            .unwrap_or_else(|_| Err("Could not start the application.".into()));
-                        if let Err(reason) = result
-                            && let Some(this) = weak.upgrade()
-                        {
-                            this.toast(&reason, Tone::Danger);
-                        }
+                    let Some(app) = shown.get(action) else { return };
+                    this.handoff(None, |cancelled| {
+                        crate::projects::handoff(
+                            live.home.clone(),
+                            folder.clone(),
+                            crate::projects::Choice {
+                                action: action.clone(),
+                                app: app.clone(),
+                                cancelled,
+                            },
+                        )
                     });
                 });
             content.append(&row);
@@ -736,8 +808,11 @@ impl Browser {
             .vexpand(true)
             .child(listing.widget())
             .build();
-        self.viewport
-            .replace(Some((rows, scroll.vadjustment().downgrade())));
+        self.viewport.replace(Some(Viewport {
+            rows,
+            adjustment: scroll.vadjustment().downgrade(),
+            prior: anchor,
+        }));
         match &view.load {
             model::Load::Failed(error) => {
                 let failure = alder_view::EmptyState {
@@ -765,7 +840,7 @@ impl Browser {
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         content.append(&foot);
         let side = self.sidebar(&controls);
-        let header = self.header(&controls, &scroll, rows, anchor);
+        let header = self.header(&controls);
         if let Some(chip) = &view.grove {
             show_grove_chip(&header, chip);
         }

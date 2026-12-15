@@ -39,6 +39,16 @@ impl Style {
             r#"
         .files button.alder-row:disabled, .files button.alder-tool:disabled,
         .files button:disabled * {{ filter: none; opacity: 1; color: @alder-ink-3; }}
+        .files .files-tabs {{ padding: 0 {gap}px {half}px; }}
+        .files .files-tab {{ min-height: {foot}px; padding: 0 {half}px; border-radius: {control}px; }}
+        .files .files-tab.current {{ background: @alder-fill-2; }}
+        .files .files-tab.current .files-tab-title {{ font-weight: bold; color: @alder-ink; }}
+        .files .files-tab-title {{ margin-left: {gap}px; font-weight: normal; }}
+        .files .files-tab-divider {{ margin: {gap}px 0; }}
+        .files .files-tab button {{ padding: 0; color: @alder-ink-2; }}
+        .files .files-tab button.files-tab-focus {{ padding-left: {close}px; }}
+        .files .files-tab button.alder-tool {{ min-width: {close}px; min-height: {close}px; border-radius: {pill}px; }}
+        .files .files-tab:not(.current):not(:hover):not(:focus-within) button.alder-tool {{ opacity: 0; }}
         .files .files-caption, .files .files-foot {{ padding: 0 {inset}px; }}
         .files .files-caption {{ min-height: {header}px; }}
         .files .files-heading {{ font-size: {caption}px; font-weight: bold; color: @alder-ink-3; }}
@@ -90,6 +100,8 @@ impl Style {
         .files .files-star {{ background: @alder-paper-raised; color: @alder-warn; padding: {line}px; border-radius: {pill}px; }}
         "#,
             header = app("header-height")?,
+            close = app("window-control")?,
+            control = tokens.radius("control"),
             head_height = app("table-head-height")?,
             row_height = space("10")?,
             column = app("usage-col-width")?,

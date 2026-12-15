@@ -1,5 +1,5 @@
 //! Shared binding for both presentations of a single listing.
-use alder_files_model::{EntryView, ViewMode, controls::COLUMNS};
+use alder_files_model::{EntryView, ScrollAnchor, State, ViewMode, controls::COLUMNS};
 use libadwaita::{gio, glib, gtk, prelude::*};
 
 pub fn selection(entries: &[EntryView]) -> gtk::SingleSelection {
@@ -81,6 +81,27 @@ pub struct Anchor {
     fraction: f64,
 }
 
+impl Anchor {
+    pub fn remember(self, state: &State) -> Option<ScrollAnchor> {
+        Some(ScrollAnchor {
+            entry: state.entries().get(self.first as usize)?.key(),
+            fraction: alder_view::Permille::new(
+                (self.fraction * f64::from(alder_view::Permille::FULL.get())).round() as u16,
+            )
+            .ok()?,
+        })
+    }
+
+    pub fn resume(state: &State) -> Option<Self> {
+        let anchor = state.scroll_anchor()?;
+        Some(Self {
+            first: f64::from(u32::try_from(state.position(&anchor.entry)?).ok()?),
+            fraction: f64::from(anchor.fraction.get())
+                / f64::from(alder_view::Permille::FULL.get()),
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Rows {
     count: u32,
@@ -113,6 +134,9 @@ impl Rows {
     ) -> Option<Anchor> {
         // A list item can land mid-grid-row or be clamped at the end. Preserve
         // the exact original position on a round trip if the user hasn't moved.
+        if page <= 0.0 {
+            return previous;
+        }
         if let Some(anchor) = previous
             && (self.offset(anchor, height, page) - value).abs() <= 0.5
         {

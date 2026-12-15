@@ -44,15 +44,15 @@ proptest! {
                 n => Event::GoTo(Path::parse(&format!("/a/{n}"))?),
             };
             state = step(state, event).0;
-            if let Some(previous) = state.back.last() {
+            if let Some(previous) = state.tab.back.last() {
                 let (back, cmd) = step(state.clone(), Event::Back);
                 prop_assert_eq!(back.current(), Some(previous));
                 prop_assert!(matches!(cmd, Command::List(..)));
                 let (forward, cmd) = step(back, Event::Forward);
                 prop_assert!(matches!(cmd, Command::List(..)));
                 prop_assert_eq!(forward.current(), state.current());
-                prop_assert_eq!(&forward.back, &state.back);
-                prop_assert_eq!(&forward.forward, &state.forward);
+                prop_assert_eq!(&forward.tab.back, &state.tab.back);
+                prop_assert_eq!(&forward.tab.forward, &state.tab.forward);
             }
         }
     }
@@ -303,4 +303,84 @@ proptest! {
         let state = step(state, Event::Listed(id, Ok(Listing::default()))).0;
         prop_assert_eq!(state.doors(None).is_some(), matching && available && !under);
     }
+}
+
+// Each oracle is an isolated browser receiving only that tab's subsequence.
+// Compare the entire branch after every step, including the parked histories.
+fn same_history(tab: &tabs::Tab, oracle: &State) -> bool {
+    tab.current == oracle.tab.current
+        && tab.back == oracle.tab.back
+        && tab.forward == oracle.tab.forward
+        && tab.mode == oracle.tab.mode
+}
+
+proptest! {
+    #[test]
+    fn fl1_interleaved_tabs(tape in prop::collection::vec((0..10u8, 0..12usize), 1..80)) {
+        let initial = step(State::default(), Event::GoTo(Path::root())).0;
+        let mut state = initial.clone();
+        let mut histories = BTreeMap::from([(state.active_tab(), initial)]);
+        let mut active = state.active_tab();
+        let mut seen = BTreeSet::from([active]);
+        for (op, n) in tape {
+            let path = Path::parse(&format!("/place/{n}"))?;
+            let target = *histories.keys().nth(n % histories.len()).ok_or_else(|| TestCaseError::fail("lost all tabs"))?;
+            match op {
+                0 | 1 => {
+                    state = step(state, Event::NewTab(path.clone())).0;
+                    active = state.active_tab();
+                    prop_assert!(seen.insert(active));
+                    histories.insert(active, step(State::default(), Event::GoTo(path)).0);
+                }
+                2 => {
+                    state = step(state, Event::FocusTab(target)).0;
+                    active = target;
+                }
+                3 if histories.len() > 1 => {
+                    histories.remove(&target);
+                    state = step(state, Event::CloseTab(target)).0;
+                    if target == active {
+                        active = *histories.keys().find(|&&id| id > target).or_else(|| histories.keys().last()).ok_or_else(|| TestCaseError::fail("no neighbour"))?;
+                    }
+                    prop_assert_eq!(step(state.clone(), Event::FocusTab(target)), (state.clone(), Command::None));
+                }
+                _ => {
+                    let event = match op {
+                        4 => Event::Back,
+                        5 => Event::Forward,
+                        6 => Event::Up,
+                        7 => Event::ViewChanged(if n.is_multiple_of(2) { ViewMode::List } else { ViewMode::Grid }),
+                        _ => Event::GoTo(path),
+                    };
+                    let oracle = histories.remove(&active).ok_or_else(|| TestCaseError::fail("lost oracle"))?;
+                    histories.insert(active, step(oracle, event.clone()).0);
+                    state = step(state, event).0;
+                }
+            }
+            prop_assert_eq!(state.active_tab(), active);
+            prop_assert_eq!(state.parked.len() + 1, histories.len());
+            for (&id, oracle) in &histories {
+                let tab = if id == active { &state.tab } else { state.parked.get(&id).ok_or_else(|| TestCaseError::fail("lost tab"))? };
+                prop_assert!(same_history(tab, oracle));
+                if !tab.back.is_empty() {
+                    let focused = step(state.clone(), Event::FocusTab(id)).0;
+                    let back = step(focused, Event::Back).0;
+                    prop_assert_eq!(back.current(), oracle.tab.back.last());
+                    let returned = step(back, Event::Forward).0;
+                    prop_assert!(same_history(&returned.tab, oracle));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn fl1_shared_history_mutant_is_detected() -> Result<(), alder_fileops::PathError> {
+    let initial = step(State::default(), Event::GoTo(Path::root())).0;
+    let first = step(initial, Event::GoTo(Path::parse("/child")?)).0;
+    let second = step(State::default(), Event::GoTo(Path::parse("/child")?)).0;
+    let mut shared = second.tab.clone();
+    shared.back.clone_from(&first.tab.back);
+    assert!(!same_history(&shared, &second));
+    Ok(())
 }

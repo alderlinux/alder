@@ -20,6 +20,10 @@ pub enum WindowView {
 /// Everything needed to present the current browser.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserView {
+    /// Open locations, in creation order.
+    pub tabs: Vec<crate::TabView>,
+    /// Focused location, even for duplicate paths.
+    pub active_tab: crate::TabId,
     /// Current location for the path field.
     pub path: Path,
     /// Short location name, including Home.
@@ -166,25 +170,22 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
     });
     let active = state.active_grove();
     let grove_home = state.doors(None);
-    let title = if places.home.as_ref() == Some(path) {
-        "Home"
-    } else {
-        path.name().map_or("/", |n| n.as_str())
-    };
     let volume = volume_of(&places.volumes, path);
     Ok(WindowView::Browser(Box::new(BrowserView {
         path: path.clone(),
-        title: Text::new(title),
-        can_go_back: !state.back.is_empty(),
-        can_go_forward: !state.forward.is_empty(),
+        title: state.title(path),
+        tabs: state.tab_views()?,
+        active_tab: state.active_tab(),
+        can_go_back: !state.tab.back.is_empty(),
+        can_go_forward: !state.tab.forward.is_empty(),
         can_go_up: !path.is_root(),
         sidebar: places.sidebar(path, active.map(|g| &g.info.name))?,
         location,
         grove: active.map(Grove::chip),
         grove_notes: grove_home.as_ref().and(state.listing.grove_notes.clone()),
         grove_home,
-        mode: state.mode,
-        sort: state.sort,
+        mode: state.tab.mode,
+        sort: state.tab.sort,
         load: state.load.clone(),
         entries,
         project: state.listing.project.clone(),

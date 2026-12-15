@@ -14,6 +14,7 @@ mod live;
 mod project_row;
 mod projects;
 mod style;
+mod tabs;
 
 use alder_apps::door::{self, Door, DoorApp, FilesDoor};
 #[cfg(feature = "fixture")]
@@ -56,7 +57,10 @@ fn prepare(state: model::State, tree: Option<MemFs>, scheme: AppScheme) -> Resul
     let (state, command) = model::step(state, model::Event::Started);
     match command {
         model::Command::None => (),
-        model::Command::List(..) | model::Command::Open(..) => {
+        model::Command::List(..)
+        | model::Command::Open(..)
+        | model::Command::CloseWindow
+        | model::Command::Redraw => {
             return Err("unexpected command at startup".into());
         }
     }
@@ -195,7 +199,7 @@ fn present(
         if let Some(path) = folder
             && let Some(browser) = active.borrow().upgrade()
         {
-            browser.go_to(path);
+            browser.open_folder(path);
         }
         window.present();
         return;
@@ -222,7 +226,7 @@ fn present(
                 return;
             };
             let browser = browser::Browser::live(&window, home.clone(), options.style.icons);
-            browser.go_to(folder.unwrap_or(home));
+            browser.open_folder(folder.unwrap_or(home));
             active.replace(Rc::downgrade(&browser));
         }
         #[cfg(feature = "fixture")]

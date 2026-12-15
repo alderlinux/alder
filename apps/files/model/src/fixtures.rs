@@ -394,7 +394,7 @@ fn project_context(path: &Path) -> Option<crate::project::Project> {
     );
     let apps = catalogue()?;
     let offers = project::offers(&Path::parse(HOME).ok()?, path, &apps, &[]);
-    project::project(git.checkout(path)?, &offers).ok()
+    project::project(git.checkout(path)?, &offers, &apps).ok()
 }
 
 /// The installed applications of the sample desk, never the user's catalogue.

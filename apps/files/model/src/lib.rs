@@ -9,15 +9,17 @@ mod messages;
 pub mod project;
 mod sidebar;
 mod sort;
+mod tabs;
 mod view;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use alder_domain::{Timestamp, UtcOffset};
 use alder_fileops::{Change, Entry, EntryId, EntryKind, FsError, Name, Path, Stamp, Volume};
 pub use messages::{Contents, Secondary, Selection, Status};
 pub use sidebar::{Grove, Places};
 pub use sort::{Sort, SortField};
+pub use tabs::{ScrollAnchor, TabId, TabView};
 pub use view::{BrowserView, EntryView, WindowView, view};
 
 /// A name alone could be replaced between listings. An inode alone could have two names.
@@ -121,18 +123,17 @@ pub enum Load {
     IdExhausted,
 }
 
-/// All history, places and listing state for one browser.
+/// One window: independent tab histories and a single foreground listing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
-    current: Option<Path>,
-    back: Vec<Path>,
-    forward: Vec<Path>,
+    tab: tabs::Tab,
+    parked: BTreeMap<TabId, tabs::Tab>,
+    last_tab: TabId,
+    closed: bool,
     sequence: u64,
     load: Load,
     listing: Listing,
     selection: BTreeSet<EntryKey>,
-    sort: Sort,
-    mode: ViewMode,
     places: Places,
 }
 
@@ -141,6 +142,14 @@ pub struct State {
 pub enum Event {
     /// The scaffold has opened. Does not replace a fixture with a fresh listing.
     Started,
+    /// Open a new independent history at this location.
+    NewTab(Path),
+    /// Focus a specific live tab, never a slot.
+    FocusTab(TabId),
+    /// Closing the last tab closes the window.
+    CloseTab(TabId),
+    /// Remember the visible entry before parking or refreshing this listing.
+    Scrolled(Option<ScrollAnchor>),
     /// Navigate, or refresh if already here.
     GoTo(Path),
     /// Visit the previous history entry, if any.
@@ -154,7 +163,7 @@ pub enum Event {
     /// A slower status scan must match the completed listing, even on refresh.
     ProjectRead(RequestId, Option<project::Project>),
     /// A Watch notification; only relevant paths cause a refresh.
-    Changed(Change),
+    Changed(RequestId, Change),
     /// Reorder the current listing and any subsequent answers.
     SortChanged(Sort),
     /// Switch between grid and list without clearing selection.
@@ -180,12 +189,21 @@ pub enum Command {
     List(RequestId, Path),
     /// Open in the default application; the stamp is the one that was displayed.
     Open(Path, Stamp),
+    /// A background tab closed without changing the current listing.
+    Redraw,
+    /// No browser remains.
+    CloseWindow,
 }
 
 impl State {
     /// The requested location, including while loading or after failure.
     pub fn current(&self) -> Option<&Path> {
-        self.current.as_ref()
+        self.tab.current.as_ref()
+    }
+
+    /// Window-wide generation, including across same-path tab switches.
+    pub fn request(&self) -> RequestId {
+        RequestId(self.sequence)
     }
 
     /// Only the matching reply may install an associated watch and volume snapshot.
@@ -221,7 +239,7 @@ impl State {
     }
 
     fn reload(&mut self) -> Command {
-        let Some(path) = self.current.as_ref() else {
+        let Some(path) = self.tab.current.as_ref() else {
             return Command::None;
         };
         let Some(sequence) = self.sequence.checked_add(1) else {
@@ -235,7 +253,10 @@ impl State {
     }
 
     fn visit(&mut self, path: Path) -> Command {
-        self.current = Some(path);
+        self.tab.current = Some(path);
+        self.tab.restore.clear();
+        self.tab.anchor = None;
+        self.tab.project = false;
         self.selection.clear();
         self.listing = Listing::default();
         self.reload()
@@ -245,8 +266,8 @@ impl State {
         if self.current() == Some(&path) {
             return self.reload();
         }
-        self.back.extend(self.current.take());
-        self.forward.clear();
+        self.tab.back.extend(self.tab.current.take());
+        self.tab.forward.clear();
         self.visit(path)
     }
 
@@ -256,12 +277,25 @@ impl State {
         }
         match result {
             Ok(mut listing) => {
-                self.sort.apply(&mut listing.entries);
+                self.tab.sort.apply(&mut listing.entries);
+                self.tab.project = listing.project.is_some();
                 self.listing = listing;
+                self.selection.append(&mut self.tab.restore);
                 self.reconcile_selection();
+                if self
+                    .tab
+                    .anchor
+                    .as_ref()
+                    .is_some_and(|a| self.position(&a.entry).is_none())
+                {
+                    self.tab.anchor = None;
+                }
                 self.load = Load::Idle;
             }
             Err(error) => {
+                self.tab.restore.clear();
+                self.tab.anchor = None;
+                self.tab.project = false;
                 self.selection.clear();
                 self.listing = Listing::default();
                 self.load = Load::Failed(error);
@@ -298,15 +332,27 @@ impl State {
 /// Navigation clears the old listing immediately. A refresh instead keeps the
 /// current listing until the newest answer arrives, without adding history.
 pub fn step(mut state: State, event: Event) -> (State, Command) {
+    if state.closed {
+        return (state, Command::None);
+    }
     let command = match event {
+        Event::NewTab(path) => state.new_tab(path),
+        Event::FocusTab(id) => state.focus_tab(id),
+        Event::CloseTab(id) => state.close_tab(id),
+        Event::Scrolled(anchor) => {
+            if !state.entries().is_empty() {
+                state.tab.anchor = anchor.filter(|a| state.position(&a.entry).is_some());
+            }
+            Command::None
+        }
         Event::Started => Command::None,
         Event::GoTo(path) => state.go_to(path),
-        Event::Back => state.back.pop().map_or(Command::None, |path| {
-            state.forward.extend(state.current.take());
+        Event::Back => state.tab.back.pop().map_or(Command::None, |path| {
+            state.tab.forward.extend(state.tab.current.take());
             state.visit(path)
         }),
-        Event::Forward => state.forward.pop().map_or(Command::None, |path| {
-            state.back.extend(state.current.take());
+        Event::Forward => state.tab.forward.pop().map_or(Command::None, |path| {
+            state.tab.back.extend(state.tab.current.take());
             state.visit(path)
         }),
         Event::Up => state
@@ -318,25 +364,29 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             Command::None
         }
         Event::ProjectRead(id, project) => {
-            if state.sequence == id.0 && state.load == Load::Idle {
+            if state.request() == id && state.load == Load::Idle {
+                state.tab.project = project.is_some();
                 state.listing.project = project;
             }
             Command::None
         }
-        Event::Changed(change) => {
-            if state.current().is_some_and(|path| change.concerns(path)) {
+        Event::Changed(id, change) => {
+            if state.request() == id
+                && state.load == Load::Idle
+                && state.current().is_some_and(|path| change.concerns(path))
+            {
                 state.reload()
             } else {
                 Command::None
             }
         }
         Event::SortChanged(sort) => {
-            state.sort = sort;
+            state.tab.sort = sort;
             sort.apply(&mut state.listing.entries);
             Command::None
         }
         Event::ViewChanged(mode) => {
-            state.mode = mode;
+            state.tab.mode = mode;
             Command::None
         }
         Event::Select(keys) => {

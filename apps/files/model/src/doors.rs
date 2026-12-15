@@ -92,7 +92,7 @@ impl State {
             (parent.clone(), Target::Grove(grove.info.name.clone()), None)
         };
         Some(Doors {
-            request: RequestId(self.sequence),
+            request: self.request(),
             info: grove.info.clone(),
             target,
             folder,

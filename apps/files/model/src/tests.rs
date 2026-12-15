@@ -214,9 +214,12 @@ fn watch_refresh_keeps_only_surviving_entries_and_does_not_add_history() -> Test
             .to_string(),
         "2 selected, 2 B"
     );
-    let other = Event::Changed(Change::Gone {
-        path: Path::parse("/another/file")?,
-    });
+    let other = Event::Changed(
+        state.request(),
+        Change::Gone {
+            path: Path::parse("/another/file")?,
+        },
+    );
     assert_eq!(step(state.clone(), other), (state.clone(), Command::None));
     fs.outside_write(&path.join(&keep.name), b"new bytes")?;
     fs.outside_remove(&path.join(&replace.name))?;
@@ -224,7 +227,8 @@ fn watch_refresh_keeps_only_surviving_entries_and_does_not_add_history() -> Test
     let changes = watch.drain();
     assert!(!changes.is_empty());
     for change in changes {
-        let (loading, cmd) = step(state, Event::Changed(change));
+        let watched = state.request();
+        let (loading, cmd) = step(state, Event::Changed(watched, change));
         let (id, folder) = list(cmd)?;
         assert_eq!(folder, path);
         state = step(
@@ -368,7 +372,7 @@ fn home_controls_expose_only_the_fixture_destinations() -> TestResult {
         let id = CommandId::new(tool.action.id.as_str())?;
         assert_eq!(
             tool.action.enabled,
-            matches!(id.as_str(), "back" | "grid" | "list")
+            matches!(id.as_str(), "back" | "grid" | "list" | "tab.new")
         );
         assert_eq!(controls.event(&state, &id).is_some(), tool.action.enabled);
     }
@@ -1063,5 +1067,151 @@ fn grove_rust_has_only_the_confirmed_home_and_selected_folder_doors() -> TestRes
     service.remove(&rust);
     let removed = step(state, Event::GrovesChanged(groves::snapshot(&service)?)).0;
     assert!(!child.current(&removed) && browser(&removed)?.grove_home.is_none());
+    Ok(())
+}
+
+#[test]
+fn new_tab_shortcut_requires_a_selected_listed_folder() -> TestResult {
+    let (home, _) = fixtures::home()?;
+    let controls = controls_for(&home)?;
+    let chord = alder_command::Chord::parse("Ctrl+Enter")?;
+    assert!(controls.resolve(&chord, false).is_none());
+    let open = controls.resolve(&chord, true).ok_or("no shortcut")?;
+    assert_eq!(
+        controls.event(&home, open),
+        Some(Event::NewTab(Path::parse("/home/rowan/Pictures")?))
+    );
+    let file = home
+        .entries()
+        .iter()
+        .find(|item| item.entry.kind == EntryKind::File)
+        .ok_or("no file")?
+        .key();
+    let state = step(home, Event::Select(vec![file])).0;
+    assert_eq!(controls.event(&state, open), None);
+    let state = step(state, Event::Back).0;
+    assert_eq!(controls.event(&state, open), None);
+    Ok(())
+}
+
+#[test]
+fn tabs_restore_keys_and_scroll_only_after_a_fresh_listing() -> TestResult {
+    use alder_command::Chord;
+    let (state, tree) = fixtures::project()?;
+    let project = state.active_tab();
+    let keys = state.selection().clone();
+    let anchor = ScrollAnchor {
+        entry: state.entries().get(3).ok_or("no anchor")?.key(),
+        fraction: alder_view::Permille::new(107)?,
+    };
+    let state = step(state, Event::Scrolled(Some(anchor.clone()))).0;
+    let key = |state: &State, chord: &str| -> TestResult<Event> {
+        let controls = controls_for(state)?;
+        let id = controls
+            .resolve(&Chord::parse(chord)?, false)
+            .ok_or("no shortcut")?;
+        controls.event(state, id).ok_or_else(|| "no action".into())
+    };
+    let open = key(&state, "Ctrl+T")?;
+    let (state, cmd) = step(state, open);
+    let (id, home) = list(cmd)?;
+    assert_eq!(Some(&home), state.places.home.as_ref());
+    assert!(state.selection().is_empty() && state.scroll_anchor().is_none());
+    let state = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &home)?)),
+    )
+    .0;
+    let other = state.active_tab();
+    let prev = key(&state, "Ctrl+PageUp")?;
+    let state = step(state, prev).0;
+    assert!(state.selection().is_empty());
+    let next = key(&state, "Ctrl+PageDown")?;
+    let state = step(state, next).0;
+    assert_eq!(state.active_tab(), other);
+    let close = key(&state, "Ctrl+W")?;
+    let (state, cmd) = step(state, close);
+    assert_eq!(state.active_tab(), project);
+    let (id, path) = list(cmd)?;
+    let mut listing = fixtures::listing(&tree, &path)?;
+    listing
+        .entries
+        .retain(|item| item.entry.name.as_str() != "crates");
+    let state = step(state, Event::Listed(id, Ok(listing))).0;
+    assert_eq!(state.selection(), &keys);
+    assert_eq!(state.scroll_anchor(), Some(&anchor));
+    assert_eq!(state.position(&anchor.entry), Some(2));
+    assert_eq!(browser(&state)?.mode, ViewMode::List);
+    let state = step(state, Event::NewTab(home)).0;
+    let (state, cmd) = step(state, Event::FocusTab(project));
+    let (id, _) = list(cmd)?;
+    let state = step(state, Event::Listed(id, Ok(Listing::default()))).0;
+    assert!(state.selection().is_empty());
+    assert!(state.scroll_anchor().is_none());
+    Ok(())
+}
+
+#[test]
+fn same_path_tabs_reject_old_listings_watches_projects_and_doors() -> TestResult {
+    let (state, tree) = fixtures::grove_rust()?;
+    let path = state.current().ok_or("no grove")?.clone();
+    let first = state.active_tab();
+    let mut door = state.doors(None).ok_or("no doors")?;
+    let watched = state.request();
+    let (state, cmd) = step(state, Event::GoTo(path.clone()));
+    let pending = list(cmd)?.0;
+    let (state, cmd) = step(state, Event::NewTab(path.clone()));
+    let id = list(cmd)?.0;
+    let stale = Event::Listed(pending, Err(FsError::Io));
+    assert_eq!(step(state.clone(), stale), (state.clone(), Command::None));
+    // Negative control: retagging the very same failure would replace this page.
+    assert_ne!(
+        step(state.clone(), Event::Listed(id, Err(FsError::Io))).0,
+        state
+    );
+    let state = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &path)?)),
+    )
+    .0;
+    assert!(!door.follow_start(&state));
+    assert!(state.doors(None).is_some());
+    let (state, cmd) = step(state, Event::CloseTab(first));
+    assert_eq!(cmd, Command::Redraw);
+    assert_eq!(state.request(), id);
+    let project = browser(&fixtures::project()?.0)?
+        .project
+        .ok_or("missing project")?;
+    let change = Change::Gone {
+        path: path.join(&Name::new("scratch")?),
+    };
+    for event in [
+        Event::Changed(watched, change.clone()),
+        Event::ProjectRead(pending, Some(project.clone())),
+        Event::Listed(pending, Ok(Listing::default())),
+        Event::FocusTab(first),
+        Event::CloseTab(first),
+    ] {
+        assert_eq!(step(state.clone(), event), (state.clone(), Command::None));
+    }
+    assert_ne!(
+        step(state.clone(), Event::ProjectRead(id, Some(project))).0,
+        state
+    );
+    assert!(matches!(
+        step(state.clone(), Event::Changed(id, change)).1,
+        Command::List(..)
+    ));
+    let last = state.active_tab();
+    let (closed, cmd) = step(state, Event::CloseTab(last));
+    assert_eq!(cmd, Command::CloseWindow);
+    assert!(closed.current().is_none());
+    for event in [
+        Event::Listed(id, Ok(Listing::default())),
+        Event::GoTo(path),
+        Event::FocusTab(last),
+    ] {
+        assert_eq!(step(closed.clone(), event), (closed.clone(), Command::None));
+    }
     Ok(())
 }
