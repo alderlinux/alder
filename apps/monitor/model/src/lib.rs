@@ -1,13 +1,29 @@
 //! Monitor's state and view. No toolkit or live machine readings.
+//!
+//! Use [`fixtures::named`] for the scaffold or either Overview fixture.
+//! Pass its [`State::readings`] to [`overview()`] when present.
 
 pub mod fixtures;
+mod groups;
+mod overview;
+mod readings;
+
+pub use groups::{Consumer, Consumers, Detail, GroveView, MemoryUse, ProcessSummary, ProcessorUse};
+pub use overview::*;
+pub use readings::*;
+
+#[cfg(test)]
+mod tests;
 
 pub use alder_view::EmptyState;
 use alder_view::{IconName, Text, ViewError};
 
-/// Monitor before the first reading.
+/// A named fixture carries its readings through startup unchanged.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct State {}
+pub struct State {
+    /// The sample for the Overview, absent before the first reading.
+    pub readings: Option<Readings>,
+}
 
 /// Input to the Monitor model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,11 +46,12 @@ pub fn step(state: State, event: Event) -> (State, Command) {
     }
 }
 
-/// Missing readings are not zeroes or evidence that the machine is idle.
+/// The scaffold’s empty page. For a populated state use [`overview()`] on
+/// [`State::readings`]; missing readings are not evidence of idle.
 ///
 /// # Errors
 /// Returns a [`ViewError`] if the empty state's icon name is invalid.
-pub fn view(State {}: &State) -> Result<EmptyState, ViewError> {
+pub fn view(_state: &State) -> Result<EmptyState, ViewError> {
     Ok(EmptyState {
         icon: IconName::new("gauge")?,
         title: Text::new("No readings yet"),
@@ -44,7 +61,7 @@ pub fn view(State {}: &State) -> Result<EmptyState, ViewError> {
 }
 
 #[cfg(test)]
-mod tests {
+mod scaffold_tests {
     use super::*;
 
     #[test]
@@ -56,7 +73,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_is_the_only_fixture_and_has_no_actions() {
+    fn empty_fixture_has_no_actions() {
         assert_eq!(fixtures::named("empty"), Some(fixtures::empty()));
         assert_eq!(fixtures::named("unknown"), None);
         let page = view(&fixtures::empty());

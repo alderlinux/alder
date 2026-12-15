@@ -415,7 +415,10 @@ dependencies = [
 name = "alder-monitor-model"
 version = "0.1.0"
 dependencies = [
+ "alder-domain",
+ "alder-proc",
  "alder-view",
+ "proptest",
 ]
 
 [[package]]
