@@ -118,7 +118,7 @@ jobs:
           for scheme in light dark; do
             cargo xtask shot --out shots/gallery-$scheme.png --size 960x720 --scale 2 -- target/debug/gallery --scheme $scheme
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gallery-shots
           path: shots/*.png
