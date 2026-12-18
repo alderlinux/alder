@@ -112,18 +112,22 @@ VM attempted the remaining disk. Both reported no bootable device, as expected,
 and exited zero on window close. This checks the two device configurations,
 not the CLI's ISO checks, cancellation, installer or a successful boot.
 
-## For a future private run
+## Verified two-disk rehearsal (#1103)
 
 Assumes an ordinary non-root user on Linux with Python 3.11+, procfs, a local
 Wayland desktop and a trusted `/usr/bin/qemu-system-x86_64` with GTK, q35,
 TCG and virtio support. Requires the matching plain firmware files
 `/usr/share/OVMF/OVMF_CODE_4M.fd` and `/usr/share/OVMF/OVMF_VARS_4M.fd`.
-Compatibility with the actual installer and guest is unverified. No fallback
-to other firmware, remote display or hardware acceleration.
+For the synthetic bystander install `sgdisk`, `grub-mkimage` with x86-64 EFI
+modules and mtools on the test host (Ubuntu: gdisk, grub-common,
+grub-efi-amd64-bin, mtools). No loop devices or host mounts.
 
-The stock helper allocates 6 GiB guest RAM plus overhead. **This is not a
+Default TCG allocates 6 GiB guest RAM plus overhead. **This is not a
 validated install configuration**: the private KVM comparison failed at that
-size. Do not treat the target disk’s capacity as installer scratch space. Before copying, the helper checks for
+size. With reviewed KVM access and sufficient RAM, `--kvm` explicitly selects
+KVM, host CPU and 32 GiB for the installer and both target boots. No fallback.
+The independent EFI checks always use TCG. Do not treat the target disk’s
+capacity as installer scratch space. Before copying, the helper checks for
 **84 GiB plus the ISO size** free in `/var/tmp`: 80 GiB for both sparse disks
 at full size and 4 GiB of headroom. This does not reserve space; other writes
 can still exhaust it. The private copy is limited to the original ISO size.
@@ -139,11 +143,25 @@ QEMU arguments. The private copy is a read-only raw CD-ROM. No host disk,
 share, NIC, forwarding, monitor, extra arguments or credentials are supplied.
 This assumes a trusted host and user; it is not a sandbox for hostile media.
 
+Start in a **new empty directory outside the checkout**, mode 0700, one
+operator and one candidate/configuration per directory. Set `umask 077`.
+Put the independently recorded ISO byte count and lowercase SHA-256 in
+`expected.iso.txt` (mode 0600): one decimal integer, one ASCII space, 64 hex
+digits, one LF. Copy from the trusted assembly/inspection record, **not** a
+hash of the file you are about to test. No links. The helper compares the
+actual private copy before launching **any** VM. The expected file and the
+review receipt contain private identifiers. Never upload or commit them.
+
 ```sh
-python3 tools/first-boot/rehearse.py cancel ./candidate.iso
-# Separately, only after reviewing the cancellation result:
-python3 tools/first-boot/rehearse.py boot ./candidate.iso
+# Point helper at this checkout's tools/first-boot/rehearse.py.
+python3 -B "$helper" cancel "$iso" --kvm
+# Separately, after review, from the same private directory:
+python3 -B "$helper" boot "$iso" --kvm
 ```
+
+Omit `--kvm` from **both** commands for TCG. Answer the operator prompts
+from a terminal. Type `FAIL` for an observed failure; stop or give no answer
+for an unknown result. Closing the VM or receiving exit zero proves nothing.
 
 In the local GTK window identify **ALDER-TARGET (64 GiB)** by size and serial,
 not disk order. Leave **DO-NOT-SELECT (16 GiB)** unselected. Both disks are
@@ -151,27 +169,48 @@ writable so an unintended write can be detected. Stop if the presentation is
 ambiguous, the medium is selectable, or review shows unexpected changes.
 
 - `cancel`: cancel **in the guest before commitment**, then shut it down. Both
-  disk hashes must match. Interrupting the helper is not this test.
-- `boot`: starts from scratch. Only proceed manually on the target. Use no
-  real secrets. Shut the guest down when finished; a guest reboot also ends
-  the media VM. Only after a zero QEMU exit, unchanged bystander and changed
-  target does the helper launch a second VM with just that target and a new
-  copy of the original firmware variables. Observe boot, login and any further
-  guest reboot offline, then shut down. Exit status does not prove installation
-  or boot: closing a window can also return zero.
+  disk hashes must match. Only confirm `CANCELLED` after checking the
+  target-only plan and actually cancelling. Creates `reviewed.cancel` once;
+  a local record of review, not a signature or protection against a dishonest
+  operator. Interrupting the helper is not this test.
+- `boot`: requires the matching size, digest, VM profile and reviewed
+  cancellation. Starts from scratch. Only proceed manually on the target.
+  Use synthetic credentials, encryption and an ordinary local account.
+  Shut the guest down when finished; a reboot also ends the media VM. Only
+  confirm `INSTALLED` if you saw success. With a changed target, intact
+  bystander and clean exit the helper starts the target **alone twice**,
+  each time with fresh firmware variables. Unlock, select Alder, sign in,
+  inspect the installed state, log out and power off. Confirm `SIGNED-IN`
+  separately for each observed sign-in and shutdown. Keep the original
+  home marker for the second check. No saved VM state or injected commands.
 
-Record the printed SHA-256 of the private `media.iso` copy, the before/after
-hashes by disk name and byte count, and the actual steps reached, with
-identifiers and secrets redacted. The disk hashes compare final logical
-contents, not writes later undone. The bystander has only a marker, **no EFI
-partition or bootable OS**. Secure Boot, signing, updates and rollback are
-not tested.
+The bystander has a GPT, FAT32 ESP with a GRUB marker and separate FAT32
+file data. Before and after the media run it must boot **by itself**,
+read-only, with fresh firmware. Only this synthetic guest has serial output,
+to a private temporary marker file. A failed installation still needs the
+post-checks. Record redacted stage results and observations; disk hashes
+compare final logical contents, not writes later undone. Secure Boot,
+signing, updates and rollback are not tested.
 
-Treat errors, interruptions, space exhaustion or missing observations as
-incomplete results. The helper removes its directory on normal exit and
+**Calibration, 18 December 2026.** With the GRUB and mtools binaries and
+modules relocated to private paths, exercised `prepare` and `verify` on
+real disposable files under QEMU 10.2.1/TCG and plain OVMF 2025.11. Two
+independent EFI boots preserved the whole 16 GiB hash. Changing one byte
+in the data partition changed that hash but still passed a third EFI boot.
+The CLI rejected a mismatched synthetic ISO and a missing review receipt.
+A paused TCG guest with no disks hit a two-second `run_vm` deadline and was
+reaped, leaving no children. Discarded scratch. The [installed run](../../docs/evidence/first-boot/deployment.md)
+used a private adaptation, **not** this revised CLI. The unit tests use
+synthetic files and mocked subprocesses, not an actual installer.
+
+Limits: 30 minutes per ISO copy or disk hash pass, 60 seconds per disk
+preparation command, 90 seconds per independent EFI boot, 90 minutes per
+interactive VM and five minutes per operator answer. Use a responsive local
+filesystem; these are not hard bounds on kernel stalls. Treat interrupted,
+out-of-space or missing observations as incomplete, not a pass. The helper removes its directory on normal exit and
 handled failures, including Ctrl-C. On SIGINT, SIGTERM or SIGHUP during VM
 startup or execution, it waits for startup to return, kills any running VM
-and reaps it before cleanup. Nothing is retained for retry; deletion is not
-secure erasure. A crash or forced kill can leave a VM or directory
+and reaps it before cleanup. No guest disk is retained for retry. Remove
+your own private records after the rehearsal; deletion is not secure erasure. A crash or forced kill can leave a VM or directory
 behind. Check that the VM is stopped and identify only your own abandoned
 `/var/tmp/alder-rehearsal-*` directory before removing it. Never clean by glob.
