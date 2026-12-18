@@ -308,7 +308,7 @@ impl Page {
     pub fn new(view: &OverviewView) -> Result<Self, ViewError> {
         let page = column("overview");
         let summary = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let lists = crate::rows::Lists::new(view)?;
+        let lists = crate::rows::Lists::new()?;
         page.append(&summary);
         page.append(&lists.grid);
         let root = gtk::ScrolledWindow::builder().child(&page).build().upcast();

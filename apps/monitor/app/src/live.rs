@@ -11,9 +11,15 @@ use alder_proc::{Bytes, CgroupPath, Cgroups, Procs, machine::Machine};
 use alder_procfs::{CgroupFs, MachineFs, ProcFs};
 use alder_system::System;
 use alder_view::Permille;
+use groves_core::port::{GroveResources, Groves};
 use libadwaita::{gio, glib, prelude::*};
 
 use crate::model::{Battery, OverviewView, Sample, Sampler};
+
+// #438 replaces this factory with the real bus client, not the fixture port.
+fn groves() -> impl Groves + GroveResources {
+    groves_core::fake::FakeGroves::unavailable()
+}
 
 struct Worker {
     host: MachineFs,
@@ -77,6 +83,7 @@ impl Worker {
             machine: self.host.read()?,
             processes: self.procs.snapshot()?,
             scopes: self.groups.snapshot().ok(),
+            groves: crate::model::Directory::from_port(&groves()),
             capacity: capacity(),
             battery: battery(),
         })

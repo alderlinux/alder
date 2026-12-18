@@ -416,6 +416,7 @@ dependencies = [
  "alder-tokens",
  "alder-ui",
  "alder-view",
+ "groves-core",
  "libadwaita",
  "tracing",
 ]
@@ -428,6 +429,7 @@ dependencies = [
  "alder-domain",
  "alder-proc",
  "alder-view",
+ "groves-core",
  "proptest",
 ]
 

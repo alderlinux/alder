@@ -3,7 +3,9 @@
 //! Use [`fixtures::named`] for the scaffold or either Overview fixture.
 //! Pass its [`State::readings`] to [`overview()`] when present.
 
+mod directory;
 pub mod fixtures;
+pub use directory::Directory;
 mod groups;
 mod overview;
 mod readings;

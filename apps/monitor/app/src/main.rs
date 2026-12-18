@@ -81,7 +81,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             let usage = if cfg!(feature = "fixture") {
-                "alder-monitor [--scheme system|light|dark|charcoal] [--fixture empty|overview-building|overview-quiet]"
+                "alder-monitor [--scheme system|light|dark|charcoal] [--fixture empty|overview-building|overview-quiet|overview-no-groves]"
             } else {
                 "alder-monitor [--scheme system|light|dark|charcoal]"
             };
@@ -176,7 +176,7 @@ mod tests {
     #[cfg(feature = "fixture")]
     #[test]
     fn populated_fixtures_never_silently_display_the_empty_scaffold() {
-        for name in ["overview-building", "overview-quiet"] {
+        for name in ["overview-building", "overview-quiet", "overview-no-groves"] {
             let parsed = options(&["--fixture", name]).unwrap();
             assert!(parsed.fixture);
             let readings = model::fixtures::named(name).unwrap().readings.unwrap();

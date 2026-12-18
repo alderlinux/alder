@@ -82,6 +82,7 @@ fn observation([ms, busy, total, available, cache, rx, tx]: [u64; 7]) -> Sample 
         machine,
         processes: ProcSnapshot::new(at, vec![]).unwrap(),
         scopes: None,
+        groves: Default::default(),
         battery: None,
         capacity: None,
         now: Timestamp::from_millis(ms),
