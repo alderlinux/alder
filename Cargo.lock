@@ -406,8 +406,13 @@ dependencies = [
  "alder-apps",
  "alder-apps-gio",
  "alder-domain",
+ "alder-fileops",
+ "alder-fileops-gio",
  "alder-log",
  "alder-monitor-model",
+ "alder-proc",
+ "alder-procfs",
+ "alder-system",
  "alder-tokens",
  "alder-ui",
  "alder-view",
@@ -419,6 +424,7 @@ dependencies = [
 name = "alder-monitor-model"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
  "alder-domain",
  "alder-proc",
  "alder-view",

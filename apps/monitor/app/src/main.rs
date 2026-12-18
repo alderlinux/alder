@@ -1,6 +1,7 @@
 //! Alder Monitor: `alder-monitor [--scheme system|light|dark|charcoal]`.
 //! The `fixture` feature also accepts a named model fixture.
 
+mod live;
 mod overview;
 mod rows;
 mod style;
@@ -19,7 +20,6 @@ struct Options {
     empty: model::EmptyState,
     overview: Option<model::OverviewView>,
     service: bool,
-    #[cfg(feature = "fixture")]
     fixture: bool,
 }
 
@@ -61,7 +61,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         None => (model::State::default(), false),
     };
     #[cfg(not(feature = "fixture"))]
-    let state = model::State::default();
+    let (state, fixture) = (model::State::default(), false);
     let (state, model::Command::None) = model::step(state, model::Event::Started);
     let empty = model::view(&state).map_err(|error| format!("initial view: {error}"))?;
     let overview = state.readings.as_ref().map(model::overview);
@@ -70,7 +70,6 @@ fn parse(args: &[String]) -> Result<Options, String> {
         empty,
         overview,
         service,
-        #[cfg(feature = "fixture")]
         fixture,
     })
 }
@@ -98,7 +97,6 @@ fn main() -> ExitCode {
         }
     };
     let app = adw::Application::builder().application_id(APP_ID).build();
-    #[cfg(feature = "fixture")]
     if options.fixture {
         app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
     }

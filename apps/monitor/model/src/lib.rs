@@ -1,4 +1,4 @@
-//! Monitor's state and view. No toolkit or live machine readings.
+//! Monitor's state and view. Counter snapshots come from the caller, never from I/O here.
 //!
 //! Use [`fixtures::named`] for the scaffold or either Overview fixture.
 //! Pass its [`State::readings`] to [`overview()`] when present.
@@ -7,6 +7,8 @@ pub mod fixtures;
 mod groups;
 mod overview;
 mod readings;
+mod sampling;
+pub use sampling::{Sample, Sampler};
 
 pub use groups::{Consumer, Consumers, Detail, GroveView, MemoryUse, ProcessSummary, ProcessorUse};
 pub use overview::*;

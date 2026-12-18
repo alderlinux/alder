@@ -65,12 +65,14 @@ impl Style {
 .monitor .group-title {{ min-height: {group}px; padding-bottom: {xs}px; }}
 .monitor .consumers {{ margin-right: {gap}px; }}
 .monitor .details {{ margin-left: {gap}px; }}
-.monitor .details .panel + .group-title {{ margin-top: {gap}px; }}
+.monitor .details .panel + .devices {{ margin-top: {gap}px; }}
+.monitor .consumers .panel > label {{ padding: {pad}px; }}
 .monitor .consumers .group-title {{ padding-right: {pad}px; }}
 .monitor .figure-title {{ min-width: {figure}px; margin-left: {gap}px; }}
 .monitor .panel:not(.metric) > box + box {{ border-top: {rule}px solid @alder-hairline; }}
 .monitor .alder-usage {{ padding: 0 {pad}px; }}
 .monitor .alder-usage > image {{ min-width: {lead}px; }}
+.monitor .desktop-app > image {{ margin-left: {pad}px; min-width: {lead}px; -gtk-icon-size: {glyph}px; }}
 .monitor .alder-usage .alder-mono {{ min-width: {lead}px; min-height: {lead}px; font-size: {title}px; border-radius: {control}px; }}
 .monitor .alder-usage .alder-udetail, .monitor .alder-meter {{ margin-top: {xs}px; }}
 .monitor .open-groves {{ padding: 0 {xs}px; min-width: {group}px; min-height: {group}px; }}

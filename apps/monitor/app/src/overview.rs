@@ -297,12 +297,39 @@ fn cards(view: &OverviewView) -> gtk::Box {
     cards
 }
 
-pub fn page(view: &OverviewView) -> Result<gtk::Widget, ViewError> {
-    let page = column("overview");
-    page.append(&hero(view)?);
-    page.append(&cards(view));
-    page.append(&crate::rows::lists(view)?);
-    Ok(gtk::ScrolledWindow::builder().child(&page).build().upcast())
+/// Keep the viewport, header and actions alive across minute samples.
+pub struct Page {
+    pub root: gtk::Widget,
+    summary: gtk::Box,
+    lists: crate::rows::Lists,
+}
+
+impl Page {
+    pub fn new(view: &OverviewView) -> Result<Self, ViewError> {
+        let page = column("overview");
+        let summary = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let lists = crate::rows::Lists::new(view)?;
+        page.append(&summary);
+        page.append(&lists.grid);
+        let root = gtk::ScrolledWindow::builder().child(&page).build().upcast();
+        let this = Self {
+            root,
+            summary,
+            lists,
+        };
+        this.update(view)?;
+        Ok(this)
+    }
+
+    pub fn update(&self, view: &OverviewView) -> Result<(), ViewError> {
+        let hero = hero(view)?;
+        while let Some(child) = self.summary.first_child() {
+            self.summary.remove(&child);
+        }
+        self.summary.append(&hero);
+        self.summary.append(&cards(view));
+        self.lists.update(view)
+    }
 }
 
 #[cfg(test)]

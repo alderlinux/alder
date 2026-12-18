@@ -17,7 +17,7 @@ blocked_on: []
 
 **Accepted.** The owner approved this RFC in advance on 2026-12-12 and asked for the work to start; each open question below was settled on the drafter's recommendation, as the [decision log](#decision-log) records. The M1 skeleton is queued as the milestone's issues ([#350](https://github.com/alderlinux/alder/issues/350) to [#355](https://github.com/alderlinux/alder/issues/355)).
 
-**As built (#350–#353).** The window and [Overview with two fixtures](../evidence/apps/monitor/README.md) run in headless Sway. The minute charts and memory breakdown use the model's readings, not the host's. Live sampling, real grove integration and the replacement test remain ahead.
+**As built (#350–#354).** The [Overview](../evidence/apps/monitor/README.md) runs in headless Sway with fixed fixtures or a window-scoped live worker (processor, memory, storage, network, app scopes and UPower battery when available). No live graphics, sensors, power draw, real grove integration, background history or replacement test yet.
 
 ## Summary and motivation
 

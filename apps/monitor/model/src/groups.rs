@@ -33,6 +33,8 @@ pub struct Consumer {
     pub title: Text,
     /// Application icon or distribution tile.
     pub lead: Lead,
+    /// Theme name supplied by the installed app, not a kit symbol.
+    pub desktop_icon: Option<alder_apps::IconName>,
     /// The Grove tag, absent for apps.
     pub chip: Option<Chip>,
     /// Facts for the secondary line.
@@ -337,7 +339,7 @@ impl Readings {
         totals: &Totals,
         rates: Option<&BTreeMap<ProcessRef, Rates>>,
     ) -> Option<Consumer> {
-        let (title, lead, chip, detail) = match &group.key {
+        let (title, lead, desktop_icon, chip, detail) = match &group.key {
             GroupKey::System => return None,
             GroupKey::App(key) => {
                 let app = self.apps.get(key)?;
@@ -349,6 +351,7 @@ impl Readings {
                 (
                     app.name.clone(),
                     app.icon.clone().map_or(Lead::None, Lead::App),
+                    app.desktop_icon.clone(),
                     None,
                     detail,
                 )
@@ -374,6 +377,7 @@ impl Readings {
                 (
                     Text::new(key.as_str()),
                     Lead::Grove(grove.monogram, grove.dye),
+                    None,
                     Some(chip),
                     grove_detail(group, activity, rates),
                 )
@@ -402,6 +406,7 @@ impl Readings {
         });
         Some(Consumer {
             key: group.key.clone(),
+            desktop_icon,
             title,
             lead,
             chip,
