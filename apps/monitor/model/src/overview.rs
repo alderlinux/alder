@@ -443,15 +443,7 @@ impl Readings {
         if apps.checked_add(groves)?.checked_add(system)? != used {
             return None;
         }
-        let segments = [apps, groves, system]
-            .into_iter()
-            .map(|value| {
-                Some(Segment {
-                    share: Permille::of(value.get(), self.memory.total.get())?,
-                    tint: Tint::Series(SeriesSlot::Memory),
-                })
-            })
-            .collect::<Option<Vec<_>>>()?;
+        let segments = memory_segments([apps, groves, system], self.memory.total)?;
         let [apps, groves, system] = [apps, groves, system].map(size);
         let label = Label::new(format!("Apps: {apps}, Groves: {groves}, System: {system}")).ok()?;
         Some(Breakdown {
@@ -537,6 +529,24 @@ impl Readings {
             Some(RowId::new("overview")?),
         )
     }
+}
+
+/// Round the boundaries, not the widths. The last boundary then equals
+/// the used share even when all three parts have fractional permille.
+pub(crate) fn memory_segments(parts: [Bytes; 3], total: Bytes) -> Option<Vec<Segment>> {
+    let mut used = Bytes::default();
+    let mut start = 0;
+    let mut segments = Vec::new();
+    for part in parts {
+        used = used.checked_add(part)?;
+        let end = Permille::of(used.get(), total.get())?.get();
+        segments.push(Segment {
+            share: Permille::new(end.checked_sub(start)?).ok()?,
+            tint: Tint::Series(SeriesSlot::Memory),
+        });
+        start = end;
+    }
+    Some(segments)
 }
 
 fn tail(value: Option<impl ToString>) -> Trailing {

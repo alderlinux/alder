@@ -322,6 +322,25 @@ fn both_sidebars_share_the_cards_quantities_and_the_selected_page() {
     }
 }
 
+proptest! {
+    #[test]
+    fn memory_segments_account_for_the_whole_used_share(
+        parts in prop::array::uniform3(0u64..1_000_000_000_000),
+        free in 1u64..1_000_000_000_000,
+    ) {
+        let used = parts.iter().sum::<u64>();
+        let total = used + free;
+        let segments = crate::overview::memory_segments(parts.map(Bytes::new), Bytes::new(total)).unwrap();
+        let sum = segments.iter().map(|s| s.share.get()).sum::<u16>();
+        prop_assert_eq!(sum, Permille::of(used, total).unwrap().get());
+        for (segment, bytes) in segments.iter().zip(parts) {
+            let floor = Permille::of(bytes, total).unwrap().get();
+            prop_assert!((floor..=floor + 1).contains(&segment.share.get()));
+            prop_assert_eq!(segment.tint, alder_view::Tint::Series(SeriesSlot::Memory));
+        }
+    }
+}
+
 #[test]
 fn cards_match_the_mockup_traces_legends_and_laptop() {
     for (name, cpu_temp, speed, gpu_temp, apps, groves, free, up, power, left, fans) in [
@@ -363,6 +382,20 @@ fn cards_match_the_mockup_traces_legends_and_laptop() {
         assert_eq!(breakdown.groves.to_string(), groves);
         assert_eq!(breakdown.system.to_string(), "1.4 GB");
         assert_eq!(breakdown.meter.segments.len(), 3);
+        let used = breakdown
+            .meter
+            .segments
+            .iter()
+            .map(|s| s.share.get())
+            .sum::<u16>();
+        let sample = fixtures::named(name).unwrap().readings.unwrap().memory;
+        let capacity = sample.total.get();
+        assert_eq!(
+            used,
+            Permille::of(capacity - sample.available.get(), capacity)
+                .unwrap()
+                .get()
+        );
         let graphics = page.graphics.unwrap();
         assert_eq!(graphics.name.as_str(), "Radeon 890M");
         assert_eq!(graphics.temperature.unwrap().get(), gpu_temp);
