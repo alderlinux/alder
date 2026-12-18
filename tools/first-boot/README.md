@@ -209,6 +209,12 @@ In the local GTK window identify **ALDER-TARGET (64 GiB)** by size and serial,
 not disk order. Leave **DO-NOT-SELECT (16 GiB)** unselected. Both disks are
 writable so an unintended write can be detected. Stop if the presentation is
 ambiguous, the medium is selectable, or review shows unexpected changes.
+The [equal-size negative control](../../docs/evidence/first-boot/identity.md)
+found that WebUI 90 did **not** display the Virtio block serials. A host-side
+serial or a guest name such as `vda` is not an on-screen match. If the check
+cannot be completed, reboot without committing and answer `FAIL`; do not
+issue or reuse a receipt. The comparison uses separate disposable files, not
+a geometry change to this CLI.
 
 - `cancel`: cancel **in the guest before commitment**, then shut it down. Both
   disk hashes must match. Only confirm `CANCELLED` after checking the
