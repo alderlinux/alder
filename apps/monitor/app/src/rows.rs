@@ -1,7 +1,5 @@
 //! The two columns below the machine cards.
-use alder_apps::open::{Launch, Launcher};
-use alder_apps_gio::GioLauncher;
-use alder_domain::AppId;
+use alder_monitor_model::apps::cores;
 use alder_monitor_model::{Consumer, Detail, GroveView, Laptop, MemoryUse, OverviewView};
 use alder_ui::widgets::{self, MonogramSize};
 use alder_view::{
@@ -137,7 +135,12 @@ fn consumers(view: &OverviewView) -> Result<gtk::Box, ViewError> {
     Ok(left)
 }
 
-fn open_button(name: &str, glyph: &str, caption: Option<&str>) -> Result<gtk::Button, ViewError> {
+fn open_button(
+    name: &str,
+    glyph: &str,
+    caption: Option<&str>,
+    key: Option<alder_proc::GroveKey>,
+) -> Result<gtk::Button, ViewError> {
     let button = gtk::Button::new();
     button.add_css_class("flat");
     button.add_css_class("open-groves");
@@ -148,13 +151,7 @@ fn open_button(name: &str, glyph: &str, caption: Option<&str>) -> Result<gtk::Bu
     }
     body.append(&icon(glyph)?);
     button.set_child(Some(&body));
-    button.connect_clicked(|_| {
-        let launcher = GioLauncher::new(alder_ui::activation_token);
-        if let Err(error) = launcher.launch(&Launch::Activate(AppId::new("dev.alderlinux.Groves")))
-        {
-            tracing::warn!(%error, "could not open Groves");
-        }
-    });
+    button.connect_clicked(move |_| crate::groves::open(key.clone()));
     Ok(button)
 }
 
@@ -176,17 +173,6 @@ fn limit(name: &str, reading: &str, meter: Option<&Meter>) -> gtk::Box {
 
 // CpuLoad counts hundredths of a percent of one core. Keep small, nonzero
 // values visible rather than rounding to zero or up to a tenth of a core.
-fn cores(load: u64) -> String {
-    let whole = load / 10_000;
-    let fraction = load % 10_000;
-    if fraction == 0 {
-        return whole.to_string();
-    }
-    format!("{whole}.{fraction:04}")
-        .trim_end_matches('0')
-        .to_owned()
-}
-
 fn grove(row: &GroveView, host_cores: u32) -> Result<gtk::Box, ViewError> {
     let body = column("grove");
     let head = line("grove-name");
@@ -206,6 +192,7 @@ fn grove(row: &GroveView, host_cores: u32) -> Result<gtk::Box, ViewError> {
         &format!("Open Groves for {}", row.key.as_str()),
         "chevron-right",
         None,
+        Some(row.key.clone()),
     )?;
     button.set_hexpand(true);
     button.set_halign(gtk::Align::End);
@@ -280,6 +267,7 @@ impl Lists {
             "Open Groves",
             "arrow-up-right",
             Some("Open Groves"),
+            None,
         )?);
         right.append(&bar);
         let groves = column("panel");

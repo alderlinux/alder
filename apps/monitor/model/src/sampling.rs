@@ -177,6 +177,7 @@ impl Sampler {
             draw: None,
             release: None,
             startup_apps: self.startup,
+            tasks: BTreeMap::new(),
             apps: self.apps(&sample.processes, &sample.groves),
             groves: sample.groves,
             processes: sample.processes,

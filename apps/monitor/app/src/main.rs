@@ -1,6 +1,8 @@
 //! Alder Monitor: `alder-monitor [--scheme system|light|dark|charcoal]`.
 //! The `fixture` feature also accepts a named model fixture.
 
+mod apps;
+mod groves;
 mod live;
 mod overview;
 mod rows;
@@ -21,6 +23,8 @@ struct Options {
     overview: Option<model::OverviewView>,
     service: bool,
     fixture: bool,
+    apps_first: bool,
+    sample: Option<model::Readings>,
 }
 
 /// Resolve the fixture and its view before GTK starts. An invalid fixture must
@@ -30,6 +34,10 @@ fn parse(args: &[String]) -> Result<Options, String> {
     let mut service = false;
     #[cfg(feature = "fixture")]
     let mut fixture = None;
+    #[cfg(feature = "fixture")]
+    let mut apps_first = false;
+    #[cfg(not(feature = "fixture"))]
+    let apps_first = false;
     let mut it = args.iter().map(String::as_str);
     while let Some(arg) = it.next() {
         match arg {
@@ -48,6 +56,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 }
                 let name = it.next().ok_or("missing fixture name")?;
                 let state = model::fixtures::named(name).ok_or("unknown fixture")?;
+                apps_first = name == "apps-rust-open";
                 fixture = Some(state);
             }
             "--gapplication-service" => service = true,
@@ -71,6 +80,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
         overview,
         service,
         fixture,
+        apps_first,
+        sample: state.readings,
     })
 }
 

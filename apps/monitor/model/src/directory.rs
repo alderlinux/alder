@@ -19,6 +19,7 @@ pub struct Directory {
     pub(crate) running: BTreeMap<GroveKey, Grove>,
     pub(crate) inactive: Vec<GroveView>,
     pub(crate) updating: BTreeSet<GroveKey>,
+    pub(crate) stopped: usize,
     available: bool,
 }
 
@@ -93,7 +94,10 @@ impl Directory {
                     );
                     continue;
                 }
-                GroveState::Stopped => (Tone::Neutral, "Stopped"),
+                GroveState::Stopped => {
+                    result.stopped = result.stopped.checked_add(1)?;
+                    (Tone::Neutral, "Stopped")
+                }
                 GroveState::Creating => (Tone::Info, "Creating"),
                 GroveState::Deleting => (Tone::Warn, "Deleting"),
                 GroveState::ImageMissing => (Tone::Warn, "Image missing"),

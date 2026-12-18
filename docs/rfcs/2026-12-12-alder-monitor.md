@@ -17,7 +17,7 @@ blocked_on: []
 
 **Accepted.** The owner approved this RFC in advance on 2026-12-12 and asked for the work to start; each open question below was settled on the drafter's recommendation, as the [decision log](#decision-log) records. The M1 skeleton is queued as the milestone's issues ([#350](https://github.com/alderlinux/alder/issues/350) to [#355](https://github.com/alderlinux/alder/issues/355)).
 
-**As built (#350–#355).** The [Overview](../evidence/apps/monitor/README.md) runs in headless Sway with fixed fixtures or a window-scoped live worker (processor, memory, storage, network, app scopes and UPower battery when available). The scripted Groves port supplies identities, cgroups and limits; the normal launch uses its unavailable response until #438. No live graphics, sensors, power draw, real grove integration, background history or replacement test yet.
+**As built (#350–#356).** The [Overview](../evidence/apps/monitor/README.md) runs in headless Sway with fixed fixtures or a window-scoped live worker (processor, memory, storage, network, app scopes and UPower battery when available). The scripted Groves port supplies identities, cgroups and limits; the normal launch uses its unavailable response until #438. Apps & groves (#356) uses the same partition and cgroup counters, with search, sorting, expansion and the named Groves handoff. Stop grove asks for confirmation and uses the Groves port; the sample changes only its scripted state. Per-process network figures are fixture-only. No End or Force quit, live graphics, sensors, power draw, real grove integration, background history or replacement test yet.
 
 ## Summary and motivation
 
