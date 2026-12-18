@@ -44,8 +44,16 @@ impl Style {
 .monitor .ranges button:checked {{ background: @alder-paper-raised; color: @alder-ink; box-shadow: 0 0 0 {rule}px @alder-hairline; }}
 .monitor .panel {{ background: @alder-paper-raised; border-radius: {card}px; box-shadow: 0 0 0 {rule}px @alder-hairline; }}
 .monitor .metrics {{ margin: {block}px 0 {block}px; }}
-.monitor .metric {{ padding: {pad}px; min-height: {metric}px; margin: 0 {half_gap}px; }}
-.monitor .metric-head .alder-seg {{ min-width: {sm}px; min-height: {sm}px; margin-right: {sm}px; border-radius: {xs}px; }}
+.monitor .metric {{ min-height: {metric}px; margin: 0 {half_gap}px; }}
+.monitor .metric-summary {{ padding: {pad}px {pad}px 0; }}
+.monitor .legend {{ padding: {gap}px {pad}px; }}
+.monitor .legend .alder-segbar, .monitor .legend .alder-segbar .alder-seg {{ min-height: {sm}px; }}
+.monitor .legend .key {{ margin-top: {sm}px; font-size: {small}px; }}
+.monitor .legend .key:first-child {{ margin-right: {sm}px; }}
+.monitor .legend .strong {{ margin-left: {xs}px; }}
+.monitor .three-parts .alder-segbar .alder-seg:nth-child(2), .monitor .three-parts .key:nth-child(2) .alder-seg {{ opacity: {groves}; }}
+.monitor .three-parts .alder-segbar .alder-seg:nth-child(3), .monitor .three-parts .key:nth-child(3) .alder-seg {{ opacity: {system}; }}
+.monitor .key .alder-seg, .monitor .metric-head .alder-seg {{ min-width: {sm}px; min-height: {sm}px; margin-right: {sm}px; border-radius: {xs}px; }}
 .monitor .eyebrow {{ color: @alder-ink-3; font-size: {caption}px; font-weight: 620; }}
 .monitor .metric-head .eyebrow, .monitor .suffix, .monitor .open-groves {{ color: @alder-ink-2; }}
 .monitor .reading {{ margin-top: {sm}px; margin-bottom: {xs}px; }}
@@ -94,7 +102,9 @@ impl Style {
             card = t.radius("card"),
             control = t.radius("control"),
             toggle = app("pathbar-crumb-height")?,
-            metric = app("chart-height")? + inset,
+            metric = app("chart-height")? + 2.0 * inset,
+            groves = 2.0 * app("chart-fill-top")?,
+            system = app("chart-fill-top")?,
             group = app("window-control")?,
             lead = app("row-height")?,
         );

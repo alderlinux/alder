@@ -138,27 +138,82 @@ pub fn temperature(milli: i32) -> String {
     format!("{:.0} °C", f64::from(milli) / 1000.0)
 }
 
+fn marker(slot: SeriesSlot) -> gtk::Box {
+    let dot = line("alder-seg");
+    dot.add_css_class(&format!("series-{}", slot.token()));
+    dot.set_valign(gtk::Align::Center);
+    dot
+}
+
+fn trace(chart: &alder_view::Chart) -> gtk::Widget {
+    let area = widgets::area(chart);
+    // The Overview has compact cards, not the full page chart's height.
+    area.set_height_request(-1);
+    area.set_vexpand(true);
+    area
+}
+
+fn legend(
+    view: &alder_monitor_model::Breakdown,
+    unit: alder_domain::quantity::SizeUnit,
+) -> gtk::Widget {
+    let legend = column("legend");
+    // The kit omits segments smaller than one grid column. Apply positional
+    // shades only when all three are drawn, so the keys never shift roles.
+    if view
+        .meter
+        .segments
+        .iter()
+        .all(|part| part.share.get() >= 10)
+    {
+        legend.add_css_class("three-parts");
+    }
+    legend.set_valign(gtk::Align::End);
+    legend.set_vexpand(true);
+    legend.append(&widgets::segmented_meter(&view.meter));
+    let keys = gtk::Grid::new();
+    for (name, size, x, y) in [
+        ("Apps", view.apps, 0, 0),
+        ("Groves", view.groves, 1, 0),
+        ("System", view.system, 0, 1),
+    ] {
+        let item = line("key");
+        item.append(&marker(SeriesSlot::Memory));
+        item.append(&label(name, "secondary"));
+        let value = if size.unit == unit {
+            size.amount.to_string()
+        } else {
+            size.to_string()
+        };
+        item.append(&label(&value, "strong"));
+        keys.attach(&item, x, y, 1, 1);
+    }
+    legend.append(&keys);
+    legend.upcast()
+}
+
 fn card(
     slot: SeriesSlot,
     hint: Option<String>,
     value: Option<String>,
     suffix: &str,
     detail: &str,
+    chart: Option<gtk::Widget>,
 ) -> gtk::Box {
     let card = column("metric");
     card.add_css_class("panel");
+    card.set_overflow(gtk::Overflow::Hidden);
+    card.set_vexpand(false);
+    let summary = column("metric-summary");
     let top = line("metric-head");
-    let dot = line("alder-seg");
-    dot.add_css_class(&format!("series-{}", slot.token()));
-    dot.set_valign(gtk::Align::Center);
-    top.append(&dot);
+    top.append(&marker(slot));
     let name = label(&slot.token().to_uppercase(), "eyebrow");
     name.set_hexpand(true);
     top.append(&name);
     if let Some(hint) = hint {
         top.append(&label(&hint, "secondary"));
     }
-    card.append(&top);
+    summary.append(&top);
     let reading = line("reading");
     reading.append(&label(value.as_deref().unwrap_or("—"), "value"));
     if value.is_some() && !suffix.is_empty() {
@@ -166,10 +221,14 @@ fn card(
         suffix.set_valign(gtk::Align::End);
         reading.append(&suffix);
     }
-    card.append(&reading);
+    summary.append(&reading);
     let detail = label(detail, "secondary");
     detail.set_wrap(true);
-    card.append(&detail);
+    summary.append(&detail);
+    card.append(&summary);
+    if let Some(chart) = chart {
+        card.append(&chart);
+    }
     card
 }
 
@@ -187,6 +246,7 @@ fn cards(view: &OverviewView) -> gtk::Box {
         cpu.busy.map(|v| v.to_string()),
         "",
         &details,
+        cpu.chart.as_ref().map(trace),
     ));
     let memory = &view.memory;
     cards.append(&card(
@@ -195,6 +255,10 @@ fn cards(view: &OverviewView) -> gtk::Box {
         memory.in_use.map(|v| v.to_string()),
         "in use",
         &format!("{} free · {} cache", memory.free, memory.cache),
+        memory
+            .breakdown
+            .as_ref()
+            .map(|parts| legend(parts, memory.total.unit)),
     ));
     if let Some(gpu) = &view.graphics {
         let mut details = gpu.name.as_str().to_owned();
@@ -209,6 +273,7 @@ fn cards(view: &OverviewView) -> gtk::Box {
             Some(gpu.busy.to_string()),
             "",
             &details,
+            gpu.chart.as_ref().map(trace),
         ));
     }
     if let Some(net) = &view.network {
@@ -226,6 +291,7 @@ fn cards(view: &OverviewView) -> gtk::Box {
             net.down.map(|v| v.to_string()),
             "down",
             &details,
+            net.chart.as_ref().map(trace),
         ));
     }
     cards
