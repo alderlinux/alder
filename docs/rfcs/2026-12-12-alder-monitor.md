@@ -2,10 +2,10 @@
 rfc: "2026-12-12-alder-monitor"
 title: "Alder Monitor: a grove is never a black box"
 status: accepted
-implementation: not-started
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-18
 issue: https://github.com/alderlinux/alder/issues/288
 milestone: "Apps: Monitor"
 supersedes: []
@@ -15,7 +15,9 @@ blocked_on: []
 
 # RFC: Alder Monitor: a grove is never a black box
 
-**Accepted.** The owner approved this RFC in advance on 2026-12-12 and asked for the work to start; each open question below was settled on the drafter's recommendation, as the [decision log](#decision-log) records. The M1 skeleton is queued as the milestone's issues ([#350](https://github.com/alderlinux/alder/issues/350) to [#355](https://github.com/alderlinux/alder/issues/355)); nothing is built and nothing has run.
+**Accepted.** The owner approved this RFC in advance on 2026-12-12 and asked for the work to start; each open question below was settled on the drafter's recommendation, as the [decision log](#decision-log) records. The M1 skeleton is queued as the milestone's issues ([#350](https://github.com/alderlinux/alder/issues/350) to [#355](https://github.com/alderlinux/alder/issues/355)).
+
+**As built (#350–#352).** The window and [Overview with two fixtures](../evidence/apps/monitor/README.md) run in headless Sway. They use the model's readings, not the host's. Charts, live sampling, real grove integration and the replacement test remain ahead.
 
 ## Summary and motivation
 

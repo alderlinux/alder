@@ -1,5 +1,10 @@
-//! Alder Monitor: `alder-monitor [--scheme system|light|dark]`.
-//! The `fixture` feature also accepts `--fixture empty`.
+//! Alder Monitor: `alder-monitor [--scheme system|light|dark|charcoal]`.
+//! The `fixture` feature also accepts a named model fixture.
+
+mod overview;
+mod rows;
+mod style;
+mod window;
 
 use alder_monitor_model as model;
 use alder_ui::AppScheme;
@@ -11,7 +16,8 @@ const APP_ID: &str = "dev.alderlinux.Monitor";
 
 struct Options {
     scheme: AppScheme,
-    page: model::EmptyState,
+    empty: model::EmptyState,
+    overview: Option<model::OverviewView>,
     service: bool,
     #[cfg(feature = "fixture")]
     fixture: bool,
@@ -31,8 +37,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 scheme = match it.next() {
                     Some("system") => AppScheme::System,
                     Some("light") => AppScheme::Light,
-                    Some("dark") => AppScheme::Dark,
-                    _ => return Err("--scheme requires system, light or dark".into()),
+                    Some("dark" | "charcoal") => AppScheme::Dark,
+                    _ => return Err("--scheme requires system, light, dark or charcoal".into()),
                 };
             }
             #[cfg(feature = "fixture")]
@@ -42,13 +48,6 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 }
                 let name = it.next().ok_or("missing fixture name")?;
                 let state = model::fixtures::named(name).ok_or("unknown fixture")?;
-                // Until #352 draws the Overview, never capture the empty page
-                // as evidence for a populated model fixture (#874).
-                if state.readings.is_some() {
-                    return Err(format!(
-                        "cannot display {name}: Overview is not implemented"
-                    ));
-                }
                 fixture = Some(state);
             }
             "--gapplication-service" => service = true,
@@ -64,10 +63,12 @@ fn parse(args: &[String]) -> Result<Options, String> {
     #[cfg(not(feature = "fixture"))]
     let state = model::State::default();
     let (state, model::Command::None) = model::step(state, model::Event::Started);
-    let page = model::view(&state).map_err(|error| format!("initial view: {error}"))?;
+    let empty = model::view(&state).map_err(|error| format!("initial view: {error}"))?;
+    let overview = state.readings.as_ref().map(model::overview);
     Ok(Options {
         scheme,
-        page,
+        empty,
+        overview,
         service,
         #[cfg(feature = "fixture")]
         fixture,
@@ -81,12 +82,19 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             let usage = if cfg!(feature = "fixture") {
-                "alder-monitor [--scheme system|light|dark] [--fixture empty]"
+                "alder-monitor [--scheme system|light|dark|charcoal] [--fixture empty|overview-building|overview-quiet]"
             } else {
-                "alder-monitor [--scheme system|light|dark]"
+                "alder-monitor [--scheme system|light|dark|charcoal]"
             };
             tracing::error!(%message, usage, "cannot start Monitor");
             return ExitCode::from(2);
+        }
+    };
+    let style = match style::Style::load() {
+        Ok(style) => style,
+        Err(error) => {
+            tracing::error!(%error, "cannot load Monitor styles");
+            return ExitCode::FAILURE;
         }
     };
     let app = adw::Application::builder().application_id(APP_ID).build();
@@ -94,30 +102,27 @@ fn main() -> ExitCode {
     if options.fixture {
         app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
     }
+    let size = style.size;
     app.connect_startup(move |_| {
         alder_ui::install_app_stylesheet(options.scheme);
         #[cfg(any(debug_assertions, feature = "fixture"))]
         alder_ui::widgets::register_dev_icons();
+        style.install();
     });
+    let service = options.service;
+    let options = std::rc::Rc::new(options);
     app.connect_activate(move |app| {
         if let Some(window) = app.active_window() {
             window.present();
             return;
         }
-        let content = adw::ToolbarView::new();
-        content.add_top_bar(&adw::HeaderBar::new());
-        content.set_content(Some(&alder_ui::widgets::empty_state(&options.page, |_| {})));
-        let window = adw::ApplicationWindow::builder()
-            .application(app)
-            .title("Monitor")
-            .default_width(900)
-            .default_height(640)
-            .content(&content)
-            .build();
-        window.present();
+        if let Err(error) = window::present(app, options.clone(), size) {
+            tracing::error!(%error, "cannot display Monitor");
+            app.quit();
+        }
     });
     // Only GApplication's own service flag goes through to GLib.
-    let run_args: &[&str] = if options.service {
+    let run_args: &[&str] = if service {
         &["alder-monitor", "--gapplication-service"]
     } else {
         &["alder-monitor"]
@@ -134,12 +139,13 @@ mod tests {
     }
 
     #[test]
-    fn scheme_defaults_to_system_and_accepts_only_the_three_names() {
+    fn scheme_defaults_to_system_and_charcoal_is_the_dark_scheme() {
         assert_eq!(options(&[]).unwrap().scheme, AppScheme::System);
         for (name, expected) in [
             ("system", AppScheme::System),
             ("light", AppScheme::Light),
             ("dark", AppScheme::Dark),
+            ("charcoal", AppScheme::Dark),
         ] {
             assert_eq!(options(&["--scheme", name]).unwrap().scheme, expected);
         }
@@ -160,7 +166,8 @@ mod tests {
         let empty = options(&["--fixture", "empty", "--scheme", "dark"]).unwrap();
         assert!(empty.fixture);
         assert_eq!(empty.scheme, AppScheme::Dark);
-        assert_eq!(empty.page, model::view(&model::fixtures::empty()).unwrap());
+        assert_eq!(empty.empty, model::view(&model::fixtures::empty()).unwrap());
+        assert!(empty.overview.is_none());
         assert!(!options(&[]).unwrap().fixture);
         assert!(options(&["--fixture"]).is_err());
         assert!(options(&["--fixture", "unknown"]).is_err());
@@ -172,8 +179,11 @@ mod tests {
     #[test]
     fn populated_fixtures_never_silently_display_the_empty_scaffold() {
         for name in ["overview-building", "overview-quiet"] {
-            assert!(matches!(options(&["--fixture", name]), Err(reason)
-                if reason.contains(name) && reason.contains("cannot display")));
+            let parsed = options(&["--fixture", name]).unwrap();
+            assert!(parsed.fixture);
+            let readings = model::fixtures::named(name).unwrap().readings.unwrap();
+            assert_eq!(parsed.overview.unwrap(), model::overview(&readings));
+            assert!(options(&["--fixture", name, "--gapplication-service"]).is_err());
         }
     }
 
