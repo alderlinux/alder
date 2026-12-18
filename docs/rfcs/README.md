@@ -42,13 +42,13 @@ Frontmatter is authoritative for RFC status and implementation. GitHub is author
 
 This workflow follows the one used in the owner's other projects (issues and milestones for work, dated RFC files with frontmatter for decisions, owner-only acceptance), adapted for a distribution: "proof obligations" became "claims and acceptance tests", and RFCs cite how each outside fact was checked.
 
-The first RFCs were drafted together on 10 December 2026 from the project's founding plan and the owner's decisions of 9 and 10 December. Later the same day an independent review of the plan changed the desktop platform and the toolkit; the owner approved it, one RFC was rejected ([COSMIC as the platform](2026-12-10-cosmic-platform.md)) and four were added. Each RFC records, in its decision log, which parts the owner has already decided as direction and which are the drafter's proposal. **All but the rejected one are `draft` until the owner accepts them** ([owner questions, #15](https://github.com/alderlinux/alder/issues/15)).
+The first RFCs were drafted together on 10 December 2026 from the project's founding plan and the owner's decisions of 9 and 10 December. Later the same day an independent review of the plan changed the desktop platform and the toolkit; the owner approved it, one RFC was rejected ([COSMIC as the platform](2026-12-10-cosmic-platform.md)) and four were added. Each RFC records, in its decision log, which parts the owner has already decided as direction and which are the drafter's proposal. **The original proposals other than COSMIC remain drafts.** Later accepted RFCs change parts of the original plan without accepting the other proposals. The registry records each decision separately ([owner questions, #15](https://github.com/alderlinux/alder/issues/15)).
 
 RFCs for Groves live here too, so the project has one registry; Groves' work is tracked here, under the [`app:groves` label](https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves).
 
 ## Registry
 
-Creation order.
+Creation order. For the [public ISO path](../roadmap.md#from-private-installation-to-a-public-download), compare [installed evidence](../evidence/first-boot/deployment.md) with the base, KWin, GTK, app defaults and release drafts. A VM boot does not accept a draft or establish a signed release.
 
 | RFC | Decision | Implementation | Tracking issue |
 | --- | --- | --- | --- |
@@ -56,15 +56,15 @@ Creation order.
 | [Engineering discipline and crate layering](2026-12-10-engineering-discipline.md) | draft | in-progress | [#2](https://github.com/alderlinux/alder/issues/2) |
 | [Fedora bootc base image and the update model](2026-12-10-base-image-and-updates.md) | draft | in-progress | [#3](https://github.com/alderlinux/alder/issues/3) |
 | [COSMIC as the platform: compositor, toolkit and the shell's process model](2026-12-10-cosmic-platform.md) | rejected | n/a | none |
-| [KWin as the platform: compositor, session services and what Alder writes inside them](2026-12-10-kwin-platform.md) | draft | not-started | [#4](https://github.com/alderlinux/alder/issues/4) |
-| [The shell and Alder's apps in GTK 4, in Rust](2026-12-10-gtk-shell.md) | draft | not-started | [#5](https://github.com/alderlinux/alder/issues/5) |
+| [KWin as the platform: compositor, session services and what Alder writes inside them](2026-12-10-kwin-platform.md) | draft | in-progress | [#4](https://github.com/alderlinux/alder/issues/4) |
+| [The shell and Alder's apps in GTK 4, in Rust](2026-12-10-gtk-shell.md) | draft | in-progress | [#5](https://github.com/alderlinux/alder/issues/5) |
 | [Theming tiers and theme bridges: one look across toolkits](2026-12-10-theming-tiers.md) | draft | not-started | [#6](https://github.com/alderlinux/alder/issues/6) |
-| [Default apps: Ghostty, Bazaar and what goes in the image](2026-12-10-default-apps.md) | draft | not-started | [#7](https://github.com/alderlinux/alder/issues/7) |
+| [Default apps: packaging and first-session choices](2026-12-10-default-apps.md) | draft | partial | [#7](https://github.com/alderlinux/alder/issues/7) |
 | [Default browser: Google Chrome without redistributing it](2026-12-10-default-browser.md) | draft | not-started | [#8](https://github.com/alderlinux/alder/issues/8) |
 | [VS Code by default, attached to groves](2026-12-10-vscode.md) | draft | not-started | [#9](https://github.com/alderlinux/alder/issues/9) |
 | [Groves: development environments as a product, shipped first](2026-12-10-groves.md) | draft | not-started | [#10](https://github.com/alderlinux/alder/issues/10) |
 | [Groves engine: Podman's API, Distrobox's container scripts and the Flatpak sandbox](2026-12-10-groves-engine.md) | draft | not-started | [#11](https://github.com/alderlinux/alder/issues/11) |
-| [Notification model: a service that remembers, a presenter that can restart](2026-12-10-notification-model.md) | draft | not-started | [#12](https://github.com/alderlinux/alder/issues/12) |
+| [Notification model: a service that remembers, a presenter that can restart](2026-12-10-notification-model.md) | draft | partial | [#12](https://github.com/alderlinux/alder/issues/12) |
 | [Releases, channels and signing](2026-12-10-releases-and-signing.md) | draft | not-started | [#13](https://github.com/alderlinux/alder/issues/13) |
 | [The polish programme: finish, measured on named hardware](2026-12-10-polish-programme.md) | draft | not-started | [#14](https://github.com/alderlinux/alder/issues/14) |
 | [Back up and restore a grove: one file in a folder you choose](2026-12-11-grove-backup.md) | superseded by [Home backup](2026-12-12-home-backup.md) | n/a | none |

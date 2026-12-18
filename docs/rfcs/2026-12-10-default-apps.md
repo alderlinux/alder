@@ -1,54 +1,58 @@
 ---
 rfc: "2026-12-10-default-apps"
-title: "Default apps: Ghostty, Bazaar and what goes in the image"
+title: "Default apps: packaging and first-session choices"
 status: draft
-implementation: not-started
+implementation: partial
 authors: [Claude]
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-18
 issue: https://github.com/alderlinux/alder/issues/7
 milestone: "M1: alpha, the author lives in it"
 supersedes: []
 superseded_by: []
 blocked_on:
-  - "Owner: how Ghostty enters the image (question 1)"
+  - "Owner: KDE fallback modules and first-run application policy"
 ---
 
-# RFC: Default apps: Ghostty, Bazaar and what goes in the image
+# RFC: Default apps: packaging and first-session choices
 
 ## Summary and motivation
 
-Alder writes no file manager, terminal, text editor, browser or app store. It chooses them, and the choice is part of the product. This RFC fixes the default set, where each app comes from, and the rule for what may be inside the image.
+The accepted [app architecture](2026-12-11-monorepo-and-app-architecture.md) changed the original proposal. Alder owns Groves, Files, Terminal, Editor, Monitor and Settings. No stand-ins for the first four desktop replacement tests: an absent app is a gap, not a reason to register a broken handler. KDE System Settings is still the hardware fallback.
 
-Decided by the owner: **Ghostty** is the terminal, **Bazaar** is the app store, Chrome is the browser and VS Code the editor as far as their licences allow ([browser](2026-12-10-default-browser.md), [VS Code](2026-12-10-vscode.md)), development happens in [Groves](2026-12-10-groves.md), GNOME's everyday apps fill the rest of the desk, and there is no Homebrew.
-
-Two of those cannot simply be installed from Fedora: Ghostty is not packaged there, and Bazaar's Fedora package name belongs to a dead version-control tool. So the RFC also decides how each gets in.
+Bazaar is the store, [Chrome](2026-12-10-default-browser.md) and [VS Code](2026-12-10-vscode.md) are separate first-run proposals, and development happens in Groves. No Homebrew. This draft does not settle redistribution or consent policy.
 
 ## The rule for the image
 
 1. **The image holds what the desktop cannot start or be repaired without**, and what must be the same version as the system: the platform, the shell, Settings, Files, the terminal, Welcome.
-2. **Everything else graphical is a Flatpak from Flathub**, preinstalled where it is part of the default set, so it updates on its own schedule.
+2. **Distinguish built-in tools from downloads.** The recipe includes native utilities for offline use; Flathub apps update on their own schedule. A preinstall request is not a working app before the download.
 3. **Nothing proprietary or non-redistributable is in the image or the installer.** It is installed on the user's machine, by the user's choice, from its vendor.
 4. **Packages in the image come from Fedora.** An exception names its source and is recorded here.
 
 ## The default set
 
-| Role | App | Source | In the image? |
+Targets and observed gaps, not a claim that the whole set ships.
+
+| Role | App | Source | Delivery |
 | --- | --- | --- | --- |
-| Files | GNOME Files | Fedora | Yes |
-| Text editor | GNOME Text Editor | Fedora | Yes |
-| Settings | Alder's own Settings (GTK 4). KDE's settings modules stay installed as the fallback for hardware pages Alder has not written yet, off the default desk | Alder; Fedora | Yes |
-| **Terminal** | **Ghostty** | Not in Fedora; see below | Yes |
+| Files | [Alder Files](2026-12-12-alder-files.md) | Alder | Pending #410 |
+| Text editor | [Alder Editor](2026-12-12-alder-editor.md) | Alder | Pending #394 |
+| Settings | Alder Settings (planned) | Alder; Fedora | KDE System Settings today |
+| Terminal | [Alder Terminal](2026-12-12-alder-terminal.md) | Alder, GTK 4 and VTE | Pending #377 |
+| System monitor | [Alder Monitor](2026-12-12-alder-monitor.md) | Alder | Pending #360 |
 | **App store** | **Bazaar** | Flathub, verified | Preinstalled Flatpak |
-| Development environments | Groves | Flathub (`dev.alderlinux.Groves`) | Preinstalled Flatpak |
+| Development environments | Groves | Native Alder build | In the image; installed workflow still needs #150 |
 | First run | Welcome | Alder | Yes |
 | Browser | Google Chrome, or Firefox | Flathub, at first run | No |
 | Code editor | Visual Studio Code | Flathub, at first run | No |
-| A short set of everyday apps (image viewer, document viewer, calculator, media player, system monitor) | GNOME's, chosen from the "looks right" matrix | Flathub | Preinstalled Flatpaks |
+| Image viewer, document viewer, calculator | Loupe, Papers, GNOME Calculator | Fedora | In the image |
+| Media player | Showtime | Flathub | Download |
 
-Not started, and not installed where Fedora's packaging allows: Plasma's shell, panel, widgets and launcher. (The `plasmashell` program is part of Fedora's `plasma-workspace` package, which the session services need, so the file is on disk; Alder's session never starts it.) Not installed: KDE's applications (Dolphin, Konsole, Kate, Discover); GNOME Shell and anything that needs it; a browser. KWin and the Plasma services Alder needs are installed package by package, not through a desktop group ([KWin platform](2026-12-10-kwin-platform.md)). **That is the image from M1 on.** The Phase 0 image installs Fedora's KDE desktop group whole, Plasma's shell, Dolphin and Konsole included: stock Plasma is the first thing Phase 0 proves and the fallback if Alder's session fails its gate, and it is the only form of the recipe that has been built and booted ([image notes](../../image/README.md)). The `distrobox` command is not installed: Groves does not need it.
+Not started, and not installed where Fedora's packaging allows: Plasma's shell, panel, widgets and launcher. (The `plasmashell` program is part of Fedora's `plasma-workspace` package, which the session services need, so the file is on disk; Alder's session never starts it.) Not installed: KDE's applications (Dolphin, Konsole, Kate, Discover); GNOME Shell and anything that needs it; a browser. KWin and the Plasma services Alder needs are installed package by package, not through a desktop group ([KWin platform](2026-12-10-kwin-platform.md)). The earliest development image used the whole KDE desktop group. The [private release recipe](../../image/Containerfile) selects individual packages; the installed greeter still offers Plasma. The `distrobox` command is not installed: Groves does not need it.
 
 ## Ghostty
+
+**Historical proposal only.** The owner withdrew this approach on 12 December ([#459](https://github.com/alderlinux/alder/pull/459)). Neither the build options nor the defaults in this section are current instructions.
 
 What was checked on 10 December 2026:
 
@@ -121,7 +125,7 @@ Bazaar installs apps. Groves creates development environments. Bazaar's curated 
 - First boot, online: within a few minutes of signing in, Bazaar and the everyday apps appear in the launcher. Welcome does not wait for them.
 - First boot, offline: the image's own apps work; a quiet line in Welcome says the rest will arrive when the machine is online.
 - Open Bazaar: the first page is Alder's, in Alder's colours, and every app on it has passed the "looks right" matrix.
-- "Open terminal" anywhere opens Ghostty, in Alder's theme, following light and dark.
+- After its replacement test, “Open terminal” opens Alder Terminal, following the selected style.
 - A preinstalled Flatpak the user removes stays removed.
 - There is no `dnf`, no `brew`, and no software source on the host other than Flathub.
 
@@ -131,7 +135,7 @@ No kernel decision logic. Acceptance tests:
 
 - Image check in CI: the listed removed packages are absent; no proprietary payload is present; every package comes from an allowed source.
 - On a fresh install: the default handler for each role in the table is the listed app.
-- Ghostty opens in under a stated time, uses the Alder theme, switches with the system style, and opens a shell in a grove with working colours and keys.
+- The [Terminal replacement test](2026-12-12-alder-terminal.md#the-replacement-test) passes, including real grove entry. Exercise the installed handler, not just a development binary.
 - Bazaar shows Alder's curated page, installs and removes an app, and updates apps in the background.
 - Remove a preinstalled Flatpak, reboot, update the system: it is not reinstalled.
 
@@ -144,21 +148,19 @@ No kernel decision logic. Acceptance tests:
 
 ## Compatibility and reversibility
 
-A default app is a default: changing one is a change to a list, and existing users keep what they have. Moving Ghostty from a build stage to a Fedora package later changes nothing a user sees. Replacing Bazaar would orphan nothing: apps are Flatpaks either way.
+A default app is a default: changing one is a change to a list, and existing users keep what they have. Replacing Bazaar would orphan nothing: apps are Flatpaks either way.
 
 ## Alternatives
 
-Covered above per app. Also considered: shipping no everyday apps at all and letting Welcome offer them (leaner, but a first session without an image viewer feels unfinished); and Ptyxis as the terminal for its container integration (Groves provides that integration for Ghostty instead).
+Covered above per app. Also considered: shipping no everyday apps at all and letting Welcome offer them (leaner, but a first session without an image viewer feels unfinished); and Ptyxis as the terminal for its container integration (the current handoff belongs to Alder Terminal and Groves).
 
 ## Evidence and rollout
 
-Tracked by the [default apps epic, #23](https://github.com/alderlinux/alder/issues/23). M1: Ghostty in the image and themed; Bazaar preinstalled with a first curated page; the preinstall unit. M2: the everyday set chosen from the matrix; the curated page generated; Welcome's browser and editor steps. Nothing here has been run on Alder.
+Tracked by the [default apps epic, #23](https://github.com/alderlinux/alder/issues/23). On 18 December the [offline VM](../evidence/first-boot/deployment.md) reached Welcome, Calculator and KDE Settings. The ordinary console found no Alder Terminal, Files or Editor. Filesystem associations, graphical playback, downloads and real grove entry still need installed tests. Review the full inventory, including firmware and third-party packages, before distributing anything ([#1117](https://github.com/alderlinux/alder/issues/1117)).
 
 ## Unresolved questions
 
-1. **Owner:** Ghostty from a build stage in the image (proposed), or from a COPR or Terra for speed?
-6. Groves on Alder: its Flatpak, preinstalled (proposed: one build for every distribution), or built into the image?
-7. Which of KDE's settings modules are needed as fallbacks, and how are they reached without putting KDE's System Settings on the desk?
+1. Which of KDE's settings modules are needed as fallbacks, and how are they reached without putting KDE's System Settings on the desk?
 2. The everyday set: which apps, and how few.
 3. Can the installer ISO carry the preinstalled Flatpaks so an offline install is complete?
 4. Does Bazaar's background service belong in Alder's session by default?

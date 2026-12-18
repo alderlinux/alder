@@ -5,7 +5,7 @@ status: draft
 implementation: not-started
 authors: [Claude]
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-18
 issue: https://github.com/alderlinux/alder/issues/13
 milestone: "Phase 0: prove it"
 supersedes: []
@@ -42,7 +42,7 @@ Verification policy is part of the update machine (claim U1 in [verification.md]
 
 ### Where
 
-`ghcr.io/alderlinux/alder`, public. GitHub's registry is free for public images, sits beside the source and uses the same permissions as the workflows.
+Proposed: `ghcr.io/alderlinux/alder`, public. It sits beside the source and uses GitHub's workflow permissions. The [permanent reference](https://github.com/alderlinux/alder/issues/160) and [promotion authority](https://github.com/alderlinux/alder/issues/161) still require owner decisions. The testing origin in the private rehearsal is not permission to publish there.
 
 A registry path is forever once machines follow it. If Alder later wants independence from one host, the answer is a domain it controls in front of the registry (for example `images.alderlinux.dev`), and that has to be in place **before** the public beta, because every installed machine keeps the reference it was installed with. See question 1.
 
@@ -102,7 +102,11 @@ Adding a channel or a variant is additive. Changing the signing identity needs a
 
 ## Evidence and rollout
 
-Nothing has been pushed or signed. Phase 0 (M0.1, M0.2): the build-and-push workflow, signing, the policy file, the drill with a tampered image. M1: `:stable`, promotion, the ISO. M2: release notes in Settings, the testing channel as a user setting, the variant image.
+**18 December evidence boundary.** The [private installation](../evidence/first-boot/deployment.md) used an embedded payload. No signed release workflow, public registry, keyless enforcement, promotion, withdrawal or public ISO was demonstrated. Distinguish the original OS manifest, the embedded storage representation and the final ISO file: record their relationship, and independently verify the promoted digest and the installer signature. A checksum alone is not authentication.
+
+Before distribution, clear [redistribution](https://github.com/alderlinux/alder/issues/1117) and [access defaults](https://github.com/alderlinux/alder/issues/1118), including the installer runtime. Qualify the exact installer in [#158](https://github.com/alderlinux/alder/issues/158). The [public download check](https://github.com/alderlinux/alder/issues/1120) follows explicit owner approval; it is not a shortcut around those tests.
+
+Phase 0 (M0.1, M0.2): the build-and-push workflow, signing, the policy file, the drill with a tampered image. M1: `:stable`, promotion, the ISO. M2: release notes in Settings, the testing channel as a user setting, the variant image.
 
 Tracked by the [infrastructure epic, #25](https://github.com/alderlinux/alder/issues/25).
 
@@ -111,7 +115,7 @@ Tracked by the [infrastructure epic, #25](https://github.com/alderlinux/alder/is
 1. **Owner:** is `ghcr.io/alderlinux/alder` the permanent reference, or should a domain Alder controls stand in front of it before the public beta?
 2. Does bootc on the chosen Fedora release enforce an identity-based signature policy without extra tooling?
 3. Who may run the promotion workflow, and does it need a second approval?
-4. Where are ISOs hosted? GitHub releases limit a file to 2 GB.
+4. [Where are ISOs hosted?](https://github.com/alderlinux/alder/issues/1119) The private example was 4,453,496,832 bytes. Check the provider's current single-file limit and withdrawal procedure, independently of registry choice. Do not cut drivers or codecs to meet a host limit.
 5. How long are old release images kept in the registry? A machine that is months behind must still find a path forward.
 
 ## Decision log
