@@ -67,12 +67,14 @@ pub enum Affinity {
         /// One-based CPU numbers for the caption.
         numbers: Text,
     },
-    /// Quota without a narrower set of cores.
+    /// CPU time limit, independent of whether the permitted CPUs are known.
     Quota {
         /// The grove identified by Groves.
         grove: GroveKey,
         /// CPU time allowed by Groves.
         limit: MilliCores,
+        /// Both effective sets were measured and match.
+        all_cores_confirmed: bool,
     },
 }
 
@@ -227,11 +229,11 @@ impl Readings {
         Ok(result)
     }
 
-    fn affinity(&self, online: &CoreSet) -> (Option<Affinity>, Option<&CoreSet>) {
+    fn affinity(&self, online: Option<&CoreSet>) -> (Option<Affinity>, Option<&CoreSet>) {
         let mut quota = None;
         for (key, g) in &self.groves.running {
             let set = self.processor.minute.cpusets.get(&g.cgroup);
-            if let Some(set) = set
+            if let (Some(online), Some(set)) = (online, set)
                 && !set.is_empty()
                 && set.len() < online.len()
                 && set
@@ -249,12 +251,13 @@ impl Readings {
                 );
             }
             if let Some(limit) = g.processor_limit
-                && (set.is_none() || set == Some(online))
+                && (online.is_none() || set.is_none() || set == online)
                 && quota.is_none()
             {
                 quota = Some(Affinity::Quota {
                     grove: key.clone(),
                     limit,
+                    all_cores_confirmed: online.is_some() && set == online,
                 });
             }
         }
@@ -264,11 +267,10 @@ impl Readings {
     pub(crate) fn cpu_page(&self) -> Result<ProcessorPage, ViewError> {
         let minute = &self.processor.minute;
         let n = self.processor.cores.get();
-        // /proc/stat is in index order, not necessarily dense. Use the root
-        // effective set when known and skip a torn topology snapshot.
-        let online = minute
-            .cpusets
-            .get(&CgroupPath::root())
+        // /proc/stat is in index order, not necessarily dense. Without the
+        // root set, positions can label cards but cannot establish affinity.
+        let online = minute.cpusets.get(&CgroupPath::root());
+        let card_indices = online
             .cloned()
             .unwrap_or_else(|| CoreSet::new((0..n).take(minute.cores.len()).collect()));
         let mut grid = CoreGrid {
@@ -277,10 +279,10 @@ impl Readings {
             columns: 6,
         };
         let mut affinity = None;
-        if u32::try_from(online.len()) == Ok(n) {
-            let (note, set) = self.affinity(&online);
+        if u32::try_from(card_indices.len()) == Ok(n) {
+            let (note, set) = self.affinity(online);
             affinity = note;
-            for (&index, trace) in online.cores().iter().zip(&minute.cores) {
+            for (&index, trace) in card_indices.cores().iter().zip(&minute.cores) {
                 let Some(latest) = trace.latest() else {
                     continue;
                 };

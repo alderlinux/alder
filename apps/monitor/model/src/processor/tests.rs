@@ -82,6 +82,42 @@ fn quota_is_not_affinity_and_missing_or_full_sets_do_not_mark_cores() {
     );
 }
 
+#[test]
+fn unrestricted_quota_requires_both_effective_sets() {
+    let mut r = fixtures::processor_building().unwrap();
+    let path = r.groves.running[&GroveKey::new("rust")].cgroup.clone();
+    let root = CgroupPath::root();
+    let all = CoreSet::new((0..12).collect());
+    let subset = CoreSet::new((0..6).collect());
+    for (host, grove, confirmed) in [
+        (Some(&all), Some(&all), true),
+        (Some(&all), None, false),
+        (None, Some(&subset), false),
+        (None, Some(&all), false),
+        (None, None, false),
+    ] {
+        let sets = &mut r.processor.minute.cpusets;
+        sets.clear();
+        if let Some(set) = host {
+            sets.insert(root.clone(), set.clone());
+        }
+        if let Some(set) = grove {
+            sets.insert(path.clone(), set.clone());
+        }
+        let page = r.cpu_page().unwrap();
+        assert_eq!(page.grid.cores.len(), 12);
+        assert!(
+            page.grid
+                .cores
+                .iter()
+                .all(|c| c.mark.is_none() && !c.label.as_str().contains("rust"))
+        );
+        assert!(
+            matches!(page.affinity, Some(Affinity::Quota { all_cores_confirmed, .. }) if all_cores_confirmed == confirmed)
+        );
+    }
+}
+
 proptest! {
     #[test]
     fn stack_top_is_machine_use_at_every_tick(samples in prop::collection::vec((0u16..=1000, 0u64..=1000, 0u64..=1000),1..125)) {

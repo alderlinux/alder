@@ -64,17 +64,10 @@ impl Page {
             cores.set_hexpand(true);
             title.append(&cores);
             if let Some(affinity) = &page.affinity {
-                let caption = match affinity {
-                    Affinity::Restricted { chip, numbers } => {
-                        title.append(&widgets::chip(chip));
-                        format!("runs on cores {}", numbers.as_str())
-                    }
-                    Affinity::Quota { grove, limit } => format!(
-                        "{} may use the time of {} cores, on any of them",
-                        grove.as_str(),
-                        quota(*limit)
-                    ),
-                };
+                if let Affinity::Restricted { chip, .. } = affinity {
+                    title.append(&widgets::chip(chip));
+                }
+                let caption = affinity_caption(affinity);
                 let note = label(&caption, "secondary");
                 note.set_wrap(true);
                 title.append(&note);
@@ -83,6 +76,27 @@ impl Page {
             self.body.append(&widgets::core_grid(&page.grid));
         }
         Ok(())
+    }
+}
+
+fn affinity_caption(affinity: &Affinity) -> String {
+    match affinity {
+        Affinity::Restricted { numbers, .. } => format!("runs on cores {}", numbers.as_str()),
+        Affinity::Quota {
+            grove,
+            limit,
+            all_cores_confirmed,
+        } => {
+            let mut caption = format!(
+                "{} may use the time of {} cores",
+                grove.as_str(),
+                quota(*limit)
+            );
+            if *all_cores_confirmed {
+                caption.push_str(", on any of them");
+            }
+            caption
+        }
     }
 }
 
@@ -205,4 +219,28 @@ fn stats(view: &OverviewView, page: &ProcessorPage) -> gtk::Box {
         add("UP", up.to_string(), None);
     }
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alder_monitor_model::MilliCores;
+    use alder_proc::GroveKey;
+    use std::num::NonZeroU32;
+
+    #[test]
+    fn missing_affinity_describes_cpu_time_only() {
+        let caption = |all_cores_confirmed| {
+            affinity_caption(&Affinity::Quota {
+                grove: GroveKey::new("rust"),
+                limit: MilliCores(NonZeroU32::new(6000).unwrap()),
+                all_cores_confirmed,
+            })
+        };
+        assert_eq!(caption(false), "rust may use the time of 6 cores");
+        assert_eq!(
+            caption(true),
+            "rust may use the time of 6 cores, on any of them"
+        );
+    }
 }
