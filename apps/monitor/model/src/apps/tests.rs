@@ -187,3 +187,101 @@ fn only_running_groves_receive_a_stop_request() {
     fixtures::after_stop(&mut r, &GroveKey::new("work")).unwrap();
     assert!(overview(&r).apps.unwrap().summary.contains("4 stopped"));
 }
+
+fn grove(name: &str) -> MonitorDoor {
+    MonitorDoor::Grove(GroveName::parse(name).unwrap())
+}
+
+fn app(id: &str) -> MonitorDoor {
+    MonitorDoor::App(alder_domain::AppId::parse(id).unwrap())
+}
+
+fn selected(view: &View) -> Option<&GroupKey> {
+    view.table.selected.as_ref().map(|id| &view.keys[id])
+}
+
+#[test]
+fn cold_door_waits_for_the_first_partition_and_the_latest_request_wins() {
+    let apps = overview(&fixtures::apps_rust_open().unwrap()).apps.unwrap();
+    let mut choices = Choices::default();
+    choices.step(Event::Open(app("chrome")));
+    choices.step(Event::Sample(None));
+    choices.step(Event::Open(grove("rust")));
+    assert!(choices.pending());
+    let key = GroupKey::Grove(GroveKey::new("rust"));
+    assert_eq!(choices.step(Event::Sample(Some(&apps))), Some(key.clone()));
+    assert!(!choices.pending());
+    let view = apps.view(&choices).unwrap();
+    assert_eq!(selected(&view), Some(&key));
+    let id = view.table.selected.as_ref().unwrap();
+    let group = view.table.rows.iter().find(|r| &r.row.id == id).unwrap();
+    assert!(group.expanded && !group.children.is_empty());
+    assert_eq!(view.footers[id].processes, Some(16));
+    choices.toggle(key.clone());
+    assert_eq!(choices.step(Event::Sample(Some(&apps))), None);
+    assert!(!choices.expanded.contains(&key));
+    for _ in 0..2 {
+        choices.step(Event::Open(grove("rust")));
+        choices.step(Event::Sample(Some(&apps)));
+        assert!(choices.expanded.contains(&key));
+    }
+}
+
+#[test]
+fn stopped_missing_and_lookalike_targets_leave_no_selection_or_future_request() {
+    let mut r = fixtures::apps_rust_open().unwrap();
+    let running = overview(&r).apps.unwrap();
+    let mut choices = Choices::default();
+    for missing in [
+        grove("docs"),
+        grove("missing"),
+        grove("rustc"),
+        app("rust"),
+        app("Chrome"),
+        app("VS Code"),
+        app("System"),
+    ] {
+        choices.step(Event::Open(app("chrome")));
+        choices.step(Event::Sample(Some(&running)));
+        assert!(selected(&running.view(&choices).unwrap()).is_some());
+        choices.step(Event::Open(missing));
+        assert_eq!(choices.step(Event::Sample(Some(&running))), None);
+        assert!(!choices.pending());
+        assert_eq!(selected(&running.view(&choices).unwrap()), None);
+    }
+    choices.step(Event::Open(grove("rust")));
+    choices.step(Event::Sample(Some(&running)));
+    fixtures::after_stop(&mut r, &GroveKey::new("rust")).unwrap();
+    let stopped = overview(&r).apps.unwrap();
+    choices.step(Event::Sample(Some(&stopped)));
+    assert_eq!(selected(&stopped.view(&choices).unwrap()), None);
+    choices.step(Event::Open(grove("rust")));
+    choices.step(Event::Sample(Some(&stopped)));
+    choices.step(Event::Sample(Some(&running)));
+    assert_eq!(selected(&running.view(&choices).unwrap()), None);
+}
+
+proptest::proptest! {
+    #[test]
+    fn app_door_ignores_labels_positions_and_filters(label in "[a-zA-Z ]{1,24}", column in 0usize..4, reverse in proptest::bool::ANY) {
+        let mut r = fixtures::apps_rust_open().unwrap();
+        for entry in r.apps.values_mut() {
+            entry.name = Text::new(&label);
+        }
+        let apps = overview(&r).apps.unwrap();
+        let mut choices = Choices::default();
+        choices.search("rustc".into());
+        choices.sort(Some(column));
+        if reverse { choices.sort(Some(column)); }
+        choices.step(Event::Open(app("vscode.desktop")));
+        choices.step(Event::Sample(Some(&apps)));
+        assert!(choices.query().is_empty());
+        let key = GroupKey::App(AppKey::new("vscode"));
+        let view = apps.view(&choices).unwrap();
+        assert_eq!(selected(&view), Some(&key));
+        assert_eq!(view.table.sort.unwrap().column, column);
+        assert!(!choices.expanded.contains(&key));
+        choices.sort(None);
+        assert_eq!(selected(&apps.view(&choices).unwrap()), Some(&key));
+    }
+}

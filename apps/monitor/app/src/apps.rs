@@ -3,7 +3,7 @@
 use crate::overview::{column, icon, label, line};
 use alder_monitor_model::{
     OverviewView,
-    apps::{Apps, Choices, Footer, View},
+    apps::{Apps, Choices, Event, Footer, View},
 };
 use alder_proc::{GroupKey, GroveKey};
 use alder_ui::widgets;
@@ -15,7 +15,8 @@ pub struct Page {
     pub root: gtk::Box,
     pub tools: gtk::Box,
     data: RefCell<Option<Apps>>,
-    choices: RefCell<Choices>,
+    choices: Rc<RefCell<Choices>>,
+    search: gtk::SearchEntry,
     headings: Vec<gtk::Button>,
     rows: gtk::Box,
     summary: gtk::Label,
@@ -34,13 +35,14 @@ struct Group {
 impl Page {
     pub fn new(
         view: &OverviewView,
-        rust_open: bool,
+        choices: Rc<RefCell<Choices>>,
         fixture: bool,
         stop: impl Fn(GroveKey) + 'static,
     ) -> Result<Rc<Self>, ViewError> {
         let tools = line("apps-tools");
         tools.set_valign(gtk::Align::Center);
         let search = gtk::SearchEntry::new();
+        search.set_text(choices.borrow().query());
         search.add_css_class("process-query");
         search.set_placeholder_text(Some("Search apps, groves and processes"));
         search.update_property(&[gtk::accessible::Property::Label(
@@ -95,10 +97,6 @@ impl Page {
             "secondary",
         ));
         root.append(&foot);
-        let mut choices = Choices::default();
-        if rust_open {
-            choices.toggle(GroupKey::Grove(GroveKey::new("rust")));
-        }
         let page = Rc::new(Self {
             root,
             tools,
@@ -107,7 +105,8 @@ impl Page {
             empty,
             summary,
             groups: RefCell::default(),
-            choices: RefCell::new(choices),
+            choices,
+            search: search.clone(),
             data: RefCell::default(),
             stop: Rc::new(stop),
         });
@@ -133,7 +132,35 @@ impl Page {
 
     pub fn update(self: &Rc<Self>, view: &OverviewView) -> Result<(), ViewError> {
         self.data.replace(view.apps.clone());
-        self.draw()
+        self.apply_sample()
+    }
+
+    pub fn open(self: &Rc<Self>) -> Result<(), ViewError> {
+        self.search.set_text("");
+        self.apply_sample()
+    }
+
+    fn apply_sample(self: &Rc<Self>) -> Result<(), ViewError> {
+        let focus = self
+            .choices
+            .borrow_mut()
+            .step(Event::Sample(self.data.borrow().as_ref()));
+        self.draw()?;
+        if let Some(key) = focus
+            && let Some(group) = self.groups.borrow().get(&key)
+        {
+            // The page may not be attached yet. GTK scrolls the focused
+            // button into view once the new rows have been allocated.
+            let button = group.toggle.downgrade();
+            libadwaita::glib::idle_add_local_once(move || {
+                if let Some(button) = button.upgrade()
+                    && button.has_css_class("selected")
+                {
+                    button.grab_focus();
+                }
+            });
+        }
+        Ok(())
     }
 
     fn redraw(self: &Rc<Self>) {
@@ -202,7 +229,12 @@ impl Page {
                 let group = groups
                     .entry(key.clone())
                     .or_insert_with(|| Group::new(self, key.clone()));
-                group.update(&row, view.footers.get(&row.row.id), &self.stop)?;
+                group.update(
+                    &row,
+                    view.table.selected.as_ref() == Some(&row.row.id),
+                    view.footers.get(&row.row.id),
+                    &self.stop,
+                )?;
                 self.rows
                     .reorder_child_after(&group.root, previous.as_ref());
                 previous = Some(group.root.clone());
@@ -254,6 +286,7 @@ impl Group {
     fn update(
         &mut self,
         group: &TableRow,
+        selected: bool,
         footer: Option<&Footer>,
         stop: &Rc<dyn Fn(GroveKey)>,
     ) -> Result<(), ViewError> {
@@ -277,8 +310,15 @@ impl Group {
         self.toggle.set_child(Some(&head));
         self.toggle
             .update_property(&[gtk::accessible::Property::Label(parent.label.as_str())]);
-        self.toggle
-            .update_state(&[gtk::accessible::State::Expanded(Some(group.expanded))]);
+        if selected {
+            self.toggle.add_css_class("selected");
+        } else {
+            self.toggle.remove_css_class("selected");
+        }
+        self.toggle.update_state(&[
+            gtk::accessible::State::Expanded(Some(group.expanded)),
+            gtk::accessible::State::Selected(Some(selected)),
+        ]);
         while let Some(w) = self.children.first_child() {
             self.children.remove(&w);
         }

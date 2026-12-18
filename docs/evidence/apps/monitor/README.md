@@ -49,6 +49,40 @@ Differences from 14c:
 - The pictured commands account for 15 of the stated 16 processes. The sample adds init and shows two shells and two watchers separately rather than combining unlike commands. Multiplicity is inline. These extra rows and four background apps require scrolling. System (1.4%) sorts above work (0.8%), not last. App and System details use known counts rather than inferring services or which windows are in groves. The shared formatters show 0%, KB/s and MB instead of trailing decimal zeroes and sub-unit fractions. Static captures say **Sample data** rather than promising updates. Only the live page says “Updated every second”.
 - Stop grove asks before calling `Groves::stop`; in fixtures only the scripted service and sample change. `named_open_preserves_the_door_and_generic_open_activates` checks the generic and named shared launch plans with a fake launcher. No installed Groves, real stop, container, VM, End/Force quit or replacement test here. #438 owns the real service; #357 owns process termination.
 
+## Open in Monitor · #480
+
+`alder-monitor --grove rust` or `alder-monitor --app org.example.Editor` opens **Apps & groves** in the existing window, or waits for the first process partition in a new one. A request clears the search field, keeps the sort order and selects the exact group id. A grove opens in place. A stopped grove or a missing id leaves the page unselected; it is not a subscription to a future launch. Plain activation presents the window without changing pages.
+
+| Shell command after building with `--features fixture` | Light | Warm charcoal | Reference |
+| --- | --- | --- | --- |
+| `target/debug/alder-monitor --fixture apps-rust-open --grove rust` | [GTK](door-rust-light.png) | [GTK](door-rust-charcoal.png) | [14c](../../../../design/mockups/14c-monitor-apps.png) |
+
+```sh
+for scheme in light charcoal; do
+  cargo xtask shot --out "docs/evidence/apps/monitor/door-rust-$scheme.png" --size 1300x828 -- \
+    target/debug/alder-monitor --scheme "$scheme" --fixture apps-rust-open --grove rust
+done
+```
+
+Light first, then charcoal. The selected parent adds the kit’s soft accent to 14c’s expanded rust group. The 16-process footer, 50% processor figure and seven grouped child rows are unchanged from [#356](#apps--groves--356). The same differences apply: window only, R rather than distro artwork, combined status chip, extra process rows and scrolling, different type, controls, spacing and number formatting. **Sample data**, not a live update promise. No hover End/menu or All processes here. There is no separate dark drawing. A separate `--app background-4` capture scrolled the selected Music row into view without expanding it.
+
+### Activation checks
+
+Monitor uses `alder_apps::door::parse` on the command line and for the `open` GApplication action (one string array of the same arguments). The normal launcher uses `Door::to_args` with the desktop entry’s executable. The unrelated file-based `org.freedesktop.Application.Open` method is not a second grammar: Monitor reports and ignores files and URIs. Invalid command lines exit 2 before registration; invalid action arguments leave the window alone. A fixture is non-unique and cannot be a service.
+
+In an isolated, network-disabled Fedora container with headless Sway and a private `dbus-run-session`, a temporary copy of the service file pointed `Exec` at the test binary with `--gapplication-service`. These were the cold activation and warm launch:
+
+```sh
+gdbus call --session --dest dev.alderlinux.Monitor --object-path /dev/alderlinux/Monitor \
+  --method org.freedesktop.Application.ActivateAction open "[<['--grove','rust']>]" '{}'
+# After typing nosuchprocess in Search (No matches):
+target/debug/alder-monitor --app org.example.Absent
+```
+
+The filter cleared, System returned and nothing was selected. The bus owner PID and Sway window id stayed the same through the repeat, an invalid grove, a conflicting action, a file Open and plain activation. A simultaneous fixture made a second window without taking the name. After closing both, `target/debug/alder-monitor --grove rust` also opened Apps & groves cold and `--app chrome` reused it. The container had no app scopes or real groves: those checks exercised delivery and misses, not successful live attribution.
+
+In the same kind of private display and bus, `ALDER_TEST_MONITOR_DOOR=1 cargo test --locked -p alder-monitor --features fixture open_action_reuses_the_filtered_window_and_rejects_files` exercised the action against `processor-building`, not a worker. It checked an app selection, a filter, invalid requests, a repeated grove expansion and a stopped grove. Without the opt-in the GTK body does not run. No personal desktop, installed service, VM, live Groves client (#438), image or replacement test.
+
 ## Processor · #358
 
 Compare light first with 14d. The kit stack ends at **58%**: rust 50%, Apps 6%, System 2%. The strip shows in use, speed, temperature, process and thread counts, and uptime. The twelve cards are six across. The R on the first six comes from a scripted effective CPU set of 0–5, not the six-core quota. In a separate private Sway session Tab and Enter opened Overview from `processor-building` and returned to Processor with the same readings.

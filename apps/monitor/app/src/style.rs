@@ -39,6 +39,7 @@ impl Style {
 .monitor .apps-page .alder-th {{ padding-right: {pad}px; }}
 .monitor .apps-page .app-tree {{ margin: {rule}px; }}
 .monitor .apps-page .group-button {{ padding: 0 0 0 {pad}px; border-radius: 0; font-weight: 400; }}
+.monitor .apps-page .group-button.selected {{ background: @alder-accent-soft; }}
 .monitor .app-parent > image {{ color: @alder-ink-3; }}
 .monitor .apps-page .alder-usage.child {{ padding-left: {child}px; border-top: {rule}px solid @alder-hairline; }}
 .monitor .app-tree .alder-usage.child > image {{ min-width: {toggle}px; min-height: {toggle}px; border-radius: {control}px; background: @alder-fill-2; color: @alder-ink-2; }}

@@ -4,8 +4,9 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
+use alder_apps::door::MonitorDoor;
 use alder_domain::Percent;
-use alder_proc::{GroupKey, GroveKey, ProcRecord};
+use alder_proc::{AppKey, GroupKey, GroveKey, ProcRecord};
 use alder_view::{
     Chip, Column, Figure, IconName, Label, Lead, Level, RowId, Sort, Table, TableRow, Text, Tone,
     UsageRow, ViewError,
@@ -46,6 +47,14 @@ pub fn stop(
     port.stop(&name)
 }
 
+/// Inputs to the Apps & groves selection, including an unavailable partition.
+pub enum Event<'a> {
+    /// Show this group, even if the window has not yet received a sample.
+    Open(MonitorDoor),
+    /// A refresh, or the current partition immediately after a request.
+    Sample(Option<&'a Apps>),
+}
+
 /// User choices survive a refresh and follow identities, never row positions.
 #[derive(Clone, Debug, Default)]
 pub struct Choices {
@@ -55,6 +64,8 @@ pub struct Choices {
     query: String,
     collapsed_matches: BTreeSet<GroupKey>,
     sort: SortBy,
+    pending: Option<GroupKey>,
+    selected: Option<GroupKey>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -73,6 +84,45 @@ impl Default for SortBy {
 }
 
 impl Choices {
+    /// Return the row to focus once, not on ordinary refreshes. An unavailable
+    /// partition cannot answer a request; an available one answers even a miss.
+    pub fn step(&mut self, event: Event<'_>) -> Option<GroupKey> {
+        match event {
+            Event::Open(door) => {
+                self.search(String::new());
+                self.selected = None;
+                self.pending = Some(match door {
+                    MonitorDoor::Grove(name) => GroupKey::Grove(GroveKey::new(name.as_str())),
+                    MonitorDoor::App(id) => GroupKey::App(AppKey::new(id.as_str())),
+                });
+                None
+            }
+            Event::Sample(None) => None,
+            Event::Sample(Some(apps)) => {
+                let present = |key: &GroupKey| apps.groups.iter().any(|g| &g.key == key);
+                if self.selected.as_ref().is_some_and(|key| !present(key)) {
+                    self.selected = None;
+                }
+                let key = self.pending.take().filter(present)?;
+                if matches!(key, GroupKey::Grove(_)) {
+                    self.expanded.insert(key.clone());
+                }
+                self.selected = Some(key.clone());
+                Some(key)
+            }
+        }
+    }
+
+    /// A cold request still needs the Apps & groves page.
+    pub fn pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Text to show in the search field.
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+
     /// `None` is Name. A new numeric column starts with the largest value.
     pub fn sort(&mut self, column: Option<usize>) {
         let descending = if self.sort.column == column {
@@ -362,6 +412,7 @@ impl Apps {
         let mut groups: Vec<_> = self.groups.iter().enumerate().collect();
         groups.sort_by(|(_, a), (_, b)| order.compare(&a.parent, &b.parent));
         let mut keys = BTreeMap::new();
+        let mut selected = None;
         let mut footers = BTreeMap::new();
         let mut rows = Vec::new();
         for (i, group) in groups {
@@ -383,6 +434,9 @@ impl Apps {
             let row = group
                 .parent
                 .row(format!("group-{i}"), self.capacity, network)?;
+            if choices.selected.as_ref() == Some(&group.key) {
+                selected = Some(row.id.clone());
+            }
             keys.insert(row.id.clone(), group.key.clone());
             let mut children = Vec::new();
             if expanded {
@@ -400,7 +454,10 @@ impl Apps {
                 expanded,
             });
         }
-        let table = Table::new(Label::new("Apps and groves")?, columns, rows, sort)?;
+        let mut table = Table::new(Label::new("Apps and groves")?, columns, rows, sort)?;
+        if let Some(id) = selected {
+            table = table.with_selected(id)?;
+        }
         Ok(View {
             table,
             keys,
