@@ -1,9 +1,10 @@
 # Private UEFI rehearsal (#1007)
 
-This is a manual test helper, not an installer. A [private ISO reached
-offline review](../../docs/evidence/first-boot/media.md). Cancellation left
-both disk hashes unchanged. This is not an installed session.
-See the [First Boot checklist](../../docs/installer-anaconda.md#997-rehearsal-not-results)
+This is a manual test helper, not an installer. Start with the [offline
+review](../../docs/evidence/first-boot/media.md), [failed deployment](../../docs/evidence/first-boot/rehearsal.md)
+and [same-media comparison](../../docs/evidence/first-boot/deployment.md).
+Cancellation alone is not an installed session.
+See the [First Boot checklist](../../docs/installer-anaconda.md#997-rehearsal)
 for the evidence still owed by #997.
 
 From the repository root, run the tests without QEMU, firmware or media:
@@ -61,6 +62,34 @@ container inputs. They do not inspect a generated ISO, prove that Anaconda
 uses those defaults, or establish offline operation. Record each untested
 step as such; see [review #1033](https://github.com/alderlinux/alder/issues/1033).
 
+## Diagnosing an offline deployment
+
+In the **disposable inspector**, `embedded.inspect_store(store, expected)`
+checks the same two manifests and parent chain as `verify`. Record
+`largest_tar_bytes` privately alongside `local` and `config`. This is the
+largest declared **uncompressed** layer, not the compressed descriptor, the
+sum of all layers or proof that the tar can be reconstructed. [Skopeo's
+storage reader](https://github.com/podman-container-tools/skopeo/blob/v1.25.1/vendor/go.podman.io/image/v5/storage/storage_src.go#L156-L236)
+stages a whole uncompressed layer in a temporary file. Free space on the
+installation target is not a measurement of live scratch space. Do not infer
+a RAM minimum or a failure from the layer size alone. For the private
+comparison, keep the ISO bytes and device layout fixed, repeat cancellation
+at each guest memory size, and record the first observed difference. An
+installer success screen is a separate result from booting the target alone.
+
+For a **local installer VM**, keep `inst.noshell` and the NIC absent. Before
+committing storage, try Ctrl+Alt+F1 and guest Alt+Tab to select
+`packaging-log` by name, then Ctrl+Alt+F6 to return to WebUI. The [stock
+console](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/data/tmux.conf#L3-L29)
+uses separate views. [Payloads](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/modules/payloads/__main__.py#L20-L22)
+logs the [bootc output](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/modules/payloads/payload/rpm_ostree/installation.py#L797-L808);
+[program.log does not](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/core/util.py#L353-L375).
+Observe during deployment, before reboot. Record only the operation and a
+non-identifying error category. Never export the log or capture console
+screenshots. If the view or decisive line is missing, leave the cause unknown.
+`Bootc deploy complete` means the subprocess returned successfully, not that
+later mounts, account setup, installation or boot succeeded.
+
 ## What was checked
 
 **Runtime only, 14 December 2026.** The three source files here built in a
@@ -92,7 +121,9 @@ TCG and virtio support. Requires the matching plain firmware files
 Compatibility with the actual installer and guest is unverified. No fallback
 to other firmware, remote display or hardware acceleration.
 
-Allow 6 GiB guest RAM plus overhead. Before copying, the helper checks for
+The stock helper allocates 6 GiB guest RAM plus overhead. **This is not a
+validated install configuration**: the private KVM comparison failed at that
+size. Do not treat the target disk’s capacity as installer scratch space. Before copying, the helper checks for
 **84 GiB plus the ISO size** free in `/var/tmp`: 80 GiB for both sparse disks
 at full size and 4 GiB of headroom. This does not reserve space; other writes
 can still exhaust it. The private copy is limited to the original ISO size.

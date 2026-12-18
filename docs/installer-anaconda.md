@@ -45,7 +45,7 @@ Booted the unmodified base through a fresh 120 GiB qcow2 overlay on QEMU 10.2.1/
 
 ## #997 rehearsal
 
-**Not installable on the evidence so far.** The [offline attempts](evidence/first-boot/rehearsal.md) include a timeout and a separate, confirmed WebUI failure after storage setup. A successful pre-commit cancellation, layer metadata check or emulator exit is **not** a successful install. [#1065](https://github.com/alderlinux/alder/issues/1065) tracks the first failing operation. The checks below remain the acceptance criteria.
+**Two private installed sign-ins, not a qualified installer.** After [earlier failures](evidence/first-boot/rehearsal.md), a [fresh 32 GiB offline VM](evidence/first-boot/deployment.md) completed encrypted installation and two target-only cold boots into Alder. The same ISO failed during deployment at 6 GiB ([#1065](https://github.com/alderlinux/alder/issues/1065)). The first greeter defaulted to Plasma; the installed mounts lacked zstd and a remount unit failed. The checks below remain the acceptance criteria.
 
 Disposable file-backed UEFI VMs only, read-only ISO, **no host storage or passthrough**, no NIC through second boot. Record recipe, commands, package/tool and firmware versions, ISO hash, runtime and payload digests, `T` and redacted logs. Fail closed on any mismatch.
 
