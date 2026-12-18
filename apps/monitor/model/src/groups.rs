@@ -193,7 +193,7 @@ impl Readings {
         let mut groves = Vec::new();
         // Match attribute's first-owner tie break. An app launched inside
         // a grove belongs to that grove, including in the process partition.
-        for (key, grove) in &self.groves {
+        for (key, grove) in &self.groves.running {
             scopes
                 .entry(&grove.cgroup)
                 .or_insert_with(|| GroupKey::Grove(key.clone()));
@@ -204,7 +204,12 @@ impl Readings {
         }
         for (key, app) in &self.apps {
             for path in &app.scopes {
-                if self.groves.values().any(|g| path.starts_with(&g.cgroup)) {
+                if self
+                    .groves
+                    .running
+                    .values()
+                    .any(|g| path.starts_with(&g.cgroup))
+                {
                     continue;
                 }
                 scopes
@@ -221,7 +226,7 @@ impl Readings {
             .keys()
             .cloned()
             .map(GroupKey::App)
-            .chain(self.groves.keys().cloned().map(GroupKey::Grove))
+            .chain(self.groves.running.keys().cloned().map(GroupKey::Grove))
             .map(|owner| {
                 let totals = self.totals(&owner, &scopes);
                 (owner, totals)
@@ -239,6 +244,7 @@ impl Readings {
 
     pub(crate) fn grove_views(&self, accounts: &Accounts) -> Vec<GroveView> {
         self.groves
+            .running
             .iter()
             .map(|(key, grove)| {
                 let totals = accounts.totals.get(&GroupKey::Grove(key.clone()));
@@ -288,14 +294,22 @@ impl Readings {
                         dye: grove.dye,
                         name: Text::new(key.as_str()),
                     },
-                    status: Chip::Pill {
-                        tone: Tone::Ok,
-                        text: Text::new("Running"),
+                    status: if self.groves.updating.contains(key) {
+                        Chip::Pill {
+                            tone: Tone::Info,
+                            text: Text::new("Updating"),
+                        }
+                    } else {
+                        Chip::Pill {
+                            tone: Tone::Ok,
+                            text: Text::new("Running"),
+                        }
                     },
                     processor,
                     memory,
                 }
             })
+            .chain(self.groves.inactive.iter().cloned())
             .collect()
     }
 
@@ -357,7 +371,7 @@ impl Readings {
                 )
             }
             GroupKey::Grove(key) => {
-                let grove = self.groves.get(key)?;
+                let grove = self.groves.running.get(key)?;
                 let chip = Chip::Tag {
                     icon: IconName::new("boxes").ok(),
                     text: Text::new("Grove"),

@@ -66,6 +66,7 @@ impl Style {
 .monitor .consumers {{ margin-right: {gap}px; }}
 .monitor .details {{ margin-left: {gap}px; }}
 .monitor .details .panel + .devices {{ margin-top: {gap}px; }}
+.monitor .details .alder-empty {{ margin: {pad}px; }}
 .monitor .consumers .panel > label {{ padding: {pad}px; }}
 .monitor .consumers .group-title {{ padding-right: {pad}px; }}
 .monitor .figure-title {{ min-width: {figure}px; margin-left: {gap}px; }}

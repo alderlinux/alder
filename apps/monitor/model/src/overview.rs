@@ -36,8 +36,10 @@ pub struct OverviewView {
     pub network: Option<NetworkCard>,
     /// Ranked groups, or the reason process attribution failed.
     pub consumers: Result<Consumers, ProcError>,
-    /// All running groves, independently of the six-row cut.
+    /// Running groves, then inactive ones without usage, independent of the six-row cut.
     pub groves: Vec<GroveView>,
+    /// Distinguishes unavailable service from an empty list.
+    pub grove_empty: Option<alder_view::EmptyState>,
     /// Storage, temperature and battery rows.
     pub laptop: Laptop,
 }
@@ -309,6 +311,7 @@ pub fn overview(r: &Readings) -> OverviewView {
         network,
         consumers: r.consumers(&accounts),
         groves: r.grove_views(&accounts),
+        grove_empty: r.groves.empty(),
         laptop: Laptop {
             storage: r
                 .storage
@@ -329,6 +332,7 @@ impl Readings {
         // The busiest saturated grove wins, then the first stable grove key.
         let winner = self
             .groves
+            .running
             .iter()
             .filter_map(|(key, grove)| {
                 let limit = grove.processor_limit?;
@@ -371,6 +375,7 @@ impl Readings {
             || self.processor.busy.is_none_or(|v| v == Permille::FULL)
             || self
                 .groves
+                .running
                 .values()
                 .any(|g| matches!(g.activity, Activity::Build { .. }))
         {
@@ -380,6 +385,7 @@ impl Readings {
             most_memory: self.leader(accounts),
             idle_grove: self
                 .groves
+                .running
                 .iter()
                 .find(|(_, g)| g.activity == Activity::Idle)
                 .map(|(key, _)| key.clone()),
@@ -423,6 +429,9 @@ impl Readings {
     }
 
     fn breakdown(&self, accounts: &Accounts, used: Bytes) -> Option<Breakdown> {
+        if !self.groves.available() {
+            return None;
+        }
         let system = accounts
             .groups
             .as_ref()
@@ -464,7 +473,8 @@ impl Readings {
         let count = self
             .apps
             .len()
-            .checked_add(self.groves.len())
+            .checked_add(self.groves.running.len())
+            .filter(|_| self.groves.available())
             .and_then(|n| u32::try_from(n).ok());
         let main = vec![
             row("overview", "gauge", "Overview", Trailing::None)?,

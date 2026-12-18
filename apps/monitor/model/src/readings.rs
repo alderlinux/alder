@@ -7,8 +7,7 @@ use std::num::NonZeroU32;
 use alder_domain::{Millis, Timestamp};
 use alder_proc::machine::{Megahertz, MemoryReading, Millidegrees, Milliwatts};
 use alder_proc::{
-    AppKey, Bytes, BytesPerSec, CgroupPath, CgroupSnapshot, Command, GroveKey, ProcSnapshot,
-    ProcessRef,
+    AppKey, Bytes, BytesPerSec, CgroupPath, CgroupSnapshot, Command, ProcSnapshot, ProcessRef,
 };
 use alder_view::{Dye, IconName, Monogram, Permille, Text};
 
@@ -35,8 +34,8 @@ pub struct Readings {
     pub startup_apps: Option<u32>,
     /// Running apps by desktop identity.
     pub apps: BTreeMap<AppKey, App>,
-    /// Running groves only, with their own limits, not the host's capacity.
-    pub groves: BTreeMap<GroveKey, Grove>,
+    /// Identities and limits from the same Groves lookup.
+    pub groves: crate::Directory,
     /// Processes at the end of the sampling interval.
     pub processes: ProcSnapshot,
     /// Earlier process counters, matched by PID and start time.

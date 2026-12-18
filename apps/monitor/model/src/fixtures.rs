@@ -1,6 +1,7 @@
 //! The two Overview readings from `design/mockups/src/monitor.js`. Both go
 //! through the same attribution, rates and view functions as other readings.
 mod charts;
+mod port;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -12,11 +13,11 @@ use alder_proc::{
     CpuMicros, GroveKey, MemCgroups, MemProcs, Pid, ProcRecord, ProcSnapshot, ProcessRef, Procs,
     StartTime, Usage,
 };
-use alder_view::{Dye, IconName, Monogram, Permille, Text};
+use alder_view::{IconName, Permille, Text};
 
 use crate::{
-    Activity, App, Battery, Draw, Graphics, Grove, MilliCores, Network, Processor, Readings,
-    RowScale, State, Storage,
+    Activity, App, Battery, Directory, Draw, Graphics, Network, Processor, Readings, RowScale,
+    State, Storage,
 };
 
 /// Monitor without any readings.
@@ -30,6 +31,11 @@ pub fn named(name: &str) -> Option<State> {
         "empty" => return Some(empty()),
         "overview-building" => overview_building()?,
         "overview-quiet" => overview_quiet()?,
+        "overview-no-groves" => {
+            let mut readings = overview_building()?;
+            readings.groves = Directory::from_port(&groves_core::fake::FakeGroves::unavailable());
+            readings
+        }
         _ => return None,
     };
     Some(State {
@@ -245,8 +251,8 @@ impl Records {
 
     fn apps(&mut self, building: bool) -> Option<BTreeMap<AppKey, App>> {
         let mut apps = BTreeMap::new();
-        // The four unnamed background apps fill out the count of eight and
-        // the memory legend. They are below the six visible consumers.
+        // The design leaves the four background apps unnamed. The first
+        // two become visible when Groves cannot supply any identities.
         let background = if building { 225_000_000 } else { 175_000_000 };
         let visible = [
             (
@@ -291,12 +297,12 @@ impl Records {
             ),
         ];
         let others = [
-            "background-1",
-            "background-2",
-            "background-3",
-            "background-4",
+            ("background-1", "Calendar"),
+            ("background-2", "Mail"),
+            ("background-3", "Clock"),
+            ("background-4", "Music"),
         ]
-        .map(|key| (key, key, 1, None, None, 0, 0, background));
+        .map(|(key, name)| (key, name, 1, None, None, 0, 0, background));
         for (key, name, copies, windows, tabs, busy, calm, memory) in
             visible.into_iter().chain(others)
         {
@@ -314,7 +320,12 @@ impl Records {
                 App {
                     scopes: BTreeSet::from([path]),
                     name: Text::new(name),
-                    icon: IconName::new(key).ok(),
+                    icon: IconName::new(if key.starts_with("background-") {
+                        name.to_ascii_lowercase()
+                    } else {
+                        key.to_owned()
+                    })
+                    .ok(),
                     desktop_icon: None,
                     windows,
                     tabs,
@@ -324,9 +335,15 @@ impl Records {
         Some(apps)
     }
 
-    fn groves(&mut self, building: bool) -> Option<BTreeMap<GroveKey, Grove>> {
-        let rust = CgroupPath::parse("/groves/rust").ok()?;
-        let work = CgroupPath::parse("/groves/work").ok()?;
+    fn groves(&mut self, building: bool) -> Option<Directory> {
+        let mut directory = port::script(building)?;
+        let key = GroveKey::new("rust");
+        let rust = directory.running.get(&key)?.cgroup.clone();
+        let work = directory
+            .running
+            .get(&GroveKey::new("work"))?
+            .cgroup
+            .clone();
         let activity = if building {
             let process = self.add(&rust, "cargo build", 1, 48_000, 500_000_000)?;
             self.add(&rust, "rustc", 8, 5_700_000, 3_400_000_000)?;
@@ -350,29 +367,7 @@ impl Records {
         self.add(&work, "bash", 3, 0, 30_000_000)?;
         self.record(&rust)?;
         self.record(&work)?;
-        Some(BTreeMap::from([
-            (
-                GroveKey::new("rust"),
-                Grove {
-                    cgroup: rust,
-                    monogram: Monogram::new('F').ok()?,
-                    dye: Dye::Fen,
-                    processor_limit: NonZeroU32::new(6000).map(MilliCores),
-                    memory_limit: Some(Bytes::new(8_000_000_000)),
-                    activity,
-                },
-            ),
-            (
-                GroveKey::new("work"),
-                Grove {
-                    cgroup: work,
-                    monogram: Monogram::new('U').ok()?,
-                    dye: Dye::Ochre,
-                    processor_limit: None,
-                    memory_limit: None,
-                    activity: Activity::Unknown,
-                },
-            ),
-        ]))
+        directory.running.get_mut(&key)?.activity = activity;
+        Some(directory)
     }
 }

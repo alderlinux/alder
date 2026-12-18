@@ -27,6 +27,8 @@ pub struct Sample {
     pub processes: ProcSnapshot,
     /// The cgroup controller can be unavailable independently of /proc.
     pub scopes: Option<CgroupSnapshot>,
+    /// Running scopes, limits and inactive entries, or unavailable.
+    pub groves: crate::Directory,
     /// Charge and optional time to empty.
     pub battery: Option<Battery>,
     /// Used and total space on the system volume.
@@ -82,9 +84,16 @@ impl Sampler {
         self.startup = startup;
     }
 
-    fn apps(&self, processes: &ProcSnapshot) -> BTreeMap<AppKey, App> {
+    fn apps(&self, processes: &ProcSnapshot, groves: &crate::Directory) -> BTreeMap<AppKey, App> {
         let mut apps = BTreeMap::new();
         for process in processes.records() {
+            if groves
+                .running
+                .values()
+                .any(|g| process.cgroup.starts_with(&g.cgroup))
+            {
+                continue;
+            }
             // A process may be several subgroups below its app unit. Match
             // the scope itself, not a child with only part of the usage.
             let segments = process.cgroup.segments();
@@ -168,8 +177,8 @@ impl Sampler {
             draw: None,
             release: None,
             startup_apps: self.startup,
-            apps: self.apps(&sample.processes),
-            groves: BTreeMap::new(),
+            apps: self.apps(&sample.processes, &sample.groves),
+            groves: sample.groves,
             processes: sample.processes,
             previous_processes,
             previous_cgroups,

@@ -228,7 +228,9 @@ fn grove(row: &GroveView, host_cores: u32) -> Result<gtk::Box, ViewError> {
         };
         limits.append(&limit("Memory", &value, meter.as_ref()));
     }
-    body.append(&limits);
+    if limits.first_child().is_some() {
+        body.append(&limits);
+    }
     Ok(body)
 }
 
@@ -265,11 +267,12 @@ fn laptop(view: &Laptop) -> Result<gtk::Box, ViewError> {
 
 pub struct Lists {
     pub grid: gtk::Grid,
+    groves: gtk::Box,
     devices: gtk::Box,
 }
 
 impl Lists {
-    pub fn new(view: &OverviewView) -> Result<Self, ViewError> {
+    pub fn new() -> Result<Self, ViewError> {
         let grid = gtk::Grid::builder().column_homogeneous(true).build();
         let right = column("details");
         let bar = heading("GROVES");
@@ -280,19 +283,27 @@ impl Lists {
         )?);
         right.append(&bar);
         let groves = column("panel");
-        for row in &view.groves {
-            groves.append(&grove(row, view.processor.cores.get())?);
-        }
-        if !view.groves.is_empty() {
-            right.append(&groves);
-        }
+        right.append(&groves);
         let devices = column("devices");
         right.append(&devices);
         grid.attach(&right, 3, 0, 2, 1);
-        Ok(Self { grid, devices })
+        Ok(Self {
+            grid,
+            groves,
+            devices,
+        })
     }
 
     pub fn update(&self, view: &OverviewView) -> Result<(), ViewError> {
+        while let Some(child) = self.groves.first_child() {
+            self.groves.remove(&child);
+        }
+        for row in &view.groves {
+            self.groves.append(&grove(row, view.processor.cores.get())?);
+        }
+        if let Some(empty) = &view.grove_empty {
+            self.groves.append(&widgets::empty_state(empty, |_| {}));
+        }
         let left = consumers(view)?;
         if let Some(old) = self.grid.child_at(0, 0) {
             self.grid.remove(&old);
