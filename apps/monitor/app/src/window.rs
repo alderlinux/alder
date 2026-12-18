@@ -1,6 +1,8 @@
 //! Kit frame, navigation and per-window samples.
 use std::{cell::RefCell, rc::Rc};
 
+use alder_apps::door::MonitorDoor;
+use alder_monitor_model::apps::{Choices, Event};
 use alder_ui::widgets::{self, WindowAction};
 use alder_view::{
     Action, ActionId, Header, HeaderForm, IconName, Label, RowId, Sidebar, Text, Tool, ViewError,
@@ -9,28 +11,68 @@ use libadwaita::{self as adw, gtk, prelude::*};
 
 use crate::{Options, model, overview};
 
-pub fn present(
+/// The application holds only a weak link to the window's screen, so
+/// activation can reuse it without keeping a closed window or worker alive.
+pub fn presenter(
+    options: Options,
+    size: (i32, i32),
+) -> impl Fn(&adw::Application, Option<MonitorDoor>) {
+    let current = RefCell::new(std::rc::Weak::<Screen>::new());
+    move |app, target| {
+        // A last sample may still own the screen after its window closed.
+        let existing = current.borrow().upgrade().filter(|screen| {
+            screen
+                .window
+                .upgrade()
+                .is_some_and(|window| window.is_visible())
+        });
+        let result = if let Some(screen) = existing {
+            screen.present(target)
+        } else {
+            create(app, &options, size, target).map(|screen| {
+                current.replace(Rc::downgrade(&screen));
+            })
+        };
+        if let Err(error) = result {
+            tracing::error!(%error, "cannot display Monitor");
+            if app.active_window().is_none() {
+                app.quit();
+            }
+        }
+    }
+}
+
+fn create(
     app: &adw::Application,
-    options: Rc<Options>,
+    options: &Options,
     (width, height): (i32, i32),
-) -> Result<(), ViewError> {
+    target: Option<MonitorDoor>,
+) -> Result<Rc<Screen>, ViewError> {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Monitor")
         .default_width(width)
         .default_height(height)
         .build();
+    let mut choices = Choices::default();
+    if options.initial_page == Some("apps") {
+        choices.toggle(alder_proc::GroupKey::Grove(alder_proc::GroveKey::new(
+            "rust",
+        )));
+    }
     let screen = Rc::new(Screen {
         window: window.downgrade(),
         empty: options.empty.clone(),
         view: RefCell::new(options.overview.clone()),
         active: RefCell::default(),
         sample: RefCell::new(options.sample.clone()),
-        apps_first: options.initial_page == Some("apps"),
+        choices: Rc::new(RefCell::new(choices)),
     });
-    let initial = options.initial_page.map(RowId::new).transpose()?;
-    screen.show(initial.as_ref())?;
-    window.present();
+    if target.is_none() {
+        let initial = options.initial_page.map(RowId::new).transpose()?;
+        screen.show(initial.as_ref())?;
+    }
+    screen.present(target)?;
     if !options.fixture {
         let live = screen.clone();
         crate::live::start(&window, move |view| {
@@ -41,8 +83,9 @@ pub fn present(
     }
     // Navigation callbacks keep only a weak screen. Its lifetime follows
     // this window even for a fixture with no polling task.
-    window.connect_destroy(move |_| *screen.active.borrow_mut() = None);
-    Ok(())
+    let owner = screen.clone();
+    window.connect_destroy(move |_| *owner.active.borrow_mut() = None);
+    Ok(screen)
 }
 
 fn tool(id: &str, name: &str) -> Result<Tool, ViewError> {
@@ -116,7 +159,7 @@ struct Screen {
     view: RefCell<Option<model::OverviewView>>,
     active: RefCell<Option<Active>>,
     sample: RefCell<Option<model::Readings>>,
-    apps_first: bool,
+    choices: Rc<RefCell<Choices>>,
 }
 
 struct Active {
@@ -180,6 +223,22 @@ fn refresh_figures(column: &gtk::Box, old: &Sidebar, new: &Sidebar) -> bool {
 }
 
 impl Screen {
+    fn present(self: &Rc<Self>, target: Option<MonitorDoor>) -> Result<(), ViewError> {
+        if let Some(door) = target {
+            self.choices.borrow_mut().step(Event::Open(door));
+            let page = self.active.borrow().as_ref().and_then(|a| a.apps.clone());
+            if let Some(page) = page {
+                page.open()?;
+            } else {
+                self.show(Some(&RowId::new("apps")?))?;
+            }
+        }
+        if let Some(window) = self.window.upgrade() {
+            window.present();
+        }
+        Ok(())
+    }
+
     fn confirm(self: &Rc<Self>, key: alder_proc::GroveKey) {
         let Some(window) = self.window.upgrade() else {
             return;
@@ -328,7 +387,11 @@ impl Screen {
                 return Ok(());
             }
         }
-        self.show(None)
+        if self.choices.borrow().pending() {
+            self.show(Some(&RowId::new("apps")?))
+        } else {
+            self.show(None)
+        }
     }
 
     fn show(self: &Rc<Self>, selected: Option<&RowId>) -> Result<(), ViewError> {
@@ -354,7 +417,7 @@ impl Screen {
                 .then(|| {
                     crate::apps::Page::new(
                         view,
-                        self.apps_first,
+                        self.choices.clone(),
                         self.sample.borrow().is_some(),
                         move |key| {
                             if let Some(screen) = weak.upgrade() {
