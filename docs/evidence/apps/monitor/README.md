@@ -1,6 +1,6 @@
-# Monitor Overview and Apps & groves
+# Monitor Overview, Apps & groves and Processor
 
-## Fixed samples · #352, #353, #355 and #356
+## Fixed samples · #352, #353, #355, #356 and #358
 
 These GTK windows use **sample data**, not a live machine or an Alder session. Even `--fixture empty` runs without a worker. See [the source probes](sources.md) for the separate question of which counters can be read.
 
@@ -10,13 +10,14 @@ These GTK windows use **sample data**, not a live machine or an Alder session. E
 | `overview-no-groves` | [GTK](overview-no-groves-light.png) | [GTK](overview-no-groves-charcoal.png) | [14-monitor-overview.png](../../../../design/mockups/14-monitor-overview.png) (layout only; scripted service failure) |
 | `overview-quiet` | [GTK](overview-quiet-light.png) | [GTK](overview-quiet-charcoal.png) | [14b-monitor-overview-dark.png](../../../../design/mockups/14b-monitor-overview-dark.png) (charcoal) |
 | `apps-rust-open` | [GTK](apps-rust-open-light.png) | [GTK](apps-rust-open-charcoal.png) | [14c-monitor-apps.png](../../../../design/mockups/14c-monitor-apps.png) (light) |
+| `processor-building` | [GTK](processor-building-light.png) | [GTK](processor-building-charcoal.png) | [14d-monitor-processor.png](../../../../design/mockups/14d-monitor-processor.png) (light) |
 
 From the workspace root in the Fedora build environment, with Sway and grim:
 
 ```sh
 cargo build --locked -p alder-monitor --features fixture
 for scheme in light charcoal; do
-  for fixture in overview-building overview-no-groves overview-quiet apps-rust-open; do
+  for fixture in overview-building overview-no-groves overview-quiet apps-rust-open processor-building; do
     cargo xtask shot --out "docs/evidence/apps/monitor/$fixture-$scheme.png" --size 1300x828 -- \
       target/debug/alder-monitor --scheme "$scheme" --fixture "$fixture"
   done
@@ -27,7 +28,7 @@ done
 
 ## Comparison, light first
 
-- The building and quiet captures show just the window, not the surrounding desk. The sidebar and footer, three ranges, four cards, six ranked groups, two running groves with meters and three laptop rows are present. The processor and graphics areas, segmented memory bar and legend and two network traces now fill the cards. Search, menu and range changes are inactive. Only Overview and Apps & groves are populated.
+- The building and quiet captures show just the window, not the surrounding desk. The sidebar and footer, three ranges, four cards, six ranked groups, two running groves with meters and three laptop rows are present. The processor and graphics areas, segmented memory bar and legend and two network traces now fill the cards. Search, menu and range changes are inactive. Overview, Apps & groves and Processor are populated.
 - #355 takes identities, state and limits from the scripted Groves port. Its tiles are R and W (name initials), not the reference’s F and U (distributions). `overview-building` adds stopped `docs` below the two running groves. It has no meters, does not count as running and pushes the laptop section down. The six-row cut, counts and usage are unchanged.
 - `overview-no-groves` uses the building counters with the unavailable fake. The kit empty state and Open Groves remain. No grove names, limits, build attribution, combined count or memory split; the last two app slots show Calendar and Mail, fixture names for the otherwise unseen background apps. This is the Overview, not 14q’s Apps & groves page. The ordinary launch also uses the unavailable fake until #438. No real grove, VM or service recovery test here.
 - Each trace has the 61 samples from #351. The kit smooths the lines, clips them to GTK corners and uses a dashed upload stroke. The memory meter uses the kit’s whole-percent grid and rounded ends rather than the mockup’s continuous widths; its two lighter shades use the chart fill token and twice that opacity. The model measures the three shares in permille and rounds cumulative boundaries so the segments sum to the used share. In the two fixtures the legends give 7.1 + 5.9 + 1.4 = 14.4 GB and 6.9 + 1.2 + 1.4 = 9.5 GB.
@@ -47,6 +48,19 @@ Differences from 14c:
 - Window only. As above, kit artwork, brand, fonts, controls and spacing differ. R/W initials and a combined Grove/status pill, no distro guess. The switch shows By app; All processes, menu and hover End actions are out of this slice. The numeric columns move right into that space. Header and in-place action footers wrap kit usage rows; the stock table cannot embed buttons under one group.
 - The pictured commands account for 15 of the stated 16 processes. The sample adds init and shows two shells and two watchers separately rather than combining unlike commands. Multiplicity is inline. These extra rows and four background apps require scrolling. System (1.4%) sorts above work (0.8%), not last. App and System details use known counts rather than inferring services or which windows are in groves. The shared formatters show 0%, KB/s and MB instead of trailing decimal zeroes and sub-unit fractions. Static captures say **Sample data** rather than promising updates. Only the live page says “Updated every second”.
 - Stop grove asks before calling `Groves::stop`; in fixtures only the scripted service and sample change. `named_open_preserves_the_door_and_generic_open_activates` checks the generic and named shared launch plans with a fake launcher. No installed Groves, real stop, container, VM, End/Force quit or replacement test here. #438 owns the real service; #357 owns process termination.
+
+## Processor · #358
+
+Compare light first with 14d. The kit stack ends at **58%**: rust 50%, Apps 6%, System 2%. The strip shows in use, speed, temperature, process and thread counts, and uptime. The twelve cards are six across. The R on the first six comes from a scripted effective CPU set of 0–5, not the six-core quota. In a separate private Sway session Tab and Enter opened Overview from `processor-building` and returned to Processor with the same readings.
+
+- The machine counter supplies the top line. The model uses the same cgroup rates as Apps & groves, counting nested scopes of the same app once. It takes differences of cumulative shares in permille, leaving the remainder to System (labelled **Other** with Groves unavailable). The remainder is not a separate kernel counter. Unreadable, overlapping or inconsistent group rates, or no identifiable groups, give a total-only trace. A new split starts after such a gap or a change of bands. A failed or late poll breaks the histories; a core counter reset breaks that core’s trace. The horizontal span is the number of one-second samples available, at most 60.
+- Only a measured grove cpuset that is a nonempty proper subset of the measured root cpuset marks cards. The root set maps the machine’s ordered readings to CPU numbers, including gaps. Without it, positions label cards but do not establish affinity. The caption describes one restricted grove in name order. A quota alone says “rust may use the time of 6 cores”. Only matching measured sets add “on any of them”. The ordinary launch has no real Groves client until #438.
+- Only a complete match of the process snapshot to thread counts by PID **and start time** yields a thread total. Speed, maximum speed, processor temperature and uptime need their own readings. Temperature uses the existing Monitor Celsius display pending [#1069](https://github.com/alderlinux/alder/issues/1069). No fans, live build annotation or inferred processor model. The checks used scripted counters, synthetic process identities and headless fixtures, not a live desktop, real grove, VM, hardware sensor or replacement test.
+
+Differences from 14d:
+
+- Window only, not the desk. The kit uses the symbolic brand and smaller glyphs, GTK type, alignment, spacing, radii and window controls. The disabled search, menu, hour and day controls follow Overview. The headline uses the supplied short name Ryzen and reports the measured 50% instead of inferring that the other six cores are idle. The strip omits the unsupported fan caption and prints 2816 without a separator. The core caption does not attribute pinning to a Groves setting.
+- The chart uses the last 60 samples, not 61 endpoints, and ends at the printed legend rather than the random drawing’s endpoint. The small traces use the drawing’s 31 whole-percent samples. Kit guides, axis positioning, legend dots, fills, stroke and smaller core traces differ. The stack fills are twice, once and half the chart fill token. Secondary chart, strip and core labels use `ink-2`: token contrast on `paper` and `paper-raised` is 6.10:1 and 6.48:1 in light, 6.96:1 and 6.15:1 in charcoal (solid colours, not measured pixels). R is the grove initial, not the F distribution tile; it follows the core name rather than preceding it. Charcoal has no separate drawing.
 
 ## Live window · #354 (before the #355 empty card)
 

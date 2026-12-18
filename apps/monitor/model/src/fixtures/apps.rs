@@ -18,6 +18,10 @@ fn earlier(mut u: Usage) -> Usage {
 
 /// Apps & groves with the sixteen processes of rust and the other running groups.
 pub fn apps_rust_open() -> Option<Readings> {
+    tree(false)
+}
+
+pub(super) fn tree(processor: bool) -> Option<Readings> {
     let mut r = overview_building()?;
     r.groves = Directory::from_port(&port::service(true, true)?);
     let mut records = Records::default();
@@ -74,6 +78,16 @@ pub fn apps_rust_open() -> Option<Readings> {
                 .insert(p.process, (IconName::new(glyph).ok()?, Text::new(note)));
         }
         let u = &mut p.usage;
+        // 14d is a different tick from 14c: rust 6 cores, apps 0.72
+        // (Chrome 0.624, VS Code 0.048, Terminal 0.048), System 0.24.
+        if processor {
+            match p.command.as_str() {
+                "hugo server" => u.cpu = CpuMicros::default(),
+                "vscode" => u.cpu = CpuMicros::new(4_364),
+                "system" => u.cpu = CpuMicros::new(2_500),
+                _ => (),
+            }
+        }
         match p.command.as_str() {
             "rustc" => transfers(u, Some(4_500_000), None),
             "rust-analyzer" => transfers(u, Some(1_100_000), None),
@@ -154,6 +168,7 @@ pub fn after_stop(r: &mut Readings, key: &GroveKey) -> Option<()> {
         grove.activity = r.groves.running.get(key)?.activity.clone();
     }
     r.groves = next;
+    r.processor.minute = Default::default();
     r.quiet = false;
     Some(())
 }

@@ -26,9 +26,9 @@ pub fn present(
         view: RefCell::new(options.overview.clone()),
         active: RefCell::default(),
         sample: RefCell::new(options.sample.clone()),
-        apps_first: options.apps_first,
+        apps_first: options.initial_page == Some("apps"),
     });
-    let initial = options.apps_first.then(|| RowId::new("apps")).transpose()?;
+    let initial = options.initial_page.map(RowId::new).transpose()?;
     screen.show(initial.as_ref())?;
     window.present();
     if !options.fixture {
@@ -124,6 +124,7 @@ struct Active {
     side: gtk::ScrolledWindow,
     column: gtk::Box,
     page: Option<overview::Page>,
+    processor: Option<crate::processor::Page>,
     apps: Option<Rc<crate::apps::Page>>,
 }
 
@@ -318,6 +319,9 @@ impl Screen {
                 if let Some(apps) = &active.apps {
                     apps.update(view)?;
                 }
+                if let Some(page) = &active.processor {
+                    page.update(view)?;
+                }
                 if let Some(page) = &active.page {
                     page.update(view)?;
                 }
@@ -360,9 +364,14 @@ impl Screen {
                     )
                 })
                 .transpose()?;
+            let processor = (id.as_str() == "cpu")
+                .then(|| crate::processor::Page::new(view))
+                .transpose()?;
             let tools = apps.as_ref().map(|a| a.tools.clone());
             let content = if let Some(p) = &page {
                 p.root.clone()
+            } else if let Some(p) = &processor {
+                p.root.clone().upcast()
             } else if let Some(a) = &apps {
                 a.root.clone().upcast()
             } else {
@@ -384,9 +393,15 @@ impl Screen {
                 side: side.clone(),
                 column,
                 page,
+                processor,
                 apps,
             });
-            (Some(side.upcast()), row.title.clone(), content, tools)
+            let title = if id.as_str() == "cpu" {
+                Text::new("")
+            } else {
+                row.title.clone()
+            };
+            (Some(side.upcast()), title, content, tools)
         } else {
             *self.active.borrow_mut() = None;
             (

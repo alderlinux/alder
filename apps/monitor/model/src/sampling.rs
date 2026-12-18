@@ -8,7 +8,9 @@ use std::num::NonZeroU32;
 
 use alder_apps::AppEntry;
 use alder_domain::{Millis, Timestamp};
-use alder_proc::machine::{MachineReading, disk_rates, machine_use, network_rates};
+use alder_proc::machine::{
+    CgroupCpusets, MachineReading, ProcessDetails, Sensor, disk_rates, machine_use, network_rates,
+};
 use alder_proc::series::{Range, Series};
 use alder_proc::{
     AppKey, Bytes, BytesPerSec, CgroupPath, CgroupSnapshot, ProcSnapshot, app_from_unit,
@@ -25,6 +27,10 @@ pub struct Sample {
     pub machine: MachineReading,
     /// Process identities and their scope membership.
     pub processes: ProcSnapshot,
+    /// Owner and thread counts keyed by PID and start time.
+    pub details: ProcessDetails,
+    /// Effective CPU sets, not quotas.
+    pub cpusets: CgroupCpusets,
     /// The cgroup controller can be unavailable independently of /proc.
     pub scopes: Option<CgroupSnapshot>,
     /// Running scopes, limits and inactive entries, or unavailable.
@@ -43,6 +49,7 @@ pub struct Sampler {
     catalogue: BTreeMap<AppKey, AppEntry>,
     startup: Option<u32>,
     previous: Option<(MachineReading, ProcSnapshot, CgroupSnapshot)>,
+    minute: crate::processor::ProcessorMinute,
     cpu: Trace,
     down: Trace,
     up: Trace,
@@ -131,6 +138,7 @@ impl Sampler {
     pub fn step(&mut self, event: Option<Sample>) -> Option<OverviewView> {
         let Some(sample) = event.filter(|s| !s.machine.processor.cores.is_empty()) else {
             self.previous = None;
+            self.minute = Default::default();
             self.cpu = Trace::default();
             self.down = Trace::default();
             self.up = Trace::default();
@@ -149,16 +157,27 @@ impl Sampler {
             .and_then(|m| machine_use(&m.processor, &host.processor))
             .and_then(|load| Permille::of(load.get(), 10_000));
         self.cpu.record(busy.map(|p| u64::from(p.get())));
+        let network = self.network(before, &host);
+        self.minute.record_cores(
+            before.map(|m| &m.processor),
+            &host.processor,
+            sample.cpusets,
+        );
+        self.minute.threads = crate::processor::thread_total(&sample.processes, &sample.details);
         let processor = Processor {
+            minute: Default::default(),
             name: None,
             cores,
             busy,
             speed: host.processor.speed,
-            temperature: None,
+            temperature: host
+                .temperatures
+                .iter()
+                .find(|t| t.sensor == Sensor::Processor)
+                .map(|t| t.value),
             uptime: host.processor.uptime.map(|v| Millis(v.get())),
             history: self.cpu.points(1000),
         };
-        let network = self.network(before, &host);
         let activity = before
             .and_then(|m| disk_rates(m, &host).ok().flatten())
             .and_then(|r| r.read?.checked_add(r.written?));
@@ -167,7 +186,7 @@ impl Sampler {
             capacity: sample.capacity,
         });
         let (previous_processes, previous_cgroups) = prior.map(|(_, p, c)| (p, c)).unzip();
-        let readings = Readings {
+        let mut readings = Readings {
             processor,
             memory: host.memory.clone(),
             network,
@@ -194,7 +213,11 @@ impl Sampler {
                 memory: host.memory.total,
             },
         };
-        let view = overview(&readings);
+        let accounts = readings.accounts();
+        self.minute.record_groups(&readings, &accounts);
+        readings.processor.minute = std::mem::take(&mut self.minute);
+        let view = overview::with_accounts(&readings, accounts);
+        self.minute = readings.processor.minute;
         self.previous = Some((host, readings.processes, readings.cgroups));
         Some(view)
     }

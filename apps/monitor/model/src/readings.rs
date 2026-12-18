@@ -66,6 +66,8 @@ pub struct RowScale {
 /// Host processor facts and a whole-machine usage trace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Processor {
+    /// Measured groups, cores and optional detail for the Processor page.
+    pub minute: crate::processor::ProcessorMinute,
     /// Short model name in the sidebar.
     pub name: Option<Text>,
     /// Logical core count, also the denominator for group shares.

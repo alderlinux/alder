@@ -82,6 +82,8 @@ fn observation([ms, busy, total, available, cache, rx, tx]: [u64; 7]) -> Sample 
         machine,
         processes: ProcSnapshot::new(at, vec![]).unwrap(),
         scopes: None,
+        details: Default::default(),
+        cpusets: Default::default(),
         groves: Default::default(),
         battery: None,
         capacity: None,
@@ -244,4 +246,86 @@ proptest! {
         prop_assert_eq!(last.processor.chart.unwrap().lines[0].series.points.len(),1);
         prop_assert_eq!(last.network.unwrap().chart.unwrap().lines[0].series.points.len(),1);
     }
+}
+
+#[test]
+fn processor_rates_are_per_core_and_detail_needs_the_original_process() {
+    use alder_proc::machine::{
+        CoreSet, Megahertz, Millidegrees, ProcessDetail, Sensor, Temperature, Uid,
+    };
+    let synthetic = |tick: u64| {
+        let mut s = scoped([tick * 1000, tick * 150, tick * 200, 0, 0, 0, 0]);
+        s.machine.processor.cores = [60, 90]
+            .map(|load| CoreTime {
+                busy: Ticks::new(tick * load),
+                total: Ticks::new(tick * 100),
+            })
+            .into();
+        s.cpusets
+            .insert(CgroupPath::root(), CoreSet::new(vec![0, 3]));
+        for p in s.processes.records() {
+            s.details.insert(
+                p.process,
+                ProcessDetail {
+                    owner: Uid::new(42),
+                    threads: 5,
+                },
+            );
+        }
+        s
+    };
+    let mut sampler = Sampler::default();
+    let initial = sampler.step(Some(synthetic(1))).unwrap().cpu_page.unwrap();
+    assert!(initial.grid.cores.is_empty() && initial.bands.is_empty());
+    let mut measured = synthetic(2);
+    measured.machine.processor.speed = Some(Megahertz::new(2800));
+    measured.machine.processor.max_speed = Some(Megahertz::new(4600));
+    measured.machine.temperatures = [Sensor::Graphics, Sensor::Processor]
+        .into_iter()
+        .zip([-40000, 150000])
+        .map(|(sensor, t)| Temperature {
+            sensor,
+            value: Millidegrees::new(t).unwrap(),
+        })
+        .collect();
+    let view = sampler.step(Some(measured)).unwrap();
+    assert_eq!(view.processor.temperature.unwrap().get(), 150000);
+    assert_eq!(view.processor.speed.unwrap().get(), 2800);
+    let page = view.cpu_page.unwrap();
+    assert_eq!(page.threads, Some(10));
+    assert_eq!(page.max_speed.unwrap().get(), 4600);
+    assert_eq!(page.grid.cores[0].load.as_str(), "60%");
+    assert_eq!(page.grid.cores[1].name.as_str(), "Core 4");
+    assert_eq!(page.grid.cores[1].load.as_str(), "90%");
+    assert_eq!(
+        page.bands
+            .iter()
+            .map(|b| (b.series.name.as_str(), b.load.tenths()))
+            .collect::<Vec<_>>(),
+        [("Apps", 500), ("Other", 250)]
+    );
+    let mut torn = synthetic(3);
+    let (mut process, detail) = torn.details.pop_first().unwrap();
+    process.start = StartTime::new(2);
+    torn.details.insert(process, detail);
+    torn.machine.processor.cores[0].busy = Ticks::new(0);
+    torn.scopes = None;
+    let view = sampler.step(Some(torn)).unwrap();
+    assert!(view.processor.temperature.is_none() && view.processor.speed.is_none());
+    assert!(view.processor.chart.is_some());
+    let page = view.cpu_page.unwrap();
+    assert!(page.threads.is_none() && page.bands.is_empty() && page.max_speed.is_none());
+    assert_eq!(page.grid.cores.len(), 1);
+    assert_eq!(page.grid.cores[0].history.points.len(), 2);
+    assert!(sampler.step(None).is_none());
+    assert!(
+        sampler
+            .step(Some(synthetic(5)))
+            .unwrap()
+            .cpu_page
+            .unwrap()
+            .grid
+            .cores
+            .is_empty()
+    );
 }

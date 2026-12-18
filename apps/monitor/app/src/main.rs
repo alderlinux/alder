@@ -5,6 +5,7 @@ mod apps;
 mod groves;
 mod live;
 mod overview;
+mod processor;
 mod rows;
 mod style;
 mod window;
@@ -23,7 +24,7 @@ struct Options {
     overview: Option<model::OverviewView>,
     service: bool,
     fixture: bool,
-    apps_first: bool,
+    initial_page: Option<&'static str>,
     sample: Option<model::Readings>,
 }
 
@@ -35,9 +36,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
     #[cfg(feature = "fixture")]
     let mut fixture = None;
     #[cfg(feature = "fixture")]
-    let mut apps_first = false;
+    let mut initial_page = None;
     #[cfg(not(feature = "fixture"))]
-    let apps_first = false;
+    let initial_page = None;
     let mut it = args.iter().map(String::as_str);
     while let Some(arg) = it.next() {
         match arg {
@@ -56,7 +57,11 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 }
                 let name = it.next().ok_or("missing fixture name")?;
                 let state = model::fixtures::named(name).ok_or("unknown fixture")?;
-                apps_first = name == "apps-rust-open";
+                initial_page = match name {
+                    "apps-rust-open" => Some("apps"),
+                    "processor-building" => Some("cpu"),
+                    _ => None,
+                };
                 fixture = Some(state);
             }
             "--gapplication-service" => service = true,
@@ -80,7 +85,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         overview,
         service,
         fixture,
-        apps_first,
+        initial_page,
         sample: state.readings,
     })
 }
@@ -92,7 +97,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             let usage = if cfg!(feature = "fixture") {
-                "alder-monitor [--scheme system|light|dark|charcoal] [--fixture empty|overview-building|overview-quiet|overview-no-groves]"
+                "alder-monitor [--scheme system|light|dark|charcoal] [--fixture empty|overview-building|overview-quiet|overview-no-groves|apps-rust-open|processor-building]"
             } else {
                 "alder-monitor [--scheme system|light|dark|charcoal]"
             };
@@ -187,7 +192,19 @@ mod tests {
     #[cfg(feature = "fixture")]
     #[test]
     fn populated_fixtures_never_silently_display_the_empty_scaffold() {
-        for name in ["overview-building", "overview-quiet", "overview-no-groves"] {
+        assert_eq!(
+            options(&["--fixture", "processor-building"])
+                .unwrap()
+                .initial_page,
+            Some("cpu")
+        );
+        for name in [
+            "overview-building",
+            "overview-quiet",
+            "overview-no-groves",
+            "apps-rust-open",
+            "processor-building",
+        ] {
             let parsed = options(&["--fixture", name]).unwrap();
             assert!(parsed.fixture);
             let readings = model::fixtures::named(name).unwrap().readings.unwrap();

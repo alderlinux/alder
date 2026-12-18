@@ -82,6 +82,8 @@ impl Worker {
             now: Timestamp::from_millis(u64::try_from(epoch.as_millis())?),
             machine: self.host.read()?,
             processes: self.procs.snapshot()?,
+            details: self.procs.details().unwrap_or_default(),
+            cpusets: self.groups.cpusets().unwrap_or_default(),
             scopes: self.groups.snapshot().ok(),
             groves: crate::model::Directory::from_port(&groves()),
             capacity: capacity(),

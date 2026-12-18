@@ -47,6 +47,21 @@ impl Style {
 .monitor .grove-actions button {{ margin-left: {gap}px; min-height: {toggle}px; padding: 0 {gap}px; font-size: {small}px; }}
 .monitor .app-summary {{ padding: {sm}px 0; margin-top: {gap}px; border-top: {rule}px solid @alder-hairline; }}
 .monitor .overview {{ padding: {block}px {inset}px {inset}px; }}
+.monitor .processor-chart {{ margin-top: {pad}px; padding: {pad}px; }}
+.monitor .processor-chart .plot {{ min-height: {plot}px; margin: {sm}px 0; }}
+.monitor .processor-chart .key {{ margin-right: {block}px; }}
+.monitor .processor-chart .key .strong, .monitor .stat .secondary {{ margin-left: {xs}px; }}
+.monitor .stats {{ margin: {pad}px 0; }}
+.monitor .stat {{ padding: {pad}px; }}
+.monitor .stats > .stat + .stat {{ border-left: {rule}px solid @alder-hairline; border-top: 0; }}
+.monitor .stat-value {{ margin-top: {xs}px; }}
+.monitor .stat-value .strong {{ font-size: {title}px; font-weight: 620; }}
+.monitor .stat-value .secondary {{ margin-bottom: {rule}px; }}
+.monitor .stat .eyebrow, .monitor .core-title .eyebrow, .monitor .processor-chart .faint, .monitor .alder-core-top {{ color: @alder-ink-2; }}
+.monitor .core-title {{ margin-bottom: {gap}px; }}
+.monitor .core-title .alder-chip {{ margin-right: {sm}px; }}
+.monitor .alder-core-top .alder-chip {{ padding: 0; background: none; }}
+.monitor .alder-core-top .alder-mono {{ margin: 0; }}
 .monitor .mark {{ min-width: {tile}px; min-height: {tile}px; -gtk-icon-size: {glyph}px; border-radius: {card}px; background: @alder-ok-soft; color: @alder-ok; }}
 .monitor .words {{ margin: 0 {pad}px; }}
 .monitor .headline {{ font-size: {headline}px; font-weight: 650; }}
@@ -119,6 +134,7 @@ impl Style {
             card = t.radius("card"),
             control = t.radius("control"),
             toggle = app("pathbar-crumb-height")?,
+            plot = app("chart-height")? * 2.0 + app("core-gap")?,
             metric = app("chart-height")? + 2.0 * inset,
             groves = 2.0 * app("chart-fill-top")?,
             system = app("chart-fill-top")?,
