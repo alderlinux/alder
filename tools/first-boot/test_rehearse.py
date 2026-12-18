@@ -13,7 +13,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
+import bystander
 import rehearse
+import review
 
 
 class Rehearsal(unittest.TestCase):
@@ -23,12 +25,26 @@ class Rehearsal(unittest.TestCase):
         self.child.wait.return_value = 0
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.enterContext(patch("os.geteuid", return_value=1000))
-        self.enterContext(patch("os.getuid", return_value=1000))
+        self.enterContext(patch("os.getuid", return_value=os.getuid() or 1000))
         self.enterContext(patch.object(rehearse, "GIB", 65536))
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.iso = self.root / "name,driver=other file.iso"
         self.media = bytes(16 * 2048) + b"\x01CD001" + bytes(2042)
         self.iso.write_bytes(self.media)
+        self.digest = hashlib.sha256(self.media).hexdigest()
+        self.identity = f"{len(self.media)} {self.digest}\n".encode()
+        self.enterContext(contextlib.chdir(self.root))
+        review.EXPECTED.write_bytes(self.identity)
+        review.EXPECTED.chmod(0o600)
+        self.confirm = self.enterContext(patch.object(review, "confirm"))
+        self.check_efi = self.enterContext(patch.object(bystander, "verify"))
+
+        def synthetic(directory):
+            with (directory / bystander.DISK).open("xb") as disk:
+                disk.truncate(16 * rehearse.GIB)
+
+        self.enterContext(patch.object(bystander, "prepare", side_effect=synthetic))
+        review.save_cancel(review.receipt(self.identity, False))
         self.usage = self.enterContext(patch("shutil.disk_usage")).return_value
         self.usage.free = len(self.media) + (64 + 16 + 4) * rehearse.GIB
         for name in ("CODE", "VARS"):
@@ -43,13 +59,70 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual(rehearse.VARS.read_bytes(), b"VARS")
 
     def test_cancel_unchanged(self):
+        review.RECEIPT.unlink()
         rehearse.rehearse("cancel", self.iso)
         self.run_vm.assert_called_once()
         self.child.kill.assert_not_called()
-        self.assertIn(
-            f"media.iso {len(self.media)} SHA256 {hashlib.sha256(self.media).hexdigest()}",
-            self.output.getvalue().splitlines(),
-        )
+        self.assertNotIn(self.digest, self.output.getvalue())
+        self.assertEqual(self.check_efi.call_count, 2)
+        self.confirm.assert_called_once()
+        review.require_cancel(review.receipt(self.identity, False))
+
+    def test_identity_mismatch_before_any_vm(self):
+        for size, digest in [(len(self.media) + 2048, self.digest), (len(self.media), '0' * 64)]:
+            review.EXPECTED.write_text(f"{size} {digest}\n")
+            with self.assertRaisesRegex(ValueError, "ISO identity"):
+                rehearse.rehearse("cancel", self.iso)
+        review.EXPECTED.unlink()
+        with self.assertRaises(FileNotFoundError):
+            rehearse.rehearse("cancel", self.iso)
+        self.check_efi.assert_not_called()
+        self.run_vm.assert_not_called()
+
+    def test_missing_changed_or_unsafe_review_refused_before_launch(self):
+        for data in [self.identity, review.receipt(self.identity, True),
+                     review.receipt(self.identity, False) + b"x", b"", b"other"]:
+            review.RECEIPT.write_bytes(data)
+            with self.assertRaises(ValueError):
+                rehearse.rehearse("boot", self.iso)
+        review.RECEIPT.unlink()
+        with self.assertRaises(FileNotFoundError):
+            rehearse.rehearse("boot", self.iso)
+        review.RECEIPT.symlink_to(review.EXPECTED)
+        with self.assertRaises(ValueError):
+            rehearse.rehearse("boot", self.iso)
+        self.run_vm.assert_not_called()
+        self.check_efi.assert_not_called()
+
+    def test_no_automatic_review_or_overwrite(self):
+        with self.assertRaises(FileExistsError):
+            review.save_cancel(b"bad")
+        review.RECEIPT.unlink()
+        self.confirm.side_effect = review.Incomplete
+        with self.assertRaises(review.Incomplete):
+            rehearse.rehearse("cancel", self.iso, kvm=True)
+        self.assertFalse(review.RECEIPT.exists())
+        args = self.run_vm.call_args.args[0]
+        self.assertEqual(args[3:11], ["-machine", "q35,accel=kvm", "-cpu", "host",
+                                     "-smp", "4", "-m", "32768"])
+        self.assertNotIn("q35,accel=tcg", args)
+
+    def test_failed_install_checks_bystander_without_cold_boot(self):
+        self.child.wait.return_value = 1
+        with self.assertRaisesRegex(ValueError, "media QEMU"):
+            rehearse.rehearse("boot", self.iso)
+        self.assertEqual(self.check_efi.call_count, 2)
+        self.run_vm.assert_called_once()
+        self.confirm.assert_not_called()
+
+    def test_timeout_reaps_and_checks_disks(self):
+        with (
+            patch.object(rehearse, "monotonic", side_effect=[0, 5400]),
+            self.assertRaises(review.Incomplete),
+        ):
+            rehearse.rehearse("boot", self.iso)
+        self.assertEqual(self.child.method_calls, [call.kill(), call.wait()])
+        self.assertEqual(self.check_efi.call_count, 2)
 
     def test_insufficient_space_refused_before_copy(self):
         self.usage.free -= 1
@@ -112,13 +185,37 @@ class Rehearsal(unittest.TestCase):
                 self.assertFalse((cwd / "media.iso").exists())
                 self.assertFalse((cwd / "bystander.raw").exists())
                 self.assertEqual((cwd / "cold-vars.fd").read_bytes(), b"VARS")
+                (cwd / "cold-vars.fd").write_bytes(b"used")
                 with (cwd / "target.raw").open("rb") as disk:
                     self.assertEqual(disk.read(7), b"changed")
             return self.child
 
         self.run_vm.side_effect = inspect
         rehearse.rehearse("boot", self.iso)
-        self.assertEqual(self.run_vm.call_count, 2)
+        self.assertEqual(self.run_vm.call_count, 3)
+        self.assertEqual(self.confirm.call_count, 3)
+
+    def test_failed_review_never_cold_boots_even_if_target_changed(self):
+        def failed(args, *, cwd, **kwargs):
+            with (cwd / "target.raw").open("r+b") as disk:
+                disk.write(b"partly installed")
+            return self.child
+
+        self.run_vm.side_effect = failed
+        self.confirm.side_effect = review.Incomplete
+        with self.assertRaises(review.Incomplete):
+            rehearse.rehearse("boot", self.iso)
+        self.run_vm.assert_called_once()
+        self.assertEqual(self.check_efi.call_count, 2)
+
+    def test_missing_marker_after_media_prevents_receipt(self):
+        review.RECEIPT.unlink()
+        self.check_efi.side_effect = [None, ValueError("missing marker")]
+        with self.assertRaisesRegex(ValueError, "missing marker"):
+            rehearse.rehearse("cancel", self.iso)
+        self.assertFalse(review.RECEIPT.exists())
+        self.run_vm.assert_called_once()
+        self.confirm.assert_not_called()
 
     def test_sparse_changes_fail_closed(self):
         for mode, name in [

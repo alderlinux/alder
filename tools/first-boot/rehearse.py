@@ -9,17 +9,37 @@ import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
+from time import monotonic
+
+import bystander
+import review
 
 OVMF = Path("/usr/share/OVMF")
 CODE = OVMF / "OVMF_CODE_4M.fd"
 VARS = OVMF / "OVMF_VARS_4M.fd"
 TARGET = "target.raw"
-BYSTANDER = "bystander.raw"
+BYSTANDER = bystander.DISK
 GIB = 1024**3
 TARGET_GIB = 64
 BYSTANDER_GIB = 16
 HEADROOM_GIB = 4
+
+
+@contextmanager
+def io_limit():
+    """Bound local copy/hash work, never a VM or child acquisition."""
+    def expired(signum, frame):
+        raise review.Incomplete
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    try:
+        signal.alarm(1800)
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 def copy_iso(source, directory):
@@ -52,12 +72,14 @@ def copy_iso(source, directory):
                     raise ValueError("ISO size changed during copy")
                 copy.seek(0)
                 digest = hashlib.file_digest(copy, "sha256").hexdigest()
-            print("media.iso", info.st_size, "SHA256", digest, flush=True)
+            (directory / "media.iso").chmod(0o400)
+            return f"{info.st_size} {digest}\n".encode()
     finally:
         os.close(fd)
 
 
-def fingerprints(directory, stage):
+@io_limit()
+def fingerprints(directory):
     result = {}
     for name in (TARGET, BYSTANDER):
         path = directory / name
@@ -67,17 +89,18 @@ def fingerprints(directory, stage):
         with path.open("rb") as disk:
             digest = hashlib.file_digest(disk, "sha256").hexdigest()
         result[name] = (info.st_ino, info.st_size, digest)
-        print(stage, name, info.st_size, "SHA256", digest, flush=True)
+
     return result
 
 
-def launch(directory, *, media):
+def launch(directory, *, media, kvm):
     store = "media-vars.fd" if media else "cold-vars.fd"
     with VARS.open("rb") as template, (directory / store).open("xb") as fresh:
         shutil.copyfileobj(template, fresh)
     args = [
         "/usr/bin/qemu-system-x86_64", "-no-user-config", "-nodefaults",
-        "-machine", "q35,accel=tcg", "-cpu", "max", "-smp", "4", "-m", "6144",
+        "-machine", "q35,accel=kvm" if kvm else "q35,accel=tcg",
+        "-cpu", "host" if kvm else "max", "-smp", "4", "-m", "32768" if kvm else "6144",
         "-nic", "none", "-monitor", "none", "-serial", "none", "-parallel", "none",
         "-display", "gtk,gl=off", "-device", "virtio-vga",
         "-device", "qemu-xhci", "-device", "usb-tablet",
@@ -100,7 +123,7 @@ def launch(directory, *, media):
     return run_vm(args, directory, env)
 
 
-def run_vm(args, directory, env):
+def run_vm(args, directory, env, *, seconds=5400):
     # A raising handler could lose the child inside Popen. Record signals
     # instead of masking them (the child would inherit the mask).
     interrupted = False
@@ -114,9 +137,12 @@ def run_vm(args, directory, env):
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             previous[sig] = signal.signal(sig, defer)
         status = None
+        deadline = monotonic() + seconds
         child = subprocess.Popen(args, cwd=directory, env=env, stdin=subprocess.DEVNULL)
         try:
             while not interrupted and status is None:
+                if monotonic() >= deadline:
+                    raise review.Incomplete
                 try:
                     status = child.wait(timeout=1)
                 except subprocess.TimeoutExpired:
@@ -133,47 +159,77 @@ def run_vm(args, directory, env):
     return status
 
 
-def rehearse(mode, iso):
+def check_disks(directory, before, mode):
+    after = fingerprints(directory)
+    for name in before:
+        if before[name][:2] != after[name][:2]:
+            raise ValueError(f"{name} replaced or resized")
+    intact = before[BYSTANDER] == after[BYSTANDER]
+    print("PASS bystander bytes" if intact else "FAIL bystander bytes", flush=True)
+    # Even a changed bystander can still boot. Report both observations.
+    bystander.verify(directory, CODE, VARS, run_vm)
+    print("PASS independent EFI after", flush=True)
+    if not intact:
+        raise ValueError("bystander changed")
+    changed = before[TARGET] != after[TARGET]
+    if mode == "cancel" and changed:
+        raise ValueError("target changed during cancellation")
+    return changed
+
+
+def rehearse(mode, iso, *, kvm=False):
     if os.geteuid() == 0 or os.getuid() == 0:
         raise ValueError("refusing to run as root")
     if not CODE.is_file() or not VARS.is_file():
         raise ValueError(f"need {CODE} and {VARS}")
+    if mode not in ("cancel", "boot"):
+        raise ValueError("unknown rehearsal mode")
+    identity = review.expected()
+    record = review.receipt(identity, kvm)
+    if mode == "boot":
+        review.require_cancel(record)
     with tempfile.TemporaryDirectory(prefix="alder-rehearsal-", dir="/var/tmp") as temp:
         directory = Path(temp)
-        copy_iso(iso, directory)
+        with io_limit():
+            if copy_iso(iso, directory) != identity:
+                raise ValueError("ISO identity mismatch")
+        print("PASS ISO size and SHA-256", flush=True)
         with (directory / TARGET).open("xb") as target:
             target.truncate(TARGET_GIB * GIB)
-        with (directory / BYSTANDER).open("xb") as other:
-            other.truncate(BYSTANDER_GIB * GIB)
-            other.seek(8 * GIB)
-            other.write(b"Alder rehearsal bystander")
+        bystander.prepare(directory)
+        bystander.verify(directory, CODE, VARS, run_vm)
+        print("PASS independent EFI before", flush=True)
 
         print("Target: ALDER-TARGET (64 GiB). Leave DO-NOT-SELECT (16 GiB) alone.")
         if mode == "cancel":
             print("Cancel before commitment and shut down the guest.")
-        before = fingerprints(directory, "before")
-        status = launch(directory, media=True)
-        after = fingerprints(directory, "after")
-        for name in before:
-            if before[name][:2] != after[name][:2]:
-                raise ValueError(f"{name} replaced or resized")
-        if before[BYSTANDER] != after[BYSTANDER]:
-            raise ValueError("bystander changed")
+        before = fingerprints(directory)
+        try:
+            status = launch(directory, media=True, kvm=kvm)
+        except review.Incomplete:
+            check_disks(directory, before, mode)
+            raise
+        changed = check_disks(directory, before, mode)
         if status:
             raise ValueError(f"media QEMU exited with status {status}")
         if mode == "cancel":
-            if before[TARGET] != after[TARGET]:
-                raise ValueError("target changed during cancellation")
-            print("Both disk contents unchanged.")
+            print("PASS target unchanged")
+            review.confirm("Reviewed target-only plan and cancelled before commitment?", "CANCELLED")
+            review.save_cancel(record)
             return
-        if before[TARGET] == after[TARGET]:
+        if not changed:
             raise ValueError("target unchanged; skipping cold boot")
+        review.confirm("Installer reported success on the selected encrypted target?", "INSTALLED")
         (directory / "media.iso").unlink()
         (directory / BYSTANDER).unlink()
         print("Bystander unchanged. Starting target alone with fresh firmware variables.", flush=True)
-        status = launch(directory, media=False)
-        if status:
-            raise ValueError(f"cold boot QEMU exited with status {status}")
+        for number in (1, 2):
+            print(f"Cold boot {number}: unlock, sign in to Alder and shut down.", flush=True)
+            status = launch(directory, media=False, kvm=kvm)
+            if status:
+                raise ValueError(f"cold boot QEMU exited with status {status}")
+            review.confirm("Observed unlock, ordinary Alder login and clean shutdown?", "SIGNED-IN")
+            (directory / "cold-vars.fd").unlink()
 
 
 def interrupt(signum, frame):
@@ -181,18 +237,20 @@ def interrupt(signum, frame):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("mode", choices=("cancel", "boot"))
     parser.add_argument("iso", type=Path)
+    parser.add_argument("--kvm", action="store_true", help="reviewed host CPU, 32 GiB, no fallback")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGHUP, interrupt)
     try:
-        rehearse(args.mode, args.iso)
-    except (OSError, ValueError) as error:
-        sys.exit(f"rehearsal failed: {error}")
-    except KeyboardInterrupt:
-        sys.exit("interrupted; discard this run")
+        rehearse(args.mode, args.iso, kvm=args.kvm)
+    except ValueError as error:
+        sys.exit(f"FAIL: {error}")
+    except (KeyboardInterrupt, review.Incomplete, OSError, subprocess.SubprocessError):
+        sys.exit("INCOMPLETE: check prerequisites, private records and observations; discard run")
+    print(f"PASS {args.mode} observation; not release qualification")
 
 
 if __name__ == "__main__":
