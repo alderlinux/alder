@@ -103,20 +103,29 @@ fn headline(view: &Headline) -> (&'static str, String, String) {
 }
 
 fn hero(view: &OverviewView) -> Result<gtk::Box, ViewError> {
-    let hero = line("hero");
     let (glyph, title, body) = headline(&view.headline);
+    heading(view, glyph, &title, &body)
+}
+
+pub fn heading(
+    view: &OverviewView,
+    glyph: &str,
+    title: &str,
+    body: &str,
+) -> Result<gtk::Box, ViewError> {
+    let hero = line("hero");
     let mark = icon(glyph)?;
     mark.set_valign(gtk::Align::Start);
     mark.add_css_class("mark");
     hero.append(&mark);
     let words = column("words");
     words.set_hexpand(true);
-    let title = label(&title, "headline");
+    let title = label(title, "headline");
     title.set_wrap(true);
     words.append(&title);
     if !body.is_empty() {
         let caption = label("", "explanation");
-        caption.set_markup(&body);
+        caption.set_markup(body);
         caption.set_wrap(true);
         caption.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         words.append(&caption);
@@ -138,7 +147,7 @@ pub fn temperature(milli: i32) -> String {
     format!("{:.0} °C", f64::from(milli) / 1000.0)
 }
 
-fn marker(slot: SeriesSlot) -> gtk::Box {
+pub fn marker(slot: SeriesSlot) -> gtk::Box {
     let dot = line("alder-seg");
     dot.add_css_class(&format!("series-{}", slot.token()));
     dot.set_valign(gtk::Align::Center);

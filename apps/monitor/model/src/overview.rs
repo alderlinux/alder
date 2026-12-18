@@ -28,6 +28,8 @@ pub struct OverviewView {
     pub ranges: [DurationText; 3],
     /// Whole-machine processor tile.
     pub processor: ProcessorCard,
+    /// Processor detail from the same tick and scope partition.
+    pub cpu_page: Result<crate::processor::ProcessorPage, ViewError>,
     /// Memory tile with a segmented bar instead of a time series.
     pub memory: MemoryCard,
     /// Omitted when GPU use cannot be read.
@@ -227,14 +229,17 @@ pub(crate) fn rate(value: BytesPerSec) -> RateText {
 fn percent(value: Permille) -> Percent {
     Percent::from_tenths(u32::from(value.get()))
 }
-fn compact(value: Millis) -> DurationText {
+pub(crate) fn compact(value: Millis) -> DurationText {
     quantity::duration(value, Form::Compact)
 }
 
 /// One headline even if attribution overflows. A partial reading only
 /// suppresses the figures for which there is no evidence.
 pub fn overview(r: &Readings) -> OverviewView {
-    let accounts = r.accounts();
+    with_accounts(r, r.accounts())
+}
+
+pub(crate) fn with_accounts(r: &Readings, accounts: Accounts) -> OverviewView {
     let cpu = &r.processor;
     let processor = ProcessorCard {
         busy: cpu.busy.map(percent),
@@ -299,7 +304,13 @@ pub fn overview(r: &Readings) -> OverviewView {
             processor: cpu.name.clone(),
             cores: cpu.cores,
             memory: memory.total,
-            uptime: cpu.uptime.map(compact),
+            uptime: cpu.uptime.map(|value| {
+                let mut brief = compact(value);
+                if brief.major.unit == quantity::TimeUnit::Day {
+                    brief.minor = None;
+                }
+                brief
+            }),
         },
         headline: r.headline(&accounts),
         ranges: [
@@ -308,6 +319,7 @@ pub fn overview(r: &Readings) -> OverviewView {
             compact(Millis(86_400_000)),
         ],
         processor,
+        cpu_page: r.cpu_page(),
         memory,
         graphics,
         network,

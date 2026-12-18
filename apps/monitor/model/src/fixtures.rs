@@ -3,6 +3,8 @@
 mod apps;
 pub use apps::{after_stop, apps_rust_open};
 mod charts;
+mod processor;
+pub use processor::processor_building;
 mod port;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,6 +34,7 @@ pub fn named(name: &str) -> Option<State> {
     let readings = match name {
         "empty" => return Some(empty()),
         "apps-rust-open" => apps_rust_open()?,
+        "processor-building" => processor_building()?,
         "overview-building" => overview_building()?,
         "overview-quiet" => overview_quiet()?,
         "overview-no-groves" => {
@@ -116,6 +119,7 @@ fn sample(building: bool) -> Option<Readings> {
         now: Timestamp::from_millis(1_800_000_000_000),
         quiet: !building,
         processor: Processor {
+            minute: Default::default(),
             name: Some(Text::new("Ryzen")),
             cores: NonZeroU32::new(12)?,
             busy: Some(Permille::new(if building { 580 } else { 70 }).ok()?),

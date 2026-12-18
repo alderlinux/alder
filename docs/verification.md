@@ -150,6 +150,8 @@ Separate [rollout checks](rfcs/2026-12-14-groves-authority.md#evidence-and-rollo
 | MN9 `history_is_bounded` | `prune` removes every file older than seven days and none newer. | Not written. Planned: property-tested. |
 | MN10 `estimates_never_exceed` | The power attributed to apps and groves sums to no more than the measured draw, and exists only when a draw was measured. | Not written. Planned: property-tested. |
 
+Processor (#358): `stack_top_is_machine_use_at_every_tick` property-tests generated group rates against the host total through minute-ring rollover. `processor_building_has_the_minute_five_figures_and_six_marks` checks the rendered series data point by point. `only_a_nonempty_effective_subset_can_mark_a_core` property-tests effective sets; `quota_is_not_affinity_and_missing_or_full_sets_do_not_mark_cores` checks the quota-only path. `processor_rates_are_per_core_and_detail_needs_the_original_process` exercises sparse IDs, reset and missing counters, processor vs graphics sensors and a reused PID in thread details. `overlapping_scopes_or_rates_above_the_machine_do_not_get_a_split` checks the fallback. Synthetic data, not a proof, a real grove or the full MN2 claim.
+
 Assumed, not shown: that Podman names a container's cgroup `libpod-<id>` (which is how "Other" is recognised when Groves cannot be reached), and each kernel file the RFC marks as not probed (#751 probes them).
 
 ### Editor: no edit is lost, and a system file is written only as it was shown

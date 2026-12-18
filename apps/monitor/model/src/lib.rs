@@ -9,6 +9,7 @@ pub mod fixtures;
 pub use directory::Directory;
 mod groups;
 mod overview;
+pub mod processor;
 mod readings;
 mod sampling;
 pub use sampling::{Sample, Sampler};
