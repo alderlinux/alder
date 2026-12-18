@@ -1,5 +1,7 @@
 //! The two Overview readings from `design/mockups/src/monitor.js`. Both go
 //! through the same attribution, rates and view functions as other readings.
+mod apps;
+pub use apps::{after_stop, apps_rust_open};
 mod charts;
 mod port;
 
@@ -29,6 +31,7 @@ pub fn empty() -> State {
 pub fn named(name: &str) -> Option<State> {
     let readings = match name {
         "empty" => return Some(empty()),
+        "apps-rust-open" => apps_rust_open()?,
         "overview-building" => overview_building()?,
         "overview-quiet" => overview_quiet()?,
         "overview-no-groves" => {
@@ -103,6 +106,7 @@ fn sample(building: bool) -> Option<Readings> {
         },
     ]);
     Some(Readings {
+        tasks: BTreeMap::new(),
         apps,
         groves,
         previous_processes: Some(procs.snapshot().ok()?),

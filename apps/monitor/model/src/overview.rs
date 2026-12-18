@@ -34,6 +34,8 @@ pub struct OverviewView {
     pub graphics: Option<GraphicsCard>,
     /// Transfer rates and connection details.
     pub network: Option<NetworkCard>,
+    /// Full Apps & groves account, from the same partition as the six busiest groups.
+    pub apps: Option<crate::apps::Apps>,
     /// Ranked groups, or the reason process attribution failed.
     pub consumers: Result<Consumers, ProcError>,
     /// Running groves, then inactive ones without usage, independent of the six-row cut.
@@ -219,7 +221,7 @@ pub(crate) fn size_of(used: Bytes, total: Bytes) -> SizeOfText {
         alder_domain::Bytes(total.get()),
     )
 }
-fn rate(value: BytesPerSec) -> RateText {
+pub(crate) fn rate(value: BytesPerSec) -> RateText {
     quantity::rate(Rate::bytes_per_second(value.get()))
 }
 fn percent(value: Permille) -> Percent {
@@ -309,6 +311,7 @@ pub fn overview(r: &Readings) -> OverviewView {
         memory,
         graphics,
         network,
+        apps: crate::apps::Apps::new(r, &accounts),
         consumers: r.consumers(&accounts),
         groves: r.grove_views(&accounts),
         grove_empty: r.groves.empty(),

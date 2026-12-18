@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 
 use alder_domain::quantity::{Percent, SizeOfText, SizeText};
 use alder_proc::{
-    AppScope, Bytes, CgroupPath, Command, CpuLoad, Group, GroupKey, Groups, GroveCgroup, GroveKey,
-    ProcError, ProcessRef, Rates, Usage, attribute, process_rates, rates_between,
+    AppScope, Bytes, BytesPerSec, CgroupPath, Command, CpuLoad, Group, GroupKey, Groups,
+    GroveCgroup, GroveKey, ProcError, ProcessRef, Rates, Usage, attribute, process_rates,
+    rates_between,
 };
 use alder_view::{
     Chip, Figure, IconName, Label, Lead, Level, Meter, Permille, SeriesSlot, Text, Tint, Tone,
@@ -126,10 +127,58 @@ pub enum MemoryUse {
     },
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Totals {
     pub cpu: Option<CpuLoad>,
     pub memory: Option<Bytes>,
+    pub disk: Option<BytesPerSec>,
+    pub network: Option<BytesPerSec>,
+}
+
+impl Totals {
+    pub(crate) fn between(before: Option<(Usage, alder_proc::Millis)>, after: Usage) -> Self {
+        let mut result = Self {
+            memory: Some(after.memory),
+            ..Self::default()
+        };
+        if let Some((old, elapsed)) = before
+            && let Ok(rates) = rates_between(&old, &after, elapsed)
+        {
+            result.cpu = (after.cpu >= old.cpu).then_some(rates.cpu);
+            if after.read >= old.read && after.written >= old.written {
+                result.disk = rates
+                    .read
+                    .zip(rates.written)
+                    .and_then(|(r, w)| r.checked_add(w));
+            }
+            if after.net_rx >= old.net_rx && after.net_tx >= old.net_tx {
+                result.network = rates
+                    .net_rx
+                    .zip(rates.net_tx)
+                    .and_then(|(r, w)| r.checked_add(w));
+            }
+        }
+        result
+    }
+
+    // Never report a partial total for a command or a multi-scope app.
+    pub(crate) fn plus(self, other: Self) -> Self {
+        Self {
+            cpu: self.cpu.zip(other.cpu).and_then(|(a, b)| a.checked_add(b)),
+            memory: self
+                .memory
+                .zip(other.memory)
+                .and_then(|(a, b)| a.checked_add(b)),
+            disk: self
+                .disk
+                .zip(other.disk)
+                .and_then(|(a, b)| a.checked_add(b)),
+            network: self
+                .network
+                .zip(other.network)
+                .and_then(|(a, b)| a.checked_add(b)),
+        }
+    }
 }
 
 pub(crate) struct Accounts {
@@ -138,15 +187,17 @@ pub(crate) struct Accounts {
 }
 
 impl Readings {
-    fn cpu_at(&self, path: &CgroupPath) -> Option<CpuLoad> {
-        let prev = self.previous_cgroups.as_ref()?;
-        let before = prev.lookup(path)?.usage;
-        let after = self.cgroups.lookup(path)?.usage;
-        if after.cpu < before.cpu {
-            return None;
-        }
-        let elapsed = self.cgroups.at.saturating_sub(prev.at);
-        rates_between(&before, &after, elapsed).ok().map(|r| r.cpu)
+    fn counters(&self, path: &CgroupPath) -> Totals {
+        let Some(after) = self.cgroups.lookup(path) else {
+            return Totals::default();
+        };
+        let before = self.previous_cgroups.as_ref().and_then(|prev| {
+            Some((
+                prev.lookup(path)?.usage,
+                self.cgroups.at.saturating_sub(prev.at),
+            ))
+        });
+        Totals::between(before, after.usage)
     }
 
     fn totals(&self, owner: &GroupKey, scopes: &BTreeMap<&CgroupPath, GroupKey>) -> Totals {
@@ -171,18 +222,8 @@ impl Readings {
             {
                 continue;
             }
-            let cpu = self.cpu_at(path);
-            let memory = self.cgroups.lookup(path).map(|r| r.usage.memory);
-            totals = Some(match totals {
-                None => Totals { cpu, memory },
-                Some(Totals {
-                    cpu: old_cpu,
-                    memory: old_memory,
-                }) => Totals {
-                    cpu: old_cpu.zip(cpu).and_then(|(a, b)| a.checked_add(b)),
-                    memory: old_memory.zip(memory).and_then(|(a, b)| a.checked_add(b)),
-                },
-            });
+            let current = self.counters(path);
+            totals = Some(totals.map_or(current, |old| current.plus(old)));
         }
         totals.unwrap_or_default()
     }
@@ -238,7 +279,7 @@ impl Readings {
         }
     }
 
-    fn capacity(&self) -> u64 {
+    pub(crate) fn capacity(&self) -> u64 {
         u64::from(self.processor.cores.get()).saturating_mul(10_000)
     }
 

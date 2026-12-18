@@ -17,7 +17,7 @@ use libadwaita::{gio, glib, prelude::*};
 use crate::model::{Battery, OverviewView, Sample, Sampler};
 
 // #438 replaces this factory with the real bus client, not the fixture port.
-fn groves() -> impl Groves + GroveResources {
+pub fn groves() -> impl Groves + GroveResources {
     groves_core::fake::FakeGroves::unavailable()
 }
 

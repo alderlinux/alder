@@ -34,6 +34,18 @@ impl Style {
 .monitor .alder-side .alder-row:last-child {{ margin-top: {gap}px; }}
 .monitor .machine {{ padding: {gap}px {pad}px; font-size: {small}px; background: @alder-paper-side; color: @alder-ink-2; border-top: {rule}px solid @alder-hairline; border-right: {rule}px solid @alder-hairline; }}
 .monitor .machine .secondary {{ margin-top: {xs}px; color: @alder-ink-3; font-size: {caption}px; }}
+.monitor .apps-tools .process-query {{ margin-right: {pad}px; min-width: {search}px; }}
+.monitor .apps-page {{ padding: {gap}px {inset}px 0; }}
+.monitor .apps-page .alder-th {{ padding-right: {pad}px; }}
+.monitor .apps-page .app-tree {{ margin: {rule}px; }}
+.monitor .apps-page .group-button {{ padding: 0 0 0 {pad}px; border-radius: 0; font-weight: 400; }}
+.monitor .app-parent > image {{ color: @alder-ink-3; }}
+.monitor .apps-page .alder-usage.child {{ padding-left: {child}px; border-top: {rule}px solid @alder-hairline; }}
+.monitor .app-tree .alder-usage.child > image {{ min-width: {toggle}px; min-height: {toggle}px; border-radius: {control}px; background: @alder-fill-2; color: @alder-ink-2; }}
+.monitor .grove-actions image {{ margin-right: {sm}px; color: @alder-ink-2; }}
+.monitor .grove-actions {{ padding: {sm}px {pad}px {sm}px {child}px; background: @alder-fill-2; }}
+.monitor .grove-actions button {{ margin-left: {gap}px; min-height: {toggle}px; padding: 0 {gap}px; font-size: {small}px; }}
+.monitor .app-summary {{ padding: {sm}px 0; margin-top: {gap}px; border-top: {rule}px solid @alder-hairline; }}
 .monitor .overview {{ padding: {block}px {inset}px {inset}px; }}
 .monitor .mark {{ min-width: {tile}px; min-height: {tile}px; -gtk-icon-size: {glyph}px; border-radius: {card}px; background: @alder-ok-soft; color: @alder-ok; }}
 .monitor .words {{ margin: 0 {pad}px; }}
@@ -86,6 +98,8 @@ impl Style {
 .monitor .laptop {{ min-height: {tile}px; padding: 0 {pad}px; }}
 .monitor .laptop image {{ color: @alder-ink-3; margin-right: {gap}px; }}
 "#,
+            child = app("usage-child-inset")?,
+            search = figure * 3.0,
             xs = space("1")?,
             sm = space("2")?,
             block = space("5")?,

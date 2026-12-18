@@ -1,4 +1,4 @@
-//! Kit frame and navigation. Only Overview has a populated page.
+//! Kit frame, navigation and per-window samples.
 use std::{cell::RefCell, rc::Rc};
 
 use alder_ui::widgets::{self, WindowAction};
@@ -25,8 +25,11 @@ pub fn present(
         empty: options.empty.clone(),
         view: RefCell::new(options.overview.clone()),
         active: RefCell::default(),
+        sample: RefCell::new(options.sample.clone()),
+        apps_first: options.apps_first,
     });
-    screen.show(None)?;
+    let initial = options.apps_first.then(|| RowId::new("apps")).transpose()?;
+    screen.show(initial.as_ref())?;
     window.present();
     if !options.fixture {
         let live = screen.clone();
@@ -51,13 +54,21 @@ fn tool(id: &str, name: &str) -> Result<Tool, ViewError> {
     })
 }
 
-fn header(window: &adw::ApplicationWindow, title: Text) -> Result<gtk::Widget, ViewError> {
+fn header(
+    window: &adw::ApplicationWindow,
+    title: Text,
+    tools: Option<&gtk::Box>,
+) -> Result<gtk::Widget, ViewError> {
     let weak = window.downgrade();
     let bar = widgets::header(
         &Header {
             leading: vec![],
             form: HeaderForm::Title(title),
-            trailing: vec![tool("search", "Search")?, tool("menu", "Menu")?],
+            trailing: if tools.is_some() {
+                vec![tool("menu", "Menu")?]
+            } else {
+                vec![tool("search", "Search")?, tool("menu", "Menu")?]
+            },
         },
         |_| {},
         |_| {},
@@ -71,6 +82,11 @@ fn header(window: &adw::ApplicationWindow, title: Text) -> Result<gtk::Widget, V
             }
         },
     );
+    if let Some(tools) = tools
+        && let Some(container) = bar.downcast_ref::<gtk::Box>()
+    {
+        container.insert_child_after(tools, container.first_child().as_ref());
+    }
     Ok(gtk::WindowHandle::builder().child(&bar).build().upcast())
 }
 
@@ -99,6 +115,8 @@ struct Screen {
     empty: model::EmptyState,
     view: RefCell<Option<model::OverviewView>>,
     active: RefCell<Option<Active>>,
+    sample: RefCell<Option<model::Readings>>,
+    apps_first: bool,
 }
 
 struct Active {
@@ -106,6 +124,7 @@ struct Active {
     side: gtk::ScrolledWindow,
     column: gtk::Box,
     page: Option<overview::Page>,
+    apps: Option<Rc<crate::apps::Page>>,
 }
 
 // The Monitor sidebar has one focus stop per row and no trailing actions.
@@ -160,6 +179,72 @@ fn refresh_figures(column: &gtk::Box, old: &Sidebar, new: &Sidebar) -> bool {
 }
 
 impl Screen {
+    fn confirm(self: &Rc<Self>, key: alder_proc::GroveKey) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let dialog = adw::AlertDialog::builder()
+            .heading(format!("Stop {}?", key.as_str()))
+            .body(if self.sample.borrow().is_some() {
+                "This stops the sample grove only."
+            } else {
+                "This stops the programs running in the grove. Unsaved work may be lost."
+            })
+            .build();
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("stop", "Stop grove");
+        dialog.set_response_appearance("stop", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let weak = Rc::downgrade(self);
+        dialog.connect_response(None, move |_, reply| {
+            if reply == "stop"
+                && let Some(screen) = weak.upgrade()
+            {
+                screen.stop(key.clone());
+            }
+        });
+        dialog.present(Some(&window));
+    }
+
+    fn stop(self: &Rc<Self>, key: alder_proc::GroveKey) {
+        let mut sample = self.sample.borrow().clone();
+        if let Some(r) = &mut sample {
+            if model::fixtures::after_stop(r, &key).is_some() {
+                let next = model::overview(r);
+                self.sample.replace(sample);
+                if let Err(error) = self.refresh(Some(next)) {
+                    tracing::warn!(%error,"Cannot refresh sample");
+                }
+            } else {
+                self.stop_failed();
+            }
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        adw::glib::spawn_future_local(async move {
+            let result =
+                adw::gio::spawn_blocking(move || model::apps::stop(&crate::live::groves(), &key))
+                    .await;
+            if !matches!(result, Ok(Ok(())))
+                && let Some(screen) = weak.upgrade()
+            {
+                screen.stop_failed();
+            }
+        });
+    }
+
+    fn stop_failed(&self) {
+        if let Some(window) = self.window.upgrade() {
+            let dialog = adw::AlertDialog::new(
+                Some("Could not stop the grove"),
+                Some("Check its status in Groves."),
+            );
+            dialog.add_response("close", "Close");
+            dialog.present(Some(&window));
+        }
+    }
+
     fn sidebar(self: &Rc<Self>, view: Sidebar, machine: &model::Footer) -> gtk::Box {
         let weak = Rc::downgrade(self);
         let selected = view.selected().cloned();
@@ -230,6 +315,9 @@ impl Screen {
                         button.grab_focus();
                     }
                 }
+                if let Some(apps) = &active.apps {
+                    apps.update(view)?;
+                }
                 if let Some(page) = &active.page {
                     page.update(view)?;
                 }
@@ -243,7 +331,7 @@ impl Screen {
         let Some(window) = self.window.upgrade() else {
             return Ok(());
         };
-        let (side, title, content) = if let Some(view) = self.view.borrow().as_ref() {
+        let (side, title, content, tools) = if let Some(view) = self.view.borrow().as_ref() {
             let nav = view.sidebar.as_ref().map_err(Clone::clone)?;
             let id = selected
                 .or(nav.selected())
@@ -257,10 +345,29 @@ impl Screen {
             let page = (Some(id) == nav.selected())
                 .then(|| overview::Page::new(view))
                 .transpose()?;
-            let content = page.as_ref().map_or_else(
-                || widgets::empty_state(&self.empty, |_| {}),
-                |p| p.root.clone(),
-            );
+            let weak = Rc::downgrade(self);
+            let apps = (id.as_str() == "apps")
+                .then(|| {
+                    crate::apps::Page::new(
+                        view,
+                        self.apps_first,
+                        self.sample.borrow().is_some(),
+                        move |key| {
+                            if let Some(screen) = weak.upgrade() {
+                                screen.confirm(key);
+                            }
+                        },
+                    )
+                })
+                .transpose()?;
+            let tools = apps.as_ref().map(|a| a.tools.clone());
+            let content = if let Some(p) = &page {
+                p.root.clone()
+            } else if let Some(a) = &apps {
+                a.root.clone().upcast()
+            } else {
+                widgets::empty_state(&self.empty, |_| {})
+            };
             let current = Sidebar::new(
                 nav.label().clone(),
                 nav.brand().cloned(),
@@ -277,17 +384,23 @@ impl Screen {
                 side: side.clone(),
                 column,
                 page,
+                apps,
             });
-            (Some(side.upcast()), row.title.clone(), content)
+            (Some(side.upcast()), row.title.clone(), content, tools)
         } else {
             *self.active.borrow_mut() = None;
             (
                 None,
                 Text::new("Monitor"),
                 widgets::empty_state(&self.empty, |_| {}),
+                None,
             )
         };
-        let frame = widgets::app_window(side.as_ref(), &header(&window, title)?, &content);
+        let frame = widgets::app_window(
+            side.as_ref(),
+            &header(&window, title, tools.as_ref())?,
+            &content,
+        );
         frame.add_css_class("monitor");
         window.set_content(Some(&frame));
         Ok(())

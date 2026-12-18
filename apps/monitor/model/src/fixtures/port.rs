@@ -8,6 +8,11 @@ use groves_core::port::{GroveResources, Groves, MilliCores, Row};
 use crate::Directory;
 
 pub(super) fn script(building: bool) -> Option<Directory> {
+    let port = service(building, false)?;
+    Directory::join(port.list().ok()?, port.resources().ok()?)
+}
+
+pub(super) fn service(building: bool, apps: bool) -> Option<FakeGroves> {
     let row = |name: &str, image: &str, state: &str| Row {
         name: name.into(),
         image: image.into(),
@@ -30,11 +35,18 @@ pub(super) fn script(building: bool) -> Option<Directory> {
             "stopped",
         ));
     }
+    if apps {
+        rows.push(row(
+            "sandbox",
+            "quay.io/toolbx-images/debian-toolbox:13",
+            "stopped",
+        ));
+    }
     let port = FakeGroves::new("/Groves", &rows);
     port.set_limits(
         &GroveName::parse("rust").ok()?,
         MilliCores::new(6000),
         NonZeroU64::new(8_000_000_000),
     );
-    Directory::join(port.list().ok()?, port.resources().ok()?)
+    Some(port)
 }

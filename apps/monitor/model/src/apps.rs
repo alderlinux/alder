@@ -1,0 +1,494 @@
+//! The complete process partition behind 14c, independent of the Overview cut.
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, BTreeSet},
+};
+
+use alder_domain::Percent;
+use alder_proc::{GroupKey, GroveKey, ProcRecord};
+use alder_view::{
+    Chip, Column, Figure, IconName, Label, Lead, Level, RowId, Sort, Table, TableRow, Text, Tone,
+    UsageRow, ViewError,
+};
+
+use crate::{
+    Activity, Readings,
+    groups::{Accounts, Totals},
+    overview::rate,
+    size,
+};
+
+#[cfg(test)]
+mod tests;
+
+/// Ask Groves, never the signal port. Refuse a vanished or no longer running row.
+/// # Errors
+/// Propagates lookup and lifecycle failures without a fallback.
+pub fn stop(
+    port: &dyn groves_core::port::Groves,
+    key: &GroveKey,
+) -> Result<(), groves_core::port::PortError> {
+    use groves_core::{
+        kernel::GroveName,
+        port::{GroveState, PortError},
+    };
+    let name = GroveName::parse(key.as_str())
+        .map_err(|error| PortError::Malformed(format!("Invalid grove name: {error:?}")))?;
+    let rows = port.list()?;
+    let mut matching = rows.iter().filter(|r| r.name == name);
+    if matching
+        .next()
+        .is_none_or(|row| row.state != GroveState::Running)
+        || matching.next().is_some()
+    {
+        return Err(PortError::Refused("Grove is no longer running".into()));
+    }
+    port.stop(&name)
+}
+
+/// User choices survive a refresh and follow identities, never row positions.
+#[derive(Clone, Debug, Default)]
+pub struct Choices {
+    /// Groups opened by the person, independently of temporary search matches.
+    pub expanded: BTreeSet<GroupKey>,
+    /// Case-insensitive substring of an app, grove or process name.
+    query: String,
+    collapsed_matches: BTreeSet<GroupKey>,
+    sort: SortBy,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SortBy {
+    column: Option<usize>,
+    descending: bool,
+}
+
+impl Default for SortBy {
+    fn default() -> Self {
+        Self {
+            column: Some(0),
+            descending: true,
+        }
+    }
+}
+
+impl Choices {
+    /// `None` is Name. A new numeric column starts with the largest value.
+    pub fn sort(&mut self, column: Option<usize>) {
+        let descending = if self.sort.column == column {
+            !self.sort.descending
+        } else {
+            column.is_some()
+        };
+        self.sort = SortBy { column, descending };
+    }
+
+    /// A new search reveals matching children but never changes the unfiltered tree.
+    pub fn search(&mut self, query: String) {
+        self.query = query;
+        self.collapsed_matches.clear();
+    }
+
+    /// Toggle one group without closing its neighbours.
+    pub fn toggle(&mut self, key: GroupKey) {
+        if !self.query.trim().is_empty() {
+            if !self.collapsed_matches.remove(&key) {
+                self.collapsed_matches.insert(key);
+            }
+        } else if !self.expanded.remove(&key) {
+            self.expanded.insert(key);
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Line {
+    title: String,
+    detail: Option<String>,
+    lead: Lead,
+    chip: Option<Chip>,
+    totals: Totals,
+    cpu_limit: Option<u64>,
+    memory_limit: Option<alder_proc::Bytes>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Group {
+    key: GroupKey,
+    parent: Line,
+    children: Vec<Line>,
+    grove: Option<Footer>,
+}
+
+/// Actions beneath one expanded grove.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Footer {
+    /// Target from the directory, not a display label.
+    pub key: GroveKey,
+    /// Number accounted to this cgroup, if it was readable.
+    pub processes: Option<u32>,
+    /// Updating groves cannot be stopped here.
+    pub can_stop: bool,
+}
+
+/// One sample with raw sort keys and distinct missing counters.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Apps {
+    groups: Vec<Group>,
+    capacity: u64,
+    /// Counts across the whole sample, unaffected by filtering.
+    pub summary: String,
+}
+
+/// Kit table with identities and the extra in-place grove footers of 14c.
+pub struct View {
+    /// Sortable columns and expanded rows.
+    pub table: Table,
+    /// Group identities for the top-level rows.
+    pub keys: BTreeMap<RowId, GroupKey>,
+    /// Only expanded groves have actions.
+    pub footers: BTreeMap<RowId, Footer>,
+    /// Name is the leading column rather than a numeric figure.
+    pub name_descending: Option<bool>,
+}
+
+fn processes(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "process" } else { "processes" })
+}
+
+fn child(p: &ProcRecord, r: &Readings, build: Option<&Activity>) -> Line {
+    let before = r.previous_processes.as_ref().and_then(|prev| {
+        Some((
+            prev.lookup(p.process)?.usage,
+            r.processes.at().saturating_sub(prev.at()),
+        ))
+    });
+    // Group by the complete command, but do not copy arbitrary command-line
+    // arguments (possibly credentials) into a label or a search result.
+    let title = match build {
+        Some(Activity::Build {
+            process, command, ..
+        }) if *process == p.process => command.as_str(),
+        _ => p
+            .command
+            .as_str()
+            .split_whitespace()
+            .next()
+            .and_then(|s| s.rsplit('/').next())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Process"),
+    };
+    Line {
+        title: title.chars().filter(|c| !c.is_control()).collect(),
+        detail: r
+            .tasks
+            .get(&p.process)
+            .map(|(_, note)| note.as_str().to_owned()),
+        lead: r
+            .tasks
+            .get(&p.process)
+            .map_or(Lead::None, |(icon, _)| Lead::Icon(icon.clone())),
+        chip: None,
+        totals: Totals::between(before, p.usage),
+        cpu_limit: None,
+        memory_limit: None,
+    }
+}
+
+fn children(members: &[ProcRecord], r: &Readings, build: Option<&Activity>) -> Vec<Line> {
+    let mut commands = BTreeMap::new();
+    for p in members {
+        let line = child(p, r, build);
+        commands
+            .entry(p.command.as_str())
+            .and_modify(|(old, n): &mut (Line, usize)| {
+                // Bounded by the length of the source slice.
+                *n = n.saturating_add(1);
+                old.totals = old.totals.plus(line.totals);
+            })
+            .or_insert((line, 1));
+    }
+    commands
+        .into_values()
+        .map(|(mut line, n)| {
+            if n > 1 {
+                line.title.push_str(&format!(" ×{n}"));
+            }
+            line
+        })
+        .collect()
+}
+
+impl Apps {
+    pub(crate) fn new(r: &Readings, accounts: &Accounts) -> Option<Self> {
+        let mut groups = Vec::new();
+        for group in &accounts.groups.as_ref().ok()?.groups {
+            let mut parent = Line {
+                title: String::new(),
+                detail: Some(processes(group.members.len())),
+                lead: Lead::None,
+                chip: None,
+                totals: accounts.totals.get(&group.key).copied().unwrap_or_default(),
+                cpu_limit: None,
+                memory_limit: None,
+            };
+            let mut footer = None;
+            let mut activity = None;
+            match &group.key {
+                GroupKey::App(key) => {
+                    let app = r.apps.get(key)?;
+                    parent.title = app.name.as_str().to_owned();
+                    parent.lead = app.icon.clone().map_or(Lead::None, Lead::App);
+                    let mut parts = Vec::new();
+                    for (count, noun) in [(app.tabs, "tab"), (app.windows, "window")] {
+                        if let Some(n) = count {
+                            parts.push(format!("{n} {noun}{}", if n == 1 { "" } else { "s" }));
+                        }
+                    }
+                    if parts.is_empty() || group.members.len() > 1 {
+                        parts.push(processes(group.members.len()));
+                    }
+                    parent.detail = Some(parts.join(" · "));
+                }
+                GroupKey::Grove(key) => {
+                    let grove = r.groves.running.get(key)?;
+                    activity = Some(&grove.activity);
+                    parent.title = key.as_str().to_owned();
+                    parent.lead = Lead::Grove(grove.monogram, grove.dye);
+                    let updating = r.groves.updating.contains(key);
+                    parent.chip = Some(Chip::Pill {
+                        tone: if updating { Tone::Info } else { Tone::Ok },
+                        text: Text::new(if updating {
+                            "Grove · Updating"
+                        } else {
+                            "Grove · Running"
+                        }),
+                    });
+                    parent.cpu_limit = grove.processor_limit.map(crate::MilliCores::load);
+                    parent.memory_limit = grove.memory_limit;
+                    let mut limits = Vec::new();
+                    if let Some(cpu) = parent.cpu_limit {
+                        limits.push(format!("{} cores", cores(cpu)));
+                    }
+                    if let Some(memory) = parent.memory_limit {
+                        limits.push(size(memory).to_string());
+                    }
+                    parent.detail = Some(if limits.is_empty() {
+                        format!("{} · no limits", processes(group.members.len()))
+                    } else {
+                        format!("Limited in Groves to {}", limits.join(" and "))
+                    });
+                    footer = Some(Footer {
+                        key: key.clone(),
+                        processes: r.cgroups.lookup(&grove.cgroup).map(|g| g.processes),
+                        can_stop: !updating,
+                    });
+                }
+                GroupKey::System => {
+                    if group.members.is_empty() {
+                        continue;
+                    }
+                    parent.title = "System".into();
+                    parent.lead = Lead::Icon(IconName::new("settings").ok()?);
+                }
+            }
+            let children = children(&group.members, r, activity);
+            if group.key == GroupKey::System {
+                parent.totals = children
+                    .iter()
+                    .map(|c| c.totals)
+                    .reduce(Totals::plus)
+                    .unwrap_or_default();
+            }
+            groups.push(Group {
+                key: group.key.clone(),
+                parent,
+                children,
+                grove: footer,
+            });
+        }
+        let n = r.apps.len();
+        let mut summary = format!("{n} app{}", if n == 1 { "" } else { "s" });
+        if r.groves.available() {
+            let stopped = r.groves.stopped;
+            summary.push_str(&format!(
+                "   ·   {} groves running, {stopped} stopped",
+                r.groves.running.len()
+            ));
+        }
+        summary.push_str(&format!(
+            "   ·   {}",
+            processes(r.processes.records().len())
+        ));
+        Some(Self {
+            groups,
+            capacity: r.capacity(),
+            summary,
+        })
+    }
+
+    /// Build a checked table. Sort values numerically before formatting; absent values
+    /// come last in either direction. A child hit reveals its group during a search.
+    /// # Errors
+    /// Rejects malformed row identities and inconsistent columns.
+    pub fn view(&self, choices: &Choices) -> Result<View, ViewError> {
+        let network = self.groups.iter().any(|g| {
+            g.parent.totals.network.is_some()
+                || g.children.iter().any(|c| c.totals.network.is_some())
+        });
+        let mut names = vec!["Processor", "Memory", "Disk"];
+        if network {
+            names.push("Network");
+        }
+        let columns = names
+            .iter()
+            .map(|name| {
+                Ok(Column {
+                    title: Text::new(*name),
+                    sortable: true,
+                    label: Label::new(format!("Sort by {name}"))?,
+                })
+            })
+            .collect::<Result<Vec<_>, ViewError>>()?;
+        let mut order = choices.sort;
+        if order.column.is_some_and(|i| i >= columns.len()) {
+            order = SortBy::default();
+        }
+        let sort = order.column.map(|column| Sort {
+            column,
+            descending: order.descending,
+        });
+        let query = choices.query.trim().to_lowercase();
+        let mut groups: Vec<_> = self.groups.iter().enumerate().collect();
+        groups.sort_by(|(_, a), (_, b)| order.compare(&a.parent, &b.parent));
+        let mut keys = BTreeMap::new();
+        let mut footers = BTreeMap::new();
+        let mut rows = Vec::new();
+        for (i, group) in groups {
+            let parent_hit = group.parent.title.to_lowercase().contains(&query);
+            let mut matches: Vec<_> = group
+                .children
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| parent_hit || c.title.to_lowercase().contains(&query))
+                .collect();
+            if !parent_hit && matches.is_empty() {
+                continue;
+            }
+            let expanded = if query.is_empty() {
+                choices.expanded.contains(&group.key)
+            } else {
+                !choices.collapsed_matches.contains(&group.key)
+            };
+            let row = group
+                .parent
+                .row(format!("group-{i}"), self.capacity, network)?;
+            keys.insert(row.id.clone(), group.key.clone());
+            let mut children = Vec::new();
+            if expanded {
+                if let Some(f) = &group.grove {
+                    footers.insert(row.id.clone(), f.clone());
+                }
+                matches.sort_by(|(_, a), (_, b)| order.compare(a, b));
+                for (j, c) in matches {
+                    children.push(c.row(format!("child-{i}-{j}"), self.capacity, network)?);
+                }
+            }
+            rows.push(TableRow {
+                row,
+                children,
+                expanded,
+            });
+        }
+        let table = Table::new(Label::new("Apps and groves")?, columns, rows, sort)?;
+        Ok(View {
+            table,
+            keys,
+            footers,
+            name_descending: order.column.is_none().then_some(order.descending),
+        })
+    }
+}
+
+impl SortBy {
+    fn compare(self, a: &Line, b: &Line) -> Ordering {
+        let direction = |ord: Ordering| if self.descending { ord.reverse() } else { ord };
+        let Some(column) = self.column else {
+            return direction(a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+        };
+        let value = |t: Totals| match column {
+            0 => t.cpu.map(|n| n.get()),
+            1 => t.memory.map(|n| n.get()),
+            2 => t.disk.map(|n| n.get()),
+            _ => t.network.map(|n| n.get()),
+        };
+        match (value(a.totals), value(b.totals)) {
+            (Some(x), Some(y)) => direction(x.cmp(&y)),
+            (x, y) => y.cmp(&x),
+        }
+        .then_with(|| a.title.cmp(&b.title))
+    }
+}
+
+/// A core reading in units of one ten-thousandth of a core.
+pub fn cores(load: u64) -> String {
+    // Split the fixed-point representation at four decimal places.
+    format!("{}.{:04}", load.div_euclid(10_000), load.rem_euclid(10_000))
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_owned()
+}
+
+fn figure(value: Option<String>, sub: Option<String>) -> Figure {
+    Figure {
+        level: if value.is_some() {
+            Level::Normal
+        } else {
+            Level::Low
+        },
+        text: Text::new(value.as_deref().unwrap_or("—")),
+        sub: sub.map(Text::new),
+        meter: None,
+    }
+}
+
+impl Line {
+    fn row(&self, id: String, capacity: u64, network: bool) -> Result<UsageRow, ViewError> {
+        let t = self.totals;
+        let cpu = t
+            .cpu
+            .zip(self.cpu_limit)
+            .map(|(used, limit)| format!("{} of {} cores", cores(used.get()), cores(limit)));
+        let memory = self.memory_limit.map(|limit| format!("of {}", size(limit)));
+        let mut figures = vec![
+            figure(
+                t.cpu.map(|v| Percent::of(v.get(), capacity).to_string()),
+                cpu,
+            ),
+            figure(t.memory.map(|v| size(v).to_string()), memory),
+            figure(t.disk.map(|v| rate(v).to_string()), None),
+        ];
+        if network {
+            figures.push(figure(t.network.map(|v| rate(v).to_string()), None));
+        }
+        let mut label = self.title.clone();
+        for (name, f) in ["processor", "memory", "disk", "network"]
+            .iter()
+            .zip(&figures)
+        {
+            label.push_str(&format!(", {name} {}", f.text.as_str()));
+            if let Some(sub) = &f.sub {
+                label.push_str(&format!(" {}", sub.as_str()));
+            }
+        }
+        Ok(UsageRow {
+            id: RowId::new(id)?,
+            title: Text::new(&self.title),
+            detail: self.detail.as_ref().map(Text::new),
+            lead: self.lead.clone(),
+            chip: self.chip.clone(),
+            label: Label::new(label)?,
+            figures,
+        })
+    }
+}

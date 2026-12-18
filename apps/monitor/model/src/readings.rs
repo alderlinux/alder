@@ -36,6 +36,8 @@ pub struct Readings {
     pub apps: BTreeMap<AppKey, App>,
     /// Identities and limits from the same Groves lookup.
     pub groves: crate::Directory,
+    /// Optional task descriptions and glyphs from the source, not guessed from argv.
+    pub tasks: BTreeMap<ProcessRef, (IconName, Text)>,
     /// Processes at the end of the sampling interval.
     pub processes: ProcSnapshot,
     /// Earlier process counters, matched by PID and start time.
