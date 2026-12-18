@@ -403,10 +403,14 @@ dependencies = [
 name = "alder-monitor"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
  "alder-domain",
  "alder-log",
  "alder-monitor-model",
+ "alder-tokens",
  "alder-ui",
+ "alder-view",
  "libadwaita",
  "tracing",
 ]

@@ -1,0 +1,264 @@
+//! Presentation of the model's headline and machine cards. No sampling here.
+use alder_monitor_model::{Headline, MilliCores, OverviewView, VideoMemory};
+use alder_ui::widgets;
+use alder_view::{IconName, SeriesSlot, ViewError};
+use libadwaita::{glib::markup_escape_text, gtk, prelude::*};
+
+pub fn label(text: &str, class: &str) -> gtk::Label {
+    let label = gtk::Label::new(Some(text));
+    label.set_xalign(0.0);
+    label.add_css_class(class);
+    label
+}
+
+pub fn column(class: &str) -> gtk::Box {
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.add_css_class(class);
+    column
+}
+
+pub fn line(class: &str) -> gtk::Box {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    line.add_css_class(class);
+    line
+}
+
+pub fn icon(name: &str) -> Result<gtk::Image, ViewError> {
+    Ok(widgets::icon(&IconName::new(name)?))
+}
+
+pub fn quota(limit: MilliCores) -> String {
+    (f64::from(limit.0.get()) / 1000.0).to_string()
+}
+
+pub fn count(n: u32, unit: &str) -> String {
+    let plural = if n == 1 { "" } else { "s" };
+    format!("{n} {unit}{plural}")
+}
+
+// Only the supporting line is markup; all names and commands in it are data.
+fn headline(view: &Headline) -> (&'static str, String, String) {
+    match view {
+        Headline::Building {
+            grove,
+            limit,
+            command,
+            started,
+            processor_free,
+            memory_free,
+        } => {
+            let title = format!(
+                "The {} grove is building, using all {} of its cores",
+                grove.as_str(),
+                quota(*limit)
+            );
+            let command = markup_escape_text(command.as_str());
+            let free = match processor_free {
+                Some(cpu) => format!(
+                    "Everything else\nhas room: <b>{cpu}</b> of the processor and <b>{memory_free}</b> of memory are free."
+                ),
+                None => format!("<b>{memory_free}</b> of memory is free."),
+            };
+            (
+                "hammer",
+                title,
+                format!("<tt>{command}</tt> started {started}. {free}"),
+            )
+        }
+        Headline::Smooth {
+            most_memory,
+            idle_grove,
+        } => {
+            let mut body = String::from("Nothing is working hard.");
+            if let Some(app) = most_memory {
+                let name = markup_escape_text(app.name.as_str());
+                let tabs = app
+                    .tabs
+                    .map(|n| format!(" for {}", count(n, "tab")))
+                    .unwrap_or_default();
+                body.push_str(&format!(
+                    " {name} is using the most memory, <b>{}</b>{tabs}.",
+                    app.used
+                ));
+            }
+            if let Some(grove) = idle_grove {
+                body.push_str(&format!(
+                    " The {} grove is idle.",
+                    markup_escape_text(grove.as_str())
+                ));
+            }
+            ("leaf", "Everything’s running smoothly".into(), body)
+        }
+        Headline::AtLimit { grove, limit } => (
+            "gauge",
+            format!(
+                "The {} grove has reached its limit of {} cores",
+                grove.as_str(),
+                quota(*limit)
+            ),
+            String::new(),
+        ),
+        Headline::Overview => ("gauge", "Overview".into(), String::new()),
+    }
+}
+
+fn hero(view: &OverviewView) -> Result<gtk::Box, ViewError> {
+    let hero = line("hero");
+    let (glyph, title, body) = headline(&view.headline);
+    let mark = icon(glyph)?;
+    mark.set_valign(gtk::Align::Start);
+    mark.add_css_class("mark");
+    hero.append(&mark);
+    let words = column("words");
+    words.set_hexpand(true);
+    let title = label(&title, "headline");
+    title.set_wrap(true);
+    words.append(&title);
+    if !body.is_empty() {
+        let caption = label("", "explanation");
+        caption.set_markup(&body);
+        caption.set_wrap(true);
+        caption.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        words.append(&caption);
+    }
+    hero.append(&words);
+    let ranges = line("ranges");
+    ranges.set_valign(gtk::Align::Start);
+    for (i, duration) in view.ranges.iter().enumerate() {
+        let button = gtk::ToggleButton::with_label(&duration.to_string());
+        button.set_active(i == 0);
+        button.set_sensitive(false);
+        ranges.append(&button);
+    }
+    hero.append(&ranges);
+    Ok(hero)
+}
+
+pub fn temperature(milli: i32) -> String {
+    format!("{:.0} °C", f64::from(milli) / 1000.0)
+}
+
+fn card(
+    slot: SeriesSlot,
+    hint: Option<String>,
+    value: Option<String>,
+    suffix: &str,
+    detail: &str,
+) -> gtk::Box {
+    let card = column("metric");
+    card.add_css_class("panel");
+    let top = line("metric-head");
+    let dot = line("alder-seg");
+    dot.add_css_class(&format!("series-{}", slot.token()));
+    dot.set_valign(gtk::Align::Center);
+    top.append(&dot);
+    let name = label(&slot.token().to_uppercase(), "eyebrow");
+    name.set_hexpand(true);
+    top.append(&name);
+    if let Some(hint) = hint {
+        top.append(&label(&hint, "secondary"));
+    }
+    card.append(&top);
+    let reading = line("reading");
+    reading.append(&label(value.as_deref().unwrap_or("—"), "value"));
+    if value.is_some() && !suffix.is_empty() {
+        let suffix = label(suffix, "suffix");
+        suffix.set_valign(gtk::Align::End);
+        reading.append(&suffix);
+    }
+    card.append(&reading);
+    let detail = label(detail, "secondary");
+    detail.set_wrap(true);
+    card.append(&detail);
+    card
+}
+
+fn cards(view: &OverviewView) -> gtk::Box {
+    let cards = line("metrics");
+    cards.set_homogeneous(true);
+    let cpu = &view.processor;
+    let mut details = count(cpu.cores.get(), "core");
+    if let Some(speed) = cpu.speed {
+        details.push_str(&format!(" · {:.1} GHz", f64::from(speed.get()) / 1000.0));
+    }
+    cards.append(&card(
+        SeriesSlot::Processor,
+        cpu.temperature.map(|v| temperature(v.get())),
+        cpu.busy.map(|v| v.to_string()),
+        "",
+        &details,
+    ));
+    let memory = &view.memory;
+    cards.append(&card(
+        SeriesSlot::Memory,
+        Some(memory.total.to_string()),
+        memory.in_use.map(|v| v.to_string()),
+        "in use",
+        &format!("{} free · {} cache", memory.free, memory.cache),
+    ));
+    if let Some(gpu) = &view.graphics {
+        let mut details = gpu.name.as_str().to_owned();
+        match gpu.memory {
+            Some(VideoMemory::UsedOf(v)) => details.push_str(&format!(" · {v}")),
+            Some(VideoMemory::Used(v)) => details.push_str(&format!(" · {v}")),
+            None => {}
+        }
+        cards.append(&card(
+            SeriesSlot::Graphics,
+            gpu.temperature.map(|v| temperature(v.get())),
+            Some(gpu.busy.to_string()),
+            "",
+            &details,
+        ));
+    }
+    if let Some(net) = &view.network {
+        let details = [
+            net.up.map(|v| format!("{v} up")),
+            net.name.as_ref().map(|n| n.as_str().to_owned()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+        cards.append(&card(
+            SeriesSlot::Network,
+            net.connection.as_ref().map(|c| c.as_str().to_owned()),
+            net.down.map(|v| v.to_string()),
+            "down",
+            &details,
+        ));
+    }
+    cards
+}
+
+pub fn page(view: &OverviewView) -> Result<gtk::Widget, ViewError> {
+    let page = column("overview");
+    page.append(&hero(view)?);
+    page.append(&cards(view));
+    page.append(&crate::rows::lists(view)?);
+    Ok(gtk::ScrolledWindow::builder().child(&page).build().upcast())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alder_monitor_model::{fixtures, overview};
+
+    #[test]
+    fn names_in_the_supporting_line_are_not_markup() {
+        let mut view = overview(&fixtures::overview_quiet().unwrap());
+        let Headline::Smooth {
+            most_memory: Some(app),
+            ..
+        } = &mut view.headline
+        else {
+            panic!("missing leader")
+        };
+        app.name = alder_view::Text::new("A&B <test>");
+        let (icon, _, caption) = headline(&view.headline);
+        assert_eq!(icon, "leaf");
+        assert!(caption.contains("A&amp;B &lt;test&gt;"));
+        assert!(caption.contains("<b>4.2 GB</b> for 14 tabs"));
+        assert!(caption.ends_with("The rust grove is idle."));
+    }
+}

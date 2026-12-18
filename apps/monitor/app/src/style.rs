@@ -1,0 +1,128 @@
+//! Monitor-specific layout. Colours (including series markers) follow the kit.
+use alder_tokens::Tokens;
+use libadwaita::gtk;
+
+pub struct Style {
+    pub size: (i32, i32),
+    css: String,
+}
+
+impl Style {
+    pub fn load() -> Result<Self, String> {
+        let t = Tokens::load()?;
+        let app = |key| t.app(key).ok_or_else(|| format!("missing app.{key}"));
+        let space = |key| t.space(key).ok_or_else(|| format!("missing space.{key}"));
+        let inset = space("8")?;
+        let pad = space("4")?;
+        let gap = space("3")?;
+        let figure = app("usage-col-width")?;
+        let side = app("sidebar-width")? + 2.0 * app("sidebar-pad")?;
+        let width = side + inset * 2.0 + 4.0 * (figure + pad) * 2.0 + gap * 3.0;
+        let height = app("header-height")?
+            + app("usage-row-height")? * 8.0
+            + app("core-height")?
+            + app("chart-height")?
+            + inset * 3.0
+            + app("table-head-height")?;
+        let css = format!(
+            r#"
+.monitor {{ font-size: {body}px; font-variant-numeric: tabular-nums; }}
+.monitor .alder-header {{ padding-left: {inset}px; }}
+.monitor .alder-header .alder-title {{ font-size: {heading}px; }}
+.monitor .alder-header .alder-tool:disabled, .monitor .alder-header .alder-tool:disabled image {{ opacity: 1; filter: none; color: @alder-ink-3; }}
+.monitor .alder-side .alder-badge {{ background: none; padding: 0; color: @alder-ink-3; font-size: {small}px; }}
+.monitor .alder-side .alder-row:last-child {{ margin-top: {gap}px; }}
+.monitor .machine {{ padding: {gap}px {pad}px; font-size: {small}px; background: @alder-paper-side; color: @alder-ink-2; border-top: {rule}px solid @alder-hairline; border-right: {rule}px solid @alder-hairline; }}
+.monitor .machine .secondary {{ margin-top: {xs}px; color: @alder-ink-3; font-size: {caption}px; }}
+.monitor .overview {{ padding: {block}px {inset}px {inset}px; }}
+.monitor .mark {{ min-width: {tile}px; min-height: {tile}px; -gtk-icon-size: {glyph}px; border-radius: {card}px; background: @alder-ok-soft; color: @alder-ok; }}
+.monitor .words {{ margin: 0 {pad}px; }}
+.monitor .headline {{ font-size: {headline}px; font-weight: 650; }}
+.monitor .explanation {{ margin-top: {sm}px; font-size: {large}px; color: @alder-ink-2; }}
+.monitor .ranges {{ padding: {edge}px; border-radius: {control}px; background: @alder-fill-2; }}
+.monitor .ranges button:disabled {{ padding: 0 {gap}px; min-height: {toggle}px; background: none; color: @alder-ink-2; opacity: 1; filter: none; font-weight: 500; }}
+.monitor .ranges button:checked {{ background: @alder-paper-raised; color: @alder-ink; box-shadow: 0 0 0 {rule}px @alder-hairline; }}
+.monitor .panel {{ background: @alder-paper-raised; border-radius: {card}px; box-shadow: 0 0 0 {rule}px @alder-hairline; }}
+.monitor .metrics {{ margin: {block}px 0 {block}px; }}
+.monitor .metric {{ padding: {pad}px; min-height: {metric}px; margin: 0 {half_gap}px; }}
+.monitor .metric-head .alder-seg {{ min-width: {sm}px; min-height: {sm}px; margin-right: {sm}px; border-radius: {xs}px; }}
+.monitor .eyebrow {{ color: @alder-ink-3; font-size: {caption}px; font-weight: 620; }}
+.monitor .metric-head .eyebrow, .monitor .suffix, .monitor .open-groves {{ color: @alder-ink-2; }}
+.monitor .reading {{ margin-top: {sm}px; margin-bottom: {xs}px; }}
+.monitor .reading .suffix {{ margin: 0 0 {xs}px {xs}px; }}
+.monitor .value {{ font-size: {display}px; font-weight: 620; }}
+.monitor .secondary, .monitor .faint {{ color: @alder-ink-2; font-size: {small}px; }}
+.monitor .faint {{ color: @alder-ink-3; margin-right: {xs}px; }}
+.monitor .strong {{ font-weight: 580; }}
+.monitor .group-title {{ min-height: {group}px; padding-bottom: {xs}px; }}
+.monitor .consumers {{ margin-right: {gap}px; }}
+.monitor .details {{ margin-left: {gap}px; }}
+.monitor .details .panel + .group-title {{ margin-top: {gap}px; }}
+.monitor .consumers .group-title {{ padding-right: {pad}px; }}
+.monitor .figure-title {{ min-width: {figure}px; margin-left: {gap}px; }}
+.monitor .panel:not(.metric) > box + box {{ border-top: {rule}px solid @alder-hairline; }}
+.monitor .alder-usage {{ padding: 0 {pad}px; }}
+.monitor .alder-usage > image {{ min-width: {lead}px; }}
+.monitor .alder-usage .alder-mono {{ min-width: {lead}px; min-height: {lead}px; font-size: {title}px; border-radius: {control}px; }}
+.monitor .alder-usage .alder-udetail, .monitor .alder-meter {{ margin-top: {xs}px; }}
+.monitor .open-groves {{ padding: 0 {xs}px; min-width: {group}px; min-height: {group}px; }}
+.monitor .grove {{ padding: {gap}px {pad}px; }}
+.monitor .grove-name .strong {{ margin: 0 {sm}px; }}
+.monitor .grove-name .alder-mono {{ min-width: {display}px; min-height: {display}px; font-size: {large}px; }}
+.monitor .limits {{ margin-top: {sm}px; }}
+.monitor .limit:first-child {{ margin-right: {sm}px; }}
+.monitor .limit:last-child {{ margin-left: {sm}px; }}
+.monitor .laptop {{ min-height: {tile}px; padding: 0 {pad}px; }}
+.monitor .laptop image {{ color: @alder-ink-3; margin-right: {gap}px; }}
+"#,
+            xs = space("1")?,
+            sm = space("2")?,
+            block = space("5")?,
+            rule = app("row-gap")?,
+            edge = app("seg-gap")?,
+            caption = t.type_size("caption"),
+            small = t.type_size("small"),
+            body = t.type_size("body"),
+            large = t.type_size("body-lg"),
+            title = t.type_size("title"),
+            headline = t.type_size("heading") + space("1")?,
+            heading = t.type_size("heading"),
+            half_gap = gap / 2.0,
+            display = t.type_size("display"),
+            tile = app("mono-lg")?,
+            glyph = app("app-icon")?,
+            card = t.radius("card"),
+            control = t.radius("control"),
+            toggle = app("pathbar-crumb-height")?,
+            metric = app("chart-height")? + inset,
+            group = app("window-control")?,
+            lead = app("row-height")?,
+        );
+        Ok(Self {
+            size: (width.round() as i32, height.round() as i32),
+            css,
+        })
+    }
+
+    pub fn install(&self) {
+        let Some(display) = gtk::gdk::Display::default() else {
+            return;
+        };
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(&self.css);
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+        );
+        #[cfg(any(debug_assertions, feature = "fixture"))]
+        {
+            let theme = gtk::IconTheme::for_display(&display);
+            theme.add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../data/icons"));
+            theme.add_search_path(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../design/assets/app-icons"
+            ));
+        }
+    }
+}
