@@ -78,17 +78,59 @@ at each guest memory size, and record the first observed difference. An
 installer success screen is a separate result from booting the target alone.
 
 For a **local installer VM**, keep `inst.noshell` and the NIC absent. Before
-committing storage, try Ctrl+Alt+F1 and guest Alt+Tab to select
-`packaging-log` by name, then Ctrl+Alt+F6 to return to WebUI. The [stock
-console](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/data/tmux.conf#L3-L29)
-uses separate views. [Payloads](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/modules/payloads/__main__.py#L20-L22)
+committing storage, check which views are available. On December 18 the
+6 GiB guest listed `packaging-log` as window 6 but could not select it.
+The [stock console](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/data/tmux.conf#L3-L29)
+creates that view, but the [restricted service](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/data/systemd/anaconda-noshell.service)
+removes the usual bindings and binds only 1–5 for selection. Do not work
+around that restriction. We stopped before changing storage. Both disk
+hashes matched and the bystander still booted independently. The private
+installation wrapper expected a changed target and failed its assertion;
+this observation is **not** a new cancellation receipt or installation. [Payloads](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/modules/payloads/__main__.py#L20-L22)
 logs the [bootc output](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/modules/payloads/payload/rpm_ostree/installation.py#L797-L808);
 [program.log does not](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/core/util.py#L353-L375).
-Observe during deployment, before reboot. Record only the operation and a
-non-identifying error category. Never export the log or capture console
-screenshots. If the view or decisive line is missing, leave the cause unknown.
-`Bootc deploy complete` means the subprocess returned successfully, not that
-later mounts, account setup, installation or boot succeeded.
+Never export logs or capture console screenshots. Without a decisive
+observation the cause remains unknown.
+
+### Separate test-only observer (#1065)
+
+[Source](diagnostic/observer.py) and synthetic tests only. **Not yet run in
+an installer.** Require separate review before using this recipe. Do not
+change the normal runtime, installed image, boot arguments, existing tmux
+bindings, SELinux or trust policy. Keep all builder and guest restrictions
+above. No shell, service forwarding, input device, shared storage or log
+transport. Stock Anaconda may itself keep logs on the disposable target.
+
+1. In a fresh **offline disposable builder** verify the original runtime and
+   release manifest identities independently of their tags. Use only the
+   three tracked files under `diagnostic/` as a separate build context with
+   `--pull=never --network=none --layers=false`. Give the derivative a fresh
+   private name and record its identity. Inspect its delta: just the Python
+   file, [service](diagnostic/alder-private-observer.service) and wants link.
+   Use it only for `--bootc-ref`, **never** for the installer payload. Repeat
+   the independent inspection above. Check the two live command-line flags
+   `rd.live.image` and `inst.noshell`, service isolation, dedicated output VT
+   and absence of all observer files from the release. Stop on disagreement.
+2. Repeat cancellation on these exact bytes and profile. On the new disks,
+   too, require `OBSERVER_STARTED`, `LOG_OPEN` and `MODULE_INIT` on the
+   dedicated output-only VT8 **before** commitment. Return to the WebUI and
+   review the entire plan. A missing, contested or inaccessible VT, skipped
+   unit, missing marker, timeout or unsafe source is a stop, not a reason to
+   relax the controls. The observer reads a pinned, private root-owned log
+   using the [Payloads logging format](https://github.com/rhinstaller/anaconda/blob/9be834bf2500afddedee3f8f4b3496a474241c32/pyanaconda/modules/common/__init__.py#L45-L66).
+3. Record only the stage and fixed labels. `DEPLOY_STARTED` precedes setup;
+   `COMMAND_STAGE` precedes invocation; `OUTPUT` identifies a framed bootc
+   line. Labels appear once, not once per error. A path and `NO_SPACE` on
+   **different** records need not be related. Even the same-line label or a
+   low free-byte sample on live `/var/tmp` after the command marker does not
+   identify the backing filesystem, exhausted resource or cause. `DEPLOY_RETURNED`
+   means the subprocess returned successfully, not that later installation
+   or boot succeeded. Never infer success from silence or an old VT screen.
+   Unknown formats, file changes (including undetected rapid truncate/refill),
+   partial lines, any limit, termination or missing output are inconclusive.
+4. Run all disk-preservation and independent boot checks even on failure.
+   Discard the diagnostic media and synthetic state. Confirm any remedy with
+   a new inspected **uninstrumented** candidate, starting with cancellation.
 
 ## What was checked
 
