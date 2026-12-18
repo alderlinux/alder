@@ -149,8 +149,10 @@ pub struct App {
     pub scopes: BTreeSet<CgroupPath>,
     /// Display name, not a process name.
     pub name: Text,
-    /// Icon from the catalogue.
+    /// Kit artwork for the design fixtures.
     pub icon: Option<IconName>,
+    /// Desktop-entry names can contain dots and capitals, unlike kit icons.
+    pub desktop_icon: Option<alder_apps::IconName>,
     /// Known window count.
     pub windows: Option<u32>,
     /// Known tab count.

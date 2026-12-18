@@ -1,6 +1,8 @@
-# Monitor Overview · #352 and #353
+# Monitor Overview
 
-These are GTK windows running with **sample data**, not a live machine or an Alder session. The default launch still shows “No readings yet”. See [the source probes](sources.md) for the separate question of which counters can be read.
+## Fixed samples · #352 and #353
+
+These GTK windows use **sample data**, not a live machine or an Alder session. Even `--fixture empty` runs without a worker. See [the source probes](sources.md) for the separate question of which counters can be read.
 
 | Fixture | Light | Warm charcoal | Design reference |
 | --- | --- | --- | --- |
@@ -29,3 +31,15 @@ done
 - #351's model and the shared quantity formatters are authoritative. Fractional GB below one appear in MB; 1.0 GB prints as 1 GB. The quiet sidebar shows 200 and 300 KB/s rather than 0.2 and 0.3 MB/s. Quiet Terminal (0.3%) precedes rust (0.1%). Grove CPU use reflects the actual fixture counters: 0.096 cores for busy work and 0.012 for each quiet grove, not 0.1. The temperature has no fan caption: the model has no fan source.
 
 For #352, in a private Sway session with a test `dev.alderlinux.Groves.desktop` on `XDG_DATA_DIRS`, Tab and Enter on Open Groves and each of the two chevrons recorded three launches. Tab and Enter from Overview selected the empty Apps & groves page. This did not exercise an installed Groves, a container or real sampling.
+
+## Live window · #354
+
+| No fixture | Light | Warm charcoal | Reference |
+| --- | --- | --- | --- |
+| Development machine, isolated Fedora containers | [No non-loopback interface](live-light.png) | [Interface present](live-charcoal.png) | [14-monitor-overview.png](../../../../design/mockups/14-monitor-overview.png) |
+
+On 18 December the default build ran without a fixture under headless Sway (1300×828, GTK Cairo, grim, WSL2, 32 logical CPUs). Compare the processor trace, used memory, disk activity and `/` capacity. The light run used `--network=none`; in charcoal the network card shows a measured zero after a burst. Neither container had a systemd desktop app scope, UPower battery or a grove. The live layout omits missing cards and redistributes their width. There is no assumption of a build, idle machine, processor model or installed release. No memory split is drawn when the sums do not reconcile. Graphics, temperature, fans, power draw and actual grove integration were not wired here.
+
+With the light Overview open, four seconds after launch, the change in fields 14 + 15 of `/proc/<pid>/stat` for Monitor was **73 ticks** at 100 Hz over **60.007 s**: **1.22% of one core**. An earlier networked charcoal check was 21 ticks in 12.004 s (1.75%). Development profile with debug info disabled, during local checks. These are observations, not the reference-machine comparison, background budget or a real Alder session.
+
+`cargo test --locked -p alder-monitor-model sampling` replays four snapshots of development-machine CPU ticks, memory and non-loopback traffic. Scope identities, desktop entry, battery and storage counters in the other tests are synthetic. The model groups two scopes with nested processes into one desktop row. Live reads use the catalogue refreshed once a minute, per-scope counters, and up to 60 one-second rates. A missing or late observation breaks the trace; no history is written.

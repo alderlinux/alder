@@ -113,8 +113,22 @@ fn consumers(view: &OverviewView) -> Result<gtk::Box, ViewError> {
     let panel = column("panel");
     match &view.consumers {
         Ok(rows) => {
+            if rows.using_most.is_empty() {
+                panel.append(&label("No app scopes found", "secondary"));
+            }
             for (index, row) in rows.using_most.iter().enumerate() {
-                panel.append(&widgets::usage_row(&usage(index, row)?, false));
+                let usage = widgets::usage_row(&usage(index, row)?, false);
+                if let Some(name) = &row.desktop_icon {
+                    // Desktop theme names need not be kit IconNames (e.g. org.example.Editor).
+                    let line = line("desktop-app");
+                    let image = gtk::Image::from_icon_name(name.as_str());
+                    line.append(&image);
+                    usage.set_hexpand(true);
+                    line.append(&usage);
+                    panel.append(&line);
+                } else {
+                    panel.append(&usage);
+                }
             }
         }
         Err(_) => panel.append(&label("Process readings unavailable", "secondary")),
@@ -249,26 +263,51 @@ fn laptop(view: &Laptop) -> Result<gtk::Box, ViewError> {
     Ok(panel)
 }
 
-pub fn lists(view: &OverviewView) -> Result<gtk::Grid, ViewError> {
-    let grid = gtk::Grid::builder().column_homogeneous(true).build();
-    let right = column("details");
-    let bar = heading("GROVES");
-    bar.append(&open_button(
-        "Open Groves",
-        "arrow-up-right",
-        Some("Open Groves"),
-    )?);
-    right.append(&bar);
-    let groves = column("panel");
-    for row in &view.groves {
-        groves.append(&grove(row, view.processor.cores.get())?);
+pub struct Lists {
+    pub grid: gtk::Grid,
+    devices: gtk::Box,
+}
+
+impl Lists {
+    pub fn new(view: &OverviewView) -> Result<Self, ViewError> {
+        let grid = gtk::Grid::builder().column_homogeneous(true).build();
+        let right = column("details");
+        let bar = heading("GROVES");
+        bar.append(&open_button(
+            "Open Groves",
+            "arrow-up-right",
+            Some("Open Groves"),
+        )?);
+        right.append(&bar);
+        let groves = column("panel");
+        for row in &view.groves {
+            groves.append(&grove(row, view.processor.cores.get())?);
+        }
+        if !view.groves.is_empty() {
+            right.append(&groves);
+        }
+        let devices = column("devices");
+        right.append(&devices);
+        grid.attach(&right, 3, 0, 2, 1);
+        Ok(Self { grid, devices })
     }
-    right.append(&groves);
-    right.append(&heading("THIS LAPTOP"));
-    right.append(&laptop(&view.laptop)?);
-    grid.attach(&consumers(view)?, 0, 0, 3, 1);
-    grid.attach(&right, 3, 0, 2, 1);
-    Ok(grid)
+
+    pub fn update(&self, view: &OverviewView) -> Result<(), ViewError> {
+        let left = consumers(view)?;
+        if let Some(old) = self.grid.child_at(0, 0) {
+            self.grid.remove(&old);
+        }
+        self.grid.attach(&left, 0, 0, 3, 1);
+        let panel = laptop(&view.laptop)?;
+        while let Some(child) = self.devices.first_child() {
+            self.devices.remove(&child);
+        }
+        if panel.first_child().is_some() {
+            self.devices.append(&heading("THIS LAPTOP"));
+            self.devices.append(&panel);
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

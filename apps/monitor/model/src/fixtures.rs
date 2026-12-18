@@ -315,6 +315,7 @@ impl Records {
                     scopes: BTreeSet::from([path]),
                     name: Text::new(name),
                     icon: IconName::new(key).ok(),
+                    desktop_icon: None,
                     windows,
                     tabs,
                 },
