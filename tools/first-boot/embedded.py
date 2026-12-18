@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import re
+from typing import NamedTuple
 
 TAG = "localhost/alder:private-8198625"
 TAR = "application/vnd.oci.image.layer.v1.tar"
@@ -23,8 +24,20 @@ def digest(data):
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+class Inspection(NamedTuple):
+    local: str
+    config: str
+    largest_tar_bytes: int
+
+
 def verify(store, expected):
     """Return the local manifest and config digests, never a substitute source."""
+    result = inspect_store(store, expected)
+    return result.local, result.config
+
+
+def inspect_store(store, expected):
+    """Also report the largest declared uncompressed layer, not a RAM floor."""
     require(re.fullmatch(r"sha256:[0-9a-f]{64}", expected), "invalid source digest")
     images = store / "overlay-images"
     [row] = json.loads((images / "images.json").read_bytes())
@@ -66,7 +79,14 @@ def verify(store, expected):
         record = by_id.pop(cursor)
         require(layer["mediaType"] == TAR, "unexpected local format")
         require(diff == layer["digest"] == record["diff-digest"], "wrong layer")
-        require(layer["size"] == record["diff-size"], "wrong layer size")
+        size = layer["size"]
+        require(
+            type(size) is int
+            and type(record["diff-size"]) is int
+            and size == record["diff-size"]
+            and size >= 0,
+            "wrong layer size",
+        )
         cursor = record.get("parent")
     require(not cursor, "extra parent")
-    return local, config
+    return Inspection(local, config, max(layer["size"] for layer in layers))

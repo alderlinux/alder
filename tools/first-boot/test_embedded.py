@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from embedded import TAG, TAR, digest, verify
+from embedded import TAG, TAR, digest, inspect_store, verify
 
 
 def encode(obj):
@@ -71,6 +71,28 @@ class Embedded(unittest.TestCase):
         self.assertEqual(verify(self.store, self.expected), (self.local, self.config))
         with self.assertRaises(ValueError):
             verify(self.store, self.local)
+
+    def test_measure_uncompressed_peak_not_gzip_or_sum(self):
+        result = inspect_store(self.store, self.expected)
+        self.assertEqual(result.largest_tar_bytes, 7)
+        self.assertEqual((result.local, result.config), (self.local, self.config))
+
+    def test_largest_layer_need_not_be_last(self):
+        self.manifest["layers"][-1]["size"] = 3
+        self.records[-1]["diff-size"] = 3
+        self.save_local()
+        self.layers.write_bytes(encode(self.records))
+        self.assertEqual(inspect_store(self.store, self.expected).largest_tar_bytes, 4)
+
+    def test_invalid_local_sizes_even_when_equal(self):
+        for size, stored in ((7, 6), (-1, -1), (True, 1), (1, True), (7.0, 7)):
+            with self.subTest(size=size, stored=stored):
+                self.manifest["layers"][-1]["size"] = size
+                self.records[-1]["diff-size"] = stored
+                self.save_local()
+                self.layers.write_bytes(encode(self.records))
+                with self.assertRaisesRegex(ValueError, "wrong layer size"):
+                    inspect_store(self.store, self.expected)
 
     def test_tag_and_row_are_not_evidence(self):
         self.original.write_bytes(b"tampered")
