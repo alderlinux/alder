@@ -94,9 +94,10 @@ observation the cause remains unknown.
 
 ### Separate test-only observer (#1065)
 
-[Source](diagnostic/observer.py), synthetic tests and one [unbooted inspection
-control](#inspection-control-19-december-2026). **Not yet run in an
-installer.** Require separate review before using this recipe. Do not
+[Source](diagnostic/observer.py), synthetic tests, an [unbooted inspection
+control](#inspection-control-19-december-2026) and a [pre-commit WebUI
+check](#pre-commit-webui-check-19-december-2026). **Observer readiness is
+unverified.** Require separate review before using this recipe. Do not
 change the normal runtime, installed image, boot arguments, existing tmux
 bindings, SELinux or trust policy. Keep all builder and guest restrictions
 above. No shell, service forwarding, input device, shared storage or log
@@ -191,6 +192,43 @@ comparison above. Discarded the control without booting it. No cancellation,
 installation or diagnosis follows. The comparison helper is tested on
 synthetic directories and inspect records; no run of it on a real installer
 is claimed here.
+
+### Pre-commit WebUI check, 19 December 2026
+
+A **different** private diagnostic ISO measured 4,466,049,024 bytes. Before
+assembly, an earlier private version of the comparison checked the three
+build IDs against inspection records, the execution configuration and the
+mounted stock and diagnostic images. It compared 161,365 inherited paths,
+with three permitted ancestor directory time changes. Checked the new files
+and relative service link and their absence from the release. This was not
+an execution of the later tracked Python helper. The release, stock runtime
+and observer source revisions were the same as for the preceding control.
+
+Reconciled the source archive, upstream image descriptors and reviewed
+contexts with the builder inputs. A separate no-NIC inspector verified the
+read-only ISO, both boot entries, observer and defaults, original and local
+manifests, configuration and 67-layer chain. The largest declared layer was
+again 5,321 MiB. Rechecked the private copy before any rehearsal guest.
+
+A private adaptation of the [fixed SCSI pair](drives.py) used KVM, four
+vCPUs, **6 GiB** (not the CLI's `--kvm` memory setting), fresh plain OVMF,
+no NIC and no host shares. The Fedora Linux 45 WebUI showed no networks and
+no destination selected. The picker offered only two unchecked disks of the
+same model, not the DVD. Matched **both full WWNs** and capacities before
+and after rescan. Selected only the 68.7 GB blank disk, not the 17.2 GB EFI
+bystander. Rechecked the full target WWN on its card and at final review.
+The plan named only that disk: 629 MB EFI, 2.15 GB ext4 `/boot`, encrypted
+Btrfs `/` and `/home` on the same third partition. Used disposable local
+account and encryption values. Chose Reboot and confirmed loss of progress
+**before erasing anything**. Both whole-file hashes, sizes and identities
+matched. The bystander booted independently read-only before and after.
+
+The headless display did not provide a live operator view of VT8. No
+console screenshots were taken. **Readiness unknown**, not evidence that
+the service failed. Stopped at the operator prompt without issuing a
+cancellation receipt. No deployment or cold boot followed. A new run needs
+live confirmation of the three status labels as well as the disk review;
+repeat both on fresh disks before any installation.
 
 ## What was checked
 
