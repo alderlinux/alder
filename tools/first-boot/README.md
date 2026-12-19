@@ -94,8 +94,9 @@ observation the cause remains unknown.
 
 ### Separate test-only observer (#1065)
 
-[Source](diagnostic/observer.py) and synthetic tests only. **Not yet run in
-an installer.** Require separate review before using this recipe. Do not
+[Source](diagnostic/observer.py), synthetic tests and one [unbooted inspection
+control](#inspection-control-19-december-2026). **Not yet run in an
+installer.** Require separate review before using this recipe. Do not
 change the normal runtime, installed image, boot arguments, existing tmux
 bindings, SELinux or trust policy. Keep all builder and guest restrictions
 above. No shell, service forwarding, input device, shared storage or log
@@ -105,7 +106,8 @@ transport. Stock Anaconda may itself keep logs on the disposable target.
    release manifest identities independently of their tags. Use only the
    three tracked files under `diagnostic/` as a separate build context with
    `--pull=never --network=none --layers=false`. Give the derivative a fresh
-   private name and record its identity. Inspect its delta: just the Python
+   private name and record its identity. Inspect its [whole filesystem and
+   execution configuration](#comparing-the-live-images): just the Python
    file, [service](diagnostic/alder-private-observer.service) and wants link.
    Use it only for `--bootc-ref`, **never** for the installer payload. Repeat
    the independent inspection above. Check the two live command-line flags
@@ -131,6 +133,64 @@ transport. Stock Anaconda may itself keep logs on the disposable target.
 4. Run all disk-preservation and independent boot checks even on failure.
    Discard the diagnostic media and synthetic state. Confirm any remedy with
    a new inspected **uninstrumented** candidate, starting with cancellation.
+
+### Comparing the live images
+
+Do this **inside the offline disposable builder**, before assembly. A
+successful build or one extra layer alone is not a file comparison. Reconcile
+stock, derivative and payload IDs from separate `--iidfile` outputs with the
+corresponding `podman image inspect` records and independently recorded
+manifest digests. Check the build contexts against the reviewed sources, not
+just local tags. No observer paths may occur in the release payload.
+
+Use [runtime_delta.py](runtime_delta.py) outside the three-file derivative
+context. With containers stopped, mount only the two trusted images via
+`podman image mount` in that guest. No binds, nested mounts or concurrent
+writers. In a private builder script:
+
+```python
+# stock_info and diagnostic_info are the individual Podman inspect records.
+# All three paths are absolute pathlib.Paths inside the disposable builder.
+import runtime_delta
+
+runtime_delta.check_images(stock_info, diagnostic_info)
+compared, directory_times = runtime_delta.compare(stock_root, diagnostic_root, context)
+```
+
+The comparison checks inherited path types, owners, modes, device IDs,
+extended attributes, non-directory link counts and hardlink groups, link
+text and regular-file bytes. It permits modification-time changes only on
+ancestor directories of additions. A new wants directory may contain only
+the expected relative link. The two new regular files must be root-owned
+0644 and match the reviewed context. This compares visible files, **not**
+raw layer encodings, inode numbers, access times, creation times or image
+history. It cannot authenticate the inputs. Unmount the views on exit.
+Stop on any exception or unexplained difference; never print a raw exception
+or private image record into public evidence.
+
+### Inspection control, 19 December 2026
+
+Built the [pinned release source](../../docs/evidence/first-boot/builder-inputs.md)
+at `8198625`, stock runtime at `0d10aa8` and the separate observer context at
+`d7dd2e8`. The dependency stage needed HTTPS access to the Fedora 45 updates
+archive for headers matching the pinned kernel. The release build retained
+the kernel-module stages. Disabled the guest route before building the
+observer derivative and assembling the **4,466,044,928-byte** private ISO.
+No signing or release claim.
+
+The first no-NIC inspection stopped on a malformed expected digest: the
+private template had prepended `sha256:` to an already qualified value.
+Corrected the template, not the source of the expectation. A fresh inspector
+on the same read-only bytes checked both boot entries, exact observer files
+and link, defaults, original and local manifests, configuration and the
+67-layer chain. Layer 66 was the largest declared uncompressed layer at
+5,321 MiB rounded down. This is not a live free-space measurement.
+
+That build checked one extra layer and the intended files, **not** the full
+comparison above. Discarded the control without booting it. No cancellation,
+installation or diagnosis follows. The comparison helper is tested on
+synthetic directories and inspect records; no run of it on a real installer
+is claimed here.
 
 ## What was checked
 
