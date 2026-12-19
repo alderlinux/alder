@@ -196,25 +196,39 @@ review receipt contain private identifiers. Never upload or commit them.
 
 ```sh
 # Point helper at this checkout's tools/first-boot/rehearse.py.
-python3 -B "$helper" cancel "$iso" --kvm
+python3 -B "$helper" cancel "$iso" --kvm --scsi
 # Separately, after review, from the same private directory:
-python3 -B "$helper" boot "$iso" --kvm
+python3 -B "$helper" boot "$iso" --kvm --scsi
 ```
 
 Omit `--kvm` from **both** commands for TCG. Answer the operator prompts
 from a terminal. Type `FAIL` for an observed failure; stop or give no answer
 for an unknown result. Closing the VM or receiving exit zero proves nothing.
 
-In the local GTK window identify **ALDER-TARGET (64 GiB)** by size and serial,
-not disk order. Leave **DO-NOT-SELECT (16 GiB)** unselected. Both disks are
-writable so an unintended write can be detected. Stop if the presentation is
-ambiguous, the medium is selectable, or review shows unexpected changes.
-The [equal-size negative control](../../docs/evidence/first-boot/identity.md)
-found that WebUI 90 did **not** display the Virtio block serials. A host-side
-serial or a guest name such as `vda` is not an on-screen match. If the check
-cannot be completed, reboot without committing and answer `FAIL`; do not
-issue or reuse a receipt. The comparison uses separate disposable files, not
-a geometry change to this CLI.
+Read the two identifiers the helper prints **before** entering the GTK
+window. Check that there is no preselection, only the two expected disks
+are offered, and the installation DVD is not a destination. Both disks are
+writable to detect an unintended change. Identify the **64 GiB** blank target
+by its capacity and the complete identifier on screen. Leave the **16 GiB**
+bystander unselected. Repeat the match after rescan, on the selected card
+and at final review; inspect the entire target-only plan. Do not infer disk
+identity from order, model, a suffix or a guest name such as `sda`.
+
+- `--scsi` uses Virtio SCSI with distinct synthetic world wide names (WWNs)
+  and identical model descriptions. Match the **full target WWN**. The
+  bystander has the lower address. The disks keep their identities on
+  independent boots. This is a controlled test configuration, not a fix for
+  missing identifiers in the picker.
+- Without `--scsi` both devices use Virtio block. Match the **full serial**.
+  The [equal-size control](../../docs/evidence/first-boot/identity.md)
+  found **no visible block serial** in WebUI 90. A host-side serial alone
+  does not pass this check. That separate control used two 64 GiB disks.
+
+If a check cannot be completed, reboot without committing and answer `FAIL`;
+do not issue or reuse a receipt. Use the same flags for both commands.
+The v2 receipt binds the media, CPU/RAM profile, disk capacities, controller
+and device identities. Earlier receipts are not accepted. For any change,
+use a fresh private directory and repeat inspection and cancellation.
 
 - `cancel`: cancel **in the guest before commitment**, then shut it down. Both
   disk hashes must match. Only confirm `CANCELLED` after checking the
@@ -239,6 +253,13 @@ to a private temporary marker file. A failed installation still needs the
 post-checks. Record redacted stage results and observations; disk hashes
 compare final logical contents, not writes later undone. Secure Boot,
 signing, updates and rollback are not tested.
+
+**SCSI calibration, 19 December 2026.** With the same relocated EFI tools
+as below, two independent read-only SCSI boots of a newly prepared 16 GiB
+bystander passed with identical whole-file hashes. A one-byte change in its
+data partition changed the hash but not the third successful boot. Discarded
+the disks and firmware. This tests the independent bystander path only; it
+is not an installer run, target boot or cancellation receipt.
 
 **Calibration, 18 December 2026.** With the GRUB and mtools binaries and
 modules relocated to private paths, exercised `prepare` and `verify` on

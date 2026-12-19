@@ -68,6 +68,28 @@ class Rehearsal(unittest.TestCase):
         self.confirm.assert_called_once()
         review.require_cancel(review.receipt(self.identity, False))
 
+    def test_scsi_requires_its_own_cancel_and_rechecks_efi_on_failure(self):
+        with self.assertRaisesRegex(ValueError, 'review mismatch'):
+            rehearse.rehearse('boot', self.iso, scsi=True)
+        review.RECEIPT.write_bytes(b'cancel-v1 tcg6 ' + self.identity)
+        with self.assertRaisesRegex(ValueError, 'review mismatch'):
+            rehearse.rehearse('boot', self.iso)
+        self.run_vm.assert_not_called()
+        self.check_efi.assert_not_called()
+        review.RECEIPT.unlink()
+        rehearse.rehearse('cancel', self.iso, scsi=True)
+        for options in ({}, {'scsi': True, 'kvm': True}):
+            with self.assertRaisesRegex(ValueError, 'review mismatch'):
+                rehearse.rehearse('boot', self.iso, **options)
+        self.run_vm.assert_called_once()
+        self.child.wait.return_value = 1
+        with self.assertRaisesRegex(ValueError, 'media QEMU'):
+            rehearse.rehearse('boot', self.iso, scsi=True)
+        self.assertEqual(self.run_vm.call_count, 2)
+        self.assertEqual(self.check_efi.call_count, 4)
+        for invocation in self.check_efi.call_args_list:
+            self.assertEqual(invocation.kwargs, {'scsi': True})
+
     def test_identity_mismatch_before_any_vm(self):
         for size, digest in [(len(self.media) + 2048, self.digest), (len(self.media), '0' * 64)]:
             review.EXPECTED.write_text(f"{size} {digest}\n")
@@ -144,6 +166,15 @@ class Rehearsal(unittest.TestCase):
         self.assertNotIn("SHA256", self.output.getvalue())
 
     def test_exact_media_and_cold_boot_arguments(self):
+        self.check_arguments(scsi=False)
+
+    def test_exact_scsi_media_and_cold_boot_arguments(self):
+        review.RECEIPT.write_bytes(review.receipt(self.identity, False, scsi=True))
+        self.check_arguments(scsi=True)
+        self.assertIn('WWN 5000000000001234 (64 GiB)', self.output.getvalue())
+        self.assertIn('WWN 5000000000009876 (16 GiB)', self.output.getvalue())
+
+    def check_arguments(self, scsi):
         # Independent allowlist at the subprocess boundary, not the command builder.
         common = [
             "/usr/bin/qemu-system-x86_64", "-no-user-config", "-nodefaults",
@@ -157,10 +188,19 @@ class Rehearsal(unittest.TestCase):
             "-drive", "if=none,id=target,format=raw,file=target.raw",
             "-device", "virtio-blk-pci,drive=target,serial=ALDER-TARGET",
         ]
+        other = 'virtio-blk-pci,drive=other,serial=DO-NOT-SELECT'
+        if scsi:
+            target[2:] = [
+                '-device', 'virtio-scsi-pci,id=storage',
+                '-device', ('scsi-hd,bus=storage.0,channel=0,scsi-id=1,lun=0,drive=target,'
+                            'vendor=TestVM,product=LocalDisk,serial=ALDER-TARGET,wwn=0x5000000000001234'),
+            ]
+            other = ('scsi-hd,bus=storage.0,channel=0,scsi-id=0,lun=0,drive=other,'
+                     'vendor=TestVM,product=LocalDisk,serial=DO-NOT-SELECT,wwn=0x5000000000009876')
         media = common + ["-drive", "if=pflash,unit=1,format=raw,file=media-vars.fd"] + target + [
             "-no-reboot",
             "-drive", "if=none,id=other,format=raw,file=bystander.raw",
-            "-device", "virtio-blk-pci,drive=other,serial=DO-NOT-SELECT",
+            "-device", other,
             "-drive", "if=none,id=cd,media=cdrom,format=raw,readonly=on,file=media.iso",
             "-device", "ide-cd,drive=cd,bootindex=1",
         ]
@@ -191,7 +231,7 @@ class Rehearsal(unittest.TestCase):
             return self.child
 
         self.run_vm.side_effect = inspect
-        rehearse.rehearse("boot", self.iso)
+        rehearse.rehearse("boot", self.iso, scsi=scsi)
         self.assertEqual(self.run_vm.call_count, 3)
         self.assertEqual(self.confirm.call_count, 3)
 

@@ -7,9 +7,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import drives
+
 DISK = 'bystander.raw'
 GIB = 1024**3
-SIZE = 16 * GIB
+SIZE = drives.OTHER.gib * GIB
 MARKER = 'ALDER-BYSTANDER-EFI-OK'
 
 
@@ -49,7 +51,7 @@ def prepare(directory):
             volume.unlink()
 
 
-def verify(directory, code, template, run_vm):
+def verify(directory, code, template, run_vm, *, scsi=False):
     """Read-only, one drive, plain firmware and no inherited installer variables."""
     disk = (directory / DISK).lstat()
     if not stat.S_ISREG(disk.st_mode) or disk.st_size != SIZE:
@@ -65,7 +67,8 @@ def verify(directory, code, template, run_vm):
             '-drive', f'if=pflash,unit=0,format=raw,readonly=on,file={code}',
             '-drive', 'if=pflash,unit=1,format=raw,file=vars.fd',
             '-drive', f'if=none,id=other,format=raw,readonly=on,file=../{DISK}',
-            '-device', 'virtio-blk-pci,drive=other,serial=DO-NOT-SELECT',
+            *drives.controller(scsi),
+            '-device', drives.OTHER.device(scsi),
         ]
         if run_vm(args, work, {'HOME': temp}, seconds=90):
             raise ValueError('bystander firmware boot failed')

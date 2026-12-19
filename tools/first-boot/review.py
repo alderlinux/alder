@@ -1,11 +1,14 @@
 """Private operator records for a trusted local First Boot workspace."""
 
+import hashlib
 import os
 import re
 import select
 import stat
 import sys
 from pathlib import Path
+
+import drives
 
 EXPECTED = Path("expected.iso.txt")
 RECEIPT = Path("reviewed.cancel")
@@ -38,8 +41,12 @@ def expected():
     return record
 
 
-def receipt(identity, kvm):
-    return (b"cancel-v1 kvm32 " if kvm else b"cancel-v1 tcg6 ") + identity
+def receipt(identity, kvm, *, scsi=False):
+    fields = ["kvm32" if kvm else "tcg6", *drives.controller(scsi)]
+    for disk in (drives.TARGET, drives.OTHER):
+        fields.extend([str(disk.gib), disk.device(scsi)])
+    profile = hashlib.sha256("\0".join(fields).encode()).hexdigest()
+    return f"cancel-v2 {profile} ".encode() + identity
 
 
 def require_cancel(record):

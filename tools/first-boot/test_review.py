@@ -3,8 +3,10 @@
 import contextlib
 import io
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
+import drives
 import review
 
 
@@ -14,6 +16,15 @@ class Review(unittest.TestCase):
         self.tty = self.enterContext(patch('sys.stdin'))
         self.select = self.enterContext(patch('select.select'))
         self.select.return_value = ([self.tty], [], [])
+
+    def test_profile_includes_both_capacities_and_assigned_identities(self):
+        record = review.receipt(b'fixture', True, scsi=True)
+        for name in ('TARGET', 'OTHER'):
+            disk = getattr(drives, name)
+            for change in ({'gib': 32}, {'wwn': '5000000000000000'},
+                           {'serial': 'CHANGED'}, {'address': 2}):
+                with patch.object(drives, name, replace(disk, **change)):
+                    self.assertNotEqual(review.receipt(b'fixture', True, scsi=True), record)
 
     def test_only_explicit_stage_confirmation_accepted(self):
         self.tty.readline.return_value = 'CANCELLED\n'
