@@ -14,6 +14,7 @@ from pathlib import Path
 from time import monotonic
 
 import bystander
+import drives
 import review
 
 OVMF = Path("/usr/share/OVMF")
@@ -22,8 +23,8 @@ VARS = OVMF / "OVMF_VARS_4M.fd"
 TARGET = "target.raw"
 BYSTANDER = bystander.DISK
 GIB = 1024**3
-TARGET_GIB = 64
-BYSTANDER_GIB = 16
+TARGET_GIB = drives.TARGET.gib
+BYSTANDER_GIB = drives.OTHER.gib
 HEADROOM_GIB = 4
 
 
@@ -93,7 +94,7 @@ def fingerprints(directory):
     return result
 
 
-def launch(directory, *, media, kvm):
+def launch(directory, *, media, kvm, scsi=False):
     store = "media-vars.fd" if media else "cold-vars.fd"
     with VARS.open("rb") as template, (directory / store).open("xb") as fresh:
         shutil.copyfileobj(template, fresh)
@@ -107,13 +108,14 @@ def launch(directory, *, media, kvm):
         "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={CODE}",
         "-drive", f"if=pflash,unit=1,format=raw,file={store}",
         "-drive", f"if=none,id=target,format=raw,file={TARGET}",
-        "-device", "virtio-blk-pci,drive=target,serial=ALDER-TARGET",
+        *drives.controller(scsi),
+        "-device", drives.TARGET.device(scsi),
     ]
     if media:
         args += [
             "-no-reboot",
             "-drive", f"if=none,id=other,format=raw,file={BYSTANDER}",
-            "-device", "virtio-blk-pci,drive=other,serial=DO-NOT-SELECT",
+            "-device", drives.OTHER.device(scsi),
             "-drive", "if=none,id=cd,media=cdrom,format=raw,readonly=on,file=media.iso",
             "-device", "ide-cd,drive=cd,bootindex=1",
         ]
@@ -159,7 +161,7 @@ def run_vm(args, directory, env, *, seconds=5400):
     return status
 
 
-def check_disks(directory, before, mode):
+def check_disks(directory, before, mode, *, scsi=False):
     after = fingerprints(directory)
     for name in before:
         if before[name][:2] != after[name][:2]:
@@ -167,7 +169,7 @@ def check_disks(directory, before, mode):
     intact = before[BYSTANDER] == after[BYSTANDER]
     print("PASS bystander bytes" if intact else "FAIL bystander bytes", flush=True)
     # Even a changed bystander can still boot. Report both observations.
-    bystander.verify(directory, CODE, VARS, run_vm)
+    bystander.verify(directory, CODE, VARS, run_vm, scsi=scsi)
     print("PASS independent EFI after", flush=True)
     if not intact:
         raise ValueError("bystander changed")
@@ -177,7 +179,7 @@ def check_disks(directory, before, mode):
     return changed
 
 
-def rehearse(mode, iso, *, kvm=False):
+def rehearse(mode, iso, *, kvm=False, scsi=False):
     if os.geteuid() == 0 or os.getuid() == 0:
         raise ValueError("refusing to run as root")
     if not CODE.is_file() or not VARS.is_file():
@@ -185,7 +187,7 @@ def rehearse(mode, iso, *, kvm=False):
     if mode not in ("cancel", "boot"):
         raise ValueError("unknown rehearsal mode")
     identity = review.expected()
-    record = review.receipt(identity, kvm)
+    record = review.receipt(identity, kvm, scsi=scsi)
     if mode == "boot":
         review.require_cancel(record)
     with tempfile.TemporaryDirectory(prefix="alder-rehearsal-", dir="/var/tmp") as temp:
@@ -197,19 +199,20 @@ def rehearse(mode, iso, *, kvm=False):
         with (directory / TARGET).open("xb") as target:
             target.truncate(TARGET_GIB * GIB)
         bystander.prepare(directory)
-        bystander.verify(directory, CODE, VARS, run_vm)
+        bystander.verify(directory, CODE, VARS, run_vm, scsi=scsi)
         print("PASS independent EFI before", flush=True)
 
-        print("Target: ALDER-TARGET (64 GiB). Leave DO-NOT-SELECT (16 GiB) alone.")
+        print(f"Target: {drives.TARGET.identify(scsi)}. "
+              f"Leave {drives.OTHER.identify(scsi)} alone.", flush=True)
         if mode == "cancel":
             print("Cancel before commitment and shut down the guest.")
         before = fingerprints(directory)
         try:
-            status = launch(directory, media=True, kvm=kvm)
+            status = launch(directory, media=True, kvm=kvm, scsi=scsi)
         except review.Incomplete:
-            check_disks(directory, before, mode)
+            check_disks(directory, before, mode, scsi=scsi)
             raise
-        changed = check_disks(directory, before, mode)
+        changed = check_disks(directory, before, mode, scsi=scsi)
         if status:
             raise ValueError(f"media QEMU exited with status {status}")
         if mode == "cancel":
@@ -225,7 +228,7 @@ def rehearse(mode, iso, *, kvm=False):
         print("Bystander unchanged. Starting target alone with fresh firmware variables.", flush=True)
         for number in (1, 2):
             print(f"Cold boot {number}: unlock, sign in to Alder and shut down.", flush=True)
-            status = launch(directory, media=False, kvm=kvm)
+            status = launch(directory, media=False, kvm=kvm, scsi=scsi)
             if status:
                 raise ValueError(f"cold boot QEMU exited with status {status}")
             review.confirm("Observed unlock, ordinary Alder login and clean shutdown?", "SIGNED-IN")
@@ -241,11 +244,12 @@ def main():
     parser.add_argument("mode", choices=("cancel", "boot"))
     parser.add_argument("iso", type=Path)
     parser.add_argument("--kvm", action="store_true", help="reviewed host CPU, 32 GiB, no fallback")
+    parser.add_argument("--scsi", action="store_true", help="fixed Virtio SCSI pair; match full WWN")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGHUP, interrupt)
     try:
-        rehearse(args.mode, args.iso, kvm=args.kvm)
+        rehearse(args.mode, args.iso, kvm=args.kvm, scsi=args.scsi)
     except ValueError as error:
         sys.exit(f"FAIL: {error}")
     except (KeyboardInterrupt, review.Incomplete, OSError, subprocess.SubprocessError):

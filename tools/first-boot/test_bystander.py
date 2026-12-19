@@ -16,6 +16,22 @@ class Bystander(unittest.TestCase):
         with self.disk.open('xb') as disk:
             disk.truncate(bystander.SIZE)
 
+    def test_scsi_boot_preserves_bystander_identity_without_target(self):
+        def inspect(args, work, env, seconds):
+            self.assertEqual(args.count('-drive'), 3)
+            self.assertEqual(args[-6:], [
+                '-drive', 'if=none,id=other,format=raw,readonly=on,file=../bystander.raw',
+                '-device', 'virtio-scsi-pci,id=storage',
+                '-device', ('scsi-hd,bus=storage.0,channel=0,scsi-id=0,lun=0,drive=other,'
+                            'vendor=TestVM,product=LocalDisk,serial=DO-NOT-SELECT,wwn=0x5000000000009876'),
+            ])
+            self.assertNotIn('target', str(args))
+            self.assertNotIn('media.iso', str(args))
+            (work / 'marker').write_text(bystander.MARKER)
+            return 0
+
+        bystander.verify(self.directory, Path('/code'), self.template, inspect, scsi=True)
+
     def test_requires_fresh_firmware_isolation_and_successful_marker(self):
         def inspect(args, work, env, seconds):
             self.assertEqual(seconds, 90)
