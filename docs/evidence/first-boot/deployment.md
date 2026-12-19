@@ -2,6 +2,8 @@
 
 Private [#1065](https://github.com/alderlinux/alder/issues/1065) diagnosis, not media for distribution. This continues the [failed installation](rehearsal.md) with the same source commit, **not** the same ISO as that earlier report. No physical disks, guest network, host shares, SSH, forwarded services, development overlay or changes to the installed payload. All credentials and files are disposable. Public evidence omits digests, account fields, serials and raw logs.
 
+A [later diagnostic run](#deployment-space-error--december-19) on different bytes observed a `/var/tmp` path and a no-space error on the same bootc output line. The earlier two-memory-size comparison below is not that test.
+
 ## What changed
 
 The December 15 comparison used **one** independently inspected, uninstrumented image built in the disposable Fedora builder from the `release` target at `8198625` with the [separate installer runtime](../../../tools/first-boot/runtime) at `0d10aa8`. The payload was built with `--layers=false`. The ISO is 4,453,496,832 bytes. That is neither an installed size nor the scratch space needed while deploying a layer. The [inspection](media.md#two-manifest-representations) checked the original and local manifests, configuration and 67 ordered layers. The largest declared uncompressed layer is **5,300 MiB** rounded down (layer 66 of 67); the last layer is only 94 MiB rounded down.
@@ -52,3 +54,25 @@ for c in aac flac libmp3lame libopus ac3 invalid; do p sine=d=0.1 "$c"; done
 RPM queries found the native codec and VA driver packages, NVIDIA libraries, Broadcom wireless and the checked graphics, audio and wireless firmware groups. `modinfo -F vermagic` matched the running kernel release for `nvidia`, `nvidia-drm`, `nvidia-modeset`, `nvidia-uvm` and `wl`. Zram swap was present. The Flatpak extra codecs runtime was not installed offline. No claim of module loading, device support, accelerated or graphical playback, Flatpak playback or [hardware qualification](https://github.com/alderlinux/alder/issues/590).
 
 **Verdict:** this private configuration can deploy offline and sign in twice. It does not resolve the smaller guest's failure, establish a minimum memory requirement, pass the complete desktop walk, or qualify a public image. No Secure Boot, signed updates, rollback, reinstall or physical-device testing.
+
+## Deployment space error · December 19
+
+**A 6 GiB offline guest reached software installation and reported no space on a line naming `/var/tmp`.** This is a failure, not a successful installation with a reporting problem. The WebUI's network warning was about sending an error report.
+
+Used the [independently inspected 4,466,049,024-byte diagnostic ISO](../../../tools/first-boot/README.md#pre-commit-webui-check-19-december-2026), not the December 15 ISO. Same release source at `8198625`, `--layers=false`, separate test-only live observer, no observer in the release. Its largest declared uncompressed layer was **5,321 MiB**, layer 66 of 67. Used a private four-vCPU KVM adaptation with fresh plain OVMF, a read-only installer DVD, no network or host shares, `inst.noshell`, local WebUI and the fixed 64/16 GiB SCSI pair. No console screenshots or raw logs. The earlier headless check did not authorize this attempt.
+
+1. **Fresh cancellation.** Rechecked the media and booted the synthetic bystander independently. A live operator confirmed `OBSERVER_STARTED`, `LOG_OPEN` and `MODULE_INIT` on the dedicated output-only VT8. Returned to Welcome. No network, no preselection, only the two expected disks. Matched both full WWNs and capacities before and after rescan, and the blank target again on its selected card and at final review. Rebooted before erasure. Both whole files, sizes and identities matched and the bystander booted independently again. Only then recorded cancellation for these bytes and this profile.
+2. **Fresh installation.** Started over with new disks, verified the same media, cancellation record, bystander boot and all three live readiness labels. Repeated the disk checks. The plan named only the blank target: 629 MB EFI, 2.15 GB ext4 `/boot` and encrypted Btrfs `/` and `/home` on one third partition. Used an ordinary disposable account with root disabled. Committed at 23:18 UTC. Storage configuration completed. The WebUI reported 67 layers and 7.7 GB during software installation, then a critical error by 23:21.
+3. **Live observation.** The operator read these additional [fixed labels](../../../tools/first-boot/diagnostic/observer.py) in display order. They are not log lines. Each appears at most once; several can come from a single record, ordered alphabetically within it.
+
+   ```text
+   DEPLOY_STARTED  COMMAND_STAGE  OUTPUT  LAYERS
+   VAR_TMP_BELOW_64_MIB_AFTER_COMMAND_MARKER
+   ERROR  GET_BLOB  NO_SPACE  VAR_TMP_PATH  VAR_TMP_PATH_AND_NO_SPACE_SAME_LINE
+   ```
+
+4. **After failure.** Returned to the WebUI, confirmed installation failed and chose Reboot. File identities and sizes matched. The target bytes changed, the full bystander hash matched, and the independent read-only EFI boot passed again. Recorded failure, **not** `INSTALLED`. No target boot. Discarded the disposable guests, disks, credentials and diagnostic ISO.
+
+The observer measured less than 64 MiB available to it at live `/var/tmp` after the command marker. Separately, the last label requires a `/var/tmp/` path and a no-space indication **on the same framed bootc output line**. `GET_BLOB` was also observed; it is not a guarantee that all three terms were on one line. This narrows the failure to deployment and makes temporary layer staging the leading explanation. It does not identify the exact layer, syscall, backing mount or exhausted resource, prove that the destination ran out of space, or establish a RAM minimum.
+
+The [storage reader](https://github.com/podman-container-tools/skopeo/blob/v1.25.1/vendor/go.podman.io/image/v5/storage/storage_src.go#L156-L203) copies a layer into a temporary file before returning it. The [large-file helper](https://github.com/podman-container-tools/skopeo/blob/v1.25.1/vendor/go.podman.io/image/v5/internal/tmpdir/tmpdir.go) defaults to `/var/tmp` on Linux unless overridden. Test retaining the existing Containerfile's separate layers rather than combining whole stages. Keep the packages, encryption and verification. Measure the actual largest uncompressed layer and repeat inspection, cancellation, installation and two cold logins on **uninstrumented** media. A build flag or smaller layer alone is not a fix.
