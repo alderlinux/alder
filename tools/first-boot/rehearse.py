@@ -166,14 +166,15 @@ def check_disks(directory, before, mode, *, scsi=False):
     for name in before:
         if before[name][:2] != after[name][:2]:
             raise ValueError(f"{name} replaced or resized")
+    changed = before[TARGET] != after[TARGET]
     intact = before[BYSTANDER] == after[BYSTANDER]
+    print("Target bytes changed" if changed else "Target bytes unchanged", flush=True)
     print("PASS bystander bytes" if intact else "FAIL bystander bytes", flush=True)
     # Even a changed bystander can still boot. Report both observations.
     bystander.verify(directory, CODE, VARS, run_vm, scsi=scsi)
     print("PASS independent EFI after", flush=True)
     if not intact:
         raise ValueError("bystander changed")
-    changed = before[TARGET] != after[TARGET]
     if mode == "cancel" and changed:
         raise ValueError("target changed during cancellation")
     return changed
@@ -209,7 +210,9 @@ def rehearse(mode, iso, *, kvm=False, scsi=False):
         before = fingerprints(directory)
         try:
             status = launch(directory, media=True, kvm=kvm, scsi=scsi)
-        except review.Incomplete:
+        except (review.Incomplete, KeyboardInterrupt):
+            # run_vm has reaped the media guest. Preservation evidence is still
+            # useful, but even a clean comparison cannot complete this run.
             check_disks(directory, before, mode, scsi=scsi)
             raise
         changed = check_disks(directory, before, mode, scsi=scsi)

@@ -250,7 +250,13 @@ The bystander has a GPT, FAT32 ESP with a GRUB marker and separate FAT32
 file data. Before and after the media run it must boot **by itself**,
 read-only, with fresh firmware. Only this synthetic guest has serial output,
 to a private temporary marker file. A failed installation still needs the
-post-checks. Record redacted stage results and observations; disk hashes
+post-checks. After a media timeout or a deferred interrupt the helper reaps
+the guest, reports both disk comparisons and checks the bystander boot. Let
+those checks finish. Neither unchanged bytes nor an intact bystander turns
+an interruption into a cancellation or successful install. If the machine
+stops, the helper is killed, a disk is replaced or a check cannot finish,
+record missing observations as unknown. Start over with fresh storage;
+do not resume an interrupted guest. Record only redacted results. Disk hashes
 compare final logical contents, not writes later undone. Secure Boot,
 signing, updates and rollback are not tested.
 

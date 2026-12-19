@@ -137,6 +137,60 @@ class Rehearsal(unittest.TestCase):
         self.run_vm.assert_called_once()
         self.confirm.assert_not_called()
 
+    def test_failed_media_reports_partial_target_even_if_efi_fails(self):
+        def partial(args, *, cwd, **kwargs):
+            with (cwd / 'target.raw').open('r+b') as disk:
+                disk.write(b'partial')
+            return self.child
+
+        self.run_vm.side_effect = partial
+        self.child.wait.return_value = 1
+        for failure, message in [(None, 'media QEMU'), (ValueError('EFI failed'), 'EFI failed')]:
+            with self.subTest(message=message):
+                self.check_efi.side_effect = [None, failure]
+                self.output.seek(0)
+                self.output.truncate()
+                with self.assertRaisesRegex(ValueError, message):
+                    rehearse.rehearse('boot', self.iso)
+                self.assertIn('Target bytes changed', self.output.getvalue())
+                self.assertIn('PASS bystander bytes', self.output.getvalue())
+                self.assertNotIn(self.digest, self.output.getvalue())
+        self.assertEqual(self.run_vm.call_count, 2)
+        self.confirm.assert_not_called()
+
+    def test_interrupted_cancel_checks_after_reaping_and_never_authorizes_boot(self):
+        review.RECEIPT.unlink()
+
+        def interrupt(args, *, cwd, **kwargs):
+            if corrupt:
+                with (cwd / 'bystander.raw').open('r+b') as disk:
+                    disk.write(b'!')
+            signal.getsignal(signal.SIGINT)(signal.SIGINT, None)
+            return self.child
+
+        def check(directory, *args, **kwargs):
+            self.assertTrue(directory.is_dir())
+            if self.check_efi.call_count == 2:
+                self.assertEqual(self.child.method_calls, [call.kill(), call.wait()])
+                self.assertIn('Target bytes unchanged', self.output.getvalue())
+                outcome = 'FAIL' if corrupt else 'PASS'
+                self.assertIn(f'{outcome} bystander bytes', self.output.getvalue())
+
+        self.run_vm.side_effect = interrupt
+        self.check_efi.side_effect = check
+        for corrupt, error in [(False, KeyboardInterrupt), (True, ValueError)]:
+            with self.subTest(corrupt=corrupt):
+                self.run_vm.reset_mock()
+                self.check_efi.reset_mock()
+                self.output.seek(0)
+                self.output.truncate()
+                with self.assertRaises(error):
+                    rehearse.rehearse('cancel', self.iso, scsi=True)
+                self.assertEqual(self.check_efi.call_count, 2)
+                self.run_vm.assert_called_once()
+                self.confirm.assert_not_called()
+                self.assertFalse(review.RECEIPT.exists())
+
     def test_timeout_reaps_and_checks_disks(self):
         with (
             patch.object(rehearse, "monotonic", side_effect=[0, 5400]),
@@ -350,6 +404,10 @@ class Rehearsal(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             rehearse.rehearse("boot", self.iso)
         self.assertEqual(self.child.method_calls, [call.wait(timeout=1), call.kill(), call.wait()])
+        self.assertEqual(self.check_efi.call_count, 2)
+        self.assertIn('Target bytes unchanged', self.output.getvalue())
+        self.assertIn('PASS independent EFI after', self.output.getvalue())
+        self.confirm.assert_not_called()
 
     def test_bad_media(self):
         (self.root / "link.iso").symlink_to(self.iso)
