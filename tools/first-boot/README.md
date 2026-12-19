@@ -95,9 +95,10 @@ observation the cause remains unknown.
 ### Separate test-only observer (#1065)
 
 [Source](diagnostic/observer.py), synthetic tests, an [unbooted inspection
-control](#inspection-control-19-december-2026) and a [pre-commit WebUI
-check](#pre-commit-webui-check-19-december-2026). **Observer readiness is
-unverified.** Require separate review before using this recipe. Do not
+control](#inspection-control-19-december-2026), a [pre-commit WebUI
+check](#pre-commit-webui-check-19-december-2026) and a [live diagnostic
+failure](../../docs/evidence/first-boot/deployment.md#deployment-space-error--december-19).
+Require separate review before using this recipe. Do not
 change the normal runtime, installed image, boot arguments, existing tmux
 bindings, SELinux or trust policy. Keep all builder and guest restrictions
 above. No shell, service forwarding, input device, shared storage or log
@@ -224,11 +225,17 @@ account and encryption values. Chose Reboot and confirmed loss of progress
 matched. The bystander booted independently read-only before and after.
 
 The headless display did not provide a live operator view of VT8. No
-console screenshots were taken. **Readiness unknown**, not evidence that
-the service failed. Stopped at the operator prompt without issuing a
-cancellation receipt. No deployment or cold boot followed. A new run needs
-live confirmation of the three status labels as well as the disk review;
-repeat both on fresh disks before any installation.
+console screenshots were taken. **Readiness unknown on that run**, not
+evidence that the service failed. Stopped at the operator prompt without
+issuing a cancellation receipt. No deployment or cold boot followed from
+that check.
+
+A [new live run](../../docs/evidence/first-boot/deployment.md#deployment-space-error--december-19)
+repeated cancellation and used fresh disks for installation. An operator
+confirmed the three readiness labels both times. Software installation
+failed with a no-space indication and a `/var/tmp/` path on the same
+bootc output line. The bystander remained intact and independently
+bootable. No installation success or minimum memory requirement inferred.
 
 ## What was checked
 
