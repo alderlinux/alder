@@ -57,6 +57,7 @@ where
     trashing(&make)?;
     volumes(&make)?;
     saving(&make)?;
+    copying(&make)?;
     watching(&make, &pause)
 }
 
@@ -1416,6 +1417,127 @@ pub fn saving<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
 /// time: ten seconds in all.
 const ATTEMPTS: u32 = 500;
 const STEP: Duration = Duration::from_millis(20);
+
+/// `Tree::copy` (#1163): streamed in chunks with progress, staged and renamed into place, whole
+/// or absent, replacing only on request, cancellable without a trace.
+pub fn copying<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
+    let (mut fs, root) = make();
+    let chunk = ok(usize::try_from(crate::COPY_CHUNK), "chunk")?;
+    let big = vec![b'x'; chunk.saturating_mul(2).saturating_add(7)];
+    let from = root.join(&n("src")?);
+    ok(fs.write(&from, &big, WriteMode::CreateNew), "fixture")?;
+    let to = root.join(&n("dst")?);
+
+    // The copy has the same bytes, is a new entry, leaves the source and no staged file, and
+    // reports its progress in whole chunks up to the size.
+    let mut seen = Vec::new();
+    let stamp = ok(
+        fs.copy(&from, &to, false, &mut |b| {
+            seen.push(b.bytes());
+            true
+        }),
+        "copy",
+    )?;
+    same(
+        ok(fs.compare(&from, &to), "compare")?,
+        Comparison::Identical,
+        "same bytes",
+    )?;
+    let (a, b) = (ok(fs.stat(&from), "stat")?, ok(fs.stat(&to), "stat")?);
+    check(a.stamp.id != b.stamp.id, "a copy is a new entry")?;
+    same(b.stamp.id, stamp.id, "the stamp returned is the copy's")?;
+    same(b.size, a.size, "size")?;
+    same(b.mtime, a.mtime, "a copy keeps the modification time")?;
+    check(
+        seen.len() >= 3 && seen.is_sorted_by(|a, b| a < b),
+        &format!("progress grows chunk by chunk: {seen:?}"),
+    )?;
+    same(
+        seen.last().copied(),
+        Some(a.size.bytes()),
+        "progress ends at the size",
+    )?;
+    same(
+        names(&fs, &root)?,
+        strings(&["dst", "src"]),
+        "no staged file is left",
+    )?;
+
+    // Nothing is replaced unless asked, and what is refused changes nothing.
+    let small = put(&mut fs, &root, "small", "old")?;
+    refuses(
+        fs.copy(&from, &small, false, &mut |_| true),
+        FsError::Exists(small.clone()),
+        "no replace",
+    )?;
+    same(
+        text(&fs, &small)?,
+        "old".to_owned(),
+        "the destination is as it was",
+    )?;
+    refuses(
+        fs.copy(&from, &from, true, &mut |_| true),
+        FsError::Exists(from.clone()),
+        "onto itself",
+    )?;
+    let folder = dir(&mut fs, &root, "folder")?;
+    refuses(
+        fs.copy(&folder, &root.join(&n("x")?), false, &mut |_| true),
+        FsError::NotAFile(folder.clone()),
+        "a folder is not copied here",
+    )?;
+    refuses(
+        fs.copy(&from, &folder, true, &mut |_| true),
+        FsError::NotAFile(folder.clone()),
+        "a folder is not replaced",
+    )?;
+    let gone = root.join(&n("gone")?);
+    refuses(
+        fs.copy(&gone, &root.join(&n("x")?), false, &mut |_| true),
+        FsError::NotFound(gone.clone()),
+        "a missing source",
+    )?;
+    let nowhere = root.join(&n("nowhere")?).join(&n("x")?);
+    check(
+        fs.copy(&from, &nowhere, false, &mut |_| true).is_err(),
+        "a missing destination folder",
+    )?;
+
+    // A cancelled copy leaves no trace; a cancelled replacing copy leaves the old file.
+    refuses(
+        fs.copy(&from, &root.join(&n("cut")?), false, &mut |_| false),
+        FsError::Interrupted,
+        "cancel",
+    )?;
+    refuses(
+        fs.copy(&from, &small, true, &mut |b| b.bytes() < 1),
+        FsError::Interrupted,
+        "cancel while replacing",
+    )?;
+    same(
+        text(&fs, &small)?,
+        "old".to_owned(),
+        "old or new, whole: the old",
+    )?;
+    same(
+        names(&fs, &root)?,
+        strings(&["dst", "folder", "small", "src"]),
+        "a cancelled copy leaves nothing",
+    )?;
+
+    // Replacing, when asked, ends with the whole new file.
+    ok(fs.copy(&from, &small, true, &mut |_| true), "replace")?;
+    same(
+        ok(fs.compare(&from, &small), "compare")?,
+        Comparison::Identical,
+        "replaced",
+    )?;
+    same(
+        names(&fs, &root)?,
+        strings(&["dst", "folder", "small", "src"]),
+        "no staged file after a replace",
+    )
+}
 
 fn await_change<P: Fn(Duration)>(
     sub: &Subscription,

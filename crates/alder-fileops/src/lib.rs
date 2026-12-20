@@ -124,7 +124,7 @@ pub use devices::{
 pub use events::Feed;
 pub use groves_core::kernel::GroveName;
 pub use memfs::{BuildError, DeviceSpec, FileSpec, MemFs, MemFsBuilder, ServerSpec, VolumeSpec};
-pub use ports::{Trash, Tree, Volumes, volume_of};
+pub use ports::{COPY_CHUNK, Trash, Tree, Volumes, volume_of};
 pub use recents::{
     Noted, Recent, Recents, RecentsCall, RecentsChange, RecentsError, RecentsEvents, RecentsPolicy,
     RecentsPublisher,
@@ -182,3 +182,6 @@ mod save_tests;
 
 #[cfg(test)]
 mod recents_tests;
+
+#[cfg(test)]
+mod copy_tests;
