@@ -146,7 +146,15 @@ cosign verify \
   ghcr.io/alderlinux/alder@sha256:<digest>
 ```
 
-Verify the digest, not a tag. The same two flags work with `cosign verify-attestation --type spdxjson` (the SBOM, SPDX, from `syft`: the Fedora packages in the image) and `--type slsaprovenance1` (SLSA build provenance). An image pushed from a fork, another workflow or another branch carries a different identity and fails; `publish.yml` checks that itself on every push by verifying with a wrong identity and requiring it to fail. The job summary of each run records the result.
+Verify the digest, not a tag. The SBOM (SPDX, from `syft`: the Fedora packages in the image) and the SLSA build provenance are attestations made by the same workflow with GitHub's attest actions, and are checked with the same identity:
+
+```sh
+gh attestation verify oci://ghcr.io/alderlinux/alder@sha256:<digest> --repo alderlinux/alder \
+  --signer-workflow alderlinux/alder/.github/workflows/publish.yml \
+  --predicate-type https://slsa.dev/provenance/v1      # or https://spdx.dev/Document/v2.3 for the SBOM
+```
+
+An image pushed from a fork, another workflow or another branch carries a different identity and fails; `publish.yml` checks that itself on every push by verifying with a wrong identity and requiring it to fail. The job summary of each run records the result.
 
 ## GNOME's everyday apps
 
