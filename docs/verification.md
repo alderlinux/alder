@@ -328,6 +328,7 @@ Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the ba
 | OP2 `grove_stays_grove` | A plan for an offer placed in a grove starts and enters that grove and no other, and accepts only a path that grove holds. | Property-tested |
 | OP3 `door_round_trips` | `parse(door.app(), door.to_args())` is the same door, for every door; a command line that is not a door is an error. | Property-tested |
 | OP4 `one_label` | An offer's action says exactly its label's words, the labels are unique, and none names a product other than the one the owner named. | Property-tested for the action text; tested for uniqueness |
+| OP5 `choice_stays_put` | A choice listed by `open::choices` is refused or runs where it says: a host choice never starts a grove or launches a grove's app; a grove choice launches only that grove's own app, with a path under that grove's home, and starts the grove only if the choice said it would. | Property-tested over a changing catalogue and groves (`op5_choice_stays_put`); the stale, moved and foreign cases are unit-tested (`changed_missing_and_inaccessible_choices_are_refused` fails if the app/path check in `plan` is removed, run once as a mutant). Not proved. Several files: `plan_many` is tested, not a claim |
 
 What is not claimed: that the adapter starts what a plan says (the adapter issue), or that `groves enter` honours a folder.
 
