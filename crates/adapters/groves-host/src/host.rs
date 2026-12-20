@@ -358,7 +358,7 @@ impl<M: Mailbox> Host<M> {
                 "the service host does not open terminals: that needs a window (#960)",
             )),
             Act::Rebuild(def) => {
-                self.create(*def);
+                self.create(*def, true);
                 Ok(())
             }
         }
@@ -475,9 +475,10 @@ impl<M: Mailbox> Host<M> {
         }
     }
 
-    /// Create the grove a record describes (`Rebuild`): its definition is saved first, since a
-    /// grove exists from the moment it is asked for.
-    fn create(&mut self, def: Definition) {
+    /// Create the grove a record describes: its definition is saved first, since a grove exists
+    /// from the moment it is asked for. `rebuild` is `Rebuild`'s: over the home it already has,
+    /// which a new grove never reuses.
+    fn create(&mut self, def: Definition, rebuild: bool) {
         let Some(engine) = self.engine.clone() else {
             return;
         };
@@ -502,7 +503,7 @@ impl<M: Mailbox> Host<M> {
                 }
             }
             grove.cancel.store(false, Ordering::Relaxed);
-            jobs::create(engine, sink, def, grove.cancel.clone(), false);
+            jobs::create(engine, sink, def, grove.cancel.clone(), rebuild);
         }
     }
 
@@ -630,13 +631,16 @@ impl<M: Mailbox> Host<M> {
         let image = ImageRef::parse(distro.image).map_err(|e| Fault::refused(e.to_string()))?;
         let id =
             new_id().ok_or_else(|| Fault::refused("could not make an identity for the grove"))?;
-        self.create(Definition {
-            id: id.clone(),
-            name: target.clone(),
-            image,
-            options: Options::default(),
-            adopted: false,
-        });
+        self.create(
+            Definition {
+                id: id.clone(),
+                name: target.clone(),
+                image,
+                options: Options::default(),
+                adopted: false,
+            },
+            false,
+        );
         let admission = self
             .board
             .admit(Operation::Create, &target, id.as_str(), true);
