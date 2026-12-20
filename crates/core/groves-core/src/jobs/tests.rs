@@ -214,7 +214,7 @@ fn records_expire_and_an_expired_record_is_unknown_never_success() {
 /// `jobs_invalidate`: progress, a cancellation request and a record's expiry advance the
 /// revision although no row changed.
 #[test]
-fn jobs_invalidate_the_revision_without_a_row_changing() {
+fn ga4_jobs_invalidate_the_revision_without_a_row_changing() {
     let t0 = Duration::ZERO;
     let mut revisions = Revisions::new();
     let mut b = Board::new(1);
