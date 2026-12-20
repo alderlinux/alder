@@ -414,12 +414,26 @@ impl Session {
         }
     }
 
+    /// The title the shell reported, without the grove's name when it leads: the chip beside the
+    /// title already says it.
+    fn reported_title(&self) -> &str {
+        let title = self.title.as_str();
+        let Target::Grove { name, .. } = &self.target else {
+            return title;
+        };
+        title
+            .strip_prefix(name.as_str())
+            .and_then(|rest| rest.strip_prefix(':'))
+            .map_or(title, str::trim_start)
+    }
+
     /// The title, followed by how a command's child ended once it has.
     fn shown_title(&self) -> Text {
+        let title = self.reported_title();
         match self.run.and_then(|run| run.exit) {
-            Some(exit) if self.title.as_str().is_empty() => Text::new(exit.label()),
-            Some(exit) => Text::new(format!("{} ({})", self.title.as_str(), exit.label())),
-            None => self.title.clone(),
+            Some(exit) if title.is_empty() => Text::new(exit.label()),
+            Some(exit) => Text::new(format!("{title} ({})", exit.label())),
+            None => Text::new(title),
         }
     }
 }

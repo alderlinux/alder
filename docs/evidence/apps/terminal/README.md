@@ -125,12 +125,12 @@ Light, 1920 × 1200 VM display: [two tabs in `rust`, window maximised](vm-two-gr
 
 **Not exercised.** Input typed during a slow open and the sole child exiting before another tab arrives (only the scripted checks above); a delayed `Running` against the real service; closing a waiting tab; an image rebuilt from this commit, so this is not a check of the shipped image; the first-run flow (the two-grove state was made by hand: `web` was created with Groves' Recreate button after a hand edit of `groves.json`); dark theme. No `Start` was traced on the bus: that a stopped grove was started through the service is inferred from the container state change, with the service as the only likely cause.
 
-**Findings, not fixed here.**
+**Findings.** Two are fixed (#1209), one is filed, one is left.
 
 - On a cold start the first `List` answers `No such interface "dev.alderlinux.Groves1"` for a moment, then works. Terminal's retry covered it (the tabs opened): the "transient errors before export" case, seen for real.
-- A running Groves service keeps the default it read at start: after `groves default set X` (which only writes `~/.config/groves/default-grove`), a new tab still opened in the old default until the service exited. The Groves window's own control was not tried.
-- The tab label reads "rust  rust: ~/Projects": the grove name appears as the label and again in the shell's own title, unlike 16-terminal's single name.
-- A new window opens small (about 360 × 200 logical pixels); 16-terminal is drawn at 1300 × 852.
+- A running Groves service keeps the default it read at start: after `groves default set X` (which only writes `~/.config/groves/default-grove`), a new tab still opened in the old default until the service exited. The Groves window's own control was not tried. This is the service's, not Terminal's (Terminal asks `List` for each new tab): filed as #1213, blocked by #957.
+- The tab label reads "rust  rust: ~/Projects": the grove name appears as the label and again in the shell's own title, unlike 16-terminal's single name. Fixed (#1209): a shell title that begins with the grove's name and a colon is shown without it, so the tab reads `rust  ~/Projects` ([default-window-light.png](default-window-light.png)).
+- A new window opens small (about 360 × 200 logical pixels); 16-terminal is drawn at 1300 × 852. Fixed (#1209): a new window opens at 1300 × 852, at most 90% of the screen ([default-window-light.png](default-window-light.png), headless Sway with floating windows, fake-groves and a stub `groves` whose shell sets the title `rust: ~/Projects`; [default-window.sh](default-window.sh); not the dev VM).
 - Stopping a grove closes every tab inside it, and the last tab closing closes the window (TM1); a test that stops the default grove must keep a tab in another one.
 
 ## Confirm before closing (#759)

@@ -219,6 +219,11 @@ pub(crate) fn run(handle: &Handle, command: model::HostCommand) -> bool {
     true
 }
 
+/// What `16-terminal` draws, in logical pixels, never more than most of the screen
+/// (the RFC's default; GTK would otherwise open at the content's minimum).
+const DEFAULT_WIDTH: i32 = 1300;
+const DEFAULT_HEIGHT: i32 = 852;
+
 /// Open the window: with the commands this launch (or an early forwarded one) carried,
 /// one tab each, else the default tab.
 pub(crate) fn present(
@@ -227,6 +232,11 @@ pub(crate) fn present(
     commands: Vec<model::HostCommand>,
 ) -> Result<Handle, String> {
     let (window, driver) = build(app, options, false)?;
+    let (screen_width, screen_height) = quick::screen_size();
+    window.set_default_size(
+        DEFAULT_WIDTH.min(screen_width.saturating_mul(9) / 10),
+        DEFAULT_HEIGHT.min(screen_height.saturating_mul(9) / 10),
+    );
     #[cfg(feature = "fixture")]
     if options.fixture {
         driver.borrow_mut().show_fixture(options)?;
