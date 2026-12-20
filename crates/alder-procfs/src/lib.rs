@@ -17,13 +17,26 @@
 //!
 //! - A process that exits while it is being read is skipped, not an error. A file in an
 //!   unexpected format is [`ProcError::Malformed`](alder_proc::ProcError::Malformed).
-//! - A signal is sent only after the start time of the pid is read again and found equal to the
-//!   one in the [`ProcessRef`](alder_proc::ProcessRef) (PS2). The window between that read and
-//!   the `kill` is one syscall; closing it entirely needs `pidfd`, which is a later change.
+//! - A signal is sent only through an opened identity (PS2): the pid is opened as a `pidfd`, its
+//!   start time is read while the handle exists and must equal the one in the
+//!   [`ProcessRef`](alder_proc::ProcessRef), the handle is shown to still name the pid (`fdinfo`
+//!   `Pid:`; the kernel reports -1 for a reaped process), and `pidfd_send_signal` delivers
+//!   through the handle for both Terminate and Kill. A process that is gone, or whose start
+//!   time differs, is [`Delivery::Gone`](alder_proc::Delivery::Gone). If the identity or the
+//!   handle cannot be established (no `pidfd_open`, unreadable `fdinfo` or `stat`) the result is
+//!   an error and nothing is sent: there is no fallback to a signal by pid.
 //! - Nothing here needs privileges. `/proc/<pid>/io` of other users' processes is unreadable
 //!   and reads as zero.
 //!
 //! # Named assumptions
+//!
+//! PS2 delivery: tested with scripted fakes (order open, verify, signal; changed start time;
+//! handle no longer naming the pid; every failure closed) and with disposable child processes
+//! under a fixture `/proc` (reused start time, reaped child, a live child ended through its
+//! handle). Assumed, not run: `pidfd_open` and `pidfd_send_signal` exist (Linux 5.3 and 5.1;
+//! otherwise delivery fails closed); `fdinfo`'s `Pid:` is -1 once the process is reaped (relied
+//! on as in `alder-admind`); the handle is opened in the caller's own pid namespace. Not run on
+//! the dev VM or in a booted session.
 //!
 //! The suite cannot show these, and the adapter relies on them: the kernel's counters
 //! (`utime`, `stime`, `usage_usec`, `read_bytes`) never decrease for a live process; `USER_HZ`
