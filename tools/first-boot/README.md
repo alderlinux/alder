@@ -34,6 +34,9 @@ privileges are needed for the source tests above.
    Require the exact [live-only scratch mount](runtime/var-tmp.mount) as
    `/usr/lib/systemd/system/var-tmp.mount` (root-owned 0644), required by
    `local-fs.target` through the relative link in `local-fs.target.requires`.
+   Run [`check-runtime-identity.sh`](check-runtime-identity.sh) on the built image: the
+   live root and the initramfs say Alder Linux, and no Fedora release or logo package is
+   installed (#1194).
    Reject a symlink at `/var/tmp`, hidden content there, a shadowing unit
    or overrides. Repeat the unit and link checks in the independent ISO
    inspector. Keep this unit and enablement out of the release payload.
