@@ -323,6 +323,97 @@ fn visit(
 const KINGSTON_DCIM: &str = "/media/KINGSTON/DCIM/Lisbon";
 const LISBON: &str = "/home/rowan/Pictures/2026/Lisbon";
 
+/// `15k`: the Trash page, drawn at 20:14 on 10 December. Seven items, as many as the drawing
+/// shows: from Home, from the `rust` grove, one with five days left, two selected.
+///
+/// # Errors
+/// Reports invalid fixture data.
+pub fn trash() -> Result<(State, MemFs, crate::trash::TrashPage), Box<dyn Error>> {
+    use alder_fileops::{GroveName, TrashId, TrashItem, TrashPlace};
+    let (state, fs) = home_with(&groves(), false)?;
+    let item = |id, path: &str, kind, bytes, deleted, place| -> Result<TrashItem, Box<dyn Error>> {
+        Ok(TrashItem {
+            id: TrashId::new(id),
+            original: Path::parse(path)?,
+            kind,
+            size: Size::new(bytes),
+            deleted: Mtime::new(deleted),
+            place,
+        })
+    };
+    let (file, folder) = (EntryKind::File, EntryKind::Folder);
+    let items = vec![
+        item(
+            1,
+            "/home/rowan/Documents/old-notes.md",
+            file,
+            3_000,
+            1_796_886_720_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            2,
+            "/home/rowan/Projects/draft-site",
+            folder,
+            212_000_000,
+            1_796_884_800_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            3,
+            "/home/rowan/Downloads/photos-old.zip",
+            file,
+            86_000_000,
+            1_796_839_200_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            4,
+            "/home/rowan/Groves/rust/scratch/tokenizer-old.rs",
+            file,
+            6_000,
+            1_796_812_200_000,
+            TrashPlace::Grove(GroveName::parse("rust").map_err(|e| format!("{e:?}"))?),
+        )?,
+        item(
+            5,
+            "/home/rowan/Pictures/Lisbon/IMG_4001.HEIC",
+            file,
+            2_600_000,
+            1_796_739_240_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            6,
+            "/home/rowan/Documents/Scans/scan-0412.pdf",
+            file,
+            1_100_000,
+            1_796_393_640_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            7,
+            "/home/rowan/Documents/budget-2026.ods",
+            file,
+            40_000,
+            1_794_766_440_000,
+            TrashPlace::Computer,
+        )?,
+    ];
+    let setting = crate::trash::Setting {
+        home: state.places.home.clone(),
+        groves: state.places.groves.clone().unwrap_or_default(),
+        now: Timestamp::from_millis(1_796_933_640_000),
+        offset: UtcOffset::UTC,
+    };
+    let mut page = crate::trash::TrashPage::new(items, Default::default(), setting);
+    page.select([TrashId::new(2), TrashId::new(3)]);
+    let mut places = state.places.clone();
+    places.trash_count = Some(u32::try_from(page.len())?);
+    let state = step(state, Event::PlacesChanged(places)).0;
+    Ok((state, fs, page))
+}
+
 /// `15d`: the sample window while a copy from the stick asks about one file.
 pub struct CopyConflict {
     /// The folder the copy goes into, as it is part-way through.
@@ -519,6 +610,7 @@ pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
         "grove-rust" => grove_rust().map(|(state, _)| Some(state)),
         "project" => project().map(|(state, _)| Some(state)),
         "copy-conflict" => copy_conflict().map(|c| Some(c.state)),
+        "trash" => trash().map(|(state, ..)| Some(state)),
         _ => Ok(None),
     }
 }

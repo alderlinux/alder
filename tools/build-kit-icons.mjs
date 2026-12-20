@@ -11,7 +11,7 @@ const icons = JSON.parse(src.slice(src.indexOf('{', src.indexOf('window.ICONS'))
 const names = `check arrow-down arrow-up chevron-down house clock star folder-git-2 download image laptop usb server plus trash-2 chevron-left chevron-right
 search layout-grid list panel-right menu minus square x gauge monitor cpu memory-stick hard-drive network zap rocket boxes
 ellipsis-vertical settings sliders-horizontal palette keyboard bell user accessibility globe info eject
-refresh-cw file-text`.split(/\s+/).filter(Boolean);
+refresh-cw file-text undo-2`.split(/\s+/).filter(Boolean);
 const extra = { eject: '<path d="M12 5 4.5 14h15Z"/><path d="M5 19h14"/>' };
 const out = path.join(here, '../crates/alder-ui/icons/Alder/symbolic/actions');
 fs.mkdirSync(out, { recursive: true });

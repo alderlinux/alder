@@ -79,14 +79,15 @@ reason = "Monitor's Force quit dialog (14e); the end machine reads it back and n
 modules = ["crates/alder-fileops/src/save.rs"]
 reason = "the editor's 'changed on disk: Overwrite' handler"
 [permit."ExpiryPermit::for_item"]
-modules = ["crates/alder-fileops/src/trash.rs"]
-reason = "clearing an item that passed the 30-day limit; it checks the item is expired itself"
+modules = ["crates/alder-fileops/src/trash.rs", "apps/files/model/src/trash.rs"]
+reason = "clearing an item that passed the 30-day limit (Files does it at start and daily: trash.rs clear_expired); for_item checks the item is expired itself"
 [permit."DeletePermit::confirmed"]
 modules = [
   "crates/alder-fileops-kernel/src/types.rs",
   "apps/files/model/src/jobs.rs",
+  "apps/files/model/src/trash.rs",
 ]
-reason = "Files' 'This cannot be undone' dialog (jobs.rs: DeleteAsk::answer, the confirm button's handler, is the only caller)"
+reason = "Files' 'This cannot be undone' dialogs (jobs.rs: DeleteAsk::answer; trash.rs: PurgeAsk::answer for Delete permanently and Empty Trash; each confirm button's handler is the only caller)"
 [permit."ReplacePermit::Entry"]
 modules = [
   "crates/alder-fileops/src/job.rs",

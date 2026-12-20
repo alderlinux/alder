@@ -5,6 +5,7 @@
 
 mod browser;
 mod dnd;
+mod expiry;
 mod filemanager;
 mod git;
 mod grid;
@@ -97,6 +98,9 @@ enum Page {
     Empty(alder_view::EmptyState),
     #[cfg(feature = "fixture")]
     Browser(Box<model::State>, Rc<MemFs>),
+    /// `--fixture trash`: the same window with the Trash page open (#785).
+    #[cfg(feature = "fixture")]
+    Trash(Box<model::State>, Rc<MemFs>),
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -181,6 +185,16 @@ fn parse(args: &[String]) -> Result<Options, String> {
             let options = prepare(state, Some(tree), scheme)
                 .map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
             options.sample.replace(Some((jobs, now, parked)));
+            return Ok(options);
+        }
+        if name == "trash" {
+            let (state, tree, _) =
+                model::fixtures::trash().map_err(|e| format!("--fixture {name:?}: {e}"))?;
+            let mut options = prepare(state, Some(tree), scheme)
+                .map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
+            if let Page::Browser(state, tree) = options.page {
+                options.page = Page::Trash(state, tree);
+            }
             return Ok(options);
         }
         let browser = match name.as_str() {
@@ -336,7 +350,7 @@ fn present(app: &adw::Application, options: &Options, active: &Session, door: Op
             window.set_content(Some(&content));
         }
         #[cfg(feature = "fixture")]
-        Page::Browser(state, tree) => {
+        Page::Browser(state, tree) | Page::Trash(state, tree) => {
             let browser = browser::Browser::new(
                 window.downgrade(),
                 *state.clone(),
@@ -348,7 +362,9 @@ fn present(app: &adw::Application, options: &Options, active: &Session, door: Op
                 options.style.icons,
                 active.host.clone(),
             );
-            if let Err(reason) = browser.render(&window, None) {
+            if matches!(options.page, Page::Trash(..)) {
+                browser.open_trash();
+            } else if let Err(reason) = browser.render(&window, None) {
                 tracing::error!(%reason, "cannot show browser");
                 window.close();
                 return;
@@ -399,6 +415,9 @@ fn main() -> ExitCode {
         }
         _ => jobs::Host::new(&app),
     };
+    if matches!(options.page, Page::Live(_)) {
+        expiry::start();
+    }
     let ticking = host.clone();
     adw::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
         ticking.tick();
@@ -458,7 +477,9 @@ fn main() -> ExitCode {
             });
         }
         #[cfg(feature = "fixture")]
-        Page::Browser(..) | Page::Empty(_) => app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE),
+        Page::Browser(..) | Page::Trash(..) | Page::Empty(_) => {
+            app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE)
+        }
     }
     let mut run_args = vec!["alder-files"];
     if args.iter().any(|a| a == "--gapplication-service") {

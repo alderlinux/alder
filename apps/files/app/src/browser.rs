@@ -26,6 +26,8 @@ use libadwaita::{
     prelude::*,
 };
 
+mod trash_page;
+
 pub enum Source {
     #[cfg(feature = "fixture")]
     Sample {
@@ -60,6 +62,8 @@ pub struct Browser {
     host: Rc<Host>,
     jobs_ui: Ui,
     status: RefCell<Option<gtk::Label>>,
+    /// The Trash page, while it is what the window shows instead of a folder (#785).
+    trash: RefCell<Option<alder_files_model::trash::TrashPage>>,
     /// The toast on screen, so a redraw of the window (new listing) does not drop it.
     shown: Rc<RefCell<Option<Toast>>>,
 }
@@ -205,6 +209,7 @@ impl Browser {
             host: host.clone(),
             jobs_ui: Ui::new(),
             status: RefCell::default(),
+            trash: RefCell::default(),
             shown: Rc::default(),
             catalogue: RefCell::new(Arc::new(catalogue)),
             pending: RefCell::default(),
@@ -342,6 +347,17 @@ impl Browser {
     }
 
     fn dispatch(self: &Rc<Self>, event: Event) {
+        // Going anywhere else leaves the Trash page; a listing or a watch does not.
+        let leaving = matches!(
+            event,
+            Event::GoTo(_)
+                | Event::Back
+                | Event::Forward
+                | Event::Up
+                | Event::NewTab(_)
+                | Event::Door(_)
+                | Event::FocusTab(_)
+        ) && self.trash.take().is_some();
         let mut state = self.state.take();
         if matches!(
             event,
@@ -366,6 +382,7 @@ impl Browser {
         let switched = active != next.active_tab();
         self.state.replace(next);
         match cmd {
+            Command::None if leaving => self.update(None),
             Command::None => (),
             Command::Redraw => self.update(self.anchor()),
             Command::CloseWindow => {
@@ -663,7 +680,16 @@ impl Browser {
             .child(&places)
             .build();
         side.append(&scroll);
-        side.append(&widgets::sidebar(&controls.foot, |_| {}, |_| {}));
+        let this = self.clone();
+        side.append(&widgets::sidebar(
+            &controls.foot,
+            move |id| {
+                if Controls::is_trash(id) && !this.in_trash() {
+                    this.open_trash();
+                }
+            },
+            |_| {},
+        ));
         side.upcast()
     }
 
@@ -706,6 +732,10 @@ impl Browser {
                 }
             },
             move |index| {
+                // The only crumb of the Trash page is the page itself.
+                if navigate.in_trash() {
+                    return;
+                }
                 if let Some(event) = crumbs.crumb(index) {
                     navigate.dispatch(event);
                 }
@@ -1012,8 +1042,12 @@ impl Browser {
         anchor: Option<Anchor>,
     ) -> Result<(), String> {
         let view = self.view()?;
-        let controls =
-            Rc::new(Controls::new(&self.state.borrow(), &view).map_err(|e| e.to_string())?);
+        let controls = Controls::new(&self.state.borrow(), &view).map_err(|e| e.to_string())?;
+        if self.in_trash() {
+            let controls = Rc::new(controls.showing_trash().map_err(|e| e.to_string())?);
+            return self.render_trash(window, &controls);
+        }
+        let controls = Rc::new(controls);
         let selection = crate::listing::selection(&view.entries);
         let rows = Rows::new(view.mode, selection.n_items());
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);

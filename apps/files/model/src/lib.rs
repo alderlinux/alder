@@ -12,6 +12,7 @@ pub mod show;
 mod sidebar;
 mod sort;
 mod tabs;
+pub mod trash;
 mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -426,3 +427,5 @@ mod jobs_tests;
 mod properties;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trash_tests;
