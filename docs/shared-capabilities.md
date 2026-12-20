@@ -45,7 +45,7 @@ Decisions (owner, 12 December 2026). **A label names the job, never the product*
 
 ### Where a path lives
 
-`Location` and `locate(path, &Roots)` in `groves-core` (#436): the realms are a grove's home, home, a device, a network place and the system. #471 adds the other direction and the text: `inside`, `from_inside` and `path_text(location, seen_from)`, for Terminal's Ctrl+click on a path printed inside a grove (#373) and for "Copy path". Every app shows a path through `Location`, with the kit's chip and path bar (#329, #330).
+`Location` and `locate(path, &Roots)` in `groves-core` (#436): the realms are a grove's home, home, a device, a network place and the system. #471 adds the other direction and the text: `inside`, `from_inside` and `path_text(location, seen_from)`, for Terminal's Ctrl+click on a path printed inside a grove (#373) and for "Copy path". #1074 adds `groves_core::inside_paths` (`resolve_inside`, `present_inside`): with Projects shared, the grove's `Projects` is the host's `~/Projects`, not the shadow directory the host sees at the same path, so a path named inside a grove maps to the host only through the grove's definition, and `from_inside` is not for that case (the caller moves to it in #373). Every app shows a path through `Location`, with the kit's chip and path bar (#329, #330).
 
 ### Groves
 
