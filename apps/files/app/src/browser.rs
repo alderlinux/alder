@@ -286,6 +286,21 @@ impl Browser {
         self.dispatch(Event::NewTab(path));
     }
 
+    /// One tab per folder the door names, with its items selected and scrolled to. What the model
+    /// refuses is reported by count and ignored.
+    pub fn open_door(self: &Rc<Self>, door: alder_apps::door::FilesDoor) {
+        let refused = model::show::plan(&door).refused;
+        if refused > 0 {
+            tracing::warn!(refused, "ignored locations Files cannot show");
+        }
+        self.dispatch(Event::Door(door));
+    }
+
+    /// Whether any folder is open: a door that named nothing usable leaves none.
+    pub fn is_open(&self) -> bool {
+        self.state.borrow().current().is_some()
+    }
+
     fn view(&self) -> Result<Box<BrowserView>, String> {
         match model::view(&self.state.borrow()).map_err(|e| e.to_string())? {
             WindowView::Browser(v) => Ok(v),
@@ -303,8 +318,10 @@ impl Browser {
 
     fn dispatch(self: &Rc<Self>, event: Event) {
         let mut state = self.state.take();
-        if matches!(event, Event::NewTab(_) | Event::FocusTab(_))
-            || matches!(event, Event::Listed(id, _) if state.awaiting(id))
+        if matches!(
+            event,
+            Event::NewTab(_) | Event::Door(_) | Event::FocusTab(_)
+        ) || matches!(event, Event::Listed(id, _) if state.awaiting(id))
         {
             let anchor = self.anchor().and_then(|a| a.remember(&state));
             state = model::step(state, Event::Scrolled(anchor)).0;
