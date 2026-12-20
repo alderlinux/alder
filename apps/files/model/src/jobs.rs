@@ -178,6 +178,9 @@ pub fn check_name(typed: &str) -> Result<Name, RenameRefusal> {
 /// A job's life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
+    /// Walking the sources and looking at the destination, on the job's own thread: the window
+    /// shows the job at once and stays responsive while a very large tree is read.
+    Preparing,
     Running,
     /// Stopped between two files by the person; resumes on [`Message::Resume`].
     Paused,
@@ -193,6 +196,8 @@ pub struct Outcome {
     pub place_lost: Option<(JobEntry, FsError)>,
     /// Paths a Trash job could not move for want of a Trash: the edge asks, then deletes.
     pub no_trash: Vec<Path>,
+    /// Why a job that began in [`Phase::Preparing`] never started, in a sentence.
+    pub start_failure: Option<String>,
     pub at: Timestamp,
 }
 
@@ -273,6 +278,8 @@ impl Handle {
 #[derive(Debug)]
 pub struct Job {
     machine: Option<JobMachine>,
+    /// A job made by [`start_deferred`]: looked at, then started, by its first [`Job::pump`].
+    pending: Option<Request>,
     next: Event,
     /// The command an answer produced, carried out before the next pump.
     queued: Option<JobCommand>,
@@ -286,6 +293,7 @@ pub struct Job {
     asked: Vec<JobEntry>,
     paused: bool,
     steps_left: usize,
+    start_failure: Option<String>,
 }
 
 /// What one [`Job::pump`] left.
@@ -323,11 +331,41 @@ pub fn start<F: Tree + Volumes>(
     request: &Request,
     now: Timestamp,
 ) -> Result<(Job, Handle, Link), StartError> {
+    let machine = open(fs, request)?;
+    Ok(assemble(
+        id,
+        request,
+        now,
+        Some(machine),
+        source_label(fs, request),
+    ))
+}
+
+/// Makes a job at once, without looking at the world: its first [`Job::pump`] walks the sources
+/// and starts the machine (phase [`Phase::Preparing`] until then), so a copy of a very large
+/// tree never holds the caller's thread. A start that fails ends the job with
+/// [`Outcome::start_failure`].
+pub fn start_deferred(id: JobId, request: &Request, now: Timestamp) -> (Job, Handle, Link) {
+    let near = request
+        .sources
+        .first()
+        .and_then(Path::parent)
+        .map_or_else(|| "/".to_owned(), |d| name_of(&d));
+    let (mut job, handle, link) = assemble(id, request, now, None, near);
+    job.pending = Some(request.clone());
+    (job, handle, link)
+}
+
+/// Looks at the world and starts the machine.
+fn open<F: Tree + Volumes>(fs: &F, request: &Request) -> Result<JobMachine, StartError> {
     let prepared = job::prepare(fs, request).map_err(StartError::Fs)?;
-    let machine = JobMachine::start(prepared, Policy::default())
-        .map_err(|refusal| StartError::Refused(format!("{refusal:?}")))?;
-    // A drive is named by its label ("From KINGSTON"), a folder on this computer by its name.
-    let source_label = request.sources.first().map_or_else(
+    JobMachine::start(prepared, Policy::default())
+        .map_err(|refusal| StartError::Refused(format!("{refusal:?}")))
+}
+
+/// A drive is named by its label ("From KINGSTON"), a folder on this computer by its name.
+fn source_label<F: Volumes>(fs: &F, request: &Request) -> String {
+    request.sources.first().map_or_else(
         || "/".to_owned(),
         |first| {
             let on_a_drive = fs
@@ -342,12 +380,34 @@ pub fn start<F: Tree + Volumes>(
                     .map_or_else(|| "/".to_owned(), |d| name_of(&d)),
             }
         },
-    );
+    )
+}
+
+fn budget_of(machine: &JobMachine) -> usize {
+    // Every entry takes a bounded number of steps; this only stops a machine that never ends.
+    machine
+        .progress()
+        .map_or(0, |p| p.total)
+        .saturating_mul(12)
+        .saturating_add(16)
+}
+
+fn assemble(
+    id: JobId,
+    request: &Request,
+    now: Timestamp,
+    machine: Option<JobMachine>,
+    source_label: String,
+) -> (Job, Handle, Link) {
     let snapshot = Snapshot {
         id,
         op: request.op,
-        phase: Phase::Running,
-        progress: machine.progress(),
+        phase: if machine.is_some() {
+            Phase::Running
+        } else {
+            Phase::Preparing
+        },
+        progress: machine.as_ref().and_then(JobMachine::progress),
         in_flight: 0,
         waiting: Vec::new(),
         skipped_by_you: 0,
@@ -359,14 +419,10 @@ pub fn start<F: Tree + Volumes>(
     let (tx, rx) = mpsc::channel();
     let shared = Arc::new(Mutex::new(snapshot.clone()));
     let control = Control::default();
-    // Every entry takes a bounded number of steps; this only stops a machine that never ends.
-    let budget = machine
-        .progress()
-        .map_or(0, |p| p.total)
-        .saturating_mul(12)
-        .saturating_add(16);
+    let budget = machine.as_ref().map_or(0, budget_of);
     let job = Job {
-        machine: Some(machine),
+        machine,
+        pending: None,
         next: Event::Pump,
         queued: None,
         idle: 0,
@@ -379,13 +435,14 @@ pub fn start<F: Tree + Volumes>(
         asked: Vec::new(),
         paused: false,
         steps_left: budget,
+        start_failure: None,
     };
     let handle = Handle {
         shared: shared.clone(),
         tx,
         control,
     };
-    Ok((job, handle, Link { shared, rx }))
+    (job, handle, Link { shared, rx })
 }
 
 impl Link {
@@ -421,6 +478,7 @@ impl Job {
             errors: std::mem::take(&mut self.errors),
             place_lost: self.place_lost.take(),
             no_trash,
+            start_failure: self.start_failure.take(),
             at: now,
         });
         self.machine = None;
@@ -475,13 +533,16 @@ impl Job {
     }
 
     /// One step: a command from the machine, carried out through the ports. Total.
-    pub fn pump<F: Tree + Trash>(&mut self, fs: &mut F, now: Timestamp) -> Pumped {
-        if self.machine.is_none() {
+    pub fn pump<F: Tree + Trash + Volumes>(&mut self, fs: &mut F, now: Timestamp) -> Pumped {
+        if self.machine.is_none() && self.pending.is_none() {
             return Pumped::Over;
         }
         if self.control.cancel.load(Ordering::Relaxed) {
             self.finish(Phase::Cancelled, now);
             return Pumped::Over;
+        }
+        if let Some(request) = self.pending.take() {
+            return self.prepare(fs, &request, now);
         }
         if self.paused {
             return Pumped::Waiting;
@@ -552,6 +613,34 @@ impl Job {
         }
     }
 
+    /// The first step of a deferred job: look at the world, then start the machine.
+    fn prepare<F: Tree + Volumes>(&mut self, fs: &F, request: &Request, now: Timestamp) -> Pumped {
+        match open(fs, request) {
+            Ok(machine) => {
+                self.steps_left = budget_of(&machine);
+                self.snapshot.progress = machine.progress();
+                self.snapshot.source_label = source_label(fs, request);
+                self.snapshot.phase = if self.paused {
+                    Phase::Paused
+                } else {
+                    Phase::Running
+                };
+                self.machine = Some(machine);
+                Pumped::Go
+            }
+            Err(error) => {
+                self.start_failure = Some(match error {
+                    StartError::Fs(error) => format!("Cannot start: {error}."),
+                    StartError::Refused(_) => {
+                        "That cannot be done: a folder cannot go into itself.".to_owned()
+                    }
+                });
+                self.finish(Phase::Cancelled, now);
+                Pumped::Over
+            }
+        }
+    }
+
     fn settle<F: Tree>(&mut self, fs: &F, done: Executed) {
         let mut event = done.event;
         let streak_says = self.streak.saw(done.error.as_ref().map(|e| &e.1));
@@ -576,7 +665,7 @@ impl Job {
 /// Runs a job to its end on the calling thread: pumps, applies the window's messages, and
 /// blocks only when there is nothing to do but wait for an answer. A window that goes away
 /// (every [`Handle`] dropped) cancels it.
-pub fn drive<F: Tree + Trash>(
+pub fn drive<F: Tree + Trash + Volumes>(
     mut job: Job,
     fs: &mut F,
     link: &Link,
@@ -716,6 +805,18 @@ impl Jobs {
         Ok((job, link))
     }
 
+    /// Like [`Jobs::begin`], but looks at nothing: the job's thread does that (see
+    /// [`start_deferred`]), so this never blocks on a large tree.
+    pub fn begin_deferred(&mut self, request: &Request, now: Timestamp) -> (Job, Link) {
+        self.next = self.next.saturating_add(1);
+        let (job, handle, link) = start_deferred(JobId::new(self.next), request, now);
+        self.tracked.push(Tracked {
+            handle,
+            settled: false,
+        });
+        (job, link)
+    }
+
     fn find(&self, id: JobId) -> Option<&Handle> {
         self.tracked
             .iter()
@@ -771,7 +872,9 @@ impl Jobs {
                 .iter()
                 .filter(|(_, e)| !matches!(e, FsError::NoTrash(_) | FsError::Interrupted))
                 .count();
-            let failure = if outcome.place_lost.is_some() {
+            let failure = if let Some(why) = &outcome.start_failure {
+                Some(why.clone())
+            } else if outcome.place_lost.is_some() {
                 Some("The place went away during the job. What arrived is whole; nothing was removed from where it came from.".to_owned())
             } else if hard > 0 {
                 Some(format!(
@@ -924,6 +1027,40 @@ fn text(bytes: u64) -> String {
     size(Bytes(bytes)).to_string()
 }
 
+/// A job that is still reading its sources: nothing to count yet, so the ring only turns.
+fn preparing_row(s: &Snapshot) -> Result<Row, view::ViewError> {
+    let what = match s.op {
+        JobOp::Copy => "Preparing to copy",
+        JobOp::Move => "Preparing to move",
+        JobOp::Trash => "Preparing to move to Trash",
+        JobOp::Delete(_) => "Preparing to delete",
+    };
+    let to = if matches!(s.op, JobOp::Copy | JobOp::Move) {
+        format!(" to {}", s.destination_label)
+    } else {
+        String::new()
+    };
+    Ok(Row {
+        id: s.id,
+        progress: view::Progress {
+            label: view::Label::new(format!("{what}{to}"))?,
+            state: view::ProgressState::Indeterminate,
+            detail: Some(view::Text::new(format!("From {}", s.source_label))),
+        },
+        pause: view::Action::new(
+            view::ActionId::new(ACTION_PAUSE)?,
+            view::Text::new("Pause"),
+            view::Label::new("Pause this job")?,
+        ),
+        cancel: view::Action::new(
+            view::ActionId::new(ACTION_CANCEL)?,
+            view::Text::new("Cancel"),
+            view::Label::new("Cancel this job")?,
+        ),
+        ask: None,
+    })
+}
+
 fn detail_line(s: &Snapshot, now: Timestamp) -> String {
     let mut parts = vec![format!("From {}", s.source_label)];
     if let Some(p) = &s.progress
@@ -1021,7 +1158,12 @@ impl Jobs {
     ) -> Result<JobsView, view::ViewError> {
         let mut rows = Vec::new();
         for s in self.snapshots() {
-            let Some(p) = s.progress else { continue };
+            let Some(p) = s.progress else {
+                if s.phase == Phase::Preparing {
+                    rows.push(preparing_row(&s)?);
+                }
+                continue;
+            };
             let base = job::progress_view(s.op, &p)?;
             let verb = match s.op {
                 JobOp::Copy => "Copying",

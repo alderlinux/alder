@@ -547,3 +547,46 @@ Differences from the mockup, all of them:
   in a folder with mode 0555 the attempt was refused, left nothing behind and disabled the commands.
 - **Not run:** the folder's context menu and the dialog by pointer or key (built, not clicked); the palette (#408 has not landed; the
   commands are in the table); the Templates folder is not read, as the issue says.
+
+## Jobs outlive windows, not the application (#975, #1218)
+
+Fedora 45 build container, GTK 4.24.2, libadwaita 1.10, headless Sway 1300 × 828, `wtype`, a Wayland
+virtual pointer and `grim`; private session bus, temporary HOME and XDG directories, only generated
+files (zeros and random bytes). `alder-files` is the debug build, no `--fixture`, `GioFs` on the real
+filesystem. The window was closed with `swaymsg '[app_id=…] kill'`, the same close as the title bar's.
+
+What ran, and what it showed:
+
+- **Close the last window during a big copy.** A 3 GB file copied from `src` to `dest` (Ctrl+C in the
+  source tab, a second launch with `--folder dest` for the other tab, Ctrl+V). With the window closed
+  (`get_tree` showed none) the process was still alive and the staged `.big.bin.alder-copy-0` kept
+  growing (2.47 GB, 2.73 GB, 3.0 GB in the next seconds). The file arrived whole (`cmp` with the
+  source: identical), no staged file was left, and the process exited about one second after the copy
+  ended. A 1.5 GB copy repeated after the change below: closed 0.4 s after Ctrl+V, still alive, exited
+  6 s after the window closed, identical, no staged file.
+- **Progress is reachable again.** A copy of a folder of nine 3 GB files, last window closed, a new
+  window opened with `alder-files --folder …` while it ran: the same job, "1 of 9 items copied" in
+  the footer and the ring turning; the ring's popover showed "Copying 9 items to dest4 · 6.3 GB of
+  25.2 GB · 107 MB/s · 2 min 57 s left" with Resume. The window closed while the job was **paused**
+  kept the application alive too (Pause is between files: nothing new was staged for four seconds).
+  Not run: the identical conflict question surviving a window change on real files (model tests
+  only), and a forwarded `--folder` or `--show` that must not answer a conflict (unit tests only).
+- **Pointer, in the popover.** The virtual pointer opened the popover from the ring and pressed
+  Pause, Resume and Cancel. Pause stopped after the file in flight and the button became Resume;
+  Resume went on; Cancel (a 250 ms press) ended the job after the file in flight: the file being
+  copied was removed with its staged part, the four finished files stayed (a cancel rolls nothing
+  back), the source was untouched. Presses of 80 ms on Cancel were lost four times (#1228).
+- **Crash.** `kill -9` of the application 1.5 s into a copy left the destination with no file at
+  the final name and one hidden `.f1.bin.alder-copy-0` of 781 MB, which nothing removes (#1227).
+  Cancel and a normal finish left none.
+- **The tree walk was on the main thread.** Pasting a folder of 200,000 empty files: the first
+  entry reached the destination 6.7 s after Ctrl+V and the main thread had used 7.07 s of CPU, with
+  the window not repainting or answering keys. After the change (the walk is the job's first step,
+  phase Preparing, the ring turns at once): 30 ms of main-thread CPU in the first half second,
+  Ctrl+PageUp switched tabs during the walk, and the first entry still arrived after about 7 s, now
+  on the job's thread. Closing the window during the walk kept the application alive. The copy then
+  ran at about 100 files per second (26,944 files in 280 s on the container's overlay with a sync
+  per file); that rate is not addressed here.
+
+Not run: drag and drop, the toast's Undo button, Keep both / Replace / Skip by pointer (#1218), a real
+Trash, KWin, any image, any removable or network place.
