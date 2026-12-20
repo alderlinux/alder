@@ -162,6 +162,9 @@ fn build(
     content.append(&focus.top);
     let banner = gtk::Box::new(gtk::Orientation::Vertical, 0);
     banner.set_visible(false);
+    // The banner's icon asks to expand vertically and the request climbs to this box; without
+    // this the banner takes a share of the free height and leaves a gap above the text.
+    banner.set_vexpand(false);
     content.append(&banner);
     content.append(&strip);
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
