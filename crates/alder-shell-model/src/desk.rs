@@ -234,9 +234,17 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_desk_pins_settings_and_shows_every_tile() {
+    fn a_fresh_desk_pins_the_everyday_apps_and_shows_every_tile() {
         let d = default_desk();
-        assert_eq!(d.pins(), ["systemsettings"]);
+        assert_eq!(
+            d.pins(),
+            [
+                "dev.alderlinux.Files",
+                "dev.alderlinux.Terminal",
+                "dev.alderlinux.Editor",
+                "systemsettings"
+            ]
+        );
         assert_eq!(
             d.tiles(),
             [

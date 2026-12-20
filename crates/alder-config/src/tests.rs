@@ -786,6 +786,21 @@ fn keys_overrides_have_the_keymaps_shape() {
 fn the_desks_pins_default_to_what_the_shell_pins_today() {
     use areas::desk;
     let (c, _) = resolve(&desk::SCHEMA, &[]);
+    assert_eq!(
+        c.list(&desk::PINS),
+        vec![
+            Value::text("dev.alderlinux.Files"),
+            Value::text("dev.alderlinux.Terminal"),
+            Value::text("dev.alderlinux.Editor"),
+            Value::text("systemsettings"),
+        ]
+    );
+    // A pins list the user wrote replaces the defaults whole.
+    let (c, d) = resolve(
+        &desk::SCHEMA,
+        &user("[taskbar]\npins = [\"systemsettings\"]\n"),
+    );
+    assert!(d.is_empty(), "{d:?}");
     assert_eq!(c.list(&desk::PINS), vec![Value::text("systemsettings")]);
 }
 
