@@ -57,6 +57,8 @@ pub struct Strip {
     pub language: Language,
     pub caret: Caret,
     pub status: SaveState,
+    /// No file yet. A saved file without a presentation chip is not untitled.
+    pub untitled: bool,
 }
 /// Plain data for either the empty window or its open tabs and current strip.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,6 +114,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             language,
             caret: d.caret,
             status: d.status,
+            untitled: matches!(d.origin, Origin::Untitled(_)),
         },
     })
 }

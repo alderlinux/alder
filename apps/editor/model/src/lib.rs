@@ -211,6 +211,13 @@ pub enum Command {
 }
 
 impl State {
+    /// The open document whose confirmed file is `path`, if any.
+    pub fn id_of(&self, path: &Path) -> Option<DocumentId> {
+        self.docs
+            .iter()
+            .find(|(_, d)| matches!(&d.origin, Origin::File(f, _) if &f.path == path))
+            .map(|(&id, _)| id)
+    }
     /// The current buffer's stable identity.
     pub fn current(&self) -> Option<DocumentId> {
         self.current

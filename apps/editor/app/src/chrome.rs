@@ -320,7 +320,7 @@ pub fn strip(
             crate::guides::WIDTH
         ))));
     }
-    if strip.status == SaveState::Saved && strip.location.is_some() {
+    if strip.status == SaveState::Saved && !strip.untitled {
         let check = image("check", "object-select");
         check.add_css_class("saved");
         row.append(&check);
@@ -332,7 +332,7 @@ pub fn strip(
 
 pub fn save_status(strip: &Strip) -> &'static str {
     match strip.status {
-        SaveState::Saved if strip.location.is_none() => "New",
+        SaveState::Saved if strip.untitled => "New",
         SaveState::Saved => "Saved",
         SaveState::Edited => "Not saved",
         SaveState::Saving => "Saving…",
