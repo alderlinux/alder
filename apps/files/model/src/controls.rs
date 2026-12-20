@@ -18,6 +18,9 @@ pub const TRASH_ROW: &str = "trash";
 /// The number of columns in the Home grid in `15-files-home`.
 pub const COLUMNS: u16 = 6;
 
+/// The command that bookmarks the folder in view, or takes its bookmark away.
+pub const BOOKMARK_TOGGLE: &str = "bookmark.toggle";
+
 /// The frame, with the last sidebar section pinned below the scrolling places.
 pub struct Controls {
     /// Header actions, including the navigation buttons and the clickable path.
@@ -51,6 +54,9 @@ fn paths(places: &Places) -> Result<BTreeMap<CommandId, Path>, CommandError> {
             CommandId::new(format!("place.g-{}", g.info.name))?,
             g.home.clone(),
         );
+    }
+    for (index, b) in places.bookmarks.iter().enumerate() {
+        paths.insert(CommandId::new(format!("place.bm-{index}"))?, b.path.clone());
     }
     for v in &places.volumes {
         paths.insert(
@@ -152,6 +158,16 @@ impl Controls {
                 command.disabled()
             });
         }
+        // Bookmark this folder, or remove its bookmark (Ctrl+D, as GNOME Files has it). The window
+        // does it: the file is GTK's, not the model's.
+        commands.push(
+            Command::new(
+                CommandId::new(BOOKMARK_TOGGLE)?,
+                "Add to Bookmarks",
+                app.clone(),
+            )?
+            .with_chord(Chord::parse("Ctrl+D")?),
+        );
         if view.mode == ViewMode::List {
             for (id, title) in [
                 ("sort.name", "Sort by name"),

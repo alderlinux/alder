@@ -548,6 +548,38 @@ Differences from the mockup, all of them:
 - **Not run:** the folder's context menu and the dialog by pointer or key (built, not clicked); the palette (#408 has not landed; the
   commands are in the table); the Templates folder is not read, as the issue says.
 
+## Bookmarks (#1236, replacement row 16)
+
+Files reads and writes GTK's own file, `$XDG_CONFIG_HOME/gtk-3.0/bookmarks`, so a bookmark added here is in every
+app's Open dialog that reads that file and the reverse (the dialogs themselves were not run). The sidebar's **Bookmarks**
+section sits under the well-known places. The mockups draw no bookmark editing, so the menu below is this
+change's design, not a drawn one.
+
+- **Reading and writing** is the model's (`alder_files_model::bookmarks`): a line is `file:///encoded/path` and an optional name.
+  Lines that are not local folders (`sftp://...`) are kept in place and written back untouched. Each edit re-reads the file,
+  changes the line it names by URI, and replaces the file by rename, so a bookmark another program added in between survives.
+- **Add and remove:** Ctrl+D, or "Add to Bookmarks" / "Remove from Bookmarks" in a folder's background menu.
+- **Rename, Move Up, Move Down, Remove, Open in New Tab:** a bookmark row's menu (secondary click, Menu, Shift+F10). An empty
+  name, or the folder's own, goes back to a bare line.
+- **A missing target** stays in its place, says "Not found" and has "folder not found" in its accessible name. It goes to the
+  usual missing-folder page when opened, and still has Rename, Move and Remove; Open in New Tab is off.
+- **Following the file:** a file monitor, and a re-read when the window is activated (a stick plugged in, a file created in a
+  folder no monitor could see).
+
+Run: Fedora 45 build container, headless Sway 1300 × 828, `wtype` and `grim`, a temporary HOME holding four folders and a
+four-line bookmarks file (one `sftp://`, one folder that does not exist). Results: the three folders show, the missing one
+as "Not found" ([start](bookmarks-light.png)); Ctrl+D added `file:///.../home`, Ctrl+D again removed it and the file was
+byte-identical to the start; a line appended with `echo >>` appeared in the sidebar at once
+([external](bookmarks-external-light.png)); the menu on the missing bookmark ([menu](bookmarks-menu-light.png)); Move Down on
+a row swapped it past the next folder line and left the `sftp://` line where it was; Rename wrote the name onto the line.
+Remove from the menu and a drag to reorder were not driven in the harness (keyboard focus in the popover was unreliable under
+`wtype`); Remove and Ctrl+D share one code path, which both unit tests and the run exercised. Pointer clicks on the
+menu were not run. Light scheme only, development icons (the generic glyph is the same on every row).
+
+Tests: the model's parse/render round trip, encoding, add, remove, rename and reorder (unit and property tests, including
+every name surviving encoding), the sidebar section and a missing row; the edge's read and write against a temporary file,
+including a line added by another program between read and write.
+
 ## Jobs outlive windows, not the application (#975, #1218)
 
 Fedora 45 build container, GTK 4.24.2, libadwaita 1.10, headless Sway 1300 × 828, `wtype`, a Wayland

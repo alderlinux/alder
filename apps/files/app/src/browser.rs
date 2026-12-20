@@ -26,6 +26,7 @@ use libadwaita::{
     prelude::*,
 };
 
+mod bookmark_menu;
 mod trash_page;
 
 pub enum Source {
@@ -57,6 +58,9 @@ pub struct Browser {
     reads_in_flight: Cell<u8>,
     queued: RefCell<Option<Read>>,
     grove_watch: Cell<Option<groves_core::port::Subscription>>,
+    /// Watches GTK's bookmarks file for another program's changes (#1236).
+    bookmark_watch: RefCell<Option<adw::gio::FileMonitor>>,
+    bookmark_ticket: Cell<u32>,
     viewport: RefCell<Option<Viewport>>,
     icons: crate::style::Icons,
     host: Rc<Host>,
@@ -93,6 +97,7 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
         gdk::Key::c | gdk::Key::C => "C",
         gdk::Key::x | gdk::Key::X => "X",
         gdk::Key::v | gdk::Key::V => "V",
+        gdk::Key::d | gdk::Key::D => "D",
         gdk::Key::F2 => "F2",
         gdk::Key::Delete | gdk::Key::KP_Delete => "Delete",
         gdk::Key::Page_Up => "PageUp",
@@ -236,6 +241,8 @@ impl Browser {
             state: RefCell::new(state),
             source,
             grove_watch: Cell::default(),
+            bookmark_watch: RefCell::default(),
+            bookmark_ticket: Cell::default(),
             icons,
             viewport: RefCell::default(),
         });
@@ -297,6 +304,7 @@ impl Browser {
             }
         });
         browser.grove_watch.set(Some(guard));
+        browser.follow_bookmarks();
         let weak = Rc::downgrade(&browser);
         glib::spawn_future_local(async move {
             let settings = adw::gio::spawn_blocking(crate::projects::preferences).await;
@@ -681,7 +689,8 @@ impl Browser {
         let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let this = self.clone();
         let actions = controls.clone();
-        let places = widgets::sidebar(
+        let menu = self.clone();
+        let places = widgets::sidebar_with_menu(
             &controls.places,
             move |id| {
                 if let Some(event) = actions.place(id) {
@@ -689,6 +698,7 @@ impl Browser {
                 }
             },
             |_| {},
+            move |id, anchor| menu.bookmark_menu(id, anchor),
         );
         let scroll = gtk::ScrolledWindow::builder()
             .vexpand(true)
@@ -967,6 +977,19 @@ impl Browser {
                 });
                 column.append(&item);
             }
+            let marked = this.bookmarked_here();
+            let item = gtk::Button::with_label(if marked {
+                "Remove from Bookmarks"
+            } else {
+                "Add to Bookmarks"
+            });
+            item.set_has_frame(false);
+            let (open, shut) = (this.clone(), popover.clone());
+            item.connect_clicked(move |_| {
+                shut.popdown();
+                open.toggle_bookmark();
+            });
+            column.append(&item);
             popover.set_child(Some(&column));
             popover.connect_closed(|p| p.unparent());
             popover.popup();
@@ -1416,6 +1439,7 @@ impl Browser {
                     }
                 }
                 Some(event) => this.dispatch(event),
+                None if id.as_str() == model::controls::BOOKMARK_TOGGLE => this.toggle_bookmark(),
                 None => {
                     let intent = controls.intent(&this.state.borrow(), id);
                     if let Some(intent) = intent {

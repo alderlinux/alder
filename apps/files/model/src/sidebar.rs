@@ -4,6 +4,7 @@ use alder_view::{
     Sidebar, Text, Tone, Trailing, ViewError,
 };
 
+use crate::bookmarks::Bookmark;
 use crate::messages::bytes;
 
 /// The caller supplies the order, identity, location and appearance of groves.
@@ -47,6 +48,8 @@ pub struct Places {
     pub show_eject: bool,
     /// Named network places before Connect to server.
     pub network: Vec<(RowId, Text)>,
+    /// GTK's bookmarks to local folders, in file order, each with whether it is still there.
+    pub bookmarks: Vec<Bookmark>,
     /// Number of items in the Trash, only when known.
     pub trash_count: Option<u32>,
 }
@@ -148,6 +151,35 @@ impl Places {
             sections.push(Section {
                 heading: Some(Text::new("Groves")),
                 rows,
+            });
+        }
+        let mut marks = Vec::new();
+        for (index, mark) in self.bookmarks.iter().enumerate() {
+            let id = RowId::new(format!("bm-{index}"))?;
+            if current == &mark.path && selected.is_none() && !mark.missing {
+                selected = Some(id.clone());
+            }
+            let mut line = row(
+                id,
+                Lead::Icon(IconName::new("folder")?),
+                &mark.title,
+                if mark.missing {
+                    Trailing::Text(Text::new("Not found"))
+                } else {
+                    Trailing::None
+                },
+            )?;
+            line.label = Label::new(if mark.missing {
+                format!("{}, folder not found", mark.title)
+            } else {
+                mark.title.clone()
+            })?;
+            marks.push(line);
+        }
+        if !marks.is_empty() {
+            sections.push(Section {
+                heading: Some(Text::new("Bookmarks")),
+                rows: marks,
             });
         }
         let mut devices = Vec::new();

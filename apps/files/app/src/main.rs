@@ -3,6 +3,7 @@
 //! `alder-files [--scheme system|light|dark] [[--folder] PATH | --show PATH...]`; with the `fixture` feature also
 //! `--fixture <name>`.
 
+mod bookmarks;
 mod browser;
 mod dnd;
 mod expiry;
