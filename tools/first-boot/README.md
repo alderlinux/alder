@@ -284,12 +284,19 @@ For the synthetic bystander install `sgdisk`, `grub-mkimage` with x86-64 EFI
 modules and mtools on the test host (Ubuntu: gdisk, grub-common,
 grub-efi-amd64-bin, mtools). No loop devices or host mounts.
 
-Default TCG allocates 6 GiB guest RAM plus overhead. **This is not a
-validated install configuration**: both the original and separate-layer
-private KVM comparisons failed at that size. With reviewed KVM access
-and sufficient RAM, `--kvm` explicitly selects
-KVM, host CPU and 32 GiB for the installer and both target boots. No fallback.
-The independent EFI checks always use TCG. Do not treat the target disk’s
+Choose one profile for cancellation, installation and both target boots.
+All use four vCPUs. Budget host overhead in addition to the guest RAM.
+
+| Option | Accelerator / CPU | Guest RAM |
+| --- | --- | ---: |
+| Neither (default) | TCG / max | 6 GiB |
+| `--kvm-6g` | KVM / host | 6 GiB |
+| `--kvm` | KVM / host | 32 GiB |
+
+Use KVM only with reviewed access. No fallback. The 6 GiB KVM profile
+reproduces the [deployment comparison](../../docs/evidence/first-boot/layers.md)
+without a private memory override. It is **not** a minimum or a known-good
+configuration. Independent EFI checks always use TCG. Do not treat the target disk’s
 capacity as installer scratch space. Before copying, the helper checks for
 **84 GiB plus the ISO size** free in `/var/tmp`: 80 GiB for both sparse disks
 at full size and 4 GiB of headroom. This does not reserve space; other writes
@@ -322,7 +329,10 @@ python3 -B "$helper" cancel "$iso" --kvm --scsi
 python3 -B "$helper" boot "$iso" --kvm --scsi
 ```
 
-Omit `--kvm` from **both** commands for TCG. Answer the operator prompts
+For the lower-memory KVM comparison replace `--kvm` with `--kvm-6g` in
+**both** commands. For TCG omit both flags. Changing profiles requires a
+new private directory and cancellation even when RAM or accelerator matches.
+Answer the operator prompts
 from a terminal. Type `FAIL` for an observed failure; stop or give no answer
 for an unknown result. Closing the VM or receiving exit zero proves nothing.
 
@@ -380,6 +390,14 @@ record missing observations as unknown. Start over with fresh storage;
 do not resume an interrupted guest. Record only redacted results. Disk hashes
 compare final logical contents, not writes later undone. Secure Boot,
 signing, updates and rollback are not tested.
+
+**KVM 6 GiB calibration, 20 December 2026.** Checked the new profile's
+machine, CPU, RAM and disabled interfaces, then used just that argument
+prefix with `-S -display none`. The paused, diskless guest hit the
+three-second deadline and was reaped. Compared the two existing profiles
+on both controllers with the previous receipt implementation; all four
+matched, none accepted the new profile. Synthetic tests check the full
+media and two isolated target commands. Not an installer or boot result.
 
 **SCSI calibration, 19 December 2026.** With the same relocated EFI tools
 as below, two independent read-only SCSI boots of a newly prepared 16 GiB

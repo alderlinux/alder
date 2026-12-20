@@ -16,6 +16,7 @@ from unittest.mock import call, patch
 import bystander
 import rehearse
 import review
+from review import Guest
 
 
 class Rehearsal(unittest.TestCase):
@@ -44,7 +45,7 @@ class Rehearsal(unittest.TestCase):
                 disk.truncate(16 * rehearse.GIB)
 
         self.enterContext(patch.object(bystander, "prepare", side_effect=synthetic))
-        review.save_cancel(review.receipt(self.identity, False))
+        review.save_cancel(review.receipt(self.identity, Guest.TCG6))
         self.usage = self.enterContext(patch("shutil.disk_usage")).return_value
         self.usage.free = len(self.media) + (64 + 16 + 4) * rehearse.GIB
         for name in ("CODE", "VARS"):
@@ -66,7 +67,36 @@ class Rehearsal(unittest.TestCase):
         self.assertNotIn(self.digest, self.output.getvalue())
         self.assertEqual(self.check_efi.call_count, 2)
         self.confirm.assert_called_once()
-        review.require_cancel(review.receipt(self.identity, False))
+        review.require_cancel(review.receipt(self.identity, Guest.TCG6))
+
+    def test_guest_profiles_are_not_interchangeable(self):
+        for source in Guest:
+            review.RECEIPT.write_bytes(review.receipt(self.identity, source, scsi=True))
+            for requested in Guest:
+                if source is requested:
+                    continue
+                with (self.subTest(source=source, requested=requested),
+                      self.assertRaisesRegex(ValueError, 'review mismatch')):
+                    rehearse.rehearse('boot', self.iso, guest=requested, scsi=True)
+        with self.assertRaisesRegex(TypeError, 'unknown guest profile'):
+            rehearse.rehearse('cancel', self.iso, guest='kvm6')
+        self.run_vm.assert_not_called()
+        self.check_efi.assert_not_called()
+
+    def test_cli_profile_selection(self):
+        with patch.object(rehearse, 'rehearse') as run, patch('signal.signal'):
+            for flags, guest in (([], Guest.TCG6), (['--kvm'], Guest.KVM32),
+                                 (['--kvm-6g'], Guest.KVM6)):
+                with patch.object(sys, 'argv', ['helper', 'cancel', str(self.iso), '--scsi', *flags]):
+                    rehearse.main()
+                run.assert_called_once_with('cancel', self.iso, guest=guest, scsi=True)
+                run.reset_mock()
+            for flags in (['--kvm', '--kvm-6g'], ['--kvm-6g', '--kvm'], ['--kvm-6']):
+                with (patch.object(sys, 'argv', ['helper', 'boot', str(self.iso), *flags]),
+                      contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as err):
+                    rehearse.main()
+                self.assertEqual(err.exception.code, 2)
+                run.assert_not_called()
 
     def test_scsi_requires_its_own_cancel_and_rechecks_efi_on_failure(self):
         with self.assertRaisesRegex(ValueError, 'review mismatch'):
@@ -78,7 +108,7 @@ class Rehearsal(unittest.TestCase):
         self.check_efi.assert_not_called()
         review.RECEIPT.unlink()
         rehearse.rehearse('cancel', self.iso, scsi=True)
-        for options in ({}, {'scsi': True, 'kvm': True}):
+        for options in ({}, {'scsi': True, 'guest': Guest.KVM32}):
             with self.assertRaisesRegex(ValueError, 'review mismatch'):
                 rehearse.rehearse('boot', self.iso, **options)
         self.run_vm.assert_called_once()
@@ -102,8 +132,8 @@ class Rehearsal(unittest.TestCase):
         self.run_vm.assert_not_called()
 
     def test_missing_changed_or_unsafe_review_refused_before_launch(self):
-        for data in [self.identity, review.receipt(self.identity, True),
-                     review.receipt(self.identity, False) + b"x", b"", b"other"]:
+        for data in [self.identity, review.receipt(self.identity, Guest.KVM32),
+                     review.receipt(self.identity, Guest.TCG6) + b"x", b"", b"other"]:
             review.RECEIPT.write_bytes(data)
             with self.assertRaises(ValueError):
                 rehearse.rehearse("boot", self.iso)
@@ -122,7 +152,7 @@ class Rehearsal(unittest.TestCase):
         review.RECEIPT.unlink()
         self.confirm.side_effect = review.Incomplete
         with self.assertRaises(review.Incomplete):
-            rehearse.rehearse("cancel", self.iso, kvm=True)
+            rehearse.rehearse("cancel", self.iso, guest=Guest.KVM32)
         self.assertFalse(review.RECEIPT.exists())
         args = self.run_vm.call_args.args[0]
         self.assertEqual(args[3:11], ["-machine", "q35,accel=kvm", "-cpu", "host",
@@ -223,12 +253,21 @@ class Rehearsal(unittest.TestCase):
         self.check_arguments(scsi=False)
 
     def test_exact_scsi_media_and_cold_boot_arguments(self):
-        review.RECEIPT.write_bytes(review.receipt(self.identity, False, scsi=True))
+        review.RECEIPT.write_bytes(review.receipt(self.identity, Guest.TCG6, scsi=True))
         self.check_arguments(scsi=True)
         self.assertIn('WWN 5000000000001234 (64 GiB)', self.output.getvalue())
         self.assertIn('WWN 5000000000009876 (16 GiB)', self.output.getvalue())
 
-    def check_arguments(self, scsi):
+    def test_exact_kvm6_scsi_media_and_cold_boot_arguments(self):
+        review.RECEIPT.unlink()
+        rehearse.rehearse('cancel', self.iso, guest=Guest.KVM6, scsi=True)
+        self.assertEqual(self.run_vm.call_args.args[0][3:11],
+                         ['-machine', 'q35,accel=kvm', '-cpu', 'host', '-smp', '4', '-m', '6144'])
+        self.run_vm.reset_mock()
+        self.confirm.reset_mock()
+        self.check_arguments(scsi=True, guest=Guest.KVM6)
+
+    def check_arguments(self, scsi, guest=Guest.TCG6):
         # Independent allowlist at the subprocess boundary, not the command builder.
         common = [
             "/usr/bin/qemu-system-x86_64", "-no-user-config", "-nodefaults",
@@ -238,6 +277,9 @@ class Rehearsal(unittest.TestCase):
             "-device", "qemu-xhci", "-device", "usb-tablet",
             "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={self.root}/CODE",
         ]
+        if guest is Guest.KVM6:
+            common[4] = 'q35,accel=kvm'
+            common[6] = 'host'
         target = [
             "-drive", "if=none,id=target,format=raw,file=target.raw",
             "-device", "virtio-blk-pci,drive=target,serial=ALDER-TARGET",
@@ -285,7 +327,7 @@ class Rehearsal(unittest.TestCase):
             return self.child
 
         self.run_vm.side_effect = inspect
-        rehearse.rehearse("boot", self.iso, scsi=scsi)
+        rehearse.rehearse("boot", self.iso, guest=guest, scsi=scsi)
         self.assertEqual(self.run_vm.call_count, 3)
         self.assertEqual(self.confirm.call_count, 3)
 
