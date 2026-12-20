@@ -32,6 +32,36 @@ class PrivateRuntime(unittest.TestCase):
             ],
         )
 
+    def test_scratch_is_bounded_and_only_for_the_live_installer(self):
+        # A native mount, not a shell hook, a host path or a target partition.
+        # systemd expands %% to one literal percent in Options=.
+        self.assertEqual(
+            (RUNTIME / "var-tmp.mount").read_text(encoding="utf-8").splitlines(),
+            [
+                "[Unit]",
+                "Description=Temporary storage for the offline installer",
+                "ConditionKernelCommandLine=rd.live.image",
+                "ConditionKernelCommandLine=inst.noshell",
+                "Before=anaconda.target",
+                "",
+                "[Mount]",
+                "What=tmpfs",
+                "Where=/var/tmp",
+                "Type=tmpfs",
+                "Options=mode=1777,nosuid,nodev,noexec,size=50%%",
+                "",
+                "[Install]",
+                "RequiredBy=local-fs.target",
+            ],
+        )
+        recipe = (RUNTIME / "Containerfile").read_text(encoding="utf-8")
+        self.assertIn("test ! -L /var/tmp;", recipe)
+        self.assertIn('test -z "$(ls -A /var/tmp)";', recipe)
+        self.assertIn(
+            "ln -s ../var-tmp.mount /usr/lib/systemd/system/local-fs.target.requires/var-tmp.mount",
+            recipe.splitlines()[-1],
+        )
+
     def test_runtime_does_not_copy_the_release_or_dev_tree(self):
         instructions = (
             (RUNTIME / "Containerfile").read_text(encoding="utf-8").splitlines()
@@ -51,5 +81,6 @@ class PrivateRuntime(unittest.TestCase):
                     "interactive-defaults.ks",
                     "/usr/share/anaconda/interactive-defaults.ks",
                 ],
+                ["COPY", "var-tmp.mount", "/usr/lib/systemd/system/var-tmp.mount"],
             ],
         )

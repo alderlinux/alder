@@ -3,6 +3,8 @@
 This is a manual test helper, not an installer. Start with the [offline
 review](../../docs/evidence/first-boot/media.md), [failed deployment](../../docs/evidence/first-boot/rehearsal.md)
 and [same-media comparison](../../docs/evidence/first-boot/deployment.md).
+The [6 GiB retest](../../docs/evidence/first-boot/scratch.md) reached two
+cold logins with separate release layers and live scratch space.
 Cancellation alone is not an installed session.
 See the [First Boot checklist](../../docs/installer-anaconda.md#997-rehearsal)
 for the evidence still owed by #997.
@@ -23,11 +25,18 @@ privileges are needed for the source tests above.
 
 1. In a fresh builder, verify the [pinned inputs](../../docs/evidence/first-boot/builder-inputs.md)
    and pre-load `quay.io/fedora/fedora-bootc:45` locally. Only fetch upstream
-   dependencies. The runtime context is just the three files in `runtime/`,
-   **not** the repository or the payload source tree. Use `podman build
+   dependencies. The runtime context is just `Containerfile`, `iso.yaml`,
+   `interactive-defaults.ks` and `var-tmp.mount` from `runtime/`, **not**
+   the repository or the payload source tree. Use `podman build
    --pull=never --layers=false -t localhost/alder-runtime:probe` with that directory as
    the context. Check the RPM versions, one matching kernel and initramfs,
    live and Anaconda dracut modules, EFI files and Anaconda default target.
+   Require the exact [live-only scratch mount](runtime/var-tmp.mount) as
+   `/usr/lib/systemd/system/var-tmp.mount` (root-owned 0644), required by
+   `local-fs.target` through the relative link in `local-fs.target.requires`.
+   Reject a symlink at `/var/tmp`, hidden content there, a shadowing unit
+   or overrides. Repeat the unit and link checks in the independent ISO
+   inspector. Keep this unit and enablement out of the release payload.
 2. Separately build the **release payload** from the verified source archive.
    Keep the existing Containerfile steps as separate layers. Do **not** carry
    the runtime's `--layers=false` over to this build: combining the package
@@ -254,7 +263,7 @@ bootable. No installation success or minimum memory requirement inferred.
 
 ## What was checked
 
-**Runtime only, 14 December 2026.** The three source files here built in a
+**Runtime only, 14 December 2026.** The original three files built in a
 fresh Fedora 45 builder with the pinned base, restricted dependency access
 and `--pull=never --layers=false`. The build checked the three Fedora EFI
 files, required executables and both dracut modules. In the resulting
@@ -295,8 +304,9 @@ All use four vCPUs. Budget host overhead in addition to the guest RAM.
 
 Use KVM only with reviewed access. No fallback. The 6 GiB KVM profile
 reproduces the [deployment comparison](../../docs/evidence/first-boot/layers.md)
-without a private memory override. It is **not** a minimum or a known-good
-configuration. Independent EFI checks always use TCG. Do not treat the target disk’s
+without a private memory override. The [successful retest](../../docs/evidence/first-boot/scratch.md)
+is **not** a RAM minimum or a TCG result. Independent EFI checks always
+use TCG. Do not treat the target disk’s
 capacity as installer scratch space. Before copying, the helper checks for
 **84 GiB plus the ISO size** free in `/var/tmp`: 80 GiB for both sparse disks
 at full size and 4 GiB of headroom. This does not reserve space; other writes

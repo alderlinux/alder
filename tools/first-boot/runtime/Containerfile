@@ -40,3 +40,12 @@ RUN set -eu; \
       --add 'anaconda dmsquash-live' "$modules/initramfs.img" "$kernel"; \
     lsinitrd -m "$modules/initramfs.img" > /tmp/modules; \
     grep -x anaconda /tmp/modules; grep -x dmsquash-live /tmp/modules; rm /tmp/modules
+
+# Live environment only. Keep staging off the writable live root overlay.
+COPY var-tmp.mount /usr/lib/systemd/system/var-tmp.mount
+RUN set -eu; \
+    test ! -L /var/tmp; mkdir -p /var/tmp; \
+    test -z "$(ls -A /var/tmp)"; \
+    chmod 0644 /usr/lib/systemd/system/var-tmp.mount; \
+    mkdir -p /usr/lib/systemd/system/local-fs.target.requires; \
+    ln -s ../var-tmp.mount /usr/lib/systemd/system/local-fs.target.requires/var-tmp.mount
