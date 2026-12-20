@@ -35,8 +35,16 @@ screen reader.
   popover.
 - **A forwarded request never answers it.** `alder-files --folder` and `alder-files --show` sent to the running instance
   with the question outstanding left the destination unchanged (OLD) and the question open.
-- **Not obtained:** answering from the reopened window. The pointer did nothing on the popover there although the main loop
-  was alive (filed as #1237; the same popover answered in the first window, above). No file was lost or changed.
+- **Answering from the reopened window (#1237, #1228).** First run, before the fix: the pointer did nothing on the popover
+  in the reopened window although the main loop was alive. Cause: the popover and the ring were rebuilt about once a
+  second, and a widget replaced under a still pointer leaves the pointer's target dead until it moves, so the next press
+  is lost (the virtual pointer is always still; the reopened window had never seen it move). Fixed in #1237's change: the
+  ring, the rows and the buttons are updated in place and rebuilt only when the question or the set of jobs changes. Run
+  again on the release binary, headless sway: with the virtual pointer, Keep both from the reopened window made
+  `a (2).txt`; with sway's own seat cursor on a 120,000-file copy, Pause and Resume clicked 60 times (80 ms, 250 ms and
+  80 ms with 100 ms between) took effect 60 times (an intermediate build that still replaced the button's label took
+  effect on every other click, 10 of 20 at 80 ms); Cancel at 80 ms cancelled; Tab then Return operated the buttons. A
+  paused job reads "Paused", with no speed or time left. Not run: KWin, a real pointer, a screen reader.
 
 ## Follows shipping (not run, none blocks)
 
@@ -48,7 +56,7 @@ of 6 (#788). Each is deferred to the issue named; none was run for this change.
 
 - No data loss or security defect in any row run.
 - Row 16 is met for Files' half (#1236); no other app's Open dialog was run against it. Restore onto a taken name refuses instead of asking (safe, a difference from the RFC).
-- Answering a conflict from a window opened after the last one closed was not obtained in the harness (#1237).
+- Answering a conflict from a window opened after the last one closed was not obtained in the first run (#1237); it works after the fix (above).
 - Sorting is by text, so `file-134` follows `file-1339`; GNOME Files sorts by number. Not filed: whether Files should sort naturally is a design call.
 - GNOME Files is not in the image and nothing depends on it: no package requires it, `FileManager1` has one provider, and
   `check-apps.sh` fails an image that has it or its launcher.

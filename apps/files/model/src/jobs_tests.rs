@@ -456,6 +456,46 @@ fn a_view_shows_the_question_inside_the_job_and_the_ring_asks_for_attention() ->
 }
 
 #[test]
+fn a_paused_job_says_paused_and_shows_no_speed_or_time_left() -> TestResult {
+    let mut jobs = Jobs::new();
+    let fs = world();
+    let (job, link) = jobs
+        .begin(&fs, &copy_request(), t(0))
+        .map_err(|e| format!("{e:?}"))?;
+    let thread = std::thread::spawn(move || {
+        let mut fs = world();
+        drive(job, &mut fs, &link, &|| Timestamp::from_millis(2_000))
+    });
+    // The copy goes on until the conflict is asked; five seconds in, it shows a speed.
+    let (id, moving) = loop {
+        let v = jobs.view(t(5_000), UtcOffset::UTC)?;
+        if let Some(row) = v.rows.iter().find(|r| r.ask.is_some()) {
+            break (row.id, row.progress.detail.clone().ok_or("detail")?);
+        }
+        std::thread::yield_now();
+    };
+    assert!(moving.as_str().contains("/s"), "{moving:?}");
+    assert!(!moving.as_str().contains("Paused"), "{moving:?}");
+    assert!(jobs.control(id, Message::Pause));
+    let paused = loop {
+        let v = jobs.view(t(5_000), UtcOffset::UTC)?;
+        let row = v.rows.first().ok_or("no row")?;
+        if row.pause.id.as_str() == ACTION_RESUME {
+            break row.progress.detail.clone().ok_or("detail")?;
+        }
+        std::thread::yield_now();
+    };
+    assert!(paused.as_str().ends_with("Paused"), "{paused:?}");
+    assert!(
+        !paused.as_str().contains("/s") && !paused.as_str().contains("left"),
+        "{paused:?}"
+    );
+    assert!(jobs.control(id, Message::Cancel));
+    thread.join().map_err(|e| format!("panic: {e:?}"))?;
+    Ok(())
+}
+
+#[test]
 fn delete_asks_first_and_only_its_confirm_button_makes_a_request() -> TestResult {
     let mut jobs = Jobs::new();
     let here = p("/src");

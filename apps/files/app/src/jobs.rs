@@ -160,13 +160,39 @@ pub enum Act {
 
 type Handler = Rc<dyn Fn(Act)>;
 
+/// One job's widgets, kept between refreshes: a press that straddles one still activates.
+struct RowUi {
+    line: widgets::JobLine,
+    pause: gtk::Button,
+    /// Whether the pause button now means Resume; read when it is pressed.
+    paused: Rc<Cell<bool>>,
+    cancel: gtk::Button,
+}
+
+/// What the popover holds now, so a refresh can change it in place.
+#[derive(Default)]
+struct Built {
+    rows: Vec<RowUi>,
+    age: Option<gtk::Label>,
+}
+
 /// One window's ring and its popover.
 pub struct Ui {
     /// Made when first needed, so a window with no job never touches GTK for it.
     parts: std::cell::OnceCell<(gtk::MenuButton, gtk::Popover)>,
+    ring: RefCell<Option<gtk::Widget>>,
+    built: RefCell<Built>,
     key: RefCell<String>,
-    built: Cell<i64>,
     opened: Cell<bool>,
+}
+
+/// The popover's width: the question's own (`dlg-width`), so the popover does not grow when one
+/// is asked, and not with the numbers, which would carry its buttons out from under the pointer.
+fn width() -> i32 {
+    alder_tokens::Tokens::load()
+        .ok()
+        .and_then(|t| t.app("dlg-width"))
+        .map_or(0, |v| v.round() as i32)
 }
 
 pub fn gap() -> i32 {
@@ -180,8 +206,9 @@ impl Ui {
     pub fn new() -> Self {
         Self {
             parts: std::cell::OnceCell::new(),
+            ring: RefCell::default(),
+            built: RefCell::default(),
             key: RefCell::default(),
-            built: Cell::new(i64::MIN),
             opened: Cell::new(false),
         }
     }
@@ -190,6 +217,11 @@ impl Ui {
         self.parts.get_or_init(|| {
             let pop = gtk::Popover::new();
             pop.set_has_arrow(true);
+            // Keys go to the popover when it opens: Tab walks Pause, Cancel and the answers
+            // instead of the window behind it.
+            pop.connect_map(|p| {
+                p.child_focus(gtk::DirectionType::TabForward);
+            });
             let button = gtk::MenuButton::new();
             button.set_has_frame(false);
             button.add_css_class("alder-tool");
@@ -217,10 +249,10 @@ impl Ui {
         self.parts.get().is_some_and(|(_, pop)| pop.is_visible())
     }
 
-    /// Shows what the model says. The popover is rebuilt when its shape changes (a conflict
-    /// asked or answered, a job added or gone) and about once a second for the numbers, so a
-    /// press is never lost to a rebuild under the pointer.
-    pub fn sync(&self, view: &JobsView, now_ms: i64, act: &Handler) {
+    /// Shows what the model says. The popover's widgets are built when its shape changes (a
+    /// conflict asked or answered, a job added or gone) and only updated in place otherwise,
+    /// however often the numbers move, so a press is never lost to a refresh under the pointer.
+    pub fn sync(&self, view: &JobsView, act: &Handler) {
         let Some(ring) = &view.ring else {
             if let Some((button, pop)) = self.parts.get() {
                 button.set_visible(false);
@@ -230,51 +262,104 @@ impl Ui {
         };
         let (button, pop) = self.parts();
         button.set_visible(true);
-        let shape = format!(
-            "{:?}",
-            (
-                view.rows
-                    .iter()
-                    .map(|r| (
-                        r.id,
-                        r.pause.id.clone(),
-                        r.ask.as_ref().map(|a| a.question.entry)
-                    ))
-                    .collect::<Vec<_>>(),
-                view.recent.as_ref().map(|r| r.toast.text.clone()),
-            )
-        );
-        let stale = now_ms.saturating_sub(self.built.get()) >= 1000;
-        if *self.key.borrow() == shape && !stale {
+        let shown = self.ring.borrow().clone();
+        if let Some(w) = shown {
+            widgets::set_progress_ring(&w, ring);
+        } else {
+            let w = widgets::progress_ring(ring);
+            button.set_child(Some(&w));
+            self.ring.replace(Some(w));
+        }
+        let shape = shape_of(view);
+        if *self.key.borrow() != shape {
+            self.key.replace(shape);
+            let (content, built) = content(view, act);
+            let had_focus = pop.is_visible()
+                && pop
+                    .root()
+                    .and_then(|r| r.focus())
+                    .is_some_and(|w| w.is_ancestor(pop));
+            pop.set_child(Some(&content));
+            self.built.replace(built);
+            if had_focus {
+                pop.child_focus(gtk::DirectionType::TabForward);
+            }
             return;
         }
-        self.key.replace(shape);
-        self.built.set(now_ms);
-        button.set_child(Some(&widgets::progress_ring(ring)));
-        pop.set_child(Some(&content(view, act)));
+        let built = self.built.borrow();
+        for (ui, row) in built.rows.iter().zip(&view.rows) {
+            ui.line.update(&row.progress);
+            ui.paused.set(row.pause.id.as_str() == model::ACTION_RESUME);
+            widgets::set_button(&ui.pause, &row.pause);
+            widgets::set_button(&ui.cancel, &row.cancel);
+        }
+        if let (Some(label), Some(recent)) = (&built.age, &view.recent) {
+            label.set_label(recent.age.as_str());
+        }
     }
 }
 
-fn content(view: &JobsView, act: &Handler) -> gtk::Widget {
+/// What decides whether the popover's widgets are built again: who is shown and what is asked,
+/// not how far along they are.
+fn shape_of(view: &JobsView) -> String {
+    format!(
+        "{:?}",
+        (
+            view.rows
+                .iter()
+                .map(|r| (
+                    r.id,
+                    r.ask.as_ref().map(|a| (
+                        a.question.entry,
+                        a.heading.as_str().to_owned(),
+                        a.detail.as_str().to_owned(),
+                        a.identical.as_ref().map(|t| t.as_str().to_owned()),
+                    ))
+                ))
+                .collect::<Vec<_>>(),
+            view.recent.as_ref().map(|r| (
+                r.toast.text.clone(),
+                r.toast.undo.is_some(),
+                r.age.as_str().is_empty()
+            )),
+        )
+    )
+}
+
+fn content(view: &JobsView, act: &Handler) -> (gtk::Widget, Built) {
+    let mut built = Built::default();
     let list = gtk::Box::new(gtk::Orientation::Vertical, gap());
     for row in &view.rows {
         let one = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let head = gtk::Box::new(gtk::Orientation::Horizontal, gap());
-        let progress = widgets::job_popover(std::slice::from_ref(&row.progress));
-        progress.set_hexpand(true);
-        head.append(&progress);
+        let line = widgets::JobLine::new(&row.progress);
+        line.widget().set_hexpand(true);
+        line.widget().set_size_request(width(), -1);
+        head.append(line.widget());
         let id = row.id;
-        let a = act.clone();
-        let on_control: Rc<dyn Fn(&ActionId)> = Rc::new(move |pressed| {
-            let message = match pressed.as_str() {
-                model::ACTION_PAUSE => Message::Pause,
-                model::ACTION_RESUME => Message::Resume,
-                _ => Message::Cancel,
+        let paused = Rc::new(Cell::new(row.pause.id.as_str() == model::ACTION_RESUME));
+        let (a, p) = (act.clone(), paused.clone());
+        let on_pause: Rc<dyn Fn(&ActionId)> = Rc::new(move |_| {
+            let message = if p.get() {
+                Message::Resume
+            } else {
+                Message::Pause
             };
             a(Act::Control(id, message));
         });
-        head.append(&widgets::button(&row.pause, true, &on_control));
-        head.append(&widgets::button(&row.cancel, true, &on_control));
+        let a = act.clone();
+        let on_cancel: Rc<dyn Fn(&ActionId)> =
+            Rc::new(move |_| a(Act::Control(id, Message::Cancel)));
+        let pause = widgets::button(&row.pause, true, &on_pause);
+        let cancel = widgets::button(&row.cancel, true, &on_cancel);
+        head.append(&pause);
+        head.append(&cancel);
+        built.rows.push(RowUi {
+            line,
+            pause,
+            paused,
+            cancel,
+        });
         one.append(&head);
         if let Some(ask) = &row.ask {
             let notes = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -322,9 +407,10 @@ fn content(view: &JobsView, act: &Handler) -> gtk::Widget {
             age.add_css_class("alder-pdetail");
             age.set_xalign(0.0);
             list.append(&age);
+            built.age = Some(age);
         }
     }
-    list.upcast()
+    (list.upcast(), built)
 }
 
 #[cfg(test)]
@@ -366,6 +452,66 @@ mod tests {
                 drive(job, &mut fs, &link, &wall)
             })
         }
+    }
+
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn a_refresh_changes_the_popover_in_place_and_never_replaces_a_button()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use alder_view::{Action, Label, Text};
+        gtk::init()?;
+        let request = Request {
+            op: JobOp::Copy,
+            sources: vec![alder_fileops::Path::parse("/a")?],
+            destination: alder_fileops::Path::parse("/b")?,
+        };
+        let mut jobs = Jobs::default();
+        let _kept = jobs.begin_deferred(&request, wall());
+        let mut view = jobs.view(wall(), local_offset())?;
+        let ui = Ui::new();
+        let act: Handler = Rc::new(|_| {});
+        ui.sync(&view, &act);
+        let (pause, cancel, ring) = {
+            let built = ui.built.borrow();
+            let row = built.rows.first().ok_or("no row")?;
+            (
+                row.pause.clone(),
+                row.cancel.clone(),
+                ui.ring.borrow().clone().ok_or("no ring")?,
+            )
+        };
+        let words = |b: &gtk::Button| {
+            b.child()
+                .and_then(|c| c.last_child())
+                .and_then(|l| l.downcast::<gtk::Label>().ok())
+                .map(|l| l.label().to_string())
+        };
+        assert_eq!(words(&pause).as_deref(), Some("Pause"));
+        let label = pause.child().and_then(|c| c.last_child());
+        // The job is paused and its numbers moved: the same widgets say so.
+        let row = view.rows.first_mut().ok_or("no row")?;
+        row.pause = Action::new(
+            alder_view::ActionId::new(model::ACTION_RESUME)?,
+            Text::new("Resume"),
+            Label::new("Resume this job")?,
+        );
+        row.progress.detail = Some(Text::new("From src . Paused"));
+        ui.sync(&view, &act);
+        let built = ui.built.borrow();
+        let row = built.rows.first().ok_or("no row")?;
+        assert_eq!(row.pause, pause, "the pause button was replaced");
+        assert_eq!(row.cancel, cancel, "the cancel button was replaced");
+        assert_eq!(
+            ui.ring.borrow().as_ref(),
+            Some(&ring),
+            "the ring was replaced"
+        );
+        assert_eq!(words(&pause).as_deref(), Some("Resume"));
+        // Not even its words are replaced: a widget swapped under a still pointer drops the
+        // next press.
+        assert_eq!(pause.child().and_then(|c| c.last_child()), label);
+        assert!(row.paused.get(), "a press now resumes");
+        Ok(())
     }
 
     fn leftovers(dir: &std::path::Path) -> Vec<String> {

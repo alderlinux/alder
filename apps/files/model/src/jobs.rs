@@ -1069,7 +1069,10 @@ fn detail_line(s: &Snapshot, now: Timestamp) -> String {
         let done = p.bytes_done.saturating_add(s.in_flight).min(p.bytes_total);
         parts.push(format!("{} of {}", text(done), text(p.bytes_total)));
         let elapsed = now.since(s.started).get();
-        if elapsed >= 1_000 && done > 0 {
+        if s.phase == Phase::Paused {
+            // A job that is not moving has no speed and no time left.
+            parts.push("Paused".to_owned());
+        } else if elapsed >= 1_000 && done > 0 {
             let per_second = done.saturating_mul(1_000).checked_div(elapsed).unwrap_or(0);
             parts.push(quantity::rate(Rate::bytes_per_second(per_second)).to_string());
             if let Some(left) = p
@@ -1087,6 +1090,11 @@ fn detail_line(s: &Snapshot, now: Timestamp) -> String {
             p.done.saturating_add(p.skipped),
             p.total
         ));
+        if s.phase == Phase::Paused {
+            parts.push("Paused".to_owned());
+        }
+    } else if s.phase == Phase::Paused {
+        parts.push("Paused".to_owned());
     }
     parts.join(" · ")
 }
