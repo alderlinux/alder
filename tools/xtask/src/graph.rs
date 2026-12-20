@@ -10,6 +10,10 @@ pub struct Policy {
     pub ring: BTreeMap<String, u8>,
     pub closed: BTreeMap<String, BTreeSet<String>>,
     bus: BTreeMap<String, String>,
+    /// The one crate that lists every app's configuration schema (#1086). It may depend on the
+    /// apps' model crates, and anything may depend on it.
+    #[serde(default)]
+    schemas: Option<Schemas>,
     /// Crates that may start a process, each with its reason (`cargo xtask spawn`).
     #[serde(default, rename = "spawn")]
     _spawn: BTreeMap<String, String>,
@@ -19,6 +23,12 @@ pub struct Policy {
     /// Generated files and their owning crates (`crate::permit`).
     #[serde(default, rename = "generated")]
     _generated: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Schemas {
+    pub registry: String,
 }
 
 #[derive(Deserialize)]
@@ -222,7 +232,13 @@ impl Graph {
                 // An app may be several crates (a binary and its UI library); the rule is about
                 // crossing the app's directory, so an edge inside one `apps/<name>/` is fine.
                 let same_app = c.app.is_some() && c.app == d.app;
-                if !same_app && (to == Some(4) || d.app.is_some()) {
+                // The schema registry (#1086) is the one crate that names other apps' models, and
+                // the one app crate others may name, so a schema is declared once, in its app.
+                let registry = policy.schemas.as_ref().map(|s| s.registry.as_str());
+                let registry_edge = registry == Some(d.name.as_str())
+                    || (registry == Some(c.name.as_str())
+                        && (d.tier.as_str(), d.layer.as_str()) == ("core", "model"));
+                if !same_app && !registry_edge && (to == Some(4) || d.app.is_some()) {
                     report("R5 apps_are_leaves");
                 }
                 if policy

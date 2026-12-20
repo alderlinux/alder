@@ -17,6 +17,12 @@ groves-service = ["groves-ui", "groves"]
 alder-screencast = ["alder-taskbar"]
 alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-lockd", "alder-wallpaper"]
 
+# The one crate that lists every app's configuration schema, so check, the generated defaults and
+# the reference page see them without a cycle (#1086). It may depend on other apps' model crates
+# (core tier, model layer only), and anything may depend on it; every other R5 edge still fails.
+[schemas]
+registry = "alder-app-schemas"
+
 # Well-known names served by the workspace (not services it only calls). `cargo xtask graph` reads
 # the `Name=` of every D-Bus service file under `apps/*/data/` and the image's
 # `usr/share/dbus-1/services/`, and fails for a `dev.alderlinux.*` or portal name not listed here.

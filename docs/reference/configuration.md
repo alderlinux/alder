@@ -178,6 +178,31 @@ folders = []
 | `exclude.rules` | list of one of `caches`, `trash`, `tagged_cache_folders`, `node_modules`, `flatpak_apps` | `["caches", "trash", "tagged_cache_folders", "node_modules", "flatpak_apps"]` | What is left out of the backup, by rule. |  |
 | `exclude.folders` | list of path (empty means none) | `[]` | Folders of your own to leave out, from your home folder (such as "/Videos"). |  |
 
+## apps/files.toml
+
+`~/.config/alder/apps/files.toml`. A complete file, every key at its default:
+
+```toml
+[git]
+show = true
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `git.show` | true or false | `true` | Show the project row, Git badges and ignored entries dimmed. |  |
+
+## apps/welcome.toml
+
+`~/.config/alder/apps/welcome.toml`. A complete file, every key at its default:
+
+```toml
+show_at_sign_in = true
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `show_at_sign_in` | true or false | `true` | Open Welcome when I sign in. The switch at the foot of the window. |  |
+
 ## Derived files
 
 Alder writes these from your settings. Keep the settings, not these.
