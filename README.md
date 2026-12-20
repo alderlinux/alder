@@ -70,7 +70,7 @@ are the contract for what ships ([design parity](docs/design-parity.md)).
 | [`alder-tokens`](crates/alder-tokens) | The tokens as typed Rust values. |
 | A KWin session without Plasma's shell, a GTK taskbar on it | **Gates 1 and 2 passed in a VM on 10 December 2026** ([findings](docs/kwin-findings.md)). Software rendering only; no real GPU or panel. |
 | Themed lock and login, a KWin effect, the text lab | Not started. These are the other [Phase 0 gates](docs/roadmap.md#the-five-gates). |
-| [Groves](apps/groves) | [First tests on real Podman](apps/groves/docs/status.md). The [image recipe](image/Containerfile) installs Groves natively. Groves has no terminal of its own; "Open terminal" will open a tab in [Alder Terminal](docs/rfcs/2026-12-12-alder-terminal.md) once it ships. Until then the image has no terminal (owner, 12 December 2026). |
+| [Groves](apps/groves) | [First tests on real Podman](apps/groves/docs/status.md). The [image recipe](image/Containerfile) installs Groves natively. Groves has no terminal of its own; "Open terminal" opens a tab in [Alder Terminal](docs/rfcs/2026-12-12-alder-terminal.md), the image's terminal (#377; not yet booted). |
 
 ## Repository map
 

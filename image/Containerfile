@@ -126,6 +126,32 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/editor/data/icons/hicolor/scalable/apps/*.svg \
     && sed -i 's|^Exec=alder-editor|Exec=/usr/bin/alder-editor|' /out/usr/share/dbus-1/services/dev.alderlinux.Editor.service
 
+# ---- Stage 1e: Alder Terminal ------------------------------------------------------------------
+# The desk's terminal (#377, Terminal RFC): built here against the VTE the OS ships, installed under
+# /usr (the binary as /usr/bin/alder-terminal, which its desktop entry and bus service name), and
+# updated by `bootc upgrade`. Its own stage so that the other apps' stages do not move with it.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS terminal
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
+      vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel \
+    && dnf clean all
+COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
+COPY crates /src/crates
+COPY tools /src/tools
+COPY apps /src/apps
+COPY design /src/design
+WORKDIR /src
+ENV CARGO_HOME=/cargo-home
+RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
+    find /src/crates /src/apps -type f -exec touch {} + \
+    && cargo build --release --locked -j8 -p alder-terminal \
+    && install -Dm755 /src/target/release/alder-terminal /out/usr/bin/alder-terminal \
+    && cd apps/terminal/data \
+    && install -Dm644 dev.alderlinux.Terminal.desktop /out/usr/share/applications/dev.alderlinux.Terminal.desktop \
+    && install -Dm644 dev.alderlinux.Terminal.service /out/usr/share/dbus-1/services/dev.alderlinux.Terminal.service \
+    && install -Dm644 dev.alderlinux.Terminal.commands.json /out/usr/share/alder/commands/dev.alderlinux.Terminal.json \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-terminal|Exec=/usr/bin/alder-terminal|' /out/usr/share/dbus-1/services/dev.alderlinux.Terminal.service
+
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
@@ -174,14 +200,15 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #             not GNOME Shell), localsearch/tinysparql (Music, Files search), gnome-keyring (the
 #             secrets those accounts need).
 # Not installed, on purpose: Alder ships no stand-in for an app it will own. Files (Nautilus), Text
-# Editor (GNOME's; Alder Editor is built in stage 1d), System Monitor (and Mission Center) and any terminal are left out until Alder's own Files,
-# Editor, Monitor and Terminal (#298, #296, #288, #297) ship; GNOME Software (Bazaar is the store),
+# Editor (GNOME's; Alder Editor is built in stage 1d), System Monitor (and Mission Center) are left out until Alder's own Files and
+# Monitor (#298, #288) ship; Alder Terminal is the desk's terminal (stage 1e); GNOME Software (Bazaar is the store),
 # Tweaks, Refine and Extensions (Alder Settings, #283) are left out for good.
 # Chrome, VS Code and Bazaar are Flatpaks (preinstall.d, issue 138). xdg-terminal-exec is the
-# standard "open the user's terminal" command; Alder Terminal will register with it.
+# standard "open the user's terminal" command; /etc/xdg/xdg-terminals.list names Alder Terminal
+# first. vte291-gtk4 is Terminal's widget and vte-profile is what the shell profile builds on.
 RUN dnf -y --setopt=install_weak_deps=False install \
       gtk4 libadwaita gtk4-layer-shell gtksourceview5 \
-      gnome-disk-utility loupe papers gnome-calculator xdg-terminal-exec \
+      gnome-disk-utility loupe papers gnome-calculator xdg-terminal-exec vte291-gtk4 vte-profile \
       gvfs-fuse gvfs-mtp gvfs-smb gvfs-goa gvfs-gphoto2 gvfs-afc gvfs-nfs \
       evolution-data-server gnome-online-accounts gnome-online-accounts-gtk gnome-keyring \
       geoclue2 geoclue2-demos localsearch tinysparql \
@@ -317,6 +344,7 @@ COPY --from=editor /out/ /
 # The kit's glyphs (Lucide, ISC; tools/build-kit-icons.mjs) are what Alder's GTK apps draw their buttons with.
 # Release builds do not look in the source tree for them, so the Alder theme carries them.
 COPY crates/alder-ui/icons/Alder/symbolic/actions/ /usr/share/icons/Alder/symbolic/actions/
+COPY --from=terminal /out/ /
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
 COPY design/assets/alder-mark.svg /usr/share/alder/alder-mark.svg
