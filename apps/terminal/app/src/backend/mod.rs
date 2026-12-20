@@ -47,6 +47,21 @@ impl Launch {
         }
     }
 
+    /// The caller's own argument vector on the host (#758), word for word: the program is
+    /// looked up in `PATH` by the backend, and nothing joins, splits or expands a word.
+    pub fn command(command: &alder_terminal_model::HostCommand) -> Self {
+        Self {
+            host_shell: false,
+            program: command.program().into(),
+            args: command.args().to_vec(),
+            environment: Vec::new(),
+            directory: command
+                .directory()
+                .and_then(|directory| directory.to_str())
+                .map(Into::into),
+        }
+    }
+
     fn validate(&self) -> Result<(), StartError> {
         if self.program.is_empty()
             || self.program.contains('\0')
