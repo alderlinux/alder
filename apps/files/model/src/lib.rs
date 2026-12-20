@@ -7,6 +7,7 @@ pub mod fixtures;
 pub mod groves;
 mod messages;
 pub mod project;
+pub mod show;
 mod sidebar;
 mod sort;
 mod tabs;
@@ -144,6 +145,9 @@ pub enum Event {
     Started,
     /// Open a new independent history at this location.
     NewTab(Path),
+    /// The door: one tab per folder, with the named items selected and scrolled to. Never
+    /// activates an item. The first folder is shown; the others wait as background tabs.
+    Door(alder_apps::door::FilesDoor),
     /// Focus a specific live tab, never a slot.
     FocusTab(TabId),
     /// Closing the last tab closes the window.
@@ -257,6 +261,7 @@ impl State {
         self.tab.restore.clear();
         self.tab.anchor = None;
         self.tab.project = false;
+        self.tab.reveal.clear();
         self.selection.clear();
         self.listing = Listing::default();
         self.reload()
@@ -282,6 +287,7 @@ impl State {
                 self.listing = listing;
                 self.selection.append(&mut self.tab.restore);
                 self.reconcile_selection();
+                self.reveal();
                 if self
                     .tab
                     .anchor
@@ -294,6 +300,7 @@ impl State {
             }
             Err(error) => {
                 self.tab.restore.clear();
+                self.tab.reveal.clear();
                 self.tab.anchor = None;
                 self.tab.project = false;
                 self.selection.clear();
@@ -337,6 +344,7 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
     }
     let command = match event {
         Event::NewTab(path) => state.new_tab(path),
+        Event::Door(door) => state.open_door(&door),
         Event::FocusTab(id) => state.focus_tab(id),
         Event::CloseTab(id) => state.close_tab(id),
         Event::Scrolled(anchor) => {
