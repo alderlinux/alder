@@ -50,6 +50,7 @@ pub fn list(
     show_git: bool,
     size: i32,
     menu: Option<crate::grove_row::FolderMenu>,
+    dnd: Option<crate::dnd::Hooks>,
     on_sort: impl Fn(&str) + 'static,
 ) -> Result<gtk::ColumnView, String> {
     let list = gtk::ColumnView::new(Some(selection.clone()));
@@ -62,6 +63,7 @@ pub fn list(
             crate::listing::factory(move |e| {
                 let row = name(e, size);
                 crate::grove_row::bind(&row, e, menu.as_ref());
+                crate::dnd::bind(&row, e, dnd.as_ref());
                 row
             }),
         ),

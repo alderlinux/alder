@@ -337,9 +337,17 @@ pub struct CopyConflict {
 }
 
 impl CopyConflict {
-    /// The job and its link, which the sample keeps waiting for an answer.
-    pub fn into_job(self) -> (crate::jobs::Job, crate::jobs::Link) {
-        self.held
+    /// Everything, so a window can show the state and the host can hold the jobs.
+    pub fn into_parts(
+        self,
+    ) -> (
+        State,
+        MemFs,
+        crate::jobs::Jobs,
+        Timestamp,
+        (crate::jobs::Job, crate::jobs::Link),
+    ) {
+        (self.state, self.fs, self.jobs, self.now, self.held)
     }
 }
 
@@ -387,7 +395,7 @@ pub fn copy_conflict() -> Result<CopyConflict, Box<dyn Error>> {
                 FileSpec::sized(Size::new(bytes)).modified(modified),
             );
         }
-        if n == 4821 {
+        if matches!(n, 4821 | 4833) {
             b = b.file(
                 &format!("{LISBON}/{name}"),
                 FileSpec::sized(Size::new(3_100_000)).modified(Mtime::new(NOW - 66_000_000)),

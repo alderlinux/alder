@@ -9,10 +9,12 @@ use std::{
     },
 };
 
+use crate::jobs::{Act, Host, Ui};
 use crate::listing::{Anchor, Listing, Rows};
 use crate::live::{Live, Reply};
 use alder_command::{Chord, CommandId};
 use alder_fileops::{FsError, Path};
+use alder_files_model::jobs::{DeleteAsk, Intent, Next, Settled};
 use alder_files_model::{
     self as model, BrowserView, Command, Event, State, WindowView, controls::Controls,
 };
@@ -55,6 +57,11 @@ pub struct Browser {
     grove_watch: Cell<Option<groves_core::port::Subscription>>,
     viewport: RefCell<Option<Viewport>>,
     icons: crate::style::Icons,
+    host: Rc<Host>,
+    jobs_ui: Ui,
+    status: RefCell<Option<gtk::Label>>,
+    /// The toast on screen, so a redraw of the window (new listing) does not drop it.
+    shown: Rc<RefCell<Option<Toast>>>,
 }
 
 struct Viewport {
@@ -78,6 +85,11 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
     let name = match key {
         gdk::Key::t | gdk::Key::T => "T",
         gdk::Key::w | gdk::Key::W => "W",
+        gdk::Key::c | gdk::Key::C => "C",
+        gdk::Key::x | gdk::Key::X => "X",
+        gdk::Key::v | gdk::Key::V => "V",
+        gdk::Key::F2 => "F2",
+        gdk::Key::Delete | gdk::Key::KP_Delete => "Delete",
         gdk::Key::Page_Up => "PageUp",
         gdk::Key::Page_Down => "PageDown",
         gdk::Key::Left => "Left",
@@ -88,7 +100,11 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
         gdk::Key::BackSpace => "Backspace",
         _ => return None,
     };
-    if modifiers.intersects(M::SHIFT_MASK | M::SUPER_MASK | M::META_MASK | M::HYPER_MASK) {
+    // Shift is part of one chord only: Shift+Delete, which asks before deleting for good.
+    let shift = modifiers.contains(M::SHIFT_MASK);
+    if modifiers.intersects(M::SUPER_MASK | M::META_MASK | M::HYPER_MASK)
+        || (shift && name != "Delete")
+    {
         return None;
     }
     let prefix = if modifiers.contains(M::CONTROL_MASK) {
@@ -101,7 +117,8 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
     } else {
         ""
     };
-    Chord::parse(&format!("{prefix}{name}")).ok()
+    let shift = if shift { "Shift+" } else { "" };
+    Chord::parse(&format!("{prefix}{shift}{name}")).ok()
 }
 
 // The kit's Crumb currently has only text and an optional icon. Keep the
@@ -177,13 +194,18 @@ impl Browser {
         state: State,
         source: Source,
         icons: crate::style::Icons,
+        host: Rc<Host>,
     ) -> Rc<Self> {
         let catalogue = match &source {
             #[cfg(feature = "fixture")]
             Source::Sample { .. } => model::fixtures::catalogue().unwrap_or_default(),
             Source::Live(_) => alder_apps::open::Snapshot::default(),
         };
-        Rc::new(Self {
+        let browser = Rc::new(Self {
+            host: host.clone(),
+            jobs_ui: Ui::new(),
+            status: RefCell::default(),
+            shown: Rc::default(),
             catalogue: RefCell::new(Arc::new(catalogue)),
             pending: RefCell::default(),
             reads_in_flight: Cell::default(),
@@ -194,17 +216,20 @@ impl Browser {
             grove_watch: Cell::default(),
             icons,
             viewport: RefCell::default(),
-        })
+        });
+        host.register(Rc::downgrade(&browser));
+        browser
     }
 
     pub fn live(
         window: &adw::ApplicationWindow,
         home: Path,
         icons: crate::style::Icons,
+        host: Rc<Host>,
     ) -> Rc<Self> {
         let live = Live::new(home);
         let state = model::step(State::default(), Event::PlacesChanged(live.places())).0;
-        let browser = Self::new(window.downgrade(), state, Source::Live(live), icons);
+        let browser = Self::new(window.downgrade(), state, Source::Live(live), icons, host);
         let weak = Rc::downgrade(&browser);
         // Replacing the listing widgets is not the same as closing the window:
         // a successful Start can itself trigger a service-driven redraw.
@@ -577,7 +602,15 @@ impl Browser {
             .and_then(|v| v.rows.anchor(&v.adjustment.upgrade()?, v.prior))
     }
 
-    fn toast(&self, text: &str, tone: Tone) {
+    fn toast(self: &Rc<Self>, text: &str, tone: Tone) {
+        self.show_toast(&Toast {
+            text: Text::new(text),
+            tone,
+            undo: None,
+        });
+    }
+
+    fn show_toast(self: &Rc<Self>, message: &Toast) {
         let Some(overlay) = self
             .window
             .upgrade()
@@ -592,12 +625,18 @@ impl Browser {
         {
             overlay.remove_overlay(&old);
         }
-        let message = Toast {
-            text: Text::new(text),
-            tone,
-            undo: None,
-        };
-        let toast = widgets::toast(&message, |_| {}, || {});
+        let this = self.clone();
+        self.shown.replace(Some(message.clone()));
+        let (shown, mine) = (self.shown.clone(), message.clone());
+        let toast = widgets::toast(
+            message,
+            move |_| this.undo(),
+            move || {
+                if shown.borrow().as_ref() == Some(&mine) {
+                    shown.take();
+                }
+            },
+        );
         toast.add_css_class("files-toast");
         toast.set_halign(gtk::Align::Center);
         toast.set_valign(gtk::Align::End);
@@ -655,7 +694,7 @@ impl Browser {
         let crumbs = controls.clone();
         let navigate = self.clone();
         let window = self.window.clone();
-        widgets::header(
+        let bar = widgets::header(
             &controls.header,
             move |id| {
                 if let Some(event) = this.command(&toolbar, id.as_str()) {
@@ -682,7 +721,289 @@ impl Browser {
                     WindowAction::Close => window.close(),
                 }
             },
-        )
+        );
+        // The ring lives as long as the window, not as long as one rendering of it, so a job's
+        // popover and a question in it survive the listing being redrawn under it.
+        let ring = self.jobs_ui.widget();
+        let was_open = self.jobs_ui.is_open();
+        if ring.parent().is_some() {
+            ring.unparent();
+        }
+        if let Some(path) = std::iter::successors(bar.first_child(), |w| w.next_sibling())
+            .find(|w| w.has_css_class("alder-pathbar"))
+            .and_then(|w| w.parent().map(|_| w))
+            && let Some(bar) = bar.downcast_ref::<gtk::Box>()
+        {
+            bar.insert_child_after(ring, Some(&path));
+        }
+        if was_open {
+            ring.popup();
+        }
+        bar
+    }
+
+    /// Drag and drop inside this window: a drop is a copy or a move request like any other.
+    fn dnd_hooks(self: &Rc<Self>) -> crate::dnd::Hooks {
+        let (drag, drop) = (Rc::downgrade(self), Rc::downgrade(self));
+        crate::dnd::Hooks {
+            dragged: Rc::new(move |key| {
+                let Some(this) = drag.upgrade() else {
+                    return Vec::new();
+                };
+                let state = this.state.borrow();
+                let Some(here) = state.current() else {
+                    return Vec::new();
+                };
+                if state.selection().contains(key) {
+                    state
+                        .selection()
+                        .iter()
+                        .map(|k| here.join(&k.name))
+                        .collect()
+                } else {
+                    vec![here.join(&key.name)]
+                }
+            }),
+            dropped: Rc::new(move |sources, onto, copy| {
+                let Some(this) = drop.upgrade() else { return };
+                let Some(destination) = this
+                    .state
+                    .borrow()
+                    .current()
+                    .map(|here| here.join(&onto.name))
+                else {
+                    return;
+                };
+                // Dropped where they already are: nothing to do.
+                if sources
+                    .iter()
+                    .all(|s| s.parent().as_ref() == Some(&destination))
+                {
+                    return;
+                }
+                let op = if copy {
+                    alder_fileops::job::JobOp::Copy
+                } else {
+                    alder_fileops::job::JobOp::Move
+                };
+                this.start(&alder_fileops::job::Request {
+                    op,
+                    sources,
+                    destination,
+                });
+            }),
+        }
+    }
+
+    /// The ring and the popover, from what the model says now.
+    pub fn sync_jobs(self: &Rc<Self>) {
+        let Ok(view) = self.host.view() else { return };
+        let weak = Rc::downgrade(self);
+        let act: Rc<dyn Fn(Act)> = Rc::new(move |act| {
+            if let Some(this) = weak.upgrade() {
+                this.act(act);
+            }
+        });
+        if let Some(label) = self.status.borrow().as_ref() {
+            label.set_label(view.status.as_ref().map_or("", Text::as_str));
+        }
+        self.jobs_ui
+            .sync(&view, glib::monotonic_time() / 1000, &act);
+    }
+
+    fn act(self: &Rc<Self>, act: Act) {
+        match act {
+            Act::Answer(id, question, pressed, rest) => {
+                if !self.host.jobs().answer(id, &question, &pressed, rest) {
+                    tracing::warn!("a conflict answer was refused");
+                }
+            }
+            Act::Control(id, message) => {
+                self.host.jobs().control(id, message);
+            }
+            Act::Undo => self.undo(),
+        }
+        self.sync_jobs();
+    }
+
+    /// Called by the host's timer, on the main thread.
+    pub fn jobs_changed(self: &Rc<Self>, settled: &[Settled]) {
+        let mut refresh = false;
+        for s in settled {
+            refresh |= s.touched;
+            if let Some(reason) = &s.failure {
+                self.toast(reason, Tone::Danger);
+            } else if s.undoable {
+                let toast = self.host.jobs().toast();
+                if let Ok(Some(toast)) = toast {
+                    self.show_toast(&toast);
+                }
+            }
+            if let Some(ask) = s.ask.clone() {
+                self.ask_delete(ask);
+            }
+        }
+        // Not `if let` on the borrow: dispatch takes the state.
+        let here = self.state.borrow().current().cloned();
+        if refresh && let Some(here) = here {
+            self.dispatch(Event::GoTo(here));
+        }
+        self.sync_jobs();
+    }
+
+    fn undo(self: &Rc<Self>) {
+        let mut fs = alder_fileops_gio::GioFs::new();
+        match self.host.undo(&mut fs) {
+            Ok(n) => self.toast(
+                &if n == 1 {
+                    "Put 1 item back".to_owned()
+                } else {
+                    format!("Put {n} items back")
+                },
+                Tone::Neutral,
+            ),
+            Err(reason) => self.toast(
+                &format!("Cannot undo, so nothing was changed: {reason}."),
+                Tone::Warn,
+            ),
+        }
+        let here = self.state.borrow().current().cloned();
+        if let Some(here) = here {
+            self.dispatch(Event::GoTo(here));
+        }
+        self.sync_jobs();
+    }
+
+    /// A file operation asked by a key, the menu or a drop.
+    pub fn file_op(self: &Rc<Self>, intent: Intent) {
+        let Some(here) = self.state.borrow().current().cloned() else {
+            return;
+        };
+        let next = self.host.jobs().intent(intent, &here);
+        match next {
+            Next::Nothing => (),
+            Next::Start(request) => self.start(&request),
+            Next::Ask(ask) => self.ask_delete(ask),
+            Next::Name(path) => self.ask_name(path, None),
+        }
+    }
+
+    fn start(self: &Rc<Self>, request: &alder_fileops::job::Request) {
+        match self.host.start(request) {
+            Ok(()) => self.sync_jobs(),
+            Err(reason) => self.toast(&reason, Tone::Danger),
+        }
+    }
+
+    fn dialog(self: &Rc<Self>, title: &str, child: &gtk::Widget) -> Option<adw::Dialog> {
+        let window = self.window.upgrade()?;
+        let dialog = adw::Dialog::builder().title(title).child(child).build();
+        dialog.present(Some(&window));
+        Some(dialog)
+    }
+
+    /// "This cannot be undone": the only way a permanent delete starts.
+    fn ask_delete(self: &Rc<Self>, ask: DeleteAsk) {
+        let Ok(view) = ask.view() else { return };
+        let slot = Rc::new(RefCell::new(Some(ask)));
+        let shown: Rc<RefCell<Option<adw::Dialog>>> = Rc::default();
+        let (this, closer) = (self.clone(), shown.clone());
+        let child = widgets::confirm(&view, move |pressed| {
+            if let Some(ask) = slot.borrow_mut().take()
+                && let Some(request) = ask.answer(pressed)
+            {
+                this.start(&request);
+            }
+            if let Some(dialog) = closer.borrow_mut().take() {
+                dialog.force_close();
+            }
+        });
+        *shown.borrow_mut() = self.dialog(view.title().as_str(), &child);
+    }
+
+    /// F2: a field with the name, the stem selected. A refusal comes back in words, and the
+    /// field stays.
+    fn ask_name(self: &Rc<Self>, path: Path, refusal: Option<String>) {
+        let Some(old) = path.name().map(ToString::to_string) else {
+            return;
+        };
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        body.add_css_class("alder-db");
+        let entry = gtk::Entry::new();
+        entry.set_text(&old);
+        let stem = old.rfind('.').filter(|i| *i > 0).unwrap_or(old.len());
+        entry.select_region(0, i32::try_from(old[..stem].chars().count()).unwrap_or(-1));
+        body.append(&entry);
+        if let Some(words) = &refusal {
+            let note = gtk::Label::new(Some(words));
+            note.add_css_class("alder-pdetail");
+            note.set_xalign(0.0);
+            note.set_wrap(true);
+            body.append(&note);
+        }
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.add_css_class("alder-da");
+        row.set_halign(gtk::Align::End);
+        let shown: Rc<RefCell<Option<adw::Dialog>>> = Rc::default();
+        let (this, closer, typed, target) = (self.clone(), shown.clone(), entry.clone(), path);
+        let finish: Rc<dyn Fn(&alder_view::ActionId)> = Rc::new(move |pressed| {
+            if let Some(dialog) = closer.borrow_mut().take() {
+                dialog.force_close();
+            }
+            if pressed.as_str() != "rename-ok" {
+                return;
+            }
+            let result = {
+                let mut fs = alder_fileops_gio::GioFs::new();
+                this.host.jobs().rename(&mut fs, &target, &typed.text())
+            };
+            match result {
+                Ok(()) => {
+                    let toast = this.host.jobs().toast();
+                    if let Ok(Some(toast)) = toast {
+                        this.show_toast(&toast);
+                    }
+                    let here = this.state.borrow().current().cloned();
+                    if let Some(here) = here {
+                        this.dispatch(Event::GoTo(here));
+                    }
+                    this.sync_jobs();
+                }
+                Err(why) => this.ask_name(target.clone(), Some(why.to_string())),
+            }
+        });
+        let ok = finish.clone();
+        entry.connect_activate(move |_| {
+            if let Ok(id) = alder_view::ActionId::new("rename-ok") {
+                ok(&id);
+            }
+        });
+        for (id, text, label, emphasis) in [
+            (
+                "rename-cancel",
+                "Cancel",
+                "Cancel the rename",
+                alder_view::Emphasis::Plain,
+            ),
+            (
+                "rename-ok",
+                "Rename",
+                "Rename",
+                alder_view::Emphasis::Primary,
+            ),
+        ] {
+            let (Ok(id), Ok(label)) =
+                (alder_view::ActionId::new(id), alder_view::Label::new(label))
+            else {
+                continue;
+            };
+            let mut action = alder_view::Action::new(id, Text::new(text), label);
+            action.emphasis = emphasis;
+            row.append(&widgets::button(&action, false, &finish));
+        }
+        body.append(&row);
+        *shown.borrow_mut() = self.dialog(&format!("Rename “{old}”"), body.upcast_ref());
+        entry.grab_focus();
     }
 
     pub fn render(
@@ -701,9 +1022,12 @@ impl Browser {
             .as_ref()
             .map(|_| self.folder_menu(&content, &selection));
         let listing = match view.mode {
-            model::ViewMode::Grid => {
-                Listing::Grid(crate::grid::grid(&selection, self.icons.grid, menu.clone()))
-            }
+            model::ViewMode::Grid => Listing::Grid(crate::grid::grid(
+                &selection,
+                self.icons.grid,
+                menu.clone(),
+                Some(self.dnd_hooks()),
+            )),
             model::ViewMode::List => {
                 let this = self.clone();
                 let actions = controls.clone();
@@ -715,6 +1039,7 @@ impl Browser {
                         .is_some_and(|p| p.checkout.changes.is_some()),
                     self.icons.list,
                     menu.clone(),
+                    Some(self.dnd_hooks()),
                     move |name| {
                         if let Some(event) = this.command(&actions, name) {
                             this.redraw(event, None);
@@ -727,6 +1052,12 @@ impl Browser {
             .widget()
             .update_property(&[gtk::accessible::Property::Label("Folder contents")]);
         let (foot, summary) = footer(&view);
+        // A running copy's count sits in the middle of the footer, as `15d` draws it.
+        let jobs_status = gtk::Label::new(None);
+        jobs_status.set_margin_start(crate::jobs::gap());
+        jobs_status.set_margin_end(crate::jobs::gap());
+        foot.insert_child_after(&jobs_status, Some(&summary));
+        self.status.replace(Some(jobs_status));
         let select = self.clone();
         // A refresh replaces the whole listing. Never interpret an old GTK
         // position against the entries of a different snapshot.
@@ -900,7 +1231,12 @@ impl Browser {
                     }
                 }
                 Some(event) => this.dispatch(event),
-                None => (),
+                None => {
+                    let intent = controls.intent(&this.state.borrow(), id);
+                    if let Some(intent) = intent {
+                        this.file_op(intent);
+                    }
+                }
             }
             glib::Propagation::Stop
         });
@@ -924,6 +1260,15 @@ impl Browser {
             self.viewport.take();
             frame.set_focusable(true);
             frame.grab_focus();
+        }
+        let shown = self.shown.borrow().clone();
+        if let Some(message) = shown {
+            self.show_toast(&message);
+        }
+        self.sync_jobs();
+        if self.host.is_sample() {
+            // The sample is the screen of `15d`: the popover is open, as drawn.
+            self.jobs_ui.open_once();
         }
         Ok(())
     }
@@ -950,6 +1295,7 @@ mod tests {
             state,
             Source::Live(Live::new(home.clone())),
             crate::style::Style::load()?.icons,
+            Host::new(&adw::Application::builder().build()),
         );
         let (publisher, watch) = Subscription::channel();
         let (release, held) = mpsc::channel();
@@ -1019,6 +1365,7 @@ mod tests {
             state,
             Source::Live(Live::new(path.clone())),
             crate::style::Style::load()?.icons,
+            Host::new(&adw::Application::builder().build()),
         );
         browser.render(&window, None)?;
         window.present();

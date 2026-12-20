@@ -4,11 +4,13 @@
 //! `--fixture <name>`.
 
 mod browser;
+mod dnd;
 mod filemanager;
 mod git;
 mod grid;
 mod grove;
 mod grove_row;
+mod jobs;
 mod list;
 mod listing;
 mod live;
@@ -66,11 +68,27 @@ fn unpayload(variant: &adw::glib::Variant) -> Option<FilesDoor> {
     }
 }
 
+#[cfg(feature = "fixture")]
+type Sample = (
+    alder_files_model::jobs::Jobs,
+    alder_domain::Timestamp,
+    (alder_files_model::jobs::Job, alder_files_model::jobs::Link),
+);
+
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
     style: style::Style,
     page: Page,
+    /// A recorded sample's jobs, taken by the host when the application starts.
+    #[cfg(feature = "fixture")]
+    sample: RefCell<Option<Sample>>,
+}
+
+/// What every window shares: the one that shows a door, and the jobs.
+struct Session {
+    browser: RefCell<Weak<browser::Browser>>,
+    host: Rc<jobs::Host>,
 }
 
 enum Page {
@@ -108,6 +126,8 @@ fn prepare(state: model::State, tree: Option<MemFs>, scheme: AppScheme) -> Resul
         scheme,
         style: style::Style::load()?,
         page,
+        #[cfg(feature = "fixture")]
+        sample: RefCell::default(),
     })
 }
 
@@ -153,6 +173,16 @@ fn parse(args: &[String]) -> Result<Options, String> {
         if bare.is_some() || !door_args.is_empty() {
             return Err("--fixture cannot open a live folder".into());
         }
+        if name == "copy-conflict" {
+            // Recorded from the job machine: the window, and the job that is asking.
+            let (state, tree, jobs, now, parked) = model::fixtures::copy_conflict()
+                .map_err(|e| format!("--fixture {name:?}: {e}"))?
+                .into_parts();
+            let options = prepare(state, Some(tree), scheme)
+                .map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
+            options.sample.replace(Some((jobs, now, parked)));
+            return Ok(options);
+        }
         let browser = match name.as_str() {
             "empty" => None,
             "home" => Some(model::fixtures::home()),
@@ -192,6 +222,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
         scheme,
         style: style::Style::load()?,
         page: Page::Live(door),
+        #[cfg(feature = "fixture")]
+        sample: RefCell::default(),
     })
 }
 
@@ -248,15 +280,10 @@ fn absolute(path: &std::path::Path) -> Result<PathBuf, String> {
     Ok(absolute)
 }
 
-fn present(
-    app: &adw::Application,
-    options: &Options,
-    active: &RefCell<Weak<browser::Browser>>,
-    door: Option<FilesDoor>,
-) {
+fn present(app: &adw::Application, options: &Options, active: &Session, door: Option<FilesDoor>) {
     if let Some(window) = app.active_window() {
         if let Some(door) = door
-            && let Some(browser) = active.borrow().upgrade()
+            && let Some(browser) = active.browser.borrow().upgrade()
         {
             browser.open_door(door);
         }
@@ -284,14 +311,19 @@ fn present(
                 window.close();
                 return;
             };
-            let browser = browser::Browser::live(&window, home.clone(), options.style.icons);
+            let browser = browser::Browser::live(
+                &window,
+                home.clone(),
+                options.style.icons,
+                active.host.clone(),
+            );
             if let Some(door) = door {
                 browser.open_door(door);
             }
             if !browser.is_open() {
                 browser.open_folder(home);
             }
-            active.replace(Rc::downgrade(&browser));
+            active.browser.replace(Rc::downgrade(&browser));
         }
         #[cfg(feature = "fixture")]
         Page::Empty(view) => {
@@ -314,6 +346,7 @@ fn present(
                     launcher: alder_apps::open::FakeLauncher::new(),
                 },
                 options.style.icons,
+                active.host.clone(),
             );
             if let Err(reason) = browser.render(&window, None) {
                 tracing::error!(%reason, "cannot show browser");
@@ -323,6 +356,16 @@ fn present(
         }
     }
     window.present();
+}
+
+#[cfg(feature = "fixture")]
+fn sample_of(options: &Options) -> Option<Sample> {
+    options.sample.take()
+}
+
+#[cfg(not(feature = "fixture"))]
+fn sample_of(_: &Options) -> Option<()> {
+    None
 }
 
 fn main() -> ExitCode {
@@ -348,7 +391,23 @@ fn main() -> ExitCode {
         }
     };
     let app = adw::Application::builder().application_id(APP_ID).build();
-    let active = Rc::new(RefCell::new(Weak::new()));
+    let host = match sample_of(&options) {
+        #[cfg(feature = "fixture")]
+        Some(sample) => {
+            let (jobs, now, parked) = sample;
+            jobs::Host::sample(&app, jobs, now, parked)
+        }
+        _ => jobs::Host::new(&app),
+    };
+    let ticking = host.clone();
+    adw::glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+        ticking.tick();
+        adw::glib::ControlFlow::Continue
+    });
+    let active = Rc::new(Session {
+        browser: RefCell::default(),
+        host,
+    });
     // This launch's own door: opened here if this is the first instance, else handed over.
     let mut initial = match &options.page {
         Page::Live(door) => door.clone(),

@@ -415,3 +415,55 @@ returns to Home, and Alt+Left returns to Music (214 files). Appending
 `-s 350 -M alt -k Right -m alt` returns to Home. The initial Shift lets the
 virtual keyboard acquire focus. From a fresh Home, Down, Up, Right, Down,
 Enter selects `keymap.svg` and displays the sample-file toast.
+
+## Copy, move, rename and Trash (#402, 15d)
+
+| Fixture | Scheme | Window | Compare with |
+| --- | --- | --- | --- |
+| `copy-conflict` | Light (checked first) | [copy-conflict-light.png](copy-conflict-light.png) | [15d-files-copy-conflict.png](../../../../design/mockups/15d-files-copy-conflict.png) |
+| `copy-conflict` | Warm charcoal (default dark) | [copy-conflict-dark.png](copy-conflict-dark.png) | [15d-files-copy-conflict.png](../../../../design/mockups/15d-files-copy-conflict.png) for structure; the reference is light |
+
+The fixture is **recorded from the job machine**, not drawn: `fixtures::copy_conflict()`
+runs a real Trash of twelve files and then a copy of 49 photos from a stick into `Lisbon` on
+`MemFs`, where two names hold identical files, two hold a file that differs, and stops
+the machine after it has asked about the first. The ring, the popover, the footer count and the
+Undo row are the app's own widgets reading that job's snapshot. The popover opens by itself in
+the sample, as drawn.
+
+Differences from the mockup, all of them:
+
+- The kit's conflict block is the dialog card (`widgets::conflict`): a centred title, no warning
+  glyph, and the "identical" line is plain text, not the green banner. The kit has no inline conflict
+  or banner for a popover; a shared widget for it would be a foundation issue.
+- The buttons are text (**Pause**, **Cancel**), not the pause and close glyphs, and the job has no
+  copy-glyph tile. The finished operation is the kit's toast (text and **Undo**) with its age on
+  a line under it, not a card with an icon and "From Downloads".
+- **Skip, Replace, Keep both** are in the kernel's order, Keep both first and primary, not
+  Skip, Replace, Keep both left to right. The checkbox reads "Do this for the remaining
+  conflicts" (the kit's label) and is unticked.
+- Words: "49 items", not "214 photos", because the job machine counts entries and Files does
+  not know they are photos. The sides read "In Lisbon / From KINGSTON" with size and the shared
+  date format ("Yesterday, 13:54"), not "taken 14:02". The sizes are the fixture's: 291 MB of
+  371 MB, not 1.3 of 3.8 GB, and the speed and time left are computed from the fixture's
+  clock, not drawn.
+- The photos are the theme's generic file icons, not thumbnails, and the files still to arrive
+  are not drawn as ghost tiles with their own progress: the listing shows what is on disk.
+- The footer's count ("42 of 49 items copied · 2 waiting for you") is a second label at the right of
+  the footer, and the selected tile is whatever the listing selected (the drawing has none).
+- Pause stops between files; it cannot stop the file being copied.
+- Progress on the taskbar icon is the shell's and is not in this issue.
+
+### Not a picture: what ran
+
+Keyboard end to end under disposable headless Sway (Fedora build container, private session
+bus, a temporary HOME and XDG directories): `alder-files <folder>` on a folder with `a.txt` and
+`b.txt`; Right, Ctrl+C, Backspace, Right, Enter, Ctrl+V in the empty `dest` folder, Right,
+Delete. Afterwards `dest/a.txt` had been copied (the source untouched), and then trashed:
+`.local/share/Trash/files/a.txt` and its `.trashinfo` with the original path, and a toast **Moved 1 item to
+Trash** with **Undo** was on screen. A second run: Right, F2, select all, type `renamed.txt`, Enter
+renamed `a.txt` on disk (toast **Renamed a.txt to renamed.txt**, **Undo**); Right, Shift+Delete showed
+"Delete “b.txt” permanently? This cannot be undone." with **Cancel** and **Delete permanently**, and
+`b.txt` was still there. `xtask shot` photographs the window once it stops changing, so the keys must finish first: a
+`wtype` shim earlier on `PATH` (`wtype E2E` runs the whole key script synchronously, anything else
+goes to the real one) is passed with `--type E2E`, and the program after `--` is
+`env HOME=… XDG_DATA_HOME=… alder-files <folder>` with every directory temporary.
