@@ -32,6 +32,9 @@ use alder_fileops::journal::{Journal, UndoError};
 use alder_fileops::{DeletePermit, FsError, JobId, Name, Path, Size, Trash, Tree, Volumes};
 use alder_view as view;
 
+mod create;
+pub use create::{Created, Make, NEW_DOCUMENT, NEW_FOLDER, failure_words, refusal};
+
 /// What a command asks for. None of these carries a permit: a delete is asked first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Intent {
@@ -43,6 +46,8 @@ pub enum Intent {
     Paste,
     /// Rename needs the typed name, so the edge asks for it and calls [`Jobs::rename`].
     Rename(Path),
+    /// New folder or New document, here.
+    New(Make),
     /// Delete: to the Trash.
     Trash(Vec<Path>),
     /// Shift+Delete: ask first.
@@ -60,6 +65,8 @@ pub enum Next {
     Ask(DeleteAsk),
     /// Show an entry field for the new name of this path.
     Name(Path),
+    /// Make this in the folder shown, then ask for its name.
+    Make(Make),
 }
 
 /// The confirmation of a permanent delete, for exactly these paths.
@@ -150,6 +157,22 @@ impl std::fmt::Display for RenameRefusal {
             Self::Failed(_) => f.write_str("It could not be renamed."),
         }
     }
+}
+
+/// What a typed name is, or why it is not one, in words.
+///
+/// # Errors
+/// [`RenameRefusal::Empty`] or [`RenameRefusal::Separator`].
+pub fn check_name(typed: &str) -> Result<Name, RenameRefusal> {
+    use alder_fileops::PathError;
+    Name::new(typed).map_err(|e| match e {
+        PathError::HasSeparator => RenameRefusal::Separator,
+        PathError::Empty
+        | PathError::NotAbsolute
+        | PathError::EmptySegment
+        | PathError::DotSegment
+        | PathError::HasNul => RenameRefusal::Empty,
+    })
 }
 
 /// A job's life.
@@ -612,6 +635,9 @@ pub struct Jobs {
     journal: Journal,
     clipboard: Option<(bool, Vec<Path>)>,
     last_text: Option<(String, Timestamp)>,
+    /// The words of the creation (#789) the journal's latest action is, in place of its "Made the
+    /// archive", which is the journal's only wording for something created.
+    made: Option<String>,
 }
 
 impl Jobs {
@@ -655,6 +681,7 @@ impl Jobs {
                 })
             }
             Intent::Rename(path) => Next::Name(path),
+            Intent::New(make) => Next::Make(make),
             Intent::Trash(paths) if paths.is_empty() => Next::Nothing,
             Intent::Trash(paths) => Next::Start(Request {
                 op: JobOp::Trash,
@@ -758,6 +785,9 @@ impl Jobs {
             let before = self.journal.latest().cloned();
             self.journal.record_job(&outcome.done);
             let undoable = self.journal.latest().cloned() != before;
+            if undoable {
+                self.made = None;
+            }
             if undoable && let Ok(Some(toast)) = self.journal.toast() {
                 self.last_text = Some((toast.text.as_str().to_owned(), now));
             }
@@ -793,7 +823,19 @@ impl Jobs {
     /// # Errors
     /// Only a malformed label.
     pub fn toast(&self) -> Result<Option<view::Toast>, view::ViewError> {
-        self.journal.toast()
+        self.latest_toast()
+    }
+
+    /// The journal's toast, with the words of a creation (#789) where the journal only has "Made
+    /// the archive".
+    fn latest_toast(&self) -> Result<Option<view::Toast>, view::ViewError> {
+        let mut latest = self.journal.toast()?;
+        if let (Some(toast), Some(words)) = (latest.as_mut(), &self.made)
+            && toast.text.as_str() == "Made the archive"
+        {
+            toast.text = view::Text::new(words.as_str());
+        }
+        Ok(latest)
     }
 
     /// Renames one entry (F2) and records it for Undo.
@@ -806,15 +848,7 @@ impl Jobs {
         from: &Path,
         typed: &str,
     ) -> Result<(), RenameRefusal> {
-        use alder_fileops::PathError;
-        let name = Name::new(typed).map_err(|e| match e {
-            PathError::HasSeparator => RenameRefusal::Separator,
-            PathError::Empty
-            | PathError::NotAbsolute
-            | PathError::EmptySegment
-            | PathError::DotSegment
-            | PathError::HasNul => RenameRefusal::Empty,
-        })?;
+        let name = check_name(typed)?;
         if from.name() == Some(&name) {
             return Ok(());
         }
@@ -1036,7 +1070,7 @@ impl Jobs {
                 ask,
             });
         }
-        let recent = match (self.journal.toast()?, &self.last_text) {
+        let recent = match (self.latest_toast()?, &self.last_text) {
             (Some(toast), Some((_, at))) => Some(Recent {
                 toast,
                 age: view::Text::new(quantity::age(now, *at, Form::Compact).to_string()),

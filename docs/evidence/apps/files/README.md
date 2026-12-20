@@ -508,3 +508,42 @@ Differences from the mockup, all of them:
 - **Not run**: the folder chooser of "where to put it" (a modal `GtkFileDialog`; only its model half, `restore_into`, is tested),
   a pointer or keyboard run through the dialogs, a grove's real Trash (#784's adapter reads it, and it was read, not run, there), a drive's
   Trash, and row 7 of the replacement test in the dev VM (nothing has been booted).
+
+## New folder, New document and the empty folder (#789, 15q)
+
+| Fixture | Scheme | Window | Compare with |
+| --- | --- | --- | --- |
+| `empty` | Light (checked first) | [empty-light.png](empty-light.png) | [15q-files-empty.png](../../../../design/mockups/15q-files-empty.png) |
+| `empty` | Warm charcoal (default dark) | [empty-dark.png](empty-dark.png) | [15q-files-empty.png](../../../../design/mockups/15q-files-empty.png) for structure |
+
+Headless GTK windows at 1300 × 828 from `cargo xtask shot --bus -- target/debug/alder-files --scheme <scheme> --fixture empty`.
+The old `--fixture empty` (no folder open) is now `--fixture no-folder`, so that `empty` is the fixture the issue names.
+
+Differences from the mockup, all of them:
+
+- **The device line is not drawn** ("KINGSTON has 214 photos that are not in Pictures. Copy them here"). `Volumes` gives a volume's
+  label, space and whether it ejects; it does not say what files it holds, how many are photos, or which belong in this folder's
+  place. Per the issue the line is left out rather than guessed. Nothing of "once per device and folder" state was built either.
+- The title is the shared empty state's headline with its ring and icon; the mockup's dashed folder art is the kit's ring.
+  Ctrl+V is plain text, not key caps. The two buttons are the kit's, with the dev theme's `folder`, `file` glyphs.
+- The caption row ("IN TRIP 2027 ... Name, folders first") and the footer ("0 folders, 0 files, 212 GB free") are Files' own; the
+  drawing has no caption and says "0 items".
+- A proposed name that is taken becomes "New folder (2)", the kernel's keep-both name, not "New folder 2" as the issue's text
+  has it (the issue asks for no second rule).
+- The name is asked in the same dialog F2 uses (the stem selected), not in a field inside the listing; Escape or Cancel keeps the
+  proposed name. The dialog now checks the name as it is typed for both: a sentence under the field, and Enter and Rename do nothing while it shows.
+- Read only: no `Tree::can_write` yet (#781), so the first refused attempt disables both commands for that folder (greyed, with the
+  reason as tooltip) until the window is closed.
+
+### Not a picture: what ran
+
+- **Model** (`cargo test -p alder-files-model`): proposed names and keep-both, creation on `MemFs` (nothing overwritten, empty,
+  Undo takes back each in turn and refuses when the document was written to), the failure sentences and nothing left behind,
+  the name check, the commands and Ctrl+Shift+N, the empty state for an empty folder and for only hidden files, the
+  read-only disable (disabled, not hidden, with the reason), the `empty` fixture.
+- **Real directories, headless sway** (ignored test `new_folder_and_new_document_are_made_undone_and_refused_when_read_only`,
+  Fedora container, temporary HOME): two New folders gave `New folder` and `New folder (2)`; New document next to an existing
+  `New document.txt` gave `New document (2).txt`, empty, and the first was untouched; two Undos removed the document and the folder;
+  in a folder with mode 0555 the attempt was refused, left nothing behind and disabled the commands.
+- **Not run:** the folder's context menu and the dialog by pointer or key (built, not clicked); the palette (#408 has not landed; the
+  commands are in the table); the Templates folder is not read, as the issue says.

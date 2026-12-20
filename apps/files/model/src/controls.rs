@@ -9,6 +9,7 @@ use alder_view::{
     Trailing, ViewError,
 };
 
+use crate::jobs::Make;
 use crate::{BrowserView, Event, Places, Sort, SortField, State, ViewMode};
 
 /// The id of the Trash's row in the sidebar.
@@ -137,6 +138,19 @@ impl Controls {
                 Command::new(CommandId::new(id)?, title, context.clone())?
                     .with_chord(Chord::parse(key)?),
             );
+        }
+        // New folder and New document (#789): on offer unless this folder refused a write.
+        for (make, key) in [(Make::Folder, Some("Ctrl+Shift+N")), (Make::Document, None)] {
+            let mut command =
+                Command::new(CommandId::new(make.command())?, make.title(), app.clone())?;
+            if let Some(key) = key {
+                command = command.with_chord(Chord::parse(key)?);
+            }
+            commands.push(if state.can_make_here() {
+                command
+            } else {
+                command.disabled()
+            });
         }
         if view.mode == ViewMode::List {
             for (id, title) in [
@@ -359,6 +373,7 @@ impl Controls {
         let selected = paths();
         match id.as_str() {
             "paste" => Some(Intent::Paste),
+            other if Make::of_command(other).is_some() => Make::of_command(other).map(Intent::New),
             _ if selected.is_empty() => None,
             "copy" => Some(Intent::Copy(selected)),
             "cut" => Some(Intent::Cut(selected)),

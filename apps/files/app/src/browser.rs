@@ -14,7 +14,7 @@ use crate::listing::{Anchor, Listing, Rows};
 use crate::live::{Live, Reply};
 use alder_command::{Chord, CommandId};
 use alder_fileops::{FsError, Path};
-use alder_files_model::jobs::{DeleteAsk, Intent, Next, Settled};
+use alder_files_model::jobs::{DeleteAsk, Intent, Make, Next, Settled};
 use alder_files_model::{
     self as model, BrowserView, Command, Event, State, WindowView, controls::Controls,
 };
@@ -88,6 +88,7 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
     use gdk::ModifierType as M;
     let name = match key {
         gdk::Key::t | gdk::Key::T => "T",
+        gdk::Key::n | gdk::Key::N => "N",
         gdk::Key::w | gdk::Key::W => "W",
         gdk::Key::c | gdk::Key::C => "C",
         gdk::Key::x | gdk::Key::X => "X",
@@ -104,10 +105,12 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
         gdk::Key::BackSpace => "Backspace",
         _ => return None,
     };
-    // Shift is part of one chord only: Shift+Delete, which asks before deleting for good.
+    // Shift is part of two chords only: Shift+Delete, which asks before deleting for good, and
+    // Ctrl+Shift+N, New folder.
     let shift = modifiers.contains(M::SHIFT_MASK);
     if modifiers.intersects(M::SUPER_MASK | M::META_MASK | M::HYPER_MASK)
-        || (shift && name != "Delete")
+        || (shift && name != "Delete" && !(name == "N" && modifiers.contains(M::CONTROL_MASK)))
+        || (!shift && name == "N")
     {
         return None;
     }
@@ -177,6 +180,20 @@ fn caption(view: &BrowserView) -> gtk::Box {
     sort.add_css_class("files-sort");
     row.append(&sort);
     row
+}
+
+/// The reason, as the tooltip of every disabled button under `widget`.
+fn explain_disabled(widget: &gtk::Widget, reason: &str) {
+    let mut next = widget.first_child();
+    while let Some(child) = next {
+        if let Some(button) = child.downcast_ref::<gtk::Button>()
+            && !button.is_sensitive()
+        {
+            button.set_tooltip_text(Some(reason));
+        }
+        explain_disabled(&child, reason);
+        next = child.next_sibling();
+    }
 }
 
 fn footer(view: &BrowserView) -> (gtk::Box, gtk::Label) {
@@ -914,7 +931,83 @@ impl Browser {
             Next::Nothing => (),
             Next::Start(request) => self.start(&request),
             Next::Ask(ask) => self.ask_delete(ask),
-            Next::Name(path) => self.ask_name(path, None),
+            Next::Name(path) => self.ask_name(path, None, None),
+            Next::Make(make) => self.make(make),
+        }
+    }
+
+    /// The folder's own context menu: a secondary click on its background, not on an item.
+    fn background_menu(self: &Rc<Self>, content: &gtk::Box, enabled: bool) {
+        let click = gtk::GestureClick::new();
+        click.set_button(gdk::BUTTON_SECONDARY);
+        let (this, area) = (self.clone(), content.downgrade());
+        click.connect_pressed(move |_, _, x, y| {
+            let Some(area) = area.upgrade() else { return };
+            // Over an item the click belongs to the item.
+            let mut picked = area.pick(x, y, gtk::PickFlags::DEFAULT);
+            while let Some(widget) = picked {
+                if matches!(widget.css_name().as_str(), "row" | "child") {
+                    return;
+                }
+                picked = widget.parent();
+            }
+            let popover = gtk::Popover::new();
+            popover.set_parent(&area);
+            popover.set_has_arrow(false);
+            popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            for make in [Make::Folder, Make::Document] {
+                let item = gtk::Button::with_label(make.title());
+                item.set_has_frame(false);
+                item.set_sensitive(enabled);
+                let (this, popover) = (this.clone(), popover.clone());
+                item.connect_clicked(move |_| {
+                    popover.popdown();
+                    this.file_op(Intent::New(make));
+                });
+                column.append(&item);
+            }
+            popover.set_child(Some(&column));
+            popover.connect_closed(|p| p.unparent());
+            popover.popup();
+        });
+        content.add_controller(click);
+    }
+
+    /// New folder or New document, here: made at once under a proposed name, then the name is
+    /// asked as F2 asks it. A refusal for want of permission is remembered, so the commands are
+    /// disabled here from then on, with the reason.
+    fn make(self: &Rc<Self>, make: Make) {
+        let Some(here) = self.state.borrow().current().cloned() else {
+            return;
+        };
+        if !self.state.borrow().can_make_here() {
+            return;
+        }
+        if !matches!(self.source, Source::Live(_)) {
+            self.toast("Sample files cannot be changed.", Tone::Neutral);
+            return;
+        }
+        let result = {
+            let mut fs = alder_fileops_gio::GioFs::new();
+            self.host.jobs().create(&mut fs, &here, make)
+        };
+        match result {
+            Ok(created) => {
+                self.show_toast(&created.toast);
+                self.dispatch(Event::GoTo(here));
+                self.sync_jobs();
+                self.ask_name(created.path, None, Some(make));
+            }
+            Err(error) => {
+                if matches!(error, FsError::PermissionDenied(_)) {
+                    self.redraw(Event::WriteRefused(here), self.anchor());
+                }
+                self.toast(
+                    &alder_files_model::jobs::failure_words(make, &error),
+                    Tone::Danger,
+                );
+            }
         }
     }
 
@@ -953,10 +1046,11 @@ impl Browser {
 
     /// F2: a field with the name, the stem selected. A refusal comes back in words, and the
     /// field stays.
-    fn ask_name(self: &Rc<Self>, path: Path, refusal: Option<String>) {
+    fn ask_name(self: &Rc<Self>, path: Path, refusal: Option<String>, made: Option<Make>) {
         let Some(old) = path.name().map(ToString::to_string) else {
             return;
         };
+        let own = path.name().cloned();
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         body.add_css_class("alder-db");
         let entry = gtk::Entry::new();
@@ -964,13 +1058,14 @@ impl Browser {
         let stem = old.rfind('.').filter(|i| *i > 0).unwrap_or(old.len());
         entry.select_region(0, i32::try_from(old[..stem].chars().count()).unwrap_or(-1));
         body.append(&entry);
-        if let Some(words) = &refusal {
-            let note = gtk::Label::new(Some(words));
-            note.add_css_class("alder-pdetail");
-            note.set_xalign(0.0);
-            note.set_wrap(true);
-            body.append(&note);
-        }
+        // One sentence under the field, kept up to date as the name is typed; while it says
+        // something, Enter and the button do nothing.
+        let note = gtk::Label::new(refusal.as_deref());
+        note.add_css_class("alder-pdetail");
+        note.set_xalign(0.0);
+        note.set_wrap(true);
+        note.set_visible(refusal.is_some());
+        body.append(&note);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         row.add_css_class("alder-da");
         row.set_halign(gtk::Align::End);
@@ -983,6 +1078,7 @@ impl Browser {
             if pressed.as_str() != "rename-ok" {
                 return;
             }
+            // Keeping the proposed name of something just made is a rename to itself: nothing.
             let result = {
                 let mut fs = alder_fileops_gio::GioFs::new();
                 this.host.jobs().rename(&mut fs, &target, &typed.text())
@@ -999,13 +1095,36 @@ impl Browser {
                     }
                     this.sync_jobs();
                 }
-                Err(why) => this.ask_name(target.clone(), Some(why.to_string())),
+                Err(why) => this.ask_name(target.clone(), Some(why.to_string()), made),
             }
         });
         let ok = finish.clone();
-        entry.connect_activate(move |_| {
+        let (state, field_note) = (self.clone(), note.clone());
+        let refused = move |typed: &str| {
+            state
+                .state
+                .borrow()
+                .name_refusal(typed, own.as_ref())
+                .map(|why| why.to_string())
+        };
+        let refused = Rc::new(refused);
+        let check = refused.clone();
+        entry.connect_activate(move |entry| {
+            if check(&entry.text()).is_some() {
+                return;
+            }
             if let Ok(id) = alder_view::ActionId::new("rename-ok") {
                 ok(&id);
+            }
+        });
+        let confirm: Rc<RefCell<Option<gtk::Button>>> = Rc::default();
+        let (live, button) = (refused.clone(), confirm.clone());
+        entry.connect_changed(move |entry| {
+            let why = live(&entry.text());
+            field_note.set_label(why.as_deref().unwrap_or(""));
+            field_note.set_visible(why.is_some());
+            if let Some(button) = button.borrow().as_ref() {
+                button.set_sensitive(why.is_none());
             }
         });
         for (id, text, label, emphasis) in [
@@ -1029,10 +1148,25 @@ impl Browser {
             };
             let mut action = alder_view::Action::new(id, Text::new(text), label);
             action.emphasis = emphasis;
-            row.append(&widgets::button(&action, false, &finish));
+            let button = widgets::button(&action, false, &finish);
+            if action.id.as_str() == "rename-ok" {
+                confirm.replace(Some(button.clone()));
+            }
+            row.append(&button);
         }
         body.append(&row);
-        *shown.borrow_mut() = self.dialog(&format!("Rename “{old}”"), body.upcast_ref());
+        let title = match made {
+            Some(make) => format!(
+                "Name your new {}",
+                if make == Make::Folder {
+                    "folder"
+                } else {
+                    "document"
+                }
+            ),
+            None => format!("Rename “{old}”"),
+        };
+        *shown.borrow_mut() = self.dialog(&title, body.upcast_ref());
         entry.grab_focus();
     }
 
@@ -1210,10 +1344,27 @@ impl Browser {
                 content.append(&busy);
             }
             model::Load::IdExhausted => return Err("no listing request id available".into()),
+            model::Load::Idle if view.empty.is_some() => {
+                if let Some(empty) = &view.empty {
+                    let this = self.clone();
+                    let widget = widgets::empty_state(empty, move |id| {
+                        if let Some(make) = Make::of_command(id.as_str()) {
+                            this.file_op(Intent::New(make));
+                        }
+                    });
+                    // A disabled command is still shown, and says why.
+                    if let Some(reason) = &view.make_reason {
+                        explain_disabled(&widget, reason.as_str());
+                    }
+                    widget.set_vexpand(true);
+                    content.append(&widget);
+                }
+            }
             model::Load::Idle | model::Load::Loading(_) => {
                 content.append(&scroll);
             }
         }
+        self.background_menu(&content, view.make_reason.is_none());
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         content.append(&foot);
         let side = self.sidebar(&controls);
@@ -1411,6 +1562,73 @@ mod tests {
         browser.redraw(Event::Listed(id, Err(FsError::NotFound(path))), None);
         let failure = focused_frame().ok_or("no focus after failure")?;
         assert_ne!(loading, failure);
+        window.close();
+        Ok(())
+    }
+
+    /// New folder and New document on real temporary directories: made under the proposed names,
+    /// never over anything, undone by Undo, and refused (and then disabled) in a read-only folder.
+    /// Run with `HOME` and `XDG_DATA_HOME` pointing at temporary folders.
+    #[test]
+    #[ignore = "requires a disposable GTK display and a temporary HOME"]
+    fn new_folder_and_new_document_are_made_undone_and_refused_when_read_only()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::os::unix::fs::PermissionsExt;
+        let home_dir = std::path::PathBuf::from(std::env::var("HOME")?);
+        assert!(home_dir.to_string_lossy().contains("alder-make-test"));
+        adw::init()?;
+        let home = alder_fileops_gio::convert::path_of(&home_dir).ok_or("home")?;
+        let (work, locked) = (home_dir.join("work"), home_dir.join("locked"));
+        std::fs::create_dir_all(&work)?;
+        std::fs::create_dir_all(&locked)?;
+        std::fs::write(work.join("New document.txt"), "mine")?;
+        let window = adw::ApplicationWindow::builder().build();
+        let live = Live::new(home.clone());
+        let state = model::step(State::default(), Event::PlacesChanged(live.places())).0;
+        let state = model::step(
+            state,
+            Event::NewTab(home.join(&alder_fileops::Name::new("work")?)),
+        )
+        .0;
+        let browser = Browser::new(
+            window.downgrade(),
+            state,
+            Source::Live(live),
+            crate::style::Style::load()?.icons,
+            Host::new(&adw::Application::builder().build()),
+        );
+        window.present();
+        browser.make(Make::Folder);
+        browser.make(Make::Folder);
+        browser.make(Make::Document);
+        assert!(work.join("New folder").is_dir() && work.join("New folder (2)").is_dir());
+        assert_eq!(
+            std::fs::read_to_string(work.join("New document.txt"))?,
+            "mine"
+        );
+        assert_eq!(
+            std::fs::metadata(work.join("New document (2).txt"))?.len(),
+            0
+        );
+        // Undo takes back the document, then the second folder.
+        browser.undo();
+        assert!(!work.join("New document (2).txt").exists());
+        browser.undo();
+        assert!(!work.join("New folder (2)").exists() && work.join("New folder").is_dir());
+
+        // Read only: the first attempt is refused, and both commands are then disabled here.
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555))?;
+        browser.dispatch(Event::GoTo(home.join(&alder_fileops::Name::new("locked")?)));
+        browser.make(Make::Folder);
+        assert!(!browser.state.borrow().can_make_here());
+        assert_eq!(
+            std::fs::read_dir(&locked)?.count(),
+            0,
+            "nothing left behind"
+        );
+        browser.make(Make::Document);
+        assert_eq!(std::fs::read_dir(&locked)?.count(), 0);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))?;
         window.close();
         Ok(())
     }

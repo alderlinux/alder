@@ -21,7 +21,7 @@ fn list(command: Command) -> TestResult<(RequestId, Path)> {
 
 #[test]
 fn the_empty_model_says_no_folder_is_open() -> TestResult {
-    let WindowView::Empty(v) = view(&fixtures::empty())? else {
+    let WindowView::Empty(v) = view(&fixtures::no_folder())? else {
         return Err("expected empty".into());
     };
     assert_eq!(v.title.as_str(), "No folder open");
@@ -32,8 +32,8 @@ fn the_empty_model_says_no_folder_is_open() -> TestResult {
 
 #[test]
 fn starting_changes_nothing_and_asks_for_nothing() {
-    let (next, command) = step(fixtures::empty(), Event::Started);
-    assert_eq!(next, fixtures::empty());
+    let (next, command) = step(fixtures::no_folder(), Event::Started);
+    assert_eq!(next, fixtures::no_folder());
     assert_eq!(command, Command::None);
 }
 
