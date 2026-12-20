@@ -23,6 +23,8 @@ alder-apps = { path = "../../../crates/alder-apps" }
 alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
 groves-client = { path = "../../../crates/adapters/groves-client" }
 groves-core = { path = "../../../crates/core/groves-core" }
+alder-config = { path = "../../../crates/alder-config" }
+alder-config-gio = { path = "../../../crates/alder-config-gio" }
 alder-command = { path = "../../../crates/alder-command" }
 alder-view = { path = "../../../crates/alder-view" }
 alder-terminal-model = { path = "../model" }
@@ -37,3 +39,6 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # gtk4-layer-shell; the Terminal RFC and `rings.toml` record the exception.
 alder-ui = { path = "../../../crates/alder-ui", features = ["shell"] }
 libadwaita = { version = "0.9", features = ["v1_5"] }
+
+[dev-dependencies]
+tempfile = "3"

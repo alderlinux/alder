@@ -25,6 +25,8 @@ pins = ["org.kde.dolphin", "firefox"]
 
 # apps/files.toml
 
+# apps/terminal.toml
+
 # apps/welcome.toml
 
 exit 0

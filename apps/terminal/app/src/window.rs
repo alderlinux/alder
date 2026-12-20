@@ -40,6 +40,10 @@ pub(crate) struct Window {
     tokens: Tokens,
     /// Set for the quick terminal (#376): the second kind of window over the same machine.
     quick: Option<quick::Parts>,
+    /// `apps/terminal.toml`, as last read; every grid follows it.
+    settings: model::settings::Settings,
+    /// Keeps the file followed for as long as the window lives.
+    followed: Option<alder_config_gio::Followed>,
     #[cfg(feature = "fixture")]
     fixture: bool,
 }
@@ -136,10 +140,29 @@ fn build(
             state: options.state.clone(),
             tokens,
             quick: parts,
+            settings: model::settings::Settings::default(),
+            followed: None,
             #[cfg(feature = "fixture")]
             fixture: options.fixture,
         })
     });
+    // A fixture shows a fixed state: it never reads the person's file.
+    #[cfg(feature = "fixture")]
+    let follow = !options.fixture;
+    #[cfg(not(feature = "fixture"))]
+    let follow = true;
+    if follow {
+        let weak = Rc::downgrade(&driver);
+        let (initial, followed) =
+            crate::settings::follow(&alder_config_gio::Store::open(), move |settings| {
+                if let Some(driver) = weak.upgrade() {
+                    driver.borrow_mut().configure(settings);
+                }
+            });
+        let mut ui = driver.borrow_mut();
+        ui.configure(initial);
+        ui.followed = Some(followed);
+    }
     let weak = Rc::downgrade(&driver);
     let search = move |action| {
         weak.upgrade()
@@ -571,7 +594,9 @@ fn deliver(
         Command::Completed(id, block) => {
             if let Some(grid) = ui.sessions.get(&id) {
                 grid.ledger.complete(block);
-                if let Some(duration) = block.notification {
+                if let Some(duration) = block.notification
+                    && ui.settings.notify
+                {
                     ui.notices.send(id, duration);
                 }
             }
@@ -645,10 +670,28 @@ impl Window {
     }
 
     fn style(&self) -> Result<Style, String> {
-        Style::from_tokens(
-            &self.tokens,
-            self.stack.settings().is_gtk_application_prefer_dark_theme(),
+        let desk_dark = self.stack.settings().is_gtk_application_prefer_dark_theme();
+        Ok(
+            Style::from_tokens(&self.tokens, self.settings.theme.dark(desk_dark))?
+                .with_settings(&self.settings),
         )
+    }
+
+    /// A new reading of `apps/terminal.toml`: every open grid takes it now.
+    fn configure(&mut self, settings: model::settings::Settings) {
+        self.settings = settings;
+        self.state
+            .set_notify_after(std::time::Duration::from_secs(u64::from(
+                self.settings.notify_after,
+            )));
+        match self.style() {
+            Ok(style) => {
+                for grid in self.sessions.values_mut() {
+                    grid.apply(style.clone());
+                }
+            }
+            Err(error) => tracing::error!(%error, "cannot apply the configuration"),
+        }
     }
 
     fn add_grid(&mut self, id: PaneId, enabled: bool) -> Result<(), String> {

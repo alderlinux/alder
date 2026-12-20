@@ -6,6 +6,7 @@ pub mod search;
 pub mod vte;
 
 use alder_terminal_model::Foreground;
+use alder_terminal_model::settings::{CursorShape, Settings};
 use alder_tokens::{TerminalColours, Tokens};
 use libadwaita::gtk;
 use std::process::ExitStatus;
@@ -102,6 +103,11 @@ pub type Listener = Rc<dyn Fn(Report)>;
 pub struct Style {
     pub family: String,
     pub colours: TerminalColours,
+    /// Points.
+    pub size: f64,
+    pub cursor: CursorShape,
+    pub blink: bool,
+    pub scrollback: u32,
 }
 
 impl Style {
@@ -109,7 +115,24 @@ impl Style {
         Ok(Self {
             family: tokens.font("mono").ok_or("missing mono font")?.into(),
             colours: tokens.terminal_colours(dark)?,
+            size: 13.5,
+            cursor: CursorShape::Block,
+            blink: false,
+            scrollback: 10_000,
         })
+    }
+
+    /// The person's `apps/terminal.toml`: the family when they named one, the size, the cursor
+    /// and the scrollback. The colours are the tokens', chosen by `colours.theme`.
+    pub fn with_settings(mut self, settings: &Settings) -> Self {
+        if !settings.font.is_empty() {
+            self.family = settings.font.clone();
+        }
+        self.size = settings.size;
+        self.cursor = settings.cursor;
+        self.blink = settings.blink;
+        self.scrollback = settings.scrollback;
+        self
     }
 }
 

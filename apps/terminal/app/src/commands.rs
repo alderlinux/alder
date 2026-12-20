@@ -1,6 +1,6 @@
 //! Resolve in the capture phase, before the focused grid can consume a Terminal key.
 use crate::search::Action;
-use alder_command::{Chord, Command, CommandError, CommandId, CommandTable, Context, Keymap};
+use alder_command::{Chord, CommandError, CommandId, Context, Keymap};
 use alder_terminal_model::{Axis, Direction, Event, MenuKey};
 use libadwaita::gtk::{self, gdk, glib, prelude::*};
 
@@ -15,57 +15,9 @@ pub struct Commands {
 
 impl Commands {
     pub fn new() -> Result<Self, CommandError> {
-        let app = Context::new("app")?;
-        let search = Context::new("search")?;
-        let mut entries = Vec::new();
-        for (id, title, chord) in [
-            ("tab.new", "New tab", "Ctrl+Shift+T"),
-            ("tab.menu", "New tab options", "Ctrl+Shift+Down"),
-            ("tab.host", "New tab in Alder (system)", "Ctrl+Alt+0"),
-            ("pane.search", "Search in pane", "Ctrl+Shift+F"),
-            ("pane.close", "Close pane", "Ctrl+Shift+W"),
-            ("pane.split-right", "Split right", "Ctrl+Shift+D"),
-            ("pane.split-down", "Split down", "Ctrl+Shift+S"),
-            ("pane.focus-left", "Focus pane on the left", "Alt+Left"),
-            ("pane.focus-right", "Focus pane on the right", "Alt+Right"),
-            ("pane.focus-up", "Focus pane above", "Alt+Up"),
-            ("pane.focus-down", "Focus pane below", "Alt+Down"),
-            ("tab.previous", "Previous tab", "Ctrl+PageUp"),
-            ("tab.next", "Next tab", "Ctrl+PageDown"),
-        ] {
-            entries.push(
-                Command::new(CommandId::new(id)?, title, app.clone())?
-                    .with_chord(Chord::parse(chord)?),
-            );
-        }
-        for (id, title, chord) in [
-            ("search.close", "Close search", "Esc"),
-            ("search.next", "Next match", "Enter"),
-            ("search.previous", "Previous match", "Shift+Enter"),
-        ] {
-            entries.push(
-                Command::new(CommandId::new(id)?, title, search.clone())?
-                    .with_chord(Chord::parse(chord)?),
-            );
-        }
-        for n in 1..=9 {
-            entries.push(
-                Command::new(
-                    CommandId::new(format!("tab.grove.{n}"))?,
-                    format!("New tab in grove {n}"),
-                    app.clone(),
-                )?
-                .with_chord(Chord::parse(&format!("Ctrl+Alt+{n}"))?),
-            );
-        }
-        for (id, title) in [
-            ("grove.new", "New grove…"),
-            ("tab.close", "Close tab"),
-            (RESIZE, "Resize panes"),
-        ] {
-            entries.push(Command::new(CommandId::new(id)?, title, app.clone())?);
-        }
-        let table = CommandTable::new(super::APP_ID, entries)?;
+        let app = Context::new(alder_terminal_model::commands::APP)?;
+        let search = Context::new(alder_terminal_model::commands::SEARCH)?;
+        let table = alder_terminal_model::commands::table()?;
         Ok(Self {
             keys: Keymap::new(table, [])?,
             app,
@@ -184,6 +136,35 @@ impl Commands {
 mod tests {
     use super::*;
     use gdk::{Key, ModifierType as M};
+
+    /// KB2 for what is implemented: every chord in the table runs something, through the same
+    /// resolver the window uses, and the table the window reads is the one the image ships.
+    #[test]
+    fn every_bound_command_is_dispatched() {
+        let commands = Commands::new().unwrap();
+        let table = commands.keys.table();
+        assert_eq!(
+            table.to_json().unwrap(),
+            alder_terminal_model::commands::table()
+                .unwrap()
+                .to_json()
+                .unwrap()
+        );
+        let searching = [
+            "pane.search",
+            "search.close",
+            "search.next",
+            "search.previous",
+        ];
+        for command in table.commands().iter().filter(|c| c.chord().is_some()) {
+            let id = command.id().as_str();
+            assert!(
+                searching.contains(&id)
+                    || Commands::event(id, |_| Some(Event::ChooseHost)).is_some(),
+                "{id} has a chord and nothing runs it"
+            );
+        }
+    }
 
     #[test]
     fn only_table_chords_take_keys_from_the_grid() {

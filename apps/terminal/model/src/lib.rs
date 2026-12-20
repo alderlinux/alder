@@ -4,6 +4,8 @@
 pub mod blocks;
 mod close;
 mod command;
+pub mod commands;
+pub mod settings;
 use close::Scope;
 pub use close::{CloseId, Foreground};
 use command::Run;
@@ -123,9 +125,15 @@ pub struct State {
     close_sequence: u64,
     question: Option<close::Question>,
     groves: Vec<MenuGrove>,
+    notify_after: Option<std::time::Duration>,
 }
 
 impl State {
+    /// How long a command must have run before a hidden tab's finish is worth a notification
+    /// (`commands.notify-after`). Takes effect for the next command that ends.
+    pub fn set_notify_after(&mut self, after: std::time::Duration) {
+        self.notify_after = Some(after);
+    }
     /// New-tab targets in menu order, then the host, even with no groves.
     pub fn targets(&self) -> impl Iterator<Item = &Target> {
         self.groves
@@ -377,7 +385,9 @@ impl State {
                 }
             }
             Event::Mark(id, mark) => {
-                if let Some(block) = self.mark(id, mark, blocks::NOTIFY_AFTER) {
+                if let Some(block) =
+                    self.mark(id, mark, self.notify_after.unwrap_or(blocks::NOTIFY_AFTER))
+                {
                     return Command::Completed(id, block);
                 }
             }

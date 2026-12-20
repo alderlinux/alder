@@ -8,6 +8,7 @@ pub(crate) use marks::{Ledger, Span};
 mod tests;
 
 use super::{Backend, Direction, Foreground, Launch, Listener, Report, StartError, Style};
+use alder_terminal_model::settings::CursorShape;
 use libadwaita::gtk::{self, gdk, gio, glib, pango, prelude::*};
 use std::os::unix::process::ExitStatusExt;
 use std::process::ExitStatus;
@@ -27,6 +28,10 @@ pub struct Grid {
 fn rgba(c: alder_tokens::Rgba) -> gdk::RGBA {
     let [r, g, b, a] = [c.r, c.g, c.b, c.a].map(|v| f32::from(v) / f32::from(u8::MAX));
     gdk::RGBA::new(r, g, b, a)
+}
+
+fn libc_long(lines: u32) -> std::ffi::c_long {
+    std::ffi::c_long::from(lines)
 }
 
 // VTE requires PCRE2_MULTILINE in addition to its UTF defaults.
@@ -206,9 +211,23 @@ impl Backend for Grid {
     fn apply(&mut self, style: Style) {
         let mut font = pango::FontDescription::new();
         font.set_family(&style.family);
-        // Terminal RFC: default size in points, independent of the display scale.
-        font.set_size(13 * pango::SCALE + pango::SCALE / 2);
+        // Terminal RFC: size in points, independent of the display scale.
+        // `text.size`, 13.5 by default.
+        font.set_size((style.size * f64::from(pango::SCALE)).round() as i32);
         self.terminal.set_font(Some(&font));
+        self.terminal.set_cursor_shape(match style.cursor {
+            CursorShape::Block => vte4::CursorShape::Block,
+            CursorShape::Bar => vte4::CursorShape::Ibeam,
+            CursorShape::Underline => vte4::CursorShape::Underline,
+        });
+        // On stops after `gtk-cursor-blink-timeout` (10 s) without typing, as the RFC says.
+        self.terminal.set_cursor_blink_mode(if style.blink {
+            vte4::CursorBlinkMode::On
+        } else {
+            vte4::CursorBlinkMode::Off
+        });
+        self.terminal
+            .set_scrollback_lines(libc_long(style.scrollback));
         let c = style.colours;
         let palette = c.ansi.map(rgba);
         self.terminal.set_colors(

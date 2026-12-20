@@ -58,6 +58,7 @@ version = "0.1.0"
 dependencies = [
  "alder-config",
  "alder-files-model",
+ "alder-terminal-model",
  "alder-welcome-model",
 ]
 
@@ -599,6 +600,8 @@ dependencies = [
  "alder-apps",
  "alder-apps-gio",
  "alder-command",
+ "alder-config",
+ "alder-config-gio",
  "alder-domain",
  "alder-log",
  "alder-terminal-model",
@@ -610,6 +613,7 @@ dependencies = [
  "libadwaita",
  "regex",
  "rustix",
+ "tempfile",
  "tracing",
  "vte4",
 ]
@@ -619,6 +623,8 @@ name = "alder-terminal-model"
 version = "0.1.0"
 dependencies = [
  "alder-apps",
+ "alder-command",
+ "alder-config",
  "alder-view",
  "groves-core",
  "proptest",

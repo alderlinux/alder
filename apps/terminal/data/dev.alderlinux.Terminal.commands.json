@@ -1,0 +1,227 @@
+{
+  "app": "dev.alderlinux.Terminal",
+  "commands": [
+    {
+      "chord": "Ctrl+Shift+T",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.new",
+      "keywords": [],
+      "title": "New tab"
+    },
+    {
+      "chord": "Ctrl+Shift+Down",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.menu",
+      "keywords": [],
+      "title": "New tab options"
+    },
+    {
+      "chord": "Ctrl+Alt+0",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.host",
+      "keywords": [],
+      "title": "New tab in Alder (system)"
+    },
+    {
+      "chord": "Ctrl+Shift+F",
+      "context": "app",
+      "enabled": true,
+      "id": "pane.search",
+      "keywords": [],
+      "title": "Search in pane"
+    },
+    {
+      "chord": "Ctrl+Shift+W",
+      "context": "app",
+      "enabled": true,
+      "id": "pane.close",
+      "keywords": [],
+      "title": "Close pane"
+    },
+    {
+      "chord": "Ctrl+Shift+D",
+      "context": "app",
+      "enabled": true,
+      "id": "pane.split-right",
+      "keywords": [],
+      "title": "Split right"
+    },
+    {
+      "chord": "Ctrl+Shift+S",
+      "context": "app",
+      "enabled": true,
+      "id": "pane.split-down",
+      "keywords": [],
+      "title": "Split down"
+    },
+    {
+      "chord": "Alt+Left",
+      "context": "app",
+      "enabled": true,
+      "id": "pane.focus-left",
+      "keywords": [],
+      "title": "Focus pane on the left"
+    },
+    {
+      "chord": "Alt+Right",
+      "context": "app",
+      "enabled": true,
+      "id": "pane.focus-right",
+      "keywords": [],
+      "title": "Focus pane on the right"
+    },
+    {
+      "chord": "Alt+Up",
+      "context": "app",
+      "enabled": true,
+      "id": "pane.focus-up",
+      "keywords": [],
+      "title": "Focus pane above"
+    },
+    {
+      "chord": "Alt+Down",
+      "context": "app",
+      "enabled": true,
+      "id": "pane.focus-down",
+      "keywords": [],
+      "title": "Focus pane below"
+    },
+    {
+      "chord": "Ctrl+PageUp",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.previous",
+      "keywords": [],
+      "title": "Previous tab"
+    },
+    {
+      "chord": "Ctrl+PageDown",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.next",
+      "keywords": [],
+      "title": "Next tab"
+    },
+    {
+      "chord": "Esc",
+      "context": "search",
+      "enabled": true,
+      "id": "search.close",
+      "keywords": [],
+      "title": "Close search"
+    },
+    {
+      "chord": "Enter",
+      "context": "search",
+      "enabled": true,
+      "id": "search.next",
+      "keywords": [],
+      "title": "Next match"
+    },
+    {
+      "chord": "Shift+Enter",
+      "context": "search",
+      "enabled": true,
+      "id": "search.previous",
+      "keywords": [],
+      "title": "Previous match"
+    },
+    {
+      "chord": "Ctrl+Alt+1",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.grove.1",
+      "keywords": [],
+      "title": "New tab in grove 1"
+    },
+    {
+      "chord": "Ctrl+Alt+2",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.grove.2",
+      "keywords": [],
+      "title": "New tab in grove 2"
+    },
+    {
+      "chord": "Ctrl+Alt+3",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.grove.3",
+      "keywords": [],
+      "title": "New tab in grove 3"
+    },
+    {
+      "chord": "Ctrl+Alt+4",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.grove.4",
+      "keywords": [],
+      "title": "New tab in grove 4"
+    },
+    {
+      "chord": "Ctrl+Alt+5",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.grove.5",
+      "keywords": [],
+      "title": "New tab in grove 5"
+    },
+    {
+      "chord": "Ctrl+Alt+6",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.grove.6",
+      "keywords": [],
+      "title": "New tab in grove 6"
+    },
+    {
+      "chord": "Ctrl+Alt+7",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.grove.7",
+      "keywords": [],
+      "title": "New tab in grove 7"
+    },
+    {
+      "chord": "Ctrl+Alt+8",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.grove.8",
+      "keywords": [],
+      "title": "New tab in grove 8"
+    },
+    {
+      "chord": "Ctrl+Alt+9",
+      "context": "app",
+      "enabled": true,
+      "id": "tab.grove.9",
+      "keywords": [],
+      "title": "New tab in grove 9"
+    },
+    {
+      "context": "app",
+      "enabled": true,
+      "id": "grove.new",
+      "keywords": [],
+      "title": "New grove…"
+    },
+    {
+      "context": "app",
+      "enabled": true,
+      "id": "tab.close",
+      "keywords": [],
+      "title": "Close tab"
+    },
+    {
+      "context": "app",
+      "enabled": true,
+      "id": "pane.resize",
+      "keywords": [],
+      "title": "Resize panes"
+    }
+  ],
+  "version": 1
+}

@@ -18,6 +18,7 @@ mod menu;
 mod panes;
 mod paths;
 mod search;
+mod settings;
 mod window;
 
 use alder_terminal_model as model;
