@@ -17,6 +17,14 @@ on:
     workflows: ['update drill']
     types: [completed]
     branches: [main]
+  # Publish an earlier drill's image again (its artifact is kept for a day), without waiting a
+  # drill's length: `gh workflow run "publish image" --ref main -f drill_run=<run id>`. Only from main,
+  # and only for a successful drill run of main (checked below).
+  workflow_dispatch:
+    inputs:
+      drill_run:
+        description: 'Run id of a successful update drill on main'
+        required: true
 
 permissions:
   contents: read
@@ -31,15 +39,16 @@ env:
   # What a verifier pins (image/README.md, "Verifying an image"). It is this file, on main.
   SIGNER: https://github.com/alderlinux/alder/.github/workflows/publish.yml@refs/heads/main
   ISSUER: https://token.actions.githubusercontent.com
-  SHA: ${{ github.event.workflow_run.head_sha }}
+  DRILL_RUN: ${{ github.event.workflow_run.id || inputs.drill_run }}
 
 jobs:
   publish:
     if: >-
-      github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      || (github.event.workflow_run.conclusion == 'success'
       && contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)
       && github.event.workflow_run.head_branch == 'main'
-      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -49,12 +58,25 @@ jobs:
       id-token: write    # the keyless signing certificate (cosign, attest-build-provenance)
       attestations: write  # the provenance attestation
     steps:
+      - name: Which commit and which drill
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${DRILL_RUN}" \
+            --jq '[.path, .conclusion, .head_branch, .head_repository.full_name, .event, .head_sha] | @tsv')
+          IFS=$'\t' read -r path concl branch repo event sha <<< "$info"
+          echo "drill run ${DRILL_RUN}: ${path} ${concl} ${branch} ${repo} ${event} ${sha}"
+          [ "$path" = .github/workflows/drill.yml ] && [ "$concl" = success ] && [ "$branch" = main ] \
+            && [ "$repo" = "$GITHUB_REPOSITORY" ] && { [ "$event" = push ] || [ "$event" = workflow_dispatch ]; } \
+            || { echo "not a successful drill run of main"; exit 1; }
+          echo "SHA=${sha}" >> "$GITHUB_ENV"
       - name: Fetch the image the drill built and booted
         uses: actions/download-artifact@v4
         with:
           name: alder-image
           path: ${{ runner.temp }}/in
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ env.DRILL_RUN }}
           github-token: ${{ github.token }}
       - uses: docker/login-action@v3
         with:
@@ -75,7 +97,7 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       # Signed and attested by digest, before :testing can move (issue #68). Keyless: the signature's
       # certificate names this workflow and is logged in the public Rekor transparency log.
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@v4.1.4
       - uses: anchore/sbom-action/download-syft@v0
       - name: Sign, attach the SBOM, and check the signature
         env:
