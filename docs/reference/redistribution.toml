@@ -1,12 +1,25 @@
 # The redistribution inventory of gate #1117, machine-readable. The prose, the sources and the
 # owner's checklist are in docs/redistribution.md. Written by hand on 20 December 2026 from
-# image/Containerfile at fa30636 and a release image built on 13 December 2026 (commit 1b270bd).
+# image/Containerfile at fa30636 and a release image built on 13 December 2026 (commit 1b270bd);
+# extended the same day with the installer runtime (built from tools/first-boot/runtime at bf66f0f)
+# and a comparison with the attested SBOM of the published image (see [sbom] below).
 # It is not generated and not a clearance: `decision = "pending"` means the owner has not answered.
 #
 #   where     image | installer-runtime | first-run | build-only
 #   class     free | conditions | patent | mark | not-ours
 #   met       yes | no | partly | unclear | n/a      (are the licence's conditions met today)
-#   decision  none-needed | pending                  (pending items name their checklist letter)
+#   decision  none-needed | pending                  (pending items name their checklist letter, A to J)
+
+[sbom]
+image = "ghcr.io/alderlinux/alder@sha256:4cd9ebc4b22f47cb721843a187dc97e61642f110c7129b2ad531078a8a4303ce"
+commit = "f520b302d6fcf8823e0589d886c02115b2728546"
+format = "SPDX 2.3, syft 1.42.3, attested by publish.yml (#68); read, not re-verified"
+rpm_entries = 1541
+rpm_suppliers = { fedora = 1502, rpmfusion = 21, negativo17 = 9, none = 9 }
+none_supplier = ["gpg-pubkey x4", "kmod-nvidia", "kmod-wl", "dnf5 (ghost)", "rpm-ostree (ghost)", "libtirpc duplicate (ghost)"]
+ghosts_issue = 1249
+in_sbom_not_in_inventory_before = ["nvidia-modprobe", "nvidia-persistenced", "nvidia-driver-selinux"]
+in_inventory_not_in_sbom = "Alder's own files, crates, fonts and icons; Flatpak apps; the installer runtime (none are RPMs of this image)"
 
 [[item]]
 id = "fedora-packages"
@@ -36,6 +49,7 @@ id = "nvidia-userspace"
 where = "image"
 source = "negativo17 fedora-nvidia"
 packages = ["nvidia-driver", "nvidia-driver-libs", "nvidia-driver-cuda", "nvidia-driver-cuda-libs", "nvidia-driver-common", "nvidia-kmod-common"]
+companion_packages = ["nvidia-modprobe (GPL-2.0)", "nvidia-persistenced (GPL-2.0)", "nvidia-driver-selinux (GPL-3.0-only)"]
 licence = "NVIDIA Driver License Agreement (25 February 2025), section 1.1(d)"
 licence_url = "https://www.nvidia.com/en-us/drivers/nvidia-license/"
 proprietary = true
@@ -50,7 +64,7 @@ id = "nvidia-kernel-modules"
 where = "image"
 source = "negativo17 nvidia-kmod source RPM, built in the kmods stage"
 packages = ["kmod-nvidia"]
-licence = "Dual MIT/GPL (modinfo)"
+licence = "Dual MIT/GPL (modinfo); the RPM tag in the SBOM says NVIDIA-License"
 class = "free"
 conditions = ["corresponding source"]
 met = "partly"
@@ -193,25 +207,66 @@ decision = "none-needed"
 [[item]]
 id = "installer-runtime"
 where = "installer-runtime"
-source = "Fedora 45 (tools/first-boot/runtime/Containerfile); closure not inspected"
-packages = ["anaconda", "anaconda-webui", "cockpit-ws", "cockpit-bridge", "firefox", "gnome-kiosk", "dracut-live", "grub2", "shim", "kernel"]
-licence = "GPL, LGPL, MPL-2.0, BSD (not checked package by package)"
+source = "Fedora 45 (tools/first-boot/runtime/Containerfile), built 20 December 2026 at bf66f0f, read with rpm -qa"
+packages = ["anaconda", "anaconda-webui", "cockpit-ws", "cockpit-bridge", "gnome-kiosk", "dracut-live", "grub2-efi-x64", "grub2-efi-x64-cdboot", "shim-x64", "kernel-core", "linux-firmware"]
+rpm_count = 1101
+shared_with_image_by_name = 890
+runtime_only_count = 211
+non_fedora_packages = 0
+licence = "GPL, LGPL, MPL-2.0, BSD, MIT and similar (RPM tags read; LicenseRef only Fedora-Firmware and Fedora-Public-Domain)"
 class = "free"
 conditions = ["as fedora-packages"]
 met = "partly"
 decision = "pending"
 checklist = "F"
+runtime_only = ["NetworkManager-team", "anaconda", "anaconda-core", "anaconda-dracut", "anaconda-gui", "anaconda-install-env-deps", "anaconda-install-img-deps", "anaconda-tui", "anaconda-webui", "anaconda-widgets", "augeas-libs", "binutils", "blivet-data", "blivet-gui-runtime", "boost-regex", "brlapi", "brltty", "cockpit-bridge", "cockpit-networkmanager", "cockpit-storaged", "cockpit-system", "cockpit-ws", "cockpit-ws-selinux", "createrepo_c", "createrepo_c-libs", "ctags", "cxl-libs", "daxctl-libs", "dbus-daemon", "device-mapper-multipath", "device-mapper-multipath-libs", "dnf-data", "dnf-plugins-core", "dns-root-data", "dnsconfd", "dnsconfd-dracut", "dnsconfd-selinux", "dnsconfd-unbound", "dotconf", "dracut-config-generic", "dracut-live", "espeak-ng", "exiv2", "fcoe-utils", "ffmpeg-free", "firefox", "firefox-langpacks", "freerdp-libs", "fuse", "gdb", "gdb-headless", "glibc-all-langpacks", "gnome-control-center-filesystem", "gnome-desktop3", "gnome-desktop4", "gnome-kiosk", "gnome-remote-desktop", "gnome-settings-daemon", "grub2-efi-x64-cdboot", "grub2-tools-extra", "hiredis", "iniparser", "intel-mediasdk", "intel-vpl-gpu-rt", "iscsi-initiator-utils", "iscsi-initiator-utils-iscsiuio", "isns-utils-libs", "isomd5sum", "kdump-anaconda-addon", "langtable", "libao", "libavcodec-free", "libavdevice-free", "libavfilter-free", "libavformat-free", "libavutil-free", "libblockdev-btrfs", "libblockdev-dm", "libblockdev-lvm", "libblockdev-lvm-dbus", "libblockdev-mpath", "libblockdev-nvdimm", "libblockdev-plugins-all", "libblockdev-smartmontools", "libblockdev-tools", "libburn", "libcamera-ipa", "libcanberra-backend-alsa", "libcanberra-backend-gstreamer", "libcanberra-backend-pulse", "libcomps", "libconfig", "libdnf", "libdnf5", "libdnf5-cli", "libdnf5-plugin-expired-pgp-keys", "libdnf5-plugin-systemd-inhibit", "libheif-ffmpeg", "libipt", "libisoburn", "libisofs", "libnl3-cli", "libnma", "libnma-common", "libreport", "libreport-anaconda", "libreport-cli", "libreport-gtk", "libreport-plugin-bugzilla", "libreport-plugin-reportuploader", "libreport-web", "libswresample-free", "libswscale-free", "libteam", "libvncserver", "libwinpr", "lldpad", "lvm2-dbusd", "mutter", "mutter-common", "ndctl", "ndctl-libs", "nm-connection-editor", "parted", "pcaudiolib", "pciutils-libs", "pcre2-utf32", "plymouth", "plymouth-core-libs", "plymouth-scripts", "pulseaudio-utils", "python3-argcomplete", "python3-blivet", "python3-blockdev", "python3-bugzilla", "python3-bytesize", "python3-cffi", "python3-crypt-r", "python3-dasbus", "python3-dbus-client-gen", "python3-dbus-python-client-gen", "python3-dbus-signature-pyparsing", "python3-dnf", "python3-dnf-plugins-core", "python3-hawkey", "python3-into-dbus-python", "python3-iso639", "python3-justbases", "python3-justbytes", "python3-kickstart", "python3-langtable", "python3-libcomps", "python3-libdnf", "python3-libdnf5", "python3-libmount", "python3-libreport", "python3-meh", "python3-meh-gui", "python3-pam", "python3-pid", "python3-productmd", "python3-psutil", "python3-pwquality", "python3-pycparser", "python3-pyparsing", "python3-pyparted", "python3-requests-file", "python3-requests-ftp", "python3-satyr", "python3-simpleline", "python3-speechd", "python3-systemd", "python3-unbound", "python3-wcwidth", "python3-xkbregistry", "qt6-qttranslations", "qt6-qtwebview", "realmd", "rpm-ostree-libs", "rpm-plugin-systemd-inhibit", "satyr", "slitherer", "smartmontools", "smartmontools-selinux", "source-highlight", "speech-dispatcher", "speech-dispatcher-espeak-ng", "speech-dispatcher-libs", "speech-dispatcher-utils", "sscg", "sso-mib-libs", "startup-notification", "stratis-cli", "stratisd", "stratisd-dracut", "teamd", "tecla", "tmux", "udisks2-btrfs", "udisks2-iscsi", "udisks2-lvm2", "unbound", "unbound-anchor", "unbound-dracut", "unbound-libs", "unbound-utils", "uriparser", "xdriinfo", "xmlrpc-c", "xmlrpc-c-client", "xorriso"]
+
+[[item]]
+id = "installer-firefox"
+where = "installer-runtime"
+source = "Fedora 45 firefox and firefox-langpacks 162.0 (Fedora's build; distribution.ini says Mozilla Firefox for Fedora)"
+packages = ["firefox", "firefox-langpacks", "mozilla-filesystem"]
+licence = "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2+ (RPM tag); Mozilla's trademark policy applies to the name"
+class = "mark"
+conditions = ["Mozilla's and Fedora's names on a build Alder passes on"]
+met = "unclear"
+decision = "pending"
+checklist = "I"
+
+[[item]]
+id = "installer-media-codecs"
+where = "installer-runtime"
+source = "Fedora 45 (not RPM Fusion)"
+packages = ["ffmpeg-free", "libavcodec-free", "libavformat-free", "libavutil-free", "libavfilter-free", "libavdevice-free", "libswscale-free", "libswresample-free", "libheif-ffmpeg", "openh264", "mozilla-openh264"]
+licence = "LGPL, BSD (RPM tags)"
+class = "patent"
+conditions = ["as the codecs item"]
+met = "n/a"
+decision = "pending"
+checklist = "C"
+
+[[item]]
+id = "installer-sbom-gap"
+where = "installer-runtime"
+source = "the ISO and Alder's own files"
+packages = ["the runtime's SBOM", "Alder's binaries, crates and fonts in the attested SBOM"]
+licence = "n/a"
+class = "conditions"
+conditions = ["an attested SBOM for the runtime and the ISO before a public ISO", "the SBOM states that it covers the OS image's RPMs only"]
+met = "no"
+decision = "pending"
+checklist = "J"
 
 [[item]]
 id = "installer-identity"
 where = "installer-runtime"
 source = "Anaconda's product name"
-packages = ["the label 'Fedora Linux 45' on the installer's screens"]
+packages = ["the label 'Fedora Linux 45' on the installer's screens (recipe now says Alder Linux; identity check passes on the built runtime; no installer booted since)"]
 licence = "Fedora trademark guidelines"
 licence_url = "https://docs.fedoraproject.org/en-US/legal/trademarks/"
 class = "mark"
 conditions = ["no Fedora marks on a modified system"]
-met = "no"
+met = "unclear"
 decision = "pending"
 checklist = "G"
 issue = 1194
