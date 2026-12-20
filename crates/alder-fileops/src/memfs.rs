@@ -38,6 +38,7 @@ use crate::{
     WriteMode,
 };
 
+mod copy;
 mod devs;
 mod net;
 
@@ -233,6 +234,8 @@ pub struct MemFs {
     /// until `sync` names them (which also makes their containing folders durable).
     volatile: std::collections::BTreeSet<Path>,
     net: Net,
+    /// The most bytes any copy held at once (see [`MemFs::largest_copy_chunk`]).
+    largest_chunk: u64,
 }
 
 impl Default for MemFs {
@@ -255,6 +258,7 @@ impl Default for MemFs {
             unsynced: std::collections::BTreeSet::new(),
             volatile: std::collections::BTreeSet::new(),
             net: Net::default(),
+            largest_chunk: 0,
         }
     }
 }
@@ -599,6 +603,16 @@ impl Tree for MemFs {
             node.meta.mime = model.mime;
         }
         Ok(stamp)
+    }
+
+    fn copy(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        replace: bool,
+        progress: &mut dyn FnMut(Size) -> bool,
+    ) -> Result<Stamp, FsError> {
+        self.copy_streaming(from, to, replace, progress)
     }
 
     fn sync(&mut self, path: &Path) -> Result<(), FsError> {
@@ -1207,6 +1221,19 @@ impl MemFsBuilder {
     /// A file, and any missing folders above it.
     pub fn file(self, path: &str, spec: FileSpec) -> Self {
         self.step(|fs| Self::insert_leaf(fs, &Self::parse(path)?, EntryKind::File, spec))
+    }
+
+    /// A symbolic link entry pointing at `target` (the ports never follow it), and any missing
+    /// folders above it. [`link`](MemFsBuilder::link) makes one with an empty target.
+    pub fn link_to(self, path: &str, target: &str) -> Self {
+        self.step(|fs| {
+            Self::insert_leaf(
+                fs,
+                &Self::parse(path)?,
+                EntryKind::Link,
+                FileSpec::text(target),
+            )
+        })
     }
 
     /// A symbolic link entry (the ports never follow it), and any missing folders above it.

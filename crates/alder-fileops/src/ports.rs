@@ -13,9 +13,14 @@ use alder_fileops_kernel::DeletePermit;
 
 use crate::trash::ExpiryPermit;
 use crate::{
-    Comparison, Entry, FsError, Path, RenameMode, Stamp, TrashId, TrashItem, Volume, VolumeId,
-    WriteMode,
+    Comparison, Entry, FsError, Path, RenameMode, Size, Stamp, TrashId, TrashItem, Volume,
+    VolumeId, WriteMode,
 };
+
+/// How many bytes [`Tree::copy`] holds in memory at once, whatever the size of the file: the
+/// bound of #1163. Progress is reported after each chunk, so it is also the finest progress and
+/// the longest a cancellation can wait.
+pub const COPY_CHUNK: u64 = 1 << 20;
 
 /// Folders and files.
 pub trait Tree {
@@ -64,6 +69,41 @@ pub trait Tree {
     /// [`FsError::PermissionDenied`] as above; the parent and space errors of
     /// [`write`](Tree::write).
     fn create_like(&mut self, path: &Path, data: &[u8], like: &Path) -> Result<Stamp, FsError>;
+
+    /// Copies the file or symbolic link at `from` to `to`, streaming: it never holds more than
+    /// [`COPY_CHUNK`] bytes of the file at once, so a 20 GB file costs the same memory as a small
+    /// one. A link is copied *as a link* (the same target text, never followed); a folder is
+    /// [`FsError::NotAFile`] (the job machine copies folders entry by entry).
+    ///
+    /// The copy is staged: the bytes go to a hidden sibling `.<name>.alder-copy-<n>` of `to`,
+    /// which is synced and then renamed to `to` ([`RenameMode::NoReplace`] when `replace` is
+    /// `false`, [`RenameMode::ReplaceFile`] when it is `true`). So at any cut, cancellation or
+    /// failure `to` is absent (or, when replacing, holds the old file) or holds the whole new
+    /// file, never a part of it, and a replacing copy never destroys the old file without a
+    /// replacement. A failure other than [`FsError::Interrupted`] removes the staged file; after
+    /// `Interrupted` it may remain, as after a power cut.
+    ///
+    /// The new file keeps `from`'s permission bits, modification time and extended attributes
+    /// where the destination holds them (a volume without them drops them silently, except the
+    /// mode, see [`create_like`](Tree::create_like)); it is a new entry owned by the person.
+    /// `progress` is called with the bytes copied so far after each chunk (and once for an empty
+    /// file or a link); returning `false` cancels: the staged file is removed and the call fails
+    /// with [`FsError::Interrupted`] having changed nothing visible. The returned [`Stamp`] is the
+    /// new file's, without a hash.
+    ///
+    /// # Errors
+    ///
+    /// [`FsError::NotFound`] (`from`, or the parent of `to`), [`FsError::NotAFile`] (`from` or,
+    /// when replacing, `to` is a folder), [`FsError::Exists`] (`to` is taken and `replace` is
+    /// `false`, or `from == to`), [`FsError::IsRoot`], [`FsError::NoSpace`] (checked before
+    /// anything is written, for the whole file) and the failures of the volume.
+    fn copy(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        replace: bool,
+        progress: &mut dyn FnMut(Size) -> bool,
+    ) -> Result<Stamp, FsError>;
 
     /// A durability barrier: after it returns, what was written to `path` survives a power cut,
     /// and so does its name in the folder that holds it (the file and the folder are both
