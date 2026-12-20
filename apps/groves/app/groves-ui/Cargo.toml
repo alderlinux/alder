@@ -19,6 +19,7 @@ alder-view = { path = "../../../../crates/alder-view" }
 groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }
 groves-core = { path = "../../../../crates/core/groves-core" }
 groves-engine = { path = "../../../../crates/adapters/groves-engine" }
+groves-service = { path = "../../../../crates/adapters/groves-service" }
 groves-podman = { path = "../../../../crates/adapters/groves-podman" }
 relm4 = { version = "0.11", features = ["libadwaita", "gnome_48"] }
 

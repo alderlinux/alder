@@ -11,8 +11,9 @@ app = 4
 # groves-client is deliberately absent from this table: it is open to the shell and to every
 # app, and is the only way they reach groves. groves-podman and groves-engine stay closed.
 [closed]
-groves-podman = ["groves-engine", "groves-ui", "groves"]
-groves-engine = ["groves-ui", "groves"]
+groves-podman = ["groves-engine", "groves-service", "groves-ui", "groves"]
+groves-engine = ["groves-service", "groves-ui", "groves"]
+groves-service = ["groves-ui", "groves"]
 alder-screencast = ["alder-taskbar"]
 alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-lockd", "alder-wallpaper"]
 
