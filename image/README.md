@@ -64,7 +64,7 @@ Each of these is an issue in the [Phase 0 milestone](https://github.com/alderlin
 
 ## The release image and the development overlay
 
-The recipe has three stages: `build` (Rust, against Fedora's GTK), `base` (the OS) and `release` (`base` with the package manager removed as the last step, [#263](https://github.com/alderlinux/alder/issues/263)). `image/check-no-pkgmgr.sh <image>` tests the last one.
+The recipe has three stages: `build` (Rust, against Fedora's GTK), `base` (the OS) and `release` (`base` with the package manager removed as the last step, [#263](https://github.com/alderlinux/alder/issues/263)). `image/check-no-pkgmgr.sh <image>` tests the last one. `image/check-services.sh <image>` asserts that sshd is not enabled and lists the enabled sockets (#1248); the preset `00-alder.preset` keeps Fedora's `90-default.preset` from turning it back on.
 
 **Groves** is built into the image by a fourth stage, `groves`: it builds `apps/groves` and the `groves-*` crates from this tree with `cargo --locked` (the workspace's folders are copied whole, since Cargo loads every member), and installs under `/usr` (binary, desktop file, icon, metainfo, D-Bus service). It is not on Flathub (owner decision, 11 December 2026), runs unsandboxed and updates with the OS. `podman.socket` is enabled for every user (`systemctl --global`), and `user@.service` delegates `cpu` and `cpuset` (with `io`, `memory`, `pids`) to user sessions for Groves' stats and limits. `image/check-groves.sh <image>` tests it.
 

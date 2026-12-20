@@ -99,6 +99,7 @@ jobs:
       - name: Image checks on the release image (no package manager, default apps and Groves in place)
         run: |
           image/check-no-pkgmgr.sh localhost/alder:a-release
+          image/check-services.sh localhost/alder:a-release
           image/check-apps.sh localhost/alder:a-release
           image/check-groves.sh localhost/alder:a-release
           image/check-finalize-order.sh localhost/alder:a-release
