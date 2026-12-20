@@ -1,0 +1,294 @@
+//! The process: take the runtime lock, join the bus, own `dev.alderlinux.Groves` exclusively,
+//! serve `dev.alderlinux.Groves1`, run the [`Host`] on the main loop and leave when it says so.
+//!
+//! The order is the contract. The lock comes first, so a second bus cannot make a second
+//! writer. The object is exported before the name is requested, so the first call the bus
+//! delivers finds it. The name is requested without queueing and without replacement, so an owner
+//! is never displaced and a loser leaves at once. Podman is touched (which writes Groves' own
+//! scripts) only after both are held. Nothing here initialises a toolkit or opens a display.
+
+use crate::bridge::Served;
+use crate::host::{self, Config, Event, Exit, Host, Mailbox};
+use crate::iface;
+use crate::lock::{LockError, RuntimeLock};
+use gio::prelude::*;
+use groves_service::snapshot::{self, Entry};
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+/// Which bus to join.
+#[derive(Clone, Debug)]
+pub enum Bus {
+    /// The user's session bus, as `DBUS_SESSION_BUS_ADDRESS` names it.
+    Session,
+    /// A bus at this address (a private one in a test).
+    Address(String),
+}
+
+/// What to run.
+#[derive(Clone, Debug)]
+pub struct Options {
+    /// The host's setup.
+    pub config: Config,
+    /// The user's runtime directory, where the lock is.
+    pub runtime_dir: PathBuf,
+    /// The bus.
+    pub bus: Bus,
+    /// How often the loop asks the host for the time's verdict.
+    pub tick: Duration,
+}
+
+/// How the process ended: the exit status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Code {
+    /// The host ended because it was idle, or was told to by a signal.
+    Done = 0,
+    /// The bus or the name was lost; the work in flight ran to its end first.
+    Lost = 1,
+    /// Another service holds the runtime lock: one writer for each user.
+    LockBusy = 73,
+    /// There is no usable runtime directory, or it is not safe.
+    NoRuntimeDirectory = 74,
+    /// There is no bus. Nothing is written without one.
+    NoBus = 75,
+    /// The name is owned by another process.
+    NameTaken = 76,
+}
+
+impl Code {
+    /// The process's exit status.
+    #[must_use]
+    pub fn status(self) -> u8 {
+        self as u8
+    }
+}
+
+/// Posts events to the main loop from any thread. One host a process.
+#[derive(Clone)]
+struct LoopMail;
+
+thread_local! {
+    static DISPATCH: RefCell<Option<Rc<dyn Fn(Event)>>> = const { RefCell::new(None) };
+}
+
+impl Mailbox for LoopMail {
+    fn post(&self, event: Event) {
+        // Never run inline, even on the loop's own thread: a handler that posts must not be
+        // re-entered.
+        glib::idle_add_once(move || {
+            let handler = DISPATCH.with(|d| d.borrow().clone());
+            if let Some(handler) = handler {
+                handler(event);
+            }
+        });
+    }
+}
+
+struct Service {
+    host: RefCell<Host<LoopMail>>,
+    served: RefCell<Option<Served>>,
+    published: RefCell<Vec<Entry>>,
+    main: glib::MainLoop,
+    code: Cell<Code>,
+    ending: Cell<bool>,
+}
+
+impl Service {
+    /// Send the signals for what changed since the last publication.
+    fn publish(&self) {
+        let now = self.host.borrow().entries();
+        let before = self.published.replace(now.clone());
+        if let Some(served) = self.served.borrow().as_ref() {
+            served.announce(&snapshot::announcements(&before, &now));
+        }
+    }
+
+    /// Stop admitting, take the object off the bus, and leave once the work in flight is done.
+    fn lose(&self, code: Code) {
+        if self.ending.replace(true) {
+            return;
+        }
+        self.code.set(code);
+        if let Some(served) = self.served.borrow_mut().as_mut() {
+            served.withdraw();
+        }
+        self.host.borrow_mut().begin_drain();
+    }
+
+    fn quit(&self, code: Code) {
+        self.code.set(code);
+        self.main.quit();
+    }
+}
+
+/// Run the service to its end.
+#[must_use]
+pub fn run(options: &Options) -> Code {
+    let lock = match RuntimeLock::acquire(&options.runtime_dir) {
+        Ok(lock) => lock,
+        Err(LockError::Busy(path)) => {
+            tracing::error!("another service holds {}", path.display());
+            return Code::LockBusy;
+        }
+        Err(e) => {
+            tracing::error!("{e}");
+            return Code::NoRuntimeDirectory;
+        }
+    };
+    let connection = match connect(&options.bus) {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!("no bus: {e}; nothing is served and nothing is written");
+            return Code::NoBus;
+        }
+    };
+    // A closed bus is the drain's trigger, not a process exit.
+    connection.set_exit_on_close(false);
+
+    let main = glib::MainLoop::new(None, false);
+    let service = Rc::new(Service {
+        host: RefCell::new(Host::new(LoopMail, options.config.clone(), Instant::now())),
+        served: RefCell::new(None),
+        published: RefCell::new(Vec::new()),
+        main: main.clone(),
+        code: Cell::new(Code::Done),
+        ending: Cell::new(false),
+    });
+
+    let s = Rc::clone(&service);
+    DISPATCH.with(|d| {
+        *d.borrow_mut() = Some(Rc::new(move |event| {
+            s.host.borrow_mut().handle(event, Instant::now());
+            s.publish();
+            if !s.host.borrow().admitting() {
+                s.lose(Code::Lost);
+            }
+        }));
+    });
+
+    // The object first, then the name.
+    let s = Rc::clone(&service);
+    let served = Served::register(&connection, move |method, params| {
+        let call = iface::parse(method, params)?;
+        let reply = s
+            .host
+            .borrow_mut()
+            .call(call, Instant::now(), host::new_id)?;
+        s.publish();
+        Ok(reply.to_variant())
+    });
+    match served {
+        Ok(served) => *service.served.borrow_mut() = Some(served),
+        Err(e) => {
+            tracing::error!("could not export {}: {e}", iface::INTERFACE);
+            return Code::NoBus;
+        }
+    }
+
+    // Ask for the name by hand, not through `gio::bus_own_name`: that one does not queue and
+    // reports loss, but its binding panics when the connection itself closes.
+    let s = Rc::clone(&service);
+    let _lost = connection.subscribe_to_signal(
+        Some("org.freedesktop.DBus"),
+        Some("org.freedesktop.DBus"),
+        Some("NameLost"),
+        Some("/org/freedesktop/DBus"),
+        Some(iface::NAME),
+        gio::DBusSignalFlags::NONE,
+        move |_| {
+            tracing::error!("lost {}: no longer admitting calls", iface::NAME);
+            s.lose(Code::Lost);
+        },
+    );
+    match request_name(&connection) {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::error!("{} is owned by another process", iface::NAME);
+            return Code::NameTaken;
+        }
+        Err(e) => {
+            tracing::error!("could not ask for {}: {e}", iface::NAME);
+            return Code::NoBus;
+        }
+    }
+    // Both the lock and the name are held: only now is Podman touched.
+    service.host.borrow_mut().start();
+
+    // The signal comes from the bus's own thread; the loop hears of it as an event.
+    connection.connect_closed(move |_, remote, error| {
+        let why = error.map_or_else(String::new, |e| e.message().to_owned());
+        LoopMail.post(Event::Lost(format!(
+            "the bus connection closed ({}): {why}",
+            if remote { "by the bus" } else { "here" }
+        )));
+    });
+
+    let s = Rc::clone(&service);
+    glib::timeout_add_local(options.tick, move || {
+        let verdict = s.host.borrow_mut().tick(Instant::now());
+        match verdict {
+            Some(Exit::Idle) => {
+                s.quit(Code::Done);
+                glib::ControlFlow::Break
+            }
+            Some(Exit::Drained) => {
+                let code = s.code.get();
+                s.quit(code);
+                glib::ControlFlow::Break
+            }
+            None => glib::ControlFlow::Continue,
+        }
+    });
+
+    for signal in [2, 15] {
+        let s = Rc::clone(&service);
+        glib_unix::unix_signal_add_local(signal, move || {
+            s.lose(Code::Done);
+            glib::ControlFlow::Break
+        });
+    }
+
+    main.run();
+    let code = service.code.get();
+    DISPATCH.with(|d| *d.borrow_mut() = None);
+    drop(lock);
+    code
+}
+
+fn connect(bus: &Bus) -> Result<gio::DBusConnection, glib::Error> {
+    match bus {
+        Bus::Session => gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE),
+        Bus::Address(address) => gio::DBusConnection::for_address_sync(
+            address,
+            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+                | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+            None,
+            gio::Cancellable::NONE,
+        ),
+    }
+}
+
+/// `RequestName` with `DO_NOT_QUEUE` and no replacement: the answer is whether this process is
+/// now the primary owner.
+fn request_name(connection: &gio::DBusConnection) -> Result<bool, glib::Error> {
+    /// `DBUS_NAME_FLAG_DO_NOT_QUEUE`.
+    const DO_NOT_QUEUE: u32 = 4;
+    /// `DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER`.
+    const PRIMARY_OWNER: u32 = 1;
+    let reply = connection.call_sync(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "RequestName",
+        Some(&(iface::NAME, DO_NOT_QUEUE).to_variant()),
+        None,
+        gio::DBusCallFlags::NO_AUTO_START,
+        -1,
+        gio::Cancellable::NONE,
+    )?;
+    Ok(reply
+        .get::<(u32,)>()
+        .is_some_and(|(code,)| code == PRIMARY_OWNER))
+}

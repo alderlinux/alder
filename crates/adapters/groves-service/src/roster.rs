@@ -239,6 +239,31 @@ pub fn apply(groves: &mut Vec<Grove>, id: &GroveId, event: Event) -> Option<Comm
     }
 }
 
+/// Take the answer of an inspection that was asked for. An answer for a container that is no
+/// longer the grove's is not kept.
+pub fn note_inspection(
+    groves: &mut [Grove],
+    id: &GroveId,
+    container_id: String,
+    inspect: Option<Box<ContainerInspect>>,
+) {
+    if let Some(g) = groves.iter_mut().find(|g| &g.def.id == id) {
+        if g.inspect_asked.as_ref() == Some(&container_id) {
+            g.inspect_asked = None;
+        }
+        if g.container.as_ref().is_some_and(|c| c.id == container_id) {
+            g.inspected = inspect.map(|i| (container_id, *i));
+        }
+    }
+}
+
+/// Take a writable layer's size for the grove whose container has this id.
+pub fn note_disk(groves: &mut [Grove], container_id: &str, rw: Option<u64>) {
+    if let Some(g) = groves.iter_mut().find(|g| g.has_container(container_id)) {
+        g.disk_rw = rw;
+    }
+}
+
 /// Remember something that happened to a grove: in memory and, with an engine, in its log.
 pub fn record(groves: &mut [Grove], engine: Option<&Engine>, id: &GroveId, kind: Kind) {
     let at = std::time::SystemTime::now()
