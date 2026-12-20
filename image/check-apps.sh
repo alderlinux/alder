@@ -74,6 +74,15 @@ podman run --rm "$img" bash -euc '
       gnome-console gnome-terminal gnome-system-monitor ptyxis nautilus gnome-text-editor kate konsole dolphin gwenview okular ark kcalc; do
     ! rpm -q "$pkg" >/dev/null 2>&1 || fail "$pkg is installed"
   done
+  # Editor (#394): the binary, its launcher, icon and service, and it is the default for text.
+  test -x /usr/bin/alder-editor || fail "no alder-editor"
+  grep -q "^Exec=alder-editor %U" /usr/share/applications/dev.alderlinux.Editor.desktop || fail "Editor has no launcher"
+  grep -q "^Exec=/usr/bin/alder-editor --gapplication-service" /usr/share/dbus-1/services/dev.alderlinux.Editor.service || fail "Editor has no service file"
+  test -f /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Editor.svg || fail "Editor has no icon"
+  ! ldd /usr/bin/alder-editor | grep -q "not found" || fail "alder-editor misses a library: $(ldd /usr/bin/alder-editor | grep "not found")"
+  for t in text/plain text/markdown application/toml application/x-yaml application/json; do
+    test "$(XDG_DATA_DIRS=/usr/share gio mime $t | sed -n "s/^Default application for .*: //p")" = dev.alderlinux.Editor.desktop || fail "Editor is not the default for $t"
+  done
   # Welcome (#190): a binary, a launcher, an icon, and an autostart entry that opens it only while its switch is on.
   test -x /usr/libexec/alder-welcome || fail "no alder-welcome"
   grep -q "^Exec=/usr/libexec/alder-welcome --autostart" /etc/xdg/autostart/dev.alderlinux.Welcome.desktop || fail "Welcome is not started at sign-in"

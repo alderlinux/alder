@@ -103,6 +103,29 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && install -Dm644 -t /out/usr/share/licenses/groves data/fonts/*-OFL.txt \
     && sed -i 's|^Exec=groves|Exec=/usr/bin/groves|' /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service
 
+# ---- Stage 1d: Editor --------------------------------------------------------------------------
+# Alder Editor (#296, #394) is built here from this tree and installed under /usr like Groves; it
+# links GtkSourceView 5 from Fedora. Compilers stay in this stage.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS editor
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel \
+      wayland-devel libxkbcommon-devel glib2-devel \
+    && dnf clean all
+COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
+COPY crates /src/crates
+COPY tools /src/tools
+COPY apps /src/apps
+COPY design /src/design
+WORKDIR /src
+ENV CARGO_HOME=/cargo-home
+RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
+    find /src/crates /src/apps -type f -exec touch {} + \
+    && cargo build --release --locked -j8 -p alder-editor \
+    && install -Dm755 target/release/alder-editor /out/usr/bin/alder-editor \
+    && install -Dm644 apps/editor/data/dev.alderlinux.Editor.desktop /out/usr/share/applications/dev.alderlinux.Editor.desktop \
+    && install -Dm644 apps/editor/data/dev.alderlinux.Editor.service /out/usr/share/dbus-1/services/dev.alderlinux.Editor.service \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/editor/data/icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-editor|Exec=/usr/bin/alder-editor|' /out/usr/share/dbus-1/services/dev.alderlinux.Editor.service
+
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
@@ -151,13 +174,13 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #             not GNOME Shell), localsearch/tinysparql (Music, Files search), gnome-keyring (the
 #             secrets those accounts need).
 # Not installed, on purpose: Alder ships no stand-in for an app it will own. Files (Nautilus), Text
-# Editor, System Monitor (and Mission Center) and any terminal are left out until Alder's own Files,
+# Editor (GNOME's; Alder Editor is built in stage 1d), System Monitor (and Mission Center) and any terminal are left out until Alder's own Files,
 # Editor, Monitor and Terminal (#298, #296, #288, #297) ship; GNOME Software (Bazaar is the store),
 # Tweaks, Refine and Extensions (Alder Settings, #283) are left out for good.
 # Chrome, VS Code and Bazaar are Flatpaks (preinstall.d, issue 138). xdg-terminal-exec is the
 # standard "open the user's terminal" command; Alder Terminal will register with it.
 RUN dnf -y --setopt=install_weak_deps=False install \
-      gtk4 libadwaita gtk4-layer-shell \
+      gtk4 libadwaita gtk4-layer-shell gtksourceview5 \
       gnome-disk-utility loupe papers gnome-calculator xdg-terminal-exec \
       gvfs-fuse gvfs-mtp gvfs-smb gvfs-goa gvfs-gphoto2 gvfs-afc gvfs-nfs \
       evolution-data-server gnome-online-accounts gnome-online-accounts-gtk gnome-keyring \
@@ -290,6 +313,10 @@ COPY design/fonts/Fraunces-Variable.ttf design/fonts/Fraunces-OFL.txt /usr/share
 
 
 COPY --from=groves /out/ /
+COPY --from=editor /out/ /
+# The kit's glyphs (Lucide, ISC; tools/build-kit-icons.mjs) are what Alder's GTK apps draw their buttons with.
+# Release builds do not look in the source tree for them, so the Alder theme carries them.
+COPY crates/alder-ui/icons/Alder/symbolic/actions/ /usr/share/icons/Alder/symbolic/actions/
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
 COPY design/assets/alder-mark.svg /usr/share/alder/alder-mark.svg

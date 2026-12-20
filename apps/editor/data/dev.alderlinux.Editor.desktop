@@ -6,5 +6,5 @@ Exec=alder-editor %U
 Icon=dev.alderlinux.Editor
 Terminal=false
 Categories=Utility;TextEditor;GTK;
-MimeType=text/plain;text/markdown;text/x-markdown;text/x-rust;application/toml;application/x-shellscript;text/x-log;text/x-csrc;text/x-python;application/json;application/xml;text/html;text/css;text/x-makefile;text/x-script.python;text/x-toml;
+MimeType=text/plain;text/markdown;text/x-markdown;text/x-rust;application/toml;text/x-toml;application/x-yaml;text/yaml;text/x-yaml;application/json;application/x-shellscript;text/x-log;text/x-csrc;text/x-python;text/x-script.python;text/x-makefile;text/css;application/xml;text/html;
 StartupNotify=true
