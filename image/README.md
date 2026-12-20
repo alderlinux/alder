@@ -162,7 +162,7 @@ Issue #281. Alder ships GNOME's everyday suite so a fresh install is complete, m
 
 | Need | App | Delivery | Why |
 | --- | --- | --- | --- |
-| Files, text, system monitor | none: Alder's own apps will cover them | not shipped | No stand-ins (#298, #296, #288). File choosers do not need Files: the portal's (KDE's, GTK's as fallback) and GTK's own dialog work without it; nothing in the image depends on Nautilus (checked: it is not pulled in) |
+| Files, text, system monitor | Alder's own apps (Files ships, #410) | Files: image package; the rest not shipped yet | No stand-ins (#298, #296, #288). Nothing in the image depends on Nautilus (checked: it is not pulled in, and no package requires it) |
 | Disks | Disks (`org.gnome.DiskUtility`) | image package | Talks to the host's udisks and needs real device access |
 | Images | Image Viewer (Loupe) | image package | Already shipped (#139); works offline from the first boot |
 | Documents | Document Viewer (Papers) | image package | Same |
@@ -176,6 +176,8 @@ Issue #281. Alder ships GNOME's everyday suite so a fresh install is complete, m
 | Store | Bazaar | Flatpak | #138 |
 
 Left out on purpose: GNOME Software (Bazaar is the store), Tweaks, Refine and Extensions (one place for settings, #283), Console and Ptyxis, Nautilus, Text Editor, System Monitor and Mission Center (Alder's own apps). `image/check-apps.sh` asserts that none of them is installed, listed for preinstall or has a launcher. KDE's own apps were already left out of the package list (#278); of what `plasma-desktop` still brings, the font viewer and installer join the emoji picker in the hidden list (Fonts and Characters cover them), and the checker fails if any KDE launcher is visible. The launcher's default pins no longer name Files.
+
+Files (#410): Alder Files is built in the Containerfile's `files` stage and installed under `/usr` with its launcher, icon and both bus services (`dev.alderlinux.Files`, `org.freedesktop.FileManager1`). It is the default for `inode/directory` (`rootfs/usr/share/applications/mimeapps.list`) and the only provider of `FileManager1`; Nautilus stays out, and `check-apps.sh` asserts all of it.
 
 Services these apps expect from GNOME Shell's session, and what the image does about each:
 

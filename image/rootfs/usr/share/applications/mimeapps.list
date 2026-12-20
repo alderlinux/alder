@@ -24,3 +24,5 @@ text/x-rust=dev.alderlinux.Editor.desktop
 text/x-csrc=dev.alderlinux.Editor.desktop
 text/x-makefile=dev.alderlinux.Editor.desktop
 text/css=dev.alderlinux.Editor.desktop
+# Folders open in Alder Files (#410).
+inode/directory=dev.alderlinux.Files.desktop

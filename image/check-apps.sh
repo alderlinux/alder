@@ -95,6 +95,17 @@ podman run --rm "$img" bash -euc '
   for t in text/plain text/markdown application/toml application/x-yaml application/json; do
     test "$(XDG_DATA_DIRS=/usr/share gio mime $t | sed -n "s/^Default application for .*: //p")" = dev.alderlinux.Editor.desktop || fail "Editor is not the default for $t"
   done
+  # Files (#410): the binary, its launcher, icon and both bus services; it is the default for folders and the only
+  # FileManager1 provider (GNOME Files is not in the image).
+  test -x /usr/bin/alder-files || fail "no alder-files"
+  grep -q "^Exec=alder-files %F" /usr/share/applications/dev.alderlinux.Files.desktop || fail "Files has no launcher"
+  grep -q "^Exec=/usr/bin/alder-files --gapplication-service" /usr/share/dbus-1/services/dev.alderlinux.Files.service || fail "Files has no service file"
+  grep -q "^Exec=/usr/bin/alder-files --gapplication-service" /usr/share/dbus-1/services/org.freedesktop.FileManager1.service || fail "Files does not provide FileManager1"
+  test "$(grep -l "^Name=org.freedesktop.FileManager1" /usr/share/dbus-1/services/*.service /usr/share/dbus-1/system-services/*.service 2>/dev/null | wc -l)" -eq 1 || fail "FileManager1 has more than one provider"
+  test -f /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Files.svg || fail "Files has no icon"
+  ! ldd /usr/bin/alder-files | grep -q "not found" || fail "alder-files misses a library: $(ldd /usr/bin/alder-files | grep "not found")"
+  test "$(XDG_DATA_DIRS=/usr/share gio mime inode/directory | sed -n "s/^Default application for .*: //p")" = dev.alderlinux.Files.desktop || fail "Files is not the default for inode/directory"
+  ! ls /usr/share/applications/org.gnome.Nautilus*.desktop >/dev/null 2>&1 || fail "GNOME Files has a launcher"
   # Welcome (#190): a binary, a launcher, an icon, and an autostart entry that opens it only while its switch is on.
   test -x /usr/libexec/alder-welcome || fail "no alder-welcome"
   grep -q "^Exec=/usr/libexec/alder-welcome --autostart" /etc/xdg/autostart/dev.alderlinux.Welcome.desktop || fail "Welcome is not started at sign-in"
