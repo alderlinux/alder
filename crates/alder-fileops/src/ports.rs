@@ -44,6 +44,27 @@ pub trait Tree {
     /// space than the growth needs refuses with [`FsError::NoSpace`], leaving the file as it was.
     fn write(&mut self, path: &Path, data: &[u8], mode: WriteMode) -> Result<Stamp, FsError>;
 
+    /// Creates a new file at `path` holding `data`, made like the existing file at `like`: the
+    /// same permission bits (including set-id bits), the same group and extended attributes
+    /// where the person may set them. This is what a save makes its temporary file with, so a
+    /// replacement is never wider than the file it replaces.
+    ///
+    /// The file is created private (readable and writable by the person only) and given `like`'s
+    /// mode before the first byte is written, so no moment exists at which it is more readable
+    /// than `like`. What cannot be kept is not an error, except the mode: where the volume has no
+    /// permission bits at all the file keeps what the volume gives, if that is no wider than
+    /// `like`'s mode, and is [`FsError::PermissionDenied`] otherwise (nothing is left behind). The
+    /// owner is always the person, and the file is a new entry (a new [`EntryId`](crate::EntryId));
+    /// the modification time is the time of the write.
+    ///
+    /// # Errors
+    ///
+    /// [`FsError::Exists`] if anything is at `path`; [`FsError::NotFound`] if `like` is absent
+    /// (named with `like`'s path); [`FsError::NotAFile`] if `like` is a folder or link;
+    /// [`FsError::PermissionDenied`] as above; the parent and space errors of
+    /// [`write`](Tree::write).
+    fn create_like(&mut self, path: &Path, data: &[u8], like: &Path) -> Result<Stamp, FsError>;
+
     /// A durability barrier: after it returns, what was written to `path` survives a power cut,
     /// and so does its name in the folder that holds it (the file and the folder are both
     /// flushed; a folder `path` is flushed too). A copy is not done until this has returned (#849).
