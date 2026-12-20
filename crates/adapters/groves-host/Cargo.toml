@@ -12,8 +12,8 @@ publish = false
 name = "groves_host"
 path = "src/lib.rs"
 
-# Staged (#957): in no image, in no D-Bus service file. The tests start it on private buses; the
-# cutover that makes it the one writer is #960.
+# The same host as a process of its own (#957); `groves --gapplication-service` runs it too when
+# there is no display (#960).
 [[bin]]
 name = "groves-service-host"
 path = "src/main.rs"

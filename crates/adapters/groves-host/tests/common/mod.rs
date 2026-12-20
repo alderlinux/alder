@@ -46,6 +46,9 @@ pub struct Podman {
     pub start_gate: Arc<AtomicBool>,
     /// Podman has no containers at all.
     pub empty: Arc<AtomicBool>,
+    /// An exec is answered: stdout `hello`, stderr `oops`, exit status 7. Off, Podman does not
+    /// know the exec endpoints (the host's own update check then finds nothing).
+    pub exec: Arc<AtomicBool>,
 }
 
 #[derive(Clone)]
@@ -57,6 +60,7 @@ struct Switches {
     hangs_up: Arc<AtomicBool>,
     gate: Arc<AtomicBool>,
     empty: Arc<AtomicBool>,
+    exec: Arc<AtomicBool>,
 }
 
 impl Podman {
@@ -88,6 +92,7 @@ pub fn serve(socket: &Path, running: bool) -> Podman {
         start_hangs_up: Arc::new(AtomicBool::new(false)),
         start_gate: Arc::new(AtomicBool::new(false)),
         empty: Arc::new(AtomicBool::new(false)),
+        exec: Arc::new(AtomicBool::new(false)),
     };
     let switches = Switches {
         running: podman.running.clone(),
@@ -97,6 +102,7 @@ pub fn serve(socket: &Path, running: bool) -> Podman {
         hangs_up: podman.start_hangs_up.clone(),
         gate: podman.start_gate.clone(),
         empty: podman.empty.clone(),
+        exec: podman.exec.clone(),
     };
     let (seen, down) = (podman.seen.clone(), podman.down.clone());
     std::thread::spawn(move || {
@@ -207,6 +213,30 @@ fn answer(
             running.store(true, Ordering::Relaxed);
         }
         (204, String::new())
+    } else if switches.exec.load(Ordering::Relaxed) && method == "POST" && target.ends_with("/exec")
+    {
+        (201, r#"{"Id":"ex1"}"#.to_owned())
+    } else if switches.exec.load(Ordering::Relaxed)
+        && method == "POST"
+        && target.contains("/exec/ex1/start")
+    {
+        let frame = |kind: u8, text: &str| {
+            let mut f = vec![kind, 0, 0, 0];
+            f.extend_from_slice(&u32::try_from(text.len()).unwrap_or(0).to_be_bytes());
+            f.extend_from_slice(text.as_bytes());
+            f
+        };
+        let mut body = frame(1, "hello\n");
+        body.extend(frame(2, "oops\n"));
+        let head = format!(
+            "HTTP/1.1 200 X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        stream.write_all(head.as_bytes()).ok();
+        stream.write_all(&body).ok();
+        return;
+    } else if switches.exec.load(Ordering::Relaxed) && target.contains("/exec/ex1/json") {
+        (200, r#"{"ExitCode":7,"Running":false}"#.to_owned())
     } else if method == "POST" && on_container("stop") {
         running.store(false, Ordering::Relaxed);
         (204, String::new())

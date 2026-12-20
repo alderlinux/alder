@@ -11,11 +11,12 @@
 //! * [`host`]: the state and the rules: admission, idle expiry, reconnection, the drain.
 //! * [`run`]: the process around it.
 //!
-//! Staged: the `groves-service-host` binary is in no image and in no D-Bus service file. The
-//! cutover that makes it the one writer, with the cards and the command line attached to it, is
-//! #960.
+//! Live since #960: the window's process serves the interface through [`run::Attached`] and
+//! `groves --gapplication-service` runs [`cli::serve`] when there is no display, so one process
+//! per user is the writer and the command line, the cards and the exports are its clients.
 
 pub mod bridge;
+pub mod cli;
 pub mod host;
 pub mod iface;
 pub mod lifecycle;

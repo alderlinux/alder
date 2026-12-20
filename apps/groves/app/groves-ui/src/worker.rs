@@ -99,14 +99,6 @@ pub fn create(
     jobs::create(engine, Bridge(tx), def, cancel, rebuild);
 }
 
-pub fn start(engine: Arc<Engine>, tx: Tx, id: GroveId, name: String) {
-    jobs::start(engine, Bridge(tx), id, name);
-}
-
-pub fn stop(engine: Arc<Engine>, tx: Tx, name: String) {
-    jobs::stop(engine, Bridge(tx), name);
-}
-
 pub fn update(engine: Arc<Engine>, tx: Tx, id: GroveId, name: String, start_first: bool) {
     jobs::update(engine, Bridge(tx), id, name, start_first);
 }

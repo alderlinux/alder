@@ -1,73 +1,169 @@
-//! The D-Bus interface `dev.alderlinux.Groves1` (see `data/dev.alderlinux.Groves1.xml`) as the
-//! window serves it on the application's own session-bus connection, so no extra bus name or
-//! permission is needed. It is served with or without a window (`crate::app::keep_serving`).
+//! The window's side of the one lifecycle writer (#960). The window's process is the service
+//! while a window is open: `dev.alderlinux.Groves1` (version 4) is served by the toolkit-free
+//! [`groves_host::host::Host`], attached to this process with the runtime lock, and the cards
+//! ask it to start a grove and to change the default. The window decides nothing about either: it
+//! hears of changes, and shows what Podman and the host report.
 //!
-//! Reading a call, answering from the rows and registering the object are `groves-host`'s, shared
-//! with the toolkit-free service host; this module hands the acts (start, stop, rebuild) to the
-//! window's message queue.
+//! Still the window's own, until the jobs of #961 and #962 move them into the host: making a
+//! grove from a custom image, package updates, Reset, Recreate, Delete, limits and exports.
 
 use crate::app::Msg;
-use groves_host::bridge::Served;
-use groves_host::iface::{self, Act, Answer, Directory};
-use groves_service::snapshot::{announcements, Entry};
-use relm4::gtk::gio::prelude::*;
-use std::cell::RefCell;
-use std::rc::Rc;
+use groves_core::coordinator::{Intent, Outcome};
+use groves_host::host::Config;
+use groves_host::lock::RuntimeLock;
+use groves_host::run::{Attached, Hooks};
+use groves_kernel::GroveId;
 
-pub use groves_host::iface::Records;
-
-/// Owns the registration and the last published rows.
-#[derive(Default)]
-pub struct Bridge {
-    served: Option<Served>,
-    shared: Rc<RefCell<Directory>>,
+/// Why the host did not take a start.
+#[derive(Debug)]
+pub enum Refusal {
+    /// Not yet: Podman has not been read since the grove was last touched.
+    NotReady,
+    /// Refused, in words.
+    Other(String),
 }
 
-impl Bridge {
-    /// Publish what the backup methods answer from.
-    pub fn set_records(&mut self, records: Records) {
-        self.shared.borrow_mut().records = records;
-    }
+/// The host attached to this process, once the window has its connection.
+#[derive(Default)]
+pub struct Guest {
+    attached: Option<Attached>,
+}
 
-    /// Register the object on the application's connection (once it has one).
-    pub fn register(&mut self, sender: &relm4::Sender<Msg>) {
+impl Guest {
+    /// Attach the host to the application's connection. `lock` is the runtime lock taken before
+    /// the window began (see [`take_lock`]).
+    pub fn attach(&mut self, sender: &relm4::Sender<Msg>, lock: RuntimeLock) {
+        use relm4::gtk::gio::prelude::*;
         let Some(conn) = relm4::main_application().dbus_connection() else {
-            tracing::warn!("no session bus: the D-Bus interface is not served");
+            tracing::warn!("no session bus: Groves is not served and writes nothing");
             return;
         };
-        let shared = self.shared.clone();
-        let tx = sender.clone();
-        let served = Served::register(&conn, iface::WINDOW_VERSION, move |method, params| {
-            // A call is activity: it restarts the idle timer (a hold taken and let go).
-            drop(relm4::main_application().hold());
-            let call = iface::parse(method, params)?;
-            match iface::answer(&shared.borrow(), call, crate::app::new_id)? {
-                Answer::Reply(reply) => Ok(reply.to_variant()),
-                // The jobs contract (version 4) belongs to the service host: until the cutover
-                // (#960) this window serves version 3, and a caller finds the methods absent.
-                Answer::Service(_) => Err(iface::Fault::unknown_method(method)),
-                Answer::Act(act) => {
-                    tx.emit(match act {
-                        Act::Start(id) => Msg::Start(id),
-                        Act::Stop(id) => Msg::Stop(id),
-                        Act::OpenTerminal(id) => Msg::OpenTerminal(id),
-                        Act::Rebuild(def) => Msg::Rebuild(*def),
-                    });
-                    Ok(None)
-                }
-            }
-        });
-        match served {
-            Ok(served) => self.served = Some(served),
-            Err(e) => tracing::warn!("could not serve {}: {e}", iface::INTERFACE),
+        let Some(paths) = groves_engine::Paths::from_env() else {
+            tracing::warn!("HOME is not set: Groves is not served");
+            return;
+        };
+        let (changed, terminal) = (sender.clone(), sender.clone());
+        let hooks = Hooks {
+            changed: Box::new(move || changed.emit(Msg::HostChanged)),
+            open_terminal: Box::new(move |id| terminal.emit(Msg::OpenTerminal(id))),
+        };
+        let config = Config {
+            paths,
+            epoch: 0,
+            socket: None,
+            idle: groves_host::host::IDLE,
+            retry: groves_host::host::RETRY,
+        };
+        match Attached::attach(&conn, lock, config, hooks) {
+            Ok(attached) => self.attached = Some(attached),
+            Err(code) => tracing::warn!("could not serve Groves1: {code:?}"),
         }
     }
 
-    /// Publish the current list and emit a signal for each difference.
-    pub fn publish(&mut self, now: Vec<Entry>) {
-        let before = std::mem::replace(&mut self.shared.borrow_mut().entries, now.clone());
-        if let Some(served) = &self.served {
-            served.announce(&announcements(&before, &now));
-        }
+    /// Whether the host has work in flight (a start, a job): Groves stays up for it.
+    pub fn working(&self) -> bool {
+        self.attached
+            .as_ref()
+            .is_some_and(|a| a.with(|h| h.working()))
     }
+
+    /// Start a grove through the host's reducer: one job however many ask, ended by a fresh
+    /// reading.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::NotReady`] while the host has not read Podman since it last touched this grove
+    /// (a stop a moment ago): ask again shortly. Otherwise why it refused, or that there is no
+    /// host at all.
+    pub fn start(&self, id: &GroveId) -> Result<(), Refusal> {
+        let Some(a) = &self.attached else {
+            return Err(Refusal::Other(
+                "Groves is not serving: another service holds the lock".into(),
+            ));
+        };
+        a.with(|h| h.start(id, Intent::Start))
+            .map(|_| ())
+            .map_err(|f| {
+                if f.name.ends_with("NotReady") {
+                    Refusal::NotReady
+                } else {
+                    Refusal::Other(f.message)
+                }
+            })
+    }
+
+    /// Stop a grove through the host.
+    ///
+    /// # Errors
+    ///
+    /// Why the host refused, or that there is no host.
+    pub fn stop(&self, id: &GroveId) -> Result<(), String> {
+        let Some(a) = &self.attached else {
+            return Err("Groves is not serving: another service holds the lock".into());
+        };
+        a.with(|h| h.stop(id)).map_err(|f| f.message)
+    }
+
+    /// How the host's last start of this grove ended, if it has.
+    pub fn outcome(&self, id: &GroveId) -> Option<Outcome> {
+        self.attached.as_ref()?.with(|h| h.last_outcome(id))
+    }
+
+    /// Choose the grove new terminals open in (`None`: none), committed by the host.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be written.
+    pub fn set_default(&self, chosen: Option<GroveId>) -> Result<(), String> {
+        let Some(a) = &self.attached else {
+            return Err("Groves is not serving: another service holds the lock".into());
+        };
+        a.with(|h| h.set_default_id(chosen)).map_err(|f| f.message)
+    }
+
+    /// The default as the host holds it, once the host has read it (`None` before then).
+    pub fn default_if_ready(&self) -> Option<Option<GroveId>> {
+        self.attached.as_ref()?.with(|h| {
+            matches!(h.link(), groves_host::host::Link::Ready).then(|| h.default_id().cloned())
+        })
+    }
+}
+
+thread_local! {
+    static LOCK: std::cell::RefCell<Option<RuntimeLock>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Take the runtime lock before anything is shown or written: one writer for each user. Called
+/// once, before the application starts.
+///
+/// # Errors
+///
+/// The words to print and the status to exit with: 73 when another service holds the lock, 74
+/// when there is no safe runtime directory.
+pub fn take_lock() -> Result<(), (String, u8)> {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").ok_or_else(|| {
+        (
+            "groves: XDG_RUNTIME_DIR is not set; use the logged-in user's session".to_owned(),
+            74,
+        )
+    })?;
+    match RuntimeLock::acquire(std::path::Path::new(&dir)) {
+        Ok(lock) => {
+            LOCK.with(|l| *l.borrow_mut() = Some(lock));
+            Ok(())
+        }
+        Err(groves_host::lock::LockError::Busy(path)) => Err((
+            format!(
+                "groves: another Groves service is running ({} is held); close it first",
+                path.display()
+            ),
+            73,
+        )),
+        Err(e) => Err((format!("groves: {e}"), 74)),
+    }
+}
+
+/// The lock [`take_lock`] took.
+pub fn lock() -> Option<RuntimeLock> {
+    LOCK.with(|l| l.borrow_mut().take())
 }
