@@ -1410,7 +1410,7 @@ pub fn run() -> ExitCode {
         use gtk::gio::prelude::*;
         relm4::main_application().connect_startup(|_| {
             if let Err((words, status)) = crate::dbus::take_lock() {
-                eprintln!("{words}");
+                tracing::error!("{words}");
                 std::process::exit(i32::from(status));
             }
         });
