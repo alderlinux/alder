@@ -800,3 +800,58 @@ fn auto_is_a_style_that_follows_the_sun() {
     let (c, _) = resolve(&SCHEMA, &user("style = \"dark\"\n"));
     assert!(!follows_sun(&c));
 }
+
+#[test]
+fn frost_is_on_by_default_and_must_be_a_boolean() {
+    use crate::areas::appearance::*;
+    let (c, d) = resolve(&SCHEMA, &[]);
+    assert!(d.is_empty(), "{d:?}");
+    assert!(frost(&c));
+    let (c, d) = resolve(&SCHEMA, &user("frost = false\n"));
+    assert!(d.is_empty(), "{d:?}");
+    assert!(!frost(&c));
+    let (c, d) = resolve(&SCHEMA, &user("frost = \"no\"\n"));
+    assert!(frost(&c));
+    assert_eq!(d.len(), 1);
+}
+
+#[test]
+fn style_including_auto_and_frost_round_trip_through_fake_config() {
+    use crate::areas::appearance::*;
+    let f = FakeConfig::new();
+    let read = || f.get(&SCHEMA).0;
+    assert_eq!(style(&read()), Style::Light);
+    assert!(!follows_sun(&read()));
+    assert!(frost(&read()));
+    for (text, dark, sun) in [
+        ("dark", true, false),
+        ("light", false, false),
+        ("auto", false, true),
+    ] {
+        assert_eq!(
+            f.set(&SCHEMA, &STYLE, Value::text(text)),
+            Ok(Written::Changed)
+        );
+        let c = read();
+        assert_eq!(c.text(&STYLE), text);
+        assert_eq!(style(&c) == Style::Dark, dark, "{text}");
+        assert_eq!(follows_sun(&c), sun, "{text}");
+    }
+    assert_eq!(
+        f.set(&SCHEMA, &FROST, Value::Bool(false)),
+        Ok(Written::Changed)
+    );
+    let c = read();
+    assert!(!frost(&c));
+    assert!(follows_sun(&c), "setting frost leaves the style alone");
+    assert_eq!(
+        f.set(&SCHEMA, &FROST, Value::Bool(false)),
+        Ok(Written::Unchanged)
+    );
+    // Values outside the schema are refused and nothing is written.
+    assert!(f.set(&SCHEMA, &STYLE, Value::text("sepia")).is_err());
+    assert!(f.set(&SCHEMA, &FROST, Value::text("yes")).is_err());
+    assert!(!frost(&read()) && follows_sun(&read()));
+    assert_eq!(f.unset(&SCHEMA, &FROST), Ok(Written::Changed));
+    assert!(frost(&read()));
+}

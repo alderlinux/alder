@@ -5,6 +5,9 @@
 # The colour style of the desk and every app: "light", "dark", or "auto" to follow the sun (dark from an hour before sunset to sunrise).
 # style = "light"
 
+# Whether the taskbar and panels are frosted (translucent). Off makes them opaque; windows are always opaque.
+# frost = true
+
 # The accent colour, by name.
 # accent = "copper"
 
