@@ -11,7 +11,7 @@ app = 4
 # groves-client is deliberately absent from this table: it is open to the shell and to every
 # app, and is the only way they reach groves. groves-podman and groves-engine stay closed.
 [closed]
-groves-podman = ["groves-engine", "groves-service", "groves-ui", "groves"]
+groves-podman = ["groves-engine", "groves-host", "groves-service", "groves-ui", "groves"]
 groves-engine = ["groves-host", "groves-service", "groves-ui", "groves"]
 groves-service = ["groves-host", "groves-ui", "groves"]
 groves-host = ["groves-ui", "groves"]

@@ -44,6 +44,7 @@ fn main() -> ExitCode {
     let options = Options {
         config: Config {
             paths,
+            epoch: 0,
             socket,
             idle,
             retry,

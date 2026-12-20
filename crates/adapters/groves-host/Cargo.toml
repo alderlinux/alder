@@ -31,6 +31,7 @@ alder-log = { path = "../../alder-log" }
 groves-kernel = { path = "../../kernel/groves-kernel" }
 groves-core = { path = "../../core/groves-core" }
 groves-engine = { path = "../groves-engine" }
+groves-podman = { path = "../groves-podman" }
 groves-service = { path = "../groves-service" }
 
 [dev-dependencies]

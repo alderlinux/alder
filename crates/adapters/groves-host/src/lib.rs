@@ -7,6 +7,7 @@
 //! * [`lock`]: the runtime lock, so a second bus cannot make a second writer.
 //! * [`iface`]: the interface's calls and answers, read once for every bridge.
 //! * [`bridge`]: serving them on a connection, on `gio` and nothing above it.
+//! * [`lifecycle`]: the edge of the Start and entry reducer of `groves-core` (#1031).
 //! * [`host`]: the state and the rules: admission, idle expiry, reconnection, the drain.
 //! * [`run`]: the process around it.
 //!
@@ -17,5 +18,6 @@
 pub mod bridge;
 pub mod host;
 pub mod iface;
+pub mod lifecycle;
 pub mod lock;
 pub mod run;

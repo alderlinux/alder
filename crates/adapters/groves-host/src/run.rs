@@ -152,7 +152,14 @@ pub fn run(options: &Options) -> Code {
 
     let main = glib::MainLoop::new(None, false);
     let service = Rc::new(Service {
-        host: RefCell::new(Host::new(LoopMail, options.config.clone(), Instant::now())),
+        host: RefCell::new(Host::new(
+            LoopMail,
+            Config {
+                epoch: lock.epoch(),
+                ..options.config.clone()
+            },
+            Instant::now(),
+        )),
         served: RefCell::new(None),
         published: RefCell::new(Vec::new()),
         main: main.clone(),
@@ -217,7 +224,7 @@ pub fn run(options: &Options) -> Code {
         }
     }
     // Both the lock and the name are held: only now is Podman touched.
-    service.host.borrow_mut().start();
+    service.host.borrow_mut().connect();
 
     // The signal comes from the bus's own thread; the loop hears of it as an event.
     connection.connect_closed(move |_, remote, error| {

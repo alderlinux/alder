@@ -8,9 +8,9 @@
 #![forbid(unsafe_code)]
 
 pub mod conformance;
-// Stage the coordinator without introducing a second live writer.
-#[cfg(test)]
-mod coordinator;
+// Start and entry for one managed row (#1031). Wired only into the staged service host
+// (`groves-host`), which is not the live writer until the cutover (#960).
+pub mod coordinator;
 pub mod curated;
 pub mod definition;
 pub mod diagnosis;

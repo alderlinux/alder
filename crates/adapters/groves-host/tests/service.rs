@@ -123,7 +123,19 @@ impl Session {
     /// A bus whose activation directory holds `dev.alderlinux.Groves.service` for the host with
     /// `args`; `running` is whether Podman's container is.
     fn new(tag: &str, running: bool, args: &[&str]) -> Self {
+        Self::build(tag, running, args, false)
+    }
+
+    /// As [`Session::new`], with the fixture container a grove Groves made.
+    fn managed(tag: &str, running: bool, args: &[&str]) -> Self {
+        Self::build(tag, running, args, true)
+    }
+
+    fn build(tag: &str, running: bool, args: &[&str], managed: bool) -> Self {
         let root = common::scratch(tag);
+        if managed {
+            common::define(&common::paths(&root));
+        }
         let run = common::runtime_dir(&root);
         let podman = common::serve(&run.join("podman/podman.sock"), running);
         let services = root.join("services");
@@ -611,4 +623,46 @@ fn a_crashed_service_frees_the_lock_and_its_successor_reads_podman_afresh() {
     assert_eq!(s.podman.count("POST", "/start"), 0);
     assert_eq!(s.podman.count("POST", "/stop"), 0);
     assert!(epoch(&s) > before);
+}
+
+#[test]
+#[ignore = "needs dbus-daemon"]
+fn two_clients_starting_a_managed_grove_make_one_start_of_one_container_by_id() {
+    let s = Session::managed("managed-start", false, &["--idle-ms", "20000"]);
+    s.podman.start_ms.store(400, Ordering::Relaxed);
+    let client = s.client().with_autostart(Duration::from_secs(30));
+    wait_until("the stopped grove", 30, || {
+        listed(&client).filter(|l| l.first().map(|g| g.state.clone()) == Some(GroveState::Stopped))
+    });
+    let callers: Vec<_> = (0..2)
+        .map(|_| {
+            let address = s.address.clone();
+            let home = s.root.join("home");
+            std::thread::spawn(move || {
+                let client = GroveClient::with_connection(
+                    connect(&address),
+                    Roots {
+                        groves: home.join("Groves"),
+                        home,
+                    },
+                )
+                // Until the row is read quietly the service says NotReady, and a client waits.
+                .with_autostart(Duration::from_secs(30));
+                client.start(&grove())
+            })
+        })
+        .collect();
+    for c in callers {
+        assert!(c.join().expect("a caller").is_ok());
+    }
+    wait_until("the container running", 15, || {
+        s.podman.running.load(Ordering::Relaxed).then_some(())
+    });
+    let by_id = format!("/containers/{}/start", common::OLD_ID);
+    assert_eq!(s.podman.count("POST", &by_id), 1, "one start, by full id");
+    assert_eq!(
+        s.podman.count("POST", &format!("/containers/{GROVE}/")),
+        0,
+        "never by name"
+    );
 }
