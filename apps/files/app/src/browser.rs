@@ -864,8 +864,7 @@ impl Browser {
         if let Some(label) = self.status.borrow().as_ref() {
             label.set_label(view.status.as_ref().map_or("", Text::as_str));
         }
-        self.jobs_ui
-            .sync(&view, glib::monotonic_time() / 1000, &act);
+        self.jobs_ui.sync(&view, &act);
     }
 
     fn act(self: &Rc<Self>, act: Act) {
@@ -876,6 +875,7 @@ impl Browser {
                 }
             }
             Act::Control(id, message) => {
+                tracing::info!(?message, "job control from the popover");
                 self.host.jobs().control(id, message);
             }
             Act::Undo => self.undo(),
