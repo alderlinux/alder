@@ -5,7 +5,7 @@ use groves_core::location::Location;
 use groves_core::port::{GroveInfo, GroveState};
 
 use super::target::{EntryKind, Role, Target};
-use crate::catalog::{AppEntry, Apps, AppsError, MimeType};
+use crate::catalog::{AppEntry, Apps, AppsError, MimeType, Origin};
 use crate::door::{DoorApp, Place};
 
 /// The words of an offer. A closed set: the same offer has the same label in every app (claim OP4
@@ -222,15 +222,24 @@ impl Snapshot {
         self.apps.iter().find(|a| &a.id == id)
     }
 
-    /// The app that opens `mime`: the recorded default if installed, else the first shown app that
-    /// lists the type.
+    /// The app that opens `mime` on this computer: the recorded default if installed and not a
+    /// grove's, else the first shown app that lists the type and is not a grove's. An app a grove
+    /// exported is never the host's handler: launching it would start the grove unasked (see
+    /// [`choices`](super::choices) for the grove's own list).
     pub fn handler(&self, mime: &MimeType) -> Option<&AppEntry> {
+        let host = |a: &&AppEntry| !matches!(a.origin, Origin::Grove(_));
         let chosen = self
             .defaults
             .iter()
             .find(|(m, _)| m == mime)
-            .and_then(|(_, id)| self.find(id));
-        chosen.or_else(|| self.apps.iter().find(|a| a.shown && a.opens(mime)))
+            .and_then(|(_, id)| self.find(id))
+            .filter(host);
+        chosen.or_else(|| {
+            self.apps
+                .iter()
+                .filter(host)
+                .find(|a| a.shown && a.opens(mime))
+        })
     }
 
     /// The app for a role, if one is installed.
