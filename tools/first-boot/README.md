@@ -409,6 +409,9 @@ use a fresh private directory and repeat inspection and cancellation.
   inspect the installed state, log out and power off. Confirm `SIGNED-IN`
   separately for each observed sign-in and shutdown. Keep the original
   home marker for the second check. No saved VM state or injected commands.
+  Input typed before a question appears is discarded, and the answer is
+  read from the terminal only after the question; with no terminal, or if
+  the discard fails, the run is `INCOMPLETE`.
 
 The bystander has a GPT, FAT32 ESP with a GRUB marker and separate FAT32
 file data. Before and after the media run it must boot **by itself**,
