@@ -32,6 +32,17 @@ class PrivateRuntime(unittest.TestCase):
             ],
         )
 
+    def test_runtime_presents_as_alder_not_fedora(self):
+        # #1194: Fedora's marks cannot be on a public ISO. Source contract only; the built
+        # image is checked by check-runtime-identity.sh.
+        recipe = (RUNTIME / "Containerfile").read_text(encoding="utf-8")
+        self.assertIn("dnf -y install --allowerasing generic-release generic-logos", recipe)
+        self.assertIn("! rpm -q fedora-logos fedora-release", recipe)
+        self.assertIn("'Product=Alder Linux'", recipe)
+        self.assertIn("'IsFinal=False'", recipe)
+        self.assertIn("--install /.buildstamp", recipe)
+        self.assertIn("inst.profile=fedora", (RUNTIME / "iso.yaml").read_text(encoding="utf-8"))
+
     def test_scratch_is_bounded_and_only_for_the_live_installer(self):
         # A native mount, not a shell hook, a host path or a target partition.
         # systemd expands %% to one literal percent in Options=.

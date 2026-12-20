@@ -11,6 +11,26 @@ RUN dnf -y install anaconda anaconda-install-img-deps anaconda-dracut \
     xorrisofs squashfs-tools isomd5sum podman python-unversioned-command \
     && dnf clean all
 
+# The installer presents itself as Alder, not Fedora (#1194; Fedora's trademark guidelines).
+# Fedora's release and logo packages go for the generic ones Fedora publishes for derived
+# systems (no Fedora mark in them); --allowerasing also removes the console banner package that
+# prints "Fedora". The profile stays Fedora's (`inst.profile=fedora` in iso.yaml), so the machine
+# fields below keep ID=fedora and VERSION_ID=45: only what a screen can show changes. WebUI reads
+# NAME and PRETTY_NAME from the live /etc/os-release; Anaconda and its dracut module read the
+# product from /.buildstamp, so it is written for both the live root and the initramfs (the dracut
+# step below installs it). IsFinal=False is true and keeps the pre-release warning.
+RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all; \
+    ! rpm -q fedora-logos fedora-release fedora-release-common fedora-release-identity-basic; \
+    printf '%s\n' \
+      'NAME="Alder Linux"' 'VERSION="26.12 (development)"' 'ID=fedora' 'ID_LIKE=fedora' \
+      'VERSION_ID=45' 'PRETTY_NAME="Alder Linux 26.12 (development)"' 'ANSI_COLOR="38;2;184;92;42"' \
+      'HOME_URL="https://alderlinux.dev"' 'SUPPORT_URL="https://github.com/alderlinux/alder/issues"' \
+      'BUG_REPORT_URL="https://github.com/alderlinux/alder/issues"' 'DEFAULT_HOSTNAME=alder' \
+      > /usr/lib/os-release; \
+    printf '%s\n' '[Main]' 'Product=Alder Linux' 'Version=26.12' \
+      'BugURL=https://github.com/alderlinux/alder/issues' 'IsFinal=False' 'UUID=alder-installer' \
+      > /.buildstamp
+
 COPY iso.yaml /usr/lib/image-builder/bootc/iso.yaml
 COPY interactive-defaults.ks /usr/share/anaconda/interactive-defaults.ks
 
@@ -37,7 +57,9 @@ RUN set -eu; \
     set -- /usr/lib/modules/*/vmlinuz; test "$#" = 1; test -s "$1"; \
     modules=${1%/*}; kernel=${modules##*/}; mkdir -p "$(realpath /root)"; \
     DRACUT_NO_XATTR=1 dracut --force --zstd --reproducible --no-hostonly \
-      --add 'anaconda dmsquash-live' "$modules/initramfs.img" "$kernel"; \
+      --add 'anaconda dmsquash-live' --install /.buildstamp "$modules/initramfs.img" "$kernel"; \
+    lsinitrd "$modules/initramfs.img" | grep -q ' \.buildstamp$'; \
+    lsinitrd -f usr/lib/initrd-release "$modules/initramfs.img" | grep -q '^NAME="Alder Linux"'; \
     lsinitrd -m "$modules/initramfs.img" > /tmp/modules; \
     grep -x anaconda /tmp/modules; grep -x dmsquash-live /tmp/modules; rm /tmp/modules
 
