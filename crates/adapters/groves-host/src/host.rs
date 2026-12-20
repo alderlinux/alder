@@ -353,16 +353,7 @@ impl<M: Mailbox> Host<M> {
     fn act(&mut self, act: Act) -> Result<(), Fault> {
         match act {
             Act::Start(id) => self.start(&id, Intent::Start).map(|_| ()),
-            Act::Stop(id) => {
-                // Nothing is stopped under a start that is running, and a stop is a mutation the
-                // reducer's rows must not take a reading from.
-                if self.lifecycle.inflight(&id) {
-                    return Err(Fault::refused("a start of this grove is still in flight"));
-                }
-                self.lifecycle.touch(&id);
-                self.event(&id, Kernel::Stop);
-                Ok(())
-            }
+            Act::Stop(id) => self.stop(&id),
             Act::OpenTerminal(_) => Err(Fault::refused(
                 "the service host does not open terminals: that needs a window (#960)",
             )),
@@ -371,6 +362,22 @@ impl<M: Mailbox> Host<M> {
                 Ok(())
             }
         }
+    }
+
+    /// Stop a grove (the v3 `Stop` and the window's card): a dispatch, not a job.
+    ///
+    /// # Errors
+    ///
+    /// `Refused` while a start of the same grove is in flight.
+    pub fn stop(&mut self, id: &GroveId) -> Result<(), Fault> {
+        // Nothing is stopped under a start that is running, and a stop is a mutation the
+        // reducer's rows must not take a reading from.
+        if self.lifecycle.inflight(id) {
+            return Err(Fault::refused("a start of this grove is still in flight"));
+        }
+        self.lifecycle.touch(id);
+        self.event(id, Kernel::Stop);
+        Ok(())
     }
 
     /// Start a grove, or make it ready for entry (`Intent::Entry`): for a managed grove through
@@ -403,6 +410,8 @@ impl<M: Mailbox> Host<M> {
         match self.lifecycle.request(id, target, intent) {
             Verdict::Dispatch(effect, generation) => {
                 let job = effect.job;
+                // The last job's ending is not this one's.
+                self.outcomes.remove(id);
                 self.dispatch(id, generation, effect)?;
                 Ok((Some(job), true))
             }
@@ -671,10 +680,28 @@ impl<M: Mailbox> Host<M> {
         } else {
             Some(self.select(name, expect)?.0)
         };
+        self.set_default_id(chosen)?;
+        Ok(Reply::Unit)
+    }
+
+    /// The grove new terminal tabs open in, as this host last committed it.
+    #[must_use]
+    pub fn default_id(&self) -> Option<&GroveId> {
+        self.default.as_ref()
+    }
+
+    /// Commit the default (`None` clears it) to Groves' file and then to what the host answers
+    /// from. The one writer of that file while a service runs: the bus's `SetDefault`, the
+    /// command line's `default set` and the window's card all come here.
+    ///
+    /// # Errors
+    ///
+    /// `Refused` when the file cannot be written; nothing changes then.
+    pub fn set_default_id(&mut self, chosen: Option<GroveId>) -> Result<(), Fault> {
         groves_engine::save_default(&self.config.paths, chosen.as_ref().map(GroveId::as_str))
             .map_err(|e| Fault::refused(words(&e.to_string())))?;
         self.default = chosen;
-        Ok(Reply::Unit)
+        Ok(())
     }
 
     /// The service's state as one numbered snapshot. Records older than the idle interval are

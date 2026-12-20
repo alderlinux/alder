@@ -1,6 +1,7 @@
 //! `groves enter` and `groves run`: an exec in a grove over Podman's socket.
 
-use groves_engine::{Engine, Paths};
+use crate::service;
+use groves_engine::{Exec, Paths};
 use rustix::termios::{
     isatty, tcgetattr, tcgetwinsize, tcsetattr, OptionalActions, Termios, Winsize,
 };
@@ -11,20 +12,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-fn engine_and_start(name: &str) -> Result<Engine, ExitCode> {
+/// The service says the grove is running and which container it is; then Podman's exec side,
+/// addressed by that container's full id. Nothing is started here and nothing falls back to the
+/// host: a service that cannot be reached, a grove that is not there or was replaced, or a start
+/// that did not end in a running container ends the command with its reason.
+fn ready(name: &str, expect: Option<&str>) -> Result<(Exec, String), ExitCode> {
     let Some(paths) = Paths::from_env() else {
         eprintln!("groves: HOME is not set");
-        return Err(ExitCode::from(2));
+        return Err(ExitCode::from(service::status::USAGE));
     };
-    let engine = Engine::connect(paths, None).map_err(|e| {
+    let target = service::start(name, expect).map_err(service::Stop::report)?;
+    let exec = Exec::connect(&paths, None).map_err(|e| {
         eprintln!("groves: {e}");
-        ExitCode::from(1)
+        ExitCode::from(service::status::FAILED)
     })?;
-    engine.start(name).map_err(|e| {
-        eprintln!("groves: could not start {name}: {e}");
-        ExitCode::from(1)
-    })?;
-    Ok(engine)
+    Ok((exec, target.container))
 }
 
 fn size() -> (u16, u16) {
@@ -65,14 +67,14 @@ impl Drop for Raw {
 }
 
 /// A shell in the grove, with this terminal wired through.
-pub fn enter(name: &str) -> ExitCode {
-    let engine = match engine_and_start(name) {
-        Ok(e) => e,
+pub fn enter(name: &str, expect: Option<&str>) -> ExitCode {
+    let (engine, container) = match ready(name, expect) {
+        Ok(r) => r,
         Err(code) => return code,
     };
-    let spec = engine.enter_spec(name, None);
+    let spec = engine.spec(&container, None);
     let (cols, rows) = size();
-    let session = match engine.client.exec_tty(name, &spec, cols, rows) {
+    let session = match engine.client.exec_tty(&container, &spec, cols, rows) {
         Ok(s) => Arc::new(s),
         Err(e) => {
             eprintln!("groves: could not enter {name}: {e}");
@@ -136,17 +138,24 @@ pub fn enter(name: &str) -> ExitCode {
     }
     done.store(true, Ordering::Relaxed);
     drop(raw);
-    code_of(session.exit_code().unwrap_or(0))
+    // A status that cannot be read is a failure, never a zero.
+    match session.exit_code() {
+        Ok(code) => code_of(code),
+        Err(e) => {
+            eprintln!("groves: could not read the shell's exit status: {e}");
+            ExitCode::from(service::status::FAILED)
+        }
+    }
 }
 
 /// A command in the grove: its output here, its exit code as ours.
-pub fn run(name: &str, command: &[String]) -> ExitCode {
-    let engine = match engine_and_start(name) {
-        Ok(e) => e,
+pub fn run(name: &str, expect: Option<&str>, command: &[String]) -> ExitCode {
+    let (engine, container) = match ready(name, expect) {
+        Ok(r) => r,
         Err(code) => return code,
     };
-    let spec = engine.enter_spec(name, Some(command.to_vec()));
-    let result = engine.client.exec(name, &spec, |is_out, bytes| {
+    let spec = engine.spec(&container, Some(command.to_vec()));
+    let result = engine.client.exec(&container, &spec, |is_out, bytes| {
         #[expect(
             clippy::let_underscore_must_use,
             reason = "stdout or stderr closed: nothing to report to"

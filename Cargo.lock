@@ -2446,9 +2446,11 @@ version = "0.1.1"
 dependencies = [
  "alder-domain",
  "alder-log",
+ "gio",
  "groves-client",
  "groves-core",
  "groves-engine",
+ "groves-host",
  "groves-kernel",
  "groves-ui",
  "rustix",

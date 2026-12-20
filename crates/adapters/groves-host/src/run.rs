@@ -9,9 +9,10 @@
 
 use crate::bridge::Served;
 use crate::host::{self, Config, Event, Exit, Host, Mailbox};
-use crate::iface;
+use crate::iface::{self, Act, Answer};
 use crate::lock::{LockError, RuntimeLock};
 use gio::prelude::*;
+use groves_kernel::GroveId;
 use groves_service::snapshot::{self, Entry};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -67,7 +68,7 @@ impl Code {
 
 /// Posts events to the main loop from any thread. One host a process.
 #[derive(Clone)]
-struct LoopMail;
+pub struct LoopMail;
 
 /// Where an event is handled, on the loop's thread.
 type Handler = Rc<dyn Fn(Event)>;
@@ -89,12 +90,23 @@ impl Mailbox for LoopMail {
     }
 }
 
+/// What a window attached to the host in its own process hears and does (#960).
+pub struct Hooks {
+    /// Something a snapshot or the rows can show changed, or work began or ended.
+    pub changed: Box<dyn Fn()>,
+    /// `OpenTerminal(name)` selected this grove: opening a terminal needs the window.
+    pub open_terminal: Box<dyn Fn(GroveId)>,
+}
+
 struct Service {
     host: RefCell<Host<LoopMail>>,
     served: RefCell<Option<Served>>,
     published: RefCell<Vec<Entry>>,
     revision: Cell<u64>,
-    main: glib::MainLoop,
+    working: Cell<bool>,
+    /// `None` when the host is attached to a window's own loop and does not end the process.
+    main: Option<glib::MainLoop>,
+    hooks: Option<Hooks>,
     code: Cell<Code>,
     ending: Cell<bool>,
 }
@@ -109,9 +121,17 @@ impl Service {
         }
         // Whatever a snapshot shows, a job's step included, advances its revision.
         let revision = self.host.borrow_mut().snapshot(Instant::now()).revision.0;
-        if self.revision.replace(revision) != revision {
+        let advanced = self.revision.replace(revision) != revision;
+        if advanced {
             if let Some(served) = self.served.borrow().as_ref() {
                 served.announce_revision(revision);
+            }
+        }
+        let working = self.host.borrow().working();
+        let busy_changed = self.working.replace(working) != working;
+        if before != now || advanced || busy_changed {
+            if let Some(hooks) = &self.hooks {
+                (hooks.changed)();
             }
         }
     }
@@ -130,7 +150,9 @@ impl Service {
 
     fn quit(&self, code: Code) {
         self.code.set(code);
-        self.main.quit();
+        if let Some(main) = &self.main {
+            main.quit();
+        }
     }
 }
 
@@ -171,7 +193,9 @@ pub fn run(options: &Options) -> Code {
         served: RefCell::new(None),
         published: RefCell::new(Vec::new()),
         revision: Cell::new(0),
-        main: main.clone(),
+        working: Cell::new(false),
+        main: Some(main.clone()),
+        hooks: None,
         code: Cell::new(Code::Done),
         ending: Cell::new(false),
     });
@@ -311,4 +335,126 @@ fn request_name(connection: &gio::DBusConnection) -> Result<bool, glib::Error> {
     Ok(reply
         .get::<(u32,)>()
         .is_some_and(|(code,)| code == PRIMARY_OWNER))
+}
+
+/// The host attached to a window's process (#960): the window's application already owns
+/// `dev.alderlinux.Groves` and its main loop, so the host takes the lock the caller holds, serves
+/// `dev.alderlinux.Groves1` (version 4) on the application's connection, and runs on that loop.
+/// The window asks it for what changes a grove (start, the default) and hears of changes through
+/// [`Hooks`]. It never requests the name and never ends the process.
+pub struct Attached {
+    service: Rc<Service>,
+    _lock: RuntimeLock,
+}
+
+impl Attached {
+    /// Serve the interface on `connection` and start reading Podman. `lock` is the runtime lock
+    /// the caller took before it owned the name.
+    ///
+    /// # Errors
+    ///
+    /// [`Code::NoBus`] when the object cannot be exported.
+    pub fn attach(
+        connection: &gio::DBusConnection,
+        lock: RuntimeLock,
+        config: Config,
+        hooks: Hooks,
+    ) -> Result<Self, Code> {
+        let service = Rc::new(Service {
+            host: RefCell::new(Host::new(
+                LoopMail,
+                Config {
+                    epoch: lock.epoch(),
+                    ..config
+                },
+                Instant::now(),
+            )),
+            served: RefCell::new(None),
+            published: RefCell::new(Vec::new()),
+            revision: Cell::new(0),
+            working: Cell::new(false),
+            main: None,
+            hooks: Some(hooks),
+            code: Cell::new(Code::Done),
+            ending: Cell::new(false),
+        });
+        let s = Rc::clone(&service);
+        DISPATCH.with(|d| {
+            *d.borrow_mut() = Some(Rc::new(move |event| {
+                s.host.borrow_mut().handle(event, Instant::now());
+                s.publish();
+                if !s.host.borrow().admitting() {
+                    s.lose(Code::Lost);
+                }
+            }));
+        });
+        let s = Rc::clone(&service);
+        let served = Served::register(connection, iface::VERSION, move |method, params| {
+            let call = iface::parse(method, params)?;
+            if matches!(call, iface::Call::OpenTerminal(_)) {
+                // Only a window can open a terminal: the window's own hook does it.
+                let answer = iface::answer(&s.host.borrow().directory(), call, host::new_id)?;
+                return match (answer, &s.hooks) {
+                    (Answer::Act(Act::OpenTerminal(id)), Some(hooks)) => {
+                        (hooks.open_terminal)(id);
+                        Ok(None)
+                    }
+                    (Answer::Reply(reply), _) => Ok(reply.to_variant()),
+                    _ => Err(iface::Fault::refused("no window to open a terminal")),
+                };
+            }
+            let reply = s
+                .host
+                .borrow_mut()
+                .call(call, Instant::now(), host::new_id)?;
+            s.publish();
+            Ok(reply.to_variant())
+        });
+        match served {
+            Ok(served) => *service.served.borrow_mut() = Some(served),
+            Err(e) => {
+                tracing::error!("could not export {}: {e}", iface::INTERFACE);
+                return Err(Code::NoBus);
+            }
+        }
+        let s = Rc::clone(&service);
+        let lost = connection.subscribe_to_signal(
+            Some("org.freedesktop.DBus"),
+            Some("org.freedesktop.DBus"),
+            Some("NameLost"),
+            Some("/org/freedesktop/DBus"),
+            Some(iface::NAME),
+            gio::DBusSignalFlags::NONE,
+            move |_| {
+                tracing::error!("lost {}: no longer admitting calls", iface::NAME);
+                s.lose(Code::Lost);
+            },
+        );
+        // Kept for the life of the process: the connection is the application's.
+        std::mem::forget(lost);
+        {
+            let mut host = service.host.borrow_mut();
+            host.window_opened();
+            host.connect();
+        }
+        let s = Rc::clone(&service);
+        glib::timeout_add_local(Duration::from_millis(250), move || {
+            // The window decides when the process ends; the verdict is not acted on.
+            s.host.borrow_mut().tick(Instant::now());
+            s.publish();
+            glib::ControlFlow::Continue
+        });
+        Ok(Self {
+            service,
+            _lock: lock,
+        })
+    }
+
+    /// Use the host: start a grove, choose the default, read what it knows. Whatever changed is
+    /// published to the bus and to the hooks afterwards.
+    pub fn with<R>(&self, f: impl FnOnce(&mut Host<LoopMail>) -> R) -> R {
+        let result = f(&mut self.service.host.borrow_mut());
+        self.service.publish();
+        result
+    }
 }
