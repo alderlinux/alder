@@ -100,22 +100,13 @@ impl Host {
         self.jobs.borrow_mut()
     }
 
-    /// Looks at the world, then runs the job on its own thread.
+    /// Makes the job and runs it on its own thread, which also reads the sources: a copy of a
+    /// huge tree never holds this one. The window shows it at once as "Preparing".
     pub fn start(&self, request: &Request) -> Result<(), String> {
         if self.sample.get().is_some() {
             return Err("Sample files cannot be changed.".into());
         }
-        let fs = GioFs::new();
-        let (job, link) =
-            self.jobs
-                .borrow_mut()
-                .begin(&fs, request, wall())
-                .map_err(|e| match e {
-                    model::StartError::Fs(error) => format!("Cannot start: {error}."),
-                    model::StartError::Refused(_) => {
-                        "That cannot be done: a folder cannot go into itself.".to_owned()
-                    }
-                })?;
+        let (job, link) = self.jobs.borrow_mut().begin_deferred(request, wall());
         std::thread::spawn(move || {
             let mut fs = GioFs::new();
             model::drive(job, &mut fs, &link, &wall);
@@ -441,6 +432,48 @@ mod tests {
         );
         assert!(leftovers(&w.at("dest")).is_empty());
         assert!(w.at("src/diff.txt").exists());
+    }
+
+    #[test]
+    fn a_real_deferred_copy_reads_its_tree_on_the_job_thread_and_ends_whole() {
+        let w = World::new();
+        for d in ["a", "a/b"] {
+            fs::create_dir_all(w.at(&format!("src/tree/{d}"))).expect("folder");
+        }
+        for (rel, text) in [
+            ("a/one.txt", "1"),
+            ("a/b/two.txt", "22"),
+            ("top.txt", "333"),
+        ] {
+            fs::write(w.at(&format!("src/tree/{rel}")), text).expect("a file");
+        }
+        let mut jobs = Jobs::default();
+        let request = Request {
+            op: JobOp::Copy,
+            sources: vec![p(&w.at("src/tree"))],
+            destination: p(&w.at("dest")),
+        };
+        let (job, link) = jobs.begin_deferred(&request, wall());
+        // Made at once, before anything was read.
+        assert_eq!(jobs.snapshots()[0].phase, Phase::Preparing);
+        assert!(!w.at("dest/tree").exists());
+        let trash = w.trash.clone();
+        let end = thread::spawn(move || {
+            let mut fs = GioFs::with_home_trash(trash);
+            drive(job, &mut fs, &link, &wall)
+        })
+        .join()
+        .expect("ran");
+        assert_eq!(end.phase, Phase::Finished);
+        assert_eq!(end.progress.map(|p| p.total), Some(6));
+        assert_eq!(
+            fs::read_to_string(w.at("dest/tree/a/b/two.txt")).expect("copied"),
+            "22"
+        );
+        assert!(leftovers(&w.at("dest/tree")).is_empty());
+        let settled = jobs.poll(wall());
+        assert_eq!(settled.len(), 1);
+        assert!(settled[0].failure.is_none() && settled[0].touched);
     }
 
     #[test]

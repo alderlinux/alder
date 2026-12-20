@@ -63,6 +63,102 @@ fn text_of(fs: &MemFs, path: &str) -> String {
 }
 
 #[test]
+fn a_deferred_job_shows_preparing_at_once_and_reads_the_world_on_its_first_pump() -> TestResult {
+    let mut fs = world();
+    let mut jobs = Jobs::default();
+    let (mut job, link) = jobs.begin_deferred(&copy_request(), t(0));
+    // Nothing has been looked at: no progress to count, and nothing in the destination yet.
+    let shown = jobs.snapshots();
+    assert_eq!(shown[0].phase, Phase::Preparing);
+    assert!(shown[0].progress.is_none());
+    assert!(jobs.busy());
+    let view = jobs.view(t(0), UtcOffset::UTC)?;
+    assert_eq!(view.rows.len(), 1);
+    assert_eq!(
+        view.rows[0].progress.label.as_str(),
+        "Preparing to copy to dest"
+    );
+    assert_eq!(
+        view.rows[0].progress.state,
+        alder_view::ProgressState::Indeterminate
+    );
+    assert!(view.ring.is_some());
+    assert!(fs.stat(&p("/dest/a.txt")).is_err());
+    // The first pump reads the sources and starts the machine; the rest is a normal job.
+    assert_eq!(job.pump(&mut fs, t(0)), Pumped::Go);
+    link.publish(&job);
+    let running = jobs.snapshots();
+    assert_eq!(running[0].phase, Phase::Running);
+    assert_eq!(running[0].progress.map(|p| p.total), Some(4));
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Waiting);
+    let q = job.snapshot().waiting[0].clone();
+    job.receive(Message::Answer(q.entry, press(&q, job::ACTION_SKIP, false)));
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Over);
+    assert_eq!(job.snapshot().phase, Phase::Finished);
+    assert_eq!(text_of(&fs, "/dest/a.txt"), "alpha");
+    assert_eq!(text_of(&fs, "/dest/diff.txt"), "old");
+    Ok(())
+}
+
+#[test]
+fn a_deferred_job_that_cannot_start_ends_with_the_reason_and_changes_nothing() -> TestResult {
+    let mut fs = world();
+    let mut jobs = Jobs::default();
+    let mut request = copy_request();
+    request.sources = vec![p("/src/missing.txt")];
+    let (mut job, link) = jobs.begin_deferred(&request, t(0));
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Over);
+    link.publish(&job);
+    assert_eq!(job.snapshot().phase, Phase::Cancelled);
+    let settled = jobs.poll(t(1));
+    assert_eq!(settled.len(), 1);
+    assert!(
+        settled[0]
+            .failure
+            .as_deref()
+            .is_some_and(|f| f.starts_with("Cannot start")),
+        "{settled:?}"
+    );
+    assert!(!settled[0].touched && !settled[0].undoable);
+    assert!(!jobs.busy());
+    // A folder into itself is refused the same way.
+    let mut into_itself = copy_request();
+    into_itself.sources = vec![p("/src")];
+    into_itself.destination = p("/src");
+    let (mut job, link) = jobs.begin_deferred(&into_itself, t(2));
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Over);
+    link.publish(&job);
+    let settled = jobs.poll(t(3));
+    assert_eq!(
+        settled[0].failure.as_deref(),
+        Some("That cannot be done: a folder cannot go into itself.")
+    );
+    Ok(())
+}
+
+#[test]
+fn cancelling_a_job_that_is_still_preparing_reads_nothing_and_copies_nothing() -> TestResult {
+    let mut fs = world();
+    let mut jobs = Jobs::default();
+    let (mut job, link) = jobs.begin_deferred(&copy_request(), t(0));
+    let id = jobs.snapshots()[0].id;
+    assert!(jobs.control(id, Message::Cancel));
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Over);
+    link.publish(&job);
+    assert_eq!(job.snapshot().phase, Phase::Cancelled);
+    assert!(
+        job.snapshot()
+            .outcome
+            .as_ref()
+            .is_some_and(|o| o.done.is_empty())
+    );
+    assert!(fs.stat(&p("/dest/a.txt")).is_err());
+    assert_eq!(jobs.poll(t(1)).len(), 1);
+    assert!(!jobs.busy());
+    Ok(())
+}
+
+#[test]
 fn a_conflict_is_asked_while_the_rest_goes_on_and_identical_files_are_skipped() -> TestResult {
     let mut fs = world();
     let (mut job, _h, _l) =
