@@ -98,6 +98,15 @@ jobs:
       # Signed and attested by digest, before :testing can move (issue #68). Keyless: the signature's
       # certificate names this workflow and is logged in the public Rekor transparency log.
       - uses: sigstore/cosign-installer@v4.1.4
+      # The public key and the policy as they are in the image that was just pushed (the commit the
+      # drill built); the checks below compare the pushed signature with them.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          sparse-checkout: |
+            image/rootfs/usr/share/alder
+            image/rootfs/usr/share/containers
+          persist-credentials: false
       - uses: anchore/sbom-action/download-syft@v0
       - name: Sign by digest
         env:
@@ -106,6 +115,25 @@ jobs:
           set -euo pipefail
           # Sigstore's public services answer 502 now and then: try three times.
           for i in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$i" = 3 ] && exit 1; sleep $((i * 20)); done
+      # The signature an installed machine checks (issue #74). containers/image's `sigstoreSigned` policy
+      # can pin a Fulcio certificate only by an email address, and a workflow's identity is a URI, so
+      # the policy in the image (image/rootfs/usr/share/containers/policy.json) requires a signature
+      # by the release key instead. cosign 3 must write the old `.sig` tag layout, which is the only one
+      # containers/image reads. Fails here, before :testing moves, if the secrets are missing: an image
+      # no installed machine would accept must not be published.
+      - name: Sign by digest with the release key
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$COSIGN_PRIVATE_KEY" || { echo "repository secret COSIGN_PRIVATE_KEY is not set (image/README.md, 'The release key')"; exit 1; }
+          for i in 1 2 3; do
+            cosign sign --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false \
+              --new-bundle-format=false "${IMAGE}@${DIGEST}" && break
+            [ "$i" = 3 ] && exit 1; sleep $((i * 20))
+          done
       # The SBOM lists the packages in the image (Fedora's rpm database), from the exact bytes pushed.
       # It is attested with GitHub's action, not `cosign attest`: Rekor refused the full SBOM with a
       # 502 (first runs, 20 December), while the attest actions log only a hash of it.
@@ -149,6 +177,22 @@ jobs:
           if cosign verify --certificate-identity "${SIGNER/publish.yml/other.yml}" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null 2>&1; then
             echo "a wrong identity verified"; exit 1
           fi
+          # The release key: the signature verifies with the public key that is in the image, and the
+          # shipped policy, read by skopeo, refuses an image that is signed by a different key
+          # (skopeo checks the policy before it copies any layer, so this fails fast).
+          pub="${GITHUB_WORKSPACE}/image/rootfs/usr/share/alder/alder-release.pub"
+          cosign verify --key "$pub" --insecure-ignore-tlog "$ref" >/dev/null
+          COSIGN_PASSWORD=x cosign generate-key-pair --output-key-prefix "${RUNNER_TEMP}/other" >/dev/null
+          if cosign verify --key "${RUNNER_TEMP}/other.pub" --insecure-ignore-tlog "$ref" >/dev/null 2>&1; then
+            echo "a wrong key verified"; exit 1
+          fi
+          mkdir "${RUNNER_TEMP}/regd"; cp image/rootfs/usr/share/containers/registries.d/alder.yaml "${RUNNER_TEMP}/regd/"
+          sed "s#/usr/share/alder/alder-release.pub#${RUNNER_TEMP}/other.pub#" image/rootfs/usr/share/containers/policy.json > "${RUNNER_TEMP}/policy.wrong.json"
+          if out=$(skopeo --policy "${RUNNER_TEMP}/policy.wrong.json" --registries.d "${RUNNER_TEMP}/regd" copy \
+               --authfile ~/.docker/config.json "docker://${ref}" "dir:${RUNNER_TEMP}/policy-out" 2>&1); then
+            echo "skopeo accepted the image under a policy with the wrong key"; exit 1
+          fi
+          echo "$out" | grep -q 'signature verification failed' || { echo "skopeo refused for another reason: $out"; exit 1; }
           for t in https://spdx.dev/Document/v2.3 https://slsa.dev/provenance/v1; do
             gh attestation verify "oci://${ref}" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/publish.yml" --predicate-type "$t" >/dev/null
@@ -156,6 +200,7 @@ jobs:
           {
             echo "### Signature"
             echo
+            echo "- Signed with the release key (\`image/rootfs/usr/share/alder/alder-release.pub\`): \`cosign verify --key\` succeeds; a different key is rejected by cosign and by skopeo under the shipped policy."
             echo "- \`cosign verify\` with identity \`${SIGNER}\` and issuer \`${ISSUER}\` succeeds for \`${DIGEST}\`; a different identity is rejected."
             echo "- SBOM (SPDX, ${RPMS} rpm packages) and SLSA provenance attached and verified with \`gh attestation verify\`."
           } >> "$GITHUB_STEP_SUMMARY"
