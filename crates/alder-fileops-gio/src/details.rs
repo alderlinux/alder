@@ -20,7 +20,7 @@ time::created,time::access,owner::user,owner::group,unix::mode,unix::uid,access:
 filesystem::readonly";
 
 /// The uid of this process (the owner of `/proc/self`).
-fn my_uid() -> u32 {
+pub(crate) fn my_uid() -> u32 {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata("/proc/self").map_or(u32::MAX, |m| m.uid())
 }

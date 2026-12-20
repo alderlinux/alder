@@ -110,6 +110,7 @@ mod search_conformance;
 mod search_mem;
 pub mod search_walk;
 pub mod servers;
+pub mod staged;
 pub mod trash;
 pub mod types;
 pub mod watch;
@@ -139,6 +140,7 @@ pub use servers::{
     RECENT_LIMIT, Scheme, Server, ServerAddress, ServerEvent, ServerKind, Servers, Trust,
     TrustKind, TrustQuestion,
 };
+pub use staged::{Probe, StageId, Verdict};
 pub use trash::{ExpiryPermit, TRASH_DAYS, TrashPlace, expired, expires};
 pub use types::{
     Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, JobId, Mtime, Name, Path,
