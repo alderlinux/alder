@@ -2487,6 +2487,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "groves-host"
+version = "0.1.1"
+dependencies = [
+ "alder-domain",
+ "alder-log",
+ "gio",
+ "glib",
+ "glib-unix",
+ "groves-client",
+ "groves-core",
+ "groves-engine",
+ "groves-kernel",
+ "groves-service",
+ "rustix",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "groves-kernel"
 version = "0.1.1"
 dependencies = [
@@ -2529,6 +2548,7 @@ dependencies = [
  "alder-view",
  "groves-core",
  "groves-engine",
+ "groves-host",
  "groves-kernel",
  "groves-podman",
  "groves-service",

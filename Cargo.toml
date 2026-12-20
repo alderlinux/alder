@@ -10,6 +10,7 @@ members = [
     "crates/adapters/groves-podman",
     "crates/adapters/groves-engine",
     "crates/adapters/groves-service",
+    "crates/adapters/groves-host",
     "crates/adapters/groves-client",
     "apps/groves/app/groves-ui",
     "apps/groves/app/groves",

@@ -560,24 +560,10 @@ impl App {
                 }
             }
             Msg::Inspected(id, container_id, inspect) => {
-                if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
-                    if g.inspect_asked.as_ref() == Some(&container_id) {
-                        g.inspect_asked = None;
-                    }
-                    // An answer for a container that is no longer the grove's is not kept.
-                    if g.container.as_ref().is_some_and(|c| c.id == container_id) {
-                        g.inspected = inspect.map(|i| (container_id, *i));
-                    }
-                }
+                roster::note_inspection(&mut self.groves, &id, container_id, inspect);
             }
             Msg::Disk { container_id, rw } => {
-                if let Some(g) = self
-                    .groves
-                    .iter_mut()
-                    .find(|g| g.has_container(&container_id))
-                {
-                    g.disk_rw = rw;
-                }
+                roster::note_disk(&mut self.groves, &container_id, rw);
             }
             Msg::Updates(id, n) => {
                 if let Some(i) = self.index(&id) {
