@@ -1,4 +1,5 @@
 style = "dark"  # user
+# frost = true  # default
 accent = "ochre"  # admin
 # icon_theme = "breeze"  # default
 

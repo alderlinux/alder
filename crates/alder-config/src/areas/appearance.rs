@@ -19,6 +19,15 @@ pub static STYLE: Key = Key {
     earlier: &[],
 };
 
+/// `frost`: whether shell surfaces are translucent (the taskbar and panels).
+pub static FROST: Key = Key {
+    path: "frost",
+    kind: Kind::Bool,
+    fallback: Fallback::Bool(true),
+    description: "Whether the taskbar and panels are frosted (translucent). Off makes them opaque; windows are always opaque.",
+    earlier: &[],
+};
+
 /// `accent`: the name of one of the tokens' accents.
 pub static ACCENT: Key = Key {
     path: "accent",
@@ -109,8 +118,9 @@ pub static WALLPAPER_FILE: Key = Key {
     earlier: &[],
 };
 
-static KEYS: [Key; 13] = [
+static KEYS: [Key; 14] = [
     STYLE,
+    FROST,
     ACCENT,
     ICON_THEME,
     FONT_INTERFACE,
@@ -150,4 +160,9 @@ pub fn follows_sun(config: &Config) -> bool {
 /// The accent's name in a configuration of this area.
 pub fn accent(config: &Config) -> String {
     config.text(&ACCENT)
+}
+
+/// Whether the taskbar and panels are frosted.
+pub fn frost(config: &Config) -> bool {
+    config.bool(&FROST)
 }
