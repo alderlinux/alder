@@ -99,7 +99,8 @@ pub fn watch(conn: &gio::DBusConnection, shortcut: Shortcut, pressed: Rc<dyn Fn(
     );
     // Held for the life of the process.
     std::mem::forget(signal);
-    let watch = gio::bus_watch_name_on_connection(
+    // Not unwatched on drop: it lives as long as the process.
+    let _watch = gio::bus_watch_name_on_connection(
         conn,
         "org.kde.kglobalaccel",
         gio::BusNameWatcherFlags::NONE,
@@ -126,7 +127,6 @@ pub fn watch(conn: &gio::DBusConnection, shortcut: Shortcut, pressed: Rc<dyn Fn(
         },
         |_, _| {},
     );
-    std::mem::forget(watch);
 }
 
 #[cfg(test)]
