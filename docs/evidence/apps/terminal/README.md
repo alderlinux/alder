@@ -107,7 +107,31 @@ ALDER_TEST_GROVES=1 cargo test --locked -p alder-terminal private_bus_lookup_sta
 
 This exercised the real client against a private scripted service, including activation flags, absence, a cold empty List, transient errors before object export, delayed Running after one Start, refusal, changed identities, a short timeout and closure during a delayed reply. The simulated UI context also serves the replies. Run `ALDER_TEST_TERMINAL_FOCUS=1 cargo test --locked -p alder-terminal --features fixture unresolved_choices_keep_input_off_the_host` separately on a private display and bus for the GTK focus regression.
 
-A second check used the non-fixture binary under headless Sway with VTE, disposable home and no network. The private bus could activate only a test service, which delayed List by 750 ms and returned a running `work` with no default. Both `$SHELL` and `groves` were inert test programs. Verified the initial host accepted a test line, then pressed Ctrl+Alt+1 and typed a second line during lookup. Neither stub received that line. The new program received exactly `enter work`. Repeated with the only host child exiting during lookup: the requested tab still opened. The GTK regression also checks that explicit close cancels the unresolved request. In each run, stopped the test service and pressed Ctrl+Shift+D: the bus launched a new instance and the split received the same argv. No real Groves service, container, shell command execution or installed desktop was tested. The two-grove VM check and comparison with 16 remain #439.
+A second check used the non-fixture binary under headless Sway with VTE, disposable home and no network. The private bus could activate only a test service, which delayed List by 750 ms and returned a running `work` with no default. Both `$SHELL` and `groves` were inert test programs. Verified the initial host accepted a test line, then pressed Ctrl+Alt+1 and typed a second line during lookup. Neither stub received that line. The new program received exactly `enter work`. Repeated with the only host child exiting during lookup: the requested tab still opened. The GTK regression also checks that explicit close cancels the unresolved request. In each run, stopped the test service and pressed Ctrl+Shift+D: the bus launched a new instance and the split received the same argv. No real Groves service, container, shell command execution or installed desktop was tested. The two-grove VM check is the next section (#439).
+
+## Real groves in the dev VM (#439)
+
+Light, 1920 × 1200 VM display: [two tabs in `rust`, window maximised](vm-two-groves-light.png) (beside [16-terminal.png](../../../../design/mockups/16-terminal.png)), [cold start of a stopped default](vm-cold-start-default-light.png), [two splits on the host when the service cannot start](vm-service-unavailable-light.png).
+
+**Setup.** The dev VM disk from an earlier build (`ALDER_BUILD=main-0652367`, Fedora 45, KWin session, rootless Podman 6.2.1, SELinux enforcing), **not** an image rebuilt from this commit. `alder-terminal` and `groves` were built from this commit with `image/vm/dev-build.sh build --release` and copied into the VM's transient `/usr` overlay; `vte291-gtk4` was installed there with `dnf` (the older image lacks it). Real Podman containers: `rust` and `web` (both Fedora toolbox 45) and `badbox` (image missing). The real Groves service (`groves --gapplication-service`, D-Bus activated); Terminal ran without `--fixture`; keys were sent through QEMU's monitor. Process state is from `ps` and `podman ps`.
+
+| Case | Observed |
+| --- | --- |
+| Cold service (no owner), default `rust` stopped, first window | The bus activated Groves, `rust` went from exited to running, the tab's child was `groves enter rust`, and the prompt `[alder@rust Projects]$` showed with tab label `rust`. |
+| Service running, `rust` running, Ctrl+Shift+T and Ctrl+Shift+D | Each new tab and split was another `groves enter rust`. |
+| Default `web` running (set with `groves default set web`), first window | `groves enter web`. |
+| Service exited on idle (killed, still activatable), default `rust` stopped, another tab open in `web`, Ctrl+Shift+T | Activated a new Groves, started `rust`, new tab `groves enter rust`; the `web` tab was untouched. |
+| Service unavailable: the activation file's `Exec` target removed, so the bus answers "Could not activate remote peer: unit failed", default `rust` running | Ctrl+Shift+T and Ctrl+Shift+D each opened `/bin/bash` tabs and panes labelled "Alder (system)" with the lock, no error, and the existing grove tabs kept running. |
+
+**Not exercised.** Input typed during a slow open and the sole child exiting before another tab arrives (only the scripted checks above); a delayed `Running` against the real service; closing a waiting tab; an image rebuilt from this commit, so this is not a check of the shipped image; the first-run flow (the two-grove state was made by hand: `web` was created with Groves' Recreate button after a hand edit of `groves.json`); dark theme. No `Start` was traced on the bus: that a stopped grove was started through the service is inferred from the container state change, with the service as the only likely cause.
+
+**Findings, not fixed here.**
+
+- On a cold start the first `List` answers `No such interface "dev.alderlinux.Groves1"` for a moment, then works. Terminal's retry covered it (the tabs opened): the "transient errors before export" case, seen for real.
+- A running Groves service keeps the default it read at start: after `groves default set X` (which only writes `~/.config/groves/default-grove`), a new tab still opened in the old default until the service exited. The Groves window's own control was not tried.
+- The tab label reads "rust  rust: ~/Projects": the grove name appears as the label and again in the shell's own title, unlike 16-terminal's single name.
+- A new window opens small (about 360 × 200 logical pixels); 16-terminal is drawn at 1300 × 852.
+- Stopping a grove closes every tab inside it, and the last tab closing closes the window (TM1); a test that stops the default grove must keep a tab in another one.
 
 ## Confirm before closing (#759)
 
