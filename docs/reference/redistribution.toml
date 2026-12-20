@@ -1,6 +1,6 @@
 # The redistribution inventory of gate #1117, machine-readable. The prose, the sources and the
 # owner's checklist are in docs/redistribution.md. Written by hand on 20 December 2026 from
-# image/Containerfile at 8805ca1 and a release image built on 13 December 2026 (commit 1b270bd).
+# image/Containerfile at fa30636 and a release image built on 13 December 2026 (commit 1b270bd).
 # It is not generated and not a clearance: `decision = "pending"` means the owner has not answered.
 #
 #   where     image | installer-runtime | first-run | build-only

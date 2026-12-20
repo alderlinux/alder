@@ -8,8 +8,8 @@ Publishing the image to a public registry, or the installer ISO to a download ho
 
 | Source | What it gives | Limits |
 | --- | --- | --- |
-| [`image/Containerfile`](../image/Containerfile), [`image/kmods/build.sh`](../image/kmods/build.sh), [`image/rootfs/`](../image/rootfs/) at `8805ca1` | What the recipe installs, from which repository | A recipe, not a build |
-| A release image built locally on 13 December 2026 (commit `1b270bd`; the recipe differs from `8805ca1` by one line), read with `rpm -qa` and `ls`, no network | The real package set: 1,537 RPM entries, of which 1,501 from Fedora, 21 from RPM Fusion, 9 from negativo17, 2 kernel-module packages built in the recipe and 4 keys; the licence files actually present | One week old. Not the candidate. No file-level scan: a package's licence tag was trusted |
+| [`image/Containerfile`](../image/Containerfile), [`image/kmods/build.sh`](../image/kmods/build.sh), [`image/rootfs/`](../image/rootfs/) at `fa30636` | What the recipe installs, from which repository | A recipe, not a build |
+| A release image built locally on 13 December 2026 (commit `1b270bd`; the recipe differs from `fa30636` by one line), read with `rpm -qa` and `ls`, no network | The real package set: 1,537 RPM entries, of which 1,501 from Fedora, 21 from RPM Fusion, 9 from negativo17, 2 kernel-module packages built in the recipe and 4 keys; the licence files actually present | One week old. Not the candidate. No file-level scan: a package's licence tag was trusted |
 | [`tools/first-boot/runtime/Containerfile`](../tools/first-boot/runtime/Containerfile) and [`docs/evidence/first-boot/`](evidence/first-boot/) | The installer runtime's package list and what its screens showed | The runtime image was **not** inspected; its dependency closure is unknown here |
 | The licence texts named in each row, fetched on 20 December 2026 | The conditions | Read through a summarising fetch tool; the quotes are short |
 
