@@ -104,6 +104,7 @@ jobs:
           image/check-finalize-order.sh localhost/alder:a-release
           image/check-backup.sh localhost/alder:a-release
           image/check-media.sh localhost/alder:a-release
+          image/check-notices.sh localhost/alder:a-release
       - name: A -> B -> A, with the default Flatpaks arriving after first boot
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm" ALDER_DISPLAY=none
