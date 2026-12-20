@@ -105,12 +105,14 @@ jobs:
         run: |
           set -euo pipefail
           ref="${IMAGE}@${DIGEST}"
-          cosign sign --yes "$ref"
+          # Sigstore's public services answer 502 now and then (seen on the first run): try three times.
+          retry() { for i in 1 2 3; do "$@" && return 0; echo "attempt $i failed"; sleep $((i * 20)); done; return 1; }
+          retry cosign sign --yes "$ref"
           # The SBOM lists the packages in the image (Fedora's rpm database), from the exact bytes pushed.
           syft scan "oci-archive:${RUNNER_TEMP}/in/alder-image.tar" -o "spdx-json=${RUNNER_TEMP}/sbom.spdx.json"
           n=$(jq '[.packages[]? | select(.externalRefs[]?.referenceLocator | strings | startswith("pkg:rpm/"))] | length' "${RUNNER_TEMP}/sbom.spdx.json")
           test "$n" -gt 100 || { echo "SBOM lists only $n rpm packages"; exit 1; }
-          cosign attest --yes --type spdxjson --predicate "${RUNNER_TEMP}/sbom.spdx.json" "$ref"
+          retry cosign attest --yes --type spdxjson --predicate "${RUNNER_TEMP}/sbom.spdx.json" "$ref"
           # What a user does, with the pinned identity; and the same check with another identity must fail.
           cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null
           cosign verify-attestation --type spdxjson --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null
