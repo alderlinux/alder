@@ -94,14 +94,15 @@ def fingerprints(directory):
     return result
 
 
-def launch(directory, *, media, kvm, scsi=False):
+def launch(directory, *, media, guest, scsi=False):
+    accelerator, cpu, memory = guest.value
     store = "media-vars.fd" if media else "cold-vars.fd"
     with VARS.open("rb") as template, (directory / store).open("xb") as fresh:
         shutil.copyfileobj(template, fresh)
     args = [
         "/usr/bin/qemu-system-x86_64", "-no-user-config", "-nodefaults",
-        "-machine", "q35,accel=kvm" if kvm else "q35,accel=tcg",
-        "-cpu", "host" if kvm else "max", "-smp", "4", "-m", "32768" if kvm else "6144",
+        "-machine", f"q35,accel={accelerator}",
+        "-cpu", cpu, "-smp", "4", "-m", memory,
         "-nic", "none", "-monitor", "none", "-serial", "none", "-parallel", "none",
         "-display", "gtk,gl=off", "-device", "virtio-vga",
         "-device", "qemu-xhci", "-device", "usb-tablet",
@@ -180,7 +181,7 @@ def check_disks(directory, before, mode, *, scsi=False):
     return changed
 
 
-def rehearse(mode, iso, *, kvm=False, scsi=False):
+def rehearse(mode, iso, *, guest=review.Guest.TCG6, scsi=False):
     if os.geteuid() == 0 or os.getuid() == 0:
         raise ValueError("refusing to run as root")
     if not CODE.is_file() or not VARS.is_file():
@@ -188,7 +189,7 @@ def rehearse(mode, iso, *, kvm=False, scsi=False):
     if mode not in ("cancel", "boot"):
         raise ValueError("unknown rehearsal mode")
     identity = review.expected()
-    record = review.receipt(identity, kvm, scsi=scsi)
+    record = review.receipt(identity, guest, scsi=scsi)
     if mode == "boot":
         review.require_cancel(record)
     with tempfile.TemporaryDirectory(prefix="alder-rehearsal-", dir="/var/tmp") as temp:
@@ -209,7 +210,7 @@ def rehearse(mode, iso, *, kvm=False, scsi=False):
             print("Cancel before commitment and shut down the guest.")
         before = fingerprints(directory)
         try:
-            status = launch(directory, media=True, kvm=kvm, scsi=scsi)
+            status = launch(directory, media=True, guest=guest, scsi=scsi)
         except (review.Incomplete, KeyboardInterrupt):
             # run_vm has reaped the media guest. Preservation evidence is still
             # useful, but even a clean comparison cannot complete this run.
@@ -231,7 +232,7 @@ def rehearse(mode, iso, *, kvm=False, scsi=False):
         print("Bystander unchanged. Starting target alone with fresh firmware variables.", flush=True)
         for number in (1, 2):
             print(f"Cold boot {number}: unlock, sign in to Alder and shut down.", flush=True)
-            status = launch(directory, media=False, kvm=kvm, scsi=scsi)
+            status = launch(directory, media=False, guest=guest, scsi=scsi)
             if status:
                 raise ValueError(f"cold boot QEMU exited with status {status}")
             review.confirm("Observed unlock, ordinary Alder login and clean shutdown?", "SIGNED-IN")
@@ -246,13 +247,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("mode", choices=("cancel", "boot"))
     parser.add_argument("iso", type=Path)
-    parser.add_argument("--kvm", action="store_true", help="reviewed host CPU, 32 GiB, no fallback")
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--kvm", dest="guest", action="store_const", const=review.Guest.KVM32,
+                          help="reviewed host CPU, 32 GiB, no fallback")
+    profiles.add_argument("--kvm-6g", dest="guest", action="store_const", const=review.Guest.KVM6,
+                          help="reviewed host CPU, 6 GiB comparison, no fallback")
+    parser.set_defaults(guest=review.Guest.TCG6)
     parser.add_argument("--scsi", action="store_true", help="fixed Virtio SCSI pair; match full WWN")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGHUP, interrupt)
     try:
-        rehearse(args.mode, args.iso, kvm=args.kvm, scsi=args.scsi)
+        rehearse(args.mode, args.iso, guest=args.guest, scsi=args.scsi)
     except ValueError as error:
         sys.exit(f"FAIL: {error}")
     except (KeyboardInterrupt, review.Incomplete, OSError, subprocess.SubprocessError):

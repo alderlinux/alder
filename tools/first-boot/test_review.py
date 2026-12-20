@@ -18,13 +18,14 @@ class Review(unittest.TestCase):
         self.select.return_value = ([self.tty], [], [])
 
     def test_profile_includes_both_capacities_and_assigned_identities(self):
-        record = review.receipt(b'fixture', True, scsi=True)
+        record = review.receipt(b'fixture', review.Guest.KVM32, scsi=True)
         for name in ('TARGET', 'OTHER'):
             disk = getattr(drives, name)
             for change in ({'gib': 32}, {'wwn': '5000000000000000'},
                            {'serial': 'CHANGED'}, {'address': 2}):
                 with patch.object(drives, name, replace(disk, **change)):
-                    self.assertNotEqual(review.receipt(b'fixture', True, scsi=True), record)
+                    changed = review.receipt(b'fixture', review.Guest.KVM32, scsi=True)
+                    self.assertNotEqual(changed, record)
 
     def test_only_explicit_stage_confirmation_accepted(self):
         self.tty.readline.return_value = 'CANCELLED\n'

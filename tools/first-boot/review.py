@@ -6,12 +6,21 @@ import re
 import select
 import stat
 import sys
+from enum import Enum
 from pathlib import Path
 
 import drives
 
 EXPECTED = Path("expected.iso.txt")
 RECEIPT = Path("reviewed.cancel")
+
+
+class Guest(Enum):
+    """Fixed media and target profiles. Names are part of the cancel-v2 format."""
+
+    TCG6 = ("tcg", "max", "6144")
+    KVM6 = ("kvm", "host", "6144")
+    KVM32 = ("kvm", "host", "32768")
 
 
 class Incomplete(Exception):
@@ -41,8 +50,10 @@ def expected():
     return record
 
 
-def receipt(identity, kvm, *, scsi=False):
-    fields = ["kvm32" if kvm else "tcg6", *drives.controller(scsi)]
+def receipt(identity, guest, *, scsi=False):
+    if not isinstance(guest, Guest):
+        raise TypeError("unknown guest profile")
+    fields = [guest.name.lower(), *drives.controller(scsi)]
     for disk in (drives.TARGET, drives.OTHER):
         fields.extend([str(disk.gib), disk.device(scsi)])
     profile = hashlib.sha256("\0".join(fields).encode()).hexdigest()
