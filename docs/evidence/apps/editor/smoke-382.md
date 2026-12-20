@@ -13,12 +13,13 @@ Not KWin, not the image, not a reference machine.
 | CRLF file: edit, Ctrl+S, undo, Ctrl+S | Saved with CRLF endings; after the undo `cmp` with the original is identical. |
 | File that is not UTF-8 | Opens read-only with the banner; typing and Ctrl+S change nothing (`cmp` identical); toast "This file is read-only". `smoke-not-utf8-banner.png` |
 | Ctrl+O | The chooser opens over the window. |
-| Untitled, Ctrl+S, name, Save | The file is written and the tab becomes the file's name, "Saved". `smoke-save-as-untitled.png` |
+| Untitled, Ctrl+S, name, Save | The file is written and the tab becomes the file's name, "Saved" (seen on screen; no image kept). |
 
 Found and fixed: with a banner showing, the window left an empty band of about 180 px between the banner and
 the document strip (the banner icon's vertical expand reached the container). `window.rs` now sets
 `banner.set_vexpand(false)`.
 
 Not verified: the real portal chooser, Orca, KWin; the 17d comparison and "Use the disk's version" are
-not built (#388, #386). Key delivery by `wtype` is unreliable for the first key of an invocation and for a
-dialog that has not taken focus yet, so some runs did not reach the Save button; the runs that did, saved.
+not built (#388, #386). `wtype` drops the first key of an invocation (so tests type a throwaway first character), and in about half of
+the runs the window was not yet taking keys after two seconds (Ctrl+N did nothing, the window showed its empty
+state), so those runs never reached the dialog. The Save as path was seen to work in the runs that did.
