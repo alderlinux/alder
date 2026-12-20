@@ -211,6 +211,10 @@ pub fn inside(location: &Location, roots: &Roots) -> Option<PathBuf> {
 }
 
 /// What a path named by a process inside `grove` is, for the host: the inverse of [`inside`].
+///
+/// Right only for a grove whose Projects is not shared: with Projects shared, `<groves>/<grove>/Projects`
+/// is the host's `~/Projects` inside the grove and a different directory on the host. Use
+/// [`crate::inside_paths::resolve_inside`], which maps from the grove's definition (#1074).
 /// Total.
 ///
 /// Only the grove's own home is known to be the same place on the host, so a path under
