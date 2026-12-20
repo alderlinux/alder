@@ -69,6 +69,38 @@ class Rehearsal(unittest.TestCase):
         self.confirm.assert_called_once()
         review.require_cancel(review.receipt(self.identity, Guest.TCG6))
 
+    def test_cancel_refused_up_front_when_any_receipt_exists(self):
+        other = review.receipt(self.identity, Guest.KVM32, scsi=True)
+        kinds = ["file", "other-profile", "empty", "dangling-link", "link", "directory"]
+        for kind in kinds:
+            with self.subTest(kind):
+                review.RECEIPT.unlink(missing_ok=True)
+                if kind == "directory":
+                    review.RECEIPT.mkdir()
+                elif kind == "dangling-link":
+                    review.RECEIPT.symlink_to("nowhere")
+                elif kind == "link":
+                    review.RECEIPT.symlink_to(review.EXPECTED)
+                else:
+                    review.RECEIPT.write_bytes({"file": review.receipt(self.identity, Guest.TCG6),
+                                                "other-profile": other, "empty": b""}[kind])
+                before = (review.RECEIPT.is_symlink(), review.RECEIPT.is_dir(),
+                          None if review.RECEIPT.is_dir() or review.RECEIPT.is_symlink()
+                          else review.RECEIPT.read_bytes())
+                with patch.object(rehearse, "copy_iso") as copy, \
+                        self.assertRaisesRegex(ValueError, "one candidate and profile"):
+                    rehearse.rehearse("cancel", self.iso)
+                copy.assert_not_called()
+                self.run_vm.assert_not_called()
+                self.confirm.assert_not_called()
+                self.check_efi.assert_not_called()
+                after = (review.RECEIPT.is_symlink(), review.RECEIPT.is_dir(),
+                         None if review.RECEIPT.is_dir() or review.RECEIPT.is_symlink()
+                         else review.RECEIPT.read_bytes())
+                self.assertEqual(before, after)
+                if kind == "directory":
+                    review.RECEIPT.rmdir()
+
     def test_guest_profiles_are_not_interchangeable(self):
         for source in Guest:
             review.RECEIPT.write_bytes(review.receipt(self.identity, source, scsi=True))
@@ -121,6 +153,7 @@ class Rehearsal(unittest.TestCase):
             self.assertEqual(invocation.kwargs, {'scsi': True})
 
     def test_identity_mismatch_before_any_vm(self):
+        review.RECEIPT.unlink()
         for size, digest in [(len(self.media) + 2048, self.digest), (len(self.media), '0' * 64)]:
             review.EXPECTED.write_text(f"{size} {digest}\n")
             with self.assertRaisesRegex(ValueError, "ISO identity"):
@@ -366,6 +399,9 @@ class Rehearsal(unittest.TestCase):
 
                 self.run_vm.reset_mock()
                 self.run_vm.side_effect = change
+                review.RECEIPT.unlink(missing_ok=True)
+                if mode == "boot":
+                    review.save_cancel(review.receipt(self.identity, Guest.TCG6))
                 with self.assertRaisesRegex(ValueError, name.split(".")[0] + " changed"):
                     rehearse.rehearse(mode, self.iso)
                 self.run_vm.assert_called_once()

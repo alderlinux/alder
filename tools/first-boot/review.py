@@ -67,6 +67,13 @@ def require_cancel(record):
         raise ValueError("cancellation review mismatch")
 
 
+def refuse_existing_cancel():
+    """A cancellation needs a private directory with no receipt of any kind."""
+    if os.path.lexists(RECEIPT):
+        raise ValueError(f"{RECEIPT} already exists: one candidate and profile per private directory; "
+                         "use a fresh private directory")
+
+
 def save_cancel(record):
     fd = os.open(RECEIPT, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as file:

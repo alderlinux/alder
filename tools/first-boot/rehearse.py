@@ -192,6 +192,8 @@ def rehearse(mode, iso, *, guest=review.Guest.TCG6, scsi=False):
     record = review.receipt(identity, guest, scsi=scsi)
     if mode == "boot":
         review.require_cancel(record)
+    else:
+        review.refuse_existing_cancel()
     with tempfile.TemporaryDirectory(prefix="alder-rehearsal-", dir="/var/tmp") as temp:
         directory = Path(temp)
         with io_limit():
