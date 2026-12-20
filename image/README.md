@@ -126,6 +126,7 @@ bootc rollback       # back to A
 - `:sha-<commit>` is pushed first and never moves. Its digest is checked against `skopeo inspect` and written to the job summary.
 - The digest is signed, and gets an SBOM and a provenance attestation, before `:testing` can move ([below](#verifying-an-image)).
 - `:testing` is set last, and only if the commit it currently carries is an ancestor of this one, so a slower, older run cannot move it back.
+- Drills of consecutive merges to `main` cancel each other, so a busy day can publish nothing: run the drill by hand on `main` (`gh workflow run "update drill" --ref main`, Actions tab) and its image is published the same way.
 - A failed or cancelled drill, a pull request, or a fork never reaches the registry: the workflow starts only from a successful drill on `main`, always runs main's copy of the file, and has no credential but its own `GITHUB_TOKEN` (`packages: write`). A commit that changes nothing the drill watches (documentation only) produces no image.
 
 **The package is private until the owner (or the #1117 inventory) says otherwise.** Making it public is one step, taken by hand: Package settings, Change visibility in the package's settings on GitHub (there is no API for it). Until then `podman pull ghcr.io/alderlinux/alder:testing` needs a login.

@@ -114,11 +114,12 @@ jobs:
           image/vm/drill.sh 2>&1 | tee "$RUNNER_TEMP/drill.log"
       # What .github/workflows/publish.yml pushes. Built here, in the job that just passed, so the
       # heavy image is built once: every layer before the build marker is a cache hit from image A.
-      # Only a push to main makes it, and publish.yml (which holds the registry token) runs only
+      # Only a push to main, or a manual run on main (push runs on main are cancelled by later merges,
+      # so a manual run is the way to get an image out on a busy day), makes it, and publish.yml (which holds the registry token) runs only
       # after this workflow succeeds on main. The archive is written by `podman push`, so the layer
       # digests are fixed here and the registry receives the same bytes.
       - name: The release image to publish (main only)
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name != 'pull_request' }}
         run: |
           podman build -f image/Containerfile --build-arg "ALDER_BUILD=sha-${GITHUB_SHA}" \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
@@ -127,7 +128,7 @@ jobs:
           podman push localhost/alder:publish "oci-archive:${RUNNER_TEMP}/alder-image.tar"
           ls -l "${RUNNER_TEMP}/alder-image.tar"
       - name: Hand the image to publish.yml
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name != 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
           name: alder-image
