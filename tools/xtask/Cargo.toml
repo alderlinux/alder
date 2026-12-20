@@ -12,6 +12,7 @@ layer = "tools"
 
 [dependencies]
 alder-appearance-core = { path = "../../crates/alder-appearance-core" }
+alder-app-schemas = { path = "../../apps/schemas" }
 alder-config = { path = "../../crates/alder-config" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

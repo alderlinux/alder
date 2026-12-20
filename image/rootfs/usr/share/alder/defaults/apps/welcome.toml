@@ -1,0 +1,6 @@
+# apps/welcome.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/apps/welcome.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# Open Welcome when I sign in. The switch at the foot of the window.
+# show_at_sign_in = true

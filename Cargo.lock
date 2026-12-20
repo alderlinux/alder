@@ -53,6 +53,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-app-schemas"
+version = "0.1.0"
+dependencies = [
+ "alder-config",
+ "alder-files-model",
+ "alder-welcome-model",
+]
+
+[[package]]
 name = "alder-appearance"
 version = "0.1.0"
 dependencies = [
@@ -191,6 +200,7 @@ dependencies = [
 name = "alder-config-cli"
 version = "0.1.0"
 dependencies = [
+ "alder-app-schemas",
  "alder-appearance-core",
  "alder-config",
  "alder-config-gio",
@@ -4124,6 +4134,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "alder-app-schemas",
  "alder-appearance-core",
  "alder-config",
  "serde",
