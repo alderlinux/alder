@@ -117,24 +117,23 @@ impl Controls {
                     .with_chord(Chord::parse(key)?),
             );
         }
-        // File operations (#402): the selection's, in the listing only, so a text field keeps its keys.
-        let selected = !state.selection().is_empty();
-        for (id, title, key, needs_selection) in [
-            ("copy", "Copy", "Ctrl+C", true),
-            ("cut", "Cut", "Ctrl+X", true),
-            ("paste", "Paste", "Ctrl+V", false),
-            ("rename", "Rename", "F2", true),
-            ("trash", "Move to Trash", "Delete", true),
-            ("delete", "Delete permanently", "Shift+Delete", true),
+        // File operations (#402). Whether they apply depends on the selection, which changes
+        // without the controls being rebuilt, so `intent` asks the live selection and these
+        // are always listed.
+        for (id, title, key) in [
+            ("copy", "Copy", "Ctrl+C"),
+            ("cut", "Cut", "Ctrl+X"),
+            ("paste", "Paste", "Ctrl+V"),
+            ("rename", "Rename", "F2"),
+            ("trash", "Move to Trash", "Delete"),
+            ("delete", "Delete permanently", "Shift+Delete"),
         ] {
-            let command = Command::new(CommandId::new(id)?, title, listing.clone())?
-                .with_chord(Chord::parse(key)?);
-            let one = id != "rename" || state.selection().len() == 1;
-            commands.push(if (selected || !needs_selection) && one {
-                command
-            } else {
-                command.disabled()
-            });
+            // Paste works in an empty folder too, where nothing in the listing can have focus.
+            let context = if id == "paste" { &app } else { &listing };
+            commands.push(
+                Command::new(CommandId::new(id)?, title, context.clone())?
+                    .with_chord(Chord::parse(key)?),
+            );
         }
         if view.mode == ViewMode::List {
             for (id, title) in [
@@ -311,13 +310,18 @@ impl Controls {
                 .map(|key| here.join(&key.name))
                 .collect()
         };
+        let selected = paths();
         match id.as_str() {
-            "copy" => Some(Intent::Copy(paths())),
-            "cut" => Some(Intent::Cut(paths())),
             "paste" => Some(Intent::Paste),
-            "rename" => paths().into_iter().next().map(Intent::Rename),
-            "trash" => Some(Intent::Trash(paths())),
-            "delete" => Some(Intent::Delete(paths())),
+            _ if selected.is_empty() => None,
+            "copy" => Some(Intent::Copy(selected)),
+            "cut" => Some(Intent::Cut(selected)),
+            "rename" => match selected.as_slice() {
+                [one] => Some(Intent::Rename(one.clone())),
+                _ => None,
+            },
+            "trash" => Some(Intent::Trash(selected)),
+            "delete" => Some(Intent::Delete(selected)),
             _ => None,
         }
     }

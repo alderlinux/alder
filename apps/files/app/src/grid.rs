@@ -79,10 +79,12 @@ pub fn grid(
     selection: &gtk::SingleSelection,
     size: i32,
     menu: Option<crate::grove_row::FolderMenu>,
+    dnd: Option<crate::dnd::Hooks>,
 ) -> gtk::GridView {
     let factory = crate::listing::factory(move |entry| {
         let widget = tile(entry, size);
         crate::grove_row::bind(&widget, entry, menu.as_ref());
+        crate::dnd::bind(&widget, entry, dnd.as_ref());
         widget.upcast()
     });
     let grid = gtk::GridView::new(Some(selection.clone()), Some(factory));

@@ -571,3 +571,41 @@ fn the_copy_conflict_fixture_is_what_15d_draws() -> TestResult {
     assert!(arrived > 3 && arrived < 49, "{arrived}");
     Ok(())
 }
+
+#[test]
+fn the_keys_ask_the_live_selection_and_shift_delete_is_its_own_chord() -> TestResult {
+    use crate::controls::Controls;
+    use alder_command::{Chord, CommandId};
+    let (state, _) = crate::fixtures::home()?;
+    let crate::WindowView::Browser(view) = crate::view(&state)? else {
+        return Err("a browser".into());
+    };
+    let controls = Controls::new(&state, &view)?;
+    let intent = |id: &str| controls.intent(&state, &CommandId::new(id).expect("an id"));
+    let pictures = p("/home/rowan/Pictures");
+    assert_eq!(intent("copy"), Some(Intent::Copy(vec![pictures.clone()])));
+    assert_eq!(intent("cut"), Some(Intent::Cut(vec![pictures.clone()])));
+    assert_eq!(intent("rename"), Some(Intent::Rename(pictures.clone())));
+    assert_eq!(intent("trash"), Some(Intent::Trash(vec![pictures.clone()])));
+    assert_eq!(intent("delete"), Some(Intent::Delete(vec![pictures])));
+    assert_eq!(intent("paste"), Some(Intent::Paste));
+    // Nothing selected: nothing to copy, but paste still applies.
+    let (cleared, _) = crate::step(state.clone(), crate::Event::Select(Vec::new()));
+    let controls = Controls::new(&cleared, &view)?;
+    assert_eq!(controls.intent(&cleared, &CommandId::new("copy")?), None);
+    assert_eq!(
+        controls.intent(&cleared, &CommandId::new("paste")?),
+        Some(Intent::Paste)
+    );
+    // Delete and Shift+Delete are different keys for different things.
+    let id = |chord: &str, listing: bool| {
+        controls
+            .resolve(&Chord::parse(chord).expect("chord"), listing)
+            .map(|c| c.as_str().to_owned())
+    };
+    assert_eq!(id("Delete", true).as_deref(), Some("trash"));
+    assert_eq!(id("Shift+Delete", true).as_deref(), Some("delete"));
+    assert_eq!(id("Ctrl+V", false).as_deref(), Some("paste"));
+    assert_eq!(id("Ctrl+C", false), None);
+    Ok(())
+}

@@ -598,8 +598,10 @@ pub struct Settled {
     pub ask: Option<DeleteAsk>,
     /// Failures, in a sentence for the toast; counts, never names.
     pub failure: Option<String>,
-    /// The folder the job wrote into, to refresh.
+    /// Whether something changed in a folder, so a window should read it again.
     pub touched: bool,
+    /// Whether the journal took the job: the toast with Undo follows it.
+    pub undoable: bool,
 }
 
 /// All of Files' jobs, the clipboard and the undo journal. App-wide: it outlives every window.
@@ -724,7 +726,6 @@ impl Jobs {
     /// forgets the ones with nothing left to show.
     pub fn poll(&mut self, now: Timestamp) -> Vec<Settled> {
         let mut settled = Vec::new();
-        let mut recorded = Vec::new();
         for t in &mut self.tracked {
             if t.settled {
                 continue;
@@ -734,8 +735,6 @@ impl Jobs {
                 continue;
             };
             t.settled = true;
-            recorded.push(outcome.done.clone());
-            let failed = outcome.errors.len();
             let ask = (!outcome.no_trash.is_empty()).then(|| DeleteAsk {
                 paths: outcome.no_trash.clone(),
                 no_trash: true,
@@ -750,25 +749,26 @@ impl Jobs {
             } else if hard > 0 {
                 Some(format!(
                     "{} {} could not be done.",
-                    failed,
-                    if failed == 1 { "item" } else { "items" }
+                    hard,
+                    if hard == 1 { "item" } else { "items" }
                 ))
             } else {
                 None
             };
+            let before = self.journal.latest().cloned();
+            self.journal.record_job(&outcome.done);
+            let undoable = self.journal.latest().cloned() != before;
+            if undoable && let Ok(Some(toast)) = self.journal.toast() {
+                self.last_text = Some((toast.text.as_str().to_owned(), now));
+            }
             settled.push(Settled {
                 id: s.id,
                 phase: s.phase,
                 ask,
                 failure,
                 touched: !outcome.done.is_empty() || s.progress.is_some_and(|p| p.done > 0),
+                undoable,
             });
-        }
-        for done in recorded {
-            self.journal.record_job(&done);
-            if let Ok(Some(toast)) = self.journal.toast() {
-                self.last_text = Some((toast.text.as_str().to_owned(), now));
-            }
         }
         // A finished job with nothing undoable has nothing left to show.
         self.tracked.retain(|t| !t.settled);
@@ -843,6 +843,8 @@ pub struct JobsView {
     /// The header ring: absent when there is nothing to show.
     pub ring: Option<view::Progress>,
     pub rows: Vec<Row>,
+    /// The footer's words while a copy runs: "64 of 214 items copied · 1 waiting for you".
+    pub status: Option<view::Text>,
     /// The latest finished, undoable action, as it stays in the popover.
     pub recent: Option<Recent>,
 }
@@ -905,10 +907,7 @@ fn detail_line(s: &Snapshot, now: Timestamp) -> String {
                 .saturating_mul(1_000)
                 .checked_div(per_second)
             {
-                parts.push(
-                    quantity::remaining(Millis(left.saturating_mul(1_000)), Form::Compact)
-                        .to_string(),
-                );
+                parts.push(quantity::remaining(Millis(left), Form::Compact).to_string());
             }
         }
     } else if let Some(p) = &s.progress {
@@ -1066,12 +1065,33 @@ impl Jobs {
             }
             None if recent.is_some() => Some(view::Progress {
                 label: view::Label::new("Recent file operations")?,
-                state: view::ProgressState::Running(view::Permille::ZERO),
+                state: view::ProgressState::Running(
+                    view::Permille::of(1, 1).unwrap_or(view::Permille::ZERO),
+                ),
                 detail: None,
             }),
             None => None,
         };
-        Ok(JobsView { ring, rows, recent })
+        let status = self
+            .snapshots()
+            .iter()
+            .find(|s| s.outcome.is_none() && matches!(s.op, JobOp::Copy | JobOp::Move))
+            .and_then(|s| s.progress.map(|p| (s.op, p)))
+            .map(|(op, p)| {
+                let done = p.done.saturating_add(p.skipped);
+                let verb = if op == JobOp::Copy { "copied" } else { "moved" };
+                let mut text = format!("{done} of {} items {verb}", p.total);
+                if p.awaiting > 0 {
+                    text.push_str(&format!(" · {} waiting for you", p.awaiting));
+                }
+                view::Text::new(text)
+            });
+        Ok(JobsView {
+            ring,
+            rows,
+            status,
+            recent,
+        })
     }
 }
 
