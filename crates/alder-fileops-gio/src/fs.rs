@@ -18,9 +18,27 @@ pub struct GioFs {
     home_trash: Option<std::path::PathBuf>,
     groves: Option<std::path::PathBuf>,
     lost: crate::servers::LostPlaces,
+    /// Folders already swept of dead writers' staged copies by this adapter.
+    swept: std::collections::BTreeSet<Path>,
 }
 
 impl GioFs {
+    /// Removes the staged copies in `dir` that a killed or crashed copy left, and only those:
+    /// a file whose whole name is one [`alder_fileops::StageId`] writes, whose writer ran on this
+    /// boot in this PID namespace and is gone now, and that is the person's own plain file or
+    /// link. Anything else (a similar name, a running writer, another boot or machine) stays.
+    /// Returns how many were removed. [`copy`](Tree::copy) does this once per folder.
+    pub fn sweep_staged(&mut self, dir: &Path) -> usize {
+        match (crate::staged::me(), self.guard(dir)) {
+            (Some(here), Ok(())) => crate::staged::sweep(
+                std::path::Path::new(&dir.to_string()),
+                &here,
+                crate::details::my_uid(),
+            ),
+            _ => 0,
+        }
+    }
+
     pub fn new() -> GioFs {
         GioFs::default()
     }
@@ -35,6 +53,7 @@ impl GioFs {
             home_trash: Some(dir),
             groves: None,
             lost: crate::servers::LostPlaces::default(),
+            swept: std::collections::BTreeSet::new(),
         }
     }
 
@@ -358,10 +377,18 @@ impl Tree for GioFs {
             return Err(FsError::IsRoot);
         };
         let origin = std::path::PathBuf::from(from.to_string());
+        if self.swept.insert(parent.clone()) {
+            self.sweep_staged(&parent);
+        }
+        let here = crate::staged::me();
         let mut staged = None;
         for attempt in 0..16u32 {
-            let Ok(stage_name) = alder_fileops::Name::new(&format!(".{name}.alder-copy-{attempt}"))
-            else {
+            // Without `/proc` the name carries no identity and is never swept.
+            let text = match &here {
+                Some(id) => id.name(name.as_str(), attempt),
+                None => format!(".{name}.alder-copy-{attempt}"),
+            };
+            let Ok(stage_name) = alder_fileops::Name::new(&text) else {
                 return Err(FsError::Io);
             };
             let stage = parent.join(&stage_name);

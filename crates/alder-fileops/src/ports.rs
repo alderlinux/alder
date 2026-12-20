@@ -75,13 +75,15 @@ pub trait Tree {
     /// one. A link is copied *as a link* (the same target text, never followed); a folder is
     /// [`FsError::NotAFile`] (the job machine copies folders entry by entry).
     ///
-    /// The copy is staged: the bytes go to a hidden sibling `.<name>.alder-copy-<n>` of `to`,
+    /// The copy is staged: the bytes go to a hidden sibling of `to` named by [`StageId::name`](crate::StageId::name)
+    /// (`.<name>.alder-copy-<writer identity>-<n>`),
     /// which is synced and then renamed to `to` ([`RenameMode::NoReplace`] when `replace` is
     /// `false`, [`RenameMode::ReplaceFile`] when it is `true`). So at any cut, cancellation or
     /// failure `to` is absent (or, when replacing, holds the old file) or holds the whole new
     /// file, never a part of it, and a replacing copy never destroys the old file without a
     /// replacement. A failure other than [`FsError::Interrupted`] removes the staged file; after
-    /// `Interrupted` it may remain, as after a power cut.
+    /// `Interrupted` it may remain, as after a power cut; the real adapter sweeps such leftovers whose
+    /// writer is provably dead (#1227).
     ///
     /// The new file keeps `from`'s permission bits, modification time and extended attributes
     /// where the destination holds them (a volume without them drops them silently, except the
