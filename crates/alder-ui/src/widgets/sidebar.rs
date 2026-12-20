@@ -141,6 +141,62 @@ pub fn sidebar(
     on_select: impl Fn(&RowId) + 'static,
     on_action: impl Fn(&ActionId) + 'static,
 ) -> gtk::Widget {
+    build(view, on_select, on_action, None)
+}
+
+/// Wraps a row so a secondary click on it, or Menu or Shift+F10 with it focused, calls `menu`
+/// with the row's id and the wrapper to anchor a popover on. A disabled row is wrapped too: the
+/// click reaches the wrapper when the row itself is insensitive.
+fn with_menu(row: gtk::Widget, id: &RowId, menu: &Menu) -> gtk::Widget {
+    let wrapper = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    wrapper.append(&row);
+    let click = gtk::GestureClick::new();
+    click.set_button(gtk4::gdk::BUTTON_SECONDARY);
+    let (cb, key, target) = (Rc::clone(menu), id.clone(), wrapper.downgrade());
+    click.connect_pressed(move |gesture, _, _, _| {
+        if let Some(w) = target.upgrade()
+            && cb(&key, w.upcast_ref())
+        {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+        }
+    });
+    wrapper.add_controller(click);
+    let keys = gtk::EventControllerKey::new();
+    let (cb, key, target) = (Rc::clone(menu), id.clone(), wrapper.downgrade());
+    keys.connect_key_pressed(move |_, key_val, _, mods| {
+        let shift_f10 =
+            key_val == gtk4::gdk::Key::F10 && mods.contains(gtk4::gdk::ModifierType::SHIFT_MASK);
+        if (key_val == gtk4::gdk::Key::Menu || shift_f10)
+            && let Some(w) = target.upgrade()
+            && cb(&key, w.upcast_ref())
+        {
+            return gtk4::glib::Propagation::Stop;
+        }
+        gtk4::glib::Propagation::Proceed
+    });
+    wrapper.add_controller(keys);
+    wrapper.upcast()
+}
+
+/// [`sidebar`] where `menu` is also asked for a row's context menu; it returns whether the row
+/// has one.
+pub fn sidebar_with_menu(
+    view: &Sidebar,
+    on_select: impl Fn(&RowId) + 'static,
+    on_action: impl Fn(&ActionId) + 'static,
+    menu: impl Fn(&RowId, &gtk::Widget) -> bool + 'static,
+) -> gtk::Widget {
+    build(view, on_select, on_action, Some(Rc::new(menu)))
+}
+
+type Menu = Rc<dyn Fn(&RowId, &gtk::Widget) -> bool>;
+
+fn build(
+    view: &Sidebar,
+    on_select: impl Fn(&RowId) + 'static,
+    on_action: impl Fn(&ActionId) + 'static,
+    menu: Option<Menu>,
+) -> gtk::Widget {
     let on_select: Rc<dyn Fn(&RowId)> = Rc::new(on_select);
     let on_action: Rc<dyn Fn(&ActionId)> = Rc::new(on_action);
     let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -170,12 +226,11 @@ pub fn sidebar(
         }
         first = false;
         for r in &section.rows {
-            side.append(&row(
-                r,
-                view.selected() == Some(&r.id),
-                &on_select,
-                &on_action,
-            ));
+            let line = row(r, view.selected() == Some(&r.id), &on_select, &on_action);
+            side.append(&match &menu {
+                Some(menu) => with_menu(line, &r.id, menu),
+                None => line,
+            });
         }
     }
     side.upcast()

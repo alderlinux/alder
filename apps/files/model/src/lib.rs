@@ -1,6 +1,7 @@
 //! One Files browser. The edge runs [`Command`]s and sends back [`Event`]s; neither
 //! [`step`] nor [`view`] needs a filesystem, clock, or toolkit.
 
+pub mod bookmarks;
 pub mod controls;
 pub mod doors;
 mod empty;
@@ -192,6 +193,8 @@ pub enum Event {
     GrovesChanged(Option<Vec<Grove>>),
     /// A directory reply carries fresh volume data, not a new Groves list.
     VolumesChanged(Vec<Volume>),
+    /// The bookmarks file was read again, after a change by Files or by another program.
+    BookmarksChanged(Vec<bookmarks::Bookmark>),
     /// Replace the snapshot of sidebar inputs, including available space.
     PlacesChanged(Places),
     /// The port refused to add anything to this folder: it is read only for us.
@@ -214,6 +217,12 @@ pub enum Command {
 }
 
 impl State {
+    /// The bookmarks the sidebar shows, in file order.
+    #[must_use]
+    pub fn bookmarks(&self) -> &[bookmarks::Bookmark] {
+        &self.places.bookmarks
+    }
+
     /// The requested location, including while loading or after failure.
     pub fn current(&self) -> Option<&Path> {
         self.tab.current.as_ref()
@@ -455,6 +464,10 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
         }
         Event::VolumesChanged(volumes) => {
             state.places.volumes = volumes;
+            Command::None
+        }
+        Event::BookmarksChanged(list) => {
+            state.places.bookmarks = list;
             Command::None
         }
         Event::PlacesChanged(places) => {

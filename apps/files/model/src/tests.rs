@@ -1426,3 +1426,54 @@ fn a_folder_door_opens_a_tab_without_selecting() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn bookmarks_have_a_section_and_a_missing_one_says_so_and_still_goes_there() -> TestResult {
+    use crate::bookmarks::BookmarkFile;
+    let (home, _) = fixtures::home()?;
+    let file = BookmarkFile::parse(
+        "file:///work/Taxes%202026\nsftp://pi.local/x Pi\nfile:///mnt/stick Kingston\n",
+    );
+    let marks = file.resolve(|p| p != &Path::parse("/mnt/stick").unwrap_or_default());
+    let (state, _) = step(home, Event::BookmarksChanged(marks));
+    let controls = controls_for(&state)?;
+    let sections = controls.places.sections();
+    let section = sections
+        .iter()
+        .find(|s| {
+            s.heading
+                .as_ref()
+                .is_some_and(|h| h.as_str() == "Bookmarks")
+        })
+        .ok_or("no Bookmarks section")?;
+    let titles: Vec<_> = section.rows.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(titles, ["Taxes 2026", "Kingston"]);
+    let [there, gone] = section.rows.as_slice() else {
+        return Err("two rows".into());
+    };
+    assert!(there.enabled && gone.enabled);
+    assert_eq!(there.trailing, Trailing::None);
+    assert_eq!(gone.trailing, Trailing::Text(Text::new("Not found")));
+    assert!(gone.label.as_str().contains("not found"));
+    assert_eq!(
+        controls.place(&gone.id),
+        Some(Event::GoTo(Path::parse("/mnt/stick")?))
+    );
+    Ok(())
+}
+
+#[test]
+fn no_bookmarks_no_section_and_the_command_exists() -> TestResult {
+    let (home, _) = fixtures::home()?;
+    let controls = controls_for(&home)?;
+    assert!(
+        controls
+            .places
+            .sections()
+            .iter()
+            .all(|s| s.heading.as_ref().is_none_or(|h| h.as_str() != "Bookmarks"))
+    );
+    let id = alder_command::CommandId::new(controls::BOOKMARK_TOGGLE)?;
+    assert!(controls.keys.table().get(&id).is_some());
+    Ok(())
+}

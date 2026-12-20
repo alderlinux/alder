@@ -62,6 +62,7 @@ pub fn empty() -> Result<(State, MemFs), Box<dyn Error>> {
         volumes: fs.volumes()?,
         show_eject: true,
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        bookmarks: Vec::new(),
         trash_count: Some(u32::try_from(fs.count()?)?),
     };
     let mut state = step(no_folder(), Event::PlacesChanged(places)).0;
@@ -327,6 +328,7 @@ fn home_with(service: &FakeGroves, grove_rust: bool) -> Result<(State, MemFs), B
         volumes: fs.volumes()?,
         show_eject: true,
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        bookmarks: Vec::new(),
         trash_count: Some(u32::try_from(fs.count()?)?),
     };
     let state = step(no_folder(), Event::PlacesChanged(places)).0;
@@ -575,6 +577,7 @@ pub fn copy_conflict() -> Result<CopyConflict, Box<dyn Error>> {
         volumes: fs.volumes()?,
         show_eject: true,
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        bookmarks: Vec::new(),
         trash_count: Some(u32::try_from(fs.count()?)?),
     };
     let state = step(no_folder(), Event::PlacesChanged(places)).0;
