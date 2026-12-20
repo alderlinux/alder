@@ -121,6 +121,77 @@ fn live_shell_on_disposable_display() {
     window.close();
 }
 
+/// #758: the words reach the child as an argument vector, with no shell between.
+#[test]
+fn live_command_on_disposable_display() {
+    if std::env::var("ALDER_TEST_VTE").as_deref() != Ok("1") {
+        return;
+    }
+    gtk::init().unwrap();
+    let tokens = Tokens::load().unwrap();
+    let mut grid = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let window = gtk::Window::new();
+    window.set_default_size(720, 400);
+    window.set_child(grid.widget().as_ref());
+    window.present();
+    until("mapped", || grid.terminal.is_mapped());
+    let command = alder_terminal_model::HostCommand::new(
+        [
+            "printf", "<%s>\\n", "$HOME", "a b;id", "*", "$(id)", "`id`", "",
+        ]
+        .map(String::from)
+        .into(),
+        Some("/tmp".into()),
+    )
+    .unwrap();
+    let reports = Rc::new(RefCell::new(Vec::new()));
+    let sink = reports.clone();
+    grid.spawn(
+        Launch::command(&command),
+        Rc::new(move |event| sink.borrow_mut().push(event)),
+    )
+    .unwrap();
+    until("exit", || {
+        reports
+            .borrow()
+            .iter()
+            .any(|e| matches!(e, Report::Exited(_)))
+    });
+    let code = reports.borrow().iter().find_map(|event| match event {
+        Report::Exited(status) => status.code(),
+        _ => None,
+    });
+    assert_eq!(code, Some(0));
+    until("output", || {
+        grid.terminal
+            .text_format(Format::Text)
+            .is_some_and(|text| text.contains("<>"))
+    });
+    let text = grid.terminal.text_format(Format::Text).unwrap();
+    let shown: Vec<&str> = text.lines().filter(|l| l.starts_with('<')).collect();
+    assert_eq!(
+        shown,
+        ["<$HOME>", "<a b;id>", "<*>", "<$(id)>", "<`id`>", "<>"]
+    );
+    window.close();
+
+    // A program that is not there is a failed start, reported, not a shell's "not found".
+    let mut missing = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let command =
+        alder_terminal_model::HostCommand::new(vec!["alder-no-such-program".into()], None).unwrap();
+    let reports = Rc::new(RefCell::new(Vec::new()));
+    let sink = reports.clone();
+    missing
+        .spawn(
+            Launch::command(&command),
+            Rc::new(move |event| sink.borrow_mut().push(event)),
+        )
+        .unwrap();
+    until("spawn failure", || {
+        reports.borrow().contains(&Report::SpawnFailed)
+    });
+}
+
 fn live_search(grid: &Grid, window: &gtk::Window) {
     use crate::backend::search::{Query, find};
     let source = grid.scrollback();

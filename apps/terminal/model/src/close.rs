@@ -131,10 +131,14 @@ fn observation(
 ) -> (PaneId, Option<Foreground>) {
     (
         session.id,
-        session
-            .waiting
-            .is_none()
-            .then(|| jobs.get(&session.id).copied().unwrap_or_default()),
+        session.waiting.is_none().then(|| {
+            // A command that has ended leaves nothing to stop.
+            if session.run.is_some_and(|run| run.exit.is_some()) {
+                Foreground::Idle
+            } else {
+                jobs.get(&session.id).copied().unwrap_or_default()
+            }
+        }),
     )
 }
 

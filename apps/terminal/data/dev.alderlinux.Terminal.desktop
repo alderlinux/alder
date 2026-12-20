@@ -6,5 +6,9 @@ Exec=alder-terminal
 Icon=dev.alderlinux.Terminal
 Terminal=false
 Categories=System;TerminalEmulator;GTK;
+# What xdg-terminal-exec reads (#758): the words after this argument are the command, as `--`
+# takes them. The other X-TerminalArg* keys (title, directory, hold, app id) are left out: Terminal
+# does not take them, and xdg-terminal-exec drops its own option when the key is absent.
+X-TerminalArgExec=--
 DBusActivatable=true
 StartupNotify=true

@@ -1,6 +1,7 @@
 //! New tabs use Groves' answer, not a default inferred from tab or list order.
 use super::{
-    Command, Event, GroveInfo, GroveState, PaneId, Placement, PortError, Session, State, Target,
+    Command, Event, Exit, GroveInfo, GroveState, PaneId, Placement, PortError, Session, State,
+    Target,
 };
 use crate::menu::Selection;
 use alder_view::{Dye, Monogram, Text};
@@ -110,6 +111,12 @@ impl State {
         let Some(session) = self.session_mut(id) else {
             return Command::None;
         };
+        // A command from the command line stays, so the person can read why it did not run.
+        if let Some(run) = session.run.as_mut() {
+            run.exit.get_or_insert(Exit::NotStarted);
+            session.running = false;
+            return Command::None;
+        }
         if let Selection::Explicit(previous) = session.selection {
             let message = match &session.target {
                 Target::Host => Text::new("Cannot open Alder (system)"),

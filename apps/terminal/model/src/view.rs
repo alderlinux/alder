@@ -79,7 +79,7 @@ impl Tree {
                             .unwrap_or_default(),
                     )
                 },
-                title: session.title.clone(),
+                title: session.shown_title(),
             }),
             Self::Split(_, a, b) => {
                 a.pane_views(panes)?;
@@ -120,7 +120,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
                 title: if session.waiting.is_some() {
                     Text::new("Starting…")
                 } else {
-                    session.title.clone()
+                    session.shown_title()
                 },
                 activity: tab.activity(),
             })

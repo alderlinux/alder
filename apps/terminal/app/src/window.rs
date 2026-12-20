@@ -18,7 +18,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
-struct Window {
+pub(crate) struct Window {
     window: glib::WeakRef<adw::ApplicationWindow>,
     header: Header,
     dialog: Option<(model::CloseId, adw::Dialog)>,
@@ -192,7 +192,29 @@ fn build(
     Ok((window, driver))
 }
 
-pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
+/// The window's driver, held weakly by whatever may later hand it a command.
+pub(crate) type Handle = Weak<RefCell<Window>>;
+
+/// Run a command another launch asked for in the window that is already open (#758).
+pub(crate) fn run(handle: &Handle, command: model::HostCommand) -> bool {
+    let Some(driver) = handle.upgrade() else {
+        return false;
+    };
+    dispatch(&driver, Event::RunCommand(command));
+    let window = driver.borrow().window.upgrade();
+    if let Some(window) = window {
+        window.present();
+    }
+    true
+}
+
+/// Open the window: with the commands this launch (or an early forwarded one) carried,
+/// one tab each, else the default tab.
+pub(crate) fn present(
+    app: &adw::Application,
+    options: &super::Options,
+    commands: Vec<model::HostCommand>,
+) -> Result<Handle, String> {
     let (window, driver) = build(app, options)?;
     #[cfg(feature = "fixture")]
     if options.fixture {
@@ -221,11 +243,16 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         {
             search.replay(model::fixtures::SEARCH_OPEN);
         }
-        return Ok(());
+        return Ok(Rc::downgrade(&driver));
     }
-    dispatch(&driver, Event::NewDefaultTab);
+    if commands.is_empty() {
+        dispatch(&driver, Event::NewDefaultTab);
+    }
+    for command in commands {
+        dispatch(&driver, Event::RunCommand(command));
+    }
     window.present();
-    Ok(())
+    Ok(Rc::downgrade(&driver))
 }
 
 fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
@@ -301,11 +328,21 @@ fn session_event(id: PaneId, report: Report) -> Event {
                 None => Event::DirectoryCleared(id),
             }
         }
-        Report::Exited(_) => Event::SessionExited(id),
+        Report::Exited(status) => Event::Exited(id, exit_of(status)),
         Report::SpawnFailed => {
             tracing::warn!(?id, "could not start terminal child");
             Event::SpawnFailed(id)
         }
+    }
+}
+
+/// How the child ended, from its wait status: a code, else the signal that ended it.
+fn exit_of(status: std::process::ExitStatus) -> model::Exit {
+    use std::os::unix::process::ExitStatusExt;
+    match (status.code(), status.signal()) {
+        (Some(code), _) => model::Exit::Code(code),
+        (None, Some(signal)) => model::Exit::Signal(signal),
+        (None, None) => model::Exit::Code(-1),
     }
 }
 
@@ -499,6 +536,17 @@ fn deliver(
                 return;
             }
         }
+        Command::Run(id, command) => {
+            ui.waiting.remove(&id);
+            let launch = Launch::command(&command);
+            if let Err(error) = ui.launch(id, launch, listener(Rc::downgrade(driver), id)) {
+                // Never the command: its words are the caller's, not ours to log.
+                tracing::error!(?id, %error, "could not open tab");
+                drop(ui);
+                dispatch(driver, Event::SpawnFailed(id));
+                return;
+            }
+        }
         Command::Completed(id, block) => {
             if let Some(grid) = ui.sessions.get(&id) {
                 grid.ledger.complete(block);
@@ -627,6 +675,14 @@ impl Window {
     }
 
     fn start(&mut self, id: PaneId, target: Target, notify: Listener) -> Result<(), String> {
+        let launch = match target {
+            Target::Host => Launch::shell(),
+            Target::Grove { name, .. } => Launch::enter(&name),
+        };
+        self.launch(id, launch, notify)
+    }
+
+    fn launch(&mut self, id: PaneId, launch: Launch, notify: Listener) -> Result<(), String> {
         if !self.sessions.contains_key(&id) {
             self.add_grid(id, true)?;
         }
@@ -636,10 +692,6 @@ impl Window {
             grid.replay("", model::Foreground::Idle);
             return Ok(());
         }
-        let launch = match target {
-            Target::Host => Launch::shell(),
-            Target::Grove { name, .. } => Launch::enter(&name),
-        };
         grid.spawn(launch, notify).map_err(|e| format!("{e:?}"))?;
         grid.widget()
             .ok_or("session has no grid")?
@@ -747,7 +799,15 @@ mod tests {
             panic!("no pane")
         };
         let exited = Report::Exited(ExitStatus::from_raw(1 << 8));
-        assert_eq!(session_event(pane, exited), Event::SessionExited(pane));
+        assert_eq!(
+            session_event(pane, exited),
+            Event::Exited(pane, model::Exit::Code(1))
+        );
+        let killed = Report::Exited(ExitStatus::from_raw(9));
+        assert_eq!(
+            session_event(pane, killed),
+            Event::Exited(pane, model::Exit::Signal(9))
+        );
         assert_eq!(
             session_event(pane, Report::SpawnFailed),
             Event::SpawnFailed(pane)
