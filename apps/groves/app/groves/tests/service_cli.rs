@@ -273,7 +273,7 @@ fn run_waits_for_the_one_start_then_execs_by_id_with_streams_and_status_kept() {
 
 #[test]
 #[ignore = "needs dbus-daemon"]
-fn two_commands_at_once_make_one_start() {
+fn ga1_two_commands_at_once_make_one_start() {
     let s = Session::new("cli-two", false, true);
     s.podman()
         .start_ms
@@ -296,7 +296,7 @@ fn two_commands_at_once_make_one_start() {
 
 #[test]
 #[ignore = "needs dbus-daemon"]
-fn an_unknown_grove_is_not_found_and_a_replaced_one_is_refused_and_nothing_starts() {
+fn ga3_a_replaced_grove_is_refused_for_the_earlier_selection_and_nothing_starts() {
     let s = Session::new("cli-refuse", false, true);
     // The container was made again under the same name before the service first read Podman, and
     // the grove was selected, earlier, as OLD_ID.
