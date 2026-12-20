@@ -198,7 +198,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
             return Ok(options);
         }
         let browser = match name.as_str() {
-            "empty" => None,
+            "no-folder" => None,
+            "empty" => Some(model::fixtures::empty()),
             "home" => Some(model::fixtures::home()),
             "home-no-groves" => Some(model::fixtures::home_no_groves()),
             "project" => Some(model::fixtures::project()),
@@ -209,7 +210,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             .transpose()
             .map_err(|e| format!("--fixture {name:?}: {e}"))?
         {
-            None => (model::fixtures::empty(), None),
+            None => (model::fixtures::no_folder(), None),
             Some((state, tree)) => (state, Some(tree)),
         };
         return prepare(state, tree, scheme)
@@ -620,8 +621,10 @@ mod tests {
     #[cfg(feature = "fixture")]
     #[test]
     fn fixture_mode_selects_only_named_states() -> Result<(), String> {
-        let empty = parse(&args(&["--fixture", "empty"]))?;
+        let empty = parse(&args(&["--fixture", "no-folder"]))?;
         assert!(matches!(empty.page, Page::Empty(v) if v.title.as_str() == "No folder open"));
+        let empty_folder = parse(&args(&["--fixture", "empty"]))?;
+        assert!(matches!(empty_folder.page, Page::Browser(s, _) if s.entries().is_empty()));
         let home = parse(&args(&["--fixture", "home"]))?;
         assert!(matches!(parse(&[])?.page, Page::Live(None)));
         assert!(parse(&args(&["--fixture", "home", "/sample"])).is_err());

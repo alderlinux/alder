@@ -60,6 +60,10 @@ pub struct BrowserView {
     pub status: Status,
     /// Right-hand summary, absent without a selection.
     pub selection: Option<Selection>,
+    /// What replaces an empty listing: the empty folder, or "only hidden files".
+    pub empty: Option<EmptyState>,
+    /// Why New folder and New document are disabled here, if they are.
+    pub make_reason: Option<Text>,
 }
 
 impl BrowserView {
@@ -192,5 +196,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         now: state.listing.now,
         status: Status::new(state.entries(), volume),
         selection: Selection::new(state, &selected),
+        empty: state.empty_folder()?,
+        make_reason: state.make_reason().map(Text::new),
     })))
 }

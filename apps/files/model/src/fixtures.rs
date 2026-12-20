@@ -42,8 +42,42 @@ const GROVES: [(&str, &str, &str, char); 4] = [
 ];
 
 /// The original scaffold with no folder open.
-pub fn empty() -> State {
+pub fn no_folder() -> State {
     State::default()
+}
+
+/// `15q`: `Pictures/Trip 2027`, a folder with nothing in it, in the home of the sample desk.
+///
+/// # Errors
+/// Reports invalid fixture data or a failed listing.
+pub fn empty() -> Result<(State, MemFs), Box<dyn Error>> {
+    let fs = builder(false, true)
+        .folder(&format!("{HOME}/Pictures/Trip 2027"))
+        .finish()?;
+    let groves = sample_places(&groves())?;
+    let home = Path::parse(HOME)?;
+    let places = Places {
+        home: Some(home.clone()),
+        groves,
+        volumes: fs.volumes()?,
+        show_eject: true,
+        network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        trash_count: Some(u32::try_from(fs.count()?)?),
+    };
+    let mut state = step(no_folder(), Event::PlacesChanged(places)).0;
+    for path in [
+        "/home",
+        HOME,
+        "/home/rowan/Pictures",
+        "/home/rowan/Pictures/Trip 2027",
+    ] {
+        let (loading, Command::List(request, path)) = step(state, Event::GoTo(Path::parse(path)?))
+        else {
+            return Err("fixture did not request a listing".into());
+        };
+        state = step(loading, Event::Listed(request, Ok(listing(&fs, &path)?))).0;
+    }
+    Ok((state, fs))
 }
 
 fn tree(grove_rust: bool) -> Result<MemFs, alder_fileops::BuildError> {
@@ -222,6 +256,7 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
             used: Size::new(9_400_000_000),
             hidden: Text::new(format!("{hidden} hidden (.cargo, .rustup, …)")),
         }),
+        hidden: 0,
     })
 }
 
@@ -294,7 +329,7 @@ fn home_with(service: &FakeGroves, grove_rust: bool) -> Result<(State, MemFs), B
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
         trash_count: Some(u32::try_from(fs.count()?)?),
     };
-    let state = step(empty(), Event::PlacesChanged(places)).0;
+    let state = step(no_folder(), Event::PlacesChanged(places)).0;
     let state = visit(state, &fs, [Path::parse("/home")?, home], "Pictures")?;
     Ok((state, fs))
 }
@@ -542,7 +577,7 @@ pub fn copy_conflict() -> Result<CopyConflict, Box<dyn Error>> {
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
         trash_count: Some(u32::try_from(fs.count()?)?),
     };
-    let state = step(empty(), Event::PlacesChanged(places)).0;
+    let state = step(no_folder(), Event::PlacesChanged(places)).0;
     let state = visit(
         state,
         &fs,
@@ -604,7 +639,8 @@ pub fn grove_rust() -> Result<(State, MemFs), Box<dyn Error>> {
 /// Returns the fixture's construction error rather than substituting an empty state.
 pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
     match name {
-        "empty" => Ok(Some(empty())),
+        "no-folder" => Ok(Some(no_folder())),
+        "empty" => empty().map(|(state, _)| Some(state)),
         "home" => home().map(|(state, _)| Some(state)),
         "home-no-groves" => home_no_groves().map(|(state, _)| Some(state)),
         "grove-rust" => grove_rust().map(|(state, _)| Some(state)),

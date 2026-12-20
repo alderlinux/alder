@@ -3,6 +3,7 @@
 
 pub mod controls;
 pub mod doors;
+mod empty;
 pub mod fixtures;
 pub mod groves;
 pub mod jobs;
@@ -79,17 +80,23 @@ pub struct Listing {
     pub project: Option<project::Project>,
     /// Optional supplied home metadata, never inferred by inspecting folders.
     pub grove_notes: Option<doors::HomeNotes>,
+    /// How many entries the folder has that are not in `entries` because hidden files are not
+    /// shown: an empty listing with some is not an empty folder.
+    pub hidden: usize,
 }
 
 impl Listing {
     /// The initial local view hides dot entries and needs no per-child queries.
     pub fn local(entries: Vec<Entry>, now: Timestamp, offset: UtcOffset) -> Self {
+        let total = entries.len();
+        let entries: Vec<Item> = entries
+            .into_iter()
+            .filter(|entry| !entry.name.as_str().starts_with('.'))
+            .map(Item::from)
+            .collect();
         Self {
-            entries: entries
-                .into_iter()
-                .filter(|entry| !entry.name.as_str().starts_with('.'))
-                .map(Item::from)
-                .collect(),
+            hidden: total.saturating_sub(entries.len()),
+            entries,
             now,
             offset,
             project: None,
@@ -138,6 +145,9 @@ pub struct State {
     listing: Listing,
     selection: BTreeSet<EntryKey>,
     places: Places,
+    /// Folders where making something was refused for want of permission (#789), until
+    /// `Tree` can say so beforehand (#781).
+    refused: BTreeSet<Path>,
 }
 
 /// Inputs from the window and its adapters.
@@ -184,6 +194,8 @@ pub enum Event {
     VolumesChanged(Vec<Volume>),
     /// Replace the snapshot of sidebar inputs, including available space.
     PlacesChanged(Places),
+    /// The port refused to add anything to this folder: it is read only for us.
+    WriteRefused(Path),
 }
 
 /// At most one effect for the edge per step.
@@ -205,6 +217,38 @@ impl State {
     /// The requested location, including while loading or after failure.
     pub fn current(&self) -> Option<&Path> {
         self.tab.current.as_ref()
+    }
+
+    /// Whether New folder and New document are on offer here: until a refusal says otherwise.
+    pub fn can_make_here(&self) -> bool {
+        self.current()
+            .is_some_and(|here| !self.refused.contains(here))
+    }
+
+    /// Why they are not, as the tooltip of the disabled commands.
+    pub fn make_reason(&self) -> Option<&'static str> {
+        (!self.can_make_here())
+            .then_some("This folder is read only, so nothing can be added to it.")
+    }
+
+    /// Whether a typed name is fine for an item of this folder, or why not in one sentence.
+    /// `own` is the name the item has now. Checked as it is typed; Enter does nothing while this
+    /// says something.
+    pub fn name_refusal(&self, typed: &str, own: Option<&Name>) -> Option<jobs::RenameRefusal> {
+        let taken: BTreeSet<Name> = self
+            .entries()
+            .iter()
+            .map(|i| i.entry.name.clone())
+            .collect();
+        jobs::refusal(typed, own, &taken)
+    }
+
+    /// The names in the folder shown, for what is made next.
+    pub fn names(&self) -> BTreeSet<Name> {
+        self.entries()
+            .iter()
+            .map(|i| i.entry.name.clone())
+            .collect()
     }
 
     /// Window-wide generation, including across same-path tab switches.
@@ -417,10 +461,16 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             state.places = places;
             Command::None
         }
+        Event::WriteRefused(path) => {
+            state.refused.insert(path);
+            Command::Redraw
+        }
     };
     (state, command)
 }
 
+#[cfg(test)]
+mod create_tests;
 #[cfg(test)]
 mod jobs_tests;
 #[cfg(test)]
