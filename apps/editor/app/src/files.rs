@@ -231,10 +231,6 @@ impl Watches {
         Ok(())
     }
 
-    pub fn forget(&mut self, id: DocumentId) {
-        self.by_doc.remove(&id);
-    }
-
     pub fn retain(&mut self, keep: impl Fn(DocumentId) -> bool) {
         self.by_doc.retain(|id, _| keep(*id));
     }
@@ -519,7 +515,7 @@ mod tests {
 
     #[test]
     fn a_failed_stat_is_not_a_deletion() {
-        let mut fs = fs();
+        let fs = fs();
         assert_eq!(
             observe(&fs, &p("/home/a.txt")).map(|s| s.is_some()),
             Some(true)
@@ -557,7 +553,7 @@ mod tests {
         assert!(watches.poll().is_empty());
         fs.outside_write(&p("/home/new.md"), b"zz\n").unwrap();
         assert_eq!(watches.poll().len(), 1);
-        watches.forget(id);
+        watches.retain(|_| false);
         fs.outside_write(&p("/home/new.md"), b"zzz\n").unwrap();
         assert!(watches.poll().is_empty());
     }
