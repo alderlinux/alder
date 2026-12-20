@@ -26,17 +26,17 @@ fn main() -> ExitCode {
             ("--retry-ms", Some(v)) => retry = millis(&v).unwrap_or(retry),
             ("--podman-socket", Some(v)) => socket = Some(v.into()),
             _ => {
-                eprintln!("usage: groves-service-host [--bus-address A] [--idle-ms N] [--retry-ms N] [--podman-socket P]");
+                tracing::error!("usage: groves-service-host [--bus-address A] [--idle-ms N] [--retry-ms N] [--podman-socket P]");
                 return ExitCode::from(2);
             }
         }
     }
     let Some(paths) = groves_engine::Paths::from_env() else {
-        eprintln!("groves-service-host: HOME is not set");
+        tracing::error!("groves-service-host: HOME is not set");
         return ExitCode::from(2);
     };
     let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
-        eprintln!(
+        tracing::error!(
             "groves-service-host: XDG_RUNTIME_DIR is not set; use the logged-in user's session"
         );
         return ExitCode::from(Code::NoRuntimeDirectory.status());
