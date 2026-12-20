@@ -191,6 +191,53 @@ show = true
 | --- | --- | --- | --- | --- |
 | `git.show` | true or false | `true` | Show the project row, Git badges and ignored entries dimmed. |  |
 
+## apps/terminal.toml
+
+`~/.config/alder/apps/terminal.toml`. A complete file, every key at its default:
+
+```toml
+[tabs]
+when-stopped = "start"
+without-grove = "host"
+colour-by-grove = true
+
+[text]
+font = ""
+size = 13.5
+ligatures = true
+
+[colours]
+theme = "desk"
+
+[cursor]
+shape = "block"
+blink = false
+
+[commands]
+marks = true
+notify = true
+notify-after = 10
+
+[scrollback]
+lines = 10000
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `tabs.when-stopped` | one of `start`, `ask` | `"start"` | A tab in a stopped grove: "start" the grove, or "ask" first. |  |
+| `tabs.without-grove` | one of `host`, `groves` | `"host"` | With no grove: "host" opens Alder (system) and offers to make a grove, "groves" opens Groves. |  |
+| `tabs.colour-by-grove` | true or false | `true` | Colour the line under the current tab, and the split labels, by grove. |  |
+| `text.font` | text | `""` | The text family; empty is Alder's mono family. |  |
+| `text.size` | number, 6 to 72 | `13.5` | The text size in points. Ctrl+ and Ctrl- change one window and are not saved. |  |
+| `text.ligatures` | true or false | `true` | Draw ligatures where the font has them. |  |
+| `colours.theme` | one of `desk`, `light`, `dark` | `"desk"` | "desk" follows the desk; "light" is Alder Light; "dark" is Alder Dark. |  |
+| `cursor.shape` | one of `block`, `bar`, `underline` | `"block"` | The cursor: "block", "bar" or "underline". |  |
+| `cursor.blink` | true or false | `false` | Blink the cursor; it stops after 10 seconds without typing. |  |
+| `commands.marks` | true or false | `true` | The gutter: each command's status, and its time when over a second. |  |
+| `commands.notify` | true or false | `true` | Notify when a command finishes in a hidden tab. |  |
+| `commands.notify-after` | whole number, 0 to 86400 | `10` | Seconds a command must have run before it notifies. |  |
+| `scrollback.lines` | whole number, 0 to 1000000 | `10000` | Lines kept above the screen. |  |
+
 ## apps/welcome.toml
 
 `~/.config/alder/apps/welcome.toml`. A complete file, every key at its default:
