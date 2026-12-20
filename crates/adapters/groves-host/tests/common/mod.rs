@@ -42,6 +42,10 @@ pub struct Podman {
     pub start_noop: Arc<AtomicBool>,
     /// A start is not answered at all: the connection is closed.
     pub start_hangs_up: Arc<AtomicBool>,
+    /// A start waits (up to twenty seconds) until this is cleared.
+    pub start_gate: Arc<AtomicBool>,
+    /// Podman has no containers at all.
+    pub empty: Arc<AtomicBool>,
 }
 
 #[derive(Clone)]
@@ -51,6 +55,8 @@ struct Switches {
     replaced: Arc<AtomicBool>,
     noop: Arc<AtomicBool>,
     hangs_up: Arc<AtomicBool>,
+    gate: Arc<AtomicBool>,
+    empty: Arc<AtomicBool>,
 }
 
 impl Podman {
@@ -80,6 +86,8 @@ pub fn serve(socket: &Path, running: bool) -> Podman {
         replaced: Arc::new(AtomicBool::new(false)),
         start_noop: Arc::new(AtomicBool::new(false)),
         start_hangs_up: Arc::new(AtomicBool::new(false)),
+        start_gate: Arc::new(AtomicBool::new(false)),
+        empty: Arc::new(AtomicBool::new(false)),
     };
     let switches = Switches {
         running: podman.running.clone(),
@@ -87,6 +95,8 @@ pub fn serve(socket: &Path, running: bool) -> Podman {
         replaced: podman.replaced.clone(),
         noop: podman.start_noop.clone(),
         hangs_up: podman.start_hangs_up.clone(),
+        gate: podman.start_gate.clone(),
+        empty: podman.empty.clone(),
     };
     let (seen, down) = (podman.seen.clone(), podman.down.clone());
     std::thread::spawn(move || {
@@ -154,10 +164,14 @@ fn answer(
         (200, INFO.to_owned())
     } else if target.contains("/containers/json") {
         let state = if up { "running" } else { "exited" };
-        (
-            200,
-            swap(&LIST.replace("\"State\":\"running\"", &format!("\"State\":\"{state}\""))),
-        )
+        if switches.empty.load(Ordering::Relaxed) {
+            (200, "[]".to_owned())
+        } else {
+            (
+                200,
+                swap(&LIST.replace("\"State\":\"running\"", &format!("\"State\":\"{state}\""))),
+            )
+        }
     } else if target.contains("/images/json") {
         (200, IMAGES.to_owned())
     } else if target.contains(&format!("/containers/{gone_id}/")) {
@@ -179,6 +193,12 @@ fn answer(
     } else if method == "POST" && on_container("start") {
         if switches.hangs_up.load(Ordering::Relaxed) {
             return;
+        }
+        let waiting = std::time::Instant::now();
+        while switches.gate.load(Ordering::Relaxed)
+            && waiting.elapsed() < std::time::Duration::from_secs(20)
+        {
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
         std::thread::sleep(std::time::Duration::from_millis(
             delay.load(Ordering::Relaxed),

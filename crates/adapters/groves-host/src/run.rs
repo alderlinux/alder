@@ -93,6 +93,7 @@ struct Service {
     host: RefCell<Host<LoopMail>>,
     served: RefCell<Option<Served>>,
     published: RefCell<Vec<Entry>>,
+    revision: Cell<u64>,
     main: glib::MainLoop,
     code: Cell<Code>,
     ending: Cell<bool>,
@@ -105,6 +106,13 @@ impl Service {
         let before = self.published.replace(now.clone());
         if let Some(served) = self.served.borrow().as_ref() {
             served.announce(&snapshot::announcements(&before, &now));
+        }
+        // Whatever a snapshot shows, a job's step included, advances its revision.
+        let revision = self.host.borrow_mut().snapshot(Instant::now()).revision.0;
+        if self.revision.replace(revision) != revision {
+            if let Some(served) = self.served.borrow().as_ref() {
+                served.announce_revision(revision);
+            }
         }
     }
 
@@ -162,6 +170,7 @@ pub fn run(options: &Options) -> Code {
         )),
         served: RefCell::new(None),
         published: RefCell::new(Vec::new()),
+        revision: Cell::new(0),
         main: main.clone(),
         code: Cell::new(Code::Done),
         ending: Cell::new(false),
@@ -180,7 +189,7 @@ pub fn run(options: &Options) -> Code {
 
     // The object first, then the name.
     let s = Rc::clone(&service);
-    let served = Served::register(&connection, move |method, params| {
+    let served = Served::register(&connection, iface::VERSION, move |method, params| {
         let call = iface::parse(method, params)?;
         let reply = s
             .host
@@ -238,6 +247,7 @@ pub fn run(options: &Options) -> Code {
     let s = Rc::clone(&service);
     glib::timeout_add_local(options.tick, move || {
         let verdict = s.host.borrow_mut().tick(Instant::now());
+        s.publish();
         match verdict {
             Some(Exit::Idle) => {
                 s.quit(Code::Done);

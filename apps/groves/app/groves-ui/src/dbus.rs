@@ -37,12 +37,15 @@ impl Bridge {
         };
         let shared = self.shared.clone();
         let tx = sender.clone();
-        let served = Served::register(&conn, move |method, params| {
+        let served = Served::register(&conn, iface::WINDOW_VERSION, move |method, params| {
             // A call is activity: it restarts the idle timer (a hold taken and let go).
             drop(relm4::main_application().hold());
             let call = iface::parse(method, params)?;
             match iface::answer(&shared.borrow(), call, crate::app::new_id)? {
                 Answer::Reply(reply) => Ok(reply.to_variant()),
+                // The jobs contract (version 4) belongs to the service host: until the cutover
+                // (#960) this window serves version 3, and a caller finds the methods absent.
+                Answer::Service(_) => Err(iface::Fault::unknown_method(method)),
                 Answer::Act(act) => {
                     tx.emit(match act {
                         Act::Start(id) => Msg::Start(id),

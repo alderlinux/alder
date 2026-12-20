@@ -21,6 +21,7 @@ impl Served {
     /// The description does not parse (a defect), or the connection refuses the object.
     pub fn register(
         connection: &gio::DBusConnection,
+        version: u32,
         call: impl Fn(&str, &glib::Variant) -> Result<Option<glib::Variant>, Fault> + 'static,
     ) -> Result<Self, glib::Error> {
         let node = gio::DBusNodeInfo::for_xml(iface::XML)?;
@@ -38,8 +39,8 @@ impl Served {
                     Err(fault) => invocation.return_dbus_error(fault.name, &fault.message),
                 }
             })
-            .property(|_, _, _, _, name| match name {
-                "Version" => iface::VERSION.to_variant(),
+            .property(move |_, _, _, _, name| match name {
+                "Version" => version.to_variant(),
                 _ => ().to_variant(),
             })
             .build()?;
@@ -65,6 +66,19 @@ impl Served {
             {
                 tracing::warn!("could not emit {name}: {e}");
             }
+        }
+    }
+
+    /// Emit `Changed(revision)`: what `Snapshot` returns is not what it returned.
+    pub fn announce_revision(&self, revision: u64) {
+        if let Err(e) = self.connection.emit_signal(
+            None,
+            iface::PATH,
+            iface::INTERFACE,
+            iface::REVISION_CHANGED,
+            Some(&(revision,).to_variant()),
+        ) {
+            tracing::warn!("could not emit {}: {e}", iface::REVISION_CHANGED);
         }
     }
 
