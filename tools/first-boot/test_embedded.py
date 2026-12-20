@@ -465,6 +465,81 @@ class Embedded(unittest.TestCase):
                 self.conf.write_text(text)
                 self.rejects()
 
+    def vendor_store(self, files=("images.lock", "layers.lock")):
+        """Fedora 45's layout: the rootful vendor drop-in and an empty vendor store."""
+        dropin = self.root / "usr/share/containers/storage.rootful.conf.d"
+        dropin.mkdir(parents=True, exist_ok=True)
+        (dropin / "00-vendor-rootful.conf").write_text(
+            '[storage.options]\nadditionalimagestores = ["/usr/lib/containers/storage"]\n'
+            '[storage.options.overlay]\nmountopt = "nodev,metacopy=on"\n'
+        )
+        store = self.root / "usr/lib/containers/storage"
+        store.mkdir(parents=True, exist_ok=True)
+        for name in files:
+            (store / name).write_bytes(b"")
+        return store
+
+    def test_fedora_45_empty_vendor_store_is_accepted(self):
+        self.vendor_store()
+        self.assertEqual(verify(self.root, self.expected), (self.local, self.config))
+        self.vendor_store(files=())  # an empty directory is also empty
+
+    def test_vendor_store_must_be_provably_empty(self):
+        store = self.vendor_store()
+        (store / "overlay-images").mkdir()
+        self.rejects("additional store")
+        (store / "overlay-images").rmdir()
+        (store / "images.json").write_text("[]")
+        self.rejects("additional store")
+        (store / "images.json").unlink()
+        (store / "extra.lock").write_text("")
+        self.rejects("additional store")
+        (store / "extra.lock").unlink()
+        (store / "layers.lock").unlink()
+        (store / "layers.lock").symlink_to(self.root / "elsewhere")
+        self.rejects("additional store")
+        (store / "layers.lock").unlink()
+        self.assertEqual(verify(self.root, self.expected), (self.local, self.config))
+
+    def test_vendor_store_path_must_be_exact_and_unambiguous(self):
+        store = self.vendor_store()
+        dropin = self.root / "usr/share/containers/storage.rootful.conf.d/00-vendor-rootful.conf"
+        cases = {
+            "other path": '["/usr/lib/containers/storage2"]',
+            "trailing slash": '["/usr/lib/containers/storage/"]',
+            "two stores": '["/usr/lib/containers/storage", "/usr/lib/other"]',
+            "twice": '["/usr/lib/containers/storage", "/usr/lib/containers/storage"]',
+            "a string": '"/usr/lib/containers/storage"',
+        }
+        for name, value in cases.items():
+            with self.subTest(name):
+                dropin.write_text(
+                    f"[storage.options]\nadditionalimagestores = {value}\n"
+                )
+                self.rejects("additional store")
+        dropin.write_text(
+            '[storage.options]\nadditionalimagestores = ["/usr/lib/containers/storage"]\n'
+        )
+        # The layer-store variant is never accepted, even with the empty vendor path.
+        dropin.write_text(
+            '[storage.options]\nadditionallayerstores = ["/usr/lib/containers/storage"]\n'
+        )
+        self.rejects("additional store")
+        dropin.write_text(
+            '[storage.options]\nadditionalimagestores = ["/usr/lib/containers/storage"]\n'
+        )
+        # Missing, a symlink, or the graph root itself are ambiguous.
+        store.rename(self.root / "moved")
+        self.rejects("missing")
+        store.symlink_to(self.root / "moved")
+        self.rejects("symlink")
+        store.unlink()
+        (self.root / "moved").rename(store)
+        self.conf.write_text(
+            self.conf_text(storage_extra='graphroot = "/usr/lib/containers/storage"\n')
+        )
+        self.rejects("additional store")
+
     def test_missing_configuration_is_not_assumed(self):
         self.conf.unlink()
         self.rejects("driver")

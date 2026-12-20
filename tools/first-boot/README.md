@@ -80,7 +80,8 @@ privileges are needed for the source tests above.
    medium for the original release digest. Compare the configuration ID and
    ordered diff IDs with the builder's records and measure the largest tar
    again. A change in packaging can reintroduce a large layer even with
-   `--layers=true`. Keep artifacts private. Discard
+   `--layers=true`. The inspector accepts Fedora 45's empty vendor additional
+   store and nothing else ([Which store is checked](#which-store-is-checked), #1247). Keep artifacts private. Discard
    the builder and virtual storage even on failure. Follow the cancellation
    procedure below first.
 
@@ -97,7 +98,7 @@ never a store path. They merge that root's `storage.conf` files as
 does for uid 0 (first of `/etc/containers` and `/usr/share/containers`, then every
 `storage.rootful.conf.d` and `storage.conf.d` entry by name, `/etc` over `/usr/share`)
 and take `graphroot` from the result. They fail unless the driver is `overlay`
-and no `imagestore`, `additionalimagestores`, `additionallayerstores`,
+and no `imagestore`, `additionalimagestores` (one exception, below), `additionallayerstores`,
 `transient_store`, root user configuration, `volatile-layers.json`, `$` in the graph root, case-variant
 spelling, symlink on any path read, or mention of `CONTAINERS_STORAGE_CONF`,
 `STORAGE_OPTS` or `STORAGE_DRIVER` under `/etc` or `/usr/lib/systemd` is found.
@@ -106,11 +107,20 @@ blobs are refused, because Go would merge them, and a layer record's
 `compressed-diff-digest` must be absent or its own diff ID, because the reader
 looks layers up by digest.
 
+The one additional store accepted is the Fedora 45 default, observed on the real
+medium ([ISO 1 gate](../../docs/evidence/first-boot/iso1-gate.md), #1247): the
+rootful vendor drop-in `/usr/share/containers/storage.rootful.conf.d/00-vendor-rootful.conf`
+sets `additionalimagestores = ["/usr/lib/containers/storage"]`, and that directory holds
+only `images.lock` and `layers.lock`. The list must be exactly that one path, the
+directory must exist in the inspected root with no symlink on the way, and it must
+hold nothing but those two regular files (no `*.json`, no `overlay-*`); it must not be
+the graph root. Anything else, including a missing directory, is refused. A
+non-empty or different additional store, and any `additionallayerstores`, still fail.
+
 Not covered: the environment of the running installer process, a store
-mounted over `graphroot` at boot, and a read against the real library. The
-default `storage.conf` of the Fedora 45 live image has not been observed
-by this change; if the inspection rejects the real medium, record the rejected
-setting rather than loosening the check.
+mounted over `graphroot` at boot, and a read against the real library. If the
+inspection rejects a real medium, record the rejected setting rather than loosening
+the check.
 
 ## Diagnosing an offline deployment
 
