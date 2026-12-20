@@ -211,6 +211,17 @@ fn unpayload(variant: &glib::Variant) -> Option<model::HostCommand> {
     model::HostCommand::new(words, directory).ok()
 }
 
+/// The stylesheet and icons, once, by whichever window comes first: the first window or the
+/// quick terminal (an app action can start the process with no `activate`).
+fn ensure_style(scheme: AppScheme) {
+    thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if !DONE.replace(true) {
+        alder_ui::install_app_stylesheet(scheme);
+        #[cfg(any(debug_assertions, feature = "fixture"))]
+        alder_ui::widgets::register_dev_icons();
+    }
+}
+
 fn main() -> ExitCode {
     let _log = alder_log::init(&alder_domain::AppId::new(APP_ID));
     // The words of a command are the caller's: refuse bytes that are not text rather than
@@ -265,6 +276,7 @@ fn main() -> ExitCode {
         });
     }
     app.add_action(&run);
+    window::quick::install(&app, options.scheme);
     // This launch's own command: run here if this is the first instance, else handed over.
     early.borrow_mut().extend(options.run.take());
     if !early.borrow().is_empty()
@@ -281,9 +293,7 @@ fn main() -> ExitCode {
             active.present();
             return;
         }
-        alder_ui::install_app_stylesheet(options.scheme);
-        #[cfg(any(debug_assertions, feature = "fixture"))]
-        alder_ui::widgets::register_dev_icons();
+        ensure_style(options.scheme);
         match window::present(app, &options, early.take()) {
             Ok(handle) => *window.borrow_mut() = Some(handle),
             Err(error) => tracing::error!(%error, "cannot open Terminal"),

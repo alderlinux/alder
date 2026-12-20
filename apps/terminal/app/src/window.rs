@@ -3,6 +3,7 @@
 mod close;
 mod lookup;
 mod notifications;
+pub(crate) mod quick;
 use crate::backend::{Backend, Launch, Listener, Report, Style, vte::Grid};
 use crate::commands::Commands;
 use crate::groves;
@@ -37,6 +38,8 @@ pub(crate) struct Window {
     waiting: BTreeMap<PaneId, groves::Pending>,
     state: model::State,
     tokens: Tokens,
+    /// Set for the quick terminal (#376): the second kind of window over the same machine.
+    quick: Option<quick::Parts>,
     #[cfg(feature = "fixture")]
     fixture: bool,
 }
@@ -44,6 +47,7 @@ pub(crate) struct Window {
 fn build(
     app: &adw::Application,
     options: &super::Options,
+    quick: bool,
 ) -> Result<(adw::ApplicationWindow, Rc<RefCell<Window>>), String> {
     let commands = Commands::new().map_err(|e| e.to_string())?;
     let tokens = Tokens::load()?;
@@ -100,12 +104,18 @@ fn build(
                 }
             });
         });
-        let header = Header::new(send.clone(), menu);
-        window.set_content(Some(&alder_ui::widgets::app_window(
-            None,
-            header.handle.upcast_ref(),
-            overlay.upcast_ref(),
-        )));
+        let header = Header::new(send.clone(), menu, quick);
+        let (content, parts) = if quick {
+            let (content, parts) = quick::content(&overlay);
+            (content, Some(parts))
+        } else {
+            (overlay.clone().upcast(), None)
+        };
+        let frame = alder_ui::widgets::app_window(None, header.handle.upcast_ref(), &content);
+        if quick {
+            frame.add_css_class("terminal-quick");
+        }
+        window.set_content(Some(&frame));
         RefCell::new(Window {
             window: window.downgrade(),
             header,
@@ -125,6 +135,7 @@ fn build(
             waiting: BTreeMap::new(),
             state: options.state.clone(),
             tokens,
+            quick: parts,
             #[cfg(feature = "fixture")]
             fixture: options.fixture,
         })
@@ -215,7 +226,7 @@ pub(crate) fn present(
     options: &super::Options,
     commands: Vec<model::HostCommand>,
 ) -> Result<Handle, String> {
-    let (window, driver) = build(app, options)?;
+    let (window, driver) = build(app, options, false)?;
     #[cfg(feature = "fixture")]
     if options.fixture {
         driver.borrow_mut().show_fixture(options)?;
@@ -559,6 +570,20 @@ fn deliver(
         // tab does not depend on that child; a split does. Explicit close
         // still cancels the lookup above.
         Command::CloseWindow if matches!(ui.opening, Some((model::Placement::Tab, _))) => (),
+        // The quick terminal is hidden, not destroyed: it keeps its place and its next show
+        // starts a fresh tab if none is left.
+        Command::CloseWindow if ui.quick.is_some() => {
+            ui.cancel_reads();
+            if let Err(error) = ui.render(false) {
+                tracing::error!(%error, "cannot display Terminal");
+            }
+            let window = ui.window.upgrade();
+            drop(ui);
+            if let Some(window) = window {
+                window.set_visible(false);
+            }
+            return;
+        }
         Command::CloseWindow => {
             ui.cancel_reads();
             let window = ui.window.upgrade();
@@ -714,6 +739,12 @@ impl Window {
     }
 
     fn render(&mut self, focus: bool) -> Result<(), String> {
+        let shown = self.render_tabs(focus);
+        self.sync_footer();
+        shown
+    }
+
+    fn render_tabs(&mut self, focus: bool) -> Result<(), String> {
         match model::view(&self.state).map_err(|e| e.to_string())? {
             WindowView::Empty(view) => {
                 for page in std::mem::take(&mut self.pages).into_values() {

@@ -41,6 +41,11 @@ alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-
 "org.kde.StatusNotifierWatcher" = "alder-tray"
 "org.kde.StatusNotifierHost-<pid>" = "alder-tray"
 
+# Exception to "no app links gtk4-layer-shell" (architecture RFC): `alder-terminal` enables
+# `alder-ui`'s `shell` feature, because its quick terminal (F12) is a layer surface in the same
+# process and model as the window (Alder Terminal RFC, "The quick terminal", #376). No other app
+# does; nothing here enforces that, the review does.
+
 # Crates that may start a process (std::process::Command), each with its reason; `cargo xtask spawn`
 # fails for any other. The owners are the Launcher adapter, Groves' engine, Terminal's backend and
 # Files (its RFCs name exactly what each may start). `alder-system` and `alder-appearance` are

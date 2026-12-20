@@ -185,7 +185,7 @@ Three things are not keys. **The default grove** is Groves' setting, read throug
 
 ### The quick terminal
 
-The same process and the same model, with a second kind of window: a layer surface from the top edge, toggled by a global shortcut that KWin owns ([#376](https://github.com/alderlinux/alder/issues/376), not `astra-ok`). It makes `alder-terminal` the one app that enables `alder-ui`'s `shell` feature (the issue calls it `layer`) and so links gtk4-layer-shell, which the architecture RFC says no app does. That exception is recorded here and in `rings.toml` when #376 lands.
+The same process and the same model, with a second kind of window: a layer surface from the top edge, toggled by a global shortcut that KWin owns ([#376](https://github.com/alderlinux/alder/issues/376), not `astra-ok`). It makes `alder-terminal` the one app that enables `alder-ui`'s `shell` feature (the issue calls it `layer`) and so links gtk4-layer-shell, which the architecture RFC says no app does. That exception is recorded here and in `rings.toml` (#376). As built: F12 is registered with KWin's `kglobalaccel` by the running Terminal, as the launcher does for Super (`docs/kwin-findings.md`); the same toggle is the app action `toggle-quick`. The quick window is a second `Window` over a second `State`, created on the first toggle and hidden, not destroyed, by F12 or by its last tab closing, so its tabs survive between uses and the process stays while it exists. Unverified: F12 pressed while no Terminal process runs does nothing, because KWin has no way to start the app for a key the app registered at run time ([#1201](https://github.com/alderlinux/alder/issues/1201)).
 
 ### In the image
 
