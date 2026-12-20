@@ -113,10 +113,6 @@ pub fn update(engine: Arc<Engine>, tx: Tx, id: GroveId, name: String, start_firs
 
 pub use jobs::stop_after_update;
 
-pub fn check_updates(engine: Arc<Engine>, tx: Tx, id: GroveId, name: String) {
-    jobs::check_updates(engine, Bridge(tx), id, name);
-}
-
 /// Remove a grove; with `trash_home`, move its home to the Trash (the toolkit's library does that).
 pub fn remove(
     engine: Arc<Engine>,
@@ -216,8 +212,4 @@ pub fn save(engine: Arc<Engine>, defs: Vec<Definition>, tx: Tx) {
 
 pub fn enable_socket(tx: Tx) {
     jobs::enable_socket(Bridge(tx));
-}
-
-pub fn inspect(engine: Arc<Engine>, tx: Tx, id: GroveId, name: String, container_id: String) {
-    jobs::inspect(engine, Bridge(tx), id, name, container_id);
 }
