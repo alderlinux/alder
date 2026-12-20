@@ -25,13 +25,25 @@ privileges are needed for the source tests above.
    and pre-load `quay.io/fedora/fedora-bootc:45` locally. Only fetch upstream
    dependencies. The runtime context is just the three files in `runtime/`,
    **not** the repository or the payload source tree. Use `podman build
-   --pull=never -t localhost/alder-runtime:probe` with that directory as
+   --pull=never --layers=false -t localhost/alder-runtime:probe` with that directory as
    the context. Check the RPM versions, one matching kernel and initramfs,
    live and Anaconda dracut modules, EFI files and Anaconda default target.
-2. Separately build the verified source archive with `--pull=never --target
-   release --build-arg ALDER_BUILD=private-8198625`. Name the result
-   `localhost/alder:private-8198625` once in this fresh store. This local
-   name must match [the defaults](runtime/interactive-defaults.ks) exactly.
+2. Separately build the **release payload** from the verified source archive.
+   Keep the existing Containerfile steps as separate layers. Do **not** carry
+   the runtime's `--layers=false` over to this build: combining the package
+   transactions produced a layer over 5 GiB in the [failed 6 GiB rehearsal](../../docs/evidence/first-boot/deployment.md#deployment-space-error--december-19).
+   The [layered comparison](../../docs/evidence/first-boot/layers.md)
+   reduced that peak but **did not fix installation on its own**. These are
+   the payload arguments for reproducing it inside the disposable builder;
+   retain the reviewed dependency-only network and hostname controls:
+
+   ```text
+   --pull=never --layers=true --no-cache --iidfile /run/payload.iid
+   --target release --build-arg ALDER_BUILD=private-8198625
+   -f image/Containerfile -t localhost/alder:private-8198625 .
+   ```
+
+   Use the local name only once. It must match [the defaults](runtime/interactive-defaults.ks) exactly.
    Do not substitute a tag for a digest check. Changing revision requires
    reviewing the source archive, recipe, name, defaults and tests together.
 3. Disconnect the builder from the network. Check both manifest digests again.
@@ -53,7 +65,10 @@ privileges are needed for the source tests above.
    and compare ISO size and SHA-256 before and after transfer. Reject any
    unexplained discrepancy. In particular [check both manifest representations](../../docs/evidence/first-boot/media.md#two-manifest-representations)
    in a separate offline inspector. Never substitute a digest read from the
-   medium for the original release digest. Keep artifacts private. Discard
+   medium for the original release digest. Compare the configuration ID and
+   ordered diff IDs with the builder's records and measure the largest tar
+   again. A change in packaging can reintroduce a large layer even with
+   `--layers=true`. Keep artifacts private. Discard
    the builder and virtual storage even on failure. Follow the cancellation
    procedure below first.
 
@@ -270,8 +285,9 @@ modules and mtools on the test host (Ubuntu: gdisk, grub-common,
 grub-efi-amd64-bin, mtools). No loop devices or host mounts.
 
 Default TCG allocates 6 GiB guest RAM plus overhead. **This is not a
-validated install configuration**: the private KVM comparison failed at that
-size. With reviewed KVM access and sufficient RAM, `--kvm` explicitly selects
+validated install configuration**: both the original and separate-layer
+private KVM comparisons failed at that size. With reviewed KVM access
+and sufficient RAM, `--kvm` explicitly selects
 KVM, host CPU and 32 GiB for the installer and both target boots. No fallback.
 The independent EFI checks always use TCG. Do not treat the target disk’s
 capacity as installer scratch space. Before copying, the helper checks for
