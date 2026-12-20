@@ -1,7 +1,9 @@
 """Synthetic storage records. Never opens a machine's container store."""
 
 import base64
+import copy
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,6 +77,148 @@ class Embedded(unittest.TestCase):
         self.blob("manifest-" + self.local, local)
         self.row["big-data-digests"]["manifest"] = self.local
         (self.images / "images.json").write_bytes(encode([self.row]))
+
+    def reseat(self, config, *, source_config=None, source_size=None, local_config=None,
+               local_size=None, last=None):
+        """Replace the stored configuration (so the image ID) and rebuild both manifests.
+
+        `source_*` and `local_*` override what the manifests say about the
+        configuration; `last` replaces the final layer's diff ID in the records and
+        the local manifest only. The source manifest keeps its own final layer.
+        """
+        old = (self.config, self.manifest["config"]["size"])
+        shutil.rmtree(self.image)
+        self.config = digest(config)
+        self.image = self.images / self.config[7:]
+        self.image.mkdir()
+        self.row.update({"id": self.image.name, "big-data-digests": {}})
+        self.blob(self.config, config)
+        source = {
+            "config": {"digest": source_config or self.config,
+                       "size": len(config) if source_size is None else source_size},
+            "layers": [
+                {"mediaType": TAR, "digest": self.records[0]["diff-digest"], "size": 4},
+                {"mediaType": TAR + "+gzip", "digest": digest(b"gzip"), "size": 5},
+            ],
+        }
+        local = copy.deepcopy(source)
+        local["config"] = {"digest": local_config or self.config,
+                           "size": len(config) if local_size is None else local_size}
+        local["layers"][-1] = {"mediaType": TAR, "digest": self.records[-1]["diff-digest"], "size": 7}
+        if last:
+            self.records[-1]["diff-digest"] = local["layers"][-1]["digest"] = last
+            self.layers.write_bytes(encode(self.records))
+        self.expected = digest(encode(source))
+        self.row["digest"] = self.expected
+        self.blob("manifest-" + self.expected, encode(source))
+        self.manifest = local
+        self.save_local()
+        return old
+
+    def ids(self, *diff_ids):
+        return encode({"rootfs": {"diff_ids": list(diff_ids)}})
+
+    def test_reseat_alone_is_accepted(self):
+        first, last = (record["diff-digest"] for record in self.records)
+        self.reseat(self.ids(first, last))
+        self.assertEqual(verify(self.root, self.expected), (self.local, self.config))
+
+    def test_consistent_replacement_of_image_configuration_and_local_manifest(self):
+        first, last = (record["diff-digest"] for record in self.records)
+        old = self.manifest["config"]
+        self.reseat(self.ids(first, digest(b"other")), source_config=old["digest"],
+                    source_size=old["size"], last=digest(b"other"))
+        self.rejects("non-layer manifest difference")
+
+    def test_release_manifest_must_name_the_image_configuration(self):
+        first, last = (record["diff-digest"] for record in self.records)
+        stranger = digest(b"stranger")
+        self.reseat(self.ids(first, last), source_config=stranger, local_config=stranger)
+        self.rejects("wrong configuration$")
+
+    def test_configuration_size_in_the_manifests(self):
+        first, last = (record["diff-digest"] for record in self.records)
+        config = self.ids(first, last)
+        for size in (len(config) - 1, len(config) + 1, 0):
+            with self.subTest(size=size):
+                self.reseat(config, source_size=size, local_size=size)
+                self.rejects("wrong configuration size")
+
+    def test_configuration_diff_ids_must_match_the_layers(self):
+        first, last = (record["diff-digest"] for record in self.records)
+        self.reseat(self.ids(first, digest(b"other")))
+        self.rejects("wrong layer")
+        self.reseat(self.ids(digest(b"other"), last))
+        self.rejects("wrong layer")
+
+    def test_leading_layers_must_be_the_same_in_both_manifests(self):
+        self.manifest["layers"][0]["size"] = 5
+        self.records[0]["diff-size"] = 5
+        self.save_local()
+        self.layers.write_bytes(encode(self.records))
+        self.rejects("unexpected layer rewrite")
+
+    def test_storage_record_count_and_identity(self):
+        extra = {"id": "c", "diff-digest": digest(b"extra"), "diff-size": 1}
+        self.rewrite_layers(lambda records: records.append(extra))
+        self.rejects("unexpected storage records")
+        self.rewrite_layers(lambda records: records.pop())
+        self.rewrite_layers(lambda records: records.pop())
+        self.rejects("unexpected storage records")
+
+    def test_duplicate_storage_record_ids(self):
+        # Two records, one identity: the count matches, the identities do not.
+        record = {"id": "a", "parent": "a", "diff-digest": self.records[1]["diff-digest"],
+                  "diff-size": 7}
+        self.layers.write_bytes(encode([record, dict(record)]))
+        self.row["layer"] = "a"
+        self.save_row()
+        self.rejects("unexpected storage records")
+        # A repeated identical record leaves the identities right and the count wrong.
+        self.row["layer"] = "b"
+        self.save_row()
+        self.layers.write_bytes(encode([*self.records, dict(self.records[1])]))
+        self.rejects("unexpected storage records")
+
+    def test_source_and_local_manifests_need_the_configuration_layer_count(self):
+        source = json.loads(self.original.read_bytes())
+        source["layers"].append(source["layers"][0])
+        data = encode(source)
+        self.expected = digest(data)
+        self.row["digest"] = self.expected
+        self.blob("manifest-" + self.expected, data)
+        self.save_local()
+        self.rejects("layer count")
+
+    def test_final_source_layer_must_be_the_gzip_descriptor(self):
+        for media in (TAR, "application/vnd.oci.image.layer.v1.tar+zstd", ""):
+            with self.subTest(media=media):
+                source = json.loads(self.original.read_bytes())
+                source["layers"][-1]["mediaType"] = media
+                data = encode(source)
+                self.expected = digest(data)
+                self.row["digest"] = self.expected
+                self.blob("manifest-" + self.expected, data)
+                self.save_local()
+                self.rejects("unexpected source format")
+
+    def test_digest_keyed_copy_of_the_local_manifest(self):
+        keyed = self.image / ("=" + base64.b64encode(("manifest-" + self.local).encode()).decode())
+        keyed.unlink()
+        self.rejects("missing store file")
+        keyed.write_bytes(b"{}")
+        self.rejects("blob mismatch")
+        self.row["big-data-digests"]["manifest-" + self.local] = digest(b"{}")
+        self.save_row()
+        self.rejects("blob mismatch")
+
+    def save_row(self):
+        (self.images / "images.json").write_bytes(encode([self.row]))
+
+    def test_image_row_must_carry_the_expected_digest(self):
+        self.row["digest"] = digest(b"another release")
+        self.save_row()
+        self.rejects("wrong payload")
 
     def test_source_is_not_the_default_manifest(self):
         self.assertNotEqual(self.local, self.expected)
