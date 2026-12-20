@@ -1,0 +1,251 @@
+# The redistribution inventory of gate #1117, machine-readable. The prose, the sources and the
+# owner's checklist are in docs/redistribution.md. Written by hand on 20 December 2026 from
+# image/Containerfile at 8805ca1 and a release image built on 13 December 2026 (commit 1b270bd).
+# It is not generated and not a clearance: `decision = "pending"` means the owner has not answered.
+#
+#   where     image | installer-runtime | first-run | build-only
+#   class     free | conditions | patent | mark | not-ours
+#   met       yes | no | partly | unclear | n/a      (are the licence's conditions met today)
+#   decision  none-needed | pending                  (pending items name their checklist letter)
+
+[[item]]
+id = "fedora-packages"
+where = "image"
+source = "Fedora 45"
+packages = ["about 1,500 packages"]
+licence = "GPL, LGPL, MIT, BSD, Apache-2.0, MPL and similar (RPM tags)"
+class = "free"
+conditions = ["licence texts", "corresponding source for GPL and LGPL binaries"]
+met = "partly"
+decision = "pending"
+checklist = "F"
+
+[[item]]
+id = "firmware"
+where = "image"
+source = "Fedora 45"
+packages = ["linux-firmware and its subpackages", "alsa-sof-firmware", "alsa-firmware", "atmel-firmware", "microcode_ctl", "nvidia-gpu-firmware"]
+licence = "LicenseRef-Fedora-Firmware (WHENCE)"
+class = "conditions"
+conditions = ["unmodified", "licence files included"]
+met = "yes"
+decision = "none-needed"
+
+[[item]]
+id = "nvidia-userspace"
+where = "image"
+source = "negativo17 fedora-nvidia"
+packages = ["nvidia-driver", "nvidia-driver-libs", "nvidia-driver-cuda", "nvidia-driver-cuda-libs", "nvidia-driver-common", "nvidia-kmod-common"]
+licence = "NVIDIA Driver License Agreement (25 February 2025), section 1.1(d)"
+licence_url = "https://www.nvidia.com/en-us/drivers/nvidia-license/"
+proprietary = true
+class = "conditions"
+conditions = ["binaries unmodified", "agreement provided to each recipient"]
+met = "yes"
+decision = "pending"
+checklist = "A"
+
+[[item]]
+id = "nvidia-kernel-modules"
+where = "image"
+source = "negativo17 nvidia-kmod source RPM, built in the kmods stage"
+packages = ["kmod-nvidia"]
+licence = "Dual MIT/GPL (modinfo)"
+class = "free"
+conditions = ["corresponding source"]
+met = "partly"
+decision = "pending"
+checklist = "F"
+
+[[item]]
+id = "broadcom-wl"
+where = "image"
+source = "RPM Fusion nonfree wl-kmod source RPM, built in the kmods stage; broadcom-wl"
+packages = ["kmod-wl", "broadcom-wl"]
+licence = "Broadcom licence: Redistributable, no modification permitted"
+licence_url = "https://sources.debian.org/data/non-free/b/broadcom-sta/6.30.223.271-23/debian/copyright"
+proprietary = true
+class = "conditions"
+conditions = ["complete and unmodified", "agreement accompanies the copy", "only for use with a Broadcom product"]
+met = "unclear"
+decision = "pending"
+checklist = "B"
+
+[[item]]
+id = "codecs"
+where = "image"
+source = "RPM Fusion free; Fedora"
+packages = ["ffmpeg", "ffmpeg-libs", "libavcodec-freeworld", "libavdevice", "x264-libs", "x265-libs", "libde265", "svt-hevc-libs", "vvdec-libs", "vvenc-libs", "gstreamer1-plugins-bad-freeworld", "gstreamer1-plugins-ugly", "libheif-freeworld", "qt-heif-image-plugin", "mesa-va-drivers-freeworld", "libfreeaptx", "pipewire-codec-aptx", "fdk-aac-free", "libldac"]
+licence = "GPL, LGPL, BSD, MIT (RPM tags)"
+class = "patent"
+conditions = ["as fedora-packages for copyright", "no patent licence accompanies them"]
+met = "n/a"
+decision = "pending"
+checklist = "C"
+
+[[item]]
+id = "openh264"
+where = "image"
+source = "Fedora's build from fedora-cisco-openh264"
+packages = ["openh264", "mozilla-openh264", "gstreamer1-plugin-openh264"]
+licence = "BSD-2-Clause; Cisco's patent cover applies only to a binary downloaded separately by the end user"
+licence_url = "https://www.openh264.org/BINARY_LICENSE.txt"
+class = "patent"
+conditions = ["no patent licence once baked into an image"]
+met = "n/a"
+decision = "pending"
+checklist = "C"
+
+[[item]]
+id = "va-api-drivers"
+where = "image"
+source = "RPM Fusion; Fedora"
+packages = ["intel-media-driver", "libva-intel-driver", "libva-nvidia-driver"]
+licence = "MIT, BSD, EPL (RPM tags)"
+class = "free"
+conditions = ["notices"]
+met = "yes"
+decision = "none-needed"
+
+[[item]]
+id = "unrar"
+where = "image"
+source = "RPM Fusion nonfree"
+packages = ["unrar"]
+licence = "RARLAB: Freeware with further limitations"
+licence_url = "https://www.rarlab.com/license.htm"
+proprietary = true
+class = "conditions"
+conditions = ["unmodified", "licence included", "not used to re-create the RAR compression algorithm"]
+met = "yes"
+decision = "pending"
+checklist = "D"
+
+[[item]]
+id = "packaged-fonts"
+where = "image"
+source = "Fedora 45"
+packages = ["google-noto-*", "rsms-inter-fonts", "jetbrains-mono-fonts", "liberation-*", "google-carlito-fonts", "google-crosextra-caladea-fonts", "dejavu-*", "urw-base35-*", "adwaita-*-fonts", "abattis-cantarell-vf-fonts"]
+licence = "OFL-1.1, Apache-2.0, Bitstream-Vera, AGPL-3.0 with font exception (RPM tags)"
+class = "free"
+conditions = ["licence text with the fonts"]
+met = "yes"
+decision = "none-needed"
+
+[[item]]
+id = "bundled-fonts"
+where = "image"
+source = "design/fonts, apps/groves/data/fonts"
+packages = ["Fraunces", "Inter (in Groves)", "JetBrains Mono (in Groves)"]
+licence = "OFL-1.1"
+class = "conditions"
+conditions = ["licence text with every copy"]
+met = "yes"
+decision = "none-needed"
+
+[[item]]
+id = "alder"
+where = "image"
+source = "this repository"
+packages = ["alder-* binaries", "groves", "theme files", "wallpapers", "the mark", "icons"]
+licence = "GPL-3.0-only; artwork CC-BY-SA-4.0; tokens MIT"
+class = "free"
+conditions = ["source at the built commit"]
+met = "yes"
+decision = "none-needed"
+
+[[item]]
+id = "linked-crates-and-lucide"
+where = "image"
+source = "crates.io (Cargo.lock); design/assets/symbolic"
+packages = ["crates linked into Alder's binaries", "symbolic icons generated from Lucide"]
+licence = "MIT, Apache-2.0, BSD, ISC, MPL-2.0, Zlib, Unicode-3.0 (deny.toml); ISC"
+class = "conditions"
+conditions = ["copyright notices and licence texts with binary copies"]
+met = "no"
+decision = "pending"
+checklist = "E"
+issue = 1193
+
+[[item]]
+id = "distrobox-scripts"
+where = "image"
+source = "Distrobox 1.8.2.6, unmodified, compiled into Groves"
+packages = ["distrobox-init", "distrobox-export", "distrobox-host-exec"]
+licence = "GPL-3.0-only"
+class = "free"
+conditions = ["licence text", "source (the scripts are their own source)"]
+met = "yes"
+decision = "none-needed"
+
+[[item]]
+id = "fedora-marks-image"
+where = "image"
+source = "Fedora"
+packages = ["generic-logos", "generic-release", "os-release (Alder's)"]
+licence = "Fedora trademark guidelines"
+licence_url = "https://docs.fedoraproject.org/en-US/legal/trademarks/"
+class = "mark"
+conditions = ["no Fedora marks on a modified system"]
+met = "yes"
+decision = "none-needed"
+
+[[item]]
+id = "installer-runtime"
+where = "installer-runtime"
+source = "Fedora 45 (tools/first-boot/runtime/Containerfile); closure not inspected"
+packages = ["anaconda", "anaconda-webui", "cockpit-ws", "cockpit-bridge", "firefox", "gnome-kiosk", "dracut-live", "grub2", "shim", "kernel"]
+licence = "GPL, LGPL, MPL-2.0, BSD (not checked package by package)"
+class = "free"
+conditions = ["as fedora-packages"]
+met = "partly"
+decision = "pending"
+checklist = "F"
+
+[[item]]
+id = "installer-identity"
+where = "installer-runtime"
+source = "Anaconda's product name"
+packages = ["the label 'Fedora Linux 45' on the installer's screens"]
+licence = "Fedora trademark guidelines"
+licence_url = "https://docs.fedoraproject.org/en-US/legal/trademarks/"
+class = "mark"
+conditions = ["no Fedora marks on a modified system"]
+met = "no"
+decision = "pending"
+checklist = "G"
+issue = 1194
+
+[[item]]
+id = "chrome-vscode"
+where = "first-run"
+source = "Flathub wrappers; Google's and Microsoft's packages by extra-data on the user's machine"
+packages = ["com.google.Chrome", "com.visualstudio.code"]
+licence = "proprietary, not redistributable (docs/rfcs/2026-12-10-default-browser.md, 2026-12-10-vscode.md)"
+proprietary = true
+class = "not-ours"
+conditions = []
+met = "n/a"
+decision = "none-needed"
+
+[[item]]
+id = "flathub-apps"
+where = "first-run"
+source = "Flathub"
+packages = ["org.freedesktop.Platform.codecs-extra", "io.github.kolunmi.Bazaar", "org.gnome.* (15 apps)"]
+licence = "each app's own"
+class = "not-ours"
+conditions = []
+met = "n/a"
+decision = "none-needed"
+
+[[item]]
+id = "build-inputs"
+where = "build-only"
+source = "Fedora, RPM Fusion, negativo17"
+packages = ["rust", "cargo", "gcc", "kernel-devel", "nvidia-kmod and wl-kmod source RPMs", "rpmfusion-*-release", "fedora-nvidia.repo", "librsvg2-tools"]
+licence = "n/a: not distributed"
+class = "not-ours"
+conditions = []
+met = "n/a"
+decision = "none-needed"
