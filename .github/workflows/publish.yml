@@ -115,6 +115,11 @@ jobs:
         run: |
           set -euo pipefail
           syft scan "oci-archive:${RUNNER_TEMP}/in/alder-image.tar" -o "spdx-json=${RUNNER_TEMP}/sbom.spdx.json"
+          # Every file of every package is listed by default (over 16 MB, the attest action's limit):
+          # keep the packages, and the relationships between packages only.
+          f="${RUNNER_TEMP}/sbom.spdx.json"; ls -l "$f"
+          jq 'del(.files) | .relationships |= map(select((.spdxElementId | startswith("SPDXRef-File") | not) and (.relatedSpdxElement | startswith("SPDXRef-File") | not)))' "$f" > "$f.small" && mv "$f.small" "$f"
+          if [ "$(stat -c %s "$f")" -gt 15000000 ]; then jq 'del(.relationships)' "$f" > "$f.small" && mv "$f.small" "$f"; fi
           n=$(jq '[.packages[]? | select(.externalRefs[]?.referenceLocator | strings | startswith("pkg:rpm/"))] | length' "${RUNNER_TEMP}/sbom.spdx.json")
           ls -l "${RUNNER_TEMP}/sbom.spdx.json"
           test "$n" -gt 100 || { echo "SBOM lists only $n rpm packages"; exit 1; }
