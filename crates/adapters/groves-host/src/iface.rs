@@ -279,7 +279,7 @@ pub fn answer(
                 return Err(Fault::not_ready("Groves has not reached Podman yet"));
             }
             let settings = serde_json::from_str(&settings)
-                .map_err(|_| Fault::invalid("the settings are not JSON"))?;
+                .map_err(|e| Fault::invalid(&format!("the settings are not JSON: {e}")))?;
             let record = groves_core::record::Record {
                 name: name.clone(),
                 image,
@@ -317,7 +317,6 @@ fn by_name(dir: &Directory, name: &str) -> Result<GroveId, Fault> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gio::prelude::*;
     use groves_kernel::State;
     use groves_service::snapshot::state_word;
 

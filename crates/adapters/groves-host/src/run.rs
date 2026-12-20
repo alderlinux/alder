@@ -69,8 +69,11 @@ impl Code {
 #[derive(Clone)]
 struct LoopMail;
 
+/// Where an event is handled, on the loop's thread.
+type Handler = Rc<dyn Fn(Event)>;
+
 thread_local! {
-    static DISPATCH: RefCell<Option<Rc<dyn Fn(Event)>>> = const { RefCell::new(None) };
+    static DISPATCH: RefCell<Option<Handler>> = const { RefCell::new(None) };
 }
 
 impl Mailbox for LoopMail {

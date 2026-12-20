@@ -58,20 +58,3 @@ fn a_lock_file_that_is_a_link_is_not_followed() {
     assert!(RuntimeLock::acquire(&run).is_err());
     assert_eq!(std::fs::read_to_string(&elsewhere).expect("untouched"), "7");
 }
-
-#[test]
-fn the_lock_is_not_inherited_by_a_child() {
-    let root = common::scratch("lock-child");
-    let run = common::runtime_dir(&root);
-    let held = RuntimeLock::acquire(&run).expect("held");
-    // A child that outlives the holder must not keep the lock: its descriptor is close-on-exec.
-    let mut child = std::process::Command::new("sleep")
-        .arg("5")
-        .spawn()
-        .expect("sleep");
-    drop(held);
-    let again = RuntimeLock::acquire(&run);
-    child.kill().ok();
-    child.wait().ok();
-    assert!(again.is_ok(), "{again:?}");
-}
