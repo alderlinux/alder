@@ -5,6 +5,7 @@ pub mod controls;
 pub mod doors;
 pub mod fixtures;
 pub mod groves;
+pub mod jobs;
 mod messages;
 pub mod project;
 pub mod show;
@@ -419,6 +420,8 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
     (state, command)
 }
 
+#[cfg(test)]
+mod jobs_tests;
 #[cfg(test)]
 mod properties;
 #[cfg(test)]

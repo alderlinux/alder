@@ -47,6 +47,10 @@ pub fn empty() -> State {
 }
 
 fn tree(grove_rust: bool) -> Result<MemFs, alder_fileops::BuildError> {
+    builder(grove_rust, true).finish()
+}
+
+fn builder(grove_rust: bool, old_trash: bool) -> alder_fileops::MemFsBuilder {
     let mut fs = MemFs::build()
         .volume(
             "/",
@@ -161,9 +165,11 @@ fn tree(grove_rust: bool) -> Result<MemFs, alder_fileops::BuildError> {
         );
     }
     for n in 1..=12 {
-        fs = fs.trashed(&format!("{HOME}/old-{n}"), FileSpec::text(""));
+        if old_trash {
+            fs = fs.trashed(&format!("{HOME}/old-{n}"), FileSpec::text(""));
+        }
     }
-    fs.finish()
+    fs
 }
 
 /// Read folder counts from the tree. Projects' annotation is fixture data, not a
@@ -314,6 +320,151 @@ fn visit(
     Ok(step(state, Event::Select(vec![key])).0)
 }
 
+const KINGSTON_DCIM: &str = "/media/KINGSTON/DCIM/Lisbon";
+const LISBON: &str = "/home/rowan/Pictures/2026/Lisbon";
+
+/// `15d`: the sample window while a copy from the stick asks about one file.
+pub struct CopyConflict {
+    /// The folder the copy goes into, as it is part-way through.
+    pub state: State,
+    /// The tree, with the copy's effects so far.
+    pub fs: MemFs,
+    /// The job and the Trash that was undoable a moment ago.
+    pub jobs: crate::jobs::Jobs,
+    /// The time the views are drawn at.
+    pub now: Timestamp,
+    held: (crate::jobs::Job, crate::jobs::Link),
+}
+
+impl CopyConflict {
+    /// The job and its link, which the sample keeps waiting for an answer.
+    pub fn into_job(self) -> (crate::jobs::Job, crate::jobs::Link) {
+        self.held
+    }
+}
+
+/// The `15d` sample, recorded from the job machine rather than drawn: twelve files moved to the
+/// Trash two minutes ago, then a copy of the stick's photos into `Lisbon` where two names hold
+/// identical files and one holds a different file. The copy has gone on past the question and
+/// waits for its answer.
+///
+/// # Errors
+/// Reports malformed fixture data or a failed run of the sample job.
+pub fn copy_conflict() -> Result<CopyConflict, Box<dyn Error>> {
+    use crate::jobs::{Intent, Jobs, Next, Pumped};
+    use alder_fileops::job::{JobOp, Request};
+    let now = Timestamp::from_millis(NOW);
+    let mut b = builder(false, false).folder(LISBON);
+    for n in 1..=12 {
+        b = b.file(
+            &format!("{HOME}/Downloads/scan-{n}.pdf"),
+            FileSpec::text("scan"),
+        );
+    }
+    // The stick: photos 4790 to 4838, a few of them videos, 1.3 to 3.8 GB in all.
+    let mut sources = Vec::new();
+    for n in 4790..=4838u32 {
+        let (ext, bytes) = if n % 12 == 0 {
+            ("MOV", 48_000_000)
+        } else {
+            (
+                "HEIC",
+                3_100_000_u64.saturating_add(
+                    u64::from(n.checked_rem(7).unwrap_or(0)).saturating_mul(300_000),
+                ),
+            )
+        };
+        let name = format!("IMG_{n}.{ext}");
+        let modified = Mtime::new(NOW - 50_000_000);
+        b = b.file(
+            &format!("{KINGSTON_DCIM}/{name}"),
+            FileSpec::sized(Size::new(bytes)).modified(modified),
+        );
+        if matches!(n, 4790 | 4791) {
+            // The same bytes, so the same name is the same photo.
+            b = b.file(
+                &format!("{LISBON}/{name}"),
+                FileSpec::sized(Size::new(bytes)).modified(modified),
+            );
+        }
+        if n == 4821 {
+            b = b.file(
+                &format!("{LISBON}/{name}"),
+                FileSpec::sized(Size::new(3_100_000)).modified(Mtime::new(NOW - 66_000_000)),
+            );
+        }
+        sources.push(Path::parse(&format!("{KINGSTON_DCIM}/{name}"))?);
+    }
+    let mut fs = b.finish()?;
+    let mut jobs = Jobs::new();
+    let here = Path::parse(&format!("{HOME}/Downloads"))?;
+    let trash = (1..=12)
+        .map(|n| Path::parse(&format!("{HOME}/Downloads/scan-{n}.pdf")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let Next::Start(request) = jobs.intent(Intent::Trash(trash), &here) else {
+        return Err("a Trash intent starts a job".into());
+    };
+    let (mut job, link) = jobs
+        .begin(&fs, &request, Timestamp::from_millis(NOW - 125_000))
+        .map_err(|e| format!("{e:?}"))?;
+    while job.pump(&mut fs, Timestamp::from_millis(NOW - 120_000)) == Pumped::Go {}
+    link.publish(&job);
+    jobs.poll(Timestamp::from_millis(NOW - 120_000));
+    let lisbon = Path::parse(LISBON)?;
+    let request = Request {
+        op: JobOp::Copy,
+        sources,
+        destination: lisbon.clone(),
+    };
+    let (mut job, link) = jobs
+        .begin(&fs, &request, Timestamp::from_millis(NOW - 30_000))
+        .map_err(|e| format!("{e:?}"))?;
+    // Up to the question, and a little past it: the others do not wait.
+    let mut after = 0_u32;
+    for _ in 0..400 {
+        if !job.snapshot().waiting.is_empty() {
+            after = after.saturating_add(1);
+            if after > 24 {
+                break;
+            }
+        }
+        if job.pump(&mut fs, now) != Pumped::Go {
+            break;
+        }
+    }
+    link.publish(&job);
+    let groves = sample_places(&groves())?;
+    let home = Path::parse(HOME)?;
+    let places = Places {
+        home: Some(home.clone()),
+        groves,
+        volumes: fs.volumes()?,
+        show_eject: true,
+        network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        trash_count: Some(u32::try_from(fs.count()?)?),
+    };
+    let state = step(empty(), Event::PlacesChanged(places)).0;
+    let state = visit(
+        state,
+        &fs,
+        [
+            Path::parse("/home")?,
+            home.clone(),
+            home.join(&alder_fileops::Name::new("Pictures")?),
+            Path::parse("/home/rowan/Pictures/2026")?,
+            lisbon,
+        ],
+        "IMG_4790.HEIC",
+    )?;
+    Ok(CopyConflict {
+        state,
+        fs,
+        jobs,
+        now,
+        held: (job, link),
+    })
+}
+
 /// The `15b` list. Enter through Projects so Back and the path bar both work.
 ///
 /// # Errors
@@ -359,6 +510,7 @@ pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
         "home-no-groves" => home_no_groves().map(|(state, _)| Some(state)),
         "grove-rust" => grove_rust().map(|(state, _)| Some(state)),
         "project" => project().map(|(state, _)| Some(state)),
+        "copy-conflict" => copy_conflict().map(|c| Some(c.state)),
         _ => Ok(None),
     }
 }

@@ -117,6 +117,25 @@ impl Controls {
                     .with_chord(Chord::parse(key)?),
             );
         }
+        // File operations (#402): the selection's, in the listing only, so a text field keeps its keys.
+        let selected = !state.selection().is_empty();
+        for (id, title, key, needs_selection) in [
+            ("copy", "Copy", "Ctrl+C", true),
+            ("cut", "Cut", "Ctrl+X", true),
+            ("paste", "Paste", "Ctrl+V", false),
+            ("rename", "Rename", "F2", true),
+            ("trash", "Move to Trash", "Delete", true),
+            ("delete", "Delete permanently", "Shift+Delete", true),
+        ] {
+            let command = Command::new(CommandId::new(id)?, title, listing.clone())?
+                .with_chord(Chord::parse(key)?);
+            let one = id != "rename" || state.selection().len() == 1;
+            commands.push(if (selected || !needs_selection) && one {
+                command
+            } else {
+                command.disabled()
+            });
+        }
         if view.mode == ViewMode::List {
             for (id, title) in [
                 ("sort.name", "Sort by name"),
@@ -275,6 +294,32 @@ impl Controls {
     pub fn crumb(&self, index: usize) -> Option<Event> {
         let command = CommandId::new(format!("path.{index}")).ok()?;
         self.targets.get(&command).cloned().map(Event::GoTo)
+    }
+
+    /// The file operation a command asks for, on the live selection. `None` if it is not one, or
+    /// is disabled (nothing selected; Rename with several).
+    pub fn intent(&self, state: &State, id: &CommandId) -> Option<crate::jobs::Intent> {
+        use crate::jobs::Intent;
+        if !self.keys.table().get(id)?.enabled() {
+            return None;
+        }
+        let here = state.current()?;
+        let paths = || -> Vec<Path> {
+            state
+                .selection()
+                .iter()
+                .map(|key| here.join(&key.name))
+                .collect()
+        };
+        match id.as_str() {
+            "copy" => Some(Intent::Copy(paths())),
+            "cut" => Some(Intent::Cut(paths())),
+            "paste" => Some(Intent::Paste),
+            "rename" => paths().into_iter().next().map(Intent::Rename),
+            "trash" => Some(Intent::Trash(paths())),
+            "delete" => Some(Intent::Delete(paths())),
+            _ => None,
+        }
     }
 
     /// Resolve the action against the live selection, not a position captured at bind time.

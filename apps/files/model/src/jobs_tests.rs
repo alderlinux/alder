@@ -1,0 +1,573 @@
+use super::jobs::*;
+use alder_domain::{Timestamp, UtcOffset};
+use alder_fileops::job::{self, JobOp, Reply, Request};
+use alder_fileops::{
+    FileSpec, FsError, JobId, MemFs, Path, Size, Trash, Tree, VolumeSpec, WriteMode,
+};
+use alder_view::ActionId;
+use proptest::prelude::*;
+use std::error::Error;
+
+type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+
+fn p(text: &str) -> Path {
+    Path::parse(text).expect("a test path")
+}
+
+fn t(ms: u64) -> Timestamp {
+    Timestamp::from_millis(ms)
+}
+
+fn world() -> MemFs {
+    MemFs::build()
+        .volume("/", VolumeSpec::new("Laptop", Size::new(1_000_000_000)))
+        .folder("/dest")
+        .folder("/src")
+        .file("/src/a.txt", FileSpec::text("alpha"))
+        .file("/src/same.txt", FileSpec::text("same"))
+        .file("/dest/same.txt", FileSpec::text("same"))
+        .file("/src/diff.txt", FileSpec::text("new bytes"))
+        .file("/dest/diff.txt", FileSpec::text("old"))
+        .file("/src/z.txt", FileSpec::text("zeta"))
+        .finish()
+        .expect("a test world")
+}
+
+fn copy_request() -> Request {
+    Request {
+        op: JobOp::Copy,
+        sources: ["a.txt", "same.txt", "diff.txt", "z.txt"]
+            .map(|n| p(&format!("/src/{n}")))
+            .to_vec(),
+        destination: p("/dest"),
+    }
+}
+
+/// Pumps until the job waits or ends.
+fn run_to_rest(job: &mut Job, fs: &mut MemFs) -> Pumped {
+    for _ in 0..500 {
+        match job.pump(fs, t(0)) {
+            Pumped::Go => {}
+            other => return other,
+        }
+    }
+    Pumped::Go
+}
+
+fn press(question: &job::Question, id: &str, rest: bool) -> Reply {
+    job::decision(question, &ActionId::new(id).expect("an id"), rest)
+}
+
+fn text_of(fs: &MemFs, path: &str) -> String {
+    String::from_utf8(fs.read(&p(path)).expect("a file")).expect("text")
+}
+
+#[test]
+fn a_conflict_is_asked_while_the_rest_goes_on_and_identical_files_are_skipped() -> TestResult {
+    let mut fs = world();
+    let (mut job, _h, _l) =
+        start(&fs, JobId::new(1), &copy_request(), t(0)).map_err(|e| format!("{e:?}"))?;
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Waiting);
+    // The others arrived without waiting for the answer.
+    assert_eq!(text_of(&fs, "/dest/a.txt"), "alpha");
+    assert_eq!(text_of(&fs, "/dest/z.txt"), "zeta");
+    assert_eq!(text_of(&fs, "/dest/diff.txt"), "old");
+    let waiting = job.snapshot().waiting.clone();
+    assert_eq!(waiting.len(), 1);
+    let q = &waiting[0];
+    assert_eq!(q.name.as_str(), "diff.txt");
+    // Identical: skipped by content, counted, never asked.
+    let progress = job.snapshot().progress.ok_or("progress")?;
+    assert_eq!((progress.skipped, progress.awaiting), (1, 1));
+    job.receive(Message::Answer(
+        q.entry,
+        press(q, job::ACTION_KEEP_BOTH, false),
+    ));
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Over);
+    assert_eq!(text_of(&fs, "/dest/diff.txt"), "old");
+    let names: Vec<_> = fs
+        .list(&p("/dest"))?
+        .into_iter()
+        .map(|e| e.name.to_string())
+        .collect();
+    assert_eq!(names.len(), 5, "{names:?}");
+    assert_eq!(job.snapshot().phase, Phase::Finished);
+    Ok(())
+}
+
+#[test]
+fn replace_swaps_the_file_and_skip_leaves_it() -> TestResult {
+    for (button, expect) in [
+        (job::ACTION_REPLACE, "new bytes"),
+        (job::ACTION_SKIP, "old"),
+    ] {
+        let mut fs = world();
+        let (mut job, ..) =
+            start(&fs, JobId::new(1), &copy_request(), t(0)).map_err(|e| format!("{e:?}"))?;
+        assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Waiting);
+        let q = job.snapshot().waiting[0].clone();
+        job.receive(Message::Answer(q.entry, press(&q, button, false)));
+        assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Over);
+        assert_eq!(text_of(&fs, "/dest/diff.txt"), expect);
+        assert_eq!(
+            job.snapshot().skipped_by_you,
+            usize::from(button == job::ACTION_SKIP)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn do_the_same_for_the_rest_answers_later_conflicts() -> TestResult {
+    let mut fs = world();
+    for n in ["x", "y"] {
+        fs.write(
+            &p(&format!("/src/{n}.bin")),
+            n.as_bytes(),
+            WriteMode::CreateNew,
+        )?;
+        fs.write(
+            &p(&format!("/dest/{n}.bin")),
+            b"other",
+            WriteMode::CreateNew,
+        )?;
+    }
+    let mut request = copy_request();
+    request.sources.push(p("/src/x.bin"));
+    request.sources.push(p("/src/y.bin"));
+    let (mut job, ..) = start(&fs, JobId::new(1), &request, t(0)).map_err(|e| format!("{e:?}"))?;
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Waiting);
+    let q = job.snapshot().waiting[0].clone();
+    job.receive(Message::Answer(q.entry, press(&q, job::ACTION_SKIP, true)));
+    let end = run_to_rest(&mut job, &mut fs);
+    assert_eq!(end, Pumped::Over);
+    assert_eq!(text_of(&fs, "/dest/x.bin"), "other");
+    assert_eq!(text_of(&fs, "/dest/diff.txt"), "old");
+    Ok(())
+}
+
+#[test]
+fn cancel_leaves_only_whole_files_and_removes_no_source() -> TestResult {
+    let mut fs = world();
+    let (mut job, ..) =
+        start(&fs, JobId::new(1), &copy_request(), t(0)).map_err(|e| format!("{e:?}"))?;
+    // One effect, then cancel.
+    for _ in 0..3 {
+        job.pump(&mut fs, t(0));
+    }
+    job.receive(Message::Cancel);
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Over);
+    assert_eq!(job.snapshot().phase, Phase::Cancelled);
+    for e in fs.list(&p("/dest"))? {
+        assert!(
+            !e.name.as_str().starts_with('.'),
+            "a staged file is left: {}",
+            e.name
+        );
+    }
+    for n in ["a.txt", "same.txt", "diff.txt", "z.txt"] {
+        assert!(fs.stat(&p(&format!("/src/{n}"))).is_ok());
+    }
+    assert_eq!(text_of(&fs, "/dest/diff.txt"), "old");
+    Ok(())
+}
+
+#[test]
+fn a_cross_device_move_keeps_the_source_until_its_copy_is_durable() -> TestResult {
+    let mut fs = MemFs::build()
+        .volume("/", VolumeSpec::new("Laptop", Size::new(1_000_000_000)))
+        .volume(
+            "/media/stick",
+            VolumeSpec::new("STICK", Size::new(1_000_000_000)).ejectable(),
+        )
+        .file("/src/a.txt", FileSpec::text("alpha"))
+        .folder("/media/stick/in")
+        .finish()?;
+    let request = Request {
+        op: JobOp::Move,
+        sources: vec![p("/src/a.txt")],
+        destination: p("/media/stick/in"),
+    };
+    let (mut job, ..) = start(&fs, JobId::new(1), &request, t(0)).map_err(|e| format!("{e:?}"))?;
+    let mut seen_both = false;
+    while job.pump(&mut fs, t(0)) == Pumped::Go {
+        seen_both |=
+            fs.stat(&p("/src/a.txt")).is_ok() && fs.stat(&p("/media/stick/in/a.txt")).is_ok();
+    }
+    assert!(seen_both, "the source was removed before the copy existed");
+    assert!(fs.stat(&p("/src/a.txt")).is_err());
+    assert_eq!(text_of(&fs, "/media/stick/in/a.txt"), "alpha");
+    Ok(())
+}
+
+#[test]
+fn pause_stops_between_files_and_resume_goes_on() -> TestResult {
+    let mut fs = world();
+    let (mut job, ..) =
+        start(&fs, JobId::new(1), &copy_request(), t(0)).map_err(|e| format!("{e:?}"))?;
+    job.receive(Message::Pause);
+    assert_eq!(job.snapshot().phase, Phase::Paused);
+    assert_eq!(job.pump(&mut fs, t(0)), Pumped::Waiting);
+    assert!(fs.stat(&p("/dest/a.txt")).is_err());
+    job.receive(Message::Resume);
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Waiting);
+    assert_eq!(text_of(&fs, "/dest/a.txt"), "alpha");
+    Ok(())
+}
+
+/// Runs a request to its end on a thread, as the edge does, and gives the world back.
+fn run(jobs: &mut Jobs, mut fs: MemFs, request: &Request) -> TestResult<MemFs> {
+    let (job, link) = jobs
+        .begin(&fs, request, t(0))
+        .map_err(|e| format!("{e:?}"))?;
+    let thread = std::thread::spawn(move || {
+        drive(job, &mut fs, &link, &|| Timestamp::from_millis(10_000));
+        fs
+    });
+    Ok(thread
+        .join()
+        .map_err(|e| format!("the job panicked: {e:?}"))?)
+}
+
+#[test]
+fn trash_then_undo_restores_exactly_and_refuses_when_the_world_changed() -> TestResult {
+    let mut jobs = Jobs::new();
+    let fs = world();
+    let before = fs.stat(&p("/src/a.txt"))?;
+    let mut fs = run(
+        &mut jobs,
+        fs,
+        &Request {
+            op: JobOp::Trash,
+            sources: vec![p("/src/a.txt")],
+            destination: p("/src"),
+        },
+    )?;
+    assert!(fs.stat(&p("/src/a.txt")).is_err());
+    let settled = jobs.poll(t(20_000));
+    assert_eq!(settled.len(), 1);
+    assert!(!jobs.busy());
+    let toast = jobs.toast()?.ok_or("no toast")?;
+    assert_eq!(toast.text.as_str(), "Moved 1 item to Trash");
+    assert_eq!(jobs.undo(&mut fs)?, 1);
+    assert_eq!(fs.stat(&p("/src/a.txt"))?.stamp.id, before.stamp.id);
+
+    // The same again, but something took the old place meanwhile: refused, nothing changed.
+    let mut fs = run(
+        &mut jobs,
+        fs,
+        &Request {
+            op: JobOp::Trash,
+            sources: vec![p("/src/a.txt")],
+            destination: p("/src"),
+        },
+    )?;
+    jobs.poll(t(30_000));
+    fs.write(&p("/src/a.txt"), b"someone else", WriteMode::CreateNew)?;
+    assert!(jobs.undo(&mut fs).is_err());
+    assert_eq!(text_of(&fs, "/src/a.txt"), "someone else");
+    assert_eq!(fs.items()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_same_device_move_is_undone_by_its_journal() -> TestResult {
+    let mut jobs = Jobs::new();
+    let mut fs = run(
+        &mut jobs,
+        world(),
+        &Request {
+            op: JobOp::Move,
+            sources: vec![p("/src/a.txt")],
+            destination: p("/dest"),
+        },
+    )?;
+    jobs.poll(t(20_000));
+    assert!(fs.stat(&p("/dest/a.txt")).is_ok());
+    jobs.undo(&mut fs)?;
+    assert!(fs.stat(&p("/src/a.txt")).is_ok() && fs.stat(&p("/dest/a.txt")).is_err());
+    Ok(())
+}
+
+#[test]
+fn rename_says_why_in_words_and_can_be_undone() -> TestResult {
+    let mut jobs = Jobs::new();
+    let mut fs = world();
+    let a = p("/src/a.txt");
+    assert_eq!(jobs.rename(&mut fs, &a, ""), Err(RenameRefusal::Empty));
+    assert_eq!(jobs.rename(&mut fs, &a, ".."), Err(RenameRefusal::Empty));
+    assert_eq!(
+        jobs.rename(&mut fs, &a, "x/y"),
+        Err(RenameRefusal::Separator)
+    );
+    let taken = jobs.rename(&mut fs, &a, "z.txt").expect_err("taken");
+    assert_eq!(
+        taken.to_string(),
+        "“z.txt” is already taken in this folder."
+    );
+    assert_eq!(jobs.rename(&mut fs, &a, "a.txt"), Ok(()));
+    assert_eq!(jobs.toast()?, None);
+    assert_eq!(jobs.rename(&mut fs, &a, "b.txt"), Ok(()));
+    assert_eq!(
+        jobs.toast()?.ok_or("toast")?.text.as_str(),
+        "Renamed a.txt to b.txt"
+    );
+    jobs.undo(&mut fs)?;
+    assert!(fs.stat(&a).is_ok());
+    Ok(())
+}
+
+#[test]
+fn a_view_shows_the_question_inside_the_job_and_the_ring_asks_for_attention() -> TestResult {
+    let mut jobs = Jobs::new();
+    let fs = world();
+    let (job, link) = jobs
+        .begin(&fs, &copy_request(), t(0))
+        .map_err(|e| format!("{e:?}"))?;
+    let thread = std::thread::spawn(move || {
+        let mut fs = world();
+        drive(job, &mut fs, &link, &|| Timestamp::from_millis(2_000))
+    });
+    let view = loop {
+        let v = jobs.view(t(2_000), UtcOffset::UTC)?;
+        if v.rows.iter().any(|r| r.ask.is_some()) {
+            break v;
+        }
+        std::thread::yield_now();
+    };
+    let row = view.rows.last().ok_or("no row")?;
+    let ask = row.ask.as_ref().ok_or("no ask")?;
+    assert_eq!(ask.conflict.title().as_str(), "diff.txt differs");
+    assert_eq!(
+        ask.identical.as_ref().ok_or("identical")?.as_str(),
+        "1 is identical byte for byte: it is skipped"
+    );
+    assert_eq!(ask.heading.as_str(), "1 item is already in dest");
+    assert!(matches!(
+        view.ring.as_ref().ok_or("ring")?.state,
+        alder_view::ProgressState::Attention(_)
+    ));
+    assert_eq!(ask.conflict.choices().len(), 3);
+    assert!(jobs.answer(
+        row.id,
+        &ask.question,
+        &ActionId::new(job::ACTION_KEEP_BOTH)?,
+        false
+    ));
+    let end = thread.join().map_err(|e| format!("panic: {e:?}"))?;
+    assert_eq!(end.phase, Phase::Finished);
+    Ok(())
+}
+
+#[test]
+fn delete_asks_first_and_only_its_confirm_button_makes_a_request() -> TestResult {
+    let mut jobs = Jobs::new();
+    let here = p("/src");
+    let Next::Ask(ask) = jobs.intent(Intent::Delete(vec![p("/src/a.txt")]), &here) else {
+        return Err("Shift+Delete must ask".into());
+    };
+    let dialog = ask.view()?;
+    assert_eq!(dialog.confirm().text.as_str(), "Delete permanently");
+    assert_eq!(ask.clone().answer(&ActionId::new(ACTION_KEEP)?), None);
+    assert_eq!(ask.clone().answer(&ActionId::new("anything")?), None);
+    let request = ask
+        .answer(&ActionId::new(ACTION_DELETE)?)
+        .ok_or("no request")?;
+    assert!(matches!(request.op, JobOp::Delete(_)));
+    // Delete is to the Trash and needs no question.
+    assert!(matches!(
+        jobs.intent(Intent::Trash(vec![p("/src/a.txt")]), &here),
+        Next::Start(Request {
+            op: JobOp::Trash,
+            ..
+        })
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_volume_without_a_trash_asks_before_deleting() -> TestResult {
+    let mut jobs = Jobs::new();
+    let fs = MemFs::build()
+        .volume("/", VolumeSpec::new("Laptop", Size::new(1_000_000_000)))
+        .volume(
+            "/media/net",
+            VolumeSpec::new("NET", Size::new(1_000_000)).without_trash(),
+        )
+        .file("/media/net/a.txt", FileSpec::text("a"))
+        .finish()?;
+    let fs = run(
+        &mut jobs,
+        fs,
+        &Request {
+            op: JobOp::Trash,
+            sources: vec![p("/media/net/a.txt")],
+            destination: p("/media/net"),
+        },
+    )?;
+    let settled = jobs.poll(t(1));
+    let ask = settled
+        .into_iter()
+        .next()
+        .and_then(|s| s.ask)
+        .ok_or("no question")?;
+    assert!(
+        ask.view()?
+            .title()
+            .as_str()
+            .starts_with("There is no Trash here for “a.txt”")
+    );
+    assert!(fs.stat(&p("/media/net/a.txt")).is_ok());
+    Ok(())
+}
+
+#[test]
+fn paste_copies_or_moves_into_the_folder_shown() {
+    let mut jobs = Jobs::new();
+    let here = p("/dest");
+    assert_eq!(jobs.intent(Intent::Paste, &here), Next::Nothing);
+    jobs.intent(Intent::Copy(vec![p("/src/a.txt")]), &here);
+    let Next::Start(r) = jobs.intent(Intent::Paste, &here) else {
+        panic!("copy")
+    };
+    assert_eq!((r.op, r.destination.clone()), (JobOp::Copy, here.clone()));
+    // A copy can be pasted again; a cut only once.
+    assert!(matches!(jobs.intent(Intent::Paste, &here), Next::Start(_)));
+    jobs.intent(Intent::Cut(vec![p("/src/a.txt")]), &here);
+    let Next::Start(r) = jobs.intent(Intent::Paste, &here) else {
+        panic!("move")
+    };
+    assert_eq!(r.op, JobOp::Move);
+    assert_eq!(jobs.intent(Intent::Paste, &here), Next::Nothing);
+}
+
+/// A real question from a real run, so its `offered` is the kernel's own.
+fn question(entry: u32, replace: bool, skip: bool, keep_both: bool) -> job::Question {
+    let mut fs = world();
+    let (mut job, ..) = start(&fs, JobId::new(1), &copy_request(), t(0)).expect("a job");
+    run_to_rest(&mut job, &mut fs);
+    let mut q = job.snapshot().waiting[0].clone();
+    q.entry = job::JobEntry(entry);
+    q.offered.replace = replace;
+    q.offered.skip = skip;
+    q.offered.keep_both = keep_both;
+    q
+}
+
+proptest! {
+    /// FL5 `fl5_destroying_needs_the_dialog`: a permit exists only as the answer to the question
+    /// for that entry. A Replace answer needs the Replace button of that question and carries
+    /// that entry's permit; a delete request needs the confirm button of its own dialog and
+    /// names exactly the paths it asked about; no intent starts a destroying job by itself.
+    #[test]
+    fn fl5_destroying_needs_the_dialog(
+        entry in 0u32..50,
+        flags in (prop::bool::ANY, prop::bool::ANY, prop::bool::ANY),
+        button in prop::sample::select(vec![
+            job::ACTION_SKIP, job::ACTION_REPLACE, job::ACTION_KEEP_BOTH, ACTION_DELETE,
+            ACTION_KEEP, ACTION_CANCEL, "other",
+        ]),
+        rest in prop::bool::ANY,
+        names in prop::collection::vec("[a-z]{1,6}", 0..5),
+    ) {
+        let q = question(entry, flags.0, flags.1, flags.2);
+        let id = ActionId::new(button).expect("id");
+        if let Some((answer, rest_answer)) = job::decision(&q, &id, rest) {
+            if let job::Answer::Replace(permit) = answer {
+                prop_assert_eq!(button, job::ACTION_REPLACE);
+                prop_assert!(q.offered.replace);
+                prop_assert_eq!(permit, job::ReplacePermit::Entry(q.entry));
+            }
+            if matches!(rest_answer, Some(job::Rest::Replace(_))) {
+                prop_assert!(rest && button == job::ACTION_REPLACE);
+            }
+        } else {
+            let offered = match button {
+                job::ACTION_SKIP => q.offered.skip,
+                job::ACTION_REPLACE => q.offered.replace,
+                job::ACTION_KEEP_BOTH => q.offered.keep_both,
+                _ => false,
+            };
+            prop_assert!(!offered, "an offered answer was refused");
+        }
+
+        let paths: Vec<Path> = names.iter().map(|n| p(&format!("/src/{n}"))).collect();
+        let mut jobs = Jobs::new();
+        for intent in [
+            Intent::Copy(paths.clone()), Intent::Cut(paths.clone()), Intent::Paste,
+            Intent::Trash(paths.clone()), Intent::Delete(paths.clone()),
+        ] {
+            let next = jobs.intent(intent.clone(), &p("/dest"));
+            if let Next::Start(r) = &next {
+                prop_assert!(!matches!(r.op, JobOp::Delete(_)), "{intent:?} started a delete");
+            }
+            if let (Intent::Delete(_), Next::Ask(ask)) = (&intent, &next) {
+                prop_assert_eq!(ask.paths(), paths.as_slice());
+                prop_assert!(ask.clone().answer(&id).is_some() == (button == ACTION_DELETE));
+                if let Some(r) = ask.clone().answer(&id) {
+                    prop_assert_eq!(r.sources, paths.clone());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_dropped_window_cancels_a_waiting_job() -> TestResult {
+    let mut jobs = Jobs::new();
+    let (job, link) = jobs
+        .begin(&world(), &copy_request(), t(0))
+        .map_err(|e| format!("{e:?}"))?;
+    let thread = std::thread::spawn(move || {
+        let mut fs = world();
+        drive(job, &mut fs, &link, &|| Timestamp::from_millis(1))
+    });
+    // Wait for the question, then drop every handle.
+    while !jobs.snapshots().iter().any(|s| !s.waiting.is_empty()) {
+        std::thread::yield_now();
+    }
+    drop(jobs);
+    let end = thread.join().map_err(|e| format!("panic: {e:?}"))?;
+    assert_eq!(end.phase, Phase::Cancelled);
+    let _ = FsError::Io;
+    Ok(())
+}
+
+#[test]
+fn the_copy_conflict_fixture_is_what_15d_draws() -> TestResult {
+    let c = crate::fixtures::copy_conflict()?;
+    let view = c.jobs.view(c.now, UtcOffset::UTC)?;
+    let row = view.rows.first().ok_or("no running job")?;
+    assert!(
+        row.progress
+            .label
+            .as_str()
+            .starts_with("Copying 49 items to Lisbon")
+    );
+    let ask = row.ask.as_ref().ok_or("no question")?;
+    assert_eq!(ask.conflict.title().as_str(), "IMG_4821.HEIC differs");
+    assert_eq!(ask.conflict.existing().heading.as_str(), "In Lisbon");
+    assert_eq!(ask.conflict.incoming().heading.as_str(), "From KINGSTON");
+    assert!(
+        ask.conflict
+            .existing()
+            .detail
+            .as_str()
+            .starts_with("3.1 MB")
+    );
+    assert_eq!(
+        ask.identical.as_ref().ok_or("identical")?.as_str(),
+        "2 are identical byte for byte: they are skipped"
+    );
+    let recent = view.recent.as_ref().ok_or("nothing to undo")?;
+    assert_eq!(recent.toast.text.as_str(), "Moved 12 items to Trash");
+    assert_eq!(recent.age.as_str(), "2 min ago");
+    assert!(matches!(
+        view.ring.ok_or("ring")?.state,
+        alder_view::ProgressState::Attention(_)
+    ));
+    // The copy went on past the question: some of the others have arrived.
+    let arrived = c.fs.list(&p("/home/rowan/Pictures/2026/Lisbon"))?.len();
+    assert!(arrived > 3 && arrived < 49, "{arrived}");
+    Ok(())
+}

@@ -76,8 +76,11 @@ reason = "the editor's 'changed on disk: Overwrite' handler"
 modules = ["crates/alder-fileops/src/trash.rs"]
 reason = "clearing an item that passed the 30-day limit; it checks the item is expired itself"
 [permit."DeletePermit::confirmed"]
-modules = ["crates/alder-fileops-kernel/src/types.rs"]
-reason = "Files' 'This cannot be undone' dialog"
+modules = [
+  "crates/alder-fileops-kernel/src/types.rs",
+  "apps/files/model/src/jobs.rs",
+]
+reason = "Files' 'This cannot be undone' dialog (jobs.rs: DeleteAsk::answer, the confirm button's handler, is the only caller)"
 [permit."ReplacePermit::Entry"]
 modules = [
   "crates/alder-fileops/src/job.rs",
