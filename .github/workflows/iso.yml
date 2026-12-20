@@ -1,0 +1,287 @@
+name: installer ISO
+
+# Builds the installer ISO from the image `publish image` just pushed and signed, signs the ISO's
+# checksum, and keeps both as workflow artifacts (issue #1241, a child of #158).
+#
+# Why a workflow on main: the checksum file carries a keyless signature whose certificate names
+# this file on `main` and the commit it ran on, so "built by the project's CI from that digest" is
+# something a verifier can check. A checksum alone is not authentication (#158).
+#
+# Like publish.yml it starts only from a workflow_run, so it always runs main's copy of this file,
+# and a pull request cannot reach it. The only credential is its own GITHUB_TOKEN: read access to
+# the package, and the OIDC token for the keyless signature. There is no release credential here:
+# nothing is uploaded anywhere but to this run's artifacts (release-iso.yml, #1128, does that).
+#
+# The recipe is the one in tools/first-boot/README.md ("Private builder inputs"): the installer
+# runtime (tools/first-boot/runtime, with the Anaconda defaults), the signed payload embedded by
+# digest, Image Builder 92 pinned by digest. Not reproduced here: the tests of the installed
+# system (#1104, #1105), which run on these bytes afterwards.
+on:
+  workflow_run:
+    workflows: ['publish image']
+    types: [completed]
+    branches: [main]
+  # Build again from a digest that publish.yml signed, without waiting for another publish:
+  # `gh workflow run "installer ISO" --ref main [-f digest=sha256:<digest>]`. Only on main. Without
+  # a digest it takes the one `:testing` carries now. It is verified below either way.
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: 'Image digest (sha256:...) signed by publish.yml; default: what :testing points at'
+        required: false
+
+permissions:
+  contents: read
+
+# One build at a time; a newer request replaces one that is still waiting.
+concurrency:
+  group: installer-iso
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/alderlinux/alder
+  # publish.yml's identity: what the payload's signature must name (image/README.md, "Verifying an image").
+  IMAGE_SIGNER: https://github.com/alderlinux/alder/.github/workflows/publish.yml@refs/heads/main
+  # This file's identity: what the ISO's checksum signature names. Verifiers pin it.
+  ISO_SIGNER: https://github.com/alderlinux/alder/.github/workflows/iso.yml@refs/heads/main
+  ISSUER: https://token.actions.githubusercontent.com
+  # Image Builder 92.0.0, the linux/amd64 manifest recorded in docs/evidence/first-boot/builder-inputs.md.
+  BUILDER: ghcr.io/osbuild/image-builder-cli@sha256:ef20892323b553afefb5234b8dd6c50ee8b1ebf25098bcba9925a2642325d0d9
+  # The local names the recipe and tools/first-boot/embedded.py expect inside the builder's store.
+  PAYLOAD_NAME: localhost/alder:private-8198625
+  RUNTIME_NAME: localhost/alder-runtime:ci
+
+jobs:
+  # Which digest. No secret but the read token; nothing is built here.
+  resolve:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      || (github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      build: ${{ steps.resolve.outputs.build }}
+      digest: ${{ steps.resolve.outputs.digest }}
+      commit: ${{ steps.resolve.outputs.commit }}
+    steps:
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: resolve
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+          auth="$HOME/.docker/config.json"
+          if [ "$EVENT" = workflow_run ]; then
+            # The digest publish.yml pushed and signed for this commit. :sha-<commit> never moves.
+            if ! digest=$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://${IMAGE}:sha-${RUN_SHA}" 2>/dev/null); then
+              echo "::notice::publish image pushed nothing for ${RUN_SHA}; no ISO to build"
+              echo "build=no" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            commit="$RUN_SHA"
+          else
+            digest="${INPUT_DIGEST:-$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://${IMAGE}:testing")}"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a sha256 digest: $digest"; exit 1; }
+            commit=$(skopeo inspect --authfile "$auth" --config "docker://${IMAGE}@${digest}" \
+                     | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty')
+          fi
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a sha256 digest: $digest"; exit 1; }
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "the image does not name its commit"; exit 1; }
+          { echo "build=yes"; echo "digest=${digest}"; echo "commit=${commit}"; } >> "$GITHUB_OUTPUT"
+          echo "payload ${IMAGE}@${digest} (commit ${commit})"
+
+  iso:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      packages: read     # pull the payload
+      id-token: write    # the keyless signing certificate (cosign sign-blob)
+    env:
+      DIGEST: ${{ needs.resolve.outputs.digest }}
+      IMAGE_COMMIT: ${{ needs.resolve.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # The ISO is about 4.5 GB; the payload, the runtime, Image Builder's working files and the
+      # result are several times that. The runner's root disk has about 20 GB free, /mnt about 60:
+      # remove toolchains this job never uses, and put container storage and output on /mnt.
+      - name: Make room
+        run: |
+          set -euo pipefail
+          df -h / /mnt
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/share/swift
+          sudo mkdir -p /mnt/containers /mnt/out /var/lib/containers
+          sudo mount --bind /mnt/containers /var/lib/containers
+          df -h / /mnt
+          podman --version; skopeo --version
+
+      # Before anything is built: the digest must be one publish.yml signed, with the pinned
+      # identity, and a different identity must be refused.
+      - name: Verify the payload's signature
+        run: |
+          set -euo pipefail
+          ref="${IMAGE}@${DIGEST}"
+          cosign verify --certificate-identity "$IMAGE_SIGNER" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null
+          if cosign verify --certificate-identity "${IMAGE_SIGNER/publish.yml/other.yml}" \
+               --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null 2>&1; then
+            echo "a wrong identity verified"; exit 1
+          fi
+          echo "verified ${ref}"
+
+      # Into the builder's store under the one name the defaults and the metadata check expect,
+      # by digest: the manifest bytes in the store are the ones that were signed.
+      - name: Payload into the builder's store
+        run: |
+          set -euo pipefail
+          sudo skopeo copy --authfile "$HOME/.docker/config.json" \
+            "docker://${IMAGE}@${DIGEST}" "containers-storage:${PAYLOAD_NAME}"
+          got=$(sudo podman image inspect --format '{{.Digest}}' "$PAYLOAD_NAME")
+          test "$got" = "$DIGEST" || { echo "store holds $got, not $DIGEST"; exit 1; }
+          rev=$(sudo podman image inspect --format '{{index .Labels "org.opencontainers.image.revision"}}' "$PAYLOAD_NAME")
+          test "$rev" = "$IMAGE_COMMIT" || { echo "payload says commit $rev, not $IMAGE_COMMIT"; exit 1; }
+          sudo podman images
+
+      # Not the OS: the installer's own environment (Anaconda, WebUI) and its defaults, which name
+      # the payload above and `ghcr.io/alderlinux/alder:testing` as the machine's update source.
+      - name: Build the installer runtime
+        run: |
+          set -euo pipefail
+          sudo podman pull quay.io/fedora/fedora-bootc:45
+          base=$(sudo podman image inspect --format '{{.Digest}}' quay.io/fedora/fedora-bootc:45)
+          echo "RUNTIME_BASE=${base}" >> "$GITHUB_ENV"
+          sudo podman build --pull=never --layers=false -t "$RUNTIME_NAME" tools/first-boot/runtime
+          sudo podman pull "$BUILDER"
+
+      - name: Build the ISO
+        run: |
+          set -euo pipefail
+          sudo podman run --rm --privileged --network=none \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            -v /mnt/out:/output \
+            "$BUILDER" build --output-dir /output --output-name alder --with-manifest --with-buildlog \
+              --bootc-ref "$RUNTIME_NAME" --bootc-installer-payload-ref "$PAYLOAD_NAME" \
+              --bootc-default-fs ext4 generic-iso
+          find /mnt/out -maxdepth 3 -type f -exec ls -l {} +
+          isos=$(find /mnt/out -name '*.iso' -type f)
+          test "$(printf '%s\n' "$isos" | wc -l)" = 1 || { echo "expected exactly one ISO"; exit 1; }
+          sudo chown -R "$USER" /mnt/out
+          echo "BUILT_ISO=${isos}" >> "$GITHUB_ENV"
+          df -h /mnt
+
+      # The medium, not the recipe: an ISO 9660 image of a plausible size whose live root holds the
+      # payload with the digest this job started from (the check of #1002, tools/first-boot/embedded.py).
+      - name: Check the payload inside the ISO
+        run: |
+          set -euo pipefail
+          size=$(stat -c %s "$BUILT_ISO")
+          test "$size" -gt 1000000000 && test "$size" -lt 8000000000 || { echo "implausible size $size"; exit 1; }
+          test "$(dd if="$BUILT_ISO" bs=1 skip=32769 count=5 2>/dev/null)" = CD001
+          sudo mkdir -p /mnt/iso /mnt/live
+          sudo mount -o loop,ro "$BUILT_ISO" /mnt/iso
+          sudo mount -t squashfs -o loop,ro /mnt/iso/LiveOS/squashfs.img /mnt/live
+          grep -h '^NAME=' /mnt/live/usr/lib/os-release
+          sudo python3 -I - "$GITHUB_WORKSPACE/tools/first-boot" /mnt/live "$DIGEST" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, sys.argv[1])
+          import embedded
+          local, config = embedded.verify(Path(sys.argv[2]), sys.argv[3])
+          print("embedded payload matches", sys.argv[3], local, config)
+          PY
+          sudo umount /mnt/live /mnt/iso
+
+      - name: Checksum, manifest, keyless signatures
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pub"
+          short="${IMAGE_COMMIT:0:12}"
+          name="alder-testing-${short}-x86_64.iso"
+          mv "$BUILT_ISO" "$RUNNER_TEMP/pub/$name"
+          cd "$RUNNER_TEMP/pub"
+          sha256sum "$name" > SHA256SUMS
+          sum=$(cut -d' ' -f1 SHA256SUMS); size=$(stat -c %s "$name")
+          jq -n --arg name "$name" --arg version "testing-${short}" --arg arch x86_64 \
+                --argjson size "$size" --arg sum "$sum" \
+                --arg image "$IMAGE" --arg digest "$DIGEST" --arg commit "$IMAGE_COMMIT" \
+                --arg base "$RUNTIME_BASE" --arg builder "$BUILDER" \
+                --arg repo "$GITHUB_REPOSITORY" --arg wfsha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
+                --arg attempt "$GITHUB_RUN_ATTEMPT" --arg signer "$ISO_SIGNER" --arg payload_signer "$IMAGE_SIGNER" \
+                --arg issuer "$ISSUER" --arg built "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{schema: 1, name: $name, version: $version, architecture: $arch, size: $size, sha256: $sum,
+              payload: {image: $image, digest: $digest, commit: $commit, signer: $payload_signer},
+              inputs: {runtime_base: $base, builder: $builder},
+              build: {repository: $repo, workflow_commit: $wfsha, run_id: $run, run_attempt: $attempt, built: $built},
+              signature: {identity: $signer, issuer: $issuer}}' > manifest.json
+          # Sigstore's public services answer 502 now and then: try three times.
+          for f in SHA256SUMS manifest.json; do
+            for i in 1 2 3; do cosign sign-blob --yes --bundle "$f.sigstore.json" "$f" >/dev/null && break; [ "$i" = 3 ] && exit 1; sleep $((i * 20)); done
+            cosign verify-blob --bundle "$f.sigstore.json" --certificate-identity "$ISO_SIGNER" \
+              --certificate-oidc-issuer "$ISSUER" "$f"
+            if cosign verify-blob --bundle "$f.sigstore.json" --certificate-identity "${ISO_SIGNER/iso.yml/other.yml}" \
+                 --certificate-oidc-issuer "$ISSUER" "$f" >/dev/null 2>&1; then
+              echo "a wrong identity verified"; exit 1
+            fi
+          done
+          sha256sum -c SHA256SUMS
+          test "$(jq -r .sha256 manifest.json)" = "$(cut -d' ' -f1 SHA256SUMS)"
+          ls -l
+          {
+            echo "### Installer ISO"
+            echo
+            echo "- \`${name}\`: ${size} bytes, SHA-256 \`${sum}\`"
+            echo "- Payload \`${IMAGE}@${DIGEST}\` (commit \`${IMAGE_COMMIT}\`), signature verified with \`${IMAGE_SIGNER}\` before the build; the same digest was read back from the finished ISO."
+            echo "- \`SHA256SUMS\` and \`manifest.json\` are signed keylessly by \`${ISO_SIGNER}\` (verified here; a different identity is rejected)."
+            echo "- Not tested: installation, boot, an update or a rollback of these bytes (#1104, #1105)."
+            echo
+            echo "Verify a download:"
+            echo
+            echo '```sh'
+            echo "cosign verify-blob --bundle SHA256SUMS.sigstore.json \\"
+            echo "  --certificate-identity ${ISO_SIGNER} \\"
+            echo "  --certificate-oidc-issuer ${ISSUER} SHA256SUMS"
+            echo "sha256sum -c SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "PUB=${RUNNER_TEMP}/pub" >> "$GITHUB_ENV"
+          echo "ISO_NAME=${name}" >> "$GITHUB_ENV"
+
+      # Two artifacts: the small verification set can be fetched without the 4.5 GB.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: alder-iso-verification
+          path: |
+            ${{ env.PUB }}/SHA256SUMS
+            ${{ env.PUB }}/SHA256SUMS.sigstore.json
+            ${{ env.PUB }}/manifest.json
+            ${{ env.PUB }}/manifest.json.sigstore.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: alder-iso
+          path: ${{ env.PUB }}/${{ env.ISO_NAME }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

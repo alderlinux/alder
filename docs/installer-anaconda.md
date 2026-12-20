@@ -43,6 +43,26 @@ Booted the unmodified base through a fresh 120 GiB qcow2 overlay on QEMU 10.2.1/
 
 **Why not Titanoboa first?** [Bluefin's workflow][bluefin] pins [Titanoboa][titan] to assemble live media. Its [non-LTS Anaconda hook][hook] hides accounts, uses `ostreecontainer` from local storage with signature verification disabled, then switches to a registry in `%post`. Image Builder's native `bootc` example avoids that extra switch. Don't copy Bluefin's trust settings.
 
+## Built in CI, from a signed digest (#1241)
+
+For the public pre-alpha ISO (#158) the media is built by [`iso.yml`](../.github/workflows/iso.yml) on `main`, not on a workstation. It starts after `publish image` succeeded (or by hand: `gh workflow run "installer ISO" --ref main [-f digest=sha256:<digest>]`), and:
+
+1. takes the digest `publish.yml` pushed for that commit (`:sha-<commit>`), and **verifies its signature with the pinned identity before building** (a wrong identity must fail);
+2. copies that digest into the builder's store under the name the defaults expect, builds the [runtime](../tools/first-boot/runtime/Containerfile), and runs Image Builder 92 (pinned by digest) with `generic-iso`, as in the recipe above;
+3. mounts the finished ISO and checks with [`embedded.py`](../tools/first-boot/embedded.py) that the payload inside has the digest it started from;
+4. writes `SHA256SUMS` and `manifest.json` (name, version, architecture, size, SHA-256, payload digest and commit, builder inputs, run) and signs both keylessly with `cosign sign-blob`; the certificate names `iso.yml@refs/heads/main` and the commit the run used.
+
+The run keeps `alder-iso` (the ISO) for 7 days and `alder-iso-verification` (the checksum, the manifest and their `*.sigstore.json` bundles) for 30. Verify with:
+
+```sh
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/alderlinux/alder/.github/workflows/iso.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+The workflow has no credential but `GITHUB_TOKEN` (read the package, sign) and uploads nothing outside the run. Not covered by it: that the ISO installs or boots (#1104, #1105), the installer's own labels (the menu entry and ISO label still say "private rehearsal", #1194), the runtime's Fedora base (`fedora-bootc:45`, a mutable tag; its digest is recorded in the manifest) and the runtime's RPMs, which are fetched at build time and not frozen.
+
 ## #997 rehearsal
 
 **Two private installed sign-ins, not a qualified installer.** After [earlier failures](evidence/first-boot/rehearsal.md), a [fresh 32 GiB offline VM](evidence/first-boot/deployment.md) completed encrypted installation and two target-only cold boots into Alder. The same ISO failed during deployment at 6 GiB ([#1065](https://github.com/alderlinux/alder/issues/1065)). A [separate diagnostic run](evidence/first-boot/deployment.md#deployment-space-error--december-19) observed a no-space error naming `/var/tmp`. [Smaller layers alone](evidence/first-boot/layers.md) did not get a fresh 6 GiB installation through software deployment. The [20 December live scratch retest](evidence/first-boot/scratch.md) did complete encrypted deployment and two independent cold logins at 6 GiB. The first greeter still defaulted to Plasma and Welcome did not remember opting out. The 32 GiB installation lacked effective zstd and had a failed remount unit; do not assume the new build fixed them. The checks below remain the acceptance criteria.
