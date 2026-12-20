@@ -6,6 +6,7 @@ import re
 import select
 import stat
 import sys
+import termios
 from enum import Enum
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import drives
 
 EXPECTED = Path("expected.iso.txt")
 RECEIPT = Path("reviewed.cancel")
+ANSWER_SECONDS = 300
 
 
 class Guest(Enum):
@@ -72,11 +74,27 @@ def save_cancel(record):
 
 
 def confirm(observation, token):
+    """Ask on the terminal and accept only a line typed after the question.
+
+    Input already queued on the terminal (type-ahead, a paste while a guest
+    ran) is discarded first. Not a terminal, or a failed discard, is Incomplete.
+    The answer is read from the descriptor itself, never from a buffer.
+    """
+    try:
+        fd = sys.stdin.fileno()
+        if not os.isatty(fd):
+            raise Incomplete
+        termios.tcflush(fd, termios.TCIFLUSH)
+    except (OSError, ValueError, termios.error) as error:
+        raise Incomplete from error
     print(f"{observation} Type {token} to confirm, FAIL for an observed failure, or stop.", flush=True)
-    if not sys.stdin.isatty() or not select.select([sys.stdin], [], [], 300)[0]:
+    if not select.select([fd], [], [], ANSWER_SECONDS)[0]:
         raise Incomplete
-    answer = sys.stdin.readline(64)
-    if answer == "FAIL\n":
+    try:
+        answer = os.read(fd, 64)
+    except OSError as error:
+        raise Incomplete from error
+    if answer == b"FAIL\n":
         raise ValueError("operator observed failure")
-    if answer != token + "\n":
+    if answer != token.encode() + b"\n":
         raise Incomplete
