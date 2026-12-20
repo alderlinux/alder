@@ -429,7 +429,7 @@ fn a_replacement_is_not_started_for_the_selection_of_the_original() {
 }
 
 #[test]
-fn the_acceptance_of_a_start_is_not_its_success() {
+fn ga5_the_acceptance_of_a_start_is_not_its_success() {
     let mut rig = Rig::managed("noop", false);
     rig.host.connect();
     rig.pump("the stopped grove", stopped);
@@ -446,7 +446,7 @@ fn the_acceptance_of_a_start_is_not_its_success() {
 }
 
 #[test]
-fn a_start_that_may_have_happened_is_unknown_and_is_not_repeated() {
+fn ga5_a_start_that_may_have_happened_is_unknown_and_is_not_repeated() {
     let mut rig = Rig::managed("unknown", false);
     rig.host.connect();
     rig.pump("the stopped grove", stopped);
