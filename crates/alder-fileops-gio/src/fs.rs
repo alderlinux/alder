@@ -276,6 +276,44 @@ impl Tree for GioFs {
         Ok(stamp)
     }
 
+    fn create_like(&mut self, path: &Path, data: &[u8], like: &Path) -> Result<Stamp, FsError> {
+        self.guard(path)?;
+        self.guard(like)?;
+        if path.is_root() {
+            return Err(FsError::IsRoot);
+        }
+        if self.cancellable_is_cancelled() {
+            return Err(FsError::Interrupted);
+        }
+        self.parent_folder(path)?;
+        let model = self.stat(like)?;
+        if model.kind != EntryKind::File {
+            return Err(FsError::NotAFile(like.clone()));
+        }
+        if self.exists(path)?.is_some() {
+            return Err(FsError::Exists(path.clone()));
+        }
+        let target = std::path::PathBuf::from(path.to_string());
+        let made = make_like(&target, data, &std::path::PathBuf::from(like.to_string()));
+        if let Err(e) = made {
+            // A partial new file is not left behind, but a file that was already there is not ours.
+            let taken =
+                matches!(&e, Made::Io(io) if io.kind() == std::io::ErrorKind::AlreadyExists);
+            if !taken && let Err(_cleanup) = std::fs::remove_file(&target) {}
+            return Err(match e {
+                Made::Wider => FsError::PermissionDenied(path.clone()),
+                Made::Io(e) => match e.kind() {
+                    std::io::ErrorKind::StorageFull => FsError::NoSpace(path.clone()),
+                    std::io::ErrorKind::AlreadyExists => FsError::Exists(path.clone()),
+                    _ => io_error(&e, path),
+                },
+            });
+        }
+        let mut stamp = self.stat(path)?.stamp;
+        stamp.hash = Some(ContentHash::of(data.iter().copied()));
+        Ok(stamp)
+    }
+
     fn sync(&mut self, path: &Path) -> Result<(), FsError> {
         self.guard(path)?;
         self.stat(path)?;
@@ -412,5 +450,83 @@ fn io_error(error: &std::io::Error, path: &Path) -> FsError {
         std::io::ErrorKind::PermissionDenied => FsError::PermissionDenied(path.clone()),
         std::io::ErrorKind::Interrupted => FsError::Interrupted,
         _ => FsError::Io,
+    }
+}
+
+enum Made {
+    /// The volume has no permission bits and gave a file wider than the one it replaces.
+    Wider,
+    Io(std::io::Error),
+}
+
+impl From<std::io::Error> for Made {
+    fn from(e: std::io::Error) -> Made {
+        Made::Io(e)
+    }
+}
+
+/// Creates `target` private, gives it `like`'s group, extended attributes and mode, and only
+/// then writes `data` (the set-id bits are restored after it, since a write clears them).
+fn make_like(target: &std::path::Path, data: &[u8], like: &std::path::Path) -> Result<(), Made> {
+    use std::io::Write;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+
+    let model = std::fs::symlink_metadata(like)?;
+    let wanted = model.permissions().mode() & 0o7777;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(target)?;
+    // The group first: giving a file away clears its set-id bits, so the mode comes last. A
+    // group the person is not in is refused by the system and the file keeps the folder's.
+    if let Err(_not_ours) = std::os::unix::fs::fchown(&file, None, Some(model.gid())) {}
+    copy_attributes(like, target);
+    let current = file.metadata()?.permissions().mode() & 0o7777;
+    if current != wanted {
+        let set = file.set_permissions(std::fs::Permissions::from_mode(wanted));
+        let now = file.metadata()?.permissions().mode() & 0o7777;
+        match set {
+            Ok(()) => {}
+            // A volume with no permission bits: acceptable only if it is no wider.
+            Err(_) if now & !wanted & 0o777 == 0 => {}
+            Err(e) => return Err(Made::Io(e)),
+        }
+        if now & !wanted & 0o777 != 0 {
+            return Err(Made::Wider);
+        }
+    }
+    file.write_all(data)?;
+    file.flush()?;
+    // A write by an ordinary user clears the set-id bits; they widen nobody's access, so they
+    // come back once the bytes are in (the access bits were right before the first byte).
+    if wanted & 0o7000 != 0 && file.metadata()?.permissions().mode() & 0o7777 != wanted {
+        file.set_permissions(std::fs::Permissions::from_mode(wanted))?;
+    }
+    Ok(())
+}
+
+/// Copies the extended attributes of `from` to `to`, as far as the person may set them.
+fn copy_attributes(from: &std::path::Path, to: &std::path::Path) {
+    let source = gio::File::for_path(from);
+    let Ok(info) = source.query_info(
+        "xattr::*,xattr-sys::*",
+        gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+        gio::Cancellable::NONE,
+    ) else {
+        return;
+    };
+    let dest = gio::File::for_path(to);
+    for name in info.list_attributes(None) {
+        let Some(value) = info.attribute_string(&name) else {
+            continue;
+        };
+        // A label or attribute the system refuses to carry over is dropped.
+        if let Err(_refused) = dest.set_attribute_string(
+            &name,
+            &value,
+            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+            gio::Cancellable::NONE,
+        ) {}
     }
 }

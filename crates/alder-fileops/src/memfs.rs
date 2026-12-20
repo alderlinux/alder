@@ -285,6 +285,12 @@ impl MemFs {
         self.clock
     }
 
+    /// The exact mode bits of the entry at `path` (permissions and set-id bits), for tests that
+    /// state what a write keeps. `None` if nothing is there.
+    pub fn mode_of(&self, path: &Path) -> Option<u32> {
+        self.nodes.get(path).map(|n| n.meta.mode)
+    }
+
     pub fn set_clock(&mut self, now: Mtime) {
         self.clock = now;
     }
@@ -577,6 +583,21 @@ impl Tree for MemFs {
         } else {
             Change::Appeared { path, stamp }
         });
+        Ok(stamp)
+    }
+
+    fn create_like(&mut self, path: &Path, data: &[u8], like: &Path) -> Result<Stamp, FsError> {
+        self.guard(path)?;
+        self.guard(like)?;
+        let model = self.file(like)?.meta.clone();
+        // The file is made private and given the model's mode in one effect: there is no
+        // state in which it holds bytes and is wider than the model.
+        let stamp = self.write(path, data, WriteMode::CreateNew)?;
+        if let Some(node) = self.nodes.get_mut(path) {
+            node.meta.mode = model.mode;
+            node.meta.group = model.group;
+            node.meta.mime = model.mime;
+        }
         Ok(stamp)
     }
 
@@ -1275,6 +1296,11 @@ impl MemFsBuilder {
             node.meta.mode = permissions.apply_to(node.meta.mode, is_folder);
             Ok(())
         })
+    }
+
+    /// Gives the entry at `path` this exact mode (permission and set-id bits).
+    pub fn mode(self, path: &str, mode: u32) -> Self {
+        self.meta(path, |m| m.mode = mode & crate::details::MODE_MASK)
     }
 
     /// Makes a folder a place nothing can be created in, as a phone or an archive is.
