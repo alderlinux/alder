@@ -197,7 +197,7 @@ fn create(app: &adw::Application, scheme: alder_ui::AppScheme) -> Result<Quick, 
 }
 
 /// The first monitor's logical size, or the mockup's when there is none to ask.
-fn screen_size() -> (i32, i32) {
+pub(super) fn screen_size() -> (i32, i32) {
     gtk::gdk::Display::default()
         .and_then(|display| display.monitors().item(0))
         .and_then(|monitor| monitor.downcast::<gtk::gdk::Monitor>().ok())
