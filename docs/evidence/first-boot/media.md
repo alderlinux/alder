@@ -74,7 +74,7 @@ with `expected` taken from the release build, **not** from the medium:
 from pathlib import Path
 from embedded import verify
 
-local, config = verify(Path('/mnt/live/var/lib/containers/storage'), expected)
+local, config = verify(Path('/mnt/live'), expected)
 ```
 
 - The original manifest bytes hashed to the expected release digest. The

@@ -86,9 +86,32 @@ container inputs. They do not inspect a generated ISO, prove that Anaconda
 uses those defaults, or establish offline operation. Record each untested
 step as such; see [review #1033](https://github.com/alderlinux/alder/issues/1033).
 
+### Which store is checked
+
+`verify` and `inspect_store` take the **root of the read-only live filesystem**,
+never a store path. They merge that root's `storage.conf` files as
+[containers/storage v1.25.1](https://github.com/podman-container-tools/skopeo/blob/v1.25.1/vendor/go.podman.io/storage/pkg/configfile/path.go)
+does for uid 0 (first of `/etc/containers` and `/usr/share/containers`, then every
+`storage.rootful.conf.d` and `storage.conf.d` entry by name, `/etc` over `/usr/share`)
+and take `graphroot` from the result. They fail unless the driver is `overlay`
+and no `imagestore`, `additionalimagestores`, `additionallayerstores`,
+`transient_store`, root user configuration, `volatile-layers.json`, `$` in the graph root, case-variant
+spelling, symlink on any path read, or mention of `CONTAINERS_STORAGE_CONF`,
+`STORAGE_OPTS` or `STORAGE_DRIVER` under `/etc` or `/usr/lib/systemd` is found.
+Duplicate or case-variant keys in `images.json`, `layers.json` and the verified
+blobs are refused, because Go would merge them, and a layer record's
+`compressed-diff-digest` must be absent or its own diff ID, because the reader
+looks layers up by digest.
+
+Not covered: the environment of the running installer process, a store
+mounted over `graphroot` at boot, and a read against the real library. The
+default `storage.conf` of the Fedora 45 live image has not been observed
+by this change; if the inspection rejects the real medium, record the rejected
+setting rather than loosening the check.
+
 ## Diagnosing an offline deployment
 
-In the **disposable inspector**, `embedded.inspect_store(store, expected)`
+In the **disposable inspector**, `embedded.inspect_store(root, expected)`
 checks the same two manifests and parent chain as `verify`. Record
 `largest_tar_bytes` privately alongside `local` and `config`. This is the
 largest declared **uncompressed** layer, not the compressed descriptor, the
