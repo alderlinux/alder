@@ -11,7 +11,7 @@ This is the Phase 0 recipe. What Phase 0 delivers from it is drawn in [`p0-1-pla
 - **Built, installed to a disk and booted, on 10 December 2026, in a development form of this recipe:** the base, the KDE desktop group, Plasma Login Manager, Flatpak with Flathub, Podman and Alder's `os-release`. It reached Plasma's first-boot setup screen in a virtual machine.
 - **Not built:** this file as it stands. It adds one step to what was built (GTK's layer-shell library, GNOME's everyday apps, the GTK 3 theme, Inter) and leaves out what the development form had for testing only (a fixed user and password, an SSH server and key, a local registry, Distrobox).
 - **Updated and rolled back, on 10 December 2026, in that development form, in a virtual machine:** image A installed, upgraded to image B, restarted into B, rolled back with `bootc rollback`, restarted into A. The images were unsigned and came from a local registry. Not yet tried: a file surviving both transitions, an interrupted download, a tampered image. The drill's script is [`vm/drill.sh`](vm/drill.sh).
-- **Not done at all:** CI, pushing, signing, Alder's own session.
+- **Not done at all:** signing, Alder's own session. Pushing exists as a workflow ([below](#publishing)) and has been run only as far as its section says.
 
 ## What was learned on 10 December 2026
 
@@ -107,7 +107,7 @@ qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 8G \
 
 `--target-imgref` is where the installed system will look for updates. `--skip-fetch-check` is needed while nothing has been pushed there.
 
-Not run yet, by anyone: pushing and signing, and the update and rollback inside the VM.
+Not run yet, by anyone: signing, and the update and rollback inside the VM from a pushed image. CI does the pushing; see [Publishing](#publishing).
 
 ```sh
 podman push alder:dev ghcr.io/alderlinux/alder:testing
@@ -119,6 +119,16 @@ bootc upgrade        # stage B
 systemctl reboot
 bootc rollback       # back to A
 ```
+
+## Publishing
+
+[`publish.yml`](../.github/workflows/publish.yml) pushes the image to `ghcr.io/alderlinux/alder` (issue #67). The update drill builds the release image once, boots it and uploads it; when the drill succeeds on a push to `main`, `publish.yml` pushes it:
+
+- `:sha-<commit>` is pushed first and never moves. Its digest is checked against `skopeo inspect` and written to the job summary.
+- `:testing` is set last, and only if the commit it currently carries is an ancestor of this one, so a slower, older run cannot move it back.
+- A failed or cancelled drill, a pull request, or a fork never reaches the registry: the workflow starts only from a successful drill on `main`, always runs main's copy of the file, and has no credential but its own `GITHUB_TOKEN` (`packages: write`). A commit that changes nothing the drill watches (documentation only) produces no image.
+
+**The package is private until the owner (or the #1117 inventory) says otherwise.** Making it public is one step, taken by hand: Package settings, Change visibility in the package's settings on GitHub (there is no API for it). Until then `podman pull ghcr.io/alderlinux/alder:testing` needs a login.
 
 ## GNOME's everyday apps
 

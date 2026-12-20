@@ -1,0 +1,96 @@
+name: publish image
+
+# Pushes the image that the update drill just built and booted to ghcr.io/alderlinux/alder
+# (issue #67; the releases RFC, docs/rfcs/2026-12-10-releases-and-signing.md).
+#
+#   :sha-<commit>  the image built from that commit; it never moves.
+#   :testing       the newest of those that passed the drill, set last, only after everything
+#                  else about the push is checked.
+#
+# Why a second workflow, started by `workflow_run`: it always runs the copy of this file on main, so
+# a pull request cannot change what has the registry token; and it starts only when the drill
+# succeeded on a push to main, so a failed build never reaches the registry, let alone :testing.
+# No pull-request workflow can push. The only credential is this workflow's own GITHUB_TOKEN.
+on:
+  workflow_run:
+    workflows: ['update drill']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One publish at a time, none cancelled: a later one decides about :testing by ancestry (below).
+concurrency:
+  group: publish-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/alderlinux/alder
+  SHA: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read      # download the drill's artifact
+      packages: write    # push to ghcr.io/alderlinux/alder
+    steps:
+      - name: Fetch the image the drill built and booted
+        uses: actions/download-artifact@v4
+        with:
+          name: alder-image
+          path: ${{ runner.temp }}/in
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push :sha-<commit>
+        id: push
+        run: |
+          set -euo pipefail
+          tag="sha-${SHA}"
+          skopeo copy --authfile ~/.docker/config.json \
+            --digestfile "$RUNNER_TEMP/digest" \
+            "oci-archive:${RUNNER_TEMP}/in/alder-image.tar" "docker://${IMAGE}:${tag}"
+          digest=$(cat "$RUNNER_TEMP/digest")
+          remote=$(skopeo inspect --authfile ~/.docker/config.json --format '{{.Digest}}' "docker://${IMAGE}:${tag}")
+          test "$digest" = "$remote" || { echo "digest mismatch: pushed $digest, registry says $remote"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # :testing moves only forward. If the commit that :testing carries is not an ancestor of this
+      # one (a newer build finished first), it stays.
+      - name: Move :testing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          move=yes
+          if cur=$(skopeo inspect --authfile ~/.docker/config.json --config "docker://${IMAGE}:testing" 2>/dev/null \
+                   | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty') && [ -n "$cur" ]; then
+            st=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${cur}...${SHA}" --jq .status)
+            case "$st" in ahead|identical) ;; *) move=no ;; esac
+            echo "testing carries ${cur}; this commit is '${st}' of it"
+          fi
+          if [ "$move" = yes ]; then
+            skopeo copy --authfile ~/.docker/config.json "docker://${IMAGE}@${DIGEST}" "docker://${IMAGE}:testing"
+          fi
+          now=$(skopeo inspect --authfile ~/.docker/config.json --format '{{.Digest}}' "docker://${IMAGE}:testing")
+          {
+            echo "### Published image"
+            echo
+            echo "- Commit: \`${SHA}\`"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- \`${IMAGE}:sha-${SHA}\` = \`${DIGEST}\` (matches \`skopeo inspect\`)"
+            if [ "$move" = yes ]; then echo "- \`:testing\` moved to this digest"; else echo "- \`:testing\` left at \`${now}\` (a newer commit holds it)"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
