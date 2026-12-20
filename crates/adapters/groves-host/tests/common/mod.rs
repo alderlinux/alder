@@ -1,7 +1,10 @@
 //! A scripted Podman on a Unix socket: one container, which starts and stops, and which can go
 //! away (every connection is dropped) and come back.
 
-#![allow(dead_code, reason = "shared by several test targets, each using some of it")]
+#![allow(
+    dead_code,
+    reason = "shared by several test targets, each using some of it"
+)]
 
 use groves_engine::Paths;
 use std::io::{BufRead, BufReader, Read, Write};
