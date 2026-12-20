@@ -85,6 +85,10 @@ OPTION_KEYS = frozenset(
     ["imagestore", "additionalimagestores", "additionallayerstores"]
 )
 DEFAULT_GRAPHROOT = "/var/lib/containers/storage"
+# Fedora 45's rootful vendor drop-in names this as an additional image store. On the real medium
+# it holds only lock files (#1247), so it can supply no image; any other store is refused.
+VENDOR_EMPTY_STORE = "/usr/lib/containers/storage"
+VENDOR_STORE_FILES = frozenset(["images.lock", "layers.lock"])
 CONFIG_ENVIRONMENT = (b"CONTAINERS_STORAGE_CONF", b"STORAGE_OPTS", b"STORAGE_DRIVER")
 
 
@@ -204,6 +208,23 @@ def toml(data):
         raise ValueError("invalid storage configuration") from error
 
 
+def empty_vendor_store(root):
+    """Refuse the vendor additional store unless it provably holds no image.
+
+    It must be a real directory inside `root` (no symlink on the way) holding at
+    most the two lock files, as regular files: no `*.json` row, no `overlay-*`
+    directory, nothing else. A missing directory is ambiguous and is refused.
+    """
+    folder = lookup(root, *VENDOR_EMPTY_STORE.split("/")[1:], kind=stat.S_ISDIR)
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            require(
+                entry.name in VENDOR_STORE_FILES
+                and stat.S_ISREG(entry.stat(follow_symlinks=False).st_mode),
+                "additional store",
+            )
+
+
 def locate_store(root):
     """Return the graph root, relative to `root`, that is the only possible source.
 
@@ -226,10 +247,15 @@ def locate_store(root):
     require(
         not storage.get("imagestore") and not options.get("imagestore"), "image store"
     )
-    for key in ("additionalimagestores", "additionallayerstores"):
-        require(options.get(key, []) == [], "additional store")
-    require(storage.get("transient_store", False) is False, "transient store")
+    require(options.get("additionallayerstores", []) == [], "additional store")
     graphroot = storage.get("graphroot", DEFAULT_GRAPHROOT)
+    extra = options.get("additionalimagestores", [])
+    if extra != [VENDOR_EMPTY_STORE]:
+        require(extra == [], "additional store")
+    else:
+        require(graphroot != VENDOR_EMPTY_STORE, "additional store")
+        empty_vendor_store(root)
+    require(storage.get("transient_store", False) is False, "transient store")
     require(
         isinstance(graphroot, str)
         and graphroot.startswith("/")
