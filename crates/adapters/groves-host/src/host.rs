@@ -9,9 +9,14 @@
 use crate::iface::{self, Act, Answer, Directory, Fault, Records, Reply};
 use crate::lifecycle::{self, Lifecycle, Step, Verdict};
 use groves_core::coordinator::{self as co, Intent, Refusal, Report};
-use groves_core::definition::Definition;
+use groves_core::definition::{Definition, Options};
+use groves_core::jobs::{
+    wire, Admission, Board, CancelRefusal, JobHandle, Kind as RowKind, Operation,
+    Outcome as JobOutcome, Pin, Readiness, Revision, Revisions, Snapshot, SnapshotRow,
+};
+use groves_core::port::GroveState;
 use groves_engine::{Engine, Paths};
-use groves_kernel::{Cause, Command, Event as Kernel, GroveId, State};
+use groves_kernel::{Cause, Command, Event as Kernel, GroveId, GroveName, ImageRef, State};
 use groves_service::roster::{self, Grove};
 use groves_service::snapshot::{self, Entry};
 use groves_service::{jobs, Outcome, Sink};
@@ -107,6 +112,40 @@ pub enum Exit {
     Drained,
 }
 
+/// How long a started or stopped container may wait for the fresh reading that confirms it.
+pub const VERIFY_WITHIN: Duration = Duration::from_secs(30);
+
+/// What a fresh reading must find for a job to have succeeded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Want {
+    Running,
+    Stopped,
+}
+
+/// A job whose effect ended and which waits for a reading of Podman that began after it.
+struct Verify {
+    serial: u64,
+    grove: GroveId,
+    want: Want,
+    /// The index of the first reading that began after the effect ended.
+    needs: u64,
+    deadline: Instant,
+}
+
+/// The words of an error as the interface may show them: one line, bounded, no control bytes.
+fn words(text: &str) -> String {
+    let line = text.lines().next().unwrap_or_default();
+    line.chars().filter(|c| !c.is_control()).take(200).collect()
+}
+
+fn failure(step: &str, code: &str, message: &str) -> JobOutcome {
+    JobOutcome::Failure {
+        step: step.to_owned(),
+        code: code.to_owned(),
+        message: words(message),
+    }
+}
+
 /// The service's state.
 pub struct Host<M: Mailbox> {
     mail: M,
@@ -124,6 +163,8 @@ pub struct Host<M: Mailbox> {
     pending: usize,
     windows: usize,
     last_activity: Instant,
+    /// When this owner began: the board's time is measured from it.
+    origin: Instant,
     admitting: bool,
     stop: Arc<AtomicBool>,
     lifecycle: Lifecycle,
@@ -131,6 +172,13 @@ pub struct Host<M: Mailbox> {
     marks: HashMap<GroveId, u64>,
     /// How each grove's last reducer job ended.
     outcomes: HashMap<GroveId, co::Outcome>,
+    /// The jobs of the version 4 contract, and the numbering of its snapshots.
+    board: Board,
+    revisions: Revisions,
+    verifying: Vec<Verify>,
+    /// Readings of Podman begun and ended: a job is confirmed by one that began after its effect.
+    begun: u64,
+    ended: u64,
 }
 
 impl<M: Mailbox> Host<M> {
@@ -152,12 +200,23 @@ impl<M: Mailbox> Host<M> {
             pending: 0,
             windows: 0,
             last_activity: now,
+            origin: now,
             admitting: true,
             stop: Arc::new(AtomicBool::new(false)),
             lifecycle: Lifecycle::new(config_epoch),
             marks: HashMap::new(),
             outcomes: HashMap::new(),
+            board: Board::new(config_epoch),
+            revisions: Revisions::new(),
+            verifying: Vec::new(),
+            begun: 0,
+            ended: 0,
         }
+    }
+
+    /// Time since this owner began, as the board counts it.
+    fn since(&self, now: Instant) -> Duration {
+        now.saturating_duration_since(self.origin)
     }
 
     fn sink(&self) -> Tap<M> {
@@ -206,6 +265,7 @@ impl<M: Mailbox> Host<M> {
     #[must_use]
     pub fn working(&self) -> bool {
         self.pending > 0
+            || self.board.busy()
             || self.groves.iter().any(|g| {
                 matches!(
                     g.state,
@@ -241,8 +301,30 @@ impl<M: Mailbox> Host<M> {
         self.stop.store(true, Ordering::Relaxed);
         // The owner is gone: no row admits a request, and no effect is followed by another. What
         // was in flight is unknown, not permission to try again.
+        let now = Instant::now();
         for (id, _) in self.lifecycle.lost() {
-            self.outcomes.insert(id, co::Outcome::Unknown);
+            self.outcomes.insert(id.clone(), co::Outcome::Unknown);
+            self.job_failed(
+                &id,
+                failure(
+                    "start",
+                    "unknown",
+                    "Groves is shutting down; the outcome is not known",
+                ),
+                now,
+            );
+        }
+        // No reading will confirm what is waiting for one: its outcome is not known.
+        for v in std::mem::take(&mut self.verifying) {
+            self.board.finish(
+                v.serial,
+                failure(
+                    "verify",
+                    "unknown",
+                    "Groves is shutting down; the outcome is not known",
+                ),
+                self.since(now),
+            );
         }
     }
 
@@ -263,6 +345,7 @@ impl<M: Mailbox> Host<M> {
         self.last_activity = now;
         match iface::answer(&self.directory(), call, fresh)? {
             Answer::Reply(reply) => Ok(reply),
+            Answer::Service(call) => self.service(call, now),
             Answer::Act(act) => self.act(act).map(|()| Reply::Unit),
         }
     }
@@ -300,21 +383,30 @@ impl<M: Mailbox> Host<M> {
     /// `NotFound`, `NotReady` while Podman has not been read quietly, `Refused` for a container
     /// replaced since it was selected or for work that conflicts.
     pub fn start(&mut self, id: &GroveId, intent: Intent) -> Result<Option<co::Job>, Fault> {
+        self.begin_start(id, intent).map(|(job, _)| job)
+    }
+
+    /// [`Host::start`], and whether a container was ordered started when there is no reducer job.
+    fn begin_start(
+        &mut self,
+        id: &GroveId,
+        intent: Intent,
+    ) -> Result<(Option<co::Job>, bool), Fault> {
         let Some(grove) = self.groves.iter().find(|g| &g.def.id == id) else {
             return Err(Fault::not_found(id.as_str()));
         };
         let target = lifecycle::target_of(grove);
         let Some(target) = target else {
-            self.event(id, Kernel::Start);
-            return Ok(None);
+            let ordered = self.event(id, Kernel::Start);
+            return Ok((None, ordered));
         };
         match self.lifecycle.request(id, target, intent) {
             Verdict::Dispatch(effect, generation) => {
                 let job = effect.job;
                 self.dispatch(id, generation, effect)?;
-                Ok(Some(job))
+                Ok((Some(job), true))
             }
-            Verdict::Joined(job) => Ok(Some(job)),
+            Verdict::Joined(job) => Ok((Some(job), true)),
             Verdict::Refused(why) => Err(refusal(why)),
         }
     }
@@ -335,9 +427,16 @@ impl<M: Mailbox> Host<M> {
     }
 
     /// Feed the lifecycle machine one event for one grove and carry out the command.
-    fn event(&mut self, id: &GroveId, event: Kernel) {
+    ///
+    /// Whether a container was ordered started or stopped: when none was, there is no effect to
+    /// wait for, only a reading to take.
+    fn event(&mut self, id: &GroveId, event: Kernel) -> bool {
         if let Some(command) = roster::apply(&mut self.groves, id, event) {
+            let ordered = matches!(command, Command::StartContainer | Command::StopContainer);
             self.carry_out(id, command);
+            ordered
+        } else {
+            false
         }
     }
 
@@ -398,6 +497,320 @@ impl<M: Mailbox> Host<M> {
         }
     }
 
+    // The jobs contract (version 4, #958).
+
+    fn gate(&self) -> Result<(), Fault> {
+        if self.engine.is_some() && self.known {
+            Ok(())
+        } else {
+            Err(Fault::not_ready("Groves has not reached Podman yet"))
+        }
+    }
+
+    /// Pick the grove a request names, and check it is still what the caller selected.
+    fn select(&self, name: &str, expect: &str) -> Result<(GroveId, GroveName), Fault> {
+        let grove = self
+            .groves
+            .iter()
+            .find(|g| g.def.name.as_str() == name)
+            .ok_or_else(|| Fault::not_found(name))?;
+        if !expect.is_empty() {
+            let want = Pin::parse(expect)
+                .ok_or_else(|| Fault::invalid_args("expect is not a grove identity"))?;
+            if pin_of(grove).as_ref() != Some(&want) {
+                return Err(Fault::refused(
+                    "the grove was replaced since it was selected",
+                ));
+            }
+        }
+        Ok((grove.def.id.clone(), grove.def.name.clone()))
+    }
+
+    /// A job for this grove that is running already: the same operation is joined, another is
+    /// refused.
+    fn join(&self, id: &GroveId, operation: &Operation) -> Result<Option<Reply>, Fault> {
+        let Some(serial) = self.board.active_for(id.as_str()) else {
+            return Ok(None);
+        };
+        if self.board.operation_of(serial).as_ref() == Some(operation) {
+            Ok(Some(Reply::Job(self.board.epoch(), serial)))
+        } else {
+            Err(Fault::refused("the grove is busy with other work"))
+        }
+    }
+
+    fn numbered(&mut self, admission: Option<Admission>) -> Result<(JobHandle, bool), Fault> {
+        match admission {
+            Some(Admission::New(h)) => Ok((h, true)),
+            Some(Admission::Joined(h) | Admission::Busy(h)) => Ok((h, false)),
+            None => Err(Fault::refused(
+                "no more jobs can be numbered for this owner",
+            )),
+        }
+    }
+
+    fn service(&mut self, call: iface::Call, now: Instant) -> Result<Reply, Fault> {
+        use iface::Call;
+        match call {
+            Call::Snapshot => Ok(Reply::Snapshot(wire::encode(&self.snapshot(now)))),
+            Call::StartJob(name, expect) => self.start_job(&name, &expect, now),
+            Call::StopJob(name, expect) => self.stop_job(&name, &expect, now),
+            Call::CreateCurated(name, key) => self.create_curated(&name, &key),
+            Call::Cancel(epoch, serial) => self.cancel(epoch, serial),
+            Call::SetDefault(name, expect) => self.set_default(&name, &expect),
+            _ => Err(Fault::refused("not a call of the jobs contract")),
+        }
+    }
+
+    fn start_job(&mut self, name: &str, expect: &str, now: Instant) -> Result<Reply, Fault> {
+        self.gate()?;
+        let (id, target) = self.select(name, expect)?;
+        if let Some(joined) = self.join(&id, &Operation::Start)? {
+            return Ok(joined);
+        }
+        let (job, ordered) = self.begin_start(&id, Intent::Start)?;
+        let admission = self
+            .board
+            .admit(Operation::Start, &target, id.as_str(), false);
+        let (handle, new) = self.numbered(admission)?;
+        if new {
+            if job.is_some() || ordered {
+                self.board.progress(handle.serial, "Starting", "");
+            } else {
+                // Nothing to order (it is running already): the job is still the fresh reading.
+                self.effect_ended(&id, Want::Running, now);
+            }
+        }
+        Ok(Reply::Job(handle.epoch, handle.serial))
+    }
+
+    fn stop_job(&mut self, name: &str, expect: &str, now: Instant) -> Result<Reply, Fault> {
+        self.gate()?;
+        let (id, target) = self.select(name, expect)?;
+        if let Some(joined) = self.join(&id, &Operation::Stop)? {
+            return Ok(joined);
+        }
+        // Nothing is stopped under a start that is running.
+        if self.lifecycle.inflight(&id) {
+            return Err(Fault::refused("a start of this grove is still in flight"));
+        }
+        self.lifecycle.touch(&id);
+        let ordered = self.event(&id, Kernel::Stop);
+        let admission = self
+            .board
+            .admit(Operation::Stop, &target, id.as_str(), false);
+        let (handle, new) = self.numbered(admission)?;
+        if new {
+            if ordered {
+                self.board.progress(handle.serial, "Stopping", "");
+            } else {
+                self.effect_ended(&id, Want::Stopped, now);
+            }
+        }
+        Ok(Reply::Job(handle.epoch, handle.serial))
+    }
+
+    fn create_curated(&mut self, name: &str, key: &str) -> Result<Reply, Fault> {
+        self.gate()?;
+        let distro = groves_core::curated::by_key(key)
+            .ok_or_else(|| Fault::refused(format!("{key} is not a catalogue key")))?;
+        let target = GroveName::parse(name).map_err(|e| Fault::refused(e.to_string()))?;
+        if self.groves.iter().any(|g| g.def.name == target) {
+            return Err(Fault::name_taken(name));
+        }
+        let image = ImageRef::parse(distro.image).map_err(|e| Fault::refused(e.to_string()))?;
+        let id =
+            new_id().ok_or_else(|| Fault::refused("could not make an identity for the grove"))?;
+        self.create(Definition {
+            id: id.clone(),
+            name: target.clone(),
+            image,
+            options: Options::default(),
+            adopted: false,
+        });
+        let admission = self
+            .board
+            .admit(Operation::Create, &target, id.as_str(), true);
+        let (handle, _) = self.numbered(admission)?;
+        self.board.progress(
+            handle.serial,
+            &format!("Downloading {}", distro.title),
+            "Starting",
+        );
+        Ok(Reply::Job(handle.epoch, handle.serial))
+    }
+
+    fn cancel(&mut self, epoch: u64, serial: u64) -> Result<Reply, Fault> {
+        if epoch != self.board.epoch() {
+            return Err(Fault::no_such_job());
+        }
+        let key = self.board.key_of(serial).map(str::to_owned);
+        match self.board.request_cancel(serial) {
+            Ok(()) => {
+                if let Some(g) = self
+                    .groves
+                    .iter()
+                    .find(|g| Some(g.def.id.as_str()) == key.as_deref())
+                {
+                    g.cancel.store(true, Ordering::Relaxed);
+                }
+                Ok(Reply::Unit)
+            }
+            Err(CancelRefusal::Unknown) => Err(Fault::no_such_job()),
+            Err(CancelRefusal::TooLate) => Err(Fault::refused("the job ended already")),
+            Err(CancelRefusal::NotCancellable) => {
+                Err(Fault::refused("this job cannot be cancelled"))
+            }
+        }
+    }
+
+    fn set_default(&mut self, name: &str, expect: &str) -> Result<Reply, Fault> {
+        self.gate()?;
+        let chosen = if name.is_empty() {
+            None
+        } else {
+            Some(self.select(name, expect)?.0)
+        };
+        groves_engine::save_default(&self.config.paths, chosen.as_ref().map(GroveId::as_str))
+            .map_err(|e| Fault::refused(words(&e.to_string())))?;
+        self.default = chosen;
+        Ok(Reply::Unit)
+    }
+
+    /// The service's state as one numbered snapshot. Records older than the idle interval are
+    /// dropped first.
+    pub fn snapshot(&mut self, now: Instant) -> Snapshot {
+        self.board.expire(self.since(now), self.config.idle);
+        let readiness = if self.engine.is_some() && self.known {
+            Readiness::Ready
+        } else if let Link::Failed(why) = &self.link {
+            Readiness::Failed(words(why))
+        } else {
+            Readiness::Starting
+        };
+        let rows = if readiness == Readiness::Ready {
+            self.groves
+                .iter()
+                .map(|g| SnapshotRow {
+                    name: g.def.name.clone(),
+                    image: g.def.image.to_string(),
+                    state: GroveState::parse(snapshot::state_word(&g.state)),
+                    updates: g.updates.map(|(n, _)| n),
+                    is_default: self.default.as_ref() == Some(&g.def.id),
+                    kind: if g.def.adopted {
+                        RowKind::Adopted
+                    } else {
+                        RowKind::Managed
+                    },
+                    pin: pin_of(g),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.revisions.observe(Snapshot {
+            epoch: self.board.epoch(),
+            revision: Revision(0),
+            readiness,
+            rows,
+            jobs: self.board.views(),
+            finished: self.board.outcomes(),
+        })
+    }
+
+    /// A job's effect ended; a reading that begins now confirms it.
+    fn effect_ended(&mut self, id: &GroveId, want: Want, now: Instant) {
+        let Some(serial) = self.board.active_for(id.as_str()) else {
+            return;
+        };
+        if !self.admitting {
+            self.board.finish(
+                serial,
+                failure(
+                    "verify",
+                    "unknown",
+                    "Groves is shutting down; the outcome is not known",
+                ),
+                self.since(now),
+            );
+            return;
+        }
+        self.board.verifying(serial);
+        self.verifying.push(Verify {
+            serial,
+            grove: id.clone(),
+            want,
+            needs: self.begun.saturating_add(1),
+            deadline: now + VERIFY_WITHIN,
+        });
+        self.changed();
+    }
+
+    fn job_failed(&mut self, id: &GroveId, outcome: JobOutcome, now: Instant) {
+        if let Some(serial) = self.board.active_for(id.as_str()) {
+            self.verifying.retain(|v| v.serial != serial);
+            self.board.finish(serial, outcome, self.since(now));
+        }
+    }
+
+    /// How the reducer's job ended, as the job of the contract.
+    fn job_ended(&mut self, id: &GroveId, outcome: &co::Outcome, now: Instant) {
+        let result = match outcome {
+            // The reducer's inspection found the container running; the job's success is the
+            // reading that makes the rows say so too.
+            co::Outcome::Ready => return self.effect_ended(id, Want::Running, now),
+            co::Outcome::Failed => {
+                failure("start", "engine", "Podman could not start the container")
+            }
+            co::Outcome::Replaced => failure(
+                "verify",
+                "replaced",
+                "the grove's container was replaced since it was selected",
+            ),
+            co::Outcome::Unknown => failure(
+                "start",
+                "unknown",
+                "the outcome of the start could not be told",
+            ),
+        };
+        self.job_failed(id, result, now);
+    }
+
+    /// A reading of Podman ended: every job whose effect ended before it began is decided by it.
+    fn confirm(&mut self, now: Instant) {
+        let ended = self.ended;
+        let (due, waiting): (Vec<Verify>, Vec<Verify>) = std::mem::take(&mut self.verifying)
+            .into_iter()
+            .partition(|v| v.needs <= ended);
+        self.verifying = waiting;
+        for v in due {
+            let seen = self.groves.iter().find(|g| g.def.id == v.grove);
+            let outcome = match (seen, v.want) {
+                (Some(g), Want::Running)
+                    if matches!(g.state, State::Running | State::Updating(_)) =>
+                {
+                    JobOutcome::Success
+                }
+                (Some(g), Want::Stopped) if g.state == State::Stopped => JobOutcome::Success,
+                (Some(g), want) => failure(
+                    "verify",
+                    "not-observed",
+                    &format!(
+                        "Podman reports the grove {}, not {}",
+                        snapshot::state_word(&g.state),
+                        if want == Want::Running {
+                            "running"
+                        } else {
+                            "stopped"
+                        }
+                    ),
+                ),
+                (None, _) => failure("verify", "not-observed", "the grove is no longer listed"),
+            };
+            self.board.finish(v.serial, outcome, self.since(now));
+        }
+    }
+
     /// Something happened. `now` is the loop's clock.
     pub fn handle(&mut self, event: Event, now: Instant) {
         match event {
@@ -415,12 +828,16 @@ impl<M: Mailbox> Host<M> {
                 self.pending = self.pending.saturating_sub(1);
                 match self.lifecycle.reply(&id, generation, effect, report) {
                     Step::Next(next, generation) => {
+                        if let Some(serial) = self.board.active_for(id.as_str()) {
+                            self.board.verifying(serial);
+                        }
                         if let Err(why) = self.dispatch(&id, generation, next) {
                             tracing::warn!("could not go on: {}", why.message);
                         }
                     }
                     Step::Done(done, outcome) => {
                         tracing::info!("{}: {outcome:?}", done.target.name);
+                        self.job_ended(&id, &outcome, now);
                         self.outcomes.insert(id, outcome);
                         // Whatever it found, Podman is read again.
                         self.changed();
@@ -430,8 +847,12 @@ impl<M: Mailbox> Host<M> {
             }
             Event::Stopped(id, result) => {
                 self.pending = self.pending.saturating_sub(1);
-                if let Err(e) = result {
-                    tracing::warn!("could not stop {id}: {e}");
+                match result {
+                    Ok(()) => self.effect_ended(&id, Want::Stopped, now),
+                    Err(e) => {
+                        tracing::warn!("could not stop {id}: {e}");
+                        self.job_failed(&id, failure("stop", "engine", &e), now);
+                    }
                 }
                 // Whatever happened, Podman is the truth: look again.
                 self.changed();
@@ -454,6 +875,7 @@ impl<M: Mailbox> Host<M> {
                     jobs::watch_events(engine.clone(), self.sink(), self.stop.clone());
                 }
                 self.marks = self.lifecycle.marks();
+                self.begun = self.begun.saturating_add(1);
                 jobs::refresh(engine, self.sink());
                 self.refreshing = true;
             }
@@ -475,6 +897,8 @@ impl<M: Mailbox> Host<M> {
                 self.known = true;
                 self.refreshing = false;
                 self.retry_at = None;
+                self.ended = self.ended.saturating_add(1);
+                self.confirm(now);
                 if std::mem::take(&mut self.refresh_again) {
                     self.changed();
                 }
@@ -483,6 +907,7 @@ impl<M: Mailbox> Host<M> {
                 // Podman went away or answered wrongly. The rows stay as last known, and it is
                 // asked again; nothing is decided from what could not be read.
                 tracing::warn!("could not read Podman's state: {e}");
+                self.ended = self.ended.saturating_add(1);
                 self.refreshing = false;
                 self.refresh_again = false;
                 self.retry_at = Some(now + self.config.retry);
@@ -500,24 +925,48 @@ impl<M: Mailbox> Host<M> {
             }
             Outcome::Started(id, result) => {
                 self.pending = self.pending.saturating_sub(1);
-                if let Err(e) = result {
-                    self.event(&id, Kernel::Failed(Cause(e)));
+                match result {
+                    Ok(()) => self.effect_ended(&id, Want::Running, now),
+                    Err(e) => {
+                        self.job_failed(&id, failure("start", "engine", &e), now);
+                        self.event(&id, Kernel::Failed(Cause(e)));
+                    }
                 }
                 self.changed();
             }
             Outcome::Progress(id, a, b) => {
+                if let Some(serial) = self.board.active_for(id.as_str()) {
+                    // The first-start setup reports the lines of a script: never shown as they
+                    // are, since a job's signals carry no raw engine output.
+                    let detail = if a.starts_with("Setting up") {
+                        "First-time setup".to_owned()
+                    } else {
+                        words(&b)
+                    };
+                    self.board.progress(serial, &words(&a), &detail);
+                }
                 if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
                     g.progress = Some((a, b));
                 }
             }
-            Outcome::CreateDone(id, result) => self.created(&id, result),
+            Outcome::CreateDone(id, result) => self.created(&id, result, now),
             Outcome::Toast(words) => tracing::info!("{words}"),
             // Presentation, or jobs this host does not order yet.
             _ => {}
         }
     }
 
-    fn created(&mut self, id: &GroveId, result: Result<(), String>) {
+    fn created(&mut self, id: &GroveId, result: Result<(), String>, now: Instant) {
+        match &result {
+            Ok(()) => self.effect_ended(id, Want::Running, now),
+            Err(e) if e == "cancelled" => {
+                if let Some(serial) = self.board.active_for(id.as_str()) {
+                    self.board
+                        .finish(serial, JobOutcome::Cancelled, self.since(now));
+                }
+            }
+            Err(e) => self.job_failed(id, failure("create", "engine", e), now),
+        }
         match result {
             Ok(()) => {
                 self.event(id, Kernel::Created);
@@ -555,12 +1004,29 @@ impl<M: Mailbox> Host<M> {
         } else {
             self.refreshing = true;
             self.marks = self.lifecycle.marks();
+            self.begun = self.begun.saturating_add(1);
             jobs::refresh(engine, self.sink());
         }
     }
 
     /// The loop's clock ticked: retry what is waiting, and say whether the host should end.
     pub fn tick(&mut self, now: Instant) -> Option<Exit> {
+        // A reading that never comes (Podman is away) does not hold a job forever.
+        let (late, waiting): (Vec<Verify>, Vec<Verify>) = std::mem::take(&mut self.verifying)
+            .into_iter()
+            .partition(|v| v.deadline <= now);
+        self.verifying = waiting;
+        for v in late {
+            self.board.finish(
+                v.serial,
+                failure(
+                    "verify",
+                    "unknown",
+                    "Podman could not be read to confirm it",
+                ),
+                self.since(now),
+            );
+        }
         if self.working() {
             self.last_activity = now;
         }
@@ -581,6 +1047,23 @@ impl<M: Mailbox> Host<M> {
         let idle = now.saturating_duration_since(self.last_activity) >= self.config.idle;
         (idle && !self.working() && self.windows == 0).then_some(Exit::Idle)
     }
+}
+
+/// The identity a grove is pinned to: its `GroveId` and its container for a managed grove that
+/// carries Groves' own label, only the container for an adopted box.
+fn pin_of(grove: &Grove) -> Option<Pin> {
+    if grove.def.adopted {
+        let container = grove.container.as_ref()?;
+        return Some(Pin {
+            grove: None,
+            container: container.id.clone(),
+        });
+    }
+    let target = lifecycle::target_of(grove)?;
+    Some(Pin {
+        grove: Some(target.grove.as_str().to_owned()),
+        container: lifecycle::hex(&target.container),
+    })
 }
 
 /// A refusal of the reducer, in the interface's words.

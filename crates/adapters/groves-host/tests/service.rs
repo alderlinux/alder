@@ -374,6 +374,11 @@ fn a_start_over_the_bus_is_carried_out_once_and_announced() {
         glib::MainContext::default().iteration(false);
         std::thread::sleep(Duration::from_millis(10));
     }
+    // The announcement of the running state does not wait for Podman: the request is counted
+    // when it arrives.
+    wait_until("Podman to have been asked", 10, || {
+        (s.podman.count("POST", "/start") >= 1).then_some(())
+    });
     assert_eq!(s.podman.count("POST", "/start"), 1);
     wait_until("Podman to have started it", 10, || {
         s.podman.running.load(Ordering::Relaxed).then_some(())
@@ -665,4 +670,199 @@ fn two_clients_starting_a_managed_grove_make_one_start_of_one_container_by_id() 
         0,
         "never by name"
     );
+}
+
+// The jobs contract (#958) over the bus: the same transcript the fake produces, a second client
+// that joins the same job, the `Changed` signal, and a service that does not serve version 4.
+
+use groves_client::ContextPace;
+use groves_core::conformance::{self, JobsEnv, StartScript, JOBS_TRACE};
+use groves_core::jobs::{self, Outcome, Selection, Waited};
+use groves_core::port::GroveJobs;
+use std::cell::RefCell;
+
+/// Signals are delivered on the thread's own main context, so tests running side by side on
+/// threads never hear one another's.
+fn on_own_context(f: fn()) {
+    let context = glib::MainContext::new();
+    context.with_thread_default(f).expect("a main context");
+}
+
+const JOBS_ARGS: &[&str] = &["--idle-ms", "120000"];
+
+/// The scripted Podman's switches and the host process, as the trace's environment.
+struct Real<'a> {
+    s: &'a Session,
+    host: RefCell<Guard>,
+}
+
+impl JobsEnv for Real<'_> {
+    fn hold(&self, on: bool) {
+        self.s.podman.start_gate.store(on, Ordering::Relaxed);
+    }
+
+    fn script_start(&self, how: StartScript) {
+        self.s
+            .podman
+            .start_noop
+            .store(how == StartScript::Noop, Ordering::Relaxed);
+        self.s
+            .podman
+            .start_hangs_up
+            .store(how == StartScript::HangsUp, Ordering::Relaxed);
+    }
+
+    fn restart(&self) {
+        self.host.borrow_mut().kill();
+        self.script_start(StartScript::Works);
+        wait_until("the name to be free", 10, || {
+            self.s.owner_pid().is_none().then_some(())
+        });
+        *self.host.borrow_mut() = self.s.spawn(&self.s.address, JOBS_ARGS);
+    }
+}
+
+#[test]
+#[ignore = "needs dbus-daemon"]
+fn over_the_bus_the_jobs_trace_is_the_fakes_trace() {
+    on_own_context(over_the_bus_the_jobs_trace_is_the_fakes_trace_inner);
+}
+
+fn over_the_bus_the_jobs_trace_is_the_fakes_trace_inner() {
+    let s = Session::managed("jobs-trace", false, JOBS_ARGS);
+    let env = Real {
+        s: &s,
+        host: RefCell::new(s.spawn(&s.address, JOBS_ARGS)),
+    };
+    let client = s.client();
+    let mut pace = ContextPace::subscribe(&client);
+    let got = conformance::jobs_trace(&client, &env, &mut pace, &grove()).expect("the trace runs");
+    assert_eq!(got, JOBS_TRACE.map(str::to_owned).to_vec());
+    // Never started twice for one job asked twice (the later starts are the trace's own).
+    assert_no_toolkit(env.host.borrow().pid());
+}
+
+#[test]
+#[ignore = "needs dbus-daemon"]
+fn two_clients_see_one_job_and_hear_the_revision_change() {
+    on_own_context(two_clients_inner);
+}
+
+fn two_clients_inner() {
+    let s = Session::managed("jobs-two", false, JOBS_ARGS);
+    let _host = s.spawn(&s.address, JOBS_ARGS);
+    let (a, b) = (s.client(), s.client());
+    let snapshot = wait_until("a ready snapshot", 30, || {
+        a.snapshot()
+            .ok()
+            .filter(|x| x.readiness == jobs::Readiness::Ready)
+    });
+    let pin = snapshot.rows.first().and_then(|r| r.pin.clone());
+    let heard = std::rc::Rc::new(RefCell::new(Vec::new()));
+    let log = heard.clone();
+    let _sub = b.watch_changes(Box::new(move |r| log.borrow_mut().push(r)));
+    s.podman.start_gate.store(true, Ordering::Relaxed);
+    let target = Selection {
+        name: grove(),
+        expect: pin,
+    };
+    let first = a.start_job(&target).expect("a starts");
+    let second = b.start_job(&target).expect("b starts");
+    assert_eq!(first, second, "one job for two clients");
+    // Another client sees it in progress, and a revision announces it.
+    let mid = b.snapshot().expect("snapshot");
+    assert!(mid.job(first.serial).is_some());
+    s.podman.start_gate.store(false, Ordering::Relaxed);
+    for c in [&a, &b] {
+        let mut pace = ContextPace::subscribe(c);
+        assert_eq!(
+            jobs::wait(c, &first, Duration::from_secs(30), &mut pace),
+            Waited::Outcome(Outcome::Success)
+        );
+    }
+    let end = Instant::now() + Duration::from_secs(5);
+    while heard.borrow().len() < 2 && Instant::now() < end {
+        glib::MainContext::ref_thread_default().iteration(false);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let heard = heard.borrow();
+    assert!(heard.len() >= 2, "{heard:?}");
+    assert!(heard.windows(2).all(|w| w[0] <= w[1]), "{heard:?}");
+    assert_eq!(s.podman.count("POST", "/start"), 1);
+}
+
+#[test]
+#[ignore = "needs dbus-daemon"]
+fn a_service_that_does_not_serve_version_four_is_unavailable_for_jobs_and_never_a_legacy_write() {
+    use groves_host::bridge::Served;
+    use groves_host::iface::{Fault, WINDOW_VERSION};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+    let s = Session::new("jobs-v3", false, &[]);
+    // What the window serves while it is the live writer: version 3, the jobs methods absent.
+    // It lives on a thread and a main context of its own, as a service does.
+    let (stop, address) = (Arc::new(AtomicBool::new(false)), s.address.clone());
+    let (flag, named) = (stop.clone(), Arc::new(AtomicBool::new(false)));
+    let ready = named.clone();
+    let service = std::thread::spawn(move || {
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                let owner = connect(&address);
+                let _served = Served::register(&owner, WINDOW_VERSION, |method, _| match method {
+                    "List" => Ok(Some(
+                        (Vec::<(String, String, String, i32, bool)>::new(),).to_variant(),
+                    )),
+                    other => Err(Fault::unknown_method(other)),
+                })
+                .expect("registered");
+                let reply = owner
+                    .call_sync(
+                        Some("org.freedesktop.DBus"),
+                        "/org/freedesktop/DBus",
+                        "org.freedesktop.DBus",
+                        "RequestName",
+                        Some(&("dev.alderlinux.Groves", 4u32).to_variant()),
+                        None,
+                        gio::DBusCallFlags::NO_AUTO_START,
+                        -1,
+                        gio::Cancellable::NONE,
+                    )
+                    .expect("the name");
+                assert_eq!(reply.get::<(u32,)>(), Some((1,)));
+                ready.store(true, Ordering::Relaxed);
+                while !flag.load(Ordering::Relaxed) {
+                    context.iteration(false);
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            })
+            .expect("a main context");
+    });
+    wait_until("the name", 10, || {
+        named.load(Ordering::Relaxed).then_some(())
+    });
+    let client = s.client();
+    // The old contract is untouched.
+    assert!(client.list().expect("List").is_empty());
+    // The new one is unavailable, for every call, and nothing else is tried.
+    let target = Selection {
+        name: grove(),
+        expect: None,
+    };
+    let unavailable = |r: Result<(), groves_core::port::PortError>| {
+        matches!(r, Err(groves_core::port::PortError::Unavailable(_)))
+    };
+    assert!(unavailable(client.snapshot().map(|_| ())));
+    assert!(unavailable(client.start_job(&target).map(|_| ())));
+    assert!(unavailable(client.stop_job(&target).map(|_| ())));
+    assert!(unavailable(client.set_default(Some(&target))));
+    assert!(unavailable(
+        client.create_curated(&grove(), "alpine").map(|_| ())
+    ));
+    assert!(unavailable(client.cancel(&jobs::JobHandle {
+        epoch: 1,
+        serial: 1
+    })));
+    stop.store(true, Ordering::Relaxed);
+    service.join().expect("the service thread");
 }

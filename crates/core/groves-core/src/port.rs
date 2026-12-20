@@ -364,3 +364,75 @@ pub trait Groves {
     /// is dropped. Calls arrive on the thread that owns the main loop.
     fn watch(&self, on_change: Box<dyn Fn(&Change)>) -> Subscription;
 }
+
+/// What the jobs contract of `dev.alderlinux.Groves1` version 4 asks of Groves (#958): one
+/// snapshot of readiness, rows and jobs, and jobs whose end is observed, not acknowledged. A
+/// separate trait, like [`GroveRecords`], so nothing that exists changes shape. An older Groves
+/// answers [`PortError::Unavailable`] to every method: missing support is "unavailable for this
+/// contract", never a legacy write.
+pub trait GroveJobs {
+    /// One revision of the service's state.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::Unavailable`] when Groves cannot be reached or does not serve version 4.
+    fn snapshot(&self) -> Result<crate::jobs::Snapshot, PortError>;
+
+    /// Start the selected grove. The job ends successfully only when a fresh reading finds it
+    /// running (and, for a managed grove, the same container that was selected). Asking again
+    /// while it runs joins the same job.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::NotFound`], [`PortError::Refused`] for a grove replaced since it was
+    /// selected or busy with other work, and the errors of [`GroveJobs::snapshot`]. Not ready is
+    /// [`PortError::Unavailable`].
+    fn start_job(
+        &self,
+        target: &crate::jobs::Selection,
+    ) -> Result<crate::jobs::JobHandle, PortError>;
+
+    /// Stop the selected grove; success is a fresh reading that finds it stopped.
+    ///
+    /// # Errors
+    ///
+    /// As [`GroveJobs::start_job`].
+    fn stop_job(
+        &self,
+        target: &crate::jobs::Selection,
+    ) -> Result<crate::jobs::JobHandle, PortError>;
+
+    /// Make a grove from a catalogue key (`fedora`, `alpine`, ...), with the card's defaults.
+    /// Never replaces: a name in use is [`PortError::NameTaken`]. Not `Rebuild`.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::NameTaken`], [`PortError::Refused`] for an unknown key, and the errors of
+    /// [`GroveJobs::snapshot`].
+    fn create_curated(
+        &self,
+        name: &GroveName,
+        key: &str,
+    ) -> Result<crate::jobs::JobHandle, PortError>;
+
+    /// Ask for a job to be cancelled. A request, not a completion: the outcome says whether it
+    /// took effect.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::NotFound`] for a job this owner does not know, [`PortError::Refused`] for
+    /// one that ended or cannot be cancelled.
+    fn cancel(&self, job: &crate::jobs::JobHandle) -> Result<(), PortError>;
+
+    /// Choose the grove new terminal tabs open in, or with `None` none. Replies after the choice
+    /// is committed.
+    ///
+    /// # Errors
+    ///
+    /// As [`GroveJobs::start_job`].
+    fn set_default(&self, target: Option<&crate::jobs::Selection>) -> Result<(), PortError>;
+
+    /// Call `on_change` with the new revision whenever the state a snapshot shows changed, until
+    /// the returned value is dropped. Subscribe before reading.
+    fn watch_changes(&self, on_change: Box<dyn Fn(crate::jobs::Revision)>) -> Subscription;
+}

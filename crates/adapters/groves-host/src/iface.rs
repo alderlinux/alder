@@ -18,8 +18,11 @@ pub const NAME: &str = "dev.alderlinux.Groves";
 pub const PATH: &str = "/dev/alderlinux/Groves";
 /// The interface name.
 pub const INTERFACE: &str = "dev.alderlinux.Groves1";
-/// The interface version the `Version` property answers.
-pub const VERSION: u32 = 3;
+/// The interface version the service host answers (`Version`): it serves the jobs contract.
+pub const VERSION: u32 = 4;
+/// The version the window serves while it is the live writer: no jobs contract until the cutover
+/// (#960), so a client reading `Version` finds the new methods absent and says unavailable.
+pub const WINDOW_VERSION: u32 = 3;
 /// The methods [`parse`] reads (a test compares them with the XML).
 pub const METHODS: &[&str] = &[
     "List",
@@ -30,6 +33,12 @@ pub const METHODS: &[&str] = &[
     "LeaveOut",
     "Rebuild",
     "Resources",
+    "Snapshot",
+    "StartJob",
+    "StopJob",
+    "CreateCurated",
+    "Cancel",
+    "SetDefault",
 ];
 /// The signal for a grove that appeared or changed.
 pub const CHANGED: &str = "GroveChanged";
@@ -38,7 +47,9 @@ pub const REMOVED: &str = "GroveRemoved";
 /// The signal for a grove whose cgroup or limits changed.
 pub const RESOURCES_CHANGED: &str = "ResourcesChanged";
 /// The signals the bridge emits.
-pub const SIGNALS: &[&str] = &[CHANGED, REMOVED, RESOURCES_CHANGED];
+/// The signal for a new revision of the snapshot (version 4).
+pub const REVISION_CHANGED: &str = "Changed";
+pub const SIGNALS: &[&str] = &[CHANGED, REMOVED, RESOURCES_CHANGED, REVISION_CHANGED];
 
 /// What `Definitions`, `LeaveOut` and `Rebuild` answer from (Home backup, #570).
 #[derive(Default, Clone)]
@@ -79,6 +90,18 @@ pub enum Call {
     OpenTerminal(String),
     /// `Rebuild(name, image, settings)`.
     Rebuild(String, String, String),
+    /// `Snapshot` (version 4).
+    Snapshot,
+    /// `StartJob(name, expect)`.
+    StartJob(String, String),
+    /// `StopJob(name, expect)`.
+    StopJob(String, String),
+    /// `CreateCurated(name, key)`.
+    CreateCurated(String, String),
+    /// `Cancel(epoch, serial)`.
+    Cancel(u64, u64),
+    /// `SetDefault(name, expect)`; an empty name clears.
+    SetDefault(String, String),
 }
 
 /// An error the interface names.
@@ -125,6 +148,40 @@ impl Fault {
         )
     }
 
+    /// `org.freedesktop.DBus.Error.UnknownMethod`: what a service that is older than the call
+    /// answers.
+    #[must_use]
+    pub fn unknown_method(method: &str) -> Self {
+        Self::new(
+            "org.freedesktop.DBus.Error.UnknownMethod",
+            format!("no method {method}"),
+        )
+    }
+
+    /// `dev.alderlinux.Groves1.Error.NameTaken`.
+    #[must_use]
+    pub fn name_taken(name: &str) -> Self {
+        Self::new(
+            "dev.alderlinux.Groves1.Error.NameTaken",
+            format!("a grove called {name} exists"),
+        )
+    }
+
+    /// `dev.alderlinux.Groves1.Error.NotFound` for a job this owner does not know.
+    #[must_use]
+    pub fn no_such_job() -> Self {
+        Self::new(
+            "dev.alderlinux.Groves1.Error.NotFound",
+            "there is no such job in this owner's life",
+        )
+    }
+
+    /// `org.freedesktop.DBus.Error.InvalidArgs`.
+    #[must_use]
+    pub fn invalid_args(message: &str) -> Self {
+        Self::invalid(message)
+    }
+
     fn invalid(message: &str) -> Self {
         Self::new("org.freedesktop.DBus.Error.InvalidArgs", message)
     }
@@ -152,6 +209,29 @@ pub fn parse(method: &str, params: &glib::Variant) -> Result<Call, Fault> {
                 _ => Call::OpenTerminal(name),
             })
         }
+        "Snapshot" => Ok(Call::Snapshot),
+        "StartJob" | "StopJob" | "SetDefault" => {
+            let (name, expect) = params
+                .get::<(String, String)>()
+                .ok_or_else(|| Fault::invalid("expected a name and an expected identity"))?;
+            Ok(match method {
+                "StartJob" => Call::StartJob(name, expect),
+                "StopJob" => Call::StopJob(name, expect),
+                _ => Call::SetDefault(name, expect),
+            })
+        }
+        "CreateCurated" => {
+            let (name, key) = params
+                .get::<(String, String)>()
+                .ok_or_else(|| Fault::invalid("expected a name and a catalogue key"))?;
+            Ok(Call::CreateCurated(name, key))
+        }
+        "Cancel" => {
+            let (epoch, serial) = params
+                .get::<(u64, u64)>()
+                .ok_or_else(|| Fault::invalid("expected an epoch and a serial"))?;
+            Ok(Call::Cancel(epoch, serial))
+        }
         "Rebuild" => {
             let (name, image, settings) = params
                 .get::<(String, String, String)>()
@@ -178,6 +258,10 @@ pub enum Reply {
     Definitions(Vec<(String, String, String)>),
     /// `LeaveOut`.
     LeftOut(Vec<String>),
+    /// `Snapshot` (version 4).
+    Snapshot(groves_core::jobs::wire::SnapshotWire),
+    /// A job: `(epoch, serial)`.
+    Job(u64, u64),
 }
 
 impl Reply {
@@ -190,6 +274,8 @@ impl Reply {
             Self::Resources(v) => Some((v.clone(),).to_variant()),
             Self::Definitions(v) => Some((v.clone(),).to_variant()),
             Self::LeftOut(v) => Some((v.clone(),).to_variant()),
+            Self::Snapshot(w) => Some(w.to_variant()),
+            Self::Job(epoch, serial) => Some((*epoch, *serial).to_variant()),
         }
     }
 }
@@ -213,6 +299,10 @@ pub enum Act {
 pub enum Answer {
     /// Answer now.
     Reply(Reply),
+    /// A call of the jobs contract (version 4): only the service host, which owns the jobs,
+    /// answers it. A bridge that does not own them answers `UnknownMethod`, as a version 3
+    /// service does.
+    Service(Call),
     /// Ask the owner, then answer with no value.
     Act(Act),
 }
@@ -298,6 +388,12 @@ pub fn answer(
                 Err(e) => Err(Fault::refused(e.to_string())),
             }
         }
+        call @ (Call::Snapshot
+        | Call::StartJob(..)
+        | Call::StopJob(..)
+        | Call::CreateCurated(..)
+        | Call::Cancel(..)
+        | Call::SetDefault(..)) => Ok(Answer::Service(call)),
         Call::Start(name) => by_name(dir, &name).map(|id| Answer::Act(Act::Start(id))),
         Call::Stop(name) => by_name(dir, &name).map(|id| Answer::Act(Act::Stop(id))),
         Call::OpenTerminal(name) => {

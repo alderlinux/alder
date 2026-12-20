@@ -19,6 +19,7 @@ pub mod fake;
 pub mod format;
 pub mod history;
 pub mod inside_paths;
+pub mod jobs;
 pub mod library;
 pub mod limits;
 pub mod location;
