@@ -2499,6 +2499,7 @@ dependencies = [
  "groves-core",
  "groves-engine",
  "groves-kernel",
+ "groves-podman",
  "groves-service",
  "rustix",
  "serde_json",

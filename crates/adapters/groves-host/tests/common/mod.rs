@@ -21,6 +21,11 @@ const INSPECT: &str = include_str!("../../../groves-podman/tests/fixtures/inspec
 
 /// The fixture container's name.
 pub const GROVE: &str = "groves-fixture";
+/// Its id, and the id of the container that replaces it.
+pub const OLD_ID: &str = "c9399125cedeeadaffe5715ad3cf0af8bfc8ea8963950ea61529ab56ab35a3a0";
+pub const NEW_ID: &str = "d9399125cedeeadaffe5715ad3cf0af8bfc8ea8963950ea61529ab56ab35a3a0";
+/// The identity the fixture container's label carries.
+pub const GROVE_ID: &str = "0123456789abcdef0123456789abcdef";
 
 pub struct Podman {
     pub socket: PathBuf,
@@ -31,6 +36,21 @@ pub struct Podman {
     pub down: Arc<AtomicBool>,
     /// How long a start takes, in milliseconds.
     pub start_ms: Arc<AtomicU64>,
+    /// The container was made again: another id under the same name.
+    pub replaced: Arc<AtomicBool>,
+    /// A start is answered, and nothing runs.
+    pub start_noop: Arc<AtomicBool>,
+    /// A start is not answered at all: the connection is closed.
+    pub start_hangs_up: Arc<AtomicBool>,
+}
+
+#[derive(Clone)]
+struct Switches {
+    running: Arc<AtomicBool>,
+    delay: Arc<AtomicU64>,
+    replaced: Arc<AtomicBool>,
+    noop: Arc<AtomicBool>,
+    hangs_up: Arc<AtomicBool>,
 }
 
 impl Podman {
@@ -57,21 +77,26 @@ pub fn serve(socket: &Path, running: bool) -> Podman {
         running: Arc::new(AtomicBool::new(running)),
         down: Arc::new(AtomicBool::new(false)),
         start_ms: Arc::new(AtomicU64::new(0)),
+        replaced: Arc::new(AtomicBool::new(false)),
+        start_noop: Arc::new(AtomicBool::new(false)),
+        start_hangs_up: Arc::new(AtomicBool::new(false)),
     };
-    let (seen, run, down, delay) = (
-        podman.seen.clone(),
-        podman.running.clone(),
-        podman.down.clone(),
-        podman.start_ms.clone(),
-    );
+    let switches = Switches {
+        running: podman.running.clone(),
+        delay: podman.start_ms.clone(),
+        replaced: podman.replaced.clone(),
+        noop: podman.start_noop.clone(),
+        hangs_up: podman.start_hangs_up.clone(),
+    };
+    let (seen, down) = (podman.seen.clone(), podman.down.clone());
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(stream) = stream else { return };
             if down.load(Ordering::Relaxed) {
                 continue;
             }
-            let (seen, run, delay) = (seen.clone(), run.clone(), delay.clone());
-            std::thread::spawn(move || answer(stream, &seen, &run, &delay));
+            let (seen, switches) = (seen.clone(), switches.clone());
+            std::thread::spawn(move || answer(stream, &seen, &switches));
         }
     });
     podman
@@ -80,9 +105,9 @@ pub fn serve(socket: &Path, running: bool) -> Podman {
 fn answer(
     mut stream: std::os::unix::net::UnixStream,
     seen: &Mutex<Vec<String>>,
-    running: &AtomicBool,
-    delay: &AtomicU64,
+    switches: &Switches,
 ) {
+    let (running, delay) = (&switches.running, &switches.delay);
     let Ok(clone) = stream.try_clone() else {
         return;
     };
@@ -112,6 +137,17 @@ fn answer(
         s.push(format!("{method} {target}"));
     }
     let up = running.load(Ordering::Relaxed);
+    let replaced = switches.replaced.load(Ordering::Relaxed);
+    let (now_id, gone_id) = if replaced {
+        (NEW_ID, OLD_ID)
+    } else {
+        (OLD_ID, NEW_ID)
+    };
+    let swap = |text: &str| text.replace(OLD_ID, now_id);
+    let on_container = |suffix: &str| {
+        target.contains(&format!("/containers/{GROVE}/{suffix}"))
+            || target.contains(&format!("/containers/{now_id}/{suffix}"))
+    };
     let (status, body) = if target.contains("/version") {
         (200, VERSION.to_owned())
     } else if target.contains("/info") {
@@ -120,11 +156,17 @@ fn answer(
         let state = if up { "running" } else { "exited" };
         (
             200,
-            LIST.replace("\"State\":\"running\"", &format!("\"State\":\"{state}\"")),
+            swap(&LIST.replace("\"State\":\"running\"", &format!("\"State\":\"{state}\""))),
         )
     } else if target.contains("/images/json") {
         (200, IMAGES.to_owned())
-    } else if target.contains(&format!("/containers/{GROVE}/json")) {
+    } else if target.contains(&format!("/containers/{gone_id}/")) {
+        (
+            404,
+            r#"{"cause":"no such container","message":"no such container","response":404}"#
+                .to_owned(),
+        )
+    } else if on_container("json") {
         let body = if up {
             INSPECT.to_owned()
         } else {
@@ -133,14 +175,19 @@ fn answer(
                 "\"Status\":\"exited\",\"Running\":false",
             )
         };
-        (200, body)
-    } else if method == "POST" && target.contains("/start") {
+        (200, swap(&body))
+    } else if method == "POST" && on_container("start") {
+        if switches.hangs_up.load(Ordering::Relaxed) {
+            return;
+        }
         std::thread::sleep(std::time::Duration::from_millis(
             delay.load(Ordering::Relaxed),
         ));
-        running.store(true, Ordering::Relaxed);
+        if !switches.noop.load(Ordering::Relaxed) {
+            running.store(true, Ordering::Relaxed);
+        }
         (204, String::new())
-    } else if method == "POST" && target.contains("/stop") {
+    } else if method == "POST" && on_container("stop") {
         running.store(false, Ordering::Relaxed);
         (204, String::new())
     } else {
@@ -185,4 +232,19 @@ pub fn scratch(tag: &str) -> PathBuf {
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).expect("scratch");
     root
+}
+
+/// Make the fixture container a grove Groves made: a definition with its identity, so the host
+/// manages it instead of adopting it.
+pub fn define(paths: &Paths) {
+    use groves_core::definition::{Definition, Options};
+    use groves_kernel::{GroveId, GroveName, ImageRef};
+    let def = Definition {
+        id: GroveId::parse(GROVE_ID).expect("id"),
+        name: GroveName::parse(GROVE).expect("name"),
+        image: ImageRef::parse("docker.io/library/alpine:3.21").expect("image"),
+        options: Options::default(),
+        adopted: false,
+    };
+    groves_engine::save_definitions(paths, &[def]).expect("definitions");
 }

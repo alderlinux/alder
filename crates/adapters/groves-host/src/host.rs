@@ -7,12 +7,15 @@
 //! the session, writes their definitions or drives their containers.
 
 use crate::iface::{self, Act, Answer, Directory, Fault, Records, Reply};
+use crate::lifecycle::{self, Lifecycle, Step, Verdict};
+use groves_core::coordinator::{self as co, Intent, Refusal, Report};
 use groves_core::definition::Definition;
 use groves_engine::{Engine, Paths};
-use groves_kernel::{Cause, Command, Event as Lifecycle, GroveId, State};
+use groves_kernel::{Cause, Command, Event as Kernel, GroveId, State};
 use groves_service::roster::{self, Grove};
 use groves_service::snapshot::{self, Entry};
 use groves_service::{jobs, Outcome, Sink};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -25,6 +28,17 @@ pub enum Event {
     Outcome(Outcome),
     /// A stop this host ordered ended.
     Stopped(GroveId, Result<(), String>),
+    /// An effect of the Start and entry reducer ended, with what it found.
+    Reply {
+        /// The grove's row.
+        id: GroveId,
+        /// The row's generation when the effect was dispatched.
+        generation: u64,
+        /// The effect, whole, as the reducer issued it.
+        effect: co::Effect,
+        /// What the worker saw.
+        report: Report,
+    },
     /// The bus connection closed, or the name was taken from this host: say why.
     Lost(String),
 }
@@ -57,6 +71,9 @@ impl<M: Mailbox> Sink for Tap<M> {
 pub struct Config {
     /// Groves' own directories.
     pub paths: Paths,
+    /// The owner epoch: the runtime lock's holder number. [`crate::run::run`] sets it from the
+    /// lock it took.
+    pub epoch: u64,
     /// Podman's socket, when it is not the user's default.
     pub socket: Option<PathBuf>,
     /// How long the host stays with no window, no work and no call before it exits.
@@ -109,12 +126,18 @@ pub struct Host<M: Mailbox> {
     last_activity: Instant,
     admitting: bool,
     stop: Arc<AtomicBool>,
+    lifecycle: Lifecycle,
+    /// What each row's counter was when the reading in flight began.
+    marks: HashMap<GroveId, u64>,
+    /// How each grove's last reducer job ended.
+    outcomes: HashMap<GroveId, co::Outcome>,
 }
 
 impl<M: Mailbox> Host<M> {
     /// A host that has not started; call [`Host::start`].
     #[must_use]
     pub fn new(mail: M, config: Config, now: Instant) -> Self {
+        let config_epoch = config.epoch;
         Self {
             mail,
             config,
@@ -131,6 +154,9 @@ impl<M: Mailbox> Host<M> {
             last_activity: now,
             admitting: true,
             stop: Arc::new(AtomicBool::new(false)),
+            lifecycle: Lifecycle::new(config_epoch),
+            marks: HashMap::new(),
+            outcomes: HashMap::new(),
         }
     }
 
@@ -139,7 +165,7 @@ impl<M: Mailbox> Host<M> {
     }
 
     /// Begin: connect to Podman.
-    pub fn start(&mut self) {
+    pub fn connect(&mut self) {
         self.link = Link::Connecting;
         let (mail, paths, socket) = (
             self.mail.clone(),
@@ -213,6 +239,11 @@ impl<M: Mailbox> Host<M> {
     pub fn begin_drain(&mut self) {
         self.admitting = false;
         self.stop.store(true, Ordering::Relaxed);
+        // The owner is gone: no row admits a request, and no effect is followed by another. What
+        // was in flight is unknown, not permission to try again.
+        for (id, _) in self.lifecycle.lost() {
+            self.outcomes.insert(id, co::Outcome::Unknown);
+        }
     }
 
     /// One method call. Any call, even a refused one, is activity.
@@ -238,20 +269,73 @@ impl<M: Mailbox> Host<M> {
 
     fn act(&mut self, act: Act) -> Result<(), Fault> {
         match act {
-            Act::Start(id) => self.event(&id, Lifecycle::Start),
-            Act::Stop(id) => self.event(&id, Lifecycle::Stop),
-            Act::OpenTerminal(_) => {
-                return Err(Fault::refused(
-                    "the service host does not open terminals: that needs a window (#960)",
-                ));
+            Act::Start(id) => self.start(&id, Intent::Start).map(|_| ()),
+            Act::Stop(id) => {
+                // Nothing is stopped under a start that is running, and a stop is a mutation the
+                // reducer's rows must not take a reading from.
+                if self.lifecycle.inflight(&id) {
+                    return Err(Fault::refused("a start of this grove is still in flight"));
+                }
+                self.lifecycle.touch(&id);
+                self.event(&id, Kernel::Stop);
+                Ok(())
             }
-            Act::Rebuild(def) => self.create(*def),
+            Act::OpenTerminal(_) => Err(Fault::refused(
+                "the service host does not open terminals: that needs a window (#960)",
+            )),
+            Act::Rebuild(def) => {
+                self.create(*def);
+                Ok(())
+            }
         }
+    }
+
+    /// Start a grove, or make it ready for entry (`Intent::Entry`): for a managed grove through
+    /// the reducer, one job for the grove whoever asks, pinned to the container that was
+    /// selected and ending only in a fresh inspection that finds it running. An adopted box has
+    /// no managed row and is started through the lifecycle machine as it always was.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound`, `NotReady` while Podman has not been read quietly, `Refused` for a container
+    /// replaced since it was selected or for work that conflicts.
+    pub fn start(&mut self, id: &GroveId, intent: Intent) -> Result<Option<co::Job>, Fault> {
+        let Some(grove) = self.groves.iter().find(|g| &g.def.id == id) else {
+            return Err(Fault::not_found(id.as_str()));
+        };
+        let target = lifecycle::target_of(grove);
+        let Some(target) = target else {
+            self.event(id, Kernel::Start);
+            return Ok(None);
+        };
+        match self.lifecycle.request(id, target, intent) {
+            Verdict::Dispatch(effect, generation) => {
+                let job = effect.job;
+                self.dispatch(id, generation, effect)?;
+                Ok(Some(job))
+            }
+            Verdict::Joined(job) => Ok(Some(job)),
+            Verdict::Refused(why) => Err(refusal(why)),
+        }
+    }
+
+    fn dispatch(&mut self, id: &GroveId, generation: u64, effect: co::Effect) -> Result<(), Fault> {
+        let Some(engine) = self.engine.clone() else {
+            return Err(Fault::not_ready("Groves has not reached Podman yet"));
+        };
+        self.pending = self.pending.saturating_add(1);
+        lifecycle::run(engine, self.mail.clone(), id.clone(), generation, effect);
         Ok(())
     }
 
+    /// How the reducer's last job for a grove ended.
+    #[must_use]
+    pub fn last_outcome(&self, id: &GroveId) -> Option<co::Outcome> {
+        self.outcomes.get(id).copied()
+    }
+
     /// Feed the lifecycle machine one event for one grove and carry out the command.
-    fn event(&mut self, id: &GroveId, event: Lifecycle) {
+    fn event(&mut self, id: &GroveId, event: Kernel) {
         if let Some(command) = roster::apply(&mut self.groves, id, event) {
             self.carry_out(id, command);
         }
@@ -304,7 +388,7 @@ impl<M: Mailbox> Host<M> {
             sink.clone(),
         );
         if let Some(grove) = self.groves.iter_mut().find(|g| g.def.id == id) {
-            if let Ok(t) = groves_kernel::step(None, Lifecycle::Create) {
+            if let Ok(t) = groves_kernel::step(None, Kernel::Create) {
                 if let Some(s) = t.state {
                     grove.state = s;
                 }
@@ -321,6 +405,28 @@ impl<M: Mailbox> Host<M> {
             Event::Lost(why) => {
                 tracing::error!("{why}: no longer admitting calls");
                 self.begin_drain();
+            }
+            Event::Reply {
+                id,
+                generation,
+                effect,
+                report,
+            } => {
+                self.pending = self.pending.saturating_sub(1);
+                match self.lifecycle.reply(&id, generation, effect, report) {
+                    Step::Next(next, generation) => {
+                        if let Err(why) = self.dispatch(&id, generation, next) {
+                            tracing::warn!("could not go on: {}", why.message);
+                        }
+                    }
+                    Step::Done(done, outcome) => {
+                        tracing::info!("{}: {outcome:?}", done.target.name);
+                        self.outcomes.insert(id, outcome);
+                        // Whatever it found, Podman is read again.
+                        self.changed();
+                    }
+                    Step::Ignored => {}
+                }
             }
             Event::Stopped(id, result) => {
                 self.pending = self.pending.saturating_sub(1);
@@ -347,6 +453,7 @@ impl<M: Mailbox> Host<M> {
                 if !self.stop.load(Ordering::Relaxed) {
                     jobs::watch_events(engine.clone(), self.sink(), self.stop.clone());
                 }
+                self.marks = self.lifecycle.marks();
                 jobs::refresh(engine, self.sink());
                 self.refreshing = true;
             }
@@ -364,6 +471,7 @@ impl<M: Mailbox> Host<M> {
                     self.engine.as_ref(),
                     &sink,
                 );
+                self.lifecycle.reconcile(&self.groves, &self.marks);
                 self.known = true;
                 self.refreshing = false;
                 self.retry_at = None;
@@ -393,7 +501,7 @@ impl<M: Mailbox> Host<M> {
             Outcome::Started(id, result) => {
                 self.pending = self.pending.saturating_sub(1);
                 if let Err(e) = result {
-                    self.event(&id, Lifecycle::Failed(Cause(e)));
+                    self.event(&id, Kernel::Failed(Cause(e)));
                 }
                 self.changed();
             }
@@ -412,20 +520,20 @@ impl<M: Mailbox> Host<M> {
     fn created(&mut self, id: &GroveId, result: Result<(), String>) {
         match result {
             Ok(()) => {
-                self.event(id, Lifecycle::Created);
+                self.event(id, Kernel::Created);
                 if let Some(g) = self.groves.iter_mut().find(|g| &g.def.id == id) {
                     g.progress = None;
                     g.updates = None;
                 }
             }
             Err(e) if e == "cancelled" => {
-                self.event(id, Lifecycle::Cancelled);
+                self.event(id, Kernel::Cancelled);
                 if let Some(engine) = self.engine.clone() {
                     jobs::save(engine, roster::defs_to_save(&self.groves), self.sink());
                 }
             }
             Err(e) => {
-                self.event(id, Lifecycle::Failed(Cause(e)));
+                self.event(id, Kernel::Failed(Cause(e)));
                 if let Some(g) = self.groves.iter_mut().find(|g| &g.def.id == id) {
                     g.progress = None;
                 }
@@ -446,6 +554,7 @@ impl<M: Mailbox> Host<M> {
             self.refresh_again = true;
         } else {
             self.refreshing = true;
+            self.marks = self.lifecycle.marks();
             jobs::refresh(engine, self.sink());
         }
     }
@@ -460,7 +569,7 @@ impl<M: Mailbox> Host<M> {
             if !self.admitting {
                 // Draining: nothing new is begun.
             } else if self.engine.is_none() {
-                self.start();
+                self.connect();
             } else {
                 self.refreshing = false;
                 self.changed();
@@ -471,6 +580,20 @@ impl<M: Mailbox> Host<M> {
         }
         let idle = now.saturating_duration_since(self.last_activity) >= self.config.idle;
         (idle && !self.working() && self.windows == 0).then_some(Exit::Idle)
+    }
+}
+
+/// A refusal of the reducer, in the interface's words.
+fn refusal(why: Refusal) -> Fault {
+    match why {
+        Refusal::Unavailable => Fault::not_ready(
+            "Groves has not read Podman quietly for this grove yet, or its last job ended unknown",
+        ),
+        Refusal::Mismatch => {
+            Fault::refused("the grove's container was replaced since it was selected")
+        }
+        Refusal::Conflict => Fault::refused("the grove is busy with other work"),
+        Refusal::Exhausted => Fault::refused("no more jobs can be numbered for this owner"),
     }
 }
 
