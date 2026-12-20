@@ -1,6 +1,7 @@
 name: publish image
 
-# Pushes the image that the update drill just built and booted to ghcr.io/alderlinux/alder
+# Runs after a push to main, or a manual run of the drill on main.
+# Pushes, signs and attests the image that the update drill just built and booted to ghcr.io/alderlinux/alder
 # (issue #67; the releases RFC, docs/rfcs/2026-12-10-releases-and-signing.md).
 #
 #   :sha-<commit>  the image built from that commit; it never moves.
@@ -27,13 +28,16 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/alderlinux/alder
+  # What a verifier pins (image/README.md, "Verifying an image"). It is this file, on main.
+  SIGNER: https://github.com/alderlinux/alder/.github/workflows/publish.yml@refs/heads/main
+  ISSUER: https://token.actions.githubusercontent.com
   SHA: ${{ github.event.workflow_run.head_sha }}
 
 jobs:
   publish:
     if: >-
       github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.event == 'push'
+      && contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)
       && github.event.workflow_run.head_branch == 'main'
       && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
@@ -42,6 +46,8 @@ jobs:
       contents: read
       actions: read      # download the drill's artifact
       packages: write    # push to ghcr.io/alderlinux/alder
+      id-token: write    # the keyless signing certificate (cosign, attest-build-provenance)
+      attestations: write  # the provenance attestation
     steps:
       - name: Fetch the image the drill built and booted
         uses: actions/download-artifact@v4
@@ -67,6 +73,46 @@ jobs:
           remote=$(skopeo inspect --authfile ~/.docker/config.json --format '{{.Digest}}' "docker://${IMAGE}:${tag}")
           test "$digest" = "$remote" || { echo "digest mismatch: pushed $digest, registry says $remote"; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # Signed and attested by digest, before :testing can move (issue #68). Keyless: the signature's
+      # certificate names this workflow and is logged in the public Rekor transparency log.
+      - uses: sigstore/cosign-installer@v4
+      - uses: anchore/sbom-action/download-syft@v0
+      - name: Sign, attach the SBOM, and check the signature
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          ref="${IMAGE}@${DIGEST}"
+          cosign sign --yes "$ref"
+          # The SBOM lists the packages in the image (Fedora's rpm database), from the exact bytes pushed.
+          syft scan "oci-archive:${RUNNER_TEMP}/in/alder-image.tar" -o "spdx-json=${RUNNER_TEMP}/sbom.spdx.json"
+          n=$(jq '[.packages[]? | select(.externalRefs[]?.referenceLocator | strings | startswith("pkg:rpm/"))] | length' "${RUNNER_TEMP}/sbom.spdx.json")
+          test "$n" -gt 100 || { echo "SBOM lists only $n rpm packages"; exit 1; }
+          cosign attest --yes --type spdxjson --predicate "${RUNNER_TEMP}/sbom.spdx.json" "$ref"
+          # What a user does, with the pinned identity; and the same check with another identity must fail.
+          cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null
+          cosign verify-attestation --type spdxjson --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null
+          if cosign verify --certificate-identity "${SIGNER/publish.yml/other.yml}" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null 2>&1; then
+            echo "a wrong identity verified"; exit 1
+          fi
+          {
+            echo "### Signature"
+            echo
+            echo "- \`cosign verify\` with identity \`${SIGNER}\` and issuer \`${ISSUER}\` succeeds for \`${DIGEST}\`; a different identity is rejected."
+            echo "- SBOM (SPDX, ${n} rpm packages) attached as a signed attestation."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: SLSA build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Check the provenance
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign verify-attestation --type slsaprovenance1 --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" "${IMAGE}@${DIGEST}" >/dev/null
+          echo "- SLSA provenance verified with the same identity." >> "$GITHUB_STEP_SUMMARY"
       # :testing moves only forward. If the commit that :testing carries is not an ancestor of this
       # one (a newer build finished first), it stays.
       - name: Move :testing

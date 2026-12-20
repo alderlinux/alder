@@ -11,7 +11,7 @@ This is the Phase 0 recipe. What Phase 0 delivers from it is drawn in [`p0-1-pla
 - **Built, installed to a disk and booted, on 10 December 2026, in a development form of this recipe:** the base, the KDE desktop group, Plasma Login Manager, Flatpak with Flathub, Podman and Alder's `os-release`. It reached Plasma's first-boot setup screen in a virtual machine.
 - **Not built:** this file as it stands. It adds one step to what was built (GTK's layer-shell library, GNOME's everyday apps, the GTK 3 theme, Inter) and leaves out what the development form had for testing only (a fixed user and password, an SSH server and key, a local registry, Distrobox).
 - **Updated and rolled back, on 10 December 2026, in that development form, in a virtual machine:** image A installed, upgraded to image B, restarted into B, rolled back with `bootc rollback`, restarted into A. The images were unsigned and came from a local registry. Not yet tried: a file surviving both transitions, an interrupted download, a tampered image. The drill's script is [`vm/drill.sh`](vm/drill.sh).
-- **Not done at all:** signing, Alder's own session. Pushing exists as a workflow ([below](#publishing)) and has been run only as far as its section says.
+- **Not done at all:** Alder's own session. Pushing exists as a workflow ([below](#publishing)) and has been run only as far as its section says.
 
 ## What was learned on 10 December 2026
 
@@ -106,11 +106,10 @@ qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 8G \
 
 `--target-imgref` is where the installed system will look for updates. `--skip-fetch-check` is needed while nothing has been pushed there.
 
-Not run yet, by anyone: signing, and the update and rollback inside the VM from a pushed image. CI does the pushing; see [Publishing](#publishing).
+Not run yet, by anyone: the update and rollback inside the VM from a pushed image. CI does the pushing; see [Publishing](#publishing).
 
 ```sh
 podman push alder:dev ghcr.io/alderlinux/alder:testing
-cosign sign ghcr.io/alderlinux/alder@<digest>
 
 # inside the VM
 bootc status
@@ -124,10 +123,30 @@ bootc rollback       # back to A
 [`publish.yml`](../.github/workflows/publish.yml) pushes the image to `ghcr.io/alderlinux/alder` (issue #67). The update drill builds the release image once, boots it and uploads it; when the drill succeeds on a push to `main`, `publish.yml` pushes it:
 
 - `:sha-<commit>` is pushed first and never moves. Its digest is checked against `skopeo inspect` and written to the job summary.
+- The digest is signed, and gets an SBOM and a provenance attestation, before `:testing` can move ([below](#verifying-an-image)).
 - `:testing` is set last, and only if the commit it currently carries is an ancestor of this one, so a slower, older run cannot move it back.
+- Drills of consecutive merges to `main` cancel each other, so a busy day can publish nothing: run the drill by hand on `main` (`gh workflow run "update drill" --ref main`, Actions tab) and its image is published the same way.
 - A failed or cancelled drill, a pull request, or a fork never reaches the registry: the workflow starts only from a successful drill on `main`, always runs main's copy of the file, and has no credential but its own `GITHUB_TOKEN` (`packages: write`). A commit that changes nothing the drill watches (documentation only) produces no image.
 
 **The package is private until the owner (or the #1117 inventory) says otherwise.** Making it public is one step, taken by hand: Package settings, Change visibility in the package's settings on GitHub (there is no API for it). Until then `podman pull ghcr.io/alderlinux/alder:testing` needs a login.
+
+### Verifying an image
+
+Images are signed with cosign's keyless mode (issue #68): the signature's certificate is issued to the publish workflow's GitHub OIDC identity and is recorded in the public Rekor log. There is no key. A verifier pins both of these, exactly:
+
+| | |
+|---|---|
+| Certificate identity | `https://github.com/alderlinux/alder/.github/workflows/publish.yml@refs/heads/main` |
+| OIDC issuer | `https://token.actions.githubusercontent.com` |
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/alderlinux/alder/.github/workflows/publish.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/alderlinux/alder@sha256:<digest>
+```
+
+Verify the digest, not a tag. The same two flags work with `cosign verify-attestation --type spdxjson` (the SBOM, SPDX, from `syft`: the Fedora packages in the image) and `--type slsaprovenance1` (SLSA build provenance). An image pushed from a fork, another workflow or another branch carries a different identity and fails; `publish.yml` checks that itself on every push by verifying with a wrong identity and requiring it to fail. The job summary of each run records the result.
 
 ## GNOME's everyday apps
 
