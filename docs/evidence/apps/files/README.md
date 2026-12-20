@@ -467,3 +467,44 @@ renamed `a.txt` on disk (toast **Renamed a.txt to renamed.txt**, **Undo**); Righ
 `wtype` shim earlier on `PATH` (`wtype E2E` runs the whole key script synchronously, anything else
 goes to the real one) is passed with `--type E2E`, and the program after `--` is
 `env HOME=… XDG_DATA_HOME=… alder-files <folder>` with every directory temporary.
+
+## The Trash page (#785, 15k)
+
+| Fixture | Scheme | Window | Compare with |
+| --- | --- | --- | --- |
+| `trash` | Light (checked first) | [trash-light.png](trash-light.png) | [15k-files-trash-dark.png](../../../../design/mockups/15k-files-trash-dark.png) for structure; the reference is dark |
+| `trash` | Warm charcoal (default dark) | [trash-dark.png](trash-dark.png) | [15k-files-trash-dark.png](../../../../design/mockups/15k-files-trash-dark.png) |
+
+Headless GTK windows at 1300 × 828, scale 1, from `cargo xtask shot ... --bus -- target/debug/alder-files --scheme <scheme> --fixture trash`
+(build with `--features fixture`). The fixture is data (`fixtures::trash()`): seven items drawn at 20:14 on 10 December, two selected.
+
+Differences from the mockup, all of them:
+
+- The band says **7 items, 302 MB**, not 12 items, 340 MB: the drawing shows seven rows under a band that counts twelve, and the
+  fixture has the seven. The sidebar count is 7 for the same reason.
+- Two dates in the drawing cannot both be true at "Thu 10 Dec": a row "Yesterday" and a row "9 Dec", and "Goes in 5 days" beside
+  "22 Nov". The fixture is consistent with the 30-day rule instead: the near item was deleted 25 days ago (15 Nov), and the
+  row after "Yesterday" is 8 Dec.
+- "Yesterday" and "Today" carry the time ("Yesterday, 18:00"), as the shared date format does everywhere in Files.
+- The header's sort arrow on NAME is not drawn: the page is always newest deleted first (the model's order), so the column
+  headers do not sort. The grid and list switch is drawn disabled with List active, because the Trash is only a list.
+- The folder icon is the theme's folder, as in every other Files capture; file icons are the generic content-type symbols.
+- The Restore button's glyph is `undo-2`, added to the kit's development icon theme (`tools/build-kit-icons.mjs`); the installed theme (#101) supplies it for real.
+- The footer's sentence describes the first selected item (as drawn). With several, and some without a folder to return to, it says
+  how many and that Restore will ask where.
+
+### Not a picture: what ran
+
+- **Model** (`cargo test -p alder-files-model`, 76 passed, 17 of them new in `trash_tests.rs`): the order, "Goes in 5 days", the band, the
+  footer's sentence for none, one and several selected and for missing folders, the chip, Restore against `MemFs` (back; folder
+  gone: asks and the item stays; name taken: refused in words, the item stays), `restore_to`, the two questions (cancel or a wrong
+  button makes no permit, nothing is removed until the confirm button), a failed purge stops with the rest still listed, and
+  `clear_expired` removes exactly what is 30 days old or more (31 days, exactly 30 and 29 days less a millisecond).
+- **Real Trash, real temporary directories, headless sway** (`browser::trash_page::tests::the_page_restores_and_purges_the_real_trash`,
+  `--ignored`, in the Fedora build container, under sway on its headless backend with a private session bus and a temporary
+  `HOME` and `XDG_DATA_HOME`): four files were trashed through `GioFs`, one of them from a folder that was then removed. The page
+  loaded four items; Restore put two back on disk and left two listed; asking about Delete permanently removed nothing, the
+  confirm answer removed one; Empty Trash removed the last; the page then showed the empty state, and going to a folder left the page.
+- **Not run**: the folder chooser of "where to put it" (a modal `GtkFileDialog`; only its model half, `restore_into`, is tested),
+  a pointer or keyboard run through the dialogs, a grove's real Trash (#784's adapter reads it, and it was read, not run, there), a drive's
+  Trash, and row 7 of the replacement test in the dev VM (nothing has been booted).

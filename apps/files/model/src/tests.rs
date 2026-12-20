@@ -362,7 +362,7 @@ fn home_controls_expose_only_the_fixture_destinations() -> TestResult {
     let [trash] = controls.foot.sections() else {
         return Err("expected pinned Trash".into());
     };
-    assert!(matches!(trash.rows.as_slice(), [row] if row.id.as_str() == "trash" && !row.enabled));
+    assert!(matches!(trash.rows.as_slice(), [row] if row.id.as_str() == "trash" && row.enabled));
     for tool in controls
         .header
         .leading

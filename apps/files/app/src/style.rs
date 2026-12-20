@@ -53,7 +53,13 @@ impl Style {
         .files .files-caption {{ min-height: {header}px; }}
         .files .files-heading {{ font-size: {caption}px; font-weight: bold; color: @alder-ink-3; }}
         .files .files-foot {{ min-height: {foot}px; }}
-        .files .files-foot label, .files .files-sort {{ color: @alder-ink-2; font-size: {small}px; }}
+        .files .files-foot > label, .files .files-sort {{ color: @alder-ink-2; font-size: {small}px; }}
+        .files .files-trash-band {{ margin: {pad}px {pad}px {half}px; }}
+        .files .files-foot > label.files-trash-lead {{ font-weight: bold; color: @alder-ink; }}
+        .files .files-trash-dot {{ margin: 0 {pad_v}px; color: @alder-ink-3; }}
+        .files .files-trash-buttons {{ margin-left: {pad_v}px; }}
+        .files .files-trash-buttons button {{ margin-left: {gap}px; }}
+        .files .files-trash-chip {{ margin-right: {gap}px; }}
         .files separator {{ background: @alder-hairline; }}
         .files .files-project {{ margin: {pad}px {pad}px 0; padding: {pad_v}px; border: {line}px solid @alder-hairline; border-radius: {card}px; background: @alder-paper-raised; }}
         .files .files-project-icon {{ padding: {gap}px; margin-right: {pad_v}px; color: @alder-ink-2; background: @alder-fill-1; border-radius: {chip}px; }}

@@ -11,6 +11,9 @@ use alder_view::{
 
 use crate::{BrowserView, Event, Places, Sort, SortField, State, ViewMode};
 
+/// The id of the Trash's row in the sidebar.
+pub const TRASH_ROW: &str = "trash";
+
 /// The number of columns in the Home grid in `15-files-home`.
 pub const COLUMNS: u16 = 6;
 
@@ -234,7 +237,8 @@ impl Controls {
         let mut sections = view.sidebar.sections().to_vec();
         for row in sections.iter_mut().flat_map(|s| &mut s.rows) {
             let id = CommandId::new(format!("place.{}", row.id.as_str()))?;
-            row.enabled = targets.contains_key(&id);
+            // The Trash is a page of its own, not a folder: the window opens it (#785).
+            row.enabled = targets.contains_key(&id) || row.id.as_str() == TRASH_ROW;
             let command = Command::new(id, row.title.as_str(), app.clone())?;
             commands.push(if row.enabled {
                 command
@@ -281,6 +285,48 @@ impl Controls {
         } else {
             self.keys.resolve(std::slice::from_ref(&self.app), chord)
         }
+    }
+
+    /// Whether this sidebar row opens the Trash page rather than a folder.
+    pub fn is_trash(id: &RowId) -> bool {
+        id.as_str() == TRASH_ROW
+    }
+
+    /// The same frame while the Trash page is showing: the path is "Trash", the Trash row is the
+    /// selected place and no folder is.
+    ///
+    /// # Errors
+    /// Only a malformed label, which the fixed text here never has.
+    pub fn showing_trash(mut self) -> Result<Self, ViewError> {
+        self.header.form = HeaderForm::Path(vec![Crumb {
+            icon: Some(IconName::new("trash-2")?),
+            text: Text::new("Trash"),
+            label: Label::new("Trash")?,
+        }]);
+        // The Trash is one list: the mode switch does not apply, and the list is what is drawn.
+        for tool in &mut self.header.trailing {
+            match tool.action.id.as_str() {
+                "grid" | "list" => {
+                    tool.active = tool.action.id.as_str() == "list";
+                    tool.action.enabled = false;
+                }
+                _ => (),
+            }
+        }
+        let row = RowId::new(TRASH_ROW)?;
+        self.places = Sidebar::new(
+            self.places.label().clone(),
+            self.places.brand().cloned(),
+            self.places.sections().to_vec(),
+            None,
+        )?;
+        self.foot = Sidebar::new(
+            self.foot.label().clone(),
+            None,
+            self.foot.sections().to_vec(),
+            Some(row),
+        )?;
+        Ok(self)
     }
 
     /// A sidebar button's location, if it has one in this browser.
