@@ -228,7 +228,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn every_name_has_art_and_only_known_ones_a_tag(name in "\\PC*", end in "[a-zA-Z0-9.]{0,6}") {
+        fn fl10_art_is_total(name in "\\PC*", end in "[a-zA-Z0-9.]{0,6}") {
             for name in [name.clone(), format!("{name}.{end}")] {
                 let found = file_art(&name);
                 prop_assert_eq!(found, file_art(&name.clone()));
