@@ -154,6 +154,16 @@ gh attestation verify oci://ghcr.io/alderlinux/alder@sha256:<digest> --repo alde
   --predicate-type https://slsa.dev/provenance/v1      # or https://spdx.dev/Document/v2.3 for the SBOM
 ```
 
+The installer ISO (`iso.yml`, issue #1251) is signed by a different workflow identity, and carries its own SBOM: the packages of the installer runtime, read from the ISO's live root (the payload image keeps the SBOM above). Download the ISO and check it against GitHub's attestation store:
+
+```sh
+gh attestation verify alder-testing-<commit>-x86_64.iso --repo alderlinux/alder \
+  --signer-workflow alderlinux/alder/.github/workflows/iso.yml \
+  --predicate-type https://spdx.dev/Document/v2.3
+```
+
+The same SBOM is in the run's `alder-iso-verification` artifact as `runtime.spdx.json`; `SHA256SUMS` and `manifest.json` are signed with `cosign verify-blob` and the identity `https://github.com/alderlinux/alder/.github/workflows/iso.yml@refs/heads/main`.
+
 An image pushed from a fork, another workflow or another branch carries a different identity and fails; `publish.yml` checks that itself on every push by verifying with a wrong identity and requiring it to fail. The job summary of each run records the result.
 
 ### What an installed machine checks
