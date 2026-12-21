@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Alder's version of firewalld's zone (#1257): see image/README.md, "Firewall". -->
+<zone>
+  <short>Public</short>
+  <description>Every network until you say otherwise. Nothing on this computer can be reached from it, apart from SSH if you turn the SSH server on.</description>
+  <service name="ssh"/>
+  <service name="dhcpv6-client"/>
+  <forward/>
+</zone>

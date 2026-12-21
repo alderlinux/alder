@@ -19,6 +19,7 @@ KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
 #                 the /boot check fails
 #   break-session make the taskbar unit unable to start (a user drop-in) before the first
 #                 session check: "the session did not come up" fails
+#   no-firewall   stop firewalld before the probe: "the firewall" fails (#1257)
 #   bad-home-label never restore the home's SELinux labels after spoiling them: the wallet
 #                 directory check fails (#1274)
 # DRILL_SELFTEST=1 only runs the checks on canned journal text and exits (no VM).
@@ -190,6 +191,60 @@ check_wallet() { # check_wallet <when>
   log "   $1: with the labels spoiled, tmpfiles restores them and xdm_t can create ~/.local/share/kwalletd"
 }
 
+# The firewall (#1257), with real packets. A network namespace joined to the VM by a veth pair is
+# "another computer on the network": it connects to the VM's end while that interface sits in the
+# public zone (where every new network lands) and in home, without and with a shared folder. Port
+# 8000 is opened by nothing, and the last probe puts the interface in `trusted`, the control that
+# shows the listener and the wire work.
+firewall_probe() { # firewall_probe <1 to stop firewalld>
+  local script
+  script='export PATH=/usr/sbin:$PATH
+share=/var/lib/samba/usershares
+cleanup() { net usershare delete fwprobe >/dev/null 2>&1; kill $web 2>/dev/null; ip netns del fwprobe 2>/dev/null; firewall-cmd -q --zone=public --change-interface=fwprobe0 2>/dev/null; }
+trap cleanup EXIT
+echo active=$(systemctl is-active firewalld.service)
+echo default=$(firewall-cmd --get-default-zone)
+echo nic=$(firewall-cmd --get-zone-of-interface=$(ip -4 route show default | cut -d" " -f5 | head -1))
+[ "$1" != 1 ] || systemctl stop firewalld.service
+ip netns add fwprobe; ip link add fwprobe0 type veth peer name fwprobe1; ip link set fwprobe1 netns fwprobe
+ip addr add 10.99.99.1/24 dev fwprobe0; ip link set fwprobe0 up
+ip netns exec fwprobe ip addr add 10.99.99.2/24 dev fwprobe1; ip netns exec fwprobe ip link set fwprobe1 up
+python3 -m http.server 8000 --bind 10.99.99.1 >/dev/null 2>&1 & web=$!
+sleep 2
+zone() { firewall-cmd -q --zone=$1 --change-interface=fwprobe0 2>/dev/null; }
+try() { ip netns exec fwprobe timeout 3 bash -c "</dev/tcp/10.99.99.1/$1" 2>/dev/null && echo open || echo closed; }
+mdns() { firewall-cmd -q --zone=$1 --query-service=mdns && echo open || echo closed; }
+smbrule() { firewall-cmd -q --zone=$1 --query-service=samba && echo open || echo closed; }
+echo mdns_public=$(mdns public); echo mdns_home=$(mdns home)
+zone public; echo public_web=$(try 8000)
+mkdir -p /var/tmp/fwshare; chown alder: /var/tmp/fwshare
+su alder -c "net usershare add fwprobe /var/tmp/fwshare probe S-1-1-0:R guest_ok=y" || echo share=failed
+for _ in $(seq 30); do ss -Htln sport = :445 | grep -q . && break; sleep 1; done
+echo listening=$(ss -Htln sport = :445 | grep -q . && echo yes || echo no)
+echo shared_rule_public=$(smbrule public)
+zone public; echo shared_public_445=$(try 445)
+zone home; echo shared_home_445=$(try 445)
+net usershare delete fwprobe >/dev/null
+for _ in $(seq 30); do ss -Htln sport = :445 | grep -q . || break; sleep 1; done
+echo after_rule_home=$(smbrule home)
+zone trusted; echo trusted_web=$(try 8000)'
+  "${SSH[@]}" "echo alder | sudo -S -p '' bash -c $(printf %q "$script") probe ${1:-0}" 2>&1
+}
+firewall_verdict() { # reads firewall_probe's text; prints every problem, fails if there is one
+  local t bad=0 kv; t=$(cat)
+  for kv in active=active default=public nic=public mdns_public=closed mdns_home=open public_web=closed listening=yes \
+            shared_rule_public=closed shared_public_445=closed shared_home_445=open after_rule_home=closed trusted_web=open; do
+    grep -qx "$kv" <<<"$t" || { echo "expected $kv (got '$(sed -n "s/^${kv%=*}=//p" <<<"$t" | head -1)')"; bad=1; }
+  done
+  return $bad
+}
+check_firewall() { # check_firewall <when>
+  local out v stop=0; sabotage no-firewall && { log "   SABOTAGE no-firewall: firewalld is stopped"; stop=1; }
+  out=$(firewall_probe $stop) || true
+  if ! v=$(firewall_verdict <<<"$out"); then echo "$out" | sed 's/^/   | /'; fail "$1: the firewall: $(paste -sd';' <<<"$v")"; fi
+  log "   $1: a new network reaches nothing; a shared folder is reachable from a home network only"
+}
+
 start_vm() {
   claim_slot || return 1
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
@@ -221,6 +276,12 @@ Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Rem
   ! wallet_verdict <<<$'label=user_home_t\nmkdir=denied' >/dev/null || fail "selftest: unrestored labels passed"
   ! wallet_verdict <<<$'label=data_home_t\nmkdir=denied' >/dev/null || fail "selftest: a denied mkdir passed"
   ! wallet_verdict <<<"" >/dev/null || fail "selftest: an empty wallet probe passed"
+  fw=$'active=active\ndefault=public\nnic=public\nmdns_public=closed\nmdns_home=open\npublic_web=closed\nlistening=yes\nshared_rule_public=closed\nshared_public_445=closed\nshared_home_445=open\nafter_rule_home=closed\ntrusted_web=open'
+  firewall_verdict <<<"$fw" >/dev/null || fail "selftest: a good firewall probe was rejected"
+  ! firewall_verdict <<<"" >/dev/null || fail "selftest: an empty firewall probe passed"
+  ! firewall_verdict <<<"${fw/shared_public_445=closed/shared_public_445=open}" >/dev/null || fail "selftest: a share open to a public network passed"
+  ! firewall_verdict <<<"${fw/shared_home_445=open/shared_home_445=closed}" >/dev/null || fail "selftest: a share closed on a home network passed"
+  ! firewall_verdict <<<"${fw/trusted_web=open/trusted_web=closed}" >/dev/null || fail "selftest: a probe whose control does not connect passed"
   # The session verdict: the good probe passes, and each fault the check exists for fails it.
   good='kwin=active
 workspace=active
@@ -331,6 +392,7 @@ if sabotage break-session; then
 fi
 check_session "image A" a
 check_wallet "image A"
+check_firewall "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
 apps_present "image A"
