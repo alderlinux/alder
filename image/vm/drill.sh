@@ -101,6 +101,9 @@ gpt_auto_evidence() {
 # should have KWin, the Alder shell and the taskbar running in the user's systemd instance.
 # session_probe prints key=value lines read from the VM; session_verdict judges them (stdin).
 # plasma-kscreen-osd.service fails in the CI VM on a healthy boot (#1256); it is listed as known_failed, not judged.
+# What the resident Terminal may hold before the first F12 (#1295), in kB of PSS. Measured at about
+# 16000 kB; the renderer's GPU stack is loaded only when a window is first shown.
+TERMINAL_IDLE_PSS_KB=61440
 SESSION_UNITS="alder-launcher alder-notifyd alder-quick-settings alder-lockd alder-appearance alder-wallpaper alder-terminal"
 session_probe() {
   "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); u="systemctl --user"
@@ -113,6 +116,7 @@ session_probe() {
     echo "plasmashell_process=$(pgrep -c -x plasmashell)"
     for n in '"$SESSION_UNITS"'; do echo "unit_$n=$($u is-active $n.service)"; done
     echo "f12_registered=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel --method org.kde.KGlobalAccel.allComponents | grep -c /component/alder_terminal)"
+    echo "terminal_pss_kb=$(sed -n "s/^Pss: *\([0-9]*\) kB/\1/p" /proc/$($u show -p MainPID --value alder-terminal.service)/smaps_rollup)"
     echo "failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep -E "^(alder-|plasma-|graphical-session)" | grep -v "^plasma-kscreen-osd" | paste -sd" ")"
     echo "known_failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep "^plasma-kscreen-osd" | paste -sd" ")"' 2>/dev/null
 }
@@ -129,6 +133,9 @@ session_verdict() { # reads session_probe's text; prints every problem, fails if
   for k in $SESSION_UNITS; do need "unit_$k" active "$k.service is not active"; done
   # F12 from a fresh session (#1201): nobody opened Terminal, yet KWin already has its key.
   [[ "$(get f12_registered)" =~ ^[1-9] ]] || { echo "the quick terminal's key (F12) is not registered with KWin in a fresh session (got '$(get f12_registered)')"; bad=1; }
+  # Valid only on a boot where nobody has opened the quick terminal yet.
+  k=$(get terminal_pss_kb)
+  [[ "$k" =~ ^[1-9][0-9]*$ && $k -le $TERMINAL_IDLE_PSS_KB ]] || { echo "the idle resident Terminal is over its budget of $TERMINAL_IDLE_PSS_KB kB PSS (got '$k' kB)"; bad=1; }
   f=$(get failed); [[ -z "$f" ]] || { echo "failed user units: $f"; bad=1; }
   return $bad
 }
@@ -155,6 +162,30 @@ check_session() { # check_session <when> <file tag>
   fi
   log "   $when: known failed, not judged: $(sed -n 's/^known_failed=//p' <<<"$out")"
   log "   $when: the session is up (KWin, the shell units and the taskbar; screenshot session-$tag.png)"
+}
+
+# F12 from a fresh sign-in opens the quick terminal on the first press (#1201, #1295): one real key
+# press through QEMU, then the resident Terminal must have started a shell. Pressed again to hide.
+f12() { echo "sendkey f12" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null; }
+terminal_probe() { # prints the resident Terminal's child processes (its shells) and its PSS
+  "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); p=$(systemctl --user show -p MainPID --value alder-terminal.service)
+    echo "shells=$(pgrep -c -P $p)"; grep -E "^(Rss|Pss|Private_Dirty):" /proc/$p/smaps_rollup' 2>/dev/null
+}
+check_f12() { # check_f12 <when>
+  local out
+  out=$(terminal_probe) || out=
+  log "   $1: idle before F12: $(paste -sd' ' <<<"$out")"
+  grep -qx 'shells=0' <<<"$out" || fail "$1: the resident Terminal already runs a shell before F12"
+  f12
+  for _ in $(seq 1 30); do
+    nap 2; out=$(terminal_probe) || out=
+    if grep -qE '^shells=[1-9]' <<<"$out"; then break; fi
+  done
+  nap 5
+  echo "screendump $OUT/f12.png -f png" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null 2>&1 || true
+  grep -qE '^shells=[1-9]' <<<"$out" || fail "$1: one press of F12 did not open the quick terminal"
+  log "   $1: one press of F12 opened the quick terminal (screenshot f12.png): $(terminal_probe | paste -sd' ')"
+  f12
 }
 
 # The wallet at sign-in (#1274). pam_kwallet5 makes ~/.local/share/kwalletd in the login manager's
@@ -237,6 +268,7 @@ unit_alder-appearance=active
 unit_alder-wallpaper=active
 unit_alder-terminal=active
 f12_registered=1
+terminal_pss_kb=15600
 failed='
   session_verdict <<<"$good" >/dev/null || fail "selftest: a good session was rejected"
   ! session_verdict <<<"" >/dev/null || fail "selftest: an empty probe (no user manager) passed"
@@ -246,6 +278,8 @@ failed='
   ! session_verdict <<<"${good/plasmashell_process=0/plasmashell_process=1}" >/dev/null || fail "selftest: plasmashell running passed"
   ! session_verdict <<<"${good/unit_alder-notifyd=active/unit_alder-notifyd=inactive}" >/dev/null || fail "selftest: a dead shell unit passed"
   ! session_verdict <<<"${good/f12_registered=1/f12_registered=0}" >/dev/null || fail "selftest: an unregistered F12 passed"
+  ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=126695}" >/dev/null || fail "selftest: an idle Terminal over budget passed"
+  ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=}" >/dev/null || fail "selftest: an unmeasured Terminal passed"
   ! session_verdict <<<"${good/failed=/failed=alder-launcher.service}" >/dev/null || fail "selftest: a failed user unit passed"
   # The wait for a reboot: the same boot (still shutting down, or down) is not enough, a new one is.
   st=$(mktemp); nap() { :; }
@@ -330,6 +364,7 @@ if sabotage break-session; then
     printf "[Service]\nExecStart=\nExecStart=/bin/false\n" >$d/90-break.conf; systemctl --user daemon-reload; systemctl --user restart alder-taskbar.service' || true
 fi
 check_session "image A" a
+check_f12 "image A"
 check_wallet "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
