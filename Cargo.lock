@@ -585,6 +585,7 @@ dependencies = [
  "alder-tokens",
  "alder-tray",
  "alder-ui",
+ "alder-view",
  "gio-unix",
  "glib-unix",
  "groves-client",

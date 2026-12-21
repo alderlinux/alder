@@ -4,29 +4,6 @@
 # Do not add to it without an issue.
 
 [[allow]]
-file = "crates/alder-taskbar/src/bar.rs"
-issue = 1303
-names = [
-    "go-up-symbolic",
-    "view-app-grid-symbolic",
-    "weather-clear-night-symbolic",
-]
-
-[[allow]]
-file = "crates/alder-taskbar/src/previews.rs"
-issue = 1303
-names = [
-    "window-close-symbolic",
-]
-
-[[allow]]
-file = "crates/alder-taskbar/src/tray.rs"
-issue = 1303
-names = [
-    "application-x-executable-symbolic",
-]
-
-[[allow]]
 file = "crates/alder-launcher/src/ui.rs"
 issue = 1304
 names = [
