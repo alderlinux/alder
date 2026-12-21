@@ -541,7 +541,11 @@ dependencies = [
 name = "alder-settings-model"
 version = "0.1.0"
 dependencies = [
+ "alder-config",
+ "alder-fileops",
+ "alder-tokens",
  "alder-view",
+ "proptest",
 ]
 
 [[package]]

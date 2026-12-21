@@ -168,6 +168,8 @@ pub struct Tokens {
     /// `color.accent`: each accent as its `[light, dark]` pair, by name.
     accents: HashMap<String, (Rgba, Rgba)>,
     accent_default: String,
+    /// `color.accent.order`: every accent's name, in the order they are offered.
+    accent_order: Vec<String>,
     /// `color.dark`: the one dark theme, warm charcoal.
     pub dark: Palette,
     radius: HashMap<String, f32>,
@@ -265,8 +267,17 @@ impl Tokens {
             .and_then(Value::as_str)
             .ok_or("color.accent.default is not a string")?
             .to_owned();
+        let accent_order = accent_node
+            .get("order")
+            .and_then(Value::as_array)
+            .ok_or("color.accent.order is not a list")?
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+            .ok_or("color.accent.order holds something that is not a name")?;
         let accents = accent_node
             .iter()
+            .filter(|(name, _)| name.as_str() != "order")
             .filter_map(|(name, v)| v.as_array().map(|pair| (name, pair)))
             .map(|(name, pair)| {
                 let hex = |i: usize| {
@@ -283,6 +294,13 @@ impl Tokens {
                 "color.accent.default names `{accent_default}`, which is not an accent"
             ));
         }
+        let mut listed: Vec<&str> = accent_order.iter().map(String::as_str).collect();
+        listed.sort_unstable();
+        let mut defined: Vec<&str> = accents.keys().map(String::as_str).collect();
+        defined.sort_unstable();
+        if listed != defined {
+            return Err("color.accent.order does not name every accent exactly once".to_owned());
+        }
         Ok(Self {
             chart: scheme("chart")?,
             syntax: scheme("syntax")?,
@@ -298,6 +316,7 @@ impl Tokens {
             )?,
             accents,
             accent_default,
+            accent_order,
             dark: palette(root.pointer("/color/dark").unwrap_or(&Value::Null), "dark")?,
             radius: numbers(&root["radius"], "radius")?,
             type_scale: numbers(&root["type"]["scale"], "type.scale")?,
@@ -340,6 +359,11 @@ impl Tokens {
         let mut names: Vec<&str> = self.accents.keys().map(String::as_str).collect();
         names.sort_unstable();
         (names, &self.accent_default)
+    }
+
+    /// The names of the accents in the order they are offered (`color.accent.order`).
+    pub fn accent_order(&self) -> impl Iterator<Item = &str> {
+        self.accent_order.iter().map(String::as_str)
     }
 
     pub fn radius(&self, name: &str) -> f32 {
@@ -408,6 +432,19 @@ impl Tokens {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_accent_order_names_every_accent_once() {
+        let t = super::Tokens::load().unwrap();
+        let order: Vec<&str> = t.accent_order().collect();
+        assert_eq!(order.first(), Some(&t.accent_names().1));
+        assert_eq!(order.len(), t.accent_names().0.len());
+        for name in order {
+            assert!(t.accent(name).is_some(), "{name}");
+        }
+        let short = super::TOKENS_JSON.replace(r#""clay", "slate"]"#, r#""clay"]"#);
+        assert!(super::Tokens::parse(&short).is_err());
+    }
+
     use super::*;
 
     #[test]
