@@ -400,8 +400,8 @@ RUN systemctl set-default graphical.target \
     && systemctl enable plasmalogin.service alder-flatpak-preinstall.service \
          cups-browsed.service fwupd-refresh.timer firewalld.service alder-sharing.path alder-sharing.service \
     && systemctl mask bootc-fetch-apply-updates.timer flatpak-add-fedora-repos.service \
-    && systemctl disable sshd.service \
-    && grep -qx 'DefaultZone=public' /etc/firewalld/firewalld.conf
+    && grep -qx 'DefaultZone=public' /etc/firewalld/firewalld.conf \
+    && systemctl disable sshd.service
 
 # Fail the build if the image is not a well-formed bootc image.
 # ---- Stage 3: the release image ---------------------------------------------------------------
