@@ -4,7 +4,7 @@
 #        check-access.sh --selftest          synthetic negative controls, no image needed (CI)
 # Fails if the image would give anyone a way in that the owner did not choose: a development or
 # default account, a password on root, a key, autologin, an enabled remote-access or file-sharing
-# unit, passwordless sudo, a polkit rule nobody reviewed, SELinux not enforcing, a guest control
+# unit, no firewall or one that lets more in, passwordless sudo, a polkit rule nobody reviewed, SELinux not enforcing, a guest control
 # channel or an insecure registry. It reads files, so it sees what is enabled and installed, not
 # what a boot makes of it; the boot evidence is docs/evidence/first-boot/access-defaults.md.
 # Never attaches a network to the image.
@@ -76,8 +76,23 @@ check_root() {
   for f in usr/bin/qemu-ga usr/bin/spice-vdagent usr/sbin/vmtoolsd usr/bin/vmtoolsd; do [ -e "$R/$f" ] && bad "guest agent /$f is installed"; done
   while IFS= read -r f; do bad "insecure or development registry in ${f#"$R"}"; done < <(scan '^[^#]*(10\.0\.2\.2|insecure *= *true|localhost:5000)' "$R/etc/containers" "$R/usr/share/containers" "$R/etc/bootc")
 
-  # 9. Said, not failed: no host firewall is installed (docs/evidence/first-boot/access-defaults.md).
-  [ -e "$R/usr/sbin/firewalld" ] || echo "access check: note: no host firewall (firewalld) in this image; listeners are limited by what is enabled"
+  # 9. The firewall (#1257): installed, enabled, new networks land in `public`, and no zone a person
+  #    would pick opens more than it should. Samba and wsdd are opened at run time, by alder-sharing,
+  #    never here. /etc wins over /usr/lib, as firewalld reads them.
+  [ -e "$R/usr/sbin/firewalld" ] || bad "no host firewall: firewalld is not installed"
+  [ -n "$(find "$R/etc/systemd/system" "$R/usr/lib/systemd/system" -path '*.wants/firewalld.service' 2>/dev/null)" ] || bad "firewalld is not enabled"
+  grep -qx 'DefaultZone=public' "$R/etc/firewalld/firewalld.conf" 2>/dev/null || bad "firewalld's default zone is not public"
+  local z x allowed
+  for z in public home work; do
+    x="$R/etc/firewalld/zones/$z.xml"; [ -f "$x" ] || x="$R/usr/lib/firewalld/zones/$z.xml"
+    [ -f "$x" ] || { bad "firewalld zone $z is missing"; continue; }
+    allowed=' ssh dhcpv6-client '; [ "$z" = public ] || allowed+='mdns '
+    for f in $(grep -o '<service name="[^"]*"' "$x" | cut -d'"' -f2); do
+      [[ $allowed == *" $f "* ]] || bad "firewalld zone $z opens $f"
+    done
+    ! grep -qE '<(port|source-port|protocol|forward-port|rule|source|interface)[ />]|target=' "$x" || bad "firewalld zone $z has a port, rule, source or target of its own"
+  done
+  for f in "$R"/etc/firewalld/direct.xml "$R"/etc/firewalld/policies/*.xml; do [ -e "$f" ] && bad "firewall rule outside the zones: ${f#"$R"}"; done
   return "$fail"
 }
 
@@ -95,6 +110,12 @@ selftest() {
   : > "$c/usr/share/polkit-1/rules.d/50-default.rules"
   printf '[Autologin]\n#User=\n#Session=\n\n[Users]\n#RememberLastUser=true\n' > "$c/etc/plasmalogin.conf"
   printf '[[registry]]\nlocation = "ghcr.io/alderlinux/alder"\n' > "$c/etc/containers/registries.conf"
+  mkdir -p "$c"/usr/sbin "$c"/etc/firewalld "$c"/usr/lib/firewalld/zones
+  : > "$c/usr/sbin/firewalld"
+  : > "$c/etc/systemd/system/multi-user.target.wants/firewalld.service"
+  echo 'DefaultZone=public' > "$c/etc/firewalld/firewalld.conf"
+  # The zones the image ships: the self-test judges the real files.
+  cp "$(dirname "${BASH_SOURCE[0]}")"/rootfs/usr/lib/firewalld/zones/*.xml "$c/usr/lib/firewalld/zones/"
   check_root "$c" 2>/dev/null || { echo "selftest: the clean root fails" >&2; check_root "$c" >&2 || true; return 1; }
 
   local n=0 failed=0
@@ -123,6 +144,14 @@ selftest() {
   control 'selinux kernel arg' 'mkdir -p usr/lib/bootc/kargs.d && echo "kargs = [\"enforcing=0\"]" > usr/lib/bootc/kargs.d/00.toml'
   control 'qemu guest agent' 'mkdir -p usr/bin && : > usr/bin/qemu-ga'
   control 'insecure registry' 'echo "location = \"10.0.2.2:5000\"" >> etc/containers/registries.conf'
+  control 'no firewall' 'rm usr/sbin/firewalld'
+  control 'firewall not enabled' 'rm etc/systemd/system/multi-user.target.wants/firewalld.service'
+  control 'permissive default zone' 'echo DefaultZone=trusted > etc/firewalld/firewalld.conf'
+  control 'samba on public' 'sed -i "s|<forward/>|<service name=\"samba\"/>|" usr/lib/firewalld/zones/public.xml'
+  control 'mdns on public' 'sed -i "s|<forward/>|<service name=\"mdns\"/>|" usr/lib/firewalld/zones/public.xml'
+  control 'samba always on home' 'sed -i "s|<forward/>|<service name=\"samba\"/>|" usr/lib/firewalld/zones/home.xml'
+  control 'open port range' 'sed -i "s|<forward/>|<port port=\"1025-65535\" protocol=\"tcp\"/>|" usr/lib/firewalld/zones/public.xml'
+  control 'accept target in /etc' 'mkdir -p etc/firewalld/zones && echo "<zone target=\"ACCEPT\"></zone>" > etc/firewalld/zones/public.xml'
   [ "$failed" = 0 ] && echo "ok: the clean root passes and all $n negative controls are caught"
   return "$failed"
 }

@@ -252,6 +252,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #   Bluetooth BlueZ's file transfer (obexd), printers over Bluetooth.
 #   sharing   the Samba server for folders shared from Files (usershares; image/rootfs/etc/samba,
 #             alder-sharing.path) and wsdd, so Windows lists this machine.
+#   firewall  firewalld; Alder's public, home and work zones are under rootfs/usr/lib/firewalld.
 #   fonts     Noto including CJK and colour emoji, Liberation, Carlito and Caladea (metric-compatible
 #             with Arial, Times New Roman, Courier New, Calibri and Cambria), DejaVu. Microsoft's own
 #             fonts are not packaged (their installer downloads from a third-party site at install time).
@@ -267,7 +268,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       sane-backends sane-backends-drivers-scanners sane-backends-drivers-cameras sane-airscan \
       bluez bluez-obexd \
       pipewire-alsa pipewire-jack-audio-connection-kit pipewire-v4l2 pipewire-plugin-libcamera alsa-utils alsa-ucm alsa-sof-firmware alsa-firmware v4l-utils \
-      samba samba-usershares samba-client wsdd \
+      samba samba-usershares samba-client wsdd firewalld \
       google-noto-sans-cjk-fonts google-noto-serif-cjk-fonts google-noto-color-emoji-fonts google-noto-serif-fonts google-noto-sans-mono-fonts \
       liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts liberation-narrow-fonts google-carlito-fonts google-crosextra-caladea-fonts \
       dejavu-sans-fonts dejavu-serif-fonts dejavu-sans-mono-fonts \
@@ -397,9 +398,10 @@ RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build \
 # network port (#1248), so it is disabled here (a user can still enable it) and 00-alder.preset says the same.
 RUN systemctl set-default graphical.target \
     && systemctl enable plasmalogin.service alder-flatpak-preinstall.service \
-         cups-browsed.service fwupd-refresh.timer alder-sharing.path alder-sharing.service \
+         cups-browsed.service fwupd-refresh.timer firewalld.service alder-sharing.path alder-sharing.service \
     && systemctl mask bootc-fetch-apply-updates.timer flatpak-add-fedora-repos.service \
-    && systemctl disable sshd.service
+    && systemctl disable sshd.service \
+    && grep -qx 'DefaultZone=public' /etc/firewalld/firewalld.conf
 
 # Fail the build if the image is not a well-formed bootc image.
 # ---- Stage 3: the release image ---------------------------------------------------------------
