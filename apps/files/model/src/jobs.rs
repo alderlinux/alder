@@ -914,10 +914,9 @@ impl Jobs {
     /// [`UndoError`].
     pub fn undo<F: Tree + Trash>(&mut self, fs: &mut F) -> Result<usize, UndoError> {
         let n = self.journal.undo(fs)?;
+        // The action now on top happened at a time the journal does not keep: no age, rather than
+        // an invented one (it once read "20808 days ago", the epoch).
         self.last_text = None;
-        if let Ok(Some(toast)) = self.journal.toast() {
-            self.last_text = Some((toast.text.as_str().to_owned(), Timestamp::from_millis(0)));
-        }
         Ok(n)
     }
 

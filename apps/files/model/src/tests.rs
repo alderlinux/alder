@@ -1477,3 +1477,89 @@ fn no_bookmarks_no_section_and_the_command_exists() -> TestResult {
     assert!(controls.keys.table().get(&id).is_some());
     Ok(())
 }
+
+fn volume(
+    id: u64,
+    label: &str,
+    mount: &str,
+    free: u64,
+    total: u64,
+) -> TestResult<alder_fileops::Volume> {
+    Ok(alder_fileops::Volume {
+        id: alder_fileops::VolumeId::new(id),
+        label: alder_fileops::Name::new(label)?,
+        mount: Path::parse(mount)?,
+        total: alder_fileops::Size::new(total),
+        free: alder_fileops::Size::new(free),
+        ejectable: false,
+    })
+}
+
+/// The mounts of an installed bootc system, as the walk in #1270 saw them.
+fn bootc_mounts() -> TestResult<Vec<alder_fileops::Volume>> {
+    let gb = 1_000_000_000;
+    Ok(vec![
+        volume(1, "Filesystem root", "/", 0, 31_700_000)?,
+        volume(2, "sysroot", "/sysroot", 56 * gb, 65 * gb)?,
+        volume(3, "etc", "/etc", 56 * gb, 65 * gb)?,
+        volume(4, "var", "/var", 56 * gb, 65 * gb)?,
+        volume(5, "home", "/var/home", 56 * gb, 65 * gb)?,
+        volume(6, "boot", "/boot", 2 * gb, 3 * gb)?,
+        volume(7, "efi", "/boot/efi", 620_000_000, 629_000_000)?,
+    ])
+}
+
+#[test]
+fn a_bootc_systems_plumbing_mounts_are_not_devices() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    state.places.volumes = bootc_mounts()?;
+    let v = browser(&state)?;
+    let devices = v
+        .sidebar
+        .sections()
+        .iter()
+        .find(|s| s.heading.as_ref().is_some_and(|h| h.as_str() == "Devices"))
+        .ok_or("no Devices section")?;
+    let titles: Vec<&str> = devices.rows.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(titles, ["home"]);
+    Ok(())
+}
+
+#[test]
+fn an_ordinary_systems_root_and_a_usb_stick_stay_devices() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    let mut usb = volume(9, "KINGSTON", "/run/media/u/KINGSTON", 1, 2)?;
+    usb.ejectable = true;
+    state.places.volumes = vec![volume(1, "Laptop", "/", 1, 2)?, usb];
+    let v = browser(&state)?;
+    let devices = v
+        .sidebar
+        .sections()
+        .iter()
+        .find(|s| s.heading.as_ref().is_some_and(|h| h.as_str() == "Devices"))
+        .ok_or("no Devices section")?;
+    assert_eq!(devices.rows.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn free_space_is_the_volume_holding_the_resolved_folder() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    state.places.volumes = bootc_mounts()?;
+    // `/home/...` is a symlink into `/var/home`: without the resolved path it matches `/`.
+    state.listing.real = Some(Path::parse("/var/home/tester/Downloads")?);
+    let v = browser(&state)?;
+    assert!(
+        v.status.to_string().ends_with("· 56 GB free of 65 GB"),
+        "{}",
+        v.status
+    );
+    state.listing.real = None;
+    assert!(
+        browser(&state)?
+            .status
+            .to_string()
+            .contains("0 B free of 31.7 MB")
+    );
+    Ok(())
+}
