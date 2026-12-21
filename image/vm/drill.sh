@@ -19,6 +19,8 @@ KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
 #                 the /boot check fails
 #   break-session make the taskbar unit unable to start (a user drop-in) before the first
 #                 session check: "the session did not come up" fails
+#   bad-home-label never restore the home's SELinux labels after spoiling them: the wallet
+#                 directory check fails (#1274)
 # DRILL_SELFTEST=1 only runs the checks on canned journal text and exits (no VM).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 log() { printf '[drill %(%H:%M:%S)T] %s\n' -1 "$*"; }
@@ -152,6 +154,39 @@ check_session() { # check_session <when> <file tag>
   log "   $when: the session is up (KWin, the shell units and the taskbar; screenshot session-$tag.png)"
 }
 
+# The wallet at sign-in (#1274). pam_kwallet5 makes ~/.local/share/kwalletd in the login manager's
+# domain (xdm_t), which may create directories under data_home_t but not under user_home_t, the
+# label a home written without the policy's labels gives ~/.local/share. The image's tmpfiles.d
+# entry (alder-home-labels.conf) restores the labels at boot. The dev image signs in without a
+# password, so the real PAM path is not run. Instead the label is spoiled, systemd-tmpfiles is run
+# the way the boot runs it, and a copy of python3 labelled as the login manager's executable (so
+# that xdm_t may enter it) makes the directory as the user, in xdm_t, as the PAM module does.
+wallet_probe() { # wallet_probe <1 to skip the tmpfiles step>
+  local script
+  script='d=$(getent passwd alder | cut -d: -f6)/.local/share
+mkdir -p $d; rm -rf $d/kwalletd; chcon -t user_home_t $d
+if [ "$1" != 1 ]; then systemd-tmpfiles --create --prefix=/var/home; fi
+echo label=$(stat -c %C $d | cut -d: -f3)
+cp /usr/bin/python3 /var/tmp/xdm-probe; chcon -t xdm_exec_t /var/tmp/xdm-probe
+if runcon system_u:system_r:xdm_t:s0 /var/tmp/xdm-probe -c "import os,sys;os.setgid(1000);os.setuid(1000);os.mkdir(sys.argv[1])" $d/kwalletd
+then echo mkdir=ok; else echo mkdir=denied; fi
+rm -rf $d/kwalletd /var/tmp/xdm-probe'
+  "${SSH[@]}" "echo alder | sudo -S -p '' bash -c $(printf %q "$script") probe ${1:-0}" 2>&1
+}
+wallet_verdict() { # reads wallet_probe's text; prints every problem, fails if there is one
+  local t l m bad=0; t=$(cat)
+  l=$(sed -n 's/^label=//p' <<<"$t" | head -1); m=$(sed -n 's/^mkdir=//p' <<<"$t" | head -1)
+  [[ "$l" == data_home_t ]] || { echo "~/.local/share was not relabelled to data_home_t (got '$l')"; bad=1; }
+  [[ "$m" == ok ]] || { echo "the login manager's domain (xdm_t) cannot create ~/.local/share/kwalletd (got '$m')"; bad=1; }
+  return $bad
+}
+check_wallet() { # check_wallet <when>
+  local out v skip=0; sabotage bad-home-label && { log "   SABOTAGE bad-home-label: the labels are not restored"; skip=1; }
+  out=$(wallet_probe $skip) || true
+  if ! v=$(wallet_verdict <<<"$out"); then echo "$out" | sed 's/^/   | /'; fail "$1: the wallet directory: $(paste -sd';' <<<"$v")"; fi
+  log "   $1: with the labels spoiled, tmpfiles restores them and xdm_t can create ~/.local/share/kwalletd"
+}
+
 start_vm() {
   claim_slot || return 1
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
@@ -178,6 +213,11 @@ ostree-finalize-staged.service: Failed with result exit-code' >/dev/null || fail
 Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Remounting /boot after success passed"
   echo 'btrfs /dev/vda3[/ostree/deploy]' | boot_verdict || fail "selftest: a btrfs /boot was rejected"
   ! echo 'vfat /dev/vda2' | boot_verdict >/dev/null || fail "selftest: a vfat /boot passed"
+  # The wallet verdict: labels restored and the directory made passes; each fault fails it.
+  wallet_verdict <<<$'label=data_home_t\nmkdir=ok' >/dev/null || fail "selftest: a good wallet probe was rejected"
+  ! wallet_verdict <<<$'label=user_home_t\nmkdir=denied' >/dev/null || fail "selftest: unrestored labels passed"
+  ! wallet_verdict <<<$'label=data_home_t\nmkdir=denied' >/dev/null || fail "selftest: a denied mkdir passed"
+  ! wallet_verdict <<<"" >/dev/null || fail "selftest: an empty wallet probe passed"
   # The session verdict: the good probe passes, and each fault the check exists for fails it.
   good='kwin=active
 workspace=active
@@ -284,6 +324,7 @@ if sabotage break-session; then
     printf "[Service]\nExecStart=\nExecStart=/bin/false\n" >$d/90-break.conf; systemctl --user daemon-reload; systemctl --user restart alder-taskbar.service' || true
 fi
 check_session "image A" a
+check_wallet "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
 apps_present "image A"

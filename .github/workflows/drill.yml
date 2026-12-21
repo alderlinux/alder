@@ -29,6 +29,7 @@ on:
           - no-rollback       # bootc rollback skipped: "expected A"
           - esp-over-boot     # the EFI partition is mounted over /boot: the /boot check
           - break-session     # the taskbar unit cannot start: "the session did not come up"
+          - bad-home-label    # the home's SELinux labels are not restored: the wallet directory check
 
       filesystem:
         description: 'Root filesystem to install (default btrfs, the owner decision); xfs reproduces the 10 December layout'
