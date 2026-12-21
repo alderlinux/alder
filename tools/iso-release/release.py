@@ -107,16 +107,18 @@ def load(directory):
     return Candidate(name, manifest['version'], size, sha, directory)
 
 
-def approval(comments, sha256):
+def approval(comments, sha256, approvers=()):
     """Is the exact ISO approved on #1120? The latest approval or withdrawal line for these bytes decides.
 
     `comments` is the issue's comments from the API. Only a member of the organisation counts. This
-    is a record, not a barrier: every agent acts through the owner's account, so the barrier that
+    A private member looks like a CONTRIBUTOR to the workflow's token, so the logins in `approvers`
+    (RELEASE_APPROVERS) count too. This is a record, not a barrier: every agent acts through the owner's account, so the barrier that
     matters is the `release` environment's required reviewer (see tools/iso-release/README.md).
     """
     state = False
     for comment in sorted(comments, key=lambda c: c.get('created_at', '')):
-        if comment.get('author_association') not in ('OWNER', 'MEMBER'):
+        login = (comment.get('user') or {}).get('login')
+        if comment.get('author_association') not in ('OWNER', 'MEMBER') and login not in approvers:
             continue
         body = comment.get('body') or ''
         for pattern, value in ((APPROVED, True), (REVOKED, False)):
@@ -312,7 +314,8 @@ def main(argv):
             require(SHA.fullmatch(args.sha256), 'not a SHA-256')
             data = json.loads(Path(args.comments).read_text())
             comments = [c for page in data for c in (page if isinstance(page, list) else [page])]
-            ok = approval(comments, args.sha256)
+            approvers = tuple(a for a in os.environ.get('RELEASE_APPROVERS', '').replace(',', ' ').split() if a)
+            ok = approval(comments, args.sha256, approvers)
             print('approval on #1120 for sha256:' + args.sha256 + ':', 'recorded' if ok else 'NOT recorded')
             if not ok and not args.report:
                 raise Failure('the exact candidate is not approved on #1120')
