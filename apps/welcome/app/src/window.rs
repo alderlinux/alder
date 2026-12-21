@@ -29,6 +29,7 @@ struct Shell {
     apps: gtk::Box,
     start: gtk::Box,
     switch: gtk::Switch,
+    problem: gtk::Label,
     window: adw::ApplicationWindow,
     store: alder_config_gio::Store,
     launcher: Box<dyn Launcher>,
@@ -200,7 +201,16 @@ impl Shell {
         for command in commands {
             match command {
                 Command::WatchApps | Command::ReadShow => {}
-                Command::WriteShow(on) => machine::write_show(&self.store, on),
+                Command::WriteShow(on) => {
+                    if !machine::write_show(&self.store, on) {
+                        // After this signal is over: the switch is moved back from outside its
+                        // own handler.
+                        let me = Rc::clone(self);
+                        gtk::glib::idle_add_local_once(move || {
+                            me.send(Event::ShowNotSaved { wanted: on });
+                        });
+                    }
+                }
                 Command::Open(StartRow::Restore) => {
                     crate::restore_dialog::open(&self.window);
                 }
@@ -240,6 +250,9 @@ impl Shell {
         if self.switch.is_active() != v.show_at_sign_in {
             self.switch.set_active(v.show_at_sign_in);
         }
+        let problem = v.switch_problem.as_ref().map_or("", |t| t.as_str());
+        self.problem.set_label(problem);
+        self.problem.set_visible(!problem.is_empty());
     }
 
     /// Ask the machine how every app stands, and tell the model.
@@ -298,6 +311,13 @@ pub fn open(
     let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     spacer.set_vexpand(true);
     right.append(&spacer);
+    let problem = gtk::Label::new(None);
+    problem.add_css_class("error");
+    problem.add_css_class("caption");
+    problem.set_xalign(0.0);
+    problem.set_wrap(true);
+    problem.set_visible(false);
+    right.append(&problem);
     right.append(&foot);
 
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -316,6 +336,7 @@ pub fn open(
         apps,
         start,
         switch,
+        problem,
         window: window.clone(),
         store,
         launcher: Box::new(GioLauncher::without_token()),

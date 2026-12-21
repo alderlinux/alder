@@ -82,6 +82,45 @@ fn the_switch_is_written_only_when_it_changes() {
 }
 
 #[test]
+fn a_switch_that_could_not_be_saved_goes_back_and_says_so() {
+    let (off, _) = step(State::default(), Event::ShowToggled(false));
+    let (back, commands) = step(off, Event::ShowNotSaved { wanted: false });
+    assert!(commands.is_empty());
+    let v = view(&back, "");
+    assert!(v.show_at_sign_in && v.switch_problem.is_some());
+    // The widget echoing the reverted value writes nothing and keeps the line.
+    let (echo, commands) = step(back.clone(), Event::ShowToggled(true));
+    assert!(commands.is_empty() && echo == back);
+    // The next real move tries again.
+    let (again, commands) = step(back, Event::ShowToggled(false));
+    assert_eq!(commands, vec![Command::WriteShow(false)]);
+    assert!(view(&again, "").switch_problem.is_none());
+}
+
+proptest! {
+    /// Whatever is moved, and whichever writes fail, the switch ends on what is stored.
+    #[test]
+    fn the_switch_shows_what_is_stored(moves in proptest::collection::vec((any::<bool>(), any::<bool>()), 0..20)) {
+        let mut state = State::default();
+        let mut stored = state.show_at_sign_in;
+        for (to, fails) in moves {
+            let (next, commands) = step(state, Event::ShowToggled(to));
+            state = next;
+            for command in commands {
+                if let Command::WriteShow(on) = command {
+                    if fails {
+                        state = step(state, Event::ShowNotSaved { wanted: on }).0;
+                    } else {
+                        stored = on;
+                    }
+                }
+            }
+            prop_assert_eq!(state.show_at_sign_in, stored);
+        }
+    }
+}
+
+#[test]
 fn reading_the_switch_writes_nothing() {
     let (state, commands) = step(State::default(), Event::ShowRead(false));
     assert!(!state.show_at_sign_in && commands.is_empty());

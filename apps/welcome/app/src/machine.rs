@@ -56,11 +56,12 @@ pub fn show_at_sign_in(store: &alder_config_gio::Store) -> bool {
     store.get(&SCHEMA).0.bool(&SHOW_AT_SIGN_IN)
 }
 
-/// Remember the switch.
-pub fn write_show(store: &alder_config_gio::Store, on: bool) {
-    if let Err(e) = store.set(&SCHEMA, &SHOW_AT_SIGN_IN, Value::Bool(on)) {
-        tracing::warn!("could not remember the switch: {e:?}");
-    }
+/// Remember the switch; false if it could not be written.
+pub fn write_show(store: &alder_config_gio::Store, on: bool) -> bool {
+    store
+        .set(&SCHEMA, &SHOW_AT_SIGN_IN, Value::Bool(on))
+        .inspect_err(|e| tracing::warn!("could not remember the switch: {e:?}"))
+        .is_ok()
 }
 
 /// What a row of "Start here" starts.
