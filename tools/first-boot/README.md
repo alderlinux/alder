@@ -36,7 +36,8 @@ privileges are needed for the source tests above.
    `local-fs.target` through the relative link in `local-fs.target.requires`.
    Run [`check-runtime-identity.sh`](check-runtime-identity.sh) on the built image: the
    live root and the initramfs say Alder Linux, and no Fedora release or logo package is
-   installed (#1194).
+   installed (#1194), and the WebUI success screen's link and QR code point at
+   Alder's issue tracker, not Fedora's forum (#1271).
    Reject a symlink at `/var/tmp`, hidden content there, a shadowing unit
    or overrides. Repeat the unit and link checks in the independent ISO
    inspector. Keep this unit and enablement out of the release payload.
