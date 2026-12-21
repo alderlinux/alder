@@ -26,7 +26,25 @@ The automatic `workflow_run` path built nothing: it looked for `:sha-<publish ru
 
 KVM q35 + OVMF, 4 vCPU, 8 GiB, one 64 GiB virtio disk, no NIC, media on a CD-ROM. Every installer screen says **Alder Linux 26.12 (development) installation** ([welcome](rc/inst-1-welcome.png), [destination](rc/inst-2-destination.png), [account](rc/inst-3-account.png), [review](rc/inst-4-review.png)); no Fedora mark anywhere (#1194). The language list shows the Arabic entry readable (#1279). Review: 629 MB EFI, 2.15 GB ext4 `/boot`, 65.9 GB encrypted btrfs for `/` and `/home`; "layers needed: 93 (8.3 GB)"; installed in about 9 minutes. The [success screen](rc/inst-5-success.png) links `https://github.com/alderlinux/alder/issues` with a QR code, no Fedora forum link (#1271).
 
-Limit: this VM used a single virtio-blk disk, so the review identified the target as "Virtio Block Device (vda), 68.7 GB". The full-WWN identification of #1144 needs the two-disk SCSI rehearsal and was **not** repeated here; neither were cancellation or the bystander-disk check of #1104.
+Limit: this VM used a single virtio-blk disk, so the review identified the target as "Virtio Block Device (vda), 68.7 GB". The full-WWN identification of #1144 and the cancellation and bystander checks of #1104 are in the next section, from a separate multi-disk run.
+
+## Multi-disk walk: cancel, then install to one of three (#1104, #1144)
+
+**21 December 2026 · second private KVM VM, same exact ISO** (copy verified against SHA-256 `57040895...688a` before use). q35 + OVMF, 4 vCPU, 8 GiB, no NIC, media on a CD-ROM, three virtio-SCSI disks with distinct synthetic WWNs, serials and the same vendor and product ("TestVM LocalDisk"):
+
+| Disk | Size | WWN | Role | Content |
+|---|---|---|---|---|
+| sda | 16 GiB | `5000000000009876` | bystander 1 | the helper's synthetic bootable disk (`bystander.py prepare`: ESP with a GRUB marker image, data partition with `KEEP.TXT`) |
+| sdb | 64 GiB | `5000000000001234` | **target** | blank |
+| sdc | 32 GiB | `5000000000005555` | bystander 2, a "data disk" | GPT, 512 MiB ext4 labelled `PRECIOUS` holding 200 MB of random data, 256 MiB of random bytes in a second partition |
+
+Whole-file SHA-256 of each disk was recorded before the walk and after each step (the helper's `rehearse.py` is built for an interactive GTK window and exactly two disks, so I drove its disk layout and `bystander.prepare`/`verify` myself with QMP screenshots and three disks; the host lacked mtools and grub-mkimage, so I unpacked the Ubuntu packages in a private directory for the prepare step).
+
+1. **Destination screen:** no preselection ("No disks selected"); the picker lists exactly the three disks as "TestVM LocalDisk <full WWN> (sdX)" with sizes, and not the CD-ROM ([picker](rc/multidisk-1-picker.png)). Rescan keeps the same three identities and clears the selection. The installer shows model and WWN, not the serial.
+2. **Cancel at review:** selected only sdb (...1234), encrypted, local account. The [review](rc/multidisk-2-review.png) reads "68.7 GB sdb (TestVM LocalDisk 5000000000001234)" and lists only sdb1 629 MB efi, sdb2 2.15 GB ext4 `/boot`, sdb3 65.9 GB encrypted btrfs `/` and `/home`. Chose Reboot, confirmed "Your progress will not be saved" ([dialog](rc/multidisk-3-cancel.png)); the guest powered off. **All three disks were byte-identical** (target included) to before.
+3. **Install:** fresh boot of the same media, same identities (sdb is still ...1234), same selection, same review text, "Erase data and install". Storage, 93 layers (8.3 GB) and finalisation completed in about 18 minutes ([success](rc/multidisk-4-success.png), GitHub issues link, no Fedora link). The target now holds a 600 MiB EFI System Partition, 2 GiB `/boot` and a 61.4 GiB third partition. **Both bystanders' hashes were unchanged**, and the helper's `bystander.verify` booted bystander 1 on its own (read-only, fresh firmware variables) to its marker afterwards. The installed target was not booted again here (boot, update and rollback are covered by the main run on the same ISO).
+
+Not run: the owner's real disk layout (several disks with real partitions, NVMe, multiple ESPs) and hardware; Secure Boot (#1147). The helper itself (`rehearse.py cancel|boot`) was not run as written, for the reason above; the checks it defines (cancel first, target-only plan, full-WWN match, bystander hashes, independent bystander boot) were performed by hand.
 
 ## Installed system
 
@@ -34,7 +52,7 @@ Limit: this VM used a single virtio-blk disk, so the review identified the targe
 - [Welcome](rc/desktop-welcome.png) opens; "Make it yours" opens System Settings on Colors ([screenshot](rc/make-it-yours.png)) (#1273).
 - **F12 from a fresh login** opens the quick terminal on the first press ([screenshot](rc/f12-quick-terminal.png)); the prompt appeared a few seconds after the window (#1201). `alder-terminal --resident` was running: RSS 248,020 kB, PSS 126 MB (private dirty 92 MB) about two minutes after sign-in, after the first F12, unchanged (248,284 kB) a minute later. No budget exists for it; for scale `alder-taskbar` was 276 MB RSS and `alder-welcome` 562 MB. Measured once, in a VM, not a reference machine.
 - **Keyring (#1274):** `~/.local/share/kwalletd` exists after the first sign-in (created with `kdewallet.salt`), SELinux is enforcing, home is `user_home_dir_t`, and the journal has no `pam_kwallet5` error. The wallet itself was not opened by an application, so "unlocks at sign-in" is shown only to the point of the directory and PAM.
-- **Files (#1270)** on the bootc layout (`/` composefs, `/var/home` btrfs): Devices lists only `home` ([screenshot](rc/files-home-1270.png)); the status bar reads "49.5 GB free of 65.9 GB" against 49.36 GB from `statvfs` on `/var/home` (free space was dropping from the first-run Flatpak installs). Delete then Undo worked. The history age after Undo was **not observed**: I found no history surface in the UI to read it from.
+- **Files (#1270)** on the bootc layout (`/` composefs, `/var/home` btrfs): Devices lists only `home` ([screenshot](rc/files-home-1270.png)); the status bar reads "49.5 GB free of 65.9 GB" against 49.36 GB from `statvfs` on `/var/home` (free space was dropping from the first-run Flatpak installs). Delete then Undo worked. The history age after Undo was **not observed** (no history surface found; split into [#1296](https://github.com/alderlinux/alder/issues/1296), not a candidate blocker).
 - Origin `ostree-image-signed:docker://ghcr.io/alderlinux/alder:testing`; `bootc status` shows `signature: containerPolicy` (#74, #1154). The installed image digest reads `70ea46f8...`, not the payload's `2670c027...` (the embedded copy is re-serialised; the rule for matching is #1155).
 - Access on the installed system: SELinux Enforcing, root password locked, one account (uid 1000, in wheel, `sudo` asks for a password), sshd, smb, nmb and cockpit **disabled** at boot. I started sshd by hand with my own key to drive the guest; that and the key are not the image's.
 - Known and unchanged: `systemd-remount-fs.service` fails ([#1110](https://github.com/alderlinux/alder/issues/1110)); journal also shows `systemd-tmpfiles` read-only-filesystem errors for `/usr/local/sbin`.
@@ -49,4 +67,4 @@ Limit: this VM used a single virtio-blk disk, so the review identified the targe
 
 ## Not covered
 
-Two-disk bystander install and cancellation (#1104), the full #1105 walk beyond the items above (Groves, Terminal rows, Editor), a cold-boot Welcome opt-out, Secure Boot, real hardware, `bootc rollback` after a failing update, an interrupted download. Hardware is the owner's own install after publication.
+The full #1105 walk beyond the items above (Groves, Terminal rows, Editor), a cold-boot Welcome opt-out, Secure Boot, real hardware, `bootc rollback` after a failing update, an interrupted download. Hardware is the owner's own install after publication.
