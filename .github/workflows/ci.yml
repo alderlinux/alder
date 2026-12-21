@@ -145,6 +145,8 @@ jobs:
       - run: node tools/build-tokens.mjs && git diff --exit-code -- design/mockups/src/tokens.css
       # The Alder icon theme's folder icons (and their drawing sheet) are generated from the same file.
       - run: node tools/build-folder-icons.mjs --check
+      # The shipped app icons (and the rest of design/assets) are the mockup kit's export (#1302).
+      - run: node tools/export-assets.mjs --check
 
   # Tiers, layers and every error-level finding held by tauten-baseline.json,
   # which can only shrink. Pinned cargo-tauten release, digest checked by the
