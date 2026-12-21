@@ -257,6 +257,7 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
             used: Size::new(9_400_000_000),
             hidden: Text::new(format!("{hidden} hidden (.cargo, .rustup, …)")),
         }),
+        real: None,
         hidden: 0,
     })
 }

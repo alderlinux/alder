@@ -414,6 +414,23 @@ fn rename_says_why_in_words_and_can_be_undone() -> TestResult {
 }
 
 #[test]
+fn after_an_undo_the_earlier_action_has_no_age_rather_than_the_epoch() -> TestResult {
+    let mut jobs = Jobs::new();
+    let mut fs = world();
+    assert_eq!(jobs.rename(&mut fs, &p("/src/a.txt"), "b.txt"), Ok(()));
+    assert_eq!(jobs.rename(&mut fs, &p("/src/b.txt"), "c.txt"), Ok(()));
+    jobs.undo(&mut fs)?;
+    let view = jobs.view(t(1_800_000_000_000), UtcOffset::UTC)?;
+    let recent = view
+        .recent
+        .as_ref()
+        .ok_or("the earlier rename can still be undone")?;
+    assert_eq!(recent.toast.text.as_str(), "Renamed a.txt to b.txt");
+    assert_eq!(recent.age.as_str(), "");
+    Ok(())
+}
+
+#[test]
 fn a_view_shows_the_question_inside_the_job_and_the_ring_asks_for_attention() -> TestResult {
     let mut jobs = Jobs::new();
     let fs = world();

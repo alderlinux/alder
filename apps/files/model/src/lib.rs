@@ -84,6 +84,10 @@ pub struct Listing {
     /// How many entries the folder has that are not in `entries` because hidden files are not
     /// shown: an empty listing with some is not an empty folder.
     pub hidden: usize,
+    /// The folder with its symbolic links resolved, when that differs from the requested path
+    /// (`/home` is `/var/home` on an ostree system). The free-space figure is the one of the
+    /// volume holding *this* path; the requested one would match `/`.
+    pub real: Option<Path>,
 }
 
 impl Listing {
@@ -102,6 +106,7 @@ impl Listing {
             offset,
             project: None,
             grove_notes: None,
+            real: None,
         }
     }
 }

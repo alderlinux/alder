@@ -1,4 +1,4 @@
-use alder_fileops::{GroveName, Path, Volume};
+use alder_fileops::{GroveName, Name, Path, Volume};
 use alder_view::{
     Action, ActionId, Brand, Chip, Dye, IconName, Label, Lead, Monogram, Row, RowId, Section,
     Sidebar, Text, Tone, Trailing, ViewError,
@@ -73,6 +73,37 @@ fn place(id: &str, icon: &str, title: &str, trailing: Trailing) -> Result<Row, V
         title,
         trailing,
     )
+}
+
+/// The volumes a person would call drives. On an ostree or bootc system the read-only root, the
+/// deployment mounts (`/sysroot`, `/etc`, `/var`, `/boot`, the ESP) are plumbing, and so is
+/// every mount below them but the user's own places. The Devices list shows the rest.
+fn listed(volumes: &[Volume]) -> impl Iterator<Item = &Volume> {
+    let ostree = volumes.iter().any(|v| mount_is(v, &["sysroot"]));
+    volumes.iter().filter(move |v| !plumbing(v, ostree))
+}
+
+fn mount_is(volume: &Volume, names: &[&str]) -> bool {
+    let have = volume.mount.names();
+    have.len() == names.len() && have.iter().zip(names).all(|(a, b)| a.as_str() == *b)
+}
+
+fn plumbing(volume: &Volume, ostree: bool) -> bool {
+    let names = volume.mount.names();
+    let Some(first) = names.first().map(Name::as_str) else {
+        // The root: a drive on an ordinary system, plumbing on an ostree one.
+        return ostree;
+    };
+    let second = names.get(1).map(Name::as_str);
+    match first {
+        "sysroot" | "etc" | "boot" | "efi" | "usr" | "ostree" | "sbin" | "bin" | "lib"
+        | "lib64" => {
+            // `/boot/efi` and the like are on a plain system too, but never a place to browse.
+            true
+        }
+        "var" => !matches!(second, Some("home" | "mnt" | "media")),
+        _ => false,
+    }
 }
 
 fn device(volume: &Volume, show_eject: bool) -> Result<Row, ViewError> {
@@ -183,7 +214,7 @@ impl Places {
             });
         }
         let mut devices = Vec::new();
-        for volume in &self.volumes {
+        for volume in listed(&self.volumes) {
             let row = device(volume, self.show_eject)?;
             if current == &volume.mount && selected.is_none() {
                 selected = Some(row.id.clone());
