@@ -67,7 +67,7 @@ What Alder removes or masks: Fedora's branding and release packages, as its trad
 ### Rules for the image
 
 - Packages come from Fedora's repositories. Anything else (a COPR, a third-party repository, a build stage for software Alder does not write) needs an accepted issue or RFC naming the source and why. Review the [actual inventory](https://github.com/alderlinux/alder/issues/1117), not the withdrawn Ghostty proposal.
-- Nothing proprietary or non-redistributable is in the image.
+- Nothing that may not be redistributed is in the image. Proprietary drivers, firmware and codecs whose licences allow redistribution are accepted, from RPM Fusion and negativo17 as well as Fedora.
 - Defaults ship under `/usr` (`/usr/lib`, `/usr/share`), with `tmpfiles.d` entries for anything needed under `/var`. A build step never leaves content in `/var`, `/run` or `/tmp`.
 - The image must pass `bootc container lint` with no warnings by the end of Phase 0.
 - No Alder code depends on which bootc backend is underneath.

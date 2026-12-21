@@ -144,8 +144,8 @@ is large; prefer `-p <crate>` while iterating.
   Ship defaults under `/usr`, never by writing into `/var` at build time.
 - Packages come from Fedora's repositories. A third-party repository, a COPR
   or a build stage needs an RFC or an accepted issue that says why.
-- Never bake proprietary or non-redistributable software into the image. It
-  is installed on the user's machine, by the user's choice, from its vendor.
+- Never bake in anything that may not be redistributed. Proprietary drivers, firmware and codecs whose licences allow redistribution are accepted, from Fedora, RPM Fusion and negativo17 only (see [docs/redistribution.md](docs/redistribution.md)). Software that cannot be redistributed is
+  installed on the user's machine, by the user's choice, from its vendor.
 - Fedora, KDE and GNOME are trademarks: none appears in Alder's branding.
 
 ## Design

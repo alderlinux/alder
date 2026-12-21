@@ -142,7 +142,7 @@ Precedent shows what others consider tolerable. It is not permission.
 
 ## Source
 
-Until the owner decides item F, this is where the source of what Alder distributes can be had:
+Decided under item F (2026-12-21) for now, this is where the source of what Alder distributes can be had:
 
 - **Alder's own code, artwork and the bundled Distrobox scripts:** this repository, at the commit the image was built from.
 - **Fedora's packages:** the source RPM named by `rpm -qi <package>` on an installed system, from [Fedora's build system](https://koji.fedoraproject.org/) and its source repositories.
@@ -154,17 +154,19 @@ Until the owner decides item F, this is where the source of what Alder distribut
 
 Each line is the recommendation above. Tick to accept; anything else, say which option.
 
-- [ ] **A.** NVIDIA's userspace and GSP firmware ship in the public image and ISO.
-- [ ] **B.** Broadcom `wl` ships in the public image and ISO; RPM Fusion's patches are read against the licence before the first signed release.
-- [ ] **C.** The codecs from RPM Fusion and OpenH264 ship in the public image and ISO, and the project accepts the patent risk.
-- [ ] **D.** `unrar` ships.
-- [ ] **E.** A third-party notices file is added to the image (#1193) before the first signed release; `:testing` images may be pushed without it until then.
-- [ ] **F.** The "Source" section above is Alder's statement for now; mirroring source RPMs is decided at the first signed release.
-- [ ] **G.** No public ISO until the installer stops calling itself Fedora Linux (#1194).
-- [ ] **H.** The rule in `AGENTS.md` and the two RFCs is reworded to "nothing that may not be redistributed", with RPM Fusion and negativo17 named as accepted sources.
-- [ ] **I.** Firefox ships unmodified in the installer runtime for the pre-alpha ISO, and is revisited at the first signed release.
-- [ ] **J.** The SBOM is stated to cover the OS image's RPMs only; an attested SBOM for the runtime and ISO comes before the public ISO.
+- [x] **A.** NVIDIA's userspace and GSP firmware ship in the public image and ISO.
+- [x] **B.** Broadcom `wl` ships in the public image and ISO; RPM Fusion's patches are read against the licence before the first signed release.
+- [x] **C.** The codecs from RPM Fusion and OpenH264 ship in the public image and ISO, and the project accepts the patent risk.
+- [x] **D.** `unrar` ships.
+- [x] **E.** A third-party notices file is added to the image (#1193) before the first signed release; `:testing` images may be pushed without it until then.
+- [x] **F.** The "Source" section above is Alder's statement for now; mirroring source RPMs is decided at the first signed release.
+- [x] **G.** No public ISO until the installer stops calling itself Fedora Linux (#1194).
+- [x] **H.** The rule in `AGENTS.md` and the two RFCs is reworded to "nothing that may not be redistributed", with RPM Fusion and negativo17 named as accepted sources.
+- [x] **I.** Firefox ships unmodified in the installer runtime for the pre-alpha ISO, and is revisited at the first signed release.
+- [x] **J.** The SBOM is stated to cover the OS image's RPMs only; an attested SBOM for the runtime and ISO comes before the public ISO.
+
+Decided 2026-12-21: owner delegated; accepted as recommended. Provisional for pre-alpha; owner reviews later. E, G and J are done through #1193, #1194 and #1251; the runtime SBOM is attested in `iso.yml`.
 
 ## What remains for this gate
 
-The first acceptance item of #1117 (a machine-readable inventory of the payload **and** the installer runtime) is now met as far as RPM metadata goes: the payload from a 13 December image and the published SBOM, the runtime from a build of its recipe. What it does not cover: no ISO was assembled, nothing was scanned at file level, and the licence tags were trusted. The second waits for the owner's answers above. The third (the exact release inventory against the signed SBOM) is done for the image of 20 December (`sha256:4cd9ebc4b22f`); it must be redone for the digest that is actually released, and it **blocks publication on the answers, not on any missing material found today**. The SBOM comparison is of one image; a later one will differ in a handful of packages.
+The inventory (payload and installer runtime) is met as far as RPM metadata goes; what it does not cover: no ISO was assembled, nothing was scanned at file level, and the licence tags were trusted. The owner's answers above are recorded (2026-12-21), so they no longer hold the gate. What is left is the re-check of the exact release inventory against the signed SBOM for the digest that is actually released, tracked in #158 and #1120. The comparison done here is of the image of 20 December (`sha256:4cd9ebc4b22f`); a later image will differ in a handful of packages. Two follow-ups stay open by the decisions themselves: B (RPM Fusion's `wl` patches read against the licence) and F (SRPM mirroring), both at the first signed release.

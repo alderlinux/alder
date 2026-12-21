@@ -26,7 +26,7 @@ Bazaar is the store, [Chrome](2026-12-10-default-browser.md) and [VS Code](2026-
 
 1. **The image holds what the desktop cannot start or be repaired without**, and what must be the same version as the system: the platform, the shell, Settings, Files, the terminal, Welcome.
 2. **Distinguish built-in tools from downloads.** The recipe includes native utilities for offline use; Flathub apps update on their own schedule. A preinstall request is not a working app before the download.
-3. **Nothing proprietary or non-redistributable is in the image or the installer.** It is installed on the user's machine, by the user's choice, from its vendor.
+3. **Nothing that may not be redistributed is in the image or the installer.** Drivers, firmware and codecs whose licences allow redistribution are accepted, from RPM Fusion and negativo17 as well as Fedora. What may not be redistributed is installed on the user's machine, by the user's choice, from its vendor.
 4. **Packages in the image come from Fedora.** An exception names its source and is recorded here.
 
 ## The default set
