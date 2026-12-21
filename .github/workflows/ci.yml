@@ -137,6 +137,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: image/check-release.sh
+      # The access-defaults check catches each synthetic developer default (#1118).
+      - run: image/check-access.sh --selftest
       # The lock screen's QML tokens are generated from design/tokens.json; a stale copy fails here.
       - run: node tools/build-lock-tokens.mjs && git diff --exit-code -- image/rootfs/usr/share/plasma
       # The mockups' tokens.css (the Terminal's colours included) is generated from the same file.
