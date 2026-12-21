@@ -15,8 +15,10 @@ grep -vE '^\s*#' Containerfile | grep -vE '^\s*(RUN|&&)?\s*&?&?\s*systemctl disa
   && bad "Containerfile mentions development material (lines above)"
 # `dev.alderlinux.*` is Alder's D-Bus name prefix (#475), not development material: the name is
 # matched only as that exact reverse-DNS prefix, so `alder-dev`, `*-dev*` and `dev-*` still fail.
+# `devices` is the icon theme's directory for device glyphs (#1301): that one directory, not what is in it.
 find rootfs \( -iname '*dev*' -o -iname '*uinput*' -o -iname 'authorized_keys*' -o -name 'id_*' -o -name '*.pem' \) \
   ! -name 'dev.alderlinux.*' \
+  ! -path 'rootfs/usr/share/icons/Alder/symbolic/devices' \
   ! -path 'rootfs/usr/lib/systemd/user/plasma-powerdevil.service.d*' \
   | grep . && bad "rootfs holds files that look development-only (above)"
 grep -rnE '10\.0\.2\.2|alder:alder|ssh-(ed25519|rsa)|PRIVATE KEY' rootfs \
