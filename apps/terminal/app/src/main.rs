@@ -30,7 +30,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 const APP_ID: &str = "dev.alderlinux.Terminal";
-const USAGE: &str = "usage: alder-terminal [--scheme system|light|dark] [--resident] [-- COMMAND [ARG...]]";
+const USAGE: &str =
+    "usage: alder-terminal [--scheme system|light|dark] [--resident] [-- COMMAND [ARG...]]";
 
 /// What the command line asked for.
 struct Options {
