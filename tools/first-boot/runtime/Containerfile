@@ -31,6 +31,16 @@ RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all
       'BugURL=https://github.com/alderlinux/alder/issues' 'IsFinal=False' 'UUID=alder-installer' \
       > /.buildstamp
 
+# The installed machine's update origin must enforce the signature policy that the image ships
+# (#1154, #74). Anaconda runs `bootc install to-filesystem --source-imgref=...` from this runtime and
+# not from the payload, so bootc reads its install configuration here, and Anaconda passes no
+# --enforce-container-sigpolicy. With this drop-in the origin is recorded as
+# `ostree-image-signed:docker://...`, and `bootc upgrade` on the installed machine then follows the
+# payload's /usr/share/containers/policy.json. (A file, not a COPY: the runtime's context is fixed.)
+RUN mkdir -p /usr/lib/bootc/install \
+    && printf '%s\n' '[install]' 'enforce-container-sigpolicy = true' \
+       > /usr/lib/bootc/install/50-alder-sigpolicy.toml
+
 COPY iso.yaml /usr/lib/image-builder/bootc/iso.yaml
 COPY interactive-defaults.ks /usr/share/anaconda/interactive-defaults.ks
 

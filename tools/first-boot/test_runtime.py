@@ -43,6 +43,14 @@ class PrivateRuntime(unittest.TestCase):
         self.assertIn("--install /.buildstamp", recipe)
         self.assertIn("inst.profile=fedora", (RUNTIME / "iso.yaml").read_text(encoding="utf-8"))
 
+    def test_installed_origin_enforces_the_signature_policy(self):
+        # #1154: Anaconda 45.30 passes no --enforce-container-sigpolicy, and bootc reads its install
+        # configuration from the runtime, so the drop-in is recorded here. Source contract only;
+        # check-runtime-sigpolicy.sh checks the built image.
+        recipe = (RUNTIME / "Containerfile").read_text(encoding="utf-8")
+        self.assertIn("'[install]' 'enforce-container-sigpolicy = true'", recipe)
+        self.assertIn("/usr/lib/bootc/install/50-alder-sigpolicy.toml", recipe)
+
     def test_scratch_is_bounded_and_only_for_the_live_installer(self):
         # A native mount, not a shell hook, a host path or a target partition.
         # systemd expands %% to one literal percent in Options=.
