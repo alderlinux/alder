@@ -19,7 +19,7 @@ pub const APP: &str = "app";
 pub const SEARCH: &str = "search";
 
 /// Id, title and chord of every command of the `app` context that has a chord.
-const APP_COMMANDS: [(&str, &str, &str); 13] = [
+const APP_COMMANDS: [(&str, &str, &str); 15] = [
     ("tab.new", "New tab", "Ctrl+Shift+T"),
     ("tab.menu", "New tab options", "Ctrl+Shift+Down"),
     ("tab.host", "New tab in Alder (system)", "Ctrl+Alt+0"),
@@ -33,6 +33,8 @@ const APP_COMMANDS: [(&str, &str, &str); 13] = [
     ("pane.focus-down", "Focus pane below", "Alt+Down"),
     ("tab.previous", "Previous tab", "Ctrl+PageUp"),
     ("tab.next", "Next tab", "Ctrl+PageDown"),
+    ("edit.copy", "Copy", "Ctrl+Shift+C"),
+    ("edit.paste", "Paste", "Ctrl+Shift+V"),
 ];
 
 const SEARCH_COMMANDS: [(&str, &str, &str); 3] = [

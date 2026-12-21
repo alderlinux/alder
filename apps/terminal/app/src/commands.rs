@@ -6,6 +6,13 @@ use libadwaita::gtk::{self, gdk, glib, prelude::*};
 
 pub const RESIZE: &str = "pane.resize";
 
+/// What `edit.copy` and `edit.paste` ask of the focused grid. Neither key reaches the program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clip {
+    Copy,
+    Paste,
+}
+
 #[derive(Clone)]
 pub struct Commands {
     keys: Keymap,
@@ -110,6 +117,7 @@ impl Commands {
         numbered: impl Fn(MenuKey) -> Option<Event> + 'static,
         search: impl Fn(Action) -> bool + 'static,
         send: impl Fn(Event) -> bool + 'static,
+        clip: impl Fn(Clip) -> bool + 'static,
     ) -> gtk::EventControllerKey {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -119,6 +127,8 @@ impl Commands {
                 Some("search.close") => search(Action::Close),
                 Some("search.next") => search(Action::Next),
                 Some("search.previous") => search(Action::Previous),
+                Some("edit.copy") => clip(Clip::Copy),
+                Some("edit.paste") => clip(Clip::Paste),
                 Some(id) => Self::event(id, &numbered).is_some_and(&send),
                 None => false,
             };
@@ -152,6 +162,8 @@ mod tests {
         );
         let searching = [
             "pane.search",
+            "edit.copy",
+            "edit.paste",
             "search.close",
             "search.next",
             "search.previous",
@@ -174,6 +186,18 @@ mod tests {
         let resolve = |key, mods| Commands::event(commands.command(key, mods)?, |_| None);
         assert_eq!(commands.command(Key::F, both), Some("pane.search"));
         assert_eq!(commands.command(Key::f, ctrl), None);
+        // Ctrl+Shift+C and V are the clipboard; a plain Ctrl+C or Ctrl+V stays the program's.
+        assert_eq!(commands.command(Key::C, both), Some("edit.copy"));
+        assert_eq!(commands.command(Key::V, both), Some("edit.paste"));
+        assert_eq!(
+            commands.command(Key::c, both | M::LOCK_MASK),
+            Some("edit.copy")
+        );
+        for key in [Key::c, Key::v] {
+            assert_eq!(commands.command(key, ctrl), None);
+            assert_eq!(commands.command(key, M::NO_MODIFIER_MASK), None);
+        }
+        assert_eq!(commands.command(Key::C, both | M::ALT_MASK), None);
         assert_eq!(
             commands.command(Key::KP_Enter, M::SHIFT_MASK),
             Some("search.previous")

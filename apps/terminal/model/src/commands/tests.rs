@@ -67,6 +67,8 @@ fn the_ids_and_chords_are_the_ones_the_window_already_binds() {
         ("pane.split-right", "Ctrl+Shift+D"),
         ("tab.grove.9", "Ctrl+Alt+9"),
         ("tab.host", "Ctrl+Alt+0"),
+        ("edit.copy", "Ctrl+Shift+C"),
+        ("edit.paste", "Ctrl+Shift+V"),
     ] {
         assert_eq!(
             keys.resolve(std::slice::from_ref(&app), &Chord::parse(chord).unwrap())
@@ -74,7 +76,7 @@ fn the_ids_and_chords_are_the_ones_the_window_already_binds() {
             Some(id)
         );
     }
-    assert_eq!(keys.table().commands().len(), 13 + 3 + 9 + 3);
+    assert_eq!(keys.table().commands().len(), 15 + 3 + 9 + 3);
 }
 
 /// Replacement row 11: a shell's own keys are never taken from the program in the tab.

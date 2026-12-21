@@ -5,7 +5,7 @@ mod lookup;
 mod notifications;
 pub(crate) mod quick;
 use crate::backend::{Backend, Launch, Listener, Report, Style, vte::Grid};
-use crate::commands::Commands;
+use crate::commands::{Clip, Commands};
 use crate::groves;
 use crate::header::{self, Header};
 use crate::search::{Action, Search};
@@ -184,6 +184,12 @@ fn build(
     let receiver = Rc::downgrade(&driver);
     let numbered = move |key| receiver.upgrade()?.borrow().numbered(key);
     let receiver = Rc::downgrade(&driver);
+    let clipboard = Rc::downgrade(&driver);
+    let clip = move |clip| {
+        clipboard
+            .upgrade()
+            .is_some_and(|driver| clipboard_action(&driver, clip))
+    };
     driver
         .borrow()
         .header
@@ -197,9 +203,14 @@ fn build(
                     .upgrade()
                     .is_some_and(|driver| shortcut(&driver, event))
             },
+            clip.clone(),
         ));
-    window
-        .add_controller(commands.controller(numbered, search, move |event| shortcut(&keys, event)));
+    window.add_controller(commands.controller(
+        numbered,
+        search,
+        move |event| shortcut(&keys, event),
+        clip,
+    ));
     let weak = Rc::downgrade(&driver);
     let settings = window.settings();
     let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |_| {
@@ -297,6 +308,38 @@ pub(crate) fn present(
     }
     window.present();
     Ok(Rc::downgrade(&driver))
+}
+
+/// Ctrl+Shift+C and Ctrl+Shift+V act on the focused grid. While the search entry holds the
+/// keyboard they are left to it, so its own text is what they copy and paste.
+fn clipboard_action(driver: &Rc<RefCell<Window>>, clip: Clip) -> bool {
+    let mut ui = driver.borrow_mut();
+    if ui.dialog.is_some() {
+        return false;
+    }
+    let Some(id) = ui.state.focused() else {
+        return false;
+    };
+    let Some(widget) = ui.sessions.get(&id).and_then(|grid| grid.widget()) else {
+        return false;
+    };
+    let in_search = ui.search.is_some()
+        && ui
+            .window
+            .upgrade()
+            .and_then(|window| gtk::prelude::GtkWindowExt::focus(&window))
+            .is_some_and(|focus| focus != widget && !focus.is_ancestor(&widget));
+    if in_search {
+        return false;
+    }
+    let Some(grid) = ui.sessions.get_mut(&id) else {
+        return false;
+    };
+    match clip {
+        Clip::Copy => grid.copy(),
+        Clip::Paste => grid.paste(),
+    }
+    true
 }
 
 fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
