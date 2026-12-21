@@ -98,6 +98,7 @@ gpt_auto_evidence() {
 # The session after login (#156). The dev image signs the user in by itself, so a booted machine
 # should have KWin, the Alder shell and the taskbar running in the user's systemd instance.
 # session_probe prints key=value lines read from the VM; session_verdict judges them (stdin).
+# plasma-kscreen-osd.service fails in the CI VM on a healthy boot (#1256); it is listed as known_failed, not judged.
 SESSION_UNITS="alder-launcher alder-notifyd alder-quick-settings alder-lockd alder-appearance alder-wallpaper"
 session_probe() {
   "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); u="systemctl --user"
@@ -109,7 +110,8 @@ session_probe() {
     echo "kwin_process=$(pgrep -c -x kwin_wayland)"
     echo "plasmashell_process=$(pgrep -c -x plasmashell)"
     for n in '"$SESSION_UNITS"'; do echo "unit_$n=$($u is-active $n.service)"; done
-    echo "failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep -E "^(alder-|plasma-|graphical-session)" | paste -sd" ")"' 2>/dev/null
+    echo "failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep -E "^(alder-|plasma-|graphical-session)" | grep -v "^plasma-kscreen-osd" | paste -sd" ")"
+    echo "known_failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep "^plasma-kscreen-osd" | paste -sd" ")"' 2>/dev/null
 }
 session_verdict() { # reads session_probe's text; prints every problem, fails if there is one
   local t k v bad=0 f; t=$(cat)
@@ -146,6 +148,7 @@ check_session() { # check_session <when> <file tag>
     "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); systemctl --user --no-pager --failed; systemctl --user --no-pager status alder-taskbar.service plasma-kwin_wayland.service | head -40; journalctl --user -b --no-pager -n 40' 2>&1 | sed 's/^/   | /' || true
     fail "$when: the session did not come up: $(session_verdict <<<"$out" | paste -sd';')"
   fi
+  log "   $when: known failed, not judged: $(sed -n 's/^known_failed=//p' <<<"$out")"
   log "   $when: the session is up (KWin, the shell units and the taskbar; screenshot session-$tag.png)"
 }
 
