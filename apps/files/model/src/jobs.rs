@@ -198,6 +198,10 @@ pub struct Outcome {
     pub no_trash: Vec<Path>,
     /// Why a job that began in [`Phase::Preparing`] never started, in a sentence.
     pub start_failure: Option<String>,
+    /// Files that reached the other side whole.
+    pub arrived: usize,
+    /// The name of the first file that did not, when something failed.
+    pub missed: Option<String>,
     pub at: Timestamp,
 }
 
@@ -294,6 +298,8 @@ pub struct Job {
     paused: bool,
     steps_left: usize,
     start_failure: Option<String>,
+    arrived: usize,
+    missed: Option<String>,
 }
 
 /// What one [`Job::pump`] left.
@@ -436,6 +442,8 @@ fn assemble(
         paused: false,
         steps_left: budget,
         start_failure: None,
+        arrived: 0,
+        missed: None,
     };
     let handle = Handle {
         shared: shared.clone(),
@@ -479,6 +487,8 @@ impl Job {
             place_lost: self.place_lost.take(),
             no_trash,
             start_failure: self.start_failure.take(),
+            arrived: self.arrived,
+            missed: self.missed.take(),
             at: now,
         });
         self.machine = None;
@@ -605,6 +615,7 @@ impl Job {
                 };
                 if let Some(done) = job::execute_with(fs, &effect, &mut watch) {
                     self.control.in_flight.store(0, Ordering::Relaxed);
+                    self.count(&effect, done.error.is_some());
                     self.settle(fs, done);
                 }
                 self.snapshot.progress = self.machine.as_ref().and_then(JobMachine::progress);
@@ -638,6 +649,32 @@ impl Job {
                 self.finish(Phase::Cancelled, now);
                 Pumped::Over
             }
+        }
+    }
+
+    /// Keeps what a failed job has to say: how many files arrived, and which did not first.
+    fn count(&mut self, effect: &JobCommand, failed: bool) {
+        let (path, arrives) = match effect {
+            JobCommand::Copy { from, .. } | JobCommand::Rename { from, .. } => (from, true),
+            JobCommand::Sync { path, .. } => (path, false),
+            JobCommand::MakeFolder { .. }
+            | JobCommand::RemoveSource { .. }
+            | JobCommand::Trash { .. }
+            | JobCommand::Unlink { .. }
+            | JobCommand::Ask(_)
+            | JobCommand::Idle
+            | JobCommand::Finished => return,
+        };
+        if failed {
+            // A copy whose sync failed cannot be counted as arrived.
+            if !arrives {
+                self.arrived = self.arrived.saturating_sub(1);
+            }
+            if self.missed.is_none() {
+                self.missed = path.name().map(ToString::to_string);
+            }
+        } else if arrives {
+            self.arrived = self.arrived.saturating_add(1);
         }
     }
 
@@ -693,6 +730,7 @@ pub fn drive<F: Tree + Trash + Volumes>(
 #[derive(Debug)]
 struct Tracked {
     handle: Handle,
+    request: Request,
     settled: bool,
 }
 
@@ -727,6 +765,8 @@ pub struct Jobs {
     /// The words of the creation (#789) the journal's latest action is, in place of its "Made the
     /// archive", which is the journal's only wording for something created.
     made: Option<String>,
+    /// Jobs whose drive or folder went away, shown in the popover until dismissed (#790).
+    lost: Vec<Lost>,
 }
 
 impl Jobs {
@@ -737,6 +777,33 @@ impl Jobs {
     /// Whether a job is running (not finished, not cancelled): Files stays alive for it.
     pub fn busy(&self) -> bool {
         self.tracked.iter().any(|t| !t.settled)
+    }
+
+    /// The running job that writes below `mount` (or removes from it), with what it is doing:
+    /// a drive is not ejected from under it.
+    pub fn writing_below(&self, mount: &Path) -> Option<(JobId, String)> {
+        self.tracked.iter().find_map(|t| {
+            let s = t.handle.snapshot();
+            if s.outcome.is_some() {
+                return None;
+            }
+            let into = matches!(s.op, JobOp::Copy | JobOp::Move)
+                && t.request.destination.starts_with(mount);
+            let out_of =
+                s.op != JobOp::Copy && t.request.sources.iter().any(|p| p.starts_with(mount));
+            let name = match s.op {
+                JobOp::Copy => format!("Copying to {}", s.destination_label),
+                JobOp::Move => format!("Moving to {}", s.destination_label),
+                JobOp::Trash => "Moving to Trash".to_owned(),
+                JobOp::Delete(_) => "Deleting".to_owned(),
+            };
+            (into || out_of).then_some((s.id, name))
+        })
+    }
+
+    /// Takes a stopped job's account out of the popover.
+    pub fn dismiss(&mut self, id: JobId) {
+        self.lost.retain(|l| l.id != id);
     }
 
     /// What there is to paste, and whether it is a move.
@@ -800,6 +867,7 @@ impl Jobs {
         let (job, handle, link) = start(fs, JobId::new(self.next), request, now)?;
         self.tracked.push(Tracked {
             handle,
+            request: request.clone(),
             settled: false,
         });
         Ok((job, link))
@@ -812,6 +880,7 @@ impl Jobs {
         let (job, handle, link) = start_deferred(JobId::new(self.next), request, now);
         self.tracked.push(Tracked {
             handle,
+            request: request.clone(),
             settled: false,
         });
         (job, link)
@@ -875,7 +944,28 @@ impl Jobs {
             let failure = if let Some(why) = &outcome.start_failure {
                 Some(why.clone())
             } else if outcome.place_lost.is_some() {
-                Some("The place went away during the job. What arrived is whole; nothing was removed from where it came from.".to_owned())
+                let arrived = plural(outcome.arrived, "file", "files");
+                let stopped = match s.op {
+                    JobOp::Copy => format!("Copying to {} stopped", s.destination_label),
+                    JobOp::Move => format!("Moving to {} stopped", s.destination_label),
+                    JobOp::Trash => "Moving to Trash stopped".to_owned(),
+                    JobOp::Delete(_) => "Deleting stopped".to_owned(),
+                };
+                let missed = outcome.missed.as_ref().map_or_else(
+                    || "The rest did not.".to_owned(),
+                    |name| format!("“{name}” was the first that did not."),
+                );
+                if matches!(s.op, JobOp::Copy | JobOp::Move) {
+                    self.lost.push(Lost {
+                        id: s.id,
+                        heading: stopped,
+                        detail: format!("{arrived} arrived whole. {missed}"),
+                    });
+                }
+                // The toast keeps to counts, never names.
+                Some(format!(
+                    "The place went away during the job. {arrived} arrived whole; nothing was removed from where it came from."
+                ))
             } else if hard > 0 {
                 Some(format!(
                     "{} {} could not be done.",
@@ -983,6 +1073,24 @@ pub struct JobsView {
     pub status: Option<view::Text>,
     /// The latest finished, undoable action, as it stays in the popover.
     pub recent: Option<Recent>,
+    /// Jobs that stopped because their drive or folder went away.
+    pub lost: Vec<LostView>,
+}
+
+#[derive(Debug)]
+struct Lost {
+    id: JobId,
+    heading: String,
+    detail: String,
+}
+
+/// A job that stopped, as the popover keeps it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LostView {
+    pub id: JobId,
+    pub heading: view::Text,
+    pub detail: view::Text,
+    pub dismiss: view::Action,
 }
 
 /// One running job.
@@ -1230,6 +1338,22 @@ impl Jobs {
             }),
             _ => None,
         };
+        let lost = self
+            .lost
+            .iter()
+            .map(|l| {
+                Ok(LostView {
+                    id: l.id,
+                    heading: view::Text::new(l.heading.as_str()),
+                    detail: view::Text::new(l.detail.as_str()),
+                    dismiss: view::Action::new(
+                        view::ActionId::new("job-dismiss")?,
+                        view::Text::new("Dismiss"),
+                        view::Label::new("Dismiss this stopped job")?,
+                    ),
+                })
+            })
+            .collect::<Result<Vec<_>, view::ViewError>>()?;
         let ring = match rows
             .iter()
             .find(|r| r.ask.is_some())
@@ -1246,6 +1370,11 @@ impl Jobs {
                 }
                 Some(ring)
             }
+            None if !lost.is_empty() => Some(view::Progress {
+                label: view::Label::new("A file operation stopped")?,
+                state: view::ProgressState::Attention(view::Permille::ZERO),
+                detail: None,
+            }),
             None if recent.is_some() => Some(view::Progress {
                 label: view::Label::new("Recent file operations")?,
                 state: view::ProgressState::Running(
@@ -1274,6 +1403,7 @@ impl Jobs {
             rows,
             status,
             recent,
+            lost,
         })
     }
 }

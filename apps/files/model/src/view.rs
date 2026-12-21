@@ -185,7 +185,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         can_go_back: !state.tab.back.is_empty(),
         can_go_forward: !state.tab.forward.is_empty(),
         can_go_up: !path.is_root(),
-        sidebar: places.sidebar(path, active.map(|g| &g.info.name))?,
+        sidebar: places.sidebar(path, active.map(|g| &g.info.name), &state.mounts)?,
         location,
         grove: active.map(Grove::chip),
         grove_notes: grove_home.as_ref().and(state.listing.grove_notes.clone()),

@@ -33,6 +33,7 @@ This folder holds Alder's design language: what it is, what each milestone looks
 | [`fonts/`](fonts) | Inter, JetBrains Mono and Fraunces, variable, with their licences |
 | [`assets/alder-mark.svg`](assets/alder-mark.svg) | The mark, in two colourings |
 | [`assets/wallpapers/`](assets/wallpapers) | Fen, at dawn, at dusk and at night (with the moon); `alder-wallpaper` swaps them by sunrise and sunset |
+| [`icons.toml`](icons.toml) | Every symbolic icon Alder draws, and how to add one. `tools/build-icon-theme.mjs` turns it into the `Alder` icon theme (`image/rootfs/usr/share/icons/Alder`); CI fails a hand edit. |
 | [`assets/app-icons/`](assets/app-icons), [`assets/symbolic/`](assets/symbolic) | Alder's app icons, exported from the kit; the symbolic set, which is Lucide |
 | [`diagrams/`](diagrams) | The architecture and roadmap diagrams used in the documents |
 
@@ -54,6 +55,7 @@ The images are rendered from HTML by a headless Chromium. Rendering the pages ag
 ```sh
 node tools/build-tokens.mjs      # tokens.json -> mockups/src/tokens.css
 node tools/build-icons.mjs       # the Lucide subset -> mockups/src/icons.js
+node tools/build-icon-theme.mjs  # icons.toml -> the Alder icon theme the image ships
 node tools/render.mjs --lint     # mockups/src/*.html -> mockups/*.png, and check each page
 node tools/export-assets.mjs     # the kit's mark, wallpapers and app icons -> assets/, and the shipped apps' icons
 node tools/build-diagrams.mjs    # the SVG diagrams

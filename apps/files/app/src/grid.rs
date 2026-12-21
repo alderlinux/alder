@@ -2,26 +2,32 @@ use alder_fileops::EntryKind;
 use alder_files_model::{Contents, EntryView, Secondary, controls::COLUMNS};
 use libadwaita::{gio, gtk, prelude::*};
 
+fn folder_icon(name: &str, secondary: Option<Secondary>) -> &'static str {
+    match (name, secondary) {
+        ("Groves", _) | (_, Some(Secondary::Folder(Contents::Groves(_)))) => "folder-groves",
+        ("Projects", _)
+        | (_, Some(Secondary::Folder(Contents::Repositories(_) | Contents::Projects))) => {
+            "folder-projects"
+        }
+        ("Documents", _) => "folder-documents",
+        ("Downloads", _) => "folder-download",
+        ("Music", _) => "folder-music",
+        ("Pictures", _) => "folder-pictures",
+        ("Videos", _) => "folder-videos",
+        _ => "folder",
+    }
+}
+
 pub fn art(entry: &EntryView, size: i32, show_badge: bool) -> gtk::Overlay {
     let name = entry.key.name.as_str();
     let image = match entry.kind {
-        EntryKind::Folder
-            if matches!(
-                entry.secondary,
-                Some(Secondary::Folder(Contents::Groves(_)))
-            ) =>
-        {
+        EntryKind::Folder => {
             // Fall back to the ordinary folder on systems without the Alder theme.
-            gtk::Image::from_gicon(&gio::ThemedIcon::with_default_fallbacks("folder-groves"))
+            gtk::Image::from_gicon(&gio::ThemedIcon::with_default_fallbacks(folder_icon(
+                name,
+                entry.secondary,
+            )))
         }
-        EntryKind::Folder => gtk::Image::from_icon_name(match name {
-            "Documents" => "folder-documents",
-            "Downloads" => "folder-download",
-            "Music" => "folder-music",
-            "Pictures" => "folder-pictures",
-            "Videos" => "folder-videos",
-            _ => "folder",
-        }),
         EntryKind::File | EntryKind::Link => {
             // Name-only content type lookup: never inspect the user's files in fixture mode.
             let (mime, _) = gio::content_type_guess(Some(name), None);
@@ -32,14 +38,6 @@ pub fn art(entry: &EntryView, size: i32, show_badge: bool) -> gtk::Overlay {
     let art = gtk::Overlay::new();
     art.set_halign(gtk::Align::Center);
     art.set_child(Some(&image));
-    if let Some(Secondary::Folder(Contents::Repositories(_) | Contents::Projects)) = entry.secondary
-    {
-        let glyph = gtk::Image::from_icon_name("folder-git-2-symbolic");
-        glyph.add_css_class("files-repos");
-        glyph.set_halign(gtk::Align::Center);
-        glyph.set_valign(gtk::Align::Center);
-        art.add_overlay(&glyph);
-    }
     if entry.starred {
         let star = gtk::Image::from_icon_name("star-symbolic");
         star.add_css_class("files-star");
@@ -92,4 +90,28 @@ pub fn grid(
     grid.set_max_columns(COLUMNS.into());
     grid.set_min_columns(COLUMNS.into());
     grid
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn home_folders_ask_for_the_drawn_icons() {
+        let items = Some(Secondary::Folder(Contents::Items(0)));
+        for (name, icon) in [
+            ("Desktop", "folder"),
+            ("Documents", "folder-documents"),
+            ("Downloads", "folder-download"),
+            ("Groves", "folder-groves"),
+            ("Music", "folder-music"),
+            ("Pictures", "folder-pictures"),
+            ("Projects", "folder-projects"),
+            ("Public", "folder"),
+            ("Templates", "folder"),
+            ("Videos", "folder-videos"),
+        ] {
+            assert_eq!(folder_icon(name, items), icon, "{name}");
+        }
+    }
 }

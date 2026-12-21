@@ -365,11 +365,10 @@ fraction of a row, clamping at the end of a shorter view.
   and leaves more paper beneath it. Files use theme MIME icons, without the
   mockup's previews, type badges or movie duration. There is no pointer over
   `tax-return-2025.pdf` in these captures.
-- The installed Alder folder shapes, shading, glyphs and glyph colours differ
-  from the drawing. Projects uses a symbolic repository emblem and an outline
-  star. The confirmed Groves collection uses the filled teal `folder-groves`
-  artwork from 15, including its boxes mark ([#895](https://github.com/alderlinux/alder/issues/895)).
-  The same icon is used in List. A theme without it falls back to `folder`.
+- Folders are the drawing's: a tone-on-tone glyph on copper, `folder-projects` for Projects and the teal
+  `folder-groves` with its boxes mark for Groves ([#1306](https://github.com/alderlinux/alder/issues/1306)).
+  The same icons are used in List. A theme without them falls back to
+  `folder`. Projects keeps an outline star.
 - The kit brand shows the theme folder rather than the orange app tile and
   has no trailing square-plus. The kit displays Grid and List as adjacent
   tools, not one segmented background. The Trash count is a badge. The
@@ -622,3 +621,20 @@ What ran, and what it showed:
 
 Not run: drag and drop, the toast's Undo button, Keep both / Replace / Skip by pointer (#1218), a real
 Trash, KWin, any image, any removable or network place.
+
+## Drives (#790)
+
+| Reference | Light (checked first) | Warm charcoal |
+| --- | --- | --- |
+| [15-files-home.png](../../../../design/mockups/15-files-home.png), the Devices section | [devices-light.png](devices-light.png) | [devices-dark.png](devices-dark.png) |
+
+Captured with `cargo xtask shot --size 1300x880`, `--fixture devices` and
+`--scheme light` or `dark`: KINGSTON mounted (eject button), SANDISK not
+mounted, BACKUP ejected and waiting to be pulled out (dimmed). The mockup
+draws only the mounted drive; the other two states are built from the sidebar
+row. The rest of the frame differs as recorded above (no Continue strip).
+
+The rows and the window are tested against `MemFs` devices
+(`apps/files/model/src/devices_tests.rs`). Row 9 of the replacement test, a
+USB drive image in the dev VM, was not run: mounting, ejecting and pulling out
+have not been exercised against GIO and real hardware.

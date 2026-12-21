@@ -147,6 +147,10 @@ jobs:
       - run: node tools/build-folder-icons.mjs --check
       # The shipped app icons (and the rest of design/assets) are the mockup kit's export (#1302).
       - run: node tools/export-assets.mjs --check
+      # The symbolic icons and index.theme are what design/icons.toml says (no hand edit), and the
+      # validator still refuses a broken SVG.
+      - run: node tools/build-icon-theme.mjs --self-check
+      - run: node tools/build-icon-theme.mjs --check
 
   # Tiers, layers and every error-level finding held by tauten-baseline.json,
   # which can only shrink. Pinned cargo-tauten release, digest checked by the

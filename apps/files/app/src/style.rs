@@ -102,7 +102,6 @@ impl Style {
         .files-grid > child:selected .files-tile {{ background: @alder-accent-soft; }}
         .files-grid > child:selected .files-name {{ background: @alder-accent; color: @alder-accent-ink; font-weight: bold; }}
         .files-grid > child:selected .files-meta {{ color: @alder-accent-text; }}
-        .files .files-repos {{ color: @alder-grove-slate; margin-top: {gap}px; }}
         .files .files-star {{ background: @alder-paper-raised; color: @alder-warn; padding: {line}px; border-radius: {pill}px; }}
         "#,
             header = app("header-height")?,

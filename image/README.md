@@ -252,11 +252,26 @@ A folder is shared with Samba's **usershares**: a normal user runs `net usershar
 - `/etc/samba/smb.conf` serves nothing else: no `[homes]`, no printers, no NetBIOS (SMB 445 only, SMB2 or newer, guests as "Bad User").
 - The directory is mode **1777** (`usr/lib/tmpfiles.d/alder-samba.conf`), so any user may create a share without being in the `usershares` group. The package creates that group and its own mode 1770; there is no step where the image could add a user it never creates to a group. Each share file belongs to its creator (`usershare owner only`).
 - **Nothing listens until there is something to share.** `alder-sharing.path` watches the directory and runs `alder-sharing.service` (`/usr/libexec/alder-sharing-sync`), which starts `smb.service` and `wsdd.service` while any usershare exists and stops them when the last one goes. It runs once at boot too. `smb`, `nmb` and `wsdd` are not enabled.
-- **No firewall is shipped**: `firewalld` is not installed, so there are no ports to open and no zone to configure. The on-demand start is the gate: with nothing shared nothing listens. If a firewall is added later, `alder-sharing-sync` is where its services are opened and closed.
+- **The firewall opens for a share on trusted networks only.** `alder-sharing-sync` adds `samba` and `wsdd` to the `home` and `work` zones at run time while a usershare exists, and removes them with the last one. See [Firewall](#firewall).
 - `wsdd` makes Windows 10 and 11 list the machine under Network; Macs and Linux see it through Avahi. Windows names the machine by its hostname.
 - The ACL is given as a SID (`S-1-1-0:R` is Everyone), not as a name: resolving "Everyone" needs `smbd` running, and it is not running before the first share. Files must pass the SID.
 - SELinux: sharing a folder in a home directory needs the `samba_export_all_rw` boolean; the sync script sets it at runtime, again on each boot. Not tested here (the build has no SELinux).
 - Not done: a share that asks for a login. Guest shares only for now; read-write for guests needs the folder's permissions to allow the `nobody` user, which is a Files decision (in the issue).
+
+### Firewall
+
+`firewalld` is installed and enabled. Its default zone is `public`, so every new network is untrusted until a person says otherwise. Alder replaces three of firewalld's zones ([`rootfs/usr/lib/firewalld/zones/`](rootfs/usr/lib/firewalld/zones/)):
+
+| Zone | Open | While a folder is shared |
+| --- | --- | --- |
+| `public` (default) | DHCPv6, SSH | nothing more |
+| `home`, `work` | DHCPv6, SSH, mDNS | Samba, wsdd |
+
+A network is marked trusted in System Settings (the connection, General, Firewall zone) or with `nmcli connection modify <name> connection.zone home`, then reconnecting. The SSH server is off by default; the rule only means that turning it on works.
+
+What this costs on an unmarked network: network printers, scanners and `.local` names are not found, shared folders cannot be opened from other computers, and no other program can be reached from outside (game or file-transfer apps that wait for a connection). Unlike Fedora Workstation, no high ports are open. `firewall-cmd --reload` drops the sharing rules until the shared folders next change or the machine restarts.
+
+The drill connects from a second network namespace to prove the public and home rows. It does not use a real LAN, a Windows client or the System Settings control.
 
 ### Not in the image, and why
 
@@ -267,7 +282,6 @@ A folder is shared with Samba's **usershares**: a normal user runs `net usershar
 | `gstreamer1-vaapi` | Gone in GStreamer 1.28; `gst-va` (in plugins-bad) replaces it and is installed |
 | A second Flatpak codecs branch | A Flatpak ref is one group in a preinstall file and a second file for the same ref replaces the first (tried). The apps on GNOME 50 (Logs, Document Scanner) play no media |
 | Touchpad gestures (`touchegg`) | Needed on X11 only. KWin on Wayland handles multi-finger swipes, pinch and tap itself (libinput); there is nothing to install. Defaults for tap-to-click and natural scrolling are a Settings matter |
-| A host firewall (`firewalld`) | See above. A desktop with no listening service needs none; revisit when something listens by default |
 | Input methods for CJK typing (`fcitx5`, `ibus`) | Not added: they need session environment wiring and a Settings page; filed with the Settings issues |
 | `tuned` and `tuned-ppd` | One power daemon is enough, and the shell is written against power-profiles-daemon |
 
