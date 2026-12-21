@@ -1,7 +1,10 @@
 //! Home and its project from `15` and `15b`, using the same ports, reducer and sorter as any folder.
 use std::error::Error;
 
-use alder_fileops::{FileSpec, MemFs, Mtime, Properties, Size, Trash, Tree, VolumeSpec, Volumes};
+use alder_fileops::{
+    DeviceKind, DeviceSpec, Devices, FileSpec, MemFs, Mtime, Properties, Size, Trash, Tree,
+    VolumeSpec, Volumes,
+};
 use alder_view::{Monogram, RowId, Text};
 use groves_core::{fake::FakeGroves, port::Row};
 
@@ -51,7 +54,7 @@ pub fn no_folder() -> State {
 /// # Errors
 /// Reports invalid fixture data or a failed listing.
 pub fn empty() -> Result<(State, MemFs), Box<dyn Error>> {
-    let fs = builder(false, true)
+    let fs = builder(false, true, true)
         .folder(&format!("{HOME}/Pictures/Trip 2027"))
         .finish()?;
     let groves = sample_places(&groves())?;
@@ -60,6 +63,7 @@ pub fn empty() -> Result<(State, MemFs), Box<dyn Error>> {
         home: Some(home.clone()),
         groves,
         volumes: fs.volumes()?,
+        devices: Vec::new(),
         show_eject: true,
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
         bookmarks: Vec::new(),
@@ -82,18 +86,14 @@ pub fn empty() -> Result<(State, MemFs), Box<dyn Error>> {
 }
 
 fn tree(grove_rust: bool) -> Result<MemFs, alder_fileops::BuildError> {
-    builder(grove_rust, true).finish()
+    builder(grove_rust, true, true).finish()
 }
 
-fn builder(grove_rust: bool, old_trash: bool) -> alder_fileops::MemFsBuilder {
+fn builder(grove_rust: bool, old_trash: bool, stick: bool) -> alder_fileops::MemFsBuilder {
     let mut fs = MemFs::build()
         .volume(
             "/",
             VolumeSpec::new("This laptop", Size::new(512_000_000_000)),
-        )
-        .volume(
-            "/media/KINGSTON",
-            VolumeSpec::new("KINGSTON", Size::new(32_000_000_000)).ejectable(),
         )
         // The rest of the laptop, sparse. MemFs computes free space from actual sizes.
         .file(
@@ -106,6 +106,12 @@ fn builder(grove_rust: bool, old_trash: bool) -> alder_fileops::MemFsBuilder {
         )
         .folder(&format!("{HOME}/Desktop"))
         .folder(&format!("{HOME}/Public"));
+    if stick {
+        fs = fs.volume(
+            "/media/KINGSTON",
+            VolumeSpec::new("KINGSTON", Size::new(32_000_000_000)).ejectable(),
+        );
+    }
     for (name, count) in [
         ("Documents", 38),
         ("Downloads", 6),
@@ -299,6 +305,48 @@ pub fn home_no_groves() -> Result<(State, MemFs), Box<dyn Error>> {
     home_with(&FakeGroves::unavailable(), false)
 }
 
+/// Home with drives from the Devices port (#790): one mounted, one not, one ejected and waiting
+/// to be pulled out.
+///
+/// # Errors
+/// Reports invalid fixture data or a failed listing.
+pub fn devices() -> Result<(State, MemFs), Box<dyn Error>> {
+    let stick = |label: &str, total| DeviceSpec::new(label, DeviceKind::Drive, Size::new(total));
+    let mut fs = builder(false, true, false)
+        .device(
+            stick("KINGSTON", 32_000_000_000)
+                .at("/media/KINGSTON")
+                .mounted(),
+        )
+        .device(stick("SANDISK", 64_000_000_000).at("/media/SANDISK"))
+        .device(
+            stick("BACKUP", 500_000_000_000)
+                .at("/media/BACKUP")
+                .mounted(),
+        )
+        .finish()?;
+    let backup = fs.devices()?.last().ok_or("missing BACKUP")?.id;
+    Devices::eject(&mut fs, backup)?;
+    let places = Places {
+        home: Some(Path::parse(HOME)?),
+        groves: sample_places(&groves())?,
+        volumes: fs.volumes()?,
+        devices: fs.devices()?,
+        show_eject: true,
+        network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        bookmarks: Vec::new(),
+        trash_count: Some(u32::try_from(fs.count()?)?),
+    };
+    let state = step(no_folder(), Event::PlacesChanged(places)).0;
+    let state = visit(
+        state,
+        &fs,
+        [Path::parse("/home")?, Path::parse(HOME)?],
+        "Pictures",
+    )?;
+    Ok((state, fs))
+}
+
 /// Refresh a sample while retaining the drawing's distribution initials.
 ///
 /// # Errors
@@ -327,6 +375,7 @@ fn home_with(service: &FakeGroves, grove_rust: bool) -> Result<(State, MemFs), B
         home: Some(home.clone()),
         groves,
         volumes: fs.volumes()?,
+        devices: Vec::new(),
         show_eject: true,
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
         bookmarks: Vec::new(),
@@ -491,7 +540,7 @@ pub fn copy_conflict() -> Result<CopyConflict, Box<dyn Error>> {
     use crate::jobs::{Intent, Jobs, Next, Pumped};
     use alder_fileops::job::{JobOp, Request};
     let now = Timestamp::from_millis(NOW);
-    let mut b = builder(false, false).folder(LISBON);
+    let mut b = builder(false, false, true).folder(LISBON);
     for n in 1..=12 {
         b = b.file(
             &format!("{HOME}/Downloads/scan-{n}.pdf"),
@@ -576,6 +625,7 @@ pub fn copy_conflict() -> Result<CopyConflict, Box<dyn Error>> {
         home: Some(home.clone()),
         groves,
         volumes: fs.volumes()?,
+        devices: Vec::new(),
         show_eject: true,
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
         bookmarks: Vec::new(),

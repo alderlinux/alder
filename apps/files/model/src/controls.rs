@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use alder_command::{Chord, Command, CommandError, CommandId, CommandTable, Context, Keymap};
-use alder_fileops::{Name, Path};
+use alder_fileops::{DeviceId, Name, Path};
 use alder_view::{
     Action, ActionId, Crumb, Header, HeaderForm, IconName, Label, RowId, Sidebar, Text, Tool,
     Trailing, ViewError,
@@ -268,7 +268,11 @@ impl Controls {
         for row in sections.iter_mut().flat_map(|s| &mut s.rows) {
             let id = CommandId::new(format!("place.{}", row.id.as_str()))?;
             // The Trash is a page of its own, not a folder: the window opens it (#785).
-            row.enabled = targets.contains_key(&id) || row.id.as_str() == TRASH_ROW;
+            // A device row is dimmed by its own state.
+            let device = row.id.as_str().starts_with(crate::devices::ROW);
+            if !device {
+                row.enabled = targets.contains_key(&id) || row.id.as_str() == TRASH_ROW;
+            }
             let command = Command::new(id, row.title.as_str(), app.clone())?;
             commands.push(if row.enabled {
                 command
@@ -276,15 +280,14 @@ impl Controls {
                 command.disabled()
             });
             if let Trailing::Action(action) = &mut row.trailing {
-                action.enabled = false;
-                commands.push(
-                    Command::new(
-                        CommandId::new(action.id.as_str())?,
-                        action.label.as_str(),
-                        app.clone(),
-                    )?
-                    .disabled(),
-                );
+                // Only a device of the Devices port can be ejected from here.
+                action.enabled = device;
+                let command = Command::new(
+                    CommandId::new(action.id.as_str())?,
+                    action.label.as_str(),
+                    app.clone(),
+                )?;
+                commands.push(if device { command } else { command.disabled() });
             }
         }
         let trash = sections.pop().ok_or(ViewError::UnknownSelection)?;
@@ -361,8 +364,24 @@ impl Controls {
 
     /// A sidebar button's location, if it has one in this browser.
     pub fn place(&self, id: &RowId) -> Option<Event> {
+        if let Some(device) = id.as_str().strip_prefix(crate::devices::ROW) {
+            return device
+                .parse()
+                .ok()
+                .map(|n| Event::DeviceClicked(DeviceId::new(n)));
+        }
         let command = CommandId::new(format!("place.{}", id.as_str())).ok()?;
         self.targets.get(&command).cloned().map(Event::GoTo)
+    }
+
+    /// The device a row's eject button (or its command) asks to eject.
+    pub fn eject(&self, action: &ActionId) -> Option<DeviceId> {
+        let command = CommandId::new(action.as_str()).ok()?;
+        if !self.keys.table().get(&command)?.enabled() {
+            return None;
+        }
+        let device = action.as_str().strip_prefix(crate::devices::EJECT)?;
+        device.parse().ok().map(DeviceId::new)
     }
 
     /// A step in the header's path.

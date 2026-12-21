@@ -3,6 +3,7 @@
 
 pub mod bookmarks;
 pub mod controls;
+pub mod devices;
 pub mod doors;
 mod empty;
 pub mod fixtures;
@@ -20,7 +21,11 @@ mod view;
 use std::collections::{BTreeMap, BTreeSet};
 
 use alder_domain::{Timestamp, UtcOffset};
-use alder_fileops::{Change, Entry, EntryId, EntryKind, FsError, Name, Path, Stamp, Volume};
+use alder_fileops::{
+    Change, Device, DeviceEvent, DeviceId, Entry, EntryId, EntryKind, FsError, Name, Path, Stamp,
+    Volume,
+};
+pub use devices::{Click, Notice};
 pub use messages::{Contents, Secondary, Selection, Status};
 pub use sidebar::{Grove, Places};
 pub use sort::{Sort, SortField};
@@ -154,6 +159,11 @@ pub struct State {
     /// Folders where making something was refused for want of permission (#789), until
     /// `Tree` can say so beforehand (#781).
     refused: BTreeSet<Path>,
+    /// Where each device this window has seen mounted is, until it has left (#790).
+    mounts: BTreeMap<DeviceId, Path>,
+    /// The device clicked, to open once it is mounted.
+    opening: Option<DeviceId>,
+    notice: Option<Notice>,
 }
 
 /// Inputs from the window and its adapters.
@@ -202,6 +212,16 @@ pub enum Event {
     BookmarksChanged(Vec<bookmarks::Bookmark>),
     /// Replace the snapshot of sidebar inputs, including available space.
     PlacesChanged(Places),
+    /// Every device, as the port lists them.
+    DevicesListed(Vec<Device>),
+    /// One event of the port: a device plugged in, changed or pulled out.
+    Device(DeviceEvent),
+    /// A device's row was clicked.
+    DeviceClicked(DeviceId),
+    /// The mount asked for by [`Command::Mount`] failed.
+    MountFailed(DeviceId, FsError),
+    /// The eject of the device with this label succeeded.
+    Ejected(Name),
     /// The port refused to add anything to this folder: it is read only for us.
     WriteRefused(Path),
 }
@@ -215,6 +235,8 @@ pub enum Command {
     List(RequestId, Path),
     /// Open in the default application; the stamp is the one that was displayed.
     Open(Path, Stamp),
+    /// Mount through `Devices`, answering a failure with [`Event::MountFailed`].
+    Mount(DeviceId),
     /// A background tab closed without changing the current listing.
     Redraw,
     /// No browser remains.
@@ -235,8 +257,9 @@ impl State {
 
     /// Whether New folder and New document are on offer here: until a refusal says otherwise.
     pub fn can_make_here(&self) -> bool {
-        self.current()
-            .is_some_and(|here| !self.refused.contains(here))
+        self.current().is_some_and(|here| {
+            !self.refused.contains(here) && !devices::read_only(&self.places.devices, here)
+        })
     }
 
     /// Why they are not, as the tooltip of the disabled commands.
@@ -402,6 +425,19 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
     if state.closed {
         return (state, Command::None);
     }
+    // Going somewhere else gives up on opening the drive still being mounted.
+    if matches!(
+        event,
+        Event::GoTo(_)
+            | Event::Back
+            | Event::Forward
+            | Event::Up
+            | Event::NewTab(_)
+            | Event::Door(_)
+            | Event::FocusTab(_)
+    ) {
+        state.opening = None;
+    }
     let command = match event {
         Event::NewTab(path) => state.new_tab(path),
         Event::Door(door) => state.open_door(&door),
@@ -476,9 +512,19 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             Command::None
         }
         Event::PlacesChanged(places) => {
+            state.mounts = devices::mounts(&places.devices);
             state.places = places;
             Command::None
         }
+        Event::DevicesListed(list) => state.devices_changed(list),
+        Event::Device(event) => {
+            let mut list = state.places.devices.clone();
+            devices::apply(&mut list, event);
+            state.devices_changed(list)
+        }
+        Event::DeviceClicked(id) => state.device_clicked(id),
+        Event::MountFailed(id, error) => state.mount_failed(id, &error),
+        Event::Ejected(label) => state.ejected(&label),
         Event::WriteRefused(path) => {
             state.refused.insert(path);
             Command::Redraw
@@ -489,6 +535,8 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
 
 #[cfg(test)]
 mod create_tests;
+#[cfg(test)]
+mod devices_tests;
 #[cfg(test)]
 mod jobs_tests;
 #[cfg(test)]

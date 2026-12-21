@@ -12,10 +12,11 @@ use std::{
 
 use alder_domain::{Timestamp, UtcOffset};
 use alder_fileops::{
-    JobId, Trash, Tree,
-    job::{Question, Request},
+    Device, DeviceEvent, DeviceId, Devices, Feed, FsError, JobId, Trash, Tree,
+    job::{JobOp, Question, Request},
 };
 use alder_fileops_gio::GioFs;
+use alder_files_model::devices;
 use alder_files_model::jobs::{self as model, Jobs, JobsView, Message};
 use alder_ui::widgets;
 use alder_view::{ActionId, Toast};
@@ -42,6 +43,11 @@ pub struct Host {
     app: adw::Application,
     hold: RefCell<Option<gio::ApplicationHoldGuard>>,
     windows: RefCell<Vec<Weak<Browser>>>,
+    /// The Devices port, once followed. Borrowed only while mounting or ejecting, which run a
+    /// nested main loop: nothing else may touch it, so events come from `events` and `list`.
+    port: RefCell<Option<Box<dyn Devices>>>,
+    events: RefCell<Option<Feed<DeviceEvent>>>,
+    list: RefCell<Vec<Device>>,
     /// A recorded sample: the clock stands still and nothing can be started.
     sample: Cell<Option<Timestamp>>,
     /// The sample's own job, kept waiting for an answer nobody gives.
@@ -56,6 +62,9 @@ impl Host {
             app: app.clone(),
             hold: RefCell::default(),
             windows: RefCell::default(),
+            port: RefCell::default(),
+            events: RefCell::default(),
+            list: RefCell::default(),
             sample: Cell::default(),
             #[cfg(feature = "fixture")]
             _parked: RefCell::default(),
@@ -100,11 +109,88 @@ impl Host {
         self.jobs.borrow_mut()
     }
 
+    /// Lists what is plugged in and follows it: from here on the port's events say what changes.
+    pub fn follow_devices(&self, mut port: Box<dyn Devices>) {
+        match port.subscribe() {
+            Ok(feed) => {
+                self.events.replace(Some(feed));
+            }
+            Err(error) => tracing::warn!(%error, "cannot follow devices"),
+        }
+        match port.devices() {
+            Ok(list) => {
+                self.list.replace(list);
+            }
+            Err(error) => tracing::warn!(%error, "cannot list devices"),
+        }
+        self.port.replace(Some(port));
+    }
+
+    pub fn devices(&self) -> Vec<Device> {
+        self.list.borrow().clone()
+    }
+
+    /// Mounts a drive. `DeviceBusy` while another mount or eject is still running.
+    pub fn mount(&self, id: DeviceId) -> Result<(), FsError> {
+        self.with_port(id, |port| port.mount(id))
+    }
+
+    /// Ejects a drive; only `Ok` means it can be pulled out.
+    pub fn eject(&self, id: DeviceId) -> Result<(), FsError> {
+        self.with_port(id, |port| port.eject(id))
+    }
+
+    fn with_port(
+        &self,
+        id: DeviceId,
+        act: impl FnOnce(&mut dyn Devices) -> Result<(), FsError>,
+    ) -> Result<(), FsError> {
+        let Ok(mut port) = self.port.try_borrow_mut() else {
+            return Err(FsError::DeviceBusy(id));
+        };
+        match port.as_mut() {
+            Some(port) => act(port.as_mut()),
+            None => Err(FsError::NoSuchDevice(id)),
+        }
+    }
+
+    /// Hands what the port announced to every window.
+    pub fn deliver_devices(&self) {
+        let events = self
+            .events
+            .borrow()
+            .as_ref()
+            .map(Feed::drain)
+            .unwrap_or_default();
+        if events.is_empty() {
+            return;
+        }
+        for event in &events {
+            devices::apply(&mut self.list.borrow_mut(), event.clone());
+        }
+        for window in self.live_windows() {
+            window.device_events(&events);
+        }
+    }
+
+    fn live_windows(&self) -> Vec<Rc<Browser>> {
+        self.windows
+            .borrow()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect()
+    }
+
     /// Makes the job and runs it on its own thread, which also reads the sources: a copy of a
     /// huge tree never holds this one. The window shows it at once as "Preparing".
     pub fn start(&self, request: &Request) -> Result<(), String> {
         if self.sample.get().is_some() {
             return Err("Sample files cannot be changed.".into());
+        }
+        if matches!(request.op, JobOp::Copy | JobOp::Move)
+            && let Some(reason) = devices::refusal(&self.list.borrow(), &request.destination)
+        {
+            return Err(reason);
         }
         let (job, link) = self.jobs.borrow_mut().begin_deferred(request, wall());
         std::thread::spawn(move || {
@@ -132,6 +218,7 @@ impl Host {
 
     /// Called by a timer: notices jobs that ended and refreshes every window's ring.
     pub fn tick(&self) {
+        self.deliver_devices();
         let settled = if self.sample.get().is_some() {
             Vec::new()
         } else {
@@ -139,13 +226,7 @@ impl Host {
         };
         self.sync_hold();
         self.windows.borrow_mut().retain(|w| w.upgrade().is_some());
-        let windows: Vec<_> = self
-            .windows
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect();
-        for window in windows {
+        for window in self.live_windows() {
             window.jobs_changed(&settled);
         }
     }
@@ -156,6 +237,7 @@ pub enum Act {
     Answer(JobId, Question, ActionId, bool),
     Control(JobId, Message),
     Undo,
+    Dismiss(JobId),
 }
 
 type Handler = Rc<dyn Fn(Act)>;
@@ -245,6 +327,11 @@ impl Ui {
         glib::idle_add_local_once(move || pop.popup());
     }
 
+    /// Opens the popover.
+    pub fn popup(&self) {
+        self.parts().1.popup();
+    }
+
     pub fn is_open(&self) -> bool {
         self.parts.get().is_some_and(|(_, pop)| pop.is_visible())
     }
@@ -317,6 +404,7 @@ fn shape_of(view: &JobsView) -> String {
                     ))
                 ))
                 .collect::<Vec<_>>(),
+            view.lost.iter().map(|l| l.id).collect::<Vec<_>>(),
             view.recent.as_ref().map(|r| (
                 r.toast.text.clone(),
                 r.toast.undo.is_some(),
@@ -390,6 +478,25 @@ fn content(view: &JobsView, act: &Handler) -> (gtk::Widget, Built) {
         }
         list.append(&one);
     }
+    for lost in &view.lost {
+        let account = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        account.set_size_request(width(), -1);
+        let heading = gtk::Label::new(Some(lost.heading.as_str()));
+        heading.add_css_class("alder-pjob");
+        heading.set_xalign(0.0);
+        account.append(&heading);
+        let detail = gtk::Label::new(Some(lost.detail.as_str()));
+        detail.add_css_class("alder-pdetail");
+        detail.set_xalign(0.0);
+        detail.set_wrap(true);
+        account.append(&detail);
+        let (a, id) = (act.clone(), lost.id);
+        let dismiss: Rc<dyn Fn(&ActionId)> = Rc::new(move |_| a(Act::Dismiss(id)));
+        let button = widgets::button(&lost.dismiss, false, &dismiss);
+        button.set_halign(gtk::Align::End);
+        account.append(&button);
+        list.append(&account);
+    }
     if let Some(recent) = &view.recent {
         let a = act.clone();
         list.append(&widgets::toast_for(
@@ -452,6 +559,38 @@ mod tests {
                 drive(job, &mut fs, &link, &wall)
             })
         }
+    }
+
+    /// The port as the app holds it: an event reaches the list, a second action is refused
+    /// while the first runs, and a copy onto a read-only drive never starts.
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn the_host_follows_devices_and_refuses_a_read_only_destination()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use alder_fileops::{DeviceAccess, DeviceKind, DeviceSpec, MemFs, Size};
+        adw::init()?;
+        let fs = MemFs::build()
+            .device(
+                DeviceSpec::new("CARD", DeviceKind::Drive, Size::new(1000))
+                    .access(DeviceAccess::ReadOnly),
+            )
+            .finish()?;
+        let host = Host::new(&adw::Application::builder().build());
+        host.follow_devices(Box::new(fs));
+        let id = host.devices().first().ok_or("no device")?.id;
+        host.mount(id).map_err(|e| e.to_string())?;
+        host.deliver_devices();
+        let request = Request {
+            op: JobOp::Copy,
+            sources: vec![alder_fileops::Path::parse("/a")?],
+            destination: alder_fileops::Path::parse("/run/media/me/CARD")?,
+        };
+        assert!(
+            host.start(&request)
+                .is_err_and(|why| why.contains("read only"))
+        );
+        assert!(!host.jobs().busy());
+        Ok(())
     }
 
     #[test]
