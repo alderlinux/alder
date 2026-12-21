@@ -108,7 +108,8 @@ jobs:
     permissions:
       contents: read
       packages: read     # pull the payload
-      id-token: write    # the keyless signing certificate (cosign sign-blob)
+      id-token: write    # the keyless signing certificate (cosign sign-blob, attest-sbom)
+      attestations: write  # the SBOM attestation
     env:
       DIGEST: ${{ needs.resolve.outputs.digest }}
       IMAGE_COMMIT: ${{ needs.resolve.outputs.commit }}
@@ -117,6 +118,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.4
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
@@ -217,6 +219,28 @@ jobs:
           test -n "$found" || { echo "the signed payload manifest is not in the ISO"; exit 1; }
           sudo umount /mnt/live /mnt/iso
 
+      # The installer runtime's packages (Fedora's rpm database in the live root), read from the
+      # medium itself, as publish.yml does for the payload image (#1251, #1117 item J). The payload
+      # image has its own SBOM, attested on its digest; this one is for the ISO. File lists are
+      # dropped: they are most of the size, and the attest action takes 16 MB at most.
+      - name: Runtime SBOM
+        run: |
+          set -euo pipefail
+          sudo mount -o loop,ro "$BUILT_ISO" /mnt/iso
+          sudo mount -t squashfs -o loop,ro /mnt/iso/LiveOS/squashfs.img /mnt/live
+          f="${RUNNER_TEMP}/sbom.spdx.json"
+          sudo env SYFT_FILE_METADATA_SELECTION=none syft scan "dir:/mnt/live" --source-name alder-installer-runtime \
+            -o "spdx-json=$f"
+          sudo umount /mnt/live /mnt/iso
+          sudo chown "$USER" "$f"; ls -l "$f"
+          jq 'del(.files) | .relationships |= map(select((.spdxElementId | startswith("SPDXRef-File") | not) and (.relatedSpdxElement | startswith("SPDXRef-File") | not)))' "$f" > "$f.small" && mv "$f.small" "$f"
+          if [ "$(stat -c %s "$f")" -gt 15000000 ]; then jq 'del(.relationships)' "$f" > "$f.small" && mv "$f.small" "$f"; fi
+          n=$(jq '[.packages[]? | select(.externalRefs[]?.referenceLocator | strings | startswith("pkg:rpm/"))] | length' "$f")
+          ls -l "$f"; echo "rpm packages: $n"
+          test "$n" -gt 500 || { echo "SBOM lists only $n rpm packages"; exit 1; }
+          echo "RPMS=$n" >> "$GITHUB_ENV"
+          echo "SBOM=$f" >> "$GITHUB_ENV"
+
       - name: Checksum, manifest, keyless signatures
         run: |
           set -euo pipefail
@@ -272,6 +296,39 @@ jobs:
           echo "PUB=${RUNNER_TEMP}/pub" >> "$GITHUB_ENV"
           echo "ISO_NAME=${name}" >> "$GITHUB_ENV"
 
+      # Attested with GitHub's action (as publish.yml does): the subject is the ISO's SHA-256, the
+      # identity is this file on main. Stored in GitHub's attestation store, not pushed anywhere.
+      - name: Attach the SBOM to the ISO
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: ${{ env.PUB }}/${{ env.ISO_NAME }}
+          sbom-path: ${{ env.SBOM }}
+      - name: Check the SBOM attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          iso="${PUB}/${ISO_NAME}"
+          gh attestation verify "$iso" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/iso.yml" \
+            --predicate-type https://spdx.dev/Document/v2.3 >/dev/null
+          if gh attestation verify "$iso" --repo "$GITHUB_REPOSITORY" \
+               --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/other.yml" \
+               --predicate-type https://spdx.dev/Document/v2.3 >/dev/null 2>&1; then
+            echo "a wrong workflow verified"; exit 1
+          fi
+          cp "$SBOM" "${PUB}/runtime.spdx.json"
+          {
+            echo
+            echo "- Runtime SBOM (SPDX, ${RPMS} rpm packages in the installer's live root) attested on the ISO's SHA-256 and verified with \`gh attestation verify\`; a different workflow is rejected."
+            echo
+            echo '```sh'
+            echo "gh attestation verify ${ISO_NAME} --repo ${GITHUB_REPOSITORY} \\"
+            echo "  --signer-workflow ${GITHUB_REPOSITORY}/.github/workflows/iso.yml \\"
+            echo "  --predicate-type https://spdx.dev/Document/v2.3"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       # Two artifacts: the small verification set can be fetched without the 4.5 GB.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -281,6 +338,7 @@ jobs:
             ${{ env.PUB }}/SHA256SUMS.sigstore.json
             ${{ env.PUB }}/manifest.json
             ${{ env.PUB }}/manifest.json.sigstore.json
+            ${{ env.PUB }}/runtime.spdx.json
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
