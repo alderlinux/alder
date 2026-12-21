@@ -141,7 +141,7 @@ Ctrl+Shift+W asks about the focused pane, a tab × about that tab’s panes even
 
 On disposable headless Sway, run the following filters separately with `cargo test --locked -p alder-terminal --features fixture FILTER`. The GTK checks use a private display and bus. The VTE check also needs a floating window, `SHELL=/bin/bash`, a temporary home and a disposable clipboard.
 
-- `ALDER_TEST_TERMINAL_CLOSE=1`, `close_requests_wait_for_the_dialog`: checked default focus, cancellation, dismissal, pending lookup cancellation, a stale button, a queued child exit before the answer and final confirmation.
+- `ALDER_TEST_TERMINAL_CLOSE=1`, `close_requests_wait_for_the_dialog`: checked default focus, cancellation, dismissal, pending lookup cancellation, a stale button, a queued child exit before the answer and final confirmation, and (#1269) that after Cancel focus is back on the grid when the header Close button held it (the dialog's hand-back is simulated: the test window is never active under headless Sway). Clicking the real header button was not exercised: headless Sway has no pointer.
 - `ALDER_TEST_TERMINAL_FOCUS=1`, `unresolved_choices_keep_input_off_the_host`: checked unresolved input and explicit close.
 - `ALDER_TEST_VTE=1`, `live_shell_on_disposable_display`: observed a distinct foreground group for a job-controlled child and unknown for the shell’s own blocking read. This is not live grove evidence or the installed replacement test.
 

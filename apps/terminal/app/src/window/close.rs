@@ -9,10 +9,28 @@ impl Window {
         if self.dialog.as_ref().map(|(id, _)| *id) == question.map(|(id, _)| id) {
             return;
         }
-        if let Some((_, dialog)) = self.dialog.take() {
-            dialog.force_close();
-        }
-        let (Some((id, view)), Some(window)) = (question, self.window.upgrade()) else {
+        let dismissed = self.dialog.take().map(|(_, dialog)| dialog.force_close());
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let Some((id, view)) = question else {
+            // The dialog is gone: Cancel, Escape or an answered question. Once it has
+            // handed focus back (after this call), whatever opened it (the header
+            // Close button) would keep it and typing would not reach the shell.
+            if dismissed.is_some()
+                && let Some(target) = self.focus_target()
+            {
+                let header = self.header.handle.clone();
+                let weak = window.downgrade();
+                glib::idle_add_local_once(move || {
+                    let held = weak
+                        .upgrade()
+                        .and_then(|w| gtk::prelude::GtkWindowExt::focus(&w));
+                    if held.is_none_or(|w| w == header || w.is_ancestor(&header)) {
+                        target.grab_focus();
+                    }
+                });
+            }
             return;
         };
         let send = self.send.clone();
@@ -67,10 +85,29 @@ mod tests {
             .build();
         app.register(gio::Cancellable::NONE).unwrap();
         let options = crate::parse(&["--fixture".into(), "close-running".into()]).unwrap();
-        let (window, driver) = build(&app, &options).unwrap();
+        let (window, driver) = build(&app, &options, false).unwrap();
         window.settings().set_gtk_enable_animations(false);
         driver.borrow_mut().show_fixture(&options).unwrap();
         window.present();
+        // A click on the header's Close button leaves focus there while the dialog asks.
+        fn find(widget: &gtk::Widget) -> Option<gtk::Button> {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>()
+                && button.tooltip_text().as_deref() == Some("Close window")
+            {
+                return Some(button.clone());
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                if let Some(found) = find(&next) {
+                    return Some(found);
+                }
+                child = next.next_sibling();
+            }
+            None
+        }
+        let header_close = find(window.upcast_ref()).expect("header Close button");
+        header_close.grab_focus();
+        assert_eq!(RootExt::focus(&window), Some(header_close.clone().upcast()));
         let drain = || {
             let context = glib::MainContext::default();
             while context.iteration(false) {}
@@ -85,6 +122,11 @@ mod tests {
         assert!(window.is_visible());
         assert!(driver.borrow().opening.is_none());
         let dialog = window.visible_dialog().unwrap();
+        // The dialog hands focus back to whatever opened it when it closes, as an active window does.
+        let opener = header_close.clone();
+        dialog.connect_closed(move |_| {
+            opener.grab_focus();
+        });
         let cancel = dialog
             .default_widget()
             .unwrap()
