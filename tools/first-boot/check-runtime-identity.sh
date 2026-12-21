@@ -7,7 +7,7 @@ set -euo pipefail
 img=${1:?usage: check-runtime-identity.sh <runtime-image>}
 fail=0
 bad() { echo "identity: $*" >&2; fail=1; }
-run() { podman run --rm "$img" sh -c "$1"; }
+run() { podman run --rm --network=none "$img" sh -c "$1"; }
 
 pk=$(run 'rpm -qa --qf "%{NAME}\n" | grep -E "^(fedora-logos|fedora-release|console-login-helper-messages-issuegen)" || true')
 [ -z "$pk" ] || bad "Fedora branding packages are installed: $pk"

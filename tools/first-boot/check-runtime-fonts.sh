@@ -9,7 +9,7 @@ fail=0
 # lang:codepoint pairs: an Arabic letter (U+0639) must be served by some font that claims `ar`.
 for pair in ar:0639; do
   lang=${pair%%:*}; cp=${pair##*:}
-  out=$(podman run --rm "$img" fc-list ":lang=$lang:charset=$cp" family) || out=
+  out=$(podman run --rm --network=none "$img" fc-list ":lang=$lang:charset=$cp" family) || out=
   [ -n "$out" ] || { echo "fonts: no font in the runtime covers U+$cp ($lang)" >&2; fail=1; }
 done
 [ "$fail" = 0 ] && echo "ok: the runtime has a font for each script checked (ar)"
