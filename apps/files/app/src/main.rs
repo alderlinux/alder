@@ -7,6 +7,7 @@ mod bookmarks;
 mod browser;
 mod dnd;
 mod expiry;
+mod file_art;
 mod filemanager;
 mod git;
 mod grid;
@@ -207,6 +208,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "project" => Some(model::fixtures::project()),
             "grove-rust" => Some(model::fixtures::grove_rust()),
             "devices" => Some(model::fixtures::devices()),
+            "kinds" => Some(model::fixtures::kinds(model::ViewMode::Grid)),
+            "kinds-list" => Some(model::fixtures::kinds(model::ViewMode::List)),
             _ => return Err("--fixture: unknown fixture".into()),
         };
         let (state, tree) = match browser

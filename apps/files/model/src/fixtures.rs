@@ -667,6 +667,43 @@ pub fn project() -> Result<(State, MemFs), Box<dyn Error>> {
     Ok((step(state, Event::ViewChanged(ViewMode::List)).0, fs))
 }
 
+/// One file of every family `crate::art` knows, in a folder of its own, as a grid or a list.
+///
+/// # Errors
+/// Reports invalid sample data or a failed listing.
+pub fn kinds(mode: ViewMode) -> Result<(State, MemFs), Box<dyn Error>> {
+    let (state, _) = home()?;
+    let folder = format!("{HOME}/Kinds");
+    let mut fs = MemFs::build().volume(
+        "/",
+        VolumeSpec::new("This laptop", Size::new(512_000_000_000)),
+    );
+    for (name, bytes) in [
+        ("notes.txt", 1_000),
+        ("README.md", 8_400),
+        ("tokenizer.rs", 6_000),
+        ("hyperfine.json", 22_000),
+        ("Cargo.lock", 96_000),
+        ("LICENSE", 35_000),
+        ("tax-return.pdf", 412_000),
+        ("rowan.jpg", 2_100_000),
+        ("tram-28.flac", 31_000_000),
+        ("tram-28.mov", 212_000_000),
+        ("fonts-backup.zip", 86_000_000),
+        ("budget-2027.ods", 48_000),
+        ("build.log", 310_000),
+        ("firmware.bin", 512_000),
+    ] {
+        fs = fs.file(
+            &format!("{folder}/{name}"),
+            FileSpec::sized(Size::new(bytes)).modified(Mtime::new(1_797_148_920_000)),
+        );
+    }
+    let fs = fs.finish()?;
+    let state = visit(state, &fs, [Path::parse(&folder)?], "README.md")?;
+    Ok((step(state, Event::ViewChanged(mode)).0, fs))
+}
+
 /// The `15c` sample, visited through the Groves folder.
 ///
 /// # Errors
@@ -699,6 +736,8 @@ pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
         "home-no-groves" => home_no_groves().map(|(state, _)| Some(state)),
         "grove-rust" => grove_rust().map(|(state, _)| Some(state)),
         "project" => project().map(|(state, _)| Some(state)),
+        "kinds" => kinds(ViewMode::Grid).map(|(state, _)| Some(state)),
+        "kinds-list" => kinds(ViewMode::List).map(|(state, _)| Some(state)),
         "copy-conflict" => copy_conflict().map(|c| Some(c.state)),
         "trash" => trash().map(|(state, ..)| Some(state)),
         _ => Ok(None),

@@ -23,18 +23,14 @@ pub fn art(entry: &EntryView, size: i32, show_badge: bool) -> gtk::Overlay {
     let image = match entry.kind {
         EntryKind::Folder => {
             // Fall back to the ordinary folder on systems without the Alder theme.
-            gtk::Image::from_gicon(&gio::ThemedIcon::with_default_fallbacks(folder_icon(
-                name,
-                entry.secondary,
-            )))
+            let image = gtk::Image::from_gicon(&gio::ThemedIcon::with_default_fallbacks(
+                folder_icon(name, entry.secondary),
+            ));
+            image.set_pixel_size(size);
+            image.upcast::<gtk::Widget>()
         }
-        EntryKind::File | EntryKind::Link => {
-            // Name-only content type lookup: never inspect the user's files in fixture mode.
-            let (mime, _) = gio::content_type_guess(Some(name), None);
-            gtk::Image::from_gicon(&gio::content_type_get_icon(&mime))
-        }
+        EntryKind::File | EntryKind::Link => crate::file_art::page(name, size),
     };
-    image.set_pixel_size(size);
     let art = gtk::Overlay::new();
     art.set_halign(gtk::Align::Center);
     art.set_child(Some(&image));
