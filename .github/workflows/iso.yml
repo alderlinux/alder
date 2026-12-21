@@ -229,7 +229,7 @@ jobs:
           sudo mount -o loop,ro "$BUILT_ISO" /mnt/iso
           sudo mount -t squashfs -o loop,ro /mnt/iso/LiveOS/squashfs.img /mnt/live
           f="${RUNNER_TEMP}/sbom.spdx.json"
-          sudo env SYFT_FILE_METADATA_SELECTION=none syft scan "dir:/mnt/live" --source-name alder-installer-runtime \
+          sudo env SYFT_FILE_METADATA_SELECTION=none "$(command -v syft)" scan "dir:/mnt/live" --source-name alder-installer-runtime \
             -o "spdx-json=$f"
           sudo umount /mnt/live /mnt/iso
           sudo chown "$USER" "$f"; ls -l "$f"
