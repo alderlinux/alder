@@ -1,0 +1,315 @@
+# `cargo xtask icons` (#1311): the names that were not in Alder's set when the check landed, by file,
+# each with the child of #1300 that removes them. This list only shrinks: delete a name when its
+# file stops asking for it (the check warns), and delete this file's last entry with #1300.
+# Do not add to it without an issue.
+
+[[allow]]
+file = "crates/alder-taskbar/src/bar.rs"
+issue = 1303
+names = [
+    "go-up-symbolic",
+    "view-app-grid-symbolic",
+    "weather-clear-night-symbolic",
+]
+
+[[allow]]
+file = "crates/alder-taskbar/src/previews.rs"
+issue = 1303
+names = [
+    "window-close-symbolic",
+]
+
+[[allow]]
+file = "crates/alder-taskbar/src/tray.rs"
+issue = 1303
+names = [
+    "application-x-executable-symbolic",
+]
+
+[[allow]]
+file = "crates/alder-launcher/src/ui.rs"
+issue = 1304
+names = [
+    "accessories-calculator-symbolic",
+    "application-x-executable",
+    "go-next-symbolic",
+    "package-x-generic-symbolic",
+    "system-lock-screen-symbolic",
+    "system-log-out-symbolic",
+    "system-reboot-symbolic",
+    "system-search-symbolic",
+    "text-x-generic-symbolic",
+    "utilities-terminal-symbolic",
+    "weather-clear-night-symbolic",
+]
+
+[[allow]]
+file = "crates/alder-shell-model/src/launcher.rs"
+issue = 1304
+names = [
+    "emblem-system-symbolic",
+    "focus-windows-symbolic",
+    "package-x-generic-symbolic",
+    "system-run-symbolic",
+    "system-search-symbolic",
+    "view-app-grid-symbolic",
+]
+
+[[allow]]
+file = "crates/alder-quick-settings/src/ui.rs"
+issue = 1305
+names = [
+    "battery-full-charged-symbolic",
+    "display-brightness-symbolic",
+    "document-edit-symbolic",
+    "emblem-system-symbolic",
+    "go-down-symbolic",
+    "go-next-symbolic",
+    "go-up-symbolic",
+    "list-add-symbolic",
+    "list-remove-symbolic",
+    "media-playback-pause-symbolic",
+    "media-playback-start-symbolic",
+    "media-skip-backward-symbolic",
+    "media-skip-forward-symbolic",
+    "system-shutdown-symbolic",
+]
+
+[[allow]]
+file = "crates/alder-shell-model/src/quick.rs"
+issue = 1305
+names = [
+    "audio-volume-high-symbolic",
+    "audio-volume-low-symbolic",
+    "audio-volume-medium-symbolic",
+    "audio-volume-muted-symbolic",
+    "battery-empty-symbolic",
+    "battery-good-charging-symbolic",
+    "battery-good-symbolic",
+    "bluetooth-disabled-symbolic",
+    "network-wired-symbolic",
+    "network-wireless-disabled-symbolic",
+    "network-wireless-offline-symbolic",
+    "network-wireless-symbolic",
+    "night-light-symbolic",
+    "notifications-disabled-symbolic",
+    "weather-clear-night-symbolic",
+]
+
+[[allow]]
+file = "apps/editor/app/src/chrome.rs"
+issue = 1308
+names = [
+    "document-edit",
+    "list-add",
+    "object-select",
+    "sidebar-show",
+    "text-x-generic",
+    "window-close",
+]
+
+[[allow]]
+file = "apps/editor/app/src/find.rs"
+issue = 1308
+names = [
+    "document-edit",
+    "edit-find",
+    "go-down",
+    "go-up",
+    "window-close",
+]
+
+[[allow]]
+file = "apps/editor/app/src/focus.rs"
+issue = 1308
+names = [
+    "view-restore",
+]
+
+[[allow]]
+file = "apps/editor/app/src/preview.rs"
+issue = 1308
+names = [
+    "view-dual",
+]
+
+[[allow]]
+file = "apps/editor/app/src/window.rs"
+issue = 1308
+names = [
+    "document-edit",
+]
+
+[[allow]]
+file = "apps/editor/app/src/window/quick_open.rs"
+issue = 1308
+names = [
+    "system-search-symbolic",
+]
+
+[[allow]]
+file = "apps/editor/model/src/view.rs"
+issue = 1308
+names = [
+    "document-edit",
+]
+
+[[allow]]
+file = "apps/files/model/src/devices.rs"
+issue = 1308
+names = [
+    "changes-prevent",
+    "media-optical",
+]
+
+[[allow]]
+file = "apps/monitor/app/src/apps.rs"
+issue = 1308
+names = [
+    "web",
+]
+
+[[allow]]
+file = "apps/monitor/app/src/rows.rs"
+issue = 1308
+names = [
+    "web",
+]
+
+[[allow]]
+file = "apps/settings/model/src/lib.rs"
+issue = 1308
+names = [
+    "preferences-system",
+]
+
+[[allow]]
+file = "apps/terminal/app/src/gutter.rs"
+issue = 1308
+names = [
+    "edit-copy",
+]
+
+[[allow]]
+file = "apps/terminal/app/src/header.rs"
+issue = 1308
+names = [
+    "list-add",
+    "object-select",
+    "open-menu",
+    "system-lock-screen",
+    "system-search",
+    "view-dual",
+    "window-close",
+]
+
+[[allow]]
+file = "apps/terminal/app/src/menu.rs"
+issue = 1308
+names = [
+    "alder",
+    "computer",
+    "list-add",
+    "pan-down",
+    "starred",
+    "system-lock-screen",
+    "view-dual",
+]
+
+[[allow]]
+file = "apps/terminal/app/src/search.rs"
+issue = 1308
+names = [
+    "go-down",
+    "go-up",
+    "system-search",
+    "window-close",
+]
+
+[[allow]]
+file = "apps/terminal/model/src/view.rs"
+issue = 1308
+names = [
+    "utilities-terminal",
+]
+
+[[allow]]
+file = "apps/groves/app/groves-ui/src/dialogs.rs"
+issue = 1309
+names = [
+    "folder-download-symbolic",
+    "image-x-generic-symbolic",
+    "object-select-symbolic",
+]
+
+[[allow]]
+file = "apps/groves/app/groves-ui/src/widgets.rs"
+issue = 1309
+names = [
+    "dialog-warning-symbolic",
+    "drive-harddisk-symbolic",
+    "go-next-symbolic",
+    "go-previous-symbolic",
+    "list-add-symbolic",
+    "media-playback-start-symbolic",
+    "media-playback-stop-symbolic",
+    "network-server-symbolic",
+    "process-stop-symbolic",
+    "system-search-symbolic",
+    "text-x-generic-symbolic",
+    "utilities-terminal-symbolic",
+    "view-grid-symbolic",
+    "view-more-horizontal-symbolic",
+    "view-refresh-symbolic",
+    "window-close-symbolic",
+]
+
+[[allow]]
+file = "apps/welcome/app/src/restore_dialog.rs"
+issue = 1309
+names = [
+    "object-select-symbolic",
+    "radio-symbolic",
+]
+
+[[allow]]
+file = "apps/welcome/app/src/window.rs"
+issue = 1309
+names = [
+    "application-x-executable-symbolic",
+    "applications-graphics-symbolic",
+    "drive-harddisk-symbolic",
+    "go-next-symbolic",
+    "package-x-generic-symbolic",
+    "system-search-symbolic",
+    "system-software-install-symbolic",
+]
+
+[[allow]]
+file = "crates/alder-apps/src/open/offer.rs"
+issue = 1321
+names = [
+    "activity",
+    "external-link",
+]
+
+[[allow]]
+file = "crates/alder-notifyd/src/centre.rs"
+issue = 1321
+names = [
+    "document-open-recent-symbolic",
+    "go-down-symbolic",
+    "go-up-symbolic",
+    "mail-send-symbolic",
+    "notifications-disabled-symbolic",
+    "preferences-system-notifications-symbolic",
+    "window-close-symbolic",
+]
+
+[[allow]]
+file = "crates/alder-notifyd/src/toasts.rs"
+issue = 1321
+names = [
+    "dialog-information",
+    "window-close-symbolic",
+]
