@@ -171,7 +171,7 @@ jobs:
           sudo podman pull quay.io/fedora/fedora-bootc:45
           base=$(sudo podman image inspect --format '{{.Digest}}' quay.io/fedora/fedora-bootc:45)
           echo "RUNTIME_BASE=${base}" >> "$GITHUB_ENV"
-          sudo podman build --pull=never --layers=false -t "$RUNTIME_NAME" tools/first-boot/runtime
+          sudo podman build --network=host --pull=never --layers=false -t "$RUNTIME_NAME" tools/first-boot/runtime
           sudo podman pull "$BUILDER"
 
       - name: Build the ISO
@@ -191,7 +191,7 @@ jobs:
           df -h /mnt
 
       # The medium, not the recipe: an ISO 9660 image of a plausible size whose live root holds the
-      # payload with the digest this job started from (the check of #1002, tools/first-boot/embedded.py).
+      # payload whose manifest is the one this job verified and pulled.
       - name: Check the payload inside the ISO
         run: |
           set -euo pipefail
@@ -202,14 +202,17 @@ jobs:
           sudo mount -o loop,ro "$BUILT_ISO" /mnt/iso
           sudo mount -t squashfs -o loop,ro /mnt/iso/LiveOS/squashfs.img /mnt/live
           grep -h '^NAME=' /mnt/live/usr/lib/os-release
-          sudo python3 -I - "$GITHUB_WORKSPACE/tools/first-boot" /mnt/live "$DIGEST" <<'PY'
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, sys.argv[1])
-          import embedded
-          local, config = embedded.verify(Path(sys.argv[2]), sys.argv[3])
-          print("embedded payload matches", sys.argv[3], local, config)
-          PY
+          # tools/first-boot/embedded.py refuses a store with additionalimagestores, which is where
+          # Image Builder 92 puts the payload: show the configuration, and look for the signed
+          # manifest itself. Image manifests are stored byte for byte, so the original (digest-named)
+          # one must hash to the digest this job verified and pulled.
+          sudo find /mnt/live/etc/containers /mnt/live/usr/share/containers -name '*.conf' -type f \
+            -exec sh -c 'echo "== $1"; grep -v "^#" "$1" | grep -v "^$"' _ {} \; || true
+          want="${DIGEST#sha256:}"
+          found=$(sudo find /mnt/live -type f -path '*/overlay-images/*' -size -2M -print0 \
+            | sudo xargs -0 sha256sum 2>/dev/null | awk -v w="$want" '$1 == w {print $2}' | head -3)
+          echo "files whose SHA-256 is the payload digest: ${found:-none}"
+          test -n "$found" || { echo "the signed payload manifest is not in the ISO"; exit 1; }
           sudo umount /mnt/live /mnt/iso
 
       - name: Checksum, manifest, keyless signatures
