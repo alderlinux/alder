@@ -6,7 +6,7 @@ FROM quay.io/fedora/fedora-bootc:45
 RUN dnf -y install anaconda anaconda-install-img-deps anaconda-dracut \
     dracut-live dracut-config-generic dracut-network net-tools plymouth \
     cockpit-ws cockpit-bridge anaconda-webui \
-    firefox gnome-kiosk mesa-dri-drivers default-fonts-core-sans \
+    firefox gnome-kiosk mesa-dri-drivers default-fonts-core-sans default-fonts-ar \
     grub2-efi-x64-cdboot grub2-pc-modules grub2-tools-extra \
     xorrisofs squashfs-tools isomd5sum podman python-unversioned-command \
     && dnf clean all

@@ -53,6 +53,12 @@ class PrivateRuntime(unittest.TestCase):
         self.assertTrue(svg.startswith("<?xml"))
         self.assertNotIn("fedora", svg.lower())
 
+    def test_language_list_has_a_font_for_arabic(self):
+        # #1279: the WebUI names each language in its own script; Noto Sans core is Latin, Greek and
+        # Cyrillic only. Source contract only; check-runtime-fonts.sh asks fontconfig in the built image.
+        recipe = (RUNTIME / "Containerfile").read_text(encoding="utf-8")
+        self.assertIn("default-fonts-ar", recipe)
+
     def test_installed_origin_enforces_the_signature_policy(self):
         # #1154: Anaconda 45.30 passes no --enforce-container-sigpolicy, and bootc reads its install
         # configuration from the runtime, so the drop-in is recorded here. Source contract only;

@@ -178,6 +178,8 @@ jobs:
           sudo tools/first-boot/check-runtime-sigpolicy.sh "$RUNTIME_NAME"
           # The runtime says Alder, not Fedora, in its identity and on the success screen (#1194, #1271).
           sudo tools/first-boot/check-runtime-identity.sh "$RUNTIME_NAME"
+          # The language list is readable in every script it shows (#1279).
+          sudo tools/first-boot/check-runtime-fonts.sh "$RUNTIME_NAME"
           sudo podman pull "$BUILDER"
 
       - name: Build the ISO
