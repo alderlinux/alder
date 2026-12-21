@@ -154,6 +154,7 @@ jobs:
             ${{ runner.temp }}/drill.log
             ${{ runner.temp }}/kmods.log
             ${{ runner.temp }}/vm/session-*.png
+            ${{ runner.temp }}/vm/f12.png
             ${{ runner.temp }}/vm/serial.log
             ${{ runner.temp }}/vm/install.log
             ${{ runner.temp }}/vm/previous-boot-journal.log

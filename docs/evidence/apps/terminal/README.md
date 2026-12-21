@@ -197,3 +197,27 @@ Run by [`quick/session.sh`](quick/session.sh) on a private session bus in the Fe
 ## Copy and paste (#1268)
 
 Ctrl+Shift+C and Ctrl+Shift+V are the commands `edit.copy` and `edit.paste` in the command table; the window takes them in the capture phase, so neither reaches the program, and a plain Ctrl+C is still `^C`. Middle-click pasting the primary selection is VTE's own and was not exercised. Run in headless Sway with the real window and real VTE ([clipboard.sh](clipboard.sh), not the dev VM; keys typed with `wtype`, which sometimes drops the first key, so the script is not a gate): `cat -v` runs in the tab, the search selects `zebra`, Ctrl+Shift+C then Ctrl+Shift+V pastes it and `cat` is still alive ([clipboard-paste.png](clipboard-paste.png)). Selecting by mouse was not exercised: headless Sway had no pointer. On the unfixed build the same keys sent `^C` (#1268).
+
+## What the resident process holds (#1295)
+
+**Budget: `alder-terminal --resident` holds at most 60 MB PSS (61,440 kB) from sign-in until the first F12 (provisional, owner reviews later).** Measured: 15.6 MB PSS, 44 MB RSS, 9 MB private dirty. `image/vm/drill.sh` fails above the budget, then presses F12 once and fails unless the quick terminal starts a shell.
+
+The 248 MB RSS and 126 MB PSS first reported ([RC gate](../../first-boot/rc1-gate.md)) were taken after the first F12, not at idle. No window, VTE grid or renderer exists before it.
+
+Measured on 21 December 2026 on an installed dev image in a KVM VM with `virtio-vga` and no 3D, not a reference machine. The dev image sets `GSK_RENDERER=cairo`; it was removed with a unit drop-in (`UnsetEnvironment=`) for the "default renderer" rows, which is what a release image uses. Source: `/proc/<pid>/smaps_rollup` and `smaps` grouped by mapping, in kB.
+
+| State | Renderer | RSS | PSS | Private dirty |
+| --- | --- | --- | --- | --- |
+| Signed in, no F12 | default | 44,236 | 15,625 | 9,156 |
+| Quick terminal shown | default | 273,016 | 170,210 | 96,172 |
+| Hidden for 60 s | default | 273,016 | 170,210 | 96,172 |
+| Normal window open | default | 275,080 | 166,868 | 85,788 |
+| Its window destroyed, 30 s later | default | 254,328 | 163,093 | 98,976 |
+| Quick terminal shown | cairo | 70,660 | 34,818 | 24,092 |
+| Hidden for 60 s | cairo | 65,476 | 29,635 | 18,908 |
+
+Before F12 the private memory is the heap (4.1 MB), anonymous maps (1.6 MB) and the libraries' written data. After it, with the default renderer (Vulkan on llvmpipe in this VM), the largest mappings by PSS are the heap (66.6 MB), `libLLVM` (26.8 MB), `libnvidia-gpucomp` (16.2 MB, although the VM has no NVIDIA device), anonymous maps (13.5 MB), Mesa's shared cache (10.4 MB), `libgallium` (5.8 MB) and `libvulkan_lvp` (5.4 MB).
+
+**The quick window is not freed when hidden, because freeing it does not help.** Destroying a window returned under 4 MB of PSS: the GPU stack and its heap stay with the process for its lifetime. The hidden quick terminal also holds its tabs' running shells and scrollback, which it promises to keep. Only ending the process returns that memory; this was not built.
+
+Not measured: real hardware, where the renderer and therefore the after-F12 figures differ.
