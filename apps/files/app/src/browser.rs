@@ -13,7 +13,7 @@ use crate::jobs::{Act, Host, Ui};
 use crate::listing::{Anchor, Listing, Rows};
 use crate::live::{Live, Reply};
 use alder_command::{Chord, CommandId};
-use alder_fileops::{FsError, Path};
+use alder_fileops::{DeviceEvent, DeviceId, DeviceState, FsError, Path};
 use alder_files_model::jobs::{DeleteAsk, Intent, Make, Next, Settled};
 use alder_files_model::{
     self as model, BrowserView, Command, Event, State, WindowView, controls::Controls,
@@ -77,6 +77,9 @@ struct Viewport {
     adjustment: glib::WeakRef<gtk::Adjustment>,
     prior: Option<Anchor>,
 }
+
+/// The toast button that opens the job popover.
+const SHOW_JOB: &str = "show-job";
 
 struct Handoff {
     doors: Option<model::doors::Doors>,
@@ -258,6 +261,7 @@ impl Browser {
     ) -> Rc<Self> {
         let live = Live::new(home);
         let state = model::step(State::default(), Event::PlacesChanged(live.places())).0;
+        let state = model::step(state, Event::DevicesListed(host.devices())).0;
         let browser = Self::new(window.downgrade(), state, Source::Live(live), icons, host);
         let weak = Rc::downgrade(&browser);
         // Replacing the listing widgets is not the same as closing the window:
@@ -406,7 +410,9 @@ impl Browser {
         }
         let switched = active != next.active_tab();
         self.state.replace(next);
+        let notice = self.state.borrow_mut().take_notice();
         match cmd {
+            Command::Mount(id) => self.mount(id),
             Command::None if leaving => self.update(None),
             Command::None => (),
             Command::Redraw => self.update(self.anchor()),
@@ -451,6 +457,84 @@ impl Browser {
                 }
             },
         }
+        if let Some(notice) = notice {
+            self.toast(&notice.text, notice.tone);
+        }
+    }
+
+    /// What the Devices port announced, one event at a time.
+    pub fn device_events(self: &Rc<Self>, events: &[DeviceEvent]) {
+        if self.source.live().is_some() {
+            for event in events {
+                self.dispatch(Event::Device(event.clone()));
+            }
+        }
+    }
+
+    /// Mounting runs a nested main loop, so it starts once this event has been handled.
+    fn mount(self: &Rc<Self>, id: DeviceId) {
+        if self.source.live().is_none() {
+            self.toast("Sample drives cannot be opened.", Tone::Neutral);
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        let host = self.host.clone();
+        glib::idle_add_local_once(move || {
+            let result = host.mount(id);
+            host.deliver_devices();
+            if let (Err(error), Some(this)) = (result, weak.upgrade()) {
+                this.dispatch(Event::MountFailed(id, error));
+            }
+        });
+    }
+
+    fn eject(self: &Rc<Self>, id: DeviceId) {
+        if self.source.live().is_none() {
+            self.toast("Sample drives cannot be ejected.", Tone::Neutral);
+            return;
+        }
+        let Some(device) = self.host.devices().into_iter().find(|d| d.id == id) else {
+            return;
+        };
+        let DeviceState::Mounted { mount, .. } = &device.state else {
+            return;
+        };
+        // Refused while a job writes to it; nothing is cancelled for the person.
+        let writing = self.host.jobs().writing_below(mount);
+        if let Some((_, job)) = writing {
+            let show = alder_view::ActionId::new(SHOW_JOB)
+                .ok()
+                .zip(alder_view::Label::new("Show the job").ok())
+                .map(|(id, label)| alder_view::Action::new(id, Text::new("Show"), label));
+            self.show_toast(&Toast {
+                text: Text::new(format!("{} is in use: {job}", device.label)),
+                tone: Tone::Warn,
+                undo: show,
+            });
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        let host = self.host.clone();
+        glib::idle_add_local_once(move || {
+            let result = host.eject(id);
+            // Before the answer, so that "can be removed" is the last thing said.
+            host.deliver_devices();
+            let Some(this) = weak.upgrade() else { return };
+            match result {
+                Ok(()) => this.dispatch(Event::Ejected(device.label.clone())),
+                Err(FsError::DeviceBusy(_)) => this.toast(
+                    &format!(
+                        "{} is busy, so it was not ejected. Try again in a moment.",
+                        device.label
+                    ),
+                    Tone::Warn,
+                ),
+                Err(error) => this.toast(
+                    &format!("Cannot eject {}: {error}.", device.label),
+                    Tone::Danger,
+                ),
+            }
+        });
     }
 
     fn track_read(self: &Rc<Self>, id: model::RequestId, reading: adw::gio::JoinHandle<Reply>) {
@@ -672,7 +756,13 @@ impl Browser {
         let (shown, mine) = (self.shown.clone(), message.clone());
         let toast = widgets::toast(
             message,
-            move |_| this.undo(),
+            move |action| {
+                if action.as_str() == SHOW_JOB {
+                    this.jobs_ui.popup();
+                } else {
+                    this.undo();
+                }
+            },
             move || {
                 if shown.borrow().as_ref() == Some(&mine) {
                     shown.take();
@@ -690,6 +780,7 @@ impl Browser {
         let this = self.clone();
         let actions = controls.clone();
         let menu = self.clone();
+        let (ejector, ejects) = (self.clone(), controls.clone());
         let places = widgets::sidebar_with_menu(
             &controls.places,
             move |id| {
@@ -697,7 +788,11 @@ impl Browser {
                     this.dispatch(event);
                 }
             },
-            |_| {},
+            move |action| {
+                if let Some(id) = ejects.eject(action) {
+                    ejector.eject(id);
+                }
+            },
             move |id, anchor| menu.bookmark_menu(id, anchor),
         );
         let scroll = gtk::ScrolledWindow::builder()
@@ -879,6 +974,7 @@ impl Browser {
                 self.host.jobs().control(id, message);
             }
             Act::Undo => self.undo(),
+            Act::Dismiss(id) => self.host.jobs().dismiss(id),
         }
         self.sync_jobs();
     }

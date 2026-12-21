@@ -113,6 +113,7 @@ fn prepare(state: model::State, tree: Option<MemFs>, scheme: AppScheme) -> Resul
         model::Command::List(..)
         | model::Command::Open(..)
         | model::Command::CloseWindow
+        | model::Command::Mount(_)
         | model::Command::Redraw => {
             return Err("unexpected command at startup".into());
         }
@@ -205,6 +206,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "home-no-groves" => Some(model::fixtures::home_no_groves()),
             "project" => Some(model::fixtures::project()),
             "grove-rust" => Some(model::fixtures::grove_rust()),
+            "devices" => Some(model::fixtures::devices()),
             _ => return Err("--fixture: unknown fixture".into()),
         };
         let (state, tree) = match browser
@@ -418,6 +420,7 @@ fn main() -> ExitCode {
         _ => jobs::Host::new(&app),
     };
     if matches!(options.page, Page::Live(_)) {
+        host.follow_devices(Box::new(alder_fileops_gio::GioDevices::new()));
         expiry::start();
     }
     let ticking = host.clone();

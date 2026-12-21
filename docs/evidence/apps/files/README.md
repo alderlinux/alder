@@ -622,3 +622,20 @@ What ran, and what it showed:
 
 Not run: drag and drop, the toast's Undo button, Keep both / Replace / Skip by pointer (#1218), a real
 Trash, KWin, any image, any removable or network place.
+
+## Drives (#790)
+
+| Reference | Light (checked first) | Warm charcoal |
+| --- | --- | --- |
+| [15-files-home.png](../../../../design/mockups/15-files-home.png), the Devices section | [devices-light.png](devices-light.png) | [devices-dark.png](devices-dark.png) |
+
+Captured with `cargo xtask shot --size 1300x880`, `--fixture devices` and
+`--scheme light` or `dark`: KINGSTON mounted (eject button), SANDISK not
+mounted, BACKUP ejected and waiting to be pulled out (dimmed). The mockup
+draws only the mounted drive; the other two states are built from the sidebar
+row. The rest of the frame differs as recorded above (no Continue strip).
+
+The rows and the window are tested against `MemFs` devices
+(`apps/files/model/src/devices_tests.rs`). Row 9 of the replacement test, a
+USB drive image in the dev VM, was not run: mounting, ejecting and pulling out
+have not been exercised against GIO and real hardware.
