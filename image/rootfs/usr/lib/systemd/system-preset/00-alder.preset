@@ -3,3 +3,5 @@
 # `sudo systemctl enable --now sshd`. The development overlay enables it explicitly.
 disable sshd.service
 disable sshd.socket
+# Updates are downloaded and staged in the background, and apply at the next restart (#1312).
+enable alder-update-stage.timer

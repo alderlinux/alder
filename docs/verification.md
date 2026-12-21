@@ -296,6 +296,10 @@ Assumed, not proved: that the index returns what it indexed, that `net usershare
 
 Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the backup's filesystem and that `fsync` does what it says. A filesystem that cannot exchange two folders is refused when the location is chosen (`Reason::CannotSwapFolders`), before anything is copied. The service (`alder-backupd`, #569) is tested over real directories (`crates/alder-backupd/tests/engine.rs`: back up, change, back up again, restore into a fresh Home, a restore that asks, a location inside Home, a run that would not fit) and drilled in the dev VM (recorded in the pull request); the service does not add a claim of its own, it runs the machine the claims above are about.
 
+### Background staging (stopgap, #1312)
+
+No decision logic is proved here; `alder-update` (#153) replaces the script. Tested: `image/check-update-stage.sh` runs `alder-update-stage` with stand-ins for NetworkManager, UPower, bootc and skopeo, once for each reason not to download and once with none; the drill lets the image's timer run it against an unsigned B (refused, nothing staged), a metered connection (skipped), a signed B (staged, no restart) and again after a rollback (skipped). Not run: a real metered network, a real battery, an interrupted download.
+
 ### Units
 
 `alder_kernel::units`
