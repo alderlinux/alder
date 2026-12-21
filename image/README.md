@@ -154,7 +154,7 @@ gh attestation verify oci://ghcr.io/alderlinux/alder@sha256:<digest> --repo alde
   --predicate-type https://slsa.dev/provenance/v1      # or https://spdx.dev/Document/v2.3 for the SBOM
 ```
 
-The installer ISO (`iso.yml`, issue #1251) is signed by a different workflow identity, and carries its own SBOM: the packages of the installer runtime, read from the ISO's live root (the payload image keeps the SBOM above). Download the ISO and check it against GitHub's attestation store:
+The installer ISO (`iso.yml`, issue #1251) is signed by a different workflow identity, and carries its own SBOM: the packages of the installer runtime image the ISO is built from (the payload image keeps the SBOM above). Download the ISO and check it against GitHub's attestation store:
 
 ```sh
 gh attestation verify alder-testing-<commit>-x86_64.iso --repo alderlinux/alder \

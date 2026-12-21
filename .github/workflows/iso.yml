@@ -219,25 +219,26 @@ jobs:
           test -n "$found" || { echo "the signed payload manifest is not in the ISO"; exit 1; }
           sudo umount /mnt/live /mnt/iso
 
-      # The installer runtime's packages (Fedora's rpm database in the live root), read from the
-      # medium itself, as publish.yml does for the payload image (#1251, #1117 item J). The payload
-      # image has its own SBOM, attested on its digest; this one is for the ISO. File lists are
-      # dropped: they are most of the size, and the attest action takes 16 MB at most.
+      # The installer runtime's packages (Fedora's rpm database), from the runtime image the ISO was
+      # built from (--bootc-ref above), as publish.yml does for the payload image (#1251, #1117 item
+      # J). The payload has its own SBOM, attested on its digest. Not a scan of the ISO's live root:
+      # that holds the payload's container storage, and syft read 12,338 "packages" out of it in 9
+      # minutes. File lists are dropped: they are most of the size, and the attest action takes 16 MB
+      # at most.
       - name: Runtime SBOM
         run: |
           set -euo pipefail
-          sudo mount -o loop,ro "$BUILT_ISO" /mnt/iso
-          sudo mount -t squashfs -o loop,ro /mnt/iso/LiveOS/squashfs.img /mnt/live
           f="${RUNNER_TEMP}/sbom.spdx.json"
-          sudo env SYFT_FILE_METADATA_SELECTION=none "$(command -v syft)" scan "dir:/mnt/live" --source-name alder-installer-runtime \
-            -o "spdx-json=$f"
-          sudo umount /mnt/live /mnt/iso
-          sudo chown "$USER" "$f"; ls -l "$f"
+          sudo podman save --format oci-archive -o /mnt/out/runtime.tar "$RUNTIME_NAME"
+          sudo chown "$USER" /mnt/out/runtime.tar
+          syft scan "oci-archive:/mnt/out/runtime.tar" -o "spdx-json=$f"
+          rm -f /mnt/out/runtime.tar
+          ls -l "$f"
           jq 'del(.files) | .relationships |= map(select((.spdxElementId | startswith("SPDXRef-File") | not) and (.relatedSpdxElement | startswith("SPDXRef-File") | not)))' "$f" > "$f.small" && mv "$f.small" "$f"
           if [ "$(stat -c %s "$f")" -gt 15000000 ]; then jq 'del(.relationships)' "$f" > "$f.small" && mv "$f.small" "$f"; fi
           n=$(jq '[.packages[]? | select(.externalRefs[]?.referenceLocator | strings | startswith("pkg:rpm/"))] | length' "$f")
           ls -l "$f"; echo "rpm packages: $n"
-          test "$n" -gt 500 || { echo "SBOM lists only $n rpm packages"; exit 1; }
+          test "$n" -gt 800 && test "$n" -lt 2000 || { echo "SBOM lists only $n rpm packages"; exit 1; }
           echo "RPMS=$n" >> "$GITHUB_ENV"
           echo "SBOM=$f" >> "$GITHUB_ENV"
 
@@ -320,7 +321,7 @@ jobs:
           cp "$SBOM" "${PUB}/runtime.spdx.json"
           {
             echo
-            echo "- Runtime SBOM (SPDX, ${RPMS} rpm packages in the installer's live root) attested on the ISO's SHA-256 and verified with \`gh attestation verify\`; a different workflow is rejected."
+            echo "- Runtime SBOM (SPDX, ${RPMS} rpm packages in the installer runtime image) attested on the ISO's SHA-256 and verified with \`gh attestation verify\`; a different workflow is rejected."
             echo
             echo '```sh'
             echo "gh attestation verify ${ISO_NAME} --repo ${GITHUB_REPOSITORY} \\"
