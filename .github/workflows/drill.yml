@@ -98,10 +98,11 @@ jobs:
           image/check-kmods.sh localhost/alder:a-release ${flag:-} 2>&1 | tee "$RUNNER_TEMP/kmods.log"
           podman images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep 'alder:a-release' | tee -a "$RUNNER_TEMP/kmods.log"
       - uses: sigstore/cosign-installer@v4.1.4   # check-sigpolicy.sh signs throwaway images with it
-      - name: Image checks on the release image (no package manager, default apps and Groves in place)
+      - name: Image checks on the release image (no package manager, no development or remote access, default apps and Groves in place)
         run: |
           image/check-no-pkgmgr.sh localhost/alder:a-release
           image/check-services.sh localhost/alder:a-release
+          image/check-access.sh localhost/alder:a-release
           image/check-apps.sh localhost/alder:a-release
           image/check-groves.sh localhost/alder:a-release
           image/check-finalize-order.sh localhost/alder:a-release
