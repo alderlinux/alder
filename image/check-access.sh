@@ -53,11 +53,12 @@ check_root() {
     scan '^[^#]*(NOPASSWD|!authenticate)' "$R/etc/sudoers" "$R/etc/sudoers.d" "$R/usr/etc/sudoers" "$R/usr/etc/sudoers.d")
 
   # 5. polkit: only the rules reviewed on 21 December 2026 (all Fedora's; Alder adds none). A new rule
-  #    file fails until it is read and named here. `empower` is a group that may do anything: no members.
-  local known=' 10-systemd-logind-root-ignore-inhibitors.rules.example 11-fedora-kde-policy.rules 50-default.rules empower.rules org.freedesktop.Flatpak.rules org.freedesktop.GeoClue2.rules org.freedesktop.NetworkManager.rules org.freedesktop.fwupd.rules 49-polkit-pkla-compat.rules org.gtk.vfs.file-operations.rules org.freedesktop.upower.rules sssd-realmd.rules sssd-pcsc.rules '
+  #    file fails until it is read and named here. firewalld's `.rules.choice` is not loaded by polkit; linking
+  #    it as `.rules` (wheel edits the firewall without a password, the desktop variants) fails here. `empower` is a group that may do anything: no members.
+  local known=' 10-systemd-logind-root-ignore-inhibitors.rules.example 11-fedora-kde-policy.rules 50-default.rules empower.rules org.freedesktop.Flatpak.rules org.freedesktop.GeoClue2.rules org.freedesktop.NetworkManager.rules org.freedesktop.fwupd.rules 49-polkit-pkla-compat.rules org.gtk.vfs.file-operations.rules org.freedesktop.upower.rules sssd-realmd.rules sssd-pcsc.rules org.fedoraproject.FirewallD1.desktop.rules.choice '
   while IFS= read -r f; do
     [[ $known == *" ${f##*/} "* ]] || bad "polkit rule ${f#"$R"} has not been reviewed (add it to check-access.sh once read)"
-  done < <(find "$R/etc/polkit-1/rules.d" "$R/usr/share/polkit-1/rules.d" "$R/usr/etc/polkit-1/rules.d" -type f 2>/dev/null)
+  done < <(find "$R/etc/polkit-1/rules.d" "$R/usr/share/polkit-1/rules.d" "$R/usr/etc/polkit-1/rules.d" \( -type f -o -type l \) 2>/dev/null)
   for f in "$R"/etc/polkit-1/localauthority/*/*.pkla; do [ -e "$f" ] && bad "polkit .pkla file ${f#"$R"}"; done
   grep -E '^empower:[^:]*:[^:]*:.+' "$R/etc/group" 2>/dev/null | grep . >/dev/null && bad "the empower group has members"
 
@@ -137,6 +138,7 @@ selftest() {
   control 'private key' 'printf -- "-----BEGIN OPENSSH PRIVATE KEY-----\n" > root/k'
   control 'NOPASSWD sudo' 'echo "%wheel ALL=(ALL) NOPASSWD: ALL" > etc/sudoers.d/10-wheel'
   control 'unreviewed polkit rule' 'echo "polkit.addRule(function(a,s){return polkit.Result.YES;});" > etc/polkit-1/rules.d/90-alder.rules'
+  control 'linked polkit rule' 'ln -s x.choice usr/share/polkit-1/rules.d/org.fedoraproject.FirewallD1.rules'
   control 'empower member' 'sed -i "s/^empower:x:985:/empower:x:985:alder/" etc/group'
   control 'plasmalogin autologin' 'printf "[Autologin]\nUser=alder\nSession=alder\n" > etc/plasmalogin.conf.d/10-auto.conf'
   control 'getty autologin' 'mkdir -p etc/systemd/system/getty@tty1.service.d && echo "ExecStart=-/sbin/agetty --autologin alder" > etc/systemd/system/getty@tty1.service.d/a.conf'
