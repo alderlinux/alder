@@ -29,5 +29,12 @@ run "test -s /usr/share/icons/hicolor/scalable/apps/$logo.svg" || bad "the LOGO 
 for f in /etc/issue /usr/lib/issue /etc/motd /usr/lib/motd; do
   run "! grep -qi fedora $f 2>/dev/null" || bad "$f says Fedora"
 done
-[ "$fail" = 0 ] && echo "ok: no Fedora branding packages or logos; os-release is Alder's and complete"
+# The login screen's wallpaper is Alder's (#1273): the greeter reads this drop-in, and the file it
+# names has to be in the image, or the greeter shows Plasma's default again.
+conf=/usr/lib/plasmalogin/plasmalogin.conf.d/10-alder.conf
+img_path=$(run "sed -n 's#^Image=file://##p' $conf" || true)
+[ -n "$img_path" ] || bad "$conf does not name the login wallpaper"
+[ -z "$img_path" ] || run "test -s $img_path" || bad "the login wallpaper $img_path is not installed"
+run "grep -qx 'WallpaperPluginId=org.kde.image' $conf" || bad "$conf does not select the image wallpaper plugin"
+[ "$fail" = 0 ] && echo "ok: no Fedora branding packages or logos; os-release is Alder's and complete; the login wallpaper is Alder's"
 exit "$fail"

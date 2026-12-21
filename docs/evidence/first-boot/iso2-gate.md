@@ -23,7 +23,7 @@ Fresh encrypted offline install: whole disk, LUKS, local account, root disabled.
 - The [success screen](iso2/inst-5-success.png) still has a QR code and a link to Fedora's discussion forum ([#1271](https://github.com/alderlinux/alder/issues/1270)). The language list on the first page showed tofu boxes for one entry.
 - No Fedora logo anywhere from power-on to the desktop: firmware, text-mode LUKS prompt ([screenshot](iso2/boot-luks-prompt.png); the known dracut "systemd-cryptsetup ... not found" line is still there and unlock worked), greeter, the black frames and the desktop. The boot entry reads "Alder Linux 26.12 (development)". There is no splash at all, which is a gap against the mockups rather than a leak.
 - The short name `al` appears in storage: the Btrfs label is `al_alder`. Harmless, but visible in `lsblk` and Files' device list.
-- [Greeter](iso2/greeter.png) uses Plasma's default wallpaper and avatar; Alder is remembered after the first choice ([#1111](https://github.com/alderlinux/alder/issues/1111) known, [#1273](https://github.com/alderlinux/alder/issues/1273)).
+- [Greeter](iso2/greeter.png) uses Plasma's default wallpaper and avatar; Alder is remembered after the first choice ([#1111](https://github.com/alderlinux/alder/issues/1111) known, [#1273](https://github.com/alderlinux/alder/issues/1273)). Fixed in #1273: [after](iso2/greeter-1273-after.png).
 
 ## Desktop and system state
 
