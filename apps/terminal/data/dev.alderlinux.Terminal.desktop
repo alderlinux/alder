@@ -14,7 +14,8 @@ DBusActivatable=true
 StartupNotify=true
 Actions=toggle-quick;
 
-# The quick terminal's key (F12) is KWin's, registered by the running Terminal. This action is
+# The quick terminal's key (F12) is KWin's, registered by the running Terminal; the session keeps one
+# running (`alder-terminal.service`, `--resident`, #1201). This action is
 # the same toggle for a launcher or a script; DBus activation calls the app action of this name.
 [Desktop Action toggle-quick]
 Name=Quick terminal
