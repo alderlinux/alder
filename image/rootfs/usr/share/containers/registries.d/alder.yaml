@@ -1,0 +1,5 @@
+# Alder's images carry their cosign signature as a `.sig` tag beside the image in the registry.
+# policy.json (same directory tree) requires it; without this the signature is never looked for.
+docker:
+  ghcr.io/alderlinux/alder:
+    use-sigstore-attachments: true

@@ -5,7 +5,7 @@ status: draft
 implementation: not-started
 authors: [Claude]
 created: 2026-12-10
-updated: 2026-12-18
+updated: 2026-12-20
 issue: https://github.com/alderlinux/alder/issues/13
 milestone: "Phase 0: prove it"
 supersedes: []
@@ -64,9 +64,9 @@ Machines record the digest they run. Tags are only how a machine finds the next 
 - **Keyless signing with cosign**, using the release workflow's OpenID Connect identity, recorded in the public transparency log. There is no long-lived private key to lose or leak.
 - The identity a verifier checks is the workflow file on the `main` branch of `alderlinux/alder`, with GitHub's token issuer. Only that workflow can produce a signature that verifies.
 - Each image also carries an SBOM and a build provenance attestation.
-- **On the machine**, the image ships a container signature policy that rejects anything from Alder's registry path not signed by that identity, so bootc refuses an unsigned or foreign image before `alder-update` is even involved. The policy file is part of the image, so a change of identity is delivered by a signed update under the old identity first.
+- **On the machine**, the image ships a container signature policy that rejects anything from Alder's registry path not signed by the **release key** (issue #74: the keyless identity cannot be enforced, see below), so bootc refuses an unsigned or foreign image before `alder-update` is even involved. The policy file and the public key are part of the image, so a change of key is delivered by a signed update under the old key first.
 
-What is not verified yet: that bootc's pull path on the Fedora release in use enforces a keyless (identity-based) policy as written, with no network dependency at boot. It is the first thing the Phase 0 drill checks; the fallback is a conventional key pair held in the organisation's secrets, with the public key in the image and a documented rotation.
+**Result of the spike (issue #74, 20 December 2026, Fedora 45: bootc 1.17.1, skopeo 1.25.1, containers/image 5.42.1).** Keyless cannot be enforced on the machine as written. containers/image's `sigstoreSigned` `fulcio` requirement matches the certificate's *email* SANs only (`fulcio_cert.go`: `slices.Contains(cert.EmailAddresses, subjectEmail)`, with a FIXME for URIs); a GitHub workflow's certificate carries its identity as a URI SAN, so the policy has no way to say "this workflow". It also reads only cosign's old `.sig` tag layout, not cosign 3's default bundle. The fallback is therefore in force: a conventional cosign key pair (private half in the repository secrets, public half in the image at `/usr/share/alder/alder-release.pub`), with the rotation described in `image/README.md`. `publish.yml` signs every image with the key (for machines) and keylessly (for people, the identity above). Fedora's own `policy.json` is replaced, with `default` set to `reject` because bootc refuses an enforcing origin whose default is `insecureAcceptAnything`, and every other registry and transport accepted. Offline behaviour needs no network: the policy is read when something is pulled from the registry, and the key is a local file. Observed on a locally built policy file and a local registry: signed accepted, unsigned refused, signed by another key refused, with `skopeo` and `podman` (details in the issue). Not yet observed: a booted machine refusing an update (the drill's pull path uses a local registry, outside the policy's scope), and the installer's recorded origin (#1154).
 
 ### From merge to user
 
@@ -94,7 +94,7 @@ Adding a channel or a variant is additive. Changing the signing identity needs a
 | Alternative | Verdict |
 | --- | --- |
 | Quay.io | Where Fedora's images live; equally workable. GHCR keeps one set of permissions and one place. |
-| A long-lived signing key in repository secrets | Familiar and works offline. A leak is a catastrophe and rotation is manual. Kept as the fallback if keyless verification cannot be enforced on the machine. |
+| A long-lived signing key in repository secrets | Familiar and works offline. A leak is a catastrophe and rotation is manual. **In force for the machine's policy**, because keyless verification cannot be enforced there (issue #74). |
 | Unsigned images over TLS | Rejected: the registry account would be the only thing between an attacker and every machine. |
 | Semantic versions | Rejected: nothing here has an API to version. |
 | Rebuild on promotion | Rejected: what was tested must be what ships. |
@@ -113,7 +113,7 @@ Tracked by the [infrastructure epic, #25](https://github.com/alderlinux/alder/is
 ## Unresolved questions
 
 1. **Owner:** is `ghcr.io/alderlinux/alder` the permanent reference, or should a domain Alder controls stand in front of it before the public beta?
-2. Does bootc on the chosen Fedora release enforce an identity-based signature policy without extra tooling?
+2. ~~Does bootc on the chosen Fedora release enforce an identity-based signature policy without extra tooling?~~ No (issue #74, see above); a key-based policy is enforced. If containers/image gains URI-SAN matching, keyless can replace the key through the two-step rotation.
 3. Who may run the promotion workflow, and does it need a second approval?
 4. [Where are ISOs hosted?](https://github.com/alderlinux/alder/issues/1119) The private example was 4,453,496,832 bytes. Check the provider's current single-file limit and withdrawal procedure, independently of registry choice. Do not cut drivers or codecs to meet a host limit.
 5. How long are old release images kept in the registry? A machine that is months behind must still find a path forward.
