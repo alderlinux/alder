@@ -47,7 +47,7 @@ Booted the unmodified base through a fresh 120 GiB qcow2 overlay on QEMU 10.2.1/
 
 For the public pre-alpha ISO (#158) the media is built by [`iso.yml`](../.github/workflows/iso.yml) on `main`, not on a workstation. It starts after `publish image` succeeded (or by hand: `gh workflow run "installer ISO" --ref main [-f digest=sha256:<digest>]`), and:
 
-1. takes the digest `publish.yml` pushed for that commit (`:sha-<commit>`), and **verifies its signature with the pinned identity before building** (a wrong identity must fail);
+1. takes the digest `:testing` carries after `publish.yml` ran (a manual run takes a digest you name), and **verifies its signature with the pinned identity before building** (a wrong identity must fail);
 2. copies that digest into the builder's store under the name the defaults expect, builds the [runtime](../tools/first-boot/runtime/Containerfile), and runs Image Builder 92 (pinned by digest) with `generic-iso`, as in the recipe above;
 3. mounts the finished ISO and checks that the live root's image store holds the original manifest, byte for byte, with the digest it started from ([`embedded.py`](../tools/first-boot/embedded.py) is not used: it rejects the additional image store that Image Builder 92 configures, and is not loosened here);
 4. writes `SHA256SUMS` and `manifest.json` (name, version, architecture, size, SHA-256, payload digest and commit, builder inputs, run) and signs both keylessly with `cosign sign-blob`; the certificate names `iso.yml@refs/heads/main` and the commit the run used.
