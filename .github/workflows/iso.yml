@@ -321,7 +321,7 @@ jobs:
           cp "$SBOM" "${PUB}/runtime.spdx.json"
           {
             echo
-            echo "- Runtime SBOM (SPDX, ${RPMS} rpm packages in the installer's live root) attested on the ISO's SHA-256 and verified with \`gh attestation verify\`; a different workflow is rejected."
+            echo "- Runtime SBOM (SPDX, ${RPMS} rpm packages in the installer runtime image) attested on the ISO's SHA-256 and verified with \`gh attestation verify\`; a different workflow is rejected."
             echo
             echo '```sh'
             echo "gh attestation verify ${ISO_NAME} --repo ${GITHUB_REPOSITORY} \\"
