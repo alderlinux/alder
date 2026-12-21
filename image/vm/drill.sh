@@ -17,6 +17,8 @@ KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
 #   no-rollback   skip bootc rollback: "expected A" fails
 #   esp-over-boot mount the EFI partition over /boot before the restart (the original fault):
 #                 the /boot check fails
+#   break-session make the taskbar unit unable to start (a user drop-in) before the first
+#                 session check: "the session did not come up" fails
 # DRILL_SELFTEST=1 only runs the checks on canned journal text and exits (no VM).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 log() { printf '[drill %(%H:%M:%S)T] %s\n' -1 "$*"; }
@@ -93,6 +95,63 @@ check_boot() { # check_boot <when>; judges every mount stacked on /boot
 gpt_auto_evidence() {
   "${SSH[@]}" 'ls -l /etc/systemd/system-generators/ 2>&1; echo "- generated mount units:"; ls /run/systemd/generator/*.mount /run/systemd/generator.early/*.mount 2>&1; echo "- gpt-auto log:"; journalctl -b -o cat --no-pager | grep -i "gpt-auto" | head; echo "- mounts on /boot, /efi:"; grep -E " /(boot|efi)( |/)" /proc/self/mountinfo; echo "- automounts:"; systemctl list-units --all --no-legend "*.automount" 2>&1; ls /run/systemd/generator* | grep -E "boot|efi"; echo "- boot/efi units:"; systemctl list-units --all --no-legend "boot.mount" "efi.mount" "boot-efi.mount" 2>&1; echo "- LoaderDevicePartUUID:"; ls /sys/firmware/efi/efivars/ 2>/dev/null | grep -i LoaderDevicePart || echo none' | sed 's/^/   /'
 }
+# The session after login (#156). The dev image signs the user in by itself, so a booted machine
+# should have KWin, the Alder shell and the taskbar running in the user's systemd instance.
+# session_probe prints key=value lines read from the VM; session_verdict judges them (stdin).
+# plasma-kscreen-osd.service fails in the CI VM on a healthy boot (#1256); it is listed as known_failed, not judged.
+SESSION_UNITS="alder-launcher alder-notifyd alder-quick-settings alder-lockd alder-appearance alder-wallpaper"
+session_probe() {
+  "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); u="systemctl --user"
+    echo "kwin=$($u is-active plasma-kwin_wayland.service)"
+    echo "workspace=$($u is-active alder-workspace.target)"
+    echo "taskbar=$($u is-active alder-taskbar.service)"
+    echo "taskbar_restarts=$($u show -p NRestarts --value alder-taskbar.service)"
+    echo "taskbar_process=$(pgrep -c -x alder-taskbar)"
+    echo "kwin_process=$(pgrep -c -x kwin_wayland)"
+    echo "plasmashell_process=$(pgrep -c -x plasmashell)"
+    for n in '"$SESSION_UNITS"'; do echo "unit_$n=$($u is-active $n.service)"; done
+    echo "failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep -E "^(alder-|plasma-|graphical-session)" | grep -v "^plasma-kscreen-osd" | paste -sd" ")"
+    echo "known_failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep "^plasma-kscreen-osd" | paste -sd" ")"' 2>/dev/null
+}
+session_verdict() { # reads session_probe's text; prints every problem, fails if there is one
+  local t k v bad=0 f; t=$(cat)
+  get() { sed -n "s/^$1=//p" <<<"$t" | head -1; }
+  need() { [[ "$(get "$1")" == "$2" ]] || { echo "$3 (got '$(get "$1")')"; bad=1; }; }
+  need kwin active "KWin (plasma-kwin_wayland.service) is not active"
+  need workspace active "alder-workspace.target is not active"
+  need taskbar active "the taskbar (alder-taskbar.service) is not active"
+  [[ "$(get taskbar_process)" =~ ^[1-9] ]] || { echo "no alder-taskbar process is running (got '$(get taskbar_process)')"; bad=1; }
+  [[ "$(get kwin_process)" =~ ^[1-9] ]] || { echo "no kwin_wayland process is running (got '$(get kwin_process)')"; bad=1; }
+  [[ "$(get plasmashell_process)" == 0 ]] || { echo "plasmashell is running; Alder never starts it (got '$(get plasmashell_process)')"; bad=1; }
+  for k in $SESSION_UNITS; do need "unit_$k" active "$k.service is not active"; done
+  f=$(get failed); [[ -z "$f" ]] || { echo "failed user units: $f"; bad=1; }
+  return $bad
+}
+# Wait for the session to come up and be steady (two good probes in a row with the taskbar not
+# restarted in between), keep a screenshot, and fail with the verdict and the units' state if it
+# does not within about five minutes.
+check_session() { # check_session <when> <file tag>
+  local when=$1 tag=$2 out prev= cur v ok=0
+  for _ in $(seq 1 "${SESSION_TRIES:-60}"); do
+    out=$(session_probe) || out=
+    if v=$(session_verdict <<<"$out"); then
+      cur=$(sed -n 's/^taskbar_restarts=//p' <<<"$out")
+      if [[ "$prev" == "$cur" ]]; then ok=1; break; fi
+      prev=$cur
+    else prev=; fi
+    nap 5
+  done
+  echo "screendump $OUT/session-$tag.png -f png" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null 2>&1 || true
+  sleep 1
+  if [[ $ok != 1 ]]; then
+    echo "$out" | sed 's/^/   | /'
+    "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); systemctl --user --no-pager --failed; systemctl --user --no-pager status alder-taskbar.service plasma-kwin_wayland.service | head -40; journalctl --user -b --no-pager -n 40' 2>&1 | sed 's/^/   | /' || true
+    fail "$when: the session did not come up: $(session_verdict <<<"$out" | paste -sd';')"
+  fi
+  log "   $when: known failed, not judged: $(sed -n 's/^known_failed=//p' <<<"$out")"
+  log "   $when: the session is up (KWin, the shell units and the taskbar; screenshot session-$tag.png)"
+}
+
 start_vm() {
   claim_slot || return 1
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
@@ -119,6 +178,29 @@ ostree-finalize-staged.service: Failed with result exit-code' >/dev/null || fail
 Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Remounting /boot after success passed"
   echo 'btrfs /dev/vda3[/ostree/deploy]' | boot_verdict || fail "selftest: a btrfs /boot was rejected"
   ! echo 'vfat /dev/vda2' | boot_verdict >/dev/null || fail "selftest: a vfat /boot passed"
+  # The session verdict: the good probe passes, and each fault the check exists for fails it.
+  good='kwin=active
+workspace=active
+taskbar=active
+taskbar_restarts=0
+taskbar_process=1
+kwin_process=1
+plasmashell_process=0
+unit_alder-launcher=active
+unit_alder-notifyd=active
+unit_alder-quick-settings=active
+unit_alder-lockd=active
+unit_alder-appearance=active
+unit_alder-wallpaper=active
+failed='
+  session_verdict <<<"$good" >/dev/null || fail "selftest: a good session was rejected"
+  ! session_verdict <<<"" >/dev/null || fail "selftest: an empty probe (no user manager) passed"
+  ! session_verdict <<<"${good/taskbar=active/taskbar=failed}" >/dev/null || fail "selftest: a failed taskbar passed"
+  ! session_verdict <<<"${good/taskbar_process=1/taskbar_process=0}" >/dev/null || fail "selftest: no taskbar process passed"
+  ! session_verdict <<<"${good/kwin=active/kwin=inactive}" >/dev/null || fail "selftest: no KWin passed"
+  ! session_verdict <<<"${good/plasmashell_process=0/plasmashell_process=1}" >/dev/null || fail "selftest: plasmashell running passed"
+  ! session_verdict <<<"${good/unit_alder-notifyd=active/unit_alder-notifyd=inactive}" >/dev/null || fail "selftest: a dead shell unit passed"
+  ! session_verdict <<<"${good/failed=/failed=alder-launcher.service}" >/dev/null || fail "selftest: a failed user unit passed"
   # The wait for a reboot: the same boot (still shutting down, or down) is not enough, a new one is.
   st=$(mktemp); nap() { :; }
   boot_id() { local n; n=$(cat "$st"); echo $((n + 1)) > "$st"; case $n in [0-2]) echo old ;; [3-4]) return 1 ;; *) echo new ;; esac; }
@@ -128,7 +210,7 @@ Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Rem
   ! await_new_boot old >/dev/null 2>&1 || fail "selftest: the same boot passed as rebooted"
   ! await_new_boot "" >/dev/null 2>&1 || fail "selftest: no boot id passed"
   rm -f "$st"
-  log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id"; exit 0
+  log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id, and the session verdict rejects each broken session"; exit 0
 fi
 # The default apps (issues 138, 144): the three Flatpaks arrive by
 # themselves after first boot (alder-flatpak-preinstall.service, from Flathub, over the VM's NAT).
@@ -196,6 +278,12 @@ log "   layout:"
 "${SSH[@]}" 'findmnt -n -o TARGET,SOURCE,OPTIONS /sysroot /var /boot; cat /proc/cmdline' | sed 's/^/   /'
 gpt_auto_evidence
 check_boot "image A"
+if sabotage break-session; then
+  log "   SABOTAGE break-session: the taskbar unit cannot start"
+  "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); d=$HOME/.config/systemd/user/alder-taskbar.service.d; mkdir -p $d
+    printf "[Service]\nExecStart=\nExecStart=/bin/false\n" >$d/90-break.conf; systemctl --user daemon-reload; systemctl --user restart alder-taskbar.service' || true
+fi
+check_session "image A" a
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
 apps_present "image A"
@@ -221,6 +309,7 @@ reboot_vm
 log "   running: $(build_marker | head -1)"
 check_boot "image B"
 expect_build "$B" "after the upgrade"
+check_session "image B" b
 apps_present "after the upgrade"   # still there: /var survives, and nothing re-installs
 # The check that would have caught the /boot fault: the previous boot finalised the staged
 # deployment (and it did not fail while remounting /boot).

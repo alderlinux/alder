@@ -2,7 +2,7 @@ name: update drill
 
 # The A -> B -> A update and rollback drill (issue #75, #252): build two images, install A to a
 # disk, boot it under QEMU/KVM, upgrade to B, restart, check B runs, roll back, restart, check A
-# runs. It runs on every change to the image because a fault in this path (a staged update dropped
+# runs. It also checks, on A and on B, that the session comes up after sign-in (#156). It runs on every change to the image because a fault in this path (a staged update dropped
 # at shutdown, seen on 10 December 2026) is silent. The images are development images: they carry
 # a throwaway user and a per-run SSH key so the drill can log in; none of that is a release image.
 on:
@@ -28,6 +28,7 @@ on:
           - lose-apps         # a preinstalled Flatpak's desktop file is removed: apps_present
           - no-rollback       # bootc rollback skipped: "expected A"
           - esp-over-boot     # the EFI partition is mounted over /boot: the /boot check
+          - break-session     # the taskbar unit cannot start: "the session did not come up"
 
       filesystem:
         description: 'Root filesystem to install (default btrfs, the owner decision); xfs reproduces the 10 December layout'
@@ -149,6 +150,7 @@ jobs:
           path: |
             ${{ runner.temp }}/drill.log
             ${{ runner.temp }}/kmods.log
+            ${{ runner.temp }}/vm/session-*.png
             ${{ runner.temp }}/vm/serial.log
             ${{ runner.temp }}/vm/install.log
             ${{ runner.temp }}/vm/previous-boot-journal.log
