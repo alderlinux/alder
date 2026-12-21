@@ -27,6 +27,11 @@ ird=$(run 'm=$(echo /usr/lib/modules/*); lsinitrd -f usr/lib/initrd-release $m/i
 printf '%s\n' "$ird" | grep -q '^NAME="Alder Linux"$' || bad "initramfs initrd-release is not Alder Linux"
 printf '%s\n' "$ird" | grep -qx 'Product=Alder Linux' || bad "initramfs .buildstamp is not Alder Linux"
 
+# The WebUI success screen links to Alder's tracker, not Fedora's forum (#1271).
+run '! grep -rIlF discussion.fedoraproject.org /usr/share/cockpit/anaconda-webui; zcat /usr/share/cockpit/anaconda-webui/index.js.gz | grep -qF https://github.com/alderlinux/alder/issues' \
+  || bad "the WebUI still links to Fedora's discussion forum, or lacks the Alder tracker link"
+run 'zcat /usr/share/cockpit/anaconda-webui/index.js.gz | { ! grep -qiE "discussion\.fedora|fedoraproject\.org/tag"; }' || bad "the WebUI bundle names a Fedora forum"
+
 for f in /etc/issue /etc/issue.net /usr/lib/issue /etc/motd; do
   run "! grep -qi fedora $f 2>/dev/null" || bad "$f says Fedora"
 done
