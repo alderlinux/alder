@@ -177,13 +177,13 @@ jobs:
           if cosign verify --certificate-identity "${SIGNER/publish.yml/other.yml}" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null 2>&1; then
             echo "a wrong identity verified"; exit 1
           fi
-          # The release key: the signature verifies with the public key that is in the image, and the
+          # The release key, read from the old `.sig` layout (cosign 3 would read the keyless bundle first and stop at its certificate): the signature verifies with the public key that is in the image, and the
           # shipped policy, read by skopeo, refuses an image that is signed by a different key
           # (skopeo checks the policy before it copies any layer, so this fails fast).
           pub="${GITHUB_WORKSPACE}/image/rootfs/usr/share/alder/alder-release.pub"
-          cosign verify --key "$pub" --insecure-ignore-tlog "$ref" >/dev/null
+          cosign verify --key "$pub" --insecure-ignore-tlog --new-bundle-format=false "$ref" >/dev/null
           COSIGN_PASSWORD=x cosign generate-key-pair --output-key-prefix "${RUNNER_TEMP}/other" >/dev/null
-          if cosign verify --key "${RUNNER_TEMP}/other.pub" --insecure-ignore-tlog "$ref" >/dev/null 2>&1; then
+          if cosign verify --key "${RUNNER_TEMP}/other.pub" --insecure-ignore-tlog --new-bundle-format=false "$ref" >/dev/null 2>&1; then
             echo "a wrong key verified"; exit 1
           fi
           mkdir "${RUNNER_TEMP}/regd"; cp image/rootfs/usr/share/containers/registries.d/alder.yaml "${RUNNER_TEMP}/regd/"
