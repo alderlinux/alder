@@ -63,6 +63,12 @@ podman run --rm "$img" bash -euc '
   systemd-analyze verify /usr/lib/systemd/system/alder-flatpak-preinstall.service
   systemctl is-enabled flatpak-add-fedora-repos.service 2>&1 | grep -qE "^masked" || fail "Fedora Flatpak remotes would be added at boot"
   flatpak remotes --system | grep -q flathub || fail "Flathub is not configured system-wide"
+  # Every app icon Alder installs is listed in hicolor'"'"'s cache, or a stale cache hides it (#1302). Alder
+  # Settings and Monitor are not in the image yet.
+  for a in Files Terminal Editor Groves Welcome; do
+    test /usr/share/icons/hicolor/icon-theme.cache -nt /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.$a.svg || fail "icon cache is older than the $a icon"
+    grep -aq "dev.alderlinux.$a" /usr/share/icons/hicolor/icon-theme.cache || fail "icon cache does not list the $a icon"
+  done
   ! rpm -q gnome-software plasma-discover >/dev/null 2>&1 || fail "a software centre is installed"
   # GNOME everyday apps (#281): the ones that are packages are there with their launchers visible...
   for app in org.gnome.DiskUtility org.gnome.Loupe org.gnome.Papers org.gnome.Calculator; do

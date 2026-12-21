@@ -17,3 +17,7 @@ See [Files Home](../apps/files/README.md) for light and dark GTK captures with t
 `alder-folders-in-gtk-scale1.png` and `-scale2.png`: a GTK 4 window in the development VM with `gtk-icon-theme-name = Alder`. The folders are Alder's; `text-x-generic` and `document-open` fall through to Adwaita. The theme is scalable (SVG), so one file serves scale 1 and 2: a `GtkIconTheme` lookup at scale 2 resolves to the same SVG (checked), and `GDK_SCALE=2` on Wayland did not change the window's scale, so the second shot does not show a 2x output. Not run: GNOME Files (Nautilus is not in this development image).
 
 The mockups' drawings replace those of #238 provisionally; the owner reviews later.
+
+## App icons (#1302)
+
+`app-icons-parity.png`: the launcher's Pinned row and the taskbar's icons, cropped from the development VM running the image built from that branch (light and dark, scale 1 and 2), beside the same crops of the `04-launcher` and `03-taskbar` mockups. Shape, gradient and glyph match. Chrome and VS Code show their own icons, and Welcome stands where the mockup has apps Alder does not ship. The mockups also draw a soft shadow under each icon, which the shell does not yet; that is the shell's styling, not the icon. Alder Settings and Monitor are not in the image, so their icons were not seen running.

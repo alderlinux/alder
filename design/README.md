@@ -57,7 +57,7 @@ node tools/build-tokens.mjs      # tokens.json -> mockups/src/tokens.css
 node tools/build-icons.mjs       # the Lucide subset -> mockups/src/icons.js
 node tools/build-icon-theme.mjs  # icons.toml -> the Alder icon theme the image ships
 node tools/render.mjs --lint     # mockups/src/*.html -> mockups/*.png, and check each page
-node tools/export-assets.mjs     # the kit's mark, wallpapers and app icons -> assets/
+node tools/export-assets.mjs     # the kit's mark, wallpapers and app icons -> assets/, and the shipped apps' icons
 node tools/build-diagrams.mjs    # the SVG diagrams
 ```
 
