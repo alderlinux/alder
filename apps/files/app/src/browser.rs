@@ -386,6 +386,7 @@ impl Browser {
                 | Event::NewTab(_)
                 | Event::Door(_)
                 | Event::FocusTab(_)
+                | Event::DeviceClicked(_)
         ) && self.trash.take().is_some();
         let mut state = self.state.take();
         if matches!(
@@ -412,7 +413,12 @@ impl Browser {
         self.state.replace(next);
         let notice = self.state.borrow_mut().take_notice();
         match cmd {
-            Command::Mount(id) => self.mount(id),
+            Command::Mount(id) => {
+                if leaving {
+                    self.update(None);
+                }
+                self.mount(id);
+            }
             Command::None if leaving => self.update(None),
             Command::None => (),
             Command::Redraw => self.update(self.anchor()),
