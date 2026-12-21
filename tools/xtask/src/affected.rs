@@ -30,6 +30,8 @@ const GLOBAL: &[&str] = &[
 /// Paths outside every crate that some crates read at build or test time.
 const EXTRA: &[(&str, &[&str])] = &[
     ("design/tokens.json", &["alder-tokens", "alder-view"]),
+    // The kit draws its glyphs from the image's theme folder, in the gallery too.
+    ("image/rootfs/usr/share/icons/Alder/", &["alder-ui"]),
     (
         "apps/groves/data/",
         &["groves-client", "groves-engine", "groves-ui"],
@@ -448,6 +450,14 @@ mod tests {
             assert!(r.everything, "{f}");
             assert_eq!(r.affected.len(), ws().len());
         }
+    }
+
+    #[test]
+    fn a_change_to_the_icon_theme_retakes_the_gallery_pictures() {
+        let r = p(&["image/rootfs/usr/share/icons/Alder/symbolic/actions/x-symbolic.svg"]);
+        assert!(!r.everything);
+        assert!(r.affected.contains("alder-ui"));
+        assert!(r.gallery);
     }
 
     #[test]

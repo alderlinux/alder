@@ -98,7 +98,6 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && install -Dm644 data/dev.alderlinux.Groves.service /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service \
     && install -Dm644 data/dev.alderlinux.Groves1.xml /out/usr/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml \
     && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps data/icons/hicolor/scalable/apps/*.svg \
-    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/actions data/icons/hicolor/scalable/actions/*.svg \
     && install -Dm644 /src/LICENSE /out/usr/share/licenses/groves/LICENSE \
     && install -Dm644 -t /out/usr/share/licenses/groves data/fonts/*-OFL.txt \
     && sed -i 's|^Exec=groves|Exec=/usr/bin/groves|' /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service
@@ -366,9 +365,6 @@ COPY design/fonts/Fraunces-Variable.ttf design/fonts/Fraunces-OFL.txt /usr/share
 COPY --from=groves /out/ /
 COPY --from=editor /out/ /
 COPY --from=files /out/ /
-# The kit's glyphs (Lucide, ISC; tools/build-kit-icons.mjs) are what Alder's GTK apps draw their buttons with.
-# Release builds do not look in the source tree for them, so the Alder theme carries them.
-COPY crates/alder-ui/icons/Alder/symbolic/actions/ /usr/share/icons/Alder/symbolic/actions/
 COPY --from=terminal /out/ /
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
