@@ -76,25 +76,17 @@ jobs:
           password: ${{ github.token }}
       - id: resolve
         env:
-          EVENT: ${{ github.event_name }}
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           INPUT_DIGEST: ${{ inputs.digest }}
         run: |
           set -euo pipefail
           auth="$HOME/.docker/config.json"
-          if [ "$EVENT" = workflow_run ]; then
-            # The digest publish.yml pushed and signed for this commit. :sha-<commit> never moves.
-            if ! digest=$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://${IMAGE}:sha-${RUN_SHA}" 2>/dev/null); then
-              echo "::notice::publish image pushed nothing for ${RUN_SHA}; no ISO to build"
-              echo "build=no" >> "$GITHUB_OUTPUT"; exit 0
-            fi
-            commit="$RUN_SHA"
-          else
-            digest="${INPUT_DIGEST:-$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://${IMAGE}:testing")}"
-            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a sha256 digest: $digest"; exit 1; }
-            commit=$(skopeo inspect --authfile "$auth" --config "docker://${IMAGE}@${digest}" \
-                     | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty')
-          fi
+          # publish.yml publishes the commit of the drill that started it, which is not the commit of its own
+          # run (that is main's tip when it started), so :sha-<run's head_sha> may never exist (#1292).
+          # After a publish, :testing is what it pushed, or a newer ancestor-checked image it left in place.
+          digest="${INPUT_DIGEST:-$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://${IMAGE}:testing")}"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a sha256 digest: $digest"; exit 1; }
+          commit=$(skopeo inspect --authfile "$auth" --config "docker://${IMAGE}@${digest}" \
+                   | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a sha256 digest: $digest"; exit 1; }
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "the image does not name its commit"; exit 1; }
           { echo "build=yes"; echo "digest=${digest}"; echo "commit=${commit}"; } >> "$GITHUB_OUTPUT"
