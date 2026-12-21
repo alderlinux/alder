@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 use std::ffi::OsString;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use alder_config::write::{Facts, Link};
@@ -13,13 +14,18 @@ use gio::prelude::*;
 const MAX_LINKS: usize = 40;
 
 /// What was found along a path.
+///
+/// A link of the system's layout is not listed: one that root owns, in a folder this process
+/// cannot write, and that resolves (`/home -> var/home` on an installed system). The person did
+/// not make it and cannot re-point it, so it says nothing about who keeps their files.
 #[derive(Debug, Clone)]
 pub struct Trace {
     /// Each link met, in order, with the absolute place it leads to.
     pub links: Vec<(PathBuf, PathBuf)>,
     /// The real path, with no link in it (it may not exist).
     pub real: PathBuf,
-    /// Some link leads to nothing (or in a loop).
+    /// Some link leads to nothing (or in a loop). A folder missing below a link that resolves
+    /// does not make it dangle.
     pub dangling: bool,
     /// The folders holding each link met, and the real path's folder, nearest existing ancestor
     /// when it is missing, and the original path's: watch all of these.
@@ -52,10 +58,9 @@ pub fn trace(file: &Path) -> Trace {
     let mut pending = components(file);
     let mut cur = PathBuf::from("/");
     let mut links = Vec::new();
+    let mut met = 0;
     let mut places = BTreeSet::new();
     let mut dangling = false;
-    let mut leaf_link = false;
-    let mut missing = false;
     while let Some(part) = pending.pop_front() {
         if part == ".." {
             cur.pop();
@@ -64,7 +69,8 @@ pub fn trace(file: &Path) -> Trace {
         let next = cur.join(&part);
         match std::fs::symlink_metadata(&next) {
             Ok(meta) if meta.file_type().is_symlink() => {
-                if links.len() >= MAX_LINKS {
+                met += 1;
+                if met > MAX_LINKS {
                     dangling = true;
                     cur = next;
                     break;
@@ -75,15 +81,17 @@ pub fn trace(file: &Path) -> Trace {
                     break;
                 };
                 places.insert(cur.clone());
-                if pending.is_empty() {
-                    leaf_link = true;
-                }
                 let target = if to.is_absolute() {
                     to.clone()
                 } else {
                     cur.join(&to)
                 };
-                links.push((next, target));
+                // Follows the link: an error is a target that is missing, or a loop.
+                let resolves = std::fs::metadata(&next).is_ok();
+                dangling |= !resolves;
+                if !(resolves && meta.uid() == 0 && !can_write(&cur)) {
+                    links.push((next, target));
+                }
                 if to.is_absolute() {
                     cur = PathBuf::from("/");
                 }
@@ -97,16 +105,12 @@ pub fn trace(file: &Path) -> Trace {
                 for rest in pending.drain(..) {
                     cur.push(rest);
                 }
-                missing = true;
             }
         }
     }
     let folder = cur
         .parent()
         .map_or_else(|| PathBuf::from("/"), Path::to_path_buf);
-    if !links.is_empty() && ((missing && leaf_link) || !folder.is_dir()) {
-        dangling = true;
-    }
     places.insert(nearest_folder(&folder));
     if let Some(parent) = file.parent() {
         places.insert(nearest_folder(parent));
@@ -142,7 +146,7 @@ pub fn facts(t: &Trace) -> (Facts, Vec<Link>) {
         dangling: t.dangling,
         target_writable: !exists || can_write(&t.real),
         folder_exists,
-        folder_writable: folder_exists && can_write(&folder),
+        folder_writable: can_write(&nearest_folder(&folder)),
     };
     let chain = t
         .links
