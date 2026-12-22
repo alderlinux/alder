@@ -331,6 +331,13 @@ The drill connects from a second network namespace to prove the public and home 
 
 Needs real hardware, not testable in CI or a VM: VA-API decode and encode on each GPU vendor, a printer, a scanner, an iPhone and an Android phone, Bluetooth pairing, LDAC and aptX negotiation, a Windows machine finding the share, SELinux and the Samba boolean, firmware updates from LVFS.
 
+## The system's volumes in file dialogs
+
+KDE's file dialogs list every volume udisks does not ignore, with an eject button.
+`alder-hide-system-volumes.service` has udisks ignore, at each boot, what the system is mounted from
+(root, `/boot`, `/var/home`, and the LUKS container under them). Sticks, other disks and other
+partitions stay listed. `image/test-system-volumes.sh` checks which is which over a made-up sysfs.
+
 ## Drivers
 
 Owner decision, 11 December 2026: there is **one image for everyone**. The NVIDIA driver and the proprietary Wi-Fi and Bluetooth drivers and firmware people need are in it; there is no `-nvidia` variant. On a machine without the hardware the modules do not load and nothing runs.

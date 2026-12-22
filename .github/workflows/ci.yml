@@ -159,6 +159,8 @@ jobs:
       # validator still refuses a broken SVG.
       - run: node tools/build-icon-theme.mjs --self-check
       - run: node tools/build-icon-theme.mjs --check
+      # The volumes the system runs from are hidden from file dialogs, a stick is not (#1477).
+      - run: image/test-system-volumes.sh
 
   # Tiers, layers and every error-level finding held by tauten-baseline.json,
   # which can only shrink. Pinned cargo-tauten release, digest checked by the
