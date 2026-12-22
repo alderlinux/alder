@@ -744,6 +744,9 @@ expect_build "$B" "after the upgrade"
 name_b=$(system_name)
 check_session "image B" b
 apps_present "after the upgrade"   # still there: /var survives, and nothing re-installs
+# Nobody touches this desk, and the apps are in: Alder's processes must be asleep (#1459).
+nap 30
+"$VM_DIR/../check-idle-wakeups.sh" "${SSH[@]}" | sed 's/^/   /' || fail "image B: Alder's processes do not sleep on an idle desk"
 # The check that would have caught the /boot fault: the previous boot finalised the staged
 # deployment (and it did not fail while remounting /boot).
 fin=$(vm_sudo journalctl -b -1 -u ostree-finalize-staged --no-pager)

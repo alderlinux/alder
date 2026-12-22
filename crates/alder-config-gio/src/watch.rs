@@ -5,11 +5,13 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use alder_config::reload::{Command, Event, State, step};
-use alder_config::{ConfigStore, Publisher, Schema, Source, Subscription, Update};
+use alder_config::{Publisher, Schema, Source, Subscription, Update};
 use gio::prelude::*;
 
 use crate::store::Store;
@@ -33,11 +35,29 @@ impl Drop for Stop {
     }
 }
 
+/// Wakes the follower when the watch thread has sent an update, or when it is dropped. A follower
+/// that waited by asking again every so often would wake an idle desk for nothing (#1459).
+#[derive(Default)]
+struct Bell(Mutex<Option<Waker>>);
+
+impl Bell {
+    fn listener(&self) -> MutexGuard<'_, Option<Waker>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn ring(&self) {
+        if let Some(waker) = self.listener().take() {
+            waker.wake();
+        }
+    }
+}
+
 struct Watcher {
     store: Store,
     schema: Schema,
     state: Option<State>,
     publisher: Publisher,
+    bell: Arc<Bell>,
     monitors: Vec<(PathBuf, gio::FileMonitor)>,
     ticket: u64,
     context: glib::MainContext,
@@ -45,6 +65,10 @@ struct Watcher {
 }
 
 pub(crate) fn watch(store: &Store, schema: &Schema) -> Subscription {
+    watch_ringing(store, schema, Arc::default())
+}
+
+fn watch_ringing(store: &Store, schema: &Schema, bell: Arc<Bell>) -> Subscription {
     let state = store.initial_state(schema);
     let context = glib::MainContext::new();
     let main_loop = glib::MainLoop::new(Some(&context), false);
@@ -62,6 +86,7 @@ pub(crate) fn watch(store: &Store, schema: &Schema) -> Subscription {
                     schema,
                     state: Some(state),
                     publisher,
+                    bell,
                     monitors: Vec::new(),
                     ticket: 0,
                     context: glib::MainContext::ref_thread_default(),
@@ -141,7 +166,9 @@ fn read_and_watch(w: &Rc<RefCell<Watcher>>) -> bool {
             changed,
             diagnostics: state.diagnostics().to_vec(),
         };
-        if !g.publisher.send(update) {
+        if g.publisher.send(update) {
+            g.bell.ring();
+        } else {
             g.quit.quit();
         }
     }
@@ -189,41 +216,43 @@ fn schedule(w: &Rc<RefCell<Watcher>>) {
 
 /// Stops a [`follow`](crate::Store::follow) when dropped.
 pub struct Followed {
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    stop: Arc<AtomicBool>,
+    bell: Arc<Bell>,
 }
 
 impl Drop for Followed {
     fn drop(&mut self) {
-        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.stop.store(true, Ordering::Release);
+        self.bell.ring();
     }
 }
 
 /// Calls `f` on the thread-default GLib main context for every update of `schema`, until the
 /// returned [`Followed`] is dropped. The watch itself runs on a thread of its own; only `f`, which
-/// need not be `Send`, runs on the caller's loop.
+/// need not be `Send`, runs on the caller's loop. Nothing on that loop runs while nothing changes.
 pub(crate) fn follow<F: Fn(Update) + 'static>(store: &Store, schema: &Schema, f: F) -> Followed {
-    let mut sub = store.watch(schema);
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let flag = stop.clone();
+    let bell: Arc<Bell> = Arc::default();
+    let sub = watch_ringing(store, schema, bell.clone());
+    let stop: Arc<AtomicBool> = Arc::default();
+    let followed = Followed {
+        stop: stop.clone(),
+        bell: bell.clone(),
+    };
     glib::spawn_future_local(async move {
-        while !flag.load(std::sync::atomic::Ordering::Relaxed) {
-            // The wait is on a pool thread; the subscription goes there and comes back.
-            let waited = gio::spawn_blocking(move || {
-                let update = sub.next_within(Duration::from_millis(300));
-                (sub, update)
+        loop {
+            let next = std::future::poll_fn(|context| {
+                // Listen first, then look: what arrives in between rings the bell.
+                *bell.listener() = Some(context.waker().clone());
+                if stop.load(Ordering::Acquire) {
+                    return Poll::Ready(None);
+                }
+                sub.next()
+                    .map_or(Poll::Pending, |update| Poll::Ready(Some(update)))
             })
             .await;
-            let Ok((back, update)) = waited else {
-                tracing::warn!("the configuration follower stopped");
-                return;
-            };
-            sub = back;
-            if let Some(update) = update
-                && !flag.load(std::sync::atomic::Ordering::Relaxed)
-            {
-                f(update);
-            }
+            let Some(update) = next else { return };
+            f(update);
         }
     });
-    Followed { stop }
+    followed
 }
