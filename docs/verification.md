@@ -312,6 +312,10 @@ Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the ba
 
 No decision logic is proved here; `alder-update` (#153) replaces the script. Tested: `image/check-update-stage.sh` runs `alder-update-stage` with stand-ins for NetworkManager, UPower, bootc and skopeo, once for each reason not to download and once with none; the drill lets the image's timer run it against an unsigned B (refused, nothing staged), a metered connection (skipped), a signed B (staged, no restart) and again after a rollback (skipped). Not run: a real metered network, a real battery, an interrupted download.
 
+### Flatpak app updates (#1361)
+
+No decision logic is proved here. Tested: `image/check-update-stage.sh` asserts the units and runs `alder-flatpak-update` with stand-ins for NetworkManager, UPower and Flatpak, once for each reason not to download and with none; the drill puts one app back a commit, leaves it running and lets the image's timer update it (the running instance survives; the next start runs the new commit). Not run: a real metered network, a real battery, an interrupted download, apps installed with `--user` (not covered).
+
 ### Units
 
 `alder_kernel::units`
