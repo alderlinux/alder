@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc df468bba3f9c7ff683b2afc191583e4e6ef02ab9d97bf6c60afe645a6b365a4e # shrinks to ops = [Tick(Conditions { offline: false, metered: false, battery: None }), Deliver, Deliver, Deliver, Deliver, Deliver, Deliver, Restart, Tick(Conditions { offline: false, metered: false, battery: None }), Publish(0), RollBackRequested, Deliver, RollBackRequested, Tick(Conditions { offline: false, metered: false, battery: None }), Deliver, Deliver, Deliver, Deliver]
