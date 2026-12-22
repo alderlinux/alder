@@ -192,7 +192,10 @@ impl Screen {
         match command {
             Command::None => {}
             Command::Write(change) => {
-                tracing::info!(?change, "Settings does not change the machine yet (issue 414)");
+                tracing::info!(
+                    ?change,
+                    "Settings does not change the machine yet (issue 414)"
+                );
             }
             Command::Read => {
                 if let Some(store) = &self.store {
