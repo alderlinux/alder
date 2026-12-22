@@ -8,7 +8,7 @@ use crate::*;
 fn page(state: &State) -> Appearance {
     match view(state).unwrap().body {
         Body::Appearance(page) => *page,
-        Body::Empty(_) => panic!("not the Appearance page"),
+        _ => panic!("not the Appearance page"),
     }
 }
 

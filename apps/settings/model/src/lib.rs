@@ -12,6 +12,7 @@
 mod appearance;
 pub mod fixtures;
 mod pages;
+pub mod sound;
 
 use std::collections::BTreeMap;
 
@@ -134,6 +135,7 @@ pub struct State {
     pending: BTreeMap<Control, Change>,
     /// Why the last write did not happen, when the store did not say the file is managed.
     unsaved: Option<String>,
+    sound: sound::SoundState,
     updates: u32,
     dark_at: Option<TimeOfDay>,
 }
@@ -153,6 +155,7 @@ impl State {
             report: None,
             pending: BTreeMap::new(),
             unsaved: None,
+            sound: sound::SoundState::default(),
             updates: 0,
             dark_at: None,
         }
@@ -161,6 +164,11 @@ impl State {
     /// The selected page.
     pub fn page(&self) -> Page {
         self.page
+    }
+
+    /// The Sound page's part.
+    pub fn sound(&self) -> &sound::SoundState {
+        &self.sound
     }
 
     /// The change a control has asked for and the store has not answered yet.
@@ -174,6 +182,8 @@ impl State {
 pub enum Event {
     /// The window appeared.
     Started,
+    /// Something on the Sound page.
+    Sound(sound::SoundEvent),
     /// A row of the sidebar was chosen.
     Select(Page),
     /// A control was used.
@@ -199,6 +209,8 @@ pub enum Event {
 pub enum Command {
     /// Nothing.
     None,
+    /// Change the machine's sound, then report it with [`sound::SoundEvent::Heard`].
+    Sound(sound::SoundCommand),
     /// Set one key of `appearance.toml`, and answer with [`Event::Wrote`].
     Write(Change),
     /// Read the area again ([`report`]). A write that changes a file's text but no value in
@@ -217,8 +229,23 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
     let command = match event {
         Event::Started => Command::None,
         Event::Select(page) => {
+            let left = state.page == Page::Sound && page != Page::Sound;
             state.page = page;
-            Command::None
+            match left.then(|| state.sound.leave()).flatten() {
+                Some(command) => Command::Sound(command),
+                None => Command::None,
+            }
+        }
+        Event::Sound(event) => {
+            // The tone and the microphone belong to the page on screen.
+            let starts = matches!(event, sound::SoundEvent::Test) && state.page != Page::Sound;
+            match (!starts)
+                .then(|| sound::step(&mut state.sound, event))
+                .flatten()
+            {
+                Some(command) => Command::Sound(command),
+                None => Command::None,
+            }
         }
         Event::Choose(change) => {
             if appearance::writable(&state) && appearance::offered(&change) {

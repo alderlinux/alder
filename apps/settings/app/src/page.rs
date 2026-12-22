@@ -1,4 +1,5 @@
-//! The Appearance page as widgets: a function of the model's view. It keeps nothing.
+//! The Appearance page as widgets: a function of the model's view. It keeps nothing. Also the
+//! pieces every page is built from.
 
 use std::rc::Rc;
 
@@ -25,25 +26,25 @@ fn banner_event(id: &ActionId) -> Option<Event> {
 }
 
 /// A name for assistive technology.
-fn name(widget: &impl IsA<gtk::Accessible>, label: &Label) {
+pub fn name(widget: &impl IsA<gtk::Accessible>, label: &Label) {
     widget.update_property(&[gtk::accessible::Property::Label(label.as_str())]);
 }
 
-fn icon(name: &str) -> gtk::Widget {
+pub fn icon(name: &str) -> gtk::Widget {
     IconName::new(name).map_or_else(
         |_| gtk::Image::new().upcast(),
         |n| widgets::icon(&n).upcast(),
     )
 }
 
-fn text(words: &str, class: &str) -> gtk::Label {
+pub fn text(words: &str, class: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(words));
     label.set_xalign(0.0);
     label.add_css_class(class);
     label
 }
 
-fn group(column: &gtk::Box, title: &str, first: bool) {
+pub fn group(column: &gtk::Box, title: &str, first: bool) {
     let heading = text(title, "group-title");
     heading.set_accessible_role(gtk::AccessibleRole::Heading);
     if first {
@@ -69,6 +70,16 @@ fn line(title: &str, hint: Option<&str>, end: &impl IsA<gtk::Widget>) -> gtk::Bo
     end.set_valign(gtk::Align::Center);
     row.append(end);
     row
+}
+
+/// The mark in a chosen radio: smaller than the circle it sits in.
+pub fn check(tokens: &Tokens) -> gtk::Widget {
+    let size = tokens.app("radio").unwrap_or_default() - tokens.space("1").unwrap_or_default() * 1.5;
+    let mark = icon("check");
+    if let Some(image) = mark.downcast_ref::<gtk::Image>() {
+        image.set_pixel_size(size.round() as i32);
+    }
+    mark
 }
 
 fn styles(page: &Appearance, tokens: &Tokens, send: &Send) -> gtk::Box {
@@ -110,7 +121,7 @@ fn styles(page: &Appearance, tokens: &Tokens, send: &Send) -> gtk::Box {
         radio.set_valign(gtk::Align::Center);
         if card.chosen {
             radio.add_css_class("on");
-            radio.set_center_widget(Some(&icon("check")));
+            radio.set_center_widget(Some(&check(tokens)));
         }
         caption.append(&radio);
         caption.append(&gtk::Label::new(Some(card.title.as_str())));
@@ -211,6 +222,21 @@ pub fn appearance(page: &model::Appearance, tokens: &Tokens, send: &Send) -> gtk
         strip.set_vexpand(false);
         whole.append(&strip);
     }
+    let column = column(tokens);
+    group(&column, "Style", true);
+    let cards = styles(page, tokens, send);
+    cards.set_sensitive(!page.read_only);
+    column.append(&cards);
+    group(&column, "Accent", false);
+    column.append(&accent(page, tokens, send));
+    group(&column, "Surfaces", false);
+    column.append(&surfaces(page, send));
+    whole.append(&scrolled(&column, tokens));
+    whole.upcast()
+}
+
+/// A page's column: centred, as wide as the clamp.
+pub fn column(tokens: &Tokens) -> gtk::Box {
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     column.add_css_class("page");
     column.set_halign(gtk::Align::Center);
@@ -220,14 +246,11 @@ pub fn appearance(page: &model::Appearance, tokens: &Tokens, send: &Send) -> gtk
             .map_or(-1, |v| v.round() as i32),
         -1,
     );
-    group(&column, "Style", true);
-    let cards = styles(page, tokens, send);
-    cards.set_sensitive(!page.read_only);
-    column.append(&cards);
-    group(&column, "Accent", false);
-    column.append(&accent(page, tokens, send));
-    group(&column, "Surfaces", false);
-    column.append(&surfaces(page, send));
+    column
+}
+
+/// The column under the header, scrolling when the window is too short for it.
+pub fn scrolled(column: &gtk::Box, tokens: &Tokens) -> gtk::Widget {
     let scroll = gtk::ScrolledWindow::new();
     scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
     scroll.set_vexpand(true);
@@ -237,9 +260,8 @@ pub fn appearance(page: &model::Appearance, tokens: &Tokens, send: &Send) -> gtk
     let clamp = adw::Clamp::builder()
         .maximum_size(width)
         .tightening_threshold(width)
-        .child(&column)
+        .child(column)
         .build();
     scroll.set_child(Some(&clamp));
-    whole.append(&scroll);
-    whole.upcast()
+    scroll.upcast()
 }

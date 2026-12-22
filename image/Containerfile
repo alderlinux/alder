@@ -202,7 +202,8 @@ RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all
 # PowerDevil, KScreen, the lock screen, the polkit agent, the KDE portal, Plasma Login Manager,
 # System Settings and the three pages the quick settings panel opens (network, Bluetooth, audio),
 # and the system services behind the panel: NetworkManager, BlueZ, power-profiles-daemon, UPower,
-# PipeWire. plasma-desktop stays for the input and display pages of System Settings; its launchers
+# PipeWire, with pulseaudio-utils for the outputs, microphones and streams Settings' Sound page
+# lists (#416). plasma-desktop stays for the input and display pages of System Settings; its launchers
 # are hidden below. Nothing user-facing comes from KDE except System Settings, until Alder Settings.
 # Podman is here for Groves (stage `groves`), which talks to Podman's socket; Groves never runs
 # the `distrobox` command, so Distrobox is not installed.
@@ -212,7 +213,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       xdg-desktop-portal-kde plasma-login-manager \
       plasma-systemsettings plasma-desktop plasma-nm bluedevil plasma-pa \
       NetworkManager NetworkManager-wifi bluez power-profiles-daemon upower \
-      pipewire pipewire-pulseaudio wireplumber xorg-x11-server-Xwayland mesa-dri-drivers mesa-vulkan-drivers libglvnd-gles xsettingsd \
+      pipewire pipewire-pulseaudio pulseaudio-utils wireplumber xorg-x11-server-Xwayland mesa-dri-drivers mesa-vulkan-drivers libglvnd-gles xsettingsd \
       google-noto-sans-fonts jetbrains-mono-fonts \
       flatpak podman podman-docker \
     && dnf clean all \

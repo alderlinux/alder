@@ -5,15 +5,20 @@ use alder_config::areas::appearance::SCHEMA;
 use alder_config::{FakeConfig, Source, SourceInfo};
 use alder_fileops::Path;
 
-use crate::{Event, State, TimeOfDay, report, step};
+use crate::sound::{
+    Balance, Device, DeviceId, Form, Heard, Loudness, SoundEvent, Stream, StreamId, Transport,
+};
+use crate::{Event, Page, State, TimeOfDay, report, step};
 
 /// The names [`named`] answers to.
-pub const NAMES: [&str; 5] = [
+pub const NAMES: [&str; 7] = [
     "appearance-light",
     "appearance-dark",
     "appearance-error",
     "appearance-managed",
     "appearance-unreadable",
+    "sound",
+    "sound-test",
 ];
 
 const HOME: &str = "/home/sam";
@@ -67,6 +72,96 @@ pub fn appearance_managed() -> State {
     heard(event)
 }
 
+fn device(id: &str, description: &str, transport: Transport, form: Form) -> Device {
+    Device {
+        id: DeviceId(id.to_owned()),
+        description: description.to_owned(),
+        transport,
+        form,
+        calls: false,
+    }
+}
+
+fn loud(percent: u8) -> Loudness {
+    Loudness {
+        percent,
+        muted: false,
+    }
+}
+
+fn speakers() -> Vec<Device> {
+    vec![
+        device("speakers", "Speaker", Transport::BuiltIn, Form::Speaker),
+        device("hdmi", "Desk display", Transport::Hdmi, Form::Other),
+    ]
+}
+
+fn on_sound(events: impl IntoIterator<Item = SoundEvent>) -> State {
+    events
+        .into_iter()
+        .map(Event::Sound)
+        .fold(heard(Event::Select(Page::Sound)), |state, event| {
+            step(state, event).0
+        })
+}
+
+/// What `21d-settings-sound` draws: a headset in use, a built-in microphone, two apps playing.
+pub fn sound_heard() -> Heard {
+    let mut outputs = vec![device(
+        "headset",
+        "WH-1000XM5",
+        Transport::Bluetooth,
+        Form::Headset,
+    )];
+    outputs.extend(speakers());
+    let app = |id, app: &str, icon: &str, percent| Stream {
+        id: StreamId(id),
+        app: app.to_owned(),
+        icon: Some(icon.to_owned()),
+        volume: loud(percent),
+    };
+    Heard {
+        outputs,
+        output: Some(DeviceId("headset".into())),
+        volume: Some(loud(65)),
+        balance: Some(Balance::CENTRE),
+        inputs: vec![
+            device("mic", "Microphone", Transport::BuiltIn, Form::Microphone),
+            device(
+                "headset-mic",
+                "WH-1000XM5",
+                Transport::Bluetooth,
+                Form::Headset,
+            ),
+        ],
+        input: Some(DeviceId("mic".into())),
+        input_volume: Some(loud(70)),
+        streams: vec![
+            app(41, "Chrome", "web", 100),
+            app(42, "System sounds", "dev.alderlinux.Settings", 50),
+        ],
+        laptop: true,
+    }
+}
+
+/// `21d-settings-sound`.
+pub fn sound() -> State {
+    on_sound([SoundEvent::Heard(sound_heard()), SoundEvent::Level(38)])
+}
+
+/// `21e-settings-sound-test-dark`: the tone playing, no microphone, nothing else playing.
+pub fn sound_test() -> State {
+    let heard = Heard {
+        outputs: speakers(),
+        output: Some(DeviceId("speakers".into())),
+        volume: Some(loud(45)),
+        balance: Some(Balance::CENTRE),
+        laptop: true,
+        ..Heard::default()
+    };
+    on_sound([SoundEvent::Heard(heard), SoundEvent::Test])
+}
+
 /// A fixture by name, or `None` when there is no such fixture.
 pub fn named(name: &str) -> Option<State> {
     match name {
@@ -75,6 +170,8 @@ pub fn named(name: &str) -> Option<State> {
         "appearance-error" => Some(appearance_error()),
         "appearance-managed" => Some(appearance_managed()),
         "appearance-unreadable" => Some(appearance_unreadable()),
+        "sound" => Some(sound()),
+        "sound-test" => Some(sound_test()),
         _ => None,
     }
 }

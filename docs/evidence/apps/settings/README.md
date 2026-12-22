@@ -25,3 +25,13 @@ cargo xtask shot --out docs/evidence/apps/settings/appearance-light-light.png --
 - The preview cards have no drop shadow under the little window, and the dark wallpaper's stars are too faint to see at this size.
 - The wrong-value banner does not quote the word found (#1331), and the managed banner sets the file names in the text face, not monospace.
 - In the managed state the accent row's words keep their colour and the swatches dim, as drawn; GTK dims a little differently from the mockup's half opacity.
+
+## Sound (#416)
+
+| Fixture | Light | Warm charcoal | Mockup |
+| --- | --- | --- | --- |
+| `sound` | [GTK](sound-light.png) | [GTK](sound-charcoal.png) | [21d-settings-sound.png](../../../../design/mockups/21d-settings-sound.png) |
+| `sound-test` | [GTK](sound-test-light.png) | [GTK](sound-test-charcoal.png) | [21e-settings-sound-test-dark.png](../../../../design/mockups/21e-settings-sound-test-dark.png) |
+
+Differences: the window alone, as above; the two app icons are the repository's `web` and Settings
+icons, not a browser's own.
