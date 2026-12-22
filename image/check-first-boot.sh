@@ -2,7 +2,7 @@
 # usage: check-first-boot.sh <image>
 # A first boot on a slow computer must not end in emergency mode (#1479): the hardware database is
 # in /usr, so systemd-hwdb-update has nothing to build before systemd-udevd starts, and a generator
-# gives the partitions on /boot and /boot/efi 180 seconds to appear.
+# gives the partitions on /boot and /boot/efi 300 seconds to appear.
 set -euo pipefail
 img=${1:?usage: check-first-boot.sh <image>}
 podman run --rm --network none "$img" bash -euc '
@@ -25,9 +25,9 @@ podman run --rm --network none "$img" bash -euc '
     "$(systemd-escape -p --suffix=device /dev/disk/by-uuid/bbbb-2)" \
     "$(systemd-escape -p --suffix=device /dev/disk/by-uuid/CC33-44DD)" | sort)
   [ "$got" = "$want" ] || fail "drop-ins for the wrong devices: $got"
-  grep -qx "JobRunningTimeoutSec=180s" $d/out/*bbbb*/*.conf || fail "no 180 s timeout"
+  grep -qx "JobRunningTimeoutSec=300s" $d/out/*bbbb*/*.conf || fail "no 300 s timeout"
   printf "%s\n" "UUID=bbbb-2 /boot ext4 x-systemd.device-timeout=5s 1 2" >$d/fstab
   SYSTEMD_FSTAB=$d/fstab $g $d/own
   [ ! -e $d/own ] || fail "a timeout given in fstab must win"
 '
-echo "ok: the hardware database is built in, and /boot and /boot/efi have 180 s to appear"
+echo "ok: the hardware database is built in, and /boot and /boot/efi have 300 s to appear"

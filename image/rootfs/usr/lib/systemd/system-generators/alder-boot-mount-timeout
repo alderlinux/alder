@@ -28,6 +28,6 @@ while read -r what where _ options _ || [ -n "$what" ]; do
   fi
   unit=$(systemd-escape --path --suffix=device "$what")
   mkdir -p "$out/$unit.d"
-  printf '# /usr/lib/systemd/system-generators/alder-boot-mount-timeout (#1479)\n[Unit]\nJobRunningTimeoutSec=180s\n' \
+  printf '# /usr/lib/systemd/system-generators/alder-boot-mount-timeout (#1479)\n[Unit]\nJobRunningTimeoutSec=300s\n' \
     > "$out/$unit.d/40-alder-boot-mount-timeout.conf"
 done < "$fstab"
