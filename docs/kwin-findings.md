@@ -167,7 +167,7 @@ services started after KWin get it through the manager environment).
 ## Honest caveats
 
 - Software rendering only (`virtio-vga`, llvmpipe); no GL/Vulkan, so effects, blur and the screencast
-  protocol were not exercised. GTK renders with `GSK_RENDERER=cairo` (set in the unit).
+  protocol were not exercised (blur has been since, forced: see the findings below). GTK renders with `GSK_RENDERER=cairo` (set in the unit).
 - Screenshots are QEMU `screendump`s: no pointer, no animation. Click evidence is the taskbar log plus the
   before/after screenshots.
 - One VM boot of `kwin3` plus a few hours of dev-loop runs on `kwin1`. No soak test, no multi-monitor, no
@@ -189,7 +189,9 @@ services started after KWin get it through the manager environment).
 
 ## Findings from the Phase 1 session (KWin 6.8.4, GTK 4.24.2, Fedora 45 VM)
 
-- **`ext-background-effect-v1` is advertised but may not blur.** KWin sends `capabilities(0)` when it has no OpenGL compositing (the software-rendered VM). Check the `capabilities` event for the blur bit, not just the global. `alder-ui::frost::supported()` does, and the stylesheet falls back to the opaque `solid-*` colours. Blur on real hardware is unverified.
+- **`ext-background-effect-v1` is advertised but may not blur.** KWin sends `capabilities(0)` while its blur effect is not loaded (the software-rendered VM). Check the `capabilities` event for the blur bit, not just the global. `alder-ui::frost::supported()` does, and the stylesheet falls back to the opaque `solid-*` colours. Blur on real hardware is unverified.
+- **Why the VM shows a sharp desk behind the launcher (#1375; KWin 6.8.4, source and VM).** KWin's blur effect is supported but not loaded: `BlurEffect::enabledByDefault()` is false for a software renderer. The VM composites with OpenGL ES on llvmpipe, so `[Plugins] blurEnabled=true` and `loadEffect blur` are enough (`image/vm/vmctl.sh blur on`). KWin then sends the blur capability and GTK sends `set_blur_region` for the launcher: the desk behind the panel and the grid is blurred, light and dark ([evidence](evidence/launcher-blur/README.md)). Alder neither enables nor disables the effect, so on a GPU KWin's default loads it; that is not yet seen on hardware (#1355).
+- **The shell asks whether KWin can blur once, when a process starts.** Turning KWin's blur effect off in a running session leaves the panels translucent over a sharp desk until the shell restarts.
 - **GTK 4.24 requests the blur itself.** A `backdrop-filter` in CSS makes GTK bind the manager and call `set_blur_region`. A second `get_background_effect` for the same surface is a protocol error (error 0, the shell exits). Do not add protocol code of our own.
 - **Linking `libwayland-client` ahead of gtk4-layer-shell breaks layer surfaces** ("Failed to initialize layer surface"). Use the pure-Rust wayland-client backend (no `gdk4-wayland` `wayland_crate` feature) for any extra connection.
 - **`org.freedesktop.Notifications` can be owned by our daemon** once Plasma's activation file of the same name is shadowed; `notify-send` returns at once and critical notifications stay up.
