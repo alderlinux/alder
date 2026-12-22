@@ -56,6 +56,8 @@ pub struct Launcher {
     grid_entry: gtk::Entry,
     categories: gtk::Box,
     flow: gtk::FlowBox,
+    /// The size of a grid tile's icon (`shell.grid-icon`).
+    grid_icon: i32,
     mode: gio::SimpleAction,
     st: RefCell<State>,
     /// Keeps the launcher following `desk.toml` for as long as it runs.
@@ -122,6 +124,7 @@ impl Launcher {
         let tokens = alder_tokens::Tokens::load().ok();
         let width = tokens.as_ref().map_or(760.0, |t| t.shell("launcher-width")) as i32;
         let top = tokens.as_ref().map_or(132.0, |t| t.shell("launcher-top")) as i32;
+        let grid_icon = tokens.as_ref().map_or(72.0, |t| t.shell("grid-icon")) as i32;
 
         let window = gtk::Window::new();
         window.set_application(Some(app));
@@ -198,7 +201,7 @@ impl Launcher {
         flow.set_min_children_per_line(4);
         flow.set_max_children_per_line(8);
         flow.set_column_spacing(0);
-        flow.set_row_spacing(10);
+        flow.set_row_spacing(0);
         flow.set_halign(gtk::Align::Center);
         flow.set_valign(gtk::Align::Start);
         let scroll = gtk::ScrolledWindow::new();
@@ -225,6 +228,7 @@ impl Launcher {
             grid_entry,
             categories,
             flow,
+            grid_icon,
             mode: gio::SimpleAction::new_stateful(
                 "mode",
                 Some(glib::VariantTy::STRING),
@@ -931,13 +935,13 @@ impl Launcher {
     }
 
     fn tile(&self, a: &GridApp) -> gtk::FlowBoxChild {
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 12);
         b.add_css_class("tile");
         let img = match self.st.borrow().apps.icons.get(&a.key) {
             Some(i) => gtk::Image::from_gicon(i),
             None => no_app_icon(),
         };
-        img.set_pixel_size(64);
+        img.set_pixel_size(self.grid_icon);
         img.add_css_class("tile-icon");
         let name = gtk::Label::new(Some(&a.name));
         name.set_ellipsize(gtk::pango::EllipsizeMode::End);

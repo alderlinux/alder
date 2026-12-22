@@ -691,6 +691,12 @@ fn is_subsequence(needle: &str, hay: &str) -> bool {
     needle.chars().all(|n| chars.any(|h| h == n))
 }
 
+/// Apps the grid does not list until a name is typed: nobody starts them from a grid, they open the
+/// file that is double-clicked (#1398). Audio Player plays one sound file, and Music is the library;
+/// Fonts previews and installs a font file. Both stay installed, keep their file types, and are found
+/// by the launcher's search and the grid's own entry. A pinned one is listed.
+const OFF_GRID: [&str; 2] = ["org.gnome.Decibels.desktop", "org.gnome.font-viewer.desktop"];
+
 /// The apps the grid shows for a category chip and a search box, by name, case-insensitively.
 pub fn grid(apps: &[GridApp], category: Category, query: &str) -> Vec<GridApp> {
     let q = query.trim().to_lowercase();
@@ -706,6 +712,7 @@ pub fn grid(apps: &[GridApp], category: Category, query: &str) -> Vec<GridApp> {
             | Category::Office
             | Category::System => a.category == Some(category),
         })
+        .filter(|a| !q.is_empty() || a.pinned || !OFF_GRID.contains(&a.key.as_str()))
         .filter(|a| {
             q.is_empty() || {
                 let n = a.name.to_lowercase();
@@ -1205,6 +1212,21 @@ mod tests {
         );
         assert_eq!(names(grid(&apps, Category::Pinned, "")), ["Terminal"]);
         assert_eq!(names(grid(&apps, Category::All, "calc")), ["Calculator"]);
+    }
+
+    #[test]
+    fn a_file_opener_is_listed_only_when_named_or_pinned() {
+        let fonts = |pinned| GridApp {
+            key: "org.gnome.font-viewer.desktop".into(),
+            name: "Fonts".into(),
+            category: None,
+            pinned,
+            from_grove: false,
+            chip: None,
+        };
+        assert!(grid(&[fonts(false)], Category::All, "").is_empty());
+        assert_eq!(grid(&[fonts(false)], Category::All, "font").len(), 1);
+        assert_eq!(grid(&[fonts(true)], Category::All, "").len(), 1);
     }
 
     proptest! {
