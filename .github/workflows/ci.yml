@@ -145,8 +145,6 @@ jobs:
       - run: image/check-release.sh
       # The access-defaults check catches each synthetic developer default (#1118).
       - run: image/check-access.sh --selftest
-      # The volumes the system runs from are hidden from file dialogs, a stick is not (#1477).
-      - run: image/test-system-volumes.sh
       # The lock screen's QML tokens are generated from design/tokens.json; a stale copy fails here.
       - run: node tools/build-lock-tokens.mjs && git diff --exit-code -- image/rootfs/usr/share/plasma
       # The mockups' tokens.css (the Terminal's colours included) is generated from the same file.
@@ -159,6 +157,8 @@ jobs:
       # validator still refuses a broken SVG.
       - run: node tools/build-icon-theme.mjs --self-check
       - run: node tools/build-icon-theme.mjs --check
+      # The volumes the system runs from are hidden from file dialogs, a stick is not (#1477).
+      - run: image/test-system-volumes.sh
 
   # Tiers, layers and every error-level finding held by tauten-baseline.json,
   # which can only shrink. Pinned cargo-tauten release, digest checked by the
