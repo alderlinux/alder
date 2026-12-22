@@ -39,16 +39,7 @@ fn name_cell(row: &RowView, size: i32) -> gtk::Widget {
             image.set_pixel_size(size);
             image
         }
-        EntryKind::File | EntryKind::Link => {
-            let (mime, _) = gio::content_type_guess(Some(row.name.as_str()), None);
-            let image = if gio::content_type_is_unknown(&mime) {
-                gtk::Image::from_icon_name("file-text-symbolic")
-            } else {
-                gtk::Image::from_gicon(&gio::content_type_get_symbolic_icon(&mime))
-            };
-            image.add_css_class("files-entry-icon");
-            image
-        }
+        EntryKind::File | EntryKind::Link => crate::file_art::row(row.name.as_str()),
     };
     icon.set_valign(gtk::Align::Center);
     cell.append(&icon);

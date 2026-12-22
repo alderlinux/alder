@@ -1,6 +1,7 @@
 //! One Files browser. The edge runs [`Command`]s and sends back [`Event`]s; neither
 //! [`step`] nor [`view`] needs a filesystem, clock, or toolkit.
 
+pub mod art;
 pub mod bookmarks;
 pub mod controls;
 pub mod devices;
