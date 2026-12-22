@@ -1,0 +1,8 @@
+# System defaults for KWin. A user's ~/.config/kwinrc wins over this file.
+
+[Effect-blur]
+# The shell's frosted surfaces are drawn over a 24 px blur (design/tokens.json, shell.blur). KWin
+# ignores the radius a surface asks for and has one strength for all of them, 1 to 15, and its
+# default of 15 blurs a window behind the launcher away altogether (#1413). 8 is the step closest
+# to a Gaussian of 24 px, measured: docs/evidence/launcher-blur/.
+BlurStrength=8

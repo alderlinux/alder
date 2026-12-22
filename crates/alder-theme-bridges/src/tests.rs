@@ -581,3 +581,14 @@ fn t1_the_jump_list_uses_the_shell_ink_for_its_rows() {
         assert!(css.contains("popover.task-menu separator"), "{mode}");
     }
 }
+
+/// KWin has one blur strength for every frosted surface, set by the image (#1413). Strength 8 was
+/// measured as the step closest to the token's radius; a new radius needs a new measurement
+/// (docs/evidence/launcher-blur/).
+#[test]
+fn the_compositors_blur_strength_is_the_one_measured_for_the_token() {
+    let kwinrc = include_str!("../../../image/rootfs/etc/xdg/kwinrc");
+    assert_eq!(tokens().shell("blur"), 24.0);
+    assert!(kwinrc.contains("\n[Effect-blur]\n"));
+    assert!(kwinrc.ends_with("\nBlurStrength=8\n"));
+}
