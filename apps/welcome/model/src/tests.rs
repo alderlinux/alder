@@ -7,6 +7,7 @@ fn status() -> impl Strategy<Value = Status> {
         Just(Status::Ready),
         (any::<u64>(), any::<u64>()).prop_map(|(done, total)| Status::Installing { done, total }),
         Just(Status::Waiting(Why::NoNetwork)),
+        Just(Status::Waiting(Why::Metered)),
         Just(Status::Waiting(Why::Queued)),
     ]
 }
@@ -63,6 +64,17 @@ fn with_no_network_every_waiting_row_says_why_and_comes_back() {
             .iter()
             .all(|(_, s)| *s == Status::Waiting(Why::Queued))
     );
+}
+
+#[test]
+fn a_metered_connection_is_said_and_not_called_installing() {
+    let (state, _) = step(
+        State::default(),
+        Event::AppChanged(AppKey::Chrome, Status::Waiting(Why::Metered)),
+    );
+    let chrome = &view(&state, "").apps[2];
+    assert_eq!(chrome.line.as_str(), "Waiting for an unmetered connection");
+    assert!(!chrome.ready && chrome.bar.is_none());
 }
 
 #[test]

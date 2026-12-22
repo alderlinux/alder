@@ -1,10 +1,11 @@
 # shellcheck shell=bash
 # When a background download may run (#1312, #1361). Sourced by alder-update-stage (the system
-# image) and alder-flatpak-update (apps), so the two can never disagree. The caller sets
-# `skipping` to the words that start its message. A skipped run exits 0: the timer comes again.
+# image), alder-flatpak-preinstall and alder-flatpak-update (apps), so they can never disagree. The caller sets
+# `skipping` to the words that start its message. A skipped run exits 0, because a timer comes
+# again; a caller that is retried on failure sets `skip_status`.
 # The rules are tested by image/check-update-stage.sh.
 
-skip() { echo "$skipping: $*"; exit 0; }
+skip() { echo "$skipping: $*"; exit "${skip_status:-0}"; }
 prop() { busctl get-property "$@" 2>/dev/null | cut -d' ' -f2; }   # "u 4" -> 4
 
 # No connection, a metered one, or battery under 40%: skip. A service that does not answer

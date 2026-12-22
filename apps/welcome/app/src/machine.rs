@@ -32,23 +32,31 @@ pub fn installed(key: AppKey) -> Option<gio::AppInfo> {
 }
 
 /// How one app stands now. An app that is not installed is on its way from Flathub when there is
-/// a network (the first-run unit tries again every minute), and waits for one when there is not.
-pub fn status(key: AppKey, network_up: bool) -> Status {
+/// an unmetered network (the first-run unit keeps trying), and waits for one when there is not.
+pub fn status(key: AppKey, network_up: bool, metered: bool) -> Status {
     if installed(key).is_some() {
         Status::Ready
     } else if key == AppKey::Terminal {
         // The terminal is the image's own, not a download: it is not "installing".
         Status::Waiting(Why::Queued)
-    } else if network_up {
-        Status::Installing { done: 0, total: 0 }
-    } else {
+    } else if !network_up {
         Status::Waiting(Why::NoNetwork)
+    } else if metered {
+        Status::Waiting(Why::Metered)
+    } else {
+        Status::Installing { done: 0, total: 0 }
     }
 }
 
 /// Whether the network is there.
 pub fn network_up() -> bool {
     gio::NetworkMonitor::default().is_network_available()
+}
+
+/// Whether the connection is one to spare. NetworkManager's answer, as the download rules of the
+/// image read it (`/usr/libexec/alder-download-rules`).
+pub fn network_metered() -> bool {
+    gio::NetworkMonitor::default().is_network_metered()
 }
 
 /// The version line of the running system, from `os-release(5)`. Empty when neither file can be

@@ -10,4 +10,5 @@ skipping="not updating apps"
 source /usr/libexec/alder-download-rules
 skip_unless_welcome
 
-exec flatpak update --system --noninteractive
+# Not at the same time as the first install of the default apps: they would fetch the same runtimes.
+exec flock /run/alder-flatpak.lock flatpak update --system --noninteractive

@@ -43,9 +43,22 @@ echo sha256:new
 STUB
 cat > "$work/flatpak" <<'STUB'
 #!/bin/sh
+case "$1" in
+  list) [ -e /tmp/installed ] && cat /tmp/installed; exit 0 ;;
+  preinstall)
+    echo "FLATPAK $*"
+    # As the real one without a remote: nothing is done, and it exits 0.
+    [ -z "${FETCHES-}" ] || for r in $FETCHES; do echo "$r" >> /tmp/installed; done
+    exit ${UPGRADE_EXIT:-0} ;;
+esac
 echo "FLATPAK $*"; exit ${UPGRADE_EXIT:-0}
 STUB
-chmod +x "$work"/{busctl,bootc,skopeo,flatpak}
+cat > "$work/ostree" <<'STUB'
+#!/bin/sh
+echo "${RECORDED-}"
+STUB
+chmod +x "$work"/{busctl,bootc,skopeo,flatpak,ostree}
+printf '[Flatpak Preinstall org.example.One]\nBranch=stable\n[Flatpak Preinstall org.example.Two]\nBranch=1\nIsRuntime=true\n' > "$work/test.preinstall"
 
 run() { # run <upgrade|skip|fail> <what> [VAR=value...]
   local want=$1 what=$2 out rc=0; shift 2
@@ -90,4 +103,30 @@ apps skip "a metered connection" METERED=1
 apps skip "a connection guessed metered" METERED=3
 apps skip "on battery at 39%" BATTERY=true LEVEL=39
 apps fail "flatpak fails" UPGRADE_EXIT=1
+# The first install of the default apps (#1432). `flatpak preinstall` exits 0 without a remote, so
+# the script decides by what is installed; a failure is what makes the unit try again.
+one=app/org.example.One/x86_64/stable two=runtime/org.example.Two/x86_64/1
+mkdir "$work/empty"
+first() { # first <exit> <pattern> <what> [VAR=value...]
+  local want=$1 pattern=$2 what=$3 out rc=0; shift 3
+  local env=(); for kv in "$@"; do env+=(-e "$kv"); done
+  out=$(podman run --rm -v "$work:/stubs:ro,Z" -v "$work/empty:/usr/share/flatpak/preinstall.d:ro,Z" \
+        -v "$work/test.preinstall:/etc/flatpak/preinstall.d/test.preinstall:ro,Z" "${env[@]}" "$img" \
+        bash -c 'PATH=/stubs:$PATH; export STATE_DIRECTORY=/tmp
+          for r in ${HAVE-}; do echo "$r" >> /tmp/installed; done
+          /usr/libexec/alder-flatpak-preinstall; rc=$?
+          [ -z "${AGAIN-}" ] || { echo AGAIN; /usr/libexec/alder-flatpak-preinstall; rc=$?; }
+          exit $rc' 2>&1) || rc=$?
+  [[ $rc == "$want" ]] && grep -qE "$pattern" <<<"$out" || fail "first install, $what: expected exit $want and /$pattern/, got exit $rc: $out"
+  echo "ok: first install, $what: ${out//$'\n'/ | }"
+}
+first 75 "still missing.*$one $two" "flatpak does nothing and exits 0"
+first 0 "the default apps are installed" "everything arrives" "FETCHES=org.example.One/x86_64/stable org.example.Two/x86_64/1"
+first 75 "still missing.*$two" "one of two arrives" FETCHES=org.example.One/x86_64/stable
+first 1 "FLATPAK preinstall" "flatpak fails part way" UPGRADE_EXIT=1
+first 75 "not installing the default apps yet: there is no network" "no connection" STATE=20
+first 75 "the connection is metered" "a metered connection" METERED=1
+first 75 "on battery at 39%" "on battery" BATTERY=true LEVEL=39
+first 0 "the default apps are installed" "one removed by the user stays removed" HAVE=org.example.Two/x86_64/1 "RECORDED=$one;$two;" METERED=1
+first 0 "AGAIN$" "nothing runs again once done" "HAVE=org.example.One/x86_64/stable org.example.Two/x86_64/1" AGAIN=1
 echo "ok: updates are staged in the background and never restart the machine, and apps update under the same rules"

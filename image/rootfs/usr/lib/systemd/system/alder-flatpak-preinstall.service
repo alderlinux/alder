@@ -9,8 +9,9 @@ StartLimitIntervalSec=0
 
 [Service]
 # Type=simple, not oneshot: the unit counts as started at once, so graphical.target (and the login
-# screen) never waits for a download. Offline, flatpak fails quickly and the unit tries again every
-# minute until the network is there; the apps then arrive without anyone doing anything.
+# screen) never waits for a download. The script fails for as long as an app is missing (offline,
+# metered, low battery, an interrupted download) and the unit tries again, after a minute at first
+# and every five minutes at most; the apps then arrive without anyone doing anything.
 Type=simple
 # Flathub is also added when the image is built, but /var is not rewritten by an update, so a
 # machine that was installed before a change gets the remote here. The dash ignores a failure.
@@ -22,9 +23,12 @@ Type=simple
 ExecStartPre=-/usr/bin/flatpak remote-delete --system --force fedora
 ExecStartPre=-/usr/bin/flatpak remote-delete --system --force fedora-testing
 ExecStartPre=-/usr/bin/flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-ExecStart=/usr/bin/flatpak preinstall --system --noninteractive
+ExecStart=/usr/libexec/alder-flatpak-preinstall
+StateDirectory=alder
 Restart=on-failure
 RestartSec=60
+RestartSteps=5
+RestartMaxDelaySec=5min
 Nice=19
 IOSchedulingClass=idle
 CPUSchedulingPolicy=idle

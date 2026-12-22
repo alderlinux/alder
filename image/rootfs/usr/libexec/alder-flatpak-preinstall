@@ -1,0 +1,55 @@
+#!/usr/bin/bash
+# Install the default Flatpak apps (issues 138, 1432). Run as root by
+# alder-flatpak-preinstall.service, which runs it again for as long as it fails.
+#
+# `flatpak preinstall` exits 0 with "Nothing to do" when it cannot reach a remote, so its status
+# says nothing. Success here means that every listed ref is installed, or was installed once and
+# then removed by the user (Flatpak's own "preinstalled" record). Once that is so, a stamp of the
+# lists is kept and nothing runs again until an image changes them.
+set -euo pipefail
+
+skipping="not installing the default apps yet"
+skip_status=75
+# shellcheck source=alder-download-rules
+source /usr/libexec/alder-download-rules
+
+stamp=${STATE_DIRECTORY:-/var/lib/alder}/flatpak-preinstalled
+shopt -s nullglob
+lists=(/usr/share/flatpak/preinstall.d/*.preinstall /etc/flatpak/preinstall.d/*.preinstall)
+sum=$(cat /dev/null "${lists[@]}" | sha256sum)
+[[ "$(cat "$stamp" 2>/dev/null)" != "$sum" ]] || exit 0
+
+# The refs the lists ask for, one per line: a later file's group replaces an earlier one, and
+# `Install=false` takes a ref out.
+wanted() {
+  awk -v arch="$(uname -m)" '
+    /^\[Flatpak Preinstall .*\]$/ { n = $0; sub(/^\[Flatpak Preinstall /, "", n); sub(/\]$/, "", n)
+      kind[n] = "app"; branch[n] = "master"; off[n] = 0; next }
+    /^\[/ { n = "" }
+    n != "" && /^Branch=/ { branch[n] = substr($0, 8) }
+    n != "" && $0 == "IsRuntime=true" { kind[n] = "runtime" }
+    n != "" && $0 == "Install=false" { off[n] = 1 }
+    END { for (n in kind) if (!off[n]) print kind[n] "/" n "/" arch "/" branch[n] }
+  ' /dev/null "${lists[@]}" | sort
+}
+
+# The wanted refs that are neither installed nor recorded as preinstalled (removed since).
+missing() {
+  local installed recorded ref
+  installed=$(flatpak list --system --all --columns=ref)
+  recorded=$(ostree config --repo=/var/lib/flatpak/repo get core.xa.preinstalled 2>/dev/null || true)
+  for ref in $(wanted); do
+    grep -qx "${ref#*/}" <<<"$installed" || [[ ";$recorded;" == *";$ref;"* ]] || echo "$ref"
+  done
+}
+
+left=$(missing)
+[[ -z "$left" ]] || skip_unless_welcome
+flock /run/alder-flatpak.lock flatpak preinstall --system --noninteractive
+left=$(missing)
+if [[ -n "$left" ]]; then
+  echo "still missing, will try again: ${left//$'\n'/ }" >&2
+  exit 75
+fi
+echo "$sum" >"$stamp"
+echo "the default apps are installed"

@@ -478,6 +478,36 @@ apps_present() { # apps_present <what>
   log "   $want are installed"
 }
 
+# The default apps keep coming until they are there, and only then (#1432): an app the user removed
+# stays removed, and one that could not be fetched arrives by itself once Flathub answers again.
+check_default_apps_retry() { # check_default_apps_retry <what>
+  local app=org.gnome.Characters ref
+  ref=$("${SSH[@]}" "flatpak info --system --show-ref $app") || fail "$1: $app is not installed"
+  vm_sudo flatpak uninstall --system --noninteractive $app >/dev/null || fail "$1: could not remove $app"
+  vm_sudo rm /var/lib/alder/flatpak-preinstalled || fail "$1: a finished first install left no stamp"
+  vm_sudo systemctl restart alder-flatpak-preinstall
+  preinstall_done "$1: with $app removed by the user"
+  ! "${SSH[@]}" "flatpak info --system $app" >/dev/null 2>&1 || fail "$1: the removed $app was installed again"
+  # Now make it an app that never arrived, with Flathub out of reach.
+  vm_sudo "bash -c 'v=\$(ostree config --repo=/var/lib/flatpak/repo get core.xa.preinstalled); v=\$(echo \"\$v\" | sed \"s|$ref;||\"); ostree config --repo=/var/lib/flatpak/repo set core.xa.preinstalled \"\$v\"; rm /var/lib/alder/flatpak-preinstalled; cp /etc/hosts /root/hosts.drill; echo 127.0.0.1 dl.flathub.org flathub.org >> /etc/hosts; systemctl restart alder-flatpak-preinstall'" \
+    || fail "$1: could not take Flathub away"
+  sleep 30
+  vm_sudo journalctl -u alder-flatpak-preinstall -b --no-pager | grep -q "still missing.*$app" \
+    || { vm_sudo journalctl -u alder-flatpak-preinstall -b --no-pager | tail -20; fail "$1: without Flathub the unit did not say that $app is missing"; }
+  vm_sudo cp /root/hosts.drill /etc/hosts
+  preinstall_done "$1: with Flathub back"
+  "${SSH[@]}" "flatpak info --system $app" >/dev/null 2>&1 || fail "$1: $app did not arrive once Flathub was back"
+  log "   $1: a removed default app stays removed; one that could not be fetched arrives by itself"
+}
+preinstall_done() { # preinstall_done <what>: the unit ran to success and stopped
+  for _ in $(seq 1 90); do   # up to 15 minutes: the unit waits at most five between tries
+    [[ "$("${SSH[@]}" 'systemctl show -p SubState -p Result --value alder-flatpak-preinstall' | tr '\n' ' ')" == *success*dead* ]] \
+      || [[ "$("${SSH[@]}" 'systemctl show -p SubState -p Result --value alder-flatpak-preinstall' | tr '\n' ' ')" == *dead*success* ]] && return 0
+    sleep 10
+  done
+  vm_sudo journalctl -u alder-flatpak-preinstall -b --no-pager | tail -20
+  fail "$1: alder-flatpak-preinstall did not finish"
+}
 # Apps update themselves (#1361). One preinstalled app is put back one commit and left running; the
 # image's timer must bring it to Flathub's newest without ending it, and its next start runs that.
 APP_TO_UPDATE=org.gnome.clocks
@@ -575,6 +605,7 @@ log "   alder-log reaches the journal (#605)"
 # After the journal check, which needs org.freedesktop.Notifications to stay free once notifyd is
 # stopped: with a Flatpak app having run in the session it does not.
 check_app_updates "image A"
+check_default_apps_retry "image A"
 
 log "3. publish B as :dev; the update timer refuses it unsigned and stages it signed"
 command -v cosign >/dev/null || fail "cosign is needed to sign image B"

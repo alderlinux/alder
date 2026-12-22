@@ -76,6 +76,8 @@ impl AppKey {
 pub enum Why {
     /// There is no network.
     NoNetwork,
+    /// The connection is metered, and the first-run unit does not download over one.
+    Metered,
     /// It is next in line.
     Queued,
 }
