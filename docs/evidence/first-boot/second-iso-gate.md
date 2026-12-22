@@ -48,7 +48,7 @@ An installed system reports the digest `sha256:bc06f078...`, the image manifest 
 - Groves opened from the launcher stayed open for more than a minute; Files, Groves and Terminal started over D-Bus did too. An Ubuntu grove was created, [showed its update count](second-iso/grove.png), and Open terminal landed inside it.
 - Files: a [USB stick](second-iso/files-usb.png) (emulated) appears and ejects; no eject or unmount for home, root, `/boot` or the EFI partition. A 200 MB copy finished, with a matching hash, after its window was closed (#975). Bookmarks: add with Ctrl+D, their menu, and they survive a restart. Cut and paste, drag and drop, and Trash restore, delete and empty passed in the rehearsal and were not repeated.
 - Terminal: bracketed paste holds a pasted two-line command at the prompt. Twenty tabs for five minutes: resident memory 329, 333, then 329 MB, and closing the window left no shells.
-- Wi-Fi: a protected network joined through Quick Settings (which opens System Settings) is stored system-wide and reconnected after three restarts with no prompt.
+- Wi-Fi: a protected network joined through Quick Settings (which opens System Settings) is stored system-wide and reconnected after two restarts with no prompt.
 - Dark style from Quick Settings changes the shell and the colour scheme. Welcome's "Make it yours" opens System Settings at Colors.
 - Welcome: turning it off holds after a restart; turning it on brings it back.
 - A file chooser opened by an app is grouped under that app in the taskbar.
@@ -75,7 +75,7 @@ Seen and not filed: a restart with a grove running waits up to about 45 seconds 
 
 ## Rehearsal (ISO `testing-34d7bff64c3d`)
 
-Artifacts verified; update from the first public ISO, onwards to the next signed build, unsigned image refused and rollback, with home intact; two-disk install with the other disk byte-identical; Welcome opt-out across a cold boot, with a second account still seeing Welcome. It found #1426, #1430 and #1432. These results are not candidate results.
+Artifacts verified; update from the first public ISO, onwards to the next signed build, unsigned image refused and rollback, with home intact; two-disk install with the other disk byte-identical; Welcome opt-out across a cold boot, with a second account still seeing Welcome (on a later build). It found #1426, #1430 and #1432. These results are not candidate results.
 
 ## Not run
 
