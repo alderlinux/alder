@@ -84,7 +84,59 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
         swatch = app("swatch")?,
         tick_lg = app("icon-sm")?,
     );
-    Ok(layout + &swatches)
+    let knob = if dark {
+        "@alder-ink"
+    } else {
+        "@alder-accent-ink"
+    };
+    let shade = hex(palette.get("shadow"));
+    let devices = format!(
+        r#"
+.settings .list button.device {{ padding: 0; border-radius: 0; background: none; box-shadow: none; }}
+.settings .list button.device:first-child {{ border-radius: {card}px {card}px 0 0; }}
+.settings .list button.device + button.device, .settings .list button.device + .list-row {{ border-top: 1px solid @alder-hairline; }}
+.settings .list button.device:hover {{ background: @alder-fill-1; }}
+.settings .list button.device > .list-row {{ min-height: {device}px; border: none; }}
+.settings button .hint {{ font-weight: 400; }}
+.settings .list-row.tight {{ min-height: {tight}px; }}
+.settings .glyph {{ border-radius: {control}px; background: @alder-fill-2; color: @alder-ink-2; }}
+.settings .glyph.busy {{ background: @alder-accent-soft; color: @alder-accent-text; }}
+.settings scale {{ padding: 0; min-height: {knob_side}px; }}
+.settings scale trough {{ min-height: {track}px; border-radius: {pill}px; background: @alder-fill-3; border: none; }}
+.settings scale highlight {{ background: @alder-accent; border-radius: {pill}px; border: none; }}
+.settings scale.balance highlight {{ background: none; }}
+.settings scale slider {{ min-width: {knob_side}px; min-height: {knob_side}px; margin: -{pull}px; border-radius: {pill}px; background: {knob}; border: none; box-shadow: 0 1px 4px alpha({shade}, 0.3); }}
+.settings .number {{ color: @alder-ink-2; font-size: {small}px; font-feature-settings: "tnum"; }}
+.settings button.mute {{ padding: 0; min-width: {radio}px; min-height: {radio}px; background: none; box-shadow: none; color: @alder-ink-2; }}
+.settings progressbar.level trough, .settings progressbar.level progress {{ min-height: {track}px; border-radius: {pill}px; border: none; }}
+.settings progressbar.level trough {{ background: @alder-fill-3; }}
+.settings progressbar.level progress {{ background: @alder-accent; }}
+.settings .segmented {{ padding: {xxs}px; border-radius: {control}px; background: @alder-fill-2; }}
+.settings .segmented button {{ background: none; box-shadow: none; border: none; color: @alder-ink-2; font-weight: 540; min-height: {segment}px; padding: 0 {md}px; border-radius: {chip}px; }}
+.settings .segmented button.on {{ background: {on}; color: @alder-ink; }}
+.settings button.device:focus-visible, .settings button.mute:focus-visible, .settings .segmented button:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: -2px; }}
+"#,
+        card = tokens.radius("card"),
+        control = tokens.radius("control"),
+        chip = tokens.radius("chip"),
+        pill = tokens.radius("pill"),
+        device = app("settings-row-height")? + space("1")?,
+        tight = app("settings-row-tight")?,
+        track = app("slider-track")?,
+        knob_side = app("slider-knob")?,
+        pull = (app("slider-knob")? - app("slider-track")?) / 2.0,
+        small = tokens.type_size("small"),
+        radio = app("radio")?,
+        xxs = space("1")? / 2.0,
+        md = space("3")?,
+        segment = app("settings-glyph")? - space("1")? / 2.0,
+        on = if dark {
+            "@alder-fill-3"
+        } else {
+            "@alder-paper-raised"
+        },
+    );
+    Ok(layout + &devices + &swatches)
 }
 
 #[cfg(test)]

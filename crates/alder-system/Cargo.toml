@@ -15,3 +15,4 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-shell-model = { path = "../alder-shell-model" }
 gio = "0.22"
 glib = "0.22"
+serde_json = "1"

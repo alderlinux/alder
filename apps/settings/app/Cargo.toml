@@ -27,4 +27,5 @@ alder-ui = { path = "../../../crates/alder-ui" }
 alder-view = { path = "../../../crates/alder-view" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
 alder-config-gio = { path = "../../../crates/alder-config-gio" }
+alder-system = { path = "../../../crates/alder-system" }
 libadwaita = { version = "0.9", features = ["v1_5"] }

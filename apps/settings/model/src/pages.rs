@@ -4,6 +4,7 @@ use alder_view::{
     EmptyState, IconName, Label, Lead, Row, RowId, Section, Sidebar, Text, Trailing, ViewError,
 };
 
+use crate::sound::{self, Sound};
 use crate::{Appearance, State, appearance};
 
 /// A page of Settings.
@@ -137,6 +138,8 @@ impl Page {
 pub enum Body {
     /// The Appearance page.
     Appearance(Box<Appearance>),
+    /// The Sound page.
+    Sound(Box<Sound>),
     /// A page that is not written yet.
     Empty(EmptyState),
 }
@@ -193,15 +196,32 @@ pub fn view(state: &State) -> Result<View, ViewError> {
         sections,
         Some(RowId::new(state.page.id())?),
     )?;
-    let body = if state.page == Page::Appearance {
-        Body::Appearance(Box::new(appearance::view(state)?))
-    } else {
-        Body::Empty(EmptyState {
+    let body = match state.page {
+        Page::Appearance => Body::Appearance(Box::new(appearance::view(state)?)),
+        Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
+        Page::Network
+        | Page::Bluetooth
+        | Page::Sharing
+        | Page::Displays
+        | Page::Printers
+        | Page::Power
+        | Page::DeskAndTaskbar
+        | Page::Notifications
+        | Page::WindowsAndWorkspaces
+        | Page::Keyboard
+        | Page::MouseAndTouchpad
+        | Page::Apps
+        | Page::PrivacyAndSecurity
+        | Page::Accounts
+        | Page::Backup
+        | Page::SystemUpdates
+        | Page::Firmware
+        | Page::About => Body::Empty(EmptyState {
             icon: IconName::new(state.page.icon())?,
             title: Text::new(state.page.title()),
             body: Some(Text::new("This page is not written yet.")),
             actions: Vec::new(),
-        })
+        }),
     };
     Ok(View {
         sidebar,

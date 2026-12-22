@@ -261,6 +261,13 @@
   --app-settings-clamp: 700px;
   --app-settings-group-gap: 20px;
   --app-settings-row-height: 54px;
+  --app-settings-row-tight: 44px;
+  --app-settings-slider: 300px;
+  --app-settings-name-width: 168px;
+  --app-settings-value-width: 40px;
+  --app-settings-glyph: 30px;
+  --app-slider-track: 6px;
+  --app-slider-knob: 18px;
   --app-settings-preview-width: 211px;
   --app-settings-preview-height: 118px;
   --app-swatch: 26px;

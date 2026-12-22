@@ -1,12 +1,15 @@
 //! The window: the sidebar, the header and the selected page, rebuilt from the model's view after
 //! every event. The focused control keeps the focus, by name.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use alder_config_gio::Store;
+use alder_settings_model::sound::{DeviceId, SoundCommand, SoundEvent, SoundPort};
 use alder_settings_model::{self as model, Body, Command, Event, Page, State};
+use alder_system::sound::{self as server, Running};
 use alder_tokens::Tokens;
 use alder_ui::widgets::{self, WindowAction};
 use alder_view::{Header, HeaderForm, IconName, RowId, Text, ViewError};
@@ -15,6 +18,8 @@ use libadwaita::gtk::prelude::*;
 use libadwaita::{self as adw, gio, glib, prelude::*};
 
 use crate::page::{self, Send};
+use crate::sound::Machine;
+use crate::sound_page;
 
 struct Screen {
     window: adw::ApplicationWindow,
@@ -22,7 +27,37 @@ struct Screen {
     /// The real configuration, absent for a fixture. Only read here; writing is #414.
     store: Option<Store>,
     state: RefCell<State>,
+    sound: SoundLink,
 }
+
+/// The Sound page's hold on the machine: nothing is held while another page shows.
+#[derive(Default)]
+struct SoundLink {
+    /// Absent for a fixture.
+    machine: Option<Machine>,
+    changes: RefCell<Option<Running>>,
+    meter: RefCell<Option<(DeviceId, Running)>>,
+    live: RefCell<Option<sound_page::Live>>,
+    /// A read is already on its way.
+    reading: Cell<bool>,
+}
+
+thread_local! {
+    /// The open window, for reports that arrive from the sound server's threads.
+    static SCREEN: RefCell<Weak<Screen>> = const { RefCell::new(Weak::new()) };
+}
+
+/// Runs `f` on the main loop with the window, if it is still there. Callable from any thread.
+fn on_screen(f: impl FnOnce(&Rc<Screen>) + std::marker::Send + 'static) {
+    glib::idle_add_once(move || {
+        if let Some(screen) = SCREEN.with(|s| s.borrow().upgrade()) {
+            f(&screen);
+        }
+    });
+}
+
+/// How long changes are gathered before the server is asked once.
+const SETTLE: Duration = Duration::from_millis(60);
 
 /// The sidebar's top line: search, the app's name and the menu. Neither button does anything yet.
 fn side_head() -> Result<gtk::Widget, ViewError> {
@@ -136,9 +171,20 @@ fn focused(window: &adw::ApplicationWindow) -> Option<String> {
     let mut at = gtk::prelude::GtkWindowExt::focus(window);
     while let Some(widget) = at {
         let name = widget.widget_name();
-        if ["page-", "style-", "accent-", "frost", "wallpaper"]
-            .iter()
-            .any(|prefix| name.starts_with(prefix))
+        if [
+            "page-",
+            "style-",
+            "accent-",
+            "frost",
+            "wallpaper",
+            "output-",
+            "input-",
+            "test",
+            "tone-",
+            "balance",
+        ]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
         {
             return Some(name.to_string());
         }
@@ -160,7 +206,24 @@ impl Screen {
                 }
             });
         });
+        // The same Sound page with other numbers keeps its widgets.
+        if let Body::Sound(page) = &view.body
+            && self
+                .sound
+                .live
+                .borrow()
+                .as_ref()
+                .is_some_and(|l| l.fits(page))
+        {
+            return Ok(());
+        }
+        let mut live = None;
         let content = match &view.body {
+            Body::Sound(page) => {
+                let (content, handles) = sound_page::build(page, &self.tokens, &send);
+                live = Some(handles);
+                content
+            }
             Body::Appearance(page) => page::appearance(page, &self.tokens, &send),
             Body::Empty(empty) => widgets::empty_state(empty, |_| {}),
         };
@@ -171,6 +234,7 @@ impl Screen {
             &content,
         );
         frame.add_css_class("settings");
+        *self.sound.live.borrow_mut() = live;
         let had = focused(&self.window);
         self.window.set_content(Some(&frame));
         if let Some(widget) = had.and_then(|name| find(&frame, &name)) {
@@ -180,17 +244,116 @@ impl Screen {
     }
 
     fn apply(self: &Rc<Self>, event: Event) {
+        let level = matches!(event, Event::Sound(SoundEvent::Level(_)));
+        let heard = matches!(event, Event::Sound(SoundEvent::Heard(_)));
+        let selected = matches!(event, Event::Select(_));
         let (next, command) = model::step(self.state.borrow().clone(), event);
         *self.state.borrow_mut() = next;
         self.carry_out(command);
+        if level {
+            self.show_sound(|live, page| live.show_level(page));
+            return;
+        }
         if let Err(error) = self.render() {
             tracing::error!(%error, "cannot draw Settings");
         }
+        // Sliders follow the machine only when it speaks, so a drag is never pulled back.
+        if heard {
+            self.show_sound(|live, page| live.show(page));
+        }
+        if selected {
+            self.hold_sound();
+        }
+        self.hold_meter();
+    }
+
+    fn show_sound(&self, show: impl FnOnce(&sound_page::Live, &model::sound::Sound)) {
+        if let Some(live) = self.sound.live.borrow().as_ref()
+            && let Ok(view) = model::view(&self.state.borrow())
+            && let Body::Sound(page) = &view.body
+        {
+            show(live, page);
+        }
+    }
+
+    /// Listens to the sound server while the Sound page shows.
+    fn hold_sound(self: &Rc<Self>) {
+        if self.sound.machine.is_none() {
+            return;
+        }
+        if self.state.borrow().page() != Page::Sound {
+            self.sound.changes.take();
+            return;
+        }
+        if self.sound.changes.borrow().is_none() {
+            *self.sound.changes.borrow_mut() =
+                server::subscribe(|| on_screen(|screen| screen.read_sound()));
+            self.read_sound();
+        }
+    }
+
+    /// Measures the microphone the model says may be measured.
+    fn hold_meter(&self) {
+        let wanted = {
+            let state = self.state.borrow();
+            (self.sound.machine.is_some() && state.page() == Page::Sound)
+                .then(|| state.sound().meter().cloned())
+                .flatten()
+        };
+        let mut meter = self.sound.meter.borrow_mut();
+        if meter.as_ref().map(|(id, _)| id) == wanted.as_ref() {
+            return;
+        }
+        *meter = None;
+        *meter = wanted.and_then(|id| {
+            let running = server::listen(|level| {
+                on_screen(move |screen| {
+                    screen.apply(Event::Sound(SoundEvent::Level(level)));
+                });
+            })?;
+            Some((id, running))
+        });
+    }
+
+    /// Asks the sound server soon, once for however many changes arrive meanwhile.
+    fn read_sound(self: &Rc<Self>) {
+        if self.sound.reading.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(SETTLE, move || {
+            let Some(screen) = weak.upgrade() else {
+                return;
+            };
+            screen.sound.reading.set(false);
+            if let Some(machine) = &screen.sound.machine
+                && screen.state.borrow().page() == Page::Sound
+            {
+                let heard = machine.read();
+                screen.apply(Event::Sound(SoundEvent::Heard(heard)));
+            }
+        });
     }
 
     fn carry_out(self: &Rc<Self>, command: Command) {
         match command {
             Command::None => {}
+            Command::Sound(command) => {
+                // A fixture has no machine: its page changes nothing.
+                let Some(machine) = &self.sound.machine else {
+                    return;
+                };
+                machine.apply(&command);
+                if matches!(command, SoundCommand::PlayTone(_)) && !machine.playing() {
+                    let weak = Rc::downgrade(self);
+                    glib::idle_add_local_once(move || {
+                        if let Some(screen) = weak.upgrade() {
+                            screen.apply(Event::Sound(SoundEvent::ToneEnded));
+                        }
+                    });
+                }
+                self.read_sound();
+            }
             Command::Write(change) => {
                 tracing::info!(
                     ?change,
@@ -252,10 +415,17 @@ pub fn open(
     let screen = Rc::new(Screen {
         window: window.clone(),
         tokens,
+        sound: SoundLink {
+            machine: store.is_some().then(Machine::default),
+            ..SoundLink::default()
+        },
         store,
         state: RefCell::new(state),
     });
+    SCREEN.with(|s| *s.borrow_mut() = Rc::downgrade(&screen));
     screen.render()?;
+    screen.show_sound(|live, page| live.show(page));
+    screen.hold_sound();
     // The window keeps its screen: the widgets hold only weak links to it. The stylesheet
     // alone follows a change of scheme, so nothing here is drawn again for one.
     let held = RefCell::new(Some(screen));

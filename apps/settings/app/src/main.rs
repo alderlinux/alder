@@ -1,11 +1,14 @@
-//! Alder Settings (#413): the sidebar of pages and the Appearance page of
-//! `13-settings-appearance`. It shows what `appearance.toml` says and changes nothing yet (#414).
+//! Alder Settings (#413): the sidebar of pages, the Appearance page of
+//! `13-settings-appearance`, which shows what `appearance.toml` says and changes nothing yet
+//! (#414), and the Sound page of `21d-settings-sound` (#416).
 //!
-//! `alder-settings [--scheme system|light|dark]`; with the `fixture` feature also
+//! `alder-settings [--scheme system|light|dark] [--page <id>]`; with the `fixture` feature also
 //! `--fixture <name>`.
 
 mod page;
 mod preview;
+mod sound;
+mod sound_page;
 mod style;
 mod window;
 
@@ -18,17 +21,20 @@ use libadwaita::prelude::*;
 use libadwaita::{self as adw, gtk};
 
 const APP_ID: &str = "dev.alderlinux.Settings";
-const USAGE: &str = "usage: alder-settings [--scheme system|light|dark]";
+const USAGE: &str = "usage: alder-settings [--scheme system|light|dark] [--page <id>]";
 
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
+    /// The page to open on.
+    page: Option<model::Page>,
     #[cfg(feature = "fixture")]
     fixture: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut scheme = AppScheme::System;
+    let mut page = None;
     #[cfg(feature = "fixture")]
     let mut fixture = None;
     let mut it = args.iter();
@@ -41,6 +47,13 @@ fn parse(args: &[String]) -> Result<Options, String> {
                     Some("dark") => AppScheme::Dark,
                     other => return Err(format!("--scheme: unknown scheme {other:?}")),
                 }
+            }
+            "--page" => {
+                let id = it.next().ok_or("--page: missing name")?;
+                page = Some(
+                    model::Page::from_id(id)
+                        .ok_or_else(|| format!("--page: unknown page {id:?}"))?,
+                );
             }
             #[cfg(feature = "fixture")]
             "--fixture" => {
@@ -59,6 +72,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
     }
     Ok(Options {
         scheme,
+        page,
         #[cfg(feature = "fixture")]
         fixture,
     })
@@ -75,6 +89,10 @@ fn first(options: &Options) -> (model::State, Option<Store>) {
     let store = Store::open();
     let home = std::env::var("HOME").unwrap_or_default();
     let (state, _) = model::step(model::State::new(home), model::report(&store));
+    let state = match options.page {
+        Some(page) => model::step(state, model::Event::Select(page)).0,
+        None => state,
+    };
     (state, Some(store))
 }
 
@@ -104,6 +122,19 @@ fn install_style(tokens: &Tokens) {
         settings.connect_gtk_application_prefer_dark_theme_notify(move |_| {
             paint(&tokens, &provider);
         });
+    }
+}
+
+/// The mockups' app icons, for a fixture's rows in a build tree.
+#[cfg(feature = "fixture")]
+fn register_app_icons() {
+    if let Some(display) = gtk::gdk::Display::default() {
+        let theme = gtk::IconTheme::for_display(&display);
+        theme.add_search_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../design/assets/app-icons"
+        ));
+        theme.add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../data/icons"));
     }
 }
 
@@ -140,6 +171,7 @@ fn main() -> ExitCode {
         #[cfg(feature = "fixture")]
         if options.fixture.is_some() {
             alder_ui::widgets::register_dev_icons();
+            register_app_icons();
         }
         install_style(&tokens);
         let (state, store) = first(&options);

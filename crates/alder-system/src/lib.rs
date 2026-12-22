@@ -4,6 +4,8 @@
 //! a panel opens or something changed; nothing polls. A missing service is a reading of "absent",
 //! never an error the user sees.
 
+pub mod sound;
+
 use std::process::Command;
 
 use alder_shell_model::quick::{Battery, Bluetooth, Profile, Volume, Wifi};

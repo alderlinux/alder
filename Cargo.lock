@@ -570,6 +570,7 @@ dependencies = [
  "alder-domain",
  "alder-log",
  "alder-settings-model",
+ "alder-system",
  "alder-tokens",
  "alder-ui",
  "alder-view",
@@ -607,6 +608,7 @@ dependencies = [
  "alder-shell-model",
  "gio",
  "glib",
+ "serde_json",
  "tracing",
 ]
 
