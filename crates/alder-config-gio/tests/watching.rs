@@ -186,3 +186,49 @@ fn follow_calls_back_on_the_callers_main_context() {
     }
     assert_eq!(*seen.borrow(), [4]);
 }
+
+/// An idle desk's processes each follow a file or two; a follower that asked again every so often
+/// woke every one of them several times a second (#1459).
+#[test]
+fn following_leaves_an_idle_main_context_asleep_until_a_change() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let d = Disk::new();
+    put(&d.file(), &sized(3));
+    let ctx = glib::MainContext::new();
+    ctx.with_thread_default(|| {
+        let seen: Rc<RefCell<Vec<i64>>> = Rc::default();
+        let s2 = seen.clone();
+        let followed = d
+            .store
+            .follow(schema(), move |u| s2.borrow_mut().push(u.config.int(&SIZE)));
+        let dispatched = |for_how_long: Duration| {
+            let end = std::time::Instant::now() + for_how_long;
+            let mut n = 0;
+            while std::time::Instant::now() < end {
+                n += usize::from(ctx.iteration(false));
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            n
+        };
+        dispatched(Duration::from_millis(500)); // the follower starts
+        assert_eq!(
+            dispatched(Duration::from_secs(2)),
+            0,
+            "woke with nothing to do"
+        );
+        put(&d.file(), &sized(4));
+        assert!(dispatched(Duration::from_secs(2)) >= 1);
+        assert_eq!(*seen.borrow(), [4]);
+        drop(followed);
+        dispatched(Duration::from_millis(500)); // it sees that it was dropped
+        put(&d.file(), &sized(5));
+        assert_eq!(
+            dispatched(Duration::from_secs(1)),
+            0,
+            "a dropped follower still runs"
+        );
+        assert_eq!(*seen.borrow(), [4]);
+    })
+    .unwrap();
+}
