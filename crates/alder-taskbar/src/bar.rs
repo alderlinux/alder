@@ -512,8 +512,8 @@ fn wire_status(button: &gtk::Button, icons: &gtk::Box) {
                 icons.remove(&c);
             }
             for name in status_icons(&wifi, volume, battery) {
-                let img = gtk::Image::from_icon_name(name);
-                img.set_pixel_size(if name.starts_with("battery") {
+                let img = alder_ui::widgets::icon(&name);
+                img.set_pixel_size(if name.as_str().starts_with("battery") {
                     BATTERY_GLYPH
                 } else {
                     STATUS_GLYPH

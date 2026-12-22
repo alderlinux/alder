@@ -11,6 +11,7 @@ use alder_shell_model::quick::{
     dark_style_tile, dnd_tile, media_card, night_light_tile, profile_tile, wifi_tile,
 };
 use alder_system::System;
+use alder_view::{IconName, icon_name};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
@@ -97,6 +98,13 @@ pub struct Panel {
     editing: Cell<bool>,
     /// The user's session services: Do not disturb and Night light.
     session: Option<crate::session::Session>,
+}
+
+/// A glyph from Alder's icon set at the size `05-quick-settings` draws it.
+fn glyph(name: &IconName, px: i32) -> gtk::Image {
+    let image = alder_ui::widgets::icon(name);
+    image.set_pixel_size(px);
+    image
 }
 
 /// The app a control opens: the Settings app for the gear, a settings page for a tile's arrow.
@@ -427,15 +435,14 @@ impl Panel {
             let main = gtk::Button::new();
             main.add_css_class("qt-main");
             main.set_hexpand(true);
-            let ic = gtk::Image::from_icon_name(tile.icon);
-            ic.set_pixel_size(18);
+            let ic = glyph(&tile.icon, 18);
             main.set_child(Some(&ic));
             main.set_sensitive(tile.available);
             let pc = self.clone();
             main.connect_clicked(move |_| on_toggle(&pc));
             let chev = gtk::Button::new();
             chev.add_css_class("qt-chev");
-            chev.set_child(Some(&gtk::Image::from_icon_name("go-next-symbolic")));
+            chev.set_child(Some(&glyph(&icon_name!("chevron-right"), 15)));
             let pc = self.clone();
             chev.connect_clicked(move |_| {
                 open_settings(page);
@@ -488,7 +495,7 @@ impl Panel {
         if let Some(percent) = bright {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             row.add_css_class("qs-sl");
-            let sun = gtk::Image::from_icon_name("display-brightness-symbolic");
+            let sun = glyph(&icon_name!("sun"), 16);
             sun.add_css_class("qs-end");
             let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 1.0, 100.0, 1.0);
             scale.set_hexpand(true);
@@ -510,7 +517,7 @@ impl Panel {
             // The volume row has an arrow at its end: leave its room so the two sliders line up.
             let room = gtk::Button::new();
             room.add_css_class("qs-end");
-            room.set_child(Some(&gtk::Image::from_icon_name("go-next-symbolic")));
+            room.set_child(Some(&glyph(&icon_name!("chevron-right"), 16)));
             room.set_opacity(0.0);
             room.set_sensitive(false);
             row.append(&sun);
@@ -524,7 +531,7 @@ impl Panel {
         row.add_css_class("qs-sl");
         let mute = gtk::Button::new();
         mute.add_css_class("qs-end");
-        mute.set_child(Some(&gtk::Image::from_icon_name(r.volume.icon())));
+        mute.set_child(Some(&glyph(&r.volume.icon(), 16)));
         let pc = self.clone();
         mute.connect_clicked(move |_| {
             if !pc.fixture {
@@ -560,13 +567,13 @@ impl Panel {
         foot.add_css_class("qs-foot");
         if let Some(b) = r.battery {
             let (pct, rest) = b.lines();
-            foot.append(&gtk::Image::from_icon_name(b.icon()));
+            foot.append(&glyph(&b.icon(), 18));
             let p = gtk::Label::new(Some(&pct));
             p.add_css_class("pct");
             foot.append(&p);
             foot.append(&gtk::Label::new(Some(&rest)));
         } else {
-            foot.append(&gtk::Image::from_icon_name("battery-full-charged-symbolic"));
+            foot.append(&glyph(&icon_name!("zap"), 16));
             foot.append(&gtk::Label::new(Some("On mains power")));
         }
         let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -574,17 +581,16 @@ impl Panel {
         foot.append(&spacer);
         let settings = gtk::Button::new();
         settings.add_css_class("tool");
-        settings.set_child(Some(&gtk::Image::from_icon_name("emblem-system-symbolic")));
+        settings.set_child(Some(&glyph(&icon_name!("settings"), 16)));
         settings.set_tooltip_text(Some("Settings"));
         let pc = self.clone();
         settings.connect_clicked(move |_| {
             open_settings("");
             pc.set_open(false);
         });
-        foot.append(&settings);
         let edit = gtk::Button::new();
         edit.add_css_class("tool");
-        edit.set_child(Some(&gtk::Image::from_icon_name("document-edit-symbolic")));
+        edit.set_child(Some(&glyph(&icon_name!("pencil"), 15)));
         edit.set_tooltip_text(Some("Edit tiles"));
         let pc = self.clone();
         edit.connect_clicked(move |_| {
@@ -592,6 +598,7 @@ impl Panel {
             pc.refresh();
         });
         foot.append(&edit);
+        foot.append(&settings);
         foot.append(&self.power_button());
         self.body.append(&foot);
     }
@@ -612,11 +619,9 @@ impl Panel {
             r.append(&l);
             r
         };
-        let button = |label: &str, icon: Option<&str>| {
-            let b = match icon {
-                Some(i) => gtk::Button::from_icon_name(i),
-                None => gtk::Button::with_label(label),
-            };
+        let button = |label: &str, icon: IconName| {
+            let b = gtk::Button::new();
+            b.set_child(Some(&glyph(&icon, 16)));
             b.add_css_class("qs-end");
             b.set_tooltip_text(Some(label));
             b
@@ -626,17 +631,17 @@ impl Panel {
             for (label, icon, next) in [
                 (
                     "Move earlier",
-                    "go-up-symbolic",
+                    icon_name!("chevron-up"),
                     shifted(&shown, tile, Shift::Earlier),
                 ),
                 (
                     "Move later",
-                    "go-down-symbolic",
+                    icon_name!("chevron-down"),
                     shifted(&shown, tile, Shift::Later),
                 ),
-                ("Hide", "list-remove-symbolic", hidden_from(&shown, tile)),
+                ("Hide", icon_name!("minus"), hidden_from(&shown, tile)),
             ] {
-                let b = button(label, Some(icon));
+                let b = button(label, icon);
                 let pc = self.clone();
                 b.connect_clicked(move |_| pc.save_tiles(&next));
                 r.append(&b);
@@ -646,7 +651,7 @@ impl Panel {
         for tile in not_shown(&shown) {
             let r = row(tile);
             r.add_css_class("dim");
-            let b = button("Add", Some("list-add-symbolic"));
+            let b = button("Add", icon_name!("plus"));
             let (pc, next) = (self.clone(), shown_with(&shown, tile));
             b.connect_clicked(move |_| pc.save_tiles(&next));
             r.append(&b);
@@ -704,20 +709,21 @@ impl Panel {
         }
         card.append(&text);
         let buttons = [
-            ("media-skip-backward-symbolic", "Previous", "Previous"),
+            (icon_name!("skip-back"), "Previous", "Previous"),
             (
                 if p.playing {
-                    "media-playback-pause-symbolic"
+                    icon_name!("pause")
                 } else {
-                    "media-playback-start-symbolic"
+                    icon_name!("play")
                 },
                 if p.playing { "Pause" } else { "Play" },
                 "PlayPause",
             ),
-            ("media-skip-forward-symbolic", "Next", "Next"),
+            (icon_name!("skip-forward"), "Next", "Next"),
         ];
         for (icon, tip, method) in buttons {
-            let b = gtk::Button::from_icon_name(icon);
+            let b = gtk::Button::new();
+            b.set_child(Some(&glyph(&icon, 16)));
             b.add_css_class("qs-end");
             b.set_tooltip_text(Some(tip));
             let (pc, bus) = (self.clone(), p.bus.clone());
@@ -738,7 +744,7 @@ impl Panel {
     fn output_chooser(self: &Rc<Self>) -> gtk::MenuButton {
         let mb = gtk::MenuButton::new();
         mb.add_css_class("qs-end");
-        mb.set_icon_name("go-next-symbolic");
+        mb.set_child(Some(&glyph(&icon_name!("chevron-right"), 16)));
         mb.set_tooltip_text(Some("Sound output"));
         let pop = gtk::Popover::new();
         pop.add_css_class("qs-menu");
@@ -796,9 +802,7 @@ impl Panel {
     fn power_button(self: &Rc<Self>) -> gtk::MenuButton {
         let mb = gtk::MenuButton::new();
         mb.add_css_class("tool");
-        mb.set_child(Some(&gtk::Image::from_icon_name(
-            "system-shutdown-symbolic",
-        )));
+        mb.set_child(Some(&glyph(&icon_name!("power"), 16)));
         mb.set_tooltip_text(Some("Power"));
         let pop = gtk::Popover::new();
         pop.add_css_class("qs-menu");
