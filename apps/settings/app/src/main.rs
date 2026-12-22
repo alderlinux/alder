@@ -5,6 +5,7 @@
 //! `alder-settings [--scheme system|light|dark] [--page <id>]`; with the `fixture` feature also
 //! `--fixture <name>`.
 
+mod machine;
 mod pages;
 mod preview;
 mod sound;

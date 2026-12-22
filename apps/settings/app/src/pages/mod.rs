@@ -2,7 +2,9 @@
 //!
 //! A control that should keep the focus across a redraw is named with [`focus_name`].
 
+mod about;
 mod appearance;
+mod elsewhere;
 
 use std::rc::Rc;
 
@@ -35,6 +37,8 @@ pub fn content(
 ) -> (gtk::Widget, Option<sound_page::Live>) {
     let widget = match body {
         Body::Appearance(page) => appearance::draw(page, tokens, send),
+        Body::About(page) => about::draw(page, tokens, send),
+        Body::Elsewhere(page) => elsewhere::draw(page, tokens, send),
         Body::Sound(page) => {
             let (widget, live) = sound_page::build(page, tokens, send);
             return (widget, Some(live));

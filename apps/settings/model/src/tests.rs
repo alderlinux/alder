@@ -8,7 +8,9 @@ use crate::*;
 fn page(state: &State) -> Appearance {
     match view(state).unwrap().body {
         Body::Appearance(page) => *page,
-        _ => panic!("not the Appearance page"),
+        Body::Sound(_) | Body::About(_) | Body::Elsewhere(_) | Body::Empty(_) => {
+            panic!("not the Appearance page")
+        }
     }
 }
 
@@ -519,4 +521,83 @@ fn st1_the_property_catches_a_page_that_shows_the_click() {
     let acts = [Act::Click(Change::Frost(false))];
     assert!(play(&acts, step).is_ok());
     assert!(play(&acts, optimistic).is_err());
+}
+
+fn every_page() -> impl Iterator<Item = Page> {
+    Page::GROUPS.into_iter().flatten().copied()
+}
+
+#[test]
+fn every_page_is_written_or_mapped_or_says_it_is_neither() {
+    let nowhere: Vec<Page> = every_page().filter(|p| p.home() == Home::Nowhere).collect();
+    assert_eq!(
+        nowhere,
+        [
+            Page::Sharing,
+            Page::Printers,
+            Page::DeskAndTaskbar,
+            Page::Backup,
+            Page::SystemUpdates,
+            Page::Firmware
+        ],
+        "a page leaves this list when it is written or KDE's module is in the image"
+    );
+    for page in every_page() {
+        let (state, _) = step(fixtures::appearance_light(), Event::Select(page));
+        let command = step(state.clone(), Event::OpenModule).1;
+        match (page.home(), view(&state).unwrap().body) {
+            (Home::Written, Body::Appearance(_) | Body::Sound(_) | Body::About(_))
+            | (Home::Nowhere, Body::Empty(_)) => {
+                assert_eq!(command, Command::None, "{page:?}");
+            }
+            (Home::Module(module), Body::Elsewhere(row)) => {
+                assert!(module.split(' ').all(|m| m.starts_with("kcm_")), "{module}");
+                assert!(row.hint.as_str().contains(module));
+                assert_eq!(command, Command::OpenModule(page, module));
+            }
+            other => panic!("{page:?}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_module_that_will_not_start_says_so_until_the_page_is_left() {
+    let state = run(
+        fixtures::unwritten_page(),
+        Event::ModuleFailed(Page::Network),
+    );
+    let hint = |state: &State| match view(state).unwrap().body {
+        Body::Elsewhere(row) => row.hint.as_str().to_owned(),
+        other => panic!("{other:?}"),
+    };
+    assert!(hint(&state).contains("could not be started"));
+    let state = run(
+        run(state, Event::Select(Page::Sound)),
+        Event::Select(Page::Network),
+    );
+    assert_eq!(hint(&state), "Opens kcm_networkmanagement.");
+}
+
+#[test]
+fn about_reads_the_machine_each_time_it_is_shown() {
+    let (state, command) = step(fixtures::appearance_light(), Event::Select(Page::About));
+    assert_eq!(command, Command::ReadMachine);
+    let Body::About(bare) = view(&state).unwrap().body else {
+        panic!("not About");
+    };
+    assert!(bare.facts.is_empty() && bare.title.as_str() == "Alder");
+    let Body::About(page) = view(&fixtures::about()).unwrap().body else {
+        panic!("not About");
+    };
+    assert_eq!(page.title.as_str(), "Alder 26.12.1");
+    let facts: Vec<&str> = page.facts.iter().map(|f| f.value.as_str()).collect();
+    assert_eq!(
+        facts,
+        [
+            "Rowan\u{2019}s laptop",
+            "12 cores",
+            "32 GB",
+            "512 GB, 212 GB free"
+        ]
+    );
 }

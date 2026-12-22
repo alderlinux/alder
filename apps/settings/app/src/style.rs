@@ -58,6 +58,16 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .hint {{ color: @alder-ink-2; font-size: {small}px; }}
 .settings .note {{ color: @alder-ink-3; font-size: {small}px; }}
 .settings .value {{ color: @alder-ink-2; font-weight: 400; }}
+.settings .page.alone {{ padding-top: {md}px; }}
+.settings button.list-row.single {{ padding: {sm}px {lg}px; border-radius: {card}px; background: none; box-shadow: none; }}
+.settings button.list-row.single:hover {{ background: @alder-fill-1; }}
+.settings button.list-row:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
+.settings .list-row.fact-row {{ min-height: {fact}px; }}
+.settings .fact {{ font-weight: 500; }}
+.settings .about-head {{ padding: {lg}px {xs}px {xs}px; border-spacing: {lg}px; }}
+.settings .about-title {{ font-weight: 640; font-size: {heading}px; }}
+.settings .about-tile {{ padding: {sm}px; margin-right: {lg}px; border-radius: {sm}px; background: @alder-fill-2; }}
+.settings .about-out {{ color: @alder-ink-3; margin-left: {lg}px; }}
 .settings .alder-side .alder-badge {{ background: @alder-accent; color: @alder-accent-ink; }}
 .settings button.pick {{ padding: {sm}px {sm}px {md}px; border-radius: {card}px; background: @alder-paper-raised; box-shadow: 0 0 0 1px @alder-hairline; }}
 .settings button.pick.on {{ box-shadow: 0 0 0 2px @alder-accent, 0 0 0 5px @alder-accent-soft; }}
@@ -81,6 +91,8 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
         pill = tokens.radius("pill"),
         row = app("settings-row-height")?,
         radio = app("radio")?,
+        heading = tokens.type_size("heading"),
+        fact = app("settings-row-height")? - space("2")?,
         tick = app("radio")? - space("1")?,
         swatch = app("swatch")?,
         tick_lg = app("icon-sm")?,
