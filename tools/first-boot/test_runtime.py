@@ -22,11 +22,11 @@ class PrivateRuntime(unittest.TestCase):
         self.assertEqual(
             (RUNTIME / "iso.yaml").read_text(encoding="utf-8").splitlines(),
             [
-                'label: "Alder-Private"',
+                'label: "Alder-26.12"',
                 "grub2:",
                 "  timeout: 5",
                 "  entries:",
-                '    - name: "Install Alder (private VM rehearsal)"',
+                '    - name: "Install Alder"',
                 "      linux: ${kernelpath} ${root} inst.graphical inst.profile=fedora inst.noshell",
                 "      initrd: ${initrdpath}",
             ],
@@ -94,7 +94,7 @@ class PrivateRuntime(unittest.TestCase):
         self.assertIn('test -z "$(ls -A /var/tmp)";', recipe)
         self.assertIn(
             "ln -s ../var-tmp.mount /usr/lib/systemd/system/local-fs.target.requires/var-tmp.mount",
-            recipe.splitlines()[-1],
+            recipe.split("COPY var-tmp.mount")[1],
         )
 
     def test_runtime_does_not_copy_the_release_or_dev_tree(self):

@@ -1,7 +1,7 @@
-label: "Alder-Private"
+label: "Alder-26.12"
 grub2:
   timeout: 5
   entries:
-    - name: "Install Alder (private VM rehearsal)"
+    - name: "Install Alder"
       linux: ${kernelpath} ${root} inst.graphical inst.profile=fedora inst.noshell
       initrd: ${initrdpath}
