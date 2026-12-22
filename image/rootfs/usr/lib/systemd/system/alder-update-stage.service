@@ -1,0 +1,13 @@
+[Unit]
+Description=Download and stage the next system image (stopgap until alder-update, #154)
+Documentation=https://github.com/alderlinux/alder/issues/1312
+ConditionPathExists=/run/ostree-booted
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alder-update-stage
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=3h

@@ -1,0 +1,42 @@
+#!/usr/bin/bash
+# Stage the next system image; never restart (#1312). Run as root by alder-update-stage.service.
+# A stopgap until alder-update (#153, #154) replaces it: nothing here should grow.
+# It exits 0 when it chooses not to download, and fails when bootc refuses an image (the
+# signature policy) or cannot fetch it. The checks are tested by image/check-update-stage.sh.
+set -euo pipefail
+
+skip() { echo "not staging: $*"; exit 0; }
+prop() { busctl get-property "$@" 2>/dev/null | cut -d' ' -f2; }   # "u 4" -> 4
+
+nm=(org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager)
+# NMState below 50 (connected, local) means there is no connection yet.
+state=$(prop "${nm[@]}" State) || state=
+[[ -z "$state" || "$state" -ge 50 ]] || skip "there is no network connection"
+# NMMetered: 1 is yes, 3 is "guessed yes".
+metered=$(prop "${nm[@]}" Metered) || metered=
+[[ "$metered" != 1 && "$metered" != 3 ]] || skip "the connection is metered"
+up=(org.freedesktop.UPower /org/freedesktop/UPower)
+on_battery=$(prop "${up[@]}" org.freedesktop.UPower OnBattery) || on_battery=
+if [[ "$on_battery" == true ]]; then
+  level=$(prop "${up[0]}" "${up[1]}/devices/DisplayDevice" org.freedesktop.UPower.Device Percentage) || level=
+  level=${level%%.*}
+  [[ -z "$level" || "$level" -ge 40 ]] || skip "on battery at $level%"
+fi
+
+status=$(bootc status --format=json)
+field() { jq -r "$1 // empty" <<<"$status"; }
+# Nothing is downloaded unattended for an origin that bootc would not check against the
+# signature policy (#74, #1154).
+[[ $(field .spec.image.signature) == containerPolicy ]] \
+  || skip "this machine's update origin does not enforce image signatures"
+# `bootc rollback` asked for the previous system at the next restart: staging would undo that.
+[[ $(field .status.rollbackQueued) != true ]] || skip "a rollback waits for a restart"
+# After a rollback the newest image is the one the machine just left: staging it again would
+# bring it back at the next restart.
+previous=$(field .status.rollback.image.imageDigest)
+if [[ -n "$previous" && $(field .spec.image.transport) == registry ]]; then
+  newest=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$(field .spec.image.image)")
+  [[ "$newest" != "$previous" ]] || skip "the newest image is the one kept as the previous system (rolled back from)"
+fi
+
+exec bootc upgrade --quiet

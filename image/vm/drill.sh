@@ -20,6 +20,8 @@ KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
 #   break-session make the taskbar unit unable to start (a user drop-in) before the first
 #                 session check: "the session did not come up" fails
 #   no-firewall   stop firewalld before the probe: "the firewall" fails (#1257)
+#   no-sig-policy the VM is not told to require a signature from the drill's registry: "the
+#                 unsigned image was not refused" fails (#1312)
 #   bad-home-label never restore the home's SELinux labels after spoiling them: the wallet
 #                 directory check fails (#1274)
 # DRILL_SELFTEST=1 only runs the checks on canned journal text and exits (no VM).
@@ -276,6 +278,40 @@ check_firewall() { # check_firewall <when>
   log "   $1: a new network reaches nothing; a shared folder is reachable from a home network only"
 }
 
+# The update timer (#1312). The drill's registry is not ghcr.io, so the VM is given the shipped
+# signature policy plus one scope: the drill's repository wants a signature by the drill's own key.
+root_sh() { "${SSH[@]}" "echo alder | sudo -S -p '' bash -c $(printf %q "$1")"; }
+require_signatures() {
+  "${SSH[@]}" 'cat >/var/tmp/drill.pub' <"$OUT/drill.pub"
+  root_sh 'set -e; mkdir -p /etc/containers/registries.d; cp /var/tmp/drill.pub /etc/containers/drill.pub
+    jq ".transports.docker[\"10.0.2.2:5000/alder\"] = [{type:\"sigstoreSigned\", keyPath:\"/etc/containers/drill.pub\", signedIdentity:{type:\"exactRepository\", dockerRepository:\"localhost:5000/alder\"}}]" \
+      /usr/share/containers/policy.json >/etc/containers/policy.json
+    cp /usr/share/containers/registries.d/*.yaml /etc/containers/registries.d/
+    printf "docker:\n  10.0.2.2:5000/alder:\n    use-sigstore-attachments: true\n" >/etc/containers/registries.d/drill.yaml'
+}
+sign_dev() { # sign what was just pushed as :dev; its digest is in $OUT/b.digest
+  COSIGN_PASSWORD= cosign sign --yes --key "$OUT/drill.key" --use-signing-config=false --tlog-upload=false \
+    --new-bundle-format=false --allow-insecure-registry "localhost:5000/alder@$(cat "$OUT/b.digest")" >"$OUT/cosign.log" 2>&1 \
+    || { cat "$OUT/cosign.log"; fail "cosign could not sign B"; }
+}
+# Let the image's own timer start the service, five seconds from now, and wait for the run to end.
+# The drop-in stays in /etc, so after a restart the timer also runs shortly after boot.
+STAGE_LOG=
+fire_stage_timer() {
+  local since
+  since=$(root_sh 'mkdir -p /etc/systemd/system/alder-update-stage.timer.d
+    printf "[Timer]\nOnBootSec=\nOnUnitInactiveSec=\nRandomizedDelaySec=0\nAccuracySec=1s\nOnActiveSec=5s\n" >/etc/systemd/system/alder-update-stage.timer.d/drill.conf
+    systemctl daemon-reload; systemctl reset-failed alder-update-stage.service 2>/dev/null
+    date +%s; systemctl restart alder-update-stage.timer')
+  for _ in $(seq 1 180); do
+    nap 5
+    STAGE_LOG=$(root_sh "journalctl -u alder-update-stage.service --since @$since --no-pager -o cat") || continue
+    if grep -qE '^(Finished|Failed to start) ' <<<"$STAGE_LOG"; then sed 's/^/   | /' <<<"$STAGE_LOG" | tail -12; return 0; fi
+  done
+  fail "the timer did not run alder-update-stage.service to an end: $STAGE_LOG"
+}
+staged_digest() { root_sh 'bootc status --format=json' | jq -r '.status.staged.image.imageDigest // "none"'; }
+
 start_vm() {
   claim_slot || return 1
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
@@ -393,6 +429,7 @@ docker run --rm --privileged --pid=host --security-opt label=disable \
   -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$OUT":/output \
   localhost:5000/alder:$A bootc install to-disk --via-loopback --generic-image --filesystem "$FILESYSTEM" ${KARGS} \
   --source-imgref oci:/output/alder-oci --target-imgref 10.0.2.2:5000/alder:dev \
+  --enforce-container-sigpolicy \
   --skip-fetch-check /output/alder-dev.raw >"$OUT/install.log" 2>&1
 if [[ "$FILESYSTEM" == btrfs ]]; then
   # bootc makes one plain btrfs filesystem. The layout the installer must produce has /var/home
@@ -432,12 +469,46 @@ check_firewall "image A"
 expect_build "$A" "image A"
 apps_present "image A"
 
-log "3. publish B as :dev and upgrade"
-if sabotage no-upgrade; then log "   SABOTAGE no-upgrade: B is not published"; else
-podman tag localhost:5000/alder:$B localhost:5000/alder:dev
-podman push -q --tls-verify=false localhost:5000/alder:dev
+log "3. publish B as :dev; the update timer refuses it unsigned and stages it signed"
+command -v cosign >/dev/null || fail "cosign is needed to sign image B"
+[[ "$("${SSH[@]}" 'systemctl is-enabled alder-update-stage.timer; systemctl is-active alder-update-stage.timer' | paste -sd' ')" == "enabled active" ]] \
+  || fail "the image's update timer is not enabled and running"
+rm -f "$OUT/drill.key" "$OUT/drill.pub"
+(cd "$OUT" && COSIGN_PASSWORD= cosign generate-key-pair --output-key-prefix drill >/dev/null 2>&1) || fail "cosign could not make a key"
+if sabotage no-sig-policy; then log "   SABOTAGE no-sig-policy"; else require_signatures; fi
+if sabotage no-upgrade; then
+  log "   SABOTAGE no-upgrade: B is not published"
+  fire_stage_timer
+else
+  podman tag localhost:5000/alder:$B localhost:5000/alder:dev
+  podman push -q --tls-verify=false --digestfile "$OUT/b.digest" localhost:5000/alder:dev
+  fire_stage_timer
+  grep -q 'A signature was required, but no signature exists' <<<"$STAGE_LOG" \
+    || fail "the unsigned image was not refused"
+  [[ "$(staged_digest)" == none ]] || fail "an unsigned image was staged"
+  [[ "$("${SSH[@]}" 'systemctl show -p NRestarts --value alder-update-stage.service')" == 0 ]] \
+    || fail "the refused run was restarted"
+  log "   the unsigned B is refused and nothing is staged"
+  sign_dev
+  nic=$("${SSH[@]}" "ip -4 route show default | cut -d' ' -f5 | head -1")
+  root_sh "nmcli device modify $nic connection.metered yes" >/dev/null
+  fire_stage_timer
+  grep -q 'the connection is metered' <<<"$STAGE_LOG" || fail "a metered connection was not skipped"
+  [[ "$(staged_digest)" == none ]] || fail "an image was staged over a metered connection"
+  root_sh "nmcli device modify $nic connection.metered unknown" >/dev/null
+  before_stage=$(boot_id)
+  fire_stage_timer
+  [[ "$(staged_digest)" == "$(cat "$OUT/b.digest")" ]] || fail "the timer did not stage the signed B"
+  nap 30
+  [[ "$(boot_id)" == "$before_stage" ]] || fail "the machine restarted by itself after staging"
+  [[ "$(build_marker | head -1)" == "ALDER_BUILD=$A" ]] || fail "B runs before any restart"
+  for _ in $(seq 1 12); do
+    said=$("${SSH[@]}" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active alder-update-ready.service' || true)
+    [[ "$said" == active ]] && break; nap 5
+  done
+  [[ "$said" == active ]] || fail "the session did not say that an update is ready (alder-update-ready.service is $said)"
+  log "   the signed B is staged by the timer, the machine did not restart, and the session was told"
 fi
-vm_sudo bootc upgrade | tail -3 | sed 's/^/   /'
 # The staged deployment is only applied at shutdown by this unit, which libostree starts when it
 # stages: if it is not active now, the reboot would drop the update (#502).
 staged=$("${SSH[@]}" 'systemctl is-active ostree-finalize-staged.service; ls /run/ostree 2>&1' | paste -sd' ')
@@ -469,5 +540,11 @@ reboot_vm
 log "   running: $(build_marker | head -1)"
 check_boot "image A again"
 expect_build "$A" "after the rollback"
+if ! sabotage no-rollback && ! sabotage no-upgrade; then
+  log "   the update timer does not bring back the image that was rolled back from"
+  fire_stage_timer
+  grep -q 'kept as the previous system' <<<"$STAGE_LOG" || fail "after the rollback the timer did not skip the image left behind"
+  [[ "$(staged_digest)" == none ]] || fail "after the rollback the timer staged the image left behind"
+fi
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
 log "done; the VM is left running"

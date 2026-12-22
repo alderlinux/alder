@@ -388,13 +388,14 @@ RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build \
 # No user is created here. Plasma's first-boot setup makes one; a test VM gets one from the
 # development overlay (image/dev/), never from this recipe.
 
-# [seen] Boot to the login screen. Updates are staged by `bootc upgrade` (later: by
-# alder-update) and applied when the user restarts, so the timer that fetches, applies and
+# [seen] Boot to the login screen. Updates are staged by alder-update-stage.timer running
+# `bootc upgrade` (#1312; later: alder-update) and applied when the user restarts, so the timer that fetches, applies and
 # reboots on its own is masked. Fedora's base enables the SSH server; the release image opens no
 # network port (#1248), so it is disabled here (a user can still enable it) and 00-alder.preset says the same.
 RUN systemctl set-default graphical.target \
     && systemctl enable plasmalogin.service alder-flatpak-preinstall.service \
          cups-browsed.service fwupd-refresh.timer firewalld.service alder-sharing.path alder-sharing.service \
+         alder-update-stage.timer \
     && systemctl mask bootc-fetch-apply-updates.timer flatpak-add-fedora-repos.service \
     && grep -qx 'DefaultZone=public' /etc/firewalld/firewalld.conf \
     && systemctl disable sshd.service
