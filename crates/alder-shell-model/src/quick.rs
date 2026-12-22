@@ -1,10 +1,11 @@
 //! What the status group and the quick settings panel say about the machine
-//! (`m1-3-quick-settings.png`): tile labels and states, icon names, the volume range, the
+//! (`05-quick-settings.png`): tile labels and states, glyphs, the volume range, the
 //! battery line, the power profiles. Pure: the edge reads NetworkManager, BlueZ, PipeWire,
 //! power-profiles-daemon and UPower and hands the readings here.
 
 use alder_domain::Millis;
 use alder_domain::quantity::{self, Form};
+use alder_view::{IconName, icon_name};
 
 /// Wi-Fi as NetworkManager reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,8 +78,8 @@ impl Profile {
 /// One tile of the panel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tile {
-    /// The theme icon name.
-    pub icon: &'static str,
+    /// The glyph, by its name in Alder's icon set (`design/icons.toml`).
+    pub icon: IconName,
     /// The line under the tile.
     pub label: String,
     /// Copper with dark text when on.
@@ -90,19 +91,19 @@ pub struct Tile {
 pub fn wifi_tile(w: &Wifi) -> Tile {
     match w {
         Wifi::Absent => Tile {
-            icon: "network-wireless-disabled-symbolic",
+            icon: icon_name!("wifi-off"),
             label: "No Wi-Fi".into(),
             active: false,
             available: false,
         },
         Wifi::Off => Tile {
-            icon: "network-wireless-disabled-symbolic",
+            icon: icon_name!("wifi-off"),
             label: "Wi-Fi off".into(),
             active: false,
             available: true,
         },
         Wifi::On { network } => Tile {
-            icon: "network-wireless-symbolic",
+            icon: icon_name!("wifi"),
             label: network.clone().unwrap_or_else(|| "Not connected".into()),
             active: true,
             available: true,
@@ -113,19 +114,19 @@ pub fn wifi_tile(w: &Wifi) -> Tile {
 pub fn bluetooth_tile(b: &Bluetooth) -> Tile {
     match b {
         Bluetooth::Absent => Tile {
-            icon: "bluetooth-disabled-symbolic",
+            icon: icon_name!("bluetooth-off"),
             label: "No Bluetooth".into(),
             active: false,
             available: false,
         },
         Bluetooth::Off => Tile {
-            icon: "bluetooth-disabled-symbolic",
+            icon: icon_name!("bluetooth-off"),
             label: "Bluetooth off".into(),
             active: false,
             available: true,
         },
         Bluetooth::On { device } => Tile {
-            icon: "bluetooth-symbolic",
+            icon: icon_name!("bluetooth"),
             label: device.clone().unwrap_or_else(|| "On".into()),
             active: true,
             available: true,
@@ -137,7 +138,7 @@ pub fn bluetooth_tile(b: &Bluetooth) -> Tile {
 /// running, which draws it disabled.
 pub fn dark_style_tile(dark: Option<bool>) -> Tile {
     Tile {
-        icon: "weather-clear-night-symbolic",
+        icon: icon_name!("contrast"),
         label: "Dark style".into(),
         active: dark == Some(true),
         available: dark.is_some(),
@@ -195,7 +196,7 @@ pub fn media_card(players: &[Player]) -> Option<&Player> {
 /// service is not running, which draws it disabled.
 pub fn dnd_tile(on: Option<bool>) -> Tile {
     Tile {
-        icon: "notifications-disabled-symbolic",
+        icon: icon_name!("moon"),
         label: "Do not disturb".into(),
         active: on == Some(true),
         available: on.is_some(),
@@ -219,7 +220,7 @@ pub enum NightLight {
 /// schedule lives in Settings), so only `On` and `Paused` are tappable.
 pub fn night_light_tile(n: NightLight) -> Tile {
     Tile {
-        icon: "night-light-symbolic",
+        icon: icon_name!("sunset"),
         label: match n {
             NightLight::Absent => "No Night light",
             NightLight::Off => "Night light off",
@@ -236,13 +237,13 @@ pub fn night_light_tile(n: NightLight) -> Tile {
 pub fn profile_tile(p: Option<Profile>) -> Tile {
     match p {
         Some(p) => Tile {
-            icon: "speedometer-symbolic",
+            icon: icon_name!("gauge"),
             label: p.label().into(),
             active: false,
             available: true,
         },
         None => Tile {
-            icon: "speedometer-symbolic",
+            icon: icon_name!("gauge"),
             label: "No power modes".into(),
             active: false,
             available: false,
@@ -271,12 +272,13 @@ impl Volume {
         f64::from(self.percent) / 100.0
     }
 
-    pub fn icon(self) -> &'static str {
+    /// Three strengths, and the crossed speaker for silence: muted or at zero.
+    pub fn icon(self) -> IconName {
         match (self.muted, self.percent) {
-            (true, _) | (_, 0) => "audio-volume-muted-symbolic",
-            (_, 1..=33) => "audio-volume-low-symbolic",
-            (_, 34..=66) => "audio-volume-medium-symbolic",
-            _ => "audio-volume-high-symbolic",
+            (true, _) | (_, 0) => icon_name!("volume-x"),
+            (_, 1..=20) => icon_name!("volume"),
+            (_, 21..=60) => icon_name!("volume-1"),
+            _ => icon_name!("volume-2"),
         }
     }
 }
@@ -291,13 +293,14 @@ pub struct Battery {
 }
 
 impl Battery {
-    pub fn icon(self) -> &'static str {
+    /// The bolt while charging; otherwise how full, with a warning at the bottom.
+    pub fn icon(self) -> IconName {
         match (self.charging, self.percent) {
-            (true, _) => "battery-good-charging-symbolic",
-            (_, 0..=10) => "battery-empty-symbolic",
-            (_, 11..=30) => "battery-low-symbolic",
-            (_, 31..=70) => "battery-good-symbolic",
-            _ => "battery-full-symbolic",
+            (true, _) => icon_name!("battery-charging"),
+            (_, 0..=10) => icon_name!("battery-warning"),
+            (_, 11..=30) => icon_name!("battery-low"),
+            (_, 31..=84) => icon_name!("battery-medium"),
+            _ => icon_name!("battery-full"),
         }
     }
 
@@ -327,12 +330,13 @@ impl Battery {
     }
 }
 
-/// The status group's icons, in order: network, volume, battery (when there is one).
-pub fn status_icons(wifi: &Wifi, volume: Volume, battery: Option<Battery>) -> Vec<&'static str> {
+/// The status group's glyphs, in order: network, volume, battery (when there is one). Without
+/// Wi-Fi (no device, or switched off) the network is the wired port.
+pub fn status_icons(wifi: &Wifi, volume: Volume, battery: Option<Battery>) -> Vec<IconName> {
     let net = match wifi {
-        Wifi::On { network: Some(_) } => "network-wireless-symbolic",
-        Wifi::On { network: None } => "network-wireless-offline-symbolic",
-        Wifi::Off | Wifi::Absent => "network-wired-symbolic",
+        Wifi::On { network: Some(_) } => icon_name!("wifi"),
+        Wifi::On { network: None } => icon_name!("wifi-off"),
+        Wifi::Off | Wifi::Absent => icon_name!("ethernet-port"),
     };
     let mut v = vec![net, volume.icon()];
     if let Some(b) = battery {
@@ -363,6 +367,103 @@ mod tests {
             let p = brightness_percent(value, max);
             prop_assert!(p.is_none() == (max <= 0) && p.is_none_or(|p| p <= 100));
             prop_assert_eq!(brightness_value(percent, max).is_none(), max <= 0);
+        }
+    }
+
+    /// Whether the generated icon theme (`design/icons.toml`) holds the glyph.
+    fn in_the_set(name: &IconName) -> bool {
+        let theme = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../image/rootfs/usr/share/icons/Alder/symbolic");
+        ["actions", "categories", "devices", "status"]
+            .iter()
+            .any(|c| {
+                theme
+                    .join(c)
+                    .join(format!("{}-symbolic.svg", name.as_str()))
+                    .is_file()
+            })
+    }
+
+    /// How loud a volume glyph says it is.
+    fn waves(v: Volume) -> usize {
+        ["volume-x", "volume", "volume-1", "volume-2"]
+            .iter()
+            .position(|n| *n == v.icon().as_str())
+            .unwrap_or(usize::MAX)
+    }
+
+    /// How full a battery glyph says it is.
+    fn bars(b: Battery) -> usize {
+        [
+            "battery-warning",
+            "battery-low",
+            "battery-medium",
+            "battery-full",
+        ]
+        .iter()
+        .position(|n| *n == b.icon().as_str())
+        .unwrap_or(usize::MAX)
+    }
+
+    // Every input of every glyph function, not a sample: the domains are small enough to walk.
+    #[test]
+    fn every_state_has_a_glyph_in_the_generated_set() {
+        let on = || Some("x".to_owned());
+        let mut glyphs = Vec::new();
+        for w in [
+            Wifi::Absent,
+            Wifi::Off,
+            Wifi::On { network: None },
+            Wifi::On { network: on() },
+        ] {
+            glyphs.push(wifi_tile(&w).icon);
+            glyphs.extend(status_icons(
+                &w,
+                Volume {
+                    percent: 0,
+                    muted: true,
+                },
+                None,
+            ));
+        }
+        for b in [
+            Bluetooth::Absent,
+            Bluetooth::Off,
+            Bluetooth::On { device: None },
+        ] {
+            glyphs.push(bluetooth_tile(&b).icon);
+        }
+        for flag in [None, Some(false), Some(true)] {
+            glyphs.push(dark_style_tile(flag).icon);
+            glyphs.push(dnd_tile(flag).icon);
+        }
+        for n in [
+            NightLight::Absent,
+            NightLight::Off,
+            NightLight::On,
+            NightLight::Paused,
+        ] {
+            glyphs.push(night_light_tile(n).icon);
+        }
+        glyphs.push(profile_tile(None).icon);
+        glyphs.extend(Profile::ALL.map(|p| profile_tile(Some(p)).icon));
+        for percent in 0..=u8::MAX {
+            for muted in [false, true] {
+                glyphs.push(Volume { percent, muted }.icon());
+            }
+            for charging in [false, true] {
+                glyphs.push(
+                    Battery {
+                        percent,
+                        charging,
+                        seconds: 0,
+                    }
+                    .icon(),
+                );
+            }
+        }
+        for g in glyphs {
+            assert!(in_the_set(&g), "{} is not in the icon set", g.as_str());
         }
     }
 
@@ -504,8 +605,21 @@ mod tests {
         }
 
         #[test]
+        fn a_louder_volume_never_draws_fewer_waves(a in 0u8..=100, b in 0u8..=100) {
+            let at = |percent| waves(Volume { percent, muted: false });
+            prop_assert!(at(a.min(b)) <= at(a.max(b)));
+            prop_assert_eq!(at(a) == 0, a == 0);
+        }
+
+        #[test]
+        fn a_fuller_battery_never_draws_fewer_bars(a in 0u8..=100, b in 0u8..=100) {
+            let at = |percent| bars(Battery { percent, charging: false, seconds: 0 });
+            prop_assert!(at(a.min(b)) <= at(a.max(b)) && at(a.max(b)) < 4);
+        }
+
+        #[test]
         fn muted_always_shows_muted(p in 0u8..=100) {
-            prop_assert_eq!(Volume { percent: p, muted: true }.icon(), "audio-volume-muted-symbolic");
+            prop_assert_eq!(Volume { percent: p, muted: true }.icon(), icon_name!("volume-x"));
         }
 
         #[test]

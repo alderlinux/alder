@@ -67,7 +67,3 @@ names = [
 [own]
 alder-mark = '<path d="M12 2.6C7.2 6.6 4.9 12.6 6.3 21"/><path d="M12 2.6c4.8 4 7.1 10 5.7 18.4"/><path gpa:stroke="warning" d="M8.4 15.2c2.3-1.5 4.9-1.5 7.2 0"/>'
 eject = '<path d="M12 5 4.5 14h15Z"/><path d="M5 19h14"/>'
-
-# A second name for a glyph above, for code that still asks by the old name.
-[alias]
-speedometer = "gauge" # alder-shell-model's power-profile tile; #1305 asks for `gauge` and removes this.
