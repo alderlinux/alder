@@ -10,6 +10,7 @@ These GTK windows use **sample data**, not a live machine or an Alder session. E
 | `overview-no-groves` | [GTK](overview-no-groves-light.png) | [GTK](overview-no-groves-charcoal.png) | [14-monitor-overview.png](../../../../design/mockups/14-monitor-overview.png) (layout only; scripted service failure) |
 | `overview-quiet` | [GTK](overview-quiet-light.png) | [GTK](overview-quiet-charcoal.png) | [14b-monitor-overview-dark.png](../../../../design/mockups/14b-monitor-overview-dark.png) (charcoal) |
 | `apps-rust-open` | [GTK](apps-rust-open-light.png) | [GTK](apps-rust-open-charcoal.png) | [14c-monitor-apps.png](../../../../design/mockups/14c-monitor-apps.png) (light) |
+| `end-waiting` | [GTK](end-waiting-light.png) | [GTK](end-waiting-charcoal.png) | [14e-monitor-end-dark.png](../../../../design/mockups/14e-monitor-end-dark.png) (dark; #357, differences below) |
 | `processor-building` | [GTK](processor-building-light.png) | [GTK](processor-building-charcoal.png) | [14d-monitor-processor.png](../../../../design/mockups/14d-monitor-processor.png) (light) |
 
 From the workspace root in the Fedora build environment, with Sway and grim:
@@ -123,3 +124,28 @@ On 18 December the default build ran without a fixture under headless Sway (1300
 With the light Overview open, four seconds after launch, the change in fields 14 + 15 of `/proc/<pid>/stat` for Monitor was **73 ticks** at 100 Hz over **60.007 s**: **1.22% of one core**. An earlier networked charcoal check was 21 ticks in 12.004 s (1.75%). Development profile with debug info disabled, during local checks. These are observations, not the reference-machine comparison, background budget or a real Alder session.
 
 `cargo test --locked -p alder-monitor-model sampling` replays four snapshots of development-machine CPU ticks, memory and non-loopback traffic. Scope identities, desktop entry, battery and storage counters in the other tests are synthetic. The model groups two scopes with nested processes into one desktop row. Live reads use the catalogue refreshed once a minute, per-scope counters, and up to 60 one-second rates. A missing or late observation breaks the trace; no history is written.
+
+## End and Force quit · #357
+
+`end-waiting` is sample data: Chrome was asked to close ten seconds ago. A
+fixture never signals a process. Differences from 14e:
+
+- The "Ending" pill sits beside the title; 14e puts it on the second line.
+- Chrome's row is not highlighted as selected.
+- The alert is the kit's confirm: smaller title, left-aligned text and a soft
+  red Force quit where 14e fills it.
+- End and "Force quit…" are buttons at the end of the row (14c: shown on hover
+  and keyboard focus). 14c's menu button is not built.
+- End sends the terminate signal to the row's processes. It does not ask a
+  window to close, which `design/milestones.md` describes.
+- The app icons and the two-part "Grove" and "Running" chips differ as they do
+  in `apps-rust-open`.
+
+
+**In the dev VM** ([screenshot](real-end-offer.png)), with two scripted apps in
+their own `app-*.scope` units and the buttons pressed through AT-SPI: End sent
+the terminate signal to both; the one that exits on it left the list, and the
+one that ignores it showed "Ending", then the alert after ten seconds. Keep
+waiting left it running, "Force quit…" brought the alert back and Force quit
+killed it. A process another user owns was not tried: the image does not
+install `alder-admind`, so ending one is expected to fail.

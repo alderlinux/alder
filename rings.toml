@@ -73,7 +73,7 @@ alder-files = "Files: installed thumbnailers, each in a sandbox, and `net usersh
 # here. An app's dialog module is added to its permit's list in the change that builds the dialog;
 # until then the defining module is the only one, and nothing else makes one.
 [permit."ForceQuitPermit::confirmed"]
-modules = ["crates/alder-proc/src/end.rs"]
+modules = ["crates/alder-proc/src/end.rs", "apps/monitor/app/src/end.rs"]
 reason = "Monitor's Force quit dialog (14e); the end machine reads it back and nothing else makes one"
 [permit."OverwritePermit::for_disk_version"]
 modules = ["crates/alder-fileops/src/save.rs"]

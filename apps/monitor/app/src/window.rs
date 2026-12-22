@@ -60,7 +60,9 @@ fn create(
             "rust",
         )));
     }
+    let ender = crate::end::Ender::new(&window, options.ending.clone(), options.fixture);
     let screen = Rc::new(Screen {
+        ender,
         window: window.downgrade(),
         empty: options.empty.clone(),
         view: RefCell::new(options.overview.clone()),
@@ -73,6 +75,10 @@ fn create(
         screen.show(initial.as_ref())?;
     }
     screen.present(target)?;
+    // A fixture may start with Force quit already on offer.
+    if let Some(job) = screen.ender.with(crate::model::ending::Ending::offerable) {
+        screen.ender.step(crate::model::ending::Event::Review(job));
+    }
     if !options.fixture {
         let live = screen.clone();
         crate::live::start(&window, move |view| {
@@ -160,6 +166,7 @@ struct Screen {
     active: RefCell<Option<Active>>,
     sample: RefCell<Option<model::Readings>>,
     choices: Rc<RefCell<Choices>>,
+    ender: Rc<crate::end::Ender>,
 }
 
 struct Active {
@@ -320,6 +327,12 @@ impl Screen {
     }
 
     fn refresh(self: &Rc<Self>, next: Option<model::OverviewView>) -> Result<(), ViewError> {
+        if let Some(apps) = next.as_ref().and_then(|v| v.apps.as_ref()) {
+            self.ender.step(crate::model::ending::Event::Observed {
+                now: self.ender.now(),
+                alive: apps.alive.clone(),
+            });
+        }
         let prior = self.view.replace(next);
         if let Some(active) = self.active.borrow_mut().as_mut()
             && let Some(view) = self.view.borrow().as_ref()
@@ -411,6 +424,7 @@ impl Screen {
                         view,
                         self.choices.clone(),
                         self.sample.borrow().is_some(),
+                        self.ender.clone(),
                         move |key| {
                             if let Some(screen) = weak.upgrade() {
                                 screen.confirm(key);

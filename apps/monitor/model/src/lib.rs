@@ -5,6 +5,7 @@
 
 pub mod apps;
 mod directory;
+pub mod ending;
 pub mod fixtures;
 pub use directory::Directory;
 mod groups;
@@ -30,6 +31,8 @@ use alder_view::{IconName, Text, ViewError};
 pub struct State {
     /// The sample for the Overview, absent before the first reading.
     pub readings: Option<Readings>,
+    /// Ends in progress, scripted by a fixture.
+    pub ending: ending::Ending,
 }
 
 /// Input to the Monitor model.

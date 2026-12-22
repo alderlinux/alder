@@ -1,13 +1,17 @@
 //! 14c. Compose the kit's usage rows from the checked Table: its standard
 //! ListView has no slot for an actionable footer inside an expanded group.
-use crate::overview::{column, icon, label, line};
+use crate::{
+    end::Ender,
+    overview::{column, icon, label, line},
+};
 use alder_monitor_model::{
     OverviewView,
     apps::{Apps, Choices, Event, Footer, View},
+    ending::{self, RowAction, RowKey, Target},
 };
 use alder_proc::{GroupKey, GroveKey};
 use alder_ui::widgets;
-use alder_view::{TableRow, ViewError};
+use alder_view::{RowId, TableRow, ViewError};
 use libadwaita::{gtk, prelude::*};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
@@ -23,12 +27,91 @@ pub struct Page {
     empty: gtk::Label,
     groups: RefCell<BTreeMap<GroupKey, Group>>,
     stop: Rc<dyn Fn(GroveKey)>,
+    ender: Rc<Ender>,
+}
+
+/// A row's one button. It outlives samples, and belongs to one identity: what
+/// it names is replaced by each sample, never moved to another row.
+struct EndButton {
+    button: gtk::Button,
+    names: Rc<RefCell<Option<(Target, RowAction)>>>,
+}
+
+impl EndButton {
+    fn new(ender: &Rc<Ender>) -> Self {
+        let button = gtk::Button::new();
+        button.add_css_class("row-end");
+        button.set_valign(gtk::Align::Center);
+        button.set_halign(gtk::Align::Center);
+        let names: Rc<RefCell<Option<(Target, RowAction)>>> = Rc::default();
+        let weak = Rc::downgrade(ender);
+        let pressed = names.clone();
+        button.connect_clicked(move |_| {
+            let (Some(ender), Some((target, action))) = (weak.upgrade(), pressed.borrow().clone())
+            else {
+                return;
+            };
+            match action {
+                RowAction::End => {
+                    ender.step(ending::Event::End(target));
+                }
+                RowAction::ForceQuit(job) => ender.step(ending::Event::Review(job)),
+                RowAction::Waiting => (),
+            }
+        });
+        Self { button, names }
+    }
+
+    /// The cell at the end of a row; it keeps its width with no button in it.
+    fn slot(&self) -> gtk::Box {
+        let slot = line("row-slot");
+        // The button is centred in the cell; the cell itself takes no spare width.
+        self.button.set_hexpand(true);
+        slot.set_hexpand(false);
+        slot.append(&self.button);
+        slot
+    }
+
+    fn update(&self, target: Option<&Target>, action: RowAction) {
+        let shown = target.is_some_and(|t| !t.processes.is_empty()) || action != RowAction::End;
+        self.button.set_visible(shown);
+        self.button.set_sensitive(action != RowAction::Waiting);
+        if self.button.label().as_deref() != Some(action.text()) {
+            self.button.set_label(action.text());
+        }
+        if action == RowAction::End {
+            self.button.remove_css_class("on");
+        } else {
+            self.button.add_css_class("on");
+        }
+        if let Some(t) = target {
+            // Otherwise the visible word names the button, and every row's
+            // reads alike.
+            self.button
+                .reset_relation(gtk::AccessibleRelation::LabelledBy);
+            self.button
+                .update_property(&[gtk::accessible::Property::Label(&format!(
+                    "{} — {}",
+                    action.text(),
+                    t.title
+                ))]);
+        }
+        self.names.replace(target.map(|t| (t.clone(), action)));
+    }
+}
+
+struct Child {
+    root: gtk::Box,
+    usage: gtk::Box,
+    end: EndButton,
 }
 
 struct Group {
     root: gtk::Box,
     toggle: gtk::Button,
+    end: EndButton,
     children: gtk::Box,
+    rows: BTreeMap<RowKey, Child>,
     footer: Option<Actions>,
 }
 
@@ -37,6 +120,7 @@ impl Page {
         view: &OverviewView,
         choices: Rc<RefCell<Choices>>,
         fixture: bool,
+        ender: Rc<Ender>,
         stop: impl Fn(GroveKey) + 'static,
     ) -> Result<Rc<Self>, ViewError> {
         let tools = line("apps-tools");
@@ -72,6 +156,7 @@ impl Page {
             head.append(&button);
             headings.push(button);
         }
+        head.append(&line("row-slot"));
         root.append(&head);
         let rows = column("app-tree");
         rows.add_css_class("panel");
@@ -109,6 +194,13 @@ impl Page {
             search: search.clone(),
             data: RefCell::default(),
             stop: Rc::new(stop),
+            ender,
+        });
+        let weak = Rc::downgrade(&page);
+        page.ender.on_change(move || {
+            if let Some(page) = weak.upgrade() {
+                page.redraw();
+            }
         });
         for (i, button) in page.headings.iter().enumerate() {
             let weak = Rc::downgrade(&page);
@@ -234,6 +326,8 @@ impl Page {
                     view.table.selected.as_ref() == Some(&row.row.id),
                     view.footers.get(&row.row.id),
                     &self.stop,
+                    &view.ends,
+                    &self.ender,
                 )?;
                 self.rows
                     .reorder_child_after(&group.root, previous.as_ref());
@@ -271,14 +365,21 @@ impl Group {
                 page.redraw();
             }
         });
-        root.append(&toggle);
+        let end = EndButton::new(&page.ender);
+        let head = line("app-line");
+        toggle.set_hexpand(true);
+        head.append(&toggle);
+        head.append(&end.slot());
+        root.append(&head);
         let children = column("processes");
         root.append(&children);
         page.rows.append(&root);
         Self {
             root,
             toggle,
+            end,
             children,
+            rows: BTreeMap::new(),
             footer: None,
         }
     }
@@ -289,6 +390,8 @@ impl Group {
         selected: bool,
         footer: Option<&Footer>,
         stop: &Rc<dyn Fn(GroveKey)>,
+        ends: &BTreeMap<RowId, Target>,
+        ender: &Rc<Ender>,
     ) -> Result<(), ViewError> {
         let head = line("app-parent");
         head.append(&icon(if group.expanded {
@@ -296,7 +399,12 @@ impl Group {
         } else {
             "chevron-right"
         })?);
-        let parent = group.row.clone();
+        let mut parent = group.row.clone();
+        let target = ends.get(&parent.id);
+        let action = target.map_or(RowAction::End, |t| {
+            ender.with(|e| e.decorate(&t.row, &mut parent))
+        });
+        self.end.update(target, action);
         let usage = widgets::usage_row(&parent, false);
         usage.set_hexpand(true);
         head.append(&usage);
@@ -312,12 +420,39 @@ impl Group {
             gtk::accessible::State::Expanded(Some(group.expanded)),
             gtk::accessible::State::Selected(Some(selected)),
         ]);
-        while let Some(w) = self.children.first_child() {
-            self.children.remove(&w);
-        }
+        let mut keep = std::collections::BTreeSet::new();
+        let mut previous: Option<gtk::Box> = None;
         for row in &group.children {
-            self.children.append(&widgets::usage_row(row, true));
+            let target = ends.get(&row.id).ok_or(ViewError::UnknownSelection)?;
+            keep.insert(target.row.clone());
+            let child = self.rows.entry(target.row.clone()).or_insert_with(|| {
+                let end = EndButton::new(ender);
+                let root = line("app-line");
+                let usage = column("app-usage");
+                usage.set_hexpand(true);
+                root.append(&usage);
+                root.append(&end.slot());
+                self.children.append(&root);
+                Child { root, usage, end }
+            });
+            let mut row = row.clone();
+            let action = ender.with(|e| e.decorate(&target.row, &mut row));
+            child.end.update(Some(target), action);
+            while let Some(w) = child.usage.first_child() {
+                child.usage.remove(&w);
+            }
+            child.usage.append(&widgets::usage_row(&row, true));
+            self.children
+                .reorder_child_after(&child.root, previous.as_ref());
+            previous = Some(child.root.clone());
         }
+        self.rows.retain(|key, child| {
+            let kept = keep.contains(key);
+            if !kept {
+                self.children.remove(&child.root);
+            }
+            kept
+        });
         self.children.set_visible(group.expanded);
         if let Some(f) = footer {
             if self.footer.is_none() {

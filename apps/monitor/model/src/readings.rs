@@ -14,6 +14,10 @@ use alder_view::{Dye, IconName, Monogram, Permille, Text};
 /// Inputs to one Overview, supplied by fixtures or by the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Readings {
+    /// Owners and threads, by process.
+    pub details: alder_proc::machine::ProcessDetails,
+    /// Monitor's own user, where known.
+    pub viewer: Option<alder_proc::machine::Uid>,
     /// Host load and recent samples.
     pub processor: Processor,
     /// Machine-wide totals, not sums of process memory.
