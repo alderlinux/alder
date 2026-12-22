@@ -257,6 +257,7 @@ dependencies = [
  "alder-view",
  "groves-core",
  "libadwaita",
+ "proptest",
  "sha2",
  "sourceview5",
  "tempfile",
@@ -372,6 +373,7 @@ dependencies = [
  "glib",
  "tracing",
  "wayland-client",
+ "wayland-protocols",
  "wayland-scanner",
 ]
 
@@ -529,6 +531,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-screenshot"
+version = "0.1.0"
+dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
+ "alder-config",
+ "alder-config-gio",
+ "alder-domain",
+ "alder-kwin",
+ "alder-log",
+ "alder-shell-model",
+ "gtk4",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "alder-search"
 version = "0.1.0"
 dependencies = [
@@ -544,10 +563,13 @@ dependencies = [
 name = "alder-settings"
 version = "0.1.0"
 dependencies = [
+ "alder-config-gio",
  "alder-domain",
  "alder-log",
  "alder-settings-model",
+ "alder-tokens",
  "alder-ui",
+ "alder-view",
  "libadwaita",
  "tracing",
 ]
@@ -2476,6 +2498,7 @@ dependencies = [
  "groves-kernel",
  "groves-ui",
  "rustix",
+ "serde_json",
  "tracing",
 ]
 

@@ -397,6 +397,8 @@ fn texture(t: &Thumbnail) -> Option<gdk::MemoryTexture> {
         Format::Rgb32 => gdk::MemoryFormat::B8g8r8a8,
         Format::Argb32 => gdk::MemoryFormat::B8g8r8a8,
         Format::Argb32Premultiplied => gdk::MemoryFormat::B8g8r8a8Premultiplied,
+        // The fourth byte of RGBX is 0xff, as in RGB32.
+        Format::Rgbx8888 | Format::Rgba8888 => gdk::MemoryFormat::R8g8b8a8,
         Format::Rgba8888Premultiplied => gdk::MemoryFormat::R8g8b8a8Premultiplied,
     };
     let bytes = glib::Bytes::from(&t.bytes);

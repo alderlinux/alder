@@ -280,7 +280,7 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
             if terminal == DoorApp::Terminal.app_id() {
                 Launch::Door(Door::Terminal {
                     place: offer.place.clone(),
-                    folder: folder.seen,
+                    folder: Some(folder.seen),
                 })
             } else {
                 let argv = match &offer.place {

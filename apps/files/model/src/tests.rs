@@ -1034,7 +1034,10 @@ fn grove_rust_has_only_the_confirmed_home_and_selected_folder_doors() -> TestRes
                     })),
                 ] => {
                     assert_eq!(g, &rust);
-                    assert_eq!(folder.to_str(), Some(doors.folder().to_string().as_str()));
+                    assert_eq!(
+                        folder.as_deref().and_then(std::path::Path::to_str),
+                        Some(doors.folder().to_string().as_str())
+                    );
                 }
                 [Step::Launch(Launch::Door(Door::Groves(g)))] => assert_eq!(g, &rust),
                 [Step::Launch(Launch::Spawn { argv, .. })] => {

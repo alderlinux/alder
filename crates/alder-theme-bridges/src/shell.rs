@@ -156,19 +156,21 @@ fn quick_settings(t: &Tokens, p: &Palette, blur: bool) -> String {
     };
     format!(
         "
-.qs {{ background: {panel_bg}; {backdrop} color: @alder-shell-ink; border-radius: {panel_r}px;
-  border: 1px solid @alder-frost-edge;
-  box-shadow: 0 1px 2px {shadow_soft}, 0 14px 44px -8px {shadow}; }}
+/* Two surfaces: the media card, and the panel under it. The edge is an inset shadow, as in the
+   mockup, so it takes no room from the layout. */
+.qs, .qs-media {{ background: {panel_bg}; {backdrop} color: @alder-shell-ink; border-radius: {panel_r}px;
+  box-shadow: inset 0 0 0 1px @alder-frost-edge, 0 1px 2px {shadow_soft}, 0 14px 44px -8px {shadow}; }}
 .qs .qs-body {{ padding: {sp4}px {sp4}px {sp2}px {sp4}px; }}
-.qs .qtile {{ min-height: 52px; border-radius: {card_r}px; background: @alder-fill-2;
+.qs .qtile {{ min-height: {tile_h}px; border-radius: {tile_r}px; background: @alder-fill-2;
   box-shadow: inset 0 0 0 1px @alder-hairline; }}
-.qs .qtile button {{ background: none; border: none; box-shadow: none; min-height: 0; padding: 0;
-  color: @alder-ink-2; border-radius: 0; }}
-.qs .qtile .qt-main {{ border-radius: {card_r}px 0 0 {card_r}px; }}
-.qs .qtile .qt-chev {{ min-width: 40px; border-radius: 0 {card_r}px {card_r}px 0;
+.qs .qtile button {{ background: none; border: none; box-shadow: none; min-width: 0; min-height: 0; padding: 0;
+  color: @alder-ink; border-radius: 0; }}
+.qs .qtile .qt-main {{ border-radius: {tile_r}px 0 0 {tile_r}px; }}
+.qs .qtile .qt-main.solo {{ border-radius: {tile_r}px; }}
+.qs .qtile .qt-chev {{ min-width: {arrow_w}px; border-radius: 0 {tile_r}px {tile_r}px 0;
   border-left: 1px solid @alder-hairline; }}
 .qs .qtile button:hover {{ background: @alder-fill-1; }}
-.qs .qtile.on {{ background: @alder-accent; box-shadow: none; }}
+.qs .qtile.on {{ background: @alder-accent; box-shadow: inset 0 1px 0 {on_top}, 0 1px 2px {on_shadow}; }}
 .qs .qtile.on button {{ color: @alder-accent-ink; }}
 .qs .qtile.on .qt-chev {{ border-left-color: {on_line}; }}
 .qs .qtile.on button:hover {{ background: {on_hover}; }}
@@ -176,30 +178,46 @@ fn quick_settings(t: &Tokens, p: &Palette, blur: bool) -> String {
 /* Symbolic icons carry error, warning and success parts; in a tile they all take the tile's colour. */
 .qs .qtile image {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}
 .qs .qtile.off image {{ -gtk-icon-palette: error @alder-ink-3, warning @alder-ink-3, success @alder-ink-3; }}
-.qs .qt-label {{ font-size: {small}px; font-weight: 520; color: @alder-ink; }}
-.qs .qs-sl {{ min-height: 34px; color: @alder-ink-2; }}
-.qs .qs-end {{ background: none; border: none; box-shadow: none; min-width: 32px; min-height: 32px; padding: 0;
+.qs .qt-label {{ font-size: {small}px; font-weight: 500; line-height: 1.2; color: @alder-shell-ink; }}
+.qs .m-title {{ font-weight: 600; }}
+.qs .qs-sl {{ min-height: {sl_h}px; color: @alder-ink-2; }}
+.qs .qs-end {{ background: none; border: none; box-shadow: none; min-width: {end}px; min-height: {end}px; padding: 0;
   border-radius: {control_r}px; color: @alder-ink-2; }}
+.qs .qs-mute {{ background: none; border: none; box-shadow: none; min-width: 0; min-height: {end}px; padding: 0;
+  border-radius: {control_r}px; color: @alder-ink-2; }}
+.qs .qs-mute:hover {{ background: @alder-fill-2; }}
 .qs .qs-end:hover {{ background: @alder-fill-2; }}
-.qs menubutton.qs-end {{ background: none; box-shadow: none; padding: 0; }}
-.qs menubutton.qs-end > button {{ background: none; border: none; box-shadow: none; outline: none; min-width: 32px; min-height: 32px;
+/* The volume row's arrow hangs a little into the panel's padding, as in the mockup. */
+.qs menubutton.qs-end {{ background: none; box-shadow: none; padding: 0; margin-right: -{end_inset}px; }}
+.qs menubutton.qs-end > button {{ background: none; border: none; box-shadow: none; outline: none; min-width: {end}px; min-height: {end}px;
   padding: 0; border-radius: {control_r}px; color: @alder-ink-2; }}
 .qs menubutton.qs-end > button:hover {{ background: @alder-fill-2; }}
-.qs .qs-media {{ padding: 10px 12px; border-radius: {card_r}px; background: @alder-fill-2; }}
-.qs .qs-media .m-title {{ font-weight: 600; }}
-.qs .qs-media .m-artist {{ font-size: 12px; opacity: 0.7; }}
-.qs scale trough {{ min-height: 4px; border-radius: {pill}px; background: @alder-fill-3; border: none; }}
-.qs scale highlight {{ background: @alder-accent; border-radius: {pill}px; border: none; }}
-.qs scale slider {{ min-width: 18px; min-height: 18px; margin: -7px; border-radius: {pill}px;
-  background: @alder-paper-raised; border: none; box-shadow: 0 1px 3px {shadow}; }}
-.qs .qs-foot {{ min-height: 50px; padding: 0 10px 0 16px; border-top: 1px solid @alder-hairline;
+/* The knob's side margins leave it no width of its own, so its centre sits at the value. */
+.qs scale {{ padding: 0; margin: 0; min-height: {knob}px; min-width: 0; }}
+.qs scale trough {{ min-height: {track}px; margin: 0; border-radius: {pill}px; background: @alder-fill-3; border: none; outline: none; }}
+.qs scale highlight {{ min-height: {track}px; margin: 0; background: @alder-accent; border-radius: {pill}px; border: none; }}
+.qs scale slider {{ min-width: {knob}px; min-height: {knob}px; margin: -{knob_v}px -{knob_h}px; border-radius: {pill}px;
+  background: @alder-knob; border: none; box-shadow: 0 0 0 1px {knob_ring}, 0 2px 5px {knob_shadow}; }}
+.qs-media {{ padding: 10px {sp3}px 10px 10px; }}
+.qs-media .art {{ min-width: {art}px; min-height: {art}px; border-radius: {art_r}px; background: @alder-fill-2;
+  box-shadow: 0 0 0 1px @alder-hairline-strong; color: @alder-ink-2; }}
+.qs-media .m-title {{ font-size: {body}px; font-weight: 620; margin-top: 2px; }}
+.qs-media .m-artist {{ font-size: {small}px; margin-top: 2px; color: @alder-ink-2; }}
+.qs-media button {{ background: none; border: none; box-shadow: none; padding: 0; min-width: {end}px; min-height: {end}px;
+  border-radius: {control_r}px; color: @alder-ink; }}
+.qs-media button:hover {{ background: @alder-fill-2; }}
+.qs-media button.play {{ min-width: {play}px; min-height: {play}px; border-radius: {pill}px;
+  background: @alder-ink; color: @alder-paper; }}
+.qs-media button.play:hover {{ background: @alder-ink-2; }}
+.qs .qs-foot {{ min-height: {foot_h}px; padding: 0 10px 0 {sp4}px; border-top: 1px solid @alder-hairline;
   background: @alder-fill-1; font-size: {small}px; color: @alder-ink-2; border-radius: 0 0 {panel_r}px {panel_r}px; }}
-.qs .qs-foot .pct {{ font-weight: 650; color: @alder-ink; margin: 0 4px 0 6px; }}
-.qs .qs-foot .tool {{ background: none; border: none; box-shadow: none; min-width: 32px; min-height: 32px;
+.qs .qs-foot image {{ color: @alder-ink; }}
+.qs .qs-foot .pct {{ font-weight: 600; color: @alder-ink; margin: 0 {sp1}px; }}
+.qs .qs-foot .tool {{ background: none; border: none; box-shadow: none; min-width: {end}px; min-height: {end}px;
   padding: 0; border-radius: {control_r}px; color: @alder-ink; }}
 .qs .qs-foot .tool:hover {{ background: @alder-fill-2; }}
 .qs .qs-foot menubutton.tool {{ background: none; box-shadow: none; padding: 0; }}
-.qs .qs-foot menubutton.tool > button {{ background: none; border: none; box-shadow: none; outline: none; min-width: 32px; min-height: 32px;
+.qs .qs-foot menubutton.tool > button {{ background: none; border: none; box-shadow: none; outline: none; min-width: {end}px; min-height: {end}px;
   padding: 0; border-radius: {control_r}px; color: @alder-ink; }}
 .qs .qs-foot menubutton.tool > button:hover {{ background: @alder-fill-2; }}
 .qs-menu {{ background: transparent; }}
@@ -216,6 +234,26 @@ window.alder-bar .status image {{ color: @alder-ink-2; }}
         panel_bg = c(panel),
         panel_r = t.radius("panel"),
         card_r = t.radius("card"),
+        sp1 = t.space("1").unwrap_or(0.0),
+        sp3 = t.space("3").unwrap_or(0.0),
+        body = t.type_size("body"),
+        tile_h = t.shell("qs-tile-height"),
+        arrow_w = t.shell("qs-arrow-width") - 1.0,
+        sl_h = t.shell("qs-slider-height"),
+        end = t.shell("qs-end"),
+        end_inset = t.shell("qs-end-inset"),
+        track = t.shell("qs-track"),
+        knob = t.shell("qs-knob"),
+        knob_v = (t.shell("qs-knob") - t.shell("qs-track")) / 2.0,
+        knob_h = t.shell("qs-knob") / 2.0,
+        art = t.shell("qs-media-art"),
+        art_r = t.shell("qs-art-radius"),
+        play = t.shell("qs-media-play"),
+        foot_h = t.shell("qs-foot-height") - 1.0,
+        on_top = rgba(p.get("knob").faded(0.2)),
+        on_shadow = rgba(p.get("accent").faded(0.2)),
+        knob_ring = rgba(p.get("shadow").faded(0.15)),
+        knob_shadow = rgba(p.get("shadow").faded(0.25)),
         control_r = t.radius("control"),
         chip_r = t.radius("chip"),
         tile_r = t.radius("tile"),
@@ -223,7 +261,7 @@ window.alder-bar .status image {{ color: @alder-ink-2; }}
         sp2 = t.space("2").unwrap_or(0.0),
         sp4 = t.space("4").unwrap_or(0.0),
         small = t.type_size("small"),
-        on_line = rgba(p.get("accent-ink").faded(0.3)),
+        on_line = rgba(p.get("knob").faded(0.24)),
         on_hover = rgba(p.get("accent-ink").faded(0.12)),
         shadow = rgba(p.get("shadow").faded(0.34)),
         shadow_soft = rgba(p.get("shadow").faded(0.14)),

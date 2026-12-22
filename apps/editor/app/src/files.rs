@@ -1,9 +1,9 @@
 //! Editor's side of the file operations: what goes in and out of a buffer, the one save
 //! protocol (`alder_fileops::save`), and the watches that report a change on disk. Nothing here
 //! touches GTK, so all of it is tested on `MemFs` and on real files.
-use alder_editor_model::{Command, DocumentId, Event, RequestId, State};
+use alder_editor_model::{Command, DocumentId, Event, RequestId, State, failed::copy_name};
 use alder_fileops::{
-    FsError, Path, Stamp, Subscription, Tree, Watch,
+    FsError, Name, Path, Stamp, Subscription, Tree, Watch,
     save::{self, SaveError},
 };
 use std::collections::BTreeMap;
@@ -106,6 +106,21 @@ pub fn destination(path: &std::path::Path) -> Option<Path> {
     Path::parse(folder.join(path.file_name()?).to_str()?).ok()
 }
 
+/// The first name in `folder` for a copy of `name` that nothing has. The write that follows is
+/// create-only, so a file that appears meanwhile is not replaced.
+pub fn free_name<T: Tree>(tree: &T, folder: &Path, name: &str) -> Result<Path, String> {
+    for nth in 1..1000 {
+        let name = Name::new(&copy_name(name, nth)).map_err(|e| e.to_string())?;
+        let path = folder.join(&name);
+        match tree.stat(&path) {
+            Err(FsError::NotFound(_)) => return Ok(path),
+            Ok(_) => (),
+            Err(error) => return Err(reason(&error).to_owned()),
+        }
+    }
+    Err("too many copies".to_owned())
+}
+
 /// What a write did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Wrote {
@@ -184,18 +199,27 @@ pub fn settle(
                 Some("Not saved: the file was deleted.".to_owned()),
             )
         }
+        // At the document's own file the banner of a failed save says why.
         Wrote::Failed(error) => (
             step(state, Event::SaveFailed(id, request)),
-            Some(format!("Not saved: {}.", reason(&error))),
+            (!at_origin).then(|| format!("Not saved: {}.", reason(&error))),
         ),
     };
     (state, commands, note)
 }
 
 /// What is on disk at `path` now: `Some(None)` only for a confirmed absence, `None` when it
-/// cannot be told (a failed stat is never a deletion).
+/// cannot be told. A failed stat is never a deletion, and nor is a file that is missing with its
+/// folder: that is a drive or a folder that is away.
 pub fn observe<T: Tree>(tree: &T, path: &Path) -> Option<Option<Stamp>> {
-    classify(tree.stat(path).map(|entry| entry.stamp))
+    let seen = classify(tree.stat(path).map(|entry| entry.stamp))?;
+    if seen.is_none()
+        && let Some(folder) = path.parent()
+        && matches!(tree.stat(&folder), Err(FsError::NotFound(_)))
+    {
+        return None;
+    }
+    Some(seen)
 }
 
 fn classify(stat: Result<Stamp, FsError>) -> Option<Option<Stamp>> {

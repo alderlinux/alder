@@ -10,7 +10,7 @@
 //! | App | Door | Arguments |
 //! | --- | --- | --- |
 //! | Editor | files, each with an optional line and column | `--open PATH`, or `--open-at LINE[:COLUMN] PATH`, repeated |
-//! | Terminal | a place and a folder | `--place host` or `--place grove=NAME`, then `--folder PATH` |
+//! | Terminal | a place and, optionally, a folder | `--place host` or `--place grove=NAME`, then `--folder PATH` |
 //! | Files | show items, or open a folder | `--show PATH` repeated, or `--folder PATH` |
 //! | Monitor | a grove or an app | `--grove NAME` or `--app ID` |
 //! | Settings | a page | `--page PAGE` |
@@ -142,8 +142,8 @@ pub enum Door {
     Terminal {
         /// Where it runs.
         place: Place,
-        /// The folder it starts in, as the place sees it.
-        folder: PathBuf,
+        /// The folder it starts in, as the place sees it; `None` is the place's own start.
+        folder: Option<PathBuf>,
     },
     /// Files.
     Files(FilesDoor),
@@ -219,7 +219,9 @@ impl Door {
                     Place::Grove(g) => format!("grove={g}"),
                 };
                 put(&[OsStr::new("--place"), OsStr::new(&place)]);
-                put(&[OsStr::new("--folder"), folder.as_os_str()]);
+                if let Some(folder) = folder {
+                    put(&[OsStr::new("--folder"), folder.as_os_str()]);
+                }
             }
             Self::Files(FilesDoor::Show(items)) => {
                 for i in items {
@@ -329,7 +331,7 @@ fn build(app: DoorApp, pairs: &[(String, Vec<OsString>)]) -> Result<Door, DoorEr
             };
             Door::Terminal {
                 place,
-                folder: PathBuf::from(need("--folder")?),
+                folder: first(pairs, "--folder").map(PathBuf::from),
             }
         }
         DoorApp::Files => match first(pairs, "--folder") {

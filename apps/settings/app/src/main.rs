@@ -1,13 +1,21 @@
-//! Alder Settings: an empty libadwaita window in Alder's colours (the scaffold).
+//! Alder Settings (#413): the sidebar of pages and the Appearance page of
+//! `13-settings-appearance`. It shows what `appearance.toml` says and changes nothing yet (#414).
 //!
 //! `alder-settings [--scheme system|light|dark]`; with the `fixture` feature also
 //! `--fixture <name>`.
 
+mod page;
+mod preview;
+mod style;
+mod window;
+
+use alder_config_gio::Store;
 use alder_settings_model as model;
+use alder_tokens::Tokens;
 use alder_ui::AppScheme;
-use libadwaita as adw;
 use libadwaita::glib::ExitCode;
 use libadwaita::prelude::*;
+use libadwaita::{self as adw, gtk};
 
 const APP_ID: &str = "dev.alderlinux.Settings";
 const USAGE: &str = "usage: alder-settings [--scheme system|light|dark]";
@@ -15,21 +23,8 @@ const USAGE: &str = "usage: alder-settings [--scheme system|light|dark]";
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
-    title: String,
-}
-
-// Resolve the first page before GTK starts. Never open a window for a failed render.
-fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
-    let (state, command) = model::step(state, model::Event::Started);
-    match command {
-        model::Command::None => (),
-        other => return Err(format!("the window cannot carry out {other:?} yet")),
-    }
-    let view = model::view(&state).map_err(|e| e.to_string())?;
-    Ok(Options {
-        scheme,
-        title: view.title.as_str().into(),
-    })
+    #[cfg(feature = "fixture")]
+    fixture: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
@@ -50,7 +45,10 @@ fn parse(args: &[String]) -> Result<Options, String> {
             #[cfg(feature = "fixture")]
             "--fixture" => {
                 let name = it.next().ok_or("--fixture: missing name")?;
-                if fixture.replace(name).is_some() {
+                if model::fixtures::named(name).is_none() {
+                    return Err(format!("--fixture: unknown fixture {name:?}"));
+                }
+                if fixture.replace(name.clone()).is_some() {
                     return Err("--fixture: specify only one fixture".into());
                 }
             }
@@ -59,13 +57,54 @@ fn parse(args: &[String]) -> Result<Options, String> {
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
+    Ok(Options {
+        scheme,
+        #[cfg(feature = "fixture")]
+        fixture,
+    })
+}
+
+/// The first state and the store it came from: a fixture's, or what the machine's files say.
+fn first(options: &Options) -> (model::State, Option<Store>) {
     #[cfg(feature = "fixture")]
-    if let Some(name) = fixture {
-        let state = model::fixtures::named(name)
-            .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?;
-        return prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"));
+    if let Some(state) = options.fixture.as_deref().and_then(model::fixtures::named) {
+        return (state, None);
     }
-    prepare(model::State::default(), scheme)
+    #[cfg(not(feature = "fixture"))]
+    let _ = options;
+    let store = Store::open();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let (state, _) = model::step(model::State::new(home), model::report(&store));
+    (state, Some(store))
+}
+
+/// Draws the tokens' colours under Settings' own layout, for the scheme now in force.
+fn paint(tokens: &Tokens, provider: &gtk::CssProvider) {
+    // The kit switches this setting with the scheme, so it says which palette is in force.
+    let dark = gtk::Settings::default().is_some_and(|s| s.is_gtk_application_prefer_dark_theme());
+    match style::css(tokens, dark) {
+        Ok(css) => provider.load_from_string(&css),
+        Err(error) => tracing::error!(%error, "cannot style Settings"),
+    }
+}
+
+fn install_style(tokens: &Tokens) {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let provider = gtk::CssProvider::new();
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+    );
+    paint(tokens, &provider);
+    let tokens = tokens.clone();
+    if let Some(settings) = gtk::Settings::default() {
+        settings.connect_gtk_application_prefer_dark_theme_notify(move |_| {
+            paint(&tokens, &provider);
+        });
+    }
 }
 
 fn main() -> ExitCode {
@@ -85,26 +124,28 @@ fn main() -> ExitCode {
     };
 
     let app = adw::Application::builder().application_id(APP_ID).build();
-    let scheme = options.scheme;
     app.connect_activate(move |app| {
         if let Some(window) = app.active_window() {
             window.present();
             return;
         }
-        alder_ui::install_app_stylesheet(scheme);
-        let window = adw::ApplicationWindow::builder()
-            .application(app)
-            .title("Settings")
-            .default_width(900)
-            .default_height(640)
-            .build();
-        let page = adw::StatusPage::new();
-        page.set_title(&options.title);
-        let content = adw::ToolbarView::new();
-        content.add_top_bar(&adw::HeaderBar::new());
-        content.set_content(Some(&page));
-        window.set_content(Some(&content));
-        window.present();
+        let tokens = match Tokens::load() {
+            Ok(tokens) => tokens,
+            Err(error) => {
+                tracing::error!(%error, "cannot load the tokens");
+                return;
+            }
+        };
+        alder_ui::install_app_stylesheet(options.scheme);
+        #[cfg(feature = "fixture")]
+        if options.fixture.is_some() {
+            alder_ui::widgets::register_dev_icons();
+        }
+        install_style(&tokens);
+        let (state, store) = first(&options);
+        if let Err(error) = window::open(app, state, store, tokens) {
+            tracing::error!(%error, "cannot draw Settings");
+        }
     });
     // The arguments are ours; GApplication is only told the bus-activation flag.
     let service = args.iter().any(|a| a == "--gapplication-service");
@@ -143,8 +184,8 @@ mod tests {
     #[test]
     fn fixture_mode_selects_only_named_states() {
         for name in model::fixtures::NAMES {
-            let shown = parse(&args(&["--fixture", name])).unwrap();
-            assert_eq!(shown.title, "Appearance");
+            let options = parse(&args(&["--fixture", name])).unwrap();
+            assert!(first(&options).1.is_none(), "a fixture opens no store");
         }
         let twice = [
             "--fixture",

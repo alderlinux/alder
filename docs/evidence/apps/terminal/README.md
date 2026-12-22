@@ -221,3 +221,18 @@ Before F12 the private memory is the heap (4.1 MB), anonymous maps (1.6 MB) and 
 **The quick window is not freed when hidden, because freeing it does not help.** Destroying a window returned under 4 MB of PSS: the GPU stack and its heap stay with the process for its lifetime. The hidden quick terminal also holds its tabs' running shells and scrollback, which it promises to keep. Only ending the process returns that memory; this was not built.
 
 Not measured: real hardware, where the renderer and therefore the after-F12 figures differ.
+
+## The door: Open terminal from another app (#1350)
+
+Dev VM, 22 December 2026: an installed dev image with this change's `alder-terminal` copied over `/usr/bin` on a `bootc usr-overlay`, not an image built from it. One Ubuntu 26.04 grove, `work`, made in Groves.
+
+Before: **Open terminal** on the grove's card did nothing on screen; the journal said `--place and --folder are not available yet`. After, by clicking:
+
+- the card with the resident instance running: a tab in `work`, in `~/Projects`, and `/etc/os-release` named Ubuntu ([screenshot](door-grove-tab.png));
+- the card again with that window minimised: the window came back with a second tab, still one process;
+- the card with no Terminal process and the grove stopped: Groves started the grove and the tab opened in it;
+- **Open in Terminal** on a project folder in Files: a host tab in that folder.
+
+From a shell: `--place grove=work --folder /etc` with the grove stopped started it, entered it and said once that the folder was not used; an unknown grove left an empty window saying it is not available; a host folder with a space in its name, absolute and relative to the caller, opened there; a missing folder opened the home and said so; with only the quick terminal open, a request made a new main window.
+
+Not run: a grove that fails to start, `--place host` with no `--folder` outside the model tests, a second monitor, real hardware.

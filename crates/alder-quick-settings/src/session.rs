@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 
-use alder_shell_model::quick::NightLight;
+use alder_shell_model::quick::{NightLight, Playback};
 use gtk::gio;
 use gtk::glib::Variant;
 use gtk::prelude::*;
@@ -240,7 +240,7 @@ impl Session {
                     )
                     .and_then(|r| r.child_value(0).as_variant())
                 };
-                let playing = get("PlaybackStatus")?.str() == Some("Playing");
+                let playback = Playback::from_status(get("PlaybackStatus")?.str().unwrap_or(""));
                 let meta = get("Metadata")?;
                 let field = |key: &str| {
                     (0..meta.n_children()).find_map(|i| {
@@ -259,11 +259,15 @@ impl Session {
                     .and_then(|v| v.get::<Vec<String>>())
                     .map(|a| a.join(", "))
                     .unwrap_or_default();
+                let art = field("mpris:artUrl")
+                    .and_then(|v| v.str().map(str::to_owned))
+                    .unwrap_or_default();
                 Some(alder_shell_model::quick::Player {
                     bus,
-                    playing,
+                    playback,
                     title,
                     artist,
+                    art,
                 })
             })
             .collect()

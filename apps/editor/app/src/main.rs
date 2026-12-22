@@ -38,6 +38,8 @@ struct Options {
     find: Option<model::fixtures::Find>,
     #[cfg(feature = "fixture")]
     quick_open: Option<model::fixtures::QuickOpen>,
+    #[cfg(feature = "fixture")]
+    failed: Option<(model::failed::Why, usize)>,
 }
 
 // Resolve the first page before GTK starts. Never open a window for a failed render.
@@ -68,6 +70,8 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         find: None,
         #[cfg(feature = "fixture")]
         quick_open: None,
+        #[cfg(feature = "fixture")]
+        failed: None,
     })
 }
 
@@ -118,6 +122,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         options.script = input.script;
         options.find = input.find;
         options.quick_open = input.quick_open;
+        options.failed = input.failed;
         return Ok(options);
     }
     prepare(model::State::default(), scheme)
@@ -239,6 +244,7 @@ mod tests {
             ("quick-open", model::fixtures::LISBON_TEXT),
             ("rust-code", model::fixtures::RUST_CODE_TEXT),
             ("find-open", model::fixtures::FIND_TEXT),
+            ("save-failed", model::fixtures::LISBON_TEXT),
         ] {
             let options = parse(&args(&["--fixture", name])).unwrap();
             assert_eq!(options.state, model::fixtures::named(name).unwrap());

@@ -1,0 +1,14 @@
+<svg x="0" y="0" width="211" height="118" viewBox="0 0 211 118">
+  <rect x="29.5" y="16.5" width="118" height="64" rx="5" fill="@paper@" stroke="@hairline@" stroke-width="1"/>
+  <rect x="30" y="17" width="33" height="63" fill="@paper-side@"/>
+  <rect x="63" y="17" width="1" height="63" fill="@hairline@"/>
+  <rect x="102" y="26" width="35" height="4" rx="2" fill="@ink@" opacity="0.55"/>
+  <rect x="102" y="35" width="19" height="4" rx="2" fill="@ink@" opacity="0.55"/>
+  <rect x="102" y="47" width="15" height="9" rx="3" fill="@accent@"/>
+  <rect x="0" y="107" width="211" height="11" fill="@solid-bar@"/>
+  <rect x="87" y="109.5" width="6" height="6" rx="2" fill="@ink-3@"/>
+  <rect x="96" y="109.5" width="6" height="6" rx="2" fill="@ink-3@"/>
+  <rect x="105" y="109.5" width="6" height="6" rx="2" fill="@accent@"/>
+  <rect x="114" y="109.5" width="6" height="6" rx="2" fill="@ink-3@"/>
+  <rect x="123" y="109.5" width="6" height="6" rx="2" fill="@ink-3@"/>
+</svg>
