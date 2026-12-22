@@ -68,6 +68,18 @@ pub fn frost() -> Option<bool> {
     value.get::<bool>()
 }
 
+/// The new `Frost` in the arguments of a `PropertiesChanged`, if it is there. Anything else,
+/// however shaped, is no news: what arrives from the bus is never trusted to be well formed.
+fn frost_of(arguments: &glib::Variant) -> Option<bool> {
+    type Arguments = (
+        String,
+        std::collections::HashMap<String, glib::Variant>,
+        Vec<String>,
+    );
+    let (_, changed, _): Arguments = arguments.get()?;
+    changed.get("Frost")?.get::<bool>()
+}
+
 /// Call `on_change` on the main loop each time the desk's `frost` changes. The subscription lasts
 /// for the process.
 pub fn watch_frost(on_change: impl Fn(bool) + 'static) {
@@ -82,12 +94,7 @@ pub fn watch_frost(on_change: impl Fn(bool) + 'static) {
         Some(IFACE),
         gio::DBusSignalFlags::NONE,
         move |signal| {
-            let changed = signal.parameters.child_value(1);
-            if let Some(on) = glib::VariantDict::new(Some(&changed))
-                .lookup::<bool>("Frost")
-                .ok()
-                .flatten()
-            {
+            if let Some(on) = frost_of(signal.parameters) {
                 on_change(on);
             }
         },
@@ -147,4 +154,25 @@ pub fn watch(on_change: impl Fn(Appearance) + 'static) {
     );
     // Held for the life of the process.
     std::mem::forget(id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frost_is_read_from_the_signal_and_a_malformed_one_is_ignored() {
+        let changed = glib::VariantDict::new(None);
+        changed.insert("Frost", false);
+        let dictionary = changed.end();
+        let good = glib::Variant::tuple_from_iter([
+            IFACE.to_variant(),
+            dictionary.clone(),
+            Vec::<String>::new().to_variant(),
+        ]);
+        assert_eq!(frost_of(&good), Some(false));
+        let wrapped = (IFACE, dictionary, Vec::<String>::new()).to_variant();
+        assert_eq!(frost_of(&wrapped), None);
+        assert_eq!(frost_of(&"Frost".to_variant()), None);
+    }
 }

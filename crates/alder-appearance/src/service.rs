@@ -437,7 +437,7 @@ fn emit_properties(shared: &Shared, fill: impl FnOnce(&glib::VariantDict)) {
     let Some(conn) = &s.conn else { return };
     let changed = glib::VariantDict::new(None);
     fill(&changed);
-    let props = (IFACE, changed.end(), Vec::<String>::new()).to_variant();
+    let props = properties_changed(changed.end());
     if let Err(e) = conn.emit_signal(
         None,
         PATH,
@@ -447,6 +447,16 @@ fn emit_properties(shared: &Shared, fill: impl FnOnce(&glib::VariantDict)) {
     ) {
         tracing::warn!("PropertiesChanged: {e}");
     }
+}
+
+/// The arguments of `PropertiesChanged`, `(sa{sv}as)`. A tuple built from the dictionary as a
+/// Rust value would wrap it in a variant.
+fn properties_changed(changed: glib::Variant) -> glib::Variant {
+    glib::Variant::tuple_from_iter([
+        IFACE.to_variant(),
+        changed,
+        Vec::<String>::new().to_variant(),
+    ])
 }
 
 /// Take a new effective configuration: apply the plan if the choice changed, and tell the bus.
@@ -769,6 +779,19 @@ pub fn ask(what: &str, value: &str) -> Result<(), String> {
 /// Open Settings, for the notification's action.
 pub fn open_settings() {
     background("systemsettings", &["kcm_colors"]);
+}
+
+#[cfg(test)]
+mod signal_tests {
+    use super::*;
+
+    #[test]
+    fn properties_changed_has_the_standard_signature() {
+        let changed = glib::VariantDict::new(None);
+        changed.insert("Frost", false);
+        let signal = properties_changed(changed.end());
+        assert_eq!(signal.type_().as_str(), "(sa{sv}as)");
+    }
 }
 
 #[cfg(test)]
