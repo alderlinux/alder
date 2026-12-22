@@ -51,6 +51,8 @@ pub enum Page {
     Firmware,
     /// About.
     About,
+    /// Night light: a page with no sidebar row, for the door (quick settings' chevron).
+    NightLight,
 }
 
 impl Page {
@@ -84,7 +86,20 @@ impl Page {
         ],
     ];
 
-    /// The sidebar row's id.
+    /// The pages with no sidebar row of their own: only the door opens them.
+    pub const UNLISTED: [Self; 1] = [Self::NightLight];
+
+    /// The sidebar row that is highlighted while the page is shown. Night light stands under
+    /// Displays until it is drawn (#1450).
+    pub const fn row(self) -> Self {
+        if matches!(self, Self::NightLight) {
+            Self::Displays
+        } else {
+            self
+        }
+    }
+
+    /// The page's id: the sidebar row's, and the door's name for it.
     pub const fn id(self) -> &'static str {
         self.words().0
     }
@@ -123,14 +138,16 @@ impl Page {
             Self::Backup => Home::Nowhere,
             Self::SystemUpdates => Home::Nowhere,
             Self::Firmware => Home::Nowhere,
+            Self::NightLight => Home::Module("kcm_nightlight"),
         }
     }
 
-    /// The page whose row has this id.
+    /// The page with this id.
     pub fn from_id(id: &str) -> Option<Self> {
         Self::GROUPS
             .into_iter()
             .flatten()
+            .chain(&Self::UNLISTED)
             .copied()
             .find(|page| page.id() == id)
     }
@@ -157,6 +174,7 @@ impl Page {
             Self::SystemUpdates => ("updates", "System Updates", "refresh-cw"),
             Self::Firmware => ("firmware", "Firmware", "cpu"),
             Self::About => ("about", "About", "info"),
+            Self::NightLight => ("nightlight", "Night light", "moon"),
         }
     }
 }
@@ -255,7 +273,7 @@ pub fn view(state: &State) -> Result<View, ViewError> {
         Label::new("Settings pages")?,
         None,
         sections,
-        Some(RowId::new(state.page.id())?),
+        Some(RowId::new(state.page.row().id())?),
     )?;
     let body = body(state)?;
     Ok(View {
