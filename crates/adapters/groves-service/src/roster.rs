@@ -283,12 +283,14 @@ pub fn record(groves: &mut [Grove], engine: Option<&Engine>, id: &GroveId, kind:
 
 /// Reconcile the list with what Podman reports. A grove being made, updated or deleted keeps
 /// its state; the others follow their container. With an engine, a grove new to the list has
-/// its history read and its disk, inspection and updates asked for on jobs that report to
-/// `sink`.
+/// its history read and its disk and inspection asked for on jobs that report to `sink`.
+/// Updates are checked (a command run in each running grove) only with `check_updates`: for
+/// someone looking at a window, never as a side effect of a read.
 pub fn merge(
     groves: &mut Vec<Grove>,
     reconciled: Reconciled,
     engine: Option<&Arc<Engine>>,
+    check_updates: bool,
     sink: &impl Sink,
 ) {
     let mut next: Vec<Grove> = Vec::new();
@@ -373,7 +375,7 @@ pub fn merge(
         }
     }
     // Check updates for running groves that were never checked.
-    for g in groves.iter() {
+    for g in groves.iter().filter(|_| check_updates) {
         if matches!(g.state, State::Running) && g.updates.is_none() {
             jobs::check_updates(
                 engine.clone(),

@@ -2498,6 +2498,7 @@ dependencies = [
  "groves-kernel",
  "groves-ui",
  "rustix",
+ "serde_json",
  "tracing",
 ]
 

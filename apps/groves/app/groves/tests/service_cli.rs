@@ -1,4 +1,5 @@
-//! `groves enter`, `groves run` and `groves default` are clients of the one service (#960). Here
+//! `groves list`, `show`, `doctor` (#959), `enter`, `run` and `default` (#960) against the one
+//! service. Here
 //! the service is the one the bus starts when no display exists (`groves --gapplication-service`
 //! with no `DISPLAY`), on a private `dbus-daemon`, against a scripted Podman: no display, no real
 //! containers.
@@ -495,4 +496,201 @@ fn the_window_process_is_the_service_and_the_one_writer() {
         second.status.code(),
         text(&second.stderr)
     );
+}
+
+fn scripts_installed(s: &Session) -> bool {
+    s.root.join("data/groves/distrobox").exists()
+}
+
+fn json(out: &Output) -> serde_json::Value {
+    let text = text(&out.stdout);
+    assert_eq!(text.lines().count(), 1, "one line of JSON: {text:?}");
+    serde_json::from_str(&text).expect("JSON")
+}
+
+#[test]
+#[ignore = "needs dbus-daemon"]
+fn list_and_show_start_the_service_and_change_nothing() {
+    // Running, so a service that checked for updates would exec in it.
+    let s = Session::new("cli-list", true, true);
+    let out = s.groves(&["list"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert_eq!(
+        text(&out.stdout),
+        format!(
+            "NAME            KIND      STATE          DEFAULT\n{GROVE}  managed   running        -\n"
+        )
+    );
+    assert!(text(&out.stderr).is_empty());
+    assert_eq!(s.starts(), 1, "cold activation");
+
+    let row = serde_json::json!({
+        "name": GROVE, "kind": "managed", "state": "running", "default": false
+    });
+    let out = s.groves(&["--json", "list"]);
+    assert_eq!(
+        json(&out),
+        serde_json::json!({"version": 1, "command": "list", "result": [row], "error": null})
+    );
+    let out = s.groves(&["--json", "show", GROVE]);
+    assert_eq!(
+        json(&out),
+        serde_json::json!({"version": 1, "command": "show", "result": row, "error": null})
+    );
+    let out = s.groves(&["show", GROVE]);
+    assert_eq!(
+        text(&out.stdout),
+        format!("name     {GROVE}\nkind     managed\nstate    running\ndefault  -\n")
+    );
+
+    let out = s.groves(&["--json", "show", "nowhere"]);
+    assert_eq!(out.status.code(), Some(3));
+    assert_eq!(
+        json(&out),
+        serde_json::json!({"version": 1, "command": "show", "result": null,
+            "error": {"code": "not-found", "step": "select"}})
+    );
+    assert!(text(&out.stderr).contains("no grove called nowhere"));
+
+    // Nothing was started, stopped, run or installed by reading. An update check would follow
+    // the service's first reading on its own thread: give it time to show.
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(s.podman().count("POST", ""), 0);
+    assert!(!scripts_installed(&s));
+    assert!(s.default_file().is_none());
+
+    // A reader that goes away is not a failure.
+    let mut child = Command::new(BIN)
+        .env_clear()
+        .env("HOME", s.root.join("home"))
+        .env("XDG_RUNTIME_DIR", &s.run)
+        .env("XDG_DATA_HOME", s.root.join("data"))
+        .env("XDG_CONFIG_HOME", s.root.join("config"))
+        .env("DBUS_SESSION_BUS_ADDRESS", &s.address)
+        .arg("list")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("groves");
+    drop(child.stdout.take());
+    let out = child.wait_with_output().expect("groves");
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(!text(&out.stderr).contains("panic"));
+}
+
+#[test]
+#[ignore = "needs dbus-daemon"]
+fn an_empty_list_a_broken_store_and_no_podman_are_told_apart() {
+    let s = Session::new("cli-empty", false, true);
+    s.podman()
+        .empty
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    std::fs::remove_file(s.root.join("config/groves/groves.json")).expect("definitions");
+    let out = s.groves(&["list"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).is_empty());
+    assert!(text(&out.stderr).contains("No groves yet"));
+    let out = s.groves(&["--json", "list"]);
+    assert_eq!(json(&out)["result"], serde_json::json!([]));
+
+    let s = Session::new("cli-store", false, true);
+    std::fs::write(
+        s.root.join("config/groves/groves.json"),
+        "{\"secret-token\": nonsense",
+    )
+    .expect("write");
+    let out = s.groves(&["--json", "list"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    assert_eq!(json(&out)["error"]["code"], "store");
+    assert!(!text(&out.stderr).contains("secret-token"), "redacted");
+    let out = s.groves(&["doctor"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out.stdout));
+    assert!(text(&out.stdout).contains("unreadable"));
+    assert!(!text(&out.stdout).contains("secret-token"), "redacted");
+
+    let mut s = Session::new("cli-nopodman", false, true);
+    s.podman = None;
+    std::fs::remove_file(s.run.join("podman/podman.sock")).expect("socket");
+    let out = s.groves(&["--json", "list"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    assert_eq!(
+        json(&out)["error"],
+        serde_json::json!({"code": "engine", "step": "engine"})
+    );
+}
+
+#[test]
+#[ignore = "needs dbus-daemon"]
+fn doctor_reports_each_part_and_starts_nothing() {
+    let s = Session::new("cli-doctor", true, true);
+    let out = s.groves(&["--json", "doctor"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let parts = json(&out)["result"]["components"].clone();
+    for part in ["bus", "service", "store", "engine"] {
+        assert_eq!(parts[part]["status"], "ok", "{part}: {parts}");
+    }
+    assert_eq!(parts["store"]["detail"], "1 grove");
+    assert_eq!(s.starts(), 0, "doctor never starts the service");
+    assert_eq!(s.podman().count("POST", ""), 0);
+    assert!(!scripts_installed(&s));
+
+    // Running, it is asked for its readiness.
+    assert_eq!(s.groves(&["list"]).status.code(), Some(0));
+    let out = s.groves(&["doctor"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stdout).contains("running, interface 4"),
+        "{}",
+        text(&out.stdout)
+    );
+
+    let s = Session::new("cli-doctor-off", false, false);
+    std::fs::remove_file(s.run.join("podman/podman.sock")).expect("socket");
+    let out = s.groves(&["--json", "doctor"]);
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out.stderr));
+    let parts = json(&out)["result"]["components"].clone();
+    assert_eq!(parts["service"]["status"], "missing");
+    assert_ne!(parts["engine"]["status"], "ok");
+    assert!(
+        !s.run.join("podman/podman.sock").exists(),
+        "no socket is enabled"
+    );
+}
+
+#[test]
+#[ignore = "needs dbus-daemon"]
+fn without_a_service_or_a_bus_reads_are_unavailable() {
+    let s = Session::new("cli-noread", false, false);
+    let out = s.groves(&["--json", "list"]);
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out.stderr));
+    assert_eq!(
+        json(&out)["error"],
+        serde_json::json!({"code": "unavailable", "step": "service"})
+    );
+
+    // No bus at all: none is started.
+    let out = Command::new(BIN)
+        .env_clear()
+        .env("HOME", s.root.join("home"))
+        .env("XDG_RUNTIME_DIR", s.root.join("empty-run"))
+        .env("DISPLAY", ":99")
+        .args(["--json", "list"])
+        .output()
+        .expect("groves");
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out.stderr));
+    assert_eq!(json(&out)["error"]["step"], "bus");
+}
+
+#[test]
+#[ignore = "needs dbus-daemon and gtk4-broadwayd"]
+fn reading_from_the_hidden_window_process_changes_nothing_either() {
+    let display = format!(":{}", 100 + std::process::id() % 50);
+    let s = Session::windowed("cli-window-list", true, &display);
+    let _broadway = broadway(&display, &s.run);
+    let out = s.groves(&["list"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).contains(GROVE));
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(s.podman().count("POST", ""), 0);
+    assert!(!scripts_installed(&s));
 }

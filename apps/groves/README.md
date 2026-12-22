@@ -43,6 +43,7 @@ The estimate, from an independent review and with no measurement behind it: thre
 
 | Read | What it answers |
 | --- | --- |
+| [The `groves` command](docs/cli.md) | Every command, its output and its exit status |
 | [Design specification](docs/design.md) | The words, the card, the seven states and their transitions, the flows, the keys |
 | [RFC: Groves](https://github.com/alderlinux/alder/blob/main/docs/rfcs/2026-12-10-groves.md) | The product, its claims and its rollout |
 | [RFC: Groves engine](https://github.com/alderlinux/alder/blob/main/docs/rfcs/2026-12-10-groves-engine.md) | Podman's API, Distrobox's container scripts, the Flatpak sandbox |
@@ -60,7 +61,7 @@ RFCs for Groves live in Alder's registry, so the project has one record of decis
 | `groves-podman` | edge, adapter | A typed client for Podman's libpod API over the Unix socket |
 | `groves-engine` | edge, adapter | Create, update, stop, remove against Podman; the bundled Distrobox scripts; the definition store; terminal and VS Code launch |
 | `groves-ui` | edge, ui | GTK 4, libadwaita and Relm4: the window, cards, detail, dialogs; draws with `alder-ui`'s stylesheet and widgets |
-| `groves` | edge, app | The binary: the app and `groves enter` |
+| `groves` | edge, app | The binary: the app and the [`groves` command](docs/cli.md) |
 | `groves-init` | edge | Later: the init program for curated images |
 
 ## The Flatpak and its permissions

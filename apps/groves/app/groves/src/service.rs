@@ -68,7 +68,25 @@ pub struct Ready {
     pub container: String,
 }
 
-fn client() -> Result<GroveClient, Stop> {
+/// Whether there is a session bus to join: one is never started for a command.
+fn has_session_bus() -> bool {
+    std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|a| !a.is_empty())
+        || std::env::var_os("XDG_RUNTIME_DIR")
+            .is_some_and(|dir| std::path::Path::new(&dir).join("bus").exists())
+}
+
+/// A client on the user's session bus that starts Groves when it is asked something.
+///
+/// # Errors
+///
+/// No `HOME`, or no session bus.
+pub fn client() -> Result<GroveClient, Stop> {
+    if !has_session_bus() {
+        return Err(Stop::new(
+            status::UNAVAILABLE,
+            "there is no session bus. Use the logged-in user's session; Groves needs it.",
+        ));
+    }
     let paths = groves_engine::Paths::from_env()
         .ok_or_else(|| Stop::new(status::USAGE, "HOME is not set"))?;
     let roots = Roots {

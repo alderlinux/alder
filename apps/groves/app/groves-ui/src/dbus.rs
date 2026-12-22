@@ -60,6 +60,13 @@ impl Guest {
         }
     }
 
+    /// Tell the host whether the window is on screen.
+    pub fn set_shown(&self, shown: bool) {
+        if let Some(a) = &self.attached {
+            a.with(|h| h.set_shown(shown));
+        }
+    }
+
     /// Whether the host has work in flight (a start, a job): Groves stays up for it.
     pub fn working(&self) -> bool {
         self.attached
