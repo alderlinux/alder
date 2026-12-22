@@ -165,14 +165,18 @@ pub fn memory_gb(mem_info: &str) -> Option<u64> {
 /// A size as disks are sold: whole GB of 10⁹, or TB with one decimal from 1000 GB up.
 pub fn disk_size(bytes: u64) -> String {
     const GB: u64 = 1_000_000_000;
-    let whole = bytes.saturating_add(GB / 2) / GB;
+    // Every divisor here is a constant above zero, so no division below can fail.
+    let whole = bytes
+        .saturating_add(GB.saturating_div(2))
+        .saturating_div(GB);
     if whole < 1000 {
         return format!("{whole} GB");
     }
-    let tenths = whole.saturating_add(50) / 100;
-    match tenths % 10 {
-        0 => format!("{} TB", tenths / 10),
-        rest => format!("{}.{rest} TB", tenths / 10),
+    let tenths = whole.saturating_add(50).saturating_div(100);
+    let tb = tenths.saturating_div(10);
+    match tenths.saturating_sub(tb.saturating_mul(10)) {
+        0 => format!("{tb} TB"),
+        rest => format!("{tb}.{rest} TB"),
     }
 }
 

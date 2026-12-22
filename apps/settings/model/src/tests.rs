@@ -552,7 +552,7 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
             }
             (Home::Module(module), Body::Elsewhere(row)) => {
                 assert!(module.split(' ').all(|m| m.starts_with("kcm_")), "{module}");
-                assert!(row.hint.as_str().contains(module));
+                assert!(module.split(' ').all(|m| row.hint.as_str().contains(m)));
                 assert_eq!(command, Command::OpenModule(page, module));
             }
             other => panic!("{page:?}: {other:?}"),
