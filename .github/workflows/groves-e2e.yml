@@ -60,6 +60,9 @@ jobs:
         run: |
           sudo apt-get install -y xvfb dbus-daemon dbus-user-session
           dbus-run-session -- xvfb-run -a cargo test --locked -p groves --test service -- --ignored --nocapture --test-threads=1
+      - name: A window opened by bus activation is kept (#1379)
+        if: matrix.podman == '5.7'
+        run: xvfb-run -a cargo test --locked -p groves-ui serving_tests -- --ignored --nocapture
       - name: The command line is a client of the one service, scripted Podman, private buses (#960)
         if: matrix.podman == '5.7'
         run: |
