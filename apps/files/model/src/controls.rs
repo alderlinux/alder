@@ -64,6 +64,13 @@ fn paths(places: &Places) -> Result<BTreeMap<CommandId, Path>, CommandError> {
             v.mount.clone(),
         );
     }
+    // The computer's own row does not lead to the mount point of its volume.
+    if let Some((v, target)) = places.computer() {
+        paths.insert(
+            CommandId::new(format!("place.volume-{}", v.id.get()))?,
+            target,
+        );
+    }
     Ok(paths)
 }
 

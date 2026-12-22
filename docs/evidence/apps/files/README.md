@@ -640,3 +640,7 @@ The rows and the window are tested against `MemFs` devices
 (`apps/files/model/src/devices_tests.rs`). Row 9 of the replacement test, a
 USB drive image in the dev VM, was not run: mounting, ejecting and pulling out
 have not been exercised against GIO and real hardware.
+
+## This computer (#1437)
+
+[`1437-devices.png`](1437-devices.png): the real Files (no fixture) in `cargo xtask shot`, in a container whose mounts are those of an installed bootc system: `/sysroot`, `/var/home` as a mount of its own, and a drive at `/var/mnt/Archive`, all from the host's disk. Devices lists "This computer" once, with the free space of the volume holding the home, and the drive; no "home". On an installed system the row leads to the home folder, on an ordinary one to `/`. The mock says "This laptop"; the row says "computer" because Files does not know the machine's shape. Not seen: an installed btrfs system.

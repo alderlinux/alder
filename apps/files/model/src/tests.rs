@@ -126,7 +126,7 @@ fn home_sidebar_includes_the_callers_places_in_order() -> TestResult {
         assert!(matches!(row.lead, Lead::Grove(m, _) if m.letter() == letter));
         assert_eq!(row.trailing, Trailing::Dot(tone));
     }
-    assert_eq!(titles(devices), ["This laptop", "KINGSTON"]);
+    assert_eq!(titles(devices), ["This computer", "KINGSTON"]);
     let [laptop, usb] = devices.rows.as_slice() else {
         return Err("missing devices".into());
     };
@@ -1524,7 +1524,58 @@ fn a_bootc_systems_plumbing_mounts_are_not_devices() -> TestResult {
         .find(|s| s.heading.as_ref().is_some_and(|h| h.as_str() == "Devices"))
         .ok_or("no Devices section")?;
     let titles: Vec<&str> = devices.rows.iter().map(|r| r.title.as_str()).collect();
-    assert_eq!(titles, ["home"]);
+    assert_eq!(titles, ["This computer"]);
+    let trailing = format!("{:?}", devices.rows.first().ok_or("no row")?.trailing);
+    assert!(trailing.contains("56 GB free"), "{trailing}");
+    Ok(())
+}
+
+/// Whichever of the system's mounts hold the home, they are one row; what the person mounts stays.
+#[test]
+fn this_computer_is_listed_once_beside_the_persons_own_drives() -> TestResult {
+    let gb = 1_000_000_000;
+    for home in ["/home/tester", "/var/home/tester"] {
+        let (mut state, _) = fixtures::home()?;
+        state.places.home = Some(Path::parse(home)?);
+        state.places.volumes = bootc_mounts()?;
+        state
+            .places
+            .volumes
+            .push(volume(8, "Archive", "/var/mnt/archive", gb, 2 * gb)?);
+        let v = browser(&state)?;
+        let devices = v
+            .sidebar
+            .sections()
+            .iter()
+            .find(|s| s.heading.as_ref().is_some_and(|h| h.as_str() == "Devices"))
+            .ok_or("no Devices section")?;
+        let titles: Vec<&str> = devices.rows.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(titles, ["This computer", "Archive"], "{home}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_separate_home_partition_is_not_a_second_drive() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    state.places.home = Some(Path::parse("/home/tester")?);
+    state.places.volumes = vec![
+        volume(1, "Filesystem root", "/", 1, 2)?,
+        volume(2, "home", "/home", 3_000_000_000, 4_000_000_000)?,
+    ];
+    let v = browser(&state)?;
+    let devices = v
+        .sidebar
+        .sections()
+        .iter()
+        .find(|s| s.heading.as_ref().is_some_and(|h| h.as_str() == "Devices"))
+        .ok_or("no Devices section")?;
+    let [row] = devices.rows.as_slice() else {
+        return Err("one row".into());
+    };
+    assert_eq!(row.title.as_str(), "This computer");
+    let trailing = format!("{:?}", row.trailing);
+    assert!(trailing.contains("3 GB free"), "{trailing}");
     Ok(())
 }
 

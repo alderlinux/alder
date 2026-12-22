@@ -88,6 +88,21 @@ fn listed(volumes: &[Volume]) -> impl Iterator<Item = &Volume> {
     volumes.iter().filter(move |v| !plumbing(&v.mount, ostree))
 }
 
+/// Whether a volume is part of this computer's own disk as the person meets it: it holds their
+/// home (`/`, `/var`, `/home` or `/var/home`, whichever are mounted). `/home` is a link to
+/// `/var/home` on an ostree system, so the home is resolved before it is compared. A drive the
+/// person mounts is never above their home, and a removable one stays a drive even when it is.
+fn holds_home(volume: &Volume, home: &Path, ostree: bool) -> bool {
+    let mut names = home.names().iter().map(Name::as_str).collect::<Vec<_>>();
+    if ostree && names.first() == Some(&"home") {
+        names.insert(0, "var");
+    }
+    let mount = volume.mount.names();
+    !volume.ejectable
+        && mount.len() <= names.len()
+        && mount.iter().zip(names).all(|(a, b)| a.as_str() == b)
+}
+
 fn mount_is(volume: &Volume, names: &[&str]) -> bool {
     let have = volume.mount.names();
     have.len() == names.len() && have.iter().zip(names).all(|(a, b)| a.as_str() == *b)
@@ -109,6 +124,16 @@ fn plumbing(mount: &Path, ostree: bool) -> bool {
         "var" => !matches!(second, Some("home" | "mnt" | "media")),
         _ => false,
     }
+}
+
+/// The one row for this computer: the deepest volume holding the home gives the free space.
+fn computer_row(volume: &Volume) -> Result<Row, ViewError> {
+    place(
+        &format!("volume-{}", volume.id.get()),
+        "laptop",
+        "This computer",
+        Trailing::Text(Text::new(format!("{} free", bytes(volume.free)))),
+    )
 }
 
 fn device(volume: &Volume, show_eject: bool) -> Result<Row, ViewError> {
@@ -137,6 +162,28 @@ fn device(volume: &Volume, show_eject: bool) -> Result<Row, ViewError> {
 }
 
 impl Places {
+    fn ostree(&self) -> bool {
+        self.volumes.iter().any(|v| mount_is(v, &["sysroot"]))
+    }
+
+    /// This computer's volume and where its row leads: the root on an ordinary system, the home
+    /// on an ostree one, whose root is not the person's to browse.
+    pub(crate) fn computer(&self) -> Option<(&Volume, Path)> {
+        let home = self.home.as_ref()?;
+        let ostree = self.ostree();
+        let volume = self
+            .volumes
+            .iter()
+            .filter(|v| holds_home(v, home, ostree))
+            .max_by_key(|v| v.mount.names().len())?;
+        let target = if ostree {
+            home.clone()
+        } else {
+            std::iter::successors(Some(home.clone()), Path::parent).last()?
+        };
+        Some((volume, target))
+    }
+
     pub(crate) fn sidebar(
         &self,
         current: &Path,
@@ -220,7 +267,22 @@ impl Places {
             });
         }
         let mut devices = Vec::new();
+        let ostree = self.ostree();
+        if let Some((volume, target)) = self.computer() {
+            let row = computer_row(volume)?;
+            if current == &target && selected.is_none() {
+                selected = Some(row.id.clone());
+            }
+            devices.push(row);
+        }
         for volume in listed(&self.volumes) {
+            if self
+                .home
+                .as_ref()
+                .is_some_and(|home| holds_home(volume, home, ostree))
+            {
+                continue;
+            }
             if mounts.values().any(|mount| mount == &volume.mount) {
                 continue;
             }
@@ -230,7 +292,6 @@ impl Places {
             }
             devices.push(row);
         }
-        let ostree = self.volumes.iter().any(|v| mount_is(v, &["sysroot"]));
         for drive in self.devices.iter().filter(|d| crate::devices::listed(d)) {
             if let DeviceState::Mounted { mount, .. } = &drive.state {
                 if plumbing(mount, ostree) {
