@@ -48,6 +48,8 @@ pub struct Tab {
     pub current: bool,
     pub grove: Option<Chip>,
     pub status: SaveState,
+    /// The last save failed: the tab warns until one lands.
+    pub failed: bool,
 }
 /// The location and cursor strip describes the current document only.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,6 +63,8 @@ pub struct Strip {
     pub untitled: bool,
     /// The file is written as the person types.
     pub autosaved: bool,
+    /// The last save failed and none has landed since.
+    pub failed: bool,
 }
 /// Plain data for either the empty window or its open tabs and current strip.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,6 +103,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
                 Origin::Untitled(_) => None,
             },
             status: d.status,
+            failed: d.save_failed(),
         })
         .collect();
     let (location, language) = match &d.origin {
@@ -118,6 +123,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             status: d.status,
             untitled: matches!(d.origin, Origin::Untitled(_)),
             autosaved: state.settings.save_as_you_type && matches!(d.origin, Origin::File(..)),
+            failed: d.save_failed(),
         },
     })
 }

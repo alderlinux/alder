@@ -257,6 +257,7 @@ dependencies = [
  "alder-view",
  "groves-core",
  "libadwaita",
+ "proptest",
  "sha2",
  "sourceview5",
  "tempfile",

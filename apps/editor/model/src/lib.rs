@@ -3,6 +3,7 @@
 
 pub mod autosave;
 pub mod drafts;
+pub mod failed;
 pub mod fixtures;
 mod grove;
 mod outline;
@@ -136,8 +137,13 @@ struct Document {
     reloading: Option<RequestId>,
     /// The person closed the tab; it goes when this save lands.
     closing: bool,
+    /// The last write of the text to its file failed, and none has landed since.
+    failed: bool,
 }
 impl Document {
+    fn save_failed(&self) -> bool {
+        self.failed && self.status != SaveState::Conflicted
+    }
     /// A close or a reload waits for its draft. The timer's own draft holds nothing up.
     fn held(&self) -> bool {
         self.keeping
@@ -209,6 +215,10 @@ pub enum Event {
     Discard(DocumentId),
     /// The autosave timer of this document fired: save it, or keep it as a draft.
     Due(DocumentId),
+    /// The place of a document whose save failed is back and its file holds what Editor last
+    /// read or wrote there; this is the file's stamp now (a remounted drive numbers its files
+    /// afresh). The driver compares the bytes before it says so.
+    Returned(DocumentId, Stamp),
     /// What the settings file says.
     Configured(settings::Settings),
     /// A draft read back at start.
@@ -223,6 +233,8 @@ pub struct Restore {
     pub disk: Option<Stamp>,
     /// The file is not the version the draft grew from: nothing is written without consent.
     pub conflicted: bool,
+    /// The draft was kept because a save had failed.
+    pub failed: bool,
 }
 /// Work for the driver. A keep request leaves the buffer alive until matching acknowledgement.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -290,6 +302,7 @@ impl State {
                 keeping: None,
                 reloading: None,
                 closing: false,
+                failed: false,
             },
         );
         self.current = Some(id);
@@ -361,6 +374,11 @@ impl State {
             && d.status != SaveState::Conflicted
             && !d.disk_changed()
     }
+    /// Whether the last save of `id` failed and it is still owed to its file. A conflict is
+    /// its own state, not a failed save.
+    pub fn save_failed(&self, id: DocumentId) -> bool {
+        self.docs.get(&id).is_some_and(Document::save_failed)
+    }
     /// Why `id`'s text is a draft, if it were written now.
     pub fn draft_reason(&self, id: DocumentId) -> Option<drafts::Reason> {
         let d = self.docs.get(&id)?;
@@ -369,6 +387,7 @@ impl State {
             Origin::File(..) if d.status == SaveState::Conflicted || d.disk_changed() => {
                 drafts::Reason::Conflict
             }
+            Origin::File(..) if d.failed => drafts::Reason::SaveFailed,
             Origin::File(..) if !self.settings.save_as_you_type => drafts::Reason::Manual,
             Origin::File(..) => drafts::Reason::SaveFailed,
         })
@@ -566,6 +585,9 @@ impl State {
                             SaveState::Saved
                         };
                     }
+                    if d.status != SaveState::Conflicted {
+                        d.failed = false;
+                    }
                     if d.status == SaveState::Saved {
                         if d.closing {
                             self.remove(id);
@@ -588,6 +610,11 @@ impl State {
                         Origin::File(..) | Origin::Untitled(_) => SaveState::Edited,
                     };
                     d.closing = false;
+                    // A Save As elsewhere that failed says nothing about this file.
+                    if matches!(&d.origin, Origin::File(file, _) if file.path == p.destination.path)
+                    {
+                        d.failed = true;
+                    }
                     // The text is not in a file: keep it at once.
                     if d.keeping.is_none() {
                         return self.keep(id, AfterKeep::Stay);
@@ -617,6 +644,7 @@ impl State {
                     *base = stamp;
                     d.disk = Some(stamp);
                     d.status = SaveState::Saved;
+                    d.failed = false;
                 }
             }
             Event::Discard(id) => {
@@ -626,6 +654,16 @@ impl State {
                 }
             }
             Event::Due(id) => return self.due(id),
+            Event::Returned(id, stamp) => {
+                if let Some(d) = self.docs.get_mut(&id)
+                    && d.save_failed()
+                    && d.writing.is_none()
+                    && let Origin::File(_, base) = &mut d.origin
+                {
+                    *base = stamp;
+                    d.disk = Some(stamp);
+                }
+            }
             Event::Configured(settings) => self.settings = settings,
             Event::Restore(restore) => {
                 if let Origin::Untitled(n) = restore.origin
@@ -638,6 +676,7 @@ impl State {
                     if matches!(d.origin, Origin::File(..)) {
                         d.disk = restore.disk;
                     }
+                    d.failed = restore.failed && !restore.conflicted;
                     d.status = if restore.conflicted {
                         SaveState::Conflicted
                     } else {
