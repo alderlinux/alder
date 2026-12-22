@@ -36,6 +36,10 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`13q-settings-sharing.png`](mockups/13q-settings-sharing.png) | `DP-13Q-1` to `-3` | 3 S | Apps: Settings |
 | Printers: [`13r`](mockups/13r-settings-printers.png), [`13s`](mockups/13s-settings-printer-dark.png), [`13t`](mockups/13t-settings-printers-states.png) | `DP-PRINTERS-1` to `-4` | 4 S | Apps: Settings |
 | [`13u`](mockups/13u-settings-firmware.png) and [`13v`](mockups/13v-settings-firmware-current-dark.png) | `DP-FIRMWARE-1` to `-4` | 4 S | Apps: Settings |
+| Network: [`21`](mockups/21-settings-network.png), [`21b`](mockups/21b-settings-network-password-dark.png), [`21c`](mockups/21c-settings-network-states.png) | `DP-NETWORK-1` to `-6` | 6 S | Apps: Settings |
+| Sound: [`21d`](mockups/21d-settings-sound.png), [`21e`](mockups/21e-settings-sound-test-dark.png) | `DP-SOUND-1` to `-5` | 5 S | Apps: Settings |
+| Displays: [`21f`](mockups/21f-settings-displays.png), [`21g`](mockups/21g-settings-displays-keep-dark.png), [`21h`](mockups/21h-settings-displays-one.png) | `DP-DISPLAYS-1` to `-4` | 4 S | Apps: Settings |
+| Power: [`21i`](mockups/21i-settings-power.png), [`21j`](mockups/21j-settings-power-desktop-dark.png) | `DP-POWER-1` to `-5` | 5 S | Apps: Settings |
 | [`13g`](mockups/13g-settings-file-error.png) and [`13i`](mockups/13i-settings-file-error-dark.png) | `DP-13G-1` to `-5` | 4 S, 1 L | Apps: Settings |
 | [`13h`](mockups/13h-settings-file-managed.png) and [`13j`](mockups/13j-settings-file-managed-dark.png) | `DP-13H-1` to `-4` | 3 S, 1 L | Apps: Settings |
 | [`13k-settings-file-unreadable.png`](mockups/13k-settings-file-unreadable.png) | `DP-13K-1` to `-2` | 2 S | Apps: Settings |

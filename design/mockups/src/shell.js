@@ -29,7 +29,7 @@
   const taskX = (i, n = TASKS.length) => BAR_W / 2 - (n * ITEM + (n - 1) * GAP) / 2 + i * (ITEM + GAP) + ITEM / 2;
 
   // o.ws [{ name, empty }], o.activeWs, o.tasks, o.launcher / o.quick / o.centre (open), o.badge, o.time, o.date,
-  // o.pct (show the battery percentage), o.appsButton: false hides the button for the full-screen app grid, o.dnd
+  // o.pct (show the battery percentage), o.noBattery (a desktop), o.appsButton: false hides the button for the full-screen app grid, o.dnd
   function taskbar(o = {}) {
     const ws = o.ws || [{ name: 'Desk' }, { name: 'Build' }, { name: 'Reading' }];
     const active = o.activeWs ?? 0;
@@ -43,7 +43,7 @@
       <div class="tb-center">${list.map(t => t === '|' ? '<span class="tb-sep"></span>' : task(t)).join('')}</div>
       <div class="tb-right">
         <span class="tb-btn tray">${icon('chevron-up', 15, 2)}</span>
-        <span class="tb-btn status ${o.quick ? 'on' : ''}">${icon('wifi', 16)}${icon('volume-2', 16)}${icon('battery-medium', 18)}${o.pct ? '<span class="pct">82%</span>' : ''}</span>
+        <span class="tb-btn status ${o.quick ? 'on' : ''}">${icon('wifi', 16)}${icon('volume-2', 16)}${o.noBattery ? '' : icon('battery-medium', 18)}${o.pct ? '<span class="pct">82%</span>' : ''}</span>
         <span class="tb-btn clock ${o.centre ? 'on' : ''}"><span class="tx"><span class="t">${o.time || '08:14'}</span><span class="d">${o.date || 'Thu 10 Dec'}</span></span>${o.dnd ? icon('moon', 15, 1.75, 'style="color:var(--ink-2)"') : o.badge ? `<span class="badge">${o.badge}</span>` : ''}</span>
       </div>
     </div>`;
