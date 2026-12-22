@@ -137,7 +137,7 @@ pub fn sound_heard() -> Heard {
         input: Some(DeviceId("mic".into())),
         input_volume: Some(loud(70)),
         streams: vec![
-            app(41, "Chrome", "web", 100),
+            app(41, "Chrome", "globe-symbolic", 100),
             app(42, "System sounds", "dev.alderlinux.Settings", 50),
         ],
         laptop: true,

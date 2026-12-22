@@ -384,7 +384,7 @@ impl Page<'_> {
         let picture = gtk::Image::from_icon_name(if known {
             &app.icon
         } else {
-            "application-x-executable"
+            "app-window-symbolic"
         });
         picture.set_pixel_size(size(tokens, "app-icon"));
         line.append(&picture);
