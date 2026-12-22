@@ -695,7 +695,10 @@ fn is_subsequence(needle: &str, hay: &str) -> bool {
 /// file that is double-clicked (#1398). Audio Player plays one sound file, and Music is the library;
 /// Fonts previews and installs a font file. Both stay installed, keep their file types, and are found
 /// by the launcher's search and the grid's own entry. A pinned one is listed.
-const OFF_GRID: [&str; 2] = ["org.gnome.Decibels.desktop", "org.gnome.font-viewer.desktop"];
+const OFF_GRID: [&str; 2] = [
+    "org.gnome.Decibels.desktop",
+    "org.gnome.font-viewer.desktop",
+];
 
 /// The apps the grid shows for a category chip and a search box, by name, case-insensitively.
 pub fn grid(apps: &[GridApp], category: Category, query: &str) -> Vec<GridApp> {
