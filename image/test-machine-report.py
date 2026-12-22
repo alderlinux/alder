@@ -46,6 +46,10 @@ PLANTED = {
     "home file": "divorce papers.odt",
     "email": "mb@example.org",
     "url": "internal.example.net/board",
+    "nas": "attic-nas.local",
+    "share": "//cellar-box/ledgers",
+    "mounted folder": "/mnt/holiday photos",
+    "unit path": "run-media-someone-Wedding\\x20Film.mount",
 }
 P = PLANTED
 
@@ -64,6 +68,9 @@ JOURNAL = [
     ("dbus", f"machine {P['machine id']} user {P['user']} refused"),
     ("kernel", "Direct firmware load for iwlwifi-xx-a0-89.ucode failed with error -2"),
     ("alder-taskbar", "panicked at the disco"),
+    ("mount", f"cannot reach {P['nas']} for {P['share']}"),
+    ("mount", f"cannot use {P['mounted folder']}"),
+    ("systemd", f"Failed to mount {P['unit path']}."),
 ]
 
 DIGEST = "sha256:" + "ab12" * 16

@@ -86,11 +86,16 @@ COMMON = {"alder", "alderlinux", "root", "user", "admin", "home", "localhost", "
 HEX = r"[0-9A-Fa-f]"
 PATTERNS = [
     # A path in somebody's home goes to the end of its line or quote: names have spaces in them.
-    (re.compile(r"(?:(?:/var)?/home|/root|/run/media|/media|/var/roothome)/[^\n'\"]*"), "<home path>"),
+    (re.compile(r"(?:(?:/var)?/home|/root|/run/media|/media|(?:/var)?/mnt|/var/roothome)/[^\n'\"]*"), "<home path>"),
+    # The same paths as systemd writes them in unit names, and shares on other computers.
+    (re.compile(r"\b(?:run-media|var-home|home|media|mnt|var-mnt)-\S+?\.(?:auto)?(?:mount|swap)\b"), "<a mount unit>"),
+    (re.compile(r"(?<![\w:])(?://|\\\\)[\w.-]+[/\\][^\s'\"]+"), "<share>"),
     (re.compile(r"~/[^\n'\"]*"), "<home path>"),
     (re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"]+", re.I), "<url>"),
     (re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}\b"), "<address>"),
     (re.compile(r"(\be?ssid\b(?:\s*[:=]\s*|\s+(?=['\"])))(\"[^\"\n]*\"|'[^'\n]*'|[^\s,]+)", re.I), r"\1<network>"),
+    # Other computers on the local network, by the names a home router or mDNS gives them.
+    (re.compile(r"\b[\w-]+(?:\.[\w-]+)*\.(?:local|lan|internal|home\.arpa|fritz\.box)\b(?![.-]\w)", re.I), "<hostname>"),
     (re.compile(r"(\b(?:connection|network)\s+)(\"[^\"\n]*\"|'[^'\n]*')", re.I), r"\1<network>"),
     (re.compile(r"(\b(?:serial(?:[ _-]?(?:number|no))?|s/n)\b\s*[:=#]\s*)[^\s,;]+", re.I), r"\1<serial>"),
     (re.compile(rf"(?<![0-9A-Za-z]){HEX}{{2}}(?:[:_-]{HEX}{{2}}){{5}}(?![0-9A-Za-z])"), "<mac>"),
@@ -128,7 +133,7 @@ class Scrubber:
             label = self.known[value]
             if value.lower() in COMMON:
                 # "Alder" is also this system's name: only where the word is used as this value.
-                text = re.sub(rf"(\b(?:user|for|hostname|host)[ =:]+['\"]?){re.escape(value)}(?![\w-])", lambda m: m[1] + label, text, flags=re.I)
+                text = re.sub(rf"(\b(?:user|for|hostname|host|network|connection|ssid)[ =:]+['\"]?){re.escape(value)}(?![\w-])", lambda m: m[1] + label, text, flags=re.I)
                 continue
             joined = r"\w-" if len(value) < 4 else r"A-Za-z0-9"
             text = re.sub(rf"(?<![{joined}]){re.escape(value)}(?![{joined}])", lambda _: label, text, flags=re.I)
