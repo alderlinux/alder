@@ -69,3 +69,22 @@ Tried by hand in that VM, by pointer and by keyboard:
 - With the VM's blur on, `frost = false` made the launcher opaque without a restart.
 
 Open GNOME apps follow light and dark at once and take a new accent when reopened.
+
+## About, and the pages not written yet (#415)
+
+| Shot | What it shows | Mockup |
+| --- | --- | --- |
+| [about-light.png](about-light.png), [about-charcoal.png](about-charcoal.png) | About from the `about` fixture | [13l-settings-about-folder.png](../../../../design/mockups/13l-settings-about-folder.png) |
+| [unwritten-page-light.png](unwritten-page-light.png) | The row of a page that opens in KDE's settings, from the `unwritten-page` fixture | none |
+| [live-about.png](live-about.png) | About in the dev VM, reading the VM | 13l |
+| [live-fallback.png](live-fallback.png) | Mouse & Touchpad in the dev VM | none |
+
+In the dev VM (`alder-settings` copied in, as above): the settings-folder row opened Files at
+`~/.config/alder`; the Mouse & Touchpad row opened both its modules; each of the eleven mapped
+modules was started with `kcmshell6` and was still running after five seconds. Sound has its own
+page since #416, so it is not one of them. Sharing, Printers,
+Desk & Taskbar, Backup, System Updates and Firmware have no KDE module in the image and say they
+are not written yet.
+
+Differences from 13l: no badge on System Updates (nothing reports waiting updates yet), and the
+version is the image's `VERSION_ID`.

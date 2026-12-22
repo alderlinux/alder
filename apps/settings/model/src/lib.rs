@@ -9,6 +9,7 @@
 //! *pending* until the configuration store reports the area again. [`report`] and [`write`] are
 //! the two calls on the store's port ([`ConfigStore`]) that turn into events.
 
+mod about;
 mod appearance;
 pub mod fixtures;
 mod pages;
@@ -23,10 +24,14 @@ use alder_config::{
     Config, ConfigStore, Diagnostic, EditError, Key, SourceInfo, StoreError, Value, Written,
 };
 
+pub use about::{
+    About, DiskSpace, Fact, FakeSystem, FolderRow, Machine, SystemInfo, cores, device_name,
+    disk_size, memory_gb, version,
+};
 pub use appearance::{
     AccentRow, Appearance, FrostRow, Preview, StyleCard, Swatch, WallpaperItem, WallpaperRow,
 };
-pub use pages::{Body, Page, View, view};
+pub use pages::{Body, Elsewhere, Home, Page, View, view};
 
 /// The three styles a person can choose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,6 +181,10 @@ pub struct State {
     sound: sound::SoundState,
     updates: u32,
     dark_at: Option<TimeOfDay>,
+    /// The machine, once About has read it.
+    machine: Option<Machine>,
+    /// A KDE module that would not start.
+    unopened: Option<Page>,
 }
 
 impl Default for State {
@@ -196,6 +205,8 @@ impl State {
             sound: sound::SoundState::default(),
             updates: 0,
             dark_at: None,
+            machine: None,
+            unopened: None,
         }
     }
 
@@ -240,6 +251,14 @@ pub enum Event {
     UpdatesWaiting(u32),
     /// When "follow the sun" turns dark today, if that is known.
     DarkAt(Option<TimeOfDay>),
+    /// The answer to [`Command::ReadMachine`].
+    MachineRead(Machine),
+    /// The row of About that opens the folder of settings files.
+    OpenSettingsFolder,
+    /// The row of a page Alder has not written.
+    OpenModule,
+    /// The module of this page could not be started.
+    ModuleFailed(Page),
 }
 
 /// What the app must do after a [`step`].
@@ -260,18 +279,25 @@ pub enum Command {
     ShowInFiles(String),
     /// Ask for a picture, and answer with [`Event::Choose`] of that file.
     OpenWallpaper,
+    /// Read the machine ([`Machine::read`]), and answer with [`Event::MachineRead`].
+    ReadMachine,
+    /// Show the folder of settings files in Files.
+    OpenSettingsFolder,
+    /// Start `kcmshell6` with this module, for this page.
+    OpenModule(Page, &'static str),
 }
 
 /// The next state and the command to carry out. Total: every event has an answer.
 pub fn step(mut state: State, event: Event) -> (State, Command) {
     let command = match event {
-        Event::Started => Command::None,
+        Event::Started => entered(state.page),
         Event::Select(page) => {
             let left = state.page == Page::Sound && page != Page::Sound;
             state.page = page;
+            state.unopened = None;
             match left.then(|| state.sound.leave()).flatten() {
                 Some(command) => Command::Sound(command),
-                None => Command::None,
+                None => entered(page),
             }
         }
         Event::Sound(event) => {
@@ -284,6 +310,22 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
                 Some(command) => Command::Sound(command),
                 None => Command::None,
             }
+        }
+        Event::MachineRead(machine) => {
+            state.machine = Some(machine);
+            Command::None
+        }
+        Event::OpenSettingsFolder => Command::OpenSettingsFolder,
+        Event::OpenModule => {
+            state.unopened = None;
+            match state.page.home() {
+                Home::Module(module) => Command::OpenModule(state.page, module),
+                Home::Written | Home::Nowhere => Command::None,
+            }
+        }
+        Event::ModuleFailed(page) => {
+            state.unopened = Some(page);
+            Command::None
         }
         Event::Choose(change) => {
             if appearance::writable(&state) && appearance::offered(&change) {
@@ -328,6 +370,16 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
         }
     };
     (state, command)
+}
+
+/// What a page needs when it is shown.
+fn entered(page: Page) -> Command {
+    if page == Page::About {
+        // Read each time, so that the free space is today's.
+        Command::ReadMachine
+    } else {
+        Command::None
+    }
 }
 
 fn wrote(state: &mut State, control: Control, result: Result<Written, StoreError>) -> Command {
