@@ -6,7 +6,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use alder_apps::Apps;
 use alder_apps_gio::{Dirs, GioApps};
 use alder_domain::{Millis, Timestamp};
-use alder_fileops::{Path, Volumes, volume_of};
+use alder_fileops::{Path, Volume, Volumes, volume_of};
 use alder_fileops_gio::GioFs;
 use alder_proc::{Bytes, CgroupPath, Cgroups, Procs, machine::Machine};
 use alder_procfs::{CgroupFs, MachineFs, ProcFs};
@@ -27,15 +27,25 @@ struct Worker {
     containers: Option<BTreeSet<CgroupPath>>,
 }
 
+/// Used and total bytes of the volume with the user's files, the one Files
+/// reports in their home. `/` is not it: on the image that is the small
+/// read-only root.
 fn capacity() -> Option<(Bytes, Bytes)> {
     let mounts = GioFs::new().volumes().ok()?;
-    let root = volume_of(&mounts, &Path::root())?;
-    let total = root.total.bytes();
+    // `/home` is a link into `/var`, so the mount table needs the real path.
+    let home = std::fs::canonicalize(std::env::var_os("HOME")?).ok()?;
+    let home = Path::parse(home.to_str()?).ok()?;
+    used_of(&mounts, &home)
+}
+
+fn used_of(mounts: &[Volume], path: &Path) -> Option<(Bytes, Bytes)> {
+    let volume = volume_of(mounts, path)?;
+    let total = volume.total.bytes();
     if total == 0 {
         return None;
     }
     Some((
-        Bytes::new(total.checked_sub(root.free.bytes())?),
+        Bytes::new(total.checked_sub(volume.free.bytes())?),
         Bytes::new(total),
     ))
 }
@@ -139,4 +149,33 @@ pub fn start(
             glib::timeout_future(Duration::from_secs(1).saturating_sub(start.elapsed())).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use alder_fileops::{Name, Size, VolumeId};
+
+    use super::*;
+
+    #[test]
+    fn storage_is_the_volume_holding_home_not_the_images_root() {
+        let volume = |id, mount: &str, total, free| {
+            Some(Volume {
+                id: VolumeId::new(id),
+                label: Name::new("Volume").ok()?,
+                mount: Path::parse(mount).ok()?,
+                total: Size::new(total),
+                free: Size::new(free),
+                ejectable: false,
+            })
+        };
+        let mounts: Vec<_> = [volume(1, "/", 32, 0), volume(2, "/var", 500, 300)]
+            .into_iter()
+            .flatten()
+            .collect();
+        let used = Path::parse("/var/home/ada")
+            .ok()
+            .and_then(|home| used_of(&mounts, &home));
+        assert_eq!(used, Some((Bytes::new(200), Bytes::new(500))));
+    }
 }
