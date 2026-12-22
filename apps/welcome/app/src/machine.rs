@@ -3,7 +3,7 @@
 //! port or a GIO object; the decisions are the model's.
 
 use alder_apps::door::{Door, SettingsPage};
-use alder_apps::open::{Launch, LaunchError, Launcher};
+use alder_apps::open::{Launch, Launcher};
 use alder_config::{ConfigStore, Value};
 use alder_domain::AppId;
 use alder_welcome_model::{AppKey, SCHEMA, SHOW_AT_SIGN_IN, StartRow, Status, Why};

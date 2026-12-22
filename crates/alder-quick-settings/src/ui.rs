@@ -4,7 +4,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use alder_apps::open::{Launch, Launcher};
-use alder_domain::AppId;
 use alder_shell_model::desk::{QuickTile, Shift, hidden_from, not_shown, shifted, shown_with};
 use alder_shell_model::quick::{
     Battery, Bluetooth, NightLight, Playback, Player, Press, Profile, Tile, Volume, Wifi,
@@ -997,6 +996,7 @@ fn volume_from(v: f64) -> u8 {
 mod tests {
     use super::*;
     use alder_apps::open::{FakeLauncher, LaunchError};
+    use alder_domain::AppId;
 
     fn page(name: &str) -> Launch {
         match alder_apps::door::SettingsPage::parse(name) {
