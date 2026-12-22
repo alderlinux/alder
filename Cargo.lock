@@ -566,6 +566,7 @@ dependencies = [
 name = "alder-settings"
 version = "0.1.0"
 dependencies = [
+ "alder-config",
  "alder-config-gio",
  "alder-domain",
  "alder-log",

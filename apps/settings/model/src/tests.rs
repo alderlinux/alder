@@ -13,7 +13,7 @@ fn page(state: &State) -> Appearance {
 }
 
 /// What the page shows of the three writable controls.
-fn shown(page: &Appearance) -> (Option<Style>, Option<String>, bool) {
+fn shown(page: &Appearance) -> (Option<Style>, Option<String>, bool, String) {
     (
         page.styles.iter().find(|c| c.chosen).map(|c| c.style),
         page.accent
@@ -22,6 +22,7 @@ fn shown(page: &Appearance) -> (Option<Style>, Option<String>, bool) {
             .find(|s| s.chosen)
             .map(|s| s.accent.clone()),
         page.frost.on,
+        page.wallpaper.value.as_str().to_owned(),
     )
 }
 
@@ -105,11 +106,21 @@ fn the_light_and_dark_fixtures_are_13_and_13b() {
     let dark = page(&fixtures::appearance_dark());
     assert_eq!(
         shown(&light),
-        (Some(Style::Light), Some("copper".into()), true)
+        (
+            Some(Style::Light),
+            Some("copper".into()),
+            true,
+            "Fen, dawn and dusk".into()
+        )
     );
     assert_eq!(
         shown(&dark),
-        (Some(Style::Dark), Some("copper".into()), true)
+        (
+            Some(Style::Dark),
+            Some("copper".into()),
+            true,
+            "Fen, dawn and dusk".into()
+        )
     );
     for p in [&light, &dark] {
         assert!(p.banner.is_none() && !p.read_only);
@@ -280,6 +291,36 @@ fn nothing_is_written_before_the_store_is_heard_or_for_an_unknown_accent() {
     assert_eq!(unknown.1, Command::None);
 }
 
+#[test]
+fn choosing_fen_empties_a_picture_of_ones_own_and_keeps_the_comments() {
+    let store = FakeConfig::new();
+    store.put(
+        &SCHEMA,
+        Source::User,
+        "# mine\nunknown = 1\n[wallpaper]\nfile = \"/home/sam/a.png\" # the lake\n",
+    );
+    let state = heard(&store);
+    assert_eq!(shown(&page(&state)).3, "a.png");
+    let change = Change::Wallpaper(Wallpaper::Night);
+    let (state, command) = step(state, Event::Choose(change.clone()));
+    assert_eq!(command, Command::Write(change.clone()));
+    let state = run(state, write(&store, &change));
+    let state = run(state, report(&store));
+    assert_eq!(shown(&page(&state)).3, "Fen, night");
+    assert!(page(&state).wallpaper.items.iter().any(|i| i.chosen));
+    let text = store.text(&SCHEMA, Source::User).unwrap();
+    for kept in ["# mine", "unknown = 1", "# the lake"] {
+        assert!(text.contains(kept), "{text}");
+    }
+}
+
+#[test]
+fn a_picture_needs_a_whole_path() {
+    let relative = Change::Wallpaper(Wallpaper::File("a.png".into()));
+    let (_, command) = step(fixtures::appearance_light(), Event::Choose(relative));
+    assert_eq!(command, Command::None);
+}
+
 // The property: whatever is clicked, edited on disk or answered, and in whatever order, the page
 // shows the last configuration the store reported.
 
@@ -297,6 +338,12 @@ fn change() -> impl Strategy<Value = Change> {
         prop::sample::select(vec!["copper", "moss", "slate"])
             .prop_map(|a| Change::Accent(a.to_owned())),
         any::<bool>().prop_map(Change::Frost),
+        prop::sample::select(vec![
+            Wallpaper::Automatic,
+            Wallpaper::Dusk,
+            Wallpaper::File("/home/sam/Pictures/lake.jpg".to_owned()),
+        ])
+        .prop_map(Change::Wallpaper),
     ]
 }
 
@@ -308,6 +355,8 @@ fn act() -> impl Strategy<Value = Act> {
             "style = \"dark\"\n",
             "accent = \"orange\"\n",
             "frost = false\n",
+            "[wallpaper]\nfile = \"/home/sam/a.png\"\n",
+            "[wallpaper]\nmood = \"night\"\n",
             "a = = 1",
         ])
         .prop_map(Act::Edit),
@@ -316,14 +365,31 @@ fn act() -> impl Strategy<Value = Act> {
     ]
 }
 
-fn expected(report: &Report) -> (Option<Style>, Option<String>, bool) {
+fn expected(report: &Report) -> (Option<Style>, Option<String>, bool, String) {
     use alder_config::areas::appearance as keys;
     let word = report.config.text(&keys::STYLE);
     (
         Style::ALL.into_iter().find(|s| s.word() == word),
         Some(keys::accent(&report.config)),
         keys::frost(&report.config),
+        shown_name(&report.config),
     )
+}
+
+/// The wallpaper row's words, said again here from the file's two keys.
+fn shown_name(config: &alder_config::Config) -> String {
+    use alder_config::areas::appearance as keys;
+    let file = config.text(&keys::WALLPAPER_FILE);
+    if let Some(name) = std::path::Path::new(&file).file_name() {
+        return name.to_string_lossy().into_owned();
+    }
+    match config.text(&keys::WALLPAPER_MOOD).as_str() {
+        "dawn" => "Fen, dawn",
+        "dusk" => "Fen, dusk",
+        "night" => "Fen, night",
+        _ => "Fen, dawn and dusk",
+    }
+    .to_owned()
 }
 
 fn deliver(state: State, last: &mut Report, updates: &Subscription, store: &FakeConfig) -> State {

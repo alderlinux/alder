@@ -51,8 +51,9 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .list {{ background: @alder-paper-raised; border-radius: {card}px; box-shadow: 0 0 0 1px @alder-hairline; }}
 .settings .list-row {{ min-height: {row}px; padding: 0 {lg}px; }}
 .settings .list-row + .list-row {{ border-top: 1px solid @alder-hairline; }}
-.settings button.list-row {{ border-radius: 0 0 {card}px {card}px; background: none; box-shadow: none; }}
-.settings button.list-row:hover {{ background: @alder-fill-1; }}
+.settings menubutton.list-row {{ padding: 0; }}
+.settings menubutton.list-row > button {{ min-height: {row}px; padding: 0 {lg}px; border-radius: 0 0 {card}px {card}px; background: none; box-shadow: none; font-weight: inherit; }}
+.settings menubutton.list-row > button:hover {{ background: @alder-fill-1; }}
 .settings .row-title {{ font-weight: 560; }}
 .settings .hint {{ color: @alder-ink-2; font-size: {small}px; }}
 .settings .note {{ color: @alder-ink-3; font-size: {small}px; }}
@@ -65,7 +66,7 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .radio {{ min-width: {radio}px; min-height: {radio}px; border-radius: {pill}px; box-shadow: inset 0 0 0 1px @alder-ink-3; -gtk-icon-size: {tick}px; }}
 .settings .radio.on {{ background: @alder-accent; box-shadow: none; color: @alder-accent-ink; }}
 .settings button.swatch {{ min-width: {swatch}px; min-height: {swatch}px; padding: 0; border-radius: {pill}px; border: none; -gtk-icon-size: {tick_lg}px; }}
-.settings button.pick:focus-visible, .settings button.swatch:focus-visible, .settings button.list-row:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
+.settings button.pick:focus-visible, .settings button.swatch:focus-visible, .settings menubutton.list-row > button:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
 "#,
         header = app("header-height")?,
         large = tokens.type_size("body"),

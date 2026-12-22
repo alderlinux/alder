@@ -48,6 +48,54 @@ pub fn current() -> Option<Appearance> {
     })
 }
 
+/// Whether the desk asks for frost, as the service says; `None` when it is not running.
+pub fn frost() -> Option<bool> {
+    let conn = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
+    let reply = conn
+        .call_sync(
+            Some(NAME),
+            PATH,
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            Some(&(IFACE, "Frost").to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            500,
+            gio::Cancellable::NONE,
+        )
+        .ok()?;
+    let (value,): (glib::Variant,) = reply.get()?;
+    value.get::<bool>()
+}
+
+/// Call `on_change` on the main loop each time the desk's `frost` changes. The subscription lasts
+/// for the process.
+pub fn watch_frost(on_change: impl Fn(bool) + 'static) {
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return;
+    };
+    let id = conn.subscribe_to_signal(
+        Some(NAME),
+        Some("org.freedesktop.DBus.Properties"),
+        Some("PropertiesChanged"),
+        Some(PATH),
+        Some(IFACE),
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            let changed = signal.parameters.child_value(1);
+            if let Some(on) = glib::VariantDict::new(Some(&changed))
+                .lookup::<bool>("Frost")
+                .ok()
+                .flatten()
+            {
+                on_change(on);
+            }
+        },
+    );
+    // Held for the life of the process.
+    std::mem::forget(id);
+}
+
 /// Ask the service for a style (`"light"` or `"dark"`). The service writes `appearance.toml`, so
 /// the change is the same as editing the file; the answer arrives through [`watch`]. A failure is
 /// logged: a switch that does nothing must say why.

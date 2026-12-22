@@ -172,13 +172,36 @@ pub fn install_stylesheet(blur: bool) -> bool {
         style: "light".into(),
         accent: Choice::defaults(&tokens).accent,
     });
-    provider.load_from_string(&stylesheet_for(&tokens, &initial, blur));
     gtk::style_context_add_provider_for_display(
         &display,
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
-    appearance::watch(move |a| provider.load_from_string(&stylesheet_for(&tokens, &a, blur)));
+    // What is painted: the service's choice and its `frost`. A surface the compositor cannot blur
+    // is opaque whatever the file says.
+    let now = std::rc::Rc::new(std::cell::RefCell::new((
+        initial,
+        appearance::frost().unwrap_or(true),
+    )));
+    let paint = {
+        let now = std::rc::Rc::clone(&now);
+        std::rc::Rc::new(move || {
+            let (choice, frost) = &*now.borrow();
+            provider.load_from_string(&stylesheet_for(&tokens, choice, blur && *frost));
+        })
+    };
+    paint();
+    {
+        let (now, paint) = (std::rc::Rc::clone(&now), std::rc::Rc::clone(&paint));
+        appearance::watch(move |choice| {
+            now.borrow_mut().0 = choice;
+            paint();
+        });
+    }
+    appearance::watch_frost(move |on| {
+        now.borrow_mut().1 = on;
+        paint();
+    });
     true
 }
 
@@ -195,8 +218,8 @@ pub fn layer_surface(window: &gtk::Window, namespace: &str, layer: Layer, anchor
     }
 }
 
-/// Whether the shell's panels are drawn frosted: wanted (on unless `ALDER_BLUR=0`; a switch in
-/// Settings replaces this in M2) and possible (the compositor says it can blur, see `frost`).
+/// Whether the shell's panels may be drawn frosted: wanted (on unless `ALDER_BLUR=0`; the `frost`
+/// switch of `appearance.toml` is followed by [`install_stylesheet`]) and possible (the compositor says it can blur, see `frost`).
 /// Without either, panels use the opaque `solid-*` colours instead of translucent ones that would
 /// show the windows behind them unblurred.
 #[cfg(feature = "shell")]
