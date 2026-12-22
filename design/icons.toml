@@ -13,10 +13,10 @@
 
 [actions]
 names = [
-  "arrow-down", "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-up", "arrow-up-down",
+  "activity", "arrow-down", "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-up", "arrow-up-down",
   "arrow-up-right", "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
   "chevrons-up-down", "circle-stop", "code", "columns-2", "command", "contrast", "copy",
-  "corner-down-left", "dot", "download", "eject", "ellipsis", "ellipsis-vertical", "eye", "focus",
+  "corner-down-left", "dot", "download", "eject", "ellipsis", "ellipsis-vertical", "external-link", "eye", "focus",
   "git-branch", "git-commit-horizontal", "groves-window", "hash", "history", "info", "layout-grid",
   "link", "list", "list-filter", "lock", "log-out", "maximize-2", "menu", "minus", "panel-left",
   "panel-right", "pause", "pen-line", "pencil", "pin", "play", "plus", "power", "refresh-ccw",
