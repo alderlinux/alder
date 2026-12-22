@@ -39,7 +39,7 @@ pub fn step(state: State, event: Event) -> (State, Command) {
 pub fn view(state: &State) -> Result<EmptyState, ViewError> {
     let State {} = state;
     Ok(EmptyState {
-        icon: IconName::new("preferences-system-symbolic")?,
+        icon: IconName::new("preferences-system")?,
         title: Text::new("No page open"),
         body: None,
         actions: Vec::new(),

@@ -899,7 +899,7 @@ fn banner_for(strip: &model::Strip, read_only: bool) -> Option<Banner> {
             Label::new(text).ok()?,
         ))
     };
-    let icon = IconName::new("document-edit-symbolic").ok();
+    let icon = IconName::new("document-edit").ok();
     if read_only {
         return Some(Banner {
             tone: Tone::Info,

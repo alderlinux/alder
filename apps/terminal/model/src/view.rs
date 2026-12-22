@@ -94,7 +94,7 @@ impl Tree {
 pub fn view(state: &State) -> Result<WindowView, ViewError> {
     if state.tabs.is_empty() {
         return Ok(WindowView::Empty(EmptyState {
-            icon: IconName::new("utilities-terminal-symbolic")?,
+            icon: IconName::new("utilities-terminal")?,
             title: Text::new("No shell running"),
             body: None,
             actions: Vec::new(),

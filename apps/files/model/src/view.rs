@@ -122,7 +122,7 @@ pub struct EntryView {
 pub fn view(state: &State) -> Result<WindowView, ViewError> {
     let Some(path) = state.current() else {
         return Ok(WindowView::Empty(EmptyState {
-            icon: IconName::new("folder-symbolic")?,
+            icon: IconName::new("folder")?,
             title: Text::new("No folder open"),
             body: None,
             actions: Vec::new(),

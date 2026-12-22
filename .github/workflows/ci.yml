@@ -58,6 +58,10 @@ jobs:
         run: cargo xtask spawn --deny
       - name: No literal colour, radius, duration or font (design/taste-allow.toml only shrinks)
         run: cargo xtask taste tokens
+      - name: Every icon name is in Alder's set (tools/xtask/icons-allow.toml only shrinks) and the self-check
+        run: |
+          cargo xtask icons
+          cargo xtask icons --self-check
       - name: The claims in docs/verification.md match the tests
         run: cargo xtask claims
 
