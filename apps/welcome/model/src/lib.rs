@@ -7,11 +7,13 @@
 //! the person can read and walk away from.
 
 pub mod fixtures;
+mod release;
 pub mod restore;
 pub mod restore_view;
 mod view;
 
 use alder_config::{Area, Fallback, Key, Kind, Schema};
+pub use release::version_line;
 pub use view::{AppView, StartView, View, view};
 
 /// `~/.config/alder/apps/welcome.toml`: the one thing Welcome remembers.

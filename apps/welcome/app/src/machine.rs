@@ -51,6 +51,15 @@ pub fn network_up() -> bool {
     gio::NetworkMonitor::default().is_network_available()
 }
 
+/// The version line of the running system, from `os-release(5)`. Empty when neither file can be
+/// read.
+pub fn version_line() -> String {
+    ["/etc/os-release", "/usr/lib/os-release"]
+        .iter()
+        .find_map(|path| std::fs::read_to_string(path).ok())
+        .map_or_else(String::new, |text| alder_welcome_model::version_line(&text))
+}
+
 /// The switch, as the configuration has it.
 pub fn show_at_sign_in(store: &alder_config_gio::Store) -> bool {
     store.get(&SCHEMA).0.bool(&SHOW_AT_SIGN_IN)
