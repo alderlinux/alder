@@ -304,7 +304,14 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             appearance::file(&state).map_or(Command::None, Command::OpenInEditor)
         }
         Event::ShowInFiles => appearance::file(&state).map_or(Command::None, Command::ShowInFiles),
-        Event::Reported(report) => {
+        Event::Reported(mut report) => {
+            // A file that does not parse changes nothing on the desk, so the page keeps what it
+            // showed before the mistake rather than the defaults underneath the file.
+            if appearance::broken(&report.diagnostics)
+                && let Some(before) = &state.report
+            {
+                report.config = before.config.clone();
+            }
             state.report = Some(report);
             state.pending.clear();
             state.unsaved = None;

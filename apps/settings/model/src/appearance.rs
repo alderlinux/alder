@@ -136,6 +136,11 @@ fn unreadable(diagnostics: &[Diagnostic]) -> Option<(&Diagnostic, &str)> {
         })
 }
 
+/// Whether the person's own file does not parse.
+pub(crate) fn broken(diagnostics: &[Diagnostic]) -> bool {
+    unreadable(diagnostics).is_some()
+}
+
 /// Whether a control may write: the store has been heard, the file parses and no other tool
 /// keeps it.
 pub(crate) fn writable(state: &State) -> bool {

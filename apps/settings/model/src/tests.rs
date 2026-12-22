@@ -219,6 +219,21 @@ fn a_managed_or_unreadable_file_is_read_only_and_nothing_is_written() {
 }
 
 #[test]
+fn a_file_that_stops_parsing_keeps_what_was_shown() {
+    let store = FakeConfig::new();
+    store.put(
+        &SCHEMA,
+        Source::User,
+        "style = \"dark\"\naccent = \"moss\"\n",
+    );
+    let before = heard(&store);
+    store.put(&SCHEMA, Source::User, "a = = 1");
+    let after = run(before.clone(), report(&store));
+    assert_eq!(shown(&page(&after)), shown(&page(&before)));
+    assert!(page(&after).read_only);
+}
+
+#[test]
 fn a_store_that_refuses_as_managed_turns_the_page_read_only() {
     let store = FakeConfig::new();
     let state = heard(&store);
@@ -394,13 +409,29 @@ fn shown_name(config: &alder_config::Config) -> String {
 
 fn deliver(state: State, last: &mut Report, updates: &Subscription, store: &FakeConfig) -> State {
     updates.drain().into_iter().fold(state, |state, update| {
-        *last = Report {
-            config: update.config,
-            diagnostics: update.diagnostics,
-            source: store.source(&SCHEMA),
-        };
+        keep(
+            last,
+            Report {
+                config: update.config,
+                diagnostics: update.diagnostics,
+                source: store.source(&SCHEMA),
+            },
+        );
         run(state, Event::Reported(last.clone()))
     })
+}
+
+/// What the page should show after `next`: a file that does not parse says nothing new.
+fn keep(last: &mut Report, next: Report) {
+    let broken = next
+        .diagnostics
+        .iter()
+        .any(|d| matches!(d.reason, alder_config::Reason::Syntax(_)));
+    let before = last.config.clone();
+    *last = next;
+    if broken {
+        last.config = before;
+    }
 }
 
 /// Does the writes asked for, and the reads their answers ask for.
@@ -416,7 +447,7 @@ fn carry_out(
         if command == Command::Read {
             let read = report(store);
             if let Event::Reported(report) = &read {
-                *last = report.clone();
+                keep(last, report.clone());
             }
             state = run(state, read);
         }
