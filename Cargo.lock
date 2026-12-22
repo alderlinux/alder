@@ -57,6 +57,7 @@ name = "alder-app-schemas"
 version = "0.1.0"
 dependencies = [
  "alder-config",
+ "alder-editor-model",
  "alder-files-model",
  "alder-terminal-model",
  "alder-welcome-model",
@@ -242,6 +243,8 @@ version = "0.1.0"
 dependencies = [
  "alder-apps",
  "alder-command",
+ "alder-config",
+ "alder-config-gio",
  "alder-domain",
  "alder-editor-model",
  "alder-fileops",
@@ -254,7 +257,9 @@ dependencies = [
  "alder-view",
  "groves-core",
  "libadwaita",
+ "sha2",
  "sourceview5",
+ "tempfile",
  "tracing",
 ]
 
@@ -264,12 +269,14 @@ version = "0.1.0"
 dependencies = [
  "alder-apps",
  "alder-command",
+ "alder-config",
  "alder-domain",
  "alder-fileops",
  "alder-view",
  "groves-core",
  "proptest",
  "pulldown-cmark",
+ "toml_edit",
  "tree-sitter",
  "tree-sitter-md",
  "tree-sitter-rust",

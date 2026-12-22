@@ -26,7 +26,8 @@
 use alder_config::{Schema, areas};
 
 /// The apps' schemas, one line each. Keep them in the order the reference page lists them.
-pub static APPS: [&Schema; 3] = [
+pub static APPS: [&Schema; 4] = [
+    &alder_editor_model::settings::SCHEMA,
     &alder_files_model::project::FILES,
     &alder_terminal_model::settings::SCHEMA,
     &alder_welcome_model::SCHEMA,
