@@ -1,6 +1,6 @@
 //! Alder Terminal: a tabbed window over the session backend.
 //!
-//! `alder-terminal [--scheme system|light|dark] [-- COMMAND [ARG...]]`; `-e` is the same as
+//! `alder-terminal [--scheme system|light|dark] [--resident] [-- COMMAND [ARG...]]`; `-e` is the same as
 //! `--`, the form `xdg-terminal-exec` falls back to. With the `fixture` feature also
 //! `--fixture <name>`.
 //!
@@ -30,7 +30,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 const APP_ID: &str = "dev.alderlinux.Terminal";
-const USAGE: &str = "usage: alder-terminal [--scheme system|light|dark] [-- COMMAND [ARG...]]";
+const USAGE: &str =
+    "usage: alder-terminal [--scheme system|light|dark] [--resident] [-- COMMAND [ARG...]]";
 
 /// What the command line asked for.
 struct Options {
@@ -39,6 +40,8 @@ struct Options {
     run: Option<model::HostCommand>,
     /// The bus started us: GApplication reads this flag, nothing else of ours.
     service: bool,
+    /// Stay running with no window, so F12 has someone to call (#1201).
+    resident: bool,
     state: model::State,
     #[cfg(feature = "fixture")]
     fixture: bool,
@@ -77,6 +80,7 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         scheme,
         run: None,
         service: false,
+        resident: false,
         state,
         #[cfg(feature = "fixture")]
         fixture: false,
@@ -101,6 +105,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
 fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Options, String> {
     let mut scheme = AppScheme::System;
     let mut service = false;
+    let mut resident = false;
     let mut door = false;
     let mut words = None;
     #[cfg(feature = "fixture")]
@@ -125,6 +130,12 @@ fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Op
             }
             // The bus starts the app with this; GApplication reads it, not us.
             "--gapplication-service" => service = true,
+            // The session's own instance (`alder-terminal.service`): it holds the application so
+            // that it outlives its last window and the quick terminal's key always has a listener.
+            "--resident" => {
+                resident = true;
+                service = true;
+            }
             // The door's two words (#479). Here only so that a command given with them is
             // refused as a usage error rather than started with half of what was asked.
             "--place" | "--folder" => {
@@ -168,6 +179,7 @@ fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Op
             prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
         options.fixture = true;
         options.service = service;
+        options.resident = resident;
         options.show_menu = name == "new-tab-menu";
         options.show_search = name == "search-open";
         options.show_blocks = name == "three-tabs";
@@ -177,6 +189,7 @@ fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Op
     let mut options = prepare(model::State::default(), scheme)?;
     options.run = run;
     options.service = service;
+    options.resident = resident;
     Ok(options)
 }
 
@@ -289,6 +302,7 @@ fn main() -> ExitCode {
         }
     }
     let service = options.service;
+    let _hold = options.resident.then(|| app.hold());
     app.connect_activate(move |app| {
         if let Some(active) = app.active_window() {
             active.present();
@@ -315,6 +329,14 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn resident_is_a_service_that_stays() {
+        let options = parse(&args(&["--resident"])).unwrap();
+        assert!(options.resident && options.service);
+        assert!(!parse(&args(&["--gapplication-service"])).unwrap().resident);
+        assert!(!parse(&args(&["--", "ls", "--resident"])).unwrap().resident);
     }
 
     #[test]

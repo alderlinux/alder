@@ -435,7 +435,15 @@ fn cf5_holds(plan: PlanFn, len: usize, facts: Facts) -> bool {
             !links.iter().any(|l| l.link == t)
                 && (len == 0 || (t == target && !facts.dangling && facts.target_writable))
         }
-        WritePlan::CreateFolderThenWrite(_) | WritePlan::Unwritable(_) => len == 0,
+        WritePlan::CreateFolderThenWrite(t) => {
+            !links.iter().any(|l| l.link == t)
+                && (len == 0
+                    || (t == target
+                        && !facts.dangling
+                        && facts.target_writable
+                        && facts.folder_writable))
+        }
+        WritePlan::Unwritable(_) => len == 0,
         WritePlan::Managed { link, .. } => len > 0 && link == file,
     }
 }
@@ -533,7 +541,15 @@ fn cf5_the_plan_for_each_shape() {
         folder_exists: false,
         ..all
     };
-    assert_eq!(plan(&file, &link, &real, &no_folder), managed);
+    assert_eq!(
+        plan(&file, &link, &real, &no_folder),
+        WritePlan::CreateFolderThenWrite(real.clone())
+    );
+    let no_folder_ro = Facts {
+        folder_writable: false,
+        ..no_folder
+    };
+    assert_eq!(plan(&file, &link, &real, &no_folder_ro), managed);
 }
 
 // ---- nothing panics -----------------------------------------------------------------------

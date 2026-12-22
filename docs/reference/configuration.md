@@ -22,7 +22,7 @@ Settings, the shell and the apps read and write the same files. Settings keeps y
 style = "light"
 frost = true
 accent = "copper"
-icon_theme = "breeze"
+icon_theme = "Alder"
 
 [fonts]
 interface = "Inter 11"
@@ -46,7 +46,7 @@ file = ""
 | `style` | one of `light`, `dark`, `auto` | `"light"` | The colour style of the desk and every app: "light", "dark", or "auto" to follow the sun (dark from an hour before sunset to sunrise). |  |
 | `frost` | true or false | `true` | Whether the taskbar and panels are frosted (translucent). Off makes them opaque; windows are always opaque. |  |
 | `accent` | the name of an accent | `"copper"` | The accent colour, by name. |  |
-| `icon_theme` | text | `"breeze"` | The icon theme, by its folder name under /usr/share/icons. |  |
+| `icon_theme` | text | `"Alder"` | The icon theme, by its folder name under /usr/share/icons. |  |
 | `fonts.interface` | font, `Family Size` | `"Inter 11"` | The font of controls and menus, with its size in points. |  |
 | `fonts.document` | font, `Family Size` | `"Inter 11"` | The font for reading and writing documents, with its size in points. |  |
 | `fonts.monospace` | font, `Family Size` | `"JetBrains Mono 11"` | The fixed-width font of terminals and code, with its size in points. |  |
@@ -177,6 +177,21 @@ folders = []
 | `location.folder` | path (empty means none) | `""` | The folder on that drive, from the drive's own root (empty: none chosen). |  |
 | `exclude.rules` | list of one of `caches`, `trash`, `tagged_cache_folders`, `node_modules`, `flatpak_apps` | `["caches", "trash", "tagged_cache_folders", "node_modules", "flatpak_apps"]` | What is left out of the backup, by rule. |  |
 | `exclude.folders` | list of path (empty means none) | `[]` | Folders of your own to leave out, from your home folder (such as "/Videos"). |  |
+
+## apps/editor.toml
+
+`~/.config/alder/apps/editor.toml`. A complete file, every key at its default:
+
+```toml
+[files]
+save_as_you_type = true
+keep_untitled = true
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `files.save_as_you_type` | true or false | `true` | Write a file a moment after you stop typing. Off: Ctrl+S saves, and drafts still keep your text. |  |
+| `files.keep_untitled` | true or false | `true` | Keep documents that have no file when Editor quits. |  |
 
 ## apps/files.toml
 

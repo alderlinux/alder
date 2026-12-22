@@ -101,7 +101,7 @@ jobs:
           sha=$(jq -r .sha256 "$dir/manifest.json")
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/1120/comments" > "${RUNNER_TEMP}/comments.json"
           # A dry run reports the approval; the real run (below) refuses without it.
-          python3 -I -B tools/iso-release/release.py approval "${RUNNER_TEMP}/comments.json" "$sha" --report | tee -a "$GITHUB_STEP_SUMMARY"
+          RELEASE_APPROVERS=tknawara python3 -I -B tools/iso-release/release.py approval "${RUNNER_TEMP}/comments.json" "$sha" --report | tee -a "$GITHUB_STEP_SUMMARY"
           {
             echo
             echo "Dry run: ${{ inputs.dry_run }}. The upload needs the \`release\` environment's secrets and the approval line on #1120."
@@ -187,7 +187,7 @@ jobs:
           tools/iso-release/verify-candidate.sh "$dir"
           sha=$(jq -r .sha256 "$dir/manifest.json")
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/1120/comments" > "${RUNNER_TEMP}/comments.json"
-          python3 -I -B tools/iso-release/release.py approval "${RUNNER_TEMP}/comments.json" "$sha"
+          RELEASE_APPROVERS=tknawara python3 -I -B tools/iso-release/release.py approval "${RUNNER_TEMP}/comments.json" "$sha"
       - name: Upload, re-read and check the SHA-256
         if: inputs.action == 'upload'
         env:

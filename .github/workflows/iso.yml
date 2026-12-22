@@ -76,25 +76,17 @@ jobs:
           password: ${{ github.token }}
       - id: resolve
         env:
-          EVENT: ${{ github.event_name }}
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           INPUT_DIGEST: ${{ inputs.digest }}
         run: |
           set -euo pipefail
           auth="$HOME/.docker/config.json"
-          if [ "$EVENT" = workflow_run ]; then
-            # The digest publish.yml pushed and signed for this commit. :sha-<commit> never moves.
-            if ! digest=$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://${IMAGE}:sha-${RUN_SHA}" 2>/dev/null); then
-              echo "::notice::publish image pushed nothing for ${RUN_SHA}; no ISO to build"
-              echo "build=no" >> "$GITHUB_OUTPUT"; exit 0
-            fi
-            commit="$RUN_SHA"
-          else
-            digest="${INPUT_DIGEST:-$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://${IMAGE}:testing")}"
-            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a sha256 digest: $digest"; exit 1; }
-            commit=$(skopeo inspect --authfile "$auth" --config "docker://${IMAGE}@${digest}" \
-                     | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty')
-          fi
+          # publish.yml publishes the commit of the drill that started it, which is not the commit of its own
+          # run (that is main's tip when it started), so :sha-<run's head_sha> may never exist (#1292).
+          # After a publish, :testing is what it pushed, or a newer ancestor-checked image it left in place.
+          digest="${INPUT_DIGEST:-$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://${IMAGE}:testing")}"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a sha256 digest: $digest"; exit 1; }
+          commit=$(skopeo inspect --authfile "$auth" --config "docker://${IMAGE}@${digest}" \
+                   | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a sha256 digest: $digest"; exit 1; }
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "the image does not name its commit"; exit 1; }
           { echo "build=yes"; echo "digest=${digest}"; echo "commit=${commit}"; } >> "$GITHUB_OUTPUT"
@@ -176,6 +168,10 @@ jobs:
           sudo podman build --network=host --pull=never --layers=false -t "$RUNTIME_NAME" tools/first-boot/runtime
           # The installed machine's update origin enforces the image's signature policy (#1154).
           sudo tools/first-boot/check-runtime-sigpolicy.sh "$RUNTIME_NAME"
+          # The runtime says Alder, not Fedora, in its identity and on the success screen (#1194, #1271).
+          sudo tools/first-boot/check-runtime-identity.sh "$RUNTIME_NAME"
+          # The language list is readable in every script it shows (#1279).
+          sudo tools/first-boot/check-runtime-fonts.sh "$RUNTIME_NAME"
           sudo podman pull "$BUILDER"
 
       - name: Build the ISO
@@ -219,25 +215,26 @@ jobs:
           test -n "$found" || { echo "the signed payload manifest is not in the ISO"; exit 1; }
           sudo umount /mnt/live /mnt/iso
 
-      # The installer runtime's packages (Fedora's rpm database in the live root), read from the
-      # medium itself, as publish.yml does for the payload image (#1251, #1117 item J). The payload
-      # image has its own SBOM, attested on its digest; this one is for the ISO. File lists are
-      # dropped: they are most of the size, and the attest action takes 16 MB at most.
+      # The installer runtime's packages (Fedora's rpm database), from the runtime image the ISO was
+      # built from (--bootc-ref above), as publish.yml does for the payload image (#1251, #1117 item
+      # J). The payload has its own SBOM, attested on its digest. Not a scan of the ISO's live root:
+      # that holds the payload's container storage, and syft read 12,338 "packages" out of it in 9
+      # minutes. File lists are dropped: they are most of the size, and the attest action takes 16 MB
+      # at most.
       - name: Runtime SBOM
         run: |
           set -euo pipefail
-          sudo mount -o loop,ro "$BUILT_ISO" /mnt/iso
-          sudo mount -t squashfs -o loop,ro /mnt/iso/LiveOS/squashfs.img /mnt/live
           f="${RUNNER_TEMP}/sbom.spdx.json"
-          sudo env SYFT_FILE_METADATA_SELECTION=none syft scan "dir:/mnt/live" --source-name alder-installer-runtime \
-            -o "spdx-json=$f"
-          sudo umount /mnt/live /mnt/iso
-          sudo chown "$USER" "$f"; ls -l "$f"
+          sudo podman save --format oci-archive -o /mnt/out/runtime.tar "$RUNTIME_NAME"
+          sudo chown "$USER" /mnt/out/runtime.tar
+          syft scan "oci-archive:/mnt/out/runtime.tar" -o "spdx-json=$f"
+          rm -f /mnt/out/runtime.tar
+          ls -l "$f"
           jq 'del(.files) | .relationships |= map(select((.spdxElementId | startswith("SPDXRef-File") | not) and (.relatedSpdxElement | startswith("SPDXRef-File") | not)))' "$f" > "$f.small" && mv "$f.small" "$f"
           if [ "$(stat -c %s "$f")" -gt 15000000 ]; then jq 'del(.relationships)' "$f" > "$f.small" && mv "$f.small" "$f"; fi
           n=$(jq '[.packages[]? | select(.externalRefs[]?.referenceLocator | strings | startswith("pkg:rpm/"))] | length' "$f")
           ls -l "$f"; echo "rpm packages: $n"
-          test "$n" -gt 500 || { echo "SBOM lists only $n rpm packages"; exit 1; }
+          test "$n" -gt 800 && test "$n" -lt 2000 || { echo "SBOM lists only $n rpm packages"; exit 1; }
           echo "RPMS=$n" >> "$GITHUB_ENV"
           echo "SBOM=$f" >> "$GITHUB_ENV"
 
@@ -320,7 +317,7 @@ jobs:
           cp "$SBOM" "${PUB}/runtime.spdx.json"
           {
             echo
-            echo "- Runtime SBOM (SPDX, ${RPMS} rpm packages in the installer's live root) attested on the ISO's SHA-256 and verified with \`gh attestation verify\`; a different workflow is rejected."
+            echo "- Runtime SBOM (SPDX, ${RPMS} rpm packages in the installer runtime image) attested on the ISO's SHA-256 and verified with \`gh attestation verify\`; a different workflow is rejected."
             echo
             echo '```sh'
             echo "gh attestation verify ${ISO_NAME} --repo ${GITHUB_REPOSITORY} \\"

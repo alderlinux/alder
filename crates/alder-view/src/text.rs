@@ -89,11 +89,12 @@ id_type!(
 pub struct IconName(String);
 
 impl IconName {
-    /// Refuses anything but lower-case ASCII letters, digits and `-`, with
-    /// [`ViewError::BadIconName`].
+    /// Refuses anything but lower-case ASCII letters, digits and `-`, and a name that ends
+    /// `-symbolic` (the kit adds that suffix itself), with [`ViewError::BadIconName`].
     pub fn new(name: impl Into<String>) -> Result<Self, ViewError> {
         let name = name.into();
         let ok = !name.is_empty()
+            && !name.ends_with("-symbolic")
             && name
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');

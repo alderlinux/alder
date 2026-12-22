@@ -81,16 +81,22 @@ pub struct Outline {
 
 impl Outline {
     pub fn for_strip(text: &str, strip: &Strip) -> Result<Self, ViewError> {
+        let saving = if strip.autosaved {
+            "Saved as you type"
+        } else {
+            ""
+        };
         if strip.language == Language::Markdown {
-            return Self::from_markdown(text);
+            let mut outline = Self::from_markdown(text)?;
+            if strip.autosaved {
+                outline.footer = Text::new(format!("{}\n{saving}", outline.footer.as_str()));
+            }
+            return Ok(outline);
         }
         let footer = if let Some(alder_view::Chip::Grove { name, .. }) = &strip.location {
-            Text::new(format!(
-                "In the {} grove.\nSaving is not available yet.",
-                name.as_str()
-            ))
+            Text::new(format!("In the {} grove.\n{saving}", name.as_str()))
         } else {
-            Text::new("")
+            Text::new(saving)
         };
         Self::from_code(text, strip.language, strip.name.clone(), footer)
     }

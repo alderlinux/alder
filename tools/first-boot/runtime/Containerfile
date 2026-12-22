@@ -6,7 +6,7 @@ FROM quay.io/fedora/fedora-bootc:45
 RUN dnf -y install anaconda anaconda-install-img-deps anaconda-dracut \
     dracut-live dracut-config-generic dracut-network net-tools plymouth \
     cockpit-ws cockpit-bridge anaconda-webui \
-    firefox gnome-kiosk mesa-dri-drivers default-fonts-core-sans \
+    firefox gnome-kiosk mesa-dri-drivers default-fonts-core-sans default-fonts-ar \
     grub2-efi-x64-cdboot grub2-pc-modules grub2-tools-extra \
     xorrisofs squashfs-tools isomd5sum podman python-unversioned-command \
     && dnf clean all
@@ -30,6 +30,17 @@ RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all
     printf '%s\n' '[Main]' 'Product=Alder Linux' 'Version=26.12' \
       'BugURL=https://github.com/alderlinux/alder/issues' 'IsFinal=False' 'UUID=alder-installer' \
       > /.buildstamp
+
+# The WebUI's success screen sends people to Fedora's Anaconda discussion tag, as a link and a QR
+# code (#1271). Both go to Alder's issue tracker instead: the URL in the bundle (and its source map)
+# is replaced, and the QR code is an SVG of the same URL (made with qrencode 4.1.1, decoded with zbar).
+COPY qr-code-feedback.svg /usr/share/cockpit/anaconda-webui/qr-code-feedback.svg
+RUN set -eu; cd /usr/share/cockpit/anaconda-webui; \
+    old=https://discussion.fedoraproject.org/tag/anaconda; new=https://github.com/alderlinux/alder/issues; \
+    zcat index.js.gz | sed "s|$old|$new|g" | gzip -9n > index.js.gz.new; mv index.js.gz.new index.js.gz; \
+    sed -i "s|$old|$new|g" index.js.map; \
+    zcat index.js.gz | grep -qF "$new"; \
+    ! grep -rIlF discussion.fedoraproject.org .
 
 # The installed machine's update origin must enforce the signature policy that the image ships
 # (#1154, #74). Anaconda runs `bootc install to-filesystem --source-imgref=...` from this runtime and

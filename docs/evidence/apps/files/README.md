@@ -167,8 +167,8 @@ Differences from 15c:
   No Open in another grove (#928), new tab, Copy path, Star, Rename or
   Move to Trash is offered here.
 - Projects is a sample directory, not a link or shared mount. There is no
-  link badge, custom bench artwork or dimmed cache tile. Theme icons stand
-  in for the flame graph, page previews and type badges. The existing Home
+  link badge, custom bench artwork or dimmed cache tile. A page with a glyph
+  and tag (#1307) stands in for the flame graph and page previews. The existing Home
   differences in sidebar and header controls, typography, spacing, tile
   and icon proportions and Trash badge apply here too.
 
@@ -254,8 +254,8 @@ Differences from the reference:
   never launches either application.
 - GTK uses a chevron for the sort direction. Header alignment, text
   weights, row spacing, dividers and outer edge differ from the drawing.
-  The theme's folder and symbolic MIME icons replace the illustrated
-  folders and coloured file-type glyphs. The kit frame retains the Home
+  Folders are Alder's and files have the drawing's tinted tiles (#1307).
+  The kit frame retains the Home
   differences below, except that both view buttons now work.
 
 ### Project actions at three widths (#987, 15b)
@@ -362,14 +362,13 @@ fraction of a row, clamping at the end of a shorter view.
   its name on the accent, and the 1,206-item selection summary. The left
   status reads **9 folders, 8 files · 212 GB free of 512 GB**.
 - Continue and thumbnails are outside #398. The grid therefore starts higher
-  and leaves more paper beneath it. Files use theme MIME icons, without the
-  mockup's previews, type badges or movie duration. There is no pointer over
+  and leaves more paper beneath it. Files are a page with a glyph and tag
+  (#1307), without the mockup's previews or movie duration. There is no pointer over
   `tax-return-2025.pdf` in these captures.
-- The installed Alder folder shapes, shading, glyphs and glyph colours differ
-  from the drawing. Projects uses a symbolic repository emblem and an outline
-  star. The confirmed Groves collection uses the filled teal `folder-groves`
-  artwork from 15, including its boxes mark ([#895](https://github.com/alderlinux/alder/issues/895)).
-  The same icon is used in List. A theme without it falls back to `folder`.
+- Folders are the drawing's: a tone-on-tone glyph on copper, `folder-projects` for Projects and the teal
+  `folder-groves` with its boxes mark for Groves ([#1306](https://github.com/alderlinux/alder/issues/1306)).
+  The same icons are used in List. A theme without them falls back to
+  `folder`. Projects keeps an outline star.
 - The kit brand shows the theme folder rather than the orange app tile and
   has no trailing square-plus. The kit displays Grid and List as adjacent
   tools, not one segmented background. The Trash count is a badge. The
@@ -446,7 +445,7 @@ Differences from the mockup, all of them:
   date format ("Yesterday, 13:54"), not "taken 14:02". The sizes are the fixture's: 291 MB of
   371 MB, not 1.3 of 3.8 GB, and the speed and time left are computed from the fixture's
   clock, not drawn.
-- The photos are the theme's generic file icons, not thumbnails, and the files still to arrive
+- The photos are file-type art, not thumbnails, and the files still to arrive
   are not drawn as ghost tiles with their own progress: the listing shows what is on disk.
 - The footer's count ("42 of 49 items copied · 2 waiting for you") is a second label at the right of
   the footer, and the selected tile is whatever the listing selected (the drawing has none).
@@ -488,7 +487,7 @@ Differences from the mockup, all of them:
 - "Yesterday" and "Today" carry the time ("Yesterday, 18:00"), as the shared date format does everywhere in Files.
 - The header's sort arrow on NAME is not drawn: the page is always newest deleted first (the model's order), so the column
   headers do not sort. The grid and list switch is drawn disabled with List active, because the Trash is only a list.
-- The folder icon is the theme's folder, as in every other Files capture; file icons are the generic content-type symbols.
+- The folder icon is the theme's folder, as in every other Files capture; files have the file-type tiles of #1307.
 - The Restore button's glyph is `undo-2`, added to the kit's development icon theme (`tools/build-kit-icons.mjs`); the installed theme (#101) supplies it for real.
 - The footer's sentence describes the first selected item (as drawn). With several, and some without a folder to return to, it says
   how many and that Restore will ask where.
@@ -622,3 +621,20 @@ What ran, and what it showed:
 
 Not run: drag and drop, the toast's Undo button, Keep both / Replace / Skip by pointer (#1218), a real
 Trash, KWin, any image, any removable or network place.
+
+## Drives (#790)
+
+| Reference | Light (checked first) | Warm charcoal |
+| --- | --- | --- |
+| [15-files-home.png](../../../../design/mockups/15-files-home.png), the Devices section | [devices-light.png](devices-light.png) | [devices-dark.png](devices-dark.png) |
+
+Captured with `cargo xtask shot --size 1300x880`, `--fixture devices` and
+`--scheme light` or `dark`: KINGSTON mounted (eject button), SANDISK not
+mounted, BACKUP ejected and waiting to be pulled out (dimmed). The mockup
+draws only the mounted drive; the other two states are built from the sidebar
+row. The rest of the frame differs as recorded above (no Continue strip).
+
+The rows and the window are tested against `MemFs` devices
+(`apps/files/model/src/devices_tests.rs`). Row 9 of the replacement test, a
+USB drive image in the dev VM, was not run: mounting, ejecting and pulling out
+have not been exercised against GIO and real hardware.

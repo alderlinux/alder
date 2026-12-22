@@ -133,7 +133,7 @@ mod tests {
             .build();
         app.register(gio::Cancellable::NONE).unwrap();
         let options = crate::parse(&["--fixture".into(), "host-only".into()]).unwrap();
-        let (window, driver) = build(&app, &options).unwrap();
+        let (window, driver) = build(&app, &options, false).unwrap();
         driver.borrow_mut().show_fixture(&options).unwrap();
         window.present();
         let drain = || {

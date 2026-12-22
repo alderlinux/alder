@@ -284,18 +284,16 @@ pub(crate) fn distribution_caption(distro: &Distro) -> (char, &'static str) {
     }
 }
 
-fn sheet_icon(name: &str, fallback: &str) -> gtk::Image {
-    let available = gtk::gdk::Display::default()
-        .is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(name));
+fn sheet_icon(name: &str) -> gtk::Image {
     gtk::Image::builder()
-        .icon_name(if available { name } else { fallback })
+        .icon_name(name)
         .accessible_role(gtk::AccessibleRole::Presentation)
         .pixel_size(14)
         .build()
 }
 
 fn selection_tick() -> gtk::Image {
-    let tick = sheet_icon("check-symbolic", "object-select-symbolic");
+    let tick = sheet_icon("check-symbolic");
     tick.add_css_class("groves-tick");
     tick
 }
@@ -367,10 +365,7 @@ fn distribution_picker(
     let widths = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let custom_label = "Use another image…";
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    content.append(&sheet_icon(
-        "groves-layers-symbolic",
-        "image-x-generic-symbolic",
-    ));
+    content.append(&sheet_icon("layers-symbolic"));
     content.append(&gtk::Label::new(Some(custom_label)));
     content.append(&selection_tick());
     // The radio spans every column so Down from any bottom card reaches it.
@@ -603,7 +598,7 @@ fn new_grove_sheet(
         .margin_bottom(22)
         .margin_top(12)
         .build();
-    let download = sheet_icon("download-symbolic", "folder-download-symbolic");
+    let download = sheet_icon("download-symbolic");
     download.add_css_class("groves-muted");
     selected_image
         .bind_property("visible", &download, "visible")

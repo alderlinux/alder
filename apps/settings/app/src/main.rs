@@ -15,7 +15,6 @@ const USAGE: &str = "usage: alder-settings [--scheme system|light|dark]";
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
-    icon: String,
     title: String,
 }
 
@@ -24,11 +23,11 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
     let (state, command) = model::step(state, model::Event::Started);
     match command {
         model::Command::None => (),
+        other => return Err(format!("the window cannot carry out {other:?} yet")),
     }
     let view = model::view(&state).map_err(|e| e.to_string())?;
     Ok(Options {
         scheme,
-        icon: view.icon.as_str().into(),
         title: view.title.as_str().into(),
     })
 }
@@ -100,7 +99,6 @@ fn main() -> ExitCode {
             .default_height(640)
             .build();
         let page = adw::StatusPage::new();
-        page.set_icon_name(Some(&options.icon));
         page.set_title(&options.title);
         let content = adw::ToolbarView::new();
         content.add_top_bar(&adw::HeaderBar::new());
@@ -144,10 +142,17 @@ mod tests {
     #[cfg(feature = "fixture")]
     #[test]
     fn fixture_mode_selects_only_named_states() {
-        let empty = parse(&args(&["--fixture", "empty"])).unwrap();
-        let expected = prepare(model::fixtures::empty(), AppScheme::System).unwrap();
-        assert_eq!((empty.icon, empty.title), (expected.icon, expected.title));
-        let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));
+        for name in model::fixtures::NAMES {
+            let shown = parse(&args(&["--fixture", name])).unwrap();
+            assert_eq!(shown.title, "Appearance");
+        }
+        let twice = [
+            "--fixture",
+            "appearance-light",
+            "--fixture",
+            "appearance-dark",
+        ];
+        let refused = parse(&args(&twice));
         assert!(matches!(refused, Err(e) if e.contains("only one fixture")));
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());
         assert!(parse(&args(&["--fixture"])).is_err());
@@ -156,7 +161,7 @@ mod tests {
     #[cfg(not(feature = "fixture"))]
     #[test]
     fn regular_build_refuses_the_fixture_flag() {
-        assert!(parse(&args(&["--fixture", "empty"])).is_err());
+        assert!(parse(&args(&["--fixture", "appearance-light"])).is_err());
     }
 
     #[test]

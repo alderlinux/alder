@@ -495,7 +495,10 @@ mod tests {
             wait(&settled);
             assert!(button(6).is_sensitive());
             assert_eq!(pane.words.text(), "169 words");
-            assert_eq!(pane.footer.text(), "169 words · 1 min read");
+            assert_eq!(
+                pane.footer.text(),
+                "169 words · 1 min read\nSaved as you type"
+            );
             pane.show(
                 groceries,
                 &second,

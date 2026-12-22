@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Alder's version of firewalld's zone (#1257): see image/README.md, "Firewall". -->
+<zone>
+  <short>Home</short>
+  <description>A network you trust. Printers and other computers are found by name, and folders you share from Files can be opened.</description>
+  <service name="ssh"/>
+  <service name="mdns"/>
+  <service name="dhcpv6-client"/>
+  <forward/>
+</zone>

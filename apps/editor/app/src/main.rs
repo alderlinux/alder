@@ -10,6 +10,7 @@ mod find;
 mod focus;
 mod guides;
 mod outline;
+mod persist;
 mod preview;
 mod window;
 
@@ -48,6 +49,7 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         | model::Command::Write { .. }
         | model::Command::Keep(..)
         | model::Command::Reload(..)
+        | model::Command::DropDraft(_)
         | model::Command::IdExhausted => {
             return Err("unexpected command at startup".into());
         }

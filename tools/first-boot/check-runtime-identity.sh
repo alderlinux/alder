@@ -7,7 +7,7 @@ set -euo pipefail
 img=${1:?usage: check-runtime-identity.sh <runtime-image>}
 fail=0
 bad() { echo "identity: $*" >&2; fail=1; }
-run() { podman run --rm "$img" sh -c "$1"; }
+run() { podman run --rm --network=none "$img" sh -c "$1"; }
 
 pk=$(run 'rpm -qa --qf "%{NAME}\n" | grep -E "^(fedora-logos|fedora-release|console-login-helper-messages-issuegen)" || true')
 [ -z "$pk" ] || bad "Fedora branding packages are installed: $pk"
@@ -26,6 +26,11 @@ printf '%s\n' "$bs" | grep -qi fedora && bad ".buildstamp says Fedora"
 ird=$(run 'm=$(echo /usr/lib/modules/*); lsinitrd -f usr/lib/initrd-release $m/initramfs.img; echo ---; lsinitrd -f .buildstamp $m/initramfs.img')
 printf '%s\n' "$ird" | grep -q '^NAME="Alder Linux"$' || bad "initramfs initrd-release is not Alder Linux"
 printf '%s\n' "$ird" | grep -qx 'Product=Alder Linux' || bad "initramfs .buildstamp is not Alder Linux"
+
+# The WebUI success screen links to Alder's tracker, not Fedora's forum (#1271).
+run '! grep -rIlF discussion.fedoraproject.org /usr/share/cockpit/anaconda-webui; zcat /usr/share/cockpit/anaconda-webui/index.js.gz | grep -qF https://github.com/alderlinux/alder/issues' \
+  || bad "the WebUI still links to Fedora's discussion forum, or lacks the Alder tracker link"
+run 'zcat /usr/share/cockpit/anaconda-webui/index.js.gz | { ! grep -qiE "discussion\.fedora|fedoraproject\.org/tag"; }' || bad "the WebUI bundle names a Fedora forum"
 
 for f in /etc/issue /etc/issue.net /usr/lib/issue /etc/motd; do
   run "! grep -qi fedora $f 2>/dev/null" || bad "$f says Fedora"

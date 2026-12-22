@@ -48,7 +48,7 @@ fn ids_refuse_empty_and_white_space() {
 #[test]
 fn icon_names_are_checked() {
     assert!(IconName::new("folder-git-2").is_ok());
-    for bad in ["", "Folder", "a b", "x_y", "é"] {
+    for bad in ["", "Folder", "a b", "x_y", "é", "folder-symbolic"] {
         assert_eq!(IconName::new(bad), Err(ViewError::BadIconName), "{bad:?}");
     }
 }

@@ -59,6 +59,8 @@ pub struct Strip {
     pub status: SaveState,
     /// No file yet. A saved file without a presentation chip is not untitled.
     pub untitled: bool,
+    /// The file is written as the person types.
+    pub autosaved: bool,
 }
 /// Plain data for either the empty window or its open tabs and current strip.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,7 +78,7 @@ pub(crate) fn name(origin: &Origin) -> Text {
 pub fn view(state: &State) -> Result<WindowView, ViewError> {
     let Some(d) = state.current.and_then(|id| state.docs.get(&id)) else {
         return Ok(WindowView::Empty(EmptyState {
-            icon: IconName::new("document-edit-symbolic")?,
+            icon: IconName::new("document-edit")?,
             title: Text::new("No file open"),
             body: None,
             actions: Vec::new(),
@@ -115,6 +117,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             caret: d.caret,
             status: d.status,
             untitled: matches!(d.origin, Origin::Untitled(_)),
+            autosaved: state.settings.save_as_you_type && matches!(d.origin, Origin::File(..)),
         },
     })
 }

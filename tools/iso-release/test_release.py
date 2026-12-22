@@ -140,6 +140,11 @@ class Candidates(unittest.TestCase):
                                     member(f'Release approved: {sha}', '2')], sha))
         outsider = {'author_association': 'NONE', 'body': f'Release approved: {sha}', 'created_at': '1'}
         self.assertFalse(r.approval([outsider], sha))
+        private = {'author_association': 'CONTRIBUTOR', 'user': {'login': 'owner'},
+                   'body': f'Release approved: {sha}', 'created_at': '1'}
+        self.assertFalse(r.approval([private], sha))
+        self.assertTrue(r.approval([private], sha, ('owner',)))
+        self.assertFalse(r.approval([private], sha, ('someone-else',)))
         self.assertFalse(r.approval([member(f'we should say Release approved: {sha} soon', '1')], sha))
 
     def test_credentials_must_all_be_present_and_well_formed(self):

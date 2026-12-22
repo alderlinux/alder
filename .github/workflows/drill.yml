@@ -29,6 +29,9 @@ on:
           - no-rollback       # bootc rollback skipped: "expected A"
           - esp-over-boot     # the EFI partition is mounted over /boot: the /boot check
           - break-session     # the taskbar unit cannot start: "the session did not come up"
+          - no-firewall       # firewalld is stopped: the firewall probe fails
+          - no-sig-policy     # no signature required: "the unsigned image was not refused"
+          - bad-home-label    # the home's SELinux labels are not restored: the wallet directory check
 
       filesystem:
         description: 'Root filesystem to install (default btrfs, the owner decision); xfs reproduces the 10 December layout'
@@ -98,17 +101,20 @@ jobs:
           image/check-kmods.sh localhost/alder:a-release ${flag:-} 2>&1 | tee "$RUNNER_TEMP/kmods.log"
           podman images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep 'alder:a-release' | tee -a "$RUNNER_TEMP/kmods.log"
       - uses: sigstore/cosign-installer@v4.1.4   # check-sigpolicy.sh signs throwaway images with it
-      - name: Image checks on the release image (no package manager, default apps and Groves in place)
+      - name: Image checks on the release image (no package manager, no development or remote access, default apps and Groves in place)
         run: |
           image/check-no-pkgmgr.sh localhost/alder:a-release
           image/check-services.sh localhost/alder:a-release
+          image/check-access.sh localhost/alder:a-release
           image/check-apps.sh localhost/alder:a-release
           image/check-groves.sh localhost/alder:a-release
           image/check-finalize-order.sh localhost/alder:a-release
           image/check-backup.sh localhost/alder:a-release
           image/check-media.sh localhost/alder:a-release
           image/check-notices.sh localhost/alder:a-release
+          image/check-icons.sh localhost/alder:a-release
           image/check-sigpolicy.sh localhost/alder:a-release
+          image/check-update-stage.sh localhost/alder:a-release
           image/check-branding.sh localhost/alder:a-release a
       - name: A -> B -> A, with the default Flatpaks arriving after first boot
         run: |
@@ -151,6 +157,7 @@ jobs:
             ${{ runner.temp }}/drill.log
             ${{ runner.temp }}/kmods.log
             ${{ runner.temp }}/vm/session-*.png
+            ${{ runner.temp }}/vm/f12.png
             ${{ runner.temp }}/vm/serial.log
             ${{ runner.temp }}/vm/install.log
             ${{ runner.temp }}/vm/previous-boot-journal.log

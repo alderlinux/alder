@@ -7,6 +7,7 @@ mod bookmarks;
 mod browser;
 mod dnd;
 mod expiry;
+mod file_art;
 mod filemanager;
 mod git;
 mod grid;
@@ -113,6 +114,7 @@ fn prepare(state: model::State, tree: Option<MemFs>, scheme: AppScheme) -> Resul
         model::Command::List(..)
         | model::Command::Open(..)
         | model::Command::CloseWindow
+        | model::Command::Mount(_)
         | model::Command::Redraw => {
             return Err("unexpected command at startup".into());
         }
@@ -205,6 +207,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "home-no-groves" => Some(model::fixtures::home_no_groves()),
             "project" => Some(model::fixtures::project()),
             "grove-rust" => Some(model::fixtures::grove_rust()),
+            "devices" => Some(model::fixtures::devices()),
+            "kinds" => Some(model::fixtures::kinds(model::ViewMode::Grid)),
+            "kinds-list" => Some(model::fixtures::kinds(model::ViewMode::List)),
             _ => return Err("--fixture: unknown fixture".into()),
         };
         let (state, tree) = match browser
@@ -418,6 +423,7 @@ fn main() -> ExitCode {
         _ => jobs::Host::new(&app),
     };
     if matches!(options.page, Page::Live(_)) {
+        host.follow_devices(Box::new(alder_fileops_gio::GioDevices::new()));
         expiry::start();
     }
     let ticking = host.clone();

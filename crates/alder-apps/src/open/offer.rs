@@ -69,7 +69,8 @@ impl OpenLabel {
     /// The icon name in the kit's set.
     pub const fn icon(self) -> &'static str {
         match self {
-            Self::Open | Self::OpenWith => "external-link",
+            Self::Open => "external-link",
+            Self::OpenWith => "git-branch",
             Self::Terminal => "terminal",
             Self::Editor | Self::Code => "file-code",
             Self::ShowInFiles => "folder-open",

@@ -106,6 +106,22 @@
       "title": "Next tab"
     },
     {
+      "chord": "Ctrl+Shift+C",
+      "context": "app",
+      "enabled": true,
+      "id": "edit.copy",
+      "keywords": [],
+      "title": "Copy"
+    },
+    {
+      "chord": "Ctrl+Shift+V",
+      "context": "app",
+      "enabled": true,
+      "id": "edit.paste",
+      "keywords": [],
+      "title": "Paste"
+    },
+    {
       "chord": "Esc",
       "context": "search",
       "enabled": true,

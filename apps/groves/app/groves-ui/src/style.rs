@@ -23,9 +23,9 @@ pub fn install() {
         AppScheme::System
     };
     alder_ui::install_app_stylesheet(scheme);
-    if crate::app::fixture().is_some() {
-        // A screenshot runs where the installed Alder icon theme is not: the kit's development copy
-        // (which inherits Adwaita) stands in for it.
+    if cfg!(debug_assertions) || crate::app::fixture().is_some() {
+        // A run from the build tree and a screenshot have no installed Alder icon theme, which holds
+        // Groves' own glyphs: the source tree's copy of it stands in.
         alder_ui::widgets::register_dev_icons();
     }
     if let Some(display) = gtk::gdk::Display::default() {
