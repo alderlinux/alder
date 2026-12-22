@@ -746,7 +746,7 @@ printf 'FROM localhost:5000/alder:%s\nRUN ln -sf /usr/bin/false /usr/bin/kwin_wa
 podman tag localhost:5000/alder:broken localhost:5000/alder:dev
 podman push -q --tls-verify=false --digestfile "$OUT/b.digest" localhost:5000/alder:dev
 sign_dev
-fire_stage_timer
+fire_timer alder-update-stage
 [[ "$(staged_digest)" == "$(cat "$OUT/b.digest")" ]] || fail "the timer did not stage the broken image"
 reboot_vm
 expect_build broken "after the broken update"
@@ -770,8 +770,8 @@ vm_sudo bootc rollback | tail -2 | sed 's/^/   /'
 reboot_vm
 expect_build "$A" "a plain restart after bootc rollback"
 check_session "stayed on the previous system" stayed
-fire_stage_timer
-grep -q 'kept as the previous system' <<<"$STAGE_LOG" || fail "the timer did not skip the broken image"
+fire_timer alder-update-stage
+grep -q 'kept as the previous system' <<<"$TIMER_LOG" || fail "the timer did not skip the broken image"
 [[ "$(staged_digest)" == none ]] || fail "the timer staged the broken image again"
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
 log "done; the VM is left running"
