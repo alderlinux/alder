@@ -138,6 +138,18 @@ Seen in a VM on 22 December 2026, with a newer image whose KWin was replaced by 
 
 Why the names need help: ostree rewrites the menu only when the kernel, initramfs or kernel arguments change, so each build carries a kernel argument of its own (`alder.build`, in `/usr/lib/bootc/kargs.d/`).
 
+## The machine report
+
+After installing, sign in and run this once, in a terminal, without `sudo`:
+
+```sh
+alder-machine-report
+```
+
+It takes about half a minute, writes `~/alder-machine-report.txt` and prints the path. It changes nothing and sends nothing. The file says what works, what does not and what it could not tell, and ends with the things only a person can check ([#164](https://github.com/alderlinux/alder/issues/164)). **To attach it**, drag the file into a comment on a GitHub issue. It leaves out serial numbers, addresses, machine, account and network names, disk identifiers and home paths, but its journal section is other programs' own words: read it first.
+
+Tried in the VM, which has no GPU, radios or battery ([`check-machine-report.sh`](check-machine-report.sh), run by the drill). Not yet run on real hardware.
+
 ## Reinstalling
 
 **Back up first.** Choosing **Use entire disk** again erases home. To keep it: **Unlock** the disk, choose **Mount point assignment**, map `/` to `root`, `/boot/efi` and `/boot` to the existing partitions (reformat `/boot`), add `/home` mapped to `home` with **Reformat off**, and create the account with the same user name. Before installing, the review must show `/home` as **mount**, not format. There is no one-click "Reinstall" choice, and everything outside home is replaced. Tried once, in a VM ([receipt](../docs/evidence/first-boot/reinstall.md)); not on real hardware.
