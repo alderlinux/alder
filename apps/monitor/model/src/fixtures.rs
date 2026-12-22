@@ -265,6 +265,7 @@ impl Records {
         let visible = [
             (
                 "chrome",
+                "web",
                 "Chrome",
                 23,
                 None,
@@ -275,6 +276,7 @@ impl Records {
             ),
             (
                 "vscode",
+                "code",
                 "VS Code",
                 11,
                 Some(2),
@@ -284,6 +286,7 @@ impl Records {
                 1_600_000_000,
             ),
             (
+                "terminal",
                 "terminal",
                 "Terminal",
                 1,
@@ -295,6 +298,7 @@ impl Records {
             ),
             (
                 "files",
+                "files",
                 "Files",
                 1,
                 Some(2),
@@ -305,13 +309,13 @@ impl Records {
             ),
         ];
         let others = [
-            ("background-1", "Calendar"),
-            ("background-2", "Mail"),
-            ("background-3", "Clock"),
-            ("background-4", "Music"),
+            ("background-1", "calendar", "Calendar"),
+            ("background-2", "mail", "Mail"),
+            ("background-3", "clock", "Clock"),
+            ("background-4", "music", "Music"),
         ]
-        .map(|(key, name)| (key, name, 1, None, None, 0, 0, background));
-        for (key, name, copies, windows, tabs, busy, calm, memory) in
+        .map(|(key, art, name)| (key, art, name, 1, None, None, 0, 0, background));
+        for (key, art, name, copies, windows, tabs, busy, calm, memory) in
             visible.into_iter().chain(others)
         {
             let path = CgroupPath::parse(&format!("/apps/{key}")).ok()?;
@@ -328,12 +332,7 @@ impl Records {
                 App {
                     scopes: BTreeSet::from([path]),
                     name: Text::new(name),
-                    icon: IconName::new(if key.starts_with("background-") {
-                        name.to_ascii_lowercase()
-                    } else {
-                        key.to_owned()
-                    })
-                    .ok(),
+                    icon: IconName::new(art).ok(),
                     desktop_icon: None,
                     windows,
                     tabs,

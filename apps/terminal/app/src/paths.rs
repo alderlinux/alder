@@ -133,14 +133,7 @@ fn tooltip(offer: &Offer, grid: &gtk::Widget, x: f64, y: f64) -> Option<gtk::Box
     tip.add_css_class("path-tip");
     tip.set_can_target(false);
     tip.set_accessible_role(gtk::AccessibleRole::Tooltip);
-    let fallback = if offer.label == alder_apps::open::OpenLabel::ShowInFiles {
-        "folder-open"
-    } else if offer.label == alder_apps::open::OpenLabel::Editor {
-        "document-edit"
-    } else {
-        "document-open"
-    };
-    tip.append(&crate::menu::image(offer.label.icon(), fallback));
+    tip.append(&crate::menu::image(offer.label.icon()));
     tip.append(&gtk::Label::new(Some(&paths::title(offer))));
     tip.append(&alder_ui::widgets::keycap(
         &alder_view::Keycap::new("Ctrl").ok()?,

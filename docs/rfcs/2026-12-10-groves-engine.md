@@ -2,7 +2,7 @@
 rfc: "2026-12-10-groves-engine"
 title: "Groves engine: Podman's API, Distrobox's container scripts and the Flatpak sandbox"
 status: draft
-implementation: not-started
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-10
 updated: 2026-12-10

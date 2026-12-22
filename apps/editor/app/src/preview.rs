@@ -27,7 +27,7 @@ impl Preview {
             .has_frame(false)
             .valign(gtk::Align::Center)
             .focus_on_click(false)
-            .child(&crate::chrome::image("panel-right", "view-dual"))
+            .child(&crate::chrome::image("columns-2"))
             .tooltip_text("Markdown preview")
             .build();
         toggle.add_css_class("alder-tool");

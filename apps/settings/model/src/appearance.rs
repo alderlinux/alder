@@ -1,0 +1,386 @@
+//! The Appearance page as data, read from the store's last report and from nothing else.
+//!
+//! The words are the mockups' (`13`, `13g`, `13h`, `13k`).
+
+use std::path::Path as StdPath;
+
+use alder_config::areas::appearance::{self as keys, WALLPAPER_FILE, WALLPAPER_MOOD};
+use alder_config::{Config, Diagnostic, Reason, Severity, Source, SourceInfo, resolve};
+use alder_tokens::Tokens;
+use alder_view::{Action, ActionId, Banner, IconName, Label, Text, Tone, ViewError};
+
+use crate::{Change, Control, State, Style};
+
+const FILE: &str = "appearance.toml";
+
+/// What a style card's picture shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Preview {
+    /// The desk in light.
+    Light,
+    /// The desk in `color.dark`.
+    Dark,
+    /// Half of each.
+    Split,
+}
+
+/// One of the three style cards.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StyleCard {
+    /// What choosing it asks for.
+    pub style: Style,
+    /// Its caption.
+    pub title: Text,
+    /// Beside the caption ("Dark at 16:12").
+    pub note: Option<Text>,
+    /// Its picture.
+    pub preview: Preview,
+    /// The file says this one.
+    pub chosen: bool,
+    /// Its name for assistive technology.
+    pub label: Label,
+}
+
+/// One accent swatch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Swatch {
+    /// The accent's name in the tokens (`color.accent`), which gives its colours.
+    pub accent: String,
+    /// The file says this one.
+    pub chosen: bool,
+    /// Its name for assistive technology.
+    pub label: Label,
+}
+
+/// The accent row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccentRow {
+    /// The row's title.
+    pub title: Text,
+    /// The line under it.
+    pub hint: Text,
+    /// The swatches, in the tokens' order.
+    pub swatches: Vec<Swatch>,
+}
+
+/// The frost switch's row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrostRow {
+    /// The row's title.
+    pub title: Text,
+    /// The line under it.
+    pub hint: Text,
+    /// What the file says.
+    pub on: bool,
+    /// The switch's name for assistive technology.
+    pub label: Label,
+}
+
+/// The wallpaper row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WallpaperRow {
+    /// The row's title.
+    pub title: Text,
+    /// What shows now.
+    pub value: Text,
+    /// The row's name for assistive technology.
+    pub label: Label,
+}
+
+/// The whole page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Appearance {
+    /// What is wrong with the file, across the top.
+    pub banner: Option<Banner>,
+    /// The controls are drawn dimmed and do nothing.
+    pub read_only: bool,
+    /// The style cards.
+    pub styles: Vec<StyleCard>,
+    /// The accent row.
+    pub accent: AccentRow,
+    /// The frost row.
+    pub frost: FrostRow,
+    /// The wallpaper row.
+    pub wallpaper: WallpaperRow,
+    /// The controls that wait for the store.
+    pub pending: Vec<Control>,
+}
+
+/// The person's own file does not parse: its first syntax problem.
+fn unreadable(diagnostics: &[Diagnostic]) -> Option<(&Diagnostic, &str)> {
+    diagnostics
+        .iter()
+        .filter(|d| d.source == Source::User)
+        .find_map(|d| match &d.reason {
+            Reason::Syntax(reason) => Some((d, reason.as_str())),
+            Reason::WrongKind { .. }
+            | Reason::OutOfRange { .. }
+            | Reason::UnknownValue { .. }
+            | Reason::UnknownKey { .. }
+            | Reason::EarlierName { .. } => None,
+        })
+}
+
+/// Whether a control may write: the store has been heard, the file parses and no other tool
+/// keeps it.
+pub(crate) fn writable(state: &State) -> bool {
+    state.report.as_ref().is_some_and(|report| {
+        unreadable(&report.diagnostics).is_none()
+            && match &report.source {
+                SourceInfo::Managed { .. } => false,
+                SourceInfo::Link { writable, .. } => *writable,
+                SourceInfo::Absent | SourceInfo::File(_) => true,
+            }
+    })
+}
+
+/// Whether the page offers this change: an accent must be one of the tokens'.
+pub(crate) fn offered(change: &Change) -> bool {
+    match change {
+        Change::Accent(name) => accents().iter().any(|a| a == name),
+        Change::Style(_) | Change::Frost(_) => true,
+    }
+}
+
+/// The file behind the page, where its words are kept: a link's target.
+pub(crate) fn file(state: &State) -> Option<String> {
+    match &state.report.as_ref()?.source {
+        SourceInfo::Absent => None,
+        SourceInfo::File(path) => Some(path.to_string()),
+        SourceInfo::Link { target, .. } | SourceInfo::Managed { target, .. } => {
+            Some(target.to_string())
+        }
+    }
+}
+
+/// The tokens' accents in their order. The tokens are embedded, so this reads no file.
+fn accents() -> Vec<String> {
+    Tokens::load().map_or_else(
+        |_| Vec::new(),
+        |t| t.accent_order().map(str::to_owned).collect(),
+    )
+}
+
+/// `path` with the home folder written `~`.
+fn shown(path: &str, home: &str) -> String {
+    match StdPath::new(path).strip_prefix(home) {
+        Ok(rest) if !home.is_empty() => format!("~/{}", rest.display()),
+        Ok(_) | Err(_) => path.to_owned(),
+    }
+}
+
+fn capitalised(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+/// "a, b and c".
+fn listed(words: &[String]) -> String {
+    match words.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((last, _)) => last.clone(),
+        None => String::new(),
+    }
+}
+
+fn action(id: &str, words: &str) -> Result<Action, ViewError> {
+    Ok(Action::new(
+        ActionId::new(id)?,
+        Text::new(words),
+        Label::new(words)?,
+    ))
+}
+
+fn banner(
+    tone: Tone,
+    icon: &str,
+    title: String,
+    detail: String,
+    actions: Vec<Action>,
+) -> Result<Banner, ViewError> {
+    Ok(Banner {
+        tone,
+        icon: Some(IconName::new(icon)?),
+        title: Text::new(title),
+        detail: Some(Text::new(detail)),
+        actions,
+    })
+}
+
+/// The sentence for one wrong value, and what still works.
+fn mistake(diagnostic: &Diagnostic, config: &Config) -> String {
+    match (diagnostic.key.as_deref(), &diagnostic.reason) {
+        (Some("accent"), Reason::UnknownValue { .. }) => format!(
+            "That is not an accent. Accents are {}. The accent stays {} and the rest of the file \
+             applies. Choose one here to mend it.",
+            listed(&accents()),
+            keys::accent(config),
+        ),
+        (key, _) => {
+            let kept = key.unwrap_or("that setting");
+            format!(
+                "{}. {} stays as it was and the rest of the file applies.",
+                capitalised(&diagnostic.message()),
+                capitalised(kept),
+            )
+        }
+    }
+}
+
+/// One banner at most, the one that stops the most first.
+fn problem(state: &State, config: &Config) -> Result<Option<Banner>, ViewError> {
+    let Some(report) = &state.report else {
+        return Ok(None);
+    };
+    if let Some((diagnostic, reason)) = unreadable(&report.diagnostics) {
+        return banner(
+            Tone::Danger,
+            "circle-alert",
+            format!("{FILE} cannot be read"),
+            format!(
+                "Line {}: {}. Alder keeps the settings it had before the mistake. Nothing on \
+                 this page can be changed until the file can be read.",
+                diagnostic.line,
+                reason.trim().trim_end_matches('.'),
+            ),
+            vec![action("open-editor", "Open in Editor")?],
+        )
+        .map(Some);
+    }
+    if let SourceInfo::Managed { target, .. }
+    | SourceInfo::Link {
+        target,
+        writable: false,
+        ..
+    } = &report.source
+    {
+        return banner(
+            Tone::Neutral,
+            "lock",
+            "This file is managed by a dotfiles tool".to_owned(),
+            format!(
+                "{FILE} is a link to {}, which this account cannot write. Change it there; this \
+                 page shows what it says.",
+                shown(&target.to_string(), &state.home),
+            ),
+            vec![action("show-files", "Show in Files")?],
+        )
+        .map(Some);
+    }
+    let wrong = report
+        .diagnostics
+        .iter()
+        .find(|d| d.source == Source::User && d.severity() == Severity::Error);
+    if let Some(diagnostic) = wrong {
+        return banner(
+            Tone::Warn,
+            "triangle-alert",
+            format!("{FILE} has a mistake on line {}", diagnostic.line),
+            mistake(diagnostic, config),
+            vec![action("open-editor", "Open in Editor")?],
+        )
+        .map(Some);
+    }
+    match &state.unsaved {
+        Some(reason) => banner(
+            Tone::Warn,
+            "triangle-alert",
+            format!("{FILE} could not be saved"),
+            reason.clone(),
+            Vec::new(),
+        )
+        .map(Some),
+        None => Ok(None),
+    }
+}
+
+fn styles(state: &State, config: &Config) -> Result<Vec<StyleCard>, ViewError> {
+    let now = config.text(&keys::STYLE);
+    Style::ALL
+        .into_iter()
+        .map(|style| {
+            let (title, preview) = match style {
+                Style::Light => ("Light", Preview::Light),
+                Style::Dark => ("Dark", Preview::Dark),
+                Style::Auto => ("Follow the sun", Preview::Split),
+            };
+            let note = match (style, state.dark_at) {
+                (Style::Auto, Some(at)) => Some(Text::new(format!(
+                    "Dark at {:02}:{:02}",
+                    at.hour, at.minute
+                ))),
+                (Style::Light | Style::Dark | Style::Auto, _) => None,
+            };
+            Ok(StyleCard {
+                style,
+                title: Text::new(title),
+                note,
+                preview,
+                chosen: now == style.word(),
+                label: Label::new(format!("{title} style"))?,
+            })
+        })
+        .collect()
+}
+
+fn swatches(config: &Config) -> Result<Vec<Swatch>, ViewError> {
+    let now = keys::accent(config);
+    accents()
+        .into_iter()
+        .map(|accent| {
+            Ok(Swatch {
+                chosen: accent == now,
+                label: Label::new(format!("{} accent", capitalised(&accent)))?,
+                accent,
+            })
+        })
+        .collect()
+}
+
+fn wallpaper(config: &Config) -> String {
+    let file = config.text(&WALLPAPER_FILE);
+    if let Some(name) = StdPath::new(&file).file_name() {
+        return name.to_string_lossy().into_owned();
+    }
+    match config.text(&WALLPAPER_MOOD).as_str() {
+        "dawn" => "Fen, dawn",
+        "dusk" => "Fen, dusk",
+        "night" => "Fen, night",
+        _ => "Fen, dawn and dusk",
+    }
+    .to_owned()
+}
+
+pub(crate) fn view(state: &State) -> Result<Appearance, ViewError> {
+    // Before the store is heard, the defaults are shown and nothing can be used.
+    let config = state.report.as_ref().map_or_else(
+        || resolve(&keys::SCHEMA, &[]).0,
+        |report| report.config.clone(),
+    );
+    Ok(Appearance {
+        banner: problem(state, &config)?,
+        read_only: !writable(state),
+        styles: styles(state, &config)?,
+        accent: AccentRow {
+            title: Text::new("Accent colour"),
+            hint: Text::new(
+                "For focus, selection and the main action. Copper is Alder\u{2019}s own.",
+            ),
+            swatches: swatches(&config)?,
+        },
+        frost: FrostRow {
+            title: Text::new("Frosted taskbar and panels"),
+            hint: Text::new("Off: the same colours, opaque."),
+            on: keys::frost(&config),
+            label: Label::new("Frosted taskbar and panels")?,
+        },
+        wallpaper: WallpaperRow {
+            title: Text::new("Wallpaper"),
+            value: Text::new(wallpaper(&config)),
+            label: Label::new(format!("Wallpaper: {}", wallpaper(&config)))?,
+        },
+        pending: state.pending.keys().copied().collect(),
+    })
+}

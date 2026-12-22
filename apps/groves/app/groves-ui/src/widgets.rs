@@ -266,26 +266,12 @@ fn shape_of(v: &CardView) -> Shape {
     }
 }
 
-/// Prefer the kit's line icons where the active theme provides them.
-fn tool_icon<'a>(icon: &'a str, fallback: &'a str) -> &'a str {
-    if gtk::gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(icon))
-    {
-        icon
-    } else {
-        fallback
-    }
-}
-
 fn icon_button(icon: &str, text: &str, classes: &[&str]) -> gtk::Button {
     let content = gtk::Box::builder()
         .spacing(4)
         .halign(gtk::Align::Center)
         .build();
-    let glyph = gtk::Image::from_icon_name(match icon {
-        "view-refresh-symbolic" => tool_icon("refresh-cw-symbolic", icon),
-        "list-add-symbolic" => tool_icon("plus-symbolic", icon),
-        _ => icon,
-    });
+    let glyph = gtk::Image::from_icon_name(icon);
     glyph.set_pixel_size(14);
     content.append(&glyph);
     content.append(&gtk::Label::new(Some(text)));
@@ -384,7 +370,7 @@ fn more_menu(v: &CardView, id: &GroveId, sender: &ComponentSender<App>) -> gtk::
     }
     pop.set_child(Some(&col));
     let mb = gtk::MenuButton::builder()
-        .icon_name("view-more-horizontal-symbolic")
+        .icon_name("ellipsis-symbolic")
         .popover(&pop)
         .valign(gtk::Align::Center)
         .build();
@@ -418,7 +404,7 @@ fn action_row(
     }
     let a = v.actions;
     if a.recreate {
-        let b = icon_button("view-refresh-symbolic", "Recreate", &["primary"]);
+        let b = icon_button("refresh-cw-symbolic", "Recreate", &["primary"]);
         let i = id.clone();
         emit_on(&b, sender, move || Msg::Recreate(i.clone()));
         row.append(&b);
@@ -428,7 +414,7 @@ fn action_row(
         row.append(&h);
     } else {
         let t = icon_button(
-            "utilities-terminal-symbolic",
+            "square-terminal-symbolic",
             "Open terminal",
             &["open-terminal"],
         );
@@ -451,7 +437,7 @@ fn action_row(
         .line_spacing(8)
         .build();
     if let Some(n) = v.update_count {
-        let ub = icon_button("view-refresh-symbolic", "Update", &[]);
+        let ub = icon_button("refresh-cw-symbolic", "Update", &[]);
         if let Some(content) = ub.child().and_then(|c| c.downcast::<gtk::Box>().ok()) {
             let count = label(&n.to_string(), &["groves-count"]);
             count.set_valign(gtk::Align::Center);
@@ -463,35 +449,35 @@ fn action_row(
         extra.append(&ub);
     }
     if a.cancel {
-        let b = icon_button("process-stop-symbolic", "Cancel", &[]);
+        let b = icon_button("x-symbolic", "Cancel", &[]);
         let i = id.clone();
         emit_on(&b, sender, move || Msg::Cancel(i.clone()));
         extra.append(&b);
     }
     if a.show_log {
-        let b = icon_button("text-x-generic-symbolic", "Show log", &[]);
+        let b = icon_button("scroll-text-symbolic", "Show log", &[]);
         let i = id.clone();
         emit_on(&b, sender, move || Msg::ShowLog(i.clone()));
         extra.append(&b);
     }
     if a.try_again {
-        let b = icon_button("view-refresh-symbolic", "Try again", &[]);
+        let b = icon_button("refresh-cw-symbolic", "Try again", &[]);
         let i = id.clone();
         emit_on(&b, sender, move || Msg::TryAgain(i.clone()));
         extra.append(&b);
-        let d = icon_button("window-close-symbolic", "Dismiss", &[]);
+        let d = icon_button("x-symbolic", "Dismiss", &[]);
         let i = id.clone();
         emit_on(&d, sender, move || Msg::Dismiss(i.clone()));
         extra.append(&d);
     }
     if detail {
         if a.stop {
-            let b = icon_button("media-playback-stop-symbolic", "Stop", &[]);
+            let b = icon_button("circle-stop-symbolic", "Stop", &[]);
             let i = id.clone();
             emit_on(&b, sender, move || Msg::Stop(i.clone()));
             extra.append(&b);
         } else if a.start {
-            let b = icon_button("media-playback-start-symbolic", "Start", &[]);
+            let b = icon_button("play-symbolic", "Start", &[]);
             let i = id.clone();
             emit_on(&b, sender, move || Msg::Start(i.clone()));
             extra.append(&b);
@@ -684,8 +670,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         .margin_bottom(14)
         .margin_top(8)
         .build();
-    let drive =
-        gtk::Image::from_icon_name(tool_icon("hard-drive-symbolic", "drive-harddisk-symbolic"));
+    let drive = gtk::Image::from_icon_name("hard-drive-symbolic");
     drive.add_css_class("groves-muted");
     storage.append(&drive);
     storage.append(&storage_box);
@@ -722,14 +707,12 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     // The parent and its arrow share one Back action. The kit's path field
     // would also make the current grove a button.
     let back_content = gtk::Box::default();
-    let arrow =
-        gtk::Image::from_icon_name(tool_icon("chevron-left-symbolic", "go-previous-symbolic"));
+    let arrow = gtk::Image::from_icon_name("chevron-left-symbolic");
     arrow.add_css_class("groves-back-arrow");
     back_content.append(&arrow);
     let parent_crumb = gtk::Box::builder().spacing(6).build();
     let parent = label("All groves", &["groves-parent"]);
-    let separator =
-        gtk::Image::from_icon_name(tool_icon("chevron-right-symbolic", "go-next-symbolic"));
+    let separator = gtk::Image::from_icon_name("chevron-right-symbolic");
     separator.add_css_class("groves-separator");
     parent_crumb.append(&parent);
     parent_crumb.append(&separator);
@@ -756,17 +739,17 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     header.pack_start(&title_box);
     let header_actions = gtk::Box::builder().spacing(8).build();
     let search_toggle = gtk::ToggleButton::builder()
-        .icon_name(tool_icon("search-symbolic", "system-search-symbolic"))
+        .icon_name("search-symbolic")
         .tooltip_text("Search (Ctrl+F)")
         .build();
     search_toggle.add_css_class("alder-tool");
     search_toggle.set_valign(gtk::Align::Center);
-    let update_all = icon_button("view-refresh-symbolic", "Update all", &[]);
+    let update_all = icon_button("refresh-cw-symbolic", "Update all", &[]);
     {
         let tx = tx.clone();
         update_all.connect_clicked(move |_| tx.emit(Msg::UpdateAll));
     }
-    let new_btn = icon_button("list-add-symbolic", "New grove", &[]);
+    let new_btn = icon_button("plus-symbolic", "New grove", &[]);
     {
         let tx = tx.clone();
         new_btn.connect_clicked(move |_| tx.emit(Msg::NewGrove(None)));
@@ -840,7 +823,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         point.add_setter(&separator, "visible", Some(&false.to_value()));
         if collapse_sidebar {
             point.add_setter(&split, "collapsed", Some(&true.to_value()));
-            let grid = tool_icon("layout-grid-symbolic", "view-grid-symbolic");
+            let grid = "layout-grid-symbolic";
             point.add_setter(&arrow, "icon-name", Some(&grid.to_value()));
         }
         point
@@ -1042,11 +1025,7 @@ fn first_run(sender: &ComponentSender<App>) -> gtk::Widget {
             .tightening_threshold(350)
             .build(),
     );
-    let new = icon_button(
-        "list-add-symbolic",
-        "New grove",
-        &["primary", "groves-create"],
-    );
+    let new = icon_button("plus-symbolic", "New grove", &["primary", "groves-create"]);
     new.set_halign(gtk::Align::Center);
     {
         let tx = sender.input_sender().clone();
@@ -1101,7 +1080,7 @@ fn first_run(sender: &ComponentSender<App>) -> gtk::Widget {
         .margin_top(26)
         .build();
     hint.add_css_class("groves-hint");
-    hint.append(&gtk::Image::from_icon_name("utilities-terminal-symbolic"));
+    hint.append(&gtk::Image::from_icon_name("terminal-symbolic"));
     hint.append(&centered(
         "Groves runs on Podman. Boxes you already made with Distrobox show up here too.",
         "groves-muted",
@@ -1647,7 +1626,7 @@ fn exported_group(
         .title("Export an app or command…")
         .activatable(true)
         .build();
-    let plus = gtk::Image::from_icon_name("list-add-symbolic");
+    let plus = gtk::Image::from_icon_name("plus-symbolic");
     plus.set_valign(gtk::Align::Center);
     plus.add_css_class("groves-export-icon");
     add.add_prefix(&plus);
@@ -1679,19 +1658,19 @@ fn export_row(
                 "In the launcher".to_owned()
             },
             "App",
-            "groves-window-symbolic",
+            "app-window-symbolic",
         ),
         groves_engine::Export::Command { grove, command } => (
             command.clone(),
             format!("Runs in {grove} from any terminal"),
             "Command",
-            "utilities-terminal-symbolic",
+            "square-terminal-symbolic",
         ),
     };
     let row = adw::ActionRow::builder().title(title).subtitle(sub).build();
     row.add_prefix(&gtk::Image::from_icon_name(icon));
     row.add_suffix(&label(kind, &["groves-faint"]));
-    let remove = gtk::Button::from_icon_name("window-close-symbolic");
+    let remove = gtk::Button::from_icon_name("x-symbolic");
     remove.add_css_class("flat");
     remove.set_valign(gtk::Align::Center);
     remove.set_tooltip_text(Some("Stop exporting"));
@@ -1702,7 +1681,7 @@ fn export_row(
     row
 }
 
-fn library_page(title: &str, text: &str, content: Option<gtk::Widget>) -> gtk::Widget {
+fn library_page(icon: &str, title: &str, text: &str, content: Option<gtk::Widget>) -> gtk::Widget {
     let page = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(18)
@@ -1716,7 +1695,7 @@ fn library_page(title: &str, text: &str, content: Option<gtk::Widget>) -> gtk::W
     page.append(&intro);
     match content {
         Some(c) => page.append(&c),
-        None => page.append(&empty("folder-symbolic", title, "", Vec::new(), |_| {})),
+        None => page.append(&empty(icon, title, "", Vec::new(), |_| {})),
     }
     let scroll = gtk::ScrolledWindow::builder()
         .child(&page)
@@ -1733,6 +1712,7 @@ fn library_page(title: &str, text: &str, content: Option<gtk::Widget>) -> gtk::W
 fn apps_page(app: &App, sender: &ComponentSender<App>) -> gtk::Widget {
     if app.exports.is_empty() {
         return library_page(
+            "app-window-symbolic",
             "Nothing exported yet",
             "Every app and command exported from any grove, with its grove.",
             None,
@@ -1743,6 +1723,7 @@ fn apps_page(app: &App, sender: &ComponentSender<App>) -> gtk::Widget {
         group.add(&export_row(item, true, sender));
     }
     library_page(
+        "app-window-symbolic",
         "Exported apps",
         "Every app and command exported from any grove, with its grove.",
         Some(group.upcast()),
@@ -1766,7 +1747,7 @@ fn images_page(app: &App) -> gtk::Widget {
     let rows = image_rows_of(app);
     let intro = "Base images on this computer, their size, and which groves use them.";
     if rows.is_empty() {
-        return library_page("No images", intro, None);
+        return library_page("layers-symbolic", "No images", intro, None);
     }
     let group = adw::PreferencesGroup::new();
     for r in rows {
@@ -1783,11 +1764,11 @@ fn images_page(app: &App) -> gtk::Widget {
                 format!("{} · {sub}", r.reference)
             })
             .build();
-        row.add_prefix(&gtk::Image::from_icon_name("groves-layers-symbolic"));
+        row.add_prefix(&gtk::Image::from_icon_name("layers-symbolic"));
         row.add_suffix(&label(&r.size, &["groves-faint"]));
         group.add(&row);
     }
-    library_page("Images", intro, Some(group.upcast()))
+    library_page("layers-symbolic", "Images", intro, Some(group.upcast()))
 }
 
 pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
@@ -1869,7 +1850,7 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     if !structure_same || shapes_changed || r.screen.is_none() {
         let child: gtk::Widget = match &screen {
             Screen::Connecting => empty(
-                "network-server-symbolic",
+                "server-symbolic",
                 "Connecting to Podman",
                 "",
                 Vec::new(),
@@ -1880,7 +1861,7 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
             Screen::All(..) => {
                 if shown.is_empty() {
                     empty(
-                        "system-search-symbolic",
+                        "search-symbolic",
                         "No grove matches",
                         "",
                         Vec::new(),
@@ -2114,10 +2095,7 @@ fn rebuild_sidebar(list: &gtk::ListBox, rows: &[SidebarRow], library: (usize, us
     let all = gtk::ListBoxRow::new();
     all.set_widget_name("all");
     let b = gtk::Box::builder().spacing(10).build();
-    b.append(&gtk::Image::from_icon_name(tool_icon(
-        "layout-grid-symbolic",
-        "view-grid-symbolic",
-    )));
+    b.append(&gtk::Image::from_icon_name("layout-grid-symbolic"));
     b.append(&gtk::Label::new(Some("All groves")));
     all.set_child(Some(&b));
     list.append(&all);
@@ -2153,17 +2131,11 @@ fn rebuild_sidebar(list: &gtk::ListBox, rows: &[SidebarRow], library: (usize, us
     library_row(
         list,
         "apps",
-        "groves-window-symbolic",
+        "app-window-symbolic",
         "Exported apps",
         library.0,
     );
-    library_row(
-        list,
-        "images",
-        "groves-layers-symbolic",
-        "Images",
-        library.1,
-    );
+    library_row(list, "images", "layers-symbolic", "Images", library.1);
 }
 
 fn select_sidebar(list: &gtk::ListBox, page: &Page) {
@@ -2199,5 +2171,5 @@ fn diagnosis(d: &groves_core::diagnosis::Diagnosis, sender: &ComponentSender<App
     } else {
         vec![("Check again", || Msg::Retry, true)]
     };
-    status_page("dialog-warning-symbolic", &d.title, &text, &buttons, sender)
+    status_page("triangle-alert-symbolic", &d.title, &text, &buttons, sender)
 }

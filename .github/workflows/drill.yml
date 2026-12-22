@@ -141,7 +141,7 @@ jobs:
           ls -l "${RUNNER_TEMP}/alder-image.tar"
       - name: Hand the image to publish.yml
         if: ${{ github.event_name != 'pull_request' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: alder-image
           path: ${{ runner.temp }}/alder-image.tar
@@ -150,7 +150,7 @@ jobs:
           if-no-files-found: error
       - name: Keep the evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: drill-logs
           path: |
