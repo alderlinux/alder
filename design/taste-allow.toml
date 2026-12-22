@@ -222,7 +222,7 @@ reason = "Mockup source drawn before this lint; the design owner fixes mockups (
 [[allow]]
 file = "design/mockups/src/kit.js"
 kind = "colour"
-count = 172
+count = 171
 reason = "Mockup source drawn before this lint; the design owner fixes mockups (out of scope in #337), and every entry here only falls."
 
 [[allow]]

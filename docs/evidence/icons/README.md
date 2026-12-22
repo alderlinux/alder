@@ -143,3 +143,4 @@ Off the grid means installed, keeping its file types, listed when its name is ty
 - Grid metrics were the mock's in neither size nor pitch (64 px icons, 164 by 122). They are now `shell.grid-icon` 72 and a cell of 148 by 164.
 - Two highlighted tiles in the #1374 capture were the keyboard's selection (the first tile, which Enter opens) and the pointer, resting at the screen's centre where the virtual machine leaves it. With the pointer moved away only the first is lit.
 - GTK 4 (16 to 128 px, scale 1 and 2) and Qt (`kiconfinder6`) resolve the ten new names and the calendar to Alder's files in that session.
+- The finished drawings are in [`1398-tiles.png`](1398-tiles.png). They use only colours the kit already held (`cargo xtask taste tokens`), which moved six tiles to a neighbouring gradient after the grid above was captured: Disks, Document Viewer, Characters, Camera, Disk Usage Analyzer and, by a shade, their paper.
