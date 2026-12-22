@@ -300,6 +300,10 @@ Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the ba
 
 No decision logic is proved here; `alder-update` (#153) replaces the script. Tested: `image/check-update-stage.sh` runs `alder-update-stage` with stand-ins for NetworkManager, UPower, bootc and skopeo, once for each reason not to download and once with none; the drill lets the image's timer run it against an unsigned B (refused, nothing staged), a metered connection (skipped), a signed B (staged, no restart) and again after a rollback (skipped). Not run: a real metered network, a real battery, an interrupted download.
 
+### The secret store (#1357)
+
+No decision logic is proved here. Tested: `image/check-services.sh` asserts the wiring (one owner of `org.freedesktop.secrets`, unlocked by the sign-in's PAM stack, KWallet off); the drill signs in with a password at the greeter, asserts `gnome-keyring` owns the name with the login keyring unlocked, stores a secret, restarts at once, signs in again and reads it back (`lose-secret` is the control). In the dev VM, by hand (22 December 2026): ten cold boots with the same owner and the secret read back each time; `passwd` re-keys the keyring; a change through AccountsService asks for the old password and keeps the data; Chrome and VS Code keep their keys in it across a restart; KWallet's interface stores into it. Not run: Wi-Fi, GNOME Online Accounts, real hardware.
+
 ### Units
 
 `alder_kernel::units`

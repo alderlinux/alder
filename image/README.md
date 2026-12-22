@@ -216,13 +216,23 @@ Services these apps expect from GNOME Shell's session, and what the image does a
 | gvfs (fuse, MTP, SMB, NFS, GOA, gphoto2, AFC) | Files, every chooser | gvfs packages, D-Bus activated | Works as is |
 | evolution-data-server | Calendar, Contacts (their Flatpaks talk to the host's `org.gnome.evolution.dataserver.*`), later the clock's calendar (#177, #236) | package, user units activated on demand | Works; it asks for secrets through the Secret Service |
 | GNOME Online Accounts | Calendar, Contacts, Files (cloud) | `gnome-online-accounts` and its `-gtk` launcher | Adding an account has no GNOME Settings page to start from; until Alder Settings (#283) offers it, accounts are added from Calendar's and Contacts' own dialogs or `gnome-online-accounts-gtk` |
-| Secret Service | GOA, EDS | `gnome-keyring` | Plasma's KWallet can also answer; two providers racing for `org.freedesktop.secrets` is the thing to watch on a real desktop |
+| Secret Service | every app: Chrome, VS Code, GOA, EDS, Wi-Fi passwords | `gnome-keyring` | The one provider, [below](#the-secret-store) (#1357) |
 | geoclue | Weather, Maps | `geoclue2` with its demo agent | GNOME Shell is the authorising agent; here `geoclue-demo-agent` autostarts (`NotShowIn=GNOME`, so it runs in Alder's session) and approves every request, so the location portal's own prompt is the only gate |
 | localsearch (tinysparql) | Music, Files search | package, user units activated on demand | Works; indexes `~/Music` and the other XDG folders by default |
 
 Image size: the old GNOME set (Files, Text Editor, System Monitor and the rest) installs 750 packages and 2.45 GiB under `/usr` including the base; this one installs 796 packages and 2.72 GiB, a delta of **+46 packages and +283 MiB installed** (measured with `dnf install` on `fedora-bootc:45`, Containerfile package lists only). The Flatpaks are not in the image: about 1 GB of GNOME runtime and apps is downloaded to `/var` after first boot.
 
 Needs a real desktop: whether every app opens from the launcher with its icon, follows Alder's colours and light/dark, whether the file choosers of the Flatpak apps work with no Files app, the geoclue and location-portal flow, GOA sign-in, and Camera.
+
+## The secret store
+
+**`gnome-keyring` is the only service that answers `org.freedesktop.secrets`** (#1357; provisional, the owner reviews later). The sign-in password unlocks its `login` keyring (`gnome-keyring-pam`, the lines Plasma Login Manager's PAM file already has), and `alder-keyring.service` makes the unlocked daemon the session's. Programs that use KWallet's interface (plasma-nm's Wi-Fi passwords) reach the same keyring: `/etc/xdg/kwalletrc` keeps KWallet's own daemon off, and `kwallet-pam` is not installed. Flatpak apps see `XDG_CURRENT_DESKTOP=Alder:GNOME` (`/var/lib/flatpak/overrides/global`), because Chrome and VS Code otherwise keep passwords under a fixed key for a desktop they do not know.
+
+**Why not KWallet** (what #1357 proposed first): tried in the dev VM on 22 December 2026, its Secret Service (`ksecretd`, KWallet 6.33) writes a secret's value to disk about five seconds after the call returns, so one saved just before a shutdown came back empty, with its name intact; and it does not follow a password change. `gnome-keyring` wrote at once and `passwd` re-keys it.
+
+**Changing the sign-in password.** With `passwd`, the keyring follows. Changed any other way (System Settings goes through AccountsService, which does not tell the keyring), the first use after the next sign-in asks "Unlock Login Keyring": type the **old** password. Nothing is lost. With automatic sign-in there is no password to unlock with, so the keyring asks for it.
+
+**A machine that ran an earlier image:** keyrings in `~/.local/share/keyrings` are read as before. A KWallet in `~/.local/share/kwalletd` is left on disk and no longer read.
 
 ## Out of the box
 

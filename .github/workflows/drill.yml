@@ -32,6 +32,7 @@ on:
           - no-firewall       # firewalld is stopped: the firewall probe fails
           - no-sig-policy     # no signature required: "the unsigned image was not refused"
           - bad-home-label    # the home's SELinux labels are not restored: the wallet directory check
+          - lose-secret       # the keyring is deleted between sign-ins: "the stored secret did not survive"
 
       filesystem:
         description: 'Root filesystem to install (default btrfs, the owner decision); xfs reproduces the 10 December layout'

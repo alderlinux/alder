@@ -1,0 +1,13 @@
+[Unit]
+Description=Secret store (gnome-keyring), unlocked with the sign-in password (#1357)
+Documentation=https://github.com/alderlinux/alder/issues/1357
+PartOf=graphical-session.target
+# Before autostarted apps ask for it.
+Before=xdg-desktop-autostart.target
+
+[Service]
+# `--start` initialises the daemon the PAM module left waiting at sign-in (it holds the password
+# and has not taken the bus name yet) and returns; with no such daemon it starts one.
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/gnome-keyring-daemon --start --components=secrets,pkcs11
