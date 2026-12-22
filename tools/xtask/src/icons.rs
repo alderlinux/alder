@@ -485,6 +485,13 @@ fn rust_names(s: &Source, helpers: &[&Helper]) -> Vec<(usize, String, Via)> {
             add(&[i], Via::Named);
         }
         let Some(word) = s.ident(i) else { continue };
+        // `icon_name!("x")` builds an `IconName`, so it is read as `IconName::new`.
+        if word == "icon_name" && s.punct(next, "!") && s.punct(after, "(") {
+            if matches!(s.tok(i.saturating_add(3)), Some(Tok::Str(_))) {
+                add(&[i.saturating_add(3)], Via::Kit);
+            }
+            continue;
+        }
         let defines = matches!(s.before(i, 1), Some(Tok::Ident(k)) if k == "fn");
         if s.punct(next, "(") && !defines {
             let close = s.group(next);
