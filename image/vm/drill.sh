@@ -677,6 +677,8 @@ check_f12 "image A"
 check_lock "image A"
 check_wallet "image A"
 check_firewall "image A"
+log "   a toast taken away under the pointer leaves the notification service running (#1452)"
+"$VM_DIR/check-toasts.sh" | sed 's/^/   /' || fail "image A: a toast taken away under the pointer (see check-toasts above)"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
 name_a=$(system_name)

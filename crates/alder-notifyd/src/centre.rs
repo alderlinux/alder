@@ -3,7 +3,7 @@
 //! starts on Monday. The agenda is absent until a calendar source is decided (issue 236).
 //!
 //! The presenter keeps nothing it cannot rebuild from the model: `render` maps the history to
-//! widgets, clicks go back through [`crate::dismiss`], [`crate::clear_all`] and friends. The panel
+//! widgets, clicks go back through [`crate::answer`], [`crate::clear_all`] and friends. The panel
 //! is exposed on the session bus as actions of `dev.alderlinux.Notifyd`: `toggle`, and the read-only
 //! states `mode` ("hidden" or "open"), `count` (unread) and `dnd` for the clock in the taskbar.
 
@@ -24,7 +24,7 @@ use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::toasts::{glyph, icon, icon_button};
-use crate::{Shared, dismiss, emit_action, emit_reply, wall_secs};
+use crate::{Answer, Shared, answer, wall_secs};
 
 pub struct Centre {
     window: gtk::Window,
@@ -486,7 +486,7 @@ fn dismiss_button(n: &Notification, shared: &Shared) -> gtk::Button {
     close.set_valign(gtk::Align::Start);
     close.set_tooltip_text(Some("Dismiss"));
     let (id, sh) = (n.id, shared.clone());
-    close.connect_clicked(move |_| dismiss(&sh, id));
+    close.connect_clicked(move |_| answer(&sh, id, Answer::Dismiss));
     close
 }
 
@@ -528,10 +528,7 @@ fn item(n: &Notification, shared: &Shared) -> gtk::Widget {
                 b.add_css_class("primary");
             }
             let (id, key, sh) = (n.id, key.clone(), shared.clone());
-            b.connect_clicked(move |_| {
-                emit_action(&sh.borrow(), id, &key);
-                dismiss(&sh, id);
-            });
+            b.connect_clicked(move |_| answer(&sh, id, Answer::Invoke(&key)));
             row.append(&b);
         }
         col.append(&row);
@@ -551,8 +548,7 @@ fn item(n: &Notification, shared: &Shared) -> gtk::Widget {
             move || {
                 let text = entry.text().to_string();
                 if !text.is_empty() {
-                    emit_reply(&sh.borrow(), id, &text);
-                    dismiss(&sh, id);
+                    answer(&sh, id, Answer::Reply(&text));
                 }
             }
         };
@@ -568,8 +564,7 @@ fn item(n: &Notification, shared: &Shared) -> gtk::Widget {
         let click = gtk::GestureClick::new();
         let (id, sh) = (n.id, shared.clone());
         click.connect_released(move |_, _, _, _| {
-            emit_action(&sh.borrow(), id, "default");
-            dismiss(&sh, id);
+            answer(&sh, id, Answer::Invoke("default"));
         });
         title.add_controller(click);
     }

@@ -62,7 +62,7 @@ pub(crate) fn wall_secs() -> i64 {
     glib::real_time() / 1_000_000
 }
 
-pub(crate) fn emit_reply(state: &State, id: NotificationId, text: &str) {
+fn emit_reply(state: &State, id: NotificationId, text: &str) {
     let Some(conn) = &state.conn else { return };
     let r = conn.emit_signal(
         None,
@@ -83,7 +83,7 @@ pub(crate) fn clear_all(shared: &Shared) {
     refresh(shared);
 }
 
-pub(crate) fn emit_action(state: &State, id: NotificationId, key: &str) {
+fn emit_action(state: &State, id: NotificationId, key: &str) {
     let Some(conn) = &state.conn else { return };
     let r = conn.emit_signal(
         None,
@@ -98,22 +98,41 @@ pub(crate) fn emit_action(state: &State, id: NotificationId, key: &str) {
 }
 
 /// Redraw and re-arm the expiry timer after any change.
+///
+/// No borrow of the state is held while widgets change (#1452): GTK calls our handlers from
+/// inside those changes (a card removed from under the pointer says the pointer left it), and they
+/// borrow the state. So the widgets are drawn from a copy.
 pub(crate) fn refresh(shared: &Shared) {
+    let (model, times, toasts, centre) = {
+        let mut st = shared.borrow_mut();
+        let State { model, times, .. } = &mut *st;
+        times.retain(|id, _| NotificationId::new(*id).is_some_and(|id| model.get(id).is_some()));
+        (
+            st.model.clone(),
+            st.times.clone(),
+            st.toasts.clone(),
+            st.centre.clone(),
+        )
+    };
+    if let Some(t) = toasts {
+        t.render(&model, shared);
+    }
+    if let Some(c) = centre {
+        c.update(&model, &times, shared);
+    }
+    {
+        let st = shared.borrow();
+        store::save(&st.model, &st.times);
+    }
+    rearm(shared);
+}
+
+/// Set the timer for the next toast to expire. Draws nothing.
+pub(crate) fn rearm(shared: &Shared) {
     let mut st = shared.borrow_mut();
     if let Some(id) = st.timer.take() {
         id.remove();
     }
-    if let Some(t) = &st.toasts {
-        t.render(&st.model, shared);
-    }
-    {
-        let State { model, times, .. } = &mut *st;
-        times.retain(|id, _| NotificationId::new(*id).is_some_and(|id| model.get(id).is_some()));
-    }
-    if let Some(c) = st.centre.clone() {
-        c.update(&st.model, &st.times, shared);
-    }
-    store::save(&st.model, &st.times);
     if let Some(deadline) = st.model.next_deadline() {
         let wait = deadline.0.saturating_sub(now().0);
         let shared2 = shared.clone();
@@ -129,14 +148,30 @@ pub(crate) fn refresh(shared: &Shared) {
     }
 }
 
-/// The user dismissed a toast (the close button, or a click on it).
-pub(crate) fn dismiss(shared: &Shared, id: NotificationId) {
+/// What the user did with a notification.
+#[derive(Clone, Copy)]
+pub(crate) enum Answer<'a> {
+    Invoke(&'a str),
+    Reply(&'a str),
+    Dismiss,
+}
+
+/// One click on a notification: it is gone, and its app is told. Only the click that closes it
+/// tells the app, so a second click on a card not yet redrawn says nothing.
+pub(crate) fn answer(shared: &Shared, id: NotificationId, answer: Answer<'_>) {
     let closed = shared
         .borrow_mut()
         .model
         .close(id, CloseReason::Dismissed, now());
-    if let Some(c) = closed {
-        emit_closed(&shared.borrow(), &[c]);
+    let Some(closed) = closed else { return };
+    {
+        let st = shared.borrow();
+        match answer {
+            Answer::Invoke(key) => emit_action(&st, id, key),
+            Answer::Reply(text) => emit_reply(&st, id, text),
+            Answer::Dismiss => {}
+        }
+        emit_closed(&st, &[closed]);
     }
     refresh(shared);
 }

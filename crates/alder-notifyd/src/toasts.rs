@@ -7,8 +7,9 @@ use gtk::prelude::*;
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, Layer};
 
-use crate::{Shared, dismiss, emit_action, now, refresh};
+use crate::{Answer, Shared, answer, now, rearm};
 
+#[derive(Clone)]
 pub struct Toasts {
     window: gtk::Window,
     column: gtk::Box,
@@ -159,10 +160,7 @@ fn toast(n: &Notification, shared: &Shared) -> gtk::Widget {
                 b.add_css_class("primary");
             }
             let (id, key, shared) = (n.id, key.clone(), shared.clone());
-            b.connect_clicked(move |_| {
-                emit_action(&shared.borrow(), id, &key);
-                dismiss(&shared, id);
-            });
+            b.connect_clicked(move |_| answer(&shared, id, Answer::Invoke(&key)));
             row.append(&b);
         }
         text.append(&row);
@@ -175,23 +173,29 @@ fn toast(n: &Notification, shared: &Shared) -> gtk::Widget {
     let click = gtk::GestureClick::new();
     let s = shared.clone();
     click.connect_released(move |_, _, _, _| {
-        if has_default {
-            emit_action(&s.borrow(), id, "default");
-        }
-        dismiss(&s, id);
+        let what = if has_default {
+            Answer::Invoke("default")
+        } else {
+            Answer::Dismiss
+        };
+        answer(&s, id, what);
     });
     card.add_controller(click);
     let s = shared.clone();
-    close.connect_clicked(move |_| dismiss(&s, id));
+    close.connect_clicked(move |_| answer(&s, id, Answer::Dismiss));
 
-    // Hover pauses the timeout.
+    // Hover pauses the timeout. Neither handler redraws: a redraw from `leave` would remove the
+    // card now under the pointer, which leaves again, without end.
     let motion = gtk::EventControllerMotion::new();
     let s = shared.clone();
-    motion.connect_enter(move |_, _, _| s.borrow_mut().model.pause(id, now()));
+    motion.connect_enter(move |_, _, _| {
+        s.borrow_mut().model.pause(id, now());
+        rearm(&s);
+    });
     let s = shared.clone();
     motion.connect_leave(move |_| {
         s.borrow_mut().model.resume(id, now());
-        refresh(&s);
+        rearm(&s);
     });
     card.add_controller(motion);
     card.upcast()
