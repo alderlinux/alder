@@ -4,6 +4,7 @@ use alder_view::{
     EmptyState, IconName, Label, Lead, Row, RowId, Section, Sidebar, Text, Trailing, ViewError,
 };
 
+use crate::bluetooth::{self, BluetoothView};
 use crate::network::{self, NetworkView};
 use crate::power::{self, Power};
 use crate::sound::{self, Sound};
@@ -107,7 +108,7 @@ impl Page {
             Self::Appearance => Home::Written,
             Self::About => Home::Written,
             Self::Network => Home::Written,
-            Self::Bluetooth => Home::Module("kcm_bluetooth"),
+            Self::Bluetooth => Home::Written,
             Self::Sharing => Home::Nowhere,
             Self::Displays => Home::Module("kcm_kscreen"),
             Self::Sound => Home::Written,
@@ -196,6 +197,8 @@ pub enum Body {
     Appearance(Box<Appearance>),
     /// The Network page.
     Network(Box<NetworkView>),
+    /// The Bluetooth page.
+    Bluetooth(Box<BluetoothView>),
     /// The Sound page.
     Sound(Box<Sound>),
     /// The Power page.
@@ -276,6 +279,9 @@ fn body(state: &State) -> Result<Body, ViewError> {
         }
         Home::Written if page == Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
         Home::Written if page == Page::Power => Body::Power(Box::new(power::view(&state.power)?)),
+        Home::Written if page == Page::Bluetooth => {
+            Body::Bluetooth(Box::new(bluetooth::view(&state.bluetooth)?))
+        }
         Home::Written if page == Page::Network => {
             Body::Network(Box::new(network::view(&state.network)?))
         }

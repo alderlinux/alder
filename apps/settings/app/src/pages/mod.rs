@@ -16,6 +16,7 @@ use libadwaita as adw;
 use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 
+use crate::bluetooth_page;
 use crate::network_page;
 use crate::power_page;
 use crate::sound_page;
@@ -48,6 +49,7 @@ pub fn content(
             let (widget, live) = sound_page::build(page, tokens, send);
             return (widget, Some(live));
         }
+        Body::Bluetooth(page) => bluetooth_page::build(page, tokens, send),
         Body::Network(page) => network_page::build(page, tokens, send),
         Body::Power(page) => power_page::build(page, tokens, send),
         Body::Empty(empty) => widgets::empty_state(empty, |_| {}),

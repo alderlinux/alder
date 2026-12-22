@@ -10,6 +10,8 @@
 //! `--page` is the app's door (#481, `alder_apps::door`). The app is single-instance: a second
 //! launch hands its door to the running window, as does the `open` action with the same words.
 
+mod bluetooth;
+mod bluetooth_page;
 mod machine;
 mod network;
 mod network_page;
@@ -185,6 +187,10 @@ fn present(app: &adw::Application, options: &Options, event: Option<model::Event
     if options.fixture.is_some() {
         alder_ui::widgets::register_dev_icons();
         register_app_icons();
+        // A capture waits for the window to stop changing: nothing in it moves.
+        if let Some(settings) = gtk::Settings::default() {
+            settings.set_gtk_enable_animations(false);
+        }
     }
     install_style(&tokens);
     let (mut state, store) = first(options);

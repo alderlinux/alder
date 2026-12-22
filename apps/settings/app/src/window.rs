@@ -10,6 +10,7 @@ use alder_config::Source;
 use alder_config::areas::appearance::SCHEMA;
 use alder_config::areas::{desk, power as power_area};
 use alder_config_gio::{Followed, Store};
+use alder_settings_model::bluetooth::{BluetoothCommand, BluetoothEvent};
 use alder_settings_model::network::{NetworkCommand, NetworkEvent, NetworkPort};
 use alder_settings_model::power::{PowerCommand, PowerEvent, PowerPort, power_report, write_power};
 use alder_settings_model::sound::{DeviceId, SoundCommand, SoundEvent, SoundPort};
@@ -22,6 +23,8 @@ use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 use libadwaita::{self as adw, gio, glib, prelude::*};
 
+use crate::bluetooth;
+use crate::bluetooth_page;
 use crate::machine::Machine as Computer;
 use crate::network::{self, Answer};
 use crate::network_sheet;
@@ -41,6 +44,7 @@ struct Screen {
     state: RefCell<State>,
     sound: SoundLink,
     network: NetworkLink,
+    bluetooth: BluetoothLink,
     /// The page last drawn, whose scroll position the next drawing keeps.
     drawn: Cell<Option<Page>>,
     /// Absent for a fixture and without a system bus.
@@ -77,6 +81,18 @@ struct NetworkLink {
     sheet: RefCell<Option<network_sheet::Live>>,
 }
 
+/// The Bluetooth page's hold on the machine, and its sheet.
+#[derive(Default)]
+struct BluetoothLink {
+    /// Absent for a fixture and without a system bus.
+    machine: Option<bluetooth::Machine>,
+    /// The page was the one showing when last looked at.
+    shown: Cell<bool>,
+    /// A read is already on its way.
+    reading: Cell<bool>,
+    sheet: RefCell<Option<bluetooth_page::Live>>,
+}
+
 /// How often the radio is asked to look while the Network page shows.
 const SCAN: Duration = Duration::from_secs(15);
 
@@ -93,6 +109,22 @@ fn on_screen(f: impl FnOnce(&Rc<Screen>) + std::marker::Send + 'static) {
         }
     });
 }
+
+/// What BlueZ's side says arrives on a later turn of the main loop: a command in progress holds
+/// nothing the answer needs.
+fn bluetooth_answer() -> bluetooth::Answer {
+    Rc::new(|event| {
+        glib::idle_add_local_once(move || {
+            if let Some(screen) = SCREEN.with(|s| s.borrow().upgrade()) {
+                screen.apply(Event::Bluetooth(event));
+                screen.read_bluetooth();
+            }
+        });
+    })
+}
+
+/// Longer than [`SETTLE`]: a discovery reports many devices a second.
+const SETTLE_DEVICES: Duration = Duration::from_millis(500);
 
 /// How long changes are gathered before the server is asked once.
 const SETTLE: Duration = Duration::from_millis(60);
@@ -265,8 +297,17 @@ impl Screen {
             .flatten();
         let (content, live) = pages::content(&view.body, &self.tokens, &send);
         let side = sidebar(&view.sidebar, &send)?;
+        // A page of one profile or device under the list: its title, and the way back.
         let inner = match &view.body {
-            Body::Network(page) => page.detail.as_ref(),
+            Body::Network(page) => page.detail.as_ref().map(|d| {
+                let back = Event::Network(NetworkEvent::Back);
+                (d.title.as_str(), back)
+            }),
+            // The device's own page names it; the header keeps the page's name.
+            Body::Bluetooth(page) => page.detail.as_ref().map(|_| {
+                let back = Event::Bluetooth(BluetoothEvent::Back);
+                (view.title.as_str(), back)
+            }),
             Body::Appearance(_)
             | Body::Sound(_)
             | Body::Power(_)
@@ -274,10 +315,12 @@ impl Screen {
             | Body::Elsewhere(_)
             | Body::Empty(_) => None,
         };
-        let title = inner.map_or_else(|| view.title.as_str(), |d| d.title.as_str());
-        let back = inner.map(|_| {
+        let title = inner
+            .as_ref()
+            .map_or(view.title.as_str(), |(title, _)| title);
+        let back = inner.map(|(_, event)| {
             let send = Rc::clone(&send);
-            Box::new(move || send(Event::Network(NetworkEvent::Back))) as Box<dyn Fn()>
+            Box::new(move || send(event.clone())) as Box<dyn Fn()>
         });
         let frame = widgets::app_window(Some(&side), &header(title, back, &self.window), &content);
         frame.add_css_class("settings");
@@ -307,8 +350,10 @@ impl Screen {
 
     /// Puts up, rewords or takes down the sheet the view asks for.
     fn sheet(&self, body: &Body, send: &Send) {
+        self.bluetooth_sheet(body, send);
         let wanted = match body {
             Body::Network(page) => page.sheet.as_ref(),
+            Body::Bluetooth(_) => None,
             Body::Appearance(_)
             | Body::Sound(_)
             | Body::Power(_)
@@ -330,6 +375,97 @@ impl Screen {
             }
         };
         *self.network.sheet.borrow_mut() = next;
+    }
+
+    fn bluetooth_sheet(&self, body: &Body, send: &Send) {
+        let wanted = match body {
+            Body::Bluetooth(page) => page.sheet.as_ref(),
+            Body::Appearance(_)
+            | Body::Network(_)
+            | Body::Sound(_)
+            | Body::Power(_)
+            | Body::About(_)
+            | Body::Elsewhere(_)
+            | Body::Empty(_) => None,
+        };
+        let held = self.bluetooth.sheet.borrow_mut().take();
+        let next = match (held, wanted) {
+            (Some(live), Some(sheet)) if live.fits(sheet) => Some(live),
+            (held, wanted) => {
+                if let Some(live) = held {
+                    live.close();
+                }
+                wanted.map(|sheet| bluetooth_page::present(sheet, &self.window, &self.tokens, send))
+            }
+        };
+        *self.bluetooth.sheet.borrow_mut() = next;
+    }
+
+    /// Looks for devices and follows BlueZ while the Bluetooth page shows.
+    fn hold_bluetooth(self: &Rc<Self>) {
+        let Some(machine) = &self.bluetooth.machine else {
+            return;
+        };
+        if self.state.borrow().page() != Page::Bluetooth {
+            if self.bluetooth.shown.replace(false) {
+                machine.stop_looking();
+            }
+            return;
+        }
+        self.bluetooth.shown.set(true);
+        machine.watch(|| on_screen(|screen| screen.read_bluetooth()));
+        machine.look();
+        self.read_bluetooth();
+    }
+
+    /// Asks BlueZ soon, once for however many signals arrive meanwhile.
+    fn read_bluetooth(self: &Rc<Self>) {
+        if self.bluetooth.reading.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(SETTLE_DEVICES, move || {
+            let Some(screen) = weak.upgrade() else {
+                return;
+            };
+            screen.bluetooth.reading.set(false);
+            if let Some(machine) = &screen.bluetooth.machine
+                && screen.state.borrow().page() == Page::Bluetooth
+            {
+                // No answer in time says nothing; the next signal asks again.
+                if let Some(heard) = machine.read()
+                    && screen.state.borrow().bluetooth().heard() != Some(&heard)
+                {
+                    screen.apply(Event::Bluetooth(BluetoothEvent::Heard(heard)));
+                }
+            }
+        });
+    }
+
+    fn bluetooth_command(self: &Rc<Self>, command: BluetoothCommand) {
+        // A fixture has no machine: its page changes nothing.
+        let Some(machine) = self.bluetooth.machine.clone() else {
+            return;
+        };
+        if let BluetoothCommand::SendFile(device) = command {
+            let dialog = gtk::FileDialog::builder()
+                .title("Send a file")
+                .modal(true)
+                .build();
+            dialog.open(Some(&self.window), gio::Cancellable::NONE, move |result| {
+                // Cancelling is an error here, and nothing to say.
+                if let Some(path) = result.ok().and_then(|file| file.path()) {
+                    machine.send(&device, &path);
+                }
+            });
+            return;
+        }
+        machine.run(&command);
+        // A newly switched-on adapter starts looking.
+        if command == BluetoothCommand::Power(true) {
+            machine.look();
+        }
+        self.read_bluetooth();
     }
 
     /// Takes an event, does what it asks, and redraws if anything the window shows moved (a
@@ -357,6 +493,7 @@ impl Screen {
             self.hold_sound();
             self.hold_power();
             self.hold_network();
+            self.hold_bluetooth();
         }
         self.hold_meter();
     }
@@ -664,6 +801,7 @@ impl Screen {
         match command {
             Command::None => {}
             Command::Network(command) => self.network_command(command),
+            Command::Bluetooth(command) => self.bluetooth_command(command),
             Command::Power(PowerCommand::Mode(mode)) => {
                 let Some(machine) = &self.power else {
                     return;
@@ -801,6 +939,13 @@ pub fn open(
                 .map(Rc::new),
             ..NetworkLink::default()
         },
+        bluetooth: BluetoothLink {
+            machine: store
+                .is_some()
+                .then(|| bluetooth::Machine::connect(bluetooth_answer()))
+                .flatten(),
+            ..BluetoothLink::default()
+        },
         drawn: Cell::new(None),
         power_files: RefCell::default(),
         watching: Cell::new(false),
@@ -816,6 +961,7 @@ pub fn open(
     screen.apply(Event::Started);
     screen.hold_power();
     screen.hold_network();
+    screen.hold_bluetooth();
     // The window keeps its screen: the widgets hold only weak links to it. The stylesheet
     // alone follows a change of scheme, so nothing here is drawn again for one.
     let held = RefCell::new(Some(screen));

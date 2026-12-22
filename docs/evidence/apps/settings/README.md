@@ -155,3 +155,32 @@ on this VM's disk.
 Only real hardware can show: a real Wi-Fi card (signal strength, WPA3, a company sign-in, the
 hardware kill switch), a wired port's speed and unplugged cable, a mobile-broadband modem, and a
 VPN server that answers.
+
+## Bluetooth (#417)
+
+| Fixture | Shot | Mockup |
+| --- | --- | --- |
+| `bluetooth` | [GTK](bluetooth-light.png) | [13m-settings-bluetooth.png](../../../../design/mockups/13m-settings-bluetooth.png) |
+| `bluetooth-device` | [GTK](bluetooth-device-charcoal.png) | [13n-settings-bluetooth-device-dark.png](../../../../design/mockups/13n-settings-bluetooth-device-dark.png) |
+| `bluetooth-pair` | [GTK](bluetooth-pair-light.png) | [13o-settings-bluetooth-pair.png](../../../../design/mockups/13o-settings-bluetooth-pair.png) |
+| `bluetooth-pin` | [GTK](bluetooth-pin-charcoal.png) | [13p-settings-bluetooth-pin-and-files.png](../../../../design/mockups/13p-settings-bluetooth-pin-and-files.png) |
+| `bluetooth-off` | [GTK](bluetooth-off-light.png) | |
+
+Differences: the window alone, as above; a device's page also has Connect or Disconnect, which
+the issue asks for and `13n` does not draw; a capture shows a still glyph beside "Looking…",
+where the running page has a spinner. Earbuds found live read as headphones: BlueZ does not tell
+them apart.
+
+The development VM has no Bluetooth hardware. Run there against `python-dbusmock`'s BlueZ
+(installed into the running VM only) in place of `bluetoothd`: the list; pairing (the device
+paired and trusted); a confirmation number, with Pair answering the agent; a request about a
+device nobody chose, refused; rename; forget; the adapter switched off from outside and on from
+the page; discovery and visibility switched off on leaving the page.
+
+Not exercised: any real device, a PIN, connect and disconnect, battery, the codec and profile
+rows against a sound card, sending a file, and receiving one.
+
+Receiving: Plasma's Bluetooth service (`bluedevil`), which the session runs, holds the one agent
+`obexd` allows, so a file is asked about and saved by it. Settings' own notification (`13p`) is
+used only when that service is not there, and has not been run.
+

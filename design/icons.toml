@@ -40,7 +40,8 @@ names = [
 
 [devices]
 names = [
-  "cpu", "disc", "hard-drive", "laptop", "memory-stick", "monitor", "mouse", "printer", "smartphone", "tv", "unplug",
+  "cpu", "disc", "hard-drive", "headphones", "laptop", "memory-stick", "monitor", "mouse", "printer", "smartphone",
+  "speaker", "tv", "unplug",
   "usb",
 ]
 

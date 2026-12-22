@@ -11,6 +11,7 @@
 
 mod about;
 mod appearance;
+pub mod bluetooth;
 pub mod door;
 pub mod fixtures;
 pub mod network;
@@ -184,6 +185,7 @@ pub struct State {
     sound: sound::SoundState,
     power: power::PowerState,
     network: network::NetworkState,
+    bluetooth: bluetooth::BluetoothState,
     updates: u32,
     dark_at: Option<TimeOfDay>,
     /// The machine, once About has read it.
@@ -210,6 +212,7 @@ impl State {
             sound: sound::SoundState::default(),
             power: power::PowerState::default(),
             network: network::NetworkState::default(),
+            bluetooth: bluetooth::BluetoothState::default(),
             updates: 0,
             dark_at: None,
             machine: None,
@@ -232,6 +235,11 @@ impl State {
         &self.power
     }
 
+    /// The Bluetooth page's part.
+    pub fn bluetooth(&self) -> &bluetooth::BluetoothState {
+        &self.bluetooth
+    }
+
     /// The Network page's part.
     pub fn network(&self) -> &network::NetworkState {
         &self.network
@@ -252,6 +260,8 @@ pub enum Event {
     Sound(sound::SoundEvent),
     /// Something on the Power page.
     Power(power::PowerEvent),
+    /// Something on the Bluetooth page.
+    Bluetooth(bluetooth::BluetoothEvent),
     /// Something on the Network page.
     Network(network::NetworkEvent),
     /// A row of the sidebar was chosen.
@@ -291,6 +301,8 @@ pub enum Command {
     Sound(sound::SoundCommand),
     /// Change the power mode or a file, then report it with a [`power::PowerEvent`].
     Power(power::PowerCommand),
+    /// Ask BlueZ, then report with a [`bluetooth::BluetoothEvent`].
+    Bluetooth(bluetooth::BluetoothCommand),
     /// Ask NetworkManager, then report with a [`network::NetworkEvent`].
     Network(network::NetworkCommand),
     /// Set one key of `appearance.toml`, and answer with [`Event::Wrote`].
@@ -323,11 +335,18 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             if page != Page::Network {
                 state.network.leave();
             }
+            if page != Page::Bluetooth {
+                state.bluetooth.leave();
+            }
             match left.then(|| state.sound.leave()).flatten() {
                 Some(command) => Command::Sound(command),
                 None => entered(page),
             }
         }
+        Event::Bluetooth(event) => match bluetooth::step(&mut state.bluetooth, event) {
+            Some(command) => Command::Bluetooth(command),
+            None => Command::None,
+        },
         Event::Network(event) => match network::step(&mut state.network, event) {
             Some(command) => Command::Network(command),
             None => Command::None,

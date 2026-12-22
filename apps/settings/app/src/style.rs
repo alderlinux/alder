@@ -189,6 +189,14 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .quiet {{ margin: {md}px {xxs}px 0; color: @alder-ink-3; }}
 .settings .notice {{ margin: {md}px {xxs}px {sm}px; color: @alder-warn-text; font-size: {small}px; }}
 .settings .address {{ color: @alder-ink-2; --settings-mono: {mono}, monospace; font-family: var(--settings-mono); font-size: {small}px; }}
+.settings button.device .meter, .settings .meter {{ color: @alder-ink-2; font-size: {small}px; font-weight: 500; }}
+.settings .meter.low {{ color: @alder-warn-text; }}
+.settings .device-head {{ margin: {sm}px 0 0; }}
+.settings .glyph.large {{ border-radius: {control}px; }}
+.settings .device-name {{ font-weight: 700; font-size: {large}px; }}
+.settings .under {{ color: @alder-ink-2; font-size: {small}px; margin: 0 {xxs}px {sm}px; }}
+.settings.sheet .ask {{ font-weight: 650; font-size: {large}px; }}
+.settings.sheet .figures {{ --settings-mono: {mono}, monospace; font-family: var(--settings-mono); font-size: {figures}px; font-weight: 600; letter-spacing: 0.08em; }}
 floating-sheet > dimming, bottom-sheet > dimming {{ background-color: rgba({sr}, {sg}, {sb}, {sa:.3}); }}
 .settings.sheet {{ background: @alder-paper; }}
 .settings.sheet .sheet-head {{ min-height: {header}px; padding: 0 {md}px; border-bottom: 1px solid @alder-hairline; }}
@@ -213,6 +221,7 @@ floating-sheet > dimming, bottom-sheet > dimming {{ background-color: rgba({sr},
         header = app("header-height")?,
         group = app("settings-group-gap")?,
         large = tokens.type_size("body"),
+        figures = tokens.type_size("display"),
         small = tokens.type_size("small"),
         xxs = space("1")? / 2.0,
         xs = space("1")?,

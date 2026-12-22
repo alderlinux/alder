@@ -8,7 +8,8 @@ use crate::*;
 fn page(state: &State) -> Appearance {
     match view(state).unwrap().body {
         Body::Appearance(page) => *page,
-        Body::Network(_)
+        Body::Bluetooth(_)
+        | Body::Network(_)
         | Body::Sound(_)
         | Body::Power(_)
         | Body::About(_)
@@ -554,6 +555,7 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
             (
                 Home::Written,
                 Body::Appearance(_)
+                | Body::Bluetooth(_)
                 | Body::Network(_)
                 | Body::Sound(_)
                 | Body::Power(_)

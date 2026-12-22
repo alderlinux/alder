@@ -6,6 +6,10 @@ use alder_config::{FakeConfig, Source, SourceInfo};
 use alder_fileops::Path;
 use alder_shell_model::quick::{Battery, Profile};
 
+use crate::bluetooth::{
+    Adapter, Ask, Audio, BluetoothEvent, BluetoothHeard, Codec, Device as BtDevice,
+    DeviceId as BtId, Kind, Use,
+};
 use crate::network::{
     JoinOutcome, Link, Modem, Network, NetworkEvent, NetworkHeard, Password, ProfileId, Radio,
     Saved, Security, Signal, Ssid, Vpn, Wired,
@@ -17,7 +21,7 @@ use crate::sound::{
 use crate::{DiskSpace, Event, FakeSystem, Machine, Page, State, TimeOfDay, report, step};
 
 /// The names [`named`] answers to.
-pub const NAMES: [&str; 18] = [
+pub const NAMES: [&str; 23] = [
     "appearance-light",
     "appearance-dark",
     "appearance-error",
@@ -29,6 +33,11 @@ pub const NAMES: [&str; 18] = [
     "power-desktop",
     "about",
     "unwritten-page",
+    "bluetooth",
+    "bluetooth-device",
+    "bluetooth-pair",
+    "bluetooth-pin",
+    "bluetooth-off",
     "network",
     "network-password",
     "network-wrong-password",
@@ -377,6 +386,112 @@ pub fn unwritten_page() -> State {
     step(appearance_light(), Event::Select(Page::MouseAndTouchpad)).0
 }
 
+fn found(id: &str, name: &str, kind: Kind) -> BtDevice {
+    BtDevice {
+        id: BtId(id.into()),
+        name: name.into(),
+        kind,
+        paired: false,
+        connected: false,
+        battery: None,
+        audio: None,
+        takes_files: false,
+    }
+}
+
+/// The devices of `13m-settings-bluetooth`.
+pub fn bluetooth_heard() -> BluetoothHeard {
+    let mine = |id: &str, name: &str, kind| BtDevice {
+        paired: true,
+        ..found(id, name, kind)
+    };
+    let headset = BtDevice {
+        connected: true,
+        battery: Some(72),
+        audio: Some(Audio {
+            used_for: Use::Music,
+            takes_calls: true,
+            in_use: Some(Codec::Ldac),
+            chosen: None,
+            supported: vec![Codec::Ldac, Codec::Aac, Codec::Aptx, Codec::Sbc],
+        }),
+        ..mine("headset", "WH-1000XM5", Kind::Headphones)
+    };
+    BluetoothHeard {
+        adapter: Adapter::On {
+            name: "Rowan\u{2019}s laptop".into(),
+        },
+        devices: vec![
+            headset,
+            BtDevice {
+                connected: true,
+                battery: Some(18),
+                ..mine("keyboard", "Keyboard K380", Kind::Keyboard)
+            },
+            BtDevice {
+                takes_files: true,
+                ..mine("phone", "Pixel 9", Kind::Phone)
+            },
+            found("speaker", "JBL Flip 6", Kind::Speaker),
+            found("buds", "Galaxy Buds2", Kind::Earbuds),
+            found("mouse", "MX Anywhere 3", Kind::Mouse),
+        ],
+    }
+}
+
+fn bluetooth_page(heard: BluetoothHeard, events: Vec<BluetoothEvent>) -> State {
+    [Event::Select(Page::Bluetooth), Event::UpdatesWaiting(1)]
+        .into_iter()
+        .chain([Event::Bluetooth(BluetoothEvent::Heard(heard))])
+        .chain(events.into_iter().map(Event::Bluetooth))
+        .fold(State::new(HOME), |state, event| step(state, event).0)
+}
+
+/// `13m-settings-bluetooth`.
+pub fn bluetooth() -> State {
+    bluetooth_page(bluetooth_heard(), Vec::new())
+}
+
+/// `13n-settings-bluetooth-device-dark`: a headset, which here also takes files.
+pub fn bluetooth_device() -> State {
+    let mut heard = bluetooth_heard();
+    for device in &mut heard.devices {
+        device.takes_files = true;
+    }
+    let open = BluetoothEvent::Open(BtId("headset".into()));
+    bluetooth_page(heard, vec![open])
+}
+
+fn pairing(device: &str, ask: Ask) -> State {
+    let id = BtId(device.into());
+    bluetooth_page(
+        bluetooth_heard(),
+        vec![
+            BluetoothEvent::Pair(id.clone()),
+            BluetoothEvent::Asks(id, ask),
+        ],
+    )
+}
+
+/// `13o-settings-bluetooth-pair`.
+pub fn bluetooth_pair() -> State {
+    pairing("speaker", Ask::Confirm("482 913".into()))
+}
+
+/// `13p`: a PIN to type.
+pub fn bluetooth_pin() -> State {
+    pairing("mouse", Ask::Pin("7241".into()))
+}
+
+/// The switch off.
+pub fn bluetooth_off() -> State {
+    let heard = BluetoothHeard {
+        adapter: Adapter::Off,
+        ..bluetooth_heard()
+    };
+    bluetooth_page(heard, Vec::new())
+}
+
 /// A fixture by name, or `None` when there is no such fixture.
 pub fn named(name: &str) -> Option<State> {
     match name {
@@ -391,6 +506,11 @@ pub fn named(name: &str) -> Option<State> {
         "power-desktop" => Some(power_desktop()),
         "about" => Some(about()),
         "unwritten-page" => Some(unwritten_page()),
+        "bluetooth" => Some(bluetooth()),
+        "bluetooth-device" => Some(bluetooth_device()),
+        "bluetooth-pair" => Some(bluetooth_pair()),
+        "bluetooth-pin" => Some(bluetooth_pin()),
+        "bluetooth-off" => Some(bluetooth_off()),
         "network" => Some(network()),
         "network-password" => Some(network_password()),
         "network-wrong-password" => Some(network_wrong_password()),
