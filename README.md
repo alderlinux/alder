@@ -33,8 +33,8 @@ small team, and it is the one Alder writes.
 | **Compositor** | [KWin](https://invent.kde.org/plasma/kwin), unmodified: HDR and colour management, fractional scaling, gestures, screen sharing. Alder runs it without Plasma's shell and extends it through its own extension points. Plasma's session services (power, displays, portals, authentication) stay. |
 | **Toolkit** | GTK 4 and libadwaita, from Rust through gtk4-rs and Relm4. The shell's surfaces are layer-shell windows. |
 | **What Alder writes** | The shell (taskbar, launcher, notifications, quick settings); KWin effects and scripts, the overview and a window decoration; the lock and login themes; the bridges that carry one set of design tokens into every toolkit; `alder-update` (image and app updates with a rollback you can see); Settings, Welcome and the installer's front end. Rust, except the small QML pieces that live inside KWin and the window decoration, which KWin requires in C++. |
-| **Apps** | Flatpak for everything graphical. Alder Terminal, GTK 4 and VTE, is the terminal; it is being built. [Bazaar](https://gitlab.gnome.org/World/bazaar) is the app store, with a front page Alder curates. GNOME's everyday apps fill the rest of the desk. Chrome and VS Code are offered at first run. Alder writes no file manager, text editor, browser or store. |
-| **Development** | The host is immutable and has no package manager to break. Work happens in **groves**: Ubuntu, Fedora, Arch or Debian environments on rootless Podman, each a card in [Groves](https://github.com/alderlinux/alder/tree/main/apps/groves) with a terminal, an editor and an update button. **Groves ships first**, on Flathub, for any distribution. |
+| **Apps** | Alder builds its [core apps](docs/rfcs/2026-12-11-monorepo-and-app-architecture.md) in this repository. Alder Terminal uses GTK 4 and VTE. The [First Boot inventory](docs/evidence/first-boot/desktop-inventory.md) distinguishes apps in the image from development builds and downloads. Third-party apps such as [Bazaar](https://gitlab.gnome.org/World/bazaar) use Flatpak. |
+| **Development** | The host is immutable and has no package manager to break. Work happens in **groves**: Ubuntu, Fedora, Arch or Debian environments on rootless Podman. Each has a card in [Groves](apps/groves) with actions to open a terminal or VS Code and to update the grove. **Groves ships first, in the Alder image.** The owner parked Flathub distribution on 11 December 2026 ([#514](https://github.com/alderlinux/alder/issues/514)); the diagram below shows the earlier plan. |
 | **Finish** | Two or three reference machines, tuned and measured: text, colour, latency, motion, sound, touchpad. A milestone that misses a budget on them does not close. |
 
 ![What Alder builds and what it reuses](design/diagrams/01-build-vs-reuse.svg)
@@ -70,7 +70,7 @@ are the contract for what ships ([design parity](docs/design-parity.md)).
 | [`alder-tokens`](crates/alder-tokens) | The tokens as typed Rust values. |
 | A KWin session without Plasma's shell, a GTK taskbar on it | **Gates 1 and 2 passed in a VM on 10 December 2026** ([findings](docs/kwin-findings.md)). Software rendering only; no real GPU or panel. |
 | Themed lock and login, a KWin effect, the text lab | Not started. These are the other [Phase 0 gates](docs/roadmap.md#the-five-gates). |
-| Groves | Not started. Specified in its [RFCs](docs/rfcs/2026-12-10-groves.md) and its [source](apps/groves). |
+| [Groves](apps/groves) | [First tests on real Podman](apps/groves/docs/status.md). The [image recipe](image/Containerfile) installs Groves natively. Groves has no terminal of its own; "Open terminal" opens a tab in [Alder Terminal](docs/rfcs/2026-12-12-alder-terminal.md), the image's terminal (#377; not yet booted). |
 
 ## Repository map
 

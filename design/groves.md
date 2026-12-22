@@ -4,9 +4,9 @@ Groves is Alder's app for development environments. The host is an image that ca
 
 The name comes from the tree: alders grow in groves. One grove is one environment, and several stand side by side on the same ground without touching it.
 
-Groves is written in Rust with GTK 4 and libadwaita. It talks to Podman through its socket; it does not run the `distrobox` command and does not need it installed. Version 0.1 is published on Flathub for any distribution and is what Alder's M1 preinstalls. It was first drawn as a plain list; the owner decided on 10 December 2026 that 0.1 ships the cards drawn here, with Open in VS Code as best effort. What only Alder's shell adds is in the MVP (M2). See [milestones.md](milestones.md).
+Groves is written in Rust with GTK 4 and libadwaita. It talks to Podman through its socket; it does not run the `distrobox` command and does not need it installed. Alder’s M1 preinstalls the native build. Flathub distribution is parked. It was first drawn as a plain list; the owner decided on 10 December 2026 that 0.1 ships the cards drawn here, with Open in VS Code as best effort. What only Alder's shell adds is in the MVP (M2). See [milestones.md](milestones.md).
 
-This is the copy the mockups were drawn against, and it governs the part only Alder has: [In the shell](#in-the-shell). The app's own copy, with what Groves does on other desktops (its built-in terminal, the diagnosis screens, the command line), is in [its repository](https://github.com/alderlinux/alder/blob/main/apps/groves/docs/design.md). A change to the words, the states or the flows is made in both.
+This is the copy the mockups were drawn against, and it governs the part only Alder has: [In the shell](#in-the-shell). The [app’s own copy](../apps/groves/docs/design.md) covers the terminal handoff, diagnosis screens and command line. A change to the words, the states or the flows is made in both.
 
 The mockups are the contract: what they show is what gets built. Where an element depends on something not yet proven, the [Depends on](#depends-on) table says so and names the fallback.
 
@@ -18,7 +18,9 @@ The mockups use Alder's [v3](v3.md) design language. They were first drawn in th
 
 **Belongs to the style and may change:** colours, radii, type, shadows, the monogram tiles' look, pill shapes, icons, exact pixel sizes, and whether cards sit in a grid or a list.
 
-![Groves: four groves as cards](mockups/08-groves.png)
+**Native window references (owner, 15 December 2026).** [08j–08m in both schemes](milestones.md#native-groves-windows) take precedence for the overview, first run, detail and New grove. They show the app without the desktop. Use the older scenes below for the other states and flows. Keep the short Open labels and the grove name initial. The distribution picker uses distribution initials.
+
+![All groves: work is Default and rust-dev has focus](mockups/08j-groves-overview.png)
 
 | Image | Shows |
 | --- | --- |
@@ -65,7 +67,7 @@ Groves
 
 A card is 16 px of padding around three rows, 14 px apart: identity (44 px), stats (64 px), actions (32 px). Card radius 12, inner strip radius 9.
 
-1. **Mark**: the distribution monogram, 44 px.
+1. **Mark**: the grove name initial in the distribution colour, 44 px.
 2. **Name**, 16 px semibold, with a **Default** chip when new terminal tabs open in this grove.
 3. **Distribution and image**: the release in words, then the short image name in the monospace face.
 4. **State**: a pill with a word and a dot. Colour is the second cue, never the only one.
@@ -74,7 +76,7 @@ A card is 16 px of padding around three rows, 14 px apart: identity (44 px), sta
    - **CPU**: share of the cores it may use, with "of 12 cores" or, with a limit, "of 6 cores". Only while running; a dash when stopped.
    - **Memory**: resident memory, with "no limit" or "of 8 GB". Only while running.
    - **Updates**: "Up to date" or "14 available" as of the last check, with when the grove was last updated. A stopped grove is not checked, so it reads "as of 9 Nov" in a quieter weight.
-6. **Open in Terminal** and **Open in VS Code**: on every card, in this order, in this place. They are enabled whenever the grove can be entered (Stopped, Running, Updating, Error), disabled while Creating and Deleting, and replaced by Recreate when the image is missing. On the focused card the first is copper and `Enter` runs it. Either one starts a stopped grove first.
+6. **Open terminal** and **Open VS Code**: on every card, in this order, in this place. They are enabled whenever the grove can be entered (Stopped, Running, Updating, Error), disabled while Creating and Deleting, and replaced by Recreate when the image is missing. On the focused card the first is copper and `Enter` runs it. Either one starts a stopped grove first.
 7. **Update**: only when there is something to update, with the count.
 8. **More**: Update packages, Stop or Start, Make default for new tabs, Export an app…, Open home in Files, Reset…, Delete….
 
@@ -87,10 +89,10 @@ Groves has seven states. Each has one word on its pill, one dot colour in the si
 | State | Pill | The card shows | Actions |
 | --- | --- | --- | --- |
 | **Creating** | Creating (copper) | Progress in place of the stats: "Downloading debian-toolbox:13, 212 of 388 MB", then the remaining steps | Open actions disabled; Cancel |
-| **Stopped** | Stopped (grey) | Disk and updates; CPU and memory are dashes | Open in Terminal, Open in VS Code (both start it), More |
-| **Running** | Running (green) | All four stats, live | Open in Terminal, Open in VS Code, Update if any, More |
-| **Updating** | Updating (copper) | Progress: "Updating 14 packages, 9 of 14", the package being upgraded | Open in Terminal, Open in VS Code, Show log, More |
-| **Error** | Needs attention (red) | What failed and what was left as it was | Open in Terminal, Open in VS Code, Try again, More |
+| **Stopped** | Stopped (grey) | Disk and updates; CPU and memory are dashes | Open terminal, Open VS Code (both start it), More |
+| **Running** | Running (green) | All four stats, live | Open terminal, Open VS Code, Update if any, More |
+| **Updating** | Updating (copper) | Progress: "Updating 14 packages, 9 of 14", the package being upgraded | Open terminal, Open VS Code, Show log, More |
+| **Error** | Needs attention (red) | What failed and what was left as it was | Open terminal, Open VS Code, Try again, More |
 | **Image missing** | Image missing (ochre) | That the container is not on this computer, that home and Projects are intact, and what Recreate will download | Recreate, Open home, More |
 | **Deleting** | Deleting (grey) | Progress; the card is dimmed | None |
 
@@ -141,8 +143,8 @@ Error carries what failed (creating, starting, updating or deleting) and the cau
 
 ## What each action does
 
-- **Open in Terminal**: Alder Terminal, in that grove, in the grove's last directory or `~/Projects`. The tab title is `<grove>: <directory>`.
-- **Open in VS Code**: VS Code attached to the grove, opening the folder last used there, otherwise `~/Projects`.
+- **Open terminal**: Alder Terminal, in that grove, in the grove's last directory or `~/Projects`. The tab title is `<grove>: <directory>`.
+- **Open VS Code**: VS Code attached to the grove, opening the folder last used there, otherwise `~/Projects`.
 - **Update**: runs the distribution's own upgrade (`apt`, `dnf`, `pacman`, `zypper`) inside the grove. Open terminals keep running. Progress on the card; a toast when done ("rust is up to date. 14 packages updated in 52 s."); an error stays on the card and in the notification centre. **Update all** does every grove that has updates or has not been checked, one after another.
 - **Stop / Start**: stops or starts the container. Nothing is lost.
 - **Make default for new tabs**: new Terminal tabs and windows open in this grove. Exactly one grove, or none, is the default. The host shell stays reachable from the launcher ("Terminal on Alder").
@@ -159,7 +161,7 @@ Each flow is short enough to hold in the head. These carry over whatever the vis
 
 **Create.** New grove (`Ctrl`+`N`, the header button or the first-run button) → choose a distribution → type a name → Create grove. The dialog closes at once and the card appears in the state Creating with progress. When it finishes the card is Running and a toast says so. Cancel is available until then. Three decisions at most; the options have defaults.
 
-**Get in.** From anywhere: `Super`, the grove's name, `Enter`. From Groves: Open in Terminal or Open in VS Code on the card. A stopped grove starts first, and its state becomes Running.
+**Get in.** From anywhere: `Super`, the grove's name, `Enter`. From Groves: Open terminal or Open VS Code on the card. A stopped grove starts first, and its state becomes Running.
 
 **Update.** Update on a card, or Update all in the header → the card shows progress and stays usable → a toast on success, or the card turns to Needs attention with the cause and Try again. Updates run without questions; "Show log" shows the package manager's output.
 
@@ -181,8 +183,8 @@ Each flow is short enough to hold in the head. These carry over whatever the vis
 | Launcher, on a grove | `Ctrl`+`Enter` | Open it in VS Code |
 | Launcher, on a grove | `Ctrl`+`U` | Update it |
 | Groves | Arrow keys | Move focus between cards (copper ring) |
-| Groves, on a card | `Enter` | Open in Terminal |
-| | `Ctrl`+`Enter` | Open in VS Code |
+| Groves, on a card | `Enter` | Open terminal |
+| | `Ctrl`+`Enter` | Open VS Code |
 | | `Space` | Open the detail view; `Alt`+`Left` or `Backspace` goes back |
 | | `Ctrl`+`U` | Update |
 | | `Ctrl`+`E` | Export an app |
@@ -213,7 +215,7 @@ Each flow is short enough to hold in the head. These carry over whatever the vis
 
 ## In the shell
 
-A grove is where a window runs, so Alder's shell says so wherever a window is named. This is the part of Groves that only Alder has; on another desktop, Groves from Flathub works without it.
+A grove is where a window runs, so Alder's shell says so wherever a window is named. This is the part of Groves that only Alder has; on another desktop, Groves works without it.
 
 ![Groves in the shell](mockups/08i-groves-in-the-shell.png)
 

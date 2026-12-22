@@ -20,7 +20,7 @@ pub use error::EngineError;
 pub use export::Export;
 pub use host::{gather_host, FlatpakMode};
 pub use launch::{diagnose, enable_podman_socket, which};
-pub use ops::{Engine, Snapshot};
+pub use ops::{Engine, Exec, Snapshot};
 pub use paths::Paths;
 pub use scripts::install_scripts;
 pub use store::{

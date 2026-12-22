@@ -114,7 +114,7 @@ Alder's whole desktop is configured in plain text files in `~/.config/alder`, on
 - **Dotfiles.** Keep the TOML files. Do not keep the derived files listed below: they are regenerated at sign-in and on every change. `alder-config` reads and writes these files from a terminal.\n\n\
 Settings, the shell and the apps read and write the same files. Settings keeps your comments and your layout when it changes a value.\n\n",
     );
-    for schema in alder_config::areas::all() {
+    for schema in alder_app_schemas::all().map_err(|e| e.to_string())? {
         out.push_str(&section(schema)?);
     }
     out.push_str("## Derived files\n\nAlder writes these from your settings. Keep the settings, not these.\n\n| File or key | Format | From | Alder owns |\n| --- | --- | --- | --- |\n");
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn every_example_resolves_with_no_diagnostics() {
-        for schema in alder_config::areas::all() {
+        for schema in alder_app_schemas::all().unwrap() {
             let text = example(schema);
             let (_, diagnostics) = resolve(
                 schema,
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn every_key_is_in_the_page_and_says_what_it_does() {
         let page = page().unwrap();
-        for schema in alder_config::areas::all() {
+        for schema in alder_app_schemas::all().unwrap() {
             for key in schema.keys {
                 assert!(!key.description.trim().is_empty(), "{}", key.path);
                 assert!(

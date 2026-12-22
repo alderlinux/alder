@@ -1,0 +1,126 @@
+//! Window-scoped polling. The GIO pool owns all synchronous reads and
+//! model work; at most one observation is in flight, even after slow I/O.
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use alder_apps::Apps;
+use alder_apps_gio::{Dirs, GioApps};
+use alder_domain::{Millis, Timestamp};
+use alder_fileops::{Path, Volumes, volume_of};
+use alder_fileops_gio::GioFs;
+use alder_proc::{Bytes, CgroupPath, Cgroups, Procs, machine::Machine};
+use alder_procfs::{CgroupFs, MachineFs, ProcFs};
+use alder_system::System;
+use alder_view::Permille;
+use groves_core::port::{GroveResources, Groves};
+use libadwaita::{gio, glib, prelude::*};
+
+use crate::model::{Battery, OverviewView, Sample, Sampler};
+
+// #438 replaces this factory with the real bus client, not the fixture port.
+pub fn groves() -> impl Groves + GroveResources {
+    groves_core::fake::FakeGroves::unavailable()
+}
+
+struct Worker {
+    host: MachineFs,
+    procs: ProcFs,
+    groups: CgroupFs,
+    refreshed: Option<Instant>,
+    sampler: Sampler,
+}
+
+fn capacity() -> Option<(Bytes, Bytes)> {
+    let mounts = GioFs::new().volumes().ok()?;
+    let root = volume_of(&mounts, &Path::root())?;
+    let total = root.total.bytes();
+    if total == 0 {
+        return None;
+    }
+    Some((
+        Bytes::new(total.checked_sub(root.free.bytes())?),
+        Bytes::new(total),
+    ))
+}
+
+fn battery() -> Option<Battery> {
+    let b = System::connect()?.battery()?;
+    Some(Battery {
+        level: Permille::of(u64::from(b.percent), 100)?,
+        // Time to full isn't time remaining on battery.
+        left: (!b.charging && b.seconds > 0)
+            .then(|| Millis(u64::from(b.seconds).saturating_mul(1000))),
+    })
+}
+
+impl Worker {
+    fn new() -> Self {
+        Self {
+            host: MachineFs::new("/proc", "/sys"),
+            procs: ProcFs::new("/proc"),
+            groups: CgroupFs::new("/sys/fs/cgroup", CgroupPath::root()),
+            refreshed: None,
+            sampler: Sampler::default(),
+        }
+    }
+
+    fn read(&mut self) -> Result<Sample, Box<dyn std::error::Error>> {
+        if self
+            .refreshed
+            .is_none_or(|t| t.elapsed() >= Duration::from_secs(60))
+        {
+            let apps = GioApps::new(Dirs::from_environment());
+            let entries = apps.list().unwrap_or_default();
+            let startup = apps
+                .startup()
+                .ok()
+                .and_then(|v| u32::try_from(v.len()).ok());
+            self.sampler.catalogue(entries, startup);
+            self.refreshed = Some(Instant::now());
+        }
+        let epoch = SystemTime::now().duration_since(UNIX_EPOCH)?;
+        Ok(Sample {
+            now: Timestamp::from_millis(u64::try_from(epoch.as_millis())?),
+            machine: self.host.read()?,
+            processes: self.procs.snapshot()?,
+            details: self.procs.details().unwrap_or_default(),
+            cpusets: self.groups.cpusets().unwrap_or_default(),
+            scopes: self.groups.snapshot().ok(),
+            groves: crate::model::Directory::from_port(&groves()),
+            capacity: capacity(),
+            battery: battery(),
+        })
+    }
+
+    fn poll(mut self) -> (Self, Option<OverviewView>) {
+        let sample = self
+            .read()
+            .inspect_err(|error| tracing::debug!(%error, "Monitor sample unavailable"))
+            .ok();
+        let view = self.sampler.step(sample);
+        (self, view)
+    }
+}
+
+pub fn start(
+    window: &libadwaita::ApplicationWindow,
+    update: impl Fn(Option<OverviewView>) + 'static,
+) {
+    let weak = window.downgrade();
+    glib::spawn_future_local(async move {
+        let mut worker = Worker::new();
+        while weak.upgrade().is_some_and(|w| w.is_visible()) {
+            let start = Instant::now();
+            let Ok((next, view)) = gio::spawn_blocking(move || worker.poll()).await else {
+                tracing::error!("Monitor sampler exited unexpectedly");
+                update(None);
+                break;
+            };
+            worker = next;
+            if weak.upgrade().is_none_or(|w| !w.is_visible()) {
+                break;
+            }
+            update(view);
+            glib::timeout_future(Duration::from_secs(1).saturating_sub(start.elapsed())).await;
+        }
+    });
+}

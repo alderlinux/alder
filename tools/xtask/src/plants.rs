@@ -268,6 +268,35 @@ mod tests {
         assert!(g.check(&toml::from_str(POLICY).unwrap(), &[]).is_empty());
     }
     #[test]
+    fn r5_allows_only_the_schema_registry_to_name_other_apps_models() {
+        let policy: Policy =
+            toml::from_str(&format!("{POLICY}\n[schemas]\nregistry = 'reg'\n")).unwrap();
+        let build = |ui_dep: bool| {
+            let mut g = Graph::default();
+            let mut reg_deps = vec!["files-model"];
+            if ui_dep {
+                reg_deps.push("files-ui");
+            }
+            for (name, tier, layer, app, deps) in [
+                ("reg", "core", "model", "schemas", reg_deps),
+                ("files-model", "core", "model", "files", vec![]),
+                ("files-ui", "edge", "ui", "files", vec![]),
+                ("tool", "edge", "tools", "", vec!["reg"]),
+                ("other", "core", "model", "editor", vec!["files-model"]),
+            ] {
+                let mut c = fixture(name, tier, layer, &deps);
+                c.app = (!app.is_empty()).then(|| app.into());
+                g.0.insert(name.into(), c);
+            }
+            g.check(&policy, &[])
+        };
+        assert_eq!(
+            build(false),
+            ["R5 apps_are_leaves: other -> files-model".to_owned()].into()
+        );
+        assert!(build(true).contains("R5 apps_are_leaves: reg -> files-ui"));
+    }
+    #[test]
     fn r5_allows_crates_of_one_app_to_depend_on_each_other() {
         let mut g = Graph::default();
         for (name, deps) in [("bin", vec!["ui"]), ("ui", vec![])] {

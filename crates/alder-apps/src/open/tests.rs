@@ -577,3 +577,6 @@ mod provider {
         assert_eq!(with_keys, 1);
     }
 }
+
+#[path = "choose_tests.rs"]
+mod choose_tests;

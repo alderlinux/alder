@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Alder Files: the file browser on the desk (scaffold)"
+description = "Alder Files: the file browser on the desk"
 
 [[bin]]
 name = "alder-files"
@@ -19,9 +19,21 @@ layer = "app"
 fixture = []
 
 [dependencies]
+gix = { version = "=0.91.0", default-features = false, features = ["sha1", "status"] }
+alder-config = { path = "../../../crates/alder-config" }
+alder-config-gio = { path = "../../../crates/alder-config-gio" }
+alder-apps = { path = "../../../crates/alder-apps" }
+alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
+alder-command = { path = "../../../crates/alder-command" }
+alder-fileops = { path = "../../../crates/alder-fileops" }
+alder-fileops-gio = { path = "../../../crates/alder-fileops-gio" }
+groves-core = { path = "../../../crates/core/groves-core" }
+alder-tokens = { path = "../../../crates/alder-tokens" }
+alder-view = { path = "../../../crates/alder-view" }
 alder-files-model = { path = "../model" }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-ui = { path = "../../../crates/alder-ui" }
-libadwaita = { version = "0.9", features = ["v1_5"] }
+libadwaita = { version = "0.9", features = ["v1_7"] }
+tempfile = "3"

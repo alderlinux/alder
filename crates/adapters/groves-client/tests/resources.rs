@@ -190,6 +190,16 @@ fn gr1_the_rows_come_over_the_wire_and_pass_the_conformance_suite() {
 }
 
 #[test]
+fn a_direct_peer_has_no_bus_owner_to_pin() {
+    let service = Service::start(3);
+    assert!(matches!(
+        service.client.pinned(),
+        Err(PortError::Unavailable(_))
+    ));
+    assert_eq!(service.client.list().unwrap().len(), 2);
+}
+
+#[test]
 fn a_groves_older_than_version_three_is_unavailable_not_a_refusal() {
     let service = Service::start(2);
     let err = service.client.resources().unwrap_err();

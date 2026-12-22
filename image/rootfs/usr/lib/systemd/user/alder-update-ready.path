@@ -1,0 +1,6 @@
+[Unit]
+Description=Watch for a staged system update (#1312)
+PartOf=graphical-session.target
+
+[Path]
+PathExists=/run/ostree/staged-deployment

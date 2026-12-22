@@ -1,35 +1,120 @@
-//! Alder Terminal: an empty libadwaita window in Alder's colours (the scaffold).
+//! Alder Terminal: a tabbed window over the session backend.
 //!
-//! `alder-terminal [--scheme system|light|dark]`; with the `fixture` feature also
+//! `alder-terminal [--scheme system|light|dark] [--resident] [-- COMMAND [ARG...]]`; `-e` is the same as
+//! `--`, the form `xdg-terminal-exec` falls back to. With the `fixture` feature also
 //! `--fixture <name>`.
+//!
+//! The command is the caller's own argument vector, run on the host (#758, Terminal RFC
+//! question 9). It is read here, before the door, from the words after the first `--` or
+//! `-e`, which nothing interprets: not a shell, not this parser, not GApplication, which is
+//! never given them. A second launch hands them to the running instance as an action.
+
+pub mod backend;
+mod commands;
+mod groves;
+mod gutter;
+mod header;
+mod menu;
+mod panes;
+mod paths;
+mod search;
+mod settings;
+mod window;
 
 use alder_terminal_model as model;
 use alder_ui::AppScheme;
 use libadwaita as adw;
-use libadwaita::glib::ExitCode;
+use libadwaita::glib::{self, ExitCode};
 use libadwaita::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 const APP_ID: &str = "dev.alderlinux.Terminal";
-const USAGE: &str = "usage: alder-terminal [--scheme system|light|dark]";
+const USAGE: &str =
+    "usage: alder-terminal [--scheme system|light|dark] [--resident] [-- COMMAND [ARG...]]";
 
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
+    /// The caller's command (`-- COMMAND…` or `-e`), if one was given.
+    run: Option<model::HostCommand>,
+    /// The bus started us: GApplication reads this flag, nothing else of ours.
+    service: bool,
+    /// Stay running with no window, so F12 has someone to call (#1201).
+    resident: bool,
+    state: model::State,
     #[cfg(feature = "fixture")]
-    fixture: Option<model::State>,
+    fixture: bool,
+    #[cfg(feature = "fixture")]
+    show_menu: bool,
+    #[cfg(feature = "fixture")]
+    show_search: bool,
+    #[cfg(feature = "fixture")]
+    show_blocks: bool,
+    #[cfg(feature = "fixture")]
+    show_close: bool,
+}
+
+// Resolve the first page before GTK starts. Never open a window for a failed render.
+fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
+    let (state, command) = model::step(state, model::Event::Started);
+    match command {
+        model::Command::None => (),
+        model::Command::ReadGrove(..)
+        | model::Command::ShowMenu
+        | model::Command::OpenGroves
+        | model::Command::Notice(_)
+        | model::Command::ReadDefault
+        | model::Command::WatchGrove(..)
+        | model::Command::StartGrove(..)
+        | model::Command::Start(..)
+        | model::Command::Run(..)
+        | model::Command::Completed(..)
+        | model::Command::CloseWindow
+        | model::Command::IdExhausted => {
+            return Err("unexpected command at startup".into());
+        }
+    }
+    model::view(&state).map_err(|e| e.to_string())?;
+    Ok(Options {
+        scheme,
+        run: None,
+        service: false,
+        resident: false,
+        state,
+        #[cfg(feature = "fixture")]
+        fixture: false,
+        #[cfg(feature = "fixture")]
+        show_menu: false,
+        #[cfg(feature = "fixture")]
+        show_search: false,
+        #[cfg(feature = "fixture")]
+        show_blocks: false,
+        #[cfg(feature = "fixture")]
+        show_close: false,
+    })
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
-    let mut options = Options {
-        scheme: AppScheme::System,
-        #[cfg(feature = "fixture")]
-        fixture: None,
-    };
+    let directory = std::env::current_dir().ok();
+    parse_in(args, directory)
+}
+
+/// `directory` is where the caller stands, so a relative path in its command means what it
+/// meant to them even when a running instance starts the command.
+fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Options, String> {
+    let mut scheme = AppScheme::System;
+    let mut service = false;
+    let mut resident = false;
+    let mut door = false;
+    let mut words = None;
+    #[cfg(feature = "fixture")]
+    let mut fixture = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--scheme" => {
-                options.scheme = match it.next().map(String::as_str) {
+                scheme = match it.next().map(String::as_str) {
                     Some("system") => AppScheme::System,
                     Some("light") => AppScheme::Light,
                     Some("dark") => AppScheme::Dark,
@@ -39,62 +124,197 @@ fn parse(args: &[String]) -> Result<Options, String> {
             #[cfg(feature = "fixture")]
             "--fixture" => {
                 let name = it.next().ok_or("--fixture: missing name")?;
-                options.fixture = Some(
-                    model::fixtures::named(name)
-                        .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?,
-                );
+                if fixture.replace(name).is_some() {
+                    return Err("--fixture: specify only one fixture".into());
+                }
             }
             // The bus starts the app with this; GApplication reads it, not us.
-            "--gapplication-service" => {}
+            "--gapplication-service" => service = true,
+            // The session's own instance (`alder-terminal.service`): it holds the application so
+            // that it outlives its last window and the quick terminal's key always has a listener.
+            "--resident" => {
+                resident = true;
+                service = true;
+            }
+            // The door's two words (#479). Here only so that a command given with them is
+            // refused as a usage error rather than started with half of what was asked.
+            "--place" | "--folder" => {
+                door = true;
+                it.next();
+            }
+            // Everything after the first of these is the command, as given.
+            "--" | "-e" => {
+                words = Some(it.by_ref().cloned().collect::<Vec<_>>());
+                break;
+            }
+            other if other.starts_with("--place=") || other.starts_with("--folder=") => door = true,
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
+    let run = match words {
+        Some(_) if door => {
+            return Err("--place and --folder cannot be combined with a command".into());
+        }
+        Some(words) => Some(model::HostCommand::new(words, directory).map_err(
+            |error| match error {
+                model::CommandError::Missing => "-- and -e need a command to run".to_owned(),
+                model::CommandError::NoProgram => "the command's program is empty".to_owned(),
+                model::CommandError::Nul => "the command holds a NUL byte".to_owned(),
+                model::CommandError::Directory => {
+                    "the working directory is not absolute".to_owned()
+                }
+            },
+        )?),
+        None if door => return Err("--place and --folder are not available yet".into()),
+        None => None,
+    };
+    #[cfg(feature = "fixture")]
+    if let Some(name) = fixture {
+        if run.is_some() {
+            return Err("--fixture cannot be combined with a command".into());
+        }
+        let state = model::fixtures::named(name)
+            .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?;
+        let mut options =
+            prepare(state, scheme).map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
+        options.fixture = true;
+        options.service = service;
+        options.resident = resident;
+        options.show_menu = name == "new-tab-menu";
+        options.show_search = name == "search-open";
+        options.show_blocks = name == "three-tabs";
+        options.show_close = name == "close-running";
+        return Ok(options);
+    }
+    let mut options = prepare(model::State::default(), scheme)?;
+    options.run = run;
+    options.service = service;
+    options.resident = resident;
     Ok(options)
+}
+
+/// The action a second launch uses to hand its command to the running instance: the words as
+/// byte strings, then the directory it stood in (empty for none). Never a shell string.
+const RUN_ACTION: &str = "run";
+type RunPayload = (Vec<Vec<u8>>, Vec<u8>);
+
+fn payload(command: &model::HostCommand) -> glib::Variant {
+    use std::os::unix::ffi::OsStrExt;
+    let words: Vec<Vec<u8>> = std::iter::once(command.program())
+        .chain(command.args().iter().map(String::as_str))
+        .map(|word| word.as_bytes().to_vec())
+        .collect();
+    let directory = command
+        .directory()
+        .map(|directory| directory.as_os_str().as_bytes().to_vec())
+        .unwrap_or_default();
+    (words, directory).to_variant()
+}
+
+/// Read what a peer on the session bus sent. It is validated like the command line.
+fn unpayload(variant: &glib::Variant) -> Option<model::HostCommand> {
+    use std::os::unix::ffi::OsStringExt;
+    let (words, directory) = variant.get::<RunPayload>()?;
+    let words = words
+        .into_iter()
+        .map(String::from_utf8)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let directory = (!directory.is_empty())
+        .then(|| std::path::PathBuf::from(std::ffi::OsString::from_vec(directory)));
+    model::HostCommand::new(words, directory).ok()
+}
+
+/// The stylesheet and icons, once, by whichever window comes first: the first window or the
+/// quick terminal (an app action can start the process with no `activate`).
+fn ensure_style(scheme: AppScheme) {
+    thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if !DONE.replace(true) {
+        alder_ui::install_app_stylesheet(scheme);
+        #[cfg(any(debug_assertions, feature = "fixture"))]
+        alder_ui::widgets::register_dev_icons();
+    }
 }
 
 fn main() -> ExitCode {
     let _log = alder_log::init(&alder_domain::AppId::new(APP_ID));
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let options = match parse(&args) {
+    // The words of a command are the caller's: refuse bytes that are not text rather than
+    // change them, and never print them.
+    let args: Result<Vec<String>, _> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.into_string())
+        .collect();
+    let Ok(args) = args else {
+        tracing::error!(
+            usage = USAGE,
+            "cannot start: an argument is not valid UTF-8"
+        );
+        return ExitCode::from(2);
+    };
+    let mut options = match parse(&args) {
         Ok(options) => options,
         Err(message) => {
-            tracing::error!(%message, usage = USAGE, "bad command line");
+            let extra = if cfg!(feature = "fixture") {
+                " [--fixture <name>]"
+            } else {
+                ""
+            };
+            tracing::error!(%message, usage = %format_args!("{USAGE}{extra}"), "cannot start");
             return ExitCode::from(2);
         }
     };
-    #[cfg(feature = "fixture")]
-    let state = options.fixture.unwrap_or_default();
-    #[cfg(not(feature = "fixture"))]
-    let state = model::State::default();
-    let (state, _command) = model::step(state, model::Event::Started);
 
     let app = adw::Application::builder().application_id(APP_ID).build();
-    let scheme = options.scheme;
+    #[cfg(feature = "fixture")]
+    if options.fixture {
+        // A fixture must neither activate nor be activated by a live instance.
+        app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
+    }
+    // Commands that arrive before the window exists wait here; afterwards the window runs them.
+    let window: Rc<RefCell<Option<window::Handle>>> = Rc::default();
+    let early: Rc<RefCell<Vec<model::HostCommand>>> = Rc::default();
+    let run = adw::gio::SimpleAction::new(RUN_ACTION, Some(&RunPayload::static_variant_type()));
+    {
+        let window = window.clone();
+        let early = early.clone();
+        run.connect_activate(move |_, parameter| {
+            let Some(command) = parameter.and_then(unpayload) else {
+                tracing::warn!("refused a malformed command");
+                return;
+            };
+            let handle = window.borrow().clone();
+            match handle {
+                Some(handle) if window::run(&handle, command.clone()) => (),
+                _ => early.borrow_mut().push(command),
+            }
+        });
+    }
+    app.add_action(&run);
+    window::quick::install(&app, options.scheme);
+    // This launch's own command: run here if this is the first instance, else handed over.
+    early.borrow_mut().extend(options.run.take());
+    if !early.borrow().is_empty()
+        && app.register(adw::gio::Cancellable::NONE).is_ok()
+        && app.is_remote()
+    {
+        for command in early.take() {
+            app.activate_action(RUN_ACTION, Some(&payload(&command)));
+        }
+    }
+    let service = options.service;
+    let _hold = options.resident.then(|| app.hold());
     app.connect_activate(move |app| {
-        if let Some(window) = app.active_window() {
-            window.present();
+        if let Some(active) = app.active_window() {
+            active.present();
             return;
         }
-        alder_ui::install_app_stylesheet(scheme);
-        let window = adw::ApplicationWindow::builder()
-            .application(app)
-            .title("Terminal")
-            .default_width(900)
-            .default_height(640)
-            .build();
-        let page = adw::StatusPage::new();
-        if let Ok(model::WindowView::Empty(view)) = model::view(&state) {
-            page.set_icon_name(Some(view.icon.as_str()));
-            page.set_title(view.title.as_str());
+        ensure_style(options.scheme);
+        match window::present(app, &options, early.take()) {
+            Ok(handle) => *window.borrow_mut() = Some(handle),
+            Err(error) => tracing::error!(%error, "cannot open Terminal"),
         }
-        let content = adw::ToolbarView::new();
-        content.add_top_bar(&adw::HeaderBar::new());
-        content.set_content(Some(&page));
-        window.set_content(Some(&content));
-        window.present();
     });
     // The arguments are ours; GApplication is only told the bus-activation flag.
-    let service = args.iter().any(|a| a == "--gapplication-service");
     let run_args: &[&str] = if service {
         &["alder-terminal", "--gapplication-service"]
     } else {
@@ -112,6 +332,14 @@ mod tests {
     }
 
     #[test]
+    fn resident_is_a_service_that_stays() {
+        let options = parse(&args(&["--resident"])).unwrap();
+        assert!(options.resident && options.service);
+        assert!(!parse(&args(&["--gapplication-service"])).unwrap().resident);
+        assert!(!parse(&args(&["--", "ls", "--resident"])).unwrap().resident);
+    }
+
+    #[test]
     fn no_arguments_follow_the_system() {
         assert!(matches!(parse(&[]), Ok(o) if o.scheme == AppScheme::System));
     }
@@ -126,12 +354,148 @@ mod tests {
         );
     }
 
+    fn run_of(list: &[&str]) -> Result<Option<model::HostCommand>, String> {
+        parse_in(&args(list), Some("/work".into())).map(|o| o.run)
+    }
+
+    #[test]
+    fn words_after_the_double_dash_are_the_command_verbatim() {
+        let command = run_of(&["--", "sh", "-c", "echo $HOME; ls *", "--scheme", "-e", ""])
+            .unwrap()
+            .unwrap();
+        assert_eq!(command.program(), "sh");
+        assert_eq!(
+            command.args(),
+            ["-c", "echo $HOME; ls *", "--scheme", "-e", ""]
+        );
+        assert_eq!(command.directory(), Some(std::path::Path::new("/work")));
+    }
+
+    #[test]
+    fn dash_e_takes_the_rest_the_same_way() {
+        let dashed = run_of(&["--", "htop", "-d", "5"]).unwrap();
+        assert_eq!(run_of(&["-e", "htop", "-d", "5"]).unwrap(), dashed);
+        // The first of the two ends option parsing; the second is then just a word.
+        let command = run_of(&["-e", "--", "x"]).unwrap().unwrap();
+        assert_eq!(
+            (command.program(), command.args()),
+            ("--", &["x".to_owned()][..])
+        );
+    }
+
+    #[test]
+    fn options_before_the_command_still_apply_and_nothing_after_it_does() {
+        let options = parse_in(
+            &args(&["--scheme", "dark", "--", "ls", "--scheme", "light"]),
+            None,
+        );
+        // No directory is not an error for the parser; the caller's own is only a courtesy.
+        let options = options.unwrap();
+        assert_eq!(options.scheme, AppScheme::Dark);
+        assert_eq!(options.run.unwrap().args(), ["--scheme", "light"]);
+        // A service flag or an unknown flag after the command is the command's word.
+        let options = parse(&args(&["--", "ls", "--gapplication-service", "--wat"])).unwrap();
+        assert!(!options.service);
+        assert_eq!(
+            options.run.unwrap().args(),
+            ["--gapplication-service", "--wat"]
+        );
+    }
+
+    #[test]
+    fn a_command_line_without_a_command_runs_none() {
+        assert_eq!(run_of(&[]).unwrap(), None);
+        assert_eq!(run_of(&["--scheme", "dark"]).unwrap(), None);
+    }
+
+    #[test]
+    fn a_missing_or_empty_command_is_refused() {
+        assert!(run_of(&["--"]).is_err());
+        assert!(run_of(&["-e"]).is_err());
+        assert!(run_of(&["--", ""]).is_err());
+        assert!(run_of(&["--scheme", "dark", "--"]).is_err());
+    }
+
+    #[test]
+    fn a_command_is_never_combined_with_the_door() {
+        for door in [
+            &["--place", "work", "--", "ls"][..],
+            &["--folder", "/tmp", "--", "ls"],
+            &["--place=work", "--", "ls"],
+            &["--folder=/tmp", "-e", "ls"],
+            &["--scheme", "dark", "--place", "work", "-e", "ls"],
+        ] {
+            let error = run_of(door).unwrap_err();
+            assert!(error.contains("cannot be combined"), "{door:?}: {error}");
+        }
+        // After the command they are its words, not ours.
+        let command = run_of(&["--", "ls", "--place", "work"]).unwrap().unwrap();
+        assert_eq!(command.args(), ["--place", "work"]);
+    }
+
+    #[test]
+    fn the_refusal_does_not_repeat_the_command() {
+        let error = run_of(&["--place", "work", "--", "secret-program", "secret-arg"]).unwrap_err();
+        assert!(!error.contains("secret"));
+    }
+
+    #[cfg(feature = "fixture")]
+    #[test]
+    fn a_fixture_is_never_combined_with_a_command() {
+        assert!(run_of(&["--fixture", "empty", "--", "ls"]).is_err());
+    }
+
+    #[test]
+    fn a_command_crosses_to_the_running_instance_unchanged() {
+        let words = ["sh", "-c", "echo $HOME; ls *", "", "a b", "--", "é"];
+        let command = parse_in(
+            &[&["--"][..], &words]
+                .concat()
+                .iter()
+                .map(|w| (*w).to_owned())
+                .collect::<Vec<_>>(),
+            Some("/work".into()),
+        )
+        .unwrap()
+        .run
+        .unwrap();
+        assert_eq!(unpayload(&payload(&command)), Some(command));
+        // A peer's malformed command is refused, not repaired.
+        let bad: RunPayload = (vec![vec![0xff]], Vec::new());
+        assert_eq!(unpayload(&bad.to_variant()), None);
+        let empty: RunPayload = (Vec::new(), Vec::new());
+        assert_eq!(unpayload(&empty.to_variant()), None);
+        let relative: RunPayload = (vec![b"ls".to_vec()], b"tmp".to_vec());
+        assert_eq!(unpayload(&relative.to_variant()), None);
+    }
+
     #[cfg(feature = "fixture")]
     #[test]
     fn fixture_mode_selects_only_named_states() {
+        let empty = parse(&args(&["--fixture", "empty"])).unwrap();
+        assert!(empty.fixture && empty.state == model::fixtures::empty());
+        let host = parse(&args(&["--fixture", "host-only"])).unwrap();
+        assert!(host.fixture && host.state == model::fixtures::host_only().unwrap());
+        let menu = parse(&args(&["--fixture", "new-tab-menu"])).unwrap();
         assert!(
-            matches!(parse(&args(&["--fixture", "empty"])), Ok(o) if o.fixture == Some(model::fixtures::empty()))
+            menu.fixture
+                && menu.show_menu
+                && menu.state == model::fixtures::new_tab_menu().unwrap()
         );
+        let split = parse(&args(&["--fixture", "three-splits"])).unwrap();
+        assert!(split.fixture && !split.show_menu && split.state.is_split());
+        let close = parse(&args(&["--fixture", "close-running"])).unwrap();
+        assert!(close.show_close && close.state == split.state);
+        let search = parse(&args(&["--fixture", "search-open"])).unwrap();
+        assert!(search.show_search && search.state == split.state);
+        let tabs = parse(&args(&["--fixture", "three-tabs"])).unwrap();
+        assert!(
+            tabs.fixture
+                && tabs.show_blocks
+                && tabs.state == model::fixtures::three_tabs().unwrap()
+        );
+        assert!(!parse(&[]).unwrap().fixture);
+        assert!(parse(&args(&["--fixture", "empty", "--fixture", "three-tabs"])).is_err());
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());
         assert!(parse(&args(&["--fixture"])).is_err());
     }

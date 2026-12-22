@@ -5,7 +5,7 @@
 # [taskbar]
 
 # The apps pinned to the taskbar, in order, by application id.
-# pins = ["systemsettings"]
+# pins = ["dev.alderlinux.Files", "dev.alderlinux.Terminal", "dev.alderlinux.Editor", "systemsettings"]
 
 # Whether the taskbar has the grid button that opens the full-screen grid of every app.
 # grid_button = true

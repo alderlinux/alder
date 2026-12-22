@@ -295,7 +295,7 @@ mod derived_tests {
             value(&p, KdeFile::Kdeglobals, "General", "fixed"),
             "JetBrains Mono,11,-1,5,50,0,0,0,1,0"
         );
-        assert_eq!(value(&p, KdeFile::Kdeglobals, "Icons", "Theme"), "breeze");
+        assert_eq!(value(&p, KdeFile::Kdeglobals, "Icons", "Theme"), "Alder");
         assert_eq!(
             value(&p, KdeFile::Kcminputrc, "Mouse", "cursorTheme"),
             "breeze_cursors"

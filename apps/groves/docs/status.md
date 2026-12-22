@@ -12,6 +12,9 @@
 - Container specification, reconciliation, stats, update parsers, view models.
 
 ## The 0.1 exit test (#36), run on 10 December 2026
+
+**Historical result, not passed.** This partial run (now [#533](https://github.com/alderlinux/alder/issues/533)) satisfies neither the native Alder test nor the five-host portability check in the [working test plan](../../../docs/roadmap.md#groves-01-working-test-plan).
+
 One host only: Ubuntu 24.04 userland on WSL2, Podman 5.7.0, Groves 0.1.0 built locally from `main`
 with `flatpak-builder` (Groves is not published on Flathub: owner decision, 11 December 2026). The other four hosts of
 the test (Fedora Workstation, Fedora Silverblue, Arch, Debian) are **not run**.

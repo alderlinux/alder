@@ -1,0 +1,22 @@
+[package]
+name = "alder-monitor-model"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder Monitor's state and view as plain data. No GTK, no I/O."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["alder-apps", "alder-domain", "alder-proc", "alder-view", "groves-core"]
+
+[dependencies]
+groves-core = { path = "../../../crates/core/groves-core" }
+alder-apps = { path = "../../../crates/alder-apps" }
+alder-domain = { path = "../../../crates/alder-domain" }
+alder-proc = { path = "../../../crates/alder-proc" }
+alder-view = { path = "../../../crates/alder-view" }
+
+[dev-dependencies]
+proptest = "1"

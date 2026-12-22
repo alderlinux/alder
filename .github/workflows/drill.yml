@@ -2,7 +2,7 @@ name: update drill
 
 # The A -> B -> A update and rollback drill (issue #75, #252): build two images, install A to a
 # disk, boot it under QEMU/KVM, upgrade to B, restart, check B runs, roll back, restart, check A
-# runs. It runs on every change to the image because a fault in this path (a staged update dropped
+# runs. It also checks, on A and on B, that the session comes up after sign-in (#156). It runs on every change to the image because a fault in this path (a staged update dropped
 # at shutdown, seen on 10 December 2026) is silent. The images are development images: they carry
 # a throwaway user and a per-run SSH key so the drill can log in; none of that is a release image.
 on:
@@ -28,6 +28,10 @@ on:
           - lose-apps         # a preinstalled Flatpak's desktop file is removed: apps_present
           - no-rollback       # bootc rollback skipped: "expected A"
           - esp-over-boot     # the EFI partition is mounted over /boot: the /boot check
+          - break-session     # the taskbar unit cannot start: "the session did not come up"
+          - no-firewall       # firewalld is stopped: the firewall probe fails
+          - no-sig-policy     # no signature required: "the unsigned image was not refused"
+          - bad-home-label    # the home's SELinux labels are not restored: the wallet directory check
 
       filesystem:
         description: 'Root filesystem to install (default btrfs, the owner decision); xfs reproduces the 10 December layout'
@@ -96,14 +100,22 @@ jobs:
           if [ -n "${ALDER_KMOD_KEY_FILE:-}" ]; then flag=--require-project-signature; fi
           image/check-kmods.sh localhost/alder:a-release ${flag:-} 2>&1 | tee "$RUNNER_TEMP/kmods.log"
           podman images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep 'alder:a-release' | tee -a "$RUNNER_TEMP/kmods.log"
-      - name: Image checks on the release image (no package manager, default apps and Groves in place)
+      - uses: sigstore/cosign-installer@v4.1.4   # check-sigpolicy.sh signs throwaway images with it
+      - name: Image checks on the release image (no package manager, no development or remote access, default apps and Groves in place)
         run: |
           image/check-no-pkgmgr.sh localhost/alder:a-release
+          image/check-services.sh localhost/alder:a-release
+          image/check-access.sh localhost/alder:a-release
           image/check-apps.sh localhost/alder:a-release
           image/check-groves.sh localhost/alder:a-release
           image/check-finalize-order.sh localhost/alder:a-release
           image/check-backup.sh localhost/alder:a-release
           image/check-media.sh localhost/alder:a-release
+          image/check-notices.sh localhost/alder:a-release
+          image/check-icons.sh localhost/alder:a-release
+          image/check-sigpolicy.sh localhost/alder:a-release
+          image/check-update-stage.sh localhost/alder:a-release
+          image/check-branding.sh localhost/alder:a-release a
       - name: A -> B -> A, with the default Flatpaks arriving after first boot
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm" ALDER_DISPLAY=none
@@ -112,6 +124,30 @@ jobs:
           c='${{ inputs.control }}'
           case "$c" in none|"") ;; *) export DRILL_SABOTAGE="$c";; esac
           image/vm/drill.sh 2>&1 | tee "$RUNNER_TEMP/drill.log"
+      # What .github/workflows/publish.yml pushes. Built here, in the job that just passed, so the
+      # heavy image is built once: every layer before the build marker is a cache hit from image A.
+      # Only a push to main, or a manual run on main (push runs on main are cancelled by later merges,
+      # so a manual run is the way to get an image out on a busy day), makes it, and publish.yml (which holds the registry token) runs only
+      # after this workflow succeeds on main. The archive is written by `podman push`, so the layer
+      # digests are fixed here and the registry receives the same bytes.
+      - name: The release image to publish (main only)
+        if: ${{ github.event_name != 'pull_request' }}
+        run: |
+          podman build -f image/Containerfile --build-arg "ALDER_BUILD=sha-${GITHUB_SHA}" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t localhost/alder:publish .
+          podman push localhost/alder:publish "oci-archive:${RUNNER_TEMP}/alder-image.tar"
+          ls -l "${RUNNER_TEMP}/alder-image.tar"
+      - name: Hand the image to publish.yml
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: alder-image
+          path: ${{ runner.temp }}/alder-image.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -120,6 +156,8 @@ jobs:
           path: |
             ${{ runner.temp }}/drill.log
             ${{ runner.temp }}/kmods.log
+            ${{ runner.temp }}/vm/session-*.png
+            ${{ runner.temp }}/vm/f12.png
             ${{ runner.temp }}/vm/serial.log
             ${{ runner.temp }}/vm/install.log
             ${{ runner.temp }}/vm/previous-boot-journal.log

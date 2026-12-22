@@ -46,6 +46,7 @@ pub struct Tab {
     pub id: DocumentId,
     pub name: Text,
     pub current: bool,
+    pub grove: Option<Chip>,
     pub status: SaveState,
 }
 /// The location and cursor strip describes the current document only.
@@ -56,6 +57,10 @@ pub struct Strip {
     pub language: Language,
     pub caret: Caret,
     pub status: SaveState,
+    /// No file yet. A saved file without a presentation chip is not untitled.
+    pub untitled: bool,
+    /// The file is written as the person types.
+    pub autosaved: bool,
 }
 /// Plain data for either the empty window or its open tabs and current strip.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,9 +68,9 @@ pub enum WindowView {
     Empty(EmptyState),
     Documents { tabs: Vec<Tab>, strip: Strip },
 }
-fn name(origin: &Origin) -> Text {
+pub(crate) fn name(origin: &Origin) -> Text {
     match origin {
-        Origin::Untitled(n) => Text::new(format!("Untitled {n}")),
+        Origin::Untitled(n) => Text::new(format!("Untitled {}", n.0)),
         Origin::File(f, _) => Text::new(f.path.name().map_or("/", Name::as_str)),
     }
 }
@@ -73,7 +78,7 @@ fn name(origin: &Origin) -> Text {
 pub fn view(state: &State) -> Result<WindowView, ViewError> {
     let Some(d) = state.current.and_then(|id| state.docs.get(&id)) else {
         return Ok(WindowView::Empty(EmptyState {
-            icon: IconName::new("document-edit-symbolic")?,
+            icon: IconName::new("document-edit")?,
             title: Text::new("No file open"),
             body: None,
             actions: Vec::new(),
@@ -86,6 +91,13 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             id,
             name: name(&d.origin),
             current: state.current == Some(id),
+            grove: match &d.origin {
+                Origin::File(file, _) => file
+                    .location
+                    .clone()
+                    .filter(|c| matches!(c, Chip::Grove { .. })),
+                Origin::Untitled(_) => None,
+            },
             status: d.status,
         })
         .collect();
@@ -104,6 +116,8 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             language,
             caret: d.caret,
             status: d.status,
+            untitled: matches!(d.origin, Origin::Untitled(_)),
+            autosaved: state.settings.save_as_you_type && matches!(d.origin, Origin::File(..)),
         },
     })
 }

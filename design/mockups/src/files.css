@@ -107,10 +107,14 @@
 .fl-ghost b::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 62%; border-radius: 4px; background: var(--accent); }
 
 /* a project: what Files knows about a git checkout, and where to open it */
-.fl-proj { display: flex; align-items: center; gap: 12px; margin: 14px 22px 6px; padding: 10px 12px 10px 12px; border-radius: var(--r-card); background: var(--paper-raised); box-shadow: var(--shadow-card); }
+.fl-proj { container: project / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 14px 22px 6px; padding: 10px 12px; border-radius: var(--r-card); background: var(--paper-raised); box-shadow: var(--shadow-card); }
 .theme-dark .fl-proj { box-shadow: inset 0 0 0 1px var(--hairline); }
+.fl-summary, .fl-proj-actions { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
+.fl-proj-actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+/* Shorten the verbs before moving the actions below the summary. Never clip the split button. */
+@container project (width < 730px) { .fl-verb { display: none; } }
 .fl-proj .t b { display: flex; align-items: center; gap: 8px; font-weight: 640; font-size: 14px; }
-.fl-proj .t small { display: block; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; }
+.fl-proj .t small { display: block; color: var(--ink-2); font-size: 12.5px; }
 .fl-branch { height: 20px; padding: 0 7px 0 5px; border-radius: 6px; background: var(--fill-2); color: var(--ink-2); font: 560 11.5px/20px var(--font-mono); display: inline-flex; align-items: center; gap: 3px; letter-spacing: -.01em; }
 .fl-ahead { font: 600 11.5px/1 var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .fl-proj .btn .app-icon { margin-left: -4px; }

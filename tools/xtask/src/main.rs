@@ -3,6 +3,7 @@ mod claims;
 mod config_defaults;
 mod config_docs;
 mod graph;
+mod icons;
 mod logging;
 mod permit;
 mod plants;
@@ -23,6 +24,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         && cmd == "affected"
     {
         return affected::run(flags);
+    }
+    if args.first().is_some_and(|c| c == "icons") {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return icons::run(&args[1..], &root.canonicalize()?);
     }
     if args.first().is_some_and(|c| c == "claims") {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -57,7 +62,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | config-defaults [--check] | config-docs [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask icons [--self-check] | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | config-defaults [--check] | config-docs [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([

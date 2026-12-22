@@ -1,0 +1,202 @@
+name: release ISO
+
+# The release handoff (#1128): takes the installer ISO that iso.yml built and signed on main to the
+# `alder-iso-releases` bucket (served as download.alderlinux.dev), or withdraws a version and purges
+# the cache. Never on a push or a pull request: only a person starting it by hand, from main.
+#
+#   dry_run: true (the default)  verifies the candidate and prints what would happen. No secret is
+#                                available to this part and nothing is written anywhere.
+#   dry_run: false               needs the `release` environment, which the owner creates with its
+#                                secrets (tools/iso-release/README.md). Without them it stops before
+#                                it touches anything.
+#
+# Whatever is uploaded is the exact artifact of an iso.yml run on main: its signatures are checked
+# against iso.yml's pinned identity, its size and SHA-256 against the signed manifest, and the owner's
+# approval of that SHA-256 must be recorded on #1120. Nothing is rebuilt, re-signed or chosen by "latest".
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'upload a built ISO, or withdraw a version (delete, then purge the cache)'
+        type: choice
+        options: [upload, withdraw]
+        default: upload
+      iso_run:
+        description: 'upload: run id of the successful "installer ISO" run on main'
+        required: false
+      version:
+        description: 'withdraw: the version, e.g. testing-0123456789ab'
+        required: false
+      dry_run:
+        description: 'Only verify and print the plan (no secrets, no writes)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-iso
+  cancel-in-progress: false
+
+env:
+  ISO_RUN: ${{ inputs.iso_run }}
+  VERSION: ${{ inputs.version }}
+  ACTION: ${{ inputs.action }}
+
+jobs:
+  # No environment, no secrets. This is also the whole of a dry run.
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read   # download the artifacts of the iso.yml run
+      issues: read    # the approval on #1120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The handoff code's own tests (synthetic bytes, no network)
+        run: python3 -I -B -m unittest discover -b -s tools/iso-release
+      - name: Withdraw plan
+        if: inputs.action == 'withdraw'
+        run: python3 -I -B tools/iso-release/release.py withdraw-plan "$VERSION"
+      - name: Which run
+        if: inputs.action == 'upload'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$ISO_RUN" =~ ^[0-9]+$ ]] || { echo "iso_run must be a run id"; exit 1; }
+          info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ISO_RUN}" \
+            --jq '[.path, .conclusion, .head_branch, .head_repository.full_name, .event] | @tsv')
+          IFS=$'\t' read -r path concl branch repo event <<< "$info"
+          echo "run ${ISO_RUN}: ${path} ${concl} ${branch} ${repo} ${event}"
+          if [ "$path" != .github/workflows/iso.yml ] || [ "$concl" != success ] || [ "$branch" != main ] \
+             || [ "$repo" != "$GITHUB_REPOSITORY" ] || { [ "$event" != workflow_run ] && [ "$event" != workflow_dispatch ]; }; then
+            echo "not a successful installer ISO run of main"; exit 1
+          fi
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: inputs.action == 'upload'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.action == 'upload'
+        with:
+          pattern: alder-iso*
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+          run-id: ${{ inputs.iso_run }}
+          github-token: ${{ github.token }}
+      - name: Verify the candidate and plan the upload
+        if: inputs.action == 'upload'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/candidate"
+          ls -l "$dir"
+          tools/iso-release/verify-candidate.sh "$dir"
+          python3 -I -B tools/iso-release/release.py plan "$dir"
+          sha=$(jq -r .sha256 "$dir/manifest.json")
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/1120/comments" > "${RUNNER_TEMP}/comments.json"
+          # A dry run reports the approval; the real run (below) refuses without it.
+          RELEASE_APPROVERS=tknawara python3 -I -B tools/iso-release/release.py approval "${RUNNER_TEMP}/comments.json" "$sha" --report | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo
+            echo "Dry run: ${{ inputs.dry_run }}. The upload needs the \`release\` environment's secrets and the approval line on #1120."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Only when not a dry run. The environment is the owner's: required reviewers and the secrets live
+  # there (tools/iso-release/README.md). The secrets reach only the one step that uses them.
+  release:
+    needs: plan
+    if: github.ref == 'refs/heads/main' && !inputs.dry_run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Refuse to start without the release secrets
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_RELEASE_ACCESS_KEY_ID: ${{ secrets.R2_RELEASE_ACCESS_KEY_ID }}
+          R2_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.R2_RELEASE_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_PURGE_TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          set -euo pipefail
+          missing=()
+          names=(R2_ACCOUNT_ID R2_RELEASE_ACCESS_KEY_ID R2_RELEASE_SECRET_ACCESS_KEY)
+          if [ "$ACTION" = withdraw ]; then names+=(CLOUDFLARE_PURGE_TOKEN CLOUDFLARE_ZONE_ID); fi
+          for n in "${names[@]}"; do [ -n "${!n}" ] || missing+=("$n"); done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::the release environment lacks: ${missing[*]} (owner setup: tools/iso-release/README.md). Nothing was done."
+            exit 1
+          fi
+      - name: Withdraw, purge, check what a visitor gets
+        if: inputs.action == 'withdraw'
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_RELEASE_ACCESS_KEY_ID: ${{ secrets.R2_RELEASE_ACCESS_KEY_ID }}
+          R2_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.R2_RELEASE_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_PURGE_TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "${RUNNER_TEMP}/venv"
+          "${RUNNER_TEMP}/venv/bin/python" -m pip --isolated install --only-binary=:all: --require-hashes -r tools/iso-staging/requirements.txt
+          "${RUNNER_TEMP}/venv/bin/python" -IB tools/iso-release/release.py withdraw "$VERSION"
+      - name: Which run
+        if: inputs.action == 'upload'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$ISO_RUN" =~ ^[0-9]+$ ]] || { echo "iso_run must be a run id"; exit 1; }
+          info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ISO_RUN}" \
+            --jq '[.path, .conclusion, .head_branch, .head_repository.full_name, .event] | @tsv')
+          IFS=$'\t' read -r path concl branch repo event <<< "$info"
+          if [ "$path" != .github/workflows/iso.yml ] || [ "$concl" != success ] || [ "$branch" != main ] \
+             || [ "$repo" != "$GITHUB_REPOSITORY" ] || { [ "$event" != workflow_run ] && [ "$event" != workflow_dispatch ]; }; then
+            echo "not a successful installer ISO run of main"; exit 1
+          fi
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: inputs.action == 'upload'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.action == 'upload'
+        with:
+          pattern: alder-iso*
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+          run-id: ${{ inputs.iso_run }}
+          github-token: ${{ github.token }}
+      - name: Verify again, and require the owner's recorded approval of these bytes
+        if: inputs.action == 'upload'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/candidate"
+          tools/iso-release/verify-candidate.sh "$dir"
+          sha=$(jq -r .sha256 "$dir/manifest.json")
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/1120/comments" > "${RUNNER_TEMP}/comments.json"
+          RELEASE_APPROVERS=tknawara python3 -I -B tools/iso-release/release.py approval "${RUNNER_TEMP}/comments.json" "$sha"
+      - name: Upload, re-read and check the SHA-256
+        if: inputs.action == 'upload'
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_RELEASE_ACCESS_KEY_ID: ${{ secrets.R2_RELEASE_ACCESS_KEY_ID }}
+          R2_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.R2_RELEASE_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "${RUNNER_TEMP}/venv"
+          "${RUNNER_TEMP}/venv/bin/python" -m pip --isolated install --only-binary=:all: --require-hashes -r tools/iso-staging/requirements.txt
+          "${RUNNER_TEMP}/venv/bin/python" -IB tools/iso-release/release.py upload "${RUNNER_TEMP}/candidate"
+          echo "Uploaded. Next (#1120): check the live URL as a visitor before the site links it." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,11 @@
+# apps/editor.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/apps/editor.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# [files]
+
+# Write a file a moment after you stop typing. Off: Ctrl+S saves, and drafts still keep your text.
+# save_as_you_type = true
+
+# Keep documents that have no file when Editor quits.
+# keep_untitled = true

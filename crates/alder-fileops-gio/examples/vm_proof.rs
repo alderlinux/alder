@@ -4,7 +4,7 @@
 //! tool, not part of Alder: it does nothing a person could not do with the Files app.
 //!
 //! Commands: `devices`, `mount LABEL`, `eject LABEL`, `connect URI`, `answer ID USER PASSWORD`,
-//! `cancel ID`, `ls PATH`, `reconnect PLACE`, `disconnect PLACE`, `servers`,
+//! `trust ID once|always|no`, `mute`, `cancel ID`, `ls PATH`, `reconnect PLACE`, `disconnect PLACE`, `servers`,
 //! `copy SRC DEST PAUSE_AFTER` (pauses after that many effects until the file
 //! `/tmp/proof.resume` appears; 0 does not pause), `verify SRC DEST`, `quit`.
 //! Events from both adapters are printed as they arrive, with the seconds since start.
@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use alder_fileops::job::{self, JobCommand, JobMachine, JobOp, Request};
 use alder_fileops::{
     ConnectId, Credentials, DeviceId, DeviceState, Devices, Feed, Keep, Path, Secret,
-    ServerAddress, Servers, Tree,
+    ServerAddress, Servers, Tree, Trust,
 };
 use alder_fileops_gio::{GioDevices, GioFs, GioServers};
 
@@ -32,7 +32,7 @@ struct Proof {
     servers: GioServers,
     fs: GioFs,
     dev_feed: Feed<alder_fileops::DeviceEvent>,
-    srv_feed: Feed<alder_fileops::ServerEvent>,
+    srv_feed: Option<Feed<alder_fileops::ServerEvent>>,
 }
 
 impl Proof {
@@ -54,7 +54,7 @@ impl Proof {
         for e in self.dev_feed.drain() {
             self.say(&format!("DEVICE EVENT {e:?}"));
         }
-        for e in self.srv_feed.drain() {
+        for e in self.srv_feed.iter().flat_map(Feed::drain) {
             self.say(&format!("SERVER EVENT {e:?}"));
         }
     }
@@ -124,6 +124,21 @@ impl Proof {
                 };
                 let r = self.servers.answer(id, c, Keep::Never);
                 self.say(&format!("  answer -> {r:?}"));
+            }
+            ("trust", [id, how]) => {
+                let id = ConnectId::new(id.parse().unwrap_or(0));
+                let answer = match *how {
+                    "once" => Trust::Once,
+                    "always" => Trust::Always,
+                    _ => Trust::No,
+                };
+                let r = self.servers.trust(id, answer);
+                self.say(&format!("  trust {answer:?} -> {r:?}"));
+            }
+            // Nobody is subscribed any more: the defaults answer GVfs's questions.
+            ("mute", _) => {
+                self.srv_feed = None;
+                self.say("  server events muted (no subscriber)");
             }
             ("cancel", [id]) => {
                 let r = self.servers.cancel(ConnectId::new(id.parse().unwrap_or(0)));
@@ -296,7 +311,7 @@ fn main() {
         servers,
         fs,
         dev_feed,
-        srv_feed,
+        srv_feed: Some(srv_feed),
     };
     // The raw signals, to tell an adapter fault from a delivery one.
     let monitor = gio::VolumeMonitor::get();

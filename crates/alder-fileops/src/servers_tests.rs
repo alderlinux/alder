@@ -6,7 +6,7 @@ use std::time::Duration;
 use proptest::prelude::*;
 
 use crate::devices::Secret;
-use crate::servers::{CONNECT_TIMEOUT, ConnectError, ConnectId, Credentials, Keep, Scheme};
+use crate::servers::{CONNECT_TIMEOUT, ConnectError, ConnectId, Credentials, Keep, Scheme, Trust};
 use crate::{
     AddressError, FsError, MemFs, Path, ServerAddress, ServerEvent, ServerKind, ServerSpec,
     Servers, Tree,
@@ -82,6 +82,12 @@ fn fixture() -> MemFs {
             ServerSpec::new("Pi", "sftp://pi.local")
                 .unwrap()
                 .requires("rowan", "pw"),
+        )
+        .server(
+            ServerSpec::new("Key", "sftp://key.local")
+                .unwrap()
+                .requires("rowan", "pw")
+                .vouched_by(crate::TrustKind::HostKey, "SHA256:one"),
         )
         .server(ServerSpec::new("Old", "ftp://old.local").unwrap().offline())
         .server(
@@ -252,6 +258,7 @@ fn a_lost_place_keeps_its_files_and_refuses_every_call() {
 enum Act {
     Connect(u8),
     Answer(bool),
+    Trust(u8),
     Cancel,
     Advance(u32),
     Drop,
@@ -259,7 +266,8 @@ enum Act {
 
 fn act() -> impl Strategy<Value = Act> {
     prop_oneof![
-        (0..5u8).prop_map(Act::Connect),
+        (0..6u8).prop_map(Act::Connect),
+        (0..3u8).prop_map(Act::Trust),
         any::<bool>().prop_map(Act::Answer),
         Just(Act::Cancel),
         (0..30_000u32).prop_map(Act::Advance),
@@ -267,9 +275,10 @@ fn act() -> impl Strategy<Value = Act> {
     ]
 }
 
-const SERVERS: [&str; 5] = [
+const SERVERS: [&str; 6] = [
     "smb://nas.local/x",
     "sftp://pi.local/x",
+    "sftp://key.local/x",
     "ftp://old.local/x",
     "nfs://nope.local/x",
     "https://odd.local/x",
@@ -285,6 +294,7 @@ proptest! {
         let feed = fs.subscribe().unwrap();
         let mut started: BTreeMap<ConnectId, (Duration, bool)> = BTreeMap::new();
         let mut asking: Vec<ConnectId> = Vec::new();
+        let mut trusting: Vec<ConnectId> = Vec::new();
         let mut ends: BTreeMap<ConnectId, Vec<ServerEvent>> = BTreeMap::new();
         let mut places: Vec<Path> = Vec::new();
         for act in acts {
@@ -301,8 +311,18 @@ proptest! {
                         let _ = fs.answer(id, c, Keep::Never);
                     }
                 }
+                Act::Trust(n) => {
+                    if let Some(id) = trusting.first().copied() {
+                        let answer = match n {
+                            0 => Trust::Once,
+                            1 => Trust::Always,
+                            _ => Trust::No,
+                        };
+                        let _ = fs.trust(id, answer);
+                    }
+                }
                 Act::Cancel => {
-                    if let Some(id) = asking.first().copied() {
+                    if let Some(id) = asking.first().or(trusting.first()).copied() {
                         let _ = fs.cancel(id);
                     }
                 }
@@ -320,6 +340,7 @@ proptest! {
                             asking.push(*id);
                         }
                     }
+                    ServerEvent::NeedsTrust { id, .. } => trusting.push(*id),
                     ServerEvent::Connected { id, place } => {
                         places.push(place.clone());
                         ends.entry(*id).or_default().push(event.clone());
@@ -337,6 +358,8 @@ proptest! {
                 }
             }
             asking.retain(|id| !ends.contains_key(id));
+            // A question is asked once; it is answered or the connect ends.
+            trusting.retain(|id| !ends.contains_key(id) && fs.trust_waiting(*id));
             // Within the timeout: no silent connect is still open past it.
             for (id, (at, silent)) in &started {
                 if *silent && fs.net_now() >= *at + CONNECT_TIMEOUT {
@@ -345,7 +368,7 @@ proptest! {
             }
         }
         // The caller ends what it left open; then every connect has exactly one end.
-        for id in asking.clone() {
+        for id in asking.iter().chain(trusting.iter()).copied().collect::<Vec<_>>() {
             let _ = fs.cancel(id);
         }
         fs.advance(CONNECT_TIMEOUT.saturating_mul(2));

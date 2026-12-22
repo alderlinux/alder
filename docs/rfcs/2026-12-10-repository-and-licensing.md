@@ -10,8 +10,7 @@ issue: https://github.com/alderlinux/alder/issues/1
 milestone: "Phase 0: prove it"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: confirm GPL-3.0-only for code, MIT for tokens and CC BY-SA 4.0 for artwork before the first outside contribution (question 1)"
+blocked_on: []
 ---
 
 # RFC: Repository layout, licences and governance
@@ -110,11 +109,11 @@ Splitting a directory into its own repository later keeps its history (`git filt
 
 Prepared locally on 10 December 2026 and not yet published: the four repositories with licence files, templates and CI for the workspace; the labels, milestones and issues as a script. Checked: upstream licences as listed above. Not checked by a lawyer.
 
-Remaining: the owner's confirmation (question 1); a `NOTICE`-style list of third-party files if the set grows.
+Remaining: a `NOTICE`-style list of third-party files if the set grows.
 
 ## Unresolved questions
 
-1. **Owner:** confirm the three licences, in particular GPL-3.0-only (as drafted, matching Distrobox's scripts) against GPL-3.0-or-later (the review's suggestion), and against the owner's other projects being MIT.
+1. ~~**Owner:** confirm the three licences~~ Resolved 2026-12-20: see the decision log. The licence part of this RFC is accepted.
 2. Should documentation be CC BY-SA 4.0 or follow the code?
 3. Does the mark need a short written usage policy before the public beta?
 
@@ -125,3 +124,5 @@ Remaining: the owner's confirmation (question 1); a `NOTICE`-style list of third
 2026-12-10: Owner asked for a public home on GitHub with a sensible, small set of repositories, and for the licence reasoning to be checked. This draft and the repositories were created together. Not yet accepted.
 
 2026-12-12: Owner: Groves lives only in this repository, under `apps/groves`; `alderlinux/groves` is deleted (#342). The decision of 2026-12-10 that it has its own repository is withdrawn.
+
+2026-12-20: Owner: the licences are accepted as drafted. Code stays **GPL-3.0-only** (it matches the Distrobox scripts Groves bundles, and is already applied in `LICENSE`, `Cargo.toml`, the README, `CONTRIBUTING.md` and `deny.toml`); the tokens and `alder-tokens` stay MIT; the artwork stays CC BY-SA 4.0. The Podman client crate gets no separate permissive licence: everything is in this repository under GPL-3.0-only, and that can be revisited if someone asks. Only the licence part is accepted; the rest of the RFC stays a draft.

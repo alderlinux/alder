@@ -20,11 +20,11 @@ fn starting_watches_the_apps_and_reads_the_switch() {
 
 #[test]
 fn the_window_lists_three_apps_and_five_rows() {
-    let v = view(&State::default(), "26.12 · beta");
+    let v = view(&State::default(), "26.12 · development");
     assert_eq!(v.apps.len(), 3);
     assert_eq!(v.start.len(), 5);
     assert_eq!(v.start[0].row, StartRow::Restore);
-    assert_eq!(v.version.as_str(), "26.12 · beta");
+    assert_eq!(v.version.as_str(), "26.12 · development");
 }
 
 #[test]
@@ -82,6 +82,45 @@ fn the_switch_is_written_only_when_it_changes() {
 }
 
 #[test]
+fn a_switch_that_could_not_be_saved_goes_back_and_says_so() {
+    let (off, _) = step(State::default(), Event::ShowToggled(false));
+    let (back, commands) = step(off, Event::ShowNotSaved { wanted: false });
+    assert!(commands.is_empty());
+    let v = view(&back, "");
+    assert!(v.show_at_sign_in && v.switch_problem.is_some());
+    // The widget echoing the reverted value writes nothing and keeps the line.
+    let (echo, commands) = step(back.clone(), Event::ShowToggled(true));
+    assert!(commands.is_empty() && echo == back);
+    // The next real move tries again.
+    let (again, commands) = step(back, Event::ShowToggled(false));
+    assert_eq!(commands, vec![Command::WriteShow(false)]);
+    assert!(view(&again, "").switch_problem.is_none());
+}
+
+proptest! {
+    /// Whatever is moved, and whichever writes fail, the switch ends on what is stored.
+    #[test]
+    fn the_switch_shows_what_is_stored(moves in proptest::collection::vec((any::<bool>(), any::<bool>()), 0..20)) {
+        let mut state = State::default();
+        let mut stored = state.show_at_sign_in;
+        for (to, fails) in moves {
+            let (next, commands) = step(state, Event::ShowToggled(to));
+            state = next;
+            for command in commands {
+                if let Command::WriteShow(on) = command {
+                    if fails {
+                        state = step(state, Event::ShowNotSaved { wanted: on }).0;
+                    } else {
+                        stored = on;
+                    }
+                }
+            }
+            prop_assert_eq!(state.show_at_sign_in, stored);
+        }
+    }
+}
+
+#[test]
 fn reading_the_switch_writes_nothing() {
     let (state, commands) = step(State::default(), Event::ShowRead(false));
     assert!(!state.show_at_sign_in && commands.is_empty());
@@ -135,4 +174,47 @@ fn a_waiting_terminal_does_not_come_from_flathub() {
     let v = view(&State::default(), "");
     assert_eq!(v.apps[0].line.as_str(), "Coming from the Alder apps");
     assert_eq!(v.apps[1].line.as_str(), "Coming from Flathub");
+}
+
+#[test]
+fn v1_the_image_says_its_own_version_and_stage() {
+    let os_release = include_str!("../../../../image/rootfs/usr/lib/os-release");
+    assert_eq!(version_line(os_release), "26.12 · development");
+    // The image build appends its marker; the line does not change.
+    let built = format!("{os_release}IMAGE_VERSION=sha-0123abc\n");
+    assert_eq!(version_line(&built), "26.12 · development");
+    assert_eq!(version_line(fixtures::OS_RELEASE), "26.12 · development");
+}
+
+#[test]
+fn v1_no_stage_or_version_is_made_up() {
+    let released = "PRETTY_NAME=\"Alder Linux 26.12\"\nVERSION_ID=26.12\n";
+    assert_eq!(version_line(released), "26.12");
+    assert_eq!(version_line("VERSION_ID='27.01'"), "27.01");
+    assert_eq!(
+        version_line("PRETTY_NAME=\"Alder Linux (development)\""),
+        ""
+    );
+    assert_eq!(version_line("VERSION_ID=\"\""), "");
+    assert_eq!(version_line(""), "");
+}
+
+proptest! {
+    /// The line is the file's version and stage, and no other words.
+    #[test]
+    fn v1_the_version_line_is_what_the_file_says(
+        version in "[0-9]{2}\\.[0-9]{1,2}",
+        stage in proptest::option::of("[a-z]{1,12}"),
+    ) {
+        let suffix = stage.as_ref().map_or_else(String::new, |s| format!(" ({s})"));
+        let file = format!("PRETTY_NAME=\"Alder Linux {version}{suffix}\"\nVERSION_ID={version}\n");
+        let want = stage.map_or_else(|| version.clone(), |s| format!("{version} · {s}"));
+        prop_assert_eq!(version_line(&file), want);
+    }
+
+    /// Any text at all reads without a panic.
+    #[test]
+    fn v1_any_file_reads(file in any::<String>()) {
+        let _ = version_line(&file);
+    }
 }

@@ -5,7 +5,7 @@ status: accepted
 implementation: in-progress
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-14
 issue: https://github.com/alderlinux/alder/issues/297
 milestone: "Apps: Terminal"
 supersedes: []
@@ -40,7 +40,7 @@ Each line names the mockup and the issue that builds it.
 
 - **A new window or tab opens in the default grove** (`16-terminal`, [#367](https://github.com/alderlinux/alder/issues/367)). The tab shows the grove's monogram and name, then the title; the current tab is underlined in the grove's colour ([#366](https://github.com/alderlinux/alder/issues/366)). A stopped grove is started first, and the tab says so while it waits.
 - **The host is "Alder (system)"**, with a lock and a hatched band, reached from the new-tab menu, last and set apart (`16c`, [#368](https://github.com/alderlinux/alder/issues/368)). It is where `bootc` and updates are run and little else.
-- **With no grove, or with Groves not answering,** the tab opens on the host and nothing errors. The first time, the band offers once to make a grove in Groves (`16g`, [#375](https://github.com/alderlinux/alder/issues/375)).
+- **With no grove, or with Groves not answering,** an untargeted tab opens on the host and nothing errors. The first time, the band offers once to make a grove in Groves (`16g`, [#375](https://github.com/alderlinux/alder/issues/375)).
 - **Splits** carry a small label with their grove (`16b`, [#369](https://github.com/alderlinux/alder/issues/369)). **Search** runs over the scrollback with its matches marked on the scroll edge ([#370](https://github.com/alderlinux/alder/issues/370)).
 - **Every command is a block** with a bar in the gutter: moss when it succeeded, brick with its exit status when it failed, and its time when it took over a second ([#372](https://github.com/alderlinux/alder/issues/372)). A command that ran ten seconds or longer and finishes in a hidden tab marks the tab and raises one notification. Where the shell sends no marks there is no gutter: absent, never wrong.
 - **A path in the output opens in Editor at its line; a URL opens in the browser** ([#373](https://github.com/alderlinux/alder/issues/373)). A path printed inside a grove is that grove's file.
@@ -96,14 +96,14 @@ In the development VM, on an image built from `main`, with two groves (`work`, t
 
 | Crate | Ring, tier, layer | Holds |
 | --- | --- | --- |
-| `alder-terminal-model` (`apps/terminal/model`) | 1, core, model | The state of windows, tabs and the pane tree; `Target` (a grove's name or the host, which the model does not interpret); blocks from marks; the path recogniser; the new-tab targets; the providers for the palette; the configuration area `apps/terminal` as an `alder_config::Schema`; the door as an event; fixtures. Depends on `alder-view`, `alder-command`, `alder-config`, `alder-apps`, `groves-core`, `alder-domain`. No toolkit, no clock, no filesystem. |
+| `alder-terminal-model` (`apps/terminal/model`) | 1, core, model | The state of windows, tabs and the pane tree; `Target` (a grove with its selected identity or the host, which the model does not interpret); blocks from marks; the path recogniser; the new-tab targets; the providers for the palette; the configuration area `apps/terminal` as an `alder_config::Schema`; the door as an event; fixtures. Depends on `alder-view`, `alder-command`, `alder-config`, `alder-apps`, `groves-core`, `alder-domain`. No toolkit, no clock, no filesystem. |
 | `alder-terminal` (`apps/terminal/app`) | 4, edge, app | The `AdwApplication`, the window and its widgets from `alder-ui`, the `backend` module, and the wiring: `groves-client` behind the `Groves` port ([#439](https://github.com/alderlinux/alder/issues/439)), `alder-config-gio` behind `ConfigStore`, `alder-apps-gio` behind `Launcher`, `alder-log`. |
 
 No shared crate is added. Nothing outside `apps/terminal/` depends on either crate (R5).
 
 **The backend.** `backend` is a thin trait with two implementations: `backend::vte`, the only module that names a VTE type, and `backend::scripted`, which replays recorded output and events with no PTY and no display ([#365](https://github.com/alderlinux/alder/issues/365)). The trait exists for the tests, not to make the backend swappable. It covers what the chrome needs: spawn a command with an environment and a folder, a widget to place, title and folder changes, the marks, child exit with its status, copy and paste, font and colours, search, and whether something besides the shell is running.
 
-**Starting processes.** `alder-terminal` starts its tabs' children, so it joins `[spawn]` in `rings.toml` ("Terminal's backend", which the table's comment already expects) in the pull request that adds `backend::vte`. It starts exactly two things: the person's shell on the host, and `groves enter <name>`. Everything else it wants opened goes through the `Launcher` port.
+**Starting processes.** `alder-terminal` starts its tabs' children, so it joins `[spawn]` in `rings.toml` ("Terminal's backend", which the table's comment already expects) in the pull request that adds `backend::vte`. It starts exactly three things: the person's shell on the host, `groves enter <name>` with the [entry arguments below](#what-terminal-owns), and, provisionally ([decision log, 2026-12-20](#decision-log)), the caller-provided host argv of `-- COMMAND…` or `-e`: verbatim, as given, parsed before the door; never a shell string, never combined with a place, a folder or a forwarded door; never logged, reconstructed or replayed, and never offered by the palette. Everything else it wants opened goes through the `Launcher` port.
 
 **Colours and font.** The grid's colours come from `color.terminal` in `design/tokens.json`, light and warm charcoal, and the font is the tokens' mono family. The ordered sixteen colours and the cursor are not in `alder-tokens` yet ([#729](https://github.com/alderlinux/alder/issues/729)); Terminal takes that mapping from the tokens and does not invent one.
 
@@ -135,12 +135,14 @@ The command's text is not a property. The palette's "commands you ran in it" rea
 | Thing | Shape |
 | --- | --- |
 | Bus name and application id | `dev.alderlinux.Terminal`, owned by `alder-terminal` in `rings.toml` `[bus]`. A single-instance, D-Bus activatable `GApplication`: a second launch reaches the running one. It exports no interface of its own beyond `GApplication`'s. |
-| Command line | The door, `--place host` or `--place grove=NAME`, then `--folder PATH`, parsed by `alder_apps::door` and nothing else (#479). `-- COMMAND…` and `-e` for a program that asks for a terminal with a command, on the host (#758). `--scheme`, and `--fixture` behind the `fixture` feature, which no image enables. |
+| Command line | The door, `--place host` or `--place grove=NAME` (with `--expect GROVE_ID:CONTAINER_ID` or `--expect adopted:CONTAINER_ID` for a selected grove), then `--folder PATH`, parsed by `alder_apps::door` and nothing else (#479). `-- COMMAND…` and `-e` for a program that asks for a terminal with a command, on the host (#758). `--scheme`, and `--fixture` behind the `fixture` feature, which no image enables. |
 | Desktop entry | `dev.alderlinux.Terminal.desktop`, with the keys `xdg-terminal-exec` reads, and the first place in the image's `xdg-terminals.list` (#377). |
 | Command table | Generated to `/usr/share/alder/commands/dev.alderlinux.Terminal.json` (#374). |
 | Configuration | The area `apps/terminal`: `~/.config/alder/apps/terminal.toml`, below. |
 | State | `~/.local/state/alder/terminal/state.toml`, below. |
 | Notifications | Sent through `GApplication`, the protocol every app uses. |
+
+**[Grove handoff](2026-12-14-groves-authority.md#entry-and-folders)** ([#1008](https://github.com/alderlinux/alder/issues/1008), #479). Keep the same typed target through any `StartJob(target)`, cold or forwarded activation and the pending tab's watch. Use Groves' entry formatter to pass the same `--expect` and any `--folder PATH` to `groves enter NAME` as separate arguments. Groves verifies identity and sets the absolute in-grove directory, not the host child's working directory. Only a missing in-scope folder falls back to that grove's verified home with a visible notice. Refuse unsafe or unverifiable requests and unsupported handoffs; never downgrade a selection to a name or fall back to the host. TM2 still applies to untargeted tabs.
 
 ### Configuration
 
@@ -183,11 +185,11 @@ Three things are not keys. **The default grove** is Groves' setting, read throug
 
 ### The quick terminal
 
-The same process and the same model, with a second kind of window: a layer surface from the top edge, toggled by a global shortcut that KWin owns ([#376](https://github.com/alderlinux/alder/issues/376), not `astra-ok`). It makes `alder-terminal` the one app that enables `alder-ui`'s `shell` feature (the issue calls it `layer`) and so links gtk4-layer-shell, which the architecture RFC says no app does. That exception is recorded here and in `rings.toml` when #376 lands.
+The same process and the same model, with a second kind of window: a layer surface from the top edge, toggled by a global shortcut that KWin owns ([#376](https://github.com/alderlinux/alder/issues/376), not `astra-ok`). It makes `alder-terminal` the one app that enables `alder-ui`'s `shell` feature (the issue calls it `layer`) and so links gtk4-layer-shell, which the architecture RFC says no app does. That exception is recorded here and in `rings.toml` (#376). As built: F12 is registered with KWin's `kglobalaccel` by the running Terminal, as the launcher does for Super (`docs/kwin-findings.md`); the same toggle is the app action `toggle-quick`. The quick window is a second `Window` over a second `State`, created on the first toggle and hidden, not destroyed, by F12 or by its last tab closing, so its tabs survive between uses and the process stays while it exists. Unverified: F12 pressed while no Terminal process runs does nothing, because KWin has no way to start the app for a key the app registered at run time ([#1201](https://github.com/alderlinux/alder/issues/1201)).
 
 ### In the image
 
-Under `/usr` only: `/usr/bin/alder-terminal`, the desktop entry, icon, D-Bus service file, command table and the default configuration file. Nothing in `/etc` or `/var`. The helper `/usr/libexec/alder-terminal` and `groves default`, kept from the Ghostty days for #367, are deleted when Terminal ships, since the model now does what they did.
+Under `/usr` only: `/usr/bin/alder-terminal`, the desktop entry, icon, D-Bus service file, command table and the default configuration file. Nothing in `/etc` or `/var`. Remove `/usr/libexec/alder-terminal` when Terminal ships (#377), but [retain `groves default`, `groves default set NAME` and `groves default clear`](2026-12-14-groves-authority.md#the-default-and-rollback) as user commands. Terminal reads the live default through the `Groves` port, not the CLI.
 
 ## Compatibility and reversibility
 
@@ -265,7 +267,7 @@ None remain. Each had a recommendation, and each was accepted on 12 December 202
 6. **Does closing end a running command silently?** *Decided: no; it asks (TM10, #759).*
 7. **Is the quick terminal the same process?** *Decided: yes, with `alder-terminal` as the one app that enables `alder-ui`'s `shell` feature.*
 8. **Where does a command given on the command line run?** *Decided: on the host, as "Alder (system)", since the caller is a host program (#758). A command in a grove is asked for through the door and `groves enter`.*
-9. **What may Terminal start?** *Decided: the person's shell on the host and `groves enter`, under `[spawn]`; nothing else.*
+9. **What may Terminal start?** *Decided: the person's shell on the host and `groves enter`, under `[spawn]`; nothing else. Amended provisionally on 2026-12-20: also the caller's own host argv from `-- COMMAND…` or `-e` (#1024, #758); see the decision log.*
 10. **When is a hidden command worth a notification?** *Decided: when it ran ten seconds or longer, as `16d` says, and the key `notify-after` changes it.*
 
 ## Decision log
@@ -279,3 +281,7 @@ None remain. Each had a recommendation, and each was accepted on 12 December 202
 2026-12-12: Owner, on #444: Terminal's own preferences page (`16d`) stays in the app; only system settings live in Alder Settings. And the same day: one dark theme, warm charcoal; configuration is plain text in `~/.config/alder` through `alder-config`; names are `dev.alderlinux.*`; logging is `tracing` to the journal; only the crates under `[spawn]` start a process; only Groves talks to Podman; one job, one app.
 
 2026-12-12: Owner: approved this RFC in advance and asked for work on it to start, as relayed by the coordinating agent to the drafter. Status is `accepted` on that basis. The ten questions above each carried the drafter's recommendation; the owner accepted each on 2026-12-12 on the coordinator's recommendation, without reading them one by one. Three change what an issue or a mockup says and are listed in the drafter's report so that they can be reversed: 2 (Terminal ships without command blocks, and #377's blockers change), 4 (two key rows of `16d` are not built as drawn) and 7 (one app links gtk4-layer-shell).
+
+2026-12-14: Owner accepted the [Groves RFC](2026-12-14-groves-authority.md) ([#956](https://github.com/alderlinux/alder/issues/956)). This amends only the default CLI retirement plan and the grove identity and folder handoff. It grants no new launch authority. Implementation of the amendment has not started.
+
+2026-12-20: **Provisional** (owner review deferred, pre-alpha; the owner may reverse it, and only the owner accepts an amendment; #1024, independent review #1035 advises). Question 9 is amended narrowly: Terminal may start **caller-provided host argv**, exactly as given on the command line as `-- COMMAND…` or `-e`, parsed before the door. It is never a shell string (no interpolation, no `sh -c` built by Terminal), never combined with `--place`, `--folder` or a forwarded door (that combination is a usage error and starts nothing), and it adds no command logging, command reconstruction, playback, or new palette launches. A command in a grove is still asked for through the door and `groves enter`. Reason: `xdg-terminal-exec` requires it and replacement rows depend on it, and a terminal that runs the command its caller names adds no authority the caller did not have; deferring would mean rewriting those rows. Row 12 is unchanged: a tab whose command was given on the command line stays to be read after it exits, and closing it while it runs asks (TM10). The #759 half (unknown live jobs, including a `groves enter` session, ask with a Cancel default and "may still be running", no fabricated count) landed in #1042 and needs no spawn authority. Reversal: strike this entry and the clause in "Starting processes", and revise the affected rows; nothing is implemented. This unblocks #758.

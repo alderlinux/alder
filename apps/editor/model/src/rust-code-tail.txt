@@ -1,0 +1,97 @@
+    }
+
+    /// A resync discards stale handles before it restores focus.
+    fn from_snapshot(snapshot: Snapshot, pinned: &[AppId]) -> Self {
+        let windows: BTreeMap<_, _> = snapshot.windows
+            .into_iter()
+            .map(|window| (window.id, window))
+            .collect();
+        let focused = snapshot.focused.filter(|id| windows.contains_key(id));
+
+        Self {
+            windows,
+            focused,
+            pinned: pinned.to_vec(),
+        }
+    }
+
+    /// Only windows on this workspace are shown. Pins stay in their
+    /// original positions even when they have no open windows here.
+    pub fn visible(&self, workspace: WorkspaceId) -> Vec<Slot> {
+        let windows = self.windows.iter()
+            .filter(|(_, window)| window.workspace == workspace);
+        let mut slots = self.group_by_app(windows);
+
+        for app in self.pinned.iter().rev() {
+            let slot = slots.shift_remove(app)
+                .unwrap_or(Slot::Pin(*app));
+            slots.shift_insert(0, *app, slot);
+        }
+
+        slots.into_values().collect()
+    }
+
+    /// Group windows in first-seen order and mark the focused one.
+    fn group_by_app<'a>(
+        &self,
+        windows: impl Iterator<Item = (&'a WindowId, &'a Window)>,
+    ) -> IndexMap<AppId, Slot> {
+        let mut slots = IndexMap::new();
+        for (id, window) in windows {
+            let slot = slots.entry(window.app).or_insert_with(|| Slot::Group {
+                app: window.app,
+                windows: Vec::new(),
+                focused: None,
+            });
+            if let Slot::Group { windows, focused, .. } = slot {
+                windows.push(*id);
+                if Some(*id) == self.focused { *focused = Some(*id); }
+            }
+        }
+        slots
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Slot {
+    /// A pinned application with no open window on this workspace.
+    Pin(AppId),
+
+    /// One button, regardless of how many windows this app owns.
+    Group {
+        app: AppId,
+        windows: Vec<WindowId>,
+        /// Absent when another group has focus.
+        focused: Option<WindowId>,
+    },
+}
+
+// Events and snapshots use the same identifiers throughout a session.
+// A reset invalidates all identifiers from the previous session.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::{empty_snapshot, two_windows};
+
+    #[test]
+    fn focus_survives_resync() {
+        let snapshot = two_windows();
+        let focused = snapshot.focused;
+        let mut model = BarModel::from_snapshot(snapshot.clone(), &[]);
+        assert!(focused.is_some());
+
+        model.apply(CompositorEvent::Snapshot(snapshot));
+        assert_eq!(model.focused, focused);
+        assert_eq!(model.windows.len(), 2);
+    }
+
+    #[test]
+    fn stale_handle_after_reset() {
+        let snapshot = two_windows();
+        let old = snapshot.focused;
+        let mut model = BarModel::from_snapshot(snapshot, &[]);
+        model.apply(CompositorEvent::Snapshot(empty_snapshot()));
+        model.apply(CompositorEvent::Focused { id: old });
+        assert_eq!(model.focused, None);
+    }
+}

@@ -154,14 +154,15 @@
 .chip { height: 28px; padding: 0 12px; border-radius: 99px; display: flex; align-items: center; gap: 6px; font-weight: 540; font-size: 12.5px; color: var(--ink-2); background: var(--fill-1); box-shadow: inset 0 0 0 1px var(--hairline); white-space: nowrap; }
 .chip.on { background: var(--ink); color: var(--paper); box-shadow: none; }
 .sec { padding: 14px 22px 6px; display: flex; align-items: center; }
+.lpanel .sec .label { color: var(--ink-2); }
 .grid { display: grid; grid-template-columns: repeat(7, 1fr); padding: 2px 12px 8px; row-gap: 2px; }
 .app { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0 9px; border-radius: 14px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 .app.on { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--hairline); }
 .app .app-icon { filter: drop-shadow(0 3px 5px #0F1A1433); }
 .res { margin: 0 10px; height: 46px; border-radius: 12px; display: flex; align-items: center; gap: 12px; padding: 0 12px; white-space: nowrap; }
 .res .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2); flex: none; }
-.res b { font-weight: 560; } .res small { color: var(--ink-3); font-size: 12.5px; margin-left: 8px; }
-.res .where { margin-left: auto; color: var(--ink-3); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.res b { font-weight: 560; } .res small { color: var(--ink-2); font-size: 12.5px; margin-left: 8px; }
+.res .where { margin-left: auto; color: var(--ink-2); font-size: 12px; display: flex; align-items: center; gap: 6px; }
 .res.on { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--hairline); }
 .res.sub { height: 38px; margin-left: 52px; gap: 10px; color: var(--ink); }
 .res.sub .i { color: var(--ink-2); }

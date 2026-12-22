@@ -1,0 +1,408 @@
+//! Run with ALDER_TEST_VTE=1 in a disposable Wayland session with SHELL=/bin/bash.
+//! This test takes over the session's clipboard. Ordinary CI uses the display-free tape.
+//! With ALDER_TEST_VTE_KEYS=1, type aé then Return after the clipboard round trip.
+use super::*;
+use alder_tokens::Tokens;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+pub(super) fn until(message: &str, ready: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !ready() {
+        assert!(Instant::now() < deadline, "timeout: {message}");
+        glib::MainContext::default().iteration(false);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn live_shell_on_disposable_display() {
+    if std::env::var("ALDER_TEST_VTE").as_deref() != Ok("1") {
+        return;
+    }
+    gtk::init().unwrap();
+    let tokens = Tokens::load().unwrap();
+    let mut grid = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let window = gtk::Window::new();
+    window.set_default_size(720, 400);
+    window.set_child(grid.widget().as_ref());
+    window.present();
+    grid.terminal.grab_focus();
+    until("mapped", || grid.terminal.is_mapped());
+    until("allocation", || {
+        grid.terminal.width() > 0 && grid.terminal.height() > 0
+    });
+    let settled = Instant::now();
+    until("stable", || settled.elapsed() >= Duration::from_millis(250));
+    live_search(&grid, &window);
+    super::marks::check_ranges(&grid.ledger);
+
+    let mut launch = Launch::shell();
+    launch.directory = Some("/tmp".into());
+    launch
+        .environment
+        .push(("ALDER_TEST_WORD".into(), "[alder]".into()));
+    launch.args = vec![
+        "-c".into(),
+        r#"
+        test "$PWD" = /tmp || exit 1
+        set -m
+        /bin/bash -c 'printf "\033]0;group ready\007"; read -r line' || exit 4
+        printf '%s\n' "$ALDER_TEST_WORD"
+        seq 1 100
+        printf '\033]0;ready\007\033]7;file:///tmp\007'
+        read -r -N 7 line
+        test "$line" = "$ALDER_TEST_WORD" || exit 2
+        if test "$ALDER_TEST_VTE_KEYS" = 1; then
+            printf '\033]0;type now\007'
+            read -r line
+            test "$line" = 'aé' || exit 3
+        fi
+        exit 7
+    "#
+        .into(),
+    ];
+    let reports = Rc::new(RefCell::new(Vec::new()));
+    let sink = reports.clone();
+    grid.spawn(launch, Rc::new(move |event| sink.borrow_mut().push(event)))
+        .unwrap();
+    until("foreground job", || {
+        reports
+            .borrow()
+            .contains(&Report::Title("group ready".into()))
+    });
+    assert!(matches!(grid.foreground(), Foreground::Group(_)));
+    grid.terminal.feed_child(b"\n");
+    until("title", || {
+        reports.borrow().contains(&Report::Title("ready".into()))
+    });
+    // The shell is executing a builtin read in its own group, not known idle.
+    assert_eq!(grid.foreground(), Foreground::Unknown);
+    until("directory", || {
+        reports
+            .borrow()
+            .contains(&Report::DirectoryUri(Some("file:///tmp".into())))
+    });
+    assert!(
+        !reports
+            .borrow()
+            .iter()
+            .any(|report| matches!(report, Report::Mark(_)))
+    );
+    let columns = grid.terminal.column_count();
+    window.set_default_size(480, 320);
+    until("resize", || grid.terminal.column_count() < columns);
+    grid.apply(Style::from_tokens(&tokens, true).unwrap());
+    assert!(grid.search("[alder]", Direction::Previous));
+    assert_eq!(
+        grid.terminal.text_selected(Format::Text).as_deref(),
+        Some("[alder]")
+    );
+    grid.copy();
+    grid.paste();
+    if std::env::var("ALDER_TEST_VTE_KEYS").as_deref() == Ok("1") {
+        until("keyboard prompt", || {
+            reports.borrow().contains(&Report::Title("type now".into()))
+        });
+        window.set_title(Some("type now"));
+    }
+    until("exit", || {
+        reports
+            .borrow()
+            .iter()
+            .any(|e| matches!(e, Report::Exited(_)))
+    });
+    let code = reports.borrow().iter().find_map(|event| match event {
+        Report::Exited(status) => status.code(),
+        _ => None,
+    });
+    assert_eq!(code, Some(7));
+    window.close();
+}
+
+/// #758: the words reach the child as an argument vector, with no shell between.
+#[test]
+fn live_command_on_disposable_display() {
+    if std::env::var("ALDER_TEST_VTE").as_deref() != Ok("1") {
+        return;
+    }
+    gtk::init().unwrap();
+    let tokens = Tokens::load().unwrap();
+    let mut grid = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let window = gtk::Window::new();
+    window.set_default_size(720, 400);
+    window.set_child(grid.widget().as_ref());
+    window.present();
+    until("mapped", || grid.terminal.is_mapped());
+    let command = alder_terminal_model::HostCommand::new(
+        [
+            "printf", "<%s>\\n", "$HOME", "a b;id", "*", "$(id)", "`id`", "",
+        ]
+        .map(String::from)
+        .into(),
+        Some("/tmp".into()),
+    )
+    .unwrap();
+    let reports = Rc::new(RefCell::new(Vec::new()));
+    let sink = reports.clone();
+    grid.spawn(
+        Launch::command(&command),
+        Rc::new(move |event| sink.borrow_mut().push(event)),
+    )
+    .unwrap();
+    until("exit", || {
+        reports
+            .borrow()
+            .iter()
+            .any(|e| matches!(e, Report::Exited(_)))
+    });
+    let code = reports.borrow().iter().find_map(|event| match event {
+        Report::Exited(status) => status.code(),
+        _ => None,
+    });
+    assert_eq!(code, Some(0));
+    until("output", || {
+        grid.terminal
+            .text_format(Format::Text)
+            .is_some_and(|text| text.contains("<>"))
+    });
+    let text = grid.terminal.text_format(Format::Text).unwrap();
+    let shown: Vec<&str> = text.lines().filter(|l| l.starts_with('<')).collect();
+    assert_eq!(
+        shown,
+        ["<$HOME>", "<a b;id>", "<*>", "<$(id)>", "<`id`>", "<>"]
+    );
+    window.close();
+
+    // A program that is not there is a failed start, reported, not a shell's "not found".
+    let mut missing = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let command =
+        alder_terminal_model::HostCommand::new(vec!["alder-no-such-program".into()], None).unwrap();
+    let reports = Rc::new(RefCell::new(Vec::new()));
+    let sink = reports.clone();
+    missing
+        .spawn(
+            Launch::command(&command),
+            Rc::new(move |event| sink.borrow_mut().push(event)),
+        )
+        .unwrap();
+    until("spawn failure", || {
+        reports.borrow().contains(&Report::SpawnFailed)
+    });
+}
+
+fn live_search(grid: &Grid, window: &gtk::Window) {
+    use crate::backend::search::{Query, find};
+    let source = grid.scrollback();
+    let search = |text: &str| {
+        glib::MainContext::default()
+            .block_on(find(
+                source.as_ref(),
+                Query {
+                    text: text.into(),
+                    case: true,
+                    regex: false,
+                },
+            ))
+            .unwrap()
+    };
+    let term = &grid.terminal;
+    let cols = term.column_count();
+    let rows = term.row_count();
+    let retained = rows + 12;
+    term.set_scrollback_lines(retained);
+    // Include leading blank lines at the head of a nonzero ring. Move the
+    // cursor up after writing to rule out deriving the base from its row.
+    let mut output = "old\r\n".repeat(100);
+    output.push_str("\r\n\r\n");
+    output.push_str("a界be\u{301}C\tend\r\n");
+    output.push_str(&"a".repeat(usize::try_from(cols).unwrap() - 2));
+    output.push_str("xyZW\r\nxy\r\nZW\r\n");
+    output.push_str(&"plain\r\n".repeat(usize::try_from(retained).unwrap() - 8));
+    output.push_str("last\x1b[3A");
+    let before = source.revision();
+    term.feed(output.as_bytes());
+    until("history", || source.revision() != before);
+    assert!(
+        term.cursor_position().1 > 100,
+        "rows {rows} cols {cols} cursor {:?}",
+        term.cursor_position()
+    );
+    let matches = search("xyZW");
+    assert_eq!(matches.rows, 100..100 + retained);
+    assert_eq!(matches.hits.len(), 1);
+    assert_eq!(matches.selected_row(), Some(103));
+    assert_eq!(matches.hits[0].len(), 2);
+    assert_eq!(matches.hits[0][1].bytes, 0..2);
+    assert_eq!(source.columns(102, 1..4), Some(1..3));
+    assert_eq!(source.columns(102, 6..8), Some(4..5));
+    assert_eq!(source.columns(102, 10..13), Some(8..11));
+    assert_eq!(search("old").hits.len(), 0);
+    assert_eq!(search("last").hits.len(), 1);
+    window.set_default_size(430, 320);
+    until("rewrap", || term.column_count() < cols);
+    assert_eq!(search("xyZW").hits.len(), 1);
+    let before = source.revision();
+    term.feed(b"updated");
+    until("updated", || source.revision() != before);
+    assert_eq!(search("updated").hits.len(), 1);
+    term.reset(true, true);
+    term.set_scrollback_lines(512);
+    window.set_default_size(720, 400);
+    until("restore", || term.column_count() == cols);
+}
+
+/// In a private Wayland session only. Type false, then `sleep .3; seq 1 65`,
+/// then `sleep 2`. No shell input is supplied by this test or by Terminal.
+#[test]
+fn live_profile_blocks_on_disposable_display() {
+    if std::env::var("ALDER_TEST_BLOCKS").as_deref() != Ok("1") {
+        return;
+    }
+    use alder_terminal_model::{
+        Command, Event, State, Target,
+        blocks::{Mark, Status},
+        step,
+    };
+    gtk::init().unwrap();
+    let mut grid = Grid::new(Style::from_tokens(&Tokens::load().unwrap(), false).unwrap());
+    let window = gtk::Window::new();
+    window.set_default_size(720, 400);
+    window.set_child(grid.widget().as_ref());
+    window.set_title(Some("Profile test"));
+    window.present();
+    grid.terminal.grab_focus();
+    let (state, Command::Start(id, _)) = step(State::default(), Event::NewTab(Target::Host)) else {
+        panic!()
+    };
+    let state = RefCell::new(state);
+    let ledger = grid.ledger.clone();
+    let observed = Rc::new(RefCell::new(Vec::new()));
+    let record = observed.clone();
+    let mut launch = Launch::shell();
+    launch.args = vec![
+        "--noprofile".into(),
+        "--rcfile".into(),
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../image/rootfs/etc/profile.d/zz-alder-prompt.sh"
+        )
+        .into(),
+        "-i".into(),
+    ];
+    launch
+        .environment
+        .push(("HISTFILE".into(), "/dev/null".into()));
+    grid.spawn(
+        launch,
+        Rc::new(move |report| {
+            if let Report::Mark(mark) = report {
+                let (next, command) = step(state.take(), Event::Mark(id, mark));
+                state.replace(next);
+                if let Command::Completed(_, block) = command {
+                    ledger.complete(block);
+                }
+                record.borrow_mut().push(mark);
+            }
+        }),
+    )
+    .unwrap();
+    until("first prompt", || observed.borrow().contains(&Mark::Prompt));
+    until("three commands", || {
+        observed
+            .borrow()
+            .iter()
+            .filter(|m| matches!(m, Mark::End { .. } | Mark::Coalesced(_)))
+            .count()
+            >= 3
+    });
+    let (_, spans) = grid.ledger.spans().unwrap();
+    assert_eq!(spans.len(), 3, "marks: {:?}", observed.borrow());
+    assert_eq!(spans[0].block.status, Some(Status(1)));
+    assert!(!spans[0].copy);
+    let output = grid.ledger.output(&spans[1]).unwrap();
+    assert!(output.lines().eq((1..=65).map(|n| n.to_string())));
+    assert!(spans[2].block.time_label().is_some());
+    let cols = grid.terminal.column_count();
+    window.set_default_size(450, 320);
+    until("rewrap", || grid.terminal.column_count() < cols);
+    assert!(grid.ledger.spans().is_none());
+    assert!(grid.ledger.output(&spans[1]).is_none());
+    window.close();
+}
+
+/// In an isolated Wayland session. With ALDER_TEST_PATH_CLICK also set,
+/// Ctrl+click the first token after its tooltip appears. Never starts an app.
+#[test]
+fn live_paths_on_disposable_display() {
+    if std::env::var("ALDER_TEST_PATHS").as_deref() != Ok("1") {
+        return;
+    }
+    use alder_apps::{
+        door::{Door, FileAt, Position},
+        open::{FakeLauncher, Launch},
+    };
+    use groves_core::{kernel::GroveName, location::Place};
+    gtk::init().unwrap();
+    let tokens = Tokens::load().unwrap();
+    let grid = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let window = gtk::Window::new();
+    window.set_default_size(720, 400);
+    let layer = gtk::Overlay::new();
+    let term = &grid.terminal;
+    layer.set_child(Some(term));
+    window.set_child(Some(&layer));
+    let launcher = FakeLauncher::new();
+    let sink = launcher.clone();
+    let place = Place::Grove(GroveName::parse("work").unwrap());
+    let hit = crate::paths::connect(
+        &grid,
+        term.upcast_ref(),
+        place,
+        true,
+        &tokens,
+        Some(Rc::new(move |handoff| assert!(handoff.deliver(&sink)))),
+    )
+    .unwrap();
+    window.present();
+    until("mapped", || term.width() > 0 && term.is_mapped());
+    let settled = Instant::now();
+    until("stable", || settled.elapsed() >= Duration::from_millis(250));
+    let columns = usize::try_from(term.column_count()).unwrap();
+    let output = format!(
+        "\x1b]7;file://work/home/rowan/Groves/work/alder\x07src/preview.rs:112:21\r\n\
+         https://example.invalid/src/x.rs:9\r\n\
+         \x1b]8;;https://example.invalid\x07src/x.rs:9\x1b]8;;\x07\r\n\
+         https://example.invalid/{}src/x.rs:9\r\n\
+         bad.rs:12:3:4\r\n",
+        "a".repeat(columns - "https://example.invalid/".len())
+    );
+    term.feed(output.as_bytes());
+    until("diagnostic", || term.cursor_position().1 >= 6);
+    let x = term.char_width() as f64;
+    let y = term.char_height() as f64;
+    assert!(hit(x, y / 2.0).unwrap().path().ends_with("src/preview.rs"));
+    assert!(hit(x * 30.0, y * 1.5).is_none());
+    assert!(term.check_hyperlink_at(x, y * 2.5).is_some());
+    assert!(hit(x, y * 2.5).is_none());
+    assert!(hit(x, y * 4.5).is_none(), "wrapped URI suffix");
+    assert!(hit(x, y * 5.5).is_none(), "malformed diagnostic");
+    assert!(launcher.launched().is_empty());
+    if std::env::var("ALDER_TEST_PATH_CLICK").as_deref() == Ok("1") {
+        window.set_title(Some("Ready for Ctrl+click"));
+        until("Ctrl+click", || !launcher.launched().is_empty());
+        assert_eq!(
+            launcher.launched(),
+            [Launch::Door(Door::Editor(vec![FileAt {
+                path: "/home/rowan/Groves/work/alder/src/preview.rs".into(),
+                at: Position::new(112, Some(21)),
+            }]))]
+        );
+    }
+    term.feed(b"\x1b]7;file://remote.invalid/home/rowan/Groves/work/alder\x07");
+    until("remote directory invalidates the target", || {
+        hit(x, y / 2.0).is_none()
+    });
+    window.close();
+}

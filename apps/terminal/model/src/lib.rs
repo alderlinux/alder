@@ -1,14 +1,31 @@
 //! Terminal's toolkit-free window model. Only the driver starts a session; the reducer
 //! knows a target by its supplied identity and presentation, not how to reach it.
 
+pub mod blocks;
+mod close;
+mod command;
+pub mod commands;
+pub mod settings;
+use close::Scope;
+pub use close::{CloseId, Foreground};
+use command::Run;
+pub use command::{CommandError, Exit, HostCommand};
 pub mod fixtures;
+mod grove;
+mod menu;
+pub mod paths;
+pub use menu::{MenuGrove, MenuKey};
+mod splits;
+pub use splits::{Direction, Divider, DividerId, Placement, Share};
 mod tree;
 mod view;
 use alder_view::{Dye, Monogram, Text};
+use groves_core::kernel::GroveName;
+use groves_core::port::{GroveInfo, GroveState, PortError};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 pub use tree::Tree;
-pub use view::{TabView, WindowView, view};
+pub use view::{PaneView, TabView, WindowView, view};
 
 /// Stable within this window, including across closes and delayed backend events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -25,8 +42,8 @@ pub enum Target {
     /// A named grove. No host path or command is derived here.
     Grove {
         /// Name supplied by Groves.
-        name: Text,
-        /// Distribution's letter.
+        name: GroveName,
+        /// Grove monogram.
         monogram: Monogram,
         /// Token for the grove's colour.
         dye: Dye,
@@ -42,7 +59,7 @@ pub enum Axis {
     Vertical,
 }
 
-/// What a hidden tab places after its title.
+/// Activity across all the sessions of a tab.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Activity {
     /// No mark.
@@ -50,6 +67,8 @@ pub enum Activity {
     Quiet,
     /// Activity dot.
     Running,
+    /// Output arrived while the tab was hidden.
+    Unseen,
     /// Completed in the background; cleared when the tab is visited.
     Finished,
 }
@@ -65,13 +84,36 @@ pub struct Session {
     pub title: Text,
     /// Last reported directory, in the target's namespace.
     pub directory: Option<PathBuf>,
+    /// Waiting for Groves, before a child can receive input.
+    waiting: Option<grove::Wait>,
+    selection: menu::Selection,
+    /// A command started in this pane and has not finished yet.
+    pub running: bool,
+    phase: blocks::Phase,
+    /// Started from the command line (#758): kept, with its status, after the child ends.
+    run: Option<Run>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Tab {
     root: Tree,
     selected: PaneId,
-    activity: Activity,
+    unseen_output: bool,
+    unseen_finish: bool,
+}
+
+impl Tab {
+    fn activity(&self) -> Activity {
+        if self.root.any_running() {
+            Activity::Running
+        } else if self.unseen_finish {
+            Activity::Finished
+        } else if self.unseen_output {
+            Activity::Unseen
+        } else {
+            Activity::Quiet
+        }
+    }
 }
 
 /// Tabs in insertion order. Each remembers its selected leaf; only the active tab has focus.
@@ -80,13 +122,24 @@ pub struct State {
     tabs: BTreeMap<TabId, Tab>,
     active: Option<TabId>,
     sequence: u64,
-    groves: Vec<Target>,
+    close_sequence: u64,
+    question: Option<close::Question>,
+    groves: Vec<MenuGrove>,
+    notify_after: Option<std::time::Duration>,
 }
 
 impl State {
-    /// New-tab targets in supplied grove order, then the host, even with no groves.
+    /// How long a command must have run before a hidden tab's finish is worth a notification
+    /// (`commands.notify-after`). Takes effect for the next command that ends.
+    pub fn set_notify_after(&mut self, after: std::time::Duration) {
+        self.notify_after = Some(after);
+    }
+    /// New-tab targets in menu order, then the host, even with no groves.
     pub fn targets(&self) -> impl Iterator<Item = &Target> {
-        self.groves.iter().chain(std::iter::once(&Target::Host))
+        self.groves
+            .iter()
+            .map(|row| &row.target)
+            .chain(std::iter::once(&Target::Host))
     }
     /// The focused leaf across the entire window.
     pub fn focused(&self) -> Option<PaneId> {
@@ -95,6 +148,10 @@ impl State {
     /// The layout and sessions of one tab, independent of its visibility.
     pub fn tree(&self, id: TabId) -> Option<&Tree> {
         self.tabs.get(&id).map(|t| &t.root)
+    }
+    /// How the command given on the command line ended, once it has.
+    pub fn exit(&self, id: PaneId) -> Option<Exit> {
+        self.tabs.values().find_map(|t| t.root.get(id))?.run?.exit
     }
     fn owner(&self, id: PaneId) -> Option<TabId> {
         self.tabs
@@ -109,9 +166,8 @@ impl State {
     fn activate(&mut self, id: TabId) {
         if let Some(t) = self.tabs.get_mut(&id) {
             self.active = Some(id);
-            if t.activity == Activity::Finished {
-                t.activity = Activity::Quiet;
-            }
+            t.unseen_finish = false;
+            t.unseen_output = false;
         }
     }
     fn after_close(&mut self, id: TabId) -> Command {
@@ -133,12 +189,89 @@ impl State {
             Command::None
         }
     }
+    fn remove_pane(&mut self, id: PaneId) -> Command {
+        if let Some(owner) = self.owner(id)
+            && let Some(tab) = self.tabs.remove(&owner)
+        {
+            let Some((root, neighbour)) = tab.root.without(id) else {
+                return self.after_close(owner);
+            };
+            let selected = if tab.selected == id {
+                neighbour
+            } else {
+                tab.selected
+            };
+            self.tabs.insert(
+                owner,
+                Tab {
+                    root,
+                    selected,
+                    unseen_output: tab.unseen_output,
+                    unseen_finish: tab.unseen_finish,
+                },
+            );
+        }
+        Command::None
+    }
+    fn exited(&mut self, id: PaneId, exit: Exit) -> Command {
+        let Some(owner) = self.owner(id) else {
+            return Command::None;
+        };
+        let active = self.active == Some(owner);
+        let Some(tab) = self.tabs.get_mut(&owner) else {
+            return Command::None;
+        };
+        let Some(session) = tab.root.get_mut(id) else {
+            return Command::None;
+        };
+        let Some(run) = session.run.as_mut() else {
+            return self.remove_pane(id);
+        };
+        run.exit.get_or_insert(exit);
+        session.running = false;
+        if !active {
+            tab.unseen_finish = true;
+        }
+        Command::None
+    }
     fn event(&mut self, event: Event) -> Command {
+        self.advance(event, &BTreeMap::new())
+    }
+    fn advance(&mut self, event: Event, jobs: &BTreeMap<PaneId, Foreground>) -> Command {
+        let before = self.focused();
+        let command = self.reduce(event, jobs);
+        self.invalidate_close(before);
+        command
+    }
+    fn reduce(&mut self, event: Event, jobs: &BTreeMap<PaneId, Foreground>) -> Command {
         match event {
             Event::Started => (),
-            Event::TargetsChanged(targets) => {
-                self.groves = targets.into_iter().filter(|t| *t != Target::Host).collect()
+            Event::TargetsChanged(targets) => self.groves = menu::ordered(targets),
+            Event::ChooseHost => return self.explicit_tab(Target::Host),
+            Event::ChooseGrove(name) => return Command::ReadGrove(name, Placement::Tab),
+            Event::GroveRead(name, place, rows) => return self.choose(name, place, rows),
+            Event::SplitCurrent(axis) => return self.split_choice(axis, None),
+            Event::SplitGrove(name, axis) => return self.split_choice(axis, Some(name)),
+            Event::CloseFocused => {
+                return self.request_close(self.focused().map_or(Scope::Window, Scope::Pane), jobs);
             }
+            Event::MoveFocus(direction) => {
+                if let Some(tab) = self.active.and_then(|id| self.tabs.get_mut(&id))
+                    && let Some(id) = tab.root.neighbour(tab.selected, direction)
+                {
+                    tab.selected = id;
+                }
+            }
+            Event::Resize(id, share) => {
+                self.tabs.values_mut().any(|tab| tab.root.resize(id, share));
+            }
+            Event::ShowMenu => return Command::ShowMenu,
+            Event::OpenGroves => return Command::OpenGroves,
+            Event::NewDefaultTab => return Command::ReadDefault,
+            Event::DefaultRead(answer) => return self.open_default(answer),
+            Event::GroveStatus(id, status) => return self.grove_status(id, status, false),
+            Event::GroveDeadline(id, status) => return self.grove_status(id, status, true),
+            Event::SpawnFailed(id) => return self.spawn_failed(id),
             Event::NewTab(target) => {
                 let Some(id) = self.fresh() else {
                     return Command::IdExhausted;
@@ -149,7 +282,8 @@ impl State {
                     Tab {
                         root: Tree::Pane(session),
                         selected: id,
-                        activity: Activity::Quiet,
+                        unseen_output: false,
+                        unseen_finish: false,
                     },
                 );
                 self.activate(TabId(id));
@@ -163,39 +297,61 @@ impl State {
                     return Command::IdExhausted;
                 };
                 if let Some(tab) = self.tabs.get_mut(&owner) {
-                    tab.root.split(pane, axis, Session::new(id, target.clone()));
+                    let mut session = Session::new(id, target.clone());
+                    session.selection = menu::Selection::Explicit(None);
+                    tab.root.split(pane, axis, session);
                     tab.selected = id;
                     self.activate(owner);
                     return Command::Start(id, target);
                 }
             }
-            Event::CloseTab(id) => {
-                if self.tabs.remove(&id).is_some() {
-                    return self.after_close(id);
-                }
-            }
-            Event::ClosePane(id) | Event::SessionExited(id) => {
-                if let Some(owner) = self.owner(id)
-                    && let Some(tab) = self.tabs.remove(&owner)
-                {
-                    let Some(root) = tab.root.without(id) else {
-                        return self.after_close(owner);
-                    };
-                    let selected = if tab.selected == id {
-                        root.first().id
+            Event::PreviousTab | Event::NextTab => {
+                use std::ops::Bound::{Excluded, Unbounded};
+                if let Some(id) = self.active {
+                    let neighbour = if event == Event::NextTab {
+                        self.tabs
+                            .range((Excluded(id), Unbounded))
+                            .next()
+                            .or_else(|| self.tabs.first_key_value())
                     } else {
-                        tab.selected
+                        self.tabs
+                            .range(..id)
+                            .next_back()
+                            .or_else(|| self.tabs.last_key_value())
                     };
-                    self.tabs.insert(
-                        owner,
-                        Tab {
-                            root,
-                            selected,
-                            activity: tab.activity,
-                        },
-                    );
+                    if let Some((&other, _)) = neighbour {
+                        self.activate(other);
+                    }
                 }
             }
+            Event::CloseCurrent => {
+                return self.request_close(self.active.map_or(Scope::Window, Scope::Tab), jobs);
+            }
+            Event::CloseTab(id) => return self.request_close(Scope::Tab(id), jobs),
+            Event::ClosePane(id) => return self.request_close(Scope::Pane(id), jobs),
+            Event::CloseWindow => return self.request_close(Scope::Window, jobs),
+            Event::CloseAnswered(id, action) => return self.answer_close(id, action, jobs),
+            Event::SessionExited(id) => return self.remove_pane(id),
+            Event::RunCommand(command) => {
+                let Some(id) = self.fresh() else {
+                    return Command::IdExhausted;
+                };
+                let mut session = Session::new(id, Target::Host);
+                session.title = Text::new(command.name());
+                session.run = Some(Run::default());
+                self.tabs.insert(
+                    TabId(id),
+                    Tab {
+                        root: Tree::Pane(session),
+                        selected: id,
+                        unseen_output: false,
+                        unseen_finish: false,
+                    },
+                );
+                self.activate(TabId(id));
+                return Command::Run(id, command);
+            }
+            Event::Exited(id, exit) => return self.exited(id, exit),
             Event::FocusTab(id) => self.activate(id),
             Event::FocusPane(id) => {
                 if let Some(owner) = self.owner(id)
@@ -215,17 +371,35 @@ impl State {
                     session.directory = Some(dir);
                 }
             }
+            Event::Output(id) => {
+                if let Some(owner) = self.owner(id)
+                    && self.active != Some(owner)
+                    && let Some(tab) = self.tabs.get_mut(&owner)
+                {
+                    tab.unseen_output = true;
+                }
+            }
+            Event::DirectoryCleared(id) => {
+                if let Some(session) = self.session_mut(id) {
+                    session.directory = None;
+                }
+            }
+            Event::Mark(id, mark) => {
+                if let Some(block) =
+                    self.mark(id, mark, self.notify_after.unwrap_or(blocks::NOTIFY_AFTER))
+                {
+                    return Command::Completed(id, block);
+                }
+            }
             Event::CommandStarted(id) | Event::CommandFinished(id) => {
                 if let Some(owner) = self.owner(id)
                     && let Some(tab) = self.tabs.get_mut(&owner)
+                    && let Some(session) = tab.root.get_mut(id)
                 {
-                    tab.activity = if matches!(event, Event::CommandStarted(_)) {
-                        Activity::Running
-                    } else if self.active != Some(owner) {
-                        Activity::Finished
-                    } else {
-                        Activity::Quiet
-                    };
+                    session.running = matches!(event, Event::CommandStarted(_));
+                    if !session.running && self.active != Some(owner) {
+                        tab.unseen_finish = true;
+                    }
                 }
             }
         }
@@ -242,6 +416,34 @@ impl Session {
             target,
             title: Text::new(""),
             directory: None,
+            waiting: None,
+            selection: menu::Selection::Automatic,
+            running: false,
+            phase: blocks::Phase::default(),
+            run: None,
+        }
+    }
+
+    /// The title the shell reported, without the grove's name when it leads: the chip beside the
+    /// title already says it.
+    fn reported_title(&self) -> &str {
+        let title = self.title.as_str();
+        let Target::Grove { name, .. } = &self.target else {
+            return title;
+        };
+        title
+            .strip_prefix(name.as_str())
+            .and_then(|rest| rest.strip_prefix(':'))
+            .map_or(title, str::trim_start)
+    }
+
+    /// The title, followed by how a command's child ended once it has.
+    fn shown_title(&self) -> Text {
+        let title = self.reported_title();
+        match self.run.and_then(|run| run.exit) {
+            Some(exit) if title.is_empty() => Text::new(exit.label()),
+            Some(exit) => Text::new(format!("{title} ({})", exit.label())),
+            None => Text::new(title),
         }
     }
 }
@@ -251,12 +453,52 @@ impl Session {
 pub enum Event {
     /// Window activation; does not implicitly start a shell.
     Started,
-    /// Replace the available grove targets, preserving their supplied order.
-    TargetsChanged(Vec<Target>),
+    /// Replace the menu snapshot, leaving existing sessions alone.
+    TargetsChanged(Vec<GroveInfo>),
+    /// Explicit request for the host.
+    ChooseHost,
+    /// The menu or a shortcut selected this grove by name.
+    ChooseGrove(GroveName),
+    /// Current port rows for a named choice; an unavailable service yields no rows.
+    GroveRead(GroveName, Placement, Vec<GroveInfo>),
+    /// Open the chooser from the keyboard.
+    ShowMenu,
+    /// Hand off creation to Groves.
+    OpenGroves,
+    /// Open a window's first tab or another tab without specifying a place.
+    NewDefaultTab,
+    /// Answer to one new tab request, never cached as a preference.
+    DefaultRead(Result<Option<GroveInfo>, PortError>),
+    /// Start progress for this pending pane. None means failure or removal.
+    GroveStatus(PaneId, Option<GroveState>),
+    /// Last check before giving up, in case a change notification was lost.
+    GroveDeadline(PaneId, Option<GroveState>),
+    /// No child was started. A child that ran and exited is SessionExited instead.
+    SpawnFailed(PaneId),
     /// Append and activate a tab.
     NewTab(Target),
+    /// Cycle in display order, wrapping at either end.
+    NextTab,
+    /// Cycle in reverse display order.
+    PreviousTab,
+    /// Ask to close the whole window, including hidden tabs.
+    CloseWindow,
+    /// The action returned by one particular close dialog.
+    CloseAnswered(CloseId, alder_view::ActionId),
+    /// Remove the tab that owns focus.
+    CloseCurrent,
     /// Remove a tab and every session it owns.
     CloseTab(TabId),
+    /// Close only the selected pane, or its tab if it is the last.
+    CloseFocused,
+    /// Move to an adjacent pane in the current tab.
+    MoveFocus(Direction),
+    /// Dragged the separator between two subtrees.
+    Resize(DividerId, Share),
+    /// Split in the focused target, revalidating any grove.
+    SplitCurrent(Axis),
+    /// Split in a grove chosen from the menu.
+    SplitGrove(GroveName, Axis),
     /// Close a single session.
     ClosePane(PaneId),
     /// Split a leaf and focus the new session.
@@ -276,8 +518,19 @@ pub enum Event {
     Title(PaneId, Text),
     /// A session reported its working directory.
     Directory(PaneId, PathBuf),
+    /// The session no longer reports a local directory.
+    DirectoryCleared(PaneId),
+    /// The grid received output.
+    Output(PaneId),
     /// The session ended: remove its pane.
     SessionExited(PaneId),
+    /// Open a tab on the host that runs the caller's own command (#758). Never offered by
+    /// the palette or the menu, and never built from a place, a folder or a door.
+    RunCommand(HostCommand),
+    /// The child ended. A shell's pane goes; a command's pane stays, saying how it ended.
+    Exited(PaneId, Exit),
+    /// An observed shell-property batch from one session.
+    Mark(PaneId, blocks::Mark),
     /// Shell integration reported activity.
     CommandStarted(PaneId),
     /// Shell integration reported completion.
@@ -288,17 +541,45 @@ pub enum Event {
 pub enum Command {
     /// No further work.
     None,
+    /// Revalidate the selected name, not its former position.
+    ReadGrove(GroveName, Placement),
+    /// Present the same chooser as the arrow button.
+    ShowMenu,
+    /// Ask the launcher to open Groves.
+    OpenGroves,
+    /// An explicit choice failed; do not substitute another session.
+    Notice(Text),
+    /// Ask Groves for the current default.
+    ReadDefault,
+    /// Subscribe to the named grove and recheck it, closing the lookup/watch race.
+    WatchGrove(PaneId, GroveName),
+    /// Ask Groves to start the watched grove once.
+    StartGrove(PaneId),
     /// Start a backend session reporting events with this pane's id.
     Start(PaneId, Target),
-    /// The last tab was closed.
+    /// Start the caller's command on the host in this pane, as its argument vector.
+    Run(PaneId, HostCommand),
+    /// Associate completion with backend rows and deliver any one-shot notification.
+    Completed(PaneId, blocks::Block),
+    /// The window was closed explicitly or its last tab was removed.
     CloseWindow,
     /// There is no unused pane identity left.
     IdExhausted,
 }
 
 /// Advance one event; no backend, toolkit, clock or filesystem is consulted.
-pub fn step(mut state: State, event: Event) -> (State, Command) {
-    let command = state.event(event);
+pub fn step(state: State, event: Event) -> (State, Command) {
+    step_with_foregrounds(state, event, &BTreeMap::new())
+}
+
+/// Supply fresh evidence on both a close and its answer. Missing observations
+/// (including every live pane in `step`) are unknown, never idle.
+pub fn step_with_foregrounds(
+    mut state: State,
+    event: Event,
+    jobs: &BTreeMap<PaneId, Foreground>,
+) -> (State, Command) {
+    let command = state.advance(event, jobs);
     (state, command)
 }
 

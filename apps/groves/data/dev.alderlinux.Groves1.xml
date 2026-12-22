@@ -18,11 +18,12 @@
 <node>
   <interface name="dev.alderlinux.Groves1">
     <!--
-      The interface version: 3. Version 2 removed OpenEditor (#476): opening VS Code in a grove is
+      The interface version: 4. Version 2 removed OpenEditor (#476): opening VS Code in a grove is
       alder-apps' job, for every app. A caller of version 1 that still calls it gets
       org.freedesktop.DBus.Error.UnknownMethod, like any method that does not exist; nothing else
-      changed. Version 3 added Resources and ResourcesChanged (#349), for Monitor. Read Version
-      before relying on a method added later.
+      changed. Version 3 added Resources and ResourcesChanged (#349), for Monitor. Version 4 added Snapshot, StartJob, StopJob, CreateCurated, Cancel,
+      SetDefault and Changed (#958), served by the service host only. Read Version before relying on
+      a method added later.
     -->
     <property name="Version" type="u" access="read"/>
 
@@ -118,6 +119,102 @@
     <method name="Resources">
       <arg name="groves" type="a(ssut)" direction="out"/>
     </method>
+
+    <!--
+      Since version 4. One revision of the service's state: (epoch, revision, readiness, cause,
+      rows, jobs, finished).
+
+        epoch      the owner's epoch (the runtime lock's holder number). A different epoch is a
+                   different owner: job serials of one are not the other's, and revisions restart.
+        revision   advances whenever anything below changes: readiness, a row, the default, a
+                   job's admission, step, cancellation request or end, a record's expiry.
+        readiness  "starting" (Podman not read yet: the rows are not known and List says
+                   nothing), "ready" (the rows, empty or not, are the truth) or "failed" (Podman
+                   could not be reached; cause is the diagnosis). More words may be added;
+                   an unknown one is not acted on.
+        cause      words for "failed", "" otherwise.
+        rows       (name, image, state, updates, is_default, kind, pin) in List's order. kind is
+                   "managed" or "adopted". pin is "GROVE_ID:CONTAINER_ID" for a managed grove,
+                   "adopted:CONTAINER_ID" for an adopted box, "" when it has no container. Rows are
+                   empty unless readiness is "ready".
+        jobs       active jobs: (serial, operation, target, phase, step, detail, done, total,
+                   cancellable, cancel_requested). operation: "start", "stop", "create". phase:
+                   "running", "verifying", "cancelling". done counts steps measured so far; total
+                   is 0 when unknown. There is never a percentage.
+        finished   recent outcomes, kept in memory for the service's idle interval:
+                   (serial, operation, target, result, step, code, message). result: "success",
+                   "failure" or "cancelled". code of a failure: "engine", "not-observed",
+                   "replaced", "unknown" or "store".
+    -->
+    <method name="Snapshot">
+      <arg name="epoch" type="t" direction="out"/>
+      <arg name="revision" type="t" direction="out"/>
+      <arg name="readiness" type="s" direction="out"/>
+      <arg name="cause" type="s" direction="out"/>
+      <arg name="rows" type="a(sssibss)" direction="out"/>
+      <arg name="jobs" type="a(tsssssttbb)" direction="out"/>
+      <arg name="finished" type="a(tssssss)" direction="out"/>
+    </method>
+
+    <!--
+      Since version 4. Start the grove called name and return the job. expect is the pin the
+      caller selected ("" to select by name now). Success is observed, not acknowledged: the job
+      ends successfully only when a fresh reading of Podman finds that container running. Asking
+      again while it runs returns the same job. Errors: NotFound, NotReady, and Refused for a
+      grove made again since it was selected or busy with other work.
+    -->
+    <method name="StartJob">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="expect" type="s" direction="in"/>
+      <arg name="epoch" type="t" direction="out"/>
+      <arg name="serial" type="t" direction="out"/>
+    </method>
+
+    <!-- Since version 4. As StartJob, for stopping: success is a fresh reading that finds it stopped. -->
+    <method name="StopJob">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="expect" type="s" direction="in"/>
+      <arg name="epoch" type="t" direction="out"/>
+      <arg name="serial" type="t" direction="out"/>
+    </method>
+
+    <!--
+      Since version 4. Make a grove from a catalogue key (ubuntu, fedora, arch, debian,
+      opensuse, alpine) with the create card's defaults, and return the job. It never replaces:
+      a name in use, or a container of that name that is not Groves', is NameTaken. An unknown key
+      or name is Refused. This is not Rebuild, which keeps its own meaning for Home backup.
+    -->
+    <method name="CreateCurated">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="key" type="s" direction="in"/>
+      <arg name="epoch" type="t" direction="out"/>
+      <arg name="serial" type="t" direction="out"/>
+    </method>
+
+    <!--
+      Since version 4. Ask for a job to be cancelled. A request, not a completion: the job ends
+      "cancelled" only when its own effect says so. Only creation can be cancelled, and only
+      before it is committed. NotFound for a job this owner does not know (an epoch that is not
+      its own included), Refused for one that ended or cannot be cancelled.
+    -->
+    <method name="Cancel">
+      <arg name="epoch" type="t" direction="in"/>
+      <arg name="serial" type="t" direction="in"/>
+    </method>
+
+    <!--
+      Since version 4. Choose the grove new terminal tabs open in; an empty name clears it. expect
+      is as in StartJob. Replies after the choice is stored.
+    -->
+    <method name="SetDefault">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="expect" type="s" direction="in"/>
+    </method>
+
+    <!-- Since version 4. What Snapshot returns changed; the argument is the new revision. -->
+    <signal name="Changed">
+      <arg name="revision" type="t"/>
+    </signal>
 
     <!-- A grove appeared or its state or update count changed. -->
     <signal name="GroveChanged">
