@@ -376,6 +376,13 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
     } else {
         String::new()
     };
+    // The app grid lies straight on the desk, so without blur a dim leaves the window behind it as
+    // sharp as its own icons (#1471): the backdrop is then opaque, the dark solid the text is for.
+    let fs_veil = if blur {
+        rgba_alpha(p, "shadow", 0.58)
+    } else {
+        rgba(t.dark.get("solid-panel"))
+    };
     format!(
         "
 /* The centred launcher: a veil over the desk, one frosted panel, radius sheet. */
@@ -436,7 +443,6 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 window.alder-bar .tb-btn.pressed {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
 ",
         veil = rgba_alpha(p, "shadow", 0.22),
-        fs_veil = rgba_alpha(p, "shadow", 0.58),
         cell_w = t.shell("grid-cell-width"),
         // The mock's cell is its height with the padding in it; GTK adds the padding to the minimum.
         cell_min_h = t.shell("grid-cell-height") - 14.0,
@@ -559,6 +565,26 @@ mod tests {
             let prefix = format!("{selector} {{");
             let rule = css.lines().find(|line| line.starts_with(&prefix)).unwrap();
             assert!(rule.contains("-gtk-icon-shadow: "), "{rule}");
+        }
+    }
+
+    #[test]
+    fn the_app_grid_is_opaque_without_blur_and_a_dim_with_it() {
+        let t = Tokens::load().unwrap();
+        let solid = t.dark.get("solid-panel");
+        for p in [&t.light, &t.dark] {
+            for (blur, veil) in [(false, rgba(solid)), (true, rgba_alpha(p, "shadow", 0.58))] {
+                let css = shell_stylesheet(&t, p, blur);
+                let rule = format!(".fsveil {{ background: {veil};");
+                assert!(css.lines().any(|line| line.starts_with(&rule)), "{rule}");
+            }
+        }
+        // Nothing shows through, and the grid's text reads on it, chosen tile included.
+        assert_eq!(composite(solid, t.light.get("paper")), solid);
+        let chosen = composite(t.dark.get("fill-3"), solid);
+        // A chosen chip or tile is written in the first ink; the second is only on the backdrop.
+        for (ink, bg) in [("ink", solid), ("ink-2", solid), ("ink", chosen)] {
+            assert!(contrast(t.dark.get(ink), bg) >= 4.5, "{ink} on {bg:?}");
         }
     }
 
