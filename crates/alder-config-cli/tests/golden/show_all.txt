@@ -23,6 +23,8 @@ pins = ["org.kde.dolphin", "firefox"]
 
 # backup.toml
 
+# apps/editor.toml
+
 # apps/files.toml
 
 # apps/terminal.toml

@@ -178,6 +178,21 @@ folders = []
 | `exclude.rules` | list of one of `caches`, `trash`, `tagged_cache_folders`, `node_modules`, `flatpak_apps` | `["caches", "trash", "tagged_cache_folders", "node_modules", "flatpak_apps"]` | What is left out of the backup, by rule. |  |
 | `exclude.folders` | list of path (empty means none) | `[]` | Folders of your own to leave out, from your home folder (such as "/Videos"). |  |
 
+## apps/editor.toml
+
+`~/.config/alder/apps/editor.toml`. A complete file, every key at its default:
+
+```toml
+[files]
+save_as_you_type = true
+keep_untitled = true
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `files.save_as_you_type` | true or false | `true` | Write a file a moment after you stop typing. Off: Ctrl+S saves, and drafts still keep your text. |  |
+| `files.keep_untitled` | true or false | `true` | Keep documents that have no file when Editor quits. |  |
+
 ## apps/files.toml
 
 `~/.config/alder/apps/files.toml`. A complete file, every key at its default:

@@ -1,7 +1,7 @@
 //! Editor's side of the file operations: what goes in and out of a buffer, the one save
 //! protocol (`alder_fileops::save`), and the watches that report a change on disk. Nothing here
 //! touches GTK, so all of it is tested on `MemFs` and on real files.
-use alder_editor_model::{DocumentId, Event, RequestId, State};
+use alder_editor_model::{Command, DocumentId, Event, RequestId, State};
 use alder_fileops::{
     FsError, Path, Stamp, Subscription, Tree, Watch,
     save::{self, SaveError},
@@ -65,6 +65,7 @@ pub fn encode(text: &str, eol: Eol) -> Vec<u8> {
     }
 }
 
+#[cfg(test)]
 /// A file read with the stamp it had.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opened {
@@ -73,6 +74,7 @@ pub struct Opened {
     pub content: Decoded,
 }
 
+#[cfg(test)]
 pub fn open<T: Tree>(tree: &T, path: &Path) -> Result<Opened, FsError> {
     let loaded = save::load(tree, path)?;
     Ok(Opened {
@@ -92,6 +94,16 @@ pub fn real_path(path: &std::path::Path) -> Result<Path, String> {
     })?;
     let text = resolved.to_str().ok_or("its name is not text")?;
     Path::parse(text).map_err(|e| e.to_string())
+}
+
+/// A Save As destination: the folder's links are resolved; the file need not exist. A link
+/// at the file itself is followed to what it names.
+pub fn destination(path: &std::path::Path) -> Option<Path> {
+    if let Ok(real) = real_path(path) {
+        return Some(real);
+    }
+    let folder = std::fs::canonicalize(path.parent()?).ok()?;
+    Path::parse(folder.join(path.file_name()?).to_str()?).ok()
 }
 
 /// What a write did.
@@ -133,16 +145,24 @@ pub fn reason(error: &FsError) -> &'static str {
 
 /// Feeds a write's outcome back to the model. `at_origin`: the write was aimed at the
 /// document's confirmed file (not a Save As elsewhere), so what it found there is news about
-/// that file. Returns what to tell the person, if the banner does not already.
+/// that file. Returns what the model asks for next, and what to tell the person if the banner
+/// does not already.
 pub fn settle(
     state: State,
     id: DocumentId,
     request: RequestId,
     at_origin: bool,
     wrote: Wrote,
-) -> (State, Option<String>) {
-    let step = |state, event| alder_editor_model::step(state, event).0;
-    match wrote {
+) -> (State, Vec<Command>, Option<String>) {
+    let mut commands = Vec::new();
+    let mut step = |state, event| {
+        let (state, command) = alder_editor_model::step(state, event);
+        if command != Command::None {
+            commands.push(command);
+        }
+        state
+    };
+    let (state, note) = match wrote {
         Wrote::Saved(stamp) => (step(state, Event::Saved(id, request, stamp)), None),
         Wrote::Changed(disk) => {
             let state = if at_origin {
@@ -168,7 +188,8 @@ pub fn settle(
             step(state, Event::SaveFailed(id, request)),
             Some(format!("Not saved: {}.", reason(&error))),
         ),
-    }
+    };
+    (state, commands, note)
 }
 
 /// What is on disk at `path` now: `Some(None)` only for a confirmed absence, `None` when it
@@ -259,7 +280,7 @@ impl Watches {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alder_editor_model::{Caret, Command, File, SaveState, WindowView, step, view};
+    use alder_editor_model::{Caret, File, SaveState, WindowView, step, view};
     use alder_fileops::{FileSpec, MemFs};
 
     fn p(s: &str) -> Path {
@@ -362,7 +383,7 @@ mod tests {
         };
         let wrote = write(&mut fs, &file.path, b"mine\n", expected.as_ref());
         assert!(matches!(wrote, Wrote::Changed(_)));
-        let (state, note) = settle(state, id, request, true, wrote);
+        let (state, _, note) = settle(state, id, request, true, wrote);
         assert_eq!(status(&state), SaveState::Conflicted);
         assert_eq!(note, None);
         // Nothing was overwritten, nothing was reloaded, and no temporary file is left.
@@ -389,7 +410,7 @@ mod tests {
             panic!()
         };
         let wrote = write(&mut fs, &file.path, b"mine\n", expected.as_ref());
-        let (state, _) = settle(state, id, request, true, wrote);
+        let (state, _, _) = settle(state, id, request, true, wrote);
         let (state, cmd) = step(state, Event::Overwrite(id));
         let Command::Write {
             request,
@@ -405,7 +426,7 @@ mod tests {
             .unwrap();
         let wrote = write(&mut fs, &file.path, b"mine\n", expected.as_ref());
         assert!(matches!(wrote, Wrote::Changed(_)));
-        let (state, _) = settle(state, id, request, true, wrote);
+        let (state, _, _) = settle(state, id, request, true, wrote);
         assert_eq!(status(&state), SaveState::Conflicted);
         let (state, cmd) = step(state, Event::Overwrite(id));
         let Command::Write {
@@ -419,7 +440,7 @@ mod tests {
         };
         let wrote = write(&mut fs, &file.path, b"mine\n", expected.as_ref());
         assert!(matches!(wrote, Wrote::Saved(_)));
-        let (state, _) = settle(state, id, request, true, wrote);
+        let (state, _, _) = settle(state, id, request, true, wrote);
         assert_eq!(status(&state), SaveState::Saved);
         assert_eq!(fs.read(&p("/home/a.txt")).unwrap(), b"mine\n");
     }
@@ -439,7 +460,7 @@ mod tests {
             panic!()
         };
         let wrote = write(&mut fs, &file.path, b"edited\n", expected.as_ref());
-        let (state, note) = settle(state, id, request, true, wrote);
+        let (state, _, note) = settle(state, id, request, true, wrote);
         assert_eq!((status(&state), note), (SaveState::Saved, None));
         assert_eq!(fs.read(&p("/home/a.txt")).unwrap(), b"edited\n");
         fs.outside_remove(&p("/home/a.txt")).unwrap();
@@ -455,7 +476,7 @@ mod tests {
         };
         let wrote = write(&mut fs, &file.path, b"edited more\n", expected.as_ref());
         assert_eq!(wrote, Wrote::Deleted);
-        let (state, note) = settle(state, id, request, true, wrote);
+        let (state, _, note) = settle(state, id, request, true, wrote);
         assert_eq!(status(&state), SaveState::Conflicted);
         assert!(note.is_some());
         assert!(fs.stat(&p("/home/a.txt")).is_err());
@@ -489,7 +510,7 @@ mod tests {
         assert_eq!(expected, None);
         let wrote = write(&mut fs, &f.path, b"new\n", None);
         assert!(matches!(wrote, Wrote::Failed(FsError::Exists(_))));
-        let (taken, note) = settle(taken, id, request, false, wrote);
+        let (taken, _, note) = settle(taken, id, request, false, wrote);
         assert_eq!(status(&taken), SaveState::Edited);
         assert!(note.is_some());
         assert_eq!(fs.read(&p("/home/a.txt")).unwrap(), b"one\ntwo\n");
@@ -501,7 +522,7 @@ mod tests {
             panic!()
         };
         let wrote = write(&mut fs, &f.path, b"new\n", None);
-        let (state, _) = settle(state, id, request, false, wrote);
+        let (state, _, _) = settle(state, id, request, false, wrote);
         assert_eq!(status(&state), SaveState::Saved);
         let WindowView::Documents { strip, .. } = view(&state).unwrap() else {
             panic!()

@@ -59,6 +59,8 @@ pub struct Strip {
     pub status: SaveState,
     /// No file yet. A saved file without a presentation chip is not untitled.
     pub untitled: bool,
+    /// The file is written as the person types.
+    pub autosaved: bool,
 }
 /// Plain data for either the empty window or its open tabs and current strip.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,6 +117,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             caret: d.caret,
             status: d.status,
             untitled: matches!(d.origin, Origin::Untitled(_)),
+            autosaved: state.settings.save_as_you_type && matches!(d.origin, Origin::File(..)),
         },
     })
 }
