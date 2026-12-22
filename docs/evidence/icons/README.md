@@ -73,3 +73,37 @@ The VM ran an earlier image with this build's `alder-taskbar` and `Alder` icon t
 ## Icon shadow (#1336)
 
 [`pinned-shadow.png`](pinned-shadow.png): the Pinned row in the development VM with the new launcher binary, light, enlarged three times, against [`04`](../../../design/mockups/04-launcher.png). The taskbar already drew its shadow. Not run: the warm charcoal scheme on screen.
+
+## The system's everyday apps (#1374)
+
+Every app with a launcher in the app grid of the built image and its preinstalled Flatpaks. Alder's theme draws the ones the kit has a drawing for, by icon name (`tools/export-assets.mjs`); the apps are unchanged. The mapping is provisional and the owner reviews it later.
+
+| App | Icon name | Kit drawing |
+|---|---|---|
+| Files, Terminal, Editor, Groves, Welcome | `dev.alderlinux.*` | own icon, in hicolor (#1302) |
+| System Settings (KDE) | `systemsettings` | `settings` (#1310) |
+| Calculator | `org.gnome.Calculator` | `calc` |
+| Image Viewer | `org.gnome.Loupe` | `photos` |
+| Calendar | `org.gnome.Calendar` | `calendar` |
+| Clocks | `org.gnome.clocks` | `clock` |
+| Weather | `org.gnome.Weather` | `weather` |
+| Maps | `org.gnome.Maps` | `maps` |
+| Music | `org.gnome.Music` | `music` |
+| Video Player | `org.gnome.Showtime` | `video` |
+| Disks | `org.gnome.DiskUtility` | none |
+| Document Viewer | `org.gnome.Papers` | none (`books` is a book library) |
+| Online Accounts | `gnome-online-accounts-gtk` | none |
+| Contacts | `org.gnome.Contacts` | none |
+| Characters | `org.gnome.Characters` | none |
+| Fonts | `org.gnome.font-viewer` | none |
+| Audio Player | `org.gnome.Decibels` | none (`music` is Music's) |
+| Camera | `org.gnome.Snapshot` | none |
+| Document Scanner | `org.gnome.SimpleScan` | none |
+| Disk Usage Analyzer | `org.gnome.baobab` | none |
+| Logs | `org.gnome.Logs` | none |
+| Connections | `org.gnome.Connections` | none |
+| Bazaar, Chrome, VS Code | their own | the vendor's mark stays |
+
+The calendar tile reads THU 10, as the mockup draws it; it does not follow the date.
+
+[`everyday-apps-parity.png`](everyday-apps-parity.png): the full-screen grid of [`04b`](../../../design/mockups/04b-launcher-fullscreen.png) (left) beside the grid of an image built from this change, run in the development VM at 1920x1200, scale 1 (right); below, the taskbar with everyday apps running, light (Calendar's tile last; the KDE tile is a portal dialog) and dark (Calculator's last). GTK 4 (`Gtk.IconTheme`, 16 to 128 px, scale 1 and 2) and Qt (`kiconfinder6`) resolve all eight names to Alder's files in that session, the Flatpak ones included. Not run: bare metal, scale 2 on screen.
