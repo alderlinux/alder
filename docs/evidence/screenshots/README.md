@@ -29,6 +29,6 @@ releases both keys at once. The drill now presses Alt+Print. Not run: a physical
 
 The drill's first run found a second way to lose the keys. On a loaded host KWin answered the
 registration later than the two seconds the service waits, it did not try again, and `Print` and
-`Alt+Print` did nothing for the whole session. The service now tries again every five seconds.
-Checked in the VM with KWin stopped (`SIGSTOP`) while the service restarted: the old binary saved
-no picture afterwards, the new one did.
+`Alt+Print` did nothing for the whole session. Super and F12 were registered the same way. All
+three now try again, ten times over about five minutes, and start over when KWin's service returns
+(`crates/alder-ui/src/global_keys.rs`).

@@ -4,6 +4,7 @@
 //! The shortcut is KWin's, registered with `org.kde.kglobalaccel` exactly as the launcher's Super
 //! key is (`docs/kwin-findings.md`). Nothing here grabs a key itself.
 
+use crate::global_keys::Registration;
 use gtk4 as gtk;
 use gtk4::gio;
 use gtk4::glib;
@@ -99,34 +100,27 @@ pub fn watch(conn: &gio::DBusConnection, shortcut: Shortcut, pressed: Rc<dyn Fn(
     );
     // Held for the life of the process.
     std::mem::forget(signal);
-    // Not unwatched on drop: it lives as long as the process.
-    let _watch = gio::bus_watch_name_on_connection(
-        conn,
-        "org.kde.kglobalaccel",
-        gio::BusNameWatcherFlags::NONE,
-        move |conn, _, _| {
-            let ids = vec![
-                shortcut.component,
-                shortcut.action,
-                shortcut.component_title,
-                shortcut.action_title,
-            ];
-            if let Err(error) = call(&conn, "doRegister", (ids.clone(),).to_variant()) {
-                tracing::warn!(%error, "kglobalaccel doRegister");
-                return;
-            }
-            // `a(ai)`: a list of sequences, each a struct holding an array of up to four key codes.
-            let keys: Vec<(Vec<i32>,)> = vec![(vec![shortcut.key, 0, 0, 0],)];
-            if let Err(error) = call(
-                &conn,
+    Registration::keep(conn, move |conn| {
+        let ids = vec![
+            shortcut.component,
+            shortcut.action,
+            shortcut.component_title,
+            shortcut.action_title,
+        ];
+        // `a(ai)`: a list of sequences, each a struct holding an array of up to four key codes.
+        let keys: Vec<(Vec<i32>,)> = vec![(vec![shortcut.key, 0, 0, 0],)];
+        let done = call(conn, "doRegister", (ids.clone(),).to_variant()).and_then(|()| {
+            call(
+                conn,
                 "setShortcutKeys",
                 (ids, keys, SET_PRESENT_NO_AUTOLOAD).to_variant(),
-            ) {
-                tracing::warn!(%error, "kglobalaccel setShortcutKeys");
-            }
-        },
-        |_, _| {},
-    );
+            )
+        });
+        if let Err(error) = &done {
+            tracing::warn!(%error, action = shortcut.action, "kglobalaccel");
+        }
+        done.is_ok()
+    });
 }
 
 #[cfg(test)]
