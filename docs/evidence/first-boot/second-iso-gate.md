@@ -65,13 +65,15 @@ None of the open ones is judged to block on its own, apart from #1452.
 | #1452 | Notification service aborts when a toast is removed under the pointer | **Blocks**, fix waiting for CI |
 | #1426, #1432 | Lock screen ignored the first Enter; default apps never arrived after an offline install | Fixed, confirmed here |
 | #1430 | "Update ready" still shown after the restart that applied it | Open |
-| #1470 | Alt+Print saved nothing with keys injected into the VM; the function itself works | Being checked |
+| #1470 | Alt+Print saved nothing with keys injected into the VM; it works with human key timing. The flaw found behind it (keys can stay dead after a slow session start) is fixed in #1484 | Blocks the candidate |
 | #1471 | App grid hard to read over a window when there is no blur ([picture](second-iso/app-grid.png)) | Open |
-| #1472 | Dead keys type the bare letter in GTK apps | Fix in progress |
+| #1472 | Dead keys type the bare letter in GTK apps | In the release notes, with a workaround |
 | #1477 | An app's file chooser still offers to eject the system volume; it is [refused as busy](second-iso/chooser-eject.png) | Open |
 | #1110 | `systemd-remount-fs` fails on an offline install | Open |
 
-Seen and not filed: a restart with a grove running waits up to about 45 seconds for the container to stop; Files says "1 item could not be done." without the reason when the destination is not writable; in the rehearsal, one first boot under heavy host load dropped to emergency mode, and a long wait at the passphrase prompt on a later boot did not reproduce it.
+Seen and not filed: a restart with a grove running waits up to about 45 seconds for the container to stop; Files says "1 item could not be done." without the reason when the destination is not writable.
+
+In the rehearsal one first boot under heavy host load dropped to emergency mode. It is a real fault, filed as #1479 and blocking the ISO; the fix is #1487.
 
 ## Rehearsal (ISO `testing-34d7bff64c3d`)
 
@@ -96,7 +98,7 @@ Real hardware, a GPU, Secure Boot, NVMe. Input methods and a screen reader: neit
 
 **Known not to work**
 - No input method (so no Chinese, Japanese or Korean typing) and no screen reader.
-- Dead keys type the plain letter in Alder's apps.
+- Dead keys type the bare letter (#1472). If your keyboard layout has dead keys, run `mkdir -p ~/.config/environment.d && echo GTK_IM_MODULE=simple > ~/.config/environment.d/90-dead-keys.conf`, then sign out and in. Remove the file before using an input method such as Fcitx or IBus.
 - Files has no right-click menu on a file or folder yet.
 - When the lock screen has gone dark, the first key only wakes it. Wake it, then type your password.
 - If an app asks for a permission, answer the question: other requests wait until you do.
