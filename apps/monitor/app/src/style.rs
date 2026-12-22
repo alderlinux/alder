@@ -65,17 +65,26 @@ impl Style {
 .monitor .grove-actions button {{ margin-left: {gap}px; min-height: {toggle}px; padding: 0 {gap}px; font-size: {small}px; }}
 .monitor .app-summary {{ padding: {sm}px 0; margin-top: {gap}px; border-top: {rule}px solid @alder-hairline; }}
 .monitor .overview {{ padding: {block}px {inset}px {inset}px; }}
-.monitor .processor-chart {{ margin-top: {pad}px; padding: {pad}px; }}
-.monitor .processor-chart .plot {{ min-height: {plot}px; margin: {sm}px 0; }}
-.monitor .processor-chart .key {{ margin-right: {block}px; }}
-.monitor .processor-chart .key .strong, .monitor .stat .secondary {{ margin-left: {xs}px; }}
+.monitor .processor-chart, .monitor .transfer-chart {{ margin-top: {pad}px; padding: {pad}px; }}
+.monitor .processor-chart .plot, .monitor .transfer-chart .plot {{ min-height: {plot}px; margin: {sm}px 0; }}
+.monitor .processor-chart .key, .monitor .transfer-chart .key {{ margin-right: {block}px; }}
+.monitor .processor-chart .key .strong, .monitor .transfer-chart .key .strong, .monitor .stat .secondary {{ margin-left: {xs}px; }}
+.monitor .storage-head {{ margin: {pad}px 0 {sm}px; }}
+.monitor .drive, .monitor .writer {{ padding: {gap}px {pad}px; }}
+.monitor .storage-list > box + box {{ border-top: {rule}px solid @alder-hairline; }}
+.monitor .drive > image, .monitor .writer > image {{ margin-right: {pad}px; }}
+.monitor .drive .alder-segbar {{ margin-top: {sm}px; }}
+.monitor .drive-figures {{ margin-left: {block}px; }}
+.monitor .writer .alder-tag {{ margin-left: {sm}px; }}
+.monitor .drive-key {{ margin-top: {sm}px; }}
+.monitor .drive-key .key {{ margin-right: {pad}px; }}
 .monitor .stats {{ margin: {pad}px 0; }}
 .monitor .stat {{ padding: {pad}px; }}
 .monitor .stats > .stat + .stat {{ border-left: {rule}px solid @alder-hairline; border-top: 0; }}
 .monitor .stat-value {{ margin-top: {xs}px; }}
 .monitor .stat-value .strong {{ font-size: {title}px; font-weight: 620; }}
 .monitor .stat-value .secondary {{ margin-bottom: {rule}px; }}
-.monitor .stat .eyebrow, .monitor .core-title .eyebrow, .monitor .processor-chart .faint, .monitor .alder-core-top {{ color: @alder-ink-2; }}
+.monitor .stat .eyebrow, .monitor .core-title .eyebrow, .monitor .processor-chart .faint, .monitor .transfer-chart .faint, .monitor .alder-core-top {{ color: @alder-ink-2; }}
 .monitor .core-title {{ margin-bottom: {gap}px; }}
 .monitor .core-title .alder-chip {{ margin-right: {sm}px; }}
 .monitor .alder-core-top .alder-chip {{ padding: 0; background: none; }}

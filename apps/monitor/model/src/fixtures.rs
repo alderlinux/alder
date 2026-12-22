@@ -34,6 +34,76 @@ pub(crate) fn end_waiting_parts() -> Option<(crate::Readings, crate::ending::End
     apps::end_waiting()
 }
 
+/// `14h`: the tree of `14c` with a minute of transfers and two drives.
+pub(crate) fn storage_drives() -> Option<crate::Readings> {
+    use crate::storage::{Drive, Transfers};
+    let mut r = apps_rust_open()?;
+    // A quiet start, then the build writing in slow swells.
+    let swell = |i: u64, period: u64, step: u64| {
+        let at = i.checked_rem(period).unwrap_or_default();
+        at.min(period.saturating_sub(at)).saturating_mul(step)
+    };
+    let written: Vec<u64> = (0..59u64)
+        .map(|i| match i {
+            0..14 => swell(i, 6, 800_000).saturating_add(4_000_000),
+            14 => 62_000_000,
+            _ => swell(i, 22, 2_200_000)
+                .saturating_add(swell(i, 7, 1_500_000))
+                .saturating_add(24_000_000),
+        })
+        .chain([36_000_000])
+        .collect();
+    let read: Vec<u64> = (0..59u64)
+        .map(|i| {
+            swell(i, 17, 1_200_000)
+                .saturating_add(swell(i, 5, 900_000))
+                .saturating_add(7_000_000)
+        })
+        .chain([1_400_000])
+        .collect();
+    r.disk = Transfers {
+        written: Some(alder_proc::BytesPerSec::new(36_000_000)),
+        read: Some(alder_proc::BytesPerSec::new(1_400_000)),
+        written_history: written,
+        read_history: read,
+    };
+    let drive = |name: &str, mount: &str, removable, used, total| Drive {
+        name: name.to_owned(),
+        mount: mount.to_owned(),
+        removable,
+        used: Bytes::new(used),
+        total: Bytes::new(total),
+    };
+    let mut records = r.processes.records().to_vec();
+    for p in &mut records {
+        // Eight compilers at 4.5 MB/s each, 36 MB/s together.
+        let written = match p.command.as_str() {
+            "rustc" => 4_500_000,
+            "rust-analyzer" => 1_100_000,
+            _ => continue,
+        };
+        p.usage.written = Some(Bytes::new(written));
+    }
+    r.processes = alder_proc::ProcSnapshot::new(r.processes.at(), records).ok()?;
+    r.drives = vec![
+        drive(
+            "This laptop",
+            "/var",
+            false,
+            300_000_000_000,
+            512_000_000_000,
+        ),
+        drive(
+            "USB stick",
+            "/run/media/rowan/stick",
+            true,
+            2_000_000_000,
+            64_000_000_000,
+        ),
+    ];
+    Some(r)
+}
+
 /// A fixture by name, or `None` when there is no such fixture.
 pub fn named(name: &str) -> Option<State> {
     if name == "end-waiting" {
@@ -57,6 +127,7 @@ pub fn named(name: &str) -> Option<State> {
         });
     }
     let readings = match name {
+        "storage-drives" => storage_drives()?,
         "empty" => return Some(empty()),
         "apps-rust-open" => apps_rust_open()?,
         "processor-building" => processor_building()?,
@@ -196,6 +267,8 @@ fn sample(building: bool) -> Option<Readings> {
             })?,
             up_history: trace(charts::UP)?,
         }),
+        disk: Default::default(),
+        drives: Vec::new(),
         storage: Some(Storage {
             activity: Some(BytesPerSec::new(if building {
                 38_000_000

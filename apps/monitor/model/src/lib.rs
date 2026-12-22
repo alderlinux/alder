@@ -14,6 +14,7 @@ mod overview;
 pub mod processor;
 mod readings;
 mod sampling;
+pub mod storage;
 pub use sampling::{Sample, Sampler};
 
 pub use groups::{Consumer, Consumers, Detail, GroveView, MemoryUse, ProcessSummary, ProcessorUse};

@@ -38,6 +38,8 @@ pub struct Sample {
     pub groves: crate::Directory,
     /// Charge and optional time to empty.
     pub battery: Option<Battery>,
+    /// Mounted drives, the one with the user's files first.
+    pub drives: Vec<crate::storage::Drive>,
     /// Used and total space on the system volume.
     pub capacity: Option<(Bytes, Bytes)>,
     /// Monitor's own user, where known.
@@ -56,6 +58,8 @@ pub struct Sampler {
     cpu: Trace,
     down: Trace,
     up: Trace,
+    written: Trace,
+    read: Trace,
 }
 
 struct Trace(Series);
@@ -197,10 +201,21 @@ impl Sampler {
             uptime: host.processor.uptime.map(|v| Millis(v.get())),
             history: self.cpu.points(1000),
         };
-        let activity = before
-            .and_then(|m| disk_rates(m, &host).ok().flatten())
-            .and_then(|r| r.read?.checked_add(r.written?));
-        let storage = (host.storage.is_some() || sample.capacity.is_some()).then_some(Storage {
+        let transfers = before.and_then(|m| disk_rates(m, &host).ok().flatten());
+        let written = transfers.and_then(|r| r.written);
+        let read = transfers.and_then(|r| r.read);
+        self.written.record(written.map(BytesPerSec::get));
+        self.read.record(read.map(BytesPerSec::get));
+        let disk = crate::storage::Transfers {
+            written,
+            read,
+            written_history: self.written.0.values(),
+            read_history: self.read.0.values(),
+        };
+        let activity = transfers.and_then(|r| r.read?.checked_add(r.written?));
+        let measured =
+            host.storage.is_some() || sample.capacity.is_some() || !sample.drives.is_empty();
+        let storage = measured.then_some(Storage {
             activity,
             capacity: sample.capacity,
         });
@@ -212,6 +227,8 @@ impl Sampler {
             memory: host.memory.clone(),
             network,
             storage,
+            disk,
+            drives: sample.drives,
             battery: sample.battery,
             graphics: None,
             draw: None,

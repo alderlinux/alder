@@ -28,6 +28,10 @@ pub struct Readings {
     pub network: Option<Network>,
     /// Drive figures, when available.
     pub storage: Option<Storage>,
+    /// Writing and reading apart, for the Storage page.
+    pub disk: crate::storage::Transfers,
+    /// Mounted drives, the one with the user's files first.
+    pub drives: Vec<crate::storage::Drive>,
     /// Absent on a desktop without a battery.
     pub battery: Option<Battery>,
     /// Metered draw, independently of battery presence.

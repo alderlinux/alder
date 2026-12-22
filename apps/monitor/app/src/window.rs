@@ -176,6 +176,7 @@ struct Active {
     column: gtk::Box,
     page: Option<overview::Page>,
     processor: Option<crate::processor::Page>,
+    storage: Option<crate::storage::Page>,
     apps: Option<Rc<crate::apps::Page>>,
 }
 
@@ -387,6 +388,9 @@ impl Screen {
                 if let Some(page) = &active.processor {
                     page.update(view)?;
                 }
+                if let Some(page) = &active.storage {
+                    page.update(view)?;
+                }
                 if let Some(page) = &active.page {
                     page.update(view)?;
                 }
@@ -437,10 +441,15 @@ impl Screen {
             let processor = (id.as_str() == "cpu")
                 .then(|| crate::processor::Page::new(view))
                 .transpose()?;
+            let storage = (id.as_str() == "disk")
+                .then(|| crate::storage::Page::new(view))
+                .transpose()?;
             let tools = apps.as_ref().map(|a| a.tools.clone());
             let content = if let Some(p) = &page {
                 p.root.clone()
             } else if let Some(p) = &processor {
+                p.root.clone().upcast()
+            } else if let Some(p) = &storage {
                 p.root.clone().upcast()
             } else if let Some(a) = &apps {
                 a.root.clone().upcast()
@@ -464,9 +473,10 @@ impl Screen {
                 column,
                 page,
                 processor,
+                storage,
                 apps,
             });
-            let title = if id.as_str() == "cpu" {
+            let title = if matches!(id.as_str(), "cpu" | "disk") {
                 Text::new("")
             } else {
                 row.title.clone()
