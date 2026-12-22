@@ -1,0 +1,25 @@
+# Fuzz targets for alder-update-core, built with cargo-fuzz on a nightly toolchain:
+#   cargo fuzz run bootc_status -- -max_total_time=300
+# Its own workspace, so that nothing here is built or locked with the product.
+[package]
+name = "alder-update-core-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+alder-update-core = { path = ".." }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "bootc_status"
+path = "fuzz_targets/bootc_status.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
