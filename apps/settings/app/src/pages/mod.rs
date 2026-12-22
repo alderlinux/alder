@@ -17,6 +17,7 @@ use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 
 use crate::bluetooth_page;
+use crate::displays_page;
 use crate::network_page;
 use crate::power_page;
 use crate::sound_page;
@@ -52,6 +53,7 @@ pub fn content(
         Body::Bluetooth(page) => bluetooth_page::build(page, tokens, send),
         Body::Network(page) => network_page::build(page, tokens, send),
         Body::Power(page) => power_page::build(page, tokens, send),
+        Body::Displays(page) => displays_page::build(page, tokens, send),
         Body::Empty(empty) => widgets::empty_state(empty, |_| {}),
     };
     (widget, None)

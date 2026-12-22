@@ -5,6 +5,7 @@ use alder_view::{
 };
 
 use crate::bluetooth::{self, BluetoothView};
+use crate::displays::{self, Displays};
 use crate::network::{self, NetworkView};
 use crate::power::{self, Power};
 use crate::sound::{self, Sound};
@@ -110,7 +111,7 @@ impl Page {
             Self::Network => Home::Written,
             Self::Bluetooth => Home::Written,
             Self::Sharing => Home::Nowhere,
-            Self::Displays => Home::Module("kcm_kscreen"),
+            Self::Displays => Home::Written,
             Self::Sound => Home::Written,
             Self::Printers => Home::Nowhere,
             Self::Power => Home::Written,
@@ -207,6 +208,8 @@ pub enum Body {
     About(Box<About>),
     /// A page that opens in KDE's settings.
     Elsewhere(Elsewhere),
+    /// The Displays page.
+    Displays(Box<Displays>),
     /// A page that is not written yet and has nowhere else to go.
     Empty(EmptyState),
 }
@@ -284,6 +287,9 @@ fn body(state: &State) -> Result<Body, ViewError> {
         }
         Home::Written if page == Page::Network => {
             Body::Network(Box::new(network::view(&state.network)?))
+        }
+        Home::Written if page == Page::Displays => {
+            Body::Displays(Box::new(displays::view(&state.displays)))
         }
         Home::Written => Body::Appearance(Box::new(appearance::view(state)?)),
         Home::Module(modules) => Body::Elsewhere(Elsewhere {

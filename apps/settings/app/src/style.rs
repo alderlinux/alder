@@ -34,6 +34,30 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
     let side = app("settings-sidebar-width")? - 2.0 * app("sidebar-pad")?;
     let palette = if dark { &tokens.dark } else { &tokens.light };
     let swatches = swatches(tokens, palette, dark);
+    let displays = format!(
+        r#"
+.settings button.pick.desk {{ padding: {sm}px; }}
+.settings .desks {{ padding: {sm}px; }}
+.settings .desks-hint {{ margin-top: {sm}px; }}
+.settings .question-head {{ min-height: {header}px; padding: 0 {md}px; border-bottom: 1px solid @alder-hairline; }}
+.settings .question-head button.close {{ padding: 0; min-width: {glyph}px; min-height: {glyph}px; background: none; box-shadow: none; }}
+.settings .question-body {{ padding: {lg}px {lg}px {md}px; }}
+.settings .question-lead {{ font-weight: 640; font-size: {heading}px; }}
+.settings .question-foot {{ padding-top: {sm}px; }}
+.settings .question-foot button {{ min-height: {control_height}px; padding: 0 {lg}px; border: none; box-shadow: none; border-radius: {control}px; font-weight: 560; }}
+.settings .question-foot button.soft {{ background: @alder-fill-2; color: @alder-ink; }}
+.settings .question-foot button.primary {{ background: @alder-accent; color: @alder-accent-ink; }}
+.settings .question-foot button:focus-visible, .settings .question-head button:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
+"#,
+        sm = space("2")?,
+        md = space("3")?,
+        lg = space("4")?,
+        header = app("header-height")?,
+        glyph = app("settings-glyph")?,
+        heading = tokens.type_size("heading"),
+        control_height = app("button-height")?,
+        control = tokens.radius("control"),
+    );
     let layout = format!(
         r#"
 .settings .alder-side {{ min-width: {side}px; padding-top: 0; }}
@@ -230,7 +254,7 @@ floating-sheet > dimming, bottom-sheet > dimming {{ background-color: rgba({sr},
         lg = space("4")?,
         page = space("5")?,
     );
-    Ok(layout + &devices + &network + &swatches)
+    Ok(layout + &devices + &network + &swatches + &displays)
 }
 
 #[cfg(test)]

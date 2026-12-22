@@ -1,0 +1,36 @@
+#!/bin/sh
+# Settings' guard for a display change (apps/settings/model/src/displays/guard.rs).
+#   alder-display try DIR    apply what is to be tried and wait for Settings to keep it
+#   alder-display back DIR   put the old arrangement back, unless the change was kept
+# DIR holds display-previous and display-next: kscreen-doctor's arguments, one display a line.
+# Keeping a change is removing display-previous.
+set -f
+export QT_QPA_PLATFORM=wayland
+dir=$2
+
+put() {
+    # All at once, so that displays never overlap on the way.
+    # shellcheck disable=SC2046
+    kscreen-doctor $(cat "$1") || return 1
+    # Then one by one: a display that is gone must not keep the others from going back.
+    while IFS= read -r line; do
+        # shellcheck disable=SC2086
+        kscreen-doctor $line || return 1
+    done <"$1"
+}
+
+case $1 in
+try)
+    [ -e "$dir/display-previous" ] || exit 0
+    put "$dir/display-next"
+    # The question in Settings waits 15 seconds.
+    exec sleep 17
+    ;;
+back)
+    [ -e "$dir/display-previous" ] || exit 0
+    put "$dir/display-previous" && rm -f "$dir/display-previous" "$dir/display-next"
+    ;;
+*)
+    exit 64
+    ;;
+esac

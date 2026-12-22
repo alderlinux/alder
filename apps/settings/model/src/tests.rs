@@ -12,6 +12,7 @@ fn page(state: &State) -> Appearance {
         | Body::Network(_)
         | Body::Sound(_)
         | Body::Power(_)
+        | Body::Displays(_)
         | Body::About(_)
         | Body::Elsewhere(_)
         | Body::Empty(_) => {
@@ -559,6 +560,7 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
                 | Body::Network(_)
                 | Body::Sound(_)
                 | Body::Power(_)
+                | Body::Displays(_)
                 | Body::About(_),
             )
             | (Home::Nowhere, Body::Empty(_)) => {

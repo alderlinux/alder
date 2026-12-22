@@ -10,6 +10,7 @@ use crate::bluetooth::{
     Adapter, Ask, Audio, BluetoothEvent, BluetoothHeard, Codec, Device as BtDevice,
     DeviceId as BtId, Kind, Use,
 };
+use crate::displays::{Connector, DisplaysEvent, Mode, ModeId, Output, Setting};
 use crate::network::{
     JoinOutcome, Link, Modem, Network, NetworkEvent, NetworkHeard, Password, ProfileId, Radio,
     Saved, Security, Signal, Ssid, Vpn, Wired,
@@ -21,7 +22,7 @@ use crate::sound::{
 use crate::{DiskSpace, Event, FakeSystem, Machine, Page, State, TimeOfDay, report, step};
 
 /// The names [`named`] answers to.
-pub const NAMES: [&str; 23] = [
+pub const NAMES: [&str; 26] = [
     "appearance-light",
     "appearance-dark",
     "appearance-error",
@@ -45,6 +46,9 @@ pub const NAMES: [&str; 23] = [
     "network-wired-only",
     "network-saved",
     "network-vpn-failed",
+    "displays",
+    "displays-keep",
+    "displays-one",
 ];
 
 const HOME: &str = "/home/sam";
@@ -186,6 +190,87 @@ pub fn sound_test() -> State {
         ..Heard::default()
     };
     on_sound([SoundEvent::Heard(heard), SoundEvent::Test])
+}
+
+/// One display with the modes a real one offers: its own size at two rates, and smaller sizes.
+fn display(
+    name: &str,
+    built_in: bool,
+    size: (u32, u32),
+    rate: u32,
+    (x, y): (i32, i32),
+    priority: u32,
+) -> Output {
+    let mut modes = Vec::new();
+    for (width, height) in [size, (1920, 1080), (1600, 900), (1280, 720)] {
+        for hertz in [60u32, 120] {
+            let id = ModeId(format!("{width}x{height}@{hertz}"));
+            if modes.iter().all(|m: &Mode| m.id != id) {
+                modes.push(Mode {
+                    id,
+                    width,
+                    height,
+                    millihertz: hertz.saturating_mul(1000),
+                });
+            }
+        }
+    }
+    let mode = ModeId(format!("{}x{}@{rate}", size.0, size.1));
+    Output {
+        setting: Setting {
+            connector: Connector(name.to_owned()),
+            enabled: true,
+            mode: mode.clone(),
+            scale: 1250,
+            x,
+            y,
+            priority,
+            mirrors: None,
+        },
+        built_in,
+        modes,
+        preferred: Some(mode),
+    }
+}
+
+/// The laptop of `21f-settings-displays` beside its desk display.
+pub fn displays_heard() -> Vec<Output> {
+    vec![
+        display("eDP-1", true, (1920, 1200), 60, (0, 192), 2),
+        display("DP-1", false, (2560, 1440), 120, (1536, 0), 1),
+    ]
+}
+
+fn on_displays(events: impl IntoIterator<Item = DisplaysEvent>) -> State {
+    events.into_iter().map(Event::Displays).fold(
+        step(State::default(), Event::Select(Page::Displays)).0,
+        |state, event| step(state, event).0,
+    )
+}
+
+/// `21f-settings-displays`.
+pub fn displays() -> State {
+    on_displays([DisplaysEvent::Heard(displays_heard())])
+}
+
+/// `21g-settings-displays-keep-dark`: a scale was just changed, twelve seconds are left.
+pub fn displays_keep() -> State {
+    on_displays([
+        DisplaysEvent::Heard(displays_heard()),
+        DisplaysEvent::SetScale(150),
+        DisplaysEvent::Heard(displays_heard()),
+        DisplaysEvent::Tick,
+        DisplaysEvent::Tick,
+        DisplaysEvent::Tick,
+    ])
+}
+
+/// `21h-settings-displays-one`.
+pub fn displays_one() -> State {
+    on_displays([
+        DisplaysEvent::Heard(vec![display("eDP-1", true, (1920, 1200), 60, (0, 0), 1)]),
+        DisplaysEvent::Brightness(Some(78)),
+    ])
 }
 
 /// A laptop on battery, as `21i-settings-power` draws it.
@@ -518,6 +603,9 @@ pub fn named(name: &str) -> Option<State> {
         "network-wired-only" => Some(network_wired_only()),
         "network-saved" => Some(network_saved()),
         "network-vpn-failed" => Some(network_vpn_failed()),
+        "displays" => Some(displays()),
+        "displays-keep" => Some(displays_keep()),
+        "displays-one" => Some(displays_one()),
         _ => None,
     }
 }

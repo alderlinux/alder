@@ -1,0 +1,9 @@
+[Unit]
+Description=Alder: try a display change, and put the old arrangement back unless it is kept
+After=plasma-kwin_wayland.service
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/alder-display try %S/alder
+# However the service ends: the wait running out, a stop from Settings, or a failure.
+ExecStopPost=/usr/libexec/alder-display back %S/alder

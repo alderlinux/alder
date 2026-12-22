@@ -12,6 +12,7 @@
 mod about;
 mod appearance;
 pub mod bluetooth;
+pub mod displays;
 pub mod door;
 pub mod fixtures;
 pub mod network;
@@ -186,6 +187,7 @@ pub struct State {
     power: power::PowerState,
     network: network::NetworkState,
     bluetooth: bluetooth::BluetoothState,
+    displays: displays::DisplaysState,
     updates: u32,
     dark_at: Option<TimeOfDay>,
     /// The machine, once About has read it.
@@ -213,6 +215,7 @@ impl State {
             power: power::PowerState::default(),
             network: network::NetworkState::default(),
             bluetooth: bluetooth::BluetoothState::default(),
+            displays: displays::DisplaysState::default(),
             updates: 0,
             dark_at: None,
             machine: None,
@@ -245,6 +248,11 @@ impl State {
         &self.network
     }
 
+    /// The Displays page's part.
+    pub fn displays(&self) -> &displays::DisplaysState {
+        &self.displays
+    }
+
     /// The change a control has asked for and the store has not answered yet.
     pub fn pending(&self, control: Control) -> Option<&Change> {
         self.pending.get(&control)
@@ -264,6 +272,8 @@ pub enum Event {
     Bluetooth(bluetooth::BluetoothEvent),
     /// Something on the Network page.
     Network(network::NetworkEvent),
+    /// Something on the Displays page.
+    Displays(displays::DisplaysEvent),
     /// A row of the sidebar was chosen.
     Select(Page),
     /// A control was used.
@@ -305,6 +315,8 @@ pub enum Command {
     Bluetooth(bluetooth::BluetoothCommand),
     /// Ask NetworkManager, then report with a [`network::NetworkEvent`].
     Network(network::NetworkCommand),
+    /// Change the displays or the brightness, then report with a [`displays::DisplaysEvent`].
+    Displays(displays::DisplaysCommand),
     /// Set one key of `appearance.toml`, and answer with [`Event::Wrote`].
     Write(Change),
     /// Read the area again ([`report`]). A write that changes a file's text but no value in
@@ -329,7 +341,7 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
     let command = match event {
         Event::Started => entered(state.page),
         Event::Select(page) => {
-            let left = state.page == Page::Sound && page != Page::Sound;
+            let from = state.page;
             state.page = page;
             state.unopened = None;
             if page != Page::Network {
@@ -338,9 +350,19 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             if page != Page::Bluetooth {
                 state.bluetooth.leave();
             }
-            match left.then(|| state.sound.leave()).flatten() {
-                Some(command) => Command::Sound(command),
-                None => entered(page),
+            let left = |of: Page| from == of && page != of;
+            // A question left unanswered puts the old arrangement back.
+            if left(Page::Displays)
+                && let Some(command) =
+                    displays::step(&mut state.displays, displays::DisplaysEvent::Dismiss)
+            {
+                Command::Displays(command)
+            } else if left(Page::Sound)
+                && let Some(command) = state.sound.leave()
+            {
+                Command::Sound(command)
+            } else {
+                entered(page)
             }
         }
         Event::Bluetooth(event) => match bluetooth::step(&mut state.bluetooth, event) {
@@ -349,6 +371,10 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
         },
         Event::Network(event) => match network::step(&mut state.network, event) {
             Some(command) => Command::Network(command),
+            None => Command::None,
+        },
+        Event::Displays(event) => match displays::step(&mut state.displays, event) {
+            Some(command) => Command::Displays(command),
             None => Command::None,
         },
         Event::Power(event) => match power::step(&mut state.power, event) {

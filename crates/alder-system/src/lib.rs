@@ -5,6 +5,8 @@
 //! never an error the user sees.
 
 pub mod bluetooth;
+pub mod brightness;
+pub mod displays;
 pub mod network;
 pub mod sound;
 

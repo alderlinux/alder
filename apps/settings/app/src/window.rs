@@ -11,6 +11,7 @@ use alder_config::areas::appearance::SCHEMA;
 use alder_config::areas::{desk, power as power_area};
 use alder_config_gio::{Followed, Store};
 use alder_settings_model::bluetooth::{BluetoothCommand, BluetoothEvent};
+use alder_settings_model::displays::{self as screens, DisplaysCommand, DisplaysEvent};
 use alder_settings_model::network::{NetworkCommand, NetworkEvent, NetworkPort};
 use alder_settings_model::power::{PowerCommand, PowerEvent, PowerPort, power_report, write_power};
 use alder_settings_model::sound::{DeviceId, SoundCommand, SoundEvent, SoundPort};
@@ -25,6 +26,8 @@ use libadwaita::{self as adw, gio, glib, prelude::*};
 
 use crate::bluetooth;
 use crate::bluetooth_page;
+use crate::displays;
+use crate::displays_page;
 use crate::machine::Machine as Computer;
 use crate::network::{self, Answer};
 use crate::network_sheet;
@@ -47,12 +50,27 @@ struct Screen {
     bluetooth: BluetoothLink,
     /// The page last drawn, whose scroll position the next drawing keeps.
     drawn: Cell<Option<Page>>,
+    displays: DisplaysLink,
     /// Absent for a fixture and without a system bus.
     power: Option<power::Machine>,
     /// The files, followed while the Power page shows.
     power_files: RefCell<Vec<Followed>>,
     /// Whether the machine's power signals are subscribed: once, for the life of the window.
     watching: Cell<bool>,
+}
+
+/// The Displays page's hold on the machine and its open question.
+#[derive(Default)]
+struct DisplaysLink {
+    /// Absent for a fixture.
+    machine: Option<displays::Machine>,
+    question: RefCell<Option<displays_page::Question>>,
+    /// The countdown, while a question is open.
+    ticking: RefCell<Option<glib::SourceId>>,
+    /// Whether the monitors are followed: once, for the life of the window.
+    watching: Cell<bool>,
+    /// The page as drawn, without its question.
+    drawn: RefCell<Option<screens::Displays>>,
 }
 
 /// The Sound page's hold on the machine: nothing is held while another page shows.
@@ -291,6 +309,19 @@ impl Screen {
         {
             return Ok(());
         }
+        // The question counts down over a page that stays as it is.
+        if let Body::Displays(page) = &view.body {
+            self.show_question(page.ask.as_ref(), &send);
+            let mut shape = (**page).clone();
+            shape.ask = None;
+            if self.displays.drawn.borrow().as_ref() == Some(&shape) {
+                return Ok(());
+            }
+            *self.displays.drawn.borrow_mut() = Some(shape);
+        } else {
+            self.show_question(None, &send);
+            self.displays.drawn.take();
+        }
         let page = self.state.borrow().page();
         let scrolled = (self.drawn.replace(Some(page)) == Some(page))
             .then(|| self.scroll_position())
@@ -311,6 +342,7 @@ impl Screen {
             Body::Appearance(_)
             | Body::Sound(_)
             | Body::Power(_)
+            | Body::Displays(_)
             | Body::About(_)
             | Body::Elsewhere(_)
             | Body::Empty(_) => None,
@@ -357,6 +389,7 @@ impl Screen {
             Body::Appearance(_)
             | Body::Sound(_)
             | Body::Power(_)
+            | Body::Displays(_)
             | Body::About(_)
             | Body::Elsewhere(_)
             | Body::Empty(_) => None,
@@ -384,6 +417,7 @@ impl Screen {
             | Body::Network(_)
             | Body::Sound(_)
             | Body::Power(_)
+            | Body::Displays(_)
             | Body::About(_)
             | Body::Elsewhere(_)
             | Body::Empty(_) => None,
@@ -494,7 +528,9 @@ impl Screen {
             self.hold_power();
             self.hold_network();
             self.hold_bluetooth();
+            self.hold_displays();
         }
+        self.hold_countdown();
         self.hold_meter();
     }
 
@@ -631,6 +667,119 @@ impl Screen {
             && self.state.borrow().page() == Page::Power
         {
             self.apply(Event::Power(power_report(store)));
+        }
+    }
+
+    /// Opens, moves or closes the question to match the view.
+    fn show_question(&self, ask: Option<&screens::Ask>, send: &Send) {
+        let mut open = self.displays.question.borrow_mut();
+        match (ask, open.as_ref()) {
+            (Some(ask), Some(question)) => question.show(ask),
+            (Some(ask), None) => {
+                *open = Some(displays_page::ask(&self.tokens, ask, &self.window, send));
+            }
+            (None, Some(_)) => {
+                if let Some(question) = open.take() {
+                    question.close();
+                }
+            }
+            (None, None) => {}
+        }
+    }
+
+    /// Counts the seconds of an open question.
+    fn hold_countdown(self: &Rc<Self>) {
+        let asking =
+            self.state.borrow().displays().question().is_some() && self.displays.machine.is_some();
+        let mut ticking = self.displays.ticking.borrow_mut();
+        if !asking {
+            if let Some(source) = ticking.take() {
+                source.remove();
+            }
+        } else if ticking.is_none() {
+            let weak = Rc::downgrade(self);
+            *ticking = Some(glib::timeout_add_local(Duration::from_secs(1), move || {
+                if let Some(screen) = weak.upgrade() {
+                    screen.apply(Event::Displays(DisplaysEvent::Tick));
+                }
+                glib::ControlFlow::Continue
+            }));
+        }
+    }
+
+    /// Reads the displays when their page is shown, and follows them from then on.
+    fn hold_displays(self: &Rc<Self>) {
+        let Some(machine) = &self.displays.machine else {
+            return;
+        };
+        if self.state.borrow().page() != Page::Displays {
+            return;
+        }
+        if self.state.borrow().displays().question().is_none() {
+            machine.recover();
+        }
+        if !self.displays.watching.replace(true)
+            && let Some(display) = gtk::gdk::Display::default()
+        {
+            display.monitors().connect_items_changed(|_, _, _, _| {
+                on_screen(|screen| screen.read_displays());
+            });
+        }
+        self.read_displays();
+    }
+
+    fn read_displays(self: &Rc<Self>) {
+        if let Some(machine) = &self.displays.machine
+            && self.state.borrow().page() == Page::Displays
+        {
+            let brightness = machine.brightness();
+            if let Some(outputs) = displays::read() {
+                self.apply(Event::Displays(DisplaysEvent::Heard(outputs)));
+            }
+            self.apply(Event::Displays(DisplaysEvent::Brightness(brightness)));
+        }
+    }
+
+    /// Reads again once the guard has had time to put the old arrangement back.
+    fn read_displays_soon(self: &Rc<Self>) {
+        for wait in [400, 1500, 4000] {
+            let weak = Rc::downgrade(self);
+            glib::timeout_add_local_once(Duration::from_millis(wait), move || {
+                if let Some(screen) = weak.upgrade() {
+                    screen.read_displays();
+                }
+            });
+        }
+    }
+
+    fn change_displays(self: &Rc<Self>, command: DisplaysCommand) {
+        // A fixture has no machine: its page changes nothing.
+        let Some(machine) = &self.displays.machine else {
+            return;
+        };
+        match command {
+            DisplaysCommand::Change { previous, next } => {
+                let mut machine = machine.clone();
+                // Off the main loop: the question counts down while KScreen works.
+                std::thread::spawn(move || {
+                    let changed = screens::guard::change(&mut machine, &previous, &next);
+                    on_screen(move |screen| {
+                        if let Err(reason) = changed {
+                            screen.apply(Event::Displays(DisplaysEvent::Refused(reason)));
+                        }
+                        screen.read_displays();
+                    });
+                });
+            }
+            DisplaysCommand::Keep => {
+                screens::guard::keep(&mut machine.clone());
+                self.read_displays_soon();
+            }
+            DisplaysCommand::Restore(_) => {
+                screens::guard::restore(&mut machine.clone());
+                self.read_displays_soon();
+            }
+            DisplaysCommand::Brightness(percent) => machine.set_brightness(percent),
         }
     }
 
@@ -830,6 +979,7 @@ impl Screen {
                     }
                 });
             }
+            Command::Displays(command) => self.change_displays(command),
             Command::Sound(command) => {
                 // A fixture has no machine: its page changes nothing.
                 let Some(machine) = &self.sound.machine else {
@@ -926,6 +1076,10 @@ pub fn open(
             machine: store.is_some().then(Machine::default),
             ..SoundLink::default()
         },
+        displays: DisplaysLink {
+            machine: store.is_some().then(displays::Machine::connect).flatten(),
+            ..DisplaysLink::default()
+        },
         power: store
             .is_some()
             .then(alder_system::System::connect)
@@ -962,6 +1116,26 @@ pub fn open(
     screen.hold_power();
     screen.hold_network();
     screen.hold_bluetooth();
+    screen.hold_displays();
+    // The desks' pictures are drawn for one scheme; the rest follows the stylesheet.
+    if let Some(settings) = gtk::Settings::default() {
+        settings.connect_gtk_application_prefer_dark_theme_notify(|_| {
+            on_screen(|screen| {
+                screen.displays.drawn.take();
+                if let Err(error) = screen.render() {
+                    tracing::error!(%error, "cannot draw Settings");
+                }
+            });
+        });
+    }
+    // Closing with a question open is not an answer. The guard would see to it; this is sooner.
+    let weak = Rc::downgrade(&screen);
+    window.connect_close_request(move |_| {
+        if let Some(screen) = weak.upgrade() {
+            screen.apply(Event::Displays(DisplaysEvent::Dismiss));
+        }
+        glib::Propagation::Proceed
+    });
     // The window keeps its screen: the widgets hold only weak links to it. The stylesheet
     // alone follows a change of scheme, so nothing here is drawn again for one.
     let held = RefCell::new(Some(screen));

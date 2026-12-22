@@ -157,46 +157,13 @@ impl Session {
         }
     }
 
-    fn brightness_call(&self, method: &str, args: Option<&Variant>) -> Option<Variant> {
-        self.conn
-            .call_sync(
-                Some(POWER),
-                BRIGHTNESS_PATH,
-                BRIGHTNESS,
-                method,
-                args,
-                None,
-                gio::DBusCallFlags::NONE,
-                TIMEOUT_MS,
-                gio::Cancellable::NONE,
-            )
-            .ok()
-    }
-
-    /// The screen brightness in percent; `None` when the power service is not there or the
-    /// screen has nothing to set (a desktop monitor).
+    /// The screen brightness in percent, from `alder-system`'s PowerDevil client.
     pub fn brightness(&self) -> Option<u8> {
-        let value = self
-            .brightness_call("brightness", None)?
-            .child_value(0)
-            .get::<i32>()?;
-        let max = self
-            .brightness_call("brightnessMax", None)?
-            .child_value(0)
-            .get::<i32>()?;
-        alder_shell_model::quick::brightness_percent(value, max)
+        alder_system::brightness::read(&self.conn)
     }
 
     pub fn set_brightness(&self, percent: u8) {
-        let Some(max) = self
-            .brightness_call("brightnessMax", None)
-            .and_then(|r| r.child_value(0).get::<i32>())
-        else {
-            return;
-        };
-        if let Some(v) = alder_shell_model::quick::brightness_value(percent, max) {
-            self.brightness_call("setBrightness", Some(&(v,).to_variant()));
-        }
+        alder_system::brightness::set(&self.conn, percent);
     }
 
     /// The media players on the session bus, as the player interface reports them.

@@ -184,3 +184,32 @@ Receiving: Plasma's Bluetooth service (`bluedevil`), which the session runs, hol
 `obexd` allows, so a file is asked about and saved by it. Settings' own notification (`13p`) is
 used only when that service is not there, and has not been run.
 
+## Displays (#421)
+
+| Fixture | Shot | Mockup |
+| --- | --- | --- |
+| `displays` | [GTK](displays-light.png) | [21f-settings-displays.png](../../../../design/mockups/21f-settings-displays.png) |
+| `displays-keep` | [GTK](displays-keep-charcoal.png) | [21g-settings-displays-keep-dark.png](../../../../design/mockups/21g-settings-displays-keep-dark.png) |
+| `displays-one` | [GTK](displays-one-light.png) | [21h-settings-displays-one.png](../../../../design/mockups/21h-settings-displays-one.png) |
+
+Differences: the window alone, as above; a display other than the laptop's and a single desk
+display goes by its connector's name (KScreen reports no product name).
+
+Plasma 6.8 has no display service on the bus, so the page reads and applies with
+`kscreen-doctor`, not the D-Bus interface the RFC names. The countdown is guarded outside
+Settings: `alder-display-try.service` applies the change, waits 17 seconds and puts the old
+arrangement back unless Keep removed the file holding it, and `alder-display-revert.service`
+does the same at the next sign-in.
+
+Run in the development VM with two virtual displays (the unit files and script copied in):
+
+- 125% was applied, and after 15 seconds without an answer the scale was 100% again.
+- Settings was killed with `SIGKILL` during the question: the old scale came back.
+- Keep left the new scale in force 20 seconds later. Escape and Alt+F4 put the old one back.
+- The computer was reset (`sysrq b`) during the question: the old scale came back at sign-in.
+- Mirror applied mirroring; Alt and an arrow key moved a display, and it went back unanswered.
+
+Not exercised: dragging with a pointer, a real monitor (names, several refresh rates, a change
+the panel cannot show), a laptop's brightness, unplugging a display during the question, logging
+out during the question, and three or more displays. Settings is not yet in the image (#1403).
+
