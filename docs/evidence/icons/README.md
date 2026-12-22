@@ -144,3 +144,14 @@ Off the grid means installed, keeping its file types, listed when its name is ty
 - Two highlighted tiles in the #1374 capture were the keyboard's selection (the first tile, which Enter opens) and the pointer, resting at the screen's centre where the virtual machine leaves it. With the pointer moved away only the first is lit.
 - GTK 4 (16 to 128 px, scale 1 and 2) and Qt (`kiconfinder6`) resolve the ten new names and the calendar to Alder's files in that session.
 - The finished drawings are in [`1398-tiles.png`](1398-tiles.png). They use only colours the kit already held (`cargo xtask taste tokens`), which moved six tiles to a neighbouring gradient after the grid above was captured: Disks, Document Viewer, Characters, Camera, Disk Usage Analyzer and, by a shade, their paper.
+
+## The portal's windows (#1392)
+
+[`1392-portal-windows.png`](1392-portal-windows.png), in the development VM at 1728x1080. Top: Editor's Open dialog before (KDE's logo, its own icon in the bar) and after (two marks under Editor). Bottom: the same for Video Player, a Flatpak app; then a picker asked for with no parent window (`OpenFile` with an empty `parent_window`), which has the plain window tile.
+
+What the windows are, as a KWin script reports them: `resourceClass` and `desktopFile` `org.freedesktop.impl.portal.desktop.kde` (its desktop file says `Icon=kde`), modal, not `skipTaskbar`, and transient for the app's window when the request named one.
+
+The choice:
+
+- A window that KWin reports as transient for another (`parent_window`) counts as that window's app, in the bar, the previews and the launcher's window list. This is true of any dialog, the portal's included, so an open picker is a second mark under the app that asked, and can be raised and closed from there.
+- With no parent it stays its own item, because hiding it would leave a waiting dialog with no way back to it. Alder's theme answers the name `kde` with a plain window tile (`dialog` in the kit), so the mark is gone from the bar, the window's title bar and the switcher at once.
