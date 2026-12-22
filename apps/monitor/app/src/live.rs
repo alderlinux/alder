@@ -130,6 +130,7 @@ impl Worker {
         self.containers = Some(model::link::containers(&processes));
         let (capacity, drives) = drives();
         let details = self.procs.details().unwrap_or_default();
+        let folders = self.procs.folders().unwrap_or_default();
         let own = std::process::id();
         let viewer = details
             .iter()
@@ -141,6 +142,7 @@ impl Worker {
             machine,
             processes,
             details,
+            folders,
             cpusets: self.groups.cpusets().unwrap_or_default(),
             scopes: self.groups.snapshot().ok(),
             groves: self.groves.clone(),

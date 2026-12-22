@@ -395,6 +395,14 @@ fn details_and_cpusets() {
     assert_eq!(d.len(), 1);
     let one = d.values().next().unwrap();
     assert_eq!((one.owner.get(), one.threads), (1000, 7));
+    // A process whose folder cannot be read has none.
+    assert!(alder_proc::Procs::folders(&mut p).unwrap().is_empty());
+    std::os::unix::fs::symlink("/var/home/rowan/code", dir.path().join("proc/10/cwd")).unwrap();
+    let folders = alder_proc::Procs::folders(&mut p).unwrap();
+    assert_eq!(
+        folders.values().collect::<Vec<_>>(),
+        [std::path::Path::new("/var/home/rowan/code")]
+    );
 
     let cg = dir.path().join("cg");
     put(&cg, "a/cpuset.cpus.effective", "0-3,8\n");

@@ -16,6 +16,8 @@ use alder_view::{Dye, IconName, Monogram, Permille, Text};
 pub struct Readings {
     /// Owners and threads, by process.
     pub details: alder_proc::machine::ProcessDetails,
+    /// Searched, never shown unless a search matched it.
+    pub folders: alder_proc::machine::ProcessFolders,
     /// Monitor's own user, where known.
     pub viewer: Option<alder_proc::machine::Uid>,
     /// Host load and recent samples.

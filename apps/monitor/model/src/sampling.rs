@@ -9,7 +9,8 @@ use std::num::NonZeroU32;
 use alder_apps::AppEntry;
 use alder_domain::{Millis, Timestamp};
 use alder_proc::machine::{
-    CgroupCpusets, MachineReading, ProcessDetails, Sensor, disk_rates, machine_use, network_rates,
+    CgroupCpusets, MachineReading, ProcessDetails, ProcessFolders, Sensor, disk_rates, machine_use,
+    network_rates,
 };
 use alder_proc::series::{Range, Series};
 use alder_proc::{
@@ -30,6 +31,7 @@ pub struct Sample {
     pub processes: ProcSnapshot,
     /// Owner and thread counts keyed by PID and start time.
     pub details: ProcessDetails,
+    pub folders: ProcessFolders,
     /// Effective CPU sets, not quotas.
     pub cpusets: CgroupCpusets,
     /// The cgroup controller can be unavailable independently of /proc.
@@ -226,6 +228,7 @@ impl Sampler {
         let (previous_processes, previous_cgroups) = prior.map(|(_, p, c)| (p, c)).unzip();
         let mut readings = Readings {
             details: sample.details,
+            folders: sample.folders,
             viewer: sample.viewer,
             processor,
             memory: host.memory.clone(),

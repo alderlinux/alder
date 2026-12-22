@@ -88,6 +88,7 @@ fn observation([ms, busy, total, available, cache, rx, tx]: [u64; 7]) -> Sample 
         viewer: None,
         battery: None,
         wifi: None,
+        folders: Default::default(),
         drives: Vec::new(),
         capacity: None,
         now: Timestamp::from_millis(ms),

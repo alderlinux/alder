@@ -169,6 +169,8 @@ struct Line {
     processes: Vec<ProcessRef>,
     /// A child's whole command, its identity across samples.
     command: Option<String>,
+    /// The folders its processes are in, as they would be shown. Only search reads them.
+    folders: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -221,11 +223,11 @@ pub struct View {
     pub search: Option<Search>,
 }
 
-/// The results of 14l and 14r. Names only: no argument or file is searched.
+/// The results of 14l and 14r. Names and processes' folders: no argument or file is searched.
 pub struct Search {
     /// Apps and groves whose names match.
     pub groups: Vec<Hit>,
-    /// Processes whose names match, wherever they run.
+    /// Processes whose names or folders match, wherever they run.
     pub processes: Vec<Hit>,
     /// "1 grove, 3 processes match “rust”".
     pub footer: String,
@@ -249,6 +251,24 @@ fn literal(query: &str, name: &str) -> Option<(usize, usize)> {
         return None;
     };
     (name.get(from..to)?.to_lowercase() == query.to_lowercase()).then_some((from, to))
+}
+
+/// A folder as search reads and shows it: a home folder becomes `~`. The root and the home folder
+/// itself are where everything is, so they are no one's folder.
+fn folder(path: &std::path::Path) -> Option<String> {
+    let path = path.to_str()?;
+    let under_home = path
+        .strip_prefix("/var/home/")
+        .or_else(|| path.strip_prefix("/home/"));
+    let shown = match under_home {
+        Some(rest) => format!("~/{}", rest.split_once('/')?.1),
+        None => (path != "/").then(|| path.to_owned())?,
+    };
+    Some(shown.chars().filter(|c| !c.is_control()).collect())
+}
+
+fn holds(folder: &str, query: &str) -> bool {
+    folder.to_lowercase().contains(&query.to_lowercase())
 }
 
 fn counted(n: usize, one: &str, many: &str) -> String {
@@ -302,6 +322,12 @@ fn child(p: &ProcRecord, r: &Readings, build: Option<&Activity>) -> Line {
             .into_iter()
             .collect(),
         command: Some(p.command.as_str().to_owned()),
+        folders: r
+            .folders
+            .get(&p.process)
+            .and_then(|f| folder(f))
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -327,6 +353,7 @@ fn children(members: &[ProcRecord], r: &Readings, build: Option<&Activity>) -> V
                 *n = n.saturating_add(1);
                 old.totals = old.totals.plus(line.totals);
                 old.processes.extend(line.processes.iter().copied());
+                old.folders.extend(line.folders.iter().cloned());
             })
             .or_insert((line, 1));
     }
@@ -354,6 +381,7 @@ impl Apps {
                 memory_limit: None,
                 processes: Vec::new(),
                 command: None,
+                folders: BTreeSet::new(),
             };
             let mut footer = None;
             let mut activity = None;
@@ -542,8 +570,17 @@ impl Apps {
                     });
                 }
                 for (j, c) in group.children.iter().enumerate() {
-                    if let Some(mark) = literal(query, &c.title) {
-                        results.1.push((format!("child-{i}-{j}"), group, c, mark));
+                    let name = literal(query, &c.title);
+                    // A match by folder alone says which folder, and marks nothing in the name.
+                    let folder = match name {
+                        Some(_) => None,
+                        None => c.folders.iter().find(|f| holds(f, query)),
+                    };
+                    if name.is_some() || folder.is_some() {
+                        let mark = name.unwrap_or((0, 0));
+                        results
+                            .1
+                            .push((format!("child-{i}-{j}"), group, c, mark, folder));
                     }
                 }
                 continue;
@@ -576,7 +613,7 @@ impl Apps {
         }
         results.1.sort_by(|a, b| order.compare(a.2, b.2));
         let mut found = Vec::new();
-        for (id, group, c, mark) in results.1 {
+        for (id, group, c, mark, folder) in results.1 {
             let mut line = c.clone();
             let mut parts = Vec::new();
             if line.count > 1 {
@@ -587,6 +624,7 @@ impl Apps {
             } else {
                 format!("in {}", group.parent.title)
             });
+            parts.extend(folder.cloned());
             parts.extend(line.detail.take());
             line.detail = Some(parts.join(" · "));
             line.count = 1;
@@ -654,8 +692,8 @@ impl Search {
                     icon: IconName::new("search")?,
                     title: Text::new(format!("Nothing matches “{query}”")),
                     body: Some(Text::new(
-                        "Monitor searches the names of apps, groves and processes. \
-                         It does not search files.",
+                        "Monitor searches the names of apps, groves and processes, \
+                         and the folders processes are in. It does not search files.",
                     )),
                     actions: vec![Action::new(
                         ActionId::new("clear")?,

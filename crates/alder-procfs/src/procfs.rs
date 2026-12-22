@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use alder_proc::machine::{ProcessDetail, ProcessDetails};
+use alder_proc::machine::{ProcessDetail, ProcessDetails, ProcessFolders};
 use alder_proc::{
     Command, CpuMicros, Delivery, Millis, Pid, ProcError, ProcRecord, ProcSnapshot, ProcessRef,
     Procs, Signal, Signals, Usage,
@@ -187,6 +187,15 @@ impl Procs for ProcFs {
         Ok(out)
     }
 
+    fn folders(&mut self) -> Result<ProcessFolders, ProcError> {
+        let entries = fs::read_dir(&self.root).map_err(unavailable)?;
+        Ok(entries
+            .filter_map(Result::ok)
+            .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+            .filter_map(|pid| self.read_folder(pid))
+            .collect())
+    }
+
     fn find(&mut self, process: ProcessRef) -> Result<Option<ProcRecord>, ProcError> {
         Ok(self
             .read_process(process.pid.get())?
@@ -195,6 +204,15 @@ impl Procs for ProcFs {
 }
 
 impl ProcFs {
+    /// The folder of the process `pid` names, read between two readings of its start time so a
+    /// reused pid gives none.
+    fn read_folder(&self, pid: u32) -> Option<(ProcessRef, std::path::PathBuf)> {
+        let start = self.start_of(pid).ok()??;
+        let folder = fs::read_link(self.root.join(pid.to_string()).join("cwd")).ok()?;
+        (self.start_of(pid).ok()? == Some(start))
+            .then(|| (ProcessRef::new(Pid::new(pid), start), folder))
+    }
+
     fn read_detail(&self, pid: u32) -> Option<(ProcessRef, ProcessDetail)> {
         let dir = self.root.join(pid.to_string());
         let start = parse::stat(&fs::read_to_string(dir.join("stat")).ok()?)

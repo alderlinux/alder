@@ -415,6 +415,10 @@ pub fn disk_rates(
 
 /// Per-process detail, keyed by process, as [`Procs::details`] returns it.
 pub type ProcessDetails = BTreeMap<ProcessRef, ProcessDetail>;
+
+/// The folder each process is in now, where it may be read. A folder can name private things: it is
+/// held in memory, never logged.
+pub type ProcessFolders = BTreeMap<ProcessRef, std::path::PathBuf>;
 /// Per-cgroup cores, keyed by path, as [`Cgroups::cpusets`] returns it.
 pub type CgroupCpusets = BTreeMap<CgroupPath, CoreSet>;
 
