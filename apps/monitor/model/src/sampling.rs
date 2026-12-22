@@ -13,7 +13,8 @@ use alder_proc::machine::{
 };
 use alder_proc::series::{Range, Series};
 use alder_proc::{
-    AppKey, Bytes, BytesPerSec, CgroupPath, CgroupSnapshot, ProcSnapshot, app_from_unit,
+    AppKey, Bytes, BytesPerSec, CgroupPath, CgroupSnapshot, Command, ProcRecord, ProcSnapshot,
+    app_from_unit,
 };
 use alder_view::{Permille, Text};
 
@@ -145,6 +146,22 @@ impl Sampler {
             return None;
         };
         let host = sample.machine;
+        // From here on a process is named by its program alone: its arguments
+        // may hold credentials, and no page shows or searches them.
+        let at = sample.processes.at();
+        let processes = ProcSnapshot::new(
+            at,
+            sample
+                .processes
+                .records()
+                .iter()
+                .map(|r| ProcRecord {
+                    command: Command::new(&crate::apps::program(r.command.as_str())),
+                    ..r.clone()
+                })
+                .collect(),
+        )
+        .ok()?;
         let cores = NonZeroU32::new(u32::try_from(host.processor.cores.len()).ok()?)?;
         // If a whole tick was missed, restart rather than draw a line
         // spanning the unobserved interval.
@@ -163,7 +180,7 @@ impl Sampler {
             &host.processor,
             sample.cpusets,
         );
-        self.minute.threads = crate::processor::thread_total(&sample.processes, &sample.details);
+        self.minute.threads = crate::processor::thread_total(&processes, &sample.details);
         let processor = Processor {
             minute: Default::default(),
             name: None,
@@ -197,9 +214,9 @@ impl Sampler {
             release: None,
             startup_apps: self.startup,
             tasks: BTreeMap::new(),
-            apps: self.apps(&sample.processes, &sample.groves),
+            apps: self.apps(&processes, &sample.groves),
             groves: sample.groves,
-            processes: sample.processes,
+            processes,
             previous_processes,
             previous_cgroups,
             cgroups: sample.scopes.unwrap_or_else(|| CgroupSnapshot {

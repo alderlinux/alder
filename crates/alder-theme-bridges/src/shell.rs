@@ -91,6 +91,7 @@ window.alder-bar button {{ background: none; border: none; box-shadow: none; pad
   color: @alder-ink-2; }}
 window.alder-bar .tb-btn {{ min-height: 40px; border-radius: {tile_r}px; }}
 window.alder-bar .tb-mark {{ min-width: 44px; min-height: 44px; }}
+window.alder-bar .tb-grid {{ min-width: {grid}px; }}
 window.alder-bar .tb-mark image {{ color: @alder-shell-ink; -gtk-icon-palette: warning @alder-accent; }}
 window.alder-bar .tb-btn:hover {{ background: @alder-fill-1; }}
 
@@ -126,6 +127,7 @@ window.alder-bar .clock .d {{ font-size: {clock_d}px; font-weight: 450; color: @
 ",
         bar_bg = c(bar),
         bar_r = t.shell("bar-radius"),
+        grid = t.shell("bar-grid"),
         bar_line = rgba_alpha(p, "shadow", 0.09),
         tile_r = t.radius("tile"),
         sp2 = sp("2"),

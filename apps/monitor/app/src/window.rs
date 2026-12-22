@@ -281,17 +281,9 @@ impl Screen {
             }
             return;
         }
-        let weak = Rc::downgrade(self);
-        adw::glib::spawn_future_local(async move {
-            let result =
-                adw::gio::spawn_blocking(move || model::apps::stop(&crate::live::groves(), &key))
-                    .await;
-            if !matches!(result, Ok(Ok(())))
-                && let Some(screen) = weak.upgrade()
-            {
-                screen.stop_failed();
-            }
-        });
+        // Live rows are read-only (their Stop is insensitive): a stop by name
+        // alone could reach a replacement grove.
+        self.stop_failed();
     }
 
     fn stop_failed(&self) {
