@@ -6,7 +6,7 @@
 # hold up the boot over any other missing disk, so only these two get it. A timeout already given in
 # fstab wins. image/check-first-boot.sh is the test.
 set -eu
-out=${1:?usage: alder-boot-device-timeout <generator directory>}
+out=${1:?usage: alder-boot-mount-timeout <generator directory>}
 fstab=${SYSTEMD_FSTAB:-/etc/fstab}
 [ -r "$fstab" ] || exit 0
 while read -r what where _ options _ || [ -n "$what" ]; do
@@ -28,6 +28,6 @@ while read -r what where _ options _ || [ -n "$what" ]; do
   fi
   unit=$(systemd-escape --path --suffix=device "$what")
   mkdir -p "$out/$unit.d"
-  printf '# /usr/lib/systemd/system-generators/alder-boot-device-timeout (#1479)\n[Unit]\nJobRunningTimeoutSec=180s\n' \
-    > "$out/$unit.d/40-alder-boot-device-timeout.conf"
+  printf '# /usr/lib/systemd/system-generators/alder-boot-mount-timeout (#1479)\n[Unit]\nJobRunningTimeoutSec=180s\n' \
+    > "$out/$unit.d/40-alder-boot-mount-timeout.conf"
 done < "$fstab"

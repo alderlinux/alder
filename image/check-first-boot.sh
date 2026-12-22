@@ -10,7 +10,7 @@ podman run --rm --network none "$img" bash -euc '
   [ -s /usr/lib/udev/hwdb.bin ] || fail "no /usr/lib/udev/hwdb.bin"
   [ ! -e /etc/udev/hwdb.bin ] || fail "/etc/udev/hwdb.bin is there: it wins over /usr and is rebuilt on a first boot"
   systemd-hwdb query usb:v1D6Bp0002 | grep -q ID_VENDOR_FROM_DATABASE || fail "the hardware database does not answer"
-  g=/usr/lib/systemd/system-generators/alder-boot-device-timeout
+  g=/usr/lib/systemd/system-generators/alder-boot-mount-timeout
   [ -x $g ] || fail "no executable $g"
   d=$(mktemp -d)
   printf "%s\n" \
@@ -21,7 +21,7 @@ podman run --rm --network none "$img" bash -euc '
     "UUID=eeee-5 /home btrfs subvol=home 0 0" >$d/fstab
   SYSTEMD_FSTAB=$d/fstab $g $d/out
   got=$(cd $d/out && find . -name "*.conf" | sort)
-  want=$(printf "./%s.d/40-alder-boot-device-timeout.conf\n" \
+  want=$(printf "./%s.d/40-alder-boot-mount-timeout.conf\n" \
     "$(systemd-escape -p --suffix=device /dev/disk/by-uuid/bbbb-2)" \
     "$(systemd-escape -p --suffix=device /dev/disk/by-uuid/CC33-44DD)" | sort)
   [ "$got" = "$want" ] || fail "drop-ins for the wrong devices: $got"
