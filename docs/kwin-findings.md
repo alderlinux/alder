@@ -55,7 +55,7 @@ Process check on the image: `pgrep -c plasmashell` is 0, `XDG_CURRENT_DESKTOP` i
    leftover session is a trap (the user manager and the old KWin survive, so the new session has no DRM
    master and shows a text console). Always reboot.
 3. **The greeter shows nothing until it gets input** in this VM (just the wallpaper). `image/vm/login.sh` wakes it
-   and drives the session picker with `sendkey`. Not needed with autologin.
+   and types the password with `sendkey` (Alder is preselected, #1111). Not needed with autologin.
 4. A stable VM resolution needs `kscreen-doctor output.1.mode.22` once (1280x768); KScreen (kded) remembers
    it, which also shows that KScreen works without plasmashell.
 
