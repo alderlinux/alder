@@ -133,7 +133,8 @@ fn start_view(row: StartRow) -> StartView {
     }
 }
 
-/// The window for a state. `version` is the line at the foot of the left panel ("26.12 · beta").
+/// The window for a state. `version` is the line at the foot of the left panel,
+/// from [`crate::version_line`].
 pub fn view(state: &State, version: &str) -> View {
     View {
         apps: state.apps.iter().map(|(k, s)| app_view(*k, *s)).collect(),

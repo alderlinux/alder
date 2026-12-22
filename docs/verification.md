@@ -334,6 +334,12 @@ Assumed, not proved: that `renameat2` with `RENAME_EXCHANGE` is atomic on the ba
 
 What is not claimed: that the adapter starts what a plan says (the adapter issue), or that `groves enter` honours a folder.
 
+### Welcome: the version line claims nothing the system does not
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| V1 `version_line_is_os_release` | The line at the foot of Welcome is `VERSION_ID` of the running system's `os-release`, then the stage `PRETTY_NAME` ends with in brackets, if it has one; without a `VERSION_ID` there is no line. No channel, stage or version comes from Welcome. | Property-tested (`v1_the_version_line_is_what_the_file_says`, and against the image's own file); not proved. |
+
 ### Configuration
 
 `alder-config`

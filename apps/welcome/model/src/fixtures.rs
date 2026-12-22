@@ -2,6 +2,9 @@
 
 use crate::{AppKey, State, Status, Why};
 
+/// The `os-release` a fixture window shows, whatever machine it runs on.
+pub const OS_RELEASE: &str = "PRETTY_NAME=\"Alder Linux 26.12 (development)\"\nVERSION_ID=26.12\n";
+
 /// The state a fixture names.
 pub fn named(name: &str) -> Option<State> {
     let apps = |t, v, c| {

@@ -20,11 +20,11 @@ fn starting_watches_the_apps_and_reads_the_switch() {
 
 #[test]
 fn the_window_lists_three_apps_and_five_rows() {
-    let v = view(&State::default(), "26.12 · beta");
+    let v = view(&State::default(), "26.12 · development");
     assert_eq!(v.apps.len(), 3);
     assert_eq!(v.start.len(), 5);
     assert_eq!(v.start[0].row, StartRow::Restore);
-    assert_eq!(v.version.as_str(), "26.12 · beta");
+    assert_eq!(v.version.as_str(), "26.12 · development");
 }
 
 #[test]
@@ -174,4 +174,47 @@ fn a_waiting_terminal_does_not_come_from_flathub() {
     let v = view(&State::default(), "");
     assert_eq!(v.apps[0].line.as_str(), "Coming from the Alder apps");
     assert_eq!(v.apps[1].line.as_str(), "Coming from Flathub");
+}
+
+#[test]
+fn v1_the_image_says_its_own_version_and_stage() {
+    let os_release = include_str!("../../../../image/rootfs/usr/lib/os-release");
+    assert_eq!(version_line(os_release), "26.12 · development");
+    // The image build appends its marker; the line does not change.
+    let built = format!("{os_release}IMAGE_VERSION=sha-0123abc\n");
+    assert_eq!(version_line(&built), "26.12 · development");
+    assert_eq!(version_line(fixtures::OS_RELEASE), "26.12 · development");
+}
+
+#[test]
+fn v1_no_stage_or_version_is_made_up() {
+    let released = "PRETTY_NAME=\"Alder Linux 26.12\"\nVERSION_ID=26.12\n";
+    assert_eq!(version_line(released), "26.12");
+    assert_eq!(version_line("VERSION_ID='27.01'"), "27.01");
+    assert_eq!(
+        version_line("PRETTY_NAME=\"Alder Linux (development)\""),
+        ""
+    );
+    assert_eq!(version_line("VERSION_ID=\"\""), "");
+    assert_eq!(version_line(""), "");
+}
+
+proptest! {
+    /// The line is the file's version and stage, and no other words.
+    #[test]
+    fn v1_the_version_line_is_what_the_file_says(
+        version in "[0-9]{2}\\.[0-9]{1,2}",
+        stage in proptest::option::of("[a-z]{1,12}"),
+    ) {
+        let suffix = stage.as_ref().map_or_else(String::new, |s| format!(" ({s})"));
+        let file = format!("PRETTY_NAME=\"Alder Linux {version}{suffix}\"\nVERSION_ID={version}\n");
+        let want = stage.map_or_else(|| version.clone(), |s| format!("{version} · {s}"));
+        prop_assert_eq!(version_line(&file), want);
+    }
+
+    /// Any text at all reads without a panic.
+    #[test]
+    fn v1_any_file_reads(file in any::<String>()) {
+        let _ = version_line(&file);
+    }
 }

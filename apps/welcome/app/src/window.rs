@@ -21,11 +21,12 @@ const WALLPAPERS: [&str; 2] = [
         "/../../../design/assets/wallpapers/fen-dusk.svg"
     ),
 ];
-const VERSION: &str = "26.12 · beta";
 
 /// Everything the window keeps: the state, the pieces that are redrawn, and the ways out.
 struct Shell {
     state: RefCell<State>,
+    /// The line at the foot of the left panel, read once.
+    version: String,
     apps: gtk::Box,
     start: gtk::Box,
     switch: gtk::Switch,
@@ -65,7 +66,7 @@ fn wallpaper() -> gtk::Picture {
     picture
 }
 
-fn left_panel() -> gtk::Widget {
+fn left_panel(version: &str) -> gtk::Widget {
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&wallpaper()));
     let column = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -83,10 +84,11 @@ fn left_panel() -> gtk::Widget {
     tagline.add_css_class("welcome-tagline");
     tagline.set_xalign(0.0);
     tagline.set_wrap(true);
-    let version = gtk::Label::new(Some(VERSION));
+    let version = gtk::Label::new(Some(version));
     version.add_css_class("welcome-version");
     version.add_css_class("monospace");
     version.set_xalign(0.0);
+    version.set_visible(!version.text().is_empty());
     version.set_vexpand(true);
     version.set_valign(gtk::Align::End);
     column.append(&title);
@@ -223,7 +225,7 @@ impl Shell {
 
     /// Draw the state: the lists are rebuilt, which is cheap and keeps one path.
     fn draw(self: &Rc<Self>) {
-        let v = model::view(&self.state.borrow(), VERSION);
+        let v = model::view(&self.state.borrow(), &self.version);
         while let Some(child) = self.apps.first_child() {
             self.apps.remove(&child);
         }
@@ -321,7 +323,12 @@ pub fn open(
     right.append(&foot);
 
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    root.append(&left_panel());
+    let version = if fixture.is_some() {
+        model::version_line(model::fixtures::OS_RELEASE)
+    } else {
+        machine::version_line()
+    };
+    root.append(&left_panel(&version));
     root.append(&right);
     let content = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
@@ -333,6 +340,7 @@ pub fn open(
     let store = alder_config_gio::Store::open();
     let shell = Rc::new(Shell {
         state: RefCell::new(fixture.clone().unwrap_or_default()),
+        version,
         apps,
         start,
         switch,
