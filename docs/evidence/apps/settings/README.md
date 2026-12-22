@@ -105,3 +105,30 @@ $ gapplication action dev.alderlinux.Settings open "['--page','about']"
 `door-about.png` is the window after the last command. With the app not running and its D-Bus
 service file in place, `gapplication action ... open "['--page','printers']"` started it on the
 Printers placeholder.
+
+## In the image (#1403)
+
+The RFC's replacement test, walked in the dev VM on an image built from the branch, starting from
+a user with no Alder settings. The RFC is a draft. One VM, virtio GPU, no physical hardware, no
+screen reader.
+
+| # | Step | Result |
+| --- | --- | --- |
+| 1 | Open Settings from Welcome, the launcher, the taskbar and the quick settings gear | Met, with one remark. Welcome, the gear and the pinned taskbar tile open it at Appearance; the launcher starts it at Appearance, and when it is already open the launcher's row shows the page it was on. KDE's System Settings is not listed as an app. |
+| 2 | Each quick settings chevron, and the sound menu's "Sound settings" | Not met for Night light, which has no page and still opens KDE's window (#1450). Wi-Fi, Bluetooth and Power reach their fallback rows, Sound its page, the notification centre's "Notification settings" the Notifications row. |
+| 3 | Change style, accent and frost | Met. The desk follows, `appearance.toml` holds the values, and a hand edit moves the controls. |
+| 4 | Open every page in the sidebar | Not met. Appearance, Sound and About are written; eleven pages show the fallback row, and each row was clicked and started the module it names. Sharing, Printers, Desk & Taskbar, Backup, System Updates and Firmware are neither: they say they are not written yet. |
+| 5 | Break `appearance.toml` by hand | Met. The page shows the state of 13g ([image-unreadable.png](image-unreadable.png)) and the desk keeps its look. |
+| 6 | About | Met as 13l draws it: the version, the core count (no processor model), memory and disk. |
+
+Also repeated on this image: Tab, Tab, Space changes the accent; a change through a linked
+`appearance.toml` is written to the target and the link stays; a read-only target shows the
+managed banner when the page is opened (a `chmod` while the page is open is not noticed); with
+frost off the launcher draws opaque.
+
+Found on the way:
+
+- The notification's "Open Settings" button did nothing: the appearance service has no display, so
+  what it started exited at once. It now activates the app through the bus, and was walked again.
+- Pressing a toast's button aborts `alder-notifyd` (#1452). In one of the walks the action was
+  lost with it.
