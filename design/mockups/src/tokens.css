@@ -218,6 +218,7 @@
 :root {
   --shell-bar-height: 52px;
   --shell-bar-item: 44px;
+  --shell-bar-grid: 40px;
   --shell-bar-icon: 32px;
   --shell-bar-radius: 0px;
   --shell-panel-gap: 8px;
