@@ -676,7 +676,7 @@ proptest::proptest! {
     /// Whatever is on the drive when it returns, it is replaced only if it is the text Editor
     /// last saw there, or the very text in the buffer.
     #[test]
-    fn a_returned_file_is_replaced_only_if_editor_has_seen_its_bytes(
+    fn ed12_a_returned_file_is_replaced_only_if_editor_has_seen_its_bytes(
         found in proptest::prop_oneof![
             proptest::strategy::Just(b"one\n".to_vec()),
             proptest::strategy::Just(b"one\ntwo\nthree\n".to_vec()),
