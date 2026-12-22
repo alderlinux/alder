@@ -32,7 +32,7 @@ Each claim names the function it is about, what it says in plain words, and how 
 
 ### Updates: A → B → A never strands the machine
 
-`alder_update_kernel::step`, to be driven by `alder-update-core` (#1362), which does not exist. The tests are in `crates/kernel/alder-update-kernel/tests/claims.rs`. Proofs and the TLA+ model are #187.
+`alder_update_kernel::step`, driven by `alder-update-core`, which nothing runs yet (#154). The tests are in `crates/kernel/alder-update-kernel/tests/claims.rs`, with the mutants; `crates/alder-update-core/tests/claims.rs` checks U1 to U5 again through the driver, a fake of its ports and the persisted record on `MemFs`, with failed calls, power loss during any call and failed saves (`u1_to_u6_hold_over_the_fakes`, no mutants of its own). The `bootc status` parser and the record are property-tested over arbitrary bytes. Proofs and the TLA+ model are #187.
 
 | Claim | Statement | How |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Each claim names the function it is about, what it says in plain words, and how 
 | U6 `step_total` | `step` returns for every state and event. | Property-tested (`u6_step_total`, with its mutant) over arbitrary records and events, and `cargo tauten check` reports nothing in the kernel; not proved (#187). Running out of memory is not covered. |
 | U7 the drill | A → B → A in a VM with a file surviving both transitions and an interrupted download leaving A usable. | Tested on a real image (the Phase 0 drill, then CI) |
 
-What is assumed, not proved: that bootc does what its commands say, that the registry serves the bytes the digest names, and that cosign verification is sound. Of the driver (#1362), which nothing checks yet: it writes the machine's record before carrying out a command, it carries out commands one at a time and in order, and nobody else changes the deployments between the reading that leads to a stage or a rollback and that command. These are named conditions on the claims.
+What is assumed, not proved: that bootc does what its commands say, that the registry serves the bytes the digest names, and that cosign verification is sound. Of the driver, which `alder-update-core` does over its fakes and the service (#154) still has to: it writes the machine's record before carrying out a command, it carries out commands one at a time and in order, and nobody else changes the deployments between the reading that leads to a stage or a rollback and that command. These are named conditions on the claims.
 
 ### Groves: resetting a grove never deletes your work
 

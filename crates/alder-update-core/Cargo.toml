@@ -1,0 +1,24 @@
+[package]
+name = "alder-update-core"
+description = "The update driver: the machine of alder-update-kernel over the Deployments and Registry ports, the bootc status parser and the persisted record. No I/O of its own."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["alder-domain", "alder-fileops", "alder-update-kernel", "serde_json"]
+
+[dependencies]
+alder-domain = { path = "../alder-domain" }
+alder-fileops = { path = "../alder-fileops" }
+alder-update-kernel = { path = "../kernel/alder-update-kernel" }
+serde_json = "1"
+
+[dev-dependencies]
+alder-update-kernel = { path = "../kernel/alder-update-kernel" }
+proptest = "1"

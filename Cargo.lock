@@ -726,6 +726,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-update-core"
+version = "0.1.0"
+dependencies = [
+ "alder-domain",
+ "alder-fileops",
+ "alder-update-kernel",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "alder-update-kernel"
 version = "0.1.0"
 dependencies = [
