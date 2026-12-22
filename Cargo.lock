@@ -726,6 +726,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-update-kernel"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "alder-view"
 version = "0.1.0"
 

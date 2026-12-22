@@ -6,6 +6,7 @@ members = [
     "tools/gallery",
     "tools/fake-groves",
     "crates/kernel/alder-kernel",
+    "crates/kernel/alder-update-kernel",
     "crates/kernel/groves-kernel",
     "crates/core/groves-core",
     "crates/adapters/groves-podman",

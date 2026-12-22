@@ -9,7 +9,8 @@ The method is the one in [engineering.md](engineering.md): decisions live in `al
 | Area | Today |
 | --- | --- |
 | Window model and taskbar | Decided in `alder-kernel` (`windows`), which `alder-shell-model` calls (#77). Property-tested there (the 21 tests and 7 properties that predate the move now run through the kernel), in the kernel's own tests (S1, S3, S4), and by a differential test against the implementation from before the move, which is kept as test code only. Nothing proved. The virtual desktop list (order, which is current) is still decided in `alder-shell-model`. |
-| Updates, Groves, notifications, units | Not written. |
+| Updates | The machine is `alder_update_kernel::step` (#153). U1 to U6 are property-tested against a fake of the deployments, the registry and the driver, each with a mutant its property must fail. Nothing proved, nothing modelled, and nothing runs it: installed machines still stage with `alder-update-stage`. |
+| Groves, notifications, units | Not written. |
 | Budgets (latency, frames, idle) | Proposed, never measured. |
 | Proof toolchain | Not set up. A Phase 0 issue. |
 
@@ -31,19 +32,19 @@ Each claim names the function it is about, what it says in plain words, and how 
 
 ### Updates: A → B → A never strands the machine
 
-`alder_kernel::update::step`, driven by `alder-update-core`
+`alder_update_kernel::step`, to be driven by `alder-update-core` (#1362), which does not exist. The tests are in `crates/kernel/alder-update-kernel/tests/claims.rs`. Proofs and the TLA+ model are #187.
 
 | Claim | Statement | How |
 | --- | --- | --- |
-| U1 `verify_before_stage` | The machine emits `Stage(d)` only after it has received `Verified(d)` for the same digest `d`. | Proved |
-| U2 `known_good_retained` | In every reachable state there is a deployment that has booted successfully, and no command the machine emits removes or unpins it. Staging B never costs the ability to boot A. | Proved as a step invariant; modelled with reboot and power loss between any two steps |
-| U3 `interrupt_is_safe` | From any downloading or verifying state, `Interrupted` leads to a state whose booted deployment and rollback target are unchanged. | Proved |
-| U4 `rollback_not_reoffered` | After a user rollback from `d`, the machine does not offer `d` again until a different, newer digest is published or the user asks explicitly. | Proved |
-| U5 `one_notification` | Each staged digest raises at most one "ready" notification. | Proved |
-| U6 `step_total` | `step` returns for every state and event. | Proved |
+| U1 `verify_before_stage` | The machine emits `Stage(d)` only after it has received `Verified(d)` for the same digest `d`. | Property-tested (`u1_verify_before_stage`, with its mutant); not proved (#187). |
+| U2 `known_good_retained` | In every reachable state there is a deployment that has booted successfully, and no command the machine emits removes or unpins it. Staging B never costs the ability to boot A. **"Booted successfully" means only that it ran**: nothing here knows whether the desk came up, so a bad B that runs long enough to stage C pushes A out. Closing that is the draft [boot health RFC](rfcs/2026-12-22-boot-health-and-rollback.md), which is not accepted. | Property-tested (`u2_known_good_retained`, with its mutant) against a fake `bootc` with restarts and power loss between commands; not proved and not modelled (#187). |
+| U3 `interrupt_is_safe` | From any downloading or verifying state, `Interrupted` leads to a state whose booted deployment and rollback target are unchanged: no command, and the record as it was. | Property-tested (`u3_interrupt_is_safe`, with its mutant); not proved (#187). |
+| U4 `rollback_not_reoffered` | After a rollback from `d` that was asked through the machine, or that it read as queued, it does not fetch or stage `d` again until the person asks for `d`. An image in the rollback slot is not offered either, as with the stopgap. A `bootc rollback` typed by hand and followed by a restart before any reading is covered only by that second rule. | Property-tested (`u4_rollback_not_reoffered`, with its mutant; `u4_a_rollback_is_remembered_from_the_command`, `u4_asking_for_an_image_is_spent_when_it_is_staged`); not proved (#187). |
+| U5 `one_notification` | Each staged digest raises at most one "ready" notification, across restarts. A power loss between writing the record and showing it loses the notification. | Property-tested (`u5_one_notification`, with its mutant); not proved (#187). |
+| U6 `step_total` | `step` returns for every state and event. | Property-tested (`u6_step_total`, with its mutant) over arbitrary records and events, and `cargo tauten check` reports nothing in the kernel; not proved (#187). Running out of memory is not covered. |
 | U7 the drill | A → B → A in a VM with a file surviving both transitions and an interrupted download leaving A usable. | Tested on a real image (the Phase 0 drill, then CI) |
 
-What is assumed, not proved: that bootc does what its commands say, that the registry serves the bytes the digest names, and that cosign verification is sound. These are named conditions on the claims.
+What is assumed, not proved: that bootc does what its commands say, that the registry serves the bytes the digest names, and that cosign verification is sound. Of the driver (#1362), which nothing checks yet: it writes the machine's record before carrying out a command, it carries out commands one at a time and in order, and nobody else changes the deployments between the reading that leads to a stage or a rollback and that command. These are named conditions on the claims.
 
 ### Groves: resetting a grove never deletes your work
 
