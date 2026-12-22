@@ -1,6 +1,13 @@
-//! Ending what a row names (14e): End asks each of the row's processes to
-//! terminate, and Force quit is offered only for those still running ten seconds
-//! later. A sans-IO machine over one [`alder_proc`] end machine per process.
+//! Ending what a row names (14e). End asks the windows of the row's processes
+//! to close, as their title bars' buttons do, so that an app can put up its own
+//! question about unsaved work. Only where those processes have no window is
+//! each asked to terminate by signal. Force quit is offered only for processes
+//! still running ten seconds after they were asked. A sans-IO machine over one
+//! [`alder_proc`] end machine per process.
+//!
+//! A row with windows sends no signal to its other processes: they are the
+//! app's own helpers, and terminating them under it would lose the work the
+//! question is about.
 //!
 //! A row is turned into processes once, at the press, and they are carried as
 //! [`ProcessRef`]s (pid and start time). Nothing here looks a row up again, so a
@@ -66,6 +73,23 @@ pub enum Outcome {
 pub enum Event {
     /// The person pressed End on a row: what it named when it was pressed.
     End(Target),
+    /// The app finished one [`Command::CloseWindows`].
+    Asked {
+        /// Its job.
+        job: JobId,
+        /// How many windows were asked to close, or nothing where the window
+        /// list could not be read, and so nothing was asked.
+        windows: Option<usize>,
+        /// When.
+        now: Millis,
+    },
+    /// The app finished one [`Command::Look`].
+    Looked {
+        /// Its job.
+        job: JobId,
+        /// Windows its processes still have, where it could be read.
+        windows: Option<usize>,
+    },
     /// The app finished one [`Command::Send`].
     Delivered {
         /// Its job.
@@ -102,6 +126,21 @@ pub enum Event {
 /// Work for the app.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
+    /// Ask every window of these processes to close and report
+    /// [`Event::Asked`].
+    CloseWindows {
+        /// The job.
+        job: JobId,
+        /// Whose windows.
+        processes: Vec<ProcessRef>,
+    },
+    /// Count these processes' windows and report [`Event::Looked`].
+    Look {
+        /// The job.
+        job: JobId,
+        /// Whose windows.
+        processes: Vec<ProcessRef>,
+    },
     /// Deliver one signal and report [`Event::Delivered`].
     Send {
         /// The job.
@@ -178,6 +217,10 @@ struct Job {
     processes: BTreeMap<ProcessRef, Process>,
     asked: Option<Millis>,
     offered: bool,
+    /// Asked by closing windows, not by signal.
+    windowed: bool,
+    /// Windows left at the last look.
+    open: Option<usize>,
 }
 
 /// Every End in progress.
@@ -218,6 +261,18 @@ impl Job {
         commands
     }
 
+    /// What to do before showing the dialog.
+    fn look(&self, id: JobId) -> Command {
+        if self.windowed {
+            Command::Look {
+                job: id,
+                processes: self.processes.keys().copied().collect(),
+            }
+        } else {
+            Command::Offer(id)
+        }
+    }
+
     fn may_force(&self) -> bool {
         self.processes.values().all(|p| p.send.is_none())
             && self
@@ -232,6 +287,8 @@ impl Ending {
     pub fn step(&mut self, event: Event) -> Vec<Command> {
         match event {
             Event::End(target) => self.end(target),
+            Event::Asked { job, windows, now } => self.asked(job, windows, now),
+            Event::Looked { job, windows } => self.looked(job, windows),
             Event::Delivered {
                 job,
                 process,
@@ -244,7 +301,7 @@ impl Ending {
                 .jobs
                 .get(&job)
                 .filter(|j| j.may_force())
-                .map(|_| vec![Command::Offer(job)])
+                .map(|j| vec![j.look(job)])
                 .unwrap_or_default(),
             Event::ForceQuit { job, permits, now } => self.force(job, &permits, now),
         }
@@ -274,7 +331,7 @@ impl Ending {
                     Process {
                         route,
                         end: EndState::Idle,
-                        send: Some((Signal::Terminate, false)),
+                        send: None,
                     },
                 ))
             })
@@ -284,14 +341,65 @@ impl Ending {
         }
         let id = JobId(self.next);
         self.next = self.next.saturating_add(1);
-        let job = self.jobs.entry(id).or_insert(Job {
-            row: target.row,
-            title: target.title,
-            processes,
-            asked: None,
-            offered: false,
-        });
-        job.pump(id)
+        let asked = processes.keys().copied().collect();
+        self.jobs.insert(
+            id,
+            Job {
+                row: target.row,
+                title: target.title,
+                processes,
+                asked: None,
+                offered: false,
+                windowed: false,
+                open: None,
+            },
+        );
+        vec![Command::CloseWindows {
+            job: id,
+            processes: asked,
+        }]
+    }
+
+    fn asked(&mut self, id: JobId, windows: Option<usize>, now: Millis) -> Vec<Command> {
+        self.now = self.now.max(now);
+        let Some(job) = self.jobs.get_mut(&id) else {
+            return Vec::new();
+        };
+        let unasked = |p: &Process| p.end == EndState::Idle && p.send.is_none();
+        if job.windowed || !job.processes.values().all(unasked) {
+            return Vec::new();
+        }
+        match windows {
+            // Without the list it is unknown whether a signal would lose work.
+            None => {
+                let title = job.title.clone();
+                self.jobs.remove(&id);
+                vec![Command::Refused(title)]
+            }
+            Some(0) => {
+                for p in job.processes.values_mut() {
+                    p.send = Some((Signal::Terminate, false));
+                }
+                job.pump(id)
+            }
+            Some(_) => {
+                job.windowed = true;
+                job.asked = Some(now);
+                for (&process, p) in &mut job.processes {
+                    let request = EndEvent::EndRequested { process, now };
+                    p.end = end::step(p.end, request).0;
+                }
+                Vec::new()
+            }
+        }
+    }
+
+    fn looked(&mut self, id: JobId, windows: Option<usize>) -> Vec<Command> {
+        let Some(job) = self.jobs.get_mut(&id).filter(|j| j.may_force()) else {
+            return Vec::new();
+        };
+        job.open = windows;
+        vec![Command::Offer(id)]
     }
 
     fn delivered(
@@ -356,7 +464,7 @@ impl Ending {
             commands.extend(job.pump(id));
             if !job.offered && job.may_force() {
                 job.offered = true;
-                commands.push(Command::Offer(id));
+                commands.push(job.look(id));
             }
         }
         self.jobs.retain(|_, j| !j.processes.is_empty());
@@ -403,7 +511,7 @@ impl Ending {
         };
         view.detail = Some(Text::new(match status.asked {
             Some(seconds) => format!("asked to close {seconds} s ago · {count}"),
-            None => format!("waiting to be asked · {count}"),
+            None => format!("being asked to close · {count}"),
         }));
         if status.force_quit {
             RowAction::ForceQuit(status.job)
@@ -418,6 +526,11 @@ impl Ending {
             .iter()
             .find(|(_, j)| j.may_force())
             .map(|(&id, _)| id)
+    }
+
+    /// The job ending this row, if one is.
+    pub fn job_of(&self, row: &RowKey) -> Option<JobId> {
+        self.status(row).map(|s| s.job)
     }
 
     /// How the row is being ended, if it is.
@@ -462,10 +575,16 @@ impl Ending {
                 Label::new(text)?,
             ))
         };
+        // A window still there may be the app's own question, not a hang.
+        let question = if job.windowed && job.open != Some(0) {
+            " It may be asking you something, such as whether to save: look at its window first."
+        } else {
+            ""
+        };
         let confirm = Confirm::new(
             Text::new(format!("{title} isn’t closing")),
             Text::new(format!(
-                "It was asked to close {seconds} seconds ago and is still running. \
+                "It was asked to close {seconds} seconds ago and is still running.{question} \
                  Force quit stops {stops} at once; anything unsaved in {title} is lost."
             )),
             action("force", "Force quit")?.with_emphasis(Emphasis::Danger),

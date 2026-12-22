@@ -1,7 +1,7 @@
-//! The sending side of [`model::ending`]: carry out its commands, show its
-//! dialog, and nothing else. The dialog's Force quit handler here is the one
+//! The sending side of [`model::ending`]: carry out its commands (window
+//! close requests to KWin, signals), show its dialog, and nothing else. The dialog's Force quit handler here is the one
 //! place a [`ForceQuitPermit`] is made.
-use std::{cell::RefCell, rc::Rc, time::Instant};
+use std::{cell::RefCell, collections::BTreeSet, rc::Rc, time::Instant};
 
 use alder_admin_client::{BusSignals, Client};
 use alder_proc::end::ForceQuitPermit;
@@ -11,6 +11,30 @@ use alder_ui::widgets;
 use libadwaita::{self as adw, gio, glib, prelude::*};
 
 use crate::model::ending::{Command, Ending, Event, JobId, Outcome, Route};
+
+/// The window list's numbers for these processes.
+fn pids(processes: &[ProcessRef]) -> BTreeSet<u32> {
+    processes.iter().map(|p| p.pid.get()).collect()
+}
+
+/// Ask their windows to close, when `close`, and say how many there are.
+/// Nothing where KWin's window list cannot be read.
+fn windows(processes: &[ProcessRef], close: bool) -> Option<usize> {
+    let read = || -> Result<usize, alder_kwin::Error> {
+        let mut list = alder_kwin::connect()?;
+        let windows = list.windows_of(&pids(processes));
+        if close {
+            for &window in &windows {
+                list.close(window);
+            }
+            list.sync()?;
+        }
+        Ok(windows.len())
+    };
+    read()
+        .inspect_err(|error| tracing::warn!(%error, "cannot read the window list"))
+        .ok()
+}
 
 /// Deliver one signal to exactly this process (PS2 is the adapter's).
 fn send(process: ProcessRef, route: Route, signal: Signal) -> Result<Delivery, ProcError> {
@@ -108,6 +132,19 @@ impl Ender {
                     }
                 });
             }
+            Command::CloseWindows { job, processes } => {
+                self.ask(processes, true, move |windows, now| Event::Asked {
+                    job,
+                    windows,
+                    now,
+                });
+            }
+            Command::Look { job, processes } => {
+                self.ask(processes, false, move |windows, _| Event::Looked {
+                    job,
+                    windows,
+                });
+            }
             Command::Offer(job) => self.offer(job),
             Command::Refused(title) => {
                 if let Some(window) = self.window.upgrade() {
@@ -120,6 +157,30 @@ impl Ender {
                 }
             }
         }
+    }
+
+    /// Go to the window list off the main thread and report back.
+    fn ask(
+        self: &Rc<Self>,
+        processes: Vec<ProcessRef>,
+        close: bool,
+        answer: impl FnOnce(Option<usize>, Millis) -> Event + 'static,
+    ) {
+        let fixture = self.fixture;
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let found = if fixture {
+                Some(0)
+            } else {
+                gio::spawn_blocking(move || windows(&processes, close))
+                    .await
+                    .unwrap_or(None)
+            };
+            if let Some(ender) = weak.upgrade() {
+                let now = ender.now();
+                ender.step(answer(found, now));
+            }
+        });
     }
 
     /// One dialog at a time; a job that has one already, or waits behind
