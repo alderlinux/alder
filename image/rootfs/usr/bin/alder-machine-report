@@ -1,0 +1,697 @@
+#!/usr/bin/python3 -I
+"""alder-machine-report: what this machine is, and what works and fails on it (#1355).
+
+Run it once, as yourself, from the desk. It writes ~/alder-machine-report.txt and prints the path.
+It needs no root, changes no setting and sends nothing anywhere.
+
+The report may be pasted into a public issue, so two things keep private values out of it. Each
+section takes only the fields it names (a sound output's description, never its device name), and
+then the whole text goes through one scrubber, which knows this machine's own names, addresses and
+identifiers and also matches them by shape. image/test-machine-report.py plants values and looks for
+them; the update drill does the same in a VM.
+"""
+
+import glob
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+# Tests point this at a tree of made-up files.
+ROOT = Path("/")
+
+
+def path(p):
+    return ROOT / p.lstrip("/")
+
+
+def read(p, default=""):
+    try:
+        return path(p).read_text(errors="replace").strip("\n\0 ")
+    except OSError:
+        return default
+
+
+def found(pattern):
+    """The paths under ROOT that match, as machine paths."""
+    base = str(ROOT).rstrip("/")
+    return sorted(m[len(base):] for m in glob.glob(base + pattern))
+
+
+def link_name(p):
+    try:
+        return os.path.basename(os.readlink(path(p)))
+    except OSError:
+        return ""
+
+
+def run(args, timeout=30):
+    """(exit code, stdout, stderr). 127 when the program is not there, 124 when it took too long."""
+    env = dict(os.environ, LC_ALL="C.UTF-8", SYSTEMD_COLORS="0", NO_COLOR="1")
+    try:
+        r = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, env=env, check=False)
+    except FileNotFoundError:
+        return 127, "", f"{args[0]} is not installed"
+    except subprocess.TimeoutExpired:
+        return 124, "", f"{args[0]} did not answer within {timeout} s"
+    except OSError as e:
+        return 126, "", str(e)
+    text = lambda b: re.sub(r"\x1b\[[0-9;]*m", "", b.decode(errors="replace"))
+    return r.returncode, text(r.stdout), text(r.stderr)
+
+
+def out(args, timeout=30):
+    code, stdout, _ = run(args, timeout)
+    return stdout.strip() if code == 0 else ""
+
+
+def why(args_result):
+    code, stdout, stderr = args_result
+    lines = (stderr or stdout).strip().splitlines()
+    return lines[-1][:200] if lines else f"exit status {code}"
+
+
+# ---- The scrubber ---------------------------------------------------------------------------------
+
+# Words that are part of Alder or of every Linux machine. A machine, account or network named like
+# this is replaced only where it stands alone, so that `alder-taskbar` stays readable.
+COMMON = {"alder", "alderlinux", "root", "user", "admin", "home", "localhost", "fedora", "linux", "desktop",
+          "laptop", "system", "session", "network", "wifi", "default", "test", "dev", "plasma", "kde",
+          "gnome", "wired connection 1", "lo"}
+
+HEX = r"[0-9A-Fa-f]"
+PATTERNS = [
+    # A path in somebody's home goes to the end of its line or quote: names have spaces in them.
+    (re.compile(r"(?:(?:/var)?/home|/root|/run/media|/media|(?:/var)?/mnt|/var/roothome)/[^\n'\"]*"), "<home path>"),
+    # The same paths as systemd writes them in unit names, and shares on other computers.
+    (re.compile(r"\b(?:run-media|var-home|home|media|mnt|var-mnt)-\S+?\.(?:auto)?(?:mount|swap)\b"), "<a mount unit>"),
+    (re.compile(r"(?<![\w:])(?://|\\\\)[\w.-]+[/\\][^\s'\"]+"), "<share>"),
+    (re.compile(r"~/[^\n'\"]*"), "<home path>"),
+    (re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"]+", re.I), "<url>"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}\b"), "<address>"),
+    (re.compile(r"(\be?ssid\b(?:\s*[:=]\s*|\s+(?=['\"])))(\"[^\"\n]*\"|'[^'\n]*'|[^\s,]+)", re.I), r"\1<network>"),
+    # Other computers on the local network, by the names a home router or mDNS gives them.
+    (re.compile(r"\b[\w-]+(?:\.[\w-]+)*\.(?:local|lan|internal|home\.arpa|fritz\.box)\b(?![.-]\w)", re.I), "<hostname>"),
+    (re.compile(r"(\b(?:connection|network)\s+)(\"[^\"\n]*\"|'[^'\n]*')", re.I), r"\1<network>"),
+    (re.compile(r"(\b(?:serial(?:[ _-]?(?:number|no))?|s/n)\b\s*[:=#]\s*)[^\s,;]+", re.I), r"\1<serial>"),
+    (re.compile(rf"(?<![0-9A-Za-z]){HEX}{{2}}(?:[:_-]{HEX}{{2}}){{5}}(?![0-9A-Za-z])"), "<mac>"),
+    (re.compile(rf"(?:(?<=\\x2d)|(?<!{HEX})){HEX}{{8}}(?:(?:-|\\x2d){HEX}{{4}}){{3}}(?:-|\\x2d){HEX}{{12}}(?!{HEX})"), "<uuid>"),
+    (re.compile(r"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:/\d{1,2})?(?![\w.]*\w)"), "<ip>"),
+    # IPv6: with "::", or five groups or more (a time of day has three).
+    (re.compile(rf"(?<![\w:])(?:{HEX}{{1,4}}:){{0,6}}(?:{HEX}{{1,4}})?::(?:{HEX}{{1,4}}(?::{HEX}{{1,4}}){{0,6}})?(?:%\w+)?(?![\w:])"), "<ip>"),
+    (re.compile(rf"(?<![\w:])(?:{HEX}{{1,4}}:){{4,7}}{HEX}{{1,4}}(?:%\w+)?(?![\w:])"), "<ip>"),
+    # Machine and boot ids. Image digests are 64 digits and stay.
+    (re.compile(rf"(?<![0-9A-Za-z]){HEX}{{32}}(?![0-9A-Za-z])"), "<id>"),
+]
+
+
+class Scrubber:
+    def __init__(self):
+        self.known = {}
+        self.kept = []
+
+    def keep(self, value):
+        """A version number that has the shape of an address: it is put back after the scrubbing."""
+        if value and value not in self.kept:
+            self.kept.append(value)
+        return value
+
+    def add(self, value, label):
+        value = (value or "").strip()
+        if len(value) >= 2 and not value.isdigit():
+            self.known.setdefault(value, label)
+
+    def __call__(self, text):
+        for n, value in enumerate(self.kept):
+            text = text.replace(value, f"\x00{n}\x00")
+        # Longest first, so a full name goes before the first name in it.
+        for value in sorted(self.known, key=len, reverse=True):
+            label = self.known[value]
+            if value.lower() in COMMON:
+                # "Alder" is also this system's name: only where the word is used as this value.
+                text = re.sub(rf"(\b(?:user|for|hostname|host|network|connection|ssid)[ =:]+['\"]?){re.escape(value)}(?![\w-])", lambda m: m[1] + label, text, flags=re.I)
+                continue
+            joined = r"\w-" if len(value) < 4 else r"A-Za-z0-9"
+            text = re.sub(rf"(?<![{joined}]){re.escape(value)}(?![{joined}])", lambda _: label, text, flags=re.I)
+        for pattern, replacement in PATTERNS:
+            text = pattern.sub(replacement, text)
+        for n, value in enumerate(self.kept):
+            text = text.replace(f"\x00{n}\x00", value)
+        return text
+
+
+def learn_private_values(scrub):
+    """Everything on this machine that names it or its owner."""
+    for version in (os.uname().release, read("/sys/class/dmi/id/bios_version"), read("/sys/class/dmi/id/product_version")):
+        if "." in version:
+            scrub.keep(version)
+    for name in {read("/etc/hostname"), out(["hostnamectl", "hostname"]), out(["hostnamectl", "--pretty"]), os.uname().nodename}:
+        scrub.add(name, "<hostname>")
+        scrub.add(name.split(".")[0], "<hostname>")
+    for p in pwd.getpwall():
+        if 1000 <= p.pw_uid < 60000 or p.pw_uid == os.getuid():
+            scrub.add(p.pw_name, "<user>")
+            full = p.pw_gecos.split(",")[0]
+            scrub.add(full, "<name>")
+            for part in full.split():
+                if len(part) > 2:
+                    scrub.add(part, "<name>")
+    for key in ("USER", "LOGNAME"):
+        scrub.add(os.environ.get(key), "<user>")
+    scrub.add(read("/etc/machine-id"), "<id>")
+    for p in found("/sys/class/net/*/address"):
+        if read(p) != "00:00:00:00:00:00":
+            scrub.add(read(p), "<mac>")
+    for p in found("/sys/class/dmi/id/*serial*") + found("/sys/class/dmi/id/*uuid*") + found("/sys/bus/usb/devices/*/serial"):
+        if not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.\d", read(p)):  # a USB host's "serial" is its PCI slot
+            scrub.add(read(p), "<serial>")
+    for line in out(["lsblk", "-J", "-o", "SERIAL,WWN,UUID,PARTUUID,LABEL,PARTLABEL"]).splitlines():
+        m = re.search(r'"(serial|wwn|uuid|partuuid|label|partlabel)": *"(.*)"', line)
+        if m and m[2].lower() not in ("boot", "efi", "root", "efi-system", "efi system partition", "bios-boot"):
+            if re.fullmatch(r"zram\d+", m[2]):
+                continue
+            scrub.add(m[2], {"serial": "<serial>", "wwn": "<serial>", "label": "<label>", "partlabel": "<label>"}.get(m[1], "<uuid>"))
+    # Saved networks, VPNs and what the last scan heard.
+    for args in (["nmcli", "-t", "-f", "NAME", "connection", "show"], ["nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "no"]):
+        for line in out(args).splitlines():
+            scrub.add(line.replace("\\:", ":").replace("\\\\", "\\"), "<network>")
+    for line in out(["bluetoothctl", "devices"], 5).splitlines():
+        parts = line.split(maxsplit=2)
+        if len(parts) == 3:
+            scrub.add(parts[2], "<bluetooth device>")
+    # Groves are named after what is being worked on.
+    for p in glob.glob(os.path.join(os.path.expanduser("~"), "Groves", "*")):
+        scrub.add(os.path.basename(p), "<grove>")
+
+
+# ---- The report -----------------------------------------------------------------------------------
+
+WORKS, BROKEN, UNKNOWN = "works", "does not work", "could not tell"
+
+
+class Report:
+    def __init__(self):
+        self.sections = []
+        self.verdicts = {WORKS: [], BROKEN: [], UNKNOWN: []}
+
+    def section(self, title):
+        lines = []
+        self.sections.append((title, lines))
+        return lines
+
+    def says(self, verdict, what):
+        self.verdicts[verdict].append(what)
+
+
+HEADER = """Alder machine report
+
+Written by alder-machine-report (#1355). Nothing was sent anywhere. Serial numbers, MAC and IP
+addresses, the machine's name, account and person names, Wi-Fi and Bluetooth device names, disk
+identifiers and paths in home folders are left out or replaced by <...>. The journal section is
+other programs' own words: read it before you paste this into a public place.
+"""
+
+
+def machine(r):
+    s = r.section("Machine")
+    dmi = lambda f: read(f"/sys/class/dmi/id/{f}", "unknown")
+    s.append(f"Model: {dmi('sys_vendor')} {dmi('product_name')} ({dmi('product_version')}), board {dmi('board_vendor')} {dmi('board_name')}")
+    s.append(f"Firmware: {dmi('bios_vendor')} version {dmi('bios_version')} of {dmi('bios_date')}; {'UEFI' if path('/sys/firmware/efi').exists() else 'legacy BIOS'}")
+    cpu = re.search(r"^model name\s*:\s*(.*)$", read("/proc/cpuinfo"), re.M)
+    s.append(f"CPU: {cpu[1] if cpu else 'unknown'}, {os.cpu_count()} threads")
+    mem = dict(re.findall(r"^(\w+):\s+(\d+)", read("/proc/meminfo"), re.M))
+    gib = lambda k: int(mem.get(k, 0)) / 1048576
+    s.append(f"Memory: {gib('MemTotal'):.1f} GiB, {gib('MemAvailable'):.1f} GiB available now, swap {gib('SwapTotal'):.1f} GiB")
+    s.append(f"Kernel: {os.uname().release}")
+    s.append(f"Battery: {'yes' if found('/sys/class/power_supply/BAT*') else 'none found'}; backlight: {'yes' if found('/sys/class/backlight/*') else 'none found'}")
+
+
+def system_image(r):
+    s = r.section("System image (bootc status)")
+    for key in ("PRETTY_NAME", "VERSION_ID"):
+        m = re.search(rf'^{key}="?([^"\n]*)', read("/usr/lib/os-release"), re.M)
+        if m:
+            s.append(f"{key}: {m[1]}")
+    s += [f"build: {line}" for line in read("/usr/lib/alder-build").splitlines()]
+    asked = run(["bootc", "status", "--format=json"])
+    if asked[0] == 0:
+        try:
+            status = json.loads(asked[1])["status"]
+            for slot in ("booted", "staged", "rollback"):
+                image = ((status.get(slot) or {}).get("image") or {})
+                s.append(f"{slot}: {image.get('imageDigest', 'none')} version {image.get('version', 'unknown')}")
+        except (ValueError, KeyError, TypeError):
+            s.append("bootc status gave an answer this report cannot read")
+    else:
+        s.append(f"bootc status needs root, which this report does not use ({why(asked)}). For its full answer: sudo bootc status")
+    admin = out(["ostree", "admin", "status"])
+    if admin:
+        s.append("ostree deployments:")
+        s += ["  " + line.strip() for line in admin.splitlines() if not line.strip().startswith("origin")]
+        booted = re.search(r"^\* \S+ ([0-9a-f]{64})", admin, re.M)
+        if booted:
+            digest = out(["ostree", "--repo=/ostree/repo", "show", "--print-metadata-key=ostree.manifest-digest", booted[1]])
+            if digest:
+                s.append(f"booted image digest: {digest.strip(chr(39))}")
+        r.says(WORKS, "the booted system is a bootc deployment" + (" with a previous one to go back to" if len(re.findall(r"^[* ] \S+ [0-9a-f]{64}", admin, re.M)) > 1 else ""))
+    else:
+        r.says(UNKNOWN, "which system deployments there are")
+    for unit in ("alder-update-stage.timer", "alder-flatpak-update.timer"):
+        state = run(["systemctl", "is-active", unit])[1].strip() or "unknown"
+        s.append(f"{unit}: {state}")
+        r.says(WORKS if state == "active" else BROKEN, f"{unit} is {state}")
+
+
+def secure_boot(r):
+    s = r.section("Secure Boot and kernel modules")
+    on = None
+    for p in found("/sys/firmware/efi/efivars/SecureBoot-*"):
+        try:
+            on = path(p).read_bytes()[-1] == 1
+        except (OSError, IndexError):
+            pass
+    lockdown = re.search(r"\[(\w+)\]", read("/sys/kernel/security/lockdown"))
+    state = "on" if on else "off" if on is False else "unknown"
+    if on is None and found("/sys/firmware/efi/efivars/*"):
+        on, state = False, "off (the firmware offers none)"
+    s.append(f"Secure Boot: {state}; kernel lockdown: {lockdown[1] if lockdown else 'unknown'}")
+    if on is None:
+        r.says(UNKNOWN, "whether Secure Boot is on")
+    for module in ("nvidia", "wl", "nouveau"):
+        loaded = path(f"/sys/module/{module}").exists()
+        signer = out(["modinfo", "-F", "signer", module]) if module != "nouveau" else ""
+        s.append(f"{module}: {'loaded' if loaded else 'not loaded'}" + (f"; signed by {signer}" if signer else ""))
+
+
+def pci_devices():
+    """(class, vendor, device, driver, description) of each PCI device: sysfs, and udev for the names."""
+    for p in found("/sys/bus/pci/devices/*"):
+        cls, vendor, device = (read(f"{p}/{f}", "0x0")[2:] for f in ("class", "vendor", "device"))
+        known = dict(re.findall(r"^(ID_(?:VENDOR|MODEL)_FROM_DATABASE)=(.*)$", out(["udevadm", "info", "-q", "property", "-p", p]), re.M))
+        name = " ".join(known[k] for k in ("ID_VENDOR_FROM_DATABASE", "ID_MODEL_FROM_DATABASE") if k in known)
+        yield cls, vendor, device, link_name(f"{p}/driver"), name or "unnamed device"
+
+
+def software_renderer(name):
+    return bool(re.search(r"llvmpipe|softpipe|swrast|lavapipe", name, re.I))
+
+
+def graphics(r):
+    s = r.section("Graphics")
+    cards = [d for d in pci_devices() if d[0].startswith("03")]
+    for _, vendor, device, driver, name in cards:
+        s.append(f"Card: {name} [{vendor}:{device}], driver {driver or 'NONE'}")
+        if not driver:
+            r.says(BROKEN, f"the graphics card {name} has no driver")
+        elif vendor == "10de":
+            r.says(WORKS, f"the NVIDIA card is driven by {driver}" + ("" if driver == "nvidia" else " (right for Maxwell, Pascal and Volta cards; a newer card should use nvidia)"))
+    if not cards:
+        s.append("Card: no PCI graphics device found")
+    asked = run(["busctl", "--user", "--json=short", "call", "org.kde.KWin", "/KWin", "org.kde.KWin", "supportInformation"])
+    info = ""
+    if asked[0] == 0:
+        try:
+            info = json.loads(asked[1])["data"][0]
+        except (ValueError, KeyError, IndexError):
+            pass
+    fields = {k: v for k, v in re.findall(r"^(Compositing Type|OpenGL vendor string|OpenGL renderer string|OpenGL version string|OpenGL platform interface|Qt Version|KWin version): (.*)$", info, re.M)}
+    s += [f"{k}: {v}" for k, v in fields.items()]
+    renderer = fields.get("OpenGL renderer string", "")
+    if not renderer:
+        s.append(f"KWin did not say what it renders with ({why(asked) if asked[0] else 'no renderer in its answer'})")
+        r.says(UNKNOWN, "whether the desk is drawn by the graphics card (run the report from the desk)")
+    elif software_renderer(renderer):
+        r.says(BROKEN, f"the desk is drawn by the processor, not the graphics card ({renderer})")
+    else:
+        r.says(WORKS, f"the desk is drawn by the graphics card ({renderer})")
+    effect = lambda method: out(["busctl", "--user", "call", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects", method, "s", "blur"])
+    supported, loaded = effect("isEffectSupported"), effect("isEffectLoaded")
+    strength = out(["kreadconfig6", "--file", "kwinrc", "--group", "Effect-blur", "--key", "BlurStrength"])
+    s.append(f"KWin blur: supported {supported.split()[-1] if supported else 'unknown'}, loaded {loaded.split()[-1] if loaded else 'unknown'}, strength {strength or 'unset'}")
+    if loaded.endswith("true"):
+        r.says(WORKS, "KWin has blur behind the bar and the launcher")
+    elif loaded.endswith("false"):
+        r.says(BROKEN, "KWin has no blur: the desk behind the launcher is sharp (#1375, #273)")
+    else:
+        r.says(UNKNOWN, "whether KWin has blur")
+    if strength and strength != "8":
+        r.says(BROKEN, f"KWin's blur strength is {strength}, not Alder's 8 (#1413)")
+
+
+def outputs(r):
+    s = r.section("Screens")
+    asked = run(["kscreen-doctor", "-o"])
+    keep = re.compile(r"^\s*(Output:|enabled|disabled|connected|disconnected|priority|Panel|HDMI|DisplayPort|eDP|Virtual|Modes:|Geometry:|Scale:|Rotation:|Vrr:|HDR:)")
+    screens = []
+    for line in asked[1].splitlines():
+        line = line.strip()
+        if line.startswith("Output:"):
+            screens.append([" ".join(line.split()[:3])])  # number and connector, not the id after them
+        elif screens and line.startswith("Modes:"):
+            current = re.search(r"(\d+x\d+@[\d.]+)\*", line)
+            screens[-1].append(f"mode now: {current[1] if current else 'unknown'}")
+        elif screens and keep.match(line):
+            screens[-1].append(line)
+    for screen in screens:
+        s.append("; ".join(screen))
+    if screens:
+        r.says(WORKS, f"{len(screens)} screen(s) seen by KWin")
+    else:
+        s.append(f"kscreen-doctor gave no screens ({why(asked)})")
+        r.says(UNKNOWN, "the screens, their scale and refresh rate")
+
+
+def audio(r):
+    s = r.section("Sound")
+    for kind, what in (("sinks", "output"), ("sources", "input")):
+        asked = run(["pactl", "--format=json", "list", kind])
+        try:
+            devices = json.loads(asked[1]) if asked[0] == 0 else None
+        except ValueError:
+            devices = None
+        if devices is None:
+            s.append(f"{what}s: pactl did not answer ({why(asked)})")
+            r.says(UNKNOWN, f"the sound {what}s")
+            continue
+        real = 0
+        for d in devices:
+            name = d.get("name", "")
+            if name.endswith(".monitor"):
+                continue
+            # A Bluetooth device's description is the name its owner gave it.
+            label = "a Bluetooth device" if name.startswith("bluez") else d.get("description", "unnamed")
+            real += "Dummy" not in label and "auto_null" not in name
+            s.append(f"{what}: {label}" + (" (muted)" if d.get("mute") else ""))
+        if real:
+            r.says(WORKS, f"{real} sound {what}(s) found")
+        else:
+            s.append(f"{what}s: none")
+            r.says(BROKEN, f"no sound {what} was found")
+
+
+def radios(r):
+    s = r.section("Wi-Fi and Bluetooth")
+    wifi = [(v, d, drv, n) for c, v, d, drv, n in pci_devices() if c.startswith("0280")]
+    for vendor, device, driver, name in wifi:
+        s.append(f"Wi-Fi chip: {name} [{vendor}:{device}], driver {driver or 'NONE'}")
+    interfaces = [os.path.basename(os.path.dirname(p)) for p in found("/sys/class/net/*/wireless")]
+    for i in interfaces:
+        module = link_name(f"/sys/class/net/{i}/device/driver")
+        s.append(f"Wi-Fi interface: driver {module or 'unknown'}")
+    if interfaces:
+        state = out(["nmcli", "-t", "-f", "STATE", "general"])
+        s.append(f"NetworkManager says: {state or 'unknown'}")
+        r.says(WORKS, "a Wi-Fi interface is there (joining a network is for you to try)")
+    elif wifi:
+        r.says(BROKEN, "there is a Wi-Fi chip but no Wi-Fi interface")
+    else:
+        s.append("Wi-Fi: no chip and no interface found")
+        r.says(UNKNOWN, "Wi-Fi: no Wi-Fi hardware was found (right for a desktop without it)")
+    adapters = [p for p in found("/sys/class/bluetooth/*") if ":" not in p]
+    for p in adapters:
+        usb = read(f"{p}/device/../idVendor"), read(f"{p}/device/../idProduct")
+        s.append(f"Bluetooth adapter: driver {link_name(f'{p}/device/driver') or 'unknown'}" + (f" [{usb[0]}:{usb[1]}]" if usb[0] else ""))
+    if adapters:
+        state = run(["systemctl", "is-active", "bluetooth.service"])[1].strip()
+        s.append(f"bluetooth.service: {state}")
+        r.says(WORKS if state == "active" else BROKEN, "a Bluetooth adapter is there" + ("" if state == "active" else f", but bluetooth.service is {state}"))
+    else:
+        s.append("Bluetooth: no adapter found")
+        r.says(UNKNOWN, "Bluetooth: no adapter was found (right for a machine without it)")
+    for p in found("/sys/class/rfkill/*"):
+        if read(f"{p}/soft") == "1" or read(f"{p}/hard") == "1":
+            s.append(f"radio switched off: {read(f'{p}/type')} ({'by a hardware switch' if read(f'{p}/hard') == '1' else 'in software'})")
+
+
+def other_hardware(r):
+    s = r.section("Other hardware")
+    # Bridges, host bridges and the like need no driver of their own.
+    silent = [f"{n} [{v}:{d}]" for c, v, d, drv, n in pci_devices() if not drv and not c.startswith(("05", "06", "088", "11", "13", "0c05"))]
+    s += [f"PCI device with no driver: {n}" for n in silent] or ["Every PCI device that needs a driver has one"]
+    if silent:
+        r.says(BROKEN, f"{len(silent)} device(s) have no driver (listed under Other hardware)")
+    cameras = found("/sys/class/video4linux/*")
+    s.append(f"Camera devices: {len(cameras)}")
+    kinds = {"touchpad": r"touchpad|trackpad", "keyboard": r"keyboard", "touchscreen": r"touchscreen", "fingerprint reader": r"fingerprint"}
+    names = re.findall(r'^N: Name="(.*)"', read("/proc/bus/input/devices"), re.M)
+    s += [f"{kind}: {'seen' if any(re.search(p, n, re.I) for n in names) else 'not seen'}" for kind, p in kinds.items()]
+
+
+def video_decoding(r):
+    s = r.section("Video decoding (vainfo)")
+    asked = run(["vainfo"])
+    profiles = sorted(set(re.findall(r"VAProfile(\w+?)\s*:\s*VAEntrypointVLD", asked[1])))
+    driver = re.search(r"Driver version: (.*)", asked[1] + asked[2])
+    if driver:
+        s.append(f"driver: {driver[1]}")
+    if asked[0] == 0 and profiles:
+        s.append("decodes: " + ", ".join(p for p in profiles if p != "None"))
+        have = [c for c, p in (("H.264", "H264"), ("H.265", "HEVC"), ("VP9", "VP9"), ("AV1", "AV1")) if any(x.startswith(p) for x in profiles)]
+        r.says(WORKS, f"the graphics card decodes video ({', '.join(have) or 'older formats only'})")
+    else:
+        s.append(f"vainfo found no hardware decoding ({why(asked)})")
+        r.says(BROKEN if asked[0] not in (124, 127) else UNKNOWN, "hardware video decoding (VA-API)")
+
+
+def sleep_states(r):
+    s = r.section("Sleep")
+    states, variants = read("/sys/power/state"), read("/sys/power/mem_sleep")
+    s.append(f"the kernel offers: {states or 'nothing'}; suspend-to-RAM kinds: {variants or 'none'}")
+    can = out(["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "CanSuspend"])
+    can = can.split()[-1].strip('"') if can else "unknown"
+    s.append(f"logind says suspend is possible: {can}")
+    if "mem" in states.split() or "freeze" in states.split():
+        r.says(UNKNOWN, "whether it wakes from sleep (the machine offers it; only trying it tells)")
+    else:
+        r.says(BROKEN, "the machine offers no sleep state")
+
+
+def disks(r):
+    s = r.section("Disks and btrfs layout")
+    listed = out(["lsblk", "-d", "-e", "7,11", "-o", "NAME,SIZE,ROTA,TRAN,MODEL"]).splitlines()
+    s += [line for line in listed if not line.startswith("zram")] or ["lsblk gave no disks"]
+    encrypted = "crypt" in out(["lsblk", "-n", "-o", "TYPE"]).split()
+    s.append(f"an encrypted volume is open: {'yes' if encrypted else 'no'}")
+    mounts = out(["findmnt", "-n", "-r", "-t", "btrfs", "-o", "TARGET,FSROOT,OPTIONS"]).splitlines()
+    for line in mounts:
+        target, _, rest = line.partition(" ")
+        if target.startswith(("/run/media", "/media", "/mnt", "/var/mnt", "/var/lib/containers")):
+            continue
+        s.append(f"{target} {rest}")
+    if mounts:
+        compressed = any("compress" in m for m in mounts)
+        r.says(WORKS if compressed else BROKEN, "btrfs with compression" if compressed else "btrfs is mounted without compression")
+        try:
+            own = os.stat(path("/var/home")).st_ino == 256
+            s.append(f"/var/home is its own subvolume: {'yes' if own else 'no'}")
+        except OSError:
+            s.append("/var/home: cannot be looked at")
+    else:
+        s.append("no btrfs filesystem is mounted")
+        r.says(UNKNOWN, "the btrfs layout: the system is not on btrfs")
+    free = out(["df", "-h", "--output=target,size,avail,pcent", "/var", "/boot"])
+    s += free.splitlines()
+
+
+def unit_name(unit):
+    """A mount or device unit is named after a path, which can be somebody's drive or folder."""
+    kind = unit.rsplit(".", 1)[-1]
+    if kind in ("mount", "automount", "swap", "device") or unit.startswith(("systemd-fsck@", "systemd-cryptsetup@")):
+        return f"<a {kind} unit>"
+    if unit.startswith("app-"):
+        return re.sub(r"(@[^.]*|-\d+)(?=\.(service|scope)$)", "", unit)
+    return unit
+
+
+def units(r):
+    s = r.section("Failed units")
+    for scope, flag in (("system", []), ("user", ["--user"])):
+        asked = run(["systemctl", *flag, "--failed", "--no-legend", "--plain"])
+        if asked[0] != 0:
+            s.append(f"{scope}: could not ask ({why(asked)})")
+            r.says(UNKNOWN, f"failed {scope} units")
+            continue
+        failed = [unit_name(line.split()[0]) for line in asked[1].splitlines() if line.split()]
+        s.append(f"{scope}: {', '.join(failed) if failed else 'none'}")
+        r.says(BROKEN if failed else WORKS, f"failed {scope} units: {', '.join(failed)}" if failed else f"no failed {scope} units")
+
+
+SHELL = ("alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-wallpaper", "alder-lockd",
+         "alder-screenshot", "alder-appearance", "alder-terminal")
+
+
+def desk(r):
+    s = r.section("The desk")
+    down = []
+    for unit in ("plasma-kwin_wayland", *SHELL):
+        state = run(["systemctl", "--user", "is-active", f"{unit}.service"])[1].strip() or "unknown"
+        restarts = out(["systemctl", "--user", "show", "-p", "NRestarts", "--value", f"{unit}.service"])
+        s.append(f"{unit}: {state}" + (f", restarted {restarts} time(s)" if restarts not in ("", "0") else ""))
+        if state != "active":
+            down.append(unit)
+    r.says(BROKEN if down else WORKS, f"not running: {', '.join(down)}" if down else "KWin, the taskbar and the rest of Alder's shell are running")
+    preinstalled = []
+    for p in found("/usr/share/flatpak/preinstall.d/*.preinstall"):
+        preinstalled += re.findall(r"^\[Flatpak Preinstall (.*)\]", read(p), re.M)
+    asked = run(["flatpak", "list", "--system", "--columns=application"])
+    if asked[0] == 0 and preinstalled:
+        missing = sorted(set(preinstalled) - set(asked[1].split()))
+        s.append(f"default apps: {len(preinstalled) - len(missing)} of {len(preinstalled)} installed" + (f"; missing: {', '.join(missing)}" if missing else ""))
+        r.says(BROKEN if missing else WORKS, f"{len(missing)} default app(s) have not arrived yet" if missing else "the default apps are installed")
+    else:
+        s.append("default apps: could not list them")
+        r.says(UNKNOWN, "whether the default apps arrived")
+
+
+def processes():
+    for p in found("/proc/[0-9]*"):
+        # comm is cut at 15 characters; the command line has the whole name.
+        name = os.path.basename(read(f"{p}/cmdline").split("\0")[0]) or read(f"{p}/comm")
+        if p != "/proc/self" and name.startswith(("alder-", "kwin_wayland")) and name != "alder-machine-report" or name == "groves":
+            yield p, name
+
+
+def switches(p):
+    """Each thread's count: threads come and go, and a total would lose the ones that left."""
+    return {t: int(n) for t in found(f"{p}/task/*/status") for n in re.findall(r"^voluntary_ctxt_switches:\s+(\d+)", read(t), re.M)}
+
+
+def memory(r, idle_seconds):
+    s = r.section("Alder's processes (memory, and how often each woke while the report waited)")
+    before = {p: switches(p) for p, _ in processes()}
+    time.sleep(idle_seconds)
+    rows = []
+    for p, name in processes():
+        rollup = dict(re.findall(r"^(Rss|Pss):\s+(\d+)", read(f"{p}/smaps_rollup"), re.M))
+        if not rollup:
+            continue  # another user's
+        wakes = f"{sum(n - before[p].get(t, 0) for t, n in switches(p).items()) / idle_seconds:.1f}/s" if p in before and idle_seconds else "not measured"
+        # #1326: which GPU libraries the resident Terminal holds.
+        gpu = ""
+        if name == "alder-terminal":
+            held = "libnvidia" in read(f"{p}/maps"), "libgallium" in read(f"{p}/maps")
+            gpu = f"; GPU libraries loaded: {'NVIDIA ' if held[0] else ''}{'Mesa' if held[1] else ''}".rstrip() if any(held) else "; no GPU libraries loaded"
+        rows.append((name, f"{name}: RSS {int(rollup['Rss']) // 1024} MB, PSS {int(rollup['Pss']) // 1024} MB, woke {wakes}{gpu}"))
+    s += [row for _, row in sorted(rows)] or ["no process of Alder's is running"]
+    r.says(WORKS if rows else UNKNOWN, "memory of Alder's processes was read" if rows else "memory of Alder's processes")
+
+
+def journal(r, scrub):
+    s = r.section("Errors in the journal since this start")
+    groups = set(out(["id", "-nG"]).split())
+    if not groups & {"wheel", "adm", "systemd-journal"}:
+        s.append("This account may only read its own messages; the system's are missing.")
+        r.says(UNKNOWN, "the system's errors (this account cannot read the system journal)")
+    asked = run(["journalctl", "-b", "-p", "err", "--no-pager", "-o", "json", "--output-fields=MESSAGE,SYSLOG_IDENTIFIER,_COMM"], 60)
+    if asked[0] != 0:
+        s.append(f"the journal could not be read ({why(asked)})")
+        r.says(UNKNOWN, "errors in the journal")
+        return
+    counted, firmware = {}, set()
+    for line in asked[1].splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        message = entry.get("MESSAGE")
+        if isinstance(message, list):  # not valid UTF-8
+            message = bytes(message).decode(errors="replace")
+        if not message:
+            continue
+        who = entry.get("SYSLOG_IDENTIFIER") or entry.get("_COMM") or "unknown"
+        # Scrub the whole message before it is cut: a cut value would no longer be recognised.
+        first = (scrub(message).strip().splitlines() or [""])[0]
+        text = f"{who}: {first[:240]}"
+        # The same error with another number in it counts as one.
+        key = re.sub(r"\d+", "N", text)
+        counted.setdefault(key, [text, 0])[1] += 1
+        m = re.search(r"firmware.*?(?:load for |load firmware |file )['\"]?([\w./-]+)", message, re.I)
+        if m and re.search(r"fail|error|-2\b|not found", message, re.I):
+            firmware.add(m[1])
+    rows = sorted(counted.values(), key=lambda v: -v[1])
+    s += [f"{n}x {text}" for text, n in rows[:60]] or ["none"]
+    if len(rows) > 60:
+        s.append(f"and {len(rows) - 60} more kinds; see: journalctl -b -p err")
+    if firmware:
+        r.says(BROKEN, f"firmware failed to load: {', '.join(sorted(firmware)[:8])}")
+
+
+def look_at(r):
+    laptop = bool(found("/sys/class/power_supply/BAT*"))
+    items = [
+        "With a window open, press Super: the window shows behind the launcher as soft shapes, not sharp and not gone. Look behind the app grid too.",
+        "Lock (Super+L), wait half a minute, type the password, press Enter once: it unlocks.",
+        ("Close the lid for a minute and open it" if laptop else "Suspend for a minute and wake it") + ": it comes back, locked, with sound and network.",
+        "Join your Wi-Fi with its password; pair a Bluetooth headset, hear sound through it and pick its microphone.",
+        "Press the volume keys" + (" and the brightness keys." if laptop else "."),
+        "Each screen is at a comfortable size and sharp; unplug one and plug it back.",
+        "Play a video full screen in Chrome (no tearing), then share a window from it and open a file chooser.",
+        "Print a page, take a screenshot, plug in a USB drive and eject it.",
+        "Open VS Code in a grove.",
+    ]
+    return "Please look at these yourself\n" + "".join(f"- [ ] {i}\n" for i in items)
+
+
+def build(idle_seconds=10):
+    scrub, r = Scrubber(), Report()
+    learn_private_values(scrub)
+    # First, while the report itself is quiet.
+    memory(r, idle_seconds)
+    for part in (machine, system_image, secure_boot, graphics, outputs, audio, radios, other_hardware, video_decoding,
+                 sleep_states, disks, desk, units):
+        try:
+            part(r)
+        except Exception as e:  # one broken probe must not cost the whole report
+            title = part.__name__.replace("_", " ")
+            r.section(title).append(f"this part of the report failed: {type(e).__name__}: {e}")
+            r.says(UNKNOWN, f"{title} (the report's own fault)")
+    journal(r, scrub)
+    order = ["Machine", "System image", "Secure Boot", "Graphics", "Screens", "Sound", "Wi-Fi", "Other hardware", "Video",
+             "Sleep", "Disks", "The desk", "Failed units", "Alder's processes", "Errors"]
+    r.sections.sort(key=lambda sec: next((n for n, o in enumerate(order) if sec[0].startswith(o)), len(order)))
+    text = HEADER
+    for verdict, title in ((BROKEN, "Does not work"), (UNKNOWN, "Could not tell"), (WORKS, "Works")):
+        text += f"\n== {title} ==\n" + "".join(f"- {w}\n" for w in r.verdicts[verdict] or ["nothing"])
+    for title, lines in r.sections:
+        text += f"\n== {title} ==\n" + "".join(line.rstrip() + "\n" for line in lines)
+    text += "\n== " + look_at(r).replace("\n", " ==\n", 1)
+    return scrub(text), r
+
+
+def session_environment():
+    """Over SSH or from a console the desk's variables are missing; they have fixed places."""
+    runtime = os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")
+    sockets = sorted(p for p in glob.glob(f"{runtime}/wayland-*") if not p.endswith(".lock"))
+    if sockets:
+        os.environ.setdefault("WAYLAND_DISPLAY", os.path.basename(sockets[0]))
+
+
+def main():
+    if len(sys.argv) > 1:
+        sys.stdout.write("usage: alder-machine-report\nWrites ~/alder-machine-report.txt. Run it as yourself, from the desk. It sends nothing.\n")
+        return 0 if sys.argv[1] in ("-h", "--help") else 2
+    if os.getuid() == 0:
+        sys.stderr.write("Run alder-machine-report as yourself, without sudo: as root it cannot see your desk.\n")
+        return 1
+    session_environment()
+    sys.stdout.write("Looking at this machine; this takes half a minute.\n")
+    sys.stdout.flush()
+    text, r = build()
+    target = Path.home() / "alder-machine-report.txt"
+    partial = target.with_name(target.name + ".new")
+    partial.write_text(text)
+    partial.chmod(0o600)
+    partial.replace(target)
+    sys.stdout.write(f"{len(r.verdicts[BROKEN])} thing(s) do not work, {len(r.verdicts[UNKNOWN])} could not be told.\n"
+                     f"The report is in {target}\n"
+                     "Nothing was sent. Read it before you paste it anywhere public.\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

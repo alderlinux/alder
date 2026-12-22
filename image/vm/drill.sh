@@ -699,6 +699,8 @@ check_app_updates "image A"
 log "   alder-log reaches the journal (#605)"
 "$VM_DIR/check-journal.sh" | sed 's/^/   /' || fail "alder-log: the journal path does not work"
 check_default_apps_retry "image A"
+log "   the machine report (#1355), with private values planted on the machine"
+"$VM_DIR/../check-machine-report.sh" "${SSH[@]}" | sed 's/^/   /' || fail "alder-machine-report"
 
 log "3. publish B as :dev; the update timer refuses it unsigned and stages it signed"
 command -v cosign >/dev/null || fail "cosign is needed to sign image B"
