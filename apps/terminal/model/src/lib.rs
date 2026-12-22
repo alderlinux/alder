@@ -126,6 +126,10 @@ pub struct State {
     question: Option<close::Question>,
     groves: Vec<MenuGrove>,
     notify_after: Option<std::time::Duration>,
+    /// The folder a door asked for in a grove, until Groves has answered for that grove.
+    asked: Option<(GroveName, PathBuf)>,
+    /// Something to tell the person that no command of the same step carries.
+    said: Option<Text>,
 }
 
 impl State {
@@ -133,6 +137,10 @@ impl State {
     /// (`commands.notify-after`). Takes effect for the next command that ends.
     pub fn set_notify_after(&mut self, after: std::time::Duration) {
         self.notify_after = Some(after);
+    }
+    /// The sentence the last step left to be shown, once.
+    pub fn take_notice(&mut self) -> Option<Text> {
+        self.said.take()
     }
     /// New-tab targets in menu order, then the host, even with no groves.
     pub fn targets(&self) -> impl Iterator<Item = &Target> {
@@ -248,10 +256,24 @@ impl State {
             Event::Started => (),
             Event::TargetsChanged(targets) => self.groves = menu::ordered(targets),
             Event::ChooseHost => return self.explicit_tab(Target::Host),
-            Event::ChooseGrove(name) => return Command::ReadGrove(name, Placement::Tab),
+            Event::OpenHost(folder) => return self.open_host(folder),
+            Event::OpenGrove(name, folder) => {
+                self.asked = folder.map(|folder| (name.clone(), folder));
+                return Command::ReadGrove(name, Placement::Tab);
+            }
+            Event::ChooseGrove(name) => {
+                self.asked = None;
+                return Command::ReadGrove(name, Placement::Tab);
+            }
             Event::GroveRead(name, place, rows) => return self.choose(name, place, rows),
-            Event::SplitCurrent(axis) => return self.split_choice(axis, None),
-            Event::SplitGrove(name, axis) => return self.split_choice(axis, Some(name)),
+            Event::SplitCurrent(axis) => {
+                self.asked = None;
+                return self.split_choice(axis, None);
+            }
+            Event::SplitGrove(name, axis) => {
+                self.asked = None;
+                return self.split_choice(axis, Some(name));
+            }
             Event::CloseFocused => {
                 return self.request_close(self.focused().map_or(Scope::Window, Scope::Pane), jobs);
             }
@@ -457,6 +479,12 @@ pub enum Event {
     TargetsChanged(Vec<GroveInfo>),
     /// Explicit request for the host.
     ChooseHost,
+    /// Another app asked for a tab on the host, in this folder, which the caller has seen
+    /// exist; `None` is the shell's own start (the door, #1350).
+    OpenHost(Option<PathBuf>),
+    /// Another app asked for a tab in this grove. It takes the menu's route; a folder inside
+    /// a grove cannot be chosen yet (#1008), so one that is not the grove's own is said so.
+    OpenGrove(GroveName, Option<PathBuf>),
     /// The menu or a shortcut selected this grove by name.
     ChooseGrove(GroveName),
     /// Current port rows for a named choice; an unavailable service yields no rows.
@@ -557,6 +585,8 @@ pub enum Command {
     StartGrove(PaneId),
     /// Start a backend session reporting events with this pane's id.
     Start(PaneId, Target),
+    /// Start a host shell in this folder, in this pane.
+    StartAt(PaneId, PathBuf),
     /// Start the caller's command on the host in this pane, as its argument vector.
     Run(PaneId, HostCommand),
     /// Associate completion with backend rows and deliver any one-shot notification.

@@ -8,6 +8,8 @@ use alder_view::{Dye, Monogram, Text};
 use groves_core::curated::Tile;
 
 #[cfg(test)]
+mod door_tests;
+#[cfg(test)]
 mod tests;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +124,13 @@ impl State {
                 Target::Host => Text::new("Cannot open Alder (system)"),
                 Target::Grove { name, .. } => Text::new(format!("Cannot open grove {name}")),
             };
+            // A tab another app asked for can be the window's only one. Closing the window
+            // with it would leave nothing to read, so the window stays and says why.
+            if previous.is_none() && self.tabs.len() == 1 && !self.is_split() {
+                self.tabs.clear();
+                self.active = None;
+                return Command::Notice(message);
+            }
             // Restore before removing the failed tab so an unrelated neighbour
             // is not visited (and its unread output acknowledged) on the way.
             // The original launch may have gained a sibling while waiting.

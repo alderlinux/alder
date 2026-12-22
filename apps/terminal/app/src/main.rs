@@ -1,8 +1,12 @@
 //! Alder Terminal: a tabbed window over the session backend.
 //!
-//! `alder-terminal [--scheme system|light|dark] [--resident] [-- COMMAND [ARG...]]`; `-e` is the same as
-//! `--`, the form `xdg-terminal-exec` falls back to. With the `fixture` feature also
-//! `--fixture <name>`.
+//! `alder-terminal [--scheme system|light|dark] [--resident] [--place host|grove=NAME [--folder PATH]]
+//! [-- COMMAND [ARG...]]`; `-e` is the same as `--`, the form `xdg-terminal-exec` falls back to.
+//! With the `fixture` feature also `--fixture <name>`.
+//!
+//! `--place` and `--folder` are the door other apps use (#1350): a tab in a grove or on the host.
+//! Their words are read by `alder_apps::door`, and a second launch hands them to the running
+//! instance. A door never carries a command.
 //!
 //! The command is the caller's own argument vector, run on the host (#758, Terminal RFC
 //! question 9). It is read here, before the door, from the words after the first `--` or
@@ -21,23 +25,26 @@ mod search;
 mod settings;
 mod window;
 
+use alder_apps::door::{self, Door, DoorApp, Place};
 use alder_terminal_model as model;
 use alder_ui::AppScheme;
 use libadwaita as adw;
 use libadwaita::glib::{self, ExitCode};
 use libadwaita::prelude::*;
 use std::cell::RefCell;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 const APP_ID: &str = "dev.alderlinux.Terminal";
-const USAGE: &str =
-    "usage: alder-terminal [--scheme system|light|dark] [--resident] [-- COMMAND [ARG...]]";
+const USAGE: &str = "usage: alder-terminal [--scheme system|light|dark] [--resident] \
+[--place host|grove=NAME [--folder PATH]] [-- COMMAND [ARG...]]";
 
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
-    /// The caller's command (`-- COMMAND…` or `-e`), if one was given.
-    run: Option<model::HostCommand>,
+    /// The caller's command (`-- COMMAND…` or `-e`) or door words, if either was given.
+    ask: Option<Request>,
     /// The bus started us: GApplication reads this flag, nothing else of ours.
     service: bool,
     /// Stay running with no window, so F12 has someone to call (#1201).
@@ -55,6 +62,15 @@ struct Options {
     show_close: bool,
 }
 
+/// What a launch asks the window for. Never both a command and a door.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Request {
+    /// Run the caller's own command on the host (#758).
+    Run(model::HostCommand),
+    /// The door's words, as `alder_apps::door` reads them (#1350).
+    Open(Vec<OsString>),
+}
+
 // Resolve the first page before GTK starts. Never open a window for a failed render.
 fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
     let (state, command) = model::step(state, model::Event::Started);
@@ -68,6 +84,7 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         | model::Command::WatchGrove(..)
         | model::Command::StartGrove(..)
         | model::Command::Start(..)
+        | model::Command::StartAt(..)
         | model::Command::Run(..)
         | model::Command::Completed(..)
         | model::Command::CloseWindow
@@ -78,7 +95,7 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
     model::view(&state).map_err(|e| e.to_string())?;
     Ok(Options {
         scheme,
-        run: None,
+        ask: None,
         service: false,
         resident: false,
         state,
@@ -106,7 +123,7 @@ fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Op
     let mut scheme = AppScheme::System;
     let mut service = false;
     let mut resident = false;
-    let mut door = false;
+    let mut door = Vec::new();
     let mut words = None;
     #[cfg(feature = "fixture")]
     let mut fixture = None;
@@ -136,42 +153,43 @@ fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Op
                 resident = true;
                 service = true;
             }
-            // The door's two words (#479). Here only so that a command given with them is
-            // refused as a usage error rather than started with half of what was asked.
+            // The door's two words, each with its value: kept as given for its own parser.
             "--place" | "--folder" => {
-                door = true;
-                it.next();
+                door.push(OsString::from(arg));
+                door.extend(it.next().map(OsString::from));
             }
             // Everything after the first of these is the command, as given.
             "--" | "-e" => {
                 words = Some(it.by_ref().cloned().collect::<Vec<_>>());
                 break;
             }
-            other if other.starts_with("--place=") || other.starts_with("--folder=") => door = true,
+            other if other.starts_with("--place=") || other.starts_with("--folder=") => {
+                door.push(OsString::from(other));
+            }
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
-    let run = match words {
-        Some(_) if door => {
+    let ask = match words {
+        Some(_) if !door.is_empty() => {
             return Err("--place and --folder cannot be combined with a command".into());
         }
-        Some(words) => Some(model::HostCommand::new(words, directory).map_err(
-            |error| match error {
+        Some(words) => Some(Request::Run(
+            model::HostCommand::new(words, directory).map_err(|error| match error {
                 model::CommandError::Missing => "-- and -e need a command to run".to_owned(),
                 model::CommandError::NoProgram => "the command's program is empty".to_owned(),
                 model::CommandError::Nul => "the command holds a NUL byte".to_owned(),
                 model::CommandError::Directory => {
                     "the working directory is not absolute".to_owned()
                 }
-            },
-        )?),
-        None if door => return Err("--place and --folder are not available yet".into()),
+            })?,
+        )),
+        None if !door.is_empty() => Some(Request::Open(from_here(door, directory.as_deref()))),
         None => None,
     };
     #[cfg(feature = "fixture")]
     if let Some(name) = fixture {
-        if run.is_some() {
-            return Err("--fixture cannot be combined with a command".into());
+        if ask.is_some() {
+            return Err("--fixture cannot be combined with a command or a door".into());
         }
         let state = model::fixtures::named(name)
             .ok_or_else(|| format!("--fixture: unknown fixture {name:?}"))?;
@@ -187,10 +205,49 @@ fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Op
         return Ok(options);
     }
     let mut options = prepare(model::State::default(), scheme)?;
-    options.run = run;
+    options.ask = ask;
     options.service = service;
     options.resident = resident;
     Ok(options)
+}
+
+/// A relative host folder means what it meant where the caller stood, not wherever a running
+/// instance stands. Words that are not a door are kept, so the window can say why.
+fn from_here(words: Vec<OsString>, directory: Option<&Path>) -> Vec<OsString> {
+    match (door::parse(DoorApp::Terminal, &words), directory) {
+        (
+            Ok(Door::Terminal {
+                place: Place::Host,
+                folder: Some(folder),
+            }),
+            Some(directory),
+        ) if folder.is_relative() => Door::Terminal {
+            place: Place::Host,
+            folder: Some(directory.join::<PathBuf>(folder)),
+        }
+        .to_args(),
+        _ => words,
+    }
+}
+
+/// The action a second launch uses to hand its door's words to the running instance.
+const OPEN_ACTION: &str = "open-place";
+type OpenPayload = Vec<Vec<u8>>;
+
+fn open_payload(words: &[OsString]) -> glib::Variant {
+    use std::os::unix::ffi::OsStrExt;
+    words
+        .iter()
+        .map(|word| word.as_bytes().to_vec())
+        .collect::<OpenPayload>()
+        .to_variant()
+}
+
+/// The words a peer sent. The window reads them with the door's parser, like a command line.
+fn open_words(variant: &glib::Variant) -> Option<Vec<OsString>> {
+    use std::os::unix::ffi::OsStringExt;
+    let words = variant.get::<OpenPayload>()?;
+    Some(words.into_iter().map(OsString::from_vec).collect())
 }
 
 /// The action a second launch uses to hand its command to the running instance: the words as
@@ -270,41 +327,58 @@ fn main() -> ExitCode {
         // A fixture must neither activate nor be activated by a live instance.
         app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
     }
-    // Commands that arrive before the window exists wait here; afterwards the window runs them.
+    // What arrives before the window exists waits here; afterwards the window does it.
     let window: Rc<RefCell<Option<window::Handle>>> = Rc::default();
-    let early: Rc<RefCell<Vec<model::HostCommand>>> = Rc::default();
-    let run = adw::gio::SimpleAction::new(RUN_ACTION, Some(&RunPayload::static_variant_type()));
-    {
+    let early: Rc<RefCell<Vec<Request>>> = Rc::default();
+    let take: Rc<dyn Fn(Request)> = {
         let window = window.clone();
         let early = early.clone();
-        run.connect_activate(move |_, parameter| {
-            let Some(command) = parameter.and_then(unpayload) else {
-                tracing::warn!("refused a malformed command");
-                return;
-            };
+        Rc::new(move |request: Request| {
             let handle = window.borrow().clone();
             match handle {
-                Some(handle) if window::run(&handle, command.clone()) => (),
-                _ => early.borrow_mut().push(command),
+                Some(handle) if window::run(&handle, request.clone()) => (),
+                _ => early.borrow_mut().push(request),
             }
-        });
-    }
+        })
+    };
+    let run = adw::gio::SimpleAction::new(RUN_ACTION, Some(&RunPayload::static_variant_type()));
+    let forwarded = take.clone();
+    run.connect_activate(move |_, parameter| match parameter.and_then(unpayload) {
+        Some(command) => forwarded(Request::Run(command)),
+        None => tracing::warn!("refused a malformed command"),
+    });
     app.add_action(&run);
+    let open = adw::gio::SimpleAction::new(OPEN_ACTION, Some(&OpenPayload::static_variant_type()));
+    open.connect_activate(move |_, parameter| match parameter.and_then(open_words) {
+        Some(words) => take(Request::Open(words)),
+        None => tracing::warn!("refused a malformed request to open"),
+    });
+    app.add_action(&open);
     window::quick::install(&app, options.scheme);
-    // This launch's own command: run here if this is the first instance, else handed over.
-    early.borrow_mut().extend(options.run.take());
+    // This launch's own request: met here if this is the first instance, else handed over.
+    early.borrow_mut().extend(options.ask.take());
     if !early.borrow().is_empty()
         && app.register(adw::gio::Cancellable::NONE).is_ok()
         && app.is_remote()
     {
-        for command in early.take() {
-            app.activate_action(RUN_ACTION, Some(&payload(&command)));
+        for request in early.take() {
+            match request {
+                Request::Run(command) => {
+                    app.activate_action(RUN_ACTION, Some(&payload(&command)));
+                }
+                Request::Open(words) => {
+                    app.activate_action(OPEN_ACTION, Some(&open_payload(&words)));
+                }
+            }
         }
     }
     let service = options.service;
     let _hold = options.resident.then(|| app.hold());
     app.connect_activate(move |app| {
-        if let Some(active) = app.active_window() {
+        // Something waiting means the main window is not there, though the quick terminal may be.
+        if early.borrow().is_empty()
+            && let Some(active) = app.active_window()
+        {
             active.present();
             return;
         }
@@ -355,7 +429,77 @@ mod tests {
     }
 
     fn run_of(list: &[&str]) -> Result<Option<model::HostCommand>, String> {
-        parse_in(&args(list), Some("/work".into())).map(|o| o.run)
+        parse_in(&args(list), Some("/work".into())).map(|o| {
+            o.ask.map(|ask| match ask {
+                Request::Run(command) => command,
+                Request::Open(words) => panic!("a door, not a command: {words:?}"),
+            })
+        })
+    }
+
+    fn command_of(options: Options) -> model::HostCommand {
+        match options.ask {
+            Some(Request::Run(command)) => command,
+            other => panic!("not a command: {other:?}"),
+        }
+    }
+
+    /// The door the running instance would read after this command line.
+    fn door_of(list: &[&str]) -> Result<Door, door::DoorError> {
+        let ask = parse_in(&args(list), Some("/work".into())).unwrap().ask;
+        let Some(Request::Open(words)) = ask else {
+            panic!("not a door: {ask:?}");
+        };
+        let words = open_words(&open_payload(&words)).unwrap();
+        door::parse(DoorApp::Terminal, &words)
+    }
+
+    fn work() -> Place {
+        Place::Grove(groves_core::kernel::GroveName::parse("work").unwrap())
+    }
+
+    #[test]
+    fn the_door_opens_a_grove_with_or_without_a_folder() {
+        assert_eq!(
+            door_of(&["--place", "grove=work"]),
+            Ok(Door::Terminal {
+                place: work(),
+                folder: None
+            })
+        );
+        assert_eq!(
+            door_of(&["--place", "grove=work", "--folder", "/srv/x"]),
+            Ok(Door::Terminal {
+                place: work(),
+                folder: Some("/srv/x".into())
+            })
+        );
+    }
+
+    #[test]
+    fn a_host_folder_means_what_it_meant_to_the_caller() {
+        for (given, meant) in [("/tmp/a b", "/tmp/a b"), ("src", "/work/src")] {
+            assert_eq!(
+                door_of(&["--place", "host", "--folder", given]),
+                Ok(Door::Terminal {
+                    place: Place::Host,
+                    folder: Some(meant.into())
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn what_the_door_refuses_reaches_the_window_to_be_said() {
+        for list in [
+            &["--folder", "/tmp"][..],
+            &["--place", "elsewhere"],
+            &["--place", "grove=../x"],
+            &["--place"],
+            &["--place=host"],
+        ] {
+            assert!(door_of(list).is_err(), "{list:?}");
+        }
     }
 
     #[test]
@@ -392,12 +536,12 @@ mod tests {
         // No directory is not an error for the parser; the caller's own is only a courtesy.
         let options = options.unwrap();
         assert_eq!(options.scheme, AppScheme::Dark);
-        assert_eq!(options.run.unwrap().args(), ["--scheme", "light"]);
+        assert_eq!(command_of(options).args(), ["--scheme", "light"]);
         // A service flag or an unknown flag after the command is the command's word.
         let options = parse(&args(&["--", "ls", "--gapplication-service", "--wat"])).unwrap();
         assert!(!options.service);
         assert_eq!(
-            options.run.unwrap().args(),
+            command_of(options).args(),
             ["--gapplication-service", "--wat"]
         );
     }
@@ -456,9 +600,8 @@ mod tests {
                 .collect::<Vec<_>>(),
             Some("/work".into()),
         )
-        .unwrap()
-        .run
         .unwrap();
+        let command = command_of(command);
         assert_eq!(unpayload(&payload(&command)), Some(command));
         // A peer's malformed command is refused, not repaired.
         let bad: RunPayload = (vec![vec![0xff]], Vec::new());
