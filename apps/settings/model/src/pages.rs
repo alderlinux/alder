@@ -6,7 +6,7 @@ use alder_view::{
 
 use crate::power::{self, Power};
 use crate::sound::{self, Sound};
-use crate::{Appearance, State, appearance};
+use crate::{About, Appearance, State, about, appearance};
 
 /// A page of Settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +99,33 @@ impl Page {
         self.words().2
     }
 
+    /// Where the page's settings are. Every page is named here: a page Alder writes moves its own
+    /// line to [`Home::Written`].
+    pub const fn home(self) -> Home {
+        match self {
+            Self::Appearance => Home::Written,
+            Self::About => Home::Written,
+            Self::Network => Home::Module("kcm_networkmanagement"),
+            Self::Bluetooth => Home::Module("kcm_bluetooth"),
+            Self::Sharing => Home::Nowhere,
+            Self::Displays => Home::Module("kcm_kscreen"),
+            Self::Sound => Home::Written,
+            Self::Printers => Home::Nowhere,
+            Self::Power => Home::Written,
+            Self::DeskAndTaskbar => Home::Nowhere,
+            Self::Notifications => Home::Module("kcm_notifications"),
+            Self::WindowsAndWorkspaces => Home::Module("kcm_kwinoptions"),
+            Self::Keyboard => Home::Module("kcm_keyboard"),
+            Self::MouseAndTouchpad => Home::Module("kcm_mouse kcm_touchpad"),
+            Self::Apps => Home::Module("kcm_componentchooser"),
+            Self::PrivacyAndSecurity => Home::Module("kcm_screenlocker"),
+            Self::Accounts => Home::Module("kcm_users"),
+            Self::Backup => Home::Nowhere,
+            Self::SystemUpdates => Home::Nowhere,
+            Self::Firmware => Home::Nowhere,
+        }
+    }
+
     /// The page whose row has this id.
     pub fn from_id(id: &str) -> Option<Self> {
         Self::GROUPS
@@ -134,6 +161,33 @@ impl Page {
     }
 }
 
+/// Where a page's settings are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Home {
+    /// Alder's own page.
+    Written,
+    /// Not written yet: the KDE module (or modules, spaced) opens in its place.
+    Module(&'static str),
+    /// Not written yet, and KDE has no module for it in the image.
+    Nowhere,
+}
+
+/// The modules' names as a sentence says them.
+fn said(modules: &str) -> String {
+    modules.replace(' ', " and ")
+}
+
+/// The one row of a page that opens in KDE's settings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Elsewhere {
+    /// "This page opens in KDE’s settings".
+    pub title: Text,
+    /// The module it opens, or that it would not open.
+    pub hint: Text,
+    /// The row's name for assistive technology.
+    pub label: Label,
+}
+
 /// The content of the selected page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Body {
@@ -143,7 +197,11 @@ pub enum Body {
     Sound(Box<Sound>),
     /// The Power page.
     Power(Box<Power>),
-    /// A page that is not written yet.
+    /// The About page.
+    About(Box<About>),
+    /// A page that opens in KDE's settings.
+    Elsewhere(Elsewhere),
+    /// A page that is not written yet and has nowhere else to go.
     Empty(EmptyState),
 }
 
@@ -199,36 +257,37 @@ pub fn view(state: &State) -> Result<View, ViewError> {
         sections,
         Some(RowId::new(state.page.id())?),
     )?;
-    let body = match state.page {
-        Page::Appearance => Body::Appearance(Box::new(appearance::view(state)?)),
-        Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
-        Page::Power => Body::Power(Box::new(power::view(&state.power)?)),
-        Page::Network
-        | Page::Bluetooth
-        | Page::Sharing
-        | Page::Displays
-        | Page::Printers
-        | Page::DeskAndTaskbar
-        | Page::Notifications
-        | Page::WindowsAndWorkspaces
-        | Page::Keyboard
-        | Page::MouseAndTouchpad
-        | Page::Apps
-        | Page::PrivacyAndSecurity
-        | Page::Accounts
-        | Page::Backup
-        | Page::SystemUpdates
-        | Page::Firmware
-        | Page::About => Body::Empty(EmptyState {
-            icon: IconName::new(state.page.icon())?,
-            title: Text::new(state.page.title()),
-            body: Some(Text::new("This page is not written yet.")),
-            actions: Vec::new(),
-        }),
-    };
+    let body = body(state)?;
     Ok(View {
         sidebar,
         title: Text::new(state.page.title()),
         body,
+    })
+}
+
+fn body(state: &State) -> Result<Body, ViewError> {
+    let page = state.page;
+    Ok(match page.home() {
+        Home::Written if page == Page::About => {
+            Body::About(Box::new(about::view(state.machine.as_ref())?))
+        }
+        Home::Written if page == Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
+        Home::Written if page == Page::Power => Body::Power(Box::new(power::view(&state.power)?)),
+        Home::Written => Body::Appearance(Box::new(appearance::view(state)?)),
+        Home::Module(modules) => Body::Elsewhere(Elsewhere {
+            title: Text::new("This page opens in KDE\u{2019}s settings"),
+            hint: Text::new(if state.unopened == Some(page) {
+                format!("{} could not be started.", said(modules))
+            } else {
+                format!("Opens {}.", said(modules))
+            }),
+            label: Label::new(format!("Open {} in KDE\u{2019}s settings", page.title()))?,
+        }),
+        Home::Nowhere => Body::Empty(EmptyState {
+            icon: IconName::new(page.icon())?,
+            title: Text::new(page.title()),
+            body: Some(Text::new("This page is not written yet.")),
+            actions: Vec::new(),
+        }),
     })
 }

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+use alder_config::Source;
 use alder_config::areas::appearance::SCHEMA;
 use alder_config::areas::{desk, power as power_area};
 use alder_config_gio::{Followed, Store};
@@ -20,6 +21,7 @@ use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 use libadwaita::{self as adw, gio, glib, prelude::*};
 
+use crate::machine::Machine as Computer;
 use crate::pages::{self, Send};
 use crate::power;
 use crate::sound::Machine;
@@ -424,6 +426,48 @@ impl Screen {
         });
     }
 
+    fn open_settings_folder(&self) {
+        let Some(store) = &self.store else {
+            return;
+        };
+        let folder = store.dir(Source::User).to_path_buf();
+        // A fresh home has none yet; an empty one is what "plain text in here" means.
+        if let Err(error) = std::fs::create_dir_all(&folder) {
+            tracing::warn!(%error, "cannot make the settings folder");
+        }
+        let file = gio::File::for_path(folder);
+        gtk::FileLauncher::new(Some(&file)).launch(
+            Some(&self.window),
+            gio::Cancellable::NONE,
+            |result| {
+                if let Err(error) = result {
+                    tracing::warn!(%error, "cannot open the settings folder");
+                }
+            },
+        );
+    }
+
+    /// Opens KDE's module for a page Alder has not written.
+    fn open_module(self: &Rc<Self>, page: Page, module: &'static str) {
+        match std::process::Command::new("kcmshell6")
+            .args(module.split(' '))
+            .spawn()
+        {
+            Ok(mut child) => {
+                // Reaped when it is closed.
+                std::thread::spawn(move || {
+                    if let Err(error) = child.wait() {
+                        tracing::warn!(%error, "waiting for kcmshell6");
+                    }
+                });
+            }
+            Err(error) => {
+                tracing::warn!(%error, module, "cannot start kcmshell6");
+                self.advance(Event::ModuleFailed(page));
+            }
+        }
+    }
+
     fn carry_out(self: &Rc<Self>, command: Command) {
         match command {
             Command::None => {}
@@ -511,6 +555,14 @@ impl Screen {
                 );
             }
             Command::OpenWallpaper => self.choose_picture(),
+            // A fixture already holds its machine.
+            Command::ReadMachine => {
+                if self.store.is_some() {
+                    self.advance(Event::MachineRead(model::Machine::read(&Computer)));
+                }
+            }
+            Command::OpenSettingsFolder => self.open_settings_folder(),
+            Command::OpenModule(page, module) => self.open_module(page, module),
         }
     }
 }
@@ -552,6 +604,7 @@ pub fn open(
     screen.show_sound(|live, page| live.show(page));
     screen.hold_sound();
     screen.follow();
+    screen.apply(Event::Started);
     screen.hold_power();
     // The window keeps its screen: the widgets hold only weak links to it. The stylesheet
     // alone follows a change of scheme, so nothing here is drawn again for one.

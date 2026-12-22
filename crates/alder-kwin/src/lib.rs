@@ -116,6 +116,64 @@ pub enum Event {
     Desktop(DesktopEvent),
 }
 
+/// Which app each window counts as. A window KWin reports as transient for another is a dialog of
+/// that window's app, whoever draws it: the portal's file picker and permission questions belong to
+/// the program that asked (#1392). Without a parent a window is its own app's.
+#[derive(Default)]
+struct Lineage {
+    /// The app id each window itself reports.
+    own: HashMap<WindowId, AppId>,
+    parent: HashMap<WindowId, WindowId>,
+}
+
+impl Lineage {
+    /// The app id of the window at the top of `id`'s chain of parents that has reported one.
+    fn app(&self, id: WindowId) -> Option<&AppId> {
+        let mut at = id;
+        let mut app = self.own.get(&id);
+        // Bounded by the number of links, so a loop cannot hang us.
+        for _ in 0..self.parent.len() {
+            let Some(up) = self.parent.get(&at) else {
+                break;
+            };
+            at = *up;
+            app = self.own.get(&at).or(app);
+        }
+        app
+    }
+
+    /// `id` and every window below it: those whose answer a change to `id` can move.
+    fn family(&self, id: WindowId) -> Vec<WindowId> {
+        let mut family = vec![id];
+        let mut i = 0;
+        while let Some(at) = family.get(i).copied() {
+            for (child, up) in &self.parent {
+                if *up == at && !family.contains(child) {
+                    family.push(*child);
+                }
+            }
+            i += 1;
+        }
+        family
+    }
+
+    fn set_parent(&mut self, id: WindowId, parent: Option<WindowId>) {
+        match parent {
+            Some(up) => self.parent.insert(id, up),
+            None => self.parent.remove(&id),
+        };
+    }
+
+    /// Forget a closed window; returns the windows that stood below it.
+    fn remove(&mut self, id: WindowId) -> Vec<WindowId> {
+        let below = self.family(id).into_iter().filter(|w| *w != id).collect();
+        self.own.remove(&id);
+        self.parent.remove(&id);
+        self.parent.retain(|_, up| *up != id);
+        below
+    }
+}
+
 /// A desktop whose first `done` has not arrived yet, or whose properties are changing.
 struct DesktopState {
     name: String,
@@ -146,6 +204,7 @@ struct State {
     /// The process KWin says each window belongs to.
     pids: HashMap<WindowId, u32>,
     pending: HashMap<WindowId, Pending>,
+    lineage: Lineage,
     /// The compositor names desktops with strings; the model with small handles.
     desktop_ids: HashMap<String, DesktopId>,
     next_desktop: u32,
@@ -163,6 +222,14 @@ impl State {
         self.next_desktop = self.next_desktop.wrapping_add(1);
         self.desktop_ids.insert(name.to_owned(), id);
         id
+    }
+    /// Report the app each of these windows now counts as.
+    fn emit_apps(&mut self, ids: Vec<WindowId>) {
+        for id in ids {
+            if let Some(app) = self.lineage.app(id).cloned() {
+                self.emit(id, WindowEvent::AppChanged(id, app));
+            }
+        }
     }
     fn is_pending(&self, id: WindowId) -> bool {
         self.pending.contains_key(&id)
@@ -269,7 +336,13 @@ impl Dispatch<OrgKdePlasmaWindow, WindowId> for State {
         match event {
             E::TitleChanged { title } => state.emit(id, WindowEvent::TitleChanged(id, title)),
             E::AppIdChanged { app_id } => {
-                state.emit(id, WindowEvent::AppChanged(id, AppId::new(&app_id)))
+                state.lineage.own.insert(id, AppId::new(&app_id));
+                state.emit_apps(state.lineage.family(id));
+            }
+            E::ParentWindow { parent } => {
+                let parent = parent.and_then(|p| p.data::<WindowId>().copied());
+                state.lineage.set_parent(id, parent);
+                state.emit_apps(state.lineage.family(id));
             }
             E::ThemedIconNameChanged { name } => {
                 let n = (!name.is_empty()).then_some(name);
@@ -307,6 +380,8 @@ impl Dispatch<OrgKdePlasmaWindow, WindowId> for State {
                 state.proxies.remove(&id);
                 state.uuids.remove(&id);
                 state.pids.remove(&id);
+                let orphans = state.lineage.remove(id);
+                state.emit_apps(orphans);
                 proxy.destroy();
                 if !was_pending {
                     state.out.push(Event::Window(WindowEvent::Closed(id)));
@@ -472,6 +547,7 @@ pub fn connect() -> Result<KwinWindows, Error> {
         uuids: HashMap::new(),
         pids: HashMap::new(),
         pending: HashMap::new(),
+        lineage: Lineage::default(),
         desktop_ids: HashMap::new(),
         next_desktop: 0,
         desktop_proxies: HashMap::new(),
@@ -590,6 +666,46 @@ impl KwinWindows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lineage() -> (Lineage, [WindowId; 3]) {
+        let ids = [1, 2, 3].map(|n| WindowId::new(Epoch::new(1), n));
+        let mut l = Lineage::default();
+        for (id, app) in ids.iter().zip(["editor", "portal", "portal"]) {
+            l.own.insert(*id, AppId::new(app));
+        }
+        (l, ids)
+    }
+
+    #[test]
+    fn a_dialog_counts_as_its_parents_app() {
+        let (mut l, [app, picker, confirm]) = lineage();
+        assert_eq!(l.app(picker), Some(&AppId::new("portal")));
+        l.set_parent(confirm, Some(picker));
+        l.set_parent(picker, Some(app));
+        assert_eq!(l.app(picker), Some(&AppId::new("editor")));
+        assert_eq!(l.app(confirm), Some(&AppId::new("editor")));
+        assert_eq!(l.app(app), Some(&AppId::new("editor")));
+        assert_eq!(l.family(app).len(), 3);
+        l.set_parent(picker, None);
+        assert_eq!(l.app(confirm), Some(&AppId::new("portal")));
+    }
+
+    #[test]
+    fn closing_the_parent_gives_the_dialog_its_own_app_back() {
+        let (mut l, [app, picker, _]) = lineage();
+        l.set_parent(picker, Some(app));
+        assert_eq!(l.remove(app), vec![picker]);
+        assert_eq!(l.app(picker), Some(&AppId::new("portal")));
+    }
+
+    #[test]
+    fn a_loop_of_parents_ends() {
+        let (mut l, [a, b, _]) = lineage();
+        l.set_parent(a, Some(b));
+        l.set_parent(b, Some(a));
+        assert!(l.app(a).is_some());
+        assert_eq!(l.family(a).len(), 2);
+    }
     #[test]
     fn decodes_flags() {
         let s = decode_state(flag::ACTIVE | flag::SKIPTASKBAR | 0x100);

@@ -10,10 +10,10 @@ use crate::power::{PowerEvent, PowerHeard, power_report};
 use crate::sound::{
     Balance, Device, DeviceId, Form, Heard, Loudness, SoundEvent, Stream, StreamId, Transport,
 };
-use crate::{Event, Page, State, TimeOfDay, report, step};
+use crate::{DiskSpace, Event, FakeSystem, Machine, Page, State, TimeOfDay, report, step};
 
 /// The names [`named`] answers to.
-pub const NAMES: [&str; 9] = [
+pub const NAMES: [&str; 11] = [
     "appearance-light",
     "appearance-dark",
     "appearance-error",
@@ -23,6 +23,8 @@ pub const NAMES: [&str; 9] = [
     "sound-test",
     "power",
     "power-desktop",
+    "about",
+    "unwritten-page",
 ];
 
 const HOME: &str = "/home/sam";
@@ -204,6 +206,31 @@ pub fn power_desktop() -> State {
     })
 }
 
+/// `13l-settings-about-folder`: the mockup's laptop.
+pub fn about() -> State {
+    let machine = Machine::read(&FakeSystem {
+        os_release: Some("VERSION_ID=26.12\nIMAGE_VERSION=26.12.1\n".to_owned()),
+        machine_info: Some("PRETTY_HOSTNAME=\"Rowan\u{2019}s laptop\"\n".to_owned()),
+        host_name: Some("alder\n".to_owned()),
+        cpu_info: Some((0..12).map(|n| format!("processor : {n}\n")).collect()),
+        mem_info: Some("MemTotal: 32617236 kB\n".to_owned()),
+        disk: Some(DiskSpace {
+            total: 512_110_190_592,
+            free: 212_000_000_000,
+        }),
+    });
+    step(
+        step(appearance_light(), Event::Select(Page::About)).0,
+        Event::MachineRead(machine),
+    )
+    .0
+}
+
+/// A page Alder has not written: Network, which opens in KDE's settings.
+pub fn unwritten_page() -> State {
+    step(appearance_light(), Event::Select(Page::Network)).0
+}
+
 /// A fixture by name, or `None` when there is no such fixture.
 pub fn named(name: &str) -> Option<State> {
     match name {
@@ -216,6 +243,8 @@ pub fn named(name: &str) -> Option<State> {
         "sound-test" => Some(sound_test()),
         "power" => Some(power()),
         "power-desktop" => Some(power_desktop()),
+        "about" => Some(about()),
+        "unwritten-page" => Some(unwritten_page()),
         _ => None,
     }
 }
