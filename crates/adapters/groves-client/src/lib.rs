@@ -183,6 +183,42 @@ impl GroveClient {
         self
     }
 
+    /// The same client whose calls never make the bus start Groves: for a diagnosis, which
+    /// must change nothing.
+    #[must_use]
+    pub fn without_autostart(mut self) -> Self {
+        self.patience = None;
+        self
+    }
+
+    /// Whether the bus knows how to start Groves when it is not running. Starts nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError`] when the bus cannot be asked or answers wrongly.
+    pub fn activatable(&self) -> Result<bool, PortError> {
+        let reply = self
+            .connection
+            .call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "ListActivatableNames",
+                None,
+                None,
+                DBusCallFlags::NO_AUTO_START,
+                self.timeout_ms,
+                Cancellable::NONE,
+            )
+            .map_err(|e| map_error(&e))?;
+        reply
+            .get::<(Vec<String>,)>()
+            .map(|(names,)| names.iter().any(|n| n == BUS_NAME))
+            .ok_or_else(|| {
+                PortError::Malformed("ListActivatableNames did not return names".to_owned())
+            })
+    }
+
     /// The same client with calls that give up after `ms` milliseconds instead of
     /// [`TIMEOUT_MS`]: for a caller that must not wait, such as a launcher opening.
     #[must_use]
@@ -402,7 +438,11 @@ fn changed_row(parameters: &Variant) -> Option<Resources> {
 
 impl GroveClient {
     /// The interface version the running Groves serves.
-    fn version(&self) -> Result<u32, PortError> {
+    ///
+    /// # Errors
+    ///
+    /// [`PortError`] when Groves cannot be asked or answers wrongly.
+    pub fn served_version(&self) -> Result<u32, PortError> {
         let reply = self.call_on(
             "org.freedesktop.DBus.Properties",
             "Get",
@@ -419,7 +459,7 @@ impl GroveResources for GroveClient {
     fn resources(&self) -> Result<Vec<Resources>, PortError> {
         // An older Groves has no such method: it reads as "Groves cannot be reached", the state
         // a caller already draws, and not as a refusal.
-        let version = self.version()?;
+        let version = self.served_version()?;
         if version < RESOURCES_SINCE {
             return Err(PortError::Unavailable(format!(
                 "this Groves serves interface version {version}; Resources came in {RESOURCES_SINCE}"

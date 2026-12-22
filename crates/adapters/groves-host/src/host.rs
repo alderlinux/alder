@@ -162,6 +162,8 @@ pub struct Host<M: Mailbox> {
     /// Lifecycle jobs this host ordered that have not ended.
     pending: usize,
     windows: usize,
+    /// Someone is looking at a window, so update counts are worth running a command for.
+    shown: bool,
     last_activity: Instant,
     /// When this owner began: the board's time is measured from it.
     origin: Instant,
@@ -199,6 +201,7 @@ impl<M: Mailbox> Host<M> {
             retry_at: None,
             pending: 0,
             windows: 0,
+            shown: false,
             last_activity: now,
             origin: now,
             admitting: true,
@@ -247,6 +250,16 @@ impl<M: Mailbox> Host<M> {
     #[must_use]
     pub fn admitting(&self) -> bool {
         self.admitting
+    }
+
+    /// Whether a window is on screen. Only then are updates checked for: a client that reads
+    /// runs nothing in a grove.
+    pub fn set_shown(&mut self, shown: bool) {
+        let began = shown && !self.shown;
+        self.shown = shown;
+        if began {
+            self.changed();
+        }
     }
 
     /// A window is shown: the host stays, work or no work, until the guard is dropped.
@@ -922,6 +935,7 @@ impl<M: Mailbox> Host<M> {
                     &mut self.groves,
                     snap.reconciled,
                     self.engine.as_ref(),
+                    self.shown,
                     &sink,
                 );
                 self.lifecycle.reconcile(&self.groves, &self.marks);

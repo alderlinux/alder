@@ -37,6 +37,15 @@ fn write_if_different(path: &Path, bytes: &[u8]) -> Result<(), EngineError> {
     })
 }
 
+/// Where Podman mounts the scripts from, as the *host* sees it. Writes nothing.
+#[must_use]
+pub fn scripts_dir(paths: &Paths) -> PathBuf {
+    paths
+        .host_data_dir
+        .join("distrobox")
+        .join(DISTROBOX_VERSION)
+}
+
 /// Install the scripts; returns the directory as the *host* sees it (what
 /// Podman bind-mounts from).
 ///
@@ -50,8 +59,5 @@ pub fn install_scripts(paths: &Paths) -> Result<PathBuf, EngineError> {
     write_if_different(&dir.join("distrobox-init"), INIT)?;
     write_if_different(&dir.join("distrobox-export"), EXPORT)?;
     write_if_different(&dir.join("distrobox-host-exec"), HOST_EXEC)?;
-    Ok(paths
-        .host_data_dir
-        .join("distrobox")
-        .join(DISTROBOX_VERSION))
+    Ok(scripts_dir(paths))
 }

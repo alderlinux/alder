@@ -75,6 +75,8 @@ pub enum Msg {
     NewGrove(Option<usize>),
     Create(CreateRequest),
     /// A rebuild from a record (Home backup): create this grove over its home.
+    /// The window came on screen or left it.
+    Shown(bool),
     /// The host attached to this process changed what a snapshot shows, or ended some work.
     HostChanged,
     /// A start the host was not ready for, asked again (the number of times so far).
@@ -158,6 +160,8 @@ pub struct App {
     pending_show: Option<String>,
     pub refreshing: bool,
     pub refresh_again: bool,
+    /// The window is on screen: only then are updates checked for.
+    shown: bool,
     /// The service host attached to this process: the one writer of starts and the default.
     host: crate::dbus::Guest,
     /// Starts the host was asked for that have not ended, and what to open when one is ready.
@@ -235,7 +239,13 @@ impl App {
         self.images = snap.images;
         let engine = self.engine();
         let tx = worker::Bridge::new(sender.input_sender().clone());
-        roster::merge(&mut self.groves, snap.reconciled, engine.as_ref(), &tx);
+        roster::merge(
+            &mut self.groves,
+            snap.reconciled,
+            engine.as_ref(),
+            self.shown,
+            &tx,
+        );
         self.publish_running();
     }
 
@@ -356,6 +366,7 @@ impl SimpleComponent for App {
             pending_show: None,
             refreshing: false,
             refresh_again: false,
+            shown: false,
             host: crate::dbus::Guest::default(),
             starts: HashMap::new(),
             busy_hold: None,
@@ -389,6 +400,10 @@ impl SimpleComponent for App {
         autocreate_hook(&sender);
         screenshot_hook(&root, &sender);
         keep_serving(&root);
+        let shown = sender.input_sender().clone();
+        root.connect_map(move |_| shown.emit(Msg::Shown(true)));
+        let hidden = sender.input_sender().clone();
+        root.connect_unmap(move |_| hidden.emit(Msg::Shown(false)));
         door(&sender);
         let widgets = Widgets {
             ui,
@@ -581,6 +596,13 @@ impl App {
                 worker::connect(tx);
             }
             Msg::EnableSocket => worker::enable_socket(tx),
+            Msg::Shown(shown) => {
+                self.shown = shown;
+                self.host.set_shown(shown);
+                if shown {
+                    sender.input(Msg::PodmanChanged);
+                }
+            }
             Msg::PodmanChanged => {
                 if let Some(engine) = self.engine() {
                     if self.refreshing {
