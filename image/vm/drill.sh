@@ -501,7 +501,7 @@ else
   [[ "$(staged_digest)" == "$(cat "$OUT/b.digest")" ]] || fail "the timer did not stage the signed B"
   nap 30
   [[ "$(boot_id)" == "$before_stage" ]] || fail "the machine restarted by itself after staging"
-  [[ "$(build_marker)" == "ALDER_BUILD=$A" ]] || fail "B runs before any restart"
+  [[ "$(build_marker | head -1)" == "ALDER_BUILD=$A" ]] || fail "B runs before any restart"
   for _ in $(seq 1 12); do
     said=$("${SSH[@]}" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active alder-update-ready.service' || true)
     [[ "$said" == active ]] && break; nap 5
