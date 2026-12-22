@@ -55,6 +55,8 @@ for (const k of Object.keys(Alder.APPS)) {
   const bad = file.match(/<text|currentColor|href=|url\((?!#)/);
   if (bad) throw new Error(`${k}: a shipped app icon may not contain ${bad[0]}`);
   write(SHIPPED[k], file);
+  // KDE System Settings stands in for Alder's Settings (#148), under its own name, in Alder's theme.
+  if (k === 'settings') write(path.join(root, 'image/rootfs/usr/share/icons/Alder/scalable/apps/systemsettings.svg'), file);
 }
 const markSvg = (c, a) => Alder.mark(256, c, a).replace('<svg class="i mark"', '<svg xmlns="http://www.w3.org/2000/svg"');
 write(path.join(out, 'alder-mark.svg'), markSvg('#1F3A2E', '#B85C2A') + '\n');

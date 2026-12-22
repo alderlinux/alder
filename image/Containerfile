@@ -377,7 +377,11 @@ COPY LICENSE design/assets/symbolic/LICENSE-Lucide.txt design/fonts/Fraunces-OFL
 COPY design/assets/alder-mark.svg /usr/share/icons/hicolor/scalable/apps/alder-logo.svg
 # Groves' icons are new files in hicolor: refresh the cache, or a stale one hides them. Groves
 # talks to the user's Podman socket, so it is on for every user from their first login.
+# Alder's theme gets its cache too, and System Settings asks for its own name, which Alder's theme
+# draws with the Settings tile (#1310). image/check-icons.sh tests both.
 RUN gtk-update-icon-cache -qf /usr/share/icons/hicolor \
+    && gtk-update-icon-cache -qf /usr/share/icons/Alder \
+    && sed -i '0,/^Icon=/s/^Icon=.*/Icon=systemsettings/' /usr/share/applications/systemsettings.desktop \
     && systemctl --global enable podman.socket
 
 # A marker that differs between two builds, so the update drill can tell A from B.
