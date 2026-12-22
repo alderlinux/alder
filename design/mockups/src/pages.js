@@ -137,5 +137,28 @@
       ${grp('Power button', row('', 'When the power button is pressed', '', drop('Ask what to do')))}</div>`;
   }
 
-  window.Pages = { network, password, wifiOff, noRadio, saved, modem, vpnFailed, sound, soundTest, displays, displayOne, keep, over, power, powerDesktop };
+  // ---------- Wallpaper chooser ----------
+  // The sheet the Wallpaper row of Appearance opens. A choice applies at once: there is nothing to confirm.
+  // o.own: the file name of a picture of one's own; o.on: 'auto' | 'dawn' | 'dusk' | 'night' | 'own'.
+  const full = svg => svg.replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%" ');
+  const fen = mood => full(Alder.wallpaper(mood, 432, 270, 11));
+  // Stands for a photograph of the person's own: drawn, so that no real picture is in the repository.
+  const ownArt = full(`<svg viewBox="0 0 160 100" xmlns="http://www.w3.org/2000/svg"><rect width="160" height="100" fill="#9CC3D5"/><circle cx="122" cy="26" r="11" fill="#F6E7C1"/><path d="M0 62 Q40 50 80 61 T160 58 V100 H0Z" fill="#3F7C92"/><path d="M0 78 Q45 70 90 79 T160 76 V100 H0Z" fill="#2B5D73"/><path d="M58 64 L58 30 L82 64Z" fill="#F4EFE6"/><path d="M55 64 L55 38 L40 64Z" fill="#D9664C"/><path d="M36 66 H86 L78 73 H45Z" fill="#33302C"/></svg>`);
+  const wpick = (on, art, label) => `<div class="pick ${on ? 'on' : ''}"><div class="pv">${art}</div><div class="cap">${radio(on)}<span>${label}</span></div></div>`;
+  const wallpapers = (o = {}) => dlg(720, 'Wallpaper', `
+    <div class="grp" style="margin-top:0"><h3>Fen</h3>
+      <div class="picks pg-walls">
+        ${wpick(o.on === 'auto', `${fen('dawn')}<div style="position:absolute;inset:0;clip-path:polygon(56% 0,100% 0,100% 100%,44% 100%)">${fen('dusk')}</div>`, 'Follows the day')}
+        ${wpick(o.on === 'dawn', fen('dawn'), 'Dawn')}
+        ${wpick(o.on === 'dusk', fen('dusk'), 'Dusk')}
+        ${wpick(o.on === 'night', fen('night'), 'Night')}
+      </div></div>
+    <div class="grp"><h3>Your picture</h3>
+      <div class="picks pg-walls">
+        ${o.own ? wpick(o.on === 'own', ownArt, `<span class="pg-file">${o.own}</span>`) : ''}
+        <div class="pick pg-add"><div class="pv">${icon('plus', 22)}</div><div class="cap"><span>Choose a picture…</span></div></div>
+      </div></div>`,
+    '<span class="btn">Done</span>', o.own && o.on === 'own' ? 'Choose a Fen picture to go back.' : '');
+
+  window.Pages = { wallpapers, network, password, wifiOff, noRadio, saved, modem, vpnFailed, sound, soundTest, displays, displayOne, keep, over, power, powerDesktop };
 })();

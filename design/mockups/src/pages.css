@@ -16,3 +16,10 @@
 .pg-field .dots { letter-spacing: .18em; color: var(--ink); }
 .pg-field .i { margin-left: auto; }
 .dv-cell .stage > .bk-dlg { margin: 0 auto; }
+
+/* The wallpaper chooser (13w, 13x): four thumbnails a row. */
+.pg-walls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pg-walls .pv { height: 96px; }
+.pg-walls .pg-add .pv { display: grid; place-items: center; color: var(--ink-2); background: var(--fill); }
+.pg-walls .pg-add .cap { justify-content: center; }
+.pg-file { overflow: hidden; text-overflow: ellipsis; }

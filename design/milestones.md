@@ -438,6 +438,19 @@ The two states every settings page can be in when its file is not plain, from th
 
 - **S** About has one row for the files behind every page, "Open the settings folder", with a sentence that they are plain text in `~/.config/alder`, one for each part of the desk; the row opens the folder in Files.
 
+### Settings, the wallpaper chooser: `13w` and `13x`
+
+What the Wallpaper row of Appearance opens (#1404). Points are `DP-WALLPAPER-<n>`.
+
+#### `13w-settings-wallpaper.png` and `13x-settings-wallpaper-own-dark.png`
+
+- **S** The row opens a dialog, "Wallpaper", over the page. A choice applies at once and the dialog stays open; Done, the close button and Escape close it, and nothing is confirmed or reverted.
+- **S** "Fen" comes first with four thumbnails: Follows the day (the default, drawn as dawn and dusk in one), Dawn, Dusk and Night. The one in force has the accent ring and its radio checked.
+- **S** "Your picture" follows. With none chosen it holds only the "Choose a picture…" tile, which opens the system's file chooser.
+- **S** A picture of one's own shows as a thumbnail with its file name, ringed while in force, with "Choose a picture…" beside it; the row on Appearance says the file name.
+- **S** Going back is choosing any Fen thumbnail; while a picture of one's own is in force the dialog says so.
+- **L** `13x` is the dialog in warm charcoal, with a picture of one's own chosen.
+
 ### Settings, the hardware pages: `13m` to `13v`
 
 Bluetooth, Sharing, Printers and Firmware, drawn in #585 for the services the image carries. Sidebar: Sharing (after Bluetooth) and Printers (after Sound) are in the first group, Firmware follows System Updates; the other Settings images show the new rows. Points are `DP-13M-<n>` and so on. Copper is a page's one primary action. Example data only.

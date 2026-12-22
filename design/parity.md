@@ -29,6 +29,7 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | The v3 set: `02` to `10b`, `13`, `13b` | `DP-V3-1` to `-10` | 7 S, 3 L | M2 |
 | [`m2-1-system-updates.png`](mockups/m2-1-system-updates.png) | `DP-M2-1-1` to `-8` | 7 S, 1 L | M2 |
 | [`m2-2-welcome.png`](mockups/m2-2-welcome.png) | `DP-M2-2-1` to `-5` | 4 S, 1 L | M2 |
+| Wallpaper chooser: [`13w`](mockups/13w-settings-wallpaper.png), [`13x`](mockups/13x-settings-wallpaper-own-dark.png) | `DP-WALLPAPER-1` to `-6` | 5 S, 1 L | Apps: Settings |
 | [`13m-settings-bluetooth.png`](mockups/13m-settings-bluetooth.png) | `DP-13M-1` to `-3` | 3 S | Apps: Settings |
 | [`13n-settings-bluetooth-device-dark.png`](mockups/13n-settings-bluetooth-device-dark.png) | `DP-13N-1` to `-4` | 4 S | Apps: Settings |
 | [`13o-settings-bluetooth-pair.png`](mockups/13o-settings-bluetooth-pair.png) | `DP-13O-1` | 1 S | Apps: Settings |
