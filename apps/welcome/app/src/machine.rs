@@ -110,20 +110,9 @@ pub fn open(launcher: &dyn Launcher, row: StartRow) {
     };
     match launcher.launch(&what) {
         Ok(()) => {}
-        // Alder Settings is not in the image yet (#213): until it is, "Make it yours" opens
-        // KDE's Colors page, which holds light or dark and the accent. A tap must never do nothing.
-        Err(LaunchError::NotInstalled(_)) if row == StartRow::Appearance => {
-            let page = Launch::Activate(AppId::new(APPEARANCE_FALLBACK));
-            if let Err(e) = launcher.launch(&page) {
-                tracing::warn!("could not open {row:?}: {e}");
-            }
-        }
         Err(e) => tracing::warn!("could not open {row:?}: {e}"),
     }
 }
-
-/// The KDE settings module that stands in for Settings' Appearance page.
-const APPEARANCE_FALLBACK: &str = "kcm_colors";
 
 #[cfg(test)]
 mod tests {
@@ -139,19 +128,6 @@ mod tests {
                 "{row:?}"
             );
         }
-    }
-
-    #[test]
-    fn make_it_yours_falls_back_to_the_colors_page_without_alder_settings() {
-        let fake = FakeLauncher::default();
-        fake.fail_next(LaunchError::NotInstalled(AppId::new(
-            "dev.alderlinux.Settings",
-        )));
-        open(&fake, StartRow::Appearance);
-        assert_eq!(
-            fake.launched(),
-            vec![Launch::Activate(AppId::new("kcm_colors"))]
-        );
     }
 
     #[test]
