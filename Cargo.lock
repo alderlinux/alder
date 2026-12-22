@@ -68,6 +68,7 @@ name = "alder-appearance"
 version = "0.1.0"
 dependencies = [
  "alder-appearance-core",
+ "alder-apps",
  "alder-config",
  "alder-config-gio",
  "alder-daylight",

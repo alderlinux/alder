@@ -18,6 +18,7 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-log = { path = "../alder-log" }
 alder-domain = { path = "../alder-domain" }
 alder-appearance-core = { path = "../alder-appearance-core" }
+alder-apps = { path = "../alder-apps" }
 alder-theme-bridges = { path = "../alder-theme-bridges" }
 alder-daylight = { path = "../alder-daylight" }
 alder-config = { path = "../alder-config" }
