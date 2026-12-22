@@ -41,6 +41,19 @@ pub fn named(name: &str) -> Option<State> {
         return Some(State {
             readings: Some(readings),
             ending,
+            ..State::default()
+        });
+    }
+    if let "search-results" | "search-empty" = name {
+        let query = if name == "search-empty" {
+            "xyzzy"
+        } else {
+            "rust"
+        };
+        return Some(State {
+            readings: Some(apps_rust_open()?),
+            query: query.to_owned(),
+            ..State::default()
         });
     }
     let readings = match name {

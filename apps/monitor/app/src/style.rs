@@ -35,6 +35,17 @@ impl Style {
 .monitor .machine {{ padding: {gap}px {pad}px; font-size: {small}px; background: @alder-paper-side; color: @alder-ink-2; border-top: {rule}px solid @alder-hairline; border-right: {rule}px solid @alder-hairline; }}
 .monitor .machine .secondary {{ margin-top: {xs}px; color: @alder-ink-3; font-size: {caption}px; }}
 .monitor .apps-tools .process-query {{ margin-right: {pad}px; min-width: {search}px; }}
+.monitor .apps-tools .process-query:focus-within {{ outline: {edge}px solid @alder-accent; outline-offset: -{edge}px; }}
+.monitor .result-head {{ padding: {pad}px {pad}px {sm}px 0; }}
+.monitor .result-head .faint {{ margin-left: {gap}px; }}
+.monitor .result-head .figure-title {{ color: @alder-ink-3; font-size: {caption}px; font-weight: 620; }}
+.monitor .search-results .panel {{ margin: {rule}px; }}
+.monitor .search-results .app-line + .app-line {{ border-top: {rule}px solid @alder-hairline; }}
+.monitor .search-results .alder-usage {{ border-top: 0; }}
+.monitor .search-results .group-button > box > image {{ margin-right: {gap}px; }}
+.monitor .search-results .alder-usage.child {{ border-top: 0; background: none; padding-left: {pad}px; }}
+.monitor .search-results .alder-usage.child > image {{ min-width: {toggle}px; min-height: {toggle}px; border-radius: {control}px; background: @alder-fill-2; color: @alder-ink-2; }}
+.monitor .mark-hit {{ background: @alder-accent-soft; color: @alder-accent; }}
 .monitor .apps-page {{ padding: {gap}px {inset}px 0; }}
 .monitor .apps-page .alder-th {{ padding-right: {pad}px; }}
 .monitor .apps-page .app-tree {{ margin: {rule}px; }}
