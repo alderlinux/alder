@@ -23,10 +23,17 @@
 
 ARG FEDORA=45
 
+# ---- The base of every stage: Fedora, with dnf told to leave a slow mirror (#1387) --------------
+# dnf's defaults (1000 bytes/s for 30 s) let one bad mirror feed a package at 15 KiB/s for a quarter
+# of an hour. The setting is for building only: the `release` stage removes it, and the other stages
+# are discarded.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS fedora
+COPY image/dnf-build.conf /etc/dnf/libdnf5.conf.d/90-alder-build.conf
+
 # ---- Stage 1: Alder's own Rust workspace ------------------------------------------------------
 # Built on the same Fedora base as the OS, so the binaries link against exactly the GTK 4 and
 # gtk4-layer-shell the image ships. Compilers stay out of the OS image.
-FROM quay.io/fedora/fedora-bootc:${FEDORA} AS build
+FROM fedora AS build
 RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
       wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel \
     && dnf clean all
@@ -56,7 +63,7 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
 # the finished image. image/kmods/build.sh explains the Secure Boot signing; the key arrives as a
 # build secret (`podman build --secret id=alder_kmod_key,src=... --secret id=alder_kmod_cert,src=...`)
 # and is never written to a layer.
-FROM quay.io/fedora/fedora-bootc:${FEDORA} AS kmods
+FROM fedora AS kmods
 COPY image/kmods/build.sh /usr/local/bin/alder-build-kmods
 RUN --mount=type=secret,id=alder_kmod_key,required=false \
     --mount=type=secret,id=alder_kmod_cert,required=false \
@@ -66,7 +73,7 @@ RUN --mount=type=secret,id=alder_kmod_key,required=false \
 # The locker is Qt, and Qt's SVG renderer ignores the filters the wallpaper's fog and grain are made
 # of, so it would draw a black screen. The desktop's own file is rasterised here instead, once, with
 # librsvg (which is not shipped).
-FROM quay.io/fedora/fedora-bootc:${FEDORA} AS lockpaper
+FROM fedora AS lockpaper
 RUN dnf -y install librsvg2-tools && dnf clean all
 COPY design/assets/wallpapers/fen-dawn.svg /in/fen-dawn.svg
 RUN mkdir -p /out/usr/share/backgrounds/alder \
@@ -78,7 +85,7 @@ RUN mkdir -p /out/usr/share/backgrounds/alder \
 # history in #341), installed under /usr, updated by `bootc upgrade` and run unsandboxed, which is
 # why it needs no flatpak-spawn to reach the host's terminal, VS Code or Podman. Cargo loads every
 # workspace member's manifest, so the workspace's folders are copied whole. Compilers stay in this stage.
-FROM quay.io/fedora/fedora-bootc:${FEDORA} AS groves
+FROM fedora AS groves
 RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel \
       wayland-devel libxkbcommon-devel glib2-devel \
     && dnf clean all
@@ -105,7 +112,7 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
 # ---- Stage 1d: Editor --------------------------------------------------------------------------
 # Alder Editor (#296, #394) is built here from this tree and installed under /usr like Groves; it
 # links GtkSourceView 5 from Fedora. Compilers stay in this stage.
-FROM quay.io/fedora/fedora-bootc:${FEDORA} AS editor
+FROM fedora AS editor
 RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel \
       wayland-devel libxkbcommon-devel glib2-devel \
     && dnf clean all
@@ -129,7 +136,7 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
 # The desk's terminal (#377, Terminal RFC): built here against the VTE the OS ships, installed under
 # /usr (the binary as /usr/bin/alder-terminal, which its desktop entry and bus service name), and
 # updated by `bootc upgrade`. Its own stage so that the other apps' stages do not move with it.
-FROM quay.io/fedora/fedora-bootc:${FEDORA} AS terminal
+FROM fedora AS terminal
 RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
       vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel \
     && dnf clean all
@@ -154,7 +161,7 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
 # ---- Stage 1f: Files ----------------------------------------------------------------------------
 # Alder Files (#395, #410) is built here from this tree and installed under /usr like Groves and Editor.
 # It owns `dev.alderlinux.Files` and `org.freedesktop.FileManager1`; GNOME Files is not in the image.
-FROM quay.io/fedora/fedora-bootc:${FEDORA} AS files
+FROM fedora AS files
 RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel \
       wayland-devel libxkbcommon-devel glib2-devel \
     && dnf clean all
@@ -178,7 +185,7 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
-FROM quay.io/fedora/fedora-bootc:${FEDORA} AS base
+FROM fedora AS base
 
 # [seen] Fedora's release and logo packages go, and Fedora's generic ones come in their place
 # (#72): `generic-release` and `generic-logos` are what Fedora publishes for a derived distribution,
@@ -422,6 +429,7 @@ RUN systemctl set-default graphical.target \
 # kargs.d. `bootc usr-overlay` is left as a root-only, transient recovery tool and is unsupported.
 # image/check-no-pkgmgr.sh <image> is the test that this worked.
 FROM base AS release
+RUN rm /etc/dnf/libdnf5.conf.d/90-alder-build.conf
 RUN pm="dnf5 dnf5-plugins dnf5-plugin-* python3-dnf python3-libdnf5 libdnf5-plugin-* rpm-ostree rpm-ostree-libs dnf dnf-data yum"; \
     installed=$(rpm -qa --qf '%{NAME}\n' $pm 2>/dev/null | sort -u); \
     test -z "$installed" || rpm -e --nodeps $installed; \

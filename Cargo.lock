@@ -509,6 +509,7 @@ dependencies = [
  "alder-system",
  "alder-tokens",
  "alder-ui",
+ "alder-view",
  "gio-unix",
  "gtk4",
  "gtk4-layer-shell",
