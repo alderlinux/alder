@@ -61,10 +61,10 @@ podman run --rm "$img" bash -euc '
   grep -qx "Icon=gnome-online-accounts-gtk" /usr/share/applications/gnome-online-accounts-gtk.desktop \
     || fail "Online Accounts does not ask for the icon Alder draws"
 
-  # The portal's windows ask for KDE's mark by name; the theme answers with a plain window tile (#1392).
+  # The portal windows ask for the KDE mark by name; the theme answers with a plain window tile (#1392).
   grep -qx "Icon=kde" /usr/share/applications/org.freedesktop.impl.portal.desktop.kde.desktop \
     || fail "the portal asks for another icon than the one Alder draws"
-  test -s $theme/scalable/apps/kde.svg || fail "the Alder theme has no tile for the portal's windows"
+  test -s $theme/scalable/apps/kde.svg || fail "the Alder theme has no tile for the portal windows"
 
   grep -qx "# icon_theme = \"Alder\"" /usr/share/alder/defaults/appearance.toml || fail "Alder is not the default icon theme"
 
