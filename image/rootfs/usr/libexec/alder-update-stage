@@ -5,23 +5,10 @@
 # signature policy) or cannot fetch it. The checks are tested by image/check-update-stage.sh.
 set -euo pipefail
 
-skip() { echo "not staging: $*"; exit 0; }
-prop() { busctl get-property "$@" 2>/dev/null | cut -d' ' -f2; }   # "u 4" -> 4
-
-nm=(org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager)
-# NMState below 50 (connected, local) means there is no connection yet.
-state=$(prop "${nm[@]}" State) || state=
-[[ -z "$state" || "$state" -ge 50 ]] || skip "there is no network connection"
-# NMMetered: 1 is yes, 3 is "guessed yes".
-metered=$(prop "${nm[@]}" Metered) || metered=
-[[ "$metered" != 1 && "$metered" != 3 ]] || skip "the connection is metered"
-up=(org.freedesktop.UPower /org/freedesktop/UPower)
-on_battery=$(prop "${up[@]}" org.freedesktop.UPower OnBattery) || on_battery=
-if [[ "$on_battery" == true ]]; then
-  level=$(prop "${up[0]}" "${up[1]}/devices/DisplayDevice" org.freedesktop.UPower.Device Percentage) || level=
-  level=${level%%.*}
-  [[ -z "$level" || "$level" -ge 40 ]] || skip "on battery at $level%"
-fi
+skipping="not staging"
+# shellcheck source=alder-download-rules
+source /usr/libexec/alder-download-rules
+skip_unless_welcome
 
 status=$(bootc status --format=json)
 field() { jq -r "$1 // empty" <<<"$status"; }

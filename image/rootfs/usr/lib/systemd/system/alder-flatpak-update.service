@@ -1,0 +1,15 @@
+[Unit]
+Description=Update the Flatpak apps (#1361; until Bazaar does it, #140)
+Documentation=https://github.com/alderlinux/alder/issues/1361
+ConditionPathExists=/usr/bin/flatpak
+After=network-online.target alder-flatpak-preinstall.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alder-flatpak-update
+Nice=19
+IOSchedulingClass=idle
+CPUSchedulingPolicy=idle
+TimeoutStartSec=3h
+# Switch automatic app updates off with: sudo systemctl disable --now alder-flatpak-update.timer

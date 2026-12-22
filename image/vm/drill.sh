@@ -294,21 +294,22 @@ sign_dev() { # sign what was just pushed as :dev; its digest is in $OUT/b.digest
     --new-bundle-format=false --allow-insecure-registry "localhost:5000/alder@$(cat "$OUT/b.digest")" >"$OUT/cosign.log" 2>&1 \
     || { cat "$OUT/cosign.log"; fail "cosign could not sign B"; }
 }
-# Let the image's own timer start the service, five seconds from now, and wait for the run to end.
-# The drop-in stays in /etc, so after a restart the timer also runs shortly after boot.
-STAGE_LOG=
-fire_stage_timer() {
-  local since
-  since=$(root_sh 'mkdir -p /etc/systemd/system/alder-update-stage.timer.d
-    printf "[Timer]\nOnBootSec=\nOnUnitInactiveSec=\nRandomizedDelaySec=0\nAccuracySec=1s\nOnActiveSec=5s\n" >/etc/systemd/system/alder-update-stage.timer.d/drill.conf
-    systemctl daemon-reload; systemctl reset-failed alder-update-stage.service 2>/dev/null
-    date +%s; systemctl restart alder-update-stage.timer')
+# Let one of the image's own timers start its service, five seconds from now, and wait for the run
+# to end; its journal is left in TIMER_LOG. The drop-in stays in /etc, so after a restart the timer
+# also runs shortly after boot.
+TIMER_LOG=
+fire_timer() { # fire_timer <unit name without suffix>
+  local since u=$1
+  since=$(root_sh "mkdir -p /etc/systemd/system/$u.timer.d
+    printf '[Timer]\nOnBootSec=\nOnUnitInactiveSec=\nRandomizedDelaySec=0\nAccuracySec=1s\nOnActiveSec=5s\n' >/etc/systemd/system/$u.timer.d/drill.conf
+    systemctl daemon-reload; systemctl reset-failed $u.service 2>/dev/null
+    date +%s; systemctl restart $u.timer")
   for _ in $(seq 1 180); do
     nap 5
-    STAGE_LOG=$(root_sh "journalctl -u alder-update-stage.service --since @$since --no-pager -o cat") || continue
-    if grep -qE '^(Finished|Failed to start) ' <<<"$STAGE_LOG"; then sed 's/^/   | /' <<<"$STAGE_LOG" | tail -12; return 0; fi
+    TIMER_LOG=$(root_sh "journalctl -u $u.service --since @$since --no-pager -o cat") || continue
+    if grep -qE '^(Finished|Failed to start) ' <<<"$TIMER_LOG"; then sed 's/^/   | /' <<<"$TIMER_LOG" | tail -12; return 0; fi
   done
-  fail "the timer did not run alder-update-stage.service to an end: $STAGE_LOG"
+  fail "the timer did not run $u.service to an end: $TIMER_LOG"
 }
 staged_digest() { root_sh 'bootc status --format=json' | jq -r '.status.staged.image.imageDigest // "none"'; }
 
@@ -416,6 +417,46 @@ apps_present() { # apps_present <what>
   log "   $want are installed"
 }
 
+# Apps update themselves (#1361). One preinstalled app is put back one commit and left running; the
+# image's timer must bring it to Flathub's newest without ending it, and its next start runs that.
+APP_TO_UPDATE=org.gnome.clocks
+app_running_commit() { # the commit of the running instance, empty when it does not run
+  "${SSH[@]}" "XDG_RUNTIME_DIR=/run/user/\$(id -u) flatpak ps --columns=application,commit" 2>/dev/null \
+    | awk -v a="$APP_TO_UPDATE" '$1 == a { print $2; exit }'
+}
+start_app() {
+  "${SSH[@]}" "XDG_RUNTIME_DIR=/run/user/\$(id -u) systemd-run --user --collect --unit=drill-app flatpak run $APP_TO_UPDATE" >/dev/null 2>&1
+  for _ in $(seq 1 30); do nap 2; [[ -z "$(app_running_commit)" ]] || return 0; done
+  fail "$APP_TO_UPDATE did not start"
+}
+stop_app() {
+  "${SSH[@]}" "XDG_RUNTIME_DIR=/run/user/\$(id -u) systemctl --user stop drill-app.service; XDG_RUNTIME_DIR=/run/user/\$(id -u) flatpak kill $APP_TO_UPDATE" >/dev/null 2>&1 || true
+  for _ in $(seq 1 30); do [[ -n "$(app_running_commit)" ]] || return 0; nap 2; done
+  fail "$APP_TO_UPDATE did not stop"
+}
+installed_commit() { "${SSH[@]}" "flatpak info --system --show-commit $APP_TO_UPDATE"; }
+check_app_updates() { # check_app_updates <when>
+  local newest old running
+  [[ "$("${SSH[@]}" 'systemctl is-enabled alder-flatpak-update.timer; systemctl is-active alder-flatpak-update.timer' | paste -sd' ')" == "enabled active" ]] \
+    || fail "$1: the app update timer is not enabled and running"
+  newest=$("${SSH[@]}" "flatpak remote-info --system --show-commit flathub $APP_TO_UPDATE")
+  old=$("${SSH[@]}" "flatpak remote-info --system --log flathub $APP_TO_UPDATE" | sed -n 's/^ *Commit: *//p' | grep -v "^$newest$" | head -1)
+  [[ -n "$newest" && -n "$old" ]] || fail "$1: Flathub gave no older commit of $APP_TO_UPDATE (newest '$newest')"
+  vm_sudo "flatpak update --system --noninteractive --commit=$old $APP_TO_UPDATE" >/dev/null
+  [[ "$(installed_commit)" == "$old" ]] || fail "$1: $APP_TO_UPDATE could not be put back to an older commit"
+  start_app
+  running=$(app_running_commit)
+  [[ "$old" == "$running"* ]] || fail "$1: the running $APP_TO_UPDATE is not the old one (runs '$running', installed $old)"
+  fire_timer alder-flatpak-update
+  [[ "$(installed_commit)" == "$newest" ]] || fail "$1: the timer did not update $APP_TO_UPDATE"
+  [[ "$(app_running_commit)" == "$running" ]] || fail "$1: the update ended or replaced the running $APP_TO_UPDATE"
+  stop_app; start_app
+  running=$(app_running_commit)
+  [[ "$newest" == "$running"* ]] || fail "$1: the next start of $APP_TO_UPDATE does not run the update (runs '$running')"
+  stop_app
+  log "   $1: the timer updated $APP_TO_UPDATE under a running instance; its next start runs the new commit"
+}
+
 if [[ "${SKIP_INSTALL:-0}" != 1 ]]; then
 log "1. install image A onto a fresh disk (tracking 10.0.2.2:5000/alder:dev)"
 podman tag localhost:5000/alder:$A localhost:5000/alder:dev
@@ -468,6 +509,7 @@ check_firewall "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
 apps_present "image A"
+check_app_updates "image A"
 
 log "3. publish B as :dev; the update timer refuses it unsigned and stages it signed"
 command -v cosign >/dev/null || fail "cosign is needed to sign image B"
@@ -478,12 +520,12 @@ rm -f "$OUT/drill.key" "$OUT/drill.pub"
 if sabotage no-sig-policy; then log "   SABOTAGE no-sig-policy"; else require_signatures; fi
 if sabotage no-upgrade; then
   log "   SABOTAGE no-upgrade: B is not published"
-  fire_stage_timer
+  fire_timer alder-update-stage
 else
   podman tag localhost:5000/alder:$B localhost:5000/alder:dev
   podman push -q --tls-verify=false --digestfile "$OUT/b.digest" localhost:5000/alder:dev
-  fire_stage_timer
-  grep -q 'A signature was required, but no signature exists' <<<"$STAGE_LOG" \
+  fire_timer alder-update-stage
+  grep -q 'A signature was required, but no signature exists' <<<"$TIMER_LOG" \
     || fail "the unsigned image was not refused"
   [[ "$(staged_digest)" == none ]] || fail "an unsigned image was staged"
   [[ "$("${SSH[@]}" 'systemctl show -p NRestarts --value alder-update-stage.service')" == 0 ]] \
@@ -492,12 +534,12 @@ else
   sign_dev
   nic=$("${SSH[@]}" "ip -4 route show default | cut -d' ' -f5 | head -1")
   root_sh "nmcli device modify $nic connection.metered yes" >/dev/null
-  fire_stage_timer
-  grep -q 'the connection is metered' <<<"$STAGE_LOG" || fail "a metered connection was not skipped"
+  fire_timer alder-update-stage
+  grep -q 'the connection is metered' <<<"$TIMER_LOG" || fail "a metered connection was not skipped"
   [[ "$(staged_digest)" == none ]] || fail "an image was staged over a metered connection"
   root_sh "nmcli device modify $nic connection.metered unknown" >/dev/null
   before_stage=$(boot_id)
-  fire_stage_timer
+  fire_timer alder-update-stage
   [[ "$(staged_digest)" == "$(cat "$OUT/b.digest")" ]] || fail "the timer did not stage the signed B"
   nap 30
   [[ "$(boot_id)" == "$before_stage" ]] || fail "the machine restarted by itself after staging"
@@ -542,8 +584,8 @@ check_boot "image A again"
 expect_build "$A" "after the rollback"
 if ! sabotage no-rollback && ! sabotage no-upgrade; then
   log "   the update timer does not bring back the image that was rolled back from"
-  fire_stage_timer
-  grep -q 'kept as the previous system' <<<"$STAGE_LOG" || fail "after the rollback the timer did not skip the image left behind"
+  fire_timer alder-update-stage
+  grep -q 'kept as the previous system' <<<"$TIMER_LOG" || fail "after the rollback the timer did not skip the image left behind"
   [[ "$(staged_digest)" == none ]] || fail "after the rollback the timer staged the image left behind"
 fi
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'

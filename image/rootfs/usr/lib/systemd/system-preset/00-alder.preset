@@ -5,3 +5,5 @@ disable sshd.service
 disable sshd.socket
 # Updates are downloaded and staged in the background, and apply at the next restart (#1312).
 enable alder-update-stage.timer
+# Flatpak apps update themselves (#1361).
+enable alder-flatpak-update.timer

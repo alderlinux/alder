@@ -407,7 +407,7 @@ RUN d=/usr/share/wayland-sessions; \
 RUN systemctl set-default graphical.target \
     && systemctl enable plasmalogin.service alder-flatpak-preinstall.service \
          cups-browsed.service fwupd-refresh.timer firewalld.service alder-sharing.path alder-sharing.service \
-         alder-update-stage.timer \
+         alder-update-stage.timer alder-flatpak-update.timer \
     && systemctl mask bootc-fetch-apply-updates.timer flatpak-add-fedora-repos.service \
     && grep -qx 'DefaultZone=public' /etc/firewalld/firewalld.conf \
     && systemctl disable sshd.service
