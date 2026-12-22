@@ -72,16 +72,42 @@ fn chip(label: &str, on: bool) -> gtk::Button {
     b
 }
 
+/// The desktop-file id of the app a window result belongs to.
+fn window_app(e: &Entry) -> String {
+    e.keywords
+        .get(1)
+        .map(|a| format!("{a}.desktop"))
+        .unwrap_or_default()
+}
+
 /// A filter chip: its icon, then its label.
 fn filter_chip(f: Filter, on: bool) -> gtk::Button {
     let b = chip("", on);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let img = gtk::Image::from_icon_name(f.icon());
-    img.set_pixel_size(14);
-    row.append(&img);
+    if let Some(name) = f.icon() {
+        row.append(&sized(alder_ui::widgets::icon(&name), 13));
+    }
     row.append(&gtk::Label::new(Some(f.label())));
     b.set_child(Some(&row));
     b
+}
+
+/// A glyph of the kit's set (`"search"` is `search-symbolic` in the Alder theme).
+fn glyph(name: &str, size: i32) -> gtk::Image {
+    sized(
+        gtk::Image::from_icon_name(&format!("{name}-symbolic")),
+        size,
+    )
+}
+
+fn sized(img: gtk::Image, size: i32) -> gtk::Image {
+    img.set_pixel_size(size);
+    img
+}
+
+/// An app that names no icon.
+fn no_app_icon() -> gtk::Image {
+    glyph("app-window", 28)
 }
 
 fn keycap(text: &str) -> gtk::Label {
@@ -114,8 +140,7 @@ impl Launcher {
         entry.set_placeholder_text(Some("Search apps, files, settings and actions"));
         entry.add_css_class("lq-entry");
         entry.set_hexpand(true);
-        let glass = gtk::Image::from_icon_name("system-search-symbolic");
-        glass.set_pixel_size(22);
+        let glass = glyph("search", 22);
         let query_row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
         query_row.add_css_class("lq");
         query_row.append(&glass);
@@ -161,7 +186,7 @@ impl Launcher {
         let grid_entry = gtk::Entry::new();
         grid_entry.set_placeholder_text(Some("Search apps"));
         grid_entry.add_css_class("fs-entry");
-        grid_entry.set_primary_icon_name(Some("system-search-symbolic"));
+        grid_entry.set_primary_icon_name(Some("search-symbolic"));
         grid_entry.set_size_request(width, -1);
         grid_entry.set_halign(gtk::Align::Center);
         let categories = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -582,50 +607,28 @@ impl Launcher {
         v
     }
 
+    /// What a result is drawn with: its glyph from the kit's set, or for an app or a window the
+    /// app's own icon, looked up by its id.
     fn icon_for(&self, e: &Entry) -> gtk::Image {
         let s = self.st.borrow();
-        let img = match e.kind {
-            Kind::App | Kind::Setting => match s.apps.icons.get(&e.key) {
-                Some(i) => gtk::Image::from_gicon(i),
-                None => gtk::Image::from_icon_name("application-x-executable"),
-            },
-            Kind::Grove => gtk::Image::from_icon_name("package-x-generic-symbolic"),
-            Kind::Calc => gtk::Image::from_icon_name("accessories-calculator-symbolic"),
-            Kind::Command => gtk::Image::from_icon_name("utilities-terminal-symbolic"),
-            Kind::Action => gtk::Image::from_icon_name(match e.key.as_str() {
-                "lock" => "system-lock-screen-symbolic",
-                "sleep" => "weather-clear-night-symbolic",
-                "restart" => "system-reboot-symbolic",
-                _ => "system-log-out-symbolic",
-            }),
-            Kind::Offer => gtk::Image::from_icon_name(
+        if let Some(name) = e.glyph() {
+            return sized(alder_ui::widgets::icon(&name), 16);
+        }
+        let app_icon = |id: &str| match s.apps.icons.get(id) {
+            Some(i) => sized(gtk::Image::from_gicon(i), 28),
+            None => no_app_icon(),
+        };
+        match e.kind {
+            Kind::Offer => glyph(
                 s.groves
                     .offers
                     .get(&e.key)
-                    .map_or("go-next-symbolic", |o| o.label.icon()),
+                    .map_or("chevron-right", |o| o.label.icon()),
+                16,
             ),
-            Kind::File => gtk::Image::from_icon_name(if e.trailing == "Folder" {
-                "folder-symbolic"
-            } else {
-                "text-x-generic-symbolic"
-            }),
-            Kind::Window => {
-                let app = e
-                    .keywords
-                    .get(1)
-                    .map(|a| format!("{a}.desktop"))
-                    .unwrap_or_default();
-                match s.apps.icons.get(&app) {
-                    Some(i) => gtk::Image::from_gicon(i),
-                    None => gtk::Image::from_icon_name("application-x-executable"),
-                }
-            }
-        };
-        img.set_pixel_size(match e.kind {
-            Kind::App | Kind::Window => 28,
-            _ => 18,
-        });
-        img
+            Kind::Window => app_icon(&window_app(e)),
+            _ => app_icon(&e.key),
+        }
     }
 
     fn render_results(self: &Rc<Self>) {
@@ -707,7 +710,11 @@ impl Launcher {
             h.set_xalign(0.0);
             h.set_hexpand(true);
             head.append(&h);
-            let all = gtk::Button::with_label("All apps \u{203a}");
+            let label = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+            label.append(&gtk::Label::new(Some("All apps")));
+            label.append(&glyph("chevron-right", 14));
+            let all = gtk::Button::new();
+            all.set_child(Some(&label));
             all.add_css_class("flat");
             all.add_css_class("all-apps");
             let l = self.clone();
@@ -732,7 +739,8 @@ impl Launcher {
             h.set_xalign(0.0);
             self.results.append(&h);
             for e in &home.recent {
-                self.results.append(&self.row(e, Some(index) == selected));
+                self.results
+                    .append(&self.row(e, Some(index) == selected, true));
                 index += 1;
             }
         }
@@ -742,7 +750,8 @@ impl Launcher {
             h.set_xalign(0.0);
             self.results.append(&h);
             for e in &g.entries {
-                self.results.append(&self.row(e, Some(index) == selected));
+                self.results
+                    .append(&self.row(e, Some(index) == selected, false));
                 index += 1;
             }
         }
@@ -778,7 +787,7 @@ impl Launcher {
         tile
     }
 
-    fn row(self: &Rc<Self>, e: &Entry, on: bool) -> gtk::Box {
+    fn row(self: &Rc<Self>, e: &Entry, on: bool, at_home: bool) -> gtk::Box {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         row.add_css_class("res");
         if on {
@@ -791,9 +800,18 @@ impl Launcher {
         match (e.kind, &e.chip) {
             (Kind::Grove, Some(c)) => ic.append(&grove_tile(c)),
             _ => {
-                let img = self.icon_for(e);
+                // Under "Pick up where you left off" `04` draws a terminal's window as a glyph
+                // tile; in search results it keeps the app's icon (`08e`).
+                let terminal = at_home
+                    && e.kind == Kind::Window
+                    && self.st.borrow().apps.terminals.contains(&window_app(e));
+                let img = if terminal {
+                    glyph("square-terminal", 16)
+                } else {
+                    self.icon_for(e)
+                };
                 img.set_halign(gtk::Align::Center);
-                if !matches!(e.kind, Kind::App | Kind::Window) {
+                if terminal || !matches!(e.kind, Kind::App | Kind::Window) {
                     ic.add_css_class("ic");
                 }
                 ic.append(&img);
@@ -917,7 +935,7 @@ impl Launcher {
         b.add_css_class("tile");
         let img = match self.st.borrow().apps.icons.get(&a.key) {
             Some(i) => gtk::Image::from_gicon(i),
-            None => gtk::Image::from_icon_name("application-x-executable"),
+            None => no_app_icon(),
         };
         img.set_pixel_size(64);
         img.add_css_class("tile-icon");

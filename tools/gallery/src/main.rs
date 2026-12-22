@@ -104,6 +104,13 @@ fn main() -> gtk::glib::ExitCode {
             }
         }
         alder_ui::widgets::register_dev_icons();
+        // The sidebars' app tiles, from the drawn art.
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::IconTheme::for_display(&display).add_search_path(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../design/assets/app-icons"
+            ));
+        }
         let cx = Context {
             tokens: &tokens,
             scheme: opts.scheme,

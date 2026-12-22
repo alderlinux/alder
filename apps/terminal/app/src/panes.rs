@@ -1,7 +1,7 @@
 //! One stack page per tab. Changing the tree moves existing grids; it never
 //! starts sessions. A focus, title, output or drag event leaves the tree mounted.
 use crate::backend::{Backend, vte::Grid};
-use crate::header::{SendEvent, target_chip};
+use crate::header::SendEvent;
 use alder_terminal_model::{Axis, Divider, Event, PaneId, PaneView, Share, TabView, Tree};
 use alder_tokens::Tokens;
 use alder_view::{Chip, Dye};
@@ -110,7 +110,7 @@ impl Leaf {
         }
         if self.label.child().is_none() {
             let row = gtk::Box::new(Horizontal, 0);
-            row.append(&target_chip(&view.target, self.frame.upcast_ref()));
+            row.append(&alder_ui::widgets::chip(&view.target));
             row.append(&self.detail);
             self.label.set_child(Some(&row));
             let line = gtk::Box::new(Horizontal, 0);

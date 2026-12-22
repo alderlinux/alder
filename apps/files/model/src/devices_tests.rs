@@ -201,7 +201,7 @@ fn a_read_only_drive_has_the_lock_and_takes_nothing() -> TestResult {
     w.pump()?;
     w.click(id)?;
     let row = w.row(id)?.ok_or("no row")?;
-    assert!(matches!(row.lead, alder_view::Lead::Icon(i) if i.as_str() == "changes-prevent"));
+    assert!(matches!(row.lead, alder_view::Lead::Icon(i) if i.as_str() == "lock"));
     assert!(!w.state.can_make_here());
     let inside = Path::parse("/run/media/me/STICK/x")?;
     assert!(crate::devices::refusal(&w.fs.devices()?, &inside).is_some());

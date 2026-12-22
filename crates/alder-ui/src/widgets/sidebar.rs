@@ -207,7 +207,7 @@ fn build(
     if let Some(brand) = view.brand() {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, metric("row-icon-gap"));
         line.add_css_class("alder-brand");
-        let image = gtk::Image::from_icon_name(brand.icon.as_str());
+        let image = gtk::Image::from_icon_name(brand.app.as_str());
         image.set_pixel_size(metric("app-icon"));
         line.append(&image);
         line.append(&gtk::Label::new(Some(brand.title.as_str())));

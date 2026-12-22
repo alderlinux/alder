@@ -114,10 +114,9 @@ pub(crate) fn row(device: &Device) -> Result<Row, ViewError> {
         name
     };
     let icon = if device.access == DeviceAccess::ReadOnly {
-        // Not in the kit's set; the icon theme's own lock.
-        "changes-prevent"
+        "lock"
     } else if device.kind == DeviceKind::Disc {
-        "media-optical"
+        "disc"
     } else {
         "usb"
     };

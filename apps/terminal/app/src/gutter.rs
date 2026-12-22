@@ -155,7 +155,7 @@ pub fn layer(grid: &gtk::Widget, session: &Grid, tokens: &Tokens) -> Result<gtk:
 
 fn copy_button(ledger: &Rc<Ledger>, span: &Span) -> gtk::Button {
     let row = gtk::Box::new(Horizontal, 0);
-    row.append(&crate::menu::image("copy", "edit-copy"));
+    row.append(&crate::menu::image("copy"));
     row.append(&gtk::Label::new(Some("Copy output")));
     let button = gtk::Button::builder()
         .child(&row)

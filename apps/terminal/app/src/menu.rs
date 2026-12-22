@@ -6,7 +6,7 @@ use alder_ui::widgets;
 use libadwaita::gtk::{
     self, Align,
     Orientation::{Horizontal, Vertical},
-    gdk, gio, glib,
+    gdk, glib,
     prelude::*,
 };
 use std::rc::Rc;
@@ -18,11 +18,8 @@ pub struct Menu {
     pub popover: gtk::Popover,
 }
 
-pub(super) fn image(icon: &str, fallback: &str) -> gtk::Image {
-    gtk::Image::from_gicon(&gio::ThemedIcon::from_names(&[
-        &format!("{icon}-symbolic"),
-        &format!("{fallback}-symbolic"),
-    ]))
+pub(super) fn image(icon: &str) -> gtk::Image {
+    gtk::Image::from_icon_name(&format!("{icon}-symbolic"))
 }
 
 impl Menu {
@@ -45,7 +42,7 @@ impl Menu {
             .tooltip_text(commands.menu_label())
             .popover(&popover)
             .build();
-        button.set_child(Some(&image("chevron-down", "pan-down")));
+        button.set_child(Some(&image("chevron-down")));
         button.add_css_class("arrow");
         button.update_property(&[gtk::accessible::Property::Label("New tab options")]);
         let escape = gtk::EventControllerKey::new();
@@ -114,7 +111,7 @@ fn content(commands: Commands, choose: SendEvent, limit: i32) -> (gtk::Box, Fill
         .build();
     content.append(&scroll);
     let more = line();
-    more.append(&image("plus", "list-add"));
+    more.append(&image("plus"));
     let title = label("New grove…", "name");
     title.set_hexpand(true);
     more.append(&title);
@@ -244,7 +241,7 @@ fn grove(row: MenuGrove, commands: &Commands, choose: &SendEvent) -> GroveRow {
     if row.info.is_default {
         let tag = gtk::Box::new(Horizontal, 0);
         tag.add_css_class("alder-tag");
-        tag.append(&image("star", "starred"));
+        tag.append(&image("star"));
         tag.append(&gtk::Label::new(Some("Default")));
         head.append(&tag);
     }
@@ -280,7 +277,7 @@ fn grove(row: MenuGrove, commands: &Commands, choose: &SendEvent) -> GroveRow {
     container.append(&button);
     for (axis, direction) in [(Axis::Horizontal, "right"), (Axis::Vertical, "down")] {
         let label = format!("Split {direction} in {}", row.info.name);
-        let icon = image("columns-2", "view-dual");
+        let icon = image("columns-2");
         if axis == Axis::Vertical {
             icon.add_css_class("down");
         }
@@ -315,7 +312,7 @@ fn grove(row: MenuGrove, commands: &Commands, choose: &SendEvent) -> GroveRow {
 
 fn host(commands: &Commands, choose: &SendEvent) -> gtk::Button {
     let line = line();
-    let mark = image("alder", "computer");
+    let mark = image("alder-mark");
     mark.add_css_class("host-mark");
     mark.set_valign(Align::Center);
     line.append(&mark);
@@ -325,7 +322,7 @@ fn host(commands: &Commands, choose: &SendEvent) -> gtk::Button {
     let head = gtk::Box::new(Horizontal, 0);
     head.add_css_class("head");
     head.append(&label("Alder (system)", "name"));
-    head.append(&image("lock", "system-lock-screen"));
+    head.append(&image("lock"));
     words.append(&head);
     words.append(&label(
         "The read-only host, for bootc and updates",
@@ -374,7 +371,7 @@ popover.terminal-menu > contents {{ background: @alder-paper-raised; padding: {p
 .terminal-menu .name {{ font-weight:bold; }}
 .terminal-menu .alder-tag image {{ -gtk-icon-size:{caption}px; }}
 .terminal-menu button.new-grove {{ min-height:{more}px; color:@alder-ink-2; }}
-.terminal-menu .host-mark {{ background:@alder-fill-2; padding:{pad}px; border-radius:{radius}px; }}
+.terminal-menu .host-mark {{ -gtk-icon-palette:warning currentColor; background:@alder-fill-2; padding:{pad}px; border-radius:{radius}px; }}
 .terminal-menu button.host {{ min-height:{host}px; color:@alder-ink-2; }}
 .terminal-menu separator {{ background:@alder-hairline; margin:{pad}px 0; }}",
         split = metric("empty-icon")?,
