@@ -107,7 +107,7 @@ gpt_auto_evidence() {
 # What the resident Terminal may hold before the first F12 (#1295), in kB of PSS. Measured at about
 # 16000 kB; the renderer's GPU stack is loaded only when a window is first shown.
 TERMINAL_IDLE_PSS_KB=61440
-SESSION_UNITS="alder-launcher alder-notifyd alder-quick-settings alder-lockd alder-appearance alder-wallpaper alder-terminal"
+SESSION_UNITS="alder-launcher alder-notifyd alder-quick-settings alder-lockd alder-screenshot alder-appearance alder-wallpaper alder-terminal"
 session_probe() {
   "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); u="systemctl --user"
     echo "kwin=$($u is-active plasma-kwin_wayland.service)"
@@ -119,6 +119,7 @@ session_probe() {
     echo "plasmashell_process=$(pgrep -c -x plasmashell)"
     for n in '"$SESSION_UNITS"'; do echo "unit_$n=$($u is-active $n.service)"; done
     echo "f12_registered=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel --method org.kde.KGlobalAccel.allComponents | grep -c /component/alder_terminal)"
+    echo "screenshot_keys=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel --method org.kde.KGlobalAccel.allComponents | grep -c /component/alder_screenshot)"
     echo "terminal_pss_kb=$(sed -n "s/^Pss: *\([0-9]*\) kB/\1/p" /proc/$($u show -p MainPID --value alder-terminal.service)/smaps_rollup)"
     echo "failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep -E "^(alder-|plasma-|graphical-session)" | grep -v "^plasma-kscreen-osd" | paste -sd" ")"
     echo "known_failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep "^plasma-kscreen-osd" | paste -sd" ")"' 2>/dev/null
@@ -136,6 +137,7 @@ session_verdict() { # reads session_probe's text; prints every problem, fails if
   for k in $SESSION_UNITS; do need "unit_$k" active "$k.service is not active"; done
   # F12 from a fresh session (#1201): nobody opened Terminal, yet KWin already has its key.
   [[ "$(get f12_registered)" =~ ^[1-9] ]] || { echo "the quick terminal's key (F12) is not registered with KWin in a fresh session (got '$(get f12_registered)')"; bad=1; }
+  [[ "$(get screenshot_keys)" =~ ^[1-9] ]] || { echo "the screenshot keys (Print, Alt+Print) are not registered with KWin in a fresh session (got '$(get screenshot_keys)')"; bad=1; }
   # Valid only on a boot where nobody has opened the quick terminal yet.
   k=$(get terminal_pss_kb)
   [[ "$k" =~ ^[1-9][0-9]*$ && $k -le $TERMINAL_IDLE_PSS_KB ]] || { echo "the idle resident Terminal is over its budget of $TERMINAL_IDLE_PSS_KB kB PSS (got '$k' kB)"; bad=1; }
@@ -361,10 +363,12 @@ unit_alder-launcher=active
 unit_alder-notifyd=active
 unit_alder-quick-settings=active
 unit_alder-lockd=active
+unit_alder-screenshot=active
 unit_alder-appearance=active
 unit_alder-wallpaper=active
 unit_alder-terminal=active
 f12_registered=1
+screenshot_keys=1
 terminal_pss_kb=15600
 failed='
   session_verdict <<<"$good" >/dev/null || fail "selftest: a good session was rejected"
@@ -375,6 +379,7 @@ failed='
   ! session_verdict <<<"${good/plasmashell_process=0/plasmashell_process=1}" >/dev/null || fail "selftest: plasmashell running passed"
   ! session_verdict <<<"${good/unit_alder-notifyd=active/unit_alder-notifyd=inactive}" >/dev/null || fail "selftest: a dead shell unit passed"
   ! session_verdict <<<"${good/f12_registered=1/f12_registered=0}" >/dev/null || fail "selftest: an unregistered F12 passed"
+  ! session_verdict <<<"${good/screenshot_keys=1/screenshot_keys=0}" >/dev/null || fail "selftest: unregistered screenshot keys passed"
   ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=126695}" >/dev/null || fail "selftest: an idle Terminal over budget passed"
   ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=}" >/dev/null || fail "selftest: an unmeasured Terminal passed"
   ! session_verdict <<<"${good/failed=/failed=alder-launcher.service}" >/dev/null || fail "selftest: a failed user unit passed"

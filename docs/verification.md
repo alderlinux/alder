@@ -208,6 +208,15 @@ behind a desktop ID. Grid reorder and badge changes, loss of a filter with no
 matches, keyboard recovery and traversal of visible chips have example tests.
 The adapter tests exercise stale, failed and successful empty replies. Not proved.
 
+### Screenshots: nothing from a locked screen
+
+`alder-shell-model::screenshot::step` and `save` (#1356).
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| SC1 `nothing_from_a_locked_screen` | A picture is asked for only after the lock state was answered unlocked, and is copied, written or shown only after a second such answer following the capture, with no lock reported in between. A state that cannot be read counts as locked. | Property-tested (`sc1_nothing_from_a_locked_screen`, 20,000 random histories; `sc1_catches_a_machine_that_does_not_ask_twice` is the mutant). Not proved. Assumes KWin's `org.freedesktop.ScreenSaver` answers `GetActive` truthfully. |
+| SC2 `no_picture_is_written_over` | Saving never replaces an existing file, and writes only into the folder asked for. | Property-tested over a disk in memory (`sc2_no_picture_is_written_over`); the real adapter's refusal to replace and its removal of the part file are tested on a temporary folder. A full filesystem was produced once in the dev VM ([evidence](evidence/screenshots/README.md)). Not proved. |
+
 ### Terminal: groves first, and what is not marked is not shown
 
 `alder-terminal-model` ([RFC](rfcs/2026-12-12-alder-terminal.md)). The machine's decisions; none is proved. Each row becomes "Property-tested" in the pull request whose test carries its ID.

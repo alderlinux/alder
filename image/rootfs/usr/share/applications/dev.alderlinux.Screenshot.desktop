@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Screenshot
+NoDisplay=true
+Exec=/usr/libexec/alder-screenshot
+# KWin lets only a program whose entry asks take pictures of the screen.
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
