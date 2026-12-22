@@ -506,6 +506,25 @@ impl Selection {
     }
 }
 
+/// An app's name as the lines under its pinned tile: one when it has at most `chars` characters,
+/// else two, broken at the space that leaves the longer line shortest. A name is the app's own
+/// and is never reworded (#1412); one with no space stays whole, for the view to cut off.
+///
+/// The break is made here, not by the view's wrapping: GTK sizes a wrapping label as one line
+/// when it is given no width, and the launcher's panel came out too short for its footer.
+pub fn name_lines(name: &str, chars: usize) -> String {
+    if name.chars().count() <= chars {
+        return name.to_owned();
+    }
+    name.match_indices(' ')
+        .filter_map(|(at, _)| Some((name.get(..at)?, name.get(at..)?.strip_prefix(' ')?)))
+        .min_by_key(|(first, second)| first.chars().count().max(second.chars().count()))
+        .map_or_else(
+            || name.to_owned(),
+            |(first, second)| format!("{first}\n{second}"),
+        )
+}
+
 /// Where the arrow keys move the selection in the grid of apps, which is `columns` wide and has
 /// `len` tiles. Left and right step one tile, up and down one row; the selection stops at the
 /// ends instead of wrapping, and down from a short last row lands on the last tile.
@@ -885,6 +904,33 @@ mod tests {
         assert_eq!(grid_move(4, 7, 3, GridStep::Up), 1);
         assert_eq!(grid_move(1, 7, 3, GridStep::Up), 1);
         assert_eq!(grid_move(5, 0, 3, GridStep::Right), 0);
+    }
+
+    #[test]
+    fn a_long_name_takes_a_second_line_at_the_evenest_space() {
+        assert_eq!(name_lines("System Settings", 12), "System\nSettings");
+        assert_eq!(
+            name_lines("Disk Usage Analyzer", 12),
+            "Disk Usage\nAnalyzer"
+        );
+        assert_eq!(name_lines("Image Viewer", 12), "Image Viewer");
+        assert_eq!(
+            name_lines("Einstellungsverwaltung", 12),
+            "Einstellungsverwaltung"
+        );
+    }
+
+    proptest! {
+        // Nothing is reworded: putting the break back to a space gives the name; there is at
+        // most one break, and none in a name that fits.
+        #[test]
+        fn name_lines_only_breaks(name in "[a-zé ]{0,40}", chars in 0usize..30) {
+            let lines = name_lines(&name, chars);
+            prop_assert_eq!(lines.replace('\n', " "), name.clone());
+            prop_assert!(lines.matches('\n').count() <= 1);
+            let breaks = name.chars().count() > chars && name.contains(' ');
+            prop_assert_eq!(lines.contains('\n'), breaks);
+        }
     }
 
     proptest! {

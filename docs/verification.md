@@ -201,6 +201,13 @@ Assumed, not proved: that `openat2` refuses a link at every depth on the kernels
 | KB2 `palette_is_complete` | Every enabled command is in the palette, and the chord shown beside it is the chord that runs it. | Property-tested (`kb2_palette_is_complete`). Editor checks its own table against the `>` provider and keyboard dispatch (`editor_palette_is_complete`), and tests that only file queries search under home and running grove roots (`only_file_queries_start_searches`, `home_and_running_groves_only`). Editor tests that file queries never select a command by default while search or Recents is pending (`implicit_commands_wait_for_both_file_sources`) and property-tests refusal lifetime (`refusal_follows_the_same_query_and_choice`). Not proved. |
 | KB3 `rank_is_a_function` | The same query over the same entries gives the same order, in whatever order they are given; an exact prefix ranks above a subsequence. | Property-tested (`kb3_rank_is_a_function`, `kb3_order_follows_score`) and a golden corpus of queries and orders. Not proved. |
 
+### Launcher: a pinned name is broken, never reworded
+
+`alder-shell-model::launcher::name_lines` (#1412). `name_lines_only_breaks` property-tests that a
+pinned tile's name is the app's own with at most one space turned into a line break, and only when
+it is longer than the tile's line. That the panel is sized for two lines was seen in the dev VM
+([evidence](evidence/launcher-label/README.md)). Not proved.
+
 ### Launcher: a refresh does not redirect Enter
 
 `alder-shell-model::launcher` (#954). `refresh_keeps_only_the_same_result_target`

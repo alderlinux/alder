@@ -9,7 +9,7 @@ use alder_apps::open::{Launch, Launcher as LaunchPort, Step, plan, run};
 use alder_kwin::{Event, KwinWindows};
 use alder_shell_model::launcher::{
     self, Category, Entry, Filter, GridApp, GridStep, Group, GroveChip, Kind, Selection, Surface,
-    grid, search,
+    grid, name_lines, search,
 };
 use alder_shell_model::{Desktops, WindowList};
 use alder_view::{Chip, Monogram, Text};
@@ -109,6 +109,11 @@ fn sized(img: gtk::Image, size: i32) -> gtk::Image {
 fn no_app_icon() -> gtk::Image {
     glyph("app-window", 28)
 }
+
+/// The characters a pinned tile's name has on one line before it takes a second, and the width
+/// the label asks for.
+const PINNED_NAME: usize = 12;
+const PINNED_NAME_WIDTH: i32 = 12;
 
 fn keycap(text: &str) -> gtk::Label {
     let l = gtk::Label::new(Some(text));
@@ -773,9 +778,10 @@ impl Launcher {
         img.set_pixel_size(40);
         img.set_halign(gtk::Align::Center);
         tile.append(&img);
-        let name = gtk::Label::new(Some(&e.name));
+        let name = gtk::Label::new(Some(&name_lines(&e.name, PINNED_NAME)));
         name.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        name.set_max_width_chars(10);
+        name.set_justify(gtk::Justification::Center);
+        name.set_max_width_chars(PINNED_NAME_WIDTH);
         tile.append(&name);
         let click = gtk::GestureClick::new();
         let (l, e) = (self.clone(), e.clone());
