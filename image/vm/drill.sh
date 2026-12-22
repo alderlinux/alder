@@ -195,6 +195,32 @@ check_f12() { # check_f12 <when>
   f12
 }
 
+# The lock screen takes the first Enter (#1426). Locked, left until the card has gone down again
+# (10 s, which stops PAM), woken, and the password typed with real key presses and one Enter.
+locked_hint() { "${SSH[@]}" "loginctl show-session $1 -p LockedHint --value" 2>/dev/null; }
+send_key() { echo "sendkey $1" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null; nap "${2:-0.2}"; }
+check_lock() { # check_lock <when>
+  local sid c state=
+  sid=$("${SSH[@]}" "loginctl list-sessions --no-legend | awk '\$4==\"seat0\"{print \$1; exit}'")
+  [[ -n "$sid" ]] || fail "$1: no session on seat0 to lock"
+  "${SSH[@]}" "loginctl lock-session $sid"
+  for _ in $(seq 1 30); do state=$(locked_hint "$sid") || state=; [[ $state == yes ]] && break; nap 1; done
+  [[ $state == yes ]] || fail "$1: the session did not lock"
+  nap 25
+  send_key shift 2
+  for c in a l d e r; do send_key $c; done
+  nap 1
+  [[ "$(locked_hint "$sid")" == yes ]] || fail "$1: the session unlocked before Enter"
+  send_key ret
+  for _ in $(seq 1 15); do nap 1; state=$(locked_hint "$sid") || state=; [[ $state == no ]] && break; done
+  echo "screendump $OUT/lock.png -f png" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null 2>&1 || true
+  if [[ $state != no ]]; then
+    vm_sudo journalctl -b -t kscreenlocker_greet --no-pager -n 30 2>&1 | grep -v Property | sed 's/^/   | /' || true
+    fail "$1: the right password and one Enter did not unlock (screenshot lock.png)"
+  fi
+  log "   $1: the lock screen unlocked with the password and one Enter"
+}
+
 # The wallet at sign-in (#1274). pam_kwallet5 makes ~/.local/share/kwalletd in the login manager's
 # domain (xdm_t), which may create directories under data_home_t but not under user_home_t, the
 # label a home written without the policy's labels gives ~/.local/share. The image's tmpfiles.d
@@ -565,6 +591,7 @@ if sabotage break-session; then
 fi
 check_session "image A" a
 check_f12 "image A"
+check_lock "image A"
 check_wallet "image A"
 check_firewall "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'

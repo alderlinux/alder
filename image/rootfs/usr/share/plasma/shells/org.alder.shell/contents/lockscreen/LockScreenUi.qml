@@ -22,12 +22,23 @@ Item {
     property bool awake: false          // the card is up (any key or pointer move)
     property bool failed: false         // the last attempt was wrong
     property string status: ""          // the line under the field
+    property bool prompted: false       // PAM is waiting for the password
+    property bool entered: false        // Enter was pressed and the password is not sent yet
 
     function wake() {
         awake = true
         idle.restart()
         authenticator.startAuthenticating()
         field.forceActiveFocus()
+    }
+
+    // startAuthenticating() does nothing until the PAM worker it starts is up, so it is asked
+    // again for as long as the card is up, as upstream's lock screen does (#1426).
+    Timer {
+        interval: 1000
+        repeat: true
+        running: ui.awake && !authenticator.unlocked
+        onTriggered: authenticator.startAuthenticating()
     }
 
     Timer {
@@ -62,6 +73,12 @@ Item {
             authenticator.stopAuthenticating()
             Qt.quit()
         }
+        function onPromptForSecretChanged() {
+            ui.prompted = authenticator.promptForSecret !== ""
+            ui.send()
+        }
+        // Stopping and failing drop the prompt, and a new one is announced when it arrives.
+        function onStateChanged() { ui.prompted = false }
         function onInfoMessageChanged() { ui.say(authenticator.infoMessage) }
         function onErrorMessageChanged() { ui.say(authenticator.errorMessage) }
     }
@@ -160,8 +177,7 @@ Item {
         height: body.implicitHeight + Tokens.space8
         anchors.horizontalCenter: parent.horizontalCenter
         y: ui.awake ? parent.height * 0.14 + clockBlock.height + Tokens.space10 : parent.height
-        opacity: ui.awake ? 1 : 0
-        visible: opacity > 0
+        opacity: ui.awake ? 1 : 0       // never invisible: the field would lose the keyboard
         radius: Tokens.radiusPanel
         color: ui.c.frostPanel
         border.color: ui.c.frostEdge
@@ -228,6 +244,12 @@ Item {
                     id: field
                     Layout.fillWidth: true
                     Layout.preferredHeight: 44
+                    // Always focused, so the key that wakes the screen is typed, not lost.
+                    focus: true
+                    Keys.onPressed: event => {
+                        ui.wake()
+                        event.accepted = false
+                    }
                     echoMode: TextInput.Password
                     placeholderText: qsTr("Password")
                     placeholderTextColor: ui.c.ink3
@@ -245,6 +267,7 @@ Item {
                             : (field.activeFocus ? ui.c.accent : ui.c.hairlineStrong)
                     }
                     onTextChanged: {
+                        ui.entered = false      // edited after Enter: wait for Enter again
                         if (text.length > 0) {
                             ui.failed = false
                             ui.status = ""
@@ -302,8 +325,21 @@ Item {
         if (field.text.length === 0) {
             return
         }
-        authenticator.respond(field.text)
+        entered = true
         idle.restart()
+        authenticator.startAuthenticating()
+        send()
+    }
+
+    // An answer given before PAM asks is thrown away, so Enter waits for the prompt. Once per
+    // Enter and once per prompt.
+    function send() {
+        if (!entered || !prompted) {
+            return
+        }
+        entered = false
+        prompted = false
+        authenticator.respond(field.text)
     }
 
     // Bottom row: sleep, and the keyboard layout when there is more than one.
@@ -357,7 +393,9 @@ Item {
     }
 
     Component.onCompleted: {
-        // A locker that comes up already showing the card is a locker nobody has touched; wait.
-        ui.forceActiveFocus()
+        // A screen added while PAM is already waiting hears no new prompt.
+        ui.prompted = authenticator.promptForSecret !== ""
+        // Focus, but no wake(): a locker nobody has touched does not show the card.
+        field.forceActiveFocus()
     }
 }
