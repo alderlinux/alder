@@ -12,7 +12,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use alder_apps::open::{Launch, Launcher};
-use alder_domain::AppId;
 use alder_shell_model::calendar::{self, Facts, Month, Spill};
 use alder_shell_model::notify::{
     EARLIER_AFTER_SECS, Group, Notification, Notifications, Urgency, age_label, body_markup,
