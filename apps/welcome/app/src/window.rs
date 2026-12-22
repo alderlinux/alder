@@ -264,8 +264,9 @@ impl Shell {
     /// Ask the machine how every app stands, and tell the model.
     fn refresh_apps(self: &Rc<Self>) {
         let up = machine::network_up();
+        let metered = machine::network_metered();
         for key in AppKey::ALL {
-            self.send(Event::AppChanged(key, machine::status(key, up)));
+            self.send(Event::AppChanged(key, machine::status(key, up, metered)));
         }
     }
 }
@@ -369,6 +370,10 @@ pub fn open(
         gtk::gio::AppInfoMonitor::get().connect_changed(move |_| me.refresh_apps());
         let me = Rc::clone(&shell);
         gtk::gio::NetworkMonitor::default().connect_network_available_notify(move |_| {
+            me.refresh_apps();
+        });
+        let me = Rc::clone(&shell);
+        gtk::gio::NetworkMonitor::default().connect_network_metered_notify(move |_| {
             me.refresh_apps();
         });
     }

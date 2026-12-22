@@ -323,6 +323,10 @@ No decision logic is proved here; `alder-update` (#153) replaces the script. Tes
 
 No decision logic is proved here. Tested: `image/check-services.sh` asserts the wiring (one owner of `org.freedesktop.secrets`, unlocked by the sign-in's PAM stack, KWallet off); the drill signs in with a password at the greeter, asserts `gnome-keyring` owns the name with the login keyring unlocked, stores a secret, restarts at once, signs in again and reads it back (`lose-secret` is the control). In the dev VM, by hand (22 December 2026): ten cold boots with the same owner and the secret read back each time; `passwd` re-keys the keyring; a change through AccountsService asks for the old password and keeps the data; Chrome and VS Code keep their keys in it across a restart; KWallet's interface stores into it. Not run: Wi-Fi, GNOME Online Accounts, real hardware.
 
+### The default apps' first install (#1432)
+
+No decision logic is proved here. Tested: `image/check-update-stage.sh` runs `alder-flatpak-preinstall` with stand-ins (Flatpak doing nothing and exiting 0, a part arriving, a failure, each reason not to download, an app removed by the user, a second run); the drill removes one app and sees it stay removed, then makes it one that never arrived with Flathub out of reach and sees it arrive by itself. Not run: a real metered network, a real battery.
+
 ### Flatpak app updates (#1361)
 
 No decision logic is proved here. Tested: `image/check-update-stage.sh` asserts the units and runs `alder-flatpak-update` with stand-ins for NetworkManager, UPower and Flatpak, once for each reason not to download and with none; the drill puts one app back a commit, leaves it running and lets the image's timer update it (the running instance survives; the next start runs the new commit). Not run: a real metered network, a real battery, an interrupted download, apps installed with `--user` (not covered).

@@ -94,6 +94,12 @@ fn app_view(key: AppKey, status: Status) -> AppView {
             false,
             None,
         ),
+        Status::Waiting(Why::Metered) => (
+            "Waiting for an unmetered connection".to_owned(),
+            String::new(),
+            false,
+            None,
+        ),
         Status::Waiting(Why::Queued) => (format!("Coming from {from}"), String::new(), false, None),
     };
     AppView {
