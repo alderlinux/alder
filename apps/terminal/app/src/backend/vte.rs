@@ -1,5 +1,6 @@
 //! GTK adapter. VTE owns the PTY, input method, selection, resizing and scrollback.
 
+mod compose;
 mod marks;
 mod scrollback;
 pub(crate) use marks::{Ledger, Span};
@@ -40,6 +41,7 @@ const PCRE2_MULTILINE: u32 = 0x0000_0400;
 impl Grid {
     pub fn new(style: Style) -> Self {
         let terminal = Terminal::new();
+        compose::attach(&terminal);
         let history = std::rc::Rc::new(scrollback::History::new(&terminal));
         let mut grid = Self {
             ledger: Ledger::new(&terminal, history.clone()),

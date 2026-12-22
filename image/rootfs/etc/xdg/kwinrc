@@ -6,3 +6,8 @@
 # default of 15 blurs a window behind the launcher away altogether (#1413). 8 is the step closest
 # to a Gaussian of 24 px, measured: docs/evidence/launcher-blur/.
 BlurStrength=8
+
+[Wayland]
+# Dead keys and compose in GTK apps are the input method's work (#1472): this is the one Plasma starts.
+InputMethod[$e]=/usr/share/applications/org.kde.plasma.keyboard.desktop
+VirtualKeyboardEnabled=true

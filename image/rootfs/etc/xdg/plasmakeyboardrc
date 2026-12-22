@@ -1,0 +1,3 @@
+# A held key repeats; the accent popup on a held key is off (#1472).
+[General]
+diacriticsPopupEnabled=false

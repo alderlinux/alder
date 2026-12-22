@@ -244,3 +244,24 @@ services started after KWin get it through the manager environment).
 - **`startAuthenticating()` is not one call** (#1426). The first one only starts the PAM worker process; PAM is reached by a later call, once the worker is up, and a `respond()` before PAM has asked for the password is thrown away (`no pending prompt`). The screen asks again every second while the card is up, as upstream's does, and Enter is held until `promptForSecretChanged`.
 - **The key that wakes a dark screen never reaches the greeter.** KWin's DPMS filter consumes it (`dpmsinputeventfilter.cpp`), so a password typed straight into a dark screen is one character short. Alder turns the display off after 60 s idle on mains, and Escape on the lock screen turns it off at once. Keys typed while only the card is down do arrive: the field keeps the keyboard.
 - **The lock screen is not in the v3 mockups** (#242 draws it); this one is built from the tokens: the clock in Fraunces (the brand serif, the one allowed place), Inter elsewhere, the `frost-panel` card, `accent` for the unlock button and focus, `danger-text` and `warn-text` for the wrong-password and Caps Lock line. `tools/build-lock-tokens.mjs` writes `Tokens.qml` from `tokens.json`, and CI fails if the committed copy is stale. Not done: the dark palette was not exercised (the VM runs the light scheme), the keyboard-layout chip needs two layouts, fingerprint and the login screen (#121's other half, for Plasma Login Manager) are not started.
+
+## Dead keys and compose (KWin 6.8.4, plasma-keyboard 6.8.4, GTK 4.24.2, VTE 0.84.3)
+
+Since GTK 4.20 the Wayland input method composes nothing: "Stop handling compose sequences
+client-side, since the compositor does it" (GTK's NEWS, 4.19.2). KWin itself composes nothing for a
+client either; its input method does, and KWin starts one only when `kwinrc` names it. Fedora names
+plasma-keyboard in `/usr/share/kde-settings`, which is not in the Alder session's configuration
+directories, so dead keys typed the bare letter in every GTK 4 app (#1472). GTK 3 still composes
+in the app.
+
+- `/etc/xdg/kwinrc` names plasma-keyboard. It is the one input method slot: Fcitx or IBus is chosen
+  by naming it in `~/.config/kwinrc`. No `GTK_IM_MODULE` is set for anyone.
+- `/etc/xdg/plasmakeyboardrc` turns off `diacriticsPopupEnabled`. It is on by default, and then a
+  held letter opens a list of accents and does not repeat.
+- plasma-keyboard returns before composing when the field's purpose is "terminal"
+  (`OverlayController::processKeyPress`, still so on its master on 22 December 2026), and VTE says
+  that. Alder Terminal composes dead keys and the compose key itself
+  (`apps/terminal/app/src/backend/vte/compose.rs`). Other VTE and GTK 4 terminals still type the
+  bare letter. Remove Alder Terminal's composer when upstream composes in terminals.
+- plasma-keyboard used about 210 MB (PSS) in the VM, which renders in software.
+- KWin applies the `Options` of `kxkbrc` only with `ResetOldOptions=true`.

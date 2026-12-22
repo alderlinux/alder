@@ -124,6 +124,7 @@ session_probe() {
     echo "plasmashell_process=$(pgrep -c -x plasmashell)"
     for n in '"$SESSION_UNITS"'; do echo "unit_$n=$($u is-active $n.service)"; done
     echo "f12_registered=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel --method org.kde.KGlobalAccel.allComponents | grep -c /component/alder_terminal)"
+    echo "input_method=$(pgrep -c -x plasma-keyboard)"
     echo "screenshot_keys=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel --method org.kde.KGlobalAccel.allComponents | grep -c /component/alder_screenshot)"
     echo "terminal_pss_kb=$(sed -n "s/^Pss: *\([0-9]*\) kB/\1/p" /proc/$($u show -p MainPID --value alder-terminal.service)/smaps_rollup)"
     echo "failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep -E "^(alder-|plasma-|graphical-session)" | grep -v "^plasma-kscreen-osd" | paste -sd" ")"
@@ -142,6 +143,7 @@ session_verdict() { # reads session_probe's text; prints every problem, fails if
   for k in $SESSION_UNITS; do need "unit_$k" active "$k.service is not active"; done
   # F12 from a fresh session (#1201): nobody opened Terminal, yet KWin already has its key.
   [[ "$(get f12_registered)" =~ ^[1-9] ]] || { echo "the quick terminal's key (F12) is not registered with KWin in a fresh session (got '$(get f12_registered)')"; bad=1; }
+  [[ "$(get input_method)" =~ ^[1-9] ]] || { echo "KWin started no input method, so dead keys type the bare letter in GTK apps (#1472)"; bad=1; }
   [[ "$(get screenshot_keys)" =~ ^[1-9] ]] || { echo "the screenshot keys (Print, Alt+Print) are not registered with KWin in a fresh session (got '$(get screenshot_keys)')"; bad=1; }
   # Valid only on a boot where nobody has opened the quick terminal yet.
   k=$(get terminal_pss_kb)
@@ -490,6 +492,7 @@ unit_alder-appearance=active
 unit_alder-wallpaper=active
 unit_alder-terminal=active
 f12_registered=1
+input_method=1
 screenshot_keys=1
 terminal_pss_kb=15600
 failed='
@@ -501,6 +504,7 @@ failed='
   ! session_verdict <<<"${good/plasmashell_process=0/plasmashell_process=1}" >/dev/null || fail "selftest: plasmashell running passed"
   ! session_verdict <<<"${good/unit_alder-notifyd=active/unit_alder-notifyd=inactive}" >/dev/null || fail "selftest: a dead shell unit passed"
   ! session_verdict <<<"${good/f12_registered=1/f12_registered=0}" >/dev/null || fail "selftest: an unregistered F12 passed"
+  ! session_verdict <<<"${good/input_method=1/input_method=0}" >/dev/null || fail "selftest: a session without an input method passed"
   ! session_verdict <<<"${good/screenshot_keys=1/screenshot_keys=0}" >/dev/null || fail "selftest: unregistered screenshot keys passed"
   ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=126695}" >/dev/null || fail "selftest: an idle Terminal over budget passed"
   ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=}" >/dev/null || fail "selftest: an unmeasured Terminal passed"
