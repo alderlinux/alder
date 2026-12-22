@@ -52,8 +52,9 @@ impl Dispatch<ExtBackgroundEffectManagerV1, ()> for Probe {
 }
 
 /// Whether the compositor can blur right now: it advertises `ext-background-effect-v1` *and* its
-/// `capabilities` include blur. KWin 6.8.4 advertises the global with capabilities 0 when it has no
-/// OpenGL compositing (the Phase 0 VM), so the global alone is not enough.
+/// `capabilities` include blur. KWin 6.8.4 advertises the global with capabilities 0 while its blur
+/// effect is not loaded (by default under a software renderer, as in the VM), so the global alone is
+/// not enough.
 pub fn supported() -> bool {
     let Ok(conn) = Connection::connect_to_env() else {
         return false;

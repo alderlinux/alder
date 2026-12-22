@@ -8,7 +8,7 @@ The method is the one in [engineering.md](engineering.md): decisions live in `al
 
 | Area | Today |
 | --- | --- |
-| Window model and taskbar | Property-tested in `alder-shell-model` (21 tests, 7 properties: partition, single focus, stable titles, click targets and cycling, determinism, rebuilt-equals-watched, pin invariants). Not yet in the kernel; nothing proved. |
+| Window model and taskbar | Decided in `alder-kernel` (`windows`), which `alder-shell-model` calls (#77). Property-tested there (the 21 tests and 7 properties that predate the move now run through the kernel), in the kernel's own tests (S1, S3, S4), and by a differential test against the implementation from before the move, which is kept as test code only. Nothing proved. The virtual desktop list (order, which is current) is still decided in `alder-shell-model`. |
 | Updates, Groves, notifications, units | Not written. |
 | Budgets (latency, frames, idle) | Proposed, never measured. |
 | Proof toolchain | Not set up. A Phase 0 issue. |
@@ -19,14 +19,14 @@ Each claim names the function it is about, what it says in plain words, and how 
 
 ### Windows and the taskbar: a restart loses nothing
 
-`alder_kernel::windows::{apply, rebuild, view}`
+`alder_kernel::windows::{apply, rebuild, view, click}`. None of S1 to S4 is proved; the proof toolchain is #78 and the first theorem #1367. A title is not an input of the kernel, so it can change nothing in the view.
 
 | Claim | Statement | How |
 | --- | --- | --- |
-| S1 `rebuild_equals_history` | For every sequence of valid window events, the view of the model that applied them all equals the view of a model rebuilt from KWin's final snapshot. This is the restart rule as a theorem. | Proved. Property-tested today. |
-| S2 `stale_handle_inert` | After a connection reset, no action the model returns names a window handle from the old connection. | Proved |
-| S3 `apply_total` | `apply` returns for every state and event, including events naming unknown windows; it never panics. | Proved (totality; subsumes the arithmetic and indexing findings) |
-| S4 `focus_unique` | At most one app is shown focused, and it owns the focused window. | Proved |
+| S1 `rebuild_equals_history` | For every sequence of window events, the view of the model that applied them all equals the view of a model rebuilt from its snapshot, except `last_active`: a snapshot does not say which window of an app was active last, so after a restart a click on an unfocused app may bring back a different window. This is the restart rule as a theorem. | Proved (planned, #1367): not proved. Property-tested (`s1_rebuild_equals_history_but_for_the_last_active`, `rebuilt_equals_watched`), with the exception shown by example (`s1_the_last_active_window_is_not_in_a_snapshot`). Assumed: KWin's final list is the model's snapshot, in the same order. |
+| S2 `stale_handle_inert` | After a connection reset, no action the model returns names a window handle from the old connection. | Not written, to be proved. The model has no reset: the shell exits when the connection is lost, and a handle carries its connection's epoch. |
+| S3 `apply_total` | `apply` returns for every state and event, including events naming unknown windows; it never panics. | Proved (planned): not proved. Property-tested (`s3_apply_view_and_click_return`) over generated sequences from the empty model, and `cargo tauten check` reports nothing in the kernel. Running out of memory is not covered. |
+| S4 `focus_unique` | At most one app is shown focused, and it owns the focused window. | Proved (planned): not proved. Property-tested (`s4_focus_unique`, `single_focus`). |
 | S5 `pinned_order_stable` | Opening and closing windows never reorders pinned apps. | Property-tested (`s5_pinned_order_stable`) |
 
 ### Updates: A → B → A never strands the machine

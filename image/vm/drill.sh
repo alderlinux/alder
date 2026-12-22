@@ -519,6 +519,8 @@ check_firewall "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
 apps_present "image A"
+log "   alder-log reaches the journal (#605)"
+"$VM_DIR/check-journal.sh" | sed 's/^/   /' || fail "alder-log: the journal path does not work"
 
 log "3. publish B as :dev; the update timer refuses it unsigned and stages it signed"
 command -v cosign >/dev/null || fail "cosign is needed to sign image B"

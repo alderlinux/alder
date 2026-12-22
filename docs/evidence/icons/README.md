@@ -61,3 +61,7 @@ Run in the Fedora build container under headless sway, light only, with seeded h
 [`taskbar-mark.png`](taskbar-mark.png), mockup left, development VM right: light ([`03-taskbar`](../../../design/mockups/03-taskbar.png)) and dark ([`10-desk-dark`](../../../design/mockups/10-desk-dark.png)). The bottom row is the dark bar before this change. The arms are the `shell-ink` token and the midrib is the accent (copper here, as drawn; it follows the chosen accent).
 
 The VM ran an earlier image with this build's `alder-taskbar` and `Alder` icon theme copied over `/usr`. Not run: a built image with this change in the VM by hand, and a display scale other than 1.
+
+## Icon shadow (#1336)
+
+[`pinned-shadow.png`](pinned-shadow.png): the Pinned row in the development VM with the new launcher binary, light, enlarged three times, against [`04`](../../../design/mockups/04-launcher.png). The taskbar already drew its shadow. Not run: the warm charcoal scheme on screen.
