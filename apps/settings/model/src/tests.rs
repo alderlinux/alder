@@ -410,7 +410,7 @@ fn optimistic(state: State, event: Event) -> (State, Command) {
 
 proptest! {
     #[test]
-    fn the_page_always_shows_the_last_reported_configuration(
+    fn st1_shows_the_file(
         acts in prop::collection::vec(act(), 0..30)
     ) {
         play(&acts, step)?;
@@ -418,7 +418,7 @@ proptest! {
 }
 
 #[test]
-fn the_property_catches_a_page_that_shows_the_click() {
+fn st1_the_property_catches_a_page_that_shows_the_click() {
     let acts = [Act::Click(Change::Frost(false))];
     assert!(play(&acts, step).is_ok());
     assert!(play(&acts, optimistic).is_err());
