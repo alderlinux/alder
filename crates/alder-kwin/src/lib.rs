@@ -26,6 +26,7 @@ use wayland_client::{
     protocol::wl_registry::{self, WlRegistry},
 };
 
+pub mod clipboard;
 pub mod thumbnail;
 
 mod proto {

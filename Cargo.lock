@@ -373,6 +373,7 @@ dependencies = [
  "glib",
  "tracing",
  "wayland-client",
+ "wayland-protocols",
  "wayland-scanner",
 ]
 
@@ -527,6 +528,23 @@ dependencies = [
  "tracing",
  "wayland-client",
  "wayland-scanner",
+]
+
+[[package]]
+name = "alder-screenshot"
+version = "0.1.0"
+dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
+ "alder-config",
+ "alder-config-gio",
+ "alder-domain",
+ "alder-kwin",
+ "alder-log",
+ "alder-shell-model",
+ "gtk4",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]

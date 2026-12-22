@@ -28,6 +28,32 @@ pub static BINDINGS: Key = Key {
 
 static KEYS: [Key; 1] = [BINDINGS];
 
+/// A desk command that ships with a shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeskKey {
+    /// The command's id in `[keys]`.
+    pub id: &'static str,
+    /// The chord it answers when the file says nothing.
+    pub chord: &'static str,
+    /// What it does.
+    pub title: &'static str,
+}
+
+/// The desk's shortcuts and their defaults: the one list, read by the shell and printed in the
+/// image's `keys.toml`.
+pub static DESK: [DeskKey; 2] = [
+    DeskKey {
+        id: "shell.screenshot",
+        chord: "Print",
+        title: "Take a screenshot of the screen",
+    },
+    DeskKey {
+        id: "shell.screenshot-window",
+        chord: "Alt+Print",
+        title: "Take a screenshot of the window",
+    },
+];
+
 pub static SCHEMA: Schema = Schema::new(AREA, &KEYS);
 
 /// The overrides in `config` as [`Keymap::new`] takes them, and the ids the table does not know

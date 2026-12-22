@@ -15,6 +15,7 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-shell-model = { path = "../alder-shell-model" }
 wayland-client = "0.31"
 wayland-scanner = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 gio = "0.22"
 glib = "0.22"
 gio-unix = "0.22"

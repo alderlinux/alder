@@ -1,0 +1,26 @@
+[package]
+name = "alder-screenshot"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder's screenshots: Print and Alt+Print, taken through KWin, saved, copied and said"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[dependencies]
+alder-apps = { path = "../alder-apps" }
+alder-apps-gio = { path = "../alder-apps-gio" }
+alder-config = { path = "../alder-config" }
+alder-config-gio = { path = "../alder-config-gio" }
+alder-domain = { path = "../alder-domain" }
+alder-kwin = { path = "../alder-kwin" }
+alder-log = { path = "../alder-log" }
+alder-shell-model = { path = "../alder-shell-model" }
+gtk4 = { version = "0.11", features = ["v4_14"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tempfile = "3"

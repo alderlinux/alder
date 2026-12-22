@@ -4,7 +4,7 @@ use alder_view::{Keycap, ViewError};
 
 use crate::ChordError;
 
-const NAMED: [&str; 27] = [
+const NAMED: [&str; 28] = [
     "Enter",
     "Esc",
     "Tab",
@@ -32,6 +32,7 @@ const NAMED: [&str; 27] = [
     "BracketLeft",
     "BracketRight",
     "Backslash",
+    "Print",
 ];
 const ALIASES: [(&str, &str); 2] = [("escape", "Esc"), ("return", "Enter")];
 

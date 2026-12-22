@@ -738,6 +738,17 @@ fn a_file_with_every_default_uncommented_resolves_to_the_defaults_without_diagno
         assert!(d.is_empty(), "{}: {d:?}", schema.area.name());
         let (without, _) = resolve(schema, &[]);
         for k in schema.keys {
+            // keys.toml lists the desk's chords, which live in no layer: uncommented, they are
+            // the same chords said aloud.
+            if schema.area == areas::keys::AREA {
+                let said = with.table(&areas::keys::BINDINGS);
+                let desk = areas::keys::DESK
+                    .iter()
+                    .map(|d| (d.id.to_owned(), Value::text(d.chord)))
+                    .collect();
+                assert_eq!(said, desk);
+                continue;
+            }
             assert_eq!(with.value(k), without.value(k), "{}", k.path);
         }
         // The commented file itself is an empty layer.

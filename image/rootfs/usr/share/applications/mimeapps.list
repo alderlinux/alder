@@ -26,3 +26,12 @@ text/x-makefile=dev.alderlinux.Editor.desktop
 text/css=dev.alderlinux.Editor.desktop
 # Folders open in Alder Files (#410).
 inode/directory=dev.alderlinux.Files.desktop
+# Pictures open in the image viewer, not the browser that also claims them.
+image/png=org.gnome.Loupe.desktop
+image/jpeg=org.gnome.Loupe.desktop
+image/gif=org.gnome.Loupe.desktop
+image/webp=org.gnome.Loupe.desktop
+image/tiff=org.gnome.Loupe.desktop
+image/bmp=org.gnome.Loupe.desktop
+image/avif=org.gnome.Loupe.desktop
+image/heif=org.gnome.Loupe.desktop
