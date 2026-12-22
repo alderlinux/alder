@@ -59,7 +59,7 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .note {{ color: @alder-ink-3; font-size: {small}px; }}
 .settings .value {{ color: @alder-ink-2; font-weight: 400; }}
 .settings .page.alone {{ padding-top: {md}px; }}
-.settings button.list-row.single {{ padding: {sm}px {lg}px; border-radius: {card}px; background: none; box-shadow: none; }}
+.settings button.list-row.single {{ padding: {sm}px {lg}px; border-radius: {card}px; background: none; box-shadow: none; font-weight: inherit; }}
 .settings button.list-row.single:hover {{ background: @alder-fill-1; }}
 .settings button.list-row:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
 .settings .list-row.fact-row {{ min-height: {fact}px; }}

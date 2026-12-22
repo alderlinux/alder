@@ -13,11 +13,10 @@ use crate::pages::{Send, focus_name, icon, name, text as label};
 /// Alder's own tile.
 const MARK: &str = include_str!("../../../../../design/assets/app-icons/store.svg");
 
-fn mark(size: i32) -> gtk::Picture {
-    let picture = gtk::Picture::new();
-    picture.set_size_request(size, size);
-    picture.set_can_shrink(true);
-    picture.set_halign(gtk::Align::Start);
+fn mark(size: i32) -> gtk::Image {
+    // An image, not a picture: it takes the size asked for, where a picture takes its pixels'.
+    let image = gtk::Image::new();
+    image.set_pixel_size(size);
     let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_static(MARK.as_bytes()));
     // Twice the drawn size, for sharp edges on a scaled output.
     let twice = size.saturating_mul(2);
@@ -28,10 +27,10 @@ fn mark(size: i32) -> gtk::Picture {
         true,
         gio::Cancellable::NONE,
     ) {
-        Ok(pixels) => picture.set_paintable(Some(&gdk::Texture::for_pixbuf(&pixels))),
+        Ok(pixels) => image.set_paintable(Some(&gdk::Texture::for_pixbuf(&pixels))),
         Err(error) => tracing::warn!(%error, "cannot draw the mark"),
     }
-    picture
+    image
 }
 
 pub fn draw(page: &About, tokens: &Tokens, send: &Send) -> gtk::Widget {
@@ -85,6 +84,12 @@ pub fn draw(page: &About, tokens: &Tokens, send: &Send) -> gtk::Widget {
     words.set_hexpand(true);
     words.append(&label(page.folder.title.as_str(), "row-title"));
     let hint = label(page.folder.hint.as_str(), "hint");
+    // The folder's path in the fixed-width face, as drawn.
+    let path = "~/.config/alder";
+    hint.set_markup(
+        &glib::markup_escape_text(page.folder.hint.as_str())
+            .replace(path, &format!("<tt>{path}</tt>")),
+    );
     hint.set_wrap(true);
     words.append(&hint);
     inside.append(&words);

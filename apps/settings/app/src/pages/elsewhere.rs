@@ -13,6 +13,7 @@ pub fn draw(page: &Elsewhere, tokens: &Tokens, send: &Send) -> gtk::Widget {
     let inside = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
     words.set_hexpand(true);
+    words.set_valign(gtk::Align::Center);
     words.append(&label(page.title.as_str(), "row-title"));
     let hint = label(page.hint.as_str(), "hint");
     hint.set_wrap(true);

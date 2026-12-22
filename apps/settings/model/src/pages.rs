@@ -171,6 +171,11 @@ pub enum Home {
     Nowhere,
 }
 
+/// The modules' names as a sentence says them.
+fn said(modules: &str) -> String {
+    modules.replace(' ', " and ")
+}
+
 /// The one row of a page that opens in KDE's settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Elsewhere {
@@ -265,12 +270,12 @@ fn body(state: &State) -> Result<Body, ViewError> {
         }
         Home::Written if page == Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
         Home::Written => Body::Appearance(Box::new(appearance::view(state)?)),
-        Home::Module(module) => Body::Elsewhere(Elsewhere {
+        Home::Module(modules) => Body::Elsewhere(Elsewhere {
             title: Text::new("This page opens in KDE\u{2019}s settings"),
             hint: Text::new(if state.unopened == Some(page) {
-                format!("{module} could not be started.")
+                format!("{} could not be started.", said(modules))
             } else {
-                format!("Opens {module}.")
+                format!("Opens {}.", said(modules))
             }),
             label: Label::new(format!("Open {} in KDE\u{2019}s settings", page.title()))?,
         }),
