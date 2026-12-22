@@ -11,7 +11,7 @@ kdeglobals [General] XftAntialias, XftHintStyle                         named ke
 kdeglobals [Icons] Theme                                                named keys (INI): appearance: icon_theme
 kcminputrc [Mouse] cursorTheme, cursorSize                              named keys (INI): appearance: cursor.theme, cursor.size
 kcminputrc [Keyboard] RepeatDelay, RepeatRate                           named keys (INI): input: keyboard.repeat_delay, keyboard.repeat_rate
-kxkbrc [Layout] Use, LayoutList, VariantList, Options                   named keys (INI): input: keyboard.layouts, keyboard.switch
+kxkbrc [Layout] Use, LayoutList, VariantList, ResetOldOptions, Options  named keys (INI): input: keyboard.layouts, keyboard.switch
 kwinrc [org.kde.kdecoration2] ButtonsOnLeft, ButtonsOnRight             named keys (INI): desk: windows.buttons_left, windows.buttons_right
 kwinrc [Windows] FocusPolicy, TitlebarDoubleClickCommand, CommandTitlebarWheelnamed keys (INI): desk: windows.focus, windows.double_click, windows.middle_click
 kwinrc [Windows] ElectricBorderMaximize, ElectricBorderTiling           named keys (INI): desk: windows.snapping

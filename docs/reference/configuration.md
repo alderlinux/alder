@@ -310,7 +310,7 @@ Alder writes these from your settings. Keep the settings, not these.
 | `kdeglobals [Icons] Theme` | INI | appearance: icon_theme | named keys |
 | `kcminputrc [Mouse] cursorTheme, cursorSize` | INI | appearance: cursor.theme, cursor.size | named keys |
 | `kcminputrc [Keyboard] RepeatDelay, RepeatRate` | INI | input: keyboard.repeat_delay, keyboard.repeat_rate | named keys |
-| `kxkbrc [Layout] Use, LayoutList, VariantList, Options` | INI | input: keyboard.layouts, keyboard.switch | named keys |
+| `kxkbrc [Layout] Use, LayoutList, VariantList, ResetOldOptions, Options` | INI | input: keyboard.layouts, keyboard.switch | named keys |
 | `kwinrc [org.kde.kdecoration2] ButtonsOnLeft, ButtonsOnRight` | INI | desk: windows.buttons_left, windows.buttons_right | named keys |
 | `kwinrc [Windows] FocusPolicy, TitlebarDoubleClickCommand, CommandTitlebarWheel` | INI | desk: windows.focus, windows.double_click, windows.middle_click | named keys |
 | `kwinrc [Windows] ElectricBorderMaximize, ElectricBorderTiling` | INI | desk: windows.snapping | named keys |

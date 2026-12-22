@@ -150,7 +150,7 @@ static ROWS: [Row; 20] = [
         KEYS,
     ),
     row(
-        "kxkbrc [Layout] Use, LayoutList, VariantList, Options",
+        "kxkbrc [Layout] Use, LayoutList, VariantList, ResetOldOptions, Options",
         "INI",
         "input: keyboard.layouts, keyboard.switch",
         KEYS,
@@ -449,6 +449,8 @@ pub fn key_writes(inputs: &Inputs<'_>) -> Vec<KeyWrite> {
     out.push(kw(Kxkbrc, "Layout", "Use", "true".to_owned()));
     out.push(kw(Kxkbrc, "Layout", "LayoutList", list.join(",")));
     out.push(kw(Kxkbrc, "Layout", "VariantList", variants.join(",")));
+    // KWin reads `Options` only next to this (#1481).
+    out.push(kw(Kxkbrc, "Layout", "ResetOldOptions", "true".to_owned()));
     out.push(kw(
         Kxkbrc,
         "Layout",

@@ -413,6 +413,10 @@ mod derived_tests {
             ",nodeadkeys"
         );
         assert_eq!(
+            value(&p, KdeFile::Kxkbrc, "Layout", "ResetOldOptions"),
+            "true"
+        );
+        assert_eq!(
             value(&p, KdeFile::Kxkbrc, "Layout", "Options"),
             "grp:win_space_toggle"
         );
