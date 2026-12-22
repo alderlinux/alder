@@ -370,19 +370,33 @@ sign_dev() { # sign what was just pushed as :dev; its digest is in $OUT/b.digest
     --new-bundle-format=false --allow-insecure-registry "localhost:5000/alder@$(cat "$OUT/b.digest")" >"$OUT/cosign.log" 2>&1 \
     || { cat "$OUT/cosign.log"; fail "cosign could not sign B"; }
 }
-# Let one of the image's own timers start its service, five seconds from now, and wait for the run
+# Let one of the image's own timers start its service, five seconds from now, and wait for that run
 # to end; its journal is left in TIMER_LOG. The drop-in stays in /etc, so after a restart the timer
-# also runs shortly after boot.
+# also runs shortly after boot, and that run may still be going when the drill asks for its own
+# (#1433). So the timer is stopped and any run of the service is waited out before the journal is
+# marked: everything after the mark is the drill's own run. A mark by the clock is not enough, a run
+# can end in the same second.
 TIMER_LOG=
+TIMER_MARK='u=$1
+  mkdir -p /etc/systemd/system/$u.timer.d
+  printf "[Timer]\nOnBootSec=\nOnUnitInactiveSec=\nRandomizedDelaySec=0\nAccuracySec=1s\nOnActiveSec=5s\n" >/etc/systemd/system/$u.timer.d/drill.conf
+  systemctl daemon-reload; systemctl stop $u.timer
+  for i in $(seq 900); do
+    state=$(systemctl show -p ActiveState --value $u.service); job=$(systemctl show -p Job --value $u.service)
+    case "$state:$job" in inactive:|failed:) break ;; esac
+    [ $i != 900 ] || { echo "$u.service is still $state after 15 minutes" >&2; exit 1; }
+    sleep 1
+  done
+  systemctl reset-failed $u.service 2>/dev/null
+  journalctl --sync; journalctl -n 0 --show-cursor | sed -n "s/^-- cursor: //p"
+  systemctl restart $u.timer'
 fire_timer() { # fire_timer <unit name without suffix>
-  local since u=$1
-  since=$(root_sh "mkdir -p /etc/systemd/system/$u.timer.d
-    printf '[Timer]\nOnBootSec=\nOnUnitInactiveSec=\nRandomizedDelaySec=0\nAccuracySec=1s\nOnActiveSec=5s\n' >/etc/systemd/system/$u.timer.d/drill.conf
-    systemctl daemon-reload; systemctl reset-failed $u.service 2>/dev/null
-    date +%s; systemctl restart $u.timer")
+  local mark u=$1
+  mark=$(root_sh "set -- $u; $TIMER_MARK") || fail "could not start the timer of $u.service"
+  [[ -n "$mark" ]] || fail "no place in the journal to read $u.service's run from"
   for _ in $(seq 1 180); do
     nap 5
-    TIMER_LOG=$(root_sh "journalctl -u $u.service --since @$since --no-pager -o cat") || continue
+    TIMER_LOG=$(root_sh "journalctl -u $u.service --after-cursor='$mark' --no-pager -o cat") || continue
     if grep -qE '^(Finished|Failed to start) ' <<<"$TIMER_LOG"; then sed 's/^/   | /' <<<"$TIMER_LOG" | tail -12; return 0; fi
   done
   fail "the timer did not run $u.service to an end: $TIMER_LOG"
