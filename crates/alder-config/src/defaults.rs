@@ -2,6 +2,7 @@
 //! default and its description above it. They are the template to copy from; nothing reads them
 //! as a layer that changes a value (a commented file is an empty one).
 
+use crate::areas::keys;
 use crate::edit::render;
 use crate::schema::Schema;
 use crate::value::Kind;
@@ -24,6 +25,16 @@ pub fn defaults_file(schema: &Schema) -> String {
         if is_table {
             out.push_str(&format!("\n# {}\n# [{}]\n", key.description, key.path));
             group = key.path.to_owned();
+            if schema.area == keys::AREA {
+                for desk in keys::DESK {
+                    out.push_str(&format!(
+                        "\n# {}\n# {} = {}\n",
+                        desk.title,
+                        render(&crate::value::Value::text(desk.id)),
+                        render(&crate::value::Value::text(desk.chord)),
+                    ));
+                }
+            }
             continue;
         }
         if prefix != group {

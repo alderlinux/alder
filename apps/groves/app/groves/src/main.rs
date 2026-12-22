@@ -1,50 +1,44 @@
-//! `groves` starts the app; `groves enter <name>` opens a shell in a grove and
-//! `groves run <name> -- <command>` runs a command in it (what the terminal
-//! buttons run). Both talk to Podman's socket, so they work in the Flatpak
-//! sandbox, where there is no `podman` program.
+//! `groves` starts the app; `list`, `show` and `doctor` read what there is; `enter <name>` opens
+//! a shell in a grove and `run <name> -- <command>` runs a command in it (what the terminal
+//! buttons run). The command line is documented in `apps/groves/docs/cli.md`.
 
+mod args;
 mod enter;
+mod manage;
 mod service;
 
+use args::{DefaultChange, Invocation, USAGE};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: groves [enter <name> [--expect <id>] | run <name> [--expect <id>] -- <command> [args...] | default [set <name> | clear]]";
-
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        Some("enter") => match args.get(1..).unwrap_or(&[]) {
-            [name] => enter::enter(name, None),
-            [name, flag, id] if flag == "--expect" => enter::enter(name, Some(id)),
-            _ => usage(),
-        },
-        Some("run") => match args.get(1..).unwrap_or(&[]) {
-            [name, dashes, command @ ..] if dashes == "--" && !command.is_empty() => {
-                enter::run(name, None, command)
-            }
-            [name, flag, id, dashes, command @ ..]
-                if flag == "--expect" && dashes == "--" && !command.is_empty() =>
-            {
-                enter::run(name, Some(id), command)
-            }
-            _ => usage(),
-        },
-        Some("default") => default(args.get(1..).unwrap_or(&[])),
-        Some("--version") => {
-            println!("groves {}", env!("CARGO_PKG_VERSION"));
-            ExitCode::SUCCESS
-        }
-        Some("--help" | "-h") => {
-            println!("{USAGE}");
-            ExitCode::SUCCESS
-        }
-        Some("--gapplication-service") if no_display() => {
+    let Ok(args) = std::env::args_os()
+        .skip(1)
+        .map(std::ffi::OsString::into_string)
+        .collect::<Result<Vec<String>, _>>()
+    else {
+        return usage();
+    };
+    let Ok(invocation) = args::parse(&args) else {
+        return usage();
+    };
+    match invocation {
+        Invocation::Enter { name, expect } => enter::enter(name, expect),
+        Invocation::Run {
+            name,
+            expect,
+            program,
+        } => enter::run(name, expect, program),
+        Invocation::Read { query, json } => manage::run(&query, json),
+        Invocation::Default(change) => default(&change),
+        Invocation::Version => manage::out(&format!("groves {}\n", env!("CARGO_PKG_VERSION"))),
+        Invocation::Help => manage::out(&format!("{USAGE}\n")),
+        Invocation::Service if no_display() => {
             // The bus started Groves where no window could open (a login over SSH): the same
             // service, with no toolkit. It runs under the same runtime lock as the window.
             let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Groves"));
             ExitCode::from(groves_host::cli::serve(std::iter::empty()))
         }
-        _ => {
+        Invocation::Service | Invocation::Window => {
             // The window is the one mode that logs: the commands above print for their caller.
             let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Groves"));
             groves_ui::run()
@@ -63,24 +57,20 @@ fn no_display() -> bool {
 /// nothing and exits 1 when there is none (or the chosen grove was deleted). Reads Groves' own
 /// files; it needs no Podman and no bus, so it is fast enough to run at every new terminal.
 /// `set` and `clear` change it, so they go through the one service that writes it.
-fn default(args: &[String]) -> ExitCode {
+fn default(change: &DefaultChange<'_>) -> ExitCode {
     let Some(paths) = groves_engine::Paths::from_env() else {
         eprintln!("groves: HOME is not set");
         return ExitCode::from(2);
     };
-    match args
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        [] => groves_engine::default_name(&paths).map_or(ExitCode::from(1), |name| {
-            println!("{name}");
-            ExitCode::SUCCESS
-        }),
-        ["set", name] => finish(service::set_default(Some(name))),
-        ["clear"] => finish(service::set_default(None)),
-        _ => usage(),
+    match change {
+        DefaultChange::Print => {
+            groves_engine::default_name(&paths).map_or(ExitCode::from(1), |name| {
+                println!("{name}");
+                ExitCode::SUCCESS
+            })
+        }
+        DefaultChange::Set(name) => finish(service::set_default(Some(name))),
+        DefaultChange::Clear => finish(service::set_default(None)),
     }
 }
 

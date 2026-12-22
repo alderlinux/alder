@@ -1,7 +1,7 @@
 use crate::error::EngineError;
 use crate::host::{gather_host, FlatpakMode};
 use crate::paths::Paths;
-use crate::scripts::install_scripts;
+use crate::scripts::{install_scripts, scripts_dir};
 use groves_core::definition::{Definition, LABEL_MANAGER, MANAGER_DISTROBOX};
 use groves_core::reconcile::{reconcile, Reconciled};
 use groves_core::spec::{container_spec, grove_home, HostContext};
@@ -51,7 +51,8 @@ pub struct Engine {
 struct Turn(#[expect(dead_code, reason = "held for its Drop")] std::fs::File);
 
 impl Engine {
-    /// Connect to the user's Podman and prepare the bundled scripts.
+    /// Connect to the user's Podman. Nothing is written: the bundled scripts are installed
+    /// when a container is about to be made or started, so reading has no side effect.
     ///
     /// # Errors
     ///
@@ -62,7 +63,7 @@ impl Engine {
             .ok_or_else(|| EngineError::Launch("XDG_RUNTIME_DIR is not set".into()))?;
         let client = Client::connect(&socket)?;
         let info = client.host_info()?;
-        let scripts = install_scripts(&paths)?;
+        let scripts = scripts_dir(&paths);
         let mode = FlatpakMode::detect();
         // `Client::connect` has already refused a version that does not parse.
         let keep_id = KeepId::for_podman_text(&client.version().version)
@@ -76,6 +77,15 @@ impl Engine {
             info,
             mode,
         })
+    }
+
+    /// Install the bundled scripts a grove's container mounts, before it is made or started.
+    ///
+    /// # Errors
+    ///
+    /// [`EngineError::Io`] when they cannot be written.
+    pub fn prepare_scripts(&self) -> Result<(), EngineError> {
+        install_scripts(&self.paths).map(|_| ())
     }
 
     /// List the Distrobox-labelled containers and reconcile.
@@ -184,6 +194,7 @@ impl Engine {
             }
         }
         check()?;
+        self.prepare_scripts()?;
         // The making and the first start are one turn; the long wait for the setup is not.
         let turn = self.one_at_a_time()?;
         progress(format!("Creating {name}"), "Making the container".into());
@@ -278,6 +289,7 @@ impl Engine {
     ///
     /// Podman errors.
     pub fn start(&self, name: &str) -> Result<(), EngineError> {
+        self.prepare_scripts()?;
         let turn = self.one_at_a_time()?;
         self.client.start_container(name)?;
         drop(turn);
@@ -659,6 +671,12 @@ impl Exec {
             user_name,
             home,
         })
+    }
+
+    /// The version Podman reported.
+    #[must_use]
+    pub fn podman_version(&self) -> &str {
+        &self.client.version().version
     }
 
     /// [`Engine::enter_spec`], for the container with this full id.

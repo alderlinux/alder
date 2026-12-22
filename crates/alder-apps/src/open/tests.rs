@@ -183,7 +183,7 @@ fn plans() {
             Step::StartGrove(g("web")),
             Step::Launch(Launch::Door(Door::Terminal {
                 place: Place::Grove(g("web")),
-                folder: "/home/u/Groves/web/src".into()
+                folder: Some("/home/u/Groves/web/src".into())
             }))
         ])
     );
@@ -469,7 +469,7 @@ fn any_door() -> impl Strategy<Value = Door> {
         .prop_map(Door::Editor),
         (
             prop_oneof![Just(Place::Host), grove.clone().prop_map(Place::Grove)],
-            path.clone()
+            proptest::option::of(path.clone())
         )
             .prop_map(|(place, folder)| Door::Terminal { place, folder }),
         proptest::collection::vec(path.clone(), 0..4).prop_map(|v| Door::Files(FilesDoor::Show(v))),

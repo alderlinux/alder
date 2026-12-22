@@ -7,8 +7,9 @@ use alder_apps::open::{Launch, Launcher};
 use alder_domain::AppId;
 use alder_shell_model::desk::{QuickTile, Shift, hidden_from, not_shown, shifted, shown_with};
 use alder_shell_model::quick::{
-    Battery, Bluetooth, NightLight, Player, Profile, Tile, Volume, Wifi, bluetooth_tile,
-    dark_style_tile, dnd_tile, media_card, night_light_tile, profile_tile, wifi_tile,
+    Battery, Bluetooth, NightLight, Playback, Player, Press, Profile, Tile, Volume, Wifi,
+    bluetooth_tile, dark_style_tile, dnd_tile, local_art, media_card, night_light_tile,
+    no_cover_icon, profile_tile, wifi_tile,
 };
 use alder_system::System;
 use alder_view::{IconName, icon_name};
@@ -39,7 +40,7 @@ impl Readings {
             },
             profile: Some(Profile::Balanced),
             volume: Volume {
-                percent: 72,
+                percent: 64,
                 muted: false,
             },
             battery: Some(Battery {
@@ -76,12 +77,61 @@ impl Readings {
     }
 }
 
-/// A tile as drawn: which, how it looks, what a press does, and the Settings page behind it.
-type Offer = (QuickTile, Tile, Box<dyn Fn(&Rc<Panel>)>, &'static str);
+/// A tile as drawn: which, how it looks, and what switching it does.
+type Offer = (QuickTile, Tile, Switch);
+
+/// What switching a tile does.
+type Switch = Box<dyn Fn(&Rc<Panel>)>;
+
+/// The panel's sizes, all from the tokens (`shell.qs-*`).
+#[derive(Clone, Copy, Default)]
+struct Sizes {
+    section_gap: i32,
+    row_gap: i32,
+    column_gap: i32,
+    label_gap: i32,
+    tile_icon: i32,
+    chevron: i32,
+    slider_gap: i32,
+    slider_icon: i32,
+    art: i32,
+    media_gap: i32,
+    media_icon: i32,
+    play_icon: i32,
+    foot_icon: i32,
+    tool_icon: i32,
+    edit_icon: i32,
+}
+
+impl Sizes {
+    fn of(t: &alder_tokens::Tokens) -> Sizes {
+        let px = |name: &str| t.shell(name) as i32;
+        Sizes {
+            section_gap: px("qs-section-gap"),
+            row_gap: px("qs-row-gap"),
+            column_gap: px("qs-column-gap"),
+            label_gap: px("qs-label-gap"),
+            tile_icon: px("qs-tile-icon"),
+            chevron: px("qs-chevron"),
+            slider_gap: px("qs-slider-gap"),
+            slider_icon: px("qs-slider-icon"),
+            art: px("qs-media-art"),
+            media_gap: t.space("3").unwrap_or(0.0) as i32,
+            media_icon: px("qs-media-icon"),
+            play_icon: px("qs-media-play-icon"),
+            foot_icon: px("qs-foot-icon"),
+            tool_icon: px("qs-tool-icon"),
+            edit_icon: px("qs-edit-icon"),
+        }
+    }
+}
 
 pub struct Panel {
     window: gtk::Window,
     body: gtk::Box,
+    /// The media card's own surface, above the panel; empty and hidden with nothing playing.
+    media: gtk::Box,
+    sizes: Sizes,
     mode: gio::SimpleAction,
     sys: Option<System>,
     fixture: bool,
@@ -150,19 +200,27 @@ impl Panel {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         body.add_css_class("qs");
         body.set_size_request(width, -1);
-        body.set_halign(gtk::Align::End);
-        body.set_valign(gtk::Align::End);
-        body.set_margin_end(gap);
-        body.set_margin_bottom(gap);
-        body.set_vexpand(true);
-        body.set_hexpand(true);
+        let media = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        media.set_size_request(width, -1);
+        media.set_visible(false);
+        let stack = gtk::Box::new(gtk::Orientation::Vertical, gap);
+        stack.set_halign(gtk::Align::End);
+        stack.set_valign(gtk::Align::End);
+        stack.set_margin_end(gap);
+        stack.set_margin_bottom(gap);
+        stack.set_vexpand(true);
+        stack.set_hexpand(true);
+        stack.append(&media);
+        stack.append(&body);
         let veil = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        veil.append(&body);
+        veil.append(&stack);
         window.set_child(Some(&veil));
 
         let p = Rc::new(Panel {
             window,
             body,
+            media,
+            sizes: tokens.as_ref().map(Sizes::of).unwrap_or_default(),
             mode: gio::SimpleAction::new_stateful(
                 "mode",
                 Some(glib::VariantTy::STRING),
@@ -191,10 +249,13 @@ impl Panel {
         let pc = p.clone();
         let veil_for = veil.clone();
         outside.connect_released(move |_, _, x, y| {
-            let on_panel = pc
-                .body
-                .compute_bounds(&veil_for)
-                .is_some_and(|b| b.contains_point(&gtk::graphene::Point::new(x as f32, y as f32)));
+            let at = gtk::graphene::Point::new(x as f32, y as f32);
+            let on_panel = [&pc.body, &pc.media].iter().any(|surface| {
+                surface.is_visible()
+                    && surface
+                        .compute_bounds(&veil_for)
+                        .is_some_and(|b| b.contains_point(&at))
+            });
             if !on_panel {
                 pc.set_open(false);
             }
@@ -323,7 +384,12 @@ impl Panel {
         while let Some(c) = self.body.first_child() {
             self.body.remove(&c);
         }
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 14);
+        while let Some(c) = self.media.first_child() {
+            self.media.remove(&c);
+        }
+        self.media.set_visible(false);
+        let sz = self.sizes;
+        let content = gtk::Box::new(gtk::Orientation::Vertical, sz.section_gap);
         content.add_css_class("qs-body");
         if self.editing.get() {
             self.draw_edit(&content);
@@ -334,14 +400,20 @@ impl Panel {
         // ---- tiles ----
         let grid = gtk::Grid::new();
         grid.set_column_homogeneous(true);
-        grid.set_column_spacing(10);
-        grid.set_row_spacing(14);
+        grid.set_column_spacing(u32::try_from(sz.column_gap).unwrap_or(0));
+        grid.set_row_spacing(u32::try_from(sz.row_gap).unwrap_or(0));
         let wifi_on = matches!(r.wifi, Wifi::On { .. });
         let bt_on = matches!(r.bluetooth, Bluetooth::On { .. });
         let cur = r.profile;
         let dark = self.dark.get();
+        // The mockups' states: `05` has Night light off, `10b` has it on.
         let (dnd, night) = if self.fixture {
-            (Some(true), NightLight::On)
+            let night = if dark == Some(true) {
+                NightLight::On
+            } else {
+                NightLight::Paused
+            };
+            (Some(false), night)
         } else {
             self.session
                 .as_ref()
@@ -363,13 +435,11 @@ impl Panel {
                 QuickTile::Wifi,
                 wifi_tile(&r.wifi),
                 Box::new(move |p| p.act(move |s| s.set_wifi(!wifi_on))),
-                "kcm_networkmanagement",
             ),
             (
                 QuickTile::Bluetooth,
                 bluetooth_tile(&r.bluetooth),
                 Box::new(move |p| p.act(move |s| s.set_bluetooth(!bt_on))),
-                "kcm_bluetooth",
             ),
             (
                 QuickTile::DoNotDisturb,
@@ -379,7 +449,6 @@ impl Panel {
                         s.set_dnd(dnd != Some(true));
                     }
                 }),
-                "kcm_notifications",
             ),
             (
                 QuickTile::NightLight,
@@ -389,7 +458,6 @@ impl Panel {
                         s.set_night_light_paused(night == NightLight::On);
                     }
                 }),
-                "kcm_nightlight",
             ),
             (
                 QuickTile::DarkStyle,
@@ -401,7 +469,6 @@ impl Panel {
                         "dark"
                     });
                 }),
-                "kcm_colors",
             ),
             (
                 QuickTile::PowerProfile,
@@ -412,50 +479,17 @@ impl Panel {
                         p.act(move |s| s.set_profile(next));
                     }
                 }),
-                "kcm_powerdevilprofilesconfig",
             ),
         ];
         let mut tiles = Vec::new();
         for wanted in self.tiles.borrow().iter() {
             if let Some(at) = all.iter().position(|t| t.0 == *wanted) {
-                let (_, tile, on_toggle, page) = all.remove(at);
-                tiles.push((tile, on_toggle, page));
+                let (_, tile, switch) = all.remove(at);
+                tiles.push((tile, switch));
             }
         }
-        for (i, (tile, on_toggle, page)) in tiles.into_iter().enumerate() {
-            let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
-            let t = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            t.add_css_class("qtile");
-            if tile.active {
-                t.add_css_class("on");
-            }
-            if !tile.available {
-                t.add_css_class("off");
-            }
-            let main = gtk::Button::new();
-            main.add_css_class("qt-main");
-            main.set_hexpand(true);
-            let ic = glyph(&tile.icon, 18);
-            main.set_child(Some(&ic));
-            main.set_sensitive(tile.available);
-            let pc = self.clone();
-            main.connect_clicked(move |_| on_toggle(&pc));
-            let chev = gtk::Button::new();
-            chev.add_css_class("qt-chev");
-            chev.set_child(Some(&glyph(&icon_name!("chevron-right"), 15)));
-            let pc = self.clone();
-            chev.connect_clicked(move |_| {
-                open_settings(page);
-                pc.set_open(false);
-            });
-            t.append(&main);
-            t.append(&chev);
-            let label = gtk::Label::new(Some(&tile.label));
-            label.add_css_class("qt-label");
-            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            label.set_max_width_chars(14);
-            col.append(&t);
-            col.append(&label);
+        for (i, (tile, switch)) in tiles.into_iter().enumerate() {
+            let col = self.tile(&tile, switch);
             // Three to a row (05-quick-settings): a fourth starts the next row.
             let (row, column) = (i / 3, i % 3);
             grid.attach(
@@ -468,35 +502,33 @@ impl Panel {
         }
         content.append(&grid);
 
-        // ---- media card: only while a player has something to show ----
+        // ---- media card: its own surface, only while a player has something to show ----
         let players = if self.fixture {
-            vec![Player {
-                bus: String::new(),
-                playing: true,
-                title: "Weightless".into(),
-                artist: "Marconi Union".into(),
-            }]
+            fixture_players()
         } else {
             self.session
                 .as_ref()
                 .map(|s| s.players())
                 .unwrap_or_default()
         };
-        if let Some(card) = media_card(&players) {
-            content.append(&self.media_card(card));
+        if let Some(player) = media_card(&players) {
+            self.media.append(&self.media_card(player));
+            self.media.set_visible(true);
         }
+
+        // The two sliders sit on each other, one row each.
+        let sliders = gtk::Box::new(gtk::Orientation::Vertical, 0);
 
         // ---- brightness: only where the screen has a backlight to set ----
         let bright = if self.fixture {
-            Some(60)
+            Some(78)
         } else {
             self.session.as_ref().and_then(|s| s.brightness())
         };
         if let Some(percent) = bright {
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, sz.slider_gap);
             row.add_css_class("qs-sl");
-            let sun = glyph(&icon_name!("sun"), 16);
-            sun.add_css_class("qs-end");
+            let sun = glyph(&icon_name!("sun"), sz.slider_icon);
             let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 1.0, 100.0, 1.0);
             scale.set_hexpand(true);
             scale.set_draw_value(false);
@@ -514,24 +546,17 @@ impl Panel {
                     pc.dragging.set(false);
                 });
             });
-            // The volume row has an arrow at its end: leave its room so the two sliders line up.
-            let room = gtk::Button::new();
-            room.add_css_class("qs-end");
-            room.set_child(Some(&glyph(&icon_name!("chevron-right"), 16)));
-            room.set_opacity(0.0);
-            room.set_sensitive(false);
             row.append(&sun);
             row.append(&scale);
-            row.append(&room);
-            content.append(&row);
+            sliders.append(&row);
         }
 
         // ---- volume ----
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, sz.slider_gap);
         row.add_css_class("qs-sl");
         let mute = gtk::Button::new();
-        mute.add_css_class("qs-end");
-        mute.set_child(Some(&glyph(&r.volume.icon(), 16)));
+        mute.add_css_class("qs-mute");
+        mute.set_child(Some(&glyph(&r.volume.icon(), sz.slider_icon)));
         let pc = self.clone();
         mute.connect_clicked(move |_| {
             if !pc.fixture {
@@ -558,8 +583,10 @@ impl Panel {
         let chev = self.output_chooser();
         row.append(&mute);
         row.append(&scale);
+        chev.set_valign(gtk::Align::Center);
         row.append(&chev);
-        content.append(&row);
+        sliders.append(&row);
+        content.append(&sliders);
         self.body.append(&content);
 
         // ---- footer: battery, Settings, power ----
@@ -567,13 +594,13 @@ impl Panel {
         foot.add_css_class("qs-foot");
         if let Some(b) = r.battery {
             let (pct, rest) = b.lines();
-            foot.append(&glyph(&b.icon(), 18));
+            foot.append(&glyph(&b.icon(), sz.foot_icon));
             let p = gtk::Label::new(Some(&pct));
             p.add_css_class("pct");
             foot.append(&p);
             foot.append(&gtk::Label::new(Some(&rest)));
         } else {
-            foot.append(&glyph(&icon_name!("zap"), 16));
+            foot.append(&glyph(&icon_name!("zap"), sz.tool_icon));
             foot.append(&gtk::Label::new(Some("On mains power")));
         }
         let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -581,7 +608,7 @@ impl Panel {
         foot.append(&spacer);
         let settings = gtk::Button::new();
         settings.add_css_class("tool");
-        settings.set_child(Some(&glyph(&icon_name!("settings"), 16)));
+        settings.set_child(Some(&glyph(&icon_name!("settings"), sz.tool_icon)));
         settings.set_tooltip_text(Some("Settings"));
         let pc = self.clone();
         settings.connect_clicked(move |_| {
@@ -590,7 +617,7 @@ impl Panel {
         });
         let edit = gtk::Button::new();
         edit.add_css_class("tool");
-        edit.set_child(Some(&glyph(&icon_name!("pencil"), 15)));
+        edit.set_child(Some(&glyph(&icon_name!("pencil"), sz.edit_icon)));
         edit.set_tooltip_text(Some("Edit tiles"));
         let pc = self.clone();
         edit.connect_clicked(move |_| {
@@ -688,43 +715,103 @@ impl Panel {
         }
     }
 
-    /// The player's card: what it plays and the three transport buttons.
+    /// One tile and its label, with the arrow segment where the model gives it one.
+    fn tile(self: &Rc<Self>, tile: &Tile, switch: Switch) -> gtk::Box {
+        let sz = self.sizes;
+        let col = gtk::Box::new(gtk::Orientation::Vertical, sz.label_gap);
+        let t = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        t.add_css_class("qtile");
+        if tile.active {
+            t.add_css_class("on");
+        }
+        if !tile.available {
+            t.add_css_class("off");
+        }
+        let main = gtk::Button::new();
+        main.add_css_class("qt-main");
+        main.set_hexpand(true);
+        main.set_child(Some(&glyph(&tile.icon, sz.tile_icon)));
+        main.set_sensitive(tile.available);
+        main.set_tooltip_text(Some(&tile.label));
+        let (pc, press) = (self.clone(), tile.press);
+        main.connect_clicked(move |_| match press {
+            Press::Toggle => switch(&pc),
+            Press::Open(page) => {
+                open_settings(page);
+                pc.set_open(false);
+            }
+        });
+        t.append(&main);
+        if let Some(page) = tile.arrow {
+            let chev = gtk::Button::new();
+            chev.add_css_class("qt-chev");
+            chev.set_child(Some(&glyph(&icon_name!("chevron-right"), sz.chevron)));
+            let pc = self.clone();
+            chev.connect_clicked(move |_| {
+                open_settings(page);
+                pc.set_open(false);
+            });
+            t.append(&chev);
+        } else {
+            main.add_css_class("solo");
+        }
+        let label = gtk::Label::new(Some(&tile.label));
+        label.add_css_class("qt-label");
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.set_max_width_chars(14);
+        col.append(&t);
+        col.append(&label);
+        col
+    }
+
+    /// The player's card: its cover, what it plays and the three transport buttons.
     fn media_card(self: &Rc<Self>, p: &Player) -> gtk::Box {
-        let card = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let sz = self.sizes;
+        let card = gtk::Box::new(gtk::Orientation::Horizontal, sz.media_gap);
         card.add_css_class("qs-media");
-        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        card.append(&cover(&p.art, sz));
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
         text.set_hexpand(true);
         text.set_valign(gtk::Align::Center);
-        let title = gtk::Label::new(Some(&p.title));
-        title.add_css_class("m-title");
-        title.set_xalign(0.0);
-        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        text.append(&title);
+        let line = |words: &str, class: &str| {
+            let l = gtk::Label::new(Some(words));
+            l.add_css_class(class);
+            l.set_xalign(0.0);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            // A long title is cut short; it never widens the card.
+            l.set_max_width_chars(1);
+            l.set_hexpand(true);
+            l
+        };
+        text.append(&line(&p.title, "m-title"));
         if !p.artist.is_empty() {
-            let artist = gtk::Label::new(Some(&p.artist));
-            artist.add_css_class("m-artist");
-            artist.set_xalign(0.0);
-            artist.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            text.append(&artist);
+            text.append(&line(&p.artist, "m-artist"));
         }
         card.append(&text);
+        let playing = p.playback == Playback::Playing;
         let buttons = [
             (icon_name!("skip-back"), "Previous", "Previous"),
             (
-                if p.playing {
+                if playing {
                     icon_name!("pause")
                 } else {
                     icon_name!("play")
                 },
-                if p.playing { "Pause" } else { "Play" },
+                if playing { "Pause" } else { "Play" },
                 "PlayPause",
             ),
             (icon_name!("skip-forward"), "Next", "Next"),
         ];
+        let transport = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         for (icon, tip, method) in buttons {
             let b = gtk::Button::new();
-            b.set_child(Some(&glyph(&icon, 16)));
-            b.add_css_class("qs-end");
+            let main = method == "PlayPause";
+            let px = if main { sz.play_icon } else { sz.media_icon };
+            b.set_child(Some(&glyph(&icon, px)));
+            if main {
+                b.add_css_class("play");
+            }
+            b.set_valign(gtk::Align::Center);
             b.set_tooltip_text(Some(tip));
             let (pc, bus) = (self.clone(), p.bus.clone());
             b.connect_clicked(move |_| {
@@ -734,8 +821,9 @@ impl Panel {
                     s.player_command(&bus, method);
                 }
             });
-            card.append(&b);
+            transport.append(&b);
         }
+        card.append(&transport);
         card
     }
 
@@ -744,7 +832,10 @@ impl Panel {
     fn output_chooser(self: &Rc<Self>) -> gtk::MenuButton {
         let mb = gtk::MenuButton::new();
         mb.add_css_class("qs-end");
-        mb.set_child(Some(&glyph(&icon_name!("chevron-right"), 16)));
+        mb.set_child(Some(&glyph(
+            &icon_name!("chevron-right"),
+            self.sizes.media_icon,
+        )));
         mb.set_tooltip_text(Some("Sound output"));
         let pop = gtk::Popover::new();
         pop.add_css_class("qs-menu");
@@ -802,7 +893,7 @@ impl Panel {
     fn power_button(self: &Rc<Self>) -> gtk::MenuButton {
         let mb = gtk::MenuButton::new();
         mb.add_css_class("tool");
-        mb.set_child(Some(&glyph(&icon_name!("power"), 16)));
+        mb.set_child(Some(&glyph(&icon_name!("power"), self.sizes.tool_icon)));
         mb.set_tooltip_text(Some("Power"));
         let pop = gtk::Popover::new();
         pop.add_css_class("qs-menu");
@@ -833,6 +924,70 @@ impl Panel {
         mb.set_popover(Some(&pop));
         mb
     }
+}
+
+/// The mockup's track. Its cover is a picture named by `ALDER_QS_ART`; without one the card shows
+/// the no-cover tile.
+#[cfg(feature = "fixture")]
+fn fixture_players() -> Vec<Player> {
+    // A shot of the panel with nothing playing.
+    if std::env::var_os("ALDER_QS_SILENT").is_some() {
+        return Vec::new();
+    }
+    vec![Player {
+        bus: String::new(),
+        playback: Playback::Playing,
+        title: "Low Tide".into(),
+        artist: "Marsh Hours \u{b7} Fenland".into(),
+        art: std::env::var("ALDER_QS_ART")
+            .map(|p| format!("file://{p}"))
+            .unwrap_or_default(),
+    }]
+}
+
+#[cfg(not(feature = "fixture"))]
+fn fixture_players() -> Vec<Player> {
+    Vec::new()
+}
+
+/// The largest cover file the panel reads: the player names the path, so it is bounded.
+const COVER_LIMIT: u64 = 16 * 1024 * 1024;
+
+fn cover_texture(url: &str) -> Option<gdk::Texture> {
+    let path = gio::File::for_uri(local_art(url)?).path()?;
+    let meta = std::fs::metadata(&path).ok()?;
+    // A regular file only: a pipe or a device would hold the panel.
+    if !meta.is_file() || meta.len() > COVER_LIMIT {
+        return None;
+    }
+    gdk::Texture::from_filename(&path)
+        .inspect_err(|e| tracing::debug!("cover art: {e}"))
+        .ok()
+}
+
+/// The square at the start of the media card: the cover, cut to fill it, or a note glyph.
+fn cover(url: &str, sz: Sizes) -> gtk::Overlay {
+    let tile = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    tile.add_css_class("art");
+    tile.set_size_request(sz.art, sz.art);
+    let frame = gtk::Overlay::new();
+    frame.set_child(Some(&tile));
+    frame.set_valign(gtk::Align::Center);
+    frame.set_halign(gtk::Align::Start);
+    // An overlay is not measured, so a large picture cannot grow the card.
+    if let Some(texture) = cover_texture(url) {
+        let picture = gtk::Picture::for_paintable(&texture);
+        picture.set_content_fit(gtk::ContentFit::Cover);
+        picture.add_css_class("art");
+        picture.set_overflow(gtk::Overflow::Hidden);
+        frame.add_overlay(&picture);
+    } else {
+        let note = glyph(&no_cover_icon(), sz.foot_icon);
+        note.set_halign(gtk::Align::Center);
+        note.set_valign(gtk::Align::Center);
+        frame.add_overlay(&note);
+    }
+    frame
 }
 
 fn volume_from(v: f64) -> u8 {

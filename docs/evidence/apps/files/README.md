@@ -23,15 +23,17 @@ panel. The comparison here is of the window interior.
 
 These are the **header and tabs** of the real window, not a separate
 rendering of the strip. Both captures use `cargo xtask shot --size 1300x880
---bus` with `--fixture project` and `--scheme light` or `dark`. A virtual
-pointer clicked **+**, **Downloads**, **+**, **rust**, then **alder**.
+--bus` with `--fixture project` and `--scheme light` or `dark`, and the
+image's icon theme on the data search path (see [Reproduce](#reproduce)).
+The keyboard opened **Documents** and **Music**, each from a new Home tab
+(Ctrl+T, arrows, Return), then returned with Ctrl+PageUp.
 The active tab has its repository icon, fill and close button. The others
 share the width and have a divider. The close button on a background tab
 appears on hover or keyboard focus. With one tab, **+** is in the path
 header instead of showing a second row. With many, the row scrolls.
 
 The frame, icon sizes, type, spacing and close target follow the kit rather
-than matching every pixel. The `rust` tile uses the fixture monogram. No
+than matching every pixel. No
 sidebar add button, details pane, README rendering, diff or project grove
 selector. The project row and list retain the differences [below](#project-list-400-recaptured-for-404-and-987),
 including the FL3 order. The extra height keeps the last row visible.

@@ -29,6 +29,10 @@ pub enum Format {
     Argb32,
     /// `Format_ARGB32_Premultiplied` (6): bytes B, G, R, A.
     Argb32Premultiplied,
+    /// `Format_RGBX8888` (16): bytes R, G, B, x. What a whole-desk capture sends.
+    Rgbx8888,
+    /// `Format_RGBA8888` (17): bytes R, G, B, A, straight alpha.
+    Rgba8888,
     /// `Format_RGBA8888_Premultiplied` (18): bytes R, G, B, A.
     Rgba8888Premultiplied,
 }
@@ -39,6 +43,8 @@ impl Format {
             4 => Some(Format::Rgb32),
             5 => Some(Format::Argb32),
             6 => Some(Format::Argb32Premultiplied),
+            16 => Some(Format::Rgbx8888),
+            17 => Some(Format::Rgba8888),
             18 => Some(Format::Rgba8888Premultiplied),
             _ => None,
         }
@@ -58,20 +64,94 @@ pub struct Thumbnail {
 /// window is minimised, on another desktop and not renderable, or the call is not permitted) or the
 /// layout is one we do not read; the caller shows the app's icon instead.
 pub async fn capture_window(conn: &gio::DBusConnection, uuid: &str) -> Option<Thumbnail> {
-    let (read_end, write_end) = pipe()?;
+    let call = Call::Window(uuid);
+    match request(conn, call, false, MAX_BYTES).await {
+        Ok(picture) => Some(picture),
+        Err(e) => {
+            tracing::warn!("thumbnail {uuid}: {e}");
+            None
+        }
+    }
+}
+
+/// What a screenshot shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shot {
+    /// Every screen.
+    Workspace,
+    /// The window that has focus, with its decoration.
+    ActiveWindow,
+}
+
+/// Why KWin gave no picture.
+#[derive(Debug)]
+pub enum CaptureError {
+    /// There is no such window (nothing has focus).
+    NoWindow,
+    Failed(String),
+}
+
+impl std::fmt::Display for CaptureError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CaptureError::NoWindow => f.write_str("no window to capture"),
+            CaptureError::Failed(e) => f.write_str(e),
+        }
+    }
+}
+impl std::error::Error for CaptureError {}
+
+/// A whole-desk picture bigger than this is not read: four 8K screens are about 530 MB.
+const MAX_SHOT_BYTES: usize = 768 * 1024 * 1024;
+
+/// Take a screenshot at the screens' own resolution, without the pointer. The caller must be one
+/// KWin lets use `ScreenShot2`: its desktop file lists the interface.
+pub async fn capture(conn: &gio::DBusConnection, shot: Shot) -> Result<Thumbnail, CaptureError> {
+    let call = match shot {
+        Shot::Workspace => Call::Workspace,
+        Shot::ActiveWindow => Call::ActiveWindow,
+    };
+    request(conn, call, true, MAX_SHOT_BYTES).await
+}
+
+#[derive(Clone, Copy)]
+enum Call<'a> {
+    Window(&'a str),
+    Workspace,
+    ActiveWindow,
+}
+
+async fn request(
+    conn: &gio::DBusConnection,
+    call: Call<'_>,
+    decoration: bool,
+    max: usize,
+) -> Result<Thumbnail, CaptureError> {
+    let failed = |what: &str| CaptureError::Failed(what.to_owned());
+    let (read_end, write_end) = pipe().ok_or_else(|| failed("no pipe"))?;
     let fds = gio::UnixFDList::new();
-    let idx = fds.append(write_end).ok()?;
-    let options = std::collections::HashMap::<String, glib::Variant>::from([
+    let idx = fds
+        .append(write_end)
+        .map_err(|e| CaptureError::Failed(e.to_string()))?;
+    let mut options = std::collections::HashMap::<String, glib::Variant>::from([
         ("native-resolution".to_owned(), true.to_variant()),
         ("include-cursor".to_owned(), false.to_variant()),
     ]);
-    let params = (uuid, options, glib::variant::Handle(idx)).to_variant();
+    if decoration {
+        options.insert("include-decoration".to_owned(), true.to_variant());
+    }
+    let handle = glib::variant::Handle(idx);
+    let (method, params) = match call {
+        Call::Window(uuid) => ("CaptureWindow", (uuid, options, handle).to_variant()),
+        Call::Workspace => ("CaptureWorkspace", (options, handle).to_variant()),
+        Call::ActiveWindow => ("CaptureActiveWindow", (options, handle).to_variant()),
+    };
     let reply = conn
         .call_with_unix_fd_list_future(
             Some(NAME),
             PATH,
             IFACE,
-            "CaptureWindow",
+            method,
             Some(&params),
             None,
             gio::DBusCallFlags::NONE,
@@ -81,13 +161,14 @@ pub async fn capture_window(conn: &gio::DBusConnection, uuid: &str) -> Option<Th
         .await;
     // KWin has its own duplicate of the write end; ours must go, or the read never ends.
     drop(fds);
-    let (reply, _) = match reply {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!("thumbnail {uuid}: {e}");
-            return None;
+    let (reply, _) = reply.map_err(|e| {
+        let name = gio::DBusError::remote_error(&e).unwrap_or_default();
+        if name.ends_with(".NoActiveWindow") || name.ends_with(".InvalidWindow") {
+            CaptureError::NoWindow
+        } else {
+            CaptureError::Failed(e.to_string())
         }
-    };
+    })?;
     let meta = reply.child_value(0);
     let get = |key: &str| {
         (0..meta.n_children()).find_map(|i| {
@@ -98,20 +179,33 @@ pub async fn capture_window(conn: &gio::DBusConnection, uuid: &str) -> Option<Th
             })
         })
     };
-    let width = get("width")?
-        .get::<u32>()
-        .and_then(|v| i32::try_from(v).ok())?;
-    let height = get("height")?
-        .get::<u32>()
-        .and_then(|v| i32::try_from(v).ok())?;
-    let stride = usize::try_from(get("stride")?.get::<u32>()?).ok()?;
-    let format = Format::from_qimage(get("format")?.get::<u32>()?)?;
-    let want = stride.checked_mul(usize::try_from(height).ok()?)?;
-    if want == 0 || want > MAX_BYTES {
-        return None;
-    }
-    let bytes = read_all(read_end, want).await?;
-    (bytes.len() >= want).then_some(Thumbnail {
+    let number = |key: &str| {
+        get(key)
+            .and_then(|v| v.get::<u32>())
+            .ok_or_else(|| failed("the reply has no image description"))
+    };
+    let width = i32::try_from(number("width")?)
+        .ok()
+        .ok_or_else(|| failed("width"))?;
+    let height = i32::try_from(number("height")?)
+        .ok()
+        .ok_or_else(|| failed("height"))?;
+    let stride = usize::try_from(number("stride")?)
+        .ok()
+        .ok_or_else(|| failed("stride"))?;
+    let layout = number("format")?;
+    let format = Format::from_qimage(layout)
+        .ok_or_else(|| CaptureError::Failed(format!("unknown pixel layout {layout}")))?;
+    let want = usize::try_from(height)
+        .ok()
+        .and_then(|h| stride.checked_mul(h))
+        .filter(|&w| w > 0 && w <= max)
+        .ok_or_else(|| failed("the picture's size is out of range"))?;
+    let bytes = read_all(read_end, want, max)
+        .await
+        .filter(|b| b.len() >= want)
+        .ok_or_else(|| failed("the picture's pixels did not arrive"))?;
+    Ok(Thumbnail {
         width,
         height,
         stride,
@@ -125,7 +219,7 @@ fn pipe() -> Option<(OwnedFd, OwnedFd)> {
     Some((OwnedFd::from(r), OwnedFd::from(w)))
 }
 
-async fn read_all(fd: OwnedFd, want: usize) -> Option<Vec<u8>> {
+async fn read_all(fd: OwnedFd, want: usize, max: usize) -> Option<Vec<u8>> {
     let stream = gio_unix::InputStream::take_fd(fd);
     let mut out: Vec<u8> = Vec::with_capacity(want);
     loop {
@@ -137,7 +231,7 @@ async fn read_all(fd: OwnedFd, want: usize) -> Option<Vec<u8>> {
             return Some(out);
         }
         out.extend_from_slice(buf.get(..n)?);
-        if out.len() > MAX_BYTES {
+        if out.len() > max {
             return None;
         }
     }

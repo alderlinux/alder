@@ -9,7 +9,8 @@ use alder_editor_model::{
     self as model, Command, DocumentId, Event, Origin, Restore, SaveState, State, UntitledNumber,
     WindowView,
     autosave::Timers,
-    drafts::{Draft, DraftId, LineEnding, Loaded, Session, SessionTab, Store},
+    drafts::{Draft, DraftId, LineEnding, Loaded, Reason, Session, SessionTab, Store},
+    failed::{self, Why},
     settings::Settings,
 };
 use alder_fileops::{EntryId, FsError, Mtime, Path, Size, Stamp, Tree};
@@ -18,6 +19,16 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     io::Read,
 };
+
+/// How often a document whose save failed is tried again, edit or no edit.
+pub const RETRY_MS: u64 = 3_000;
+
+/// A save that failed and is still owed to the file.
+#[derive(Clone, Debug)]
+pub struct Failure {
+    pub why: Why,
+    retry_at: u64,
+}
 
 /// What the driver remembers about a document that the model does not.
 #[derive(Clone, Debug, Default)]
@@ -31,6 +42,10 @@ pub struct Meta {
     base: Option<(Vec<u8>, Loaded)>,
     /// The draft folder this document has on disk.
     draft: Option<DraftId>,
+    /// Why the last write of the file failed. The model says whether that still counts.
+    pub failure: Option<Failure>,
+    /// The last attempt to keep a draft failed.
+    draft_failed: bool,
 }
 
 /// Monotonic milliseconds for the timers, and milliseconds since the epoch for `changed`.
@@ -48,6 +63,8 @@ pub struct Outcome {
     pub rest: Vec<Command>,
     /// Documents whose file is now this: watch it.
     pub saved: Vec<(DocumentId, Path)>,
+    /// Documents whose file could not be written: its watch is gone with the place.
+    pub lost: Vec<DocumentId>,
 }
 
 /// What came back at start.
@@ -124,12 +141,27 @@ fn eol(ending: LineEnding) -> Eol {
     }
 }
 
+/// The folder `path` is in is not there.
+fn place_is_away<T: Tree>(tree: &T, path: &Path) -> bool {
+    path.parent()
+        .is_some_and(|folder| matches!(tree.stat(&folder), Err(FsError::NotFound(_))))
+}
+
 fn status(state: &State, id: DocumentId) -> Option<SaveState> {
     match model::view(state) {
         Ok(WindowView::Documents { tabs, .. }) => {
             tabs.iter().find(|t| t.id == id).map(|t| t.status)
         }
         _ => None,
+    }
+}
+
+impl Outcome {
+    fn merge(&mut self, more: Outcome) {
+        self.messages.extend(more.messages);
+        self.rest.extend(more.rest);
+        self.saved.extend(more.saved);
+        self.lost.extend(more.lost);
     }
 }
 
@@ -210,14 +242,32 @@ impl Persist {
                     };
                     let meta = self.docs.get(&id).cloned().unwrap_or_default();
                     let bytes = files::encode(&text, meta.eol);
-                    let wrote = files::write(tree, &file.path, &bytes, expected.as_ref());
+                    let mut wrote = files::write(tree, &file.path, &bytes, expected.as_ref());
+                    // A file that is missing with its folder was not deleted: the place is
+                    // away, and there is nothing to conflict with.
+                    if wrote == files::Wrote::Deleted
+                        && let Some(folder) = file.path.parent()
+                        && place_is_away(tree, &file.path)
+                    {
+                        wrote = files::Wrote::Failed(FsError::NotFound(folder));
+                    }
                     if let files::Wrote::Saved(stamp) = &wrote {
                         let meta = self.docs.entry(id).or_default();
                         meta.base = Some((bytes.clone(), loaded(&bytes, stamp)));
                         meta.path = Some(file.path.clone());
+                        meta.failure = None;
                         out.saved.push((id, file.path.clone()));
                     }
                     let at_origin = meta.path.as_ref() == Some(&file.path);
+                    if let files::Wrote::Failed(error) = &wrote
+                        && at_origin
+                    {
+                        self.docs.entry(id).or_default().failure = Some(Failure {
+                            why: Why::of(error, &file.path),
+                            retry_at: clock.now.saturating_add(RETRY_MS),
+                        });
+                        out.lost.push(id);
+                    }
                     // `settle` feeds the outcome back; what it asks for next runs here too.
                     let (next, commands, note) =
                         files::settle(state, id, request, at_origin, wrote);
@@ -281,12 +331,14 @@ impl Persist {
             Ok(()) => {
                 self.unkept.remove(&id);
                 self.drafts_failing = false;
+                self.docs.entry(id).or_default().draft_failed = false;
                 // A tab that stays is listed as its draft.
                 self.save_session(tree, state);
                 Event::Kept(id, request)
             }
             Err(error) => {
                 tracing::warn!(%error, "cannot keep a draft");
+                self.docs.entry(id).or_default().draft_failed = true;
                 // Tried again after the idle time.
                 self.timers.changed(id, clock.now);
                 Event::KeepFailed(id, request)
@@ -359,11 +411,113 @@ impl Persist {
         for id in self.timers.due(clock.now) {
             let (next, out) = self.perform(tree, state, Event::Due(id), text, clock);
             state = next;
-            all.messages.extend(out.messages);
-            all.rest.extend(out.rest);
-            all.saved.extend(out.saved);
+            all.merge(out);
+        }
+        let owed: Vec<_> = self
+            .docs
+            .iter()
+            .filter(|(id, m)| {
+                m.failure.as_ref().is_some_and(|f| clock.now >= f.retry_at)
+                    && state.save_failed(**id)
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        for id in owed {
+            let (next, out) = self.retry(tree, state, id, text, clock);
+            state = next;
+            all.merge(out);
         }
         (state, all)
+    }
+
+    /// Looks whether the place of a failed save is back, and writes if the file is still what
+    /// Editor last saw there. Anything else found there is a conflict, and nothing is written.
+    fn retry<T: Tree>(
+        &mut self,
+        tree: &mut T,
+        state: State,
+        id: DocumentId,
+        text: &dyn Fn(DocumentId) -> Option<String>,
+        clock: Clock,
+    ) -> (State, Outcome) {
+        let nothing = Outcome::default;
+        let Some(meta) = self.docs.get_mut(&id) else {
+            return (state, nothing());
+        };
+        if let Some(failure) = &mut meta.failure {
+            failure.retry_at = clock.now.saturating_add(RETRY_MS);
+        }
+        // With "Save as you type" off, only the person writes.
+        if !state.settings().save_as_you_type {
+            return (state, nothing());
+        }
+        let Some(path) = meta.path.clone() else {
+            return (state, nothing());
+        };
+        let event = match alder_fileops::save::load(tree, &path) {
+            Ok(now) => {
+                let ours = meta
+                    .base
+                    .as_ref()
+                    .is_some_and(|(_, l)| l.sha256 == sha256(&now.bytes))
+                    || text(id).is_some_and(|t| files::encode(&t, meta.eol) == now.bytes);
+                if ours {
+                    let (state, _) =
+                        self.perform(tree, state, Event::Returned(id, now.stamp), text, clock);
+                    return self.perform(tree, state, Event::Due(id), text, clock);
+                }
+                Event::ChangedOnDisk(id, Some(now.stamp))
+            }
+            Err(FsError::NotFound(_)) if !place_is_away(tree, &path) => {
+                Event::ChangedOnDisk(id, None)
+            }
+            Err(_) => return (state, nothing()),
+        };
+        self.perform(tree, state, event, text, clock)
+    }
+
+    /// The banner of the document's failed save, if it has one.
+    pub fn failed_banner(
+        &self,
+        state: &State,
+        id: DocumentId,
+        name: &str,
+        text: &str,
+    ) -> Option<alder_view::Banner> {
+        if !state.save_failed(id) {
+            return None;
+        }
+        let meta = self.docs.get(&id);
+        let saved = meta
+            .and_then(|m| m.base.as_ref())
+            .map(|(bytes, _)| String::from_utf8_lossy(bytes).replace("\r\n", "\n"))
+            .unwrap_or_default();
+        failed::banner(
+            name,
+            meta.and_then(|m| m.failure.as_ref())
+                .map_or(&Why::Other, |f| &f.why),
+            failed::unsaved_lines(&saved, text),
+            !meta.is_some_and(|m| m.draft_failed),
+            state.settings().save_as_you_type,
+        )
+    }
+
+    /// A fixture window shows a failed save without making one.
+    #[cfg(feature = "fixture")]
+    pub fn pretend_failed(&mut self, id: DocumentId, why: Why, saved: &str) {
+        let meta = self.docs.entry(id).or_default();
+        meta.failure = Some(Failure {
+            why,
+            retry_at: u64::MAX,
+        });
+        meta.base = Some((
+            saved.as_bytes().to_vec(),
+            Loaded {
+                size: 0,
+                mtime: 0,
+                sha256: sha256(saved.as_bytes()),
+            },
+        ));
     }
 
     /// Writes everything now: the window is closing or lost focus. `true` when every change is
@@ -501,6 +655,8 @@ impl Persist {
                 path: Some(path),
                 base: (!read_only).then_some((loaded_file.bytes, was)),
                 draft: None,
+                failure: None,
+                draft_failed: false,
             },
         );
         (state, Ok((id, text)))
@@ -512,6 +668,7 @@ impl Persist {
         let was = loaded(&bytes, stamp);
         meta.eol = eol;
         meta.base = Some((bytes, was));
+        meta.failure = None;
         // A draft kept before "use the disk's version" stays on disk as it is.
         meta.draft = None;
         self.unkept.remove(&id);
@@ -533,6 +690,7 @@ impl Persist {
             ),
             disk: None,
             conflicted: false,
+            failed: draft.reason == Reason::SaveFailed,
         };
         let mut path = draft.path;
         // A second draft of one file comes back as its own document: nothing fights over it.
@@ -579,9 +737,12 @@ impl Persist {
                     restore.disk = Some(now.stamp);
                     restore.conflicted = !unchanged;
                 }
-                Err(_) => {
+                Err(error) => {
+                    // A failed save whose place is still away is not a conflict: it waits.
+                    let away = !matches!(error, FsError::NotFound(_)) || place_is_away(tree, path);
                     restore.origin = Origin::File(file, gone);
-                    restore.conflicted = true;
+                    restore.disk = (restore.failed && away).then_some(gone);
+                    restore.conflicted = !(restore.failed && away);
                 }
             }
         }
@@ -597,6 +758,8 @@ impl Persist {
                 path,
                 base,
                 draft: Some(draft.id),
+                failure: None,
+                draft_failed: false,
             },
         );
         (state, Some(id), draft.text)

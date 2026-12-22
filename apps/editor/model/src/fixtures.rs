@@ -1,5 +1,5 @@
 //! Named states. Buffer content is fixture input for the text view, not editor state.
-use super::{Caret, DocumentId, Event, File, SaveState, State, Tab, step};
+use super::{Caret, Command, DocumentId, Event, File, SaveState, State, Tab, failed::Why, step};
 use alder_apps::FakeApps;
 use alder_fileops::{EntryId, FileSpec, MemFs, MemRecents, Mtime, Path, Size, Stamp};
 use alder_view::{
@@ -154,6 +154,7 @@ fn rust_fixture(text: &'static str, find: Option<Find>) -> Option<(Fixture, Docu
             project: Some(project),
             script: Some(script),
             quick_open: None,
+            failed: None,
         },
         model,
     ))
@@ -219,6 +220,58 @@ pub struct Fixture {
     pub script: Option<Script>,
     pub find: Option<Find>,
     pub quick_open: Option<QuickOpen>,
+    /// The current document's save failed (`17p`): why, and how many of its last lines are
+    /// not in the file.
+    pub failed: Option<(Why, usize)>,
+}
+
+/// `17p`: the note is on a drive that was pulled out.
+fn save_failed() -> Option<Fixture> {
+    let drive = "Rowan\u{2019}s stick";
+    let location = Chip::Tag {
+        icon: Some(IconName::new("usb").ok()?),
+        text: Text::new(drive),
+    };
+    let mut state = open(
+        empty(),
+        &format!("/run/media/example/{drive}/Trips/Lisbon in March.md"),
+        location,
+        EntryId::new(1),
+        LISBON_TEXT,
+    )?;
+    let note = state.current()?;
+    state = open(
+        state,
+        "/home/example/Notes/Groceries.md",
+        Chip::Tag {
+            icon: Some(IconName::new("notebook-pen").ok()?),
+            text: Text::new("Notes"),
+        },
+        EntryId::new(2),
+        "",
+    )?;
+    state = step(state, Event::NewUntitled).0;
+    let untitled = state.current()?;
+    state = step(state, Event::TextChanged(untitled)).0;
+    state = step(state, Event::Select(note)).0;
+    state = step(state, Event::TextChanged(note)).0;
+    let (state, Command::Write { request, .. }) = step(state, Event::Due(note)) else {
+        return None;
+    };
+    let state = step(state, Event::SaveFailed(note, request)).0;
+    let pos = Caret {
+        line: NonZeroU32::new(20)?,
+        column: NonZeroU32::new(25)?,
+    };
+    Some(Fixture {
+        state: step(state, Event::Caret(note, pos)).0,
+        text: LISBON_TEXT,
+        project: None,
+        script: None,
+        find: None,
+        quick_open: None,
+        failed: Some((Why::DriveRemoved(drive.to_owned()), 12)),
+    })
 }
 
 pub fn fixture(name: &str) -> Option<Fixture> {
@@ -226,6 +279,7 @@ pub fn fixture(name: &str) -> Option<Fixture> {
         "empty" => (empty(), ""),
         "lisbon" => (lisbon()?.0, LISBON_TEXT),
         "quick-open" => return quick_open(),
+        "save-failed" => return save_failed(),
         "rust-code" => return rust_fixture(RUST_CODE_TEXT, None).map(|(fixture, _)| fixture),
         "find-open" => {
             return rust_fixture(
@@ -247,6 +301,7 @@ pub fn fixture(name: &str) -> Option<Fixture> {
         script: None,
         find: None,
         quick_open: None,
+        failed: None,
     })
 }
 

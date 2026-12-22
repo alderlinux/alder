@@ -4,3 +4,9 @@
 
 # Shortcuts that differ from the defaults: a command id and a chord, or "none" to unbind.
 # [keys]
+
+# Take a screenshot of the screen
+# "shell.screenshot" = "Print"
+
+# Take a screenshot of the window
+# "shell.screenshot-window" = "Alt+Print"

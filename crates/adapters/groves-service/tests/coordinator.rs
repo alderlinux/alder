@@ -119,7 +119,7 @@ fn roster_of(engine: &Arc<Engine>) -> (Vec<Grove>, Channel) {
         panic!("expected a snapshot");
     };
     let mut groves = Vec::new();
-    roster::merge(&mut groves, snap.reconciled, None, &tx);
+    roster::merge(&mut groves, snap.reconciled, None, true, &tx);
     (groves, (tx, rx))
 }
 
@@ -192,7 +192,7 @@ fn a_refused_stop_is_a_toast_and_the_machine_can_be_told_to_look_again() {
     let Outcome::Snapshot(Ok((_, snap))) = next(&rx2) else {
         panic!("expected a snapshot");
     };
-    roster::merge(&mut groves, snap.reconciled, None, &tx2);
+    roster::merge(&mut groves, snap.reconciled, None, true, &tx2);
     assert!(matches!(groves.first().unwrap().state, State::Running));
 }
 

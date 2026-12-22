@@ -30,6 +30,7 @@ pub mod notify;
 pub mod preview;
 pub mod progress;
 pub mod quick;
+pub mod screenshot;
 pub mod tray;
 
 pub use alder_domain::{AppId, DesktopId, Epoch, OutputId, WindowId};

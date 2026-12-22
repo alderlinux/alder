@@ -281,6 +281,9 @@ fn start(engine: &Engine, target: &Target) -> Report {
         // Gone, or another container under the same name: nothing is started for this selection.
         Ok(_) | Err(_) => return Report::Failed,
     }
+    if engine.prepare_scripts().is_err() {
+        return Report::Failed;
+    }
     match engine.client.start_container(&full) {
         Ok(()) => {
             engine.wait_running(&full);

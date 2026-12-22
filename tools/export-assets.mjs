@@ -37,6 +37,21 @@ const SHIPPED = {
   groves: hicolor('apps/groves/data/icons', 'Groves'),
   welcome: hicolor('image/rootfs/usr/share/icons', 'Welcome'),
 };
+// The system's everyday apps that the kit draws (#1374), under the icon name each one's launcher asks for.
+// Alder's theme draws them; the apps are unchanged. KDE System Settings stands in for Alder's Settings (#148).
+// Vendor marks (Chrome, VS Code, Bazaar) and anything the kit has no drawing of are not listed.
+const THEMED = {
+  settings: 'systemsettings',
+  calc: 'org.gnome.Calculator',
+  calendar: 'org.gnome.Calendar',
+  clock: 'org.gnome.clocks',
+  maps: 'org.gnome.Maps',
+  music: 'org.gnome.Music',
+  photos: 'org.gnome.Loupe',
+  video: 'org.gnome.Showtime',
+  weather: 'org.gnome.Weather',
+};
+const themed = name => path.join(root, 'image/rootfs/usr/share/icons/Alder/scalable/apps', `${name}.svg`);
 for (const mood of ['dawn', 'dusk', 'night']) write(path.join(out, 'wallpapers', `fen-${mood}.svg`), Alder.wallpaper(mood, 3840, 2400, 11) + '\n');
 for (const k of Object.keys(Alder.APPS)) {
   // Stand-ins for other people's apps are not Alder's artwork, and an alias is a second name for one drawing.
@@ -50,13 +65,12 @@ for (const k of Object.keys(Alder.APPS)) {
     .replace(/(<g clip-path="[^"]+">)<rect width="48" height="48" fill="(url\(#ai\d+\))"\/>/, `<path d="${sq}" fill="$2"/>$1`)
     .replace(/\n\s+/g, '\n') + '\n';
   write(path.join(out, 'app-icons', `${k}.svg`), file);
-  if (!SHIPPED[k]) continue;
+  const to = [SHIPPED[k], THEMED[k] && themed(THEMED[k])].filter(Boolean);
+  if (!to.length) continue;
   // An installed icon draws itself: no font, no colour from the theme, nothing loaded from elsewhere.
   const bad = file.match(/<text|currentColor|href=|url\((?!#)/);
   if (bad) throw new Error(`${k}: a shipped app icon may not contain ${bad[0]}`);
-  write(SHIPPED[k], file);
-  // KDE System Settings stands in for Alder's Settings (#148), under its own name, in Alder's theme.
-  if (k === 'settings') write(path.join(root, 'image/rootfs/usr/share/icons/Alder/scalable/apps/systemsettings.svg'), file);
+  for (const f of to) write(f, file);
 }
 const markSvg = (c, a) => Alder.mark(256, c, a).replace('<svg class="i mark"', '<svg xmlns="http://www.w3.org/2000/svg"');
 write(path.join(out, 'alder-mark.svg'), markSvg('#1F3A2E', '#B85C2A') + '\n');

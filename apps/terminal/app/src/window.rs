@@ -9,6 +9,7 @@ use crate::commands::{Clip, Commands};
 use crate::groves;
 use crate::header::{self, Header};
 use crate::search::{Action, Search};
+use alder_apps::door::{self, Door, DoorApp, Place};
 use alder_terminal_model::{self as model, Command, Event, PaneId, Target, WindowView};
 use alder_tokens::Tokens;
 use alder_view::Text;
@@ -240,17 +241,74 @@ fn build(
 /// The window's driver, held weakly by whatever may later hand it a command.
 pub(crate) type Handle = Weak<RefCell<Window>>;
 
-/// Run a command another launch asked for in the window that is already open (#758).
-pub(crate) fn run(handle: &Handle, command: model::HostCommand) -> bool {
+/// Do what another launch asked for in the window that is already open (#758, #1350).
+/// `false` when that window has gone and a new one must be made.
+pub(crate) fn run(handle: &Handle, request: super::Request) -> bool {
     let Some(driver) = handle.upgrade() else {
         return false;
     };
-    dispatch(&driver, Event::RunCommand(command));
     let window = driver.borrow().window.upgrade();
-    if let Some(window) = window {
-        window.present();
-    }
+    let Some(window) = window.filter(|window| window.application().is_some()) else {
+        return false;
+    };
+    fulfil(&driver, request);
+    window.present();
     true
+}
+
+fn fulfil(driver: &Rc<RefCell<Window>>, request: super::Request) {
+    match request {
+        super::Request::Run(command) => dispatch(driver, Event::RunCommand(command)),
+        super::Request::Open(words) => open_door(driver, &words),
+    }
+}
+
+/// The door (`--place`, `--folder`): read by `alder_apps::door` and nothing else. Whatever
+/// cannot be done is said in the window.
+fn open_door(driver: &Rc<RefCell<Window>>, words: &[std::ffi::OsString]) {
+    let said = match door::parse(DoorApp::Terminal, words) {
+        Ok(Door::Terminal {
+            place: Place::Grove(name),
+            folder,
+        }) => {
+            dispatch(driver, Event::OpenGrove(name, folder));
+            None
+        }
+        Ok(Door::Terminal {
+            place: Place::Host,
+            folder,
+        }) => {
+            let (folder, said) = match folder {
+                Some(folder) if usable(&folder) => (Some(folder), None),
+                Some(folder) => (
+                    None,
+                    Some(format!(
+                        "Cannot open the folder {}: this tab is in your home",
+                        folder.display()
+                    )),
+                ),
+                None => (None, None),
+            };
+            dispatch(driver, Event::OpenHost(folder));
+            said
+        }
+        Ok(_) => Some("That request is not for Terminal".to_owned()),
+        Err(error) => Some(format!("Could not open a terminal there: {error}")),
+    };
+    if let Some(said) = said {
+        tracing::warn!("a request to open a terminal was not carried out as asked");
+        let mut ui = driver.borrow_mut();
+        ui.notice(Text::new(said));
+        // With no tab yet, this draws the empty page under the sentence.
+        if let Err(error) = ui.render(false) {
+            tracing::error!(%error, "cannot display Terminal");
+        }
+    }
+}
+
+/// An absolute folder a shell can be started in. A peer's relative path means nothing here.
+fn usable(folder: &std::path::Path) -> bool {
+    folder.is_absolute() && folder.to_str().is_some() && folder.is_dir()
 }
 
 /// What `16-terminal` draws, in logical pixels, never more than most of the screen
@@ -258,12 +316,12 @@ pub(crate) fn run(handle: &Handle, command: model::HostCommand) -> bool {
 const DEFAULT_WIDTH: i32 = 1300;
 const DEFAULT_HEIGHT: i32 = 852;
 
-/// Open the window: with the commands this launch (or an early forwarded one) carried,
+/// Open the window: with what this launch (or an early forwarded one) asked for,
 /// one tab each, else the default tab.
 pub(crate) fn present(
     app: &adw::Application,
     options: &super::Options,
-    commands: Vec<model::HostCommand>,
+    requests: Vec<super::Request>,
 ) -> Result<Handle, String> {
     let (window, driver) = build(app, options, false)?;
     let (screen_width, screen_height) = quick::screen_size();
@@ -300,11 +358,11 @@ pub(crate) fn present(
         }
         return Ok(Rc::downgrade(&driver));
     }
-    if commands.is_empty() {
+    if requests.is_empty() {
         dispatch(&driver, Event::NewDefaultTab);
     }
-    for command in commands {
-        dispatch(&driver, Event::RunCommand(command));
+    for request in requests {
+        fulfil(&driver, request);
     }
     window.present();
     Ok(Rc::downgrade(&driver))
@@ -501,9 +559,13 @@ fn deliver(
     } else {
         BTreeMap::new()
     };
-    let (state, command) =
+    let (mut state, command) =
         model::step_with_foregrounds(std::mem::take(&mut ui.state), event, &jobs);
+    let said = state.take_notice();
     ui.state = state;
+    if let Some(said) = said {
+        ui.notice(said);
+    }
     // A synchronous split supersedes an unresolved choice, but a Start
     // reported by a previously waiting pane belongs only to that pane.
     let restore =
@@ -617,6 +679,16 @@ fn deliver(
         Command::Start(id, target) => {
             ui.waiting.remove(&id);
             if let Err(error) = ui.start(id, target, listener(Rc::downgrade(driver), id)) {
+                tracing::error!(?id, %error, "could not open tab");
+                drop(ui);
+                dispatch(driver, Event::SpawnFailed(id));
+                return;
+            }
+        }
+        Command::StartAt(id, folder) => {
+            let mut launch = Launch::shell();
+            launch.directory = folder.to_str().map(str::to_owned);
+            if let Err(error) = ui.launch(id, launch, listener(Rc::downgrade(driver), id)) {
                 tracing::error!(?id, %error, "could not open tab");
                 drop(ui);
                 dispatch(driver, Event::SpawnFailed(id));

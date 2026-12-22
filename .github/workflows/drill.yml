@@ -1,4 +1,7 @@
 name: update drill
+# A dispatch says what it ran with, which .github/scripts/drill-dedupe.sh reads; other events keep
+# GitHub's own title.
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('update drill (control={0} fs={1})', inputs.control, inputs.filesystem) || '' }}
 
 # The A -> B -> A update and rollback drill (issue #75, #252): build two images, install A to a
 # disk, boot it under QEMU/KVM, upgrade to B, restart, check B runs, roll back, restart, check A
@@ -10,11 +13,12 @@ on:
   # or the design tokens reaches the image through the build, so the drill runs on main after the
   # merge instead (owner direction, 12 December 2026): crate-only drills were queueing behind each
   # other while `ci` already builds and tests them. A failure on main is filed and fixed forward.
+  # Markdown under image/ is not built into the image, so it alone starts no drill (#1387).
   pull_request:
-    paths: ['image/**', '.github/workflows/drill.yml', '.containerignore']
+    paths: ['image/**', '!image/**/*.md', '.github/workflows/drill.yml', '.containerignore']
   push:
     branches: [main]
-    paths: ['image/**', 'crates/**', 'apps/**', 'tools/**', 'design/tokens.json', 'design/assets/**', 'Cargo.*', '.github/workflows/drill.yml', '.containerignore']
+    paths: ['image/**', '!image/**/*.md', 'crates/**', 'apps/**', 'tools/**', 'design/tokens.json', 'design/assets/**', 'Cargo.*', '.github/workflows/drill.yml', '.containerignore']
   workflow_dispatch:
     inputs:
       control:
@@ -48,10 +52,54 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # One drill per commit (#1387): a run that an older one already covers does not drill. On a branch
+  # its `drill` job is skipped; on main the run cancels itself, because publish.yml follows every
+  # successful run of main and a skipped one has no image to give it.
+  dedupe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write     # read earlier drill runs; on main, cancel this one
+    outputs:
+      run: ${{ steps.dedupe.outputs.run }}
+      slot: ${{ steps.dedupe.outputs.slot }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: dedupe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CONTROL: ${{ inputs.control }}
+          FILESYSTEM: ${{ inputs.filesystem }}
+        run: |
+          .github/scripts/drill-dedupe.sh | tee -a "$GITHUB_OUTPUT"
+          echo "slot=$((GITHUB_RUN_NUMBER % 4))" >> "$GITHUB_OUTPUT"
+      - name: A duplicate on main cancels itself
+        if: github.ref == 'refs/heads/main' && steps.dedupe.outputs.run == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          sleep 600; exit 1
+
   drill:
+    needs: dedupe
+    if: needs.dedupe.outputs.run == 'true'
     runs-on: ubuntu-24.04
+<<<<<<< HEAD
     # Image builds alone have taken over 75 minutes when the package mirrors crawl (22 December 2026).
     timeout-minutes: 150
+=======
+    # A drill holds a runner for most of an hour and the account runs a limited number of jobs at a
+    # time. Off main, at most four run at once, so that `ci` has room; the rest wait in their slot's
+    # queue, which holds no runner, and none is dropped or cancelled by it. main has one of its own.
+    concurrency:
+      group: ${{ github.ref == 'refs/heads/main' && 'drill-job-main' || format('drill-slot-{0}', needs.dedupe.outputs.slot) }}
+      cancel-in-progress: false
+      queue: max
+    timeout-minutes: 90
+>>>>>>> origin/main
     env:
       HAVE_KEY: ${{ secrets.ALDER_KMOD_KEY != '' && secrets.ALDER_KMOD_CERT != '' }}
     steps:
