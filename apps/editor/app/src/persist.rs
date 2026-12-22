@@ -92,7 +92,7 @@ fn random_id() -> Result<DraftId, FsError> {
     let mut bytes = [0; 16];
     std::fs::File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut bytes))
-        .map_err(|_| FsError::Io)?;
+        .map_err(|_no_urandom| FsError::Io)?;
     Ok(DraftId::new(u128::from_le_bytes(bytes)))
 }
 
