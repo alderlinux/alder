@@ -506,8 +506,8 @@ fn wire_launcher(mark: &gtk::Button, grid: &gtk::Button) {
 
 /// The status group: the network, volume and battery icons in one button. A click opens quick
 /// settings (`dev.alderlinux.QuickSettings`); the button shows pressed while the panel is open. The
-/// icons are read when the bar starts, when the system reports a change, and when the panel
-/// closes (it is where the volume changes).
+/// icons are read when the bar starts, when the system or the sound server reports a change, and
+/// when the panel closes.
 fn wire_status(
     button: &gtk::Button,
     icons: &gtk::Box,
@@ -554,6 +554,8 @@ fn wire_status(
             glib::idle_add_local_once(d);
         });
     }
+    // The volume keys, another app, another output (#1475). The bar lasts as long as the process.
+    std::mem::forget(alder_system::watch_volume(draw.clone()));
     let redraw: Rc<dyn Fn()> = Rc::new(draw.clone());
     let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
         return redraw;

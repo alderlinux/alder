@@ -5,6 +5,8 @@
 //! never an error the user sees.
 
 pub mod sound;
+mod watch;
+pub use watch::{VolumeWatch, is_output_event, watch_volume};
 
 use std::process::Command;
 
