@@ -4,14 +4,16 @@
 use alder_config::areas::appearance::SCHEMA;
 use alder_config::{FakeConfig, Source, SourceInfo};
 use alder_fileops::Path;
+use alder_shell_model::quick::{Battery, Profile};
 
+use crate::power::{PowerEvent, PowerHeard, power_report};
 use crate::sound::{
     Balance, Device, DeviceId, Form, Heard, Loudness, SoundEvent, Stream, StreamId, Transport,
 };
 use crate::{Event, Page, State, TimeOfDay, report, step};
 
 /// The names [`named`] answers to.
-pub const NAMES: [&str; 7] = [
+pub const NAMES: [&str; 9] = [
     "appearance-light",
     "appearance-dark",
     "appearance-error",
@@ -19,6 +21,8 @@ pub const NAMES: [&str; 7] = [
     "appearance-unreadable",
     "sound",
     "sound-test",
+    "power",
+    "power-desktop",
 ];
 
 const HOME: &str = "/home/sam";
@@ -162,6 +166,44 @@ pub fn sound_test() -> State {
     on_sound([SoundEvent::Heard(heard), SoundEvent::Test])
 }
 
+/// A laptop on battery, as `21i-settings-power` draws it.
+pub fn power_heard() -> PowerHeard {
+    PowerHeard {
+        mode: Some(Profile::Balanced),
+        offered: Profile::ALL.to_vec(),
+        battery: Some(Battery {
+            percent: 82,
+            charging: false,
+            seconds: 5 * 3600 + 20 * 60,
+        }),
+        lid: true,
+    }
+}
+
+fn on_power(machine: PowerHeard) -> State {
+    [
+        Event::Select(Page::Power),
+        Event::Power(PowerEvent::Heard(machine)),
+        Event::Power(power_report(&FakeConfig::new())),
+    ]
+    .into_iter()
+    .fold(heard(Event::Started), |state, event| step(state, event).0)
+}
+
+/// `21i-settings-power`.
+pub fn power() -> State {
+    on_power(power_heard())
+}
+
+/// `21j-settings-power-desktop-dark`: no battery and no lid.
+pub fn power_desktop() -> State {
+    on_power(PowerHeard {
+        battery: None,
+        lid: false,
+        ..power_heard()
+    })
+}
+
 /// A fixture by name, or `None` when there is no such fixture.
 pub fn named(name: &str) -> Option<State> {
     match name {
@@ -172,6 +214,8 @@ pub fn named(name: &str) -> Option<State> {
         "appearance-unreadable" => Some(appearance_unreadable()),
         "sound" => Some(sound()),
         "sound-test" => Some(sound_test()),
+        "power" => Some(power()),
+        "power-desktop" => Some(power_desktop()),
         _ => None,
     }
 }

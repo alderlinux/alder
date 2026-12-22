@@ -8,6 +8,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
+use std::rc::Rc;
 
 use crate::{Shared, jumplist, launch, previews, tray};
 
@@ -51,10 +52,13 @@ pub struct Bar {
     shown_progress: std::cell::RefCell<alder_shell_model::progress::Entries>,
     /// Whether the pager was last drawn with names.
     shown_names: std::cell::Cell<bool>,
+    /// The status group's percentage beside the battery, and how to draw the group again.
+    battery_percent: Rc<std::cell::Cell<bool>>,
+    draw_status: Rc<dyn Fn()>,
 }
 
 impl Bar {
-    pub fn new(app: &gtk::Application, _shared: &Shared) -> Self {
+    pub fn new(app: &gtk::Application, shared: &Shared) -> Self {
         let tokens = alder_tokens::Tokens::load().ok();
         let height = tokens
             .as_ref()
@@ -117,7 +121,8 @@ impl Bar {
         status.set_valign(gtk::Align::Center);
         let status_icons = gtk::Box::new(gtk::Orientation::Horizontal, 11);
         status.set_child(Some(&status_icons));
-        wire_status(&status, &status_icons);
+        let battery_percent = Rc::new(std::cell::Cell::new(shared.borrow().battery_percent));
+        let draw_status = wire_status(&status, &status_icons, &battery_percent);
         let right = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         right.set_valign(gtk::Align::Center);
         // The clock is the button that opens the notification centre; the unread count or the
@@ -160,6 +165,8 @@ impl Bar {
         window.set_child(Some(&layout));
 
         let bar = Self {
+            battery_percent,
+            draw_status,
             window,
             pager,
             grid: grid_for_bar,
@@ -403,7 +410,7 @@ pub(crate) fn button_for(shared: &Shared, app: &alder_shell_model::AppId) -> Opt
 /// The widgets are touched with no borrow of the shared state held: removing the icon under the
 /// pointer sends the cards' `leave` event, which comes back into the app (#847).
 pub fn refresh(shared: &Shared) {
-    let (items, entries, progress, bar, names, grid_button, windows) = {
+    let (items, entries, progress, bar, names, grid_button, percent, windows) = {
         let a = shared.borrow();
         let Some(bar) = a.bar.clone() else { return };
         (
@@ -413,6 +420,7 @@ pub fn refresh(shared: &Shared) {
             bar,
             a.pager_names,
             a.grid_button,
+            a.battery_percent,
             a.list.len(),
         )
     };
@@ -445,6 +453,9 @@ pub fn refresh(shared: &Shared) {
         }
     }
     bar.grid.set_visible(grid_button);
+    if bar.battery_percent.replace(percent) != percent {
+        (bar.draw_status)();
+    }
     if bar.shown.borrow().1 != entries || bar.shown_names.get() != names {
         while let Some(c) = bar.pager.first_child() {
             bar.pager.remove(&c);
@@ -497,10 +508,14 @@ fn wire_launcher(mark: &gtk::Button, grid: &gtk::Button) {
 /// settings (`dev.alderlinux.QuickSettings`); the button shows pressed while the panel is open. The
 /// icons are read when the bar starts, when the system reports a change, and when the panel
 /// closes (it is where the volume changes).
-fn wire_status(button: &gtk::Button, icons: &gtk::Box) {
+fn wire_status(
+    button: &gtk::Button,
+    icons: &gtk::Box,
+    percent: &Rc<std::cell::Cell<bool>>,
+) -> Rc<dyn Fn()> {
     let sys = alder_system::System::connect();
     let draw = {
-        let (icons, sys) = (icons.clone(), sys.clone());
+        let (icons, sys, percent) = (icons.clone(), sys.clone(), percent.clone());
         move || {
             let wifi = sys.as_ref().map_or(Wifi::Absent, |s| s.wifi());
             let volume = alder_system::volume().unwrap_or(Volume {
@@ -513,12 +528,21 @@ fn wire_status(button: &gtk::Button, icons: &gtk::Box) {
             }
             for name in status_icons(&wifi, volume, battery) {
                 let img = alder_ui::widgets::icon(&name);
-                img.set_pixel_size(if name.as_str().starts_with("battery") {
+                let is_battery = name.as_str().starts_with("battery");
+                img.set_pixel_size(if is_battery {
                     BATTERY_GLYPH
                 } else {
                     STATUS_GLYPH
                 });
-                icons.append(&img);
+                match battery.filter(|_| is_battery && percent.get()) {
+                    Some(battery) => {
+                        let both = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+                        both.append(&img);
+                        both.append(&gtk::Label::new(Some(&battery.lines().0)));
+                        icons.append(&both);
+                    }
+                    None => icons.append(&img),
+                }
             }
         }
     };
@@ -530,8 +554,9 @@ fn wire_status(button: &gtk::Button, icons: &gtk::Box) {
             glib::idle_add_local_once(d);
         });
     }
+    let redraw: Rc<dyn Fn()> = Rc::new(draw.clone());
     let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
-        return;
+        return redraw;
     };
     let group = gio::DBusActionGroup::get(&conn, Some(QUICK_SETTINGS), QUICK_SETTINGS_PATH);
     let g = group.clone();
@@ -547,6 +572,7 @@ fn wire_status(button: &gtk::Button, icons: &gtk::Box) {
         }
     });
     group.list_actions();
+    redraw
 }
 
 fn css_classes(b: &gtk::Button, pressed: bool) -> Vec<&'static str> {

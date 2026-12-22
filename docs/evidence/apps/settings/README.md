@@ -69,3 +69,20 @@ Tried by hand in that VM, by pointer and by keyboard:
 - With the VM's blur on, `frost = false` made the launcher opaque without a restart.
 
 Open GNOME apps follow light and dark at once and take a new accent when reopened.
+
+## Power (#418)
+
+| Fixture | Light | Warm charcoal | Mockup |
+| --- | --- | --- | --- |
+| `power` | [GTK](power-light.png) | [GTK](power-charcoal.png) | [21i-settings-power.png](../../../../design/mockups/21i-settings-power.png) |
+| `power-desktop` | [GTK](power-desktop-light.png) | [GTK](power-desktop-charcoal.png) | [21j-settings-power-desktop-dark.png](../../../../design/mockups/21j-settings-power-desktop-dark.png) |
+
+Differences: the window alone, as above.
+
+Run in the development VM (PowerDevil 6.8.4, power-profiles-daemon 0.30, no battery and no lid):
+the page showed the desktop layout and only the two modes the daemon offers; choosing Power saver
+changed the daemon's profile; choosing 1 min wrote `power.toml`, `powerdevilrc` followed, and the
+screen turned off about a minute later; an edit of `power.toml` by hand showed in the open page.
+
+Only real hardware can show: the battery group and its time left, the percentage beside the
+taskbar's battery, the two supplies, the lid, sleep and the power button.

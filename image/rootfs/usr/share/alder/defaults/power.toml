@@ -1,0 +1,25 @@
+# power.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/power.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# What closing the lid does. With another display connected the computer keeps running.
+# lid = "sleep"
+
+# What pressing the power button does.
+# power_button = "ask"
+
+# [screen_off]
+
+# Minutes without input before the screen turns off on battery; 0 never.
+# battery = 5
+
+# Minutes without input before the screen turns off when plugged in, which a computer without a battery always is; 0 never.
+# plugged_in = 10
+
+# [sleep]
+
+# Minutes without input before the computer sleeps on battery; 0 never.
+# battery = 15
+
+# Minutes without input before the computer sleeps when plugged in; 0 never.
+# plugged_in = 0

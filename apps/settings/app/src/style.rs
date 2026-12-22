@@ -115,6 +115,14 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .segmented {{ padding: {xxs}px; border-radius: {control}px; background: @alder-fill-2; }}
 .settings .segmented button {{ background: none; box-shadow: none; border: none; color: @alder-ink-2; font-weight: 540; min-height: {segment}px; padding: 0 {md}px; border-radius: {chip}px; }}
 .settings .segmented button.on {{ background: {on}; color: @alder-ink; }}
+.settings .glyph.ok {{ background: @alder-ok-soft; color: @alder-ok-text; }}
+.settings switch {{ min-width: {switch_room}px; min-height: {knob_side}px; padding: {switch_inset}px {switch_side}px; }}
+.settings switch > slider {{ min-width: {knob_side}px; min-height: {knob_side}px; margin: 0; }}
+.settings dropdown.choice arrow {{ -gtk-icon-source: -gtk-icontheme("chevron-down-symbolic"); -gtk-icon-size: {chevron}px; min-width: {chevron}px; min-height: {chevron}px; color: @alder-ink-2; }}
+.settings .caption-before {{ color: @alder-ink-2; font-size: {small}px; }}
+.settings dropdown.choice > button {{ min-height: {control_height}px; padding: 0 {md}px; border: none; box-shadow: none; border-radius: {control}px; background: @alder-fill-2; font-weight: 560; }}
+.settings dropdown.choice > button:hover {{ background: @alder-fill-3; }}
+.settings dropdown.choice > button:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
 .settings button.device:focus-visible, .settings button.mute:focus-visible, .settings .segmented button:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: -2px; }}
 "#,
         card = tokens.radius("card"),
@@ -130,6 +138,12 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
         radio = app("radio")?,
         xxs = space("1")? / 2.0,
         md = space("3")?,
+        // The switch is two knobs wide inside; what is left of its size is the inset.
+        switch_room = 2.0 * app("slider-knob")?,
+        switch_side = (app("switch-width")? - 2.0 * app("slider-knob")?) / 2.0,
+        switch_inset = (app("switch-height")? - app("slider-knob")?) / 2.0,
+        chevron = app("settings-chevron")?,
+        control_height = app("button-height")?,
         segment = app("settings-glyph")? - space("1")? / 2.0,
         on = if dark {
             "@alder-fill-3"

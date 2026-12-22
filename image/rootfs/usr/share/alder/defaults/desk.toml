@@ -13,6 +13,9 @@
 # Whether the taskbar's pager names every workspace instead of showing the others as dots.
 # pager_names = false
 
+# Whether the taskbar shows the battery's percentage beside its glyph.
+# battery_percent = false
+
 # [launcher]
 
 # Whether the launcher searches your files.

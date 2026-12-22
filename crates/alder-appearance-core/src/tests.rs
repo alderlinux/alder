@@ -265,15 +265,70 @@ mod derived_tests {
             config(&desk::SCHEMA, d),
             config(&input::SCHEMA, i),
         );
+        let p = config(&alder_config::areas::power::SCHEMA, "");
         decide_all(
             &tokens(),
             &Inputs {
                 appearance: &a,
                 desk: &d,
                 input: &i,
+                power: &p,
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn power_becomes_powerdevils_keys() {
+        use alder_config::areas::power::SCHEMA;
+        let of = |text: &str| {
+            let power = config(&SCHEMA, text);
+            let a = config(&appearance::SCHEMA, "");
+            let d = config(&desk::SCHEMA, "");
+            let i = config(&input::SCHEMA, "");
+            decide_all(
+                &tokens(),
+                &Inputs {
+                    appearance: &a,
+                    desk: &d,
+                    input: &i,
+                    power: &power,
+                },
+            )
+            .unwrap()
+        };
+        let fresh = of("");
+        let of_file =
+            |p: &Plan, group: &str, key: &str| value(p, KdeFile::Powerdevilrc, group, key);
+        assert_eq!(
+            of_file(&fresh, "AC][Display", "TurnOffDisplayIdleTimeoutSec"),
+            "600"
+        );
+        assert_eq!(
+            of_file(
+                &fresh,
+                "Battery][SuspendAndShutdown",
+                "AutoSuspendIdleTimeoutSec"
+            ),
+            "900"
+        );
+        assert_eq!(
+            of_file(&fresh, "AC][SuspendAndShutdown", "AutoSuspendAction"),
+            "0"
+        );
+        assert_eq!(
+            of_file(&fresh, "AC][SuspendAndShutdown", "PowerButtonAction"),
+            "16"
+        );
+        let set = of("lid = \"lock\"\n[screen_off]\nbattery = 0\n");
+        assert_eq!(
+            of_file(&set, "Battery][SuspendAndShutdown", "LidAction"),
+            "32"
+        );
+        assert_eq!(
+            of_file(&set, "Battery][Display", "TurnOffDisplayWhenIdle"),
+            "false"
+        );
     }
 
     fn value(p: &Plan, file: KdeFile, group: &str, key: &str) -> String {

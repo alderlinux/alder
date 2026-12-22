@@ -11,7 +11,8 @@ use alder_tokens::Tokens;
 use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 
-use crate::pages::{self, Send, focus_name, icon, text};
+use crate::pages::{self as page, Send, focus_name, icon, text};
+use crate::parts::{card, row, size, space, tile, words};
 
 /// The controls whose values move.
 pub struct Live {
@@ -65,58 +66,6 @@ fn view_icon() -> alder_view::IconName {
     alder_view::IconName::new("volume-2").unwrap()
 }
 
-/// A token of `app`, in whole pixels.
-fn size(tokens: &Tokens, name: &str) -> i32 {
-    tokens.app(name).map_or(0, |v| v.round() as i32)
-}
-
-fn space(tokens: &Tokens, step: &str) -> i32 {
-    tokens.space(step).map_or(0, |v| v.round() as i32)
-}
-
-fn card() -> gtk::Box {
-    let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    card.add_css_class("list");
-    card
-}
-
-fn row(tokens: &Tokens, class: Option<&str>) -> gtk::Box {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, space(tokens, "3"));
-    row.add_css_class("list-row");
-    if let Some(class) = class {
-        row.add_css_class(class);
-    }
-    row
-}
-
-/// A title over an optional line.
-fn words(title: &str, detail: &str) -> gtk::Box {
-    let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    words.set_valign(gtk::Align::Center);
-    words.set_hexpand(true);
-    words.append(&text(title, "row-title"));
-    if !detail.is_empty() {
-        let detail = text(detail, "hint");
-        detail.set_wrap(true);
-        words.append(&detail);
-    }
-    words
-}
-
-/// The square behind a row's glyph.
-fn tile(tokens: &Tokens, glyph: &str, class: Option<&str>) -> gtk::CenterBox {
-    let tile = gtk::CenterBox::new();
-    tile.add_css_class("glyph");
-    if let Some(class) = class {
-        tile.add_css_class(class);
-    }
-    let side = size(tokens, "settings-glyph");
-    tile.set_size_request(side, side);
-    tile.set_valign(gtk::Align::Center);
-    tile.set_center_widget(Some(&icon(glyph)));
-    tile
-}
-
 fn device(
     tokens: &Tokens,
     device: &DeviceRow,
@@ -128,7 +77,7 @@ fn device(
         .build();
     button.add_css_class("device");
     button.set_widget_name(&focus_name(&format!("{group}-{}", device.id.0)));
-    pages::name(&button, &device.label);
+    page::name(&button, &device.label);
     button.update_state(&[gtk::accessible::State::Checked(if device.chosen {
         gtk::AccessibleTristate::True
     } else {
@@ -140,7 +89,7 @@ fn device(
     radio.set_valign(gtk::Align::Center);
     if device.chosen {
         radio.add_css_class("on");
-        radio.set_center_widget(Some(&pages::check(tokens)));
+        radio.set_center_widget(Some(&page::check(tokens)));
     }
     inside.append(&radio);
     inside.append(&tile(tokens, device.icon.as_str(), None));
@@ -445,14 +394,14 @@ pub fn build(view: &Sound, tokens: &Tokens, send: &Send) -> (gtk::Widget, Live) 
             apps: Vec::new(),
         },
     };
-    let column = pages::column(tokens);
-    pages::group(&column, "Output", true);
+    let column = page::column(tokens);
+    page::group(&column, "Output", true);
     column.append(&page.output(view));
-    pages::group(&column, "Input", false);
+    page::group(&column, "Input", false);
     column.append(&page.input(view));
-    pages::group(&column, "Apps playing sound", false);
+    page::group(&column, "Apps playing sound", false);
     column.append(&page.apps(view));
-    (pages::scrolled(&column, tokens), page.live)
+    (page::scrolled(&column, tokens), page.live)
 }
 
 impl Live {

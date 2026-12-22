@@ -271,6 +271,9 @@
   --app-settings-glyph: 30px;
   --app-slider-track: 6px;
   --app-slider-knob: 18px;
+  --app-switch-width: 38px;
+  --app-switch-height: 22px;
+  --app-settings-chevron: 14px;
   --app-settings-preview-width: 211px;
   --app-settings-preview-height: 118px;
   --app-swatch: 26px;

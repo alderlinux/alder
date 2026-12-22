@@ -12,6 +12,7 @@
 mod appearance;
 pub mod fixtures;
 mod pages;
+pub mod power;
 pub mod sound;
 
 use std::collections::BTreeMap;
@@ -174,6 +175,7 @@ pub struct State {
     /// Why the last write did not happen, when the store did not say the file is managed.
     unsaved: Option<String>,
     sound: sound::SoundState,
+    power: power::PowerState,
     updates: u32,
     dark_at: Option<TimeOfDay>,
 }
@@ -194,6 +196,7 @@ impl State {
             pending: BTreeMap::new(),
             unsaved: None,
             sound: sound::SoundState::default(),
+            power: power::PowerState::default(),
             updates: 0,
             dark_at: None,
         }
@@ -209,6 +212,11 @@ impl State {
         &self.sound
     }
 
+    /// The Power page's part.
+    pub fn power(&self) -> &power::PowerState {
+        &self.power
+    }
+
     /// The change a control has asked for and the store has not answered yet.
     pub fn pending(&self, control: Control) -> Option<&Change> {
         self.pending.get(&control)
@@ -222,6 +230,8 @@ pub enum Event {
     Started,
     /// Something on the Sound page.
     Sound(sound::SoundEvent),
+    /// Something on the Power page.
+    Power(power::PowerEvent),
     /// A row of the sidebar was chosen.
     Select(Page),
     /// A control was used.
@@ -249,6 +259,8 @@ pub enum Command {
     None,
     /// Change the machine's sound, then report it with [`sound::SoundEvent::Heard`].
     Sound(sound::SoundCommand),
+    /// Change the power mode or a file, then report it with a [`power::PowerEvent`].
+    Power(power::PowerCommand),
     /// Set one key of `appearance.toml`, and answer with [`Event::Wrote`].
     Write(Change),
     /// Read the area again ([`report`]). A write that changes a file's text but no value in
@@ -274,6 +286,10 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
                 None => Command::None,
             }
         }
+        Event::Power(event) => match power::step(&mut state.power, event) {
+            Some(command) => Command::Power(command),
+            None => Command::None,
+        },
         Event::Sound(event) => {
             // The tone and the microphone belong to the page on screen.
             let starts = matches!(event, sound::SoundEvent::Test) && state.page != Page::Sound;

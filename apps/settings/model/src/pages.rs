@@ -4,6 +4,7 @@ use alder_view::{
     EmptyState, IconName, Label, Lead, Row, RowId, Section, Sidebar, Text, Trailing, ViewError,
 };
 
+use crate::power::{self, Power};
 use crate::sound::{self, Sound};
 use crate::{Appearance, State, appearance};
 
@@ -140,6 +141,8 @@ pub enum Body {
     Appearance(Box<Appearance>),
     /// The Sound page.
     Sound(Box<Sound>),
+    /// The Power page.
+    Power(Box<Power>),
     /// A page that is not written yet.
     Empty(EmptyState),
 }
@@ -199,12 +202,12 @@ pub fn view(state: &State) -> Result<View, ViewError> {
     let body = match state.page {
         Page::Appearance => Body::Appearance(Box::new(appearance::view(state)?)),
         Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
+        Page::Power => Body::Power(Box::new(power::view(&state.power)?)),
         Page::Network
         | Page::Bluetooth
         | Page::Sharing
         | Page::Displays
         | Page::Printers
-        | Page::Power
         | Page::DeskAndTaskbar
         | Page::Notifications
         | Page::WindowsAndWorkspaces
