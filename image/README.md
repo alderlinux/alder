@@ -314,7 +314,7 @@ The drill connects from a second network namespace to prove the public and home 
 | `gstreamer1-vaapi` | Gone in GStreamer 1.28; `gst-va` (in plugins-bad) replaces it and is installed |
 | A second Flatpak codecs branch | A Flatpak ref is one group in a preinstall file and a second file for the same ref replaces the first (tried). The apps on GNOME 50 (Logs, Document Scanner) play no media |
 | Touchpad gestures (`touchegg`) | Needed on X11 only. KWin on Wayland handles multi-finger swipes, pinch and tap itself (libinput); there is nothing to install. Defaults for tap-to-click and natural scrolling are a Settings matter |
-| Input methods for CJK typing (`fcitx5`, `ibus`) | Not added: they need session environment wiring and a Settings page; filed with the Settings issues |
+| Input methods for CJK typing (`fcitx5`, `ibus`) and an on-screen keyboard | Not added: they need session environment wiring and a Settings page (#1489). Until then GTK apps compose dead keys themselves and talk to no input method ([docs/kwin-findings.md](../docs/kwin-findings.md), "Dead keys and compose") |
 | `tuned` and `tuned-ppd` | One power daemon is enough, and the shell is written against power-profiles-daemon |
 
 Needs real hardware, not testable in CI or a VM: VA-API decode and encode on each GPU vendor, a printer, a scanner, an iPhone and an Android phone, Bluetooth pairing, LDAC and aptX negotiation, a Windows machine finding the share, SELinux and the Samba boolean, firmware updates from LVFS.

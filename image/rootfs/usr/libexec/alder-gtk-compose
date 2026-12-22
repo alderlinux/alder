@@ -1,0 +1,50 @@
+# Sourced by alder-session (not run). GTK 4 on Wayland composes no dead keys or compose sequences
+# itself: it leaves them to the compositor's input method, and Alder starts none, so GTK's own
+# "simple" input context does it (#1472). It also shuts out every input method, the on-screen
+# keyboard included, so it is not set when one is on, and a GTK_IM_MODULE of the person's own wins.
+# Decided once, at sign-in.
+
+# Prints why an input method counts as on; fails when none does.
+alder_input_method() {
+    if [ -n "$(kreadconfig6 --file kwinrc --group Wayland --key InputMethod 2>/dev/null)" ]; then
+        echo "KWin's InputMethod is set"; return 0
+    fi
+    if pgrep -u "$(id -u)" -x 'fcitx5|ibus-daemon' >/dev/null 2>&1; then
+        echo "Fcitx or IBus is running"; return 0
+    fi
+    # Nothing is running yet at sign-in: an autostart entry says one is about to.
+    user_autostart=${XDG_CONFIG_HOME:-$HOME/.config}/autostart
+    for entry in "$user_autostart"/*.desktop "${ALDER_SYSTEM_AUTOSTART:-/etc/xdg/autostart}"/*.desktop; do
+        [ -f "$entry" ] || continue
+        # A person's entry of the same name replaces the system's.
+        case $entry in
+            "$user_autostart"/*) ;;
+            *) [ -e "$user_autostart/${entry##*/}" ] && continue ;;
+        esac
+        grep -qiE '^Exec=.*(fcitx|ibus)' "$entry" || continue
+        grep -qi '^Hidden=true' "$entry" && continue
+        echo "$entry starts an input method"; return 0
+    done
+    return 1
+}
+
+# Exports GTK_IM_MODULE=simple, or leaves the environment alone.
+alder_gtk_compose() {
+    manager=$(systemctl --user show-environment 2>/dev/null)
+    # The user manager can outlive a session: take back what the last one set.
+    if printf '%s\n' "$manager" | grep -qx 'ALDER_GTK_IM=1'; then
+        if printf '%s\n' "$manager" | grep -qx 'GTK_IM_MODULE=simple'; then
+            systemctl --user unset-environment GTK_IM_MODULE
+        fi
+        systemctl --user unset-environment ALDER_GTK_IM
+        manager=$(systemctl --user show-environment 2>/dev/null)
+    fi
+    # The person's own: from the login (PAM, profile) or the user manager (environment.d).
+    [ -z "${GTK_IM_MODULE+set}" ] || return 0
+    printf '%s\n' "$manager" | grep -q '^GTK_IM_MODULE=' && return 0
+    if why=$(alder_input_method); then
+        logger -t alder-session "$why, so GTK leaves composing to it" || true
+        return 0
+    fi
+    export GTK_IM_MODULE=simple ALDER_GTK_IM=1
+}

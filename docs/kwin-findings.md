@@ -244,3 +244,22 @@ services started after KWin get it through the manager environment).
 - **`startAuthenticating()` is not one call** (#1426). The first one only starts the PAM worker process; PAM is reached by a later call, once the worker is up, and a `respond()` before PAM has asked for the password is thrown away (`no pending prompt`). The screen asks again every second while the card is up, as upstream's does, and Enter is held until `promptForSecretChanged`.
 - **The key that wakes a dark screen never reaches the greeter.** KWin's DPMS filter consumes it (`dpmsinputeventfilter.cpp`), so a password typed straight into a dark screen is one character short. Alder turns the display off after 60 s idle on mains, and Escape on the lock screen turns it off at once. Keys typed while only the card is down do arrive: the field keeps the keyboard.
 - **The lock screen is not in the v3 mockups** (#242 draws it); this one is built from the tokens: the clock in Fraunces (the brand serif, the one allowed place), Inter elsewhere, the `frost-panel` card, `accent` for the unlock button and focus, `danger-text` and `warn-text` for the wrong-password and Caps Lock line. `tools/build-lock-tokens.mjs` writes `Tokens.qml` from `tokens.json`, and CI fails if the committed copy is stale. Not done: the dark palette was not exercised (the VM runs the light scheme), the keyboard-layout chip needs two layouts, fingerprint and the login screen (#121's other half, for Plasma Login Manager) are not started.
+
+## Dead keys and compose (#1472)
+
+GTK 4.20 and later compose nothing in the Wayland input context; KWin composes only through an input method, and Alder starts none. So `alder-session` sets `GTK_IM_MODULE=simple`, GTK's own composing context, at sign-in (`image/rootfs/usr/libexec/alder-gtk-compose`).
+
+It is not set when any of these holds:
+
+| What | How the session sees it |
+| --- | --- |
+| The person's own `GTK_IM_MODULE`, any value, empty included | set in the session's environment (PAM, `~/.bash_profile`) or in the user manager's (`environment.d`) |
+| KWin's input method | `kreadconfig6 --file kwinrc --group Wayland --key InputMethod` is not empty |
+| Fcitx or IBus running | a process of the user named `fcitx5` or `ibus-daemon` |
+| Fcitx or IBus about to start | an entry in `~/.config/autostart` or `/etc/xdg/autostart` whose `Exec` names it, unless `Hidden=true` |
+
+It is decided once, at sign-in: an input method turned on later counts from the next one. An input method started some other way (a shell, a unit of the person's own that starts after sign-in) is not seen; set `GTK_IM_MODULE` in `environment.d` for it. A `gtk-im-module` line in GTK's `settings.ini` is not read, and the variable overrides it; Alder generates that file.
+
+**Lost while it is set:** GTK apps talk to no input method, so no on-screen keyboard appears for them and nothing they are not composing themselves (CJK) can be typed. Touch and CJK are #1489. Qt apps are not affected.
+
+Plasma's keyboard as the input method was tried and dropped: about 210 MB, and it composes nothing in terminals (#1482).

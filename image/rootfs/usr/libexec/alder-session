@@ -13,6 +13,10 @@ export QT_QPA_PLATFORMTHEME=kde
 export PLASMA_DEFAULT_SHELL=org.alder.shell
 export XDG_CONFIG_DIRS="${XDG_CONFIG_DIRS:-/etc/xdg}"
 
+# GTK_IM_MODULE, so dead keys compose (#1472).
+. /usr/libexec/alder-gtk-compose
+alder_gtk_compose
+
 systemctl --user import-environment
 dbus-update-activation-environment --systemd --all 2>/dev/null
 
@@ -20,3 +24,4 @@ systemctl --user start alder-workspace.target || exit 1
 # Stay alive while the session is. The target is BoundTo KWin, so it stops when KWin exits.
 while systemctl --user is-active --quiet alder-workspace.target; do sleep 2; done
 systemctl --user stop alder-workspace.target
+[ -z "${ALDER_GTK_IM:-}" ] || systemctl --user unset-environment GTK_IM_MODULE ALDER_GTK_IM

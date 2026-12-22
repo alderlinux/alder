@@ -136,6 +136,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: image/check-shell-profile.sh
+      # GTK_IM_MODULE at sign-in: on only without an input method, and never over the person's own.
+      - run: image/check-input-method.sh
 
   # Nothing development-only can reach a release image (image/README.md, "Development overlay").
   release-image-clean:
