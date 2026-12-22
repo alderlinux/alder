@@ -154,13 +154,6 @@ names = [
 ]
 
 [[allow]]
-file = "apps/settings/model/src/lib.rs"
-issue = 1308
-names = [
-    "preferences-system",
-]
-
-[[allow]]
 file = "apps/terminal/app/src/gutter.rs"
 issue = 1308
 names = [
