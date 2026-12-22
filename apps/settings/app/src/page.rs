@@ -74,7 +74,8 @@ fn line(title: &str, hint: Option<&str>, end: &impl IsA<gtk::Widget>) -> gtk::Bo
 
 /// The mark in a chosen radio: smaller than the circle it sits in.
 pub fn check(tokens: &Tokens) -> gtk::Widget {
-    let size = tokens.app("radio").unwrap_or_default() - tokens.space("1").unwrap_or_default() * 1.5;
+    let size =
+        tokens.app("radio").unwrap_or_default() - tokens.space("1").unwrap_or_default() * 1.5;
     let mark = icon("check");
     if let Some(image) = mark.downcast_ref::<gtk::Image>() {
         image.set_pixel_size(size.round() as i32);

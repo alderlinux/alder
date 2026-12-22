@@ -1,4 +1,4 @@
-//! ST2: what the Sound page asks of the machine.
+//! ST3: the Sound page shows what the server last said, and asks only about that.
 
 use alder_view::Text;
 use proptest::prelude::*;
@@ -230,7 +230,7 @@ fn holds(command: &SoundCommand, heard: &Heard) -> bool {
 
 proptest! {
     #[test]
-    fn st2_commands_name_only_what_was_heard(events in proptest::collection::vec(event(), 0..40)) {
+    fn st3_commands_name_only_what_was_heard(events in proptest::collection::vec(event(), 0..40)) {
         let mut state = SoundState::default();
         let mut playing = false;
         step(&mut state, SoundEvent::Heard(fixtures::sound_heard()));
@@ -259,7 +259,7 @@ proptest! {
 }
 
 #[test]
-fn st2_the_property_catches_a_page_that_trusts_the_click() {
+fn st3_the_property_catches_a_page_that_trusts_the_click() {
     // The mutant asks for whatever row was clicked, listed or not.
     let mutant = |state: &mut SoundState, event: SoundEvent| match event {
         SoundEvent::ChooseOutput(id) => Some(SoundCommand::UseOutput(id)),
@@ -281,4 +281,31 @@ fn st2_the_property_catches_a_page_that_trusts_the_click() {
         },
     );
     assert!(found.is_err());
+}
+
+proptest! {
+    #[test]
+    fn st3_shows_the_service(
+        steps in proptest::collection::vec((event(), any::<bool>()), 0..30),
+    ) {
+        let port = FakeSound::new(fixtures::sound_heard());
+        let mut state = open(&port);
+        for (event, elsewhere) in steps {
+            // The page's own reports are replaced by the server's.
+            if matches!(event, SoundEvent::Heard(_)) {
+                continue;
+            }
+            if elsewhere {
+                // Someone else makes the same change, and the server signals it.
+                let mut other = state.sound().clone();
+                if let Some(command) = step(&mut other, event) {
+                    port.apply(&command);
+                    state = app_step(state, Event::Sound(SoundEvent::Heard(port.read()))).0;
+                }
+            } else {
+                state = drive(state, &port, event);
+            }
+            prop_assert_eq!(state.sound().heard.as_ref(), Some(&port.read()));
+        }
+    }
 }
