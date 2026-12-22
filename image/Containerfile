@@ -6,16 +6,12 @@
 #   podman build -t alder:dev -f image/Containerfile .          (context: the repository root)
 #   podman run --rm alder:dev bootc container lint
 #
-# Status (README.md has the detail):
-#   BUILT AND BOOTED, in a development recipe, on 10 December 2026: the base, the KDE desktop
-#     group, Plasma Login Manager, Flatpak with Flathub, Podman, and the steps marked [seen].
-#   NOT BUILT in this combination: the step marked [not built], which adds the toolkit of
-#     Alder's shell and GNOME's everyday apps.
-#   CONFIRMED by the update drill (A -> B -> A in a VM, 10 December 2026): the step marked
-#     [confirmed].
+# Status (README.md has the detail): CI builds this recipe on every change to it and runs the
+# update drill on it in a VM (install, update, roll back). A public pre-alpha ISO exists. Nothing
+# has run on real hardware.
 #
-# Phase 0 is stock KDE Plasma from this image (design/mockups/p0-1-plasma.png). Alder's own
-# session, which starts KWin without Plasma's shell, is added beside it: pick "Alder" at login.
+# The image carries Alder's own session, which starts KWin without Plasma's shell, and keeps
+# Plasma's as a fallback.
 #
 # This recipe is the release recipe. It contains nothing for development: no user, no key, no
 # registry. The development overlay is image/dev/ and is built on top of an image made from here;
@@ -187,7 +183,7 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
 FROM fedora AS base
 
-# [seen] Fedora's release and logo packages go, and Fedora's generic ones come in their place
+# Fedora's release and logo packages go, and Fedora's generic ones come in their place
 # (#72): `generic-release` and `generic-logos` are what Fedora publishes for a derived distribution,
 # with no Fedora mark in them. Alder's own os-release and logo are copied over them below.
 # --allowerasing removes fedora-release, fedora-release-common, fedora-release-identity-basic,
@@ -195,7 +191,7 @@ FROM fedora AS base
 RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all \
     && ! rpm -q fedora-logos fedora-release fedora-release-common fedora-release-identity-basic
 
-# [seen] The session's services, as an explicit list instead of the @kde-desktop group (which
+# The session's services, as an explicit list instead of the @kde-desktop group (which
 # brought about 1,100 packages and a dozen KDE apps nobody asked for: KDE Connect, Krfb, Discover,
 # Dolphin, KWalletManager, Partition Manager and more). Each name is here because something in the
 # session uses it: KWin (+ plasma-workspace for the session start, kded and kglobalacceld),
@@ -219,7 +215,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
     && dnf clean all \
     && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
-# [not built in this combination] The toolkit of Alder's shell, the GNOME apps that need the host,
+# The toolkit of Alder's shell, the GNOME apps that need the host,
 # the services GNOME's apps expect, the GTK 3 theme and Inter. GNOME's everyday suite (#281) is
 # split like Bluefin's: what needs the host or must work before the first network connection is a
 # package here; the rest is a Flathub Flatpak in preinstall.d and updates on its own (the table is
@@ -248,7 +244,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       rsms-inter-fonts google-noto-emoji-fonts \
     && dnf clean all
 
-# [not built] Everything that should just work on the first boot (owner direction, 12 December 2026:
+# Everything that should just work on the first boot (owner direction, 12 December 2026:
 # no friction; size, proprietary codecs and non-free firmware do not matter). The release image has
 # no package manager, so nothing here can be added later. What each group is for, and what was
 # left out, is in image/README.md ("Out of the box").
@@ -290,7 +286,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       bash-completion man-db rsync nano wl-clipboard xdg-user-dirs \
     && dnf clean all
 
-# [not built] Hardware drivers, one image for everyone (owner decision, 11 December 2026): the
+# Hardware drivers, one image for everyone (owner decision, 11 December 2026): the
 # NVIDIA driver, Broadcom's wl, the Wi-Fi and Bluetooth firmware and the media codecs people need
 # are part of the image, not a variant of it. Without the hardware they are inert (image/README.md,
 # "Drivers"). Repositories are added here and removed again in the same layer: the release image
@@ -344,7 +340,7 @@ RUN for f in kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.
     done \
     && sed -i '/^OnlyShowIn=/d' /usr/share/applications/systemsettings.desktop
 
-# [seen] systemd-gpt-auto-generator is NOT masked. On 10 December 2026 a drill run was read as "the
+# systemd-gpt-auto-generator is NOT masked. On 10 December 2026 a drill run was read as "the
 # generator mounts the EFI partition over /boot and ostree-finalize-staged then fails"; the mask
 # was added for that. The CI drill (#274, #286) could not reproduce it: with the generator
 # active, on btrfs and on XFS, it only adds an idle boot.automount over /boot (it points at the
@@ -361,7 +357,7 @@ RUN for f in kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.
 # after boot.automount, so it stops first; image/check-finalize-order.sh asserts it. The mask
 # stays off: the drop-in is the fix.
 
-# [seen] Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
+# Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
 COPY image/rootfs/ /
 COPY --from=build /out/ /usr/libexec/
 # `alder-config check|show|path|derived`: the one command a person types (docs/rfcs/2026-12-12-config-in-dotfiles.md).
@@ -419,7 +415,7 @@ RUN d=/usr/share/wayland-sessions; \
 # No user is created here. Plasma's first-boot setup makes one; a test VM gets one from the
 # development overlay (image/dev/), never from this recipe.
 
-# [seen] Boot to the login screen. Updates are staged by alder-update-stage.timer running
+# Boot to the login screen. Updates are staged by alder-update-stage.timer running
 # `bootc upgrade` (#1312; later: alder-update) and applied when the user restarts, so the timer that fetches, applies and
 # reboots on its own is masked. Fedora's base enables the SSH server; the release image opens no
 # network port (#1248), so it is disabled here (a user can still enable it) and 00-alder.preset says the same.
