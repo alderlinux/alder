@@ -418,6 +418,11 @@ apps_present() { # apps_present <what>
     [[ $app == org.freedesktop.Platform.* ]] && continue   # runtimes (the codecs extension) export no launcher
     "${SSH[@]}" "test -f /var/lib/flatpak/exports/share/applications/$app.desktop" || fail "$1: $app exports no desktop file"
   done
+  # Alder's theme draws the everyday apps by icon name (#1374), so each tile needs a launcher that asks for it.
+  "${SSH[@]}" 'for f in /usr/share/icons/Alder/scalable/apps/org.*.svg; do n=$(basename "$f" .svg)
+      grep -qsx "Icon=$n" /usr/share/applications/$n.desktop /var/lib/flatpak/exports/share/applications/$n.desktop \
+        || { echo "no launcher asks for $n" >&2; exit 1; }
+    done' || fail "$1: an app's icon name is not the one Alder's theme draws"
   log "   $want are installed"
 }
 
