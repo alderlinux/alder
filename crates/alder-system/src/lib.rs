@@ -462,15 +462,76 @@ fn run(status: std::io::Result<std::process::ExitStatus>) {
     }
 }
 
+/// PipeWire's raw value for 100 %, which `pactl` reads and writes.
+const RAW_FULL: u64 = 65536;
+
+/// The channels of `pactl get-sink-volume`, raw: each is the number before the first `/` of
+/// `front-left: 36045 /  55% / -15.58 dB`. Text that does not read so is no channels.
+fn parse_pactl_channels(out: &str) -> Vec<u32> {
+    out.strip_prefix("Volume:")
+        .and_then(|rest| rest.lines().next())
+        .and_then(|line| {
+            line.split(',')
+                .map(|channel| {
+                    let value = channel.split('/').next()?;
+                    value.rsplit(':').next()?.trim().parse().ok()
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The channels that make the loudest `percent` and keep each one's share of it (#1406). `None`
+/// when the channels are level, or all silent: then one value for all of them says the same.
+fn scaled(channels: &[u32], percent: u8) -> Option<Vec<u32>> {
+    let loudest = u64::from(*channels.iter().max()?);
+    if loudest == 0 || channels.iter().all(|c| u64::from(*c) == loudest) {
+        return None;
+    }
+    let target = u64::from(percent.min(100)) * RAW_FULL / 100;
+    channels
+        .iter()
+        .map(|c| {
+            let share = (u64::from(*c) * target + loudest / 2).checked_div(loudest)?;
+            u32::try_from(share).ok()
+        })
+        .collect()
+}
+
+/// The default output's channels; none when the sound server does not answer.
+fn channels() -> Vec<u32> {
+    Command::new("pactl")
+        .env("LC_ALL", "C")
+        .args(["get-sink-volume", "@DEFAULT_SINK@"])
+        .output()
+        .map(|o| parse_pactl_channels(&String::from_utf8_lossy(&o.stdout)))
+        .unwrap_or_default()
+}
+
+/// The default output's volume: its loudest channel (`wpctl` alone reports the first, which an
+/// uneven balance makes the wrong one) and its mute.
 pub fn volume() -> Option<Volume> {
     let out = Command::new("wpctl")
         .args(["get-volume", SINK])
         .output()
         .ok()?;
-    parse_wpctl_volume(&String::from_utf8_lossy(&out.stdout))
+    let mut volume = parse_wpctl_volume(&String::from_utf8_lossy(&out.stdout))?;
+    if let Some(loudest) = channels().into_iter().max() {
+        let fraction = f64::from(loudest) / RAW_FULL as f64;
+        volume = Volume::from_fraction(fraction, volume.muted);
+    }
+    Some(volume)
 }
 
+/// Sets the default output's loudest channel to `percent`, keeping the balance.
 pub fn set_volume(percent: u8) {
+    if let Some(sides) = scaled(&channels(), percent) {
+        run(Command::new("pactl")
+            .args(["set-sink-volume", "@DEFAULT_SINK@"])
+            .args(sides.iter().map(u32::to_string))
+            .status());
+        return;
+    }
     let arg = format!("{:.2}", f64::from(percent.min(100)) / 100.0);
     run(Command::new("wpctl")
         .args(["set-volume", SINK, &arg])
@@ -514,6 +575,44 @@ mod tests {
         assert!(parse_wpctl_sinks("").is_empty());
         assert!(parse_wpctl_sinks("Audio\n ├─ Sinks:\n │\n").is_empty());
         assert!(parse_wpctl_sinks("Sinks:\n x. nonsense\n   . \n").is_empty());
+    }
+
+    #[test]
+    fn the_channels_of_pactl_are_read_raw() {
+        let out = "Volume: front-left: 36045 /  55% / -15.58 dB,   front-right: 17300 /  26% / -34.71 dB\n        balance -0.52\n";
+        assert_eq!(parse_pactl_channels(out), [36045, 17300]);
+        assert_eq!(
+            parse_pactl_channels("Volume: mono: 65536 / 100% / 0.00 dB\n"),
+            [65536]
+        );
+        assert!(parse_pactl_channels("").is_empty());
+        assert!(parse_pactl_channels("Volume: front-left: x / 1%").is_empty());
+    }
+
+    proptest::proptest! {
+        /// The loudest channel becomes what was asked; every other keeps its share of it, to the
+        /// raw unit; level or silent channels are left to the one-value path.
+        #[test]
+        fn a_new_volume_keeps_the_balance(
+            channels in proptest::collection::vec(0_u32..=98_304, 1..8),
+            percent in 0_u8..=100,
+        ) {
+            let loudest = channels.iter().copied().max().unwrap_or(0);
+            let level = loudest == 0 || channels.iter().all(|c| *c == loudest);
+            match scaled(&channels, percent) {
+                None => proptest::prop_assert!(level),
+                Some(new) => {
+                    proptest::prop_assert!(!level);
+                    proptest::prop_assert_eq!(new.len(), channels.len());
+                    let target = u64::from(percent) * RAW_FULL / 100;
+                    proptest::prop_assert_eq!(new.iter().copied().max().map(u64::from), Some(target));
+                    for (was, now) in channels.iter().zip(&new) {
+                        let want = f64::from(*was) / f64::from(loudest) * target as f64;
+                        proptest::prop_assert!((f64::from(*now) - want).abs() <= 0.5 + 1e-6);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

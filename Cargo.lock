@@ -615,6 +615,7 @@ dependencies = [
  "alder-shell-model",
  "gio",
  "glib",
+ "proptest",
  "serde_json",
  "tracing",
 ]
