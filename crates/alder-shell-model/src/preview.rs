@@ -142,7 +142,7 @@ pub fn cards(windows: &[WindowId], list: &WindowList, desktops: &Desktops) -> Ve
         .iter()
         .filter_map(|id| list.get(*id))
         .filter(|w| !w.state.skip_taskbar)
-        .map(|w| card(w, desktops))
+        .map(|w| card(&w, desktops))
         .collect()
 }
 

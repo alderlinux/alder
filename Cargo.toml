@@ -5,6 +5,7 @@ members = [
     "tools/xtask",
     "tools/gallery",
     "tools/fake-groves",
+    "crates/kernel/alder-kernel",
     "crates/kernel/groves-kernel",
     "crates/core/groves-core",
     "crates/adapters/groves-podman",
@@ -28,7 +29,8 @@ members = [
     "apps/welcome/app",
     "apps/terminal/app",
 ]
-# `crates/*` is today's flat layout; the ring directories hold Groves until #340 re-lays the rest out.
+# `crates/*` is today's flat layout; the ring directories hold Groves and `alder-kernel` until #340
+# re-lays the rest out.
 exclude = ["crates/kernel", "crates/core", "crates/adapters"]
 
 [workspace.package]
