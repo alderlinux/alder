@@ -203,13 +203,13 @@ fn check(
 
 proptest! {
     #[test]
-    fn st1_power_shows_the_file_and_the_service(steps in steps()) {
+    fn st3_power_shows_the_file_and_the_service(steps in steps()) {
         check(steps, drive)?;
     }
 }
 
 #[test]
-fn st1_the_property_catches_a_power_page_that_shows_the_click() {
+fn st3_the_property_catches_a_power_page_that_shows_the_click() {
     // The mutant draws the switch as clicked and never writes.
     let mutant = |mut state: State, _: &FakePower, _: &FakeConfig, event: PowerEvent| {
         if let PowerEvent::Choose(Setting::Percent(on)) = event {

@@ -362,7 +362,7 @@ pub const TIMES: [u16; 7] = [1, 2, 5, 10, 15, 30, 60];
 fn time_words(minutes: u16) -> String {
     match minutes {
         0 => "Never".to_owned(),
-        m if m >= 60 && m % 60 == 0 => format!("{} h", m / 60),
+        m if m >= 60 && m.is_multiple_of(60) => format!("{} h", m.saturating_div(60)),
         m => format!("{m} min"),
     }
 }
