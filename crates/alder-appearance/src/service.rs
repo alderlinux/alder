@@ -360,6 +360,12 @@ fn link_kdeglobals(config: &std::path::Path, dir: &std::path::Path) -> std::io::
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::create_dir_all(dir)?,
         Err(e) => return Err(e),
     }
+    // The link never dangles: `write_keys` resolves it, and a dangling one would be replaced by a
+    // regular file on the first write.
+    fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&real)?;
     std::os::unix::fs::symlink(&real, &link)
 }
 
@@ -780,6 +786,11 @@ mod link_tests {
         link_kdeglobals(&conf, &dir).unwrap();
         let target = fs::read_link(conf.join("kdeglobals")).unwrap();
         assert_eq!(target, dir.join("kdeglobals"));
+        // What `write_keys` resolves before it renames over the file.
+        assert_eq!(
+            fs::canonicalize(conf.join("kdeglobals")).unwrap(),
+            fs::canonicalize(dir.join("kdeglobals")).unwrap()
+        );
     }
 
     #[test]
