@@ -138,8 +138,9 @@ impl FakeApps {
     }
 
     fn check(&self) -> Result<(), AppsError> {
-        match &self.state.borrow().failure {
-            Some(e) => Err(e.clone()),
+        let failure = self.state.borrow().failure.clone();
+        match failure {
+            Some(e) => Err(e),
             None => Ok(()),
         }
     }

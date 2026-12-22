@@ -141,8 +141,11 @@ fn arm(shared: &Shared) {
         p.timer = Some(glib::timeout_add_local_once(
             Duration::from_millis(wait),
             move || {
-                if let Some(p) = s.borrow_mut().previews.as_mut() {
-                    p.timer = None;
+                {
+                    let mut state = s.borrow_mut();
+                    if let Some(p) = state.previews.as_mut() {
+                        p.timer = None;
+                    }
                 }
                 send(&s, Event::Tick);
             },
@@ -224,13 +227,16 @@ fn show(shared: &Shared, app: &AppId) {
         poll_live(&s);
         glib::ControlFlow::Continue
     });
-    if let Some(p) = shared.borrow_mut().previews.as_mut() {
-        if let Some(t) = p.live_poll.take() {
-            t.remove();
+    {
+        let mut state = shared.borrow_mut();
+        if let Some(p) = state.previews.as_mut() {
+            if let Some(t) = p.live_poll.take() {
+                t.remove();
+            }
+            p.slots = slots;
+            p.refresh = Some(refresh);
+            p.live_poll = Some(live_poll);
         }
-        p.slots = slots;
-        p.refresh = Some(refresh);
-        p.live_poll = Some(live_poll);
     }
     popover.popup();
     capture_all(shared);
@@ -269,8 +275,11 @@ pub fn on_windows_changed(shared: &Shared) {
     if let Some(app) = app {
         // The icon buttons were rebuilt: the anchor is a stale widget now.
         let button = bar::button_for(shared, &app);
-        if let Some(p) = shared.borrow_mut().previews.as_mut() {
-            p.anchor = button.map(|b| b.upcast());
+        {
+            let mut state = shared.borrow_mut();
+            if let Some(p) = state.previews.as_mut() {
+                p.anchor = button.map(|b| b.upcast());
+            }
         }
         show(shared, &app);
     }
@@ -427,7 +436,8 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
     close.set_tooltip_text(Some("Close"));
     let (id, s) = (card.window, shared.clone());
     close.connect_clicked(move |_| {
-        if let Some(k) = &s.borrow().kwin {
+        let state = s.borrow();
+        if let Some(k) = &state.kwin {
             k.close(id);
         }
     });
@@ -479,7 +489,8 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
     let click = gtk::GestureClick::new();
     let (id, s) = (card.window, shared.clone());
     click.connect_released(move |_, _, _, _| {
-        if let Some(k) = &s.borrow().kwin {
+        let state = s.borrow();
+        if let Some(k) = &state.kwin {
             k.activate(id);
         }
         send(&s, Event::Click);

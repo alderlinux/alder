@@ -341,12 +341,12 @@ impl Browser {
         let shown: Rc<RefCell<Option<adw::Dialog>>> = Rc::default();
         let (this, closer) = (self.clone(), shown.clone());
         let child = widgets::confirm(&view, move |pressed| {
-            if let Some(ask) = slot.borrow_mut().take()
+            if let Some(ask) = slot.take()
                 && let Some(purge) = ask.answer(pressed)
             {
                 this.purge(purge);
             }
-            if let Some(dialog) = closer.borrow_mut().take() {
+            if let Some(dialog) = closer.take() {
                 dialog.force_close();
             }
         });

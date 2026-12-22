@@ -424,7 +424,8 @@ pub fn open_at(parent: &adw::ApplicationWindow, start: Option<Restore>) {
     cancel.connect_clicked(move |_| me.send(Event::CancelPressed));
     let me = Rc::clone(&dialog);
     primary.connect_clicked(move |_| {
-        let event = match me.state.borrow().step {
+        let step = me.state.borrow().step;
+        let event = match step {
             Step::Choose => Event::NextPressed,
             Step::Review => Event::RestorePressed,
             Step::Done => Event::DonePressed,

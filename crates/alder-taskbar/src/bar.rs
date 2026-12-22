@@ -316,12 +316,14 @@ fn task_button(
         tracing::debug!("click {}: {:?}", it.app, action);
         match action {
             ClickAction::Activate(w) => {
-                if let Some(k) = &s.borrow().kwin {
+                let state = s.borrow();
+                if let Some(k) = &state.kwin {
                     k.activate(w);
                 }
             }
             ClickAction::Minimize(w) => {
-                if let Some(k) = &s.borrow().kwin {
+                let state = s.borrow();
+                if let Some(k) = &state.kwin {
                     k.minimize(w);
                 }
             }
@@ -363,7 +365,8 @@ fn pager_widgets(entries: &[PagerEntry], names: bool, shared: &Shared) -> Vec<gt
                 b.set_valign(gtk::Align::Center);
                 let (id, s) = (e.id, shared.clone());
                 b.connect_clicked(move |_| {
-                    if let Some(k) = &s.borrow().kwin {
+                    let state = s.borrow();
+                    if let Some(k) = &state.kwin {
                         k.activate_desktop(id);
                     }
                 });
@@ -381,7 +384,8 @@ fn pager_widgets(entries: &[PagerEntry], names: bool, shared: &Shared) -> Vec<gt
                 b.set_tooltip_text(Some(&e.name));
                 let (id, s) = (e.id, shared.clone());
                 b.connect_clicked(move |_| {
-                    if let Some(k) = &s.borrow().kwin {
+                    let state = s.borrow();
+                    if let Some(k) = &state.kwin {
                         k.activate_desktop(id);
                     }
                 });

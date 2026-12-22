@@ -36,7 +36,8 @@ impl Notices {
                 let pane = driver.borrow().notices.take(key);
                 if show && let Some(id) = pane {
                     dispatch(&driver, Event::FocusPane(id));
-                    if let Some(window) = driver.borrow().window.upgrade() {
+                    let window = driver.borrow().window.upgrade();
+                    if let Some(window) = window {
                         window.present();
                     }
                 }
@@ -59,7 +60,8 @@ impl Notices {
             return;
         }
         let key = glib::uuid_string_random().to_string();
-        if let Some(old) = self.targets.borrow_mut().insert(id, key.clone()) {
+        let old = self.targets.borrow_mut().insert(id, key.clone());
+        if let Some(old) = old {
             app.withdraw_notification(&old);
         }
         let note = gio::Notification::new("Command finished");

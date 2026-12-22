@@ -340,68 +340,72 @@ impl Screen {
             });
         }
         let prior = self.view.replace(next);
-        if let Some(active) = self.active.borrow_mut().as_mut()
-            && let Some(view) = self.view.borrow().as_ref()
         {
-            let nav = view.sidebar.as_ref().map_err(Clone::clone)?;
-            if nav
-                .sections()
-                .iter()
-                .flat_map(|s| &s.rows)
-                .any(|r| r.id == active.selected)
+            let mut active = self.active.borrow_mut();
+            let view = self.view.borrow();
+            if let Some(active) = active.as_mut()
+                && let Some(view) = view.as_ref()
             {
-                if prior.as_ref().is_none_or(|old| old.footer != view.footer)
-                    && let Some(previous) = active.column.last_child()
+                let nav = view.sidebar.as_ref().map_err(Clone::clone)?;
+                if nav
+                    .sections()
+                    .iter()
+                    .flat_map(|s| &s.rows)
+                    .any(|r| r.id == active.selected)
                 {
-                    active.column.remove(&previous);
-                    active.column.append(&footer(&view.footer));
-                }
-                if prior
-                    .as_ref()
-                    .and_then(|old| old.sidebar.as_ref().ok())
-                    .is_none_or(|old| old != nav && !refresh_figures(&active.column, old, nav))
-                {
-                    let current = Sidebar::new(
-                        nav.label().clone(),
-                        nav.brand().cloned(),
-                        nav.sections().to_vec(),
-                        Some(active.selected.clone()),
-                    )?;
-                    let focused = prior
-                        .as_ref()
-                        .and_then(|v| v.sidebar.as_ref().ok())
-                        .and_then(|old| {
-                            stops(&active.column, old)
-                                .into_iter()
-                                .find(|(_, w)| w.has_focus())
-                                .map(|(id, _)| id)
-                        });
-                    active.column = self.sidebar(current, &view.footer);
-                    active.side.set_child(Some(&active.column));
-                    if let Some(id) = focused
-                        && let Some((_, button)) = stops(&active.column, nav)
-                            .into_iter()
-                            .find(|(key, _)| *key == id)
+                    if prior.as_ref().is_none_or(|old| old.footer != view.footer)
+                        && let Some(previous) = active.column.last_child()
                     {
-                        button.grab_focus();
+                        active.column.remove(&previous);
+                        active.column.append(&footer(&view.footer));
                     }
+                    if prior
+                        .as_ref()
+                        .and_then(|old| old.sidebar.as_ref().ok())
+                        .is_none_or(|old| old != nav && !refresh_figures(&active.column, old, nav))
+                    {
+                        let current = Sidebar::new(
+                            nav.label().clone(),
+                            nav.brand().cloned(),
+                            nav.sections().to_vec(),
+                            Some(active.selected.clone()),
+                        )?;
+                        let focused = prior
+                            .as_ref()
+                            .and_then(|v| v.sidebar.as_ref().ok())
+                            .and_then(|old| {
+                                stops(&active.column, old)
+                                    .into_iter()
+                                    .find(|(_, w)| w.has_focus())
+                                    .map(|(id, _)| id)
+                            });
+                        active.column = self.sidebar(current, &view.footer);
+                        active.side.set_child(Some(&active.column));
+                        if let Some(id) = focused
+                            && let Some((_, button)) = stops(&active.column, nav)
+                                .into_iter()
+                                .find(|(key, _)| *key == id)
+                        {
+                            button.grab_focus();
+                        }
+                    }
+                    if let Some(apps) = &active.apps {
+                        apps.update(view)?;
+                    }
+                    if let Some(page) = &active.processor {
+                        page.update(view)?;
+                    }
+                    if let Some(page) = &active.storage {
+                        page.update(view)?;
+                    }
+                    if let Some(page) = &active.network {
+                        page.update(view)?;
+                    }
+                    if let Some(page) = &active.page {
+                        page.update(view)?;
+                    }
+                    return Ok(());
                 }
-                if let Some(apps) = &active.apps {
-                    apps.update(view)?;
-                }
-                if let Some(page) = &active.processor {
-                    page.update(view)?;
-                }
-                if let Some(page) = &active.storage {
-                    page.update(view)?;
-                }
-                if let Some(page) = &active.network {
-                    page.update(view)?;
-                }
-                if let Some(page) = &active.page {
-                    page.update(view)?;
-                }
-                return Ok(());
             }
         }
         if self.choices.borrow().pending() {
@@ -415,7 +419,8 @@ impl Screen {
         let Some(window) = self.window.upgrade() else {
             return Ok(());
         };
-        let (side, title, content, tools) = if let Some(view) = self.view.borrow().as_ref() {
+        let view = self.view.borrow().clone();
+        let (side, title, content, tools) = if let Some(view) = view.as_ref() {
             let nav = view.sidebar.as_ref().map_err(Clone::clone)?;
             let id = selected
                 .or(nav.selected())

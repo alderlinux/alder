@@ -69,7 +69,7 @@ impl Window {
             &initial.view,
             move |query| {
                 if let Some(ui) = weak.upgrade()
-                    && let Some(session) = ui.quick.borrow().as_ref()
+                    && let Some(session) = { ui.quick.borrow().clone() }
                     && session.field.text() == query
                 {
                     session.query(&ui, query);
@@ -214,7 +214,8 @@ impl Window {
             if command != model::Command::None {
                 return Err(error.into());
             }
-            if let Some(id) = self.state.borrow().current() {
+            let current = self.state.borrow().current();
+            if let Some(id) = current {
                 self.seeds.borrow_mut().insert(id, text);
             }
             self.render(true);

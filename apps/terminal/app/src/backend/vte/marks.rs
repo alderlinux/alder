@@ -95,7 +95,8 @@ impl Ledger {
     }
 
     fn changed(&self) {
-        if let Some(queue) = self.refresh.borrow().as_ref() {
+        let refresh = self.refresh.borrow();
+        if let Some(queue) = refresh.as_ref() {
             queue();
         }
     }

@@ -233,7 +233,8 @@ impl OutlinePane {
                 return glib::ControlFlow::Continue;
             }
             pane.timer.take();
-            if let Some(active) = pane.active.borrow().as_ref()
+            let latest = pane.active.borrow().clone();
+            if let Some(active) = &latest
                 && let Some(view) = active.view.upgrade()
             {
                 let buffer = view.buffer();

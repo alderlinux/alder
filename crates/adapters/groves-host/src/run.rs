@@ -116,14 +116,18 @@ impl Service {
     fn publish(&self) {
         let now = self.host.borrow().entries();
         let before = self.published.replace(now.clone());
-        if let Some(served) = self.served.borrow().as_ref() {
-            served.announce(&snapshot::announcements(&before, &now));
+        {
+            let served = self.served.borrow();
+            if let Some(served) = served.as_ref() {
+                served.announce(&snapshot::announcements(&before, &now));
+            }
         }
         // Whatever a snapshot shows, a job's step included, advances its revision.
         let revision = self.host.borrow_mut().snapshot(Instant::now()).revision.0;
         let advanced = self.revision.replace(revision) != revision;
         if advanced {
-            if let Some(served) = self.served.borrow().as_ref() {
+            let served = self.served.borrow();
+            if let Some(served) = served.as_ref() {
                 served.announce_revision(revision);
             }
         }
@@ -142,8 +146,11 @@ impl Service {
             return;
         }
         self.code.set(code);
-        if let Some(served) = self.served.borrow_mut().as_mut() {
-            served.withdraw();
+        {
+            let mut served = self.served.borrow_mut();
+            if let Some(served) = served.as_mut() {
+                served.withdraw();
+            }
         }
         self.host.borrow_mut().begin_drain();
     }

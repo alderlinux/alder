@@ -306,8 +306,9 @@ impl Screen {
     }
 
     fn show_sound(&self, show: impl FnOnce(&sound_page::Live, &model::sound::Sound)) {
-        if let Some(live) = self.sound.live.borrow().as_ref()
-            && let Ok(view) = model::view(&self.state.borrow())
+        let live = self.sound.live.borrow();
+        if let Some(live) = live.as_ref()
+            && let Ok(view) = { model::view(&self.state.borrow()) }
             && let Body::Sound(page) = &view.body
         {
             show(live, page);

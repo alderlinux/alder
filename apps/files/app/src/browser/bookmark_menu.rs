@@ -217,7 +217,7 @@ impl Browser {
         let uri = mark.uri.clone();
         let own = mark.path.name().map(ToString::to_string);
         let finish: Rc<dyn Fn(&alder_view::ActionId)> = Rc::new(move |pressed| {
-            if let Some(dialog) = closer.borrow_mut().take() {
+            if let Some(dialog) = closer.take() {
                 dialog.force_close();
             }
             if pressed.as_str() == "bookmark-rename-ok" {

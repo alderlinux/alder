@@ -58,6 +58,8 @@ jobs:
         run: cargo xtask logging --deny
       - name: Only the crates in rings.toml [spawn] start a process
         run: cargo xtask spawn --deny
+      - name: No RefCell borrow lasts through an if let, while let, match or for (#1486)
+        run: cargo xtask borrows --deny
       - name: No literal colour, radius, duration or font (design/taste-allow.toml only shrinks)
         run: cargo xtask taste tokens
       - name: Every icon name is in Alder's set (tools/xtask/icons-allow.toml only shrinks) and the self-check

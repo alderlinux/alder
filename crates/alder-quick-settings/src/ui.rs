@@ -482,7 +482,8 @@ impl Panel {
             ),
         ];
         let mut tiles = Vec::new();
-        for wanted in self.tiles.borrow().iter() {
+        let order = self.tiles.borrow().clone();
+        for wanted in &order {
             if let Some(at) = all.iter().position(|t| t.0 == *wanted) {
                 let (_, tile, switch) = all.remove(at);
                 tiles.push((tile, switch));

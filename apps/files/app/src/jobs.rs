@@ -188,7 +188,7 @@ impl Host {
             return Err("Sample files cannot be changed.".into());
         }
         if matches!(request.op, JobOp::Copy | JobOp::Move)
-            && let Some(reason) = devices::refusal(&self.list.borrow(), &request.destination)
+            && let Some(reason) = { devices::refusal(&self.list.borrow(), &request.destination) }
         {
             return Err(reason);
         }

@@ -361,7 +361,8 @@ impl Browser {
     }
 
     fn view(&self) -> Result<Box<BrowserView>, String> {
-        match model::view(&self.state.borrow()).map_err(|e| e.to_string())? {
+        let view = model::view(&self.state.borrow()).map_err(|e| e.to_string())?;
+        match view {
             WindowView::Browser(v) => Ok(v),
             WindowView::Empty(_) => Err("no path in browser".into()),
         }
@@ -590,7 +591,8 @@ impl Browser {
     }
 
     fn cancel_handoff(&self) {
-        if let Some(pending) = self.pending.borrow().as_ref() {
+        let pending = self.pending.borrow();
+        if let Some(pending) = pending.as_ref() {
             pending.cancelled.store(true, Ordering::Release);
         }
     }
@@ -962,7 +964,8 @@ impl Browser {
                 this.act(act);
             }
         });
-        if let Some(label) = self.status.borrow().as_ref() {
+        let status = self.status.borrow().clone();
+        if let Some(label) = status {
             label.set_label(view.status.as_ref().map_or("", Text::as_str));
         }
         self.jobs_ui.sync(&view, &act);
@@ -1157,12 +1160,12 @@ impl Browser {
         let shown: Rc<RefCell<Option<adw::Dialog>>> = Rc::default();
         let (this, closer) = (self.clone(), shown.clone());
         let child = widgets::confirm(&view, move |pressed| {
-            if let Some(ask) = slot.borrow_mut().take()
+            if let Some(ask) = slot.take()
                 && let Some(request) = ask.answer(pressed)
             {
                 this.start(&request);
             }
-            if let Some(dialog) = closer.borrow_mut().take() {
+            if let Some(dialog) = closer.take() {
                 dialog.force_close();
             }
         });
@@ -1197,7 +1200,7 @@ impl Browser {
         let shown: Rc<RefCell<Option<adw::Dialog>>> = Rc::default();
         let (this, closer, typed, target) = (self.clone(), shown.clone(), entry.clone(), path);
         let finish: Rc<dyn Fn(&alder_view::ActionId)> = Rc::new(move |pressed| {
-            if let Some(dialog) = closer.borrow_mut().take() {
+            if let Some(dialog) = closer.take() {
                 dialog.force_close();
             }
             if pressed.as_str() != "rename-ok" {
@@ -1248,7 +1251,8 @@ impl Browser {
             let why = live(&entry.text());
             field_note.set_label(why.as_deref().unwrap_or(""));
             field_note.set_visible(why.is_some());
-            if let Some(button) = button.borrow().as_ref() {
+            let button = button.borrow().clone();
+            if let Some(button) = button {
                 button.set_sensitive(why.is_none());
             }
         });

@@ -696,14 +696,12 @@ fn the_fake_admin_conforms() {
             self.0.borrow_mut().signal(pid, s, k)
         }
     }
-    let read = |name: &str| match cell
-        .borrow()
-        .service
-        .tree
-        .node(&["alder-conformance", name])
-    {
-        Some(Node::File { bytes, .. }) => Some(bytes.clone()),
-        _ => None,
+    let read = |name: &str| {
+        let harness = cell.borrow();
+        match harness.service.tree.node(&["alder-conformance", name]) {
+            Some(Node::File { bytes, .. }) => Some(bytes.clone()),
+            _ => None,
+        }
     };
     assert_eq!(conformance::admin(&mut Shared(&cell), read), Ok(()));
 }

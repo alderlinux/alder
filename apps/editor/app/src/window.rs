@@ -812,16 +812,15 @@ impl Window {
             banner_for(strip, read_only).map(|b| (id, b))
         }) else {
             if let Some((id, strip)) = current
-                && let Some(banner) = self.persist.borrow().failed_banner(
-                    &self.state.borrow(),
-                    id,
-                    strip.name.as_str(),
+                && let Some(banner) = {
                     // Before the page is built, its text is the one it will be seeded with.
-                    &self
+                    let text = self
                         .text_of(id)
                         .or_else(|| self.seeds.borrow().get(&id).cloned())
-                        .unwrap_or_default(),
-                )
+                        .unwrap_or_default();
+                    let persist = self.persist.borrow();
+                    persist.failed_banner(&self.state.borrow(), id, strip.name.as_str(), &text)
+                }
             {
                 self.show_failed(id, strip.name.as_str(), &banner);
                 return;
@@ -933,7 +932,8 @@ impl Window {
     }
 
     fn render(self: &Rc<Self>, focus: bool) {
-        let (tabs, strip) = match model::view(&self.state.borrow()) {
+        let view = model::view(&self.state.borrow());
+        let (tabs, strip) = match view {
             Ok(WindowView::Documents { tabs, strip }) => (tabs, Some(strip)),
             Ok(WindowView::Empty(_)) => (Vec::new(), None),
             Err(error) => {

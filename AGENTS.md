@@ -147,6 +147,7 @@ cargo tauten check                  # needs cargo-tauten 0.9.1 and Rust 1.98.0 (
 cargo deny check
 cargo xtask graph                   # the ring rules; any finding fails
 cargo xtask spawn --deny            # only [spawn] crates start a process
+cargo xtask borrows --deny          # no RefCell borrow alive through an if let, match or loop
 cargo xtask logging --deny          # no println!/eprintln!/dbg! outside the entry points
 cargo xtask taste tokens            # no literal colour, radius, duration or font
 cargo xtask claims                  # the claim bookkeeping of docs/verification.md

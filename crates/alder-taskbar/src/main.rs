@@ -132,7 +132,8 @@ fn activate(application: &gtk::Application) {
         Err(e) => tracing::warn!("window list unavailable: {e}"),
     }
     bar::refresh(&shared);
-    if let Some(b) = &shared.borrow().bar {
+    let bar = shared.borrow().bar.clone();
+    if let Some(b) = bar {
         b.present();
     }
     open_menu_for_shot(&shared);

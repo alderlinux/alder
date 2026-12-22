@@ -350,11 +350,11 @@ pub(crate) fn present(
             // Stabilise the entry caret, just as replay does for the VTE cursor.
             window.settings().set_gtk_cursor_blink(false);
         }
-        if options.show_search
-            && search_action(&driver, Action::Open)
-            && let Some(search) = &driver.borrow().search
-        {
-            search.replay(model::fixtures::SEARCH_OPEN);
+        if options.show_search && search_action(&driver, Action::Open) {
+            let ui = driver.borrow();
+            if let Some(search) = &ui.search {
+                search.replay(model::fixtures::SEARCH_OPEN);
+            }
         }
         return Ok(Rc::downgrade(&driver));
     }

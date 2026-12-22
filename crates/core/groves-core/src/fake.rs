@@ -440,7 +440,8 @@ struct ModelGuard {
 
 impl Drop for ModelGuard {
     fn drop(&mut self) {
-        if let Some(m) = self.inner.borrow_mut().model.as_mut() {
+        let mut inner = self.inner.borrow_mut();
+        if let Some(m) = inner.model.as_mut() {
             m.watchers.retain(|(i, _)| *i != self.id);
         }
     }

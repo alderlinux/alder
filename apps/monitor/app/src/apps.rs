@@ -264,11 +264,11 @@ impl Page {
             .step(Event::Sample(self.data.borrow().as_ref()));
         self.draw()?;
         if let Some(key) = focus
-            && let Some(group) = self.groups.borrow().get(&key)
+            && let Some(toggle) = { self.groups.borrow().get(&key).map(|g| g.toggle.clone()) }
         {
             // The page may not be attached yet. GTK scrolls the focused
             // button into view once the new rows have been allocated.
-            let button = group.toggle.downgrade();
+            let button = toggle.downgrade();
             libadwaita::glib::idle_add_local_once(move || {
                 if let Some(button) = button.upgrade()
                     && button.has_css_class("selected")
@@ -285,8 +285,9 @@ impl Page {
         self.choices.borrow_mut().show(key.clone());
         self.search.set_text("");
         self.redraw();
-        if let Some(group) = self.groups.borrow().get(&key) {
-            group.toggle.grab_focus();
+        let toggle = self.groups.borrow().get(&key).map(|g| g.toggle.clone());
+        if let Some(toggle) = toggle {
+            toggle.grab_focus();
         }
     }
 

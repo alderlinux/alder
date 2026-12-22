@@ -1,4 +1,5 @@
 mod affected;
+mod borrows;
 mod claims;
 mod config_defaults;
 mod config_docs;
@@ -55,6 +56,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         return run_spawn(flags);
     }
     if let Some((cmd, flags)) = args.split_first()
+        && cmd == "borrows"
+    {
+        return run_borrows(flags);
+    }
+    if let Some((cmd, flags)) = args.split_first()
         && cmd == "logging"
     {
         return run_logging(flags);
@@ -62,7 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask icons [--self-check] | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | config-defaults [--check] | config-docs [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask icons [--self-check] | cargo xtask taste tokens | borrows [--deny] | logging [--deny] | spawn [--deny] | config-defaults [--check] | config-docs [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([
@@ -99,6 +105,28 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err(format!("{} architecture finding(s)", findings.len()).into());
         }
         println!("no architecture findings");
+    }
+    Ok(())
+}
+
+/// Reports `RefCell` borrows that last through a block.
+fn run_borrows(flags: &[String]) -> Result<(), Box<dyn Error>> {
+    let deny = match flags {
+        [] => false,
+        [flag] if flag == "--deny" => true,
+        _ => return Err("usage: cargo xtask borrows [--deny]".into()),
+    };
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sites = borrows::find(&fs::canonicalize(root)?)?;
+    for site in &sites {
+        println!(
+            "{}:{}: a RefCell borrow lasts through this `{}`; take the value out with `let` first",
+            site.file, site.line, site.statement
+        );
+    }
+    println!("{} held borrow(s)", sites.len());
+    if deny && !sites.is_empty() {
+        return Err("a RefCell borrow lasts through a block".into());
     }
     Ok(())
 }

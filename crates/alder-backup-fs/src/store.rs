@@ -170,12 +170,12 @@ impl FsStore {
                 .ok()
                 .and_then(|r| Path::parse(&format!("/{}", r.to_string_lossy())).ok())
         };
-        if let Some(first) = skipped
+        let first = skipped
             .borrow()
             .iter()
             .filter_map(|s| inside(StdPath::new(s)))
-            .min()
-        {
+            .min();
+        if let Some(first) = first {
             return Err(Fault::NotReadable(first));
         }
         let blocked = listing

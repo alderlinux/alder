@@ -127,16 +127,20 @@ impl State {
     }
 
     fn file_for(&self, mood: Mood) -> PathBuf {
-        match &*self.source.borrow() {
+        let source = self.source.borrow();
+        match &*source {
             Source::Pinned(file) => file.clone(),
             Source::Moods { dir, .. } => dir.join(format!("fen-{mood}.svg")),
         }
     }
 
     fn first_mood(&self) -> Mood {
-        let choice = match &*self.source.borrow() {
-            Source::Moods { choice, .. } => Some(*choice),
-            Source::Pinned(_) => None,
+        let choice = {
+            let source = self.source.borrow();
+            match &*source {
+                Source::Moods { choice, .. } => Some(*choice),
+                Source::Pinned(_) => None,
+            }
         };
         choice.map_or(Mood::Dawn, |c| self.mood(c))
     }
@@ -187,7 +191,8 @@ impl State {
     /// Put an already decoded picture on every stack; the fade is then only compositing.
     fn apply(&self, epoch: u32, mood: Mood, texture: &gdk::Texture) {
         *self.current.borrow_mut() = Some((epoch, mood, texture.clone()));
-        for stack in self.stacks.borrow().iter() {
+        let stacks = self.stacks.borrow().clone();
+        for stack in &stacks {
             Self::add_picture(stack, epoch, mood, texture);
             // Drop the pictures that have faded out, so only one 3840 x 2400 picture is held.
             let stack = stack.clone();
@@ -219,9 +224,12 @@ impl State {
 
     /// Re-read the clock and zone, and change the picture if the mood moved.
     fn evaluate(self: &Rc<Self>) {
-        let choice = match &*self.source.borrow() {
-            Source::Moods { choice, .. } => *choice,
-            Source::Pinned(_) => return,
+        let choice = {
+            let source = self.source.borrow();
+            match &*source {
+                Source::Moods { choice, .. } => *choice,
+                Source::Pinned(_) => return,
+            }
         };
         let mood = self.mood(choice);
         if self.shown.get() != Some(mood) {
