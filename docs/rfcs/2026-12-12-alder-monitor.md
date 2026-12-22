@@ -21,6 +21,8 @@ blocked_on: []
 
 **Storage (#1092).** The page has the transfer chart, the mounted drives with used and free space, and the programs writing the most. "Mounted drives" is the volume holding the user's files and whatever is mounted under `/run/media`, `/media`, `/mnt` or `/var/mnt`. Neither Monitor nor any other app is told that a disk the system or home depends on can be ejected (#1429). The category split, drive health and the longer ranges are #1428. Monitor ejects nothing.
 
+**Network (#1093).** The page charts one connection at a time, each from its own interface's counters, with a menu when there are several. It names the connection's kind and the Wi-Fi network; signal, link speed, address and today wait for a shared source (#1438). Apps and groves using the network are listed in samples only, per question 4.
+
 ## Summary and motivation
 
 Monitor (`dev.alderlinux.Monitor`) is Alder's system monitor: a GTK 4 and libadwaita app in Rust that shows what the computer is doing, who is doing it, and lets a person end what is stuck. Its one idea is that **a grove is listed like an app**: with its own totals, the limits Groves set, and the real processes inside it. Tracking issue: [#288](https://github.com/alderlinux/alder/issues/288). The architecture is the [monorepo and app architecture RFC](https://github.com/alderlinux/alder/pull/299)'s; this RFC does not restate it.

@@ -193,3 +193,24 @@ Sample data. Differences from 14l and 14r:
 1 GB files: the write showed on the chart and `dd` was listed. Capacity and
 free space matched `df` for `/var`. The Files window was not compared, and no
 removable drive or second disk was attached.
+
+## Network · #1093
+
+`network-connected` and `network-several` in both schemes are sample data.
+Differences from 14i:
+
+- One figure, Connection. Signal, link speed, address and today have no shared
+  source yet (#1438).
+- The header gives the two rates, not who shares them. There is no note under
+  the chart, and 1 hour and 1 day are not selectable.
+- The axis is labelled with its unit and has one guide line.
+- The groves carry their own monograms and no line about what they are doing;
+  System has no description. The sample's second grove, `work`, is listed.
+- The app list exists only in samples: nothing without privilege measures
+  network use by app.
+
+With several connections the figure is a menu (`network-several`), which 14i
+does not draw. Which connection is shown first is the one that has moved the
+most since boot, and the kind (Wi-Fi, Wired) is read from the interface's name.
+Container and virtual-machine interfaces are left out by name. An interface
+replaced under the same name with a higher counter cannot be told apart.

@@ -76,6 +76,9 @@ impl Style {
 .monitor .drive .alder-segbar {{ margin-top: {sm}px; }}
 .monitor .drive-figures {{ margin-left: {block}px; }}
 .monitor .writer .alder-tag {{ margin-left: {sm}px; }}
+.monitor .network-figures {{ margin-top: {pad}px; }}
+.monitor .network-head {{ margin: {pad}px {pad}px {sm}px; }}
+.monitor .network-head .column {{ min-width: {figure}px; }}
 .monitor .drive-key {{ margin-top: {sm}px; }}
 .monitor .drive-key .key {{ margin-right: {pad}px; }}
 .monitor .stats {{ margin: {pad}px 0; }}

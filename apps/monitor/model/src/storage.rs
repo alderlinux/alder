@@ -159,7 +159,7 @@ fn writers(r: &Readings, accounts: &Accounts) -> Result<Vec<Writer>, ViewError> 
 
 /// The first of 1, 2, 5, 10, 20, ... MB/s that holds the peak, so an idle
 /// minute still has a scale and the ticks are round.
-fn axis(peak: u64) -> u64 {
+pub(crate) fn axis(peak: u64) -> u64 {
     std::iter::successors(Some(1_000_000u64), |d| d.checked_mul(10))
         .flat_map(|d| [1, 2, 5].map(|step| d.saturating_mul(step)))
         .find(|&top| top >= peak)

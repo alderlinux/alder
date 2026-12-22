@@ -10,6 +10,7 @@ pub mod fixtures;
 pub use directory::Directory;
 mod groups;
 pub mod link;
+pub mod network;
 mod overview;
 pub mod processor;
 mod readings;
