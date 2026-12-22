@@ -80,8 +80,9 @@ Open GNOME apps follow light and dark at once and take a new accent when reopene
 | [live-fallback.png](live-fallback.png) | Mouse & Touchpad in the dev VM | none |
 
 In the dev VM (`alder-settings` copied in, as above): the settings-folder row opened Files at
-`~/.config/alder`; the Mouse & Touchpad row opened both its modules; each of the twelve mapped
-modules was started with `kcmshell6` and was still running after five seconds. Sharing, Printers,
+`~/.config/alder`; the Mouse & Touchpad row opened both its modules; each of the eleven mapped
+modules was started with `kcmshell6` and was still running after five seconds. Sound has its own
+page since #416, so it is not one of them. Sharing, Printers,
 Desk & Taskbar, Backup, System Updates and Firmware have no KDE module in the image and say they
 are not written yet.
 
