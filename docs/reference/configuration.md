@@ -64,7 +64,7 @@ file = ""
 
 ```toml
 [taskbar]
-pins = ["dev.alderlinux.Files", "dev.alderlinux.Terminal", "dev.alderlinux.Editor", "systemsettings"]
+pins = ["dev.alderlinux.Files", "dev.alderlinux.Terminal", "dev.alderlinux.Editor", "dev.alderlinux.Settings"]
 grid_button = true
 pager_names = false
 battery_percent = false
@@ -89,7 +89,7 @@ snapping = true
 
 | Key | Type | Default | What it does | Earlier names |
 | --- | --- | --- | --- | --- |
-| `taskbar.pins` | list of application id | `["dev.alderlinux.Files", "dev.alderlinux.Terminal", "dev.alderlinux.Editor", "systemsettings"]` | The apps pinned to the taskbar, in order, by application id. |  |
+| `taskbar.pins` | list of application id | `["dev.alderlinux.Files", "dev.alderlinux.Terminal", "dev.alderlinux.Editor", "dev.alderlinux.Settings"]` | The apps pinned to the taskbar, in order, by application id. |  |
 | `taskbar.grid_button` | true or false | `true` | Whether the taskbar has the grid button that opens the full-screen grid of every app. |  |
 | `taskbar.pager_names` | true or false | `false` | Whether the taskbar's pager names every workspace instead of showing the others as dots. |  |
 | `taskbar.battery_percent` | true or false | `false` | Whether the taskbar shows the battery's percentage beside its glyph. |  |

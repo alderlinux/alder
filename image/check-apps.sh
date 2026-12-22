@@ -5,7 +5,12 @@
 # What cannot be seen without a boot (the Flatpaks arriving) is checked by image/vm/drill.sh.
 set -euo pipefail
 img=${1:?usage: check-apps.sh <image>}
-podman run --rm "$img" bash -euc '
+# The KDE modules Settings opens for the pages Alder has not written, from the model's own list
+# (#1403), so the two cannot drift.
+pages="$(dirname "$0")/../apps/settings/model/src/pages.rs"
+modules=$(sed -n 's/.*Home::Module("\([^"]*\)").*/\1/p' "$pages" | tr " " "\n" | sort -u | tr "\n" " ")
+[[ -n "${modules// /}" ]] || { echo "apps check: no modules read from $pages" >&2; exit 1; }
+podman run --rm -e SETTINGS_MODULES="$modules" "$img" bash -euc '
   fail() { echo "apps check: $*" >&2; exit 1; }
   # Alder ships no Ghostty (owner decision, 12 December 2026): nothing of it, of its Zig build, or of the
   # things that existed only for it may be in the image, and no shortcut may point at a missing app.
@@ -63,9 +68,22 @@ podman run --rm "$img" bash -euc '
   systemd-analyze verify /usr/lib/systemd/system/alder-flatpak-preinstall.service
   systemctl is-enabled flatpak-add-fedora-repos.service 2>&1 | grep -qE "^masked" || fail "Fedora Flatpak remotes would be added at boot"
   flatpak remotes --system | grep -q flathub || fail "Flathub is not configured system-wide"
+  # Settings (#1403): the binary, its launcher, icon and bus service, and every KDE module a page of
+  # its falls back to. KDE System Settings stays installed for those, out of the launchers.
+  test -x /usr/bin/alder-settings || fail "no alder-settings"
+  grep -q "^Exec=alder-settings$" /usr/share/applications/dev.alderlinux.Settings.desktop || fail "Settings has no launcher"
+  grep -q "^Exec=/usr/bin/alder-settings --gapplication-service" /usr/share/dbus-1/services/dev.alderlinux.Settings.service || fail "Settings has no bus service"
+  test -f /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Settings.svg || fail "Settings has no icon"
+  ! ldd /usr/bin/alder-settings | grep -q "not found" || fail "alder-settings misses a library: $(ldd /usr/bin/alder-settings | grep "not found")"
+  listed=$(HOME=/tmp QT_QPA_PLATFORM=offscreen kcmshell6 --list 2>/dev/null) || fail "kcmshell6 cannot list its modules"
+  for m in $SETTINGS_MODULES; do
+    grep -qE "^$m +- " <<<"$listed" || fail "Settings opens $m, which is not installed"
+  done
+  grep -q "^NoDisplay=true" /usr/share/applications/systemsettings.desktop || fail "KDE System Settings is shown in the launcher"
+  grep -q "\"dev.alderlinux.Settings\"\]" /usr/share/alder/defaults/desk.toml || fail "Settings is not pinned by default"
   # Every app icon Alder installs is listed in hicolor'"'"'s cache, or a stale cache hides it (#1302). Alder
-  # Settings and Monitor are not in the image yet.
-  for a in Files Terminal Editor Groves Welcome; do
+  # Monitor is not in the image yet.
+  for a in Files Terminal Editor Groves Settings Welcome; do
     test /usr/share/icons/hicolor/icon-theme.cache -nt /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.$a.svg || fail "icon cache is older than the $a icon"
     grep -aq "dev.alderlinux.$a" /usr/share/icons/hicolor/icon-theme.cache || fail "icon cache does not list the $a icon"
   done
@@ -87,7 +105,7 @@ podman run --rm "$img" bash -euc '
   # geoclue needs an agent outside GNOME Shell: its demo agent autostarts, and not only under GNOME.
   grep -q "^Exec=/usr/libexec/geoclue-2.0/demos/agent" /etc/xdg/autostart/geoclue-demo-agent.desktop || fail "no geoclue agent autostart"
   ! grep -qE "^OnlyShowIn=" /etc/xdg/autostart/geoclue-demo-agent.desktop || fail "the geoclue agent is limited to some desktops"
-  # ...nothing of what the owner left out (Files, Editor and Monitor wait for the Alder apps), and no KDE launcher but Settings in the launchers.
+  # ...nothing of what the owner left out (Files, Editor and Monitor wait for the Alder apps), and no KDE launcher in the launchers.
   for pkg in gnome-software gnome-tweaks refine gnome-shell gnome-shell-extension-prefs gnome-extensions-app \
       gnome-console gnome-terminal gnome-system-monitor ptyxis nautilus gnome-text-editor kate konsole dolphin gwenview okular ark kcalc; do
     ! rpm -q "$pkg" >/dev/null 2>&1 || fail "$pkg is installed"

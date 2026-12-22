@@ -8,6 +8,7 @@ use std::rc::Rc;
 use alder_appearance_core::{
     Carryover, Inputs, KdeFile, Plan, Preference, Root, Style, decide_all, plan, set_keys,
 };
+use alder_apps::door::{Door, DoorApp, SettingsPage};
 use alder_config::areas::appearance;
 use alder_config::{
     Config, ConfigStore, Diagnostic, Key, Origin, Severity, Source, StoreError, Value,
@@ -801,14 +802,62 @@ pub fn ask(what: &str, value: &str) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// Open Settings, for the notification's action.
+/// Open Settings at Appearance, for the notification's action.
+///
+/// Through the bus and not by starting the program: this unit has no display, and what the bus
+/// activates gets the session's environment.
 pub fn open_settings() {
-    background("systemsettings", &["kcm_colors"]);
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return;
+    };
+    conn.call(
+        Some(DoorApp::Settings.bus_name()),
+        "/dev/alderlinux/Settings",
+        "org.freedesktop.Application",
+        "ActivateAction",
+        Some(&open_appearance()),
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+        |answer| {
+            if let Err(e) = answer {
+                tracing::warn!("opening Settings: {e}");
+            }
+        },
+    );
+}
+
+/// `ActivateAction("open", [<the door's words>], {})`.
+fn open_appearance() -> glib::Variant {
+    let words: Vec<String> = SettingsPage::parse("appearance")
+        .map(|page| Door::Settings(page).to_args())
+        .unwrap_or_default()
+        .iter()
+        .map(|w| w.to_string_lossy().into_owned())
+        .collect();
+    (
+        "open",
+        vec![words.to_variant()],
+        glib::VariantDict::new(None),
+    )
+        .to_variant()
 }
 
 #[cfg(test)]
 mod signal_tests {
     use super::*;
+
+    #[test]
+    fn the_notices_button_activates_the_open_action_at_appearance() {
+        let call = open_appearance();
+        assert_eq!(call.type_().as_str(), "(sava{sv})");
+        let words = call.child_value(1).child_value(0).as_variant();
+        assert_eq!(
+            words.and_then(|v| v.get::<Vec<String>>()),
+            Some(vec!["--page".to_owned(), "appearance".to_owned()])
+        );
+    }
 
     #[test]
     fn properties_changed_has_the_standard_signature() {

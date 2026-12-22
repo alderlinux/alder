@@ -58,6 +58,17 @@ pub enum Launch {
     OpenUrl(Url),
 }
 
+impl Launch {
+    /// What a "… settings" control starts (#1403): Alder Settings at the page that stands for the
+    /// KDE module `module`, or the module itself when Settings has no such page.
+    pub fn settings_for(module: &str) -> Self {
+        crate::door::settings_page_for(module).map_or_else(
+            || Self::Activate(AppId::new(module)),
+            |page| Self::Door(crate::door::Door::Settings(page)),
+        )
+    }
+}
+
 /// One step of a plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {

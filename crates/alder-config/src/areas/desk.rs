@@ -29,7 +29,7 @@ pub static PINS: Key = Key {
         "dev.alderlinux.Files",
         "dev.alderlinux.Terminal",
         "dev.alderlinux.Editor",
-        "systemsettings",
+        "dev.alderlinux.Settings",
     ]),
     description: "The apps pinned to the taskbar, in order, by application id.",
     earlier: &[],

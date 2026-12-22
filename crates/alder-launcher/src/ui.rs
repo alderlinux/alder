@@ -1171,7 +1171,13 @@ fn apply(s: &mut State, ev: Event) {
 fn launch(desktop_id: &str) {
     let id = desktop_id.trim_end_matches(".desktop");
     let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
-    if let Err(e) = launcher.launch(&Launch::Activate(alder_domain::AppId::new(id))) {
+    // A settings page found by searching opens in Settings, like every other way in.
+    let what = if id.starts_with("kcm_") {
+        Launch::settings_for(id)
+    } else {
+        Launch::Activate(alder_domain::AppId::new(id))
+    };
+    if let Err(e) = launcher.launch(&what) {
         tracing::warn!("launch {desktop_id}: {e}");
     }
 }

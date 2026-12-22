@@ -12,7 +12,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use alder_apps::open::{Launch, Launcher};
-use alder_domain::AppId;
 use alder_shell_model::calendar::{self, Facts, Month, Spill};
 use alder_shell_model::notify::{
     EARLIER_AFTER_SECS, Group, Notification, Notifications, Urgency, age_label, body_markup,
@@ -86,7 +85,7 @@ fn facts(m: Month) -> Facts {
 
 fn open_notification_settings() {
     let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
-    let page = Launch::Activate(AppId::new("kcm_notifications"));
+    let page = Launch::settings_for("kcm_notifications");
     if let Err(e) = launcher.launch(&page) {
         tracing::warn!(error = %e, "could not open the notification settings");
     }
