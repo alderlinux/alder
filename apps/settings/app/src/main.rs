@@ -4,6 +4,9 @@
 //!
 //! `alder-settings [--scheme system|light|dark] [--page <id>]`; with the `fixture` feature also
 //! `--fixture <name>`.
+//!
+//! `--page` is the app's door (#481, `alder_apps::door`). The app is single-instance: a second
+//! launch hands its door to the running window, as does the `open` action with the same words.
 
 mod machine;
 mod pages;
@@ -13,70 +16,88 @@ mod sound_page;
 mod style;
 mod window;
 
+use std::ffi::OsString;
+
+use alder_apps::door::DoorApp;
 use alder_config_gio::Store;
 use alder_settings_model as model;
 use alder_tokens::Tokens;
 use alder_ui::AppScheme;
-use libadwaita::glib::ExitCode;
+use libadwaita::glib::{ExitCode, VariantTy};
 use libadwaita::prelude::*;
-use libadwaita::{self as adw, gtk};
+use libadwaita::{self as adw, gio, gtk};
+use std::rc::Rc;
 
-const APP_ID: &str = "dev.alderlinux.Settings";
+const APP_ID: &str = DoorApp::Settings.bus_name();
 const USAGE: &str = "usage: alder-settings [--scheme system|light|dark] [--page <id>]";
 
 /// What the command line asked for.
 struct Options {
     scheme: AppScheme,
-    /// The page to open on.
-    page: Option<model::Page>,
+    /// Started by the bus, with no window to show yet.
+    service: bool,
+    /// What is left for the door to read.
+    door: Vec<OsString>,
     #[cfg(feature = "fixture")]
     fixture: Option<String>,
 }
 
-fn parse(args: &[String]) -> Result<Options, String> {
+fn parse(args: &[OsString]) -> Result<Options, String> {
     let mut scheme = AppScheme::System;
-    let mut page = None;
+    let mut service = false;
+    let mut door = Vec::new();
     #[cfg(feature = "fixture")]
     let mut fixture = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
-        match arg.as_str() {
-            "--scheme" => {
-                scheme = match it.next().map(String::as_str) {
+        match arg.to_str() {
+            Some("--scheme") => {
+                scheme = match it.next().and_then(|v| v.to_str()) {
                     Some("system") => AppScheme::System,
                     Some("light") => AppScheme::Light,
                     Some("dark") => AppScheme::Dark,
                     other => return Err(format!("--scheme: unknown scheme {other:?}")),
                 }
             }
-            "--page" => {
-                let id = it.next().ok_or("--page: missing name")?;
-                page = Some(
-                    model::Page::from_id(id)
-                        .ok_or_else(|| format!("--page: unknown page {id:?}"))?,
-                );
-            }
             #[cfg(feature = "fixture")]
-            "--fixture" => {
-                let name = it.next().ok_or("--fixture: missing name")?;
+            Some("--fixture") => {
+                let name = it
+                    .next()
+                    .and_then(|v| v.to_str())
+                    .ok_or("--fixture: missing name")?;
                 if model::fixtures::named(name).is_none() {
                     return Err(format!("--fixture: unknown fixture {name:?}"));
                 }
-                if fixture.replace(name.clone()).is_some() {
+                if fixture.replace(name.to_owned()).is_some() {
                     return Err("--fixture: specify only one fixture".into());
                 }
             }
-            // The bus starts the app with this; GApplication reads it, not us.
-            "--gapplication-service" => {}
-            other => return Err(format!("unknown argument {other:?}")),
+            // The bus starts the app with this.
+            Some("--gapplication-service") => service = true,
+            // Flag and value stay together; only the shared parser says what they mean.
+            _ => {
+                door.push(arg.clone());
+                door.extend(it.next().cloned());
+            }
         }
     }
     Ok(Options {
         scheme,
-        page,
+        service,
+        door,
         #[cfg(feature = "fixture")]
         fixture,
     })
+}
+
+/// The event a door asks for. A door that is refused is reported and ignored.
+fn knock(args: &[OsString]) -> Option<model::Event> {
+    if args.is_empty() {
+        return None;
+    }
+    model::door::read(args)
+        .inspect_err(|error| tracing::warn!(%error, "ignoring the door"))
+        .ok()
 }
 
 /// The first state and the store it came from: a fixture's, or what the machine's files say.
@@ -90,10 +111,6 @@ fn first(options: &Options) -> (model::State, Option<Store>) {
     let store = Store::open();
     let home = std::env::var("HOME").unwrap_or_default();
     let (state, _) = model::step(model::State::new(home), model::report(&store));
-    let state = match options.page {
-        Some(page) => model::step(state, model::Event::Select(page)).0,
-        None => state,
-    };
     (state, Some(store))
 }
 
@@ -139,9 +156,88 @@ fn register_app_icons() {
     }
 }
 
+/// Shows the window, at the door's page if one was given: the open window if there is one.
+fn present(app: &adw::Application, options: &Options, event: Option<model::Event>) {
+    if let Some(window) = app.active_window() {
+        if let Some(event) = event {
+            window::deliver(event);
+        }
+        window.present();
+        return;
+    }
+    let tokens = match Tokens::load() {
+        Ok(tokens) => tokens,
+        Err(error) => {
+            tracing::error!(%error, "cannot load the tokens");
+            return;
+        }
+    };
+    alder_ui::install_app_stylesheet(options.scheme);
+    #[cfg(feature = "fixture")]
+    if options.fixture.is_some() {
+        alder_ui::widgets::register_dev_icons();
+        register_app_icons();
+    }
+    install_style(&tokens);
+    let (mut state, store) = first(options);
+    if let Some(event) = event {
+        // The window asks for what the page needs once it is up.
+        state = model::step(state, event).0;
+    }
+    if let Err(error) = window::open(app, state, store, tokens) {
+        tracing::error!(%error, "cannot draw Settings");
+    }
+}
+
+fn application(options: Options) -> adw::Application {
+    let mut flags =
+        gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN;
+    #[cfg(feature = "fixture")]
+    if options.fixture.is_some() {
+        flags |= gio::ApplicationFlags::NON_UNIQUE;
+    }
+    if options.service {
+        flags |= gio::ApplicationFlags::IS_SERVICE;
+    }
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(flags)
+        .build();
+    let options = Rc::new(options);
+    let activate = Rc::clone(&options);
+    app.connect_activate(move |app| present(app, &activate, None));
+
+    // A second launch's words arrive here, in the running app.
+    let command = Rc::clone(&options);
+    app.connect_command_line(move |app, line| {
+        let args: Vec<_> = line.arguments().into_iter().skip(1).collect();
+        present(app, &command, knock(&args));
+        ExitCode::SUCCESS
+    });
+
+    // The same words for a peer on the bus.
+    let open = gio::SimpleAction::new("open", Some(VariantTy::STRING_ARRAY));
+    let weak = app.downgrade();
+    open.connect_activate(move |_, parameter| {
+        if let Some(app) = weak.upgrade()
+            && let Some(args) = parameter.and_then(|v| v.get::<Vec<String>>())
+        {
+            let args: Vec<_> = args.into_iter().map(OsString::from).collect();
+            if let Some(event) = knock(&args) {
+                present(&app, &options, Some(event));
+            }
+        }
+    });
+    app.add_action(&open);
+    app.connect_open(|_, _, _| {
+        tracing::warn!("Settings opens no files; use the open action with a door's arguments");
+    });
+    app
+}
+
 fn main() -> ExitCode {
     let _log = alder_log::init(&alder_domain::AppId::new(APP_ID));
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
     let options = match parse(&args) {
         Ok(options) => options,
         Err(message) => {
@@ -154,53 +250,23 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-
-    let app = adw::Application::builder().application_id(APP_ID).build();
-    app.connect_activate(move |app| {
-        if let Some(window) = app.active_window() {
-            window.present();
-            return;
-        }
-        let tokens = match Tokens::load() {
-            Ok(tokens) => tokens,
-            Err(error) => {
-                tracing::error!(%error, "cannot load the tokens");
-                return;
-            }
-        };
-        alder_ui::install_app_stylesheet(options.scheme);
-        #[cfg(feature = "fixture")]
-        if options.fixture.is_some() {
-            alder_ui::widgets::register_dev_icons();
-            register_app_icons();
-        }
-        install_style(&tokens);
-        let (state, store) = first(&options);
-        if let Err(error) = window::open(app, state, store, tokens) {
-            tracing::error!(%error, "cannot draw Settings");
-        }
-    });
-    // The arguments are ours; GApplication is only told the bus-activation flag.
-    let service = args.iter().any(|a| a == "--gapplication-service");
-    let run_args: &[&str] = if service {
-        &["alder-settings", "--gapplication-service"]
-    } else {
-        &["alder-settings"]
-    };
-    app.run_with_args(run_args)
+    // Only the door crosses to a running instance; GApplication reads nothing of ours.
+    let mut run_args = vec![OsString::from("alder-settings")];
+    run_args.extend(options.door.iter().cloned());
+    application(options).run_with_args_os(&run_args)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn args(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| (*s).to_owned()).collect()
+    fn args(list: &[&str]) -> Vec<OsString> {
+        list.iter().map(OsString::from).collect()
     }
 
     #[test]
     fn no_arguments_follow_the_system() {
-        assert!(matches!(parse(&[]), Ok(o) if o.scheme == AppScheme::System));
+        assert!(matches!(parse(&[]), Ok(o) if o.scheme == AppScheme::System && o.door.is_empty()));
     }
 
     #[test]
@@ -211,6 +277,19 @@ mod tests {
         assert!(
             matches!(parse(&args(&["--scheme", "light"])), Ok(o) if o.scheme == AppScheme::Light)
         );
+        assert!(parse(&args(&["--scheme", "graphite"])).is_err());
+    }
+
+    #[test]
+    fn everything_else_is_the_doors_to_read() {
+        let line = ["--page", "sound", "--scheme", "dark"];
+        let got = parse(&args(&line)).map(|o| o.door);
+        assert_eq!(got, Ok(args(&["--page", "sound"])));
+        assert_eq!(
+            knock(&args(&["--page", "sound"])),
+            Some(model::Event::Select(model::Page::Sound))
+        );
+        assert_eq!(knock(&args(&["--wat"])), None);
     }
 
     #[cfg(feature = "fixture")]
@@ -234,13 +313,8 @@ mod tests {
 
     #[cfg(not(feature = "fixture"))]
     #[test]
-    fn regular_build_refuses_the_fixture_flag() {
-        assert!(parse(&args(&["--fixture", "appearance-light"])).is_err());
-    }
-
-    #[test]
-    fn an_unknown_scheme_or_argument_is_refused() {
-        assert!(parse(&args(&["--scheme", "graphite"])).is_err());
-        assert!(parse(&args(&["--wat"])).is_err());
+    fn regular_build_ignores_the_fixture_flag() {
+        let options = parse(&args(&["--fixture", "appearance-light"])).unwrap();
+        assert_eq!(knock(&options.door), None);
     }
 }
