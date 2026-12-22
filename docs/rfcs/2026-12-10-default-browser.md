@@ -2,7 +2,7 @@
 rfc: "2026-12-10-default-browser"
 title: "Default browser: Google Chrome without redistributing it"
 status: draft
-implementation: not-started
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-10
 updated: 2026-12-10
