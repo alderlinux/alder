@@ -365,6 +365,7 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 .lpanel .home-pins {{ padding: 4px 10px 8px 10px; }}
 .lpanel .home-tile {{ padding: 10px 4px 8px 4px; border-radius: 12px; }}
 .lpanel .home-tile.on {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
+.lpanel .home-tile image {{ -gtk-icon-shadow: 0 3px 5px {icon_shadow}; }}
 .lpanel .home-tile label {{ font-size: 12.5px; font-weight: 500; }}
 .lpanel .all-apps {{ color: @alder-ink-2; font-size: 12.5px; padding: 0 22px 0 0; margin-top: 8px; }}
 .lpanel .empty {{ color: @alder-ink-3; padding: 22px; }}
@@ -500,6 +501,22 @@ popover.preview-pop > contents {{ background: {panel_bg}; color: @alder-shell-in
 mod tests {
     use super::*;
     use crate::{composite, contrast};
+
+    // The mocks' soft shadow (03, 04): taskbar, pinned row and grid each declare it.
+    #[test]
+    fn app_icons_cast_the_mocks_shadow() {
+        let t = Tokens::load().unwrap();
+        let css = shell_stylesheet(&t, &t.light, false);
+        for selector in [
+            "window.alder-bar .task .app-icon",
+            ".lpanel .home-tile image",
+            ".fsveil .tile-icon",
+        ] {
+            let prefix = format!("{selector} {{");
+            let rule = css.lines().find(|line| line.starts_with(&prefix)).unwrap();
+            assert!(rule.contains("-gtk-icon-shadow: "), "{rule}");
+        }
+    }
 
     #[test]
     fn launcher_result_headings_details_and_actions_use_the_second_ink() {

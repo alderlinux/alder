@@ -152,7 +152,7 @@ mod props {
                     prop_assert!(!win.state.skip_taskbar);
                 }
             }
-            let listed = l.entries.values().filter(|e| !e.window.state.skip_taskbar).count();
+            let listed = l.snapshot().iter().filter(|w| !w.state.skip_taskbar).count();
             prop_assert_eq!(seen.len(), listed);
         }
 
@@ -160,7 +160,7 @@ mod props {
         #[test]
         fn single_focus(evs in prop::collection::vec(arb_event(), 0..60)) {
             let l = run(&evs);
-            let active: Vec<_> = l.entries.values().filter(|e| e.window.state.active).collect();
+            let active: Vec<_> = l.snapshot().into_iter().filter(|w| w.state.active).collect();
             prop_assert!(active.len() <= 1, "{:?}", active);
             let focused: Vec<_> = l.taskbar(&[]).iter().filter_map(|i| i.focused).collect();
             prop_assert!(focused.len() <= 1);

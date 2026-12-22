@@ -356,6 +356,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-kernel"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "alder-kwin"
 version = "0.1.0"
 dependencies = [
@@ -562,6 +569,7 @@ dependencies = [
  "alder-command",
  "alder-config",
  "alder-domain",
+ "alder-kernel",
  "alder-view",
  "proptest",
 ]

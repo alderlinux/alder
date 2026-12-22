@@ -122,6 +122,10 @@ systemctl reboot
 bootc rollback       # back to A
 ```
 
+## Reinstalling
+
+**Back up first.** Choosing **Use entire disk** again erases home. To keep it: **Unlock** the disk, choose **Mount point assignment**, map `/` to `root`, `/boot/efi` and `/boot` to the existing partitions (reformat `/boot`), add `/home` mapped to `home` with **Reformat off**, and create the account with the same user name. Before installing, the review must show `/home` as **mount**, not format. There is no one-click "Reinstall" choice, and everything outside home is replaced. Tried once, in a VM ([receipt](../docs/evidence/first-boot/reinstall.md)); not on real hardware.
+
 ## Publishing
 
 [`publish.yml`](../.github/workflows/publish.yml) pushes the image to `ghcr.io/alderlinux/alder` (issue #67). The update drill builds the release image once, boots it and uploads it; when the drill succeeds on a push to `main`, `publish.yml` pushes it:

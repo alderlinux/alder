@@ -5,6 +5,9 @@
 //! [`Desktops`]. The UI renders [`WindowList::taskbar`] and [`pager`] and turns clicks into
 //! [`TaskbarItem::click`] actions. All of it is plain data, so it is testable without a display.
 //!
+//! What the windows mean is decided in `alder-kernel` ([`alder_kernel::windows`]); this crate
+//! interns ids, keeps titles and icon names, and hands back its own types.
+//!
 //! Ordering contract: an icon's place depends only on the pins and on the oldest live window of
 //! its app, so a shell restarted mid-session shows what one that watched the whole history shows
 //! ([`WindowList::snapshot`] and the property test `rebuilt_equals_watched`).
@@ -14,6 +17,8 @@
 //! restarted when the connection is lost, so no handle outlives its connection.
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use alder_kernel::windows::{self, AppKey, Click, DesktopKey, Event, WindowKey};
 
 pub mod calc;
 pub mod calendar;
@@ -28,16 +33,8 @@ pub mod quick;
 pub mod tray;
 
 pub use alder_domain::{AppId, DesktopId, Epoch, OutputId, WindowId};
-
 /// The window states the taskbar cares about.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WindowState {
-    pub active: bool,
-    pub minimized: bool,
-    pub demands_attention: bool,
-    /// The window asks not to be listed (panels, docks, popups).
-    pub skip_taskbar: bool,
-}
+pub use alder_kernel::windows::State as WindowState;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Window {
@@ -79,20 +76,61 @@ pub enum WindowEvent {
     LeftDesktop(WindowId, DesktopId),
 }
 
-#[derive(Clone, Debug)]
-struct Entry {
-    window: Window,
-    /// Order of first appearance: gives icons a stable order.
-    opened_seq: u64,
-    /// Last time the window was active (0 = never): picks "the app's last window".
-    active_seq: u64,
-}
-
-/// The live set of windows.
+/// The live set of windows. It decides nothing: it interns what the kernel's
+/// [`windows`](alder_kernel::windows) functions decide over, and keeps the text they never read.
 #[derive(Clone, Debug, Default)]
 pub struct WindowList {
-    entries: BTreeMap<WindowId, Entry>,
-    clock: u64,
+    model: windows::Model,
+    /// The title and icon name of each window in the model.
+    text: BTreeMap<WindowId, Text>,
+    /// The app of each key a window of the model holds.
+    apps: BTreeMap<AppKey, AppId>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Text {
+    title: String,
+    icon: Option<String>,
+}
+
+fn window_key(id: WindowId) -> WindowKey {
+    WindowKey {
+        epoch: id.epoch().get(),
+        raw: id.raw(),
+    }
+}
+
+fn window_id(key: WindowKey) -> WindowId {
+    WindowId::new(Epoch::new(key.epoch), key.raw)
+}
+
+fn desktop_key(id: DesktopId) -> DesktopKey {
+    DesktopKey {
+        epoch: id.epoch().get(),
+        raw: id.raw(),
+    }
+}
+
+fn desktop_id(key: DesktopKey) -> DesktopId {
+    DesktopId::new(Epoch::new(key.epoch), key.raw)
+}
+
+/// The key `app` has in `apps` or in `more`; a new one is entered into `more`.
+fn key_for(
+    app: &AppId,
+    apps: &BTreeMap<AppKey, AppId>,
+    more: &mut BTreeMap<AppKey, AppId>,
+) -> AppKey {
+    if let Some((key, _)) = apps.iter().chain(more.iter()).find(|(_, a)| *a == app) {
+        return *key;
+    }
+    // The smallest free key. There are never 2^32 apps, so the fallback is not reached.
+    let key = (0..=u32::MAX)
+        .map(AppKey)
+        .find(|k| !apps.contains_key(k) && !more.contains_key(k))
+        .unwrap_or(AppKey(u32::MAX));
+    more.insert(key, app.clone());
+    key
 }
 
 impl WindowList {
@@ -101,150 +139,129 @@ impl WindowList {
     }
 
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.model.len()
     }
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.model.is_empty()
     }
-    pub fn get(&self, id: WindowId) -> Option<&Window> {
-        self.entries.get(&id).map(|e| &e.window)
+    pub fn get(&self, id: WindowId) -> Option<Window> {
+        self.model.get(window_key(id)).map(|w| self.window(w))
     }
 
     /// The live windows in the order they opened: replaying them as `Opened` events into an empty
     /// list rebuilds a list that shows the same taskbar (what a restarted shell does).
     pub fn snapshot(&self) -> Vec<Window> {
-        let mut es: Vec<&Entry> = self.entries.values().collect();
-        es.sort_by_key(|e| e.opened_seq);
-        es.into_iter().map(|e| e.window.clone()).collect()
+        windows::snapshot(&self.model)
+            .iter()
+            .map(|w| self.window(w))
+            .collect()
+    }
+
+    fn window(&self, w: &windows::Window) -> Window {
+        let id = window_id(w.id);
+        let text = self.text.get(&id).cloned().unwrap_or_default();
+        Window {
+            id,
+            app: self
+                .apps
+                .get(&w.app)
+                .cloned()
+                .unwrap_or_else(AppId::unknown),
+            title: text.title,
+            icon: text.icon,
+            state: w.state,
+            desktops: w.desktops.iter().copied().map(desktop_id).collect(),
+        }
+    }
+
+    fn intern(&mut self, app: &AppId) -> AppKey {
+        let mut more = BTreeMap::new();
+        let key = key_for(app, &self.apps, &mut more);
+        self.apps.append(&mut more);
+        key
     }
 
     pub fn apply(&mut self, ev: WindowEvent) {
-        match ev {
+        let event = match ev {
             WindowEvent::Opened(w) => {
-                self.clock = self.clock.saturating_add(1); // a u64 clock never wraps in practice
-                let active_seq = if w.state.active { self.clock } else { 0 };
-                let opened_seq = self.clock;
-                let id = w.id;
-                if w.state.active {
-                    self.demote_others(id);
-                }
-                match self.entries.get_mut(&id) {
-                    // A repeated Opened is treated as a refresh and keeps its place.
-                    Some(e) => {
-                        e.window = w;
-                        if active_seq != 0 {
-                            e.active_seq = active_seq;
-                        }
-                    }
-                    None => {
-                        self.entries.insert(
-                            id,
-                            Entry {
-                                window: w,
-                                opened_seq,
-                                active_seq,
-                            },
-                        );
-                    }
-                }
+                let app = self.intern(&w.app);
+                let has_icon = w.icon.is_some();
+                self.text.insert(
+                    w.id,
+                    Text {
+                        title: w.title,
+                        icon: w.icon,
+                    },
+                );
+                Event::Opened(windows::Window {
+                    id: window_key(w.id),
+                    app,
+                    has_icon,
+                    state: w.state,
+                    desktops: w.desktops.into_iter().map(desktop_key).collect(),
+                })
             }
             WindowEvent::Closed(id) => {
-                self.entries.remove(&id);
+                self.text.remove(&id);
+                Event::Closed(window_key(id))
             }
-            WindowEvent::TitleChanged(id, t) => self.with(id, |w| w.title = t),
-            WindowEvent::AppChanged(id, a) => self.with(id, |w| w.app = a),
-            WindowEvent::IconChanged(id, i) => self.with(id, |w| w.icon = i),
-            WindowEvent::EnteredDesktop(id, d) => self.with(id, |w| {
-                w.desktops.insert(d);
-            }),
-            WindowEvent::LeftDesktop(id, d) => self.with(id, |w| {
-                w.desktops.remove(&d);
-            }),
-            WindowEvent::StateChanged(id, s) => {
-                if !self.entries.contains_key(&id) {
-                    return;
+            WindowEvent::TitleChanged(id, title) => {
+                if let Some(text) = self.text.get_mut(&id) {
+                    text.title = title;
                 }
-                if s.active {
-                    self.clock = self.clock.saturating_add(1); // a u64 clock never wraps in practice
-                    self.demote_others(id);
-                    if let Some(e) = self.entries.get_mut(&id) {
-                        e.active_seq = self.clock;
-                    }
+                return;
+            }
+            WindowEvent::AppChanged(id, app) => {
+                Event::AppChanged(window_key(id), self.intern(&app))
+            }
+            WindowEvent::IconChanged(id, icon) => {
+                let has_icon = icon.is_some();
+                if let Some(text) = self.text.get_mut(&id) {
+                    text.icon = icon;
                 }
-                self.with(id, |w| w.state = s);
+                Event::IconChanged(window_key(id), has_icon)
             }
-        }
-    }
-
-    /// The compositor has one active window; keep the model consistent even if an event is late.
-    fn demote_others(&mut self, keep: WindowId) {
-        for (id, e) in self.entries.iter_mut() {
-            if *id != keep {
-                e.window.state.active = false;
+            WindowEvent::StateChanged(id, state) => Event::StateChanged(window_key(id), state),
+            WindowEvent::EnteredDesktop(id, d) => {
+                Event::EnteredDesktop(window_key(id), desktop_key(d))
             }
-        }
+            WindowEvent::LeftDesktop(id, d) => Event::LeftDesktop(window_key(id), desktop_key(d)),
+        };
+        windows::apply(&mut self.model, event);
+        // Forget the apps no window holds, so the table is no larger than the window list.
+        let model = &self.model;
+        self.apps.retain(|key, _| model.uses(*key));
     }
 
-    fn with(&mut self, id: WindowId, f: impl FnOnce(&mut Window)) {
-        if let Some(e) = self.entries.get_mut(&id) {
-            f(&mut e.window);
-        }
-    }
-
-    /// The taskbar: the pinned apps in pin order (a pin listed twice shows once), then the running
-    /// apps that are not pinned in order of their first window. Windows that ask not to be listed
-    /// are skipped. One item per application.
+    /// The taskbar, as [`windows::view`] decides it: pins first, then the running apps.
     pub fn taskbar(&self, pins: &[AppId]) -> Vec<TaskbarItem> {
-        let mut groups: BTreeMap<&AppId, Vec<&Entry>> = BTreeMap::new();
-        for e in self
-            .entries
-            .values()
-            .filter(|e| !e.window.state.skip_taskbar)
-        {
-            groups.entry(&e.window.app).or_default().push(e);
-        }
-        let mut items: Vec<TaskbarItem> = Vec::new();
-        let mut shown: BTreeSet<&AppId> = BTreeSet::new();
-        for pin in pins {
-            if shown.insert(pin) {
-                items.push(build_item(
-                    pin,
-                    true,
-                    groups.get(pin).map(Vec::as_slice).unwrap_or(&[]),
-                ));
-            }
-        }
-        let mut rest: Vec<(u64, TaskbarItem)> = groups
+        // Keys for pinned apps with no window, for this view only.
+        let mut idle = BTreeMap::new();
+        let keys: Vec<AppKey> = pins
             .iter()
-            .filter(|(app, _)| !shown.contains(**app))
-            .filter_map(|(app, es)| {
-                let first = es.iter().map(|e| e.opened_seq).min()?;
-                Some((first, build_item(app, false, es.as_slice())))
-            })
+            .map(|pin| key_for(pin, &self.apps, &mut idle))
             .collect();
-        rest.sort_by_key(|(first, item)| (*first, item.app.clone()));
-        items.extend(rest.into_iter().map(|(_, i)| i));
-        items
-    }
-}
-
-fn build_item(app: &AppId, pinned: bool, entries: &[&Entry]) -> TaskbarItem {
-    let mut es: Vec<&Entry> = entries.to_vec();
-    es.sort_by_key(|e| e.opened_seq);
-    // The icon comes from the earliest window that reports one.
-    let icon = es.iter().find_map(|e| e.window.icon.clone());
-    TaskbarItem {
-        app: app.clone(),
-        pinned,
-        icon,
-        windows: es.iter().map(|e| e.window.id).collect(),
-        focused: es
-            .iter()
-            .find(|e| e.window.state.active)
-            .map(|e| e.window.id),
-        last_active: es.iter().max_by_key(|e| e.active_seq).map(|e| e.window.id),
-        attention: es.iter().any(|e| e.window.state.demands_attention),
-        all_minimized: !es.is_empty() && es.iter().all(|e| e.window.state.minimized),
+        windows::view(&self.model, &keys)
+            .into_iter()
+            .map(|item| TaskbarItem {
+                app: self
+                    .apps
+                    .get(&item.app)
+                    .or_else(|| idle.get(&item.app))
+                    .cloned()
+                    .unwrap_or_else(AppId::unknown),
+                pinned: item.pinned,
+                icon: item
+                    .icon_from
+                    .and_then(|w| self.text.get(&window_id(w)))
+                    .and_then(|t| t.icon.clone()),
+                windows: item.windows.into_iter().map(window_id).collect(),
+                focused: item.focused.map(window_id),
+                last_active: item.last_active.map(window_id),
+                attention: item.attention,
+                all_minimized: item.all_minimized,
+            })
+            .collect()
     }
 }
 
@@ -279,26 +296,20 @@ pub enum ClickAction {
 impl TaskbarItem {
     /// One mark per window, three at most.
     pub fn running_marks(&self) -> usize {
-        self.windows.len().min(3)
+        windows::marks(self.windows.len())
     }
 
-    /// Not running: launch. Not focused: bring back the app's last window. Focused with one
-    /// window: minimise it. Focused with several: cycle to the next one.
+    /// What a click asks for, as [`windows::click`] decides it.
     pub fn click(&self) -> ClickAction {
-        match (self.focused, self.last_active) {
-            (_, None) => ClickAction::Launch(self.app.clone()),
-            (None, Some(last)) => ClickAction::Activate(last),
-            (Some(f), _) if self.windows.len() == 1 => ClickAction::Minimize(f),
-            (Some(f), _) => {
-                // The window after the focused one, wrapping to the first.
-                let next = self
-                    .windows
-                    .iter()
-                    .skip_while(|w| **w != f)
-                    .nth(1)
-                    .or_else(|| self.windows.first());
-                ClickAction::Activate(next.copied().unwrap_or(f))
-            }
+        let keys: Vec<WindowKey> = self.windows.iter().copied().map(window_key).collect();
+        match windows::click(
+            &keys,
+            self.focused.map(window_key),
+            self.last_active.map(window_key),
+        ) {
+            Click::Launch => ClickAction::Launch(self.app.clone()),
+            Click::Activate(w) => ClickAction::Activate(window_id(w)),
+            Click::Minimize(w) => ClickAction::Minimize(window_id(w)),
         }
     }
 }
@@ -387,7 +398,7 @@ pub struct PagerEntry {
 }
 
 /// What the pager shows. Windows that ask not to be listed do not make a desktop occupied.
-pub fn pager(desktops: &Desktops, windows: &WindowList) -> Vec<PagerEntry> {
+pub fn pager(desktops: &Desktops, list: &WindowList) -> Vec<PagerEntry> {
     desktops
         .ordered()
         .into_iter()
@@ -395,13 +406,12 @@ pub fn pager(desktops: &Desktops, windows: &WindowList) -> Vec<PagerEntry> {
             id: d.id,
             name: d.name.clone(),
             current: desktops.current == Some(d.id),
-            occupied: windows
-                .entries
-                .values()
-                .any(|e| !e.window.state.skip_taskbar && e.window.desktops.contains(&d.id)),
+            occupied: windows::occupied(&list.model, desktop_key(d.id)),
         })
         .collect()
 }
 
+#[cfg(test)]
+mod reference;
 #[cfg(test)]
 mod tests;
