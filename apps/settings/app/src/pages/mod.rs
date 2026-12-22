@@ -16,6 +16,7 @@ use libadwaita as adw;
 use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 
+use crate::network_page;
 use crate::power_page;
 use crate::sound_page;
 
@@ -24,6 +25,9 @@ pub type Send = Rc<dyn Fn(Event)>;
 
 /// What a focusable control's widget name starts with.
 pub const FOCUS: &str = "ctl-";
+
+/// The widget name of a page's scrolling column, so its place survives a redraw.
+pub const SCROLL: &str = "page-scroll";
 
 /// The widget name of a control, unique within its page.
 pub fn focus_name(id: &str) -> String {
@@ -44,6 +48,7 @@ pub fn content(
             let (widget, live) = sound_page::build(page, tokens, send);
             return (widget, Some(live));
         }
+        Body::Network(page) => network_page::build(page, tokens, send),
         Body::Power(page) => power_page::build(page, tokens, send),
         Body::Empty(empty) => widgets::empty_state(empty, |_| {}),
     };
@@ -106,6 +111,7 @@ pub fn column(tokens: &Tokens) -> gtk::Box {
 /// The column under the header, scrolling when the window is too short for it.
 pub fn scrolled(column: &gtk::Box, tokens: &Tokens) -> gtk::Widget {
     let scroll = gtk::ScrolledWindow::new();
+    scroll.set_widget_name(SCROLL);
     scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
     scroll.set_vexpand(true);
     let width = tokens

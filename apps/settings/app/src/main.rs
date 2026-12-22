@@ -1,7 +1,8 @@
 //! Alder Settings (#413): the sidebar of pages, the Appearance page of
 //! `13-settings-appearance`, which shows what `appearance.toml` says, edits it in place and
-//! follows it (#414), the Sound page of `21d-settings-sound` (#416)
-//! and the Power page of `21i-settings-power` (#418).
+//! follows it (#414), the Sound page of `21d-settings-sound` (#416),
+//! the Power page of `21i-settings-power` (#418) and the Network page of
+//! `21-settings-network` (#417).
 //!
 //! `alder-settings [--scheme system|light|dark] [--page <id>]`; with the `fixture` feature also
 //! `--fixture <name>`.
@@ -10,6 +11,9 @@
 //! launch hands its door to the running window, as does the `open` action with the same words.
 
 mod machine;
+mod network;
+mod network_page;
+mod network_sheet;
 mod pages;
 mod parts;
 mod power;
