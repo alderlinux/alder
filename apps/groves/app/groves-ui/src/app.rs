@@ -1374,6 +1374,9 @@ const IDLE_MS: u32 = 30_000;
 /// application's only window and it comes and goes: started by the bus (`--gapplication-service`)
 /// it is never shown, closing it hides it, and opening Groves again shows the same window of the
 /// same process. With no window and no job running, Groves exits after [`IDLE_MS`].
+///
+/// The application stays up for a window it owns, so a window that has been opened must never be
+/// taken from it (#1379).
 fn keep_serving(window: &adw::ApplicationWindow) {
     let app = relm4::main_application();
     app.set_inactivity_timeout(IDLE_MS);
@@ -1389,10 +1392,14 @@ fn keep_serving(window: &adw::ApplicationWindow) {
         w.present();
     });
     if app.flags().contains(gtk::gio::ApplicationFlags::IS_SERVICE) {
-        // The application adds the window after this runs; take it off again once it has.
+        // The application adds the window after this runs; take it off again once it has. A bus
+        // that started Groves in order to open it has its `Activate` handled before this idle, so
+        // only a window nobody has opened is taken off.
         let w = window.clone();
         gtk::glib::idle_add_local_once(move || {
-            relm4::main_application().remove_window(&w);
+            if !w.is_visible() {
+                relm4::main_application().remove_window(&w);
+            }
         });
     }
 }
@@ -1570,6 +1577,45 @@ fn handle_command_line() {
         }
         gtk::glib::ExitCode::SUCCESS
     });
+}
+
+#[cfg(test)]
+mod serving_tests {
+    use super::*;
+
+    fn run_idles() {
+        let context = gtk::glib::MainContext::default();
+        while context.iteration(false) {}
+    }
+
+    /// #1379: a window opened by bus activation was taken from the application, which then left
+    /// after [`IDLE_MS`] with the window on screen. An application keeps running for the windows
+    /// it owns, so ownership is what is asserted, with no half-minute wait. One test, because GTK
+    /// lives on one thread.
+    #[test]
+    #[ignore = "requires a disposable display"]
+    fn a_service_owns_exactly_the_window_it_has_opened() {
+        adw::init().unwrap();
+        let app = relm4::main_application();
+        app.set_flags(
+            gtk::gio::ApplicationFlags::IS_SERVICE | gtk::gio::ApplicationFlags::NON_UNIQUE,
+        );
+        app.register(gtk::gio::Cancellable::NONE).unwrap();
+        for opened in [true, false] {
+            let window = adw::ApplicationWindow::builder().build();
+            keep_serving(&window);
+            // The order of a start by the bus: RelmApp adds the window, the queued `Activate`
+            // arrives, and only then is the main loop idle.
+            app.add_window(&window);
+            if opened {
+                app.activate();
+            }
+            run_idles();
+            assert_eq!(window.application().is_some(), opened);
+            assert_eq!(window.is_visible(), opened);
+            window.destroy();
+        }
+    }
 }
 
 #[cfg(test)]
