@@ -138,6 +138,10 @@ pub struct Panel {
     open: Cell<bool>,
     /// A slider drag in progress: do not rebuild the widgets under the user's finger.
     dragging: Cell<bool>,
+    /// The latest move of the volume slider, so that only its own pause ends the drag.
+    volume_moves: Cell<u32>,
+    /// Follows the volume while the panel is open (#1475).
+    volume_watch: RefCell<Option<alder_system::VolumeWatch>>,
     last: RefCell<Option<Readings>>,
     /// The tiles shown and their order, from `desk.toml` (`[quick_settings] tiles`).
     tiles: RefCell<Vec<QuickTile>>,
@@ -231,6 +235,8 @@ impl Panel {
                 && std::env::var("ALDER_QS_FIXTURE").is_ok_and(|v| v == "1"),
             open: Cell::new(false),
             dragging: Cell::new(false),
+            volume_moves: Cell::new(0),
+            volume_watch: RefCell::new(None),
             last: RefCell::default(),
             tiles: RefCell::default(),
             following: RefCell::default(),
@@ -322,6 +328,15 @@ impl Panel {
         if !open {
             self.editing.set(false);
         }
+        let watch = (open && !self.fixture).then(|| {
+            let panel = Rc::downgrade(self);
+            alder_system::watch_volume(move || {
+                if let Some(panel) = panel.upgrade() {
+                    panel.refresh();
+                }
+            })
+        });
+        self.volume_watch.replace(watch);
         if open {
             self.refresh();
             self.window.set_keyboard_mode(KeyboardMode::Exclusive);
@@ -576,8 +591,12 @@ impl Panel {
                 alder_system::set_volume(volume_from(s.value()));
             }
             let pc = pc.clone();
+            let this = pc.volume_moves.get().wrapping_add(1);
+            pc.volume_moves.set(this);
             glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
-                pc.dragging.set(false);
+                if pc.volume_moves.get() == this {
+                    pc.dragging.set(false);
+                }
             });
         });
         let chev = self.output_chooser();
