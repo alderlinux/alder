@@ -87,10 +87,6 @@ jobs:
     needs: dedupe
     if: needs.dedupe.outputs.run == 'true'
     runs-on: ubuntu-24.04
-<<<<<<< HEAD
-    # Image builds alone have taken over 75 minutes when the package mirrors crawl (22 December 2026).
-    timeout-minutes: 150
-=======
     # A drill holds a runner for most of an hour and the account runs a limited number of jobs at a
     # time. Off main, at most four run at once, so that `ci` has room; the rest wait in their slot's
     # queue, which holds no runner, and none is dropped or cancelled by it. main has one of its own.
@@ -99,7 +95,6 @@ jobs:
       cancel-in-progress: false
       queue: max
     timeout-minutes: 90
->>>>>>> origin/main
     env:
       HAVE_KEY: ${{ secrets.ALDER_KMOD_KEY != '' && secrets.ALDER_KMOD_CERT != '' }}
     steps:
