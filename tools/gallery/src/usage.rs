@@ -2,9 +2,9 @@
 
 use alder_ui::widgets::{meter, segmented_meter, table, usage_row};
 use alder_view::{
-    Chip, Column, Dye, Figure, IconName, Label, Lead, Level, Meter, Monogram, Permille, RowId,
-    Segment, SegmentedMeter, SeriesSlot, Sort, Table, TableRow, Text, Tint, Tone, UsageRow,
-    ViewError,
+    AppIconName, Chip, Column, Dye, Figure, IconName, Label, Lead, Level, Meter, Monogram,
+    Permille, RowId, Segment, SegmentedMeter, SeriesSlot, Sort, Table, TableRow, Text, Tint, Tone,
+    UsageRow, ViewError,
 };
 use gtk4 as gtk;
 use gtk4::prelude::*;
@@ -135,7 +135,7 @@ fn processes() -> Result<Table, ViewError> {
     let cpu = |t: &str, lvl| fig(t, None, lvl, None);
     let browser = urow(
         "firefox",
-        Lead::App(IconName::new("firefox")?),
+        Lead::App(AppIconName::new("firefox")?),
         "Firefox",
         None,
         "14 processes",
@@ -177,7 +177,7 @@ fn processes() -> Result<Table, ViewError> {
     )?;
     let idle = urow(
         "files",
-        Lead::App(IconName::new("folder")?),
+        Lead::App(AppIconName::new("folder")?),
         "Files",
         None,
         "Idle",
