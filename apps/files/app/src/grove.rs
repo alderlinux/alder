@@ -176,7 +176,10 @@ mod tests {
                     })),
                 ) => {
                     assert_eq!(name, &rust);
-                    assert_eq!(folder.to_str(), Some("/home/rowan/Groves/rust/scratch"));
+                    assert_eq!(
+                        folder.as_deref().and_then(std::path::Path::to_str),
+                        Some("/home/rowan/Groves/rust/scratch")
+                    );
                 }
                 (Job::VsCode, Some(Launch::Spawn { argv, .. })) => {
                     assert_eq!(
@@ -258,7 +261,7 @@ mod tests {
         let _watch = service.watch(Box::new(move |_| flag.store(true, Ordering::Release)));
         let launch = Step::Launch(Launch::Door(Door::Terminal {
             place: Place::Grove(rust.clone()),
-            folder: "/home/rowan/Groves/rust".into(),
+            folder: Some("/home/rowan/Groves/rust".into()),
         }));
         assert!(
             run_checked(

@@ -2,6 +2,7 @@
 use crate::{Command, Event, GroveInfo, GroveName, GroveState, Placement, State, Target};
 use alder_view::{Text, Tone};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 #[cfg(test)]
 mod tests;
@@ -131,10 +132,35 @@ impl State {
         {
             return Command::None;
         }
+        let asked = self.asked.take().filter(|(asked, _)| *asked == name);
         let Some(row) = ordered(rows).into_iter().find(|row| row.info.name == name) else {
             return Command::Notice(Text::new(format!("Grove {name} is no longer available")));
         };
-        self.open_grove(row.info, Some(place))
+        // Entry starts in the grove's home, or in its Projects folder when it has one: a
+        // request for either is what happens, and only another folder goes unused.
+        let unused = asked.is_some_and(|(_, folder)| {
+            folder != row.info.home && folder != row.info.home.join("Projects")
+        });
+        let command = self.open_grove(row.info, Some(place));
+        if unused && matches!(command, Command::Start(..) | Command::WatchGrove(..)) {
+            self.said = Some(Text::new(format!(
+                "The folder was not used: {name} opens at its own start"
+            )));
+        }
+        command
+    }
+
+    pub(super) fn open_host(&mut self, folder: Option<PathBuf>) -> Command {
+        let command = self.explicit_tab(Target::Host);
+        match (command, folder) {
+            (Command::Start(id, _), Some(folder)) => {
+                if let Some(session) = self.session_mut(id) {
+                    session.directory = Some(folder.clone());
+                }
+                Command::StartAt(id, folder)
+            }
+            (command, _) => command,
+        }
     }
 
     pub(super) fn explicit_tab(&mut self, target: Target) -> Command {
