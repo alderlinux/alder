@@ -11,6 +11,8 @@ These GTK windows use **sample data**, not a live machine or an Alder session. E
 | `overview-quiet` | [GTK](overview-quiet-light.png) | [GTK](overview-quiet-charcoal.png) | [14b-monitor-overview-dark.png](../../../../design/mockups/14b-monitor-overview-dark.png) (charcoal) |
 | `apps-rust-open` | [GTK](apps-rust-open-light.png) | [GTK](apps-rust-open-charcoal.png) | [14c-monitor-apps.png](../../../../design/mockups/14c-monitor-apps.png) (light) |
 | `end-waiting` | [GTK](end-waiting-light.png) | [GTK](end-waiting-charcoal.png) | [14e-monitor-end-dark.png](../../../../design/mockups/14e-monitor-end-dark.png) (dark; #357, differences below) |
+| `search-results` | [GTK](search-results-light.png) | [GTK](search-results-charcoal.png) | [14l-monitor-search.png](../../../../design/mockups/14l-monitor-search.png) (light; #1097, differences below) |
+| `search-empty` | [GTK](search-empty-light.png) | [GTK](search-empty-charcoal.png) | [14r-monitor-no-results-dark.png](../../../../design/mockups/14r-monitor-no-results-dark.png) (dark) |
 | `processor-building` | [GTK](processor-building-light.png) | [GTK](processor-building-charcoal.png) | [14d-monitor-processor.png](../../../../design/mockups/14d-monitor-processor.png) (light) |
 
 From the workspace root in the Fedora build environment, with Sway and grim:
@@ -159,3 +161,15 @@ ten seconds Monitor's alert added that it may be asking something. The one
 that closes cleanly exited on the request. The one that ignores it was offered
 Force quit, which killed it and nothing else. A process with no window got
 `SIGTERM`. No real editor, Chrome, X11 or Flatpak app was tried.
+
+## Search · #1097
+
+Sample data. Differences from 14l and 14r:
+
+- Only names are searched. Starting folders and command arguments are not
+  (#1420), and 14r's "Search files in Files" button is not built.
+- The sample has no `rustup`, so two processes match where 14l draws three.
+- Each group's count sits beside its title. The "Grove" and "Running" chips
+  are one chip, and the grove's monogram differs as in `apps-rust-open`.
+- Results have End on hover and keyboard focus, which 14l does not draw.
+

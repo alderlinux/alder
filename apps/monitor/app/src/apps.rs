@@ -3,6 +3,7 @@
 use crate::{
     end::Ender,
     overview::{column, icon, label, line},
+    search::Results,
 };
 use alder_monitor_model::{
     OverviewView,
@@ -23,6 +24,8 @@ pub struct Page {
     search: gtk::SearchEntry,
     headings: Vec<gtk::Button>,
     rows: gtk::Box,
+    head: gtk::Box,
+    results: Results,
     summary: gtk::Label,
     empty: gtk::Label,
     groups: RefCell<BTreeMap<GroupKey, Group>>,
@@ -32,13 +35,13 @@ pub struct Page {
 
 /// A row's one button. It outlives samples, and belongs to one identity: what
 /// it names is replaced by each sample, never moved to another row.
-struct EndButton {
+pub(crate) struct EndButton {
     button: gtk::Button,
     names: Rc<RefCell<Option<(Target, RowAction)>>>,
 }
 
 impl EndButton {
-    fn new(ender: &Rc<Ender>) -> Self {
+    pub(crate) fn new(ender: &Rc<Ender>) -> Self {
         let button = gtk::Button::new();
         button.add_css_class("row-end");
         button.set_valign(gtk::Align::Center);
@@ -63,7 +66,7 @@ impl EndButton {
     }
 
     /// The cell at the end of a row; it keeps its width with no button in it.
-    fn slot(&self) -> gtk::Box {
+    pub(crate) fn slot(&self) -> gtk::Box {
         let slot = line("row-slot");
         // The button is centred in the cell; the cell itself takes no spare width.
         self.button.set_hexpand(true);
@@ -72,7 +75,7 @@ impl EndButton {
         slot
     }
 
-    fn update(&self, target: Option<&Target>, action: RowAction) {
+    pub(crate) fn update(&self, target: Option<&Target>, action: RowAction) {
         let shown = target.is_some_and(|t| !t.processes.is_empty()) || action != RowAction::End;
         self.button.set_visible(shown);
         self.button.set_sensitive(action != RowAction::Waiting);
@@ -162,8 +165,12 @@ impl Page {
         rows.add_css_class("panel");
         rows.set_overflow(gtk::Overflow::Hidden);
         rows.set_valign(gtk::Align::Start);
+        let results = Results::new();
+        let body = column("app-body");
+        body.append(&rows);
+        body.append(results.widget());
         let scroll = gtk::ScrolledWindow::builder()
-            .child(&rows)
+            .child(&body)
             .vexpand(true)
             .build();
         let empty = label("", "secondary");
@@ -187,6 +194,8 @@ impl Page {
             tools,
             headings,
             rows,
+            head,
+            results,
             empty,
             summary,
             groups: RefCell::default(),
@@ -211,6 +220,14 @@ impl Page {
                 }
             });
         }
+        // Escape clears the field and brings the table back.
+        search.connect_stop_search(|s| s.set_text(""));
+        let weak = Rc::downgrade(&page);
+        page.results.on_open(move |key| {
+            if let Some(page) = weak.upgrade() {
+                page.show(key);
+            }
+        });
         let weak = Rc::downgrade(&page);
         search.connect_search_changed(move |s| {
             if let Some(page) = weak.upgrade() {
@@ -219,6 +236,14 @@ impl Page {
             }
         });
         page.update(view)?;
+        if !page.search.text().is_empty() {
+            let field = page.search.downgrade();
+            libadwaita::glib::idle_add_local_once(move || {
+                if let Some(field) = field.upgrade() {
+                    field.grab_focus();
+                }
+            });
+        }
         Ok(page)
     }
 
@@ -253,6 +278,16 @@ impl Page {
             });
         }
         Ok(())
+    }
+
+    /// A result's group, at its place in the tree.
+    fn show(self: &Rc<Self>, key: GroupKey) {
+        self.choices.borrow_mut().show(key.clone());
+        self.search.set_text("");
+        self.redraw();
+        if let Some(group) = self.groups.borrow().get(&key) {
+            group.toggle.grab_focus();
+        }
     }
 
     fn redraw(self: &Rc<Self>) {
@@ -307,6 +342,21 @@ impl Page {
             .transpose()?;
         self.summary
             .set_text(data.as_ref().map_or("", |a| a.summary.as_str()));
+        let found = view
+            .as_ref()
+            .and_then(|v| v.search.as_ref().map(|s| (s, &v.ends)));
+        let field = self.search.downgrade();
+        self.results.draw(found, &self.ender, move || {
+            if let Some(field) = field.upgrade() {
+                field.set_text("");
+            }
+        })?;
+        self.head.set_visible(found.is_none());
+        self.rows.set_visible(found.is_none());
+        let searching = found.is_some();
+        if let Some((search, _)) = found {
+            self.summary.set_text(&search.footer);
+        }
         let mut groups = self.groups.borrow_mut();
         let mut previous: Option<gtk::Box> = None;
         let mut keep = std::collections::BTreeSet::new();
@@ -342,9 +392,9 @@ impl Page {
                 false
             }
         });
-        self.empty.set_visible(groups.is_empty());
+        self.empty.set_visible(groups.is_empty() && !searching);
         self.empty.set_text(if data.is_some() {
-            "No matches"
+            "No processes"
         } else {
             "Process readings unavailable"
         });

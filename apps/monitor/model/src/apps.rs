@@ -9,8 +9,8 @@ use alder_domain::Percent;
 use alder_proc::machine::Uid;
 use alder_proc::{AppKey, GroupKey, GroveKey, Pid, ProcRecord, ProcessRef};
 use alder_view::{
-    Chip, Column, Figure, IconName, Label, Lead, Level, RowId, Sort, Table, TableRow, Text, Tone,
-    UsageRow, ViewError,
+    Action, ActionId, Chip, Column, EmptyState, Figure, IconName, Label, Lead, Level, RowId, Sort,
+    Table, TableRow, Text, Tone, UsageRow, ViewError,
 };
 
 use crate::{
@@ -64,7 +64,6 @@ pub struct Choices {
     pub expanded: BTreeSet<GroupKey>,
     /// Case-insensitive substring of an app, grove or process name.
     query: String,
-    collapsed_matches: BTreeSet<GroupKey>,
     sort: SortBy,
     pending: Option<GroupKey>,
     selected: Option<GroupKey>,
@@ -135,19 +134,21 @@ impl Choices {
         self.sort = SortBy { column, descending };
     }
 
-    /// A new search reveals matching children but never changes the unfiltered tree.
+    /// Search replaces the tree with its results and never changes the tree.
     pub fn search(&mut self, query: String) {
         self.query = query;
-        self.collapsed_matches.clear();
+    }
+
+    /// Leave the search for this group's place in the tree, opened and selected.
+    pub fn show(&mut self, key: GroupKey) {
+        self.query.clear();
+        self.expanded.insert(key.clone());
+        self.selected = Some(key);
     }
 
     /// Toggle one group without closing its neighbours.
     pub fn toggle(&mut self, key: GroupKey) {
-        if !self.query.trim().is_empty() {
-            if !self.collapsed_matches.remove(&key) {
-                self.collapsed_matches.insert(key);
-            }
-        } else if !self.expanded.remove(&key) {
+        if !self.expanded.remove(&key) {
             self.expanded.insert(key);
         }
     }
@@ -156,6 +157,8 @@ impl Choices {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Line {
     title: String,
+    /// Processes this child row stands for; one for a group.
+    count: usize,
     detail: Option<String>,
     lead: Lead,
     chip: Option<Chip>,
@@ -214,6 +217,42 @@ pub struct View {
     pub ends: BTreeMap<RowId, Target>,
     /// Name is the leading column rather than a numeric figure.
     pub name_descending: Option<bool>,
+    /// Takes the tree's place while something is searched for.
+    pub search: Option<Search>,
+}
+
+/// The results of 14l and 14r. Names only: no argument or file is searched.
+pub struct Search {
+    /// Apps and groves whose names match.
+    pub groups: Vec<Hit>,
+    /// Processes whose names match, wherever they run.
+    pub processes: Vec<Hit>,
+    /// "1 grove, 3 processes match “rust”".
+    pub footer: String,
+    /// What 14r says where nothing matches.
+    pub empty: Option<EmptyState>,
+}
+
+/// One result, with processor and memory figures.
+pub struct Hit {
+    /// Its row; [`View::ends`] says what End on it acts on.
+    pub row: UsageRow,
+    /// The bytes of the title that matched.
+    pub mark: (usize, usize),
+    /// Where the row lives in the tree.
+    pub key: GroupKey,
+}
+
+/// Where `query` appears in `name`, letter for letter, ignoring case.
+fn literal(query: &str, name: &str) -> Option<(usize, usize)> {
+    let [(from, to)] = alder_command::marks(query, name)[..] else {
+        return None;
+    };
+    (name.get(from..to)?.to_lowercase() == query.to_lowercase()).then_some((from, to))
+}
+
+fn counted(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 fn processes(n: usize) -> String {
@@ -244,6 +283,7 @@ fn child(p: &ProcRecord, r: &Readings, build: Option<&Activity>) -> Line {
     };
     Line {
         title: title.chars().filter(|c| !c.is_control()).collect(),
+        count: 1,
         detail: r
             .tasks
             .get(&p.process)
@@ -293,9 +333,7 @@ fn children(members: &[ProcRecord], r: &Readings, build: Option<&Activity>) -> V
     commands
         .into_values()
         .map(|(mut line, n)| {
-            if n > 1 {
-                line.title.push_str(&format!(" ×{n}"));
-            }
+            line.count = n;
             line
         })
         .collect()
@@ -307,6 +345,7 @@ impl Apps {
         for group in &accounts.groups.as_ref().ok()?.groups {
             let mut parent = Line {
                 title: String::new(),
+                count: 1,
                 detail: Some(processes(group.members.len())),
                 lead: Lead::None,
                 chip: None,
@@ -453,7 +492,7 @@ impl Apps {
             column,
             descending: order.descending,
         });
-        let query = choices.query.trim().to_lowercase();
+        let query = choices.query.trim();
         let mut groups: Vec<_> = self.groups.iter().enumerate().collect();
         groups.sort_by(|(_, a), (_, b)| order.compare(&a.parent, &b.parent));
         let mut keys = BTreeMap::new();
@@ -465,7 +504,7 @@ impl Apps {
                 group: key.clone(),
                 command: line.command.clone(),
             },
-            title: line.title.clone(),
+            title: line.name(),
             // Only what could be signalled: with no known owner there is no button.
             processes: line
                 .processes
@@ -476,25 +515,41 @@ impl Apps {
             viewer: self.viewer,
         };
         let mut rows = Vec::new();
+        let mut results = (Vec::new(), Vec::new());
         for (i, group) in groups {
-            let parent_hit = group.parent.title.to_lowercase().contains(&query);
-            let mut matches: Vec<_> = group
-                .children
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| parent_hit || c.title.to_lowercase().contains(&query))
-                .collect();
-            if !parent_hit && matches.is_empty() {
+            let id = format!("group-{i}");
+            if !query.is_empty() {
+                if let Some(mark) = literal(query, &group.parent.title) {
+                    let mut line = group.parent.clone();
+                    if matches!(group.key, GroupKey::Grove(_)) {
+                        let mut parts = vec![processes(line.processes.len().max(group.size()))];
+                        if let Some((used, limit)) = line.totals.cpu.zip(line.cpu_limit) {
+                            parts.push(format!("{} of {} cores", cores(used.get()), cores(limit)));
+                        }
+                        parts.extend(line.totals.memory.map(|m| size(m).to_string()));
+                        line.detail = Some(parts.join(" · "));
+                    }
+                    let mut row = line.row(id, self.capacity, 2)?;
+                    // The detail already says the limits.
+                    for figure in &mut row.figures {
+                        figure.sub = None;
+                    }
+                    ends.insert(row.id.clone(), target(&group.key, &group.parent));
+                    results.0.push(Hit {
+                        row,
+                        mark,
+                        key: group.key.clone(),
+                    });
+                }
+                for (j, c) in group.children.iter().enumerate() {
+                    if let Some(mark) = literal(query, &c.title) {
+                        results.1.push((format!("child-{i}-{j}"), group, c, mark));
+                    }
+                }
                 continue;
             }
-            let expanded = if query.is_empty() {
-                choices.expanded.contains(&group.key)
-            } else {
-                !choices.collapsed_matches.contains(&group.key)
-            };
-            let row = group
-                .parent
-                .row(format!("group-{i}"), self.capacity, network)?;
+            let expanded = choices.expanded.contains(&group.key);
+            let row = group.parent.row(id, self.capacity, columns.len())?;
             if choices.selected.as_ref() == Some(&group.key) {
                 selected = Some(row.id.clone());
             }
@@ -505,9 +560,10 @@ impl Apps {
                 if let Some(f) = &group.grove {
                     footers.insert(row.id.clone(), f.clone());
                 }
-                matches.sort_by(|(_, a), (_, b)| order.compare(a, b));
-                for (j, c) in matches {
-                    let row = c.row(format!("child-{i}-{j}"), self.capacity, network)?;
+                let mut lines: Vec<_> = group.children.iter().enumerate().collect();
+                lines.sort_by(|(_, a), (_, b)| order.compare(a, b));
+                for (j, c) in lines {
+                    let row = c.row(format!("child-{i}-{j}"), self.capacity, columns.len())?;
                     ends.insert(row.id.clone(), target(&group.key, c));
                     children.push(row);
                 }
@@ -518,6 +574,35 @@ impl Apps {
                 expanded,
             });
         }
+        results.1.sort_by(|a, b| order.compare(a.2, b.2));
+        let mut found = Vec::new();
+        for (id, group, c, mark) in results.1 {
+            let mut line = c.clone();
+            let mut parts = Vec::new();
+            if line.count > 1 {
+                parts.push(format!("×{}", line.count));
+            }
+            parts.push(if group.key == GroupKey::System {
+                "on this computer".to_owned()
+            } else {
+                format!("in {}", group.parent.title)
+            });
+            parts.extend(line.detail.take());
+            line.detail = Some(parts.join(" · "));
+            line.count = 1;
+            let mut row = line.row(id, self.capacity, 2)?;
+            // A child's monospace title is the name alone; the count is in the detail.
+            row.label = Label::new(format!("{}, {}", row.label.as_str(), parts.join(", ")))?;
+            ends.insert(row.id.clone(), target(&group.key, c));
+            found.push(Hit {
+                row,
+                mark,
+                key: group.key.clone(),
+            });
+        }
+        let search = (!query.is_empty())
+            .then(|| Search::new(query, results.0, found))
+            .transpose()?;
         let mut table = Table::new(Label::new("Apps and groves")?, columns, rows, sort)?;
         if let Some(id) = selected {
             table = table.with_selected(id)?;
@@ -528,6 +613,63 @@ impl Apps {
             footers,
             ends,
             name_descending: order.column.is_none().then_some(order.descending),
+            search,
+        })
+    }
+}
+
+impl Group {
+    /// Every process of the group, whether or not End may name it.
+    fn size(&self) -> usize {
+        self.children.iter().map(|c| c.count).sum()
+    }
+}
+
+impl Search {
+    fn new(query: &str, groups: Vec<Hit>, processes: Vec<Hit>) -> Result<Self, ViewError> {
+        let groves = groups
+            .iter()
+            .filter(|h| matches!(h.key, GroupKey::Grove(_)))
+            .count();
+        let apps = groups.len().saturating_sub(groves);
+        let total = groups.len().saturating_add(processes.len());
+        let parts: Vec<_> = [
+            (apps, "app", "apps"),
+            (groves, "grove", "groves"),
+            (processes.len(), "process", "processes"),
+        ]
+        .into_iter()
+        .filter(|&(n, ..)| n > 0)
+        .map(|(n, one, many)| counted(n, one, many))
+        .collect();
+        let footer = if total == 0 {
+            "0 matches".to_owned()
+        } else {
+            let verb = if total == 1 { "matches" } else { "match" };
+            format!("{} {verb} “{query}”", parts.join(", "))
+        };
+        let empty = (total == 0)
+            .then(|| -> Result<EmptyState, ViewError> {
+                Ok(EmptyState {
+                    icon: IconName::new("search")?,
+                    title: Text::new(format!("Nothing matches “{query}”")),
+                    body: Some(Text::new(
+                        "Monitor searches the names of apps, groves and processes. \
+                         It does not search files.",
+                    )),
+                    actions: vec![Action::new(
+                        ActionId::new("clear")?,
+                        Text::new("Clear the search"),
+                        Label::new("Clear the search")?,
+                    )],
+                })
+            })
+            .transpose()?;
+        Ok(Self {
+            groups,
+            processes,
+            footer,
+            empty,
         })
     }
 }
@@ -596,7 +738,17 @@ fn figure(value: Option<String>, sub: Option<String>) -> Figure {
 }
 
 impl Line {
-    fn row(&self, id: String, capacity: u64, network: bool) -> Result<UsageRow, ViewError> {
+    /// The tree's name for it: a child standing for several says how many.
+    fn name(&self) -> String {
+        if self.count > 1 {
+            format!("{} ×{}", self.title, self.count)
+        } else {
+            self.title.clone()
+        }
+    }
+
+    /// The row with the first `columns` figures.
+    fn row(&self, id: String, capacity: u64, columns: usize) -> Result<UsageRow, ViewError> {
         let t = self.totals;
         let cpu = t
             .cpu
@@ -611,10 +763,9 @@ impl Line {
             figure(t.memory.map(|v| size(v).to_string()), memory),
             figure(t.disk.map(|v| rate(v).to_string()), None),
         ];
-        if network {
-            figures.push(figure(t.network.map(|v| rate(v).to_string()), None));
-        }
-        let mut label = self.title.clone();
+        figures.push(figure(t.network.map(|v| rate(v).to_string()), None));
+        figures.truncate(columns);
+        let mut label = self.name();
         for (name, f) in ["processor", "memory", "disk", "network"]
             .iter()
             .zip(&figures)
@@ -626,7 +777,7 @@ impl Line {
         }
         Ok(UsageRow {
             id: RowId::new(id)?,
-            title: Text::new(&self.title),
+            title: Text::new(self.name()),
             detail: self.detail.as_ref().map(Text::new),
             lead: self.lead.clone(),
             chip: self.chip.clone(),

@@ -60,6 +60,7 @@ fn create(
             "rust",
         )));
     }
+    choices.search(options.query.clone());
     let ender = crate::end::Ender::new(&window, options.ending.clone(), options.fixture);
     let screen = Rc::new(Screen {
         ender,

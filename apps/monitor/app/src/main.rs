@@ -9,6 +9,7 @@ mod live;
 mod overview;
 mod processor;
 mod rows;
+mod search;
 mod style;
 mod window;
 
@@ -36,6 +37,7 @@ struct Options {
     initial_page: Option<&'static str>,
     sample: Option<model::Readings>,
     ending: model::ending::Ending,
+    query: String,
 }
 
 fn parse_door(args: &[OsString]) -> Result<MonitorDoor, String> {
@@ -80,7 +82,9 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
                     .ok_or("missing fixture name")?;
                 let state = model::fixtures::named(name).ok_or("unknown fixture")?;
                 initial_page = match name {
-                    "apps-rust-open" | "end-waiting" => Some("apps"),
+                    "apps-rust-open" | "end-waiting" | "search-results" | "search-empty" => {
+                        Some("apps")
+                    }
                     "processor-building" => Some("cpu"),
                     _ => None,
                 };
@@ -122,6 +126,7 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
         initial_page,
         sample: state.readings,
         ending: state.ending,
+        query: state.query,
     })
 }
 
@@ -132,7 +137,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             let usage = if cfg!(feature = "fixture") {
-                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|overview-building|overview-quiet|overview-no-groves|apps-rust-open|processor-building|end-waiting]"
+                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|overview-building|overview-quiet|overview-no-groves|apps-rust-open|processor-building|end-waiting|search-results|search-empty]"
             } else {
                 "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID]"
             };

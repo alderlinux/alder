@@ -75,16 +75,91 @@ fn sort_and_search_follow_groups_not_positions() {
     }
     c.sort(None);
     assert_eq!(table(&r, &c).table.rows[0].row.title.as_str(), "Calendar");
-    c.expanded.clear();
-    c.search("RUSTC".into());
+}
+
+#[test]
+fn search_groups_what_it_finds_and_marks_the_letters() {
+    let r = fixtures::end_waiting_parts().unwrap().0;
+    let mut c = Choices::default();
+    c.search(" RUST ".into());
     let v = table(&r, &c);
-    assert_eq!(v.table.rows.len(), 1);
-    assert_eq!(v.table.rows[0].children.len(), 1);
-    assert!(v.table.rows[0].expanded);
-    c.toggle(GroupKey::Grove(GroveKey::new("rust")));
-    assert!(!table(&r, &c).table.rows[0].expanded);
-    c.search(String::new());
-    assert!(table(&r, &c).table.rows.iter().all(|g| !g.expanded));
+    assert!(v.table.rows.is_empty() && v.footers.is_empty());
+    let found = v.search.unwrap();
+    let [grove] = &found.groups[..] else {
+        panic!("one grove");
+    };
+    assert_eq!((grove.row.title.as_str(), grove.mark), ("rust", (0, 4)));
+    assert_eq!(grove.row.figures.len(), 2);
+    assert_eq!(
+        grove.row.detail.as_ref().unwrap().as_str(),
+        "16 processes · 6 of 6 cores · 5.1 GB"
+    );
+    let names: Vec<_> = found
+        .processes
+        .iter()
+        .map(|h| h.row.title.as_str())
+        .collect();
+    assert_eq!(names, ["rustc", "rust-analyzer"]);
+    let rustc = &found.processes[0];
+    assert!(
+        rustc
+            .row
+            .detail
+            .as_ref()
+            .unwrap()
+            .as_str()
+            .starts_with("×8 · in rust")
+    );
+    // End from a result names the same processes as End in the tree.
+    assert_eq!(v.ends[&rustc.row.id].processes.len(), 8);
+    assert!(v.ends[&grove.row.id].processes.is_empty());
+    assert_eq!(found.footer, "1 grove, 2 processes match “RUST”");
+    assert!(found.empty.is_none());
+    c.show(grove.key.clone());
+    let v = table(&r, &c);
+    assert!(v.search.is_none());
+    assert_eq!(selected(&v), Some(&grove.key));
+    assert!(v.table.rows.iter().any(|g| g.expanded));
+}
+
+#[test]
+fn nothing_found_says_what_was_searched() {
+    let r = fixtures::apps_rust_open().unwrap();
+    let mut c = Choices::default();
+    c.search("<b>&zz".into());
+    let found = table(&r, &c).search.unwrap();
+    assert_eq!(found.footer, "0 matches");
+    let empty = found.empty.unwrap();
+    assert_eq!(empty.title.as_str(), "Nothing matches “<b>&zz”");
+    // Scattered letters are no match.
+    c.search("rsc".into());
+    assert!(table(&r, &c).search.unwrap().processes.is_empty());
+}
+
+#[test]
+fn a_result_follows_its_processes_not_its_position() {
+    use alder_proc::ProcSnapshot;
+    let mut r = fixtures::end_waiting_parts().unwrap().0;
+    let mut c = Choices::default();
+    c.search("rust-analyzer".into());
+    let target = |r: &Readings| {
+        let v = table(r, &c);
+        let hit = v.search.as_ref()?.processes.first()?;
+        Some(v.ends[&hit.row.id].clone())
+    };
+    let before = target(&r).unwrap();
+    // The process exits and another takes its pid.
+    let mut records = r.processes.records().to_vec();
+    let old = before.processes[0].0;
+    let new = records.iter_mut().find(|p| p.process == old).unwrap();
+    new.process = alder_proc::ProcessRef::new(old.pid, alder_proc::StartTime::new(99));
+    let new = new.process;
+    let detail = r.details[&old];
+    r.details.insert(new, detail);
+    r.processes = ProcSnapshot::new(r.processes.at(), records).unwrap();
+    let after = target(&r).unwrap();
+    assert_eq!(after.row, before.row);
+    assert!(!after.processes.iter().any(|p| p.0 == old));
 }
 
 #[test]
@@ -144,15 +219,14 @@ fn process_arguments_do_not_become_searchable_or_merge_distinct_commands() {
     r.processes = alder_proc::ProcSnapshot::new(r.processes.at(), records).unwrap();
     let mut c = Choices::default();
     c.search("private".into());
-    assert!(table(&r, &c).table.rows.is_empty());
+    assert!(table(&r, &c).search.unwrap().processes.is_empty());
     c.search("worker".into());
-    let group = &table(&r, &c).table.rows[0];
-    assert_eq!(group.children.len(), 2);
+    let found = table(&r, &c).search.unwrap().processes;
+    assert_eq!(found.len(), 2);
     assert!(
-        group
-            .children
+        found
             .iter()
-            .all(|c| c.title.as_str() == "worker" && !c.label.as_str().contains("private"))
+            .all(|h| h.row.title.as_str() == "worker" && !h.row.label.as_str().contains("private"))
     );
 }
 

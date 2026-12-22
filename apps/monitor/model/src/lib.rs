@@ -33,6 +33,8 @@ pub struct State {
     pub readings: Option<Readings>,
     /// Ends in progress, scripted by a fixture.
     pub ending: ending::Ending,
+    /// Text already in the search field.
+    pub query: String,
 }
 
 /// Input to the Monitor model.
