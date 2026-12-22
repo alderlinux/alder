@@ -59,7 +59,8 @@ mod tests {
 
     #[test]
     fn every_page_has_a_door_of_its_own_name() {
-        for page in Page::GROUPS.into_iter().flatten().copied() {
+        let listed = Page::GROUPS.into_iter().flatten();
+        for page in listed.chain(&Page::UNLISTED).copied() {
             let name = SettingsPage::parse(page.id());
             assert!(name.is_some(), "{} is not a door's page name", page.id());
             if let Some(name) = name {

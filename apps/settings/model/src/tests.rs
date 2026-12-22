@@ -1,6 +1,6 @@
 use alder_config::areas::appearance::SCHEMA;
 use alder_config::{ConfigStore, FakeConfig, Source, StoreError, Subscription};
-use alder_view::{Tone, Trailing};
+use alder_view::{RowId, Tone, Trailing};
 use proptest::prelude::*;
 
 use crate::*;
@@ -524,7 +524,11 @@ fn st1_the_property_catches_a_page_that_shows_the_click() {
 }
 
 fn every_page() -> impl Iterator<Item = Page> {
-    Page::GROUPS.into_iter().flatten().copied()
+    Page::GROUPS
+        .into_iter()
+        .flatten()
+        .chain(&Page::UNLISTED)
+        .copied()
 }
 
 #[test]
@@ -561,6 +565,32 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
             other => panic!("{page:?}: {other:?}"),
         }
     }
+}
+
+#[test]
+fn night_light_is_a_fallback_row_under_displays_with_no_sidebar_row() {
+    let (state, _) = step(
+        fixtures::appearance_light(),
+        Event::Select(Page::NightLight),
+    );
+    let shown = view(&state).unwrap();
+    assert_eq!(shown.title.as_str(), "Night light");
+    assert_eq!(
+        shown.sidebar.selected().map(RowId::as_str),
+        Some(Page::Displays.id())
+    );
+    assert!(
+        shown
+            .sidebar
+            .sections()
+            .iter()
+            .flat_map(|s| &s.rows)
+            .all(|r| r.id.as_str() != Page::NightLight.id())
+    );
+    assert_eq!(
+        step(state, Event::OpenModule).1,
+        Command::OpenModule(Page::NightLight, "kcm_nightlight")
+    );
 }
 
 #[test]
