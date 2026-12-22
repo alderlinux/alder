@@ -393,9 +393,19 @@ RUN gtk-update-icon-cache -qf /usr/share/icons/hicolor \
     && systemctl --global enable podman.socket
 
 # A marker that differs between two builds, so the update drill can tell A from B.
+# The boot menu names each system by its PRETTY_NAME, so the build's day and name go into it
+# (#1352); the release stage in brackets stays last, where Welcome reads it. ostree rewrites the
+# menu only when the kernel, the initramfs or the kernel arguments change, and most updates change
+# none of them: the names would stay those of older images. The alder.build argument, which nothing
+# reads, differs in every build, so every update rewrites the menu.
 ARG ALDER_BUILD=dev
 RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build \
-    && echo "IMAGE_VERSION=${ALDER_BUILD}" >> /usr/lib/os-release
+    && echo "IMAGE_VERSION=${ALDER_BUILD}" >> /usr/lib/os-release \
+    && stamp="$(date -u +%F) $(printf %.11s "${ALDER_BUILD}")" \
+    && sed -i "s/^\(PRETTY_NAME=\"Alder Linux [0-9.]*\)/\1, ${stamp}/" /usr/lib/os-release \
+    && grep -q "^PRETTY_NAME=\".*, ${stamp}" /usr/lib/os-release \
+    && mkdir -p /usr/lib/bootc/kargs.d \
+    && printf 'kargs = ["alder.build=%s"]\n' "${ALDER_BUILD}" > /usr/lib/bootc/kargs.d/90-alder-build.toml
 
 # The first sign-in is Alder's (#1111). Plasma Login Manager 6.8.4 preselects the remembered
 # session, else row 0, and sorts files named plasma* before all others, then by name. Its one

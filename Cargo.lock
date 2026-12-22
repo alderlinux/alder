@@ -568,6 +568,7 @@ dependencies = [
 name = "alder-settings"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
  "alder-config",
  "alder-config-gio",
  "alder-domain",
@@ -586,6 +587,7 @@ dependencies = [
 name = "alder-settings-model"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
  "alder-config",
  "alder-fileops",
  "alder-shell-model",

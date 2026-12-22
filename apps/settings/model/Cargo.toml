@@ -9,9 +9,10 @@ description = "The model for Alder Settings: what the app holds and shows, as pl
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-view", "alder-config", "alder-fileops", "alder-tokens", "alder-shell-model"]
+allowed-deps = ["alder-apps", "alder-view", "alder-config", "alder-fileops", "alder-tokens", "alder-shell-model"]
 
 [dependencies]
+alder-apps = { path = "../../../crates/alder-apps" }
 alder-view = { path = "../../../crates/alder-view" }
 alder-config = { path = "../../../crates/alder-config" }
 alder-fileops = { path = "../../../crates/alder-fileops" }

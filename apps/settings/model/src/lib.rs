@@ -11,6 +11,7 @@
 
 mod about;
 mod appearance;
+pub mod door;
 pub mod fixtures;
 mod pages;
 pub mod power;
