@@ -155,3 +155,10 @@ The choice:
 
 - A window that KWin reports as transient for another (`parent_window`) counts as that window's app, in the bar, the previews and the launcher's window list. This is true of any dialog, the portal's included, so an open picker is a second mark under the app that asked, and can be raised and closed from there.
 - With no parent it stays its own item, because hiding it would leave a waiting dialog with no way back to it. Alder's theme answers the name `kde` with a plain window tile (`dialog` in the kit), so the mark is gone from the bar, the window's title bar and the switcher at once.
+
+## The apps' tiles and GTK's own glyphs (#1342)
+
+Monitor built with `--features fixture`, photographed with `cargo xtask shot` at 1280x800, scale 2.
+
+- [`1342-monitor.png`](1342-monitor.png): the sample rows for VS Code and Terminal have tiles again (compare [`1308/monitor-light.png`](1308/monitor-light.png)). `gtk::Image::from_icon_name` draws the line glyph for an app icon named `code` or `terminal`; the kit's `app_icon` asks the theme for the icon itself. VS Code's sample row shows the kit's `code` tile, not the mock's stand-in for the vendor's mark, which is not exported.
+- [`1342-search.png`](1342-search.png): a search entry's magnifier and clear button, and the window controls, are Alder's glyphs. GTK and libadwaita ask for `system-search`, `edit-clear` and `window-*` themselves; `design/icons.toml` now answers those names in the theme, so no app names them.

@@ -9,7 +9,7 @@ use alder_proc::machine::{Megahertz, MemoryReading, Millidegrees, Milliwatts};
 use alder_proc::{
     AppKey, Bytes, BytesPerSec, CgroupPath, CgroupSnapshot, Command, ProcSnapshot, ProcessRef,
 };
-use alder_view::{Dye, IconName, Monogram, Permille, Text};
+use alder_view::{AppIconName, Dye, IconName, Monogram, Permille, Text};
 
 /// Inputs to one Overview, supplied by fixtures or by the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,7 +165,7 @@ pub struct App {
     /// Display name, not a process name.
     pub name: Text,
     /// Kit artwork for the design fixtures.
-    pub icon: Option<IconName>,
+    pub icon: Option<AppIconName>,
     /// Desktop-entry names can contain dots and capitals, unlike kit icons.
     pub desktop_icon: Option<alder_apps::IconName>,
     /// Known window count.

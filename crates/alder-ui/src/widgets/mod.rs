@@ -23,7 +23,7 @@ pub use chips::{MonogramSize, chip, monogram, status_pill};
 pub use dialog::{JobLine, confirm, conflict, job_popover, progress_ring, set_progress_ring};
 pub use frame::{WindowAction, app_window};
 pub use header::header;
-pub use icons::{icon, register_dev_icons};
+pub use icons::{app_icon, icon, register_dev_icons};
 pub use meter::{meter, segmented_meter};
 pub use notice::{banner, empty_state, toast, toast_for};
 pub use open::{open_in, open_in_bar, open_with, project_open_in_bar};
