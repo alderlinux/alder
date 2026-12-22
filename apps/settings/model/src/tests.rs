@@ -533,7 +533,9 @@ fn every_page() -> impl Iterator<Item = Page> {
 
 #[test]
 fn every_page_is_written_or_mapped_or_says_it_is_neither() {
-    let nowhere: Vec<Page> = every_page().filter(|p| p.home() == Home::Nowhere).collect();
+    let nowhere: Vec<Page> = every_page()
+        .filter(|p| matches!(p.home(), Home::Nowhere(_)))
+        .collect();
     assert_eq!(
         nowhere,
         [
@@ -553,8 +555,16 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
             (
                 Home::Written,
                 Body::Appearance(_) | Body::Sound(_) | Body::Power(_) | Body::About(_),
-            )
-            | (Home::Nowhere, Body::Empty(_)) => {
+            ) => {
+                assert_eq!(command, Command::None, "{page:?}");
+            }
+            (Home::Nowhere(meanwhile), Body::Empty(empty)) => {
+                let body = empty.body.expect("an unwritten page says what to use");
+                assert!(
+                    body.as_str()
+                        .starts_with("Alder hasn\u{2019}t written this page yet. ")
+                );
+                assert!(body.as_str().ends_with(meanwhile) && !meanwhile.is_empty());
                 assert_eq!(command, Command::None, "{page:?}");
             }
             (Home::Module(module), Body::Elsewhere(row)) => {

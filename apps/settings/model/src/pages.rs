@@ -122,12 +122,18 @@ impl Page {
             Self::About => Home::Written,
             Self::Network => Home::Module("kcm_networkmanagement"),
             Self::Bluetooth => Home::Module("kcm_bluetooth"),
-            Self::Sharing => Home::Nowhere,
+            Self::Sharing => Home::Nowhere(
+                "To share a folder meanwhile, use net usershare add in a terminal. Others can reach it on a network marked Home or Work.",
+            ),
             Self::Displays => Home::Module("kcm_kscreen"),
             Self::Sound => Home::Written,
-            Self::Printers => Home::Nowhere,
+            Self::Printers => Home::Nowhere(
+                "To add or manage a printer meanwhile, open localhost:631 in a web browser and sign in with your own name and password.",
+            ),
             Self::Power => Home::Written,
-            Self::DeskAndTaskbar => Home::Nowhere,
+            Self::DeskAndTaskbar => Home::Nowhere(
+                "Meanwhile, right-click an app on the taskbar to pin or unpin it. The desk\u{2019}s other choices are in the file ~/.config/alder/desk.toml.",
+            ),
             Self::Notifications => Home::Module("kcm_notifications"),
             Self::WindowsAndWorkspaces => Home::Module("kcm_kwinoptions"),
             Self::Keyboard => Home::Module("kcm_keyboard"),
@@ -135,9 +141,15 @@ impl Page {
             Self::Apps => Home::Module("kcm_componentchooser"),
             Self::PrivacyAndSecurity => Home::Module("kcm_screenlocker"),
             Self::Accounts => Home::Module("kcm_users"),
-            Self::Backup => Home::Nowhere,
-            Self::SystemUpdates => Home::Nowhere,
-            Self::Firmware => Home::Nowhere,
+            Self::Backup => Home::Nowhere(
+                "Meanwhile, use Files to copy what you want to keep to another drive.",
+            ),
+            Self::SystemUpdates => Home::Nowhere(
+                "Updates download by themselves and take effect at the next restart. To go back to the system before, run sudo bootc rollback in a terminal and restart.",
+            ),
+            Self::Firmware => Home::Nowhere(
+                "Meanwhile, run fwupdmgr update in a terminal to install what your machine\u{2019}s maker has published.",
+            ),
             Self::NightLight => Home::Module("kcm_nightlight"),
         }
     }
@@ -186,8 +198,8 @@ pub enum Home {
     Written,
     /// Not written yet: the KDE module (or modules, spaced) opens in its place.
     Module(&'static str),
-    /// Not written yet, and KDE has no module for it in the image.
-    Nowhere,
+    /// Not written yet, and KDE has no module for it in the image: what to use meanwhile.
+    Nowhere(&'static str),
 }
 
 /// The modules' names as a sentence says them.
@@ -301,10 +313,12 @@ fn body(state: &State) -> Result<Body, ViewError> {
             }),
             label: Label::new(format!("Open {} in KDE\u{2019}s settings", page.title()))?,
         }),
-        Home::Nowhere => Body::Empty(EmptyState {
+        Home::Nowhere(meanwhile) => Body::Empty(EmptyState {
             icon: IconName::new(page.icon())?,
             title: Text::new(page.title()),
-            body: Some(Text::new("This page is not written yet.")),
+            body: Some(Text::new(format!(
+                "Alder hasn\u{2019}t written this page yet. {meanwhile}"
+            ))),
             actions: Vec::new(),
         }),
     })

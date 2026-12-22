@@ -337,7 +337,7 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             state.unopened = None;
             match state.page.home() {
                 Home::Module(module) => Command::OpenModule(state.page, module),
-                Home::Written | Home::Nowhere => Command::None,
+                Home::Written | Home::Nowhere(_) => Command::None,
             }
         }
         Event::ModuleFailed(page) => {
