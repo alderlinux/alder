@@ -2,7 +2,7 @@
 rfc: "2026-12-14-groves-authority"
 title: "Groves: one lifecycle writer for the command line and the cards"
 status: accepted
-implementation: not-started
+implementation: in-progress
 authors: [Alder-RFC]
 created: 2026-12-14
 updated: 2026-12-14

@@ -93,10 +93,7 @@ impl Window {
         panel.remove(&list);
         panel.remove(&field);
         let header = gtk::Overlay::new();
-        field.set_icon_from_icon_name(
-            gtk::EntryIconPosition::Primary,
-            Some("system-search-symbolic"),
-        );
+        field.set_icon_from_icon_name(gtk::EntryIconPosition::Primary, Some("search-symbolic"));
         field.set_position(-1);
         header.set_child(Some(&field));
         let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 0);

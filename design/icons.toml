@@ -18,7 +18,7 @@ names = [
   "chevrons-up-down", "circle", "circle-stop", "code", "columns-2", "command", "contrast", "copy",
   "corner-down-left", "dot", "download", "eject", "ellipsis", "ellipsis-vertical", "external-link", "eye", "focus",
   "git-branch", "git-commit-horizontal", "hash", "history", "info", "layout-grid",
-  "link", "list", "list-filter", "lock", "log-out", "maximize-2", "menu", "minus", "panel-left",
+  "link", "list", "list-filter", "lock", "log-out", "maximize-2", "menu", "minus", "panel-bottom", "panel-left",
   "panel-right", "pause", "pen-line", "pencil", "pin", "play", "plus", "power", "refresh-ccw",
   "refresh-cw", "rotate-ccw", "rotate-cw", "rows-2", "search", "send", "settings", "share-2",
   "skip-back", "skip-forward", "sliders-horizontal", "square", "square-plus", "trash-2", "type", "undo-2",
@@ -35,12 +35,12 @@ names = ["alder-mark"]
 names = [
   "app-window", "box", "boxes", "calculator", "container", "globe", "hammer",
   "keyboard", "languages", "layers", "notebook-pen", "package", "palette", "rocket", "server",
-  "shield", "shopping-bag", "square-terminal", "terminal", "user", "accessibility",
+  "shield", "shopping-bag", "square-terminal", "terminal", "user", "users", "accessibility",
 ]
 
 [devices]
 names = [
-  "cpu", "hard-drive", "laptop", "memory-stick", "monitor", "printer", "smartphone", "tv", "unplug",
+  "cpu", "disc", "hard-drive", "laptop", "memory-stick", "monitor", "mouse", "printer", "smartphone", "tv", "unplug",
   "usb",
 ]
 

@@ -27,7 +27,7 @@ This folder holds Alder's design language: what it is, what each milestone looks
 | Path | Contents |
 | --- | --- |
 | [`tokens.json`](tokens.json) | Version 3.2. Colours (light, dark, seven accents, the grove colours, the chart, syntax and terminal colours, frost), radii, spacing, type, motion and the shell's metrics. The source of every value |
-| [`mockups/`](mockups) | 154 images, including eight [native Groves references](milestones.md#native-groves-windows), listed in [v3.md](v3.md#images) |
+| [`mockups/`](mockups) | 164 images, including eight [native Groves references](milestones.md#native-groves-windows), listed in [v3.md](v3.md#images) |
 | [`mockups/src/`](mockups/src) | The pages, the kit and the styles the images are rendered from |
 | [`parity.md`](parity.md) | The points that hold everywhere, and how the points under each image are named |
 | [`fonts/`](fonts) | Inter, JetBrains Mono and Fraunces, variable, with their licences |

@@ -3,14 +3,14 @@ use alder_editor_model::{Event, SaveState, Strip, Tab};
 use alder_tokens::Tokens;
 use alder_ui::widgets::{self, WindowAction};
 use alder_view::{
-    Action, ActionId, Chip, EmptyState, Header, HeaderForm, IconName, Label, Text, Tool, ViewError,
+    Action, ActionId, EmptyState, Header, HeaderForm, IconName, Label, Text, Tool, ViewError,
 };
 use libadwaita::{
     self as adw,
     gtk::{
         self, Align,
         Orientation::{Horizontal, Vertical},
-        gio, glib, pango,
+        glib, pango,
     },
     prelude::*,
 };
@@ -18,16 +18,13 @@ use std::rc::Rc;
 
 pub type SendEvent = Rc<dyn Fn(Event)>;
 
-pub fn image(glyph: &str, fallback: &str) -> gtk::Image {
-    gtk::Image::from_gicon(&gio::ThemedIcon::from_names(&[
-        &format!("{glyph}-symbolic"),
-        &format!("{fallback}-symbolic"),
-    ]))
+pub fn image(glyph: &str) -> gtk::Image {
+    gtk::Image::from_icon_name(&format!("{glyph}-symbolic"))
 }
 
-pub fn button(glyph: &str, fallback: &str, name: &str) -> gtk::Button {
+pub fn button(glyph: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::builder()
-        .child(&image(glyph, fallback))
+        .child(&image(glyph))
         .tooltip_text(name)
         .has_frame(false)
         .valign(Align::Center)
@@ -43,9 +40,9 @@ pub fn sidebar(outline: &gtk::Box, folder: &gtk::Box) -> (gtk::Box, gtk::Button)
     side.set_hexpand(false);
     let head = gtk::Box::new(Horizontal, 0);
     head.add_css_class("alder-header");
-    let hide = button("panel-left", "sidebar-show", "Hide sidebar");
+    let hide = button("panel-left", "Hide sidebar");
     hide.add_css_class("on");
-    let show = button("panel-left", "sidebar-show", "Show sidebar");
+    let show = button("panel-left", "Show sidebar");
     side.bind_property("visible", &show, "visible")
         .invert_boolean()
         .sync_create()
@@ -185,7 +182,7 @@ impl Tabs {
         let row = gtk::Box::new(Horizontal, 0);
         row.add_css_class("editor-tabs");
         row.set_accessible_role(gtk::AccessibleRole::TabList);
-        let add = button("plus", "list-add", "New document (Ctrl+N)");
+        let add = button("plus", "New document (Ctrl+N)");
         let viewport = gtk::Viewport::builder().child(&row).build();
         bar.append(
             &gtk::ScrolledWindow::builder()
@@ -227,7 +224,7 @@ impl Tabs {
             if let Some(grove) = &tab.grove {
                 content.append(&widgets::chip(grove));
             } else {
-                content.append(&image("file-text", "text-x-generic"));
+                content.append(&image("file-text"));
             }
             content.append(&gtk::Label::new(Some(label)));
             if tab.status != SaveState::Saved {
@@ -243,7 +240,7 @@ impl Tabs {
             let id = tab.id;
             select.connect_clicked(move |_| send(Event::Select(id)));
             item.append(&select);
-            let close = button("x", "window-close", &format!("Close {label}"));
+            let close = button("x", &format!("Close {label}"));
             close.add_css_class("close-tab");
             let send = dispatch.clone();
             close.connect_clicked(move |_| send(Event::Close(id)));
@@ -280,17 +277,7 @@ pub fn strip(
 ) {
     clear(row);
     if let Some(chip) = &strip.location {
-        let mut chip = chip.clone();
-        if let Chip::Tag {
-            icon: Some(icon), ..
-        } = &mut chip
-            && !gtk::IconTheme::for_display(&row.display())
-                .has_icon(&format!("{}-symbolic", icon.as_str()))
-            && let Ok(fallback) = IconName::new("document-edit")
-        {
-            *icon = fallback;
-        }
-        row.append(&widgets::chip(&chip));
+        row.append(&widgets::chip(chip));
     }
     let path = folder.map(|f| f.breadcrumb()).filter(|p| !p.is_empty());
     if let Some(path) = &path {
@@ -321,7 +308,7 @@ pub fn strip(
         ))));
     }
     if strip.status == SaveState::Saved && !strip.untitled {
-        let check = image("check", "object-select");
+        let check = image("check");
         check.add_css_class("saved");
         row.append(&check);
     }
@@ -343,7 +330,7 @@ pub fn save_status(strip: &Strip) -> &'static str {
 pub fn code_button() -> gtk::Button {
     let content = gtk::Box::new(Horizontal, 0);
     content.add_css_class("tab-label");
-    content.append(&image("file-code", "text-x-generic"));
+    content.append(&image("file-code"));
     let name = "Open folder in VS Code";
     content.append(&gtk::Label::new(Some(name)));
     let button = gtk::Button::builder()
