@@ -87,6 +87,7 @@ fn observation([ms, busy, total, available, cache, rx, tx]: [u64; 7]) -> Sample 
         groves: Default::default(),
         viewer: None,
         battery: None,
+        wifi: None,
         drives: Vec::new(),
         capacity: None,
         now: Timestamp::from_millis(ms),
@@ -349,4 +350,41 @@ fn a_live_process_is_named_without_its_arguments() {
             .iter()
             .all(|r| r.command.as_str() == "helper")
     );
+}
+
+#[test]
+fn each_connection_keeps_its_own_history_and_loses_it_on_reset_or_removal() {
+    let mut sampler = Sampler::default();
+    let tick = |sampler: &mut Sampler, row: usize, extra: Option<(u64, u64)>| {
+        let mut s = observation(TAPE[row]);
+        for (name, received) in [("wlan0", extra.map(|e| e.0)), ("veth9", extra.map(|e| e.1))] {
+            if let Some(received) = received {
+                s.machine.network.push(NetInterface {
+                    name: name.into(),
+                    received: Bytes::new(received),
+                    sent: Bytes::new(received),
+                });
+            }
+        }
+        s.wifi = Some("Fen".into());
+        let page = sampler.step(Some(s)).unwrap().network_page.unwrap();
+        page.links
+    };
+    let link = |links: &[crate::network::LinkView], name: &str| {
+        links.iter().find(|l| l.interface == name).cloned()
+    };
+    tick(&mut sampler, 0, Some((100, 100)));
+    let links = tick(&mut sampler, 1, Some((10_100, 200)));
+    let wifi = link(&links, "wlan0").unwrap();
+    assert_eq!(wifi.name.as_str(), "Fen");
+    assert!(wifi.down.is_some());
+    assert!(link(&links, "veth9").is_none(), "plumbing");
+    assert_eq!(link(&links, "test").unwrap().name.as_str(), "test");
+    // The counter went back: no figure, no history, and the other keeps its own.
+    let links = tick(&mut sampler, 2, Some((50, 300)));
+    let wifi = link(&links, "wlan0").unwrap();
+    assert!(wifi.down.is_none() && wifi.chart.is_none());
+    assert!(link(&links, "test").unwrap().chart.is_some());
+    // Gone, then back: it starts again.
+    assert!(link(&tick(&mut sampler, 3, None), "wlan0").is_none());
 }

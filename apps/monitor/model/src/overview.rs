@@ -30,6 +30,8 @@ pub struct OverviewView {
     pub processor: ProcessorCard,
     /// Processor detail from the same tick and scope partition.
     pub cpu_page: Result<crate::processor::ProcessorPage, ViewError>,
+    /// The Network page (14i).
+    pub network_page: Result<crate::network::NetworkPage, ViewError>,
     /// The Storage page (14h).
     pub storage_page: Result<crate::storage::StoragePage, ViewError>,
     /// Memory tile with a segmented bar instead of a time series.
@@ -322,6 +324,7 @@ pub(crate) fn with_accounts(r: &Readings, accounts: Accounts) -> OverviewView {
         ],
         processor,
         cpu_page: r.cpu_page(),
+        network_page: r.network_page(&accounts),
         storage_page: r.storage_page(&accounts),
         memory,
         graphics,

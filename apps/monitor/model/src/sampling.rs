@@ -38,6 +38,8 @@ pub struct Sample {
     pub groves: crate::Directory,
     /// Charge and optional time to empty.
     pub battery: Option<Battery>,
+    /// The connected Wi-Fi network's name.
+    pub wifi: Option<String>,
     /// Mounted drives, the one with the user's files first.
     pub drives: Vec<crate::storage::Drive>,
     /// Used and total space on the system volume.
@@ -60,6 +62,7 @@ pub struct Sampler {
     up: Trace,
     written: Trace,
     read: Trace,
+    links: BTreeMap<String, (Trace, Trace)>,
 }
 
 struct Trace(Series);
@@ -181,6 +184,7 @@ impl Sampler {
             .and_then(|load| Permille::of(load.get(), 10_000));
         self.cpu.record(busy.map(|p| u64::from(p.get())));
         let network = self.network(before, &host);
+        let links = self.links(before, &host, sample.wifi.as_deref());
         self.minute.record_cores(
             before.map(|m| &m.processor),
             &host.processor,
@@ -227,6 +231,7 @@ impl Sampler {
             memory: host.memory.clone(),
             network,
             storage,
+            links,
             disk,
             drives: sample.drives,
             battery: sample.battery,
@@ -258,6 +263,52 @@ impl Sampler {
         self.minute = readings.processor.minute;
         self.previous = Some((host, readings.processes, readings.cgroups));
         Some(view)
+    }
+
+    /// Each connection on its own: a counter that goes back, or an interface
+    /// that goes away, ends that history and no other.
+    fn links(
+        &mut self,
+        before: Option<&MachineReading>,
+        host: &MachineReading,
+        wifi: Option<&str>,
+    ) -> Vec<crate::network::Traffic> {
+        let rates = before
+            .and_then(|m| network_rates(m, host).ok())
+            .unwrap_or_default();
+        self.links
+            .retain(|name, _| host.network.iter().any(|n| &n.name == name));
+        let mut found: Vec<_> = host
+            .network
+            .iter()
+            .filter(|n| !crate::network::plumbing(&n.name))
+            .collect();
+        // The busiest since boot first: the one shown until another is chosen.
+        found.sort_by_key(|n| {
+            (
+                std::cmp::Reverse(n.received.get().saturating_add(n.sent.get())),
+                n.name.clone(),
+            )
+        });
+        found
+            .into_iter()
+            .map(|n| {
+                let rate = rates.iter().find(|r| r.name == n.name);
+                let down = rate.and_then(|r| r.received);
+                let up = rate.and_then(|r| r.sent);
+                let (received, sent) = self.links.entry(n.name.clone()).or_default();
+                received.record(down.map(BytesPerSec::get));
+                sent.record(up.map(BytesPerSec::get));
+                crate::network::Traffic {
+                    interface: n.name.clone(),
+                    name: wifi.filter(|_| n.name.starts_with("wl")).map(str::to_owned),
+                    down,
+                    up,
+                    down_history: received.0.values(),
+                    up_history: sent.0.values(),
+                }
+            })
+            .collect()
     }
 
     fn network(

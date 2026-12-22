@@ -26,6 +26,8 @@ pub struct Readings {
     pub graphics: Option<Graphics>,
     /// The active interface, if known.
     pub network: Option<Network>,
+    /// Each connection's transfers, for the Network page.
+    pub links: Vec<crate::network::Traffic>,
     /// Drive figures, when available.
     pub storage: Option<Storage>,
     /// Writing and reading apart, for the Storage page.

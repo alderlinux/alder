@@ -10,6 +10,7 @@ use alder_fileops::{Path, Volume, Volumes, volume_of};
 use alder_fileops_gio::GioFs;
 use alder_proc::{Bytes, CgroupPath, Cgroups, Procs, machine::Machine};
 use alder_procfs::{CgroupFs, MachineFs, ProcFs};
+use alder_shell_model::quick::Wifi;
 use alder_system::System;
 use alder_view::Permille;
 use libadwaita::{gio, glib, prelude::*};
@@ -77,6 +78,15 @@ fn drives_of(mounts: &[Volume], home: Option<&Path>) -> (Option<(Bytes, Bytes)>,
     (capacity, first.into_iter().chain(others).collect())
 }
 
+/// The network the Wi-Fi is on. Nothing else about a connection has a
+/// shared source yet.
+fn wifi() -> Option<String> {
+    match System::connect()?.wifi() {
+        Wifi::On { network } => network,
+        Wifi::Absent | Wifi::Off => None,
+    }
+}
+
 fn battery() -> Option<Battery> {
     let b = System::connect()?.battery()?;
     Some(Battery {
@@ -135,6 +145,7 @@ impl Worker {
             scopes: self.groups.snapshot().ok(),
             groves: self.groves.clone(),
             capacity,
+            wifi: wifi(),
             drives,
             battery: battery(),
         })

@@ -442,6 +442,7 @@ dependencies = [
  "alder-monitor-model",
  "alder-proc",
  "alder-procfs",
+ "alder-shell-model",
  "alder-system",
  "alder-tokens",
  "alder-ui",

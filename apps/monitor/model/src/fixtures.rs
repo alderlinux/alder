@@ -34,6 +34,65 @@ pub(crate) fn end_waiting_parts() -> Option<(crate::Readings, crate::ending::End
     apps::end_waiting()
 }
 
+/// `14i`: the tree of `14c` with the Wi-Fi's minute, and with several, a
+/// wired connection too.
+pub(crate) fn network(name: &str) -> Option<crate::Readings> {
+    use crate::network::Traffic;
+    let mut r = apps_rust_open()?;
+    let swell = |i: u64, period: u64, step: u64| {
+        let at = i.checked_rem(period).unwrap_or_default();
+        at.min(period.saturating_sub(at)).saturating_mul(step)
+    };
+    let down: Vec<u64> = (0..59u64)
+        .map(|i| {
+            swell(i, 23, 350_000)
+                .saturating_add(swell(i, 8, 300_000))
+                .saturating_add(300_000)
+        })
+        .chain([2_400_000])
+        .collect();
+    let up: Vec<u64> = (0..59u64)
+        .map(|i| swell(i, 13, 30_000).saturating_add(200_000))
+        .chain([180_000])
+        .collect();
+    // The tree measured what each received; add what it sent.
+    let mut records = r.processes.records().to_vec();
+    for p in &mut records {
+        let sent = match p.command.as_str() {
+            "chrome" => 96_000,
+            "cargo build --release" => 12_000,
+            "system" => 2_000,
+            "hugo server" => 3_000,
+            _ => continue,
+        };
+        // Only the first process of a name was given the received figure.
+        if p.usage.net_rx.is_some_and(|b| b.get() > 0) {
+            p.usage.net_tx = Some(Bytes::new(sent));
+        }
+    }
+    r.processes = alder_proc::ProcSnapshot::new(r.processes.at(), records).ok()?;
+    let rate = alder_proc::BytesPerSec::new;
+    r.links = vec![Traffic {
+        interface: "wlp2s0".to_owned(),
+        name: Some("Fen 5 GHz".to_owned()),
+        down: Some(rate(2_400_000)),
+        up: Some(rate(180_000)),
+        down_history: down,
+        up_history: up,
+    }];
+    if name == "network-several" {
+        r.links.push(Traffic {
+            interface: "enp0s31f6".to_owned(),
+            name: None,
+            down: Some(rate(12_000)),
+            up: Some(rate(4_000)),
+            down_history: vec![12_000; 60],
+            up_history: vec![4_000; 60],
+        });
+    }
+    Some(r)
+}
+
 /// `14h`: the tree of `14c` with a minute of transfers and two drives.
 pub(crate) fn storage_drives() -> Option<crate::Readings> {
     use crate::storage::{Drive, Transfers};
@@ -127,6 +186,7 @@ pub fn named(name: &str) -> Option<State> {
         });
     }
     let readings = match name {
+        "network-connected" | "network-several" => network(name)?,
         "storage-drives" => storage_drives()?,
         "empty" => return Some(empty()),
         "apps-rust-open" => apps_rust_open()?,
@@ -267,6 +327,7 @@ fn sample(building: bool) -> Option<Readings> {
             })?,
             up_history: trace(charts::UP)?,
         }),
+        links: Vec::new(),
         disk: Default::default(),
         drives: Vec::new(),
         storage: Some(Storage {

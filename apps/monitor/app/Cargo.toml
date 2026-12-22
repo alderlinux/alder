@@ -30,6 +30,7 @@ alder-fileops-gio = { path = "../../../crates/alder-fileops-gio" }
 alder-proc = { path = "../../../crates/alder-proc" }
 alder-procfs = { path = "../../../crates/alder-procfs" }
 alder-system = { path = "../../../crates/alder-system" }
+alder-shell-model = { path = "../../../crates/alder-shell-model" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
 alder-view = { path = "../../../crates/alder-view" }
 alder-monitor-model = { path = "../model" }

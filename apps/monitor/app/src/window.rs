@@ -70,6 +70,7 @@ fn create(
         active: RefCell::default(),
         sample: RefCell::new(options.sample.clone()),
         choices: Rc::new(RefCell::new(choices)),
+        connection: Default::default(),
     });
     if target.is_none() {
         let initial = options.initial_page.map(RowId::new).transpose()?;
@@ -167,6 +168,8 @@ struct Screen {
     active: RefCell<Option<Active>>,
     sample: RefCell<Option<model::Readings>>,
     choices: Rc<RefCell<Choices>>,
+    /// The connection chosen on the Network page.
+    connection: crate::network::Chosen,
     ender: Rc<crate::end::Ender>,
 }
 
@@ -177,6 +180,7 @@ struct Active {
     page: Option<overview::Page>,
     processor: Option<crate::processor::Page>,
     storage: Option<crate::storage::Page>,
+    network: Option<Rc<crate::network::Page>>,
     apps: Option<Rc<crate::apps::Page>>,
 }
 
@@ -391,6 +395,9 @@ impl Screen {
                 if let Some(page) = &active.storage {
                     page.update(view)?;
                 }
+                if let Some(page) = &active.network {
+                    page.update(view)?;
+                }
                 if let Some(page) = &active.page {
                     page.update(view)?;
                 }
@@ -444,12 +451,17 @@ impl Screen {
             let storage = (id.as_str() == "disk")
                 .then(|| crate::storage::Page::new(view))
                 .transpose()?;
+            let network = (id.as_str() == "net")
+                .then(|| crate::network::Page::new(view, self.connection.clone()))
+                .transpose()?;
             let tools = apps.as_ref().map(|a| a.tools.clone());
             let content = if let Some(p) = &page {
                 p.root.clone()
             } else if let Some(p) = &processor {
                 p.root.clone().upcast()
             } else if let Some(p) = &storage {
+                p.root.clone().upcast()
+            } else if let Some(p) = &network {
                 p.root.clone().upcast()
             } else if let Some(a) = &apps {
                 a.root.clone().upcast()
@@ -474,9 +486,10 @@ impl Screen {
                 page,
                 processor,
                 storage,
+                network,
                 apps,
             });
-            let title = if matches!(id.as_str(), "cpu" | "disk") {
+            let title = if matches!(id.as_str(), "cpu" | "disk" | "net") {
                 Text::new("")
             } else {
                 row.title.clone()
