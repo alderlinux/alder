@@ -261,32 +261,3 @@ names = [
     "system-search-symbolic",
     "system-software-install-symbolic",
 ]
-
-[[allow]]
-file = "crates/alder-apps/src/open/offer.rs"
-issue = 1321
-names = [
-    "activity",
-    "external-link",
-]
-
-[[allow]]
-file = "crates/alder-notifyd/src/centre.rs"
-issue = 1321
-names = [
-    "document-open-recent-symbolic",
-    "go-down-symbolic",
-    "go-up-symbolic",
-    "mail-send-symbolic",
-    "notifications-disabled-symbolic",
-    "preferences-system-notifications-symbolic",
-    "window-close-symbolic",
-]
-
-[[allow]]
-file = "crates/alder-notifyd/src/toasts.rs"
-issue = 1321
-names = [
-    "dialog-information",
-    "window-close-symbolic",
-]

@@ -35,3 +35,9 @@ The mockups' drawings replace those of #238 provisionally; the owner reviews lat
 [`taskbar.png`](taskbar.png): the bar of [`03-taskbar`](../../../design/mockups/03-taskbar.png) and [`10-desk-dark`](../../../design/mockups/10-desk-dark.png) beside this crate's build in the development VM, light and dark: idle and focused apps, the hover preview, and the tray open on two items with no usable icon (both draw `app-window`). The VM ran an earlier image with this build's `alder-taskbar` and `Alder` icon theme copied over `/usr`; the two tray items were a test script.
 
 The network, volume and battery glyphs are chosen by `alder-shell-model` and change with #1305. The VM has no battery. Not run: a multi-window preview, a built image with this change.
+
+## Notifications and Open-with offers (#1321)
+
+Mockup, `main`, this change: [`notify-centre.png`](notify-centre.png) (06), [`notify-toasts.png`](notify-toasts.png) (06b). [`open-offers.png`](open-offers.png) is the ten offer glyphs before and after, drawn by name in a throwaway window; `main` had no glyph for Open, Open with and Open in Monitor. Open with is `git-branch`, as the Files context menu draws it (`design/mockups/src/archives.js`).
+
+Run in the Fedora build container under headless sway, light only, with seeded history. The toasts' app icon is the fallback for a sender with none. Not run: the built OS or a VM session, dark, the hover-only dismiss buttons.

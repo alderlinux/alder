@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = process.argv[2];
-const names = `folder folder-open house clock download file-text file file-code image music video trash-2 hard-drive
+const names = `activity folder folder-open house clock download file-text file file-code image music video trash-2 hard-drive
 grip pin-off search chevron-left chevron-right chevron-down chevron-up layout-grid list plus x minus square wifi bluetooth volume-2
 volume-1 battery-medium battery-full battery-charging bell bell-off moon sun settings monitor keyboard mouse palette
 info user lock shield globe terminal mail calendar message-circle play pause skip-forward skip-back sliders-horizontal
