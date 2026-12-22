@@ -171,7 +171,8 @@ pub trait Trash {
     fn purge_expired(&mut self, permit: ExpiryPermit) -> Result<(), FsError>;
 }
 
-/// Mounted volumes.
+/// Mounted volumes. Nothing on a disk the running system or the home folder
+/// depends on is ever `ejectable`, here or in [`Devices`](crate::Devices).
 pub trait Volumes {
     /// The mounted volumes, ordered by [`VolumeId`], with free and total space.
     fn volumes(&self) -> Result<Vec<Volume>, FsError>;
