@@ -9,8 +9,8 @@ pub enum Lead {
     None,
     /// A symbolic icon.
     Icon(IconName),
-    /// An application's icon, by the name of its icon.
-    App(IconName),
+    /// An application's full-colour icon.
+    App(AppIconName),
     /// A grove's monogram tile.
     Grove(Monogram, Dye),
 }

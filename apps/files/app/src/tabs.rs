@@ -84,7 +84,8 @@ pub fn strip(
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         content.set_halign(gtk::Align::Center);
         match &tab.lead {
-            Lead::Icon(icon) | Lead::App(icon) => content.append(&widgets::icon(icon)),
+            Lead::Icon(icon) => content.append(&widgets::icon(icon)),
+            Lead::App(app) => content.append(&widgets::app_icon(app)),
             Lead::Grove(letter, dye) => content.append(&widgets::monogram(
                 *letter,
                 *dye,

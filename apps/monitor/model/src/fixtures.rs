@@ -17,7 +17,7 @@ use alder_proc::{
     CpuMicros, GroveKey, MemCgroups, MemProcs, Pid, ProcRecord, ProcSnapshot, ProcessRef, Procs,
     StartTime, Usage,
 };
-use alder_view::{IconName, Permille, Text};
+use alder_view::{AppIconName, IconName, Permille, Text};
 
 use crate::{
     Activity, App, Battery, Directory, Draw, Graphics, Network, Processor, Readings, RowScale,
@@ -495,7 +495,7 @@ impl Records {
                 App {
                     scopes: BTreeSet::from([path]),
                     name: Text::new(name),
-                    icon: IconName::new(art).ok(),
+                    icon: AppIconName::new(art).ok(),
                     desktop_icon: None,
                     windows,
                     tabs,

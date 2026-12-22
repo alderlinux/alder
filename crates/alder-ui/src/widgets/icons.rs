@@ -1,4 +1,4 @@
-use alder_view::IconName;
+use alder_view::{AppIconName, IconName};
 use gtk4 as gtk;
 use gtk4::prelude::*;
 
@@ -14,6 +14,30 @@ pub(crate) fn named(name: &str) -> gtk::Image {
     image.set_pixel_size(super::metric("icon"));
     image.add_css_class("alder-icon");
     image.set_valign(gtk::Align::Center);
+    image
+}
+
+/// An app's full-colour icon. `gtk::Image::from_icon_name` draws Alder's line glyph for an app
+/// whose icon is named like one (`code`, `terminal`), so the theme is asked for the icon itself.
+pub fn app_icon(name: &AppIconName) -> gtk::Image {
+    let image = gtk::Image::new();
+    let size = super::metric("app-icon");
+    image.set_pixel_size(size);
+    image.set_valign(gtk::Align::Center);
+    let name = name.as_str().to_owned();
+    let paint = move |image: &gtk::Image| {
+        let paintable = gtk::IconTheme::for_display(&image.display()).lookup_icon(
+            &name,
+            &[],
+            size,
+            image.scale_factor(),
+            image.direction(),
+            gtk::IconLookupFlags::empty(),
+        );
+        image.set_paintable(Some(&paintable));
+    };
+    paint(&image);
+    image.connect_scale_factor_notify(paint);
     image
 }
 
