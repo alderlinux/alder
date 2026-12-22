@@ -8,6 +8,7 @@ mod directory;
 pub mod fixtures;
 pub use directory::Directory;
 mod groups;
+pub mod link;
 mod overview;
 pub mod processor;
 mod readings;

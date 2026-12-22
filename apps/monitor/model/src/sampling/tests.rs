@@ -329,3 +329,22 @@ fn processor_rates_are_per_core_and_detail_needs_the_original_process() {
             .is_empty()
     );
 }
+
+#[test]
+fn a_live_process_is_named_without_its_arguments() {
+    let mut sample = scoped(TAPE[0]);
+    let mut records = sample.processes.records().to_vec();
+    for record in &mut records {
+        record.command = Command::new("/usr/bin/helper --token=s3cret");
+    }
+    sample.processes = ProcSnapshot::new(sample.processes.at(), records).unwrap();
+    let mut sampler = Sampler::default();
+    sampler.step(Some(sample));
+    let kept = &sampler.previous.as_ref().unwrap().1;
+    assert!(!kept.records().is_empty());
+    assert!(
+        kept.records()
+            .iter()
+            .all(|r| r.command.as_str() == "helper")
+    );
+}

@@ -3,6 +3,7 @@
 
 mod apps;
 mod groves;
+mod link;
 mod live;
 mod overview;
 mod processor;
