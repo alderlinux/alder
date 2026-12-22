@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 152d57b0751ac8576c38954f74fc873d250018bbc0a33e9c54c1375f6f8e556f # shrinks to events = [Opened(Window { id: WindowKey { epoch: 1, raw: 0 }, app: AppKey(0), has_icon: false, state: State { active: false, minimized: false, demands_attention: false, skip_taskbar: false }, desktops: [] })]
+cc 8246b2e8ca8add20c4227bfb92c10df33db8f562faeb0a7947cfeabdf77894a8 # shrinks to events = [Opened(Window { id: WindowKey { epoch: 1, raw: 7 }, app: AppKey(0), has_icon: false, state: State { active: false, minimized: false, demands_attention: false, skip_taskbar: false }, desktops: [] }), Opened(Window { id: WindowKey { epoch: 1, raw: 0 }, app: AppKey(0), has_icon: false, state: State { active: false, minimized: false, demands_attention: false, skip_taskbar: false }, desktops: [] })]
+cc bd1ec755b76cbf3c635f5eda1dbaaa34e81695d903e714020b9096c3c5183c37 # shrinks to events = [Opened(Window { id: WindowKey { epoch: 1, raw: 2 }, app: AppKey(0), has_icon: false, state: State { active: true, minimized: false, demands_attention: false, skip_taskbar: false }, desktops: [] }), Opened(Window { id: WindowKey { epoch: 1, raw: 3 }, app: AppKey(0), has_icon: false, state: State { active: true, minimized: false, demands_attention: false, skip_taskbar: false }, desktops: [] }), AppChanged(WindowKey { epoch: 1, raw: 2 }, AppKey(1))]
