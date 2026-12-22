@@ -4,8 +4,9 @@ Alder is a design-led Linux desktop on borrowed foundations: a Fedora `bootc`
 image, KWin and Plasma's session services without Plasma's shell, GTK 4 as the
 toolkit, and an Alder layer on top: the shell (taskbar, launcher,
 notifications, quick settings), KWin effects and a window decoration, the lock
-and login themes, the theme bridges, `alder-update`, Settings, Welcome and the
-installer's front end. Groves, the app for development environments, lives in
+and login themes, the theme bridges, `alder-update`, Welcome, the installer's
+front end, and Alder's own apps under `apps/`: Groves, Files, Terminal, Editor,
+Monitor and Settings. Groves, the app for development environments, lives in
 [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves) and ships first.
 **Status: pre-alpha, Phase 0.** Nothing has been booted or run in a real
 session yet; say so wherever it matters.
@@ -23,8 +24,14 @@ an RFC.
 
 - **Alder owns what the user sees, touches and feels, and nothing underneath
   that it does not have to.** No compositor, no toolkit, no distribution
-  build, no file manager, terminal, text editor, browser or store of Alder's
-  own.
+  build, no browser and no store of Alder's own.
+- **Alder owns six apps: Groves, Files, Terminal, Editor, Monitor and
+  Settings** ([monorepo and app architecture RFC](docs/rfcs/2026-12-11-monorepo-and-app-architecture.md),
+  accepted 12 December 2026, with an RFC for each app). They live in this
+  repository under `apps/` and share the crates under `crates/`. **One job,
+  one app** (`design/v3.md`, principle 8): an app does its own job and hands
+  the rest to the app that owns it. Calendar, Calculator, the image viewer
+  and the players stay GNOME's.
 - **Base:** Fedora `bootc`, tracked release by release. Fedora's kernel, Mesa
   and signed boot chain, unmodified.
 - **Compositor: KWin, committed** (10 December 2026, after an independent
@@ -37,14 +44,19 @@ an RFC.
   taskbar, the launcher, notifications and quick settings. The lock screen,
   the login screen and the window switcher use KWin's and Plasma's
   mechanisms, themed in QML. GPUI is only a later challenger for the taskbar.
-- **Apps:** Alder's own apps are GTK 4 and libadwaita in Rust. GNOME's
-  everyday apps fill the desk. The store is Bazaar, the terminal is Ghostty,
-  the browser is Chrome and the editor is VS Code, as far as their licences
-  allow. Flatpak for everything graphical. Proprietary software is never
-  baked into the image.
-- **Development happens in groves.** Groves is a standalone app in its own
-  repository, on Flathub for any distribution before the OS exists. It talks
-  to Podman's API and never runs the `distrobox` command. A grove's home is
+- **Apps:** Alder's own apps are GTK 4 and libadwaita in Rust. The terminal
+  is Alder Terminal, on VTE and nothing else: no Ghostty and no libghostty
+  anywhere (12 December 2026). **No stand-ins:** the image carries no other
+  file manager, terminal, text editor or system monitor while Alder's are
+  being built, and each of Alder's enters the image when it passes the
+  replacement test in its RFC. The store is Bazaar, the browser is Chrome and
+  VS Code is offered for development, as far as their licences allow. Flatpak
+  for other people's graphical apps. Proprietary software is never baked into
+  the image.
+- **Development happens in groves.** Groves lives in `apps/groves` (imported
+  12 December 2026) and ships in the Alder image; Flathub is parked. Only
+  Groves talks to Podman, through its API, and it never runs the `distrobox`
+  command; everything else reaches groves through `groves-client`. A grove's home is
   `~/Groves/<name>`. There is no Homebrew and no package manager on the host.
 - **Configuration is plain text** ([RFC](docs/rfcs/2026-12-12-config-in-dotfiles.md),
   12 December 2026). Every setting Alder owns, the desk's and each Alder
@@ -53,6 +65,15 @@ an RFC.
   files KDE, KWin and GTK read are derived from it and never the source. State
   (window sizes, history, recents) is not configuration and stays under
   `~/.local/state`.
+- **Names are `dev.alderlinux.*`:** application ids, D-Bus names and
+  interfaces, desktop files and icons. Every bus name the workspace serves
+  has one owning crate, listed under `[bus]` in `rings.toml`.
+- **Logging is `tracing` to the journal, through `alder-log`**
+  ([docs/engineering.md](docs/engineering.md), "Logging"). A binary calls
+  `alder_log::init` first; rings 0 and 1 do not log. No `println!`,
+  `eprintln!` or `dbg!` outside the listed command-line entry points.
+- **Starting a process is listed.** Only the crates under `[spawn]` in
+  `rings.toml` use `std::process::Command`, each with its reason.
 - **Rust is a strong preference for what Alder writes**, not a rule about what
   it reuses. The pieces that live inside KWin and Plasma are QML and
   JavaScript, kept small and free of logic; the window decoration (M2) is a
@@ -124,12 +145,18 @@ cargo test --workspace
 cargo tauten check                  # needs cargo-tauten 0.9.1 and Rust 1.98.0 (rust-toolchain.toml)
 cargo deny check
 cargo xtask graph                   # the ring rules; any finding fails
+cargo xtask spawn --deny            # only [spawn] crates start a process
+cargo xtask logging --deny          # no println!/eprintln!/dbg! outside the entry points
+cargo xtask taste tokens            # no literal colour, radius, duration or font
+cargo xtask claims                  # the claim bookkeeping of docs/verification.md
+cargo clippy --workspace --all-targets -- -D warnings
 podman build -t alder:dev -f image/Containerfile .
 node tools/build-tokens.mjs         # after editing design/tokens.json
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the first
-four and `cargo xtask graph` on every push and pull request. The image recipe has not been built
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these in
+lanes chosen by what a change affects, and one check, `gate`, passes when
+every lane passed or was skipped on purpose. All of them are blocking. The image recipe has not been built
 since its package set changed; say so until it has. Build output goes to ignored directories
 (`target/`, `node_modules/`, `image/output/`). A debug build of the workspace
 is large; prefer `-p <crate>` while iterating.
@@ -160,8 +187,7 @@ is large; prefer `-p <crate>` while iterating.
 
 ## Work, issues and RFCs
 
-- All work is a GitHub issue in a milestone. Groves' work is tracked in its
-  own repository; RFCs for both live here. A commit that does it names the
+- All work is a GitHub issue in a milestone, Groves' included. A commit that does it names the
   issue (`Refs #N`, `Closes #N` on the last). Close an issue only when the
   outcome is on `main`; never close one to make a count.
 - Decisions that are costly to reverse are RFCs in `docs/rfcs/`
@@ -170,22 +196,20 @@ is large; prefer `-p <crate>` while iterating.
   implementing a draft RFC.
 - A gate or a spike closes with a written answer and its evidence.
 - **Upstream first.** A defect in KWin, Plasma, GTK, Fedora, bootc, Flatpak,
-  Podman or Ghostty is reported and fixed there. Alder carries a patch only with an `upstream`
+  Podman or VTE is reported and fixed there. Alder carries a patch only with an `upstream`
   issue that links the report and says when the patch is dropped.
 - Update the affected documentation in the same change. The website may
   describe only what has been exercised; anything else is labelled planned.
 
 ## The apps work queue
 
-Alder's own apps (Monitor, Terminal, Editor, Files, Settings, and Groves once
-it is imported) and the shared crates under them are built from a queue of
-issues that several agents work at once: Alder's own agents and outside ones
-such as Astra. The plan is the
-[monorepo and app architecture RFC](https://github.com/alderlinux/alder/pull/299).
-It is still a draft. The owner directed on 11 December 2026 that this work
-proceeds on its basis (#292), which for this queue takes the place of the
-`accepted` label and, for Files, Terminal, Editor and Monitor, of the standing
-decision above against apps of Alder's own. Everything else in this file
+Alder's own apps (Groves, Monitor, Terminal, Editor, Files and Settings) and
+the shared crates under them are built from a queue of issues that several
+agents work at once: Alder's own agents and outside ones such as Astra. The
+plan is the [monorepo and app architecture RFC](docs/rfcs/2026-12-11-monorepo-and-app-architecture.md),
+accepted by the owner on 12 December 2026, and each app's own RFC in the
+[registry](docs/rfcs/README.md): read the app's RFC before its issues. An
+issue in this queue needs no `accepted` label. Everything else in this file
 applies unchanged.
 
 - **Where the work is.** The milestones named `Apps: ...`: `Apps: Foundation`
@@ -232,7 +256,8 @@ applies unchanged.
   anything you find on the way, becomes a new issue, not more diff.
 - **Merging.** For this queue the owner has authorised an agent to
   squash-merge its own pull request once CI is green and the template's "What
-  was exercised" says what was and was not run. Do not merge anyone else's.
+  was exercised" says what was and was not run. Never with `--admin`, and never
+past a failing or missing `gate`. Do not merge anyone else's.
 - **Afterwards.** Remove `claimed` if the issue did not close, and run
   `.github/scripts/ready-sweep.sh --apply`, which sets `ready` on every issue
   whose blockers are now closed.

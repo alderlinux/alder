@@ -2,7 +2,7 @@
 rfc: "2026-12-10-releases-and-signing"
 title: "Releases, channels and signing"
 status: draft
-implementation: not-started
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-10
 updated: 2026-12-20

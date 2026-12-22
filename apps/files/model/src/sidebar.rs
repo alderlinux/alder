@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use alder_fileops::{Device, DeviceId, DeviceState, GroveName, Name, Path, Volume};
 use alder_view::{
-    Action, ActionId, Brand, Chip, Dye, IconName, Label, Lead, Monogram, Row, RowId, Section,
-    Sidebar, Text, Tone, Trailing, ViewError,
+    Action, ActionId, AppIconName, Brand, Chip, Dye, IconName, Label, Lead, Monogram, Row, RowId,
+    Section, Sidebar, Text, Tone, Trailing, ViewError,
 };
 
 use crate::bookmarks::Bookmark;
@@ -277,7 +277,7 @@ impl Places {
         Sidebar::new(
             Label::new("Places")?,
             Some(Brand {
-                icon: IconName::new("folder")?,
+                app: AppIconName::new("dev.alderlinux.Files")?,
                 title: Text::new("Files"),
             }),
             sections,

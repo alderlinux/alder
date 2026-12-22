@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Network: the other states</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="files2.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="backup.css"><link rel="stylesheet" href="devices.css"><link rel="stylesheet" href="pages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="backup.js"></script><script src="devices.js"></script><script src="pages.js"></script>
+<body><script>
+const { icon, appIcon } = Alder;
+const cell = (title, text, html) => `<div class="dv-cell"><div class="cap"><b>${title}</b><span>${text}</span></div><div class="stage">${html}</div></div>`;
+document.body.innerHTML = `<div class="board theme-light dv-board">
+  <div style="display:flex;align-items:flex-end;gap:18px">${appIcon('settings', 52)}<div><h1>Network: the other states</h1><p class="lede" style="margin-top:6px">Each state says what is happening and what to do, in plain words.</p></div></div>
+  <div class="stamp">ALDER v3 · 21c<br>design/milestones.md</div>
+  <div class="dv-cols">
+    ${cell("Wi-Fi is off", "The switch is what turns it on again.", Pages.wifiOff())}
+    ${cell("No Wi-Fi in this computer", "Wired only; no switch for a radio that is not there.", Pages.noRadio())}
+    ${cell("The password was wrong", "The sheet stays, with what was typed.", Pages.password(true))}
+    ${cell("A saved network", "Its own page: connect automatically, its address, Forget.", Pages.saved())}
+    ${cell("A computer with a mobile modem", "One row, beside Wi-Fi and VPN.", Pages.modem())}
+    ${cell("A VPN that would not connect", "The reason the service gave; the switch shows what is true.", Pages.vpnFailed())}</div></div>`;
+</script></body>

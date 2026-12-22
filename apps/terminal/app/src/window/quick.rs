@@ -98,9 +98,7 @@ impl Window {
             parts.chip.remove(&child);
         }
         if let Some(chip) = &chip {
-            parts
-                .chip
-                .append(&crate::header::target_chip(chip, parts.chip.upcast_ref()));
+            parts.chip.append(&alder_ui::widgets::chip(chip));
         }
         parts.shown = chip;
     }

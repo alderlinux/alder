@@ -2,7 +2,7 @@
 rfc: "2026-12-12-config-in-dotfiles"
 title: "Configuration is plain text in ~/.config/alder"
 status: accepted
-implementation: not-started
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-12
 updated: 2026-12-12

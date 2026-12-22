@@ -78,7 +78,7 @@ pub(crate) fn name(origin: &Origin) -> Text {
 pub fn view(state: &State) -> Result<WindowView, ViewError> {
     let Some(d) = state.current.and_then(|id| state.docs.get(&id)) else {
         return Ok(WindowView::Empty(EmptyState {
-            icon: IconName::new("document-edit")?,
+            icon: IconName::new("file-text")?,
             title: Text::new("No file open"),
             body: None,
             actions: Vec::new(),

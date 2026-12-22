@@ -11,8 +11,9 @@ use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
 use crate::{Shared, jumplist, launch, previews, tray};
 
-/// Where the Alder mark is installed.
-const MARK: &str = "/usr/share/alder/alder-mark.svg";
+/// The Alder mark, symbolic so the bar's tokens colour it. Named by path, not through the icon theme,
+/// so another icon theme does not take the brand off the bar.
+const MARK: &str = "/usr/share/icons/Alder/symbolic/apps/alder-mark-symbolic.svg";
 const LAUNCHER: &str = "dev.alderlinux.Launcher";
 const LAUNCHER_PATH: &str = "/dev/alderlinux/Launcher";
 const NOTIFYD: &str = "dev.alderlinux.Notifyd";
@@ -78,8 +79,8 @@ impl Bar {
         let mark = gtk::Button::new();
         mark.add_css_class("tb-btn");
         mark.add_css_class("tb-mark");
-        let logo = gtk::Image::from_file(MARK);
-        logo.set_pixel_size(28);
+        let logo = gtk::Image::from_gicon(&gio::FileIcon::new(&gio::File::for_path(MARK)));
+        logo.set_pixel_size(22);
         mark.set_child(Some(&logo));
         left.append(&mark);
         let grid = gtk::Button::new();

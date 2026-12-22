@@ -132,10 +132,14 @@ pub(crate) fn lines(title: &str, line: &str) -> gtk::Box {
 }
 
 fn app_icon(key: AppKey) -> gtk::Image {
+    // An app's own icon, when it has one the theme can draw; the kit's window otherwise, never
+    // GTK's missing-image mark.
+    let theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
     let image = machine::installed(key)
         .and_then(|info| info.icon())
+        .filter(|icon| theme.as_ref().is_some_and(|t| t.has_gicon(icon)))
         .map_or_else(
-            || gtk::Image::from_icon_name("application-x-executable-symbolic"),
+            || gtk::Image::from_icon_name("app-window-symbolic"),
             |icon| gtk::Image::from_gicon(&icon),
         );
     image.set_pixel_size(32);
@@ -172,11 +176,11 @@ fn app_row(v: &model::AppView) -> gtk::ListBoxRow {
 
 fn start_icon(row: StartRow) -> &'static str {
     match row {
-        StartRow::Restore => "drive-harddisk-symbolic",
-        StartRow::Find => "system-search-symbolic",
-        StartRow::Grove => "package-x-generic-symbolic",
-        StartRow::MoreApps => "system-software-install-symbolic",
-        StartRow::Appearance => "applications-graphics-symbolic",
+        StartRow::Restore => "hard-drive-symbolic",
+        StartRow::Find => "search-symbolic",
+        StartRow::Grove => "box-symbolic",
+        StartRow::MoreApps => "shopping-bag-symbolic",
+        StartRow::Appearance => "palette-symbolic",
     }
 }
 
@@ -188,7 +192,7 @@ fn start_row(v: &model::StartView) -> gtk::ListBoxRow {
     line.set_margin_end(14);
     line.append(&gtk::Image::from_icon_name(start_icon(v.row)));
     line.append(&lines(v.title.as_str(), v.line.as_str()));
-    line.append(&gtk::Image::from_icon_name("go-next-symbolic"));
+    line.append(&gtk::Image::from_icon_name("chevron-right-symbolic"));
     let row = gtk::ListBoxRow::new();
     row.set_activatable(true);
     row.set_child(Some(&line));

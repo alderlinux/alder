@@ -111,6 +111,34 @@ impl IconName {
     }
 }
 
+/// The icon name of an app's full-colour tile, as its desktop entry's `Icon=` gives it
+/// (`dev.alderlinux.Files`). Never a symbolic glyph: that is [`IconName`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppIconName(String);
+
+impl AppIconName {
+    /// Refuses anything but ASCII letters, digits, `.`, `_` and `-`, and a name that ends
+    /// `-symbolic`, with [`ViewError::BadIconName`].
+    pub fn new(name: impl Into<String>) -> Result<Self, ViewError> {
+        let name = name.into();
+        let ok = !name.is_empty()
+            && !name.ends_with("-symbolic")
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+        if ok {
+            Ok(Self(name))
+        } else {
+            Err(ViewError::BadIconName)
+        }
+    }
+
+    /// The name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// The one letter on a grove's monogram tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Monogram(char);

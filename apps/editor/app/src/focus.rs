@@ -33,7 +33,7 @@ impl Focus {
         corner.add_css_class("focus-exit");
         let hint = "Leave focus mode (Esc)";
         corner.set_tooltip_text(Some(hint));
-        let leave = chrome::button("focus", "view-restore", hint);
+        let leave = chrome::button("focus", hint);
         leave.add_css_class("on");
         leave.set_action_name(Some("win.focus-mode"));
         corner.append(&leave);

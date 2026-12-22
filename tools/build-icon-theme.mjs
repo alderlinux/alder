@@ -22,6 +22,8 @@ const STROKE = '1.75';
 // What a renderer that does not read gpa (librsvg, Qt, GTK before 4.20) strokes with: without it
 // an icon another app asks for by the same name (folder-symbolic) draws nothing.
 const FALLBACK = '#222222';
+// The Alder mark is not a Lucide glyph: it keeps the weight the mockups draw it with (kit.js `mark`).
+const STROKES = { 'alder-mark': '2.4' };
 
 function fail(message) {
   console.error(`build-icon-theme: ${message}`);
@@ -57,13 +59,15 @@ function parseList(text) {
 }
 
 // GTK 4.20+ symbolic SVG: gpa:stroke="foreground" recolours a stroked shape with the widget's text
-// colour, gpa:fill the few Lucide shapes that are filled.
-function symbolic(body) {
+// colour, gpa:fill the few Lucide shapes that are filled. A shape that names its own gpa:stroke (the
+// mark's midrib) keeps it.
+function symbolic(body, stroke = STROKE) {
   const marked = body.replace(/<(path|circle|rect|line|polyline|polygon|ellipse) ([^>]*?)\s*\/>/g, (_, tag, attrs) => {
     const filled = attrs.includes('fill="currentColor"') ? ' gpa:fill="foreground"' : '';
-    return `<${tag} gpa:stroke="foreground"${filled} ${attrs} />`;
+    const paint = attrs.includes('gpa:stroke=') ? '' : ' gpa:stroke="foreground"';
+    return `<${tag}${paint}${filled} ${attrs} />`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:gpa="https://www.gtk.org/grappa" gpa:version="1" width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="${FALLBACK}" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round">${marked}</g></svg>
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:gpa="https://www.gtk.org/grappa" gpa:version="1" width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="${FALLBACK}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${marked}</g></svg>
 `;
 }
 
@@ -71,7 +75,7 @@ const SHAPES = new Set(['path', 'circle', 'rect', 'line', 'polyline', 'polygon',
 
 // What every generated SVG must be. A strict reader of the little XML these files use: elements and
 // quoted attributes only (no text, entities, comments or processing instructions). Returns the faults.
-export function faults(svg) {
+export function faults(svg, stroke = STROKE) {
   const bad = [];
   const tag = /<(\/)?([A-Za-z][\w:-]*)((?:\s+[\w:-]+="[^"<&]*")*)\s*(\/)?>/y;
   const stack = [];
@@ -105,14 +109,14 @@ export function faults(svg) {
       if (/^https?:/.test(v) && !k.startsWith('xmlns')) bad.push(`external reference in ${k}`);
       if (k === 'stroke-width') {
         strokes++;
-        if (v !== STROKE) bad.push(`stroke-width ${v}, not ${STROKE}`);
+        if (v !== stroke) bad.push(`stroke-width ${v}, not ${stroke}`);
       }
     }
     if (!selfClosed) stack.push(name);
   }
   if (stack.length) bad.push(`<${stack.at(-1)}> is not closed`);
   if (roots !== 1) bad.push(`${roots} root elements`);
-  if (!strokes) bad.push(`no stroke-width ${STROKE}`);
+  if (!strokes) bad.push(`no stroke-width ${stroke}`);
   if (!source.includes(`stroke="${FALLBACK}"`)) bad.push('no stroke for renderers that do not read gpa');
   return bad;
 }
@@ -206,8 +210,8 @@ function main(args) {
   const set = iconSet();
   const files = new Map();
   for (const [name, { context, body }] of set) {
-    const svg = symbolic(body);
-    const bad = faults(svg);
+    const svg = symbolic(body, STROKES[name]);
+    const bad = faults(svg, STROKES[name]);
     if (bad.length) fail(`${name}: ${bad.join('; ')}`);
     files.set(`${theme}/symbolic/${context}/${name}-symbolic.svg`, svg);
   }
