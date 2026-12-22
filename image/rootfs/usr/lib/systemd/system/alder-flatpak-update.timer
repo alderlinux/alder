@@ -1,0 +1,13 @@
+[Unit]
+Description=Update the Flatpak apps after boot and every six hours (#1361)
+Documentation=https://github.com/alderlinux/alder/issues/1361
+
+[Timer]
+OnBootSec=15min
+# As alder-update-stage.timer: a run skipped for a metered connection or a low battery is made
+# up the same day.
+OnUnitInactiveSec=6h
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

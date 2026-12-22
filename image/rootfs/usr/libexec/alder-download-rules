@@ -1,0 +1,27 @@
+# shellcheck shell=bash
+# When a background download may run (#1312, #1361). Sourced by alder-update-stage (the system
+# image) and alder-flatpak-update (apps), so the two can never disagree. The caller sets
+# `skipping` to the words that start its message. A skipped run exits 0: the timer comes again.
+# The rules are tested by image/check-update-stage.sh.
+
+skip() { echo "$skipping: $*"; exit 0; }
+prop() { busctl get-property "$@" 2>/dev/null | cut -d' ' -f2; }   # "u 4" -> 4
+
+# No connection, a metered one, or battery under 40%: skip. A service that does not answer
+# (no NetworkManager, no UPower) is not a reason to skip.
+skip_unless_welcome() {
+  local state metered on_battery level
+  local nm=(org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager)
+  # NMState below 50 (connected, local) means there is no connection yet.
+  state=$(prop "${nm[@]}" State) || state=
+  [[ -z "$state" || "$state" -ge 50 ]] || skip "there is no network connection"
+  # NMMetered: 1 is yes, 3 is "guessed yes".
+  metered=$(prop "${nm[@]}" Metered) || metered=
+  [[ "$metered" != 1 && "$metered" != 3 ]] || skip "the connection is metered"
+  local up=(org.freedesktop.UPower /org/freedesktop/UPower)
+  on_battery=$(prop "${up[@]}" org.freedesktop.UPower OnBattery) || on_battery=
+  [[ "$on_battery" == true ]] || return 0
+  level=$(prop "${up[0]}" "${up[1]}/devices/DisplayDevice" org.freedesktop.UPower.Device Percentage) || level=
+  level=${level%%.*}
+  [[ -z "$level" || "$level" -ge 40 ]] || skip "on battery at $level%"
+}

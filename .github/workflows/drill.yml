@@ -50,7 +50,8 @@ concurrency:
 jobs:
   drill:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # Image builds alone have taken over 75 minutes when the package mirrors crawl (22 December 2026).
+    timeout-minutes: 150
     env:
       HAVE_KEY: ${{ secrets.ALDER_KMOD_KEY != '' && secrets.ALDER_KMOD_CERT != '' }}
     steps:

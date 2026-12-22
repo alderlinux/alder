@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# Update the system's Flatpak apps and runtimes (#1361). Run as root by alder-flatpak-update.service.
+# It skips when the image updates would (alder-download-rules), exits 0 then, and fails when
+# Flatpak fails. A running app is not touched: it keeps its files and has the update at its next
+# start. Goes when Bazaar is shown to do this itself (#140).
+set -euo pipefail
+
+skipping="not updating apps"
+# shellcheck source=alder-download-rules
+source /usr/libexec/alder-download-rules
+skip_unless_welcome
+
+exec flatpak update --system --noninteractive
