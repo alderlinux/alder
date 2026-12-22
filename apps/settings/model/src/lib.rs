@@ -16,12 +16,16 @@ pub mod sound;
 
 use std::collections::BTreeMap;
 
-use alder_config::areas::appearance::{ACCENT, FROST, SCHEMA, STYLE};
+use alder_config::areas::appearance::{
+    ACCENT, FROST, SCHEMA, STYLE, WALLPAPER_FILE, WALLPAPER_MOOD,
+};
 use alder_config::{
     Config, ConfigStore, Diagnostic, EditError, Key, SourceInfo, StoreError, Value, Written,
 };
 
-pub use appearance::{AccentRow, Appearance, FrostRow, Preview, StyleCard, Swatch, WallpaperRow};
+pub use appearance::{
+    AccentRow, Appearance, FrostRow, Preview, StyleCard, Swatch, WallpaperItem, WallpaperRow,
+};
 pub use pages::{Body, Page, View, view};
 
 /// The three styles a person can choose.
@@ -58,6 +62,28 @@ pub enum Control {
     Accent,
     /// The frost switch.
     Frost,
+    /// The wallpaper row.
+    Wallpaper,
+}
+
+/// What the desk can show behind everything.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Wallpaper {
+    /// Fen, following the time of day.
+    Automatic,
+    /// Fen at dawn, always.
+    Dawn,
+    /// Fen at dusk, always.
+    Dusk,
+    /// Fen at night, always.
+    Night,
+    /// A picture of the person's own, by path.
+    File(String),
+}
+
+impl Wallpaper {
+    /// The desk's own, in the order they are offered.
+    pub const FEN: [Self; 4] = [Self::Automatic, Self::Dawn, Self::Dusk, Self::Night];
 }
 
 /// What a person asked a control to be.
@@ -69,6 +95,8 @@ pub enum Change {
     Accent(String),
     /// The frost switch.
     Frost(bool),
+    /// A choice of the wallpaper row.
+    Wallpaper(Wallpaper),
 }
 
 impl Change {
@@ -78,24 +106,34 @@ impl Change {
             Self::Style(_) => Control::Style,
             Self::Accent(_) => Control::Accent,
             Self::Frost(_) => Control::Frost,
+            Self::Wallpaper(_) => Control::Wallpaper,
         }
     }
 
-    /// The key it sets in `appearance.toml`.
+    /// The key of `appearance.toml` it is about.
     pub const fn key(&self) -> &'static Key {
         match self {
             Self::Style(_) => &STYLE,
             Self::Accent(_) => &ACCENT,
             Self::Frost(_) => &FROST,
+            Self::Wallpaper(Wallpaper::File(_)) => &WALLPAPER_FILE,
+            Self::Wallpaper(
+                Wallpaper::Automatic | Wallpaper::Dawn | Wallpaper::Dusk | Wallpaper::Night,
+            ) => &WALLPAPER_MOOD,
         }
     }
 
-    /// The value it sets.
+    /// The value it gives that key.
     pub fn value(&self) -> Value {
         match self {
             Self::Style(style) => Value::text(style.word()),
             Self::Accent(name) => Value::text(name),
             Self::Frost(on) => Value::Bool(*on),
+            Self::Wallpaper(Wallpaper::Automatic) => Value::text("automatic"),
+            Self::Wallpaper(Wallpaper::Dawn) => Value::text("dawn"),
+            Self::Wallpaper(Wallpaper::Dusk) => Value::text("dusk"),
+            Self::Wallpaper(Wallpaper::Night) => Value::text("night"),
+            Self::Wallpaper(Wallpaper::File(path)) => Value::text(path),
         }
     }
 }
@@ -188,7 +226,7 @@ pub enum Event {
     Select(Page),
     /// A control was used.
     Choose(Change),
-    /// The wallpaper row was chosen.
+    /// "Choose a picture" of the wallpaper row.
     OpenWallpaper,
     /// The banner's "Open in Editor".
     OpenInEditor,
@@ -220,7 +258,7 @@ pub enum Command {
     OpenInEditor(String),
     /// Show this file in Files.
     ShowInFiles(String),
-    /// Open the choice of wallpapers.
+    /// Ask for a picture, and answer with [`Event::Choose`] of that file.
     OpenWallpaper,
 }
 
@@ -266,7 +304,14 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             appearance::file(&state).map_or(Command::None, Command::OpenInEditor)
         }
         Event::ShowInFiles => appearance::file(&state).map_or(Command::None, Command::ShowInFiles),
-        Event::Reported(report) => {
+        Event::Reported(mut report) => {
+            // A file that does not parse changes nothing on the desk, so the page keeps what it
+            // showed before the mistake rather than the defaults underneath the file.
+            if appearance::broken(&report.diagnostics)
+                && let Some(before) = &state.report
+            {
+                report.config = before.config.clone();
+            }
             state.report = Some(report);
             state.pending.clear();
             state.unsaved = None;
@@ -325,10 +370,20 @@ pub fn report(store: &impl ConfigStore) -> Event {
 
 /// Carries out a [`Command::Write`], as the event that answers it.
 pub fn write(store: &impl ConfigStore, change: &Change) -> Event {
-    Event::Wrote(
-        change.control(),
-        store.set(&SCHEMA, change.key(), change.value()),
-    )
+    let mut result = store.set(&SCHEMA, change.key(), change.value());
+    // A picture of one's own wins over the mood, so choosing Fen also has to empty it.
+    let fen = matches!(change, Change::Wallpaper(chosen) if Wallpaper::FEN.contains(chosen));
+    if fen && !store.get(&SCHEMA).0.text(&WALLPAPER_FILE).is_empty() {
+        result = result.and_then(|first| {
+            store
+                .set(&SCHEMA, &WALLPAPER_FILE, Value::text(""))
+                .map(|second| match (first, second) {
+                    (Written::Unchanged, Written::Unchanged) => Written::Unchanged,
+                    (Written::Changed, _) | (_, Written::Changed) => Written::Changed,
+                })
+        });
+    }
+    Event::Wrote(change.control(), result)
 }
 
 #[cfg(test)]

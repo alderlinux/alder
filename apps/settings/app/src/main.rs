@@ -1,11 +1,11 @@
 //! Alder Settings (#413): the sidebar of pages, the Appearance page of
-//! `13-settings-appearance`, which shows what `appearance.toml` says and changes nothing yet
-//! (#414), and the Sound page of `21d-settings-sound` (#416).
+//! `13-settings-appearance`, which shows what `appearance.toml` says, edits it in place and
+//! follows it (#414), and the Sound page of `21d-settings-sound` (#416).
 //!
 //! `alder-settings [--scheme system|light|dark] [--page <id>]`; with the `fixture` feature also
 //! `--fixture <name>`.
 
-mod page;
+mod pages;
 mod preview;
 mod sound;
 mod sound_page;

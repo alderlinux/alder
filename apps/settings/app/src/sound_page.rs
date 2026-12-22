@@ -11,7 +11,7 @@ use alder_tokens::Tokens;
 use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 
-use crate::page::{self, Send, icon, text};
+use crate::pages::{self, Send, focus_name, icon, text};
 
 /// The controls whose values move.
 pub struct Live {
@@ -127,8 +127,8 @@ fn device(
         .accessible_role(gtk::AccessibleRole::Radio)
         .build();
     button.add_css_class("device");
-    button.set_widget_name(&format!("{group}-{}", device.id.0));
-    page::name(&button, &device.label);
+    button.set_widget_name(&focus_name(&format!("{group}-{}", device.id.0)));
+    pages::name(&button, &device.label);
     button.update_state(&[gtk::accessible::State::Checked(if device.chosen {
         gtk::AccessibleTristate::True
     } else {
@@ -140,7 +140,7 @@ fn device(
     radio.set_valign(gtk::Align::Center);
     if device.chosen {
         radio.add_css_class("on");
-        radio.set_center_widget(Some(&page::check(tokens)));
+        radio.set_center_widget(Some(&pages::check(tokens)));
     }
     inside.append(&radio);
     inside.append(&tile(tokens, device.icon.as_str(), None));
@@ -230,7 +230,7 @@ impl Page<'_> {
             &self.live.syncing,
             move |value| send(Event::Sound(moved(percent_of(value)))),
         );
-        scale.set_widget_name(name);
+        scale.set_widget_name(&focus_name(name));
         scale.update_property(&[gtk::accessible::Property::Label(name)]);
         scale
     }
@@ -264,7 +264,7 @@ impl Page<'_> {
                 let test = gtk::Button::with_label(words.as_str());
                 test.add_css_class("alder-btn");
                 test.set_valign(gtk::Align::Center);
-                test.set_widget_name("test");
+                test.set_widget_name(&focus_name("test"));
                 let asked = self.sends(SoundEvent::Test);
                 test.connect_clicked(move |_| asked());
                 line.append(&test);
@@ -285,7 +285,7 @@ impl Page<'_> {
             choice.set_valign(gtk::Align::Center);
             for (side, label) in [(Side::Left, "Left"), (Side::Right, "Right")] {
                 let button = gtk::Button::with_label(label);
-                button.set_widget_name(&format!("tone-{label}"));
+                button.set_widget_name(&focus_name(&format!("tone-{label}")));
                 if tone.side == side {
                     button.add_css_class("on");
                 }
@@ -314,7 +314,7 @@ impl Page<'_> {
                 move |value| send(Event::Sound(SoundEvent::SetBalance(value as i32))),
             );
             scale.add_css_class("balance");
-            scale.set_widget_name("balance");
+            scale.set_widget_name(&focus_name("balance"));
             scale.update_property(&[gtk::accessible::Property::Label("Balance")]);
             line.append(&scale);
             line.append(&no_number(tokens));
@@ -445,14 +445,14 @@ pub fn build(view: &Sound, tokens: &Tokens, send: &Send) -> (gtk::Widget, Live) 
             apps: Vec::new(),
         },
     };
-    let column = page::column(tokens);
-    page::group(&column, "Output", true);
+    let column = pages::column(tokens);
+    pages::group(&column, "Output", true);
     column.append(&page.output(view));
-    page::group(&column, "Input", false);
+    pages::group(&column, "Input", false);
     column.append(&page.input(view));
-    page::group(&column, "Apps playing sound", false);
+    pages::group(&column, "Apps playing sound", false);
     column.append(&page.apps(view));
-    (page::scrolled(&column, tokens), page.live)
+    (pages::scrolled(&column, tokens), page.live)
 }
 
 impl Live {

@@ -26,6 +26,7 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-ui = { path = "../../../crates/alder-ui" }
 alder-view = { path = "../../../crates/alder-view" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
+alder-config = { path = "../../../crates/alder-config" }
 alder-config-gio = { path = "../../../crates/alder-config-gio" }
 alder-system = { path = "../../../crates/alder-system" }
 libadwaita = { version = "0.9", features = ["v1_5"] }

@@ -28,6 +28,7 @@ const XML: &str = r#"<node>
     <method name="SetAccent"><arg type="s" name="name" direction="in"/></method>
     <property name="Style" type="s" access="read"/>
     <property name="Accent" type="s" access="read"/>
+    <property name="Frost" type="b" access="read"/>
     <signal name="Changed">
       <arg type="s" name="style"/><arg type="s" name="accent"/>
     </signal>
@@ -397,6 +398,9 @@ pub fn flatpak_access() {
 struct State {
     tokens: Tokens,
     pref: Preference,
+    /// `frost` of `appearance.toml`: whether the shell may draw its surfaces translucent. Nothing
+    /// is derived from it; the shell reads it here.
+    frost: bool,
     conn: Option<gio::DBusConnection>,
     store: Rc<Store>,
     /// The notification about a mistake in the file, while there is one.
@@ -420,10 +424,20 @@ fn emit(shared: &Shared) {
     if let Err(e) = conn.emit_signal(None, PATH, IFACE, "Changed", Some(&body.to_variant())) {
         tracing::warn!("Changed: {e}");
     }
+    let (style, accent) = (s.pref.style.as_str(), s.pref.accent.clone());
+    drop(s);
+    emit_properties(shared, |changed| {
+        changed.insert("Style", style);
+        changed.insert("Accent", accent);
+    });
+}
+
+fn emit_properties(shared: &Shared, fill: impl FnOnce(&glib::VariantDict)) {
+    let s = shared.borrow();
+    let Some(conn) = &s.conn else { return };
     let changed = glib::VariantDict::new(None);
-    changed.insert("Style", s.pref.style.as_str());
-    changed.insert("Accent", s.pref.accent.as_str());
-    let props = (IFACE, changed.end(), Vec::<String>::new()).to_variant();
+    fill(&changed);
+    let props = properties_changed(changed.end());
     if let Err(e) = conn.emit_signal(
         None,
         PATH,
@@ -435,6 +449,16 @@ fn emit(shared: &Shared) {
     }
 }
 
+/// The arguments of `PropertiesChanged`, `(sa{sv}as)`. A tuple built from the dictionary as a
+/// Rust value would wrap it in a variant.
+fn properties_changed(changed: glib::Variant) -> glib::Variant {
+    glib::Variant::tuple_from_iter([
+        IFACE.to_variant(),
+        changed,
+        Vec::<String>::new().to_variant(),
+    ])
+}
+
 /// Take a new effective configuration: apply the plan if the choice changed, and tell the bus.
 fn take(shared: &Shared, config: &Config) -> Result<(), String> {
     let next = Preference::from_config_at(config, &shared.borrow().tokens, crate::sun::night_now());
@@ -443,6 +467,11 @@ fn take(shared: &Shared, config: &Config) -> Result<(), String> {
     let before_plan = shared.borrow().applied.clone();
     apply_plan(&planned, before_plan.as_ref()).map_err(|e| e.to_string())?;
     shared.borrow_mut().applied = Some(planned);
+    let frost = appearance::frost(config);
+    if frost != shared.borrow().frost {
+        shared.borrow_mut().frost = frost;
+        emit_properties(shared, |changed| changed.insert("Frost", frost));
+    }
     if next == shared.borrow().pref {
         return Ok(());
     }
@@ -631,6 +660,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
     let shared: Shared = Rc::new(RefCell::new(State {
         tokens,
         pref,
+        frost: appearance::frost(&store.get(&appearance::SCHEMA).0),
         conn: None,
         store: store.clone(),
         notice: crate::notice::Notice::new(),
@@ -692,6 +722,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
                 match name {
                     "Style" => s.pref.style.as_str().to_variant(),
                     "Accent" => s.pref.accent.to_variant(),
+                    "Frost" => s.frost.to_variant(),
                     _ => "".to_variant(),
                 }
             })
@@ -748,6 +779,19 @@ pub fn ask(what: &str, value: &str) -> Result<(), String> {
 /// Open Settings, for the notification's action.
 pub fn open_settings() {
     background("systemsettings", &["kcm_colors"]);
+}
+
+#[cfg(test)]
+mod signal_tests {
+    use super::*;
+
+    #[test]
+    fn properties_changed_has_the_standard_signature() {
+        let changed = glib::VariantDict::new(None);
+        changed.insert("Frost", false);
+        let signal = properties_changed(changed.end());
+        assert_eq!(signal.type_().as_str(), "(sa{sv}as)");
+    }
 }
 
 #[cfg(test)]

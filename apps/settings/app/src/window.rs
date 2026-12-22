@@ -6,9 +6,10 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use alder_config_gio::Store;
+use alder_config::areas::appearance::SCHEMA;
+use alder_config_gio::{Followed, Store};
 use alder_settings_model::sound::{DeviceId, SoundCommand, SoundEvent, SoundPort};
-use alder_settings_model::{self as model, Body, Command, Event, Page, State};
+use alder_settings_model::{self as model, Body, Change, Command, Event, Page, State, Wallpaper};
 use alder_system::sound::{self as server, Running};
 use alder_tokens::Tokens;
 use alder_ui::widgets::{self, WindowAction};
@@ -17,15 +18,18 @@ use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 use libadwaita::{self as adw, gio, glib, prelude::*};
 
-use crate::page::{self, Send};
+use crate::pages::{self, Send};
 use crate::sound::Machine;
 use crate::sound_page;
 
 struct Screen {
     window: adw::ApplicationWindow,
     tokens: Tokens,
-    /// The real configuration, absent for a fixture. Only read here; writing is #414.
+    /// The real configuration, absent for a fixture. Settings edits `appearance.toml`; the
+    /// appearance service follows the file and derives the rest.
     store: Option<Store>,
+    /// Keeps the page following the file, whoever changes it.
+    followed: RefCell<Option<Followed>>,
     state: RefCell<State>,
     sound: SoundLink,
 }
@@ -171,21 +175,7 @@ fn focused(window: &adw::ApplicationWindow) -> Option<String> {
     let mut at = gtk::prelude::GtkWindowExt::focus(window);
     while let Some(widget) = at {
         let name = widget.widget_name();
-        if [
-            "page-",
-            "style-",
-            "accent-",
-            "frost",
-            "wallpaper",
-            "output-",
-            "input-",
-            "test",
-            "tone-",
-            "balance",
-        ]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
-        {
+        if name.starts_with("page-") || name.starts_with(pages::FOCUS) {
             return Some(name.to_string());
         }
         at = widget.parent();
@@ -217,16 +207,7 @@ impl Screen {
         {
             return Ok(());
         }
-        let mut live = None;
-        let content = match &view.body {
-            Body::Sound(page) => {
-                let (content, handles) = sound_page::build(page, &self.tokens, &send);
-                live = Some(handles);
-                content
-            }
-            Body::Appearance(page) => page::appearance(page, &self.tokens, &send),
-            Body::Empty(empty) => widgets::empty_state(empty, |_| {}),
-        };
+        let (content, live) = pages::content(&view.body, &self.tokens, &send);
         let side = sidebar(&view.sidebar, &send)?;
         let frame = widgets::app_window(
             Some(&side),
@@ -243,18 +224,21 @@ impl Screen {
         Ok(())
     }
 
+    /// Takes an event, does what it asks, and redraws if anything the window shows moved (a
+    /// report that says nothing new must not close an open menu).
     fn apply(self: &Rc<Self>, event: Event) {
         let level = matches!(event, Event::Sound(SoundEvent::Level(_)));
         let heard = matches!(event, Event::Sound(SoundEvent::Heard(_)));
         let selected = matches!(event, Event::Select(_));
-        let (next, command) = model::step(self.state.borrow().clone(), event);
-        *self.state.borrow_mut() = next;
-        self.carry_out(command);
+        let before = self.state.borrow().clone();
+        self.advance(event);
         if level {
             self.show_sound(|live, page| live.show_level(page));
             return;
         }
-        if let Err(error) = self.render() {
+        if *self.state.borrow() != before
+            && let Err(error) = self.render()
+        {
             tracing::error!(%error, "cannot draw Settings");
         }
         // Sliders follow the machine only when it speaks, so a drag is never pulled back.
@@ -335,6 +319,59 @@ impl Screen {
         });
     }
 
+    fn advance(self: &Rc<Self>, event: Event) {
+        let (next, command) = model::step(self.state.borrow().clone(), event);
+        *self.state.borrow_mut() = next;
+        self.carry_out(command);
+    }
+
+    /// Follows the file: an editor, quick settings or a dotfiles tool moves the controls.
+    fn follow(self: &Rc<Self>) {
+        let Some(store) = &self.store else {
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        let followed = store.follow(&SCHEMA, move |_| {
+            if let Some(screen) = weak.upgrade()
+                && let Some(store) = &screen.store
+            {
+                let event = model::report(store);
+                screen.apply(event);
+            }
+        });
+        *self.followed.borrow_mut() = Some(followed);
+        // What changed between the first read and the watch.
+        self.apply(model::report(store));
+    }
+
+    /// Asks for a picture through the system's file chooser.
+    fn choose_picture(self: &Rc<Self>) {
+        let images = gtk::FileFilter::new();
+        images.set_name(Some("Pictures"));
+        images.add_pixbuf_formats();
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&images);
+        let dialog = gtk::FileDialog::builder()
+            .title("Choose a picture")
+            .filters(&filters)
+            .modal(true)
+            .build();
+        let weak = Rc::downgrade(self);
+        dialog.open(Some(&self.window), gio::Cancellable::NONE, move |result| {
+            // Cancelling is an error here, and nothing to say.
+            let Ok(file) = result else {
+                return;
+            };
+            let Some(path) = file.path().and_then(|p| p.to_str().map(str::to_owned)) else {
+                tracing::warn!("the picture has no path that can be written down");
+                return;
+            };
+            if let Some(screen) = weak.upgrade() {
+                screen.apply(Event::Choose(Change::Wallpaper(Wallpaper::File(path))));
+            }
+        });
+    }
+
     fn carry_out(self: &Rc<Self>, command: Command) {
         match command {
             Command::None => {}
@@ -355,16 +392,18 @@ impl Screen {
                 self.read_sound();
             }
             Command::Write(change) => {
-                tracing::info!(
-                    ?change,
-                    "Settings does not change the machine yet (issue 414)"
-                );
+                if let Some(store) = &self.store {
+                    let answer = model::write(store, &change);
+                    if let Event::Wrote(_, Err(error)) = &answer {
+                        tracing::warn!(?change, ?error, "appearance.toml was not changed");
+                    }
+                    self.advance(answer);
+                }
             }
             Command::Read => {
                 if let Some(store) = &self.store {
                     let event = model::report(store);
-                    let (next, _) = model::step(self.state.borrow().clone(), event);
-                    *self.state.borrow_mut() = next;
+                    self.advance(event);
                 }
             }
             Command::OpenInEditor(path) => {
@@ -391,9 +430,7 @@ impl Screen {
                     },
                 );
             }
-            Command::OpenWallpaper => {
-                tracing::info!("the choice of wallpapers is not drawn yet");
-            }
+            Command::OpenWallpaper => self.choose_picture(),
         }
     }
 }
@@ -420,12 +457,14 @@ pub fn open(
             ..SoundLink::default()
         },
         store,
+        followed: RefCell::new(None),
         state: RefCell::new(state),
     });
     SCREEN.with(|s| *s.borrow_mut() = Rc::downgrade(&screen));
     screen.render()?;
     screen.show_sound(|live, page| live.show(page));
     screen.hold_sound();
+    screen.follow();
     // The window keeps its screen: the widgets hold only weak links to it. The stylesheet
     // alone follows a change of scheme, so nothing here is drawn again for one.
     let held = RefCell::new(Some(screen));

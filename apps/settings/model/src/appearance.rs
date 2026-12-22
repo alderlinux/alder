@@ -9,7 +9,7 @@ use alder_config::{Config, Diagnostic, Reason, Severity, Source, SourceInfo, res
 use alder_tokens::Tokens;
 use alder_view::{Action, ActionId, Banner, IconName, Label, Text, Tone, ViewError};
 
-use crate::{Change, Control, State, Style};
+use crate::{Change, Control, State, Style, Wallpaper};
 
 const FILE: &str = "appearance.toml";
 
@@ -85,6 +85,21 @@ pub struct WallpaperRow {
     pub value: Text,
     /// The row's name for assistive technology.
     pub label: Label,
+    /// Fen's four, in the order they are offered; "choose a picture" follows them.
+    pub items: Vec<WallpaperItem>,
+    /// The words of the item that asks for a picture.
+    pub own: Text,
+}
+
+/// One of the wallpapers the desk ships.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WallpaperItem {
+    /// What choosing it asks for.
+    pub wallpaper: Wallpaper,
+    /// Its words.
+    pub title: Text,
+    /// It is what shows now.
+    pub chosen: bool,
 }
 
 /// The whole page.
@@ -121,6 +136,11 @@ fn unreadable(diagnostics: &[Diagnostic]) -> Option<(&Diagnostic, &str)> {
         })
 }
 
+/// Whether the person's own file does not parse.
+pub(crate) fn broken(diagnostics: &[Diagnostic]) -> bool {
+    unreadable(diagnostics).is_some()
+}
+
 /// Whether a control may write: the store has been heard, the file parses and no other tool
 /// keeps it.
 pub(crate) fn writable(state: &State) -> bool {
@@ -138,7 +158,8 @@ pub(crate) fn writable(state: &State) -> bool {
 pub(crate) fn offered(change: &Change) -> bool {
     match change {
         Change::Accent(name) => accents().iter().any(|a| a == name),
-        Change::Style(_) | Change::Frost(_) => true,
+        Change::Wallpaper(Wallpaper::File(path)) => StdPath::new(path).is_absolute(),
+        Change::Style(_) | Change::Frost(_) | Change::Wallpaper(_) => true,
     }
 }
 
@@ -339,18 +360,53 @@ fn swatches(config: &Config) -> Result<Vec<Swatch>, ViewError> {
         .collect()
 }
 
-fn wallpaper(config: &Config) -> String {
+const fn fen_title(wallpaper: &Wallpaper) -> &'static str {
+    match wallpaper {
+        Wallpaper::Dawn => "Fen, dawn",
+        Wallpaper::Dusk => "Fen, dusk",
+        Wallpaper::Night => "Fen, night",
+        Wallpaper::Automatic | Wallpaper::File(_) => "Fen, dawn and dusk",
+    }
+}
+
+/// What shows now: the person's picture if the file names one, else Fen by its mood.
+fn shown_wallpaper(config: &Config) -> Wallpaper {
     let file = config.text(&WALLPAPER_FILE);
-    if let Some(name) = StdPath::new(&file).file_name() {
-        return name.to_string_lossy().into_owned();
+    if !file.is_empty() {
+        return Wallpaper::File(file);
     }
     match config.text(&WALLPAPER_MOOD).as_str() {
-        "dawn" => "Fen, dawn",
-        "dusk" => "Fen, dusk",
-        "night" => "Fen, night",
-        _ => "Fen, dawn and dusk",
+        "dawn" => Wallpaper::Dawn,
+        "dusk" => Wallpaper::Dusk,
+        "night" => Wallpaper::Night,
+        _ => Wallpaper::Automatic,
     }
-    .to_owned()
+}
+
+fn wallpaper(config: &Config) -> Result<WallpaperRow, ViewError> {
+    let now = shown_wallpaper(config);
+    let value = match &now {
+        Wallpaper::File(path) => StdPath::new(path)
+            .file_name()
+            .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned()),
+        Wallpaper::Automatic | Wallpaper::Dawn | Wallpaper::Dusk | Wallpaper::Night => {
+            fen_title(&now).to_owned()
+        }
+    };
+    Ok(WallpaperRow {
+        title: Text::new("Wallpaper"),
+        label: Label::new(format!("Wallpaper: {value}"))?,
+        value: Text::new(value),
+        items: Wallpaper::FEN
+            .into_iter()
+            .map(|wallpaper| WallpaperItem {
+                title: Text::new(fen_title(&wallpaper)),
+                chosen: wallpaper == now,
+                wallpaper,
+            })
+            .collect(),
+        own: Text::new("Choose a picture\u{2026}"),
+    })
 }
 
 pub(crate) fn view(state: &State) -> Result<Appearance, ViewError> {
@@ -366,7 +422,8 @@ pub(crate) fn view(state: &State) -> Result<Appearance, ViewError> {
         accent: AccentRow {
             title: Text::new("Accent colour"),
             hint: Text::new(
-                "For focus, selection and the main action. Copper is Alder\u{2019}s own.",
+                "For focus, selection and the main action. Copper is Alder\u{2019}s own. \
+                 Open apps pick up the new accent when reopened.",
             ),
             swatches: swatches(&config)?,
         },
@@ -376,11 +433,7 @@ pub(crate) fn view(state: &State) -> Result<Appearance, ViewError> {
             on: keys::frost(&config),
             label: Label::new("Frosted taskbar and panels")?,
         },
-        wallpaper: WallpaperRow {
-            title: Text::new("Wallpaper"),
-            value: Text::new(wallpaper(&config)),
-            label: Label::new(format!("Wallpaper: {}", wallpaper(&config)))?,
-        },
+        wallpaper: wallpaper(&config)?,
         pending: state.pending.keys().copied().collect(),
     })
 }
