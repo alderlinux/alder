@@ -1,0 +1,48 @@
+#!/bin/sh
+# No app offers to unmount or eject what the system runs from (#1477). KDE's file dialogs list
+# every volume udisks does not ignore, so this has udisks ignore the ones under the system's own
+# mounts: the device mounted, each member of a multi-device Btrfs, and what it is opened through
+# (the LUKS container of an encrypted install). A stick, and any other partition or disk, stays as
+# it was. Devices are named by kernel name, not by UUID, so a copy of the system disk plugged in
+# later is not hidden; a device that is mounted keeps its name. Run at boot by
+# alder-hide-system-volumes.service; the rules live under /run and are made again each time.
+set -eu
+sys=${ALDER_SYSFS:-/sys}
+rules=${ALDER_RULES:-/run/udev/rules.d/90-alder-system-volumes.rules}
+found=" "
+
+# add <kernel name>: it, and every device it is opened through.
+add() {
+  case $found in *" $1 "*) return 0 ;; esac
+  [ -e "$sys/class/block/$1" ] || return 0
+  found="$found$1 "
+  for under in "$sys/class/block/$1/slaves"/*; do
+    [ -e "$under" ] && add "${under##*/}"
+  done
+  return 0
+}
+
+# The mounts the system and home depend on. /sysroot is the root disk of an ostree system, where /
+# itself is not a device.
+for at in / /sysroot /boot /boot/efi /etc /usr /var /var/home; do
+  source=$(findmnt -nvo SOURCE --mountpoint "$at" 2>/dev/null) || continue
+  case $source in /dev/*) ;; *) continue ;; esac
+  name=$(readlink -f "$source")
+  name=${name##*/}
+  add "$name"
+  for members in "$sys"/fs/btrfs/*/devices; do
+    [ -e "$members/$name" ] || continue
+    for member in "$members"/*; do add "${member##*/}"; done
+  done
+done
+
+mkdir -p "${rules%/*}"
+for name in $found; do
+  printf 'SUBSYSTEM=="block", KERNEL=="%s", ENV{UDISKS_IGNORE}="1"\n' "$name"
+done >"$rules.new"
+mv "$rules.new" "$rules"
+
+udevadm control --reload
+for name in $found; do
+  udevadm trigger --action=change "$sys/class/block/$name"
+done
