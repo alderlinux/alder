@@ -228,6 +228,17 @@
   --shell-launcher-top: 132px;
 }
 :root {
+  --app-settings-width: 1200px;
+  --app-settings-height: 760px;
+  --app-settings-sidebar-width: 248px;
+  --app-settings-clamp: 700px;
+  --app-settings-group-gap: 20px;
+  --app-settings-row-height: 54px;
+  --app-settings-preview-width: 211px;
+  --app-settings-preview-height: 118px;
+  --app-swatch: 26px;
+  --app-swatch-gap: 9px;
+  --app-radio: 16px;
   --app-sidebar-width: 212px;
   --app-sidebar-pad: 8px;
   --app-row-height: 32px;

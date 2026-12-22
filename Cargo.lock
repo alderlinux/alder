@@ -545,10 +545,13 @@ dependencies = [
 name = "alder-settings"
 version = "0.1.0"
 dependencies = [
+ "alder-config-gio",
  "alder-domain",
  "alder-log",
  "alder-settings-model",
+ "alder-tokens",
  "alder-ui",
+ "alder-view",
  "libadwaita",
  "tracing",
 ]
