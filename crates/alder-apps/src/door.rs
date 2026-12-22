@@ -133,6 +133,7 @@ pub fn settings_page_for(module: &str) -> Option<SettingsPage> {
         "kcm_screenlocker" => "privacy",
         "kcm_users" => "accounts",
         "kcm_about-distro" => "about",
+        "kcm_nightlight" => "nightlight",
         _ => return None,
     };
     SettingsPage::parse(page)

@@ -72,7 +72,8 @@ mod tests {
 
     #[test]
     fn every_module_a_page_falls_back_to_leads_callers_to_that_page() {
-        for page in Page::GROUPS.into_iter().flatten().copied() {
+        let listed = Page::GROUPS.into_iter().flatten();
+        for page in listed.chain(&Page::UNLISTED).copied() {
             if let Home::Module(modules) = page.home() {
                 for module in modules.split(' ') {
                     let name = settings_page_for(module);

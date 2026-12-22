@@ -138,6 +138,10 @@ screen reader.
 | 5 | Break `appearance.toml` by hand | Met. The page shows the state of 13g ([image-unreadable.png](image-unreadable.png)) and the desk keeps its look. |
 | 6 | About | Met as 13l draws it: the version, the core count (no processor model), memory and disk. |
 
+Since that walk, night light has a page of its own (#1450) and the six pages in row 4 say what to
+use meanwhile (#1468). Both were checked in a VM with the app's binary copied in; rows 2 and 4 have
+not been walked again on an image.
+
 Also repeated on this image: Tab, Tab, Space changes the accent; a change through a linked
 `appearance.toml` is written to the target and the link stays; a read-only target shows the
 managed banner when the page is opened (a `chmod` while the page is open is not noticed); with

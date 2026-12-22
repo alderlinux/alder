@@ -1022,8 +1022,7 @@ mod tests {
                 page("appearance"),
                 page("network"),
                 page("sound"),
-                // Settings has no page for night light.
-                Launch::Activate(AppId::new("kcm_nightlight")),
+                page("nightlight"),
             ]
         );
     }
