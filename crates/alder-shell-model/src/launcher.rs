@@ -6,6 +6,8 @@
 //! grouped Apps, Settings, Files, Windows, in that order, at most [`GROUP_LIMIT`] in a group.
 //! The result depends only on the entries and the query, never on their order of arrival.
 
+use alder_view::IconName;
+
 use crate::WindowId;
 
 /// Most results in one group when the filter is All.
@@ -85,17 +87,18 @@ impl Filter {
         }
     }
 
-    /// The chip's symbolic icon.
-    pub fn icon(self) -> &'static str {
-        match self {
-            Filter::All => "system-search-symbolic",
-            Filter::Apps => "view-app-grid-symbolic",
-            Filter::Files => "folder-symbolic",
-            Filter::Settings => "emblem-system-symbolic",
-            Filter::Windows => "focus-windows-symbolic",
-            Filter::Groves => "package-x-generic-symbolic",
-            Filter::Actions => "system-run-symbolic",
-        }
+    /// The chip's glyph in the kit's set, as `04-launcher` draws it; "All" has none.
+    pub fn icon(self) -> Option<IconName> {
+        let name = match self {
+            Filter::All => return None,
+            Filter::Apps => "layout-grid",
+            Filter::Files => "file",
+            Filter::Settings => "settings",
+            Filter::Windows => "app-window",
+            Filter::Groves => "box",
+            Filter::Actions => "zap",
+        };
+        IconName::new(name).ok()
     }
 
     /// A successful list, even an empty one, makes Groves available. A failed
@@ -203,7 +206,49 @@ impl alder_command::Ranked for Entry {
     }
 }
 
+/// The glyph of a System Settings page by its desktop id, for the row tile of `04-launcher`.
+/// A page without one of its own draws the cog.
+fn page_glyph(key: &str) -> &'static str {
+    match key.trim_end_matches(".desktop") {
+        "kcm_kscreen" => "monitor",
+        "kcm_bluetooth" => "bluetooth",
+        "kcm_pulseaudio" => "volume-2",
+        "kcm_networkmanagement" => "wifi",
+        "kcm_powerdevilprofilesconfig" => "battery",
+        "kcm_nightlight" | "kcm_nightcolor" => "moon",
+        "kcm_colors" | "kcm_lookandfeel" => "palette",
+        "kcm_fonts" => "type",
+        "kcm_keyboard" => "keyboard",
+        "kcm_regionandlang" => "languages",
+        "kcm_printer_manager" => "printer",
+        "kcm_users" => "user",
+        "kcm_access" => "accessibility",
+        _ => "settings",
+    }
+}
+
 impl Entry {
+    /// The glyph in this result's row tile. `None` for a result drawn with something else: an
+    /// app's or a window's own icon, or an offer's glyph, which the offer names.
+    pub fn glyph(&self) -> Option<IconName> {
+        let name = match self.kind {
+            Kind::Grove => "box",
+            Kind::Setting => page_glyph(&self.key),
+            Kind::File if self.trailing == "Folder" => "folder",
+            Kind::File => "file-text",
+            Kind::Calc => "calculator",
+            Kind::Command => "square-terminal",
+            Kind::Action => match self.key.as_str() {
+                "lock" => "lock",
+                "sleep" => "moon",
+                "restart" => "rotate-cw",
+                _ => "log-out",
+            },
+            Kind::App | Kind::Window | Kind::Offer => return None,
+        };
+        IconName::new(name).ok()
+    }
+
     pub fn new(kind: Kind, key: &str, name: &str) -> Self {
         Entry {
             kind,
@@ -686,6 +731,62 @@ mod tests {
 
     fn app(id: &str) -> Entry {
         Entry::new(Kind::App, &format!("{id}.desktop"), id)
+    }
+
+    fn in_the_set(name: &IconName) -> bool {
+        let file = format!("{}-symbolic.svg", name.as_str());
+        let theme = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../image/rootfs/usr/share/icons/Alder/symbolic"
+        );
+        std::fs::read_dir(theme)
+            .unwrap_or_else(|e| panic!("{theme}: {e}"))
+            .any(|d| d.is_ok_and(|d| d.path().join(&file).is_file()))
+    }
+
+    #[test]
+    fn every_chip_but_all_has_a_glyph_of_the_generated_set() {
+        for f in Filter::ALL {
+            match f.icon() {
+                None => assert_eq!(f, Filter::All),
+                Some(name) => assert!(f != Filter::All && in_the_set(&name), "{f:?}: {name:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn every_row_glyph_is_in_the_generated_set() {
+        let pages = [
+            "kscreen",
+            "bluetooth",
+            "pulseaudio",
+            "networkmanagement",
+            "powerdevilprofilesconfig",
+            "nightlight",
+            "colors",
+            "fonts",
+            "keyboard",
+            "regionandlang",
+            "printer_manager",
+            "users",
+            "access",
+            "other",
+        ];
+        let mut rows: Vec<Entry> = pages
+            .iter()
+            .map(|p| Entry::new(Kind::Setting, &format!("kcm_{p}.desktop"), p))
+            .collect();
+        rows.extend(actions());
+        for kind in [Kind::Grove, Kind::File, Kind::Calc, Kind::Command] {
+            rows.push(Entry::new(kind, "k", "n"));
+        }
+        let mut folder = Entry::new(Kind::File, "/d", "d");
+        folder.trailing = "Folder".into();
+        rows.push(folder);
+        for e in rows {
+            let name = e.glyph().unwrap_or_else(|| panic!("{e:?} has no glyph"));
+            assert!(in_the_set(&name), "{e:?}: {name:?}");
+        }
     }
 
     #[test]

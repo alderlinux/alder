@@ -4,35 +4,6 @@
 # Do not add to it without an issue.
 
 [[allow]]
-file = "crates/alder-launcher/src/ui.rs"
-issue = 1304
-names = [
-    "accessories-calculator-symbolic",
-    "application-x-executable",
-    "go-next-symbolic",
-    "package-x-generic-symbolic",
-    "system-lock-screen-symbolic",
-    "system-log-out-symbolic",
-    "system-reboot-symbolic",
-    "system-search-symbolic",
-    "text-x-generic-symbolic",
-    "utilities-terminal-symbolic",
-    "weather-clear-night-symbolic",
-]
-
-[[allow]]
-file = "crates/alder-shell-model/src/launcher.rs"
-issue = 1304
-names = [
-    "emblem-system-symbolic",
-    "focus-windows-symbolic",
-    "package-x-generic-symbolic",
-    "system-run-symbolic",
-    "system-search-symbolic",
-    "view-app-grid-symbolic",
-]
-
-[[allow]]
 file = "crates/alder-quick-settings/src/ui.rs"
 issue = 1305
 names = [

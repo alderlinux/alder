@@ -183,6 +183,21 @@ mod tests {
     use groves_core::fake::FakeGroves;
     use groves_core::port::Row;
 
+    #[test]
+    fn every_offer_glyph_is_in_the_generated_set() {
+        let theme = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../image/rootfs/usr/share/icons/Alder/symbolic"
+        );
+        for label in alder_apps::open::OpenLabel::ALL {
+            let file = format!("{}-symbolic.svg", label.icon());
+            let found = std::fs::read_dir(theme)
+                .unwrap_or_else(|e| panic!("{theme}: {e}"))
+                .any(|d| d.is_ok_and(|d| d.path().join(&file).is_file()));
+            assert!(found, "{label:?}: {file}");
+        }
+    }
+
     fn app(id: &str, name: &str) -> AppEntry {
         AppEntry::new(AppId::new(id), name)
     }

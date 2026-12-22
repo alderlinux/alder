@@ -5,7 +5,7 @@
 use alder_apps::{Apps as AppsPort, IconName, Origin};
 use alder_domain::quantity::{self, Form, Timestamp};
 use groves_core::port::GroveInfo;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -21,6 +21,8 @@ pub struct Apps {
     pub entries: Vec<Entry>,
     pub grid: Vec<GridApp>,
     pub icons: HashMap<String, gio::Icon>,
+    /// The ids of the terminal emulators, whose windows the start page draws as a glyph.
+    pub terminals: HashSet<String>,
 }
 
 /// Words people type for a System Settings page that its own name does not contain. The mockup's
@@ -62,6 +64,13 @@ pub fn apps(pins: &[String], source: &dyn AppsPort, groves: &[GroveInfo]) -> App
         keywords.extend(app.generic_name.clone());
         keywords.push(short.clone());
         keywords.extend(page_aliases(&id).iter().map(|k| (*k).to_owned()));
+        if app
+            .categories
+            .iter()
+            .any(|c| c.as_str() == "TerminalEmulator")
+        {
+            out.terminals.insert(id.clone());
+        }
         if let Some(icon) = &app.icon {
             out.icons.insert(id.clone(), gicon(icon));
         }
