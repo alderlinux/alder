@@ -5,6 +5,7 @@ use alder_config::areas::keys;
 use alder_config::{Config, ConfigStore};
 use alder_config_gio::Store;
 use alder_shell_model::screenshot::{Target, commands, qt_keys};
+use alder_ui::global_keys::Registration;
 use gtk4::gio;
 use gtk4::glib;
 use gtk4::glib::variant::ToVariant;
@@ -30,13 +31,14 @@ fn call(conn: &gio::DBusConnection, method: &str, args: glib::Variant) -> Result
     .map(drop)
 }
 
-/// Tell KWin the chords `config` gives each screenshot command; `none` unbinds it.
-pub fn register(conn: &gio::DBusConnection, config: &Config) {
+/// Tell KWin the chords `config` gives each screenshot command; `none` unbinds it. False if KWin
+/// did not take one.
+fn register(conn: &gio::DBusConnection, config: &Config) -> bool {
     let table = match commands() {
         Ok(t) => t,
         Err(e) => {
             tracing::error!("the screenshot commands: {e}");
-            return;
+            return true;
         }
     };
     let keymap = match keys::keymap(config, table.clone()) {
@@ -46,6 +48,7 @@ pub fn register(conn: &gio::DBusConnection, config: &Config) {
             None
         }
     };
+    let mut taken = true;
     for command in table.commands() {
         let chord = match &keymap {
             Some(k) => k.chord_of(command.id()),
@@ -78,8 +81,10 @@ pub fn register(conn: &gio::DBusConnection, config: &Config) {
         });
         if let Err(e) = done {
             tracing::warn!("kglobalaccel {}: {e}", command.id().as_str());
+            taken = false;
         }
     }
+    taken
 }
 
 /// Register the keys whenever KWin's service appears, again when `keys.toml` changes, and call
@@ -106,19 +111,12 @@ pub fn watch(
     // Held for the life of the process.
     std::mem::forget(signal);
     let at_start = store.clone();
-    let _watch = gio::bus_watch_name_on_connection(
-        conn,
-        NAME,
-        gio::BusNameWatcherFlags::NONE,
-        move |conn, _, _| {
-            let (config, diagnostics) = at_start.get(&keys::SCHEMA);
-            for d in &diagnostics {
-                tracing::warn!("keys.toml: {d:?}");
-            }
-            register(&conn, &config);
-        },
-        |_, _| {},
-    );
-    let conn = conn.clone();
-    store.follow(&keys::SCHEMA, move |update| register(&conn, &update.config))
+    let kept = Registration::keep(conn, move |conn| {
+        let (config, diagnostics) = at_start.get(&keys::SCHEMA);
+        for d in &diagnostics {
+            tracing::warn!("keys.toml: {d:?}");
+        }
+        register(conn, &config)
+    });
+    store.follow(&keys::SCHEMA, move |_| kept.again())
 }
