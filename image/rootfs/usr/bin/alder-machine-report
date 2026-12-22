@@ -556,7 +556,8 @@ def processes():
 
 
 def switches(p):
-    return sum(int(n) for t in found(f"{p}/task/*/status") for n in re.findall(r"^voluntary_ctxt_switches:\s+(\d+)", read(t), re.M))
+    """Each thread's count: threads come and go, and a total would lose the ones that left."""
+    return {t: int(n) for t in found(f"{p}/task/*/status") for n in re.findall(r"^voluntary_ctxt_switches:\s+(\d+)", read(t), re.M)}
 
 
 def memory(r, idle_seconds):
@@ -568,7 +569,7 @@ def memory(r, idle_seconds):
         rollup = dict(re.findall(r"^(Rss|Pss):\s+(\d+)", read(f"{p}/smaps_rollup"), re.M))
         if not rollup:
             continue  # another user's
-        wakes = f"{(switches(p) - before[p]) / idle_seconds:.1f}/s" if p in before and idle_seconds else "not measured"
+        wakes = f"{sum(n - before[p].get(t, 0) for t, n in switches(p).items()) / idle_seconds:.1f}/s" if p in before and idle_seconds else "not measured"
         # #1326: which GPU libraries the resident Terminal holds.
         gpu = ""
         if name == "alder-terminal":

@@ -177,6 +177,18 @@ class Made(unittest.TestCase):
             self.assertIn(wanted, text)
         self.assertIn("KWin has blur behind the bar and the launcher", r.verdicts[report.WORKS])
 
+    def test_a_thread_that_leaves_does_not_hide_the_wakes_of_the_others(self):
+        counts = iter([{"a": 100, "gone": 900}, {"a": 130, "new": 10}])
+        with mock.patch.object(report, "switches", lambda p: next(counts)), mock.patch.object(report.time, "sleep", lambda s: None), \
+                mock.patch.object(report, "processes", lambda: [("/proc/101", "alder-taskbar")]):
+            r = report.Report()
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "proc/101").mkdir(parents=True)
+                (Path(d) / "proc/101/smaps_rollup").write_text("Rss: 1024 kB\nPss: 1024 kB\n")
+                with mock.patch.object(report, "ROOT", Path(d)):
+                    report.memory(r, 10)
+        self.assertIn("woke 4.0/s", r.sections[0][1][0])
+
     def test_no_section_is_empty(self):
         text, _ = self.build()
         bodies = re.split(r"^== .* ==$", text, flags=re.M)[1:]
