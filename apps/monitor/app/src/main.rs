@@ -2,6 +2,7 @@
 //! The `fixture` feature also accepts a named model fixture.
 
 mod apps;
+mod end;
 mod groves;
 mod link;
 mod live;
@@ -34,6 +35,7 @@ struct Options {
     fixture: bool,
     initial_page: Option<&'static str>,
     sample: Option<model::Readings>,
+    ending: model::ending::Ending,
 }
 
 fn parse_door(args: &[OsString]) -> Result<MonitorDoor, String> {
@@ -78,7 +80,7 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
                     .ok_or("missing fixture name")?;
                 let state = model::fixtures::named(name).ok_or("unknown fixture")?;
                 initial_page = match name {
-                    "apps-rust-open" => Some("apps"),
+                    "apps-rust-open" | "end-waiting" => Some("apps"),
                     "processor-building" => Some("cpu"),
                     _ => None,
                 };
@@ -119,6 +121,7 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
         fixture,
         initial_page,
         sample: state.readings,
+        ending: state.ending,
     })
 }
 
@@ -129,7 +132,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             let usage = if cfg!(feature = "fixture") {
-                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|overview-building|overview-quiet|overview-no-groves|apps-rust-open|processor-building]"
+                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|overview-building|overview-quiet|overview-no-groves|apps-rust-open|processor-building|end-waiting]"
             } else {
                 "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID]"
             };

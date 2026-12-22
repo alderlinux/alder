@@ -40,6 +40,8 @@ pub struct Sample {
     pub battery: Option<Battery>,
     /// Used and total space on the system volume.
     pub capacity: Option<(Bytes, Bytes)>,
+    /// Monitor's own user, where known.
+    pub viewer: Option<alder_proc::machine::Uid>,
     /// Wall time is for ages, not rates.
     pub now: Timestamp,
 }
@@ -204,6 +206,8 @@ impl Sampler {
         });
         let (previous_processes, previous_cgroups) = prior.map(|(_, p, c)| (p, c)).unzip();
         let mut readings = Readings {
+            details: sample.details,
+            viewer: sample.viewer,
             processor,
             memory: host.memory.clone(),
             network,

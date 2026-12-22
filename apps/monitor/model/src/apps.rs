@@ -6,7 +6,8 @@ use std::{
 
 use alder_apps::door::MonitorDoor;
 use alder_domain::Percent;
-use alder_proc::{AppKey, GroupKey, GroveKey, ProcRecord};
+use alder_proc::machine::Uid;
+use alder_proc::{AppKey, GroupKey, GroveKey, Pid, ProcRecord, ProcessRef};
 use alder_view::{
     Chip, Column, Figure, IconName, Label, Lead, Level, RowId, Sort, Table, TableRow, Text, Tone,
     UsageRow, ViewError,
@@ -14,6 +15,7 @@ use alder_view::{
 
 use crate::{
     Activity, Readings,
+    ending::{RowKey, Target},
     groups::{Accounts, Totals},
     overview::rate,
     size,
@@ -160,6 +162,10 @@ struct Line {
     totals: Totals,
     cpu_limit: Option<u64>,
     memory_limit: Option<alder_proc::Bytes>,
+    /// What End on this row would act on; empty where it offers none.
+    processes: Vec<ProcessRef>,
+    /// A child's whole command, its identity across samples.
+    command: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,6 +191,11 @@ pub struct Footer {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Apps {
     groups: Vec<Group>,
+    owners: BTreeMap<ProcessRef, Uid>,
+    /// Monitor's own user.
+    pub viewer: Option<Uid>,
+    /// Every process of the sample.
+    pub alive: BTreeSet<ProcessRef>,
     capacity: u64,
     /// Counts across the whole sample, unaffected by filtering.
     pub summary: String,
@@ -198,6 +209,9 @@ pub struct View {
     pub keys: BTreeMap<RowId, GroupKey>,
     /// Only expanded groves have actions.
     pub footers: BTreeMap<RowId, Footer>,
+    /// Every row's identity, and the processes End on it would act on in this
+    /// sample: none where no button belongs.
+    pub ends: BTreeMap<RowId, Target>,
     /// Name is the leading column rather than a numeric figure.
     pub name_descending: Option<bool>,
 }
@@ -242,7 +256,24 @@ fn child(p: &ProcRecord, r: &Readings, build: Option<&Activity>) -> Line {
         totals: Totals::between(before, p.usage),
         cpu_limit: None,
         memory_limit: None,
+        // Pid 1 is the session's own floor.
+        processes: (p.process.pid != Pid::new(1))
+            .then_some(p.process)
+            .into_iter()
+            .collect(),
+        command: Some(p.command.as_str().to_owned()),
     }
+}
+
+/// The process a grove's container was started with: ending it ends the grove,
+/// which only Groves does.
+fn container_init(members: &[ProcRecord]) -> Option<ProcessRef> {
+    let inside: BTreeSet<Pid> = members.iter().map(|p| p.process.pid).collect();
+    members
+        .iter()
+        .filter(|p| p.parent.is_none_or(|parent| !inside.contains(&parent)))
+        .min_by_key(|p| (p.process.start, p.process.pid))
+        .map(|p| p.process)
 }
 
 fn children(members: &[ProcRecord], r: &Readings, build: Option<&Activity>) -> Vec<Line> {
@@ -255,6 +286,7 @@ fn children(members: &[ProcRecord], r: &Readings, build: Option<&Activity>) -> V
                 // Bounded by the length of the source slice.
                 *n = n.saturating_add(1);
                 old.totals = old.totals.plus(line.totals);
+                old.processes.extend(line.processes.iter().copied());
             })
             .or_insert((line, 1));
     }
@@ -281,6 +313,8 @@ impl Apps {
                 totals: accounts.totals.get(&group.key).copied().unwrap_or_default(),
                 cpu_limit: None,
                 memory_limit: None,
+                processes: Vec::new(),
+                command: None,
             };
             let mut footer = None;
             let mut activity = None;
@@ -288,6 +322,7 @@ impl Apps {
                 GroupKey::App(key) => {
                     let app = r.apps.get(key)?;
                     parent.title = app.name.as_str().to_owned();
+                    parent.processes = group.members.iter().map(|p| p.process).collect();
                     parent.lead = app.icon.clone().map_or(Lead::None, Lead::App);
                     let mut parts = Vec::new();
                     for (count, noun) in [(app.tabs, "tab"), (app.windows, "window")] {
@@ -342,7 +377,14 @@ impl Apps {
                     parent.lead = Lead::Icon(IconName::new("settings").ok()?);
                 }
             }
-            let children = children(&group.members, r, activity);
+            let mut children = children(&group.members, r, activity);
+            if matches!(group.key, GroupKey::Grove(_))
+                && let Some(init) = container_init(&group.members)
+            {
+                for child in &mut children {
+                    child.processes.retain(|p| *p != init);
+                }
+            }
             if group.key == GroupKey::System {
                 parent.totals = children
                     .iter()
@@ -372,6 +414,9 @@ impl Apps {
         ));
         Some(Self {
             groups,
+            owners: r.details.iter().map(|(&p, d)| (p, d.owner)).collect(),
+            viewer: r.viewer,
+            alive: r.processes.records().iter().map(|p| p.process).collect(),
             capacity: r.capacity(),
             summary,
         })
@@ -414,6 +459,22 @@ impl Apps {
         let mut keys = BTreeMap::new();
         let mut selected = None;
         let mut footers = BTreeMap::new();
+        let mut ends = BTreeMap::new();
+        let target = |key: &crate::apps::GroupKey, line: &Line| Target {
+            row: RowKey {
+                group: key.clone(),
+                command: line.command.clone(),
+            },
+            title: line.title.clone(),
+            // Only what could be signalled: with no known owner there is no button.
+            processes: line
+                .processes
+                .iter()
+                .filter(|_| self.viewer.is_some())
+                .filter_map(|p| Some((*p, Some(*self.owners.get(p)?))))
+                .collect(),
+            viewer: self.viewer,
+        };
         let mut rows = Vec::new();
         for (i, group) in groups {
             let parent_hit = group.parent.title.to_lowercase().contains(&query);
@@ -438,6 +499,7 @@ impl Apps {
                 selected = Some(row.id.clone());
             }
             keys.insert(row.id.clone(), group.key.clone());
+            ends.insert(row.id.clone(), target(&group.key, &group.parent));
             let mut children = Vec::new();
             if expanded {
                 if let Some(f) = &group.grove {
@@ -445,7 +507,9 @@ impl Apps {
                 }
                 matches.sort_by(|(_, a), (_, b)| order.compare(a, b));
                 for (j, c) in matches {
-                    children.push(c.row(format!("child-{i}-{j}"), self.capacity, network)?);
+                    let row = c.row(format!("child-{i}-{j}"), self.capacity, network)?;
+                    ends.insert(row.id.clone(), target(&group.key, c));
+                    children.push(row);
                 }
             }
             rows.push(TableRow {
@@ -462,6 +526,7 @@ impl Apps {
             table,
             keys,
             footers,
+            ends,
             name_descending: order.column.is_none().then_some(order.descending),
         })
     }

@@ -29,8 +29,20 @@ pub fn empty() -> State {
     State::default()
 }
 
+#[cfg(test)]
+pub(crate) fn end_waiting_parts() -> Option<(crate::Readings, crate::ending::Ending)> {
+    apps::end_waiting()
+}
+
 /// A fixture by name, or `None` when there is no such fixture.
 pub fn named(name: &str) -> Option<State> {
+    if name == "end-waiting" {
+        let (readings, ending) = apps::end_waiting()?;
+        return Some(State {
+            readings: Some(readings),
+            ending,
+        });
+    }
     let readings = match name {
         "empty" => return Some(empty()),
         "apps-rust-open" => apps_rust_open()?,
@@ -46,6 +58,7 @@ pub fn named(name: &str) -> Option<State> {
     };
     Some(State {
         readings: Some(readings),
+        ..State::default()
     })
 }
 
@@ -109,6 +122,8 @@ fn sample(building: bool) -> Option<Readings> {
         },
     ]);
     Some(Readings {
+        details: Default::default(),
+        viewer: None,
         tasks: BTreeMap::new(),
         apps,
         groves,

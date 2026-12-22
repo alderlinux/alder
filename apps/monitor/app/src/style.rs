@@ -43,6 +43,12 @@ impl Style {
 .monitor .app-parent > image {{ color: @alder-ink-3; }}
 .monitor .apps-page .alder-usage.child {{ padding-left: {child}px; border-top: {rule}px solid @alder-hairline; }}
 .monitor .app-tree .alder-usage.child > image {{ min-width: {toggle}px; min-height: {toggle}px; border-radius: {control}px; background: @alder-fill-2; color: @alder-ink-2; }}
+.monitor .row-slot {{ min-width: {figure}px; padding: 0 {sm}px; }}
+.monitor .row-end {{ opacity: 0; min-height: {toggle}px; padding: 0 {gap}px; font-size: {small}px; }}
+.monitor .app-line:hover .row-end, .monitor .app-line:focus-within .row-end, .monitor .row-end.on {{ opacity: 1; }}
+.monitor .app-line .group-button {{ padding-right: 0; }}
+.monitor .processes .app-line {{ border-top: {rule}px solid @alder-hairline; background: @alder-paper-sunken; }}
+.monitor .processes .app-line .alder-usage.child {{ border-top: 0; }}
 .monitor .grove-actions image {{ margin-right: {sm}px; color: @alder-ink-2; }}
 .monitor .grove-actions {{ padding: {sm}px {pad}px {sm}px {child}px; background: @alder-fill-2; }}
 .monitor .grove-actions button {{ margin-left: {gap}px; min-height: {toggle}px; padding: 0 {gap}px; font-size: {small}px; }}

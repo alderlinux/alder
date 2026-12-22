@@ -285,3 +285,43 @@ proptest::proptest! {
         assert_eq!(selected(&apps.view(&choices).unwrap()), Some(&key));
     }
 }
+
+#[test]
+fn end_is_offered_for_apps_and_processes_never_for_a_grove_system_or_its_init() {
+    let (r, _) = crate::fixtures::end_waiting_parts().unwrap();
+    let apps = overview(&r).apps.unwrap();
+    let mut choices = Choices::default();
+    choices.toggle(GroupKey::Grove(GroveKey::new("rust")));
+    let view = apps.view(&choices).unwrap();
+    for row in &view.table.rows {
+        let target = &view.ends[&row.row.id];
+        let app = matches!(target.row.group, GroupKey::App(_));
+        assert_eq!(!target.processes.is_empty(), app, "{}", target.title);
+    }
+    let children: Vec<_> = view
+        .table
+        .rows
+        .iter()
+        .flat_map(|r| &r.children)
+        .map(|c| &view.ends[&c.id])
+        .collect();
+    assert!(
+        children
+            .iter()
+            .any(|t| t.title == "rustc ×8" && t.processes.len() == 8)
+    );
+    // The first process of the grove without a parent inside it is its init.
+    let rust = &r.groves.running[&GroveKey::new("rust")].cgroup;
+    let init = r
+        .processes
+        .records()
+        .iter()
+        .find(|p| p.cgroup.starts_with(rust))
+        .unwrap()
+        .process;
+    assert!(
+        children
+            .iter()
+            .all(|t| t.processes.iter().all(|p| p.0 != init))
+    );
+}

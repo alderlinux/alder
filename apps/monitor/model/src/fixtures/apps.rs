@@ -1,5 +1,8 @@
 //! 14c is a different observation from 14: keep its counters independent.
 use super::*;
+use crate::ending::{self, Ending, Event, Outcome, RowKey, Target};
+use alder_proc::machine::{ProcessDetail, Uid};
+use alder_proc::{Delivery, GroupKey, Millis};
 use groves_core::{fake::FakeGroves, kernel::GroveName};
 
 fn transfers(usage: &mut Usage, disk: Option<u64>, network: Option<u64>) {
@@ -137,6 +140,68 @@ pub(super) fn tree(processor: bool) -> Option<Readings> {
     }
     r.previous_cgroups = Some(prev);
     Some(r)
+}
+
+/// `14e`: the tree of `14c`, Chrome asked to close ten seconds ago and still
+/// running. Every process is the viewer's own.
+pub(super) fn end_waiting() -> Option<(Readings, Ending)> {
+    let mut r = apps_rust_open()?;
+    let me = Uid::new(1000);
+    r.viewer = Some(me);
+    r.details = r
+        .processes
+        .records()
+        .iter()
+        .map(|p| {
+            let detail = ProcessDetail {
+                owner: me,
+                threads: 1,
+            };
+            (p.process, detail)
+        })
+        .collect();
+    let key = GroupKey::App(AppKey::new("chrome"));
+    let app = r.apps.get(&AppKey::new("chrome"))?;
+    let processes = r
+        .processes
+        .records()
+        .iter()
+        .filter(|p| app.scopes.iter().any(|s| p.cgroup.starts_with(s)))
+        .map(|p| (p.process, Some(me)))
+        .collect();
+    let target = Target {
+        row: RowKey {
+            group: key,
+            command: None,
+        },
+        title: app.name.as_str().to_owned(),
+        processes,
+        viewer: Some(me),
+    };
+    let mut ending = Ending::default();
+    let mut sends = ending.step(Event::End(target));
+    while let Some(command) = sends.pop() {
+        if let ending::Command::Send {
+            job,
+            process,
+            signal,
+            ..
+        } = command
+        {
+            ending.step(Event::Delivered {
+                job,
+                process,
+                signal,
+                outcome: Outcome::Delivered(Delivery::Sent),
+                now: Millis::new(0),
+            });
+        }
+    }
+    ending.step(Event::Observed {
+        now: Millis::new(10_000),
+        alive: r.processes.records().iter().map(|p| p.process).collect(),
+    });
+    Some((r, ending))
 }
 
 /// Simulate the next sample after a lifecycle request. Never contact the session

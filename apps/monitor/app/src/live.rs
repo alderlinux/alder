@@ -81,11 +81,18 @@ impl Worker {
         let machine = self.host.read()?;
         let processes = self.procs.snapshot()?;
         self.containers = Some(model::link::containers(&processes));
+        let details = self.procs.details().unwrap_or_default();
+        let own = std::process::id();
+        let viewer = details
+            .iter()
+            .find(|(p, _)| p.pid.get() == own)
+            .map(|(_, d)| d.owner);
         Ok(Sample {
+            viewer,
             now: Timestamp::from_millis(u64::try_from(epoch.as_millis())?),
             machine,
             processes,
-            details: self.procs.details().unwrap_or_default(),
+            details,
             cpusets: self.groups.cpusets().unwrap_or_default(),
             scopes: self.groups.snapshot().ok(),
             groves: self.groves.clone(),
