@@ -487,6 +487,13 @@ impl Screen {
     }
 }
 
+/// Hands the open window an event from outside: a door.
+pub fn deliver(event: Event) {
+    if let Some(screen) = SCREEN.with(|s| s.borrow().upgrade()) {
+        screen.apply(event);
+    }
+}
+
 /// Opens the window showing `state`; `store` is the machine's, or none for a fixture.
 pub fn open(
     app: &adw::Application,

@@ -88,3 +88,20 @@ are not written yet.
 
 Differences from 13l: no badge on System Updates (nothing reports waiting updates yet), and the
 version is the image's `VERSION_ID`.
+
+## The door (#481)
+
+In the dev VM, with a release build copied to `/tmp` (the app is not in the image yet, so its
+sidebar glyphs that only the image installs are missing):
+
+```
+$ alder-settings --page sound        # opens at Sound
+$ alder-settings --page keyboard     # the same window moves to Keyboard; one process
+$ alder-settings --page wifi         # "ignoring the door"; the window stays
+$ alder-settings --wat               # refused by the shared parser; the window stays
+$ gapplication action dev.alderlinux.Settings open "['--page','about']"
+```
+
+`door-about.png` is the window after the last command. With the app not running and its D-Bus
+service file in place, `gapplication action ... open "['--page','printers']"` started it on the
+Printers placeholder.
