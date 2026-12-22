@@ -1,4 +1,9 @@
-//! The `bootc status` parser. The documents in `fixtures/` are described in `fixtures/README.md`.
+//! The `bootc status` parser.
+//!
+//! The documents in `fixtures/` are **written by hand, not captured**: their shape is bootc
+//! 1.17.1's own schema (`bootc internals print-json-schema --of host`), and their states and
+//! image digests are those the CI drill printed in run 51096540752 (its log has the
+//! human-readable form only). The ostree checksums are placeholders.
 
 use alder_update_core::{BootcStatus, Signature, StatusError};
 use proptest::prelude::*;
@@ -165,4 +170,25 @@ proptest! {
     ]) {
         let _ = BootcStatus::parse(&bytes);
     }
+}
+
+/// The four states of the drill's A to B to A walk.
+#[test]
+fn the_drills_states_parse() {
+    let parse = |text: &str| BootcStatus::parse(text.as_bytes()).expect("a status");
+    let installed = parse(include_str!("fixtures/installed.json"));
+    let staged = parse(include_str!("fixtures/staged.json"));
+    let queued = parse(include_str!("fixtures/rollback-queued.json"));
+    let back = parse(include_str!("fixtures/rolled-back.json"));
+    let (a, b) = (
+        installed.booted.clone(),
+        staged.staged.clone().expect("staged"),
+    );
+    assert_eq!((installed.staged, installed.rollback), (None, None));
+    assert_eq!(staged.booted, a);
+    assert_eq!((&queued.booted, queued.rollback.as_ref()), (&b, Some(&a)));
+    assert!(queued.rollback_queued);
+    assert_eq!((&back.booted, back.rollback.as_ref()), (&a, Some(&b)));
+    assert!(!back.rollback_queued);
+    assert_eq!(back.signature, Signature::ContainerPolicy);
 }

@@ -1,0 +1,72 @@
+{
+  "apiVersion": "org.containers.bootc/v1",
+  "kind": "BootcHost",
+  "metadata": {
+    "name": "host"
+  },
+  "spec": {
+    "bootOrder": "rollback",
+    "image": {
+      "image": "10.0.2.2:5000/alder:dev",
+      "transport": "registry",
+      "signature": "containerPolicy"
+    }
+  },
+  "status": {
+    "booted": {
+      "cachedUpdate": null,
+      "composefs": null,
+      "downloadOnly": false,
+      "image": {
+        "architecture": "amd64",
+        "image": {
+          "image": "10.0.2.2:5000/alder:dev",
+          "transport": "registry",
+          "signature": "containerPolicy"
+        },
+        "imageDigest": "sha256:622e9b93fe9069c6ba2c8f4cad6d9d61844425f92883ce159d96244387abbe31",
+        "timestamp": null,
+        "version": null
+      },
+      "incompatible": false,
+      "ostree": {
+        "stateroot": "default",
+        "checksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "deploySerial": 0
+      },
+      "pinned": false,
+      "softRebootCapable": false,
+      "store": "ostreeContainer"
+    },
+    "readOnly": false,
+    "rollback": {
+      "cachedUpdate": null,
+      "composefs": null,
+      "downloadOnly": false,
+      "image": {
+        "architecture": "amd64",
+        "image": {
+          "image": "10.0.2.2:5000/alder:dev",
+          "transport": "registry",
+          "signature": "containerPolicy"
+        },
+        "imageDigest": "sha256:cffdbccabe0cdc066355d9a819953fcc959f4613a490d3241b92eeb202568bce",
+        "timestamp": null,
+        "version": null
+      },
+      "incompatible": false,
+      "ostree": {
+        "stateroot": "default",
+        "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "deploySerial": 0
+      },
+      "pinned": false,
+      "softRebootCapable": false,
+      "store": "ostreeContainer"
+    },
+    "rollbackQueued": true,
+    "staged": null,
+    "type": "bootcHost",
+    "usrOverlay": null
+  }
+}
