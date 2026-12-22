@@ -35,6 +35,7 @@ on:
           - break-session     # the taskbar unit cannot start: "the session did not come up"
           - no-firewall       # firewalld is stopped: the firewall probe fails
           - no-sig-policy     # no signature required: "the unsigned image was not refused"
+          - no-menu-pick      # the boot menu is left alone, the broken image starts again: "expected A"
           - bad-home-label    # the home's SELinux labels are not restored: the wallet directory check
           - lose-secret       # the keyring is deleted between sign-ins: "the stored secret did not survive"
 
@@ -204,6 +205,7 @@ jobs:
             ${{ runner.temp }}/kmods.log
             ${{ runner.temp }}/vm/session-*.png
             ${{ runner.temp }}/vm/f12.png
+            ${{ runner.temp }}/vm/boot-menu*.png
             ${{ runner.temp }}/vm/serial.log
             ${{ runner.temp }}/vm/install.log
             ${{ runner.temp }}/vm/previous-boot-journal.log
