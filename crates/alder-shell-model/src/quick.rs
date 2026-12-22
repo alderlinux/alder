@@ -86,7 +86,26 @@ pub struct Tile {
     pub active: bool,
     /// Whether the machine has the thing at all; an absent tile is drawn disabled.
     pub available: bool,
+    /// The Settings page behind the tile's arrow segment. Only Wi-Fi, Bluetooth and the power
+    /// mode have one (`05-quick-settings`); the others are plain toggles.
+    pub arrow: Option<&'static str>,
+    /// What a press on the tile does.
+    pub press: Press,
 }
+
+/// What pressing a tile does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    /// Switch the thing (the power mode moves to the next one).
+    Toggle,
+    /// Nothing to switch yet: open the Settings page that sets it up.
+    Open(&'static str),
+}
+
+const NETWORK_PAGE: &str = "kcm_networkmanagement";
+const BLUETOOTH_PAGE: &str = "kcm_bluetooth";
+const POWER_PAGE: &str = "kcm_powerdevilprofilesconfig";
+const NIGHT_LIGHT_PAGE: &str = "kcm_nightlight";
 
 pub fn wifi_tile(w: &Wifi) -> Tile {
     match w {
@@ -95,18 +114,24 @@ pub fn wifi_tile(w: &Wifi) -> Tile {
             label: "No Wi-Fi".into(),
             active: false,
             available: false,
+            arrow: Some(NETWORK_PAGE),
+            press: Press::Toggle,
         },
         Wifi::Off => Tile {
             icon: icon_name!("wifi-off"),
             label: "Wi-Fi off".into(),
             active: false,
             available: true,
+            arrow: Some(NETWORK_PAGE),
+            press: Press::Toggle,
         },
         Wifi::On { network } => Tile {
             icon: icon_name!("wifi"),
             label: network.clone().unwrap_or_else(|| "Not connected".into()),
             active: true,
             available: true,
+            arrow: Some(NETWORK_PAGE),
+            press: Press::Toggle,
         },
     }
 }
@@ -118,18 +143,24 @@ pub fn bluetooth_tile(b: &Bluetooth) -> Tile {
             label: "No Bluetooth".into(),
             active: false,
             available: false,
+            arrow: Some(BLUETOOTH_PAGE),
+            press: Press::Toggle,
         },
         Bluetooth::Off => Tile {
             icon: icon_name!("bluetooth-off"),
             label: "Bluetooth off".into(),
             active: false,
             available: true,
+            arrow: Some(BLUETOOTH_PAGE),
+            press: Press::Toggle,
         },
         Bluetooth::On { device } => Tile {
             icon: icon_name!("bluetooth"),
             label: device.clone().unwrap_or_else(|| "On".into()),
             active: true,
             available: true,
+            arrow: Some(BLUETOOTH_PAGE),
+            press: Press::Toggle,
         },
     }
 }
@@ -142,6 +173,8 @@ pub fn dark_style_tile(dark: Option<bool>) -> Tile {
         label: "Dark style".into(),
         active: dark == Some(true),
         available: dark.is_some(),
+        arrow: None,
+        press: Press::Toggle,
     }
 }
 
@@ -179,17 +212,57 @@ pub fn brightness_value(percent: u8, max: i32) -> Option<i32> {
 pub struct Player {
     /// The bus name, `org.mpris.MediaPlayer2.<name>`.
     pub bus: String,
-    pub playing: bool,
+    pub playback: Playback,
     pub title: String,
     pub artist: String,
+    /// `mpris:artUrl` as the player gave it; empty when it gave none.
+    pub art: String,
 }
 
-/// The media card (`05-quick-settings`): the player to show, or `None` and the card is absent and
-/// the panel shorter. A playing player wins; among equals the first listed does. A player with no
-/// title is not showing anything, so it never gets a card.
+/// MPRIS `PlaybackStatus`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Playback {
+    Playing,
+    Paused,
+    Stopped,
+}
+
+impl Playback {
+    /// From MPRIS's word for it; anything else is not playing anything.
+    pub fn from_status(status: &str) -> Playback {
+        match status {
+            "Playing" => Playback::Playing,
+            "Paused" => Playback::Paused,
+            _ => Playback::Stopped,
+        }
+    }
+}
+
+/// The cover art URL the panel may read: a file on this machine. The panel fetches nothing over
+/// the network, so any other URL is drawn like no art at all.
+pub fn local_art(url: &str) -> Option<&str> {
+    let path = url.strip_prefix("file://")?;
+    let path = path.strip_prefix("localhost").unwrap_or(path);
+    path.starts_with('/').then_some(url)
+}
+
+/// The media card (`05-quick-settings`): the player to show, or `None` and there is no card. A
+/// playing player wins over a paused one (kept, so it can be resumed); among equals the first
+/// listed does. A stopped player, or one with no title, is not playing anything.
 pub fn media_card(players: &[Player]) -> Option<&Player> {
-    let titled = || players.iter().filter(|p| !p.title.trim().is_empty());
-    titled().find(|p| p.playing).or_else(|| titled().next())
+    let shown = || {
+        players
+            .iter()
+            .filter(|p| p.playback != Playback::Stopped && !p.title.trim().is_empty())
+    };
+    shown()
+        .find(|p| p.playback == Playback::Playing)
+        .or_else(|| shown().next())
+}
+
+/// The glyph on the media card's cover when the player has no art the panel can read.
+pub fn no_cover_icon() -> IconName {
+    icon_name!("music")
 }
 
 /// The Do not disturb tile: copper while toasts are held back. `None` when the notification
@@ -200,6 +273,8 @@ pub fn dnd_tile(on: Option<bool>) -> Tile {
         label: "Do not disturb".into(),
         active: on == Some(true),
         available: on.is_some(),
+        arrow: None,
+        press: Press::Toggle,
     }
 }
 
@@ -216,20 +291,23 @@ pub enum NightLight {
     Paused,
 }
 
-/// The Night light tile: copper while it is on. Tapping an `Off` one has nothing to switch (the
-/// schedule lives in Settings), so only `On` and `Paused` are tappable.
+/// The Night light tile: copper while it is on. An `Off` one has no schedule to switch, so a
+/// press opens the page that sets one up; only a machine without Night light disables it.
 pub fn night_light_tile(n: NightLight) -> Tile {
     Tile {
         icon: icon_name!("sunset"),
         label: match n {
             NightLight::Absent => "No Night light",
-            NightLight::Off => "Night light off",
-            NightLight::On => "Night light",
-            NightLight::Paused => "Night light paused",
+            NightLight::Off | NightLight::On | NightLight::Paused => "Night light",
         }
         .into(),
         active: n == NightLight::On,
-        available: matches!(n, NightLight::On | NightLight::Paused),
+        available: n != NightLight::Absent,
+        arrow: None,
+        press: match n {
+            NightLight::Off => Press::Open(NIGHT_LIGHT_PAGE),
+            NightLight::Absent | NightLight::On | NightLight::Paused => Press::Toggle,
+        },
     }
 }
 
@@ -241,12 +319,16 @@ pub fn profile_tile(p: Option<Profile>) -> Tile {
             label: p.label().into(),
             active: false,
             available: true,
+            arrow: Some(POWER_PAGE),
+            press: Press::Toggle,
         },
         None => Tile {
             icon: icon_name!("gauge"),
             label: "No power modes".into(),
             active: false,
             available: false,
+            arrow: Some(POWER_PAGE),
+            press: Press::Toggle,
         },
     }
 }
@@ -374,7 +456,7 @@ mod tests {
     fn in_the_set(name: &IconName) -> bool {
         let theme = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../image/rootfs/usr/share/icons/Alder/symbolic");
-        ["actions", "categories", "devices", "status"]
+        ["actions", "categories", "devices", "mimetypes", "status"]
             .iter()
             .any(|c| {
                 theme
@@ -446,6 +528,7 @@ mod tests {
             glyphs.push(night_light_tile(n).icon);
         }
         glyphs.push(profile_tile(None).icon);
+        glyphs.push(no_cover_icon());
         glyphs.extend(Profile::ALL.map(|p| profile_tile(Some(p)).icon));
         for percent in 0..=u8::MAX {
             for muted in [false, true] {
@@ -467,45 +550,93 @@ mod tests {
         }
     }
 
-    fn player(bus: &str, playing: bool, title: &str) -> Player {
+    fn player(bus: &str, playback: Playback, title: &str) -> Player {
         Player {
             bus: bus.into(),
-            playing,
+            playback,
             title: title.into(),
             artist: String::new(),
+            art: String::new(),
         }
     }
 
     #[test]
     fn the_media_card_prefers_what_is_playing_and_is_absent_with_nothing_to_show() {
         assert_eq!(media_card(&[]), None);
-        let paused = player("a", false, "Paused song");
-        let playing = player("b", true, "Live song");
-        let blank = player("c", true, "  ");
+        let paused = player("a", Playback::Paused, "Paused song");
+        let playing = player("b", Playback::Playing, "Live song");
+        let blank = player("c", Playback::Playing, "  ");
+        let stopped = player("d", Playback::Stopped, "Old song");
         assert_eq!(
             media_card(&[paused.clone(), playing.clone()]),
             Some(&playing)
         );
         assert_eq!(media_card(std::slice::from_ref(&paused)), Some(&paused));
-        assert_eq!(media_card(&[blank]), None);
+        assert_eq!(media_card(&[blank, stopped]), None);
+    }
+
+    #[test]
+    fn cover_art_is_only_ever_a_local_file() {
+        assert_eq!(local_art("file:///tmp/a.png"), Some("file:///tmp/a.png"));
+        assert!(local_art("file://localhost/tmp/a.png").is_some());
+        for url in [
+            "",
+            "https://example.org/a.png",
+            "file://host/a.png",
+            "/a.png",
+        ] {
+            assert_eq!(local_art(url), None, "{url}");
+        }
+        assert_eq!(Playback::from_status("Playing"), Playback::Playing);
+        assert_eq!(Playback::from_status("Paused"), Playback::Paused);
+        assert_eq!(Playback::from_status("?"), Playback::Stopped);
     }
 
     proptest! {
-        // Whatever is listed, the card is one of the listed players, and a playing titled player is
-        // never passed over for a paused one.
+        // Whatever is listed, the card is a listed player that is not stopped, and a playing titled
+        // player is never passed over for a paused one.
         #[test]
         fn the_media_card_is_a_listed_player_and_playing_wins(
-            flags in proptest::collection::vec((any::<bool>(), "[a-z ]{0,3}"), 0..8),
+            flags in proptest::collection::vec((0u8..3, "[a-z ]{0,3}"), 0..8),
         ) {
             let players: Vec<Player> = flags
                 .iter()
                 .enumerate()
-                .map(|(i, (on, t))| player(&i.to_string(), *on, t))
+                .map(|(i, (k, t))| {
+                    let state = [Playback::Playing, Playback::Paused, Playback::Stopped]
+                        .get(usize::from(*k))
+                        .copied()
+                        .unwrap_or(Playback::Stopped);
+                    player(&i.to_string(), state, t)
+                })
                 .collect();
             let card = media_card(&players);
-            prop_assert!(card.is_none_or(|c| players.contains(c)));
-            let any_playing = players.iter().any(|p| p.playing && !p.title.trim().is_empty());
-            prop_assert_eq!(card.is_some_and(|c| c.playing), any_playing);
+            prop_assert!(card.is_none_or(|c| players.contains(c) && c.playback != Playback::Stopped));
+            let any_playing = players
+                .iter()
+                .any(|p| p.playback == Playback::Playing && !p.title.trim().is_empty());
+            prop_assert_eq!(card.is_some_and(|c| c.playback == Playback::Playing), any_playing);
+        }
+    }
+
+    #[test]
+    fn only_wifi_bluetooth_and_the_power_mode_have_an_arrow() {
+        for t in [
+            wifi_tile(&Wifi::Absent),
+            wifi_tile(&Wifi::Off),
+            bluetooth_tile(&Bluetooth::Off),
+            profile_tile(Some(Profile::Balanced)),
+            profile_tile(None),
+        ] {
+            assert!(t.arrow.is_some() && t.press == Press::Toggle, "{}", t.label);
+        }
+        for t in [
+            dnd_tile(Some(false)),
+            dark_style_tile(Some(false)),
+            night_light_tile(NightLight::Off),
+            night_light_tile(NightLight::On),
+        ] {
+            assert_eq!(t.arrow, None, "{}", t.label);
         }
     }
 
@@ -516,12 +647,13 @@ mod tests {
         assert!(!dnd_tile(None).available);
         for (n, active, available) in [
             (NightLight::Absent, false, false),
-            (NightLight::Off, false, false),
+            (NightLight::Off, false, true),
             (NightLight::On, true, true),
             (NightLight::Paused, false, true),
         ] {
             let t = night_light_tile(n);
             assert_eq!((t.active, t.available), (active, available), "{n:?}");
+            assert_eq!(t.press == Press::Toggle, n != NightLight::Off, "{n:?}");
         }
     }
 
