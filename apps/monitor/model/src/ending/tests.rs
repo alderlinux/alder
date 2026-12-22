@@ -27,8 +27,30 @@ fn target(processes: &[(u32, Option<Uid>)]) -> Target {
     }
 }
 
+/// Answer a window close with the number of windows it found.
+fn asked(
+    ending: &mut Ending,
+    commands: &[Command],
+    windows: Option<usize>,
+    now: u64,
+) -> Vec<Command> {
+    let [Command::CloseWindows { job, .. }] = commands else {
+        panic!("not a close: {commands:?}");
+    };
+    ending.step(Event::Asked {
+        job: *job,
+        windows,
+        now: Millis::new(now),
+    })
+}
+
+/// End on a row whose processes have no window.
 fn end(ending: &mut Ending, processes: &[(u32, Option<Uid>)]) -> Vec<Command> {
-    ending.step(Event::End(target(processes)))
+    let commands = ending.step(Event::End(target(processes)));
+    match commands[..] {
+        [Command::CloseWindows { .. }] => asked(ending, &commands, Some(0), 0),
+        _ => commands,
+    }
 }
 
 fn reply(ending: &mut Ending, command: &Command, outcome: Outcome, now: u64) -> Vec<Command> {
@@ -114,6 +136,69 @@ fn force_quit_is_offered_at_ten_seconds_from_delivery_and_not_before() {
 }
 
 #[test]
+fn an_app_with_windows_is_asked_to_close_them_and_gets_no_signal_before_force_quit() {
+    let mut ending = Ending::default();
+    let close = ending.step(Event::End(target(&[(1, Some(ME)), (3, Some(ME))])));
+    assert!(
+        asked(&mut ending, &close, Some(1), 5_000).is_empty(),
+        "no signal"
+    );
+    assert!(seen(&mut ending, 14_999, &[1, 3]).is_empty());
+    let commands = seen(&mut ending, 15_000, &[1, 3]);
+    let [Command::Look { job, ref processes }] = commands[..] else {
+        panic!("{commands:?}");
+    };
+    assert_eq!(processes.len(), 2);
+    assert_eq!(
+        ending.step(Event::Looked {
+            job,
+            windows: Some(1)
+        }),
+        [Command::Offer(job)]
+    );
+    let offer = ending.offer(job).unwrap().unwrap();
+    assert!(
+        offer
+            .confirm
+            .body()
+            .as_str()
+            .contains("asking you something")
+    );
+    // Once the window has gone, the same job says no such thing.
+    assert_eq!(ending.step(Event::Review(job)).len(), 1);
+    ending.step(Event::Looked {
+        job,
+        windows: Some(0),
+    });
+    let closed = ending.offer(job).unwrap().unwrap();
+    assert!(
+        !closed
+            .confirm
+            .body()
+            .as_str()
+            .contains("asking you something")
+    );
+    let kill = ending.step(Event::ForceQuit {
+        job,
+        permits: permits(&offer),
+        now: Millis::new(16_000),
+    });
+    assert_eq!(kill.len(), 2);
+}
+
+#[test]
+fn nothing_is_asked_where_the_windows_cannot_be_read() {
+    let mut ending = Ending::default();
+    let close = ending.step(Event::End(target(&[(1, Some(ME))])));
+    assert_eq!(
+        asked(&mut ending, &close, None, 0),
+        [Command::Refused("Editor".into())]
+    );
+    assert!(ending.status(&row("editor")).is_none());
+    assert!(seen(&mut ending, 20_000, &[1]).is_empty());
+}
+
+#[test]
 fn a_reused_pid_receives_nothing() {
     let mut ending = Ending::default();
     let sends = end(&mut ending, &[(1, Some(ME))]);
@@ -170,6 +255,7 @@ fn unknown_owners_fail_closed_and_a_cancelled_password_stops_the_rest() {
 enum Step {
     End(Vec<u32>),
     Reply(usize, u8),
+    Answer(usize, u8),
     Tick(u64, Vec<u32>),
     Confirm(u64, Vec<u32>),
 }
@@ -180,6 +266,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
         prop_oneof![
             pids().prop_map(Step::End),
             (0usize..8, 0u8..3).prop_map(|(i, o)| Step::Reply(i, o)),
+            (0usize..8, 0u8..3).prop_map(|(i, w)| Step::Answer(i, w)),
             (0u64..8_000, pids()).prop_map(|(t, p)| Step::Tick(t, p)),
             (0u64..8_000, pids()).prop_map(|(t, p)| Step::Confirm(t, p)),
         ],
@@ -188,10 +275,11 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
 }
 
 proptest! {
-    /// MN5 and PS3 over generated presses, replies, readings and dialogs: each
-    /// signal goes by its owner's route, only to a process End named; Kill only
-    /// with a permit for that process, ten seconds or more after its own
-    /// Terminate was delivered; and a process a reading no longer holds gets
+    /// MN5 and PS3 over generated presses, replies, readings and dialogs: a
+    /// signal is sent only once the window list has answered, never Terminate
+    /// where it found a window or could not be read; each signal goes by its owner's route, only to a process End named; Kill only
+    /// with a permit for that process, ten seconds or more after it was asked
+    /// (its own Terminate delivered, or its app's windows asked to close); and a process a reading no longer holds gets
     /// nothing more.
     #[test]
     fn mn5_signals_follow_owner_permit_and_time(steps in steps()) {
@@ -205,6 +293,9 @@ proptest! {
         let mut jobs = BTreeSet::new();
         let mut permitted = BTreeSet::new();
         let mut gone = BTreeSet::new();
+        // Closes not yet answered, and what each job's answer was.
+        let mut closing: Vec<(JobId, Vec<ProcessRef>)> = Vec::new();
+        let mut windowless = BTreeSet::new();
         for step in steps {
             let commands = match step {
                 Step::End(pids) => {
@@ -213,7 +304,7 @@ proptest! {
                     for p in &pids {
                         gone.remove(&process(*p));
                     }
-                    end(&mut ending, &list)
+                    ending.step(Event::End(target(&list)))
                 }
                 Step::Reply(i, o) if !pending.is_empty() => {
                     let command = pending.remove(i % pending.len());
@@ -229,6 +320,20 @@ proptest! {
                     reply(&mut ending, &command, outcome, now)
                 }
                 Step::Reply(..) => Vec::new(),
+                Step::Answer(i, w) if !closing.is_empty() => {
+                    let (job, processes) = closing.remove(i % closing.len());
+                    let windows = [Some(0), Some(2), None][usize::from(w)];
+                    if windows == Some(0) {
+                        windowless.insert(job);
+                    }
+                    if windows == Some(2) {
+                        for process in processes {
+                            terminated.insert((job, process), now);
+                        }
+                    }
+                    ending.step(Event::Asked { job, windows, now: Millis::new(now) })
+                }
+                Step::Answer(..) => Vec::new(),
                 Step::Tick(t, alive) => {
                     now += t;
                     for p in 1..=4 {
@@ -255,8 +360,12 @@ proptest! {
                 }
             };
             for command in commands {
-                if let Command::Send { job, process, route, signal } = command {
+                if let Command::CloseWindows { job, processes } = command {
                     jobs.insert(job);
+                    prop_assert!(processes.iter().all(|p| named.contains(p)));
+                    closing.push((job, processes));
+                } else if let Command::Send { job, process, route, signal } = command {
+                    prop_assert!(signal == Signal::Kill || windowless.contains(&job));
                     prop_assert!(named.contains(&process));
                     let mine = owner(process.pid.get()) == ME;
                     prop_assert_eq!(route == Route::User, mine);

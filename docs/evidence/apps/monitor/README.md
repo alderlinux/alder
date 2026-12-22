@@ -136,8 +136,10 @@ fixture never signals a process. Differences from 14e:
   red Force quit where 14e fills it.
 - End and "Force quit…" are buttons at the end of the row (14c: shown on hover
   and keyboard focus). 14c's menu button is not built.
-- End sends the terminate signal to the row's processes. It does not ask a
-  window to close, which `design/milestones.md` describes.
+- End asks the row's windows to close, and signals only processes that have
+  no window (#1411). With a window still open the alert adds "It may be
+  asking you something, such as whether to save: look at its window first.",
+  which 14e does not draw.
 - The app icons and the two-part "Grove" and "Running" chips differ as they do
   in `apps-rust-open`.
 
@@ -149,3 +151,11 @@ one that ignores it showed "Ending", then the alert after ten seconds. Keep
 waiting left it running, "Force quit…" brought the alert back and Force quit
 killed it. A process another user owns was not tried: the image does not
 install `alder-admind`, so ending one is expected to fail.
+
+**Unsaved work, in the dev VM (#1411)** ([screenshot](real-end-question.png)).
+Scripted GTK windows in their own `app-*.scope` units: End on the one that asks
+on close brought up its question, sent no signal and left it running; after
+ten seconds Monitor's alert added that it may be asking something. The one
+that closes cleanly exited on the request. The one that ignores it was offered
+Force quit, which killed it and nothing else. A process with no window got
+`SIGTERM`. No real editor, Chrome, X11 or Flatpak app was tried.

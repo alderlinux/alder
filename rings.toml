@@ -16,7 +16,7 @@ groves-engine = ["groves-host", "groves-service", "groves-ui", "groves"]
 groves-service = ["groves-host", "groves-ui", "groves"]
 groves-host = ["groves-ui", "groves"]
 alder-screencast = ["alder-taskbar"]
-alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-lockd", "alder-wallpaper", "alder-screenshot"]
+alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-lockd", "alder-wallpaper", "alder-screenshot", "alder-monitor"]
 
 # The one crate that lists every app's configuration schema, so check, the generated defaults and
 # the reference page see them without a cycle (#1086). It may depend on other apps' model crates

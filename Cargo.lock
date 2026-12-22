@@ -437,6 +437,7 @@ dependencies = [
  "alder-domain",
  "alder-fileops",
  "alder-fileops-gio",
+ "alder-kwin",
  "alder-log",
  "alder-monitor-model",
  "alder-proc",

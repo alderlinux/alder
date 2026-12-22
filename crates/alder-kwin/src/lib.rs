@@ -13,7 +13,7 @@
 //! No threads: the caller polls [`KwinWindows::fd`] (for example from a GLib main loop) and calls
 //! [`KwinWindows::dispatch`] when it is readable.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::os::fd::{AsRawFd, RawFd};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -143,6 +143,8 @@ struct State {
     proxies: HashMap<WindowId, OrgKdePlasmaWindow>,
     /// The compositor's uuid for each window: what KWin's D-Bus interfaces (screenshots) take.
     uuids: HashMap<WindowId, String>,
+    /// The process KWin says each window belongs to.
+    pids: HashMap<WindowId, u32>,
     pending: HashMap<WindowId, Pending>,
     /// The compositor names desktops with strings; the model with small handles.
     desktop_ids: HashMap<String, DesktopId>,
@@ -284,6 +286,9 @@ impl Dispatch<OrgKdePlasmaWindow, WindowId> for State {
             E::StateChanged { flags } => {
                 state.emit(id, WindowEvent::StateChanged(id, decode_state(flags)))
             }
+            E::PidChanged { pid } => {
+                state.pids.insert(id, pid);
+            }
             E::InitialState => {
                 if let Some(p) = state.pending.get_mut(&id) {
                     p.got_initial = true;
@@ -301,6 +306,7 @@ impl Dispatch<OrgKdePlasmaWindow, WindowId> for State {
                 state.pending.remove(&id);
                 state.proxies.remove(&id);
                 state.uuids.remove(&id);
+                state.pids.remove(&id);
                 proxy.destroy();
                 if !was_pending {
                     state.out.push(Event::Window(WindowEvent::Closed(id)));
@@ -464,6 +470,7 @@ pub fn connect() -> Result<KwinWindows, Error> {
         epoch: Epoch::new(NEXT_EPOCH.fetch_add(1, Ordering::Relaxed)),
         proxies: HashMap::new(),
         uuids: HashMap::new(),
+        pids: HashMap::new(),
         pending: HashMap::new(),
         desktop_ids: HashMap::new(),
         next_desktop: 0,
@@ -556,6 +563,22 @@ impl KwinWindows {
         self.state.uuids.get(&id).map(String::as_str)
     }
 
+    /// The windows belonging to any of these processes.
+    pub fn windows_of(&self, pids: &BTreeSet<u32>) -> Vec<WindowId> {
+        let owned = |(id, pid): (&WindowId, &u32)| pids.contains(pid).then_some(*id);
+        self.state.pids.iter().filter_map(owned).collect()
+    }
+
+    /// Wait until the compositor has seen every request made so far. A caller that drops the
+    /// connection right after [`close`](Self::close) needs this.
+    pub fn sync(&mut self) -> Result<(), Error> {
+        self.queue
+            .roundtrip(&mut self.state)
+            .map(|_| ())
+            .map_err(|e| Error::Protocol(e.to_string()))
+    }
+
+    /// Ask a window to close, as its title bar's button does.
     pub fn close(&self, id: WindowId) {
         if let Some(p) = self.state.proxies.get(&id) {
             p.close();

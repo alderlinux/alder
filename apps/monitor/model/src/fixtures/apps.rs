@@ -169,17 +169,24 @@ pub(super) fn end_waiting() -> Option<(Readings, Ending)> {
         .filter(|p| app.scopes.iter().any(|s| p.cgroup.starts_with(s)))
         .map(|p| (p.process, Some(me)))
         .collect();
+    let row = RowKey {
+        group: key,
+        command: None,
+    };
     let target = Target {
-        row: RowKey {
-            group: key,
-            command: None,
-        },
+        row: row.clone(),
         title: app.name.as_str().to_owned(),
         processes,
         viewer: Some(me),
     };
     let mut ending = Ending::default();
-    let mut sends = ending.step(Event::End(target));
+    ending.step(Event::End(target));
+    // No window is left to close; the processes are asked by signal.
+    let mut sends = ending.step(Event::Asked {
+        job: ending.job_of(&row)?,
+        windows: Some(0),
+        now: Millis::new(0),
+    });
     while let Some(command) = sends.pop() {
         if let ending::Command::Send {
             job,
