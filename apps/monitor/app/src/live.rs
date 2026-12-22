@@ -15,7 +15,7 @@ use alder_view::Permille;
 use libadwaita::{gio, glib, prelude::*};
 
 use crate::link::GroveLink;
-use crate::model::{self, Battery, Directory, OverviewView, Sample, Sampler};
+use crate::model::{self, Battery, Directory, OverviewView, Sample, Sampler, storage::Drive};
 
 struct Worker {
     host: MachineFs,
@@ -27,27 +27,55 @@ struct Worker {
     containers: Option<BTreeSet<CgroupPath>>,
 }
 
-/// Used and total bytes of the volume with the user's files, the one Files
-/// reports in their home. `/` is not it: on the image that is the small
-/// read-only root.
-fn capacity() -> Option<(Bytes, Bytes)> {
-    let mounts = GioFs::new().volumes().ok()?;
+/// The mounted drives: first the volume with the user's files, the one Files
+/// reports in their home (`/` is not it: on the image that is the small
+/// read-only root), then whatever is mounted where drives are added. Other
+/// mounts are not listed, ejectable or not: on the image GIO calls `/sysroot`,
+/// the same disk again, ejectable. The first value is the home volume's used and total.
+fn drives() -> (Option<(Bytes, Bytes)>, Vec<Drive>) {
+    let Ok(mounts) = GioFs::new().volumes() else {
+        return (None, Vec::new());
+    };
     // `/home` is a link into `/var`, so the mount table needs the real path.
-    let home = std::fs::canonicalize(std::env::var_os("HOME")?).ok()?;
-    let home = Path::parse(home.to_str()?).ok()?;
-    used_of(&mounts, &home)
+    let home = std::env::var_os("HOME")
+        .and_then(|home| std::fs::canonicalize(home).ok())
+        .and_then(|home| Path::parse(home.to_str()?).ok());
+    drives_of(&mounts, home.as_ref())
 }
 
-fn used_of(mounts: &[Volume], path: &Path) -> Option<(Bytes, Bytes)> {
-    let volume = volume_of(mounts, path)?;
-    let total = volume.total.bytes();
-    if total == 0 {
-        return None;
-    }
-    Some((
-        Bytes::new(total.checked_sub(volume.free.bytes())?),
-        Bytes::new(total),
-    ))
+/// Where a person or an administrator mounts another drive. Everything else
+/// (`/boot`, `/sysroot`, `/etc`) is the system's own.
+fn added(mount: &str) -> bool {
+    ["/run/media/", "/media/", "/mnt/", "/var/mnt/"]
+        .iter()
+        .any(|at| mount.starts_with(at))
+}
+
+fn drives_of(mounts: &[Volume], home: Option<&Path>) -> (Option<(Bytes, Bytes)>, Vec<Drive>) {
+    let own = home.and_then(|home| volume_of(mounts, home));
+    let row = |v: &Volume, this_computer: bool| {
+        let total = v.total.bytes();
+        let used = total.checked_sub(v.free.bytes())?;
+        let names: Vec<_> = v.mount.names().iter().map(|n| n.as_str()).collect();
+        (total > 0).then(|| Drive {
+            name: if this_computer {
+                "This laptop".to_owned()
+            } else {
+                v.label.as_str().to_owned()
+            },
+            mount: format!("/{}", names.join("/")),
+            removable: !this_computer && v.ejectable,
+            used: Bytes::new(used),
+            total: Bytes::new(total),
+        })
+    };
+    let first = own.and_then(|v| row(v, true));
+    let capacity = first.as_ref().map(|d| (d.used, d.total));
+    let others = mounts
+        .iter()
+        .filter(|v| own.is_none_or(|own| own.id != v.id))
+        .filter_map(|v| row(v, false).filter(|d| added(&d.mount)));
+    (capacity, first.into_iter().chain(others).collect())
 }
 
 fn battery() -> Option<Battery> {
@@ -91,6 +119,7 @@ impl Worker {
         let machine = self.host.read()?;
         let processes = self.procs.snapshot()?;
         self.containers = Some(model::link::containers(&processes));
+        let (capacity, drives) = drives();
         let details = self.procs.details().unwrap_or_default();
         let own = std::process::id();
         let viewer = details
@@ -106,7 +135,8 @@ impl Worker {
             cpusets: self.groups.cpusets().unwrap_or_default(),
             scopes: self.groups.snapshot().ok(),
             groves: self.groves.clone(),
-            capacity: capacity(),
+            capacity,
+            drives,
             battery: battery(),
         })
     }
@@ -159,23 +189,40 @@ mod tests {
 
     #[test]
     fn storage_is_the_volume_holding_home_not_the_images_root() {
-        let volume = |id, mount: &str, total, free| {
+        let volume = |id, mount: &str, total, free, ejectable| {
             Some(Volume {
                 id: VolumeId::new(id),
-                label: Name::new("Volume").ok()?,
+                label: Name::new("Stick").ok()?,
                 mount: Path::parse(mount).ok()?,
                 total: Size::new(total),
                 free: Size::new(free),
-                ejectable: false,
+                ejectable,
             })
         };
-        let mounts: Vec<_> = [volume(1, "/", 32, 0), volume(2, "/var", 500, 300)]
+        let mounts: Vec<_> = [
+            volume(1, "/", 32, 0, false),
+            volume(2, "/var", 500, 300, false),
+            volume(3, "/run/media/ada/stick", 64, 60, true),
+            volume(4, "/sysroot", 500, 300, true),
+            volume(5, "/var/mnt/data", 200, 50, false),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let home = Path::parse("/var/home/ada").ok();
+        let (capacity, drives) = drives_of(&mounts, home.as_ref());
+        assert_eq!(capacity, Some((Bytes::new(200), Bytes::new(500))));
+        let found: Vec<_> = drives
             .into_iter()
-            .flatten()
+            .map(|d| (d.mount, d.removable, d.used.get(), d.total.get()))
             .collect();
-        let used = Path::parse("/var/home/ada")
-            .ok()
-            .and_then(|home| used_of(&mounts, &home));
-        assert_eq!(used, Some((Bytes::new(200), Bytes::new(500))));
+        assert_eq!(
+            found,
+            [
+                ("/var".to_owned(), false, 200, 500),
+                ("/run/media/ada/stick".to_owned(), true, 4, 64),
+                ("/var/mnt/data".to_owned(), false, 150, 200)
+            ]
+        );
     }
 }

@@ -10,6 +10,7 @@ mod overview;
 mod processor;
 mod rows;
 mod search;
+mod storage;
 mod style;
 mod window;
 
@@ -86,6 +87,7 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
                         Some("apps")
                     }
                     "processor-building" => Some("cpu"),
+                    "storage-drives" => Some("disk"),
                     _ => None,
                 };
                 fixture = Some(state);
@@ -137,7 +139,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             let usage = if cfg!(feature = "fixture") {
-                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|overview-building|overview-quiet|overview-no-groves|apps-rust-open|processor-building|end-waiting|search-results|search-empty]"
+                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|overview-building|overview-quiet|overview-no-groves|apps-rust-open|processor-building|end-waiting|search-results|search-empty|storage-drives]"
             } else {
                 "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID]"
             };

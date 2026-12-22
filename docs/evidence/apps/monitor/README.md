@@ -173,3 +173,23 @@ Sample data. Differences from 14l and 14r:
   are one chip, and the grove's monogram differs as in `apps-rust-open`.
 - Results have End on hover and keyboard focus, which 14l does not draw.
 
+
+## Storage · #1092
+
+`storage-drives` in both schemes is sample data. Differences from 14h:
+
+- A drive's bar shows used and free. The split into Apps, Groves, Your files
+  and System is not built (#1428).
+- No drive model, health or temperature: the shared readings carry none
+  (#1428). The header therefore does not call the drive healthy.
+- The header names the program writing the most, not "the build". There is no
+  note under the chart, and 1 hour and 1 day are not selectable.
+- The axis ends on a round figure and is labelled with its unit.
+- Every writer has the same drive icon, and a grove's programs all say "in
+  rust" where 14h leaves it off the second.
+- The USB stick has a volume name rather than a maker's.
+
+`real-storage-writing.png` is the live window in the dev VM while `dd` wrote
+1 GB files: the write showed on the chart and `dd` was listed. Capacity and
+free space matched `df` for `/var`. The Files window was not compared, and no
+removable drive or second disk was attached.

@@ -87,6 +87,7 @@ fn observation([ms, busy, total, available, cache, rx, tx]: [u64; 7]) -> Sample 
         groves: Default::default(),
         viewer: None,
         battery: None,
+        drives: Vec::new(),
         capacity: None,
         now: Timestamp::from_millis(ms),
     }
