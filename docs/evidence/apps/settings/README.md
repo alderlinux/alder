@@ -21,7 +21,7 @@ cargo xtask shot --out docs/evidence/apps/settings/appearance-light-light.png --
 
 - The window alone: no desk, taskbar or window shadow.
 - The fixture's scheme is chosen on the command line, so `appearance-light` in charcoal (and the reverse) has no drawing.
-- Search and the menu are drawn and do nothing. The wallpaper row leads nowhere yet: no chooser is drawn.
+- Search and the menu are drawn and do nothing. The wallpaper row opens a menu and the system file chooser; neither is drawn, so both are provisional (#1404).
 - The preview cards have no drop shadow under the little window, and the dark wallpaper's stars are too faint to see at this size.
 - The wrong-value banner does not quote the word found (#1331), and the managed banner sets the file names in the text face, not monospace.
 - In the managed state the accent row's words keep their colour and the swatches dim, as drawn; GTK dims a little differently from the mockup's half opacity.
@@ -46,3 +46,26 @@ leaving the page stopped `parec` and `pactl`. A balance set here is centred agai
 
 Only real hardware can show: a Bluetooth headset and its switch to calls, HDMI outputs and their
 names, laptop speakers and a real microphone, and what is heard.
+
+## Changing the desk (#414)
+
+A dev VM (virtio-vga, 1920x1200, not hardware) switched to an image built from this change, with
+`alder-settings` copied in by `image/vm/deploy-bin.sh` because Settings is not in the image (#1403).
+
+| Shot | What it shows |
+| --- | --- |
+| [live-light.png](live-light.png) | Light with the moss accent: the desk, the taskbar, an open GNOME Calculator and Settings |
+| [live-dark.png](live-dark.png) | The same after Dark was clicked in Settings; nothing was restarted |
+| [live-wallpaper-menu.png](live-wallpaper-menu.png) | The provisional wallpaper menu |
+| [live-broken-file.png](live-broken-file.png) | A hand edit that does not parse: the page keeps what it showed, dimmed |
+
+Tried by hand in that VM, by pointer and by keyboard:
+
+- Style, accent, the frost switch, each Fen and a picture from the file chooser each wrote
+  `~/.config/alder/appearance.toml`; comments and a key Alder does not know stayed.
+- A hand edit moved the page, the taskbar and the open app.
+- A file that is a link into a writable folder was written through the link. A read-only one
+  showed the managed banner and was not touched.
+- With the VM's blur on, `frost = false` made the launcher opaque without a restart.
+
+Open GNOME apps follow light and dark at once and take a new accent when reopened.
