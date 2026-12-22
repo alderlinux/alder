@@ -40,7 +40,7 @@ pub static ACCENT: Key = Key {
 pub static ICON_THEME: Key = Key {
     path: "icon_theme",
     kind: Kind::Text,
-    fallback: Fallback::Text("breeze"),
+    fallback: Fallback::Text("Alder"),
     description: "The icon theme, by its folder name under /usr/share/icons.",
     earlier: &[],
 };

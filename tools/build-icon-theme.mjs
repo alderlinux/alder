@@ -19,6 +19,9 @@ const contexts = {
   mimetypes: 'MimeTypes', places: 'Places', status: 'Status',
 };
 const STROKE = '1.75';
+// What a renderer that does not read gpa (librsvg, Qt, GTK before 4.20) strokes with: without it
+// an icon another app asks for by the same name (folder-symbolic) draws nothing.
+const FALLBACK = '#222222';
 
 function fail(message) {
   console.error(`build-icon-theme: ${message}`);
@@ -60,7 +63,7 @@ function symbolic(body) {
     const filled = attrs.includes('fill="currentColor"') ? ' gpa:fill="foreground"' : '';
     return `<${tag} gpa:stroke="foreground"${filled} ${attrs} />`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:gpa="https://www.gtk.org/grappa" gpa:version="1" width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round">${marked}</g></svg>
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:gpa="https://www.gtk.org/grappa" gpa:version="1" width="16" height="16" viewBox="0 0 24 24"><g fill="none" stroke="${FALLBACK}" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round">${marked}</g></svg>
 `;
 }
 
@@ -110,6 +113,7 @@ export function faults(svg) {
   if (stack.length) bad.push(`<${stack.at(-1)}> is not closed`);
   if (roots !== 1) bad.push(`${roots} root elements`);
   if (!strokes) bad.push(`no stroke-width ${STROKE}`);
+  if (!source.includes(`stroke="${FALLBACK}"`)) bad.push('no stroke for renderers that do not read gpa');
   return bad;
 }
 
@@ -123,6 +127,7 @@ function selfCheck() {
     text: good.replace('</g>', '<text>a</text></g>'),
     'an external reference': good.replace('</g>', '<image href="x.png" /></g>'),
     'a url() paint': good.replace('fill="none"', 'fill="url(#a)"'),
+    'no fallback stroke': good.replace(` stroke="${FALLBACK}"`, ''),
     'an unclosed element': good.replace('</g>', ''),
     'an unquoted attribute': good.replace('width="16"', 'width=16'),
   };
