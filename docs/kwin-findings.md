@@ -260,7 +260,7 @@ in the app.
   held letter opens a list of accents and does not repeat.
 - plasma-keyboard returns before composing when the field's purpose is "terminal"
   (`OverlayController::processKeyPress`, still so on its master on 22 December 2026), and VTE says
-  that. Alder Terminal composes dead keys and the compose key itself
+  that. Alder Terminal composes dead keys and the compose key itself (#1482)
   (`apps/terminal/app/src/backend/vte/compose.rs`). Other VTE and GTK 4 terminals still type the
   bare letter. Remove Alder Terminal's composer when upstream composes in terminals.
 - plasma-keyboard used about 210 MB (PSS) in the VM, which renders in software.
