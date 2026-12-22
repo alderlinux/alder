@@ -125,9 +125,9 @@ fn choice_row(title: &str, line: &str, chosen: bool) -> gtk::ListBoxRow {
     row_box.set_margin_start(14);
     row_box.set_margin_end(14);
     row_box.append(&gtk::Image::from_icon_name(if chosen {
-        "object-select-symbolic"
+        "check-symbolic"
     } else {
-        "radio-symbolic"
+        "circle-symbolic"
     }));
     row_box.append(&lines(title, line));
     let row = gtk::ListBoxRow::new();
