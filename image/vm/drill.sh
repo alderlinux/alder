@@ -584,7 +584,9 @@ preinstall_done() { # preinstall_done <what>: the unit ran to success and stoppe
 }
 # Apps update themselves (#1361). One preinstalled app is put back one commit and left running; the
 # image's timer must bring it to Flathub's newest without ending it, and its next start runs that.
-APP_TO_UPDATE=org.gnome.clocks
+# It stays running, so it must be one that asks no portal for permission: Clocks asks for the location,
+# and while that question is open xdg-desktop-portal 1.22 can hang (#1421).
+APP_TO_UPDATE=org.gnome.font-viewer
 app_running_commit() { # the commit of the running instance, empty when it does not run
   "${SSH[@]}" "XDG_RUNTIME_DIR=/run/user/\$(id -u) flatpak ps --columns=application,commit" 2>/dev/null \
     | awk -v a="$APP_TO_UPDATE" '$1 == a { print $2; exit }'
@@ -679,11 +681,9 @@ check_firewall "image A"
 expect_build "$A" "image A"
 name_a=$(system_name)
 apps_present "image A"
+check_app_updates "image A"
 log "   alder-log reaches the journal (#605)"
 "$VM_DIR/check-journal.sh" | sed 's/^/   /' || fail "alder-log: the journal path does not work"
-# After the journal check, which needs org.freedesktop.Notifications to stay free once notifyd is
-# stopped: with a Flatpak app having run in the session it does not.
-check_app_updates "image A"
 check_default_apps_retry "image A"
 
 log "3. publish B as :dev; the update timer refuses it unsigned and stages it signed"
