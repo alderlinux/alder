@@ -360,6 +360,14 @@ What is not claimed: that the adapter starts what a plan says (the adapter issue
 
 What is not claimed: that the adapter reads what is on a disk (the adapter issue's tests do), that a person sees a banner, and what a derived file says.
 
+### Settings
+
+`alder-settings-model`
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| ST1 `shows_the_file` | For any order of clicks, edits on disk, write answers and store updates, the Appearance page's style, accent and frost are those of the last configuration the store reported, and nothing stays pending once everything asked for is answered. | Property-tested against `FakeConfig` (`st1_shows_the_file`), with a mutant that draws the click early (`st1_the_property_catches_a_page_that_shows_the_click`). Not proved. The real store's watcher and its timing are not part of the claim |
+
 ### Themes
 
 `alder-theme-bridges`
