@@ -3,6 +3,9 @@
 # Adapted from image-builder v92.0.0 doc/20-advanced/20-bootc/10-isos.md.
 FROM quay.io/fedora/fedora-bootc:45
 
+# dnf leaves a slow mirror, as in the image build (#1387); removed at the end of this file.
+RUN printf '%s\n' '[main]' 'minrate=256k' 'timeout=15' > /etc/dnf/libdnf5.conf.d/90-alder-build.conf
+
 RUN dnf -y install anaconda anaconda-install-img-deps anaconda-dracut \
     dracut-live dracut-config-generic dracut-network net-tools plymouth \
     cockpit-ws cockpit-bridge anaconda-webui \
@@ -92,3 +95,5 @@ RUN set -eu; \
     chmod 0644 /usr/lib/systemd/system/var-tmp.mount; \
     mkdir -p /usr/lib/systemd/system/local-fs.target.requires; \
     ln -s ../var-tmp.mount /usr/lib/systemd/system/local-fs.target.requires/var-tmp.mount
+
+RUN rm /etc/dnf/libdnf5.conf.d/90-alder-build.conf
