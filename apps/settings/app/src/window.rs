@@ -10,6 +10,7 @@ use alder_config::Source;
 use alder_config::areas::appearance::SCHEMA;
 use alder_config::areas::{desk, power as power_area};
 use alder_config_gio::{Followed, Store};
+use alder_settings_model::network::{NetworkCommand, NetworkEvent, NetworkPort};
 use alder_settings_model::power::{PowerCommand, PowerEvent, PowerPort, power_report, write_power};
 use alder_settings_model::sound::{DeviceId, SoundCommand, SoundEvent, SoundPort};
 use alder_settings_model::{self as model, Body, Change, Command, Event, Page, State, Wallpaper};
@@ -22,6 +23,8 @@ use libadwaita::gtk::prelude::*;
 use libadwaita::{self as adw, gio, glib, prelude::*};
 
 use crate::machine::Machine as Computer;
+use crate::network::{self, Answer};
+use crate::network_sheet;
 use crate::pages::{self, Send};
 use crate::power;
 use crate::sound::Machine;
@@ -37,6 +40,9 @@ struct Screen {
     followed: RefCell<Option<Followed>>,
     state: RefCell<State>,
     sound: SoundLink,
+    network: NetworkLink,
+    /// The page last drawn, whose scroll position the next drawing keeps.
+    drawn: Cell<Option<Page>>,
     /// Absent for a fixture and without a system bus.
     power: Option<power::Machine>,
     /// The files, followed while the Power page shows.
@@ -56,6 +62,23 @@ struct SoundLink {
     /// A read is already on its way.
     reading: Cell<bool>,
 }
+
+/// The Network page's hold on the machine, and its sheet.
+#[derive(Default)]
+struct NetworkLink {
+    /// Absent for a fixture and without a system bus.
+    machine: Option<Rc<network::Machine>>,
+    /// Whether NetworkManager's signals are subscribed: once, for the life of the window.
+    watching: Cell<bool>,
+    /// A read is already on its way.
+    reading: Cell<bool>,
+    /// Asks the radio to look around while the page shows.
+    scanning: RefCell<Option<glib::SourceId>>,
+    sheet: RefCell<Option<network_sheet::Live>>,
+}
+
+/// How often the radio is asked to look while the Network page shows.
+const SCAN: Duration = Duration::from_secs(15);
 
 thread_local! {
     /// The open window, for reports that arrive from the sound server's threads.
@@ -136,7 +159,13 @@ fn sidebar(view: &alder_view::Sidebar, send: &Send) -> Result<gtk::Widget, ViewE
     Ok(side)
 }
 
-fn header(title: &str, window: &adw::ApplicationWindow) -> gtk::Widget {
+/// The header of a page: its name, the window's buttons and, on a page inside a page, the way
+/// back.
+fn header(
+    title: &str,
+    back: Option<Box<dyn Fn()>>,
+    window: &adw::ApplicationWindow,
+) -> gtk::Widget {
     let view = Header {
         leading: Vec::new(),
         form: HeaderForm::Title(Text::new("")),
@@ -161,6 +190,18 @@ fn header(title: &str, window: &adw::ApplicationWindow) -> gtk::Widget {
     let over = gtk::Overlay::new();
     over.set_child(Some(&bar));
     over.add_overlay(&label);
+    if let Some(back) = back {
+        let button = gtk::Button::new();
+        button.add_css_class("arrow");
+        button.add_css_class("back");
+        button.set_halign(gtk::Align::Start);
+        button.set_valign(gtk::Align::Center);
+        button.set_widget_name(&pages::focus_name("back"));
+        button.set_child(Some(&pages::icon("chevron-left")));
+        button.update_property(&[gtk::accessible::Property::Label("Back")]);
+        button.connect_clicked(move |_| back());
+        over.add_overlay(&button);
+    }
     // The bar is the window's handle.
     let handle = gtk::WindowHandle::new();
     handle.set_child(Some(&over));
@@ -218,13 +259,27 @@ impl Screen {
         {
             return Ok(());
         }
+        let page = self.state.borrow().page();
+        let scrolled = (self.drawn.replace(Some(page)) == Some(page))
+            .then(|| self.scroll_position())
+            .flatten();
         let (content, live) = pages::content(&view.body, &self.tokens, &send);
         let side = sidebar(&view.sidebar, &send)?;
-        let frame = widgets::app_window(
-            Some(&side),
-            &header(view.title.as_str(), &self.window),
-            &content,
-        );
+        let inner = match &view.body {
+            Body::Network(page) => page.detail.as_ref(),
+            Body::Appearance(_)
+            | Body::Sound(_)
+            | Body::Power(_)
+            | Body::About(_)
+            | Body::Elsewhere(_)
+            | Body::Empty(_) => None,
+        };
+        let title = inner.map_or_else(|| view.title.as_str(), |d| d.title.as_str());
+        let back = inner.map(|_| {
+            let send = Rc::clone(&send);
+            Box::new(move || send(Event::Network(NetworkEvent::Back))) as Box<dyn Fn()>
+        });
+        let frame = widgets::app_window(Some(&side), &header(title, back, &self.window), &content);
         frame.add_css_class("settings");
         *self.sound.live.borrow_mut() = live;
         let had = focused(&self.window);
@@ -232,7 +287,49 @@ impl Screen {
         if let Some(widget) = had.and_then(|name| find(&frame, &name)) {
             widget.grab_focus();
         }
+        if let Some(value) = scrolled
+            && let Some(scroll) =
+                find(&frame, pages::SCROLL).and_then(|w| w.downcast::<gtk::ScrolledWindow>().ok())
+        {
+            // Once the new column has its height.
+            glib::idle_add_local_once(move || scroll.vadjustment().set_value(value));
+        }
+        self.sheet(&view.body, &send);
         Ok(())
+    }
+
+    fn scroll_position(&self) -> Option<f64> {
+        let content = self.window.content()?;
+        let scroll = find(&content, pages::SCROLL)?;
+        let scroll = scroll.downcast::<gtk::ScrolledWindow>().ok()?;
+        Some(scroll.vadjustment().value())
+    }
+
+    /// Puts up, rewords or takes down the sheet the view asks for.
+    fn sheet(&self, body: &Body, send: &Send) {
+        let wanted = match body {
+            Body::Network(page) => page.sheet.as_ref(),
+            Body::Appearance(_)
+            | Body::Sound(_)
+            | Body::Power(_)
+            | Body::About(_)
+            | Body::Elsewhere(_)
+            | Body::Empty(_) => None,
+        };
+        let held = self.network.sheet.borrow_mut().take();
+        let next = match (held, wanted) {
+            (Some(mut live), Some(sheet)) if live.fits(sheet) => {
+                live.show(sheet);
+                Some(live)
+            }
+            (held, wanted) => {
+                if let Some(live) = held {
+                    live.close();
+                }
+                wanted.map(|sheet| network_sheet::present(sheet, &self.window, &self.tokens, send))
+            }
+        };
+        *self.network.sheet.borrow_mut() = next;
     }
 
     /// Takes an event, does what it asks, and redraws if anything the window shows moved (a
@@ -259,8 +356,103 @@ impl Screen {
         if selected {
             self.hold_sound();
             self.hold_power();
+            self.hold_network();
         }
         self.hold_meter();
+    }
+
+    /// Reads NetworkManager for the Network page, follows it, and looks around while it shows.
+    fn hold_network(self: &Rc<Self>) {
+        let Some(machine) = &self.network.machine else {
+            return;
+        };
+        if self.state.borrow().page() != Page::Network {
+            if let Some(source) = self.network.scanning.take() {
+                source.remove();
+            }
+            return;
+        }
+        if !self.network.watching.replace(true) {
+            machine.watch(|| on_screen(|screen| screen.read_network()));
+        }
+        if self.network.scanning.borrow().is_none() {
+            machine.scan();
+            let scanner = Rc::clone(machine);
+            let source = glib::timeout_add_local(SCAN, move || {
+                scanner.scan();
+                glib::ControlFlow::Continue
+            });
+            *self.network.scanning.borrow_mut() = Some(source);
+        }
+        self.read_network();
+    }
+
+    /// Asks NetworkManager soon, once for however many signals arrive meanwhile.
+    fn read_network(self: &Rc<Self>) {
+        if self.network.reading.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(SETTLE, move || {
+            let Some(screen) = weak.upgrade() else {
+                return;
+            };
+            screen.network.reading.set(false);
+            if let Some(machine) = &screen.network.machine
+                && screen.state.borrow().page() == Page::Network
+            {
+                let heard = machine.read();
+                if screen.state.borrow().network().heard() != Some(&heard) {
+                    screen.apply(Event::Network(NetworkEvent::Heard(heard)));
+                }
+            }
+        });
+    }
+
+    fn network_command(self: &Rc<Self>, command: NetworkCommand) {
+        // A fixture has no machine: its page changes nothing.
+        let Some(machine) = self.network.machine.clone() else {
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        let answer: Answer = Rc::new(move |event| {
+            let weak = weak.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(screen) = weak.upgrade() {
+                    screen.apply(Event::Network(event));
+                    screen.read_network();
+                }
+            });
+        });
+        if command == NetworkCommand::Import {
+            self.choose_vpn_file(answer);
+            return;
+        }
+        machine.run(&command, &answer);
+        self.read_network();
+    }
+
+    /// Asks for a `.ovpn` or WireGuard file and imports it.
+    fn choose_vpn_file(self: &Rc<Self>, answer: Answer) {
+        let files = gtk::FileFilter::new();
+        files.set_name(Some("VPN files"));
+        files.add_suffix("ovpn");
+        files.add_suffix("conf");
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&files);
+        let dialog = gtk::FileDialog::builder()
+            .title("Import a VPN file")
+            .filters(&filters)
+            .modal(true)
+            .build();
+        dialog.open(Some(&self.window), gio::Cancellable::NONE, move |result| {
+            // Cancelling is an error here, and nothing to say.
+            let Some(path) = result.ok().and_then(|file| file.path()) else {
+                return;
+            };
+            let problem = alder_system::network::import_vpn(&path).err();
+            answer(NetworkEvent::Imported(problem));
+        });
     }
 
     /// Reads the machine and the files for the Power page, and follows both while it shows.
@@ -471,6 +663,7 @@ impl Screen {
     fn carry_out(self: &Rc<Self>, command: Command) {
         match command {
             Command::None => {}
+            Command::Network(command) => self.network_command(command),
             Command::Power(PowerCommand::Mode(mode)) => {
                 let Some(machine) = &self.power else {
                     return;
@@ -600,6 +793,15 @@ pub fn open(
             .then(alder_system::System::connect)
             .flatten()
             .map(power::Machine),
+        network: NetworkLink {
+            machine: store
+                .is_some()
+                .then(network::Machine::connect)
+                .flatten()
+                .map(Rc::new),
+            ..NetworkLink::default()
+        },
+        drawn: Cell::new(None),
         power_files: RefCell::default(),
         watching: Cell::new(false),
         store,
@@ -613,6 +815,7 @@ pub fn open(
     screen.follow();
     screen.apply(Event::Started);
     screen.hold_power();
+    screen.hold_network();
     // The window keeps its screen: the widgets hold only weak links to it. The stylesheet
     // alone follows a change of scheme, so nothing here is drawn again for one.
     let held = RefCell::new(Some(screen));

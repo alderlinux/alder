@@ -4,6 +4,7 @@ use alder_view::{
     EmptyState, IconName, Label, Lead, Row, RowId, Section, Sidebar, Text, Trailing, ViewError,
 };
 
+use crate::network::{self, NetworkView};
 use crate::power::{self, Power};
 use crate::sound::{self, Sound};
 use crate::{About, Appearance, State, about, appearance};
@@ -105,7 +106,7 @@ impl Page {
         match self {
             Self::Appearance => Home::Written,
             Self::About => Home::Written,
-            Self::Network => Home::Module("kcm_networkmanagement"),
+            Self::Network => Home::Written,
             Self::Bluetooth => Home::Module("kcm_bluetooth"),
             Self::Sharing => Home::Nowhere,
             Self::Displays => Home::Module("kcm_kscreen"),
@@ -193,6 +194,8 @@ pub struct Elsewhere {
 pub enum Body {
     /// The Appearance page.
     Appearance(Box<Appearance>),
+    /// The Network page.
+    Network(Box<NetworkView>),
     /// The Sound page.
     Sound(Box<Sound>),
     /// The Power page.
@@ -273,6 +276,9 @@ fn body(state: &State) -> Result<Body, ViewError> {
         }
         Home::Written if page == Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
         Home::Written if page == Page::Power => Body::Power(Box::new(power::view(&state.power)?)),
+        Home::Written if page == Page::Network => {
+            Body::Network(Box::new(network::view(&state.network)?))
+        }
         Home::Written => Body::Appearance(Box::new(appearance::view(state)?)),
         Home::Module(modules) => Body::Elsewhere(Elsewhere {
             title: Text::new("This page opens in KDE\u{2019}s settings"),

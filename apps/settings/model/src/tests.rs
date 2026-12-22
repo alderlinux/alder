@@ -8,7 +8,12 @@ use crate::*;
 fn page(state: &State) -> Appearance {
     match view(state).unwrap().body {
         Body::Appearance(page) => *page,
-        Body::Sound(_) | Body::Power(_) | Body::About(_) | Body::Elsewhere(_) | Body::Empty(_) => {
+        Body::Network(_)
+        | Body::Sound(_)
+        | Body::Power(_)
+        | Body::About(_)
+        | Body::Elsewhere(_)
+        | Body::Empty(_) => {
             panic!("not the Appearance page")
         }
     }
@@ -548,7 +553,11 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
         match (page.home(), view(&state).unwrap().body) {
             (
                 Home::Written,
-                Body::Appearance(_) | Body::Sound(_) | Body::Power(_) | Body::About(_),
+                Body::Appearance(_)
+                | Body::Network(_)
+                | Body::Sound(_)
+                | Body::Power(_)
+                | Body::About(_),
             )
             | (Home::Nowhere, Body::Empty(_)) => {
                 assert_eq!(command, Command::None, "{page:?}");
@@ -566,8 +575,8 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
 #[test]
 fn a_module_that_will_not_start_says_so_until_the_page_is_left() {
     let state = run(
-        fixtures::unwritten_page(),
-        Event::ModuleFailed(Page::Network),
+        run(fixtures::unwritten_page(), Event::Select(Page::Keyboard)),
+        Event::ModuleFailed(Page::Keyboard),
     );
     let hint = |state: &State| match view(state).unwrap().body {
         Body::Elsewhere(row) => row.hint.as_str().to_owned(),
@@ -576,9 +585,9 @@ fn a_module_that_will_not_start_says_so_until_the_page_is_left() {
     assert!(hint(&state).contains("could not be started"));
     let state = run(
         run(state, Event::Select(Page::Sound)),
-        Event::Select(Page::Network),
+        Event::Select(Page::Keyboard),
     );
-    assert_eq!(hint(&state), "Opens kcm_networkmanagement.");
+    assert_eq!(hint(&state), "Opens kcm_keyboard.");
 }
 
 #[test]

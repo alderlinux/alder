@@ -163,7 +163,65 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
             "@alder-paper-raised"
         },
     );
-    Ok(layout + &devices + &swatches)
+    let scrim = palette.get("scrim");
+    let mono = format!("'{}'", tokens.font("mono").ok_or("missing type.mono")?);
+    let network = format!(
+        r#"
+.settings .list button.plain {{ padding: 0; min-height: {glyph}px; background: none; box-shadow: none; border: none; border-radius: {control}px; font-weight: inherit; }}
+.settings .list-row.tight button.plain {{ color: @alder-ink-2; }}
+.settings .add-title {{ font-weight: 560; }}
+.settings .list-row.tall {{ min-height: {tall}px; }}
+.settings .list-row.tall .hint {{ margin-top: {xxs}px; }}
+.settings button.arrow {{ padding: 0; min-width: {radio}px; min-height: {radio}px; background: none; box-shadow: none; border: none; color: @alder-ink-3; border-radius: {control}px; }}
+.settings button.back {{ margin-left: {md}px; min-width: {control_height}px; min-height: {control_height}px; color: @alder-ink-2; }}
+.settings button.back:hover, .settings button.arrow:hover {{ background: @alder-fill-2; }}
+.settings image.faint {{ color: @alder-ink-3; }}
+.settings .group-title .heading-words {{ font-weight: 700; }}
+.settings .list.apart {{ margin-top: {group}px; }}
+.settings .page > .list.apart:first-child {{ margin-top: {sm}px; }}
+.settings .page > .list:first-child {{ margin-top: {sm}px; }}
+.settings .glyph.error {{ background: @alder-danger-soft; color: @alder-danger-text; }}
+.settings button.soft {{ min-height: {control_height}px; padding: 0 {lg}px; border: none; box-shadow: none; border-radius: {control}px; background: @alder-fill-2; font-weight: 600; }}
+.settings button.soft:hover {{ background: @alder-fill-3; }}
+.settings button.soft.danger {{ color: @alder-danger-text; }}
+.settings button.primary {{ min-height: {control_height}px; padding: 0 {lg}px; border: none; border-radius: {control}px; background: @alder-accent; color: @alder-accent-ink; font-weight: 600; }}
+.settings button.plain:focus-visible, .settings button.arrow:focus-visible, .settings button.soft:focus-visible, .settings button.primary:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
+.settings .quiet {{ margin: {md}px {xxs}px 0; color: @alder-ink-3; }}
+.settings .notice {{ margin: {md}px {xxs}px {sm}px; color: @alder-warn-text; font-size: {small}px; }}
+.settings .address {{ color: @alder-ink-2; --settings-mono: {mono}, monospace; font-family: var(--settings-mono); font-size: {small}px; }}
+floating-sheet > dimming, bottom-sheet > dimming {{ background-color: rgba({sr}, {sg}, {sb}, {sa:.3}); }}
+.settings.sheet {{ background: @alder-paper; }}
+.settings.sheet .sheet-head {{ min-height: {header}px; padding: 0 {md}px; border-bottom: 1px solid @alder-hairline; }}
+.settings.sheet .sheet-title {{ font-weight: 650; font-size: {large}px; }}
+.settings.sheet .sheet-body {{ padding: {lg}px {page}px {sm}px; }}
+.settings.sheet .sheet-foot {{ padding: {md}px {page}px {lg}px; }}
+.settings.sheet .lead, .settings.sheet .problem {{ color: @alder-ink-2; font-size: {small}px; }}
+.settings.sheet .lead {{ margin: 0 {xs}px; }}
+.settings.sheet .problem-head {{ color: @alder-warn-text; font-weight: 600; font-size: {small}px; margin-left: {xs}px; }}
+.settings.sheet .field {{ min-height: {control_height}px; padding: 0 {md}px; border-radius: {control}px; background: @alder-paper-raised; box-shadow: inset 0 0 0 1px @alder-hairline; border: none; outline: none; }}
+.settings.sheet .field:focus-within {{ box-shadow: inset 0 0 0 2px @alder-accent; }}
+"#,
+        glyph = app("settings-glyph")?,
+        sr = scrim.r,
+        sg = scrim.g,
+        sb = scrim.b,
+        sa = f32::from(scrim.a) / 255.0,
+        tall = app("settings-row-height")? + space("1")?,
+        control = tokens.radius("control"),
+        radio = app("radio")?,
+        control_height = app("button-height")?,
+        header = app("header-height")?,
+        group = app("settings-group-gap")?,
+        large = tokens.type_size("body"),
+        small = tokens.type_size("small"),
+        xxs = space("1")? / 2.0,
+        xs = space("1")?,
+        sm = space("2")?,
+        md = space("3")?,
+        lg = space("4")?,
+        page = space("5")?,
+    );
+    Ok(layout + &devices + &network + &swatches)
 }
 
 #[cfg(test)]

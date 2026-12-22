@@ -99,7 +99,7 @@ taskbar's battery, the two supplies, the lid, sleep and the power button.
 In the dev VM (`alder-settings` copied in, as above): the settings-folder row opened Files at
 `~/.config/alder`; the Mouse & Touchpad row opened both its modules; each of the eleven mapped
 modules was started with `kcmshell6` and was still running after five seconds. Sound has its own
-page since #416 and Power since #418, so neither is one of them now. Sharing, Printers,
+page since #416, Power since #418 and Network since #417, so none is one of them now. Sharing, Printers,
 Desk & Taskbar, Backup, System Updates and Firmware have no KDE module in the image and say they
 are not written yet.
 
@@ -122,3 +122,36 @@ $ gapplication action dev.alderlinux.Settings open "['--page','about']"
 `door-about.png` is the window after the last command. With the app not running and its D-Bus
 service file in place, `gapplication action ... open "['--page','printers']"` started it on the
 Printers placeholder.
+
+## Network (#417)
+
+| Fixture | Light | Warm charcoal | Mockup |
+| --- | --- | --- | --- |
+| `network` | [GTK](network-light.png) | [GTK](network-charcoal.png) | [21-settings-network.png](../../../../design/mockups/21-settings-network.png) |
+| `network-password` | | [GTK](network-password-charcoal.png) | [21b-settings-network-password-dark.png](../../../../design/mockups/21b-settings-network-password-dark.png) |
+| `network-wrong-password` | [GTK](network-wrong-password-light.png) | | [21c-settings-network-states.png](../../../../design/mockups/21c-settings-network-states.png) |
+| `network-off` | [GTK](network-off-light.png) | | 21c |
+| `network-wired-only` | [GTK](network-wired-only-light.png) | | 21c |
+| `network-saved` | [GTK](network-saved-light.png) | | 21c |
+| `network-vpn-failed` | [GTK](network-vpn-failed-light.png) | | 21c |
+
+Differences: the window alone, as above; `network` also has a modem row, which the issue asks of
+the fixture; a fixture's password field is empty (live, what was typed stays); the eye in it is
+GTK's glyph. A connected wired row has no arrow and the modem row has none: no page behind them is
+drawn. A VPN's arrow opens a page with only "Remove this VPN", which is not drawn either.
+
+Run in the development VM against NetworkManager 1.58.1 with two simulated radios
+(`mac80211_hwsim`, `hostapd` in its own network namespace; `kernel-modules-internal`, `hostapd` and
+`dnsmasq` installed into the running VM only): a WPA2 network was listed; a wrong password kept the
+sheet, said it was not accepted and left no profile; the right one connected, and the saved
+network's page showed its address; "Connect automatically" off changed the profile and kept its
+password; Forget deleted it; a network with a hidden name was joined; `nmcli radio wifi off` showed
+in the open page and the switch turned Wi-Fi on again; a WireGuard file and an OpenVPN file were
+imported through the file chooser (NetworkManager connects an imported WireGuard profile at once);
+the WireGuard switch disconnected it; an OpenVPN server that is not there showed the failed row,
+with no reason because NetworkManager gave none. Joining also raised KDE's wallet password dialog
+on this VM's disk.
+
+Only real hardware can show: a real Wi-Fi card (signal strength, WPA3, a company sign-in, the
+hardware kill switch), a wired port's speed and unplugged cable, a mobile-broadband modem, and a
+VPN server that answers.

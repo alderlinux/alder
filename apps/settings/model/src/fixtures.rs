@@ -6,6 +6,10 @@ use alder_config::{FakeConfig, Source, SourceInfo};
 use alder_fileops::Path;
 use alder_shell_model::quick::{Battery, Profile};
 
+use crate::network::{
+    JoinOutcome, Link, Modem, Network, NetworkEvent, NetworkHeard, Password, ProfileId, Radio,
+    Saved, Security, Signal, Ssid, Vpn, Wired,
+};
 use crate::power::{PowerEvent, PowerHeard, power_report};
 use crate::sound::{
     Balance, Device, DeviceId, Form, Heard, Loudness, SoundEvent, Stream, StreamId, Transport,
@@ -13,7 +17,7 @@ use crate::sound::{
 use crate::{DiskSpace, Event, FakeSystem, Machine, Page, State, TimeOfDay, report, step};
 
 /// The names [`named`] answers to.
-pub const NAMES: [&str; 11] = [
+pub const NAMES: [&str; 18] = [
     "appearance-light",
     "appearance-dark",
     "appearance-error",
@@ -25,6 +29,13 @@ pub const NAMES: [&str; 11] = [
     "power-desktop",
     "about",
     "unwritten-page",
+    "network",
+    "network-password",
+    "network-wrong-password",
+    "network-off",
+    "network-wired-only",
+    "network-saved",
+    "network-vpn-failed",
 ];
 
 const HOME: &str = "/home/sam";
@@ -206,6 +217,141 @@ pub fn power_desktop() -> State {
     })
 }
 
+fn on_air(name: &str, signal: Signal, security: Security, saved: Option<&str>) -> Network {
+    Network {
+        ssid: Ssid(name.into()),
+        signal,
+        security,
+        link: Link::Off,
+        saved: saved.map(|s| ProfileId(s.into())),
+    }
+}
+
+/// The machine of `21-settings-network`, with a modem as well.
+fn network_heard() -> NetworkHeard {
+    let locked = Security::Password { sae: false };
+    let connected = Network {
+        link: Link::On,
+        ..on_air("Fenwick 5G", Signal::Strong, locked, Some("5g"))
+    };
+    let remembered = |id: &str, name: &str, address: Option<&str>| Saved {
+        id: ProfileId(id.into()),
+        ssid: Ssid(name.into()),
+        autoconnect: true,
+        address: address.map(str::to_owned),
+    };
+    let vpn = |id: &str, name: &str, kind: &str, link| Vpn {
+        id: ProfileId(id.into()),
+        name: name.into(),
+        kind: kind.into(),
+        link,
+    };
+    NetworkHeard {
+        wired: Some(Wired::Unplugged),
+        radio: Radio::On(vec![
+            on_air("Marsh Café", Signal::Weak, Security::Open, None),
+            on_air("Harbour Guest", Signal::Good, locked, None),
+            on_air("Fenwick", Signal::Strong, locked, Some("2g")),
+            connected,
+        ]),
+        saved: vec![
+            remembered("5g", "Fenwick 5G", Some("192.168.1.24")),
+            remembered("2g", "Fenwick", None),
+        ],
+        vpns: vec![
+            vpn("work", "Work", "WireGuard", Link::On),
+            vpn("home", "Home", "OpenVPN", Link::Off),
+        ],
+        modem: Some(Modem {
+            on: true,
+            link: Link::On,
+            signal: Some(Signal::Good),
+        }),
+    }
+}
+
+fn network_page(heard: NetworkHeard, events: Vec<NetworkEvent>) -> State {
+    [Event::Select(Page::Network), Event::UpdatesWaiting(1)]
+        .into_iter()
+        .chain([Event::Network(NetworkEvent::Heard(heard))])
+        .chain(events.into_iter().map(Event::Network))
+        .fold(State::new(HOME), |state, event| step(state, event).0)
+}
+
+fn guest() -> Ssid {
+    Ssid("Harbour Guest".into())
+}
+
+/// `21-settings-network`.
+pub fn network() -> State {
+    network_page(network_heard(), Vec::new())
+}
+
+/// `21b-settings-network-password-dark`: the sheet over the page.
+pub fn network_password() -> State {
+    network_page(network_heard(), vec![NetworkEvent::Choose(guest())])
+}
+
+/// `21c`: the password was wrong.
+pub fn network_wrong_password() -> State {
+    network_page(
+        network_heard(),
+        vec![
+            NetworkEvent::Choose(guest()),
+            NetworkEvent::Submit {
+                name: String::new(),
+                password: Password("not this one".into()),
+            },
+            NetworkEvent::Joined {
+                ssid: guest(),
+                outcome: JoinOutcome::Rejected,
+                made: None,
+            },
+        ],
+    )
+}
+
+/// `21c`: Wi-Fi off.
+pub fn network_off() -> State {
+    let heard = NetworkHeard {
+        radio: Radio::Off,
+        ..network_heard()
+    };
+    network_page(heard, Vec::new())
+}
+
+/// `21c`: no Wi-Fi in this computer.
+pub fn network_wired_only() -> State {
+    network_page(
+        NetworkHeard {
+            wired: Some(Wired::Connected { speed: Some(1000) }),
+            radio: Radio::Absent,
+            saved: Vec::new(),
+            vpns: Vec::new(),
+            modem: None,
+        },
+        Vec::new(),
+    )
+}
+
+/// `21c`: a saved network.
+pub fn network_saved() -> State {
+    let open = NetworkEvent::Open(ProfileId("5g".into()));
+    network_page(network_heard(), vec![open])
+}
+
+/// `21c`: a VPN that would not connect.
+pub fn network_vpn_failed() -> State {
+    let id = ProfileId("home".into());
+    network_page(
+        network_heard(),
+        vec![
+            NetworkEvent::SetVpn(id.clone(), true),
+            NetworkEvent::VpnEnded(id, Some("the server rejected the certificate.".into())),
+        ],
+    )
+}
+
 /// `13l-settings-about-folder`: the mockup's laptop.
 pub fn about() -> State {
     let machine = Machine::read(&FakeSystem {
@@ -226,9 +372,9 @@ pub fn about() -> State {
     .0
 }
 
-/// A page Alder has not written: Network, which opens in KDE's settings.
+/// A page Alder has not written: Mouse & Touchpad, which opens in KDE's settings.
 pub fn unwritten_page() -> State {
-    step(appearance_light(), Event::Select(Page::Network)).0
+    step(appearance_light(), Event::Select(Page::MouseAndTouchpad)).0
 }
 
 /// A fixture by name, or `None` when there is no such fixture.
@@ -245,6 +391,13 @@ pub fn named(name: &str) -> Option<State> {
         "power-desktop" => Some(power_desktop()),
         "about" => Some(about()),
         "unwritten-page" => Some(unwritten_page()),
+        "network" => Some(network()),
+        "network-password" => Some(network_password()),
+        "network-wrong-password" => Some(network_wrong_password()),
+        "network-off" => Some(network_off()),
+        "network-wired-only" => Some(network_wired_only()),
+        "network-saved" => Some(network_saved()),
+        "network-vpn-failed" => Some(network_vpn_failed()),
         _ => None,
     }
 }

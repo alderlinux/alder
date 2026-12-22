@@ -4,6 +4,7 @@
 //! a panel opens or something changed; nothing polls. A missing service is a reading of "absent",
 //! never an error the user sees.
 
+pub mod network;
 pub mod sound;
 
 use std::process::Command;
