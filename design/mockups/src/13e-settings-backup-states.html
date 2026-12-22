@@ -20,5 +20,6 @@ document.body.innerHTML = `<div class="board theme-light bk-board">
     ${cell('A drive that cannot be used', 'Refused when chosen, with the reason and the way out.', B.unusable())}
     ${cell('A backup this account cannot read', 'Found before anything is written; nothing was copied.', B.top('unreadable'))}
     ${cell('A setting kept by another tool', 'Says which setting did not change, and where it lives.', B.managed())}
+    ${cell('A setting that cannot be saved', 'Says which setting did not change, and what to check.', B.unwritable())}
   </div></div>`;
 </script></body>

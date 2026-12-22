@@ -11,27 +11,111 @@ app = 4
 # groves-client is deliberately absent from this table: it is open to the shell and to every
 # app, and is the only way they reach groves. groves-podman and groves-engine stay closed.
 [closed]
-groves-podman = ["groves-engine", "groves-ui", "groves"]
-groves-engine = ["groves-ui", "groves"]
+groves-podman = ["groves-engine", "groves-host", "groves-service", "groves-ui", "groves"]
+groves-engine = ["groves-host", "groves-service", "groves-ui", "groves"]
+groves-service = ["groves-host", "groves-ui", "groves"]
+groves-host = ["groves-ui", "groves"]
+alder-screencast = ["alder-taskbar"]
 alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-lockd", "alder-wallpaper"]
 
-# Well-known names served by the workspace (not services it only calls).
+# The one crate that lists every app's configuration schema, so check, the generated defaults and
+# the reference page see them without a cycle (#1086). It may depend on other apps' model crates
+# (core tier, model layer only), and anything may depend on it; every other R5 edge still fails.
+[schemas]
+registry = "alder-app-schemas"
+
+# Well-known names served by the workspace (not services it only calls). `cargo xtask graph` reads
+# the `Name=` of every D-Bus service file under `apps/*/data/` and the image's
+# `usr/share/dbus-1/services/`, and fails for a `dev.alderlinux.*` or portal name not listed here.
+# The taskbar and the wallpaper are not here: their application ids are non-unique
+# (`ApplicationFlags::NON_UNIQUE`), so they own no name.
 [bus]
+"dev.alderlinux.Groves" = "groves"
+"dev.alderlinux.Appearance1" = "alder-appearance"
+"org.freedesktop.impl.portal.desktop.alder" = "alder-appearance"
 "dev.alderlinux.Launcher" = "alder-launcher"
 "dev.alderlinux.Editor" = "alder-editor"
+"dev.alderlinux.Files" = "alder-files"
+"org.freedesktop.FileManager1" = "alder-files"
+"dev.alderlinux.Monitor" = "alder-monitor"
+"dev.alderlinux.Settings" = "alder-settings"
 "dev.alderlinux.Terminal" = "alder-terminal"
+"dev.alderlinux.Welcome" = "alder-welcome"
 "dev.alderlinux.QuickSettings" = "alder-quick-settings"
 "dev.alderlinux.Notifyd" = "alder-notifyd"
 "org.freedesktop.Notifications" = "alder-notifyd"
 "dev.alderlinux.Backup1" = "alder-backupd"
+"dev.alderlinux.Admin1" = "alder-admind"
 "org.kde.StatusNotifierWatcher" = "alder-tray"
 "org.kde.StatusNotifierHost-<pid>" = "alder-tray"
 
+# Exception to "no app links gtk4-layer-shell" (architecture RFC): `alder-terminal` enables
+# `alder-ui`'s `shell` feature, because its quick terminal (F12) is a layer surface in the same
+# process and model as the window (Alder Terminal RFC, "The quick terminal", #376). No other app
+# does; nothing here enforces that, the review does.
+
 # Crates that may start a process (std::process::Command), each with its reason; `cargo xtask spawn`
-# fails for any other. The owners are the Launcher adapter, Groves' engine and (when it lands)
-# Terminal's backend. The last two are existing sites to move behind ports.
+# fails for any other. The owners are the Launcher adapter, Groves' engine, Terminal's backend and
+# Files (its RFCs name exactly what each may start). `alder-system` and `alder-appearance` are
+# existing sites to move behind ports.
 [spawn]
 alder-apps-gio = "the Launcher adapter: starts other apps"
 groves-engine = "Groves' engine: flatpak-spawn, podman and the editor launch"
 alder-system = "existing: wpctl for the volume; move behind a port"
 alder-appearance = "existing: the gsettings and portal helpers; move behind a port"
+alder-terminal = "Terminal's backend: the person's shell on the host, `groves enter <name>` in a tab, and the caller's own host argv from `-- COMMAND…` or `-e`, verbatim, never a shell string, nothing else (Terminal RFC, question 9, provisional amendment of 2026-12-20)"
+alder-files = "Files: installed thumbnailers, each in a sandbox, and `net usershare`, with fixed argument vectors, nothing else (Files RFC, question 11)"
+
+# Permits (R7, RFC section 3): proof that the user answered a specific question. Only the dialog
+# makes one, and the compiler cannot close that across crates because each constructor is public.
+# Each constructor, with the source files (modules) that may name it. `cargo xtask graph` fails for
+# a non-test use anywhere else, and for a public constructor of a `*Permit` type listed nowhere
+# here. An app's dialog module is added to its permit's list in the change that builds the dialog;
+# until then the defining module is the only one, and nothing else makes one.
+[permit."ForceQuitPermit::confirmed"]
+modules = ["crates/alder-proc/src/end.rs"]
+reason = "Monitor's Force quit dialog (14e); the end machine reads it back and nothing else makes one"
+[permit."OverwritePermit::for_disk_version"]
+modules = ["crates/alder-fileops/src/save.rs"]
+reason = "the editor's 'changed on disk: Overwrite' handler"
+[permit."ExpiryPermit::for_item"]
+modules = ["crates/alder-fileops/src/trash.rs", "apps/files/model/src/trash.rs"]
+reason = "clearing an item that passed the 30-day limit (Files does it at start and daily: trash.rs clear_expired); for_item checks the item is expired itself"
+[permit."DeletePermit::confirmed"]
+modules = [
+  "crates/alder-fileops-kernel/src/types.rs",
+  "apps/files/model/src/jobs.rs",
+  "apps/files/model/src/trash.rs",
+]
+reason = "Files' 'This cannot be undone' dialogs (jobs.rs: DeleteAsk::answer; trash.rs: PurgeAsk::answer for Delete permanently and Empty Trash; each confirm button's handler is the only caller)"
+[permit."ReplacePermit::Entry"]
+modules = [
+  "crates/alder-fileops/src/job.rs",
+  "crates/alder-fileops-kernel/src/plan.rs",
+]
+reason = "the conflict dialog's Replace answer (job.rs makes it); the kernel's plan compares against it"
+[permit."ReplacePermit::Rest"]
+modules = [
+  "crates/alder-fileops/src/job.rs",
+  "crates/alder-fileops-kernel/src/plan.rs",
+  "crates/alder-fileops-kernel/src/step.rs",
+]
+reason = "the conflict dialog's 'do the same for the rest' answer (job.rs makes it); the kernel compares against it"
+[permit."ResetPermit::confirmed_by_dialog"]
+modules = [
+  "crates/kernel/groves-kernel/src/actions.rs",
+  "apps/groves/app/groves-ui/src/app.rs",
+]
+reason = "Groves' Reset confirmation; the kernel's actions probe whether Reset is allowed"
+[permit."DeletePermit::confirmed_by_dialog"]
+modules = [
+  "crates/kernel/groves-kernel/src/actions.rs",
+  "apps/groves/app/groves-ui/src/app.rs",
+]
+reason = "Groves' Delete confirmation; the kernel's actions probe whether Delete is allowed"
+
+# Generated files and the crate that owns what they say (`cargo xtask config-defaults` and
+# `config-docs` write them from alder-config's schemas). The path must exist.
+[generated]
+"image/rootfs/usr/share/alder/defaults" = "alder-config"
+"docs/reference/configuration.md" = "alder-config"

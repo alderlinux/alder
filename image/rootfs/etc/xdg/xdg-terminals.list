@@ -1,0 +1,3 @@
+# The terminals xdg-terminal-exec may use, best first (#377). Alder Terminal is the desk's own;
+# nothing else is installed. A user's ~/.config/xdg-terminals.list wins.
+dev.alderlinux.Terminal.desktop

@@ -1,0 +1,21 @@
+[package]
+name = "alder-search"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The real side of alder-fileops' Search: LocalSearch over the session bus for the folders it indexes, a walk of the disk for the rest, and the end value that says what was not covered"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-fileops = { path = "../alder-fileops" }
+gio = "0.22"
+glib = "0.22"
+groves-core = { path = "../core/groves-core" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

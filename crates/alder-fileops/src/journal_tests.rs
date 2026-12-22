@@ -280,3 +280,184 @@ proptest! {
         }
     }
 }
+
+fn pairs(list: &[(&str, &str)]) -> Vec<(Path, Path)> {
+    list.iter()
+        .map(|(a, b)| (p(&format!("/w/{a}")), p(&format!("/w/{b}"))))
+        .collect()
+}
+
+/// The identity of what is at each name of `/w`.
+fn ids(fs: &MemFs) -> Vec<(String, EntryId)> {
+    fs.list(&p("/w"))
+        .unwrap()
+        .into_iter()
+        .map(|e| (e.name.to_string(), e.stamp.id))
+        .collect()
+}
+
+fn id_at(fs: &MemFs, name: &str) -> EntryId {
+    fs.stat(&p(&format!("/w/{name}"))).unwrap().stamp.id
+}
+
+#[test]
+fn rename_many_shift_is_one_undo() {
+    let mut fs = fixture(&["a", "b", "c"]);
+    let before = world(&fs);
+    let (a, b, c) = (id_at(&fs, "a"), id_at(&fs, "b"), id_at(&fs, "c"));
+    let mut journal = Journal::new();
+    let done = rename_many(
+        &mut fs,
+        &mut journal,
+        &pairs(&[("a", "b"), ("b", "c"), ("c", "x")]),
+    );
+    assert_eq!(done, Ok(3));
+    assert_eq!(
+        (id_at(&fs, "b"), id_at(&fs, "c"), id_at(&fs, "x")),
+        (a, b, c)
+    );
+    assert_eq!(
+        journal.toast().unwrap().unwrap().text.as_str(),
+        "Renamed 3 items"
+    );
+    assert_eq!(journal.undo(&mut fs), Ok(3));
+    assert_eq!(world(&fs), before);
+    assert!(journal.is_empty());
+}
+
+#[test]
+fn rename_many_swap_and_cycle_leave_no_temporary_name() {
+    for list in [
+        vec![("a", "b"), ("b", "a")],
+        vec![("a", "b"), ("b", "c"), ("c", "a")],
+    ] {
+        let mut fs = fixture(&["a", "b", "c"]);
+        let before = world(&fs);
+        let names_before: Vec<String> = ids(&fs).into_iter().map(|(n, _)| n).collect();
+        let was: Vec<EntryId> = list.iter().map(|(from, _)| id_at(&fs, from)).collect();
+        let mut journal = Journal::new();
+        assert_eq!(journal.rename_many(&mut fs, &pairs(&list)), Ok(list.len()));
+        for ((_, to), id) in list.iter().zip(&was) {
+            assert_eq!(id_at(&fs, to), *id);
+        }
+        let names_after: Vec<String> = ids(&fs).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names_after, names_before, "no temporary name is left");
+        assert_eq!(journal.undo(&mut fs), Ok(list.len()));
+        assert_eq!(world(&fs), before);
+    }
+}
+
+#[test]
+fn rename_many_refuses_before_any_effect() {
+    let mut fs = fixture(&["a", "b", "x"]);
+    let before = world(&fs);
+    let mut journal = Journal::new();
+    // x exists and is not being renamed.
+    let e = journal
+        .rename_many(&mut fs, &pairs(&[("a", "n"), ("b", "x")]))
+        .unwrap_err();
+    assert_eq!((e.to.to_string().as_str(), e.done), ("/w/x", 0));
+    // a name used twice
+    assert!(
+        journal
+            .rename_many(&mut fs, &pairs(&[("a", "n"), ("b", "n")]))
+            .is_err()
+    );
+    // a source that is not there
+    assert!(
+        journal
+            .rename_many(&mut fs, &pairs(&[("zz", "n")]))
+            .is_err()
+    );
+    assert_eq!(world(&fs), before);
+    assert!(journal.is_empty());
+}
+
+#[test]
+fn rename_many_undo_refuses_when_an_entry_changed() {
+    let mut fs = fixture(&["a", "b"]);
+    let mut journal = Journal::new();
+    journal
+        .rename_many(&mut fs, &pairs(&[("a", "b"), ("b", "c")]))
+        .unwrap();
+    fs.set_clock(Mtime::new(900));
+    fs.write(&p("/w/c"), b"edited", WriteMode::Overwrite)
+        .unwrap();
+    let before = world(&fs);
+    assert_eq!(journal.undo(&mut fs), Err(UndoError::Changed(p("/w/c"))));
+    assert_eq!(world(&fs), before);
+    assert!(!journal.is_empty());
+}
+
+#[test]
+fn f8_rename_many_cut_after_every_effect_is_undoable() {
+    for cut in 0..8 {
+        for list in [
+            vec![("a", "b"), ("b", "a")],
+            vec![("a", "b"), ("b", "c"), ("c", "a")],
+            vec![("a", "b"), ("b", "c"), ("c", "x")],
+        ] {
+            let mut fs = fixture(&["a", "b", "c"]);
+            let before = world(&fs);
+            let mut journal = Journal::new();
+            fs.cut_after(cut);
+            let result = journal.rename_many(&mut fs, &pairs(&list));
+            fs.clear_fault();
+            if result.is_ok() {
+                assert!(journal.undo(&mut fs).is_ok());
+                assert_eq!(world(&fs), before);
+                continue;
+            }
+            // Cut: the journal knows every name that was left, so Undo restores the world;
+            // if it recorded nothing, nothing happened.
+            if journal.is_empty() {
+                assert_eq!(world(&fs), before, "cut {cut} {list:?}");
+            } else {
+                assert!(journal.undo(&mut fs).is_ok(), "cut {cut} {list:?}");
+                assert_eq!(world(&fs), before, "cut {cut} {list:?}");
+            }
+        }
+    }
+}
+
+proptest! {
+    /// F8 for a batch: any permutation of names, done as one action, puts each entry under
+    /// the name it was given and leaves no other name; one Undo restores everything.
+    #[test]
+    fn f8_rename_many_is_inverse(
+        order in Just(vec!["a", "b", "c", "e"]).prop_shuffle(),
+        take in 2usize..5,
+    ) {
+        let names = ["a", "b", "c", "e"];
+        let mut fs = fixture(&names);
+        let before = world(&fs);
+        let names_before: Vec<String> = ids(&fs).into_iter().map(|(n, _)| n).collect();
+        let list: Vec<(&str, &str)> = names.iter().copied().zip(order.iter().copied()).take(take).collect();
+        // Only a permutation of the chosen names is a valid batch.
+        let mut chosen: Vec<&str> = list.iter().map(|(a, _)| *a).collect();
+        let mut targets: Vec<&str> = list.iter().map(|(_, b)| *b).collect();
+        chosen.sort_unstable();
+        targets.sort_unstable();
+        let was: Vec<EntryId> = list.iter().map(|(from, _)| id_at(&fs, from)).collect();
+        let mut journal = Journal::new();
+        let result = rename_many(&mut fs, &mut journal, &pairs(&list));
+        match result {
+            Ok(_) => {
+                for ((_, to), id) in list.iter().zip(&was) {
+                    prop_assert_eq!(id_at(&fs, to), *id);
+                }
+                let after: Vec<String> = ids(&fs).into_iter().map(|(n, _)| n).collect();
+                if chosen == targets {
+                    prop_assert_eq!(after, names_before);
+                }
+                if list.iter().all(|(a, b)| a == b) {
+                    prop_assert!(journal.is_empty());
+                } else {
+                    prop_assert!(journal.undo(&mut fs).is_ok());
+                }
+            }
+            Err(_) => prop_assert!(journal.is_empty()),
+        }
+        prop_assert_eq!(world(&fs), before);
+    }
+}

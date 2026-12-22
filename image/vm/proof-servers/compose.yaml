@@ -1,0 +1,26 @@
+# Throwaway servers for exercising GioServers in the dev VM (docs/evidence/gio-vm). Each listens
+# on the host's loopback only; the guest reaches them at 10.0.2.2. The credentials are made up for
+# this and open nothing. `./up.sh` makes a self-signed certificate and starts them;
+# `docker compose down -v` removes them.
+name: alder-proof-servers
+services:
+  samba:
+    image: dperson/samba
+    command: -u "alice;secret" -s "files;/share;yes;no;no;alice" -p
+    ports: ["127.0.0.1:445:445"]
+    tmpfs: ["/share"]
+  sftp:
+    image: linuxserver/openssh-server
+    environment:
+      PASSWORD_ACCESS: "true"
+      USER_NAME: alice
+      USER_PASSWORD: secret
+    ports: ["127.0.0.1:2223:2222"]
+  webdav:
+    image: hacdias/webdav
+    command: --config /config.yml
+    volumes:
+      - ./webdav.yml:/config.yml:ro
+      - ./tls:/tls:ro
+    ports: ["127.0.0.1:8443:8443"]
+    tmpfs: ["/data"]

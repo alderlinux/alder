@@ -2,6 +2,10 @@
 
 use std::fmt;
 
+use crate::devices::DeviceId;
+use crate::servers::ConnectId;
+use crate::trash::TrashPlace;
+
 /// Identity of a job (a copy, a move, a Trash, a save). Allocated by whoever starts the job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct JobId(u64);
@@ -333,6 +337,8 @@ pub struct TrashItem {
     pub kind: EntryKind,
     pub size: Size,
     pub deleted: Mtime,
+    /// Whose Trash it is in: this computer, a drive or a grove.
+    pub place: TrashPlace,
 }
 
 /// Identity of a mounted volume.
@@ -381,6 +387,21 @@ pub enum FsError {
     NoSuchVolume(VolumeId),
     /// The volume cannot be ejected now.
     Busy(VolumeId),
+    NoSuchDevice(DeviceId),
+    /// Work is in flight on the device, or something written below its mount is not yet synced.
+    DeviceBusy(DeviceId),
+    /// The device asks for a password; answer with `Devices::mount_with`.
+    NeedsPassword(DeviceId),
+    /// The password given was wrong; it asks again.
+    WrongPassword(DeviceId),
+    /// A phone that is locked or not set to transfer files.
+    DeviceLocked(DeviceId),
+    /// Not something this system does (an encrypted drive).
+    NotSupportedHere(DeviceId),
+    /// The connection to a network place dropped; what the app has listed is out of date.
+    Disconnected(Path),
+    /// No connection attempt is waiting under this id.
+    NoSuchConnection(ConnectId),
     /// The operation was cut short (power, disconnection, cancellation); its effect may or may
     /// not have happened, and the caller re-reads state.
     Interrupted,
@@ -404,6 +425,14 @@ impl fmt::Display for FsError {
             FsError::NotInTrash(id) => write!(f, "trash item {} not found", id.get()),
             FsError::NoSuchVolume(id) => write!(f, "volume {} not found", id.get()),
             FsError::Busy(id) => write!(f, "volume {} is busy", id.get()),
+            FsError::NoSuchDevice(id) => write!(f, "device {} not found", id.get()),
+            FsError::DeviceBusy(id) => write!(f, "device {} is busy", id.get()),
+            FsError::NeedsPassword(id) => write!(f, "device {} needs a password", id.get()),
+            FsError::WrongPassword(id) => write!(f, "device {}: wrong password", id.get()),
+            FsError::DeviceLocked(id) => write!(f, "device {} is locked", id.get()),
+            FsError::NotSupportedHere(id) => write!(f, "device {}: not supported here", id.get()),
+            FsError::Disconnected(p) => write!(f, "{p}: the connection was lost"),
+            FsError::NoSuchConnection(id) => write!(f, "connection {} not found", id.get()),
             FsError::Interrupted => f.write_str("interrupted"),
             FsError::Io => f.write_str("input/output error"),
         }

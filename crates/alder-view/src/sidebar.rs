@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::{Action, Dye, IconName, Label, Monogram, RowId, Text, Tone, ViewError};
+use crate::{Action, AppIconName, Dye, IconName, Label, Monogram, RowId, Text, Tone, ViewError};
 
 /// What stands before a row's title.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,8 +63,8 @@ pub struct Section {
 /// The app's name and icon at the top of its sidebar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Brand {
-    /// The app's icon name.
-    pub icon: IconName,
+    /// The app's own tile.
+    pub app: AppIconName,
     /// The app's name.
     pub title: Text,
 }

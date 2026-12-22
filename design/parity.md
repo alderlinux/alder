@@ -22,6 +22,10 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`m1-2-launcher.png`](mockups/m1-2-launcher.png) | `DP-M1-2-1` to `-6` | 5 S, 1 L | M1 |
 | [`m1-3-quick-settings.png`](mockups/m1-3-quick-settings.png) | `DP-M1-3-1` to `-6` | 4 S, 2 L | M1 |
 | [`m1-4-groves-early.png`](mockups/m1-4-groves-early.png) | `DP-M1-4-1` to `-7` | 7 S | M1; six of them are owed in the [Groves repository](https://github.com/alderlinux/alder/tree/main/apps/groves) |
+| [08j · All groves](mockups/08j-groves-overview.png) | `DP-08J-1` to `-2` | 1 S, 1 L | M1 |
+| [08k · First run](mockups/08k-groves-first-run.png) | `DP-08K-1` to `-2` | 1 S, 1 L | M1 |
+| [08l · Grove detail](mockups/08l-groves-detail.png) | `DP-08L-1` to `-2` | 1 S, 1 L | M2 |
+| [08m · New grove](mockups/08m-groves-new.png) | `DP-08M-1` to `-2` | 1 S, 1 L | M1 |
 | The v3 set: `02` to `10b`, `13`, `13b` | `DP-V3-1` to `-10` | 7 S, 3 L | M2 |
 | [`m2-1-system-updates.png`](mockups/m2-1-system-updates.png) | `DP-M2-1-1` to `-8` | 7 S, 1 L | M2 |
 | [`m2-2-welcome.png`](mockups/m2-2-welcome.png) | `DP-M2-2-1` to `-5` | 4 S, 1 L | M2 |
@@ -32,18 +36,28 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`13q-settings-sharing.png`](mockups/13q-settings-sharing.png) | `DP-13Q-1` to `-3` | 3 S | Apps: Settings |
 | Printers: [`13r`](mockups/13r-settings-printers.png), [`13s`](mockups/13s-settings-printer-dark.png), [`13t`](mockups/13t-settings-printers-states.png) | `DP-PRINTERS-1` to `-4` | 4 S | Apps: Settings |
 | [`13u`](mockups/13u-settings-firmware.png) and [`13v`](mockups/13v-settings-firmware-current-dark.png) | `DP-FIRMWARE-1` to `-4` | 4 S | Apps: Settings |
+| Network: [`21`](mockups/21-settings-network.png), [`21b`](mockups/21b-settings-network-password-dark.png), [`21c`](mockups/21c-settings-network-states.png) | `DP-NETWORK-1` to `-6` | 6 S | Apps: Settings |
+| Sound: [`21d`](mockups/21d-settings-sound.png), [`21e`](mockups/21e-settings-sound-test-dark.png) | `DP-SOUND-1` to `-5` | 5 S | Apps: Settings |
+| Displays: [`21f`](mockups/21f-settings-displays.png), [`21g`](mockups/21g-settings-displays-keep-dark.png), [`21h`](mockups/21h-settings-displays-one.png) | `DP-DISPLAYS-1` to `-4` | 4 S | Apps: Settings |
+| Power: [`21i`](mockups/21i-settings-power.png), [`21j`](mockups/21j-settings-power-desktop-dark.png) | `DP-POWER-1` to `-5` | 5 S | Apps: Settings |
 | [`13g`](mockups/13g-settings-file-error.png) and [`13i`](mockups/13i-settings-file-error-dark.png) | `DP-13G-1` to `-5` | 4 S, 1 L | Apps: Settings |
 | [`13h`](mockups/13h-settings-file-managed.png) and [`13j`](mockups/13j-settings-file-managed-dark.png) | `DP-13H-1` to `-4` | 3 S, 1 L | Apps: Settings |
 | [`13k-settings-file-unreadable.png`](mockups/13k-settings-file-unreadable.png) | `DP-13K-1` to `-2` | 2 S | Apps: Settings |
 | [`13l-settings-about-folder.png`](mockups/13l-settings-about-folder.png) | `DP-13L-1` | 1 S | Apps: Settings |
 | [`13c`](mockups/13c-settings-backup.png) and [`13d`](mockups/13d-settings-backup-dark.png) | `DP-13C-1` to `-7` | 6 S, 1 L | Apps: Settings |
-| [`13e-settings-backup-states.png`](mockups/13e-settings-backup-states.png) | `DP-13E-1` to `-7` | 7 S | Apps: Settings |
+| [`13e-settings-backup-states.png`](mockups/13e-settings-backup-states.png) | `DP-13E-1` to `-9` | 9 S | Apps: Settings |
 | [`13f-settings-restore.png`](mockups/13f-settings-restore.png) | `DP-13F-1` to `-6` | 6 S | Apps: Settings |
 | [`m2-2b`](mockups/m2-2b-welcome-restore.png) and [`m2-2c`](mockups/m2-2c-welcome-restore-dark.png) | `DP-M2-2B-1` to `-4` | 3 S, 1 L | M2 |
 | [`m2-3-maximised.png`](mockups/m2-3-maximised.png) | `DP-M2-3-1` to `-4` | 3 S, 1 L | M2 |
 | [`m3-1-installer.png`](mockups/m3-1-installer.png) | `DP-M3-1-1` to `-7` | 6 S, 1 L | 1.0 |
 | [`m3-2-first-run.png`](mockups/m3-2-first-run.png) | `DP-M3-2-1` to `-5` | 4 S, 1 L | 1.0 |
 | [`m3-3-accessibility.png`](mockups/m3-3-accessibility.png) | `DP-M3-3-1` to `-7` | 6 S, 1 L | 1.0 |
+| [`19-lock-screen.png`](mockups/19-lock-screen.png) | `DP-19-1` to `-6` | 6 S | M1 |
+| [`19b-lock-screen-wrong-dark.png`](mockups/19b-lock-screen-wrong-dark.png) | `DP-19B-1` to `-5` | 4 S, 1 L | M1 |
+| [`19c-login-screen.png`](mockups/19c-login-screen.png) | `DP-19C-1` to `-5` | 5 S | M1 |
+| [`19d-login-screen-dark.png`](mockups/19d-login-screen-dark.png) | `DP-19D-1` to `-4` | 3 S, 1 L | M1 |
+| [`19e-lock-screen-states.png`](mockups/19e-lock-screen-states.png) | `DP-19E-1` to `-4` | 4 S | M1 |
+| [`19f-login-screen-controls.png`](mockups/19f-login-screen-controls.png) | `DP-19F-1` to `-5` | 5 S | M1 |
 | Monitor, every page | `DP-MON-1` to `-5` | 4 S, 1 L | Apps: Monitor |
 | [`14`](mockups/14-monitor-overview.png) and [`14b`](mockups/14b-monitor-overview-dark.png) | `DP-14-1` to `-5` | 4 S, 1 L | Apps: Monitor |
 | [`14c-monitor-apps.png`](mockups/14c-monitor-apps.png) | `DP-14C-1` to `-5` | 5 S | Apps: Monitor |
@@ -96,8 +110,14 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`18f-files-extract-conflict-dark.png`](mockups/18f-files-extract-conflict-dark.png) | `DP-FILES-18F-1` to `-3` | 2 S, 1 L | After 1.0 |
 | [`18g-files-extract-password.png`](mockups/18g-files-extract-password.png) | `DP-FILES-18G-1` to `-3` | 3 S | After 1.0 |
 | [`18h-files-extract-damaged-dark.png`](mockups/18h-files-extract-damaged-dark.png) | `DP-FILES-18H-1` to `-3` | 2 S, 1 L | After 1.0 |
+| [`20-files-trust-new-host.png`](mockups/20-files-trust-new-host.png) | `DP-FILES-20-1` to `-3` | 3 S | After 1.0 |
+| [`20b-files-trust-key-changed.png`](mockups/20b-files-trust-key-changed.png) | `DP-FILES-20B-1` to `-4` | 4 S | After 1.0 |
+| [`20c-files-trust-certificate.png`](mockups/20c-files-trust-certificate.png) | `DP-FILES-20C-1` to `-4` | 4 S | After 1.0 |
+| [`20d-files-trust-new-host-dark.png`](mockups/20d-files-trust-new-host-dark.png) | `DP-FILES-20D-1` to `-3` | 2 S, 1 L | After 1.0 |
+| [`20e-files-trust-key-changed-dark.png`](mockups/20e-files-trust-key-changed-dark.png) | `DP-FILES-20E-1` to `-3` | 2 S, 1 L | After 1.0 |
+| [`20f-files-trust-certificate-dark.png`](mockups/20f-files-trust-certificate-dark.png) | `DP-FILES-20F-1` to `-3` | 2 S, 1 L | After 1.0 |
 
-That is 261 points: 94 for the milestones, 67 for Monitor and 100 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
+That is 312 points: 123 for the milestones, 67 for Monitor and 120 for Files. Each is owed by exactly one issue; the backlog's generator refuses to build otherwise.
 
 **A point is never renumbered.** A point that is dropped keeps its place in the list, struck through, with the owner's decision beside it. A new point goes at the end of its image's list.
 

@@ -1,0 +1,32 @@
+use crate::event::{CompositorEvent, Snapshot};
+use std::collections::BTreeMap;
+
+/// What the taskbar shows, rebuilt from events alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BarModel {
+    windows: BTreeMap<WindowId, Window>,
+    focused: Option<WindowId>,
+    pinned: Vec<AppId>,
+}
+
+impl BarModel {
+    /// Applies one compositor event. Handles the model has never seen are
+    /// ignored, so a stale event after a reset cannot corrupt the bar.
+    pub fn apply(&mut self, event: CompositorEvent) {
+        match event {
+            CompositorEvent::Opened { id, app, title, workspace } => {
+                self.windows.insert(id, Window { app, title, workspace });
+            }
+            CompositorEvent::Closed { id } => {
+                self.windows.remove(&id);
+                if self.focused == Some(id) {
+                    self.focused = None;
+                }
+            }
+            CompositorEvent::Focused { id } => {
+                self.focused = id.filter(|id| self.windows.contains_key(id));
+            }
+            CompositorEvent::Snapshot(snapshot) => {
+                *self = Self::from_snapshot(snapshot, &self.pinned);
+            }
+        }

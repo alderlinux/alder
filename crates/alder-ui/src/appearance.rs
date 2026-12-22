@@ -48,6 +48,36 @@ pub fn current() -> Option<Appearance> {
     })
 }
 
+/// Ask the service for a style (`"light"` or `"dark"`). The service writes `appearance.toml`, so
+/// the change is the same as editing the file; the answer arrives through [`watch`]. A failure is
+/// logged: a switch that does nothing must say why.
+pub fn set_style(style: &str) {
+    let conn = match gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!("appearance: no session bus: {e}");
+            return;
+        }
+    };
+    let style = style.to_owned();
+    conn.call(
+        Some(NAME),
+        PATH,
+        IFACE,
+        "SetStyle",
+        Some(&(style.as_str(),).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        2000,
+        gio::Cancellable::NONE,
+        move |reply| {
+            if let Err(e) = reply {
+                tracing::warn!("appearance: setting {style} failed: {e}");
+            }
+        },
+    );
+}
+
 /// Call `on_change` on the main loop each time the choice changes. The subscription lasts for
 /// the process.
 pub fn watch(on_change: impl Fn(Appearance) + 'static) {

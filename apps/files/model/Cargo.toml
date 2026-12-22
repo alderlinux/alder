@@ -1,0 +1,25 @@
+[package]
+name = "alder-files-model"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder Files's model: what the browser holds and shows, as plain data. No GTK, no I/O."
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["alder-apps", "alder-config", "alder-command", "alder-domain", "alder-fileops", "alder-fileops-kernel", "alder-view", "groves-core"]
+
+[dependencies]
+alder-apps = { path = "../../../crates/alder-apps" }
+alder-config = { path = "../../../crates/alder-config" }
+alder-command = { path = "../../../crates/alder-command" }
+alder-domain = { path = "../../../crates/alder-domain" }
+alder-fileops = { path = "../../../crates/alder-fileops" }
+alder-fileops-kernel = { path = "../../../crates/alder-fileops-kernel" }
+alder-view = { path = "../../../crates/alder-view" }
+groves-core = { path = "../../../crates/core/groves-core" }
+
+[dev-dependencies]
+proptest = "1"

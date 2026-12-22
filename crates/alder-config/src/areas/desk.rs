@@ -1,6 +1,7 @@
 //! `desk.toml`: the taskbar, the launcher, the quick settings and how windows behave.
 //!
-//! Every default is what a fresh desk does today: the taskbar pins are Settings alone,
+//! Every default is what a fresh desk does today: the taskbar pins are Files, Terminal, Editor and Settings
+//! (the order of the launcher's pinned grid in `design/v3.md`; one that is not installed is skipped),
 //! and the window behaviour is KWin's own (#120 lists what Alder changes; until
 //! it does, these are KWin's).
 
@@ -24,8 +25,28 @@ const BUTTONS: Kind = Kind::OneOf(&[
 pub static PINS: Key = Key {
     path: "taskbar.pins",
     kind: Kind::List(&Kind::App),
-    fallback: Fallback::Texts(&["systemsettings"]),
+    fallback: Fallback::Texts(&[
+        "dev.alderlinux.Files",
+        "dev.alderlinux.Terminal",
+        "dev.alderlinux.Editor",
+        "systemsettings",
+    ]),
     description: "The apps pinned to the taskbar, in order, by application id.",
+    earlier: &[],
+};
+
+pub static GRID_BUTTON: Key = Key {
+    path: "taskbar.grid_button",
+    kind: Kind::Bool,
+    fallback: Fallback::Bool(true),
+    description: "Whether the taskbar has the grid button that opens the full-screen grid of every app.",
+    earlier: &[],
+};
+pub static PAGER_NAMES: Key = Key {
+    path: "taskbar.pager_names",
+    kind: Kind::Bool,
+    fallback: Fallback::Bool(false),
+    description: "Whether the taskbar's pager names every workspace instead of showing the others as dots.",
     earlier: &[],
 };
 
@@ -34,6 +55,13 @@ pub static LAUNCHER_FILES: Key = Key {
     kind: Kind::Bool,
     fallback: Fallback::Bool(true),
     description: "Whether the launcher searches your files.",
+    earlier: &[],
+};
+pub static LAUNCHER_RECENTS: Key = Key {
+    path: "launcher.recents",
+    kind: Kind::Bool,
+    fallback: Fallback::Bool(true),
+    description: "Whether the launcher's start page shows the files you opened recently, from the desktop's recent-files list. Off, the start page shows only open windows.",
     earlier: &[],
 };
 pub static LAUNCHER_WINDOWS: Key = Key {
@@ -53,8 +81,22 @@ pub static LAUNCHER_GROVES: Key = Key {
 
 pub static QUICK_TILES: Key = Key {
     path: "quick_settings.tiles",
-    kind: Kind::List(&Kind::OneOf(&["wifi", "bluetooth", "power_profile"])),
-    fallback: Fallback::Texts(&["wifi", "bluetooth", "power_profile"]),
+    kind: Kind::List(&Kind::OneOf(&[
+        "wifi",
+        "bluetooth",
+        "do_not_disturb",
+        "night_light",
+        "dark_style",
+        "power_profile",
+    ])),
+    fallback: Fallback::Texts(&[
+        "wifi",
+        "bluetooth",
+        "do_not_disturb",
+        "night_light",
+        "dark_style",
+        "power_profile",
+    ]),
     description: "The tiles of the quick settings panel, in order.",
     earlier: &[],
 };
@@ -107,9 +149,12 @@ pub static SNAPPING: Key = Key {
     earlier: &[],
 };
 
-static KEYS: [Key; 11] = [
+static KEYS: [Key; 14] = [
     PINS,
+    GRID_BUTTON,
+    PAGER_NAMES,
     LAUNCHER_FILES,
+    LAUNCHER_RECENTS,
     LAUNCHER_WINDOWS,
     LAUNCHER_GROVES,
     QUICK_TILES,

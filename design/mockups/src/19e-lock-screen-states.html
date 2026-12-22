@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — the lock screen, its states</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="lock.css"><script src="icons.js"></script><script src="kit.js"></script><script src="lock.js"></script>
+<body><script>
+const { appIcon } = Alder, L = Lock;
+const cell = (title, text, html) => `<div class="lk-cell"><div class="cap"><b>${title}</b><span>${text}</span></div>${html}</div>`;
+const stage = (mood, state) => L.stage(mood, L.card(state));
+document.body.innerHTML = `<div class="board theme-light" style="padding:36px 52px 0">
+  <div style="display:flex;align-items:flex-end;gap:18px"><div><h1>The lock screen: typing, checking, a mistake</h1><p class="lede" style="margin-top:6px">One field and one arrow. The message under it says what is happening in words; a wrong password never clears what the clock and the name say.</p></div></div>
+  <div class="stamp">ALDER v3 · 19e<br>design/milestones.md</div>
+  <div class="lk-cols">
+    ${cell('Typing', 'The arrow turns copper once there is something to send. Enter does the same.', stage('dawn', 'typing'))}
+    ${cell('Checking', 'The arrow rests while the password is checked; nothing else moves.', stage('dusk', 'checking'))}
+    ${cell('A wrong password', 'The field turns red and says so. It keeps its focus, and a new try replaces the old one.', stage('dawn', 'wrong'))}
+    ${cell('Caps Lock is on', 'Said before it costs a try, in the warning colour.', stage('dusk', 'caps'))}
+  </div></div>`;
+</script></body>

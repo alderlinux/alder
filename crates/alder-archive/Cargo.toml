@@ -1,0 +1,21 @@
+[package]
+name = "alder-archive"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The real side of alder-fileops' Codec: zip, tar.gz and tar.zst read and written in memory, with a bound on what an archive may unpack to"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-fileops = { path = "../alder-fileops" }
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+zstd = "0.13"
+
+[dev-dependencies]
+alder-fileops-kernel = { path = "../alder-fileops-kernel" }

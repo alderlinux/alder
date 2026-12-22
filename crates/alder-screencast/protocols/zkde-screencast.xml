@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- KWin's screencast protocol, the part Alder uses: a PipeWire stream of one window.
+     The names, argument order and event order are KWin's (kwin/src/wayland/screencast_v1.cpp,
+     plasma-wayland-protocols zkde-screencast-unstable-v1.xml). `pointer`: 0 hidden, 1 embedded, 2 metadata. -->
+<protocol name="zkde_screencast_unstable_v1">
+  <interface name="zkde_screencast_unstable_v1" version="6">
+    <request name="stream_output">
+      <arg name="stream" type="new_id" interface="zkde_screencast_stream_unstable_v1"/>
+      <arg name="output" type="object" interface="wl_output"/>
+      <arg name="pointer" type="uint"/>
+    </request>
+    <request name="stream_window">
+      <arg name="stream" type="new_id" interface="zkde_screencast_stream_unstable_v1"/>
+      <arg name="window_uuid" type="string"/>
+      <arg name="pointer" type="uint"/>
+    </request>
+  </interface>
+  <interface name="zkde_screencast_stream_unstable_v1" version="6">
+    <request name="close" type="destructor"/>
+    <event name="closed"/>
+    <event name="created">
+      <arg name="node" type="uint"/>
+    </event>
+    <event name="failed">
+      <arg name="error" type="string"/>
+    </event>
+  </interface>
+</protocol>

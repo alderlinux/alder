@@ -1,0 +1,20 @@
+[package]
+name = "alder-admin-client"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "alder-admin's port Admin over dev.alderlinux.Admin1 on the system bus, alder-proc's Signals through SignalProcess, and serve, which exports any Backend at the object (the service's and the tests')."
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-admin = { path = "../alder-admin" }
+alder-proc = { path = "../alder-proc" }
+gio = "0.22"
+glib = "0.22"
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+
+[dev-dependencies]

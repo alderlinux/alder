@@ -91,6 +91,7 @@ window.alder-bar button {{ background: none; border: none; box-shadow: none; pad
   color: @alder-ink-2; }}
 window.alder-bar .tb-btn {{ min-height: 40px; border-radius: {tile_r}px; }}
 window.alder-bar .tb-mark {{ min-width: 44px; min-height: 44px; }}
+window.alder-bar .tb-mark image {{ color: @alder-shell-ink; -gtk-icon-palette: warning @alder-accent; }}
 window.alder-bar .tb-btn:hover {{ background: @alder-fill-1; }}
 
 /* The pager: the current desktop by name, the others as dots (filled has windows, ring is empty). */
@@ -110,7 +111,13 @@ window.alder-bar .task .app-icon {{ -gtk-icon-shadow: 0 1px 2px {icon_shadow}; }
 window.alder-bar .task .mark {{ min-width: 4px; min-height: 3px; border-radius: 3px; background: @alder-ink-3; }}
 window.alder-bar .task .mark.only {{ min-width: 6px; }}
 window.alder-bar .task.focus .mark, window.alder-bar .task.attn .mark {{ background: @alder-accent; }}
+window.alder-bar .pager .named {{ padding: 0 8px; min-height: 24px; border-radius: 12px; font-size: 12px; color: @alder-ink-2; }}
 window.alder-bar .task .mark.wide {{ min-width: 16px; }}
+window.alder-bar .task .tb-progress {{ min-width: 24px; min-height: 3px; }}
+window.alder-bar .task .tb-progress trough {{ min-width: 24px; min-height: 3px; border-radius: 3px; background: @alder-fill-2; border: none; }}
+window.alder-bar .task .tb-progress progress {{ min-height: 3px; border-radius: 3px; background: @alder-accent; border: none; }}
+window.alder-bar .task .tb-count {{ min-width: 14px; min-height: 14px; padding: 0 3px; border-radius: 7px; margin: 3px 2px 0 0;
+  background: @alder-accent; color: @alder-accent-ink; font-size: 10px; font-weight: 600; }}
 
 /* The clock: time over date, right aligned. */
 window.alder-bar .clock {{ padding: 0 10px 0 11px; }}
@@ -174,6 +181,13 @@ fn quick_settings(t: &Tokens, p: &Palette, blur: bool) -> String {
 .qs .qs-end {{ background: none; border: none; box-shadow: none; min-width: 32px; min-height: 32px; padding: 0;
   border-radius: {control_r}px; color: @alder-ink-2; }}
 .qs .qs-end:hover {{ background: @alder-fill-2; }}
+.qs menubutton.qs-end {{ background: none; box-shadow: none; padding: 0; }}
+.qs menubutton.qs-end > button {{ background: none; border: none; box-shadow: none; outline: none; min-width: 32px; min-height: 32px;
+  padding: 0; border-radius: {control_r}px; color: @alder-ink-2; }}
+.qs menubutton.qs-end > button:hover {{ background: @alder-fill-2; }}
+.qs .qs-media {{ padding: 10px 12px; border-radius: {card_r}px; background: @alder-fill-2; }}
+.qs .qs-media .m-title {{ font-weight: 600; }}
+.qs .qs-media .m-artist {{ font-size: 12px; opacity: 0.7; }}
 .qs scale trough {{ min-height: 4px; border-radius: {pill}px; background: @alder-fill-3; border: none; }}
 .qs scale highlight {{ background: @alder-accent; border-radius: {pill}px; border: none; }}
 .qs scale slider {{ min-width: 18px; min-height: 18px; margin: -7px; border-radius: {pill}px;
@@ -341,13 +355,18 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 .keycap {{ background: @alder-fill-2; color: @alder-ink-2; border-radius: {chip_r}px; padding: 1px 6px;
   font-size: {small}px; font-weight: 560; box-shadow: inset 0 0 0 1px @alder-hairline; }}
 .lpanel .results {{ padding-bottom: 8px; }}
-.lpanel .sec {{ padding: 14px 22px 6px 22px; font-size: 11px; font-weight: 680; letter-spacing: 0.07em; color: @alder-ink-3; }}
+.lpanel .sec {{ padding: 14px 22px 6px 22px; font-size: 11px; font-weight: 680; letter-spacing: 0.07em; color: @alder-ink-2; }}
 .lpanel .res {{ margin: 0 10px; min-height: 46px; border-radius: 12px; padding: 0 12px; }}
 .lpanel .res.on {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
 .lpanel .res .ic {{ background: @alder-fill-2; border-radius: 8px; color: @alder-ink-2; }}
 .lpanel .res .name {{ font-weight: 560; font-size: {body_lg}px; }}
-.lpanel .res .detail {{ color: @alder-ink-3; font-size: 12.5px; margin-left: 4px; }}
-.lpanel .res .where {{ color: @alder-ink-3; font-size: {small}px; }}
+.lpanel .res .detail {{ color: @alder-ink-2; font-size: 12.5px; margin-left: 4px; }}
+.lpanel .res .where {{ color: @alder-ink-2; font-size: {small}px; }}
+.lpanel .home-pins {{ padding: 4px 10px 8px 10px; }}
+.lpanel .home-tile {{ padding: 10px 4px 8px 4px; border-radius: 12px; }}
+.lpanel .home-tile.on {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
+.lpanel .home-tile label {{ font-size: 12.5px; font-weight: 500; }}
+.lpanel .all-apps {{ color: @alder-ink-2; font-size: 12.5px; padding: 0 22px 0 0; margin-top: 8px; }}
 .lpanel .empty {{ color: @alder-ink-3; padding: 22px; }}
 .lpanel .lfoot {{ min-height: 44px; padding: 0 18px; border-top: 1px solid @alder-hairline;
   background: @alder-fill-1; color: @alder-ink-2; font-size: {small}px; }}
@@ -365,7 +384,10 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 .fsveil .tile {{ min-width: 148px; }}
 .fsveil entry.fs-entry:focus-within {{ outline: none; box-shadow: inset 0 0 0 1px {fs_edge}; }}
 .fsveil entry.fs-entry image {{ -gtk-icon-size: 18px; margin-right: 8px; color: {fs_ink_2}; }}
-.fsveil .tile label {{ color: {fs_ink}; font-size: 12.5px; font-weight: 500; }}
+.fsveil .tile > label {{ color: {fs_ink}; font-size: 12.5px; font-weight: 500; }}
+.fsveil flowboxchild.on {{ background: {fs_fill_on}; border-radius: 14px; box-shadow: inset 0 0 0 1px {fs_edge}; }}
+.fsveil .tile .alder-mono {{ margin: 0 -{sp1}px -{sp1}px 0;
+  box-shadow: 0 0 0 2px {fs_ink}, 0 2px 5px {icon_shadow}; }}
 .fsveil .tile-icon {{ -gtk-icon-shadow: 0 3px 5px {icon_shadow}; }}
 
 /* The taskbar's launcher buttons: the mark and the grid button, pressed while their surface is open. */
@@ -373,6 +395,7 @@ window.alder-bar .tb-btn.pressed {{ background: @alder-fill-2; box-shadow: inset
 ",
         veil = rgba_alpha(p, "shadow", 0.22),
         fs_veil = rgba_alpha(p, "shadow", 0.58),
+        sp1 = t.space("1").unwrap_or(0.0),
         panel_bg = c(panel),
         sheet = t.radius("sheet"),
         pill = t.radius("pill"),
@@ -417,6 +440,7 @@ popover.task-menu button {{ min-height: 30px; padding: 0 {sp3}px; border-radius:
 popover.task-menu button label {{ color: @alder-shell-ink; }}
 popover.task-menu button:hover {{ background: @alder-fill-2; }}
 popover.task-menu button:disabled label {{ opacity: 0.6; }}
+popover.task-menu .task-menu-head {{ color: @alder-shell-ink; opacity: 0.6; font-weight: 600; padding: {sp2}px {sp3}px; }}
 popover.task-menu separator {{ background: @alder-shell-ink; opacity: 0.22; min-height: 1px; margin: 4px 0; }}
 popover.qs-menu modelbutton {{ min-height: 30px; padding: 0 {sp3}px; border-radius: {chip_r}px; color: @alder-ink; }}
 popover.qs-menu modelbutton:hover {{ background: @alder-fill-2; }}
@@ -470,4 +494,38 @@ popover.preview-pop > contents {{ background: {panel_bg}; color: @alder-shell-in
         shadow = rgba_alpha(p, "shadow", 0.34),
         shadow_soft = rgba_alpha(p, "shadow", 0.14),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{composite, contrast};
+
+    #[test]
+    fn launcher_result_headings_details_and_actions_use_the_second_ink() {
+        let t = Tokens::load().unwrap();
+        for p in [&t.light, &t.dark] {
+            let ink = p.get("ink-2");
+            for (blur, panel) in [(false, "solid-panel"), (true, "frost-panel")] {
+                let css = shell_stylesheet(&t, p, blur);
+                assert!(css.contains(&format!("@define-color alder-ink-2 {};", rgba(ink))));
+                assert!(css.contains(&format!(".lpanel {{ background: {};", rgba(p.get(panel)))));
+                assert!(css.contains(".lpanel .res.on { background: @alder-fill-2;"));
+                for selector in [
+                    ".lpanel .sec",
+                    ".lpanel .res .detail",
+                    ".lpanel .res .where",
+                ] {
+                    let prefix = format!("{selector} {{");
+                    let rule = css.lines().find(|line| line.starts_with(&prefix)).unwrap();
+                    assert!(rule.contains("color: @alder-ink-2;"), "{rule}");
+                }
+            }
+            // The opaque fallback has a fixed backing. Frost also depends on the desk behind it.
+            let panel = p.get("solid-panel");
+            for bg in [panel, composite(p.get("fill-2"), panel)] {
+                assert!(contrast(ink, bg) >= 4.5, "{ink:?} on {bg:?}");
+            }
+        }
+    }
 }

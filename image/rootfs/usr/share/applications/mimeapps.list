@@ -5,3 +5,24 @@ x-scheme-handler/https=com.google.Chrome.desktop
 text/html=com.google.Chrome.desktop
 application/xhtml+xml=com.google.Chrome.desktop
 x-scheme-handler/vscode=com.visualstudio.code.desktop
+# Text opens in Alder Editor (#394). text/html stays with the browser above.
+text/plain=dev.alderlinux.Editor.desktop
+text/markdown=dev.alderlinux.Editor.desktop
+text/x-markdown=dev.alderlinux.Editor.desktop
+application/toml=dev.alderlinux.Editor.desktop
+text/x-toml=dev.alderlinux.Editor.desktop
+application/x-yaml=dev.alderlinux.Editor.desktop
+text/yaml=dev.alderlinux.Editor.desktop
+text/x-yaml=dev.alderlinux.Editor.desktop
+application/json=dev.alderlinux.Editor.desktop
+application/xml=dev.alderlinux.Editor.desktop
+application/x-shellscript=dev.alderlinux.Editor.desktop
+text/x-log=dev.alderlinux.Editor.desktop
+text/x-python=dev.alderlinux.Editor.desktop
+text/x-script.python=dev.alderlinux.Editor.desktop
+text/x-rust=dev.alderlinux.Editor.desktop
+text/x-csrc=dev.alderlinux.Editor.desktop
+text/x-makefile=dev.alderlinux.Editor.desktop
+text/css=dev.alderlinux.Editor.desktop
+# Folders open in Alder Files (#410).
+inode/directory=dev.alderlinux.Files.desktop

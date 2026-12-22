@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Change desk preferences
+Exec=alder-settings
+Icon=dev.alderlinux.Settings
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+DBusActivatable=true
+StartupNotify=true

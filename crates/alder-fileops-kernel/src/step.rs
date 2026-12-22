@@ -79,6 +79,11 @@ pub enum Event {
     Synced(EntryId),
     /// The last command for this entry failed.
     Failed(EntryId),
+    /// The last command for this entry failed because the place it works in is gone (a drive
+    /// pulled out, a connection lost). This entry fails; every entry that has not started is
+    /// skipped, not tried, so the person gets one reason and the machine stops asking a place
+    /// that cannot answer.
+    Lost(EntryId),
     /// The user answered a conflict.
     Answered(EntryId, Answer),
     /// The user ticked "do the same for the rest": the answer for every later conflict. Sent
@@ -471,8 +476,10 @@ pub fn step(mut job: Job, event: Event) -> (Job, Command) {
                                 i.phase = Phase::Open;
                             }
                             (_, Some(Transfer::Copy) | None) => {
+                                // A copy is not done until it is durable: a stick pulled or a
+                                // connection cut right after "done" must not lose it (#849).
                                 i.at_dest = true;
-                                i.phase = Phase::Done;
+                                i.phase = Phase::Syncing;
                             }
                         }
                     }
@@ -502,8 +509,18 @@ pub fn step(mut job: Job, event: Event) -> (Job, Command) {
                 return (job, Command::Idle);
             };
             if phase_of(&job, entry) == Some(Phase::Syncing) {
-                set_phase(&mut job, n, Phase::Removing);
-                (job, Command::RemoveSource(entry))
+                let removes = job
+                    .items
+                    .get(n)
+                    .and_then(|i| how_of(&i.action))
+                    .is_some_and(|how| how == Transfer::CopyThenRemove);
+                if removes {
+                    set_phase(&mut job, n, Phase::Removing);
+                    (job, Command::RemoveSource(entry))
+                } else {
+                    set_phase(&mut job, n, Phase::Done);
+                    pump(job)
+                }
             } else {
                 (job, Command::Idle)
             }
@@ -524,6 +541,29 @@ pub fn step(mut job: Job, event: Event) -> (Job, Command) {
                     i.phase = Phase::Failed;
                 }
                 settle_inside(&mut job, entry, Phase::Failed);
+            }
+            pump(job)
+        }
+        Event::Lost(entry) => {
+            let Some(n) = index_of(&job, entry) else {
+                return (job, Command::Idle);
+            };
+            let phase = job.items.get(n).map(|i| i.phase);
+            if let Some(p) = phase
+                && !p.is_resolved()
+                && let Some(i) = job.items.get_mut(n)
+            {
+                if p == Phase::Transferring {
+                    i.at_dest = false;
+                }
+                i.phase = Phase::Failed;
+            }
+            // Nothing else is in flight (the driver runs one effect at a time), so everything
+            // unresolved is waiting, open or awaiting an answer; none of it is tried again.
+            for i in job.items.iter_mut() {
+                if !i.phase.is_resolved() && !i.phase.in_flight() {
+                    i.phase = Phase::Skipped;
+                }
             }
             pump(job)
         }

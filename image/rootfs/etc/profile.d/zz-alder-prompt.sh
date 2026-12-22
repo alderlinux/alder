@@ -39,15 +39,34 @@ if [ "${TERM:-dumb}" != dumb ] && [ -z "${NO_COLOR:-}" ]; then
 fi
 
 # --- terminal integration ---
-# VTE's own shell integration already sends OSC 7 and the OSC 133 marks; sending them twice would
-# give every prompt two marks. Where it is not active (a grove entered with
-# `groves enter`, a plain ssh, another terminal) the marks come from here.
+# This file is the one sender of the shell-integration marks, on the host and in every grove,
+# whether or not vte.sh ran: OSC 7 for the folder, OSC 133 A, B, C and D for any terminal that reads
+# them, and, under VTE 0.78 or later (VTE_VERSION 7800), the terminal properties VTE publishes to its
+# application: vte.shell.preexec before a command runs, then vte.shell.postexec=<status> and
+# vte.shell.precmd before the next prompt (OSC 666, VTE's own forms). VTE ignores OSC 133 D, so the
+# properties are how Alder Terminal learns a command's status. vte.sh sends the same things from
+# PROMPT_COMMAND and PS0; its hooks are removed below, so nothing is sent twice. The one terminal
+# whose own integration is left alone is Ghostty's.
 __alder_marks=1
-[ -z "${GHOSTTY_SHELL_FEATURES:-}" ] && [ -z "${VTE_VERSION:-}" ] || __alder_marks=
+[ -z "${GHOSTTY_SHELL_FEATURES:-}" ] || __alder_marks=
+__alder_props=
+case ${VTE_VERSION:-} in
+    '' | *[!0-9]*) ;;
+    *) [ "$VTE_VERSION" -lt 7800 ] || __alder_props=1 ;;
+esac
 
 __alder_pre() {  # first in PROMPT_COMMAND: keeps $? for everyone and closes the previous command
     local rc=$?
-    [ -z "$__alder_marks" ] || printf '\e]133;D;%s\a' "$rc"
+    if [ -n "$__alder_marks" ]; then
+        printf '\e]133;D;%s\a' "$rc"
+        if [ -n "$__alder_props" ]; then
+            # A command ran only if PS0 was expanded since the last prompt: an empty line has no
+            # postexec, and no preexec either.
+            [ -z "${__alder_ran+x}" ] || printf '\e]666;vte.shell.postexec=%s\e\\' "$rc"
+            printf '\e]666;vte.shell.precmd!\e\\'
+        fi
+    fi
+    unset __alder_ran
     return "$rc"
 }
 
@@ -66,12 +85,38 @@ __alder_post() {  # last in PROMPT_COMMAND: cwd, then title
     return "$rc"
 }
 
+# vte.sh's hooks, which this file replaces (an array PROMPT_COMMAND on bash 5.1 and later, the
+# whole string on older ones).
+__alder_without_vte() {
+    local hook kept=()
+    if [[ ${PROMPT_COMMAND@a} == *a* ]]; then
+        for hook in "${PROMPT_COMMAND[@]}"; do
+            case $hook in __vte_precmd | __vte_osc7 | __vte_prompt_command) ;; *) kept+=("$hook") ;; esac
+        done
+        PROMPT_COMMAND=("${kept[@]}")
+    else
+        case ${PROMPT_COMMAND:-} in __vte_prompt_command) PROMPT_COMMAND= ;; esac
+    fi
+}
+__alder_without_vte
+unset -f __alder_without_vte
+
 # --- the prompt ---
 __alder_open= __alder_close= __alder_c=
 if [ -n "$__alder_marks" ]; then
     __alder_open='\[\e]133;A\a\]'
     __alder_close='\[\e]133;B\a\]'
-    PS0='\[\e]133;C\a\]'
+    # PS0 is expanded when a command is about to run (not for an empty line): the mark that the
+    # output begins, the preexec property, and a note for __alder_pre that a command ran. Bash
+    # does not take \[ \] here. vte.sh's PS0 is replaced, not added to; any other PS0 is kept.
+    # The assignment comes first: after a trailing "\\" the "$" of "${" would be taken as escaped.
+    __alder_ps0='${__alder_ran=}\e]133;C\a'
+    [ -z "$__alder_props" ] || __alder_ps0+='\e]666;vte.shell.preexec!\e\\'
+    case ${PS0:-} in
+        *133\;C* | *vte.shell.preexec*) PS0=$__alder_ps0 ;;
+        *) PS0=$__alder_ps0${PS0:-} ;;
+    esac
+    unset __alder_ps0
 fi
 PS1="${__alder_open}"'\[\e[90m\][\[\e[32m\]\u@'"${__alder_where}"'\[\e[0m\] \[\e[34m\]\W\[\e[90m\]]$\[\e[0m\] '"${__alder_close}"
 PS2='\[\e[90m\]>\[\e[0m\] '

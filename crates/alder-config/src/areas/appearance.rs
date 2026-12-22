@@ -10,12 +10,21 @@ use crate::value::Kind;
 
 pub const AREA: Area = Area::new("appearance");
 
-/// `style`: `"light"` or `"dark"`.
+/// `style`: `"light"`, `"dark"`, or `"auto"` (follow the sun: dark from an hour before sunset to sunrise).
 pub static STYLE: Key = Key {
     path: "style",
-    kind: Kind::OneOf(&["light", "dark"]),
+    kind: Kind::OneOf(&["light", "dark", "auto"]),
     fallback: Fallback::Text("light"),
-    description: "The colour style of the desk and every app: \"light\" or \"dark\".",
+    description: "The colour style of the desk and every app: \"light\", \"dark\", or \"auto\" to follow the sun (dark from an hour before sunset to sunrise).",
+    earlier: &[],
+};
+
+/// `frost`: whether shell surfaces are translucent (the taskbar and panels).
+pub static FROST: Key = Key {
+    path: "frost",
+    kind: Kind::Bool,
+    fallback: Fallback::Bool(true),
+    description: "Whether the taskbar and panels are frosted (translucent). Off makes them opaque; windows are always opaque.",
     earlier: &[],
 };
 
@@ -31,7 +40,7 @@ pub static ACCENT: Key = Key {
 pub static ICON_THEME: Key = Key {
     path: "icon_theme",
     kind: Kind::Text,
-    fallback: Fallback::Text("breeze"),
+    fallback: Fallback::Text("Alder"),
     description: "The icon theme, by its folder name under /usr/share/icons.",
     earlier: &[],
 };
@@ -109,8 +118,9 @@ pub static WALLPAPER_FILE: Key = Key {
     earlier: &[],
 };
 
-static KEYS: [Key; 13] = [
+static KEYS: [Key; 14] = [
     STYLE,
+    FROST,
     ACCENT,
     ICON_THEME,
     FONT_INTERFACE,
@@ -142,7 +152,17 @@ pub fn style(config: &Config) -> Style {
     }
 }
 
+/// Whether the style follows the sun (`style = "auto"`).
+pub fn follows_sun(config: &Config) -> bool {
+    config.text(&STYLE) == "auto"
+}
+
 /// The accent's name in a configuration of this area.
 pub fn accent(config: &Config) -> String {
     config.text(&ACCENT)
+}
+
+/// Whether the taskbar and panels are frosted.
+pub fn frost(config: &Config) -> bool {
+    config.bool(&FROST)
 }

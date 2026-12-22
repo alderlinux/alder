@@ -90,4 +90,6 @@ fn a_real_service_passes_the_conformance_suite() {
     };
     let client = GroveClient::connect(roots.clone()).expect("the session bus");
     assert_eq!(conformance::universal(&client, &roots.groves), Ok(()));
+    // Version 3 (#349): one row for each listed grove, a cgroup only while it runs.
+    assert_eq!(conformance::resources(&client), Ok(()));
 }

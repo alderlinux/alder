@@ -128,6 +128,8 @@ pub fn palette(
     let on_dismiss: Rc<dyn Fn()> = Rc::new(on_dismiss);
     let whole = gtk::Box::new(gtk::Orientation::Vertical, 0);
     whole.add_css_class("alder-pal");
+    // Clip to the rounded corners. GTK's CSS has no `overflow` property (#725), so it is set here.
+    whole.set_overflow(gtk::Overflow::Hidden);
     name(&whole, &view.label);
 
     let field = gtk::Entry::new();

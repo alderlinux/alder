@@ -27,8 +27,8 @@ ARG FEDORA=45
 # Built on the same Fedora base as the OS, so the binaries link against exactly the GTK 4 and
 # gtk4-layer-shell the image ships. Compilers stay out of the OS image.
 FROM quay.io/fedora/fedora-bootc:${FEDORA} AS build
-RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel \
-      wayland-devel libxkbcommon-devel glib2-devel \
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
+      wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel \
     && dnf clean all
 COPY Cargo.toml Cargo.lock rust-toolchain.toml /src/
 COPY crates /src/crates
@@ -45,9 +45,9 @@ ENV CARGO_HOME=/cargo-home
 RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
     find crates -type f -exec touch {} + \
     && cargo build --release --locked -j8 \
-      -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper -p alder-lockd -p alder-appearance -p alder-config-cli -p alder-backupd \
+      -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper -p alder-lockd -p alder-appearance -p alder-config-cli -p alder-backupd -p alder-welcome \
     && install -D -t /out target/release/alder-taskbar target/release/alder-launcher target/release/alder-quick-settings target/release/alder-notifyd \
-         target/release/alder-wallpaper target/release/alder-lockd target/release/alder-appearance target/release/alder-config target/release/alder-backupd
+         target/release/alder-wallpaper target/release/alder-lockd target/release/alder-appearance target/release/alder-config target/release/alder-backupd target/release/alder-welcome
 
 # ---- Stage 1c: out-of-tree kernel modules (NVIDIA, Broadcom wl) --------------------------------
 # Built against the exact kernel of the base image above, in a stage that never reaches the OS
@@ -98,15 +98,95 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && install -Dm644 data/dev.alderlinux.Groves.service /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service \
     && install -Dm644 data/dev.alderlinux.Groves1.xml /out/usr/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml \
     && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps data/icons/hicolor/scalable/apps/*.svg \
-    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/actions data/icons/hicolor/scalable/actions/*.svg \
     && install -Dm644 /src/LICENSE /out/usr/share/licenses/groves/LICENSE \
     && install -Dm644 -t /out/usr/share/licenses/groves data/fonts/*-OFL.txt \
     && sed -i 's|^Exec=groves|Exec=/usr/bin/groves|' /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service
+
+# ---- Stage 1d: Editor --------------------------------------------------------------------------
+# Alder Editor (#296, #394) is built here from this tree and installed under /usr like Groves; it
+# links GtkSourceView 5 from Fedora. Compilers stay in this stage.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS editor
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel \
+      wayland-devel libxkbcommon-devel glib2-devel \
+    && dnf clean all
+COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
+COPY crates /src/crates
+COPY tools /src/tools
+COPY apps /src/apps
+COPY design /src/design
+WORKDIR /src
+ENV CARGO_HOME=/cargo-home
+RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
+    find /src/crates /src/apps -type f -exec touch {} + \
+    && cargo build --release --locked -j8 -p alder-editor \
+    && install -Dm755 target/release/alder-editor /out/usr/bin/alder-editor \
+    && install -Dm644 apps/editor/data/dev.alderlinux.Editor.desktop /out/usr/share/applications/dev.alderlinux.Editor.desktop \
+    && install -Dm644 apps/editor/data/dev.alderlinux.Editor.service /out/usr/share/dbus-1/services/dev.alderlinux.Editor.service \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/editor/data/icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-editor|Exec=/usr/bin/alder-editor|' /out/usr/share/dbus-1/services/dev.alderlinux.Editor.service
+
+# ---- Stage 1e: Alder Terminal ------------------------------------------------------------------
+# The desk's terminal (#377, Terminal RFC): built here against the VTE the OS ships, installed under
+# /usr (the binary as /usr/bin/alder-terminal, which its desktop entry and bus service name), and
+# updated by `bootc upgrade`. Its own stage so that the other apps' stages do not move with it.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS terminal
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
+      vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel \
+    && dnf clean all
+COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
+COPY crates /src/crates
+COPY tools /src/tools
+COPY apps /src/apps
+COPY design /src/design
+WORKDIR /src
+ENV CARGO_HOME=/cargo-home
+RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
+    find /src/crates /src/apps -type f -exec touch {} + \
+    && cargo build --release --locked -j8 -p alder-terminal \
+    && install -Dm755 /src/target/release/alder-terminal /out/usr/bin/alder-terminal \
+    && cd apps/terminal/data \
+    && install -Dm644 dev.alderlinux.Terminal.desktop /out/usr/share/applications/dev.alderlinux.Terminal.desktop \
+    && install -Dm644 dev.alderlinux.Terminal.service /out/usr/share/dbus-1/services/dev.alderlinux.Terminal.service \
+    && install -Dm644 dev.alderlinux.Terminal.commands.json /out/usr/share/alder/commands/dev.alderlinux.Terminal.json \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-terminal|Exec=/usr/bin/alder-terminal|' /out/usr/share/dbus-1/services/dev.alderlinux.Terminal.service
+
+# ---- Stage 1f: Files ----------------------------------------------------------------------------
+# Alder Files (#395, #410) is built here from this tree and installed under /usr like Groves and Editor.
+# It owns `dev.alderlinux.Files` and `org.freedesktop.FileManager1`; GNOME Files is not in the image.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS files
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel \
+      wayland-devel libxkbcommon-devel glib2-devel \
+    && dnf clean all
+COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
+COPY crates /src/crates
+COPY tools /src/tools
+COPY apps /src/apps
+COPY design /src/design
+WORKDIR /src
+ENV CARGO_HOME=/cargo-home
+RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
+    find /src/crates /src/apps -type f -exec touch {} + \
+    && cargo build --release --locked -j8 -p alder-files \
+    && install -Dm755 target/release/alder-files /out/usr/bin/alder-files \
+    && install -Dm644 apps/files/data/dev.alderlinux.Files.desktop /out/usr/share/applications/dev.alderlinux.Files.desktop \
+    && install -Dm644 apps/files/data/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/dev.alderlinux.Files.service \
+    && install -Dm644 apps/files/data/org.freedesktop.FileManager1.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/files/data/icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-files|Exec=/usr/bin/alder-files|' /out/usr/share/dbus-1/services/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service
 
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
 FROM quay.io/fedora/fedora-bootc:${FEDORA} AS base
+
+# [seen] Fedora's release and logo packages go, and Fedora's generic ones come in their place
+# (#72): `generic-release` and `generic-logos` are what Fedora publishes for a derived distribution,
+# with no Fedora mark in them. Alder's own os-release and logo are copied over them below.
+# --allowerasing removes fedora-release, fedora-release-common, fedora-release-identity-basic,
+# fedora-logos and console-login-helper-messages-issuegen (the console banner that says "Fedora").
+RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all \
+    && ! rpm -q fedora-logos fedora-release fedora-release-common fedora-release-identity-basic
 
 # [seen] The session's services, as an explicit list instead of the @kde-desktop group (which
 # brought about 1,100 packages and a dozen KDE apps nobody asked for: KDE Connect, Krfb, Discover,
@@ -142,15 +222,16 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #             Accounts, geoclue (Weather, Maps; its demo agent authorises apps in a session that is
 #             not GNOME Shell), localsearch/tinysparql (Music, Files search), gnome-keyring (the
 #             secrets those accounts need).
-# Not installed, on purpose: Alder ships no stand-in for an app it will own. Files (Nautilus), Text
-# Editor, System Monitor (and Mission Center) and any terminal are left out until Alder's own Files,
-# Editor, Monitor and Terminal (#298, #296, #288, #297) ship; GNOME Software (Bazaar is the store),
+# Not installed, on purpose: Alder ships no stand-in for an app it will own. Files (Nautilus; Alder Files is built in stage 1f), Text
+# Editor (GNOME's; Alder Editor is built in stage 1d), System Monitor (and Mission Center) are left out until Alder's own
+# Monitor (#288) ships; Alder Terminal is the desk's terminal (stage 1e); GNOME Software (Bazaar is the store),
 # Tweaks, Refine and Extensions (Alder Settings, #283) are left out for good.
 # Chrome, VS Code and Bazaar are Flatpaks (preinstall.d, issue 138). xdg-terminal-exec is the
-# standard "open the user's terminal" command; Alder Terminal will register with it.
+# standard "open the user's terminal" command; /etc/xdg/xdg-terminals.list names Alder Terminal
+# first. vte291-gtk4 is Terminal's widget and vte-profile is what the shell profile builds on.
 RUN dnf -y --setopt=install_weak_deps=False install \
-      gtk4 libadwaita gtk4-layer-shell \
-      gnome-disk-utility loupe papers gnome-calculator xdg-terminal-exec \
+      gtk4 libadwaita gtk4-layer-shell gtksourceview5 \
+      gnome-disk-utility loupe papers gnome-calculator xdg-terminal-exec vte291-gtk4 vte-profile \
       gvfs-fuse gvfs-mtp gvfs-smb gvfs-goa gvfs-gphoto2 gvfs-afc gvfs-nfs \
       evolution-data-server gnome-online-accounts gnome-online-accounts-gtk gnome-keyring \
       geoclue2 geoclue2-demos localsearch tinysparql \
@@ -170,6 +251,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #   Bluetooth BlueZ's file transfer (obexd), printers over Bluetooth.
 #   sharing   the Samba server for folders shared from Files (usershares; image/rootfs/etc/samba,
 #             alder-sharing.path) and wsdd, so Windows lists this machine.
+#   firewall  firewalld; Alder's public, home and work zones are under rootfs/usr/lib/firewalld.
 #   fonts     Noto including CJK and colour emoji, Liberation, Carlito and Caladea (metric-compatible
 #             with Arial, Times New Roman, Courier New, Calibri and Cambria), DejaVu. Microsoft's own
 #             fonts are not packaged (their installer downloads from a third-party site at install time).
@@ -185,7 +267,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       sane-backends sane-backends-drivers-scanners sane-backends-drivers-cameras sane-airscan \
       bluez bluez-obexd \
       pipewire-alsa pipewire-jack-audio-connection-kit pipewire-v4l2 pipewire-plugin-libcamera alsa-utils alsa-ucm alsa-sof-firmware alsa-firmware v4l-utils \
-      samba samba-usershares samba-client wsdd \
+      samba samba-usershares samba-client wsdd firewalld \
       google-noto-sans-cjk-fonts google-noto-serif-cjk-fonts google-noto-color-emoji-fonts google-noto-serif-fonts google-noto-sans-mono-fonts \
       liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts liberation-narrow-fonts google-carlito-fonts google-crosextra-caladea-fonts \
       dejavu-sans-fonts dejavu-serif-fonts dejavu-sans-mono-fonts \
@@ -282,28 +364,44 @@ COPY design/fonts/Fraunces-Variable.ttf design/fonts/Fraunces-OFL.txt /usr/share
 
 
 COPY --from=groves /out/ /
+COPY --from=editor /out/ /
+COPY --from=files /out/ /
+COPY --from=terminal /out/ /
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
-COPY design/assets/alder-mark.svg /usr/share/alder/alder-mark.svg
+# Licence notices that travel with Alder's binaries (#1193): Alder's LICENSE, Lucide's, Fraunces' (OFL) and the
+# crates' (generated by image/notices/generate.sh, kept current by CI).
+COPY LICENSE design/assets/symbolic/LICENSE-Lucide.txt design/fonts/Fraunces-OFL.txt image/notices/THIRD-PARTY-NOTICES.txt /usr/share/licenses/alder/
+# `LOGO=alder-logo` in os-release: the icon About pages and installers show for this system.
+COPY design/assets/alder-mark.svg /usr/share/icons/hicolor/scalable/apps/alder-logo.svg
 # Groves' icons are new files in hicolor: refresh the cache, or a stale one hides them. Groves
 # talks to the user's Podman socket, so it is on for every user from their first login.
+# Alder's theme gets its cache too, and System Settings asks for its own name, which Alder's theme
+# draws with the Settings tile (#1310). image/check-icons.sh tests both.
 RUN gtk-update-icon-cache -qf /usr/share/icons/hicolor \
+    && gtk-update-icon-cache -qf /usr/share/icons/Alder \
+    && sed -i '0,/^Icon=/s/^Icon=.*/Icon=systemsettings/' /usr/share/applications/systemsettings.desktop \
     && systemctl --global enable podman.socket
 
 # A marker that differs between two builds, so the update drill can tell A from B.
 ARG ALDER_BUILD=dev
-RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build
+RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build \
+    && echo "IMAGE_VERSION=${ALDER_BUILD}" >> /usr/lib/os-release
 
 # No user is created here. Plasma's first-boot setup makes one; a test VM gets one from the
 # development overlay (image/dev/), never from this recipe.
 
-# [seen] Boot to the login screen. Updates are staged by `bootc upgrade` (later: by
-# alder-update) and applied when the user restarts, so the timer that fetches, applies and
-# reboots on its own is masked.
+# [seen] Boot to the login screen. Updates are staged by alder-update-stage.timer running
+# `bootc upgrade` (#1312; later: alder-update) and applied when the user restarts, so the timer that fetches, applies and
+# reboots on its own is masked. Fedora's base enables the SSH server; the release image opens no
+# network port (#1248), so it is disabled here (a user can still enable it) and 00-alder.preset says the same.
 RUN systemctl set-default graphical.target \
     && systemctl enable plasmalogin.service alder-flatpak-preinstall.service \
-         cups-browsed.service fwupd-refresh.timer alder-sharing.path alder-sharing.service \
-    && systemctl mask bootc-fetch-apply-updates.timer flatpak-add-fedora-repos.service
+         cups-browsed.service fwupd-refresh.timer firewalld.service alder-sharing.path alder-sharing.service \
+         alder-update-stage.timer \
+    && systemctl mask bootc-fetch-apply-updates.timer flatpak-add-fedora-repos.service \
+    && grep -qx 'DefaultZone=public' /etc/firewalld/firewalld.conf \
+    && systemctl disable sshd.service
 
 # Fail the build if the image is not a well-formed bootc image.
 # ---- Stage 3: the release image ---------------------------------------------------------------
@@ -330,4 +428,13 @@ RUN set -e; pk="PackageKit PackageKit-glib PackageKit-command-not-found plasma-d
     rm -f /usr/lib/systemd/system/packagekit*.service /usr/lib/systemd/user/plasma-discover* \
           /etc/xdg/autostart/org.kde.discover.notifier.desktop; \
     ! rpm -q PackageKit plasma-discover libdnf5 >/dev/null 2>&1
+# What is left of Fedora's and KDE's branding goes with the packages that only carry it (#72): the
+# Fedora look-and-feel packages (their splash and wallpaper; plasma-workspace requires one, hence
+# --nodeps, and falls back to Breeze), Fedora's wallpaper and its web shortcut. image/check-branding.sh
+# is the test. The Alder session never shows any of it; System Settings and the list of web
+# shortcuts would.
+RUN rpm -e --nodeps plasma-lookandfeel-fedora; \
+    rm -rf /usr/share/plasma/look-and-feel/org.fedoraproject.* /usr/share/wallpapers/Fedora /usr/share/kf6/searchproviders/fedora.desktop; \
+    sed -i 's/^LookAndFeelPackage=.*/LookAndFeelPackage=org.kde.breeze.desktop/' /usr/share/kde-settings/kde-profile/default/xdg/kdeglobals; \
+    ! rpm -q plasma-lookandfeel-fedora
 RUN bootc container lint

@@ -20,8 +20,9 @@ Settings, the shell and the apps read and write the same files. Settings keeps y
 
 ```toml
 style = "light"
+frost = true
 accent = "copper"
-icon_theme = "breeze"
+icon_theme = "Alder"
 
 [fonts]
 interface = "Inter 11"
@@ -42,9 +43,10 @@ file = ""
 
 | Key | Type | Default | What it does | Earlier names |
 | --- | --- | --- | --- | --- |
-| `style` | one of `light`, `dark` | `"light"` | The colour style of the desk and every app: "light" or "dark". |  |
+| `style` | one of `light`, `dark`, `auto` | `"light"` | The colour style of the desk and every app: "light", "dark", or "auto" to follow the sun (dark from an hour before sunset to sunrise). |  |
+| `frost` | true or false | `true` | Whether the taskbar and panels are frosted (translucent). Off makes them opaque; windows are always opaque. |  |
 | `accent` | the name of an accent | `"copper"` | The accent colour, by name. |  |
-| `icon_theme` | text | `"breeze"` | The icon theme, by its folder name under /usr/share/icons. |  |
+| `icon_theme` | text | `"Alder"` | The icon theme, by its folder name under /usr/share/icons. |  |
 | `fonts.interface` | font, `Family Size` | `"Inter 11"` | The font of controls and menus, with its size in points. |  |
 | `fonts.document` | font, `Family Size` | `"Inter 11"` | The font for reading and writing documents, with its size in points. |  |
 | `fonts.monospace` | font, `Family Size` | `"JetBrains Mono 11"` | The fixed-width font of terminals and code, with its size in points. |  |
@@ -62,15 +64,18 @@ file = ""
 
 ```toml
 [taskbar]
-pins = ["systemsettings"]
+pins = ["dev.alderlinux.Files", "dev.alderlinux.Terminal", "dev.alderlinux.Editor", "systemsettings"]
+grid_button = true
+pager_names = false
 
 [launcher]
 files = true
+recents = true
 windows = true
 groves = true
 
 [quick_settings]
-tiles = ["wifi", "bluetooth", "power_profile"]
+tiles = ["wifi", "bluetooth", "do_not_disturb", "night_light", "dark_style", "power_profile"]
 
 [windows]
 buttons_left = ["menu", "on_all_desktops"]
@@ -83,11 +88,14 @@ snapping = true
 
 | Key | Type | Default | What it does | Earlier names |
 | --- | --- | --- | --- | --- |
-| `taskbar.pins` | list of application id | `["systemsettings"]` | The apps pinned to the taskbar, in order, by application id. |  |
+| `taskbar.pins` | list of application id | `["dev.alderlinux.Files", "dev.alderlinux.Terminal", "dev.alderlinux.Editor", "systemsettings"]` | The apps pinned to the taskbar, in order, by application id. |  |
+| `taskbar.grid_button` | true or false | `true` | Whether the taskbar has the grid button that opens the full-screen grid of every app. |  |
+| `taskbar.pager_names` | true or false | `false` | Whether the taskbar's pager names every workspace instead of showing the others as dots. |  |
 | `launcher.files` | true or false | `true` | Whether the launcher searches your files. |  |
+| `launcher.recents` | true or false | `true` | Whether the launcher's start page shows the files you opened recently, from the desktop's recent-files list. Off, the start page shows only open windows. |  |
 | `launcher.windows` | true or false | `true` | Whether the launcher lists open windows. |  |
 | `launcher.groves` | true or false | `true` | Whether the launcher lists your groves and what each can open. |  |
-| `quick_settings.tiles` | list of one of `wifi`, `bluetooth`, `power_profile` | `["wifi", "bluetooth", "power_profile"]` | The tiles of the quick settings panel, in order. |  |
+| `quick_settings.tiles` | list of one of `wifi`, `bluetooth`, `do_not_disturb`, `night_light`, `dark_style`, `power_profile` | `["wifi", "bluetooth", "do_not_disturb", "night_light", "dark_style", "power_profile"]` | The tiles of the quick settings panel, in order. |  |
 | `windows.buttons_left` | list of one of `menu`, `on_all_desktops`, `keep_above`, `keep_below`, `shade`, `help`, `minimize`, `maximize`, `close` | `["menu", "on_all_desktops"]` | The title-bar buttons on the left, in order. |  |
 | `windows.buttons_right` | list of one of `menu`, `on_all_desktops`, `keep_above`, `keep_below`, `shade`, `help`, `minimize`, `maximize`, `close` | `["minimize", "maximize", "close"]` | The title-bar buttons on the right, in order. |  |
 | `windows.double_click` | one of `maximize`, `minimize`, `shade`, `lower`, `none` | `"maximize"` | What double-clicking a title bar does. |  |
@@ -169,6 +177,93 @@ folders = []
 | `location.folder` | path (empty means none) | `""` | The folder on that drive, from the drive's own root (empty: none chosen). |  |
 | `exclude.rules` | list of one of `caches`, `trash`, `tagged_cache_folders`, `node_modules`, `flatpak_apps` | `["caches", "trash", "tagged_cache_folders", "node_modules", "flatpak_apps"]` | What is left out of the backup, by rule. |  |
 | `exclude.folders` | list of path (empty means none) | `[]` | Folders of your own to leave out, from your home folder (such as "/Videos"). |  |
+
+## apps/editor.toml
+
+`~/.config/alder/apps/editor.toml`. A complete file, every key at its default:
+
+```toml
+[files]
+save_as_you_type = true
+keep_untitled = true
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `files.save_as_you_type` | true or false | `true` | Write a file a moment after you stop typing. Off: Ctrl+S saves, and drafts still keep your text. |  |
+| `files.keep_untitled` | true or false | `true` | Keep documents that have no file when Editor quits. |  |
+
+## apps/files.toml
+
+`~/.config/alder/apps/files.toml`. A complete file, every key at its default:
+
+```toml
+[git]
+show = true
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `git.show` | true or false | `true` | Show the project row, Git badges and ignored entries dimmed. |  |
+
+## apps/terminal.toml
+
+`~/.config/alder/apps/terminal.toml`. A complete file, every key at its default:
+
+```toml
+[tabs]
+when-stopped = "start"
+without-grove = "host"
+colour-by-grove = true
+
+[text]
+font = ""
+size = 13.5
+ligatures = true
+
+[colours]
+theme = "desk"
+
+[cursor]
+shape = "block"
+blink = false
+
+[commands]
+marks = true
+notify = true
+notify-after = 10
+
+[scrollback]
+lines = 10000
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `tabs.when-stopped` | one of `start`, `ask` | `"start"` | A tab in a stopped grove: "start" the grove, or "ask" first. |  |
+| `tabs.without-grove` | one of `host`, `groves` | `"host"` | With no grove: "host" opens Alder (system) and offers to make a grove, "groves" opens Groves. |  |
+| `tabs.colour-by-grove` | true or false | `true` | Colour the line under the current tab, and the split labels, by grove. |  |
+| `text.font` | text | `""` | The text family; empty is Alder's mono family. |  |
+| `text.size` | number, 6 to 72 | `13.5` | The text size in points. Ctrl+ and Ctrl- change one window and are not saved. |  |
+| `text.ligatures` | true or false | `true` | Draw ligatures where the font has them. |  |
+| `colours.theme` | one of `desk`, `light`, `dark` | `"desk"` | "desk" follows the desk; "light" is Alder Light; "dark" is Alder Dark. |  |
+| `cursor.shape` | one of `block`, `bar`, `underline` | `"block"` | The cursor: "block", "bar" or "underline". |  |
+| `cursor.blink` | true or false | `false` | Blink the cursor; it stops after 10 seconds without typing. |  |
+| `commands.marks` | true or false | `true` | The gutter: each command's status, and its time when over a second. |  |
+| `commands.notify` | true or false | `true` | Notify when a command finishes in a hidden tab. |  |
+| `commands.notify-after` | whole number, 0 to 86400 | `10` | Seconds a command must have run before it notifies. |  |
+| `scrollback.lines` | whole number, 0 to 1000000 | `10000` | Lines kept above the screen. |  |
+
+## apps/welcome.toml
+
+`~/.config/alder/apps/welcome.toml`. A complete file, every key at its default:
+
+```toml
+show_at_sign_in = true
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `show_at_sign_in` | true or false | `true` | Open Welcome when I sign in. The switch at the foot of the window. |  |
 
 ## Derived files
 

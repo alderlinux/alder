@@ -31,6 +31,9 @@ pub struct Defaults {
 pub struct Device {
     /// KWin's name for it (`event5`).
     pub id: String,
+    /// What makes it the same device when it comes back (name, vendor and product), which `id`
+    /// does not: `event5` is handed out afresh at every plug.
+    pub ident: String,
     pub pointer: bool,
     pub touchpad: bool,
     pub supports_left_handed: bool,
@@ -173,7 +176,7 @@ pub fn devices(
             };
             let prop = match configured(input, key) {
                 Some(p) => p,
-                None if previous.contains(key) => default,
+                None if remembers(previous, key, d) => default,
                 None => continue,
             };
             if !has(d, &prop) {
@@ -181,6 +184,38 @@ pub fn devices(
                     device: d.id.clone(),
                     prop,
                 });
+            }
+        }
+    }
+    out
+}
+
+/// Whether `previous` says Alder set `key`, on every device (an older record) or on `d`.
+fn remembers(previous: &std::collections::BTreeSet<String>, key: &str, d: &Device) -> bool {
+    previous.contains(key) || previous.contains(&format!("{key}@{}", d.ident))
+}
+
+/// What to remember after applying `input` to `devices`: each key it sets, on each device that
+/// took it, as `key@ident`. A device that is not here keeps its old entries: KWin remembers
+/// what was written to it and gives it back when it returns, so a key removed meanwhile must
+/// still be reverted then.
+pub fn remembered(
+    input: &Config,
+    previous: &std::collections::BTreeSet<String>,
+    devices: &[Device],
+) -> std::collections::BTreeSet<String> {
+    let mut out: std::collections::BTreeSet<String> = previous
+        .iter()
+        .filter(|e| {
+            e.split_once('@')
+                .is_some_and(|(_, ident)| !devices.iter().any(|d| d.ident == ident))
+        })
+        .cloned()
+        .collect();
+    for d in devices {
+        for key in KEYS {
+            if applicable(d, key).is_some() && configured(input, key).is_some() {
+                out.insert(format!("{key}@{}", d.ident));
             }
         }
     }
@@ -227,15 +262,25 @@ pub fn apply_all(
     input: &Config,
     previous: &std::collections::BTreeSet<String>,
 ) -> Result<usize, DeviceError> {
+    apply_remembering(port, input, previous).map(|(n, _)| n)
+}
+
+/// [`apply_all`], and what to remember of it for the next time ([`remembered`]).
+pub fn apply_remembering(
+    port: &dyn InputDevices,
+    input: &Config,
+    previous: &std::collections::BTreeSet<String>,
+) -> Result<(usize, std::collections::BTreeSet<String>), DeviceError> {
+    let present = port.list()?;
     let mut done = 0usize;
-    for w in devices(input, previous, &port.list()?) {
+    for w in devices(input, previous, &present) {
         match port.apply(&w) {
             Ok(()) => done = done.saturating_add(1),
             Err(DeviceError::Gone(_)) => {}
             Err(e) => return Err(e),
         }
     }
-    Ok(done)
+    Ok((done, remembered(input, previous, &present)))
 }
 
 /// An in-memory set of devices that behaves as the contract says.
@@ -298,6 +343,7 @@ impl InputDevices for FakeDevices {
 pub fn sample_mouse(id: &str) -> Device {
     Device {
         id: id.to_owned(),
+        ident: format!("sample {id}"),
         pointer: true,
         touchpad: false,
         supports_left_handed: true,

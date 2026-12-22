@@ -53,6 +53,12 @@ for (const name of names) {
           const r = e.getBoundingClientRect(), pr = e.parentElement.getBoundingClientRect();
           if (r.width > 0 && r.right > pr.right + 1.5 && getComputedStyle(e.parentElement).overflow === 'visible' && cs.textOverflow !== 'ellipsis' && cs.position === 'static') out.push('text overflows its parent: ' + label(e));
         }
+        // A split button can lose just its icon to the next pane without clipping any text.
+        if (e.matches('.fl-proj .btn')) {
+          const row = e.closest('.fl-proj').getBoundingClientRect(), r = e.getBoundingClientRect();
+          if (r.left < row.left - 0.5 || r.right > row.right + 0.5 || r.top < row.top - 0.5 || r.bottom > row.bottom + 0.5)
+            out.push('outside the project row: ' + label(e));
+        }
         if (e.classList.contains('panel') || e.classList.contains('nc') || e.classList.contains('preview') || e.classList.contains('win') || e.classList.contains('tp')) {
           const r = e.getBoundingClientRect();
           if (r.left < -0.5 || r.top < -0.5 || r.right > W + 0.5 || r.bottom > H + 0.5) out.push('off the page: ' + label(e) + ` [${r.left | 0},${r.top | 0},${r.right | 0},${r.bottom | 0}]`);

@@ -60,6 +60,25 @@ fn main() {
             .register_object(PATH, &info)
             .method_call(move |_, _, _, _, method, params, invocation| match method {
                 "List" => invocation.return_value(Some(&(rows.borrow().clone(),).to_variant())),
+                "Resources" => {
+                    // A running grove has a made-up cgroup; nothing has a limit.
+                    let rows: Vec<(String, String, u32, u64)> = rows
+                        .borrow()
+                        .iter()
+                        .map(|r| {
+                            let cgroup = if r.2 == "running" || r.2 == "updating" {
+                                format!(
+                                    "/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-{}.scope",
+                                    r.0
+                                )
+                            } else {
+                                String::new()
+                            };
+                            (r.0.clone(), cgroup, 0, 0)
+                        })
+                        .collect();
+                    invocation.return_value(Some(&(rows,).to_variant()));
+                }
                 "Start" | "Stop" | "OpenTerminal" => {
                     let known = params
                         .get::<(String,)>()
@@ -78,7 +97,7 @@ fn main() {
                     &format!("no method {other}"),
                 ),
             })
-            .property(|_, _, _, _, _| 1u32.to_variant())
+            .property(|_, _, _, _, _| 3u32.to_variant())
             .build();
         if registered.is_err() {
             std::process::exit(1);

@@ -518,33 +518,17 @@ impl Engine {
 
     /// What to run to "enter" a grove: the user's login shell (or `command`),
     /// as the host user, in `~/Projects` when it exists in the grove's home,
-    /// otherwise the home. TERM and a few other variables come from this process.
+    /// otherwise the home. TERM and a few other variables come from this process, `VTE_VERSION`
+    /// among them: the grove's bash profile (#757) sends VTE's terminal properties only under VTE.
     #[must_use]
     pub fn enter_spec(&self, name: &str, command: Option<Vec<String>>) -> ExecSpec {
-        let home = self.grove_home_of(name);
-        let projects = format!("{home}/Projects");
-        let workdir = if std::path::Path::new(&projects).is_dir() {
-            projects
-        } else {
-            home.clone()
-        };
-        let cmd = command.filter(|c| !c.is_empty()).unwrap_or_else(|| {
-            vec![
-                "sh".into(),
-                "-c".into(),
-                "exec \"$(getent passwd \"$(id -un)\" | cut -d: -f7)\" -l".into(),
-            ]
-        });
-        let mut spec = ExecSpec::new(cmd);
-        spec.user = Some(self.host.user_name.clone());
-        spec.working_dir = Some(workdir);
-        spec.env.push(format!("HOME={home}"));
-        for key in ["TERM", "COLORTERM", "LANG", "WAYLAND_DISPLAY", "DISPLAY"] {
-            if let Ok(val) = std::env::var(key) {
-                spec.env.push(format!("{key}={val}"));
-            }
-        }
-        spec
+        entry_spec(
+            &self.client,
+            &self.host.user_name,
+            &self.host.home,
+            name,
+            command,
+        )
     }
 
     /// One stats sample for the named, running containers.
@@ -554,6 +538,15 @@ impl Engine {
     /// Podman errors.
     pub fn stats(&self, names: &[String]) -> Result<Vec<ContainerStats>, EngineError> {
         Ok(self.client.stats_once(names)?)
+    }
+
+    /// The container's inspection, for its cgroup and the limits Podman holds (#349).
+    ///
+    /// # Errors
+    ///
+    /// Podman errors.
+    pub fn inspect(&self, name: &str) -> Result<groves_core::wire::ContainerInspect, EngineError> {
+        Ok(self.client.inspect_container(name)?)
     }
 
     /// The memory a running grove holds against its limit, in bytes: `memory.current` of its
@@ -575,5 +568,108 @@ impl Engine {
         }
         groves_core::limits::parse_memory_current(&String::from_utf8_lossy(&out.stdout))
             .ok_or_else(|| EngineError::Launch("memory.current is not a number".into()))
+    }
+}
+
+/// A grove's own `HOME` as its container says, or `fallback` when it cannot be read.
+fn grove_home_in(client: &Client, container: &str, fallback: &str) -> String {
+    client
+        .inspect_container(container)
+        .ok()
+        .and_then(|i| i.config.env)
+        .and_then(|env| {
+            env.into_iter()
+                .find_map(|e| e.strip_prefix("HOME=").map(str::to_owned))
+        })
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
+/// What to run to enter `container` (a name or a full id) as `user_name`.
+fn entry_spec(
+    client: &Client,
+    user_name: &str,
+    fallback_home: &str,
+    container: &str,
+    command: Option<Vec<String>>,
+) -> ExecSpec {
+    let home = grove_home_in(client, container, fallback_home);
+    let projects = format!("{home}/Projects");
+    let workdir = if std::path::Path::new(&projects).is_dir() {
+        projects
+    } else {
+        home.clone()
+    };
+    let cmd = command.filter(|c| !c.is_empty()).unwrap_or_else(|| {
+        vec![
+            "sh".into(),
+            "-c".into(),
+            "exec \"$(getent passwd \"$(id -un)\" | cut -d: -f7)\" -l".into(),
+        ]
+    });
+    let mut spec = ExecSpec::new(cmd);
+    spec.user = Some(user_name.to_owned());
+    spec.working_dir = Some(workdir);
+    spec.env.push(format!("HOME={home}"));
+    for key in [
+        "TERM",
+        "COLORTERM",
+        "VTE_VERSION",
+        "LANG",
+        "WAYLAND_DISPLAY",
+        "DISPLAY",
+    ] {
+        if let Ok(val) = std::env::var(key) {
+            spec.env.push(format!("{key}={val}"));
+        }
+    }
+    spec
+}
+
+/// The exec side of the engine and nothing else (#960): what `groves enter` and `groves run` use
+/// once the service says a grove is ready. It connects to Podman's socket and writes nothing:
+/// no scripts are installed and no container is started or inspected for a start.
+#[derive(Debug)]
+pub struct Exec {
+    /// The Podman client.
+    pub client: Client,
+    user_name: String,
+    home: String,
+}
+
+impl Exec {
+    /// Connect to the user's Podman.
+    ///
+    /// # Errors
+    ///
+    /// Podman or environment errors.
+    pub fn connect(paths: &Paths, socket: Option<std::path::PathBuf>) -> Result<Self, EngineError> {
+        let socket = socket
+            .or_else(Client::default_socket)
+            .ok_or_else(|| EngineError::Launch("XDG_RUNTIME_DIR is not set".into()))?;
+        let client = Client::connect(&socket)?;
+        let user_name = crate::host::user_name()
+            .ok_or_else(|| EngineError::Launch("could not read the user's details".into()))?;
+        let home = paths
+            .home
+            .to_str()
+            .ok_or_else(|| EngineError::Launch("the home directory is not text".into()))?
+            .to_owned();
+        Ok(Self {
+            client,
+            user_name,
+            home,
+        })
+    }
+
+    /// [`Engine::enter_spec`], for the container with this full id.
+    #[must_use]
+    pub fn spec(&self, container: &str, command: Option<Vec<String>>) -> ExecSpec {
+        entry_spec(
+            &self.client,
+            &self.user_name,
+            &self.home,
+            container,
+            command,
+        )
     }
 }

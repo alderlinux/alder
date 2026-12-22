@@ -149,10 +149,10 @@
     const t = (o, cls = '') => `<div class="fl-tile ${cls}"><div class="art">${o.art}<span class="fl-star">${icon('star', 11, 2.4)}</span>${o.emblem ? `<span class="fl-emb">${o.emblem}</span>` : ''}</div><div class="nm">${o.name}</div><div class="mt">${o.meta}</div></div>`;
     const f = (g, n, m, x = {}) => ({ art: F.folder(80, g), name: n, meta: m, ...x });
     return `<div class="fl-pad"><div class="fl-sect"><span class="label">Starred</span><span class="fl-sort">Name${icon('arrow-down', 12, 2.2)}<span class="faint">· wherever they are</span></span></div>
-      <div class="fl-grid">${t(f('folder-git-2', 'Projects', '9 repositories'))}${t(f('image', 'Lisbon', 'Pictures › 214 items'))}
+      <div class="fl-grid">${t(f('image', 'Lisbon', 'Pictures › 214 items'))}${t(f('folder-git-2', 'Projects', '9 repositories'))}
         ${t({ art: F.groveFolder('rust', 80), name: 'rust', meta: 'Grove · running' })}
-        ${t({ art: `<div class="fl-ph-wrap">${ph(2, 92, 62)}</div>`, name: 'IMG_4790.HEIC', meta: '2.4 MB' })}
         ${t({ art: F.groveFolder('work', 80), name: 'work', meta: 'Grove · stopped' })}
+        ${t({ art: `<div class="fl-ph-wrap">${ph(2, 92, 62)}</div>`, name: 'IMG_4790.HEIC', meta: '2.4 MB' })}
         ${t({ art: `<div class="fl-page pdf" style="width:58px;height:76px"><b>Lease</b><i></i><i></i><span class="fl-ext" style="background:var(--danger)">PDF</span></div>`, name: 'lease-renewal-2027.pdf', meta: '214 KB' })}</div>
       <div class="fl-sect" style="margin-top:20px"><span class="label">Not available now</span><span class="fl-sort faint">Stars are kept; the files are not reachable</span></div>
       <div class="fl-grid">${t({ art: F.folder(80, ''), name: 'Trip 2024', meta: '<span style="color:var(--warn-text)">KINGSTON unplugged</span>', emblem: icon('usb', 11, 2.2) }, 'dim')}
@@ -188,7 +188,7 @@
     const band = `<div class="fl-band warn" style="margin:14px 22px 14px"><span class="gico" style="width:40px;height:40px;border-radius:11px;background:var(--paper-raised);color:var(--warn-text)">${icon('cloud-off', 20)}</span>
       <div class="t"><b>Connection to nas was lost</b><small>You are looking at what was here at 08:02. Copying to it has paused, nothing was lost.</small></div><div style="flex:1"></div>
       <span class="btn sm">Disconnect</span><span class="btn sm primary">${icon('rotate-cw', 14, 2)}Reconnect</span></div>`;
-    const t = (o) => `<div class="fl-tile dim"><div class="art">${o.art}</div><div class="nm">${o.name}</div><div class="mt">${o.meta}</div></div>`;
+    const t = (o) => `<div class="fl-tile dim lost"><div class="art">${o.art}</div><div class="nm">${o.name}</div><div class="mt">${o.meta}</div></div>`;
     return `<div class="fl-pad" style="padding-top:0">${band}<div class="fl-grid">${[['Lisbon', '214 items'], ['Porto', '96 items'], ['Family', '1,102 items'], ['Scans 2019', '402 items'], ['Wallpapers', '18 items']].map(([n, m]) => t({ art: F.folder(80, ''), name: n, meta: m })).join('')}
       ${[0, 1, 2].map(i => t({ art: `<div class="fl-ph-wrap">${ph(i + 6, 92, 62)}</div>`, name: 'DSC_' + (210 + i) + '.jpg', meta: '3.4 MB' })).join('')}</div></div>`;
   }

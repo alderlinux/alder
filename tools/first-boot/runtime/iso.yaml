@@ -1,0 +1,7 @@
+label: "Alder-Private"
+grub2:
+  timeout: 5
+  entries:
+    - name: "Install Alder (private VM rehearsal)"
+      linux: ${kernelpath} ${root} inst.graphical inst.profile=fedora inst.noshell
+      initrd: ${initrdpath}

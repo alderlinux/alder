@@ -5,7 +5,7 @@ status: draft
 implementation: in-progress
 authors: [Claude]
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-18
 issue: https://github.com/alderlinux/alder/issues/3
 milestone: "Phase 0: prove it"
 supersedes: []
@@ -66,15 +66,15 @@ What Alder removes or masks: Fedora's branding and release packages, as its trad
 
 ### Rules for the image
 
-- Packages come from Fedora's repositories. Anything else (a COPR, a third-party repository, a build stage for software Alder does not write) needs an accepted issue or RFC naming the source and why. Ghostty is the first such case ([default apps](2026-12-10-default-apps.md)).
-- Nothing proprietary or non-redistributable is in the image.
+- Packages come from Fedora's repositories. Anything else (a COPR, a third-party repository, a build stage for software Alder does not write) needs an accepted issue or RFC naming the source and why. Review the [actual inventory](https://github.com/alderlinux/alder/issues/1117), not the withdrawn Ghostty proposal.
+- Nothing that may not be redistributed is in the image. Proprietary drivers, firmware and codecs whose licences allow redistribution are accepted, from RPM Fusion and negativo17 as well as Fedora.
 - Defaults ship under `/usr` (`/usr/lib`, `/usr/share`), with `tmpfiles.d` entries for anything needed under `/var`. A build step never leaves content in `/var`, `/run` or `/tmp`.
 - The image must pass `bootc container lint` with no warnings by the end of Phase 0.
 - No Alder code depends on which bootc backend is underneath.
 
 ### Boot chain
 
-Now: bootc's ostree backend with GRUB and bootupd, as Fedora Atomic ships. Secure Boot works through Fedora's shim and signed kernel with no key enrolment. Disk encryption is LUKS2, set up by the installer.
+Now: bootc's ostree backend with GRUB and bootupd, as Fedora Atomic ships. The design relies on Fedora's shim and signed kernel. Secure Boot, including the modules Alder ships, still needs qualification on the exact candidate. Disk encryption is LUKS2, set up by the installer.
 
 ### Disk layout: btrfs, with home in its own subvolume
 
@@ -122,6 +122,8 @@ An installed machine tracks an image reference in a registry. Changing the base 
 | **rpm-ostree with client-side layering** | Lets users add host packages, and breaks `bootc upgrade` when they do. Alder's answer to "I need a package" is a grove. |
 
 ## Evidence and rollout
+
+**18 December, private installer, not the loopback drill.** [Two cold boots](../evidence/first-boot/deployment.md) showed LUKS2, distinct root and home Btrfs subvolumes and a read-only OS overlay. Anaconda's filesystem handoff differs from the earlier `bootc install to-disk` drill. The installed configuration requested zstd, but effective mounts lacked compression and the remount unit failed ([#1110](https://github.com/alderlinux/alder/issues/1110)). The marker survived power-off, **not** a tested reinstall or signed upgrade. The booted OSTree commit's local manifest digest matched the embedded representation; the recorded testing origin did not serve the installation. No trust or recovery pass follows.
 
 Observed on 9 December 2026: an earlier recipe on the same base, with a different desktop package set, built and passed `bootc container lint` with three warnings ([image/README.md](../../image/README.md)). Observed on 10 December 2026, in a development form of the current recipe (Fedora bootc 45 with Fedora's KDE desktop group and Plasma Login Manager): it built (1,074 packages), passed `bootc container lint` with four warnings, was installed to a disk image with `bootc install to-disk --via-loopback`, and booted in a virtual machine to Plasma's first-boot screen. In the same form, on the same day, the update drill passed in the virtual machine: A installed, `bootc upgrade` to B (4 changed layers, 2.8 kB fetched), a restart into B, `bootc rollback`, a restart into A. The drill found one fault first. On a disk installed with `bootc install to-disk`, `systemd-gpt-auto-generator` mounts the EFI partition over `/boot`; `ostree-finalize-staged` then fails at shutdown ("Remounting /boot read-write: Invalid argument") and the staged update is dropped without a word, so the machine restarts into the old image and nothing says why. That reading was not reproduced later (see the 11 December entry below), and the recipe no longer carries the mask. That is exactly the kind of failure claim U1 exists to catch, and it was silent, so the drill stays in CI and in release qualification ([#252](https://github.com/alderlinux/alder/issues/252)). The recipe in the repository adds GTK's layer-shell library and GNOME's apps to that base and has not been built in that form. Not done: nothing has been pushed or signed; the drill used unsigned images from a local registry, and has not yet covered a file surviving both transitions, an interrupted download or a tampered image.
 

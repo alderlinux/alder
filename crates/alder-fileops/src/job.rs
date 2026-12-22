@@ -19,14 +19,14 @@
 
 use alder_fileops_kernel as kernel;
 pub use alder_fileops_kernel::{
-    Answer, Command as KernelCommand, Conflict, DeletePermit, EntryId as JobEntry, Event, Progress,
-    ReplacePermit, Rest,
+    Answer, Command as KernelCommand, Conflict, DeletePermit, EntryId as JobEntry, Event, Policy,
+    Progress, ReplacePermit, Rest,
 };
 use alder_view as view;
 
 use crate::{
     Comparison, EntryKind, FsError, Mtime, Name, Path, RenameMode, Size, Trash, Tree, Volumes,
-    WriteMode, volume_of,
+    volume_of,
 };
 
 /// What the user asked for.
@@ -78,7 +78,7 @@ impl Prepared {
     }
 }
 
-fn kernel_name(name: &Name) -> kernel::Name {
+pub(crate) fn kernel_name(name: &Name) -> kernel::Name {
     kernel::Name(name.as_str().as_bytes().to_vec())
 }
 
@@ -463,6 +463,74 @@ impl JobMachine {
     }
 }
 
+impl JobMachine {
+    /// Whether `error`, from the effect for `entry`, means the place is gone rather than that
+    /// this one file is. A lost connection and an unknown device say so themselves. A
+    /// `NotFound` is a gone place when the destination folder, or the folder the entry's
+    /// selected source sat in, can no longer be found either: a drive that was pulled takes
+    /// the whole mount with it, a deleted file does not.
+    pub fn place_gone<F: Tree>(&self, fs: &F, entry: JobEntry, error: &FsError) -> bool {
+        if matches!(error, FsError::Disconnected(_) | FsError::NoSuchDevice(_)) {
+            return true;
+        }
+        if !matches!(error, FsError::NotFound(_)) {
+            return false;
+        }
+        let gone = |path: &Path| {
+            matches!(
+                fs.stat(path),
+                Err(FsError::NotFound(_) | FsError::Disconnected(_) | FsError::NoSuchDevice(_))
+            )
+        };
+        let mut anchors = vec![self.destination.clone()];
+        // The top of the selection that holds this entry, and the folder it sat in.
+        let mut at = self.index(entry);
+        for _ in 0..self.info.len() {
+            let Some(info) = at.and_then(|i| self.info.get(i)) else {
+                break;
+            };
+            match info.parent {
+                Some(p) => at = Some(p),
+                None => {
+                    if let Some(dir) = info.source.parent() {
+                        anchors.push(dir);
+                    }
+                    break;
+                }
+            }
+        }
+        anchors.iter().any(gone)
+    }
+}
+
+/// How many entries in a row may fail, after earlier ones went through, before the place is
+/// taken to be gone. A drive pulled out from under a copy does not always answer `NotFound` at
+/// once: the file system turns read-only first, so for a moment every write is refused with
+/// `PermissionDenied` or `Io` while the mount is still listed (seen in the VM, #803).
+pub const FAILURES_BEFORE_GONE: u32 = 5;
+
+/// Counts what an effect loop sees, for the one case [`JobMachine::place_gone`] cannot tell from
+/// the error alone: a place that kept working and then refuses everything.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Streak {
+    worked: bool,
+    failed_in_a_row: u32,
+}
+
+impl Streak {
+    /// Notes the outcome of one effect (`None` for success); `true` when the last
+    /// [`FAILURES_BEFORE_GONE`] effects in a row all failed after an earlier one worked.
+    pub fn saw(&mut self, error: Option<&FsError>) -> bool {
+        if error.is_none() {
+            self.worked = true;
+            self.failed_in_a_row = 0;
+            return false;
+        }
+        self.failed_in_a_row = self.failed_in_a_row.saturating_add(1);
+        self.worked && self.failed_in_a_row >= FAILURES_BEFORE_GONE
+    }
+}
+
 /// The machine: the next state and the command to carry out. Total.
 pub fn step(mut machine: JobMachine, event: Event) -> (JobMachine, JobCommand) {
     let Some(job) = machine.job.take() else {
@@ -494,6 +562,16 @@ pub enum Done {
         to: Path,
         stamp: crate::Stamp,
     },
+    /// A rename that replaced a file under a permit: it cannot be taken back, and an undo that
+    /// took back what the job created says so (#738).
+    Replaced {
+        to: Path,
+    },
+    /// A folder the job made (not one that was already there).
+    MadeFolder {
+        path: Path,
+        stamp: crate::Stamp,
+    },
 }
 
 fn outcome(entry: JobEntry, done: Event, result: Result<(), FsError>) -> Executed {
@@ -515,9 +593,21 @@ fn outcome_with(entry: JobEntry, done: Event, result: Result<Option<Done>, FsErr
     }
 }
 
-/// Carries out one command through the ports. A copy removes a partial destination when it
-/// fails, which is what the kernel assumes.
+/// Carries out one command through the ports, with no progress watcher: see [`execute_with`].
 pub fn execute<F: Tree + Trash>(fs: &mut F, command: &JobCommand) -> Option<Executed> {
+    execute_with(fs, command, &mut |_, _| true)
+}
+
+/// Carries out one command through the ports. A copy is [`Tree::copy`]: streamed, staged beside
+/// its destination and renamed into place, keeping the mode and times, a link copied as a link,
+/// so a failure or a cancellation leaves the destination absent or, when replacing, as it was
+/// (#1163). `watch` is called with the entry and the bytes of it copied so far, after each
+/// chunk; returning `false` cancels that copy, which then fails with [`FsError::Interrupted`].
+pub fn execute_with<F: Tree + Trash>(
+    fs: &mut F,
+    command: &JobCommand,
+    watch: &mut dyn FnMut(JobEntry, Size) -> bool,
+) -> Option<Executed> {
     Some(match command {
         JobCommand::Copy {
             entry,
@@ -525,20 +615,9 @@ pub fn execute<F: Tree + Trash>(fs: &mut F, command: &JobCommand) -> Option<Exec
             to,
             replace,
         } => {
-            let mode = if *replace {
-                WriteMode::Overwrite
-            } else {
-                WriteMode::CreateNew
-            };
             let result = fs
-                .read(from)
-                .and_then(|bytes| fs.write(to, &bytes, mode))
+                .copy(from, to, *replace, &mut |bytes| watch(*entry, bytes))
                 .map(|_| ());
-            if result.is_err() && !replace {
-                // Whatever was half written is not left behind; if it cannot be removed the
-                // error below is still the first one.
-                if let Err(_cleanup) = fs.remove(to) {}
-            }
             outcome(*entry, Event::Completed(*entry), result)
         }
         JobCommand::Rename {
@@ -557,18 +636,27 @@ pub fn execute<F: Tree + Trash>(fs: &mut F, command: &JobCommand) -> Option<Exec
                 Event::Completed(*entry),
                 fs.rename(from, to, mode).map(|stamp| {
                     // A rename that replaced a file cannot be taken back.
-                    (!*replace).then(|| Done::Renamed {
-                        from: from.clone(),
-                        to: to.clone(),
-                        stamp,
+                    Some(if *replace {
+                        Done::Replaced { to: to.clone() }
+                    } else {
+                        Done::Renamed {
+                            from: from.clone(),
+                            to: to.clone(),
+                            stamp,
+                        }
                     })
                 }),
             )
         }
-        JobCommand::MakeFolder { entry, to } => outcome(
+        JobCommand::MakeFolder { entry, to } => outcome_with(
             *entry,
             Event::Completed(*entry),
-            fs.create_folder(to).map(|_| ()),
+            fs.create_folder(to).map(|made| {
+                Some(Done::MadeFolder {
+                    path: to.clone(),
+                    stamp: made.stamp,
+                })
+            }),
         ),
         JobCommand::Sync { entry, path } => outcome(*entry, Event::Synced(*entry), fs.sync(path)),
         JobCommand::RemoveSource { entry, path } | JobCommand::Unlink { entry, path } => {
@@ -612,6 +700,9 @@ pub struct Run {
     pub done: Vec<Done>,
     /// Whether every entry was resolved (false if a conflict was left unanswered).
     pub finished: bool,
+    /// The one reason the run stopped early because its place was gone: the entry that found
+    /// out, and why. The entries after it were skipped, not tried.
+    pub place_lost: Option<(JobEntry, FsError)>,
 }
 
 /// The dialog's answer to a [`Question`]: the answer, and "do the same for the rest" if ticked.
@@ -620,9 +711,21 @@ pub type Reply = Option<(Answer, Option<Rest>)>;
 /// Drives a machine to the end through the ports. `ask` is the dialog: `None` leaves the
 /// conflict unanswered, and the run ends when nothing else can go on.
 pub fn run<F: Tree + Trash>(
+    machine: JobMachine,
+    fs: &mut F,
+    ask: impl FnMut(&Question) -> Reply,
+) -> Run {
+    run_with(machine, fs, ask, &mut |_, _| true)
+}
+
+/// [`run`] with a watcher of the bytes copied: `watch(entry, bytes_of_it_so_far)` after each
+/// chunk of each file, and `false` cancels the file in flight (it fails with
+/// [`FsError::Interrupted`], and the run goes on to the next entry like any failed entry).
+pub fn run_with<F: Tree + Trash>(
     mut machine: JobMachine,
     fs: &mut F,
     mut ask: impl FnMut(&Question) -> Reply,
+    watch: &mut dyn FnMut(JobEntry, Size) -> bool,
 ) -> Run {
     let mut tape = Tape::default();
     let mut errors = Vec::new();
@@ -630,6 +733,8 @@ pub fn run<F: Tree + Trash>(
     let mut event = Event::Pump;
     let mut idle_in_a_row = 0u32;
     let mut finished = false;
+    let mut place_lost = None;
+    let mut streak = Streak::default();
     // Every entry takes a bounded number of events: a transfer, a sync, a removal, a failure, an
     // answer or two and the pumps between them.
     let budget = machine.info.len().saturating_mul(12).saturating_add(16);
@@ -683,15 +788,23 @@ pub fn run<F: Tree + Trash>(
             | JobCommand::Trash { .. }
             | JobCommand::Unlink { .. }) => {
                 idle_in_a_row = 0;
-                match execute(fs, other) {
+                match execute_with(fs, other, watch) {
                     Some(done) => {
+                        let mut event = done.event;
+                        let streak_says = streak.saw(done.error.as_ref().map(|e| &e.1));
                         if let Some(e) = done.error {
+                            if place_lost.is_none()
+                                && (streak_says || machine.place_gone(fs, e.0, &e.1))
+                            {
+                                event = Event::Lost(e.0);
+                                place_lost = Some(e.clone());
+                            }
                             errors.push(e);
                         }
                         if let Some(what) = done.done {
                             done_log.push(what);
                         }
-                        done.event
+                        event
                     }
                     None => Event::Pump,
                 }
@@ -704,6 +817,7 @@ pub fn run<F: Tree + Trash>(
         errors,
         done: done_log,
         finished,
+        place_lost,
     }
 }
 

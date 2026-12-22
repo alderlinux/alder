@@ -23,10 +23,10 @@ fn record(pid: u32, start: u64, parent: Option<u32>, command: &str, cgroup: &str
         usage: Usage {
             cpu: CpuMicros::new(u64::from(pid) * 10_000),
             memory: Bytes::new(u64::from(pid) * 1024),
-            read: Bytes::new(u64::from(pid) * 7),
-            written: Bytes::new(u64::from(pid) * 11),
-            net_rx: Bytes::new(0),
-            net_tx: Bytes::new(0),
+            read: Some(Bytes::new(u64::from(pid) * 7)),
+            written: Some(Bytes::new(u64::from(pid) * 11)),
+            net_rx: None,
+            net_tx: None,
         },
     }
 }
@@ -60,8 +60,8 @@ fn write_process(root: &Path, r: &ProcRecord, comm: &str) {
         dir.join("io"),
         format!(
             "rchar: 1\nwchar: 2\nsyscr: 3\nsyscw: 4\nread_bytes: {}\nwrite_bytes: {}\n",
-            r.usage.read.get(),
-            r.usage.written.get()
+            r.usage.read.map_or(0, Bytes::get),
+            r.usage.written.map_or(0, Bytes::get)
         ),
     )
     .unwrap();
@@ -149,7 +149,12 @@ fn a_kernel_thread_without_cmdline_or_vmrss_reads_as_its_comm_and_no_memory() {
     let got = ProcFs::new(dir.path()).find(kt.process).unwrap().unwrap();
     assert_eq!(got.command.as_str(), "kthreadd");
     assert_eq!(got.usage.memory, Bytes::new(0));
-    assert_eq!(got.usage.read, Bytes::new(0));
+    assert_eq!(got.usage.read, None, "no io file is absent, not zero");
+    assert_eq!(got.usage.written, None);
+    assert_eq!(
+        got.usage.net_rx, None,
+        "/proc has no per-process network count"
+    );
 }
 
 #[test]
@@ -204,6 +209,20 @@ fn signals_check_the_start_time_first() {
     assert!(!status.success());
 }
 
+#[test]
+fn a_reaped_child_is_gone_and_receives_nothing_through_any_signal() {
+    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let pid = child.id();
+    child.wait().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let ghost = record(pid, 5_000, None, "true", "/x");
+    write_process(dir.path(), &ghost, "true");
+    let mut procfs = ProcFs::new(dir.path());
+    for signal in [Signal::Terminate, Signal::Kill] {
+        assert_eq!(procfs.send(ghost.process, signal), Ok(Delivery::Gone));
+    }
+}
+
 fn write_cgroup(mount: &Path, path: &str, cpu: u64, mem: u64, pids: u32, io: &str) {
     let dir = mount.join(path.trim_start_matches('/'));
     fs::create_dir_all(&dir).unwrap();
@@ -245,8 +264,8 @@ fn cgroupfs_passes_the_conformance_suite_over_a_fixture() {
     let usage = |cpu, mem, read, written| Usage {
         cpu: CpuMicros::new(cpu),
         memory: Bytes::new(mem),
-        read: Bytes::new(read),
-        written: Bytes::new(written),
+        read: Some(Bytes::new(read)),
+        written: Some(Bytes::new(written)),
         ..Usage::ZERO
     };
     let expected = CgroupSnapshot {
@@ -297,4 +316,27 @@ fn the_real_proc_of_the_test_process() {
     // And the attribution of the real system partitions.
     let groups = alder_proc::attribute(&first, &[], &[]).unwrap();
     assert_eq!(groups.total(), first.total());
+}
+
+#[test]
+fn a_cgroup_without_io_stat_has_no_io_and_an_empty_one_has_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    write_cgroup(dir.path(), "/user.slice", 1, 1, 1, "");
+    write_cgroup(dir.path(), "/user.slice/a", 1, 1, 1, "");
+    fs::remove_file(dir.path().join("user.slice").join("a").join("io.stat")).unwrap();
+    let snap = CgroupFs::new(dir.path(), cg("/user.slice"))
+        .snapshot()
+        .unwrap();
+    let a = snap.lookup(&cg("/user.slice/a")).unwrap();
+    assert_eq!(
+        (a.usage.read, a.usage.written),
+        (None, None),
+        "io not delegated: absent"
+    );
+    let top = snap.lookup(&cg("/user.slice")).unwrap();
+    assert_eq!(
+        top.usage.read,
+        Some(Bytes::new(0)),
+        "an empty io.stat is a real zero"
+    );
 }

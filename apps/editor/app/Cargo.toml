@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Alder Editor: the text editor on the desk (scaffold)"
+description = "Alder Editor: a tabbed GtkSourceView window"
 
 [[bin]]
 name = "alder-editor"
@@ -19,9 +19,25 @@ layer = "app"
 fixture = []
 
 [dependencies]
+alder-config = { path = "../../../crates/alder-config" }
+alder-config-gio = { path = "../../../crates/alder-config-gio" }
+sha2 = "0.10"
+alder-fileops = { path = "../../../crates/alder-fileops" }
+alder-fileops-gio = { path = "../../../crates/alder-fileops-gio" }
+alder-search = { path = "../../../crates/alder-search" }
+alder-apps = { path = "../../../crates/alder-apps" }
+groves-core = { path = "../../../crates/core/groves-core" }
+alder-command = { path = "../../../crates/alder-command" }
+alder-theme-bridges = { path = "../../../crates/alder-theme-bridges" }
+alder-tokens = { path = "../../../crates/alder-tokens" }
+alder-view = { path = "../../../crates/alder-view" }
+sourceview5 = "0.11"
 alder-editor-model = { path = "../model" }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 alder-ui = { path = "../../../crates/alder-ui" }
 libadwaita = { version = "0.9", features = ["v1_5"] }
+
+[dev-dependencies]
+tempfile = "3"

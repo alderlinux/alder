@@ -67,7 +67,7 @@ logical, and go down the list.
 | Alder's colours in KDE apps | A generated KDE colour scheme and font in `kdeglobals` | Standard KDE mechanism | Breeze colours. KDE apps are not in the default set after Phase 0 |
 | Window frames of KDE and X11 apps | Alder's KWin decoration: a fork of Breeze's, in C++, because the simpler theme format has no corner radius | Not started. M2 | Breeze's frame in Alder's colours, as in `m1-3` |
 | Wallpaper | KWin draws none without Plasma's shell. Alder's shell draws it as a background layer surface | M1 | A plain colour from the tokens |
-| Lock screen and login | KWin's locker and Plasma Login Manager (Fedora 45's KDE login manager; not SDDM), both themed in QML | Phase 0 gate. Not drawn | The stock screens with Alder's wallpaper |
+| Lock screen and login | KWin's locker and Plasma Login Manager (Fedora 45's KDE login manager; not SDDM), both themed in QML | Phase 0 gate. Drawn in `19` to `19f` | The stock screens with Alder's wallpaper |
 | Overview | A KWin effect written in QML | M2 | KWin's own overview with Alder's colours |
 | Updates page | `bootc status` and `bootc upgrade` over D-Bus or their JSON output | M2 | The toast and the terminal, as in M1 |
 
@@ -86,8 +86,8 @@ image; the generated GTK colours.
 **Not yet:** any of the v3 shell. No launcher, no notifications, no wallpaper, no quick settings, no previews.
 The bar has no design: it is stock GTK widgets in a row.
 
-**Gates not drawn:** the lock screen and login screen themed, a first KWin effect, and the text lab's
-photographs of real screens. They are checked on the reference laptop and recorded with photographs.
+**Gates not drawn:** a first KWin effect, and the text lab's
+photographs of real screens (the lock and login screens are drawn in `19` to `19f`). They are checked on the reference laptop and recorded with photographs.
 
 ### `p0-1-plasma.png`: the image boots, and updates itself
 
@@ -238,7 +238,7 @@ the battery.
 
 ![M1: Groves 0.1](mockups/m1-4-groves-early.png)
 
-Groves ships first, on Flathub, for any distribution. In 0.1 it is a list.
+This early drawing predates the native packaging decision. Flathub distribution is parked.
 
 **Decided after this image was drawn (owner, 10 December 2026): Groves 0.1 ships the cards of the full
 design ([`08-groves.png`](mockups/08-groves.png)), not this list.** The seven points below still apply, read
@@ -247,8 +247,8 @@ effort in 0.1: it works where VS Code and its Dev Containers extension are on th
 where it cannot. Of the "Not yet" line, only export and the grove chip in the shell still hold.
 
 - **S** The window lists every grove with its monogram, name, distribution and state in a word.
-- **S** Each row has Open in Terminal and Open in VS Code, in that order, and a delete button that asks first.
-- **S** Open in Terminal opens Alder Terminal inside that grove; the tab title begins with the grove's name. A stopped
+- **S** Each card has Open terminal and Open VS Code, in that order, and a delete action that asks first.
+- **S** Open terminal opens Alder Terminal inside that grove; the tab title begins with the grove's name. A stopped
   grove is started first, and its row then reads Running.
 - **S** New grove creates one from a short list of distributions and a name.
 - **S** A box that was made with Distrobox appears in the list and can be opened the same way.
@@ -257,7 +257,34 @@ where it cannot. Of the "Not yet" line, only export and the grove chip in the sh
   on the host.
 - Not yet: cards, statistics, updates, export, the detail view, the grove chip in the shell.
 
-**Depends on:** Podman's REST socket and its event stream; Alder Terminal accepting a command to run.
+**Depends on:** Podman's REST socket and its event stream; the grove handoff to Alder Terminal.
+
+### Native Groves windows
+
+Owner-approved on 15 December 2026. These are **designs**, not screenshots. Each pair shows the same
+1440 × 840 window in light and warm charcoal. Use these for the native layout, labels and marks where
+older drawings differ. Keep the seven points above and the other [card states](mockups/08h-groves-states.png).
+The figures and names are examples, not defaults. Never add a reading, action or grove just to match a picture.
+
+#### 08j · [All groves](mockups/08j-groves-overview.png) · [Charcoal](mockups/08j-groves-overview-dark.png)
+
+- **S** The name initial, distribution, state and actions belong to the same grove. The neutral Default marker stays on work when keyboard focus moves to rust-dev. Only the focused card highlights its enabled primary action.
+- **L** Align the header, cards and totals beside the 212 px sidebar. At normal text size, fit two columns at 1260 × 556 with a 16 px gap. Align the four metric cells between cards and aim for 32 px actions. Reflow before clipping.
+
+#### 08k · [First run](mockups/08k-groves-first-run.png) · [Charcoal](mockups/08k-groves-first-run-dark.png)
+
+- **S** Show the Groves icon, explanation, New grove, three starting points and the Podman and Distrobox hint. Omit the empty Groves subgroup.
+- **L** Centre the title, copy and primary action on the same axis. The three distribution tiles have equal widths and separate captions.
+
+#### 08l · [Grove detail](mockups/08l-groves-detail.png) · [Charcoal](mockups/08l-groves-detail-dark.png)
+
+- **S** Group actions with the grove identity. Keep usage, exports, maintenance and properties distinct. No flat zero graph for missing history.
+- **L** Align the resource tiles and two columns with the page edges. Keep numeric values prominent, with limits and check age legible below.
+
+#### 08m · [New grove](mockups/08m-groves-new.png) · [Charcoal](mockups/08m-groves-new-dark.png)
+
+- **S** Keep six choices, another image, name, options and the actual source reference in one sheet. Selection has a check mark distinct from keyboard focus.
+- **L** Use a compact three-by-two grid at full width and a common inset for the sections and footer. Reflow when narrow without hiding controls.
 
 ---
 
@@ -363,7 +390,9 @@ Home backup, drawn from the [RFC](../docs/rfcs/2026-12-12-home-backup.md); examp
 - **S** Finished with files that could not be read: the count is a row that opens the list; the rest was copied.
 - **S** Failed because the drive was removed: says so and that the last backup, with its time, is intact.
 - **S** A drive that cannot be used is refused with the reason (exFAT cannot keep links and permissions) and the way out: Open Disks, or Choose another.
-- **S** A backup this account cannot read, and a setting kept by another tool, use the words of #662: the first says nothing was copied and what to do; the second says which setting did not change and that its file is kept elsewhere, and offers Show in Files.
+- **S** A backup this account cannot read uses the words of #662: it says nothing was copied, names the file or folder it could not read inside the backup (`.config/groves`), says it belongs to another account on the drive, and what to do (open the drive as that account, or change who owns the Alder Backup folder).
+- **S** A setting kept by another tool says which setting did not change and that its file is kept elsewhere, and offers Show in Files.
+- **S** A setting that cannot be saved (its file cannot be written) says which setting did not change and what to check, and offers to open the settings folder.
 
 #### `13f-settings-restore.png`: restoring, four steps in one dialog
 
@@ -455,6 +484,93 @@ Bluetooth, Sharing, Printers and Firmware, drawn in #585 for the services the im
 - **S** Each device with an update shows its name and the versions, what it changes, and Install; "Install all" is the one copper button. An update that needs a restart says it finishes then and that nothing changes until then.
 - **S** The page says when it last looked. With nothing to install it says "Everything is up to date", when it last looked, and Check now, and lists the devices checked.
 - **S** After an update that needs a restart, the device's row (`13t`) says the firmware is ready and offers Restart now.
+
+### Settings, Network, Sound, Displays and Power: `21` to `21j`
+
+Drawn in #1364, in the parts the other Settings pages use. Behaviour follows the draft [Settings RFC](../docs/rfcs/2026-12-22-alder-settings.md). What a page shows agrees with quick settings. Points are `DP-NETWORK-<n>`, `DP-SOUND-<n>`, `DP-DISPLAYS-<n>` and `DP-POWER-<n>`. Copper is a page's one primary action. Example data only. Decisions here are provisional until the owner reviews them.
+
+#### `21-settings-network.png`, `21b-settings-network-password-dark.png`, `21c-settings-network-states.png`: Network
+
+- **S** Wired is first and says whether it is connected, or that no cable is plugged in. Wi-Fi follows under its own switch, then VPN.
+- **S** Each network in range shows its name, its signal in words (strong, good or weak) and a lock if it asks for a password; an open one says it is not encrypted. The connected one is first and says so. "Join a hidden network…" is last.
+- **S** Each VPN shows its kind and state with a switch; "Import a VPN file…" is last.
+- **S** Joining a secured network opens a sheet over the page: the network's name, a masked password field with a way to show it, Cancel, and Join in copper. A wrong password keeps the sheet and says it was not accepted.
+- **S** With Wi-Fi off, one row says so beside the switch. With no Wi-Fi hardware there is no switch: the wired row and a line saying why. A mobile-broadband row shows only when there is a modem.
+- **S** A saved network's page offers Connect automatically, its address and Forget (danger colour). A VPN that would not connect says the service's reason, shows the switch off and offers Try again.
+
+#### `21d-settings-sound.png`, `21e-settings-sound-test-dark.png`: Sound
+
+- **S** Output lists each device with the one in use selected, then its volume (the same value as quick settings) and Test.
+- **S** Input lists each microphone, then its volume and a live level. A headset's microphone says that choosing it switches the headset to calls.
+- **S** "Apps playing sound" has one row per app with its icon and volume, and says "Nothing is playing." when empty.
+- **S** While the test tone plays the page names the speaker it is playing on, Left and Right choose it, and Test reads Stop.
+- **S** With no microphone, Input says so and that one appears when plugged in or connected.
+
+#### `21f-settings-displays.png`, `21g-settings-displays-keep-dark.png`, `21h-settings-displays-one.png`: Displays
+
+- **S** With two displays each is drawn as a small desk in proportion, numbered and named, in the places they sit; dragging moves them; the chosen one has the accent ring. Join or Mirror follows.
+- **S** The chosen display's main-display switch, resolution, scale and refresh rate are below.
+- **S** A change applies at once and asks "Keep these display settings?" over the page, counting down from 15 seconds, with Keep (copper) and Revert. Revert, Escape, closing and the countdown ending put back what was there.
+- **S** With one display there is no arrangement and no Join or Mirror; a built-in one has brightness (the same value as quick settings), and a line says another display appears when plugged in.
+
+#### `21i-settings-power.png`, `21j-settings-power-desktop-dark.png`: Power
+
+- **S** A laptop shows the battery first: percentage, time left and a bar, and the switch for the percentage in the taskbar, off by default.
+- **S** Power mode is one choice of Power saver, Balanced and Performance, each with what it costs; the one in use is the one quick settings names. Only modes the computer offers are listed.
+- **S** "When idle" sets when the screen turns off and when the computer sleeps, on battery and plugged in.
+- **S** The lid row says what closing it does, and that with another display connected it keeps running.
+- **S** A computer without a battery has no battery group, no lid row, one value for each idle setting, and a power button row; its taskbar has no battery glyph.
+
+### Lock screen and login screen: `19` to `19f`
+
+Drawn in #242, as they will be built: the locker takes its screen from the shell package and the login manager from its own theme, so both draw from the tokens and the same parts, and neither can blur the wallpaper (docs/kwin-findings.md). The clock is the one place the brand serif is used on the desk. Points are `DP-19-<n>` and so on; the images use the series after Editor's, `19`.
+
+#### `19-lock-screen.png`: the lock screen, at rest
+
+- **S** The wallpaper is dimmed with the scrim token, not blurred; no windows, bar or notices show.
+- **S** The clock is large, in the brand serif (Fraunces), with the date under it in Inter. Choose their ink for the wallpaper: light-palette brand green over Fen at dawn, pale lettering over dusk and night. Check the dimmed sky under both, not just the card theme.
+- **S** One frost-panel card holds the avatar (the account's initial in the brand colour), the name, one password field and one round unlock arrow.
+- **S** The field has the focus (the copper ring) and the word "Password"; the arrow is dimmed until there is something to send, and the line under says "Type your password to unlock."
+- **S** No power or session controls: they belong to the login screen.
+- **S** The wallpaper is the same picture as the desk's, so nothing flashes between desk and lock.
+
+#### `19b-lock-screen-wrong-dark.png`: a wrong password, in warm charcoal
+
+- **S** The field turns red and a line says "That password is not right. Try again." in the danger text colour; the dots stay and the field keeps its focus.
+- **S** The clock, the name and the card do not move.
+- **S** With two or more keyboard layouts, a layout chip appears at the bottom right with the layout in use.
+- **L** The same screen in warm charcoal: the wallpaper at dusk, the card in the dark frost, the avatar in the soft brand colour.
+- **S** The arrow stays copper, the one primary colour on the screen.
+
+#### `19c-login-screen.png`: the login screen
+
+- **S** It is the lock screen with the same clock, avatar, name, field and arrow, so the two read as one.
+- **S** The session chip sits at the bottom left ("Alder"); the keyboard layout chip, when there are two layouts, beside it.
+- **S** Three round buttons at the bottom right: sleep, restart and shut down, each opens nothing until used.
+- **S** The wallpaper is dimmed the same way; the card is at the same height as on the lock screen.
+- **S** The field's line says "Type your password to unlock." as on the lock screen.
+
+#### `19d-login-screen-dark.png`: Caps Lock and the session menu
+
+- **S** Caps Lock says so in the warning colour before it costs a try.
+- **S** The session chip opens a list above itself: Alder (marked) and Alder, text only.
+- **L** The screen in warm charcoal.
+- **S** The layout chip appears beside the session chip when there is more than one layout.
+
+#### `19e-lock-screen-states.png`: typing, checking, a mistake
+
+- **S** Typing: dots, a caret, "Press Enter to unlock." and the arrow turns copper.
+- **S** Checking: the arrow rests and the line says "Checking…"; nothing else moves.
+- **S** A wrong password: the field's ring and the line turn to the danger colour; a new try replaces the old one.
+- **S** Caps Lock is on: the line is in the warning colour with the warning icon.
+
+#### `19f-login-screen-controls.png`: session, layout, power, and what a theme cannot change
+
+- **S** The session list shows Alder (marked) and Alder, text only.
+- **S** The layout list shows each layout, the one in use marked; the chip is shown only with more than one.
+- **S** Sleep, restart and shut down are named in their list; nothing happens until one is chosen.
+- **S** The wallpaper is dimmed and not blurred; it is one still picture.
+- **S** The lock screen and login screen show the same card, so nothing flashes between them; power and sessions are the login manager's and the lock screen has neither.
 
 ### `m2-3-maximised.png`: a maximised window
 
@@ -713,7 +829,7 @@ Numbers in the images are example data for one story: a 12-core laptop with 32 G
 - **S** One headline says what is happening; when nothing is working hard it says "Everything's running
   smoothly" and nothing else is raised.
 - **S** Four tiles: Processor, Memory, Graphics, Network. Each has its figure, one line of detail and a chart of the
-  last minute; Memory has a stacked bar of Apps, Groves and System instead.
+  last minute; Memory has a stacked bar of Apps, Groves and System instead. Use `ink-2` for the resource name and the accompanying temperature, capacity or connection.
 - **S** "Using the most" lists six apps and groves by use, with processor and memory beside bars; "Groves" shows
   each running grove against its limits, and "Open Groves" opens Groves.
 - **S** "This laptop" lists storage, temperature and battery on three rows.
@@ -871,7 +987,7 @@ Images `15` to `15u` in [`mockups/`](mockups). Light is the hero; the dark ones 
 #### `15b-files-project-list.png`: a project
 
 - **S** A folder that is a git checkout shows a project row above its files: branch, commits ahead, the changed and new counts, the last commit's age.
-- **S** The row offers Open in Terminal, Open in VS Code and a split button for each running grove. Nothing else is offered there.
+- **S** The row offers Open in Terminal, Open in VS Code and a split button for each running grove. Nothing else is offered there. When space is tight, use **Terminal** and **VS Code** with the full names in tooltips and accessibility labels. If the group still does not fit, move it below the summary. Keep both halves of the split button, including the chevron and their focus rings, inside the row. The design does not establish which destinations are available for a host folder ([#928](https://github.com/alderlinux/alder/issues/928)).
 - **S** Each file has a git badge: M changed (ochre), A or U new (moss), D deleted (clay); a folder with changes inside shows a dot.
 - **S** A path ignored by git is greyed and says why. Tabs share the width; the current one has a close button.
 - **S** The details pane previews the file, names it, offers Open in the default app, star, share and more, and states the git change with its diff.
@@ -1082,6 +1198,38 @@ Drawn in #452, the series continuing Files after `15z` (the single letters ran o
 - **S** It keeps what it could extract and says how many files came out of how many, and where they are.
 - **S** The files that could not be read are counted, with a sentence on what to do (download it again, or ask for a new copy).
 - **L** Show the files opens the folder; Close is the one copper button.
+
+#### Connect to server: the trust questions, `20` to `20f`
+
+Drawn in #851, over the Network page the Connect dialog (`15n`) was opened from. Light is `20` to `20c`; the same three questions in warm charcoal are `20d` to `20f`. **Owner approval of these images is pending.** The questions come before any password and before a listing. The words state the choice and never justify it.
+
+#### `20-files-trust-new-host.png`: a computer Files has not met
+
+- **S** The dialog names the computer and where it is (name, address, port) and the kind of key, and gives the key's SHA256 fingerprint as text that can be selected, with a Copy button.
+- **S** There are three answers: Cancel, Always trust and Connect; Connect is the one copper button. A line says what each of the two that proceed does: Connect trusts for this visit only, Always trust remembers the key and says if it ever changes.
+- **S** Nothing is sent to the computer, and no password is asked, until an answer is chosen.
+
+#### `20b-files-trust-key-changed.png`: the key has changed
+
+- **S** The first line says plainly that the key has changed. A band gives the usual harmless cause (the computer was reinstalled or its keys renewed) and the other one (a different computer is answering), and says to cancel and ask if the change was not expected.
+- **S** The fingerprint Files remembers, with the date it was first seen, and the one the computer shows now are both shown, apart, each selectable; the new one can be copied.
+- **S** The warning is the warn colour on the icon and the band, not red, and there is no alarm wording.
+- **S** No button is the default and none is copper. Cancel stands apart from the two that proceed, Connect once and Replace the saved key.
+
+#### `20c-files-trust-certificate.png`: a certificate that is not trusted
+
+- **S** The dialog says who the server claims to be, who signed its certificate (or that it signed its own), until when it is valid and its address and port.
+- **S** The first line says Files cannot check the server and the sentence under it says why: nobody this computer trusts signed the certificate.
+- **S** The SHA256 fingerprint is shown as selectable text with a Copy button.
+- **S** The answers and what they do are those of `20`: Cancel, Always trust, Connect (copper).
+
+#### `20d-files-trust-new-host-dark.png`, `20e-files-trust-key-changed-dark.png`, `20f-files-trust-certificate-dark.png`
+
+Each is the same question as its light image, in warm charcoal.
+
+- **S** The content and the answers are those of `20`, `20b` and `20c` respectively, with no copper button in `20e`.
+- **S** The fingerprints stay in the mono face, selectable, on a raised ground.
+- **L** The warn band of `20e` and the lock of `20f` keep their contrast; copper marks only Connect in `20d` and `20f`.
 
 **Decided (owner, 12 December 2026; images from #409, PR #434, accepted as drawn):**
 

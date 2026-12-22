@@ -3,7 +3,8 @@
 use std::io::Read;
 
 use alder_fileops::{
-    Comparison, ContentHash, Entry, EntryKind, FsError, Path, RenameMode, Stamp, Tree, WriteMode,
+    COPY_CHUNK, Comparison, ContentHash, Entry, EntryKind, FsError, Path, RenameMode, Size, Stamp,
+    Tree, WriteMode,
 };
 use gio::prelude::*;
 
@@ -15,9 +16,29 @@ use crate::error::map;
 pub struct GioFs {
     cancellable: gio::Cancellable,
     home_trash: Option<std::path::PathBuf>,
+    groves: Option<std::path::PathBuf>,
+    lost: crate::servers::LostPlaces,
+    /// Folders already swept of dead writers' staged copies by this adapter.
+    swept: std::collections::BTreeSet<Path>,
 }
 
 impl GioFs {
+    /// Removes the staged copies in `dir` that a killed or crashed copy left, and only those:
+    /// a file whose whole name is one [`alder_fileops::StageId`] writes, whose writer ran on this
+    /// boot in this PID namespace and is gone now, and that is the person's own plain file or
+    /// link. Anything else (a similar name, a running writer, another boot or machine) stays.
+    /// Returns how many were removed. [`copy`](Tree::copy) does this once per folder.
+    pub fn sweep_staged(&mut self, dir: &Path) -> usize {
+        match (crate::staged::me(), self.guard(dir)) {
+            (Some(here), Ok(())) => crate::staged::sweep(
+                std::path::Path::new(&dir.to_string()),
+                &here,
+                crate::details::my_uid(),
+            ),
+            _ => 0,
+        }
+    }
+
     pub fn new() -> GioFs {
         GioFs::default()
     }
@@ -30,7 +51,38 @@ impl GioFs {
         GioFs {
             cancellable: gio::Cancellable::new(),
             home_trash: Some(dir),
+            groves: None,
+            lost: crate::servers::LostPlaces::default(),
+            swept: std::collections::BTreeSet::new(),
         }
+    }
+
+    /// An adapter that reads grove Trashes under `root` (`<root>/<name>/.local/share/Trash`)
+    /// instead of `~/Groves`. Tests use it.
+    #[must_use]
+    pub fn with_groves_root(mut self, root: std::path::PathBuf) -> GioFs {
+        self.groves = Some(root);
+        self
+    }
+
+    /// The places whose connection dropped, shared with [`crate::GioServers`]: every call below
+    /// one answers [`FsError::Disconnected`].
+    pub fn lost_places(&self) -> crate::servers::LostPlaces {
+        self.lost.clone()
+    }
+
+    pub(crate) fn guard(&self, path: &Path) -> Result<(), FsError> {
+        match self.lost.under(path) {
+            Some(place) => Err(FsError::Disconnected(place)),
+            None => Ok(()),
+        }
+    }
+
+    /// The folder that holds every grove's home.
+    pub(crate) fn groves_root(&self) -> std::path::PathBuf {
+        self.groves
+            .clone()
+            .unwrap_or_else(|| glib::home_dir().join("Groves"))
     }
 
     pub(crate) fn home_trash(&self) -> std::path::PathBuf {
@@ -53,6 +105,10 @@ impl GioFs {
     /// Clears a cancellation.
     pub fn reset(&mut self) {
         self.cancellable = gio::Cancellable::new();
+    }
+
+    pub(crate) fn cancellable_is_cancelled(&self) -> bool {
+        self.cancellable.is_cancelled()
     }
 
     pub(crate) fn token(&self) -> Option<&gio::Cancellable> {
@@ -78,9 +134,11 @@ impl GioFs {
             return Ok(());
         }
         let info = self.query(&parent)?;
-        match convert::entry(&info).map(|e| e.kind) {
-            Some(EntryKind::Folder) => Ok(()),
-            Some(EntryKind::File | EntryKind::Link) | None => Err(FsError::NotAFolder(parent)),
+        // The type, not the entry: the root of a mounted share is named "/", which is no entry.
+        if info.file_type() == gio::FileType::Directory {
+            Ok(())
+        } else {
+            Err(FsError::NotAFolder(parent))
         }
     }
 
@@ -95,7 +153,7 @@ impl GioFs {
 
     fn free_space(&self, path: &Path) -> Option<u64> {
         let info = convert::file(path)
-            .query_filesystem_info("filesystem:free", self.token())
+            .query_filesystem_info("filesystem::free", self.token())
             .ok()?;
         info.has_attribute("filesystem::free")
             .then(|| info.attribute_uint64("filesystem::free"))
@@ -123,17 +181,23 @@ impl Canceller {
     pub fn cancel(&self) {
         self.0.cancel();
     }
+
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.0.is_cancelled()
+    }
 }
 
 impl Tree for GioFs {
     fn list(&self, dir: &Path) -> Result<Vec<Entry>, FsError> {
+        self.guard(dir)?;
         let info = if dir.is_root() {
             None
         } else {
             Some(self.query(dir)?)
         };
+        // The type, not the entry: the root of a mounted share is named "/", which is no entry.
         if let Some(info) = info
-            && convert::entry(&info).map(|e| e.kind) != Some(EntryKind::Folder)
+            && info.file_type() != gio::FileType::Directory
         {
             return Err(FsError::NotAFolder(dir.clone()));
         }
@@ -156,6 +220,7 @@ impl Tree for GioFs {
     }
 
     fn stat(&self, path: &Path) -> Result<Entry, FsError> {
+        self.guard(path)?;
         if path.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -164,6 +229,7 @@ impl Tree for GioFs {
     }
 
     fn read(&self, path: &Path) -> Result<Vec<u8>, FsError> {
+        self.guard(path)?;
         if self.stat(path)?.kind != EntryKind::File {
             return Err(FsError::NotAFile(path.clone()));
         }
@@ -174,6 +240,7 @@ impl Tree for GioFs {
     }
 
     fn create_folder(&mut self, path: &Path) -> Result<Entry, FsError> {
+        self.guard(path)?;
         if path.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -185,6 +252,7 @@ impl Tree for GioFs {
     }
 
     fn write(&mut self, path: &Path, data: &[u8], mode: WriteMode) -> Result<Stamp, FsError> {
+        self.guard(path)?;
         if path.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -232,16 +300,180 @@ impl Tree for GioFs {
         Ok(stamp)
     }
 
-    fn sync(&mut self, path: &Path) -> Result<(), FsError> {
-        let entry = self.stat(path)?;
+    fn create_like(&mut self, path: &Path, data: &[u8], like: &Path) -> Result<Stamp, FsError> {
+        self.guard(path)?;
+        self.guard(like)?;
+        if path.is_root() {
+            return Err(FsError::IsRoot);
+        }
+        if self.cancellable_is_cancelled() {
+            return Err(FsError::Interrupted);
+        }
+        self.parent_folder(path)?;
+        let model = self.stat(like)?;
+        if model.kind != EntryKind::File {
+            return Err(FsError::NotAFile(like.clone()));
+        }
+        if self.exists(path)?.is_some() {
+            return Err(FsError::Exists(path.clone()));
+        }
         let target = std::path::PathBuf::from(path.to_string());
-        let opened = std::fs::File::open(&target);
-        let file = opened.map_err(|e| io_error(&e, path))?;
-        let _ = entry;
-        file.sync_all().map_err(|e| io_error(&e, path))
+        let made = make_like(&target, data, &std::path::PathBuf::from(like.to_string()));
+        if let Err(e) = made {
+            // A partial new file is not left behind, but a file that was already there is not ours.
+            let taken =
+                matches!(&e, Made::Io(io) if io.kind() == std::io::ErrorKind::AlreadyExists);
+            if !taken && let Err(_cleanup) = std::fs::remove_file(&target) {}
+            return Err(match e {
+                Made::Wider => FsError::PermissionDenied(path.clone()),
+                Made::Cancelled => FsError::Interrupted,
+                Made::Io(e) => match e.kind() {
+                    std::io::ErrorKind::StorageFull => FsError::NoSpace(path.clone()),
+                    std::io::ErrorKind::AlreadyExists => FsError::Exists(path.clone()),
+                    _ => io_error(&e, path),
+                },
+            });
+        }
+        let mut stamp = self.stat(path)?.stamp;
+        stamp.hash = Some(ContentHash::of(data.iter().copied()));
+        Ok(stamp)
+    }
+
+    fn copy(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        replace: bool,
+        progress: &mut dyn FnMut(Size) -> bool,
+    ) -> Result<Stamp, FsError> {
+        self.guard(from)?;
+        self.guard(to)?;
+        if from.is_root() || to.is_root() {
+            return Err(FsError::IsRoot);
+        }
+        let source = self.stat(from)?;
+        if source.kind == EntryKind::Folder {
+            return Err(FsError::NotAFile(from.clone()));
+        }
+        self.parent_folder(to)?;
+        if from == to {
+            return Err(FsError::Exists(to.clone()));
+        }
+        match self.exists(to)? {
+            None => {}
+            Some(_) if !replace => return Err(FsError::Exists(to.clone())),
+            Some(there) if there.kind == EntryKind::Folder => {
+                return Err(FsError::NotAFile(to.clone()));
+            }
+            Some(_) => {}
+        }
+        // The whole new file is staged beside the old one, so it must fit beside it.
+        if let Some(free) = self.free_space(to)
+            && source.size.bytes() > free
+        {
+            return Err(FsError::NoSpace(to.clone()));
+        }
+        let (Some(parent), Some(name)) = (to.parent(), to.name()) else {
+            return Err(FsError::IsRoot);
+        };
+        let origin = std::path::PathBuf::from(from.to_string());
+        if self.swept.insert(parent.clone()) {
+            self.sweep_staged(&parent);
+        }
+        let here = crate::staged::me();
+        let mut staged = None;
+        for attempt in 0..16u32 {
+            // Without `/proc` the name carries no identity and is never swept.
+            let text = match &here {
+                Some(id) => id.name(name.as_str(), attempt),
+                None => format!(".{name}.alder-copy-{attempt}"),
+            };
+            let Ok(stage_name) = alder_fileops::Name::new(&text) else {
+                return Err(FsError::Io);
+            };
+            let stage = parent.join(&stage_name);
+            let real = std::path::PathBuf::from(stage.to_string());
+            let canceller = self.canceller();
+            let cancelled = move || canceller.is_cancelled();
+            match copy_to_stage(&origin, &real, progress, &cancelled) {
+                Ok(()) => {
+                    staged = Some(stage);
+                    break;
+                }
+                Err(Made::Io(e)) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    // A leftover of an earlier cut: it is not ours to remove.
+                }
+                Err(e) => {
+                    if let Err(_cleanup) = std::fs::remove_file(&real) {}
+                    return Err(match e {
+                        Made::Wider => FsError::PermissionDenied(to.clone()),
+                        Made::Cancelled => FsError::Interrupted,
+                        Made::Io(e) => match e.kind() {
+                            std::io::ErrorKind::StorageFull => FsError::NoSpace(to.clone()),
+                            _ => io_error(&e, from),
+                        },
+                    });
+                }
+            }
+        }
+        let Some(stage) = staged else {
+            return Err(FsError::Exists(to.clone()));
+        };
+        let mode = if replace {
+            RenameMode::ReplaceFile
+        } else {
+            RenameMode::NoReplace
+        };
+        let done = self
+            .sync(&stage)
+            .and_then(|()| self.rename(&stage, to, mode));
+        match done {
+            Ok(stamp) => Ok(stamp),
+            Err(e) => {
+                if e != FsError::Interrupted
+                    && let Err(_cleanup) = std::fs::remove_file(stage.to_string())
+                {}
+                Err(e)
+            }
+        }
+    }
+
+    fn sync(&mut self, path: &Path) -> Result<(), FsError> {
+        self.guard(path)?;
+        self.stat(path)?;
+        let target = std::path::PathBuf::from(path.to_string());
+        // The file (or folder) itself, then the folder that holds it: a new name is durable
+        // only once its folder is (#849).
+        let flush = |what: &std::path::Path| {
+            match std::fs::File::open(what).and_then(|f| f.sync_all()) {
+                Ok(()) => Ok(()),
+                // A place without a flush call (a network share through gvfs-fuse): what was
+                // written there is acknowledged by the server when the write returns.
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::Unsupported | std::io::ErrorKind::InvalidInput
+                    ) =>
+                {
+                    Ok(())
+                }
+                Err(e) => Err(io_error(&e, path)),
+            }
+        };
+        // A link has no data of its own to flush (opening it would follow it, perhaps to
+        // nothing): only the folder that holds its name.
+        if !std::fs::symlink_metadata(&target).is_ok_and(|m| m.file_type().is_symlink()) {
+            flush(&target)?;
+        }
+        match target.parent() {
+            Some(parent) => flush(parent),
+            None => Ok(()),
+        }
     }
 
     fn rename(&mut self, from: &Path, to: &Path, mode: RenameMode) -> Result<Stamp, FsError> {
+        self.guard(from)?;
+        self.guard(to)?;
         if from.is_root() || to.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -281,6 +513,7 @@ impl Tree for GioFs {
     }
 
     fn remove(&mut self, path: &Path) -> Result<(), FsError> {
+        self.guard(path)?;
         if path.is_root() {
             return Err(FsError::IsRoot);
         }
@@ -291,6 +524,8 @@ impl Tree for GioFs {
     }
 
     fn compare(&self, a: &Path, b: &Path) -> Result<Comparison, FsError> {
+        self.guard(a)?;
+        self.guard(b)?;
         let (left, right) = (self.stat(a)?, self.stat(b)?);
         for (entry, path) in [(&left, a), (&right, b)] {
             if entry.kind != EntryKind::File {
@@ -343,5 +578,158 @@ fn io_error(error: &std::io::Error, path: &Path) -> FsError {
         std::io::ErrorKind::PermissionDenied => FsError::PermissionDenied(path.clone()),
         std::io::ErrorKind::Interrupted => FsError::Interrupted,
         _ => FsError::Io,
+    }
+}
+
+enum Made {
+    /// The volume has no permission bits and gave a file wider than the one it replaces.
+    Wider,
+    /// The caller (or the adapter's cancel switch) stopped the copy.
+    Cancelled,
+    Io(std::io::Error),
+}
+
+impl From<std::io::Error> for Made {
+    fn from(e: std::io::Error) -> Made {
+        Made::Io(e)
+    }
+}
+
+/// Creates `target` private, gives it `like`'s group and extended attributes, then its access
+/// bits, and returns it with the full mode to restore once the bytes are in. Nothing has been
+/// written when this returns: the file is never wider than `like`.
+fn open_like(
+    target: &std::path::Path,
+    like: &std::path::Path,
+) -> Result<(std::fs::File, u32), Made> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+
+    let model = std::fs::symlink_metadata(like)?;
+    let wanted = model.permissions().mode() & 0o7777;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(target)?;
+    // The group first: giving a file away clears its set-id bits, so the mode comes last. A
+    // group the person is not in is refused by the system and the file keeps the folder's.
+    if let Err(_not_ours) = std::os::unix::fs::fchown(&file, None, Some(model.gid())) {}
+    copy_attributes(like, target);
+    let current = file.metadata()?.permissions().mode() & 0o7777;
+    if current != wanted {
+        let set = file.set_permissions(std::fs::Permissions::from_mode(wanted & 0o777));
+        let now = file.metadata()?.permissions().mode() & 0o7777;
+        match set {
+            Ok(()) => {}
+            // A volume with no permission bits: acceptable only if it is no wider.
+            Err(_) if now & !wanted & 0o777 == 0 => {}
+            Err(e) => return Err(Made::Io(e)),
+        }
+        if now & !wanted & 0o777 != 0 {
+            return Err(Made::Wider);
+        }
+    }
+    Ok((file, wanted))
+}
+
+/// A write by an ordinary user clears the set-id bits; they widen nobody's access, so they come
+/// back once the bytes are in (the access bits were right before the first byte).
+fn restore_mode(file: &std::fs::File, wanted: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    if wanted & 0o7000 != 0 && file.metadata()?.permissions().mode() & 0o7777 != wanted {
+        file.set_permissions(std::fs::Permissions::from_mode(wanted))?;
+    }
+    Ok(())
+}
+
+/// Creates `target` like `like`, then writes `data`.
+fn make_like(target: &std::path::Path, data: &[u8], like: &std::path::Path) -> Result<(), Made> {
+    use std::io::Write;
+    let (mut file, wanted) = open_like(target, like)?;
+    file.write_all(data)?;
+    file.flush()?;
+    restore_mode(&file, wanted)?;
+    Ok(())
+}
+
+/// Copies the file or link `from` to the new name `stage`, in chunks of [`COPY_CHUNK`], keeping
+/// its mode, group, extended attributes and modification time. `progress` gets the bytes so far
+/// after each chunk; `false` stops. A link is made again as a link.
+fn copy_to_stage(
+    from: &std::path::Path,
+    stage: &std::path::Path,
+    progress: &mut dyn FnMut(Size) -> bool,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(), Made> {
+    use std::io::{Read, Write};
+    let model = std::fs::symlink_metadata(from)?;
+    if model.file_type().is_symlink() {
+        std::os::unix::fs::symlink(std::fs::read_link(from)?, stage)?;
+        let mtime = model.modified()?;
+        let since = mtime
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        // A link's own time, where the system can set it (utimensat without following).
+        if let Err(_unsupported) = gio::File::for_path(stage).set_attribute_uint64(
+            "time::modified",
+            since,
+            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+            gio::Cancellable::NONE,
+        ) {}
+        return if progress(Size::new(0)) {
+            Ok(())
+        } else {
+            Err(Made::Cancelled)
+        };
+    }
+    let mut source = std::fs::File::open(from)?;
+    let (mut out, wanted) = open_like(stage, from)?;
+    let mut buffer = vec![0u8; usize::try_from(COPY_CHUNK).unwrap_or(1 << 20)];
+    let mut copied: u64 = 0;
+    loop {
+        if cancelled() {
+            return Err(Made::Cancelled);
+        }
+        let n = source.read(&mut buffer)?;
+        let Some(chunk) = buffer.get(..n).filter(|c| !c.is_empty()) else {
+            break;
+        };
+        out.write_all(chunk)?;
+        copied = copied.saturating_add(u64::try_from(n).unwrap_or(0));
+        if !progress(Size::new(copied)) {
+            return Err(Made::Cancelled);
+        }
+    }
+    if copied == 0 && !progress(Size::new(0)) {
+        return Err(Made::Cancelled);
+    }
+    out.flush()?;
+    restore_mode(&out, wanted)?;
+    out.set_modified(model.modified()?)?;
+    Ok(())
+}
+
+/// Copies the extended attributes of `from` to `to`, as far as the person may set them.
+fn copy_attributes(from: &std::path::Path, to: &std::path::Path) {
+    let source = gio::File::for_path(from);
+    let Ok(info) = source.query_info(
+        "xattr::*,xattr-sys::*",
+        gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+        gio::Cancellable::NONE,
+    ) else {
+        return;
+    };
+    let dest = gio::File::for_path(to);
+    for name in info.list_attributes(None) {
+        let Some(value) = info.attribute_string(&name) else {
+            continue;
+        };
+        // A label or attribute the system refuses to carry over is dropped.
+        if let Err(_refused) = dest.set_attribute_string(
+            &name,
+            &value,
+            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+            gio::Cancellable::NONE,
+        ) {}
     }
 }

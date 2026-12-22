@@ -1,5 +1,8 @@
-//! `groves run` and `groves enter` against a real grove. Needs rootless Podman
-//! and network: `cargo test -p groves --test cli -- --ignored`.
+//! `groves run` and `groves enter` against a real grove, through the one service (#960): a
+//! private `dbus-daemon` whose activation directory starts `groves --gapplication-service` with
+//! no display. Needs rootless Podman, `dbus-daemon` and network, and no other Groves running for
+//! this user (the service takes the runtime lock):
+//! `cargo test -p groves --test cli -- --ignored`.
 
 use groves_core::definition::{Definition, Options};
 use groves_engine::{Engine, Paths};
@@ -20,7 +23,7 @@ fn run_and_enter_work_without_a_podman_program() {
         config_dir: root.join("config/groves"),
         home: home.clone(),
     };
-    let engine = Engine::connect(paths, None).expect("connect");
+    let engine = Engine::connect(paths.clone(), None).expect("connect");
     let name = format!("groves-test-cli-{}", std::process::id());
     let def = Definition {
         id: GroveId::parse("c11c11c11c11c11c11c11c11c11c11c1").unwrap(),
@@ -29,14 +32,68 @@ fn run_and_enter_work_without_a_podman_program() {
         options: Options::default(),
         adopted: false,
     };
+    // A grove Groves made: the service manages it by its definition and its identity label.
+    groves_engine::save_definitions(&paths, std::slice::from_ref(&def)).unwrap();
     engine
         .create(&def, &AtomicBool::new(false), &mut |_, _| {})
         .expect("create");
+    let bin = env!("CARGO_BIN_EXE_groves");
+    // The bus starts the service with no display, as it does over SSH.
+    let services = root.join("services");
+    std::fs::create_dir_all(&services).unwrap();
+    std::fs::write(
+        services.join("dev.alderlinux.Groves.service"),
+        format!("[D-BUS Service]\nName=dev.alderlinux.Groves\nExec={bin} --gapplication-service\n"),
+    )
+    .unwrap();
+    let socket = root.join("bus.sock");
+    let config = root.join("bus.conf");
+    std::fs::write(
+        &config,
+        format!(
+            "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\" \
+             \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n\
+             <busconfig><type>session</type><keep_umask/><listen>unix:path={}</listen>\
+             <auth>EXTERNAL</auth><servicedir>{}</servicedir>\
+             <policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/>\
+             <allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>",
+            socket.display(),
+            services.display()
+        ),
+    )
+    .unwrap();
+    let mut daemon = Command::new("dbus-daemon")
+        .arg("--nofork")
+        .arg(format!("--config-file={}", config.display()))
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env("HOME", &home)
+        .env("XDG_DATA_HOME", root.join("data"))
+        .env("XDG_CONFIG_HOME", root.join("config"))
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}", socket.display()),
+        )
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("dbus-daemon");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !socket.exists() {
+        assert!(std::time::Instant::now() < end, "the bus did not come up");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     let result = std::panic::catch_unwind(|| {
-        let bin = env!("CARGO_BIN_EXE_groves");
         // The empty PATH proves no `podman` program is needed.
         let base = |c: &mut Command| {
             c.env("HOME", &home)
+                .env_remove("DISPLAY")
+                .env_remove("WAYLAND_DISPLAY")
+                .env("XDG_DATA_HOME", root.join("data"))
+                .env("XDG_CONFIG_HOME", root.join("config"))
+                .env(
+                    "DBUS_SESSION_BUS_ADDRESS",
+                    format!("unix:path={}", socket.display()),
+                )
                 .env("PATH", "")
                 .env("TERM", "xterm")
                 .stdout(Stdio::piped())
@@ -75,6 +132,8 @@ fn run_and_enter_work_without_a_podman_program() {
         assert!(text.contains("in-2"), "{text:?}");
         assert_eq!(out.status.code(), Some(5), "{text:?}");
     });
+    let _ = daemon.kill();
+    let _ = daemon.wait();
     let _ = engine.remove(&name);
     let _ = std::fs::remove_dir_all(&root);
     result.unwrap();

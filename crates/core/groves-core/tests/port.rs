@@ -212,3 +212,122 @@ fn an_absent_service_is_unavailable_everywhere_and_requests_are_recorded() {
         "Groves is not available: x"
     );
 }
+
+mod resources {
+    use super::*;
+    use groves_core::port::{ContainerCgroup, GroveResources, MilliCores, Resources};
+    use std::cell::RefCell;
+    use std::num::NonZeroU64;
+    use std::rc::Rc;
+
+    #[test]
+    fn gr1_the_fake_passes_the_resources_conformance() {
+        assert_eq!(conformance::resources(&fake()), Ok(()));
+        assert_eq!(
+            conformance::resources(&FakeGroves::new("/home/u/Groves", &[])),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn gr2_only_a_running_grove_has_a_cgroup_and_the_rows_follow_list() {
+        let g = fake();
+        let rows = g.resources().expect("rows");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].name, name("rust"));
+        assert!(rows[0].cgroup.is_some());
+        assert_eq!(rows[1].name, name("go"));
+        assert!(rows[1].cgroup.is_none());
+        g.start(&name("go")).expect("start");
+        assert!(g.resources().expect("rows")[1].cgroup.is_some());
+        g.remove(&name("rust"));
+        let rows = g.resources().expect("rows");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, name("go"));
+    }
+
+    /// GR5: a change of cgroup or limits is announced with the new row; nothing else is.
+    #[test]
+    fn gr5_a_change_of_cgroup_or_limits_is_announced_with_the_new_row() {
+        let g = fake();
+        let seen: Rc<RefCell<Vec<Resources>>> = Rc::default();
+        let sink = Rc::clone(&seen);
+        let sub = g.watch_resources(Box::new(move |r| sink.borrow_mut().push(r.clone())));
+
+        g.start(&name("go")).expect("start");
+        assert_eq!(seen.borrow().len(), 1);
+        assert!(seen.borrow()[0].cgroup.is_some());
+
+        // The same state again changes nothing.
+        g.set_state(&name("go"), GroveState::Running, None);
+        assert_eq!(seen.borrow().len(), 1);
+
+        g.set_limits(&name("go"), MilliCores::new(6000), NonZeroU64::new(8 << 30));
+        assert_eq!(seen.borrow().len(), 2);
+        let last = seen.borrow()[1].clone();
+        assert_eq!(last.cpu_limit.map(MilliCores::get), Some(6000));
+        assert_eq!(last.memory_limit.map(NonZeroU64::get), Some(8 << 30));
+
+        g.stop(&name("go")).expect("stop");
+        assert_eq!(seen.borrow().len(), 3);
+        assert!(seen.borrow()[2].cgroup.is_none());
+
+        drop(sub);
+        g.start(&name("go")).expect("start");
+        assert_eq!(
+            seen.borrow().len(),
+            3,
+            "a dropped subscription hears nothing"
+        );
+    }
+
+    #[test]
+    fn an_absent_service_is_unavailable() {
+        assert!(matches!(
+            FakeGroves::unavailable().resources(),
+            Err(PortError::Unavailable(_))
+        ));
+    }
+
+    #[test]
+    fn gr4_the_wire_says_none_as_empty_and_zero() {
+        let r = Resources::from_wire("rust", "", 0, 0).expect("row");
+        assert!(r.cgroup.is_none() && r.cpu_limit.is_none() && r.memory_limit.is_none());
+        assert_eq!(r.to_wire(), ("rust".to_owned(), String::new(), 0, 0));
+        let r = Resources::from_wire("rust", "/a/b.scope", 1500, 1 << 30).expect("row");
+        assert_eq!(
+            r.to_wire(),
+            ("rust".to_owned(), "/a/b.scope".to_owned(), 1500, 1 << 30)
+        );
+        assert!(Resources::from_wire("Not A Name", "", 0, 0).is_err());
+        assert!(Resources::from_wire("rust", "relative/path", 0, 0).is_err());
+    }
+
+    proptest! {
+        /// GR2, the parser: a path is accepted exactly when it is absolute, has no empty segment
+        /// and no NUL; and what is accepted reads back as it was given.
+        #[test]
+        fn gr2_a_cgroup_is_absolute_with_no_empty_segment(text in "[a-z/.\\x00-]{0,24}") {
+            let expected = text.strip_prefix('/').is_some_and(|rest| {
+                !rest.is_empty() && !text.contains('\0') && rest.split('/').all(|s| !s.is_empty())
+            });
+            match ContainerCgroup::parse(&text) {
+                Ok(c) => {
+                    prop_assert!(expected);
+                    prop_assert_eq!(c.as_str(), text.as_str());
+                }
+                Err(_) => prop_assert!(!expected),
+            }
+        }
+
+        /// Zero is no limit; anything else is a limit that reads back.
+        #[test]
+        fn gr4_a_limit_of_zero_is_none_and_the_rest_round_trip(cpu in any::<u32>(), mem in any::<u64>()) {
+            let r = Resources::from_wire("rust", "", cpu, mem).expect("row");
+            prop_assert_eq!(r.cpu_limit.is_none(), cpu == 0);
+            prop_assert_eq!(r.memory_limit.is_none(), mem == 0);
+            let wire = r.to_wire();
+            prop_assert_eq!((wire.2, wire.3), (cpu, mem));
+        }
+    }
+}

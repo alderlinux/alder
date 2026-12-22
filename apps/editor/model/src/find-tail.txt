@@ -1,0 +1,97 @@
+    }
+
+    /// Restore the active window through the ordinary event path.
+    fn from_snapshot(snapshot: Snapshot, pinned: &[AppId]) -> Self {
+        let mut bar = Self::new(pinned);
+        for window in snapshot.windows {
+            bar.windows.insert(window.id, window);
+        }
+        let selected = snapshot.selected;
+        bar.apply(CompositorEvent::Focused {
+            id: selected,
+        });
+
+        // Old handles have no effect, just as on a live update.
+        bar
+    }
+
+    /// Each pinned app has a place even on an empty workspace.
+    /// Put groups for the remaining apps after the pins, in order.
+    pub fn visible(&self, workspace: WorkspaceId) -> Vec<Slot> {
+        let mut groups = self.group_by_app(workspace);
+        let mut result = Vec::new();
+
+        for app in &self.pinned {
+            let button = groups.shift_remove(app)
+                .unwrap_or(Slot::Pin(*app));
+            result.push(button);
+        }
+
+        result.extend(groups.into_values());
+        result
+    }
+
+    /// Group just the windows on this workspace.
+    fn group_by_app(&self, workspace: WorkspaceId) -> IndexMap<AppId, Slot> {
+        let mut slots = IndexMap::new();
+        for (id, window) in &self.windows {
+            if window.workspace != workspace {
+                continue;
+            }
+            let entry = slots.entry(window.app).or_insert_with(|| Slot::Group {
+                app: window.app,
+                windows: Vec::new(),
+                selected: None,
+            });
+            if let Slot::Group { windows, selected, .. } = entry {
+                windows.push(*id);
+                if self.is_selected(*id) { *selected = Some(*id); }
+            }
+        }
+        slots
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Slot {
+    /// A launcher with no window on this workspace.
+    Pin(AppId),
+
+    /// Windows sharing one button.
+    Group {
+        app: AppId,
+        windows: Vec<WindowId>,
+        /// The active window, if this group owns it.
+        selected: Option<WindowId>,
+    },
+}
+
+// A snapshot can also arrive after a compositor restart.
+// Check both surviving and stale handles.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::{empty_snapshot, two_windows};
+
+    #[test]
+    fn focus_survives_resync() {
+        let mut snapshot = two_windows();
+        let id = snapshot.windows[0].id;
+        snapshot.selected = Some(id);
+        let mut bar = BarModel::new(&[]);
+
+        bar.apply(CompositorEvent::Snapshot(snapshot));
+        assert!(bar.is_selected(id));
+        assert_eq!(bar.windows.len(), 2);
+    }
+
+    #[test]
+    fn stale_handle_after_reset() {
+        let snapshot = two_windows();
+        let old = snapshot.selected;
+        let mut bar = BarModel::from_snapshot(snapshot, &[]);
+        bar.apply(CompositorEvent::Snapshot(empty_snapshot()));
+        bar.apply(CompositorEvent::Focused { id: old });
+        assert!(bar.windows.is_empty());
+    }
+}

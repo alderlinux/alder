@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Each save and each End asks: never auth_admin_keep, because each is one deliberate, rare act.
+     The helper passes the dialog's message (the file or the process) with each call. -->
+<policyconfig>
+  <vendor>Alder</vendor>
+  <vendor_url>https://alderlinux.dev</vendor_url>
+
+  <action id="dev.alderlinux.admin.write-file">
+    <description>Save a system file</description>
+    <message>Authentication is required to save a file in /etc</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+  <action id="dev.alderlinux.admin.end-process">
+    <description>End a process that belongs to another user</description>
+    <message>Authentication is required to end a process</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

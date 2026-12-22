@@ -435,7 +435,15 @@ fn cf5_holds(plan: PlanFn, len: usize, facts: Facts) -> bool {
             !links.iter().any(|l| l.link == t)
                 && (len == 0 || (t == target && !facts.dangling && facts.target_writable))
         }
-        WritePlan::CreateFolderThenWrite(_) | WritePlan::Unwritable(_) => len == 0,
+        WritePlan::CreateFolderThenWrite(t) => {
+            !links.iter().any(|l| l.link == t)
+                && (len == 0
+                    || (t == target
+                        && !facts.dangling
+                        && facts.target_writable
+                        && facts.folder_writable))
+        }
+        WritePlan::Unwritable(_) => len == 0,
         WritePlan::Managed { link, .. } => len > 0 && link == file,
     }
 }
@@ -533,7 +541,15 @@ fn cf5_the_plan_for_each_shape() {
         folder_exists: false,
         ..all
     };
-    assert_eq!(plan(&file, &link, &real, &no_folder), managed);
+    assert_eq!(
+        plan(&file, &link, &real, &no_folder),
+        WritePlan::CreateFolderThenWrite(real.clone())
+    );
+    let no_folder_ro = Facts {
+        folder_writable: false,
+        ..no_folder
+    };
+    assert_eq!(plan(&file, &link, &real, &no_folder_ro), managed);
 }
 
 // ---- nothing panics -----------------------------------------------------------------------
@@ -733,7 +749,7 @@ fn a_file_with_every_default_uncommented_resolves_to_the_defaults_without_diagno
 #[test]
 fn the_defaults_file_for_appearance_reads_well() {
     let t = defaults_file(&areas::appearance::SCHEMA);
-    assert!(t.contains("# The colour style of the desk and every app: \"light\" or \"dark\".\n# style = \"light\"\n"), "{t}");
+    assert!(t.contains("# The colour style of the desk and every app: \"light\", \"dark\", or \"auto\" to follow the sun (dark from an hour before sunset to sunrise).\n# style = \"light\"\n"), "{t}");
     assert!(t.contains("\n# [fonts]\n\n# The font of controls and menus"));
     assert!(t.contains("# interface = \"Inter 11\"\n"));
 }
@@ -786,5 +802,87 @@ fn keys_overrides_have_the_keymaps_shape() {
 fn the_desks_pins_default_to_what_the_shell_pins_today() {
     use areas::desk;
     let (c, _) = resolve(&desk::SCHEMA, &[]);
+    assert_eq!(
+        c.list(&desk::PINS),
+        vec![
+            Value::text("dev.alderlinux.Files"),
+            Value::text("dev.alderlinux.Terminal"),
+            Value::text("dev.alderlinux.Editor"),
+            Value::text("systemsettings"),
+        ]
+    );
+    // A pins list the user wrote replaces the defaults whole.
+    let (c, d) = resolve(
+        &desk::SCHEMA,
+        &user("[taskbar]\npins = [\"systemsettings\"]\n"),
+    );
+    assert!(d.is_empty(), "{d:?}");
     assert_eq!(c.list(&desk::PINS), vec![Value::text("systemsettings")]);
+}
+
+#[test]
+fn auto_is_a_style_that_follows_the_sun() {
+    use crate::areas::appearance::*;
+    let (c, d) = resolve(&SCHEMA, &user("style = \"auto\"\n"));
+    assert!(d.is_empty(), "{d:?}");
+    assert!(follows_sun(&c));
+    // Until the sun says otherwise it is light.
+    assert_eq!(style(&c), Style::Light);
+    let (c, _) = resolve(&SCHEMA, &user("style = \"dark\"\n"));
+    assert!(!follows_sun(&c));
+}
+
+#[test]
+fn frost_is_on_by_default_and_must_be_a_boolean() {
+    use crate::areas::appearance::*;
+    let (c, d) = resolve(&SCHEMA, &[]);
+    assert!(d.is_empty(), "{d:?}");
+    assert!(frost(&c));
+    let (c, d) = resolve(&SCHEMA, &user("frost = false\n"));
+    assert!(d.is_empty(), "{d:?}");
+    assert!(!frost(&c));
+    let (c, d) = resolve(&SCHEMA, &user("frost = \"no\"\n"));
+    assert!(frost(&c));
+    assert_eq!(d.len(), 1);
+}
+
+#[test]
+fn style_including_auto_and_frost_round_trip_through_fake_config() {
+    use crate::areas::appearance::*;
+    let f = FakeConfig::new();
+    let read = || f.get(&SCHEMA).0;
+    assert_eq!(style(&read()), Style::Light);
+    assert!(!follows_sun(&read()));
+    assert!(frost(&read()));
+    for (text, dark, sun) in [
+        ("dark", true, false),
+        ("light", false, false),
+        ("auto", false, true),
+    ] {
+        assert_eq!(
+            f.set(&SCHEMA, &STYLE, Value::text(text)),
+            Ok(Written::Changed)
+        );
+        let c = read();
+        assert_eq!(c.text(&STYLE), text);
+        assert_eq!(style(&c) == Style::Dark, dark, "{text}");
+        assert_eq!(follows_sun(&c), sun, "{text}");
+    }
+    assert_eq!(
+        f.set(&SCHEMA, &FROST, Value::Bool(false)),
+        Ok(Written::Changed)
+    );
+    let c = read();
+    assert!(!frost(&c));
+    assert!(follows_sun(&c), "setting frost leaves the style alone");
+    assert_eq!(
+        f.set(&SCHEMA, &FROST, Value::Bool(false)),
+        Ok(Written::Unchanged)
+    );
+    // Values outside the schema are refused and nothing is written.
+    assert!(f.set(&SCHEMA, &STYLE, Value::text("sepia")).is_err());
+    assert!(f.set(&SCHEMA, &FROST, Value::text("yes")).is_err());
+    assert!(!frost(&read()) && follows_sun(&read()));
+    assert_eq!(f.unset(&SCHEMA, &FROST), Ok(Written::Changed));
+    assert!(frost(&read()));
 }

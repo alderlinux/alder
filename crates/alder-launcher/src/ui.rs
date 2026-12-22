@@ -7,9 +7,9 @@ use std::rc::Rc;
 
 use alder_apps::open::{Launch, Launcher as LaunchPort, Step, plan, run};
 use alder_kwin::{Event, KwinWindows};
-use alder_shell_model::launcher::GroveChip;
 use alder_shell_model::launcher::{
-    self, Category, Entry, Filter, GridApp, Group, Kind, Surface, grid, move_selection, search,
+    self, Category, Entry, Filter, GridApp, GridStep, Group, GroveChip, Kind, Selection, Surface,
+    grid, search,
 };
 use alder_shell_model::{Desktops, WindowList};
 use alder_view::{Chip, Monogram, Text};
@@ -28,16 +28,21 @@ struct State {
     surface: Surface,
     filter: Filter,
     category: Category,
-    selected: usize,
+    selected: Selection,
     apps: Apps,
     groves: Loader,
     files: Vec<Entry>,
+    /// The desktop's recent files (`launcher.recents`), for the start page.
+    recent: Vec<Entry>,
+    recents_on: bool,
     list: WindowList,
     desktops: Desktops,
     kwin: Option<KwinWindows>,
     /// The entries on screen in order, for the arrow keys and Enter.
     flat: Vec<Entry>,
     grid: Vec<GridApp>,
+    /// The tile the arrow keys are on in the grid.
+    grid_at: Selection,
     /// The pinned apps, from `desk.toml` (or `$ALDER_PINS`, for tests and fixtures only).
     pins: Vec<String>,
 }
@@ -67,16 +72,42 @@ fn chip(label: &str, on: bool) -> gtk::Button {
     b
 }
 
+/// The desktop-file id of the app a window result belongs to.
+fn window_app(e: &Entry) -> String {
+    e.keywords
+        .get(1)
+        .map(|a| format!("{a}.desktop"))
+        .unwrap_or_default()
+}
+
 /// A filter chip: its icon, then its label.
 fn filter_chip(f: Filter, on: bool) -> gtk::Button {
     let b = chip("", on);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let img = gtk::Image::from_icon_name(f.icon());
-    img.set_pixel_size(14);
-    row.append(&img);
+    if let Some(name) = f.icon() {
+        row.append(&sized(alder_ui::widgets::icon(&name), 13));
+    }
     row.append(&gtk::Label::new(Some(f.label())));
     b.set_child(Some(&row));
     b
+}
+
+/// A glyph of the kit's set (`"search"` is `search-symbolic` in the Alder theme).
+fn glyph(name: &str, size: i32) -> gtk::Image {
+    sized(
+        gtk::Image::from_icon_name(&format!("{name}-symbolic")),
+        size,
+    )
+}
+
+fn sized(img: gtk::Image, size: i32) -> gtk::Image {
+    img.set_pixel_size(size);
+    img
+}
+
+/// An app that names no icon.
+fn no_app_icon() -> gtk::Image {
+    glyph("app-window", 28)
 }
 
 fn keycap(text: &str) -> gtk::Label {
@@ -106,11 +137,10 @@ impl Launcher {
 
         // ---- the centred panel ----
         let entry = gtk::Entry::new();
-        entry.set_placeholder_text(Some("Search apps, files, settings and windows"));
+        entry.set_placeholder_text(Some("Search apps, files, settings and actions"));
         entry.add_css_class("lq-entry");
         entry.set_hexpand(true);
-        let glass = gtk::Image::from_icon_name("system-search-symbolic");
-        glass.set_pixel_size(22);
+        let glass = glyph("search", 22);
         let query_row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
         query_row.add_css_class("lq");
         query_row.append(&glass);
@@ -122,13 +152,19 @@ impl Launcher {
         results.add_css_class("results");
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         foot.add_css_class("lfoot");
-        for (k, t) in [("\u{21b5}", "Open"), ("Tab", "Filter")] {
+        for (keys, t) in [
+            (&["\u{21b5}"][..], "Open"),
+            (&["Tab"][..], "Filter"),
+            (&["Ctrl", "K"][..], "Actions"),
+        ] {
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            b.append(&keycap(k));
+            for k in keys {
+                b.append(&keycap(k));
+            }
             b.append(&gtk::Label::new(Some(t)));
             foot.append(&b);
         }
-        let hint = gtk::Label::new(Some("Apps, files, settings and open windows"));
+        let hint = gtk::Label::new(Some("Type \"=\" to calculate, \">\" to run a command"));
         hint.set_hexpand(true);
         hint.set_xalign(1.0);
         foot.append(&hint);
@@ -150,7 +186,7 @@ impl Launcher {
         let grid_entry = gtk::Entry::new();
         grid_entry.set_placeholder_text(Some("Search apps"));
         grid_entry.add_css_class("fs-entry");
-        grid_entry.set_primary_icon_name(Some("system-search-symbolic"));
+        grid_entry.set_primary_icon_name(Some("search-symbolic"));
         grid_entry.set_size_request(width, -1);
         grid_entry.set_halign(gtk::Align::Center);
         let categories = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -198,16 +234,19 @@ impl Launcher {
                 surface: Surface::Hidden,
                 filter: Filter::All,
                 category: Category::All,
-                selected: 0,
+                selected: Selection::First,
                 apps: Apps::default(),
                 groves: Loader::default(),
                 files: Vec::new(),
+                recent: Vec::new(),
+                recents_on: true,
                 list: WindowList::new(),
                 desktops: Desktops::new(),
                 kwin: None,
                 flat: Vec::new(),
                 grid: Vec::new(),
                 pins: Vec::new(),
+                grid_at: Selection::First,
             }),
             following: RefCell::new(None),
         });
@@ -224,11 +263,14 @@ impl Launcher {
     fn wire(self: &Rc<Self>, panel: &gtk::Box, panel_page: &gtk::Box, grid_page: &gtk::Box) {
         let l = self.clone();
         self.entry.connect_changed(move |_| {
-            l.st.borrow_mut().selected = 0;
+            l.st.borrow_mut().selected = Selection::First;
             l.render_results();
         });
         let l = self.clone();
-        self.grid_entry.connect_changed(move |_| l.render_grid());
+        self.grid_entry.connect_changed(move |_| {
+            l.st.borrow_mut().grid_at = Selection::First;
+            l.render_grid();
+        });
 
         // A click outside the panel (on the veil) closes; one on the panel does not.
         let inside = gtk::GestureClick::new();
@@ -285,16 +327,13 @@ impl Launcher {
                     } else {
                         s.category.next()
                     };
+                    s.grid_at = Selection::First;
                     drop(s);
                     self.render_grid();
                 } else {
                     let mut s = self.st.borrow_mut();
-                    s.filter = if back {
-                        s.filter.previous()
-                    } else {
-                        s.filter.next()
-                    };
-                    s.selected = 0;
+                    s.filter = s.filter.tab(s.groves.available, back);
+                    s.selected = Selection::First;
                     drop(s);
                     self.render_results();
                 }
@@ -302,23 +341,55 @@ impl Launcher {
             gdk::Key::Down | gdk::Key::Up if surface == Surface::Search => {
                 let d = if key == gdk::Key::Down { 1 } else { -1 };
                 let mut s = self.st.borrow_mut();
-                s.selected = move_selection(s.selected, s.flat.len(), d);
+                s.selected = s.selected.arrow(s.flat.len(), d);
                 drop(s);
                 self.render_results();
+            }
+            gdk::Key::Left | gdk::Key::Right | gdk::Key::Up | gdk::Key::Down
+                if surface == Surface::Grid =>
+            {
+                let step = match key {
+                    gdk::Key::Left => GridStep::Left,
+                    gdk::Key::Right => GridStep::Right,
+                    gdk::Key::Up => GridStep::Up,
+                    _ => GridStep::Down,
+                };
+                let columns = self.grid_columns();
+                let mut s = self.st.borrow_mut();
+                s.grid_at = s.grid_at.grid_arrow(s.grid.len(), columns, step);
+                drop(s);
+                self.mark_grid_selection();
+            }
+            gdk::Key::k | gdk::Key::K if mods.contains(gdk::ModifierType::CONTROL_MASK) => {
+                // Ctrl+K: the actions, as the footer says.
+                if surface == Surface::Search {
+                    let mut s = self.st.borrow_mut();
+                    s.filter = Filter::Actions;
+                    s.selected = Selection::First;
+                    drop(s);
+                    self.entry.set_text("");
+                    self.render_results();
+                }
             }
             gdk::Key::Return | gdk::Key::KP_Enter => match surface {
                 Surface::Search => {
                     let e = {
                         let s = self.st.borrow();
-                        s.flat.get(s.selected).cloned()
+                        s.selected.index().and_then(|i| s.flat.get(i)).cloned()
                     };
                     if let Some(e) = e {
                         self.open(&e);
                     }
                 }
                 Surface::Grid => {
-                    let first = self.st.borrow().grid.first().map(|a| a.key.clone());
-                    if let Some(k) = first {
+                    let chosen = {
+                        let s = self.st.borrow();
+                        s.grid_at
+                            .index()
+                            .and_then(|i| s.grid.get(i))
+                            .map(|a| a.key.clone())
+                    };
+                    if let Some(k) = chosen {
                         self.open_app(&k);
                     }
                 }
@@ -372,7 +443,8 @@ impl Launcher {
             let mut s = self.st.borrow_mut();
             s.filter = Filter::All;
             s.category = Category::All;
-            s.selected = 0;
+            s.selected = Selection::First;
+            s.grid_at = Selection::First;
         }
         self.rebuild_apps();
         let ticket = self.st.borrow_mut().groves.start();
@@ -380,13 +452,12 @@ impl Launcher {
         glib::spawn_future_local(async move {
             let home = glib::home_dir();
             let rows = gio::spawn_blocking(move || ask_groves(&home)).await;
-            let Ok(rows) = rows else { return };
-            let taken = l.st.borrow_mut().groves.finish(ticket, rows);
+            let taken =
+                l.st.borrow_mut()
+                    .groves
+                    .finish(ticket, rows.unwrap_or_default());
             if taken {
-                l.rebuild_apps();
-                if l.st.borrow().surface == Surface::Search {
-                    l.render_results();
-                }
+                l.refresh_apps();
             }
         });
     }
@@ -404,19 +475,25 @@ impl Launcher {
         let store = alder_config_gio::Store::open();
         let (config, _diagnostics) = store.get(&desk::SCHEMA);
         self.st.borrow_mut().pins = alder_shell_model::desk::pins(&config);
+        self.st.borrow_mut().recents_on = config.bool(&desk::LAUNCHER_RECENTS);
         let l = Rc::downgrade(self);
         let followed = store.follow(&desk::SCHEMA, move |update| {
             let Some(l) = l.upgrade() else { return };
             l.st.borrow_mut().pins = alder_shell_model::desk::pins(&update.config);
-            l.rebuild_apps();
-            let surface = l.st.borrow().surface;
-            if surface == Surface::Search {
-                l.render_results();
-            } else if surface == Surface::Grid {
-                l.render_grid();
-            }
+            l.st.borrow_mut().recents_on = update.config.bool(&desk::LAUNCHER_RECENTS);
+            l.refresh_apps();
         });
         *self.following.borrow_mut() = Some(followed);
+    }
+
+    fn refresh_apps(self: &Rc<Self>) {
+        self.rebuild_apps();
+        let surface = self.st.borrow().surface;
+        match surface {
+            Surface::Search => self.render_results(),
+            Surface::Grid => self.render_grid(),
+            Surface::Hidden => {}
+        }
     }
 
     /// The app list, with the grove chips of the groves known now.
@@ -479,6 +556,22 @@ impl Launcher {
             let home = glib::home_dir();
             let h = home.clone();
             let found = gio::spawn_blocking(move || sources::scan_files(&h, 3, 400)).await;
+            let h = home.clone();
+            let recents = gio::spawn_blocking(move || {
+                use alder_fileops::Recents;
+                let list = alder_fileops_gio::GioRecents::new().list(30);
+                match list {
+                    Ok(list) => sources::recent_entries(&h, &list, std::time::SystemTime::now()),
+                    Err(e) => {
+                        tracing::warn!("recent files: {e}");
+                        Vec::new()
+                    }
+                }
+            })
+            .await;
+            if let Ok(recents) = recents {
+                l.st.borrow_mut().recent = recents;
+            }
             if let Ok(found) = found {
                 let now = std::time::SystemTime::now();
                 l.st.borrow_mut().files = found
@@ -509,71 +602,96 @@ impl Launcher {
         let mut v = s.apps.entries.clone();
         v.extend(s.files.iter().cloned());
         v.extend(s.groves.entries.iter().cloned());
+        v.extend(launcher::actions());
         v.extend(sources::windows(&s.list, &s.desktops, &names));
         v
     }
 
+    /// What a result is drawn with: its glyph from the kit's set, or for an app or a window the
+    /// app's own icon, looked up by its id.
     fn icon_for(&self, e: &Entry) -> gtk::Image {
         let s = self.st.borrow();
-        let img = match e.kind {
-            Kind::App | Kind::Setting => match s.apps.icons.get(&e.key) {
-                Some(i) => gtk::Image::from_gicon(i),
-                None => gtk::Image::from_icon_name("application-x-executable"),
-            },
-            Kind::Grove => gtk::Image::from_icon_name("package-x-generic-symbolic"),
-            Kind::Offer => gtk::Image::from_icon_name(
+        if let Some(name) = e.glyph() {
+            return sized(alder_ui::widgets::icon(&name), 16);
+        }
+        let app_icon = |id: &str| match s.apps.icons.get(id) {
+            Some(i) => sized(gtk::Image::from_gicon(i), 28),
+            None => no_app_icon(),
+        };
+        match e.kind {
+            Kind::Offer => glyph(
                 s.groves
                     .offers
                     .get(&e.key)
-                    .map_or("go-next-symbolic", |o| o.label.icon()),
+                    .map_or("chevron-right", |o| o.label.icon()),
+                16,
             ),
-            Kind::File => gtk::Image::from_icon_name(if e.trailing == "Folder" {
-                "folder-symbolic"
-            } else {
-                "text-x-generic-symbolic"
-            }),
-            Kind::Window => {
-                let app = e
-                    .keywords
-                    .get(1)
-                    .map(|a| format!("{a}.desktop"))
-                    .unwrap_or_default();
-                match s.apps.icons.get(&app) {
-                    Some(i) => gtk::Image::from_gicon(i),
-                    None => gtk::Image::from_icon_name("application-x-executable"),
-                }
-            }
-        };
-        img.set_pixel_size(match e.kind {
-            Kind::App | Kind::Window => 28,
-            _ => 18,
-        });
-        img
+            Kind::Window => app_icon(&window_app(e)),
+            _ => app_icon(&e.key),
+        }
     }
 
     fn render_results(self: &Rc<Self>) {
         let q = self.entry.text().to_string();
-        let filter = self.st.borrow().filter;
+        let (filter, available) = {
+            let mut s = self.st.borrow_mut();
+            (s.filter, s.selected) = s.filter.refresh(s.groves.available, s.selected);
+            (s.filter, s.groves.available)
+        };
         let entries = self.all_entries();
-        let groups: Vec<Group> = search(&entries, &q, filter);
-        let flat: Vec<Entry> = launcher::flatten(&groups).into_iter().cloned().collect();
+        // Before anything is typed, under All: the start page of `04-launcher`.
+        let at_home = q.trim().is_empty() && filter == Filter::All;
+        let pins: Vec<alder_shell_model::AppId> = self
+            .st
+            .borrow()
+            .pins
+            .iter()
+            .map(|p| alder_shell_model::AppId::new(p))
+            .collect();
+        let recents = {
+            let s = self.st.borrow();
+            if s.recents_on {
+                s.recent.clone()
+            } else {
+                Vec::new()
+            }
+        };
+        let home = launcher::home(&entries, &recents, &pins);
+        let mut groups: Vec<Group> = search(&entries, &q, filter);
+        // `=` and `>` replace the results with their one row.
+        if let Some(e) = launcher::prefixed(&q) {
+            groups = vec![Group {
+                kind: e.kind,
+                entries: vec![e],
+            }];
+        }
+        if at_home {
+            // The groves stay below the start page; apps and the rest are in Pinned and the grid.
+            groups.retain(|g| matches!(g.kind, Kind::Grove | Kind::Offer));
+        }
+        let mut flat: Vec<Entry> = if at_home {
+            home.flat().into_iter().cloned().collect()
+        } else {
+            Vec::new()
+        };
+        flat.extend(launcher::flatten(&groups).into_iter().cloned());
         let selected = {
             let mut s = self.st.borrow_mut();
-            s.selected = s.selected.min(flat.len().saturating_sub(1));
-            s.flat = flat.clone();
-            s.selected
+            s.selected = s.selected.results(&s.flat, &flat);
+            s.flat = flat;
+            s.selected.index()
         };
 
         while let Some(c) = self.chips.first_child() {
             self.chips.remove(&c);
         }
-        for f in Filter::ALL {
+        for f in Filter::visible(available) {
             let b = filter_chip(f, f == filter);
             let l = self.clone();
             b.connect_clicked(move |_| {
                 let mut s = l.st.borrow_mut();
                 s.filter = f;
-                s.selected = 0;
+                s.selected = Selection::First;
                 drop(s);
                 l.render_results();
                 l.entry.grab_focus();
@@ -585,24 +703,91 @@ impl Launcher {
             self.results.remove(&c);
         }
         let mut index = 0usize;
+        if at_home && !home.pinned.is_empty() {
+            let head = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let h = gtk::Label::new(Some("PINNED"));
+            h.add_css_class("sec");
+            h.set_xalign(0.0);
+            h.set_hexpand(true);
+            head.append(&h);
+            let label = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+            label.append(&gtk::Label::new(Some("All apps")));
+            label.append(&glyph("chevron-right", 14));
+            let all = gtk::Button::new();
+            all.set_child(Some(&label));
+            all.add_css_class("flat");
+            all.add_css_class("all-apps");
+            let l = self.clone();
+            all.connect_clicked(move |_| l.toggle(Surface::Grid));
+            head.append(&all);
+            self.results.append(&head);
+            let tiles = gtk::FlowBox::new();
+            tiles.add_css_class("home-pins");
+            tiles.set_selection_mode(gtk::SelectionMode::None);
+            tiles.set_max_children_per_line(7);
+            tiles.set_min_children_per_line(7);
+            tiles.set_homogeneous(true);
+            for e in &home.pinned {
+                tiles.append(&self.pinned_tile(e, Some(index) == selected));
+                index += 1;
+            }
+            self.results.append(&tiles);
+        }
+        if at_home && !home.recent.is_empty() {
+            let h = gtk::Label::new(Some("PICK UP WHERE YOU LEFT OFF"));
+            h.add_css_class("sec");
+            h.set_xalign(0.0);
+            self.results.append(&h);
+            for e in &home.recent {
+                self.results
+                    .append(&self.row(e, Some(index) == selected, true));
+                index += 1;
+            }
+        }
         for g in &groups {
             let h = gtk::Label::new(Some(&g.kind.heading().to_uppercase()));
             h.add_css_class("sec");
             h.set_xalign(0.0);
             self.results.append(&h);
             for e in &g.entries {
-                self.results.append(&self.row(e, index == selected));
+                self.results
+                    .append(&self.row(e, Some(index) == selected, false));
                 index += 1;
             }
         }
-        if groups.is_empty() {
+        if index == 0 {
             let l = gtk::Label::new(Some("Nothing found"));
             l.add_css_class("empty");
             self.results.append(&l);
         }
     }
 
-    fn row(self: &Rc<Self>, e: &Entry, on: bool) -> gtk::Box {
+    /// A pinned app on the start page: its icon over its name, as in `04-launcher`.
+    fn pinned_tile(self: &Rc<Self>, e: &Entry, on: bool) -> gtk::Box {
+        let tile = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        tile.add_css_class("home-tile");
+        if on {
+            tile.add_css_class("on");
+        }
+        let img = self.icon_for(e);
+        img.set_pixel_size(40);
+        img.set_halign(gtk::Align::Center);
+        tile.append(&img);
+        let name = gtk::Label::new(Some(&e.name));
+        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        name.set_max_width_chars(10);
+        tile.append(&name);
+        let click = gtk::GestureClick::new();
+        let (l, e) = (self.clone(), e.clone());
+        click.connect_released(move |g, _, _, _| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+            l.open(&e);
+        });
+        tile.add_controller(click);
+        tile
+    }
+
+    fn row(self: &Rc<Self>, e: &Entry, on: bool, at_home: bool) -> gtk::Box {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         row.add_css_class("res");
         if on {
@@ -615,9 +800,18 @@ impl Launcher {
         match (e.kind, &e.chip) {
             (Kind::Grove, Some(c)) => ic.append(&grove_tile(c)),
             _ => {
-                let img = self.icon_for(e);
+                // Under "Pick up where you left off" `04` draws a terminal's window as a glyph
+                // tile; in search results it keeps the app's icon (`08e`).
+                let terminal = at_home
+                    && e.kind == Kind::Window
+                    && self.st.borrow().apps.terminals.contains(&window_app(e));
+                let img = if terminal {
+                    glyph("square-terminal", 16)
+                } else {
+                    self.icon_for(e)
+                };
                 img.set_halign(gtk::Align::Center);
-                if !matches!(e.kind, Kind::App | Kind::Window) {
+                if terminal || !matches!(e.kind, Kind::App | Kind::Window) {
                     ic.add_css_class("ic");
                 }
                 ic.append(&img);
@@ -644,6 +838,8 @@ impl Launcher {
         if on {
             let t = gtk::Label::new(Some(match e.kind {
                 Kind::Window => "Open window",
+                Kind::Action | Kind::Command => "Run",
+                Kind::Calc => "Copy",
                 Kind::Grove => "Open in Terminal",
                 Kind::App | Kind::Setting | Kind::File | Kind::Offer => "Open",
             }));
@@ -679,7 +875,10 @@ impl Launcher {
             let b = chip(c.label(), c == cat);
             let l = self.clone();
             b.connect_clicked(move |_| {
-                l.st.borrow_mut().category = c;
+                let mut s = l.st.borrow_mut();
+                s.category = c;
+                s.grid_at = Selection::First;
+                drop(s);
                 l.render_grid();
                 l.grid_entry.grab_focus();
             });
@@ -689,7 +888,46 @@ impl Launcher {
         for a in &apps {
             self.flow.append(&self.tile(a));
         }
-        self.st.borrow_mut().grid = apps;
+        let mut s = self.st.borrow_mut();
+        s.grid_at = s.grid_at.tiles(&s.grid, &apps);
+        s.grid = apps;
+        drop(s);
+        self.mark_grid_selection();
+    }
+
+    /// How many tiles are in one row now: the tiles that share the first one's top edge.
+    fn grid_columns(&self) -> usize {
+        let top = |w: &gtk::Widget| w.compute_bounds(&self.flow).map(|b| b.y());
+        let mut child = self.flow.first_child();
+        let Some(first) = child.clone().and_then(|c| top(&c)) else {
+            return 1;
+        };
+        let mut n = 0usize;
+        while let Some(c) = child {
+            if top(&c).is_some_and(|y| (y - first).abs() < 1.0) {
+                n = n.saturating_add(1);
+            } else {
+                break;
+            }
+            child = c.next_sibling();
+        }
+        n.max(1)
+    }
+
+    /// Shows which tile Enter opens.
+    fn mark_grid_selection(&self) {
+        let at = self.st.borrow().grid_at.index();
+        let mut i = 0usize;
+        let mut child = self.flow.first_child();
+        while let Some(c) = child {
+            if Some(i) == at {
+                c.add_css_class("on");
+            } else {
+                c.remove_css_class("on");
+            }
+            i = i.saturating_add(1);
+            child = c.next_sibling();
+        }
     }
 
     fn tile(&self, a: &GridApp) -> gtk::FlowBoxChild {
@@ -697,17 +935,40 @@ impl Launcher {
         b.add_css_class("tile");
         let img = match self.st.borrow().apps.icons.get(&a.key) {
             Some(i) => gtk::Image::from_gicon(i),
-            None => gtk::Image::from_icon_name("application-x-executable"),
+            None => no_app_icon(),
         };
         img.set_pixel_size(64);
         img.add_css_class("tile-icon");
         let name = gtk::Label::new(Some(&a.name));
         name.set_ellipsize(gtk::pango::EllipsizeMode::End);
         name.set_max_width_chars(14);
-        b.append(&img);
+        if let Some(chip) = &a.chip
+            && let Ok(letter) = Monogram::new(chip.monogram)
+        {
+            let icon = gtk::Overlay::new();
+            icon.set_halign(gtk::Align::Center);
+            icon.set_child(Some(&img));
+            let badge = alder_ui::widgets::monogram(
+                letter,
+                chip.dye,
+                alder_ui::widgets::MonogramSize::Small,
+            );
+            badge.set_halign(gtk::Align::End);
+            badge.set_valign(gtk::Align::End);
+            badge.set_can_target(false);
+            icon.set_tooltip_text(Some(&chip.name));
+            icon.add_overlay(&badge);
+            b.append(&icon);
+        } else {
+            b.append(&img);
+        }
         b.append(&name);
         let c = gtk::FlowBoxChild::new();
         c.set_widget_name(&a.key);
+        if let Some(chip) = &a.chip {
+            let label = format!("{}, from the {} grove", a.name, chip.name);
+            c.update_property(&[gtk::accessible::Property::Label(&label)]);
+        }
         c.set_child(Some(&b));
         c
     }
@@ -792,8 +1053,58 @@ impl Launcher {
                     k.activate(w);
                 }
             }
+            Kind::Action => run_action(&e.key),
+            Kind::Calc => {
+                // No result yet (the text is not a sum): stay, so the row can say why.
+                if e.key.is_empty() {
+                    return;
+                }
+                if let Some(display) = gdk::Display::default() {
+                    display.clipboard().set_text(&e.key);
+                }
+            }
+            Kind::Command => {
+                if e.key.is_empty() {
+                    return;
+                }
+                run_in_terminal(&e.key);
+            }
         }
         self.set_surface(Surface::Hidden);
+    }
+}
+
+/// Hands a command line to the Terminal, the way Groves' "Open in Terminal" does: the launcher
+/// never runs a shell itself. The line runs in the person's shell and waits for Enter, so a quick
+/// command's output can be read.
+fn run_in_terminal(line: &str) {
+    use alder_apps::open::{Launch, Launcher};
+    let script = format!("{line}\nprintf '\\nDone. Press Enter to close. '; read -r _");
+    let launch = Launch::RunInTerminal {
+        terminal: alder_shell_model::AppId::new("dev.alderlinux.Terminal"),
+        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        cwd: None,
+    };
+    tracing::info!("run in terminal: {line}");
+    let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
+    if let Err(e) = launcher.launch(&launch) {
+        tracing::warn!("run in terminal: {e}");
+    }
+}
+
+/// Carry out a desk action through the system service, the way the quick settings' power menu does.
+fn run_action(key: &str) {
+    let Some(sys) = alder_system::System::connect() else {
+        tracing::warn!("action {key}: the system services are not reachable");
+        return;
+    };
+    tracing::info!("action {key}");
+    match key {
+        "lock" => sys.lock(),
+        "sleep" => sys.suspend(),
+        "restart" => sys.reboot(),
+        "log-out" => sys.log_out(),
+        other => tracing::warn!("action {other}: not an action"),
     }
 }
 

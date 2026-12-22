@@ -17,13 +17,25 @@ podman run --rm "$img" bash -euc '
   test -z "$left" || fail "Ghostty or Zig leftovers in the image: $left"
   ! grep -rqi ghostty /etc/xdg /usr/share/applications 2>/dev/null || fail "something still names Ghostty"
   test ! -e /etc/xdg/kglobalshortcutsrc || ! grep -q "Terminal" /etc/xdg/kglobalshortcutsrc || fail "a terminal shortcut points at a missing app"
-  # The default-grove logic stays for Alder Terminal (#367).
-  test -x /usr/libexec/alder-terminal || fail "no alder-terminal helper"
+  # Alder Terminal is the terminal of the desk (#377), and the only one. The shell wrapper it replaced is gone.
+  test ! -e /usr/libexec/alder-terminal || fail "the old alder-terminal helper is still in the image"
+  test -x /usr/bin/alder-terminal || fail "no /usr/bin/alder-terminal"
+  d=/usr/share/applications/dev.alderlinux.Terminal.desktop
+  grep -q "^Exec=alder-terminal$" "$d" || fail "Terminal has no launcher"
+  grep -q "^X-TerminalArgExec=--$" "$d" || fail "Terminal does not say how xdg-terminal-exec passes a command"
+  grep -q "^Categories=.*TerminalEmulator" "$d" || fail "Terminal is not a TerminalEmulator"
+  test -f /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Terminal.svg || fail "Terminal has no icon"
+  grep -q "^Exec=/usr/bin/alder-terminal --gapplication-service" /usr/share/dbus-1/services/dev.alderlinux.Terminal.service || fail "Terminal has no bus service"
+  test -s /usr/share/alder/commands/dev.alderlinux.Terminal.json || fail "Terminal has no command table"
+  test -f /usr/share/alder/defaults/apps/terminal.toml || fail "Terminal has no default configuration"
+  rpm -q vte291-gtk4 vte-profile >/dev/null || fail "no VTE"
+  test "$(grep -v "^#" /etc/xdg/xdg-terminals.list | head -n1)" = dev.alderlinux.Terminal.desktop || fail "Terminal is not first in xdg-terminals.list"
+  # xdg-terminal-exec resolves to Terminal, with and without a command, from a clean environment.
+  test "$(env -i PATH=$PATH HOME=/tmp xdg-terminal-exec --print-id)" = dev.alderlinux.Terminal.desktop || fail "xdg-terminal-exec does not pick Terminal"
+  cmd=$(env -i PATH=$PATH HOME=/tmp xdg-terminal-exec --print-cmd echo "a b")
+  test "$cmd" = "$(printf "alder-terminal\n--\necho\na b")" || fail "xdg-terminal-exec builds the wrong command: $cmd"
   rc=0; groves default >/dev/null 2>&1 || rc=$?   # under set -e a bare non-zero exit would end the check
   test "$rc" -eq 1 || fail "groves default must exit 1 with no default grove (got $rc)"
-  # With no default grove the helper falls back to the host shell and says so.
-  out=$(SHELL=/bin/echo /usr/libexec/alder-terminal 2>&1) || fail "alder-terminal fallback failed: $out"
-  echo "$out" | grep -q "No grove yet" || fail "alder-terminal fallback hint missing: $out"
   command -v xdg-terminal-exec >/dev/null || fail "no xdg-terminal-exec"
   command -v code >/dev/null || fail "no code command for Groves"
   # podman-docker (#720): tools that expect `docker` (a VS Code that is not the Flatpak, Dev Containers,
@@ -51,6 +63,12 @@ podman run --rm "$img" bash -euc '
   systemd-analyze verify /usr/lib/systemd/system/alder-flatpak-preinstall.service
   systemctl is-enabled flatpak-add-fedora-repos.service 2>&1 | grep -qE "^masked" || fail "Fedora Flatpak remotes would be added at boot"
   flatpak remotes --system | grep -q flathub || fail "Flathub is not configured system-wide"
+  # Every app icon Alder installs is listed in hicolor'"'"'s cache, or a stale cache hides it (#1302). Alder
+  # Settings and Monitor are not in the image yet.
+  for a in Files Terminal Editor Groves Welcome; do
+    test /usr/share/icons/hicolor/icon-theme.cache -nt /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.$a.svg || fail "icon cache is older than the $a icon"
+    grep -aq "dev.alderlinux.$a" /usr/share/icons/hicolor/icon-theme.cache || fail "icon cache does not list the $a icon"
+  done
   ! rpm -q gnome-software plasma-discover >/dev/null 2>&1 || fail "a software centre is installed"
   # GNOME everyday apps (#281): the ones that are packages are there with their launchers visible...
   for app in org.gnome.DiskUtility org.gnome.Loupe org.gnome.Papers org.gnome.Calculator; do
@@ -69,11 +87,38 @@ podman run --rm "$img" bash -euc '
   # geoclue needs an agent outside GNOME Shell: its demo agent autostarts, and not only under GNOME.
   grep -q "^Exec=/usr/libexec/geoclue-2.0/demos/agent" /etc/xdg/autostart/geoclue-demo-agent.desktop || fail "no geoclue agent autostart"
   ! grep -qE "^OnlyShowIn=" /etc/xdg/autostart/geoclue-demo-agent.desktop || fail "the geoclue agent is limited to some desktops"
-  # ...nothing of what the owner left out (Files, Editor, Monitor and the terminal wait for the Alder apps), and no KDE launcher but Settings in the launchers.
+  # ...nothing of what the owner left out (Files, Editor and Monitor wait for the Alder apps), and no KDE launcher but Settings in the launchers.
   for pkg in gnome-software gnome-tweaks refine gnome-shell gnome-shell-extension-prefs gnome-extensions-app \
       gnome-console gnome-terminal gnome-system-monitor ptyxis nautilus gnome-text-editor kate konsole dolphin gwenview okular ark kcalc; do
     ! rpm -q "$pkg" >/dev/null 2>&1 || fail "$pkg is installed"
   done
+  # Editor (#394): the binary, its launcher, icon and service, and it is the default for text.
+  test -x /usr/bin/alder-editor || fail "no alder-editor"
+  grep -q "^Exec=alder-editor %U" /usr/share/applications/dev.alderlinux.Editor.desktop || fail "Editor has no launcher"
+  grep -q "^Exec=/usr/bin/alder-editor --gapplication-service" /usr/share/dbus-1/services/dev.alderlinux.Editor.service || fail "Editor has no service file"
+  test -f /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Editor.svg || fail "Editor has no icon"
+  ! ldd /usr/bin/alder-editor | grep -q "not found" || fail "alder-editor misses a library: $(ldd /usr/bin/alder-editor | grep "not found")"
+  for t in text/plain text/markdown application/toml application/x-yaml application/json; do
+    test "$(XDG_DATA_DIRS=/usr/share gio mime $t | sed -n "s/^Default application for .*: //p")" = dev.alderlinux.Editor.desktop || fail "Editor is not the default for $t"
+  done
+  # Files (#410): the binary, its launcher, icon and both bus services; it is the default for folders and the only
+  # FileManager1 provider (GNOME Files is not in the image).
+  test -x /usr/bin/alder-files || fail "no alder-files"
+  grep -q "^Exec=alder-files %F" /usr/share/applications/dev.alderlinux.Files.desktop || fail "Files has no launcher"
+  grep -q "^Exec=/usr/bin/alder-files --gapplication-service" /usr/share/dbus-1/services/dev.alderlinux.Files.service || fail "Files has no service file"
+  grep -q "^Exec=/usr/bin/alder-files --gapplication-service" /usr/share/dbus-1/services/org.freedesktop.FileManager1.service || fail "Files does not provide FileManager1"
+  test "$(grep -l "^Name=org.freedesktop.FileManager1" /usr/share/dbus-1/services/*.service /usr/share/dbus-1/system-services/*.service 2>/dev/null | wc -l)" -eq 1 || fail "FileManager1 has more than one provider"
+  test -f /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Files.svg || fail "Files has no icon"
+  ! ldd /usr/bin/alder-files | grep -q "not found" || fail "alder-files misses a library: $(ldd /usr/bin/alder-files | grep "not found")"
+  test "$(XDG_DATA_DIRS=/usr/share gio mime inode/directory | sed -n "s/^Default application for .*: //p")" = dev.alderlinux.Files.desktop || fail "Files is not the default for inode/directory"
+  ! ls /usr/share/applications/org.gnome.Nautilus*.desktop >/dev/null 2>&1 || fail "GNOME Files has a launcher"
+  # Welcome (#190): a binary, a launcher, an icon, and an autostart entry that opens it only while its switch is on.
+  test -x /usr/libexec/alder-welcome || fail "no alder-welcome"
+  grep -q "^Exec=/usr/libexec/alder-welcome --autostart" /etc/xdg/autostart/dev.alderlinux.Welcome.desktop || fail "Welcome is not started at sign-in"
+  grep -q "^Exec=/usr/libexec/alder-welcome$" /usr/share/applications/dev.alderlinux.Welcome.desktop || fail "Welcome has no launcher"
+  test -f /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Welcome.svg || fail "Welcome has no icon"
+  cfg=$(mktemp -d); mkdir -p "$cfg/alder/apps"; printf "show_at_sign_in = false\n" > "$cfg/alder/apps/welcome.toml"
+  XDG_CONFIG_HOME="$cfg" timeout 20 /usr/libexec/alder-welcome --autostart || fail "Welcome with its switch off must exit quietly (rc $?)"
   for d in org.gnome.Software org.gnome.tweaks org.gnome.Tweaks org.gnome.Extensions org.gnome.Console \
       org.gnome.Terminal org.gnome.SystemMonitor gnome-system-monitor-kde org.gnome.Nautilus org.gnome.TextEditor org.gnome.Ptyxis io.missioncenter.MissionCenter; do
     test ! -e /usr/share/applications/$d.desktop || fail "$d has a launcher"

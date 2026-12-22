@@ -9,8 +9,10 @@
 mod bar;
 mod jumplist;
 mod launch;
+mod launcher_entry;
 mod pinning;
 mod previews;
+mod settings;
 mod tray;
 
 use std::cell::RefCell;
@@ -34,9 +36,14 @@ pub(crate) struct App {
     pub pins_fixed: bool,
     pub store: Rc<alder_config_gio::Store>,
     pub kwin: Option<KwinWindows>,
-    pub bar: Option<bar::Bar>,
+    pub bar: Option<Rc<bar::Bar>>,
     pub hover: alder_shell_model::preview::Hover,
     pub previews: Option<previews::Previews>,
+    /// Progress and counts apps report through the launcher-entry signal.
+    pub progress: alder_shell_model::progress::Entries,
+    /// `taskbar.grid_button` and `taskbar.pager_names` of `desk.toml`.
+    pub grid_button: bool,
+    pub pager_names: bool,
 }
 
 pub(crate) type Shared = Rc<RefCell<App>>;
@@ -93,12 +100,17 @@ fn activate(application: &gtk::Application) {
         bar: None,
         hover: alder_shell_model::preview::Hover::Idle,
         previews: None,
+        progress: alder_shell_model::progress::Entries::new(),
+        grid_button: true,
+        pager_names: false,
     }));
-    let _following = pinning::follow(&shared);
+    let following = pinning::follow(&shared);
+    launcher_entry::watch(&shared);
+    let settings = settings::follow(&shared);
     let previews = previews::Previews::new(&shared);
     shared.borrow_mut().previews = Some(previews);
     let bar = bar::Bar::new(application, &shared);
-    shared.borrow_mut().bar = Some(bar);
+    shared.borrow_mut().bar = Some(Rc::new(bar));
 
     match alder_kwin::connect() {
         Ok(mut k) => {
@@ -122,8 +134,13 @@ fn activate(application: &gtk::Application) {
     }
     open_menu_for_shot(&shared);
     // The closures own the state; keep it for the life of the application.
+    // The two followers of `desk.toml` stop when dropped, so they live here too: dropped at the end
+    // of this function, the pins and the settings would be read once and never followed.
     let keep = shared.clone();
-    application.connect_shutdown(move |_| drop(keep.clone()));
+    application.connect_shutdown(move |_| {
+        drop(keep.clone());
+        let _ = (&following, &settings);
+    });
 }
 
 /// `$ALDER_JUMPLIST_OPEN` (an app id) opens that app's jump list a moment after the bar shows.

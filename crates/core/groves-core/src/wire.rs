@@ -72,6 +72,18 @@ pub struct ContainerInspect {
     pub state: InspectState,
     /// Configuration.
     pub config: InspectConfig,
+    /// What the container was made to use.
+    pub host_config: InspectHostConfig,
+}
+
+/// The host-config block of an inspect: the limits the container runs under.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct InspectHostConfig {
+    /// Processor limit in billionths of a core; `0` is no limit.
+    pub nano_cpus: i64,
+    /// Memory limit in bytes; `0` is no limit.
+    pub memory: i64,
 }
 
 /// The state block of an inspect.
@@ -90,6 +102,9 @@ pub struct InspectState {
     pub started_at: String,
     /// RFC 3339.
     pub finished_at: String,
+    /// The cgroup v2 path of the running container, relative to the cgroup mount (`State.CgroupPath`).
+    /// Empty when it is not running. Its processes are at it or below it; conmon is not.
+    pub cgroup_path: String,
 }
 
 /// The config block of an inspect.

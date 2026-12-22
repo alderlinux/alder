@@ -1,0 +1,22 @@
+/* Files, the Connect to server trust questions (20 to 20f): a computer Files has not met, one whose key has changed,
+   and a certificate nobody trusted. Loaded after files2.css and archives.css; tokens only. Copper marks the one primary
+   action of a view; the changed-key question has no primary action at all, and its warning is warn, not danger red. */
+.tr-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.tr-head .t b { display: block; font-weight: 620; font-size: 15px; } .tr-head .t small { display: block; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; margin-top: 2px; }
+.tr-ic { width: 52px; height: 52px; border-radius: var(--r-card); display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2); flex: none; }
+.tr-ic.warn { background: var(--warn-soft); color: var(--warn-text); }
+.tr-facts { display: grid; grid-template-columns: 112px 1fr; row-gap: 9px; column-gap: 12px; padding: 12px 14px; border-radius: var(--r-card); background: var(--fill-1); font-size: 13px; align-items: baseline; }
+.tr-facts dt { color: var(--ink-3); font-weight: 500; margin: 0; } .tr-facts dd { margin: 0; color: var(--ink); min-width: 0; }
+.tr-facts dd small { display: block; color: var(--ink-2); font-size: 12px; }
+.tr-print { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.tr-fp { flex: 1; min-width: 0; padding: 9px 12px; border-radius: var(--r-control); background: var(--paper-raised); box-shadow: inset 0 0 0 1px var(--hairline-strong); font: 500 12.5px/1.55 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; user-select: all; }
+.tr-fp .sel { background: var(--accent-soft); border-radius: var(--r-chip); }
+.tr-fp.was { color: var(--ink-2); } .tr-fp.now { box-shadow: inset 0 0 0 1px var(--warn); }
+.tr-lab { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 2px 5px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.tr-lab .when { font-weight: 450; color: var(--ink-3); }
+.tr-copy { flex: none; }
+.tr-note { display: flex; gap: 9px; align-items: flex-start; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); margin: 14px 2px 0; }
+.tr-note .i { flex: none; margin-top: 1px; color: var(--ink-3); }
+.tr-band { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: var(--r-card); background: var(--warn-soft); color: var(--ink); font-size: 13px; line-height: 1.5; margin-bottom: 12px; }
+.tr-band .i { flex: none; margin-top: 1px; color: var(--warn-text); } .tr-band b { font-weight: 620; }
+.tr-ans { display: flex; flex-direction: column; gap: 4px; margin: 14px 2px 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); } .tr-ans b { color: var(--ink); font-weight: 600; }

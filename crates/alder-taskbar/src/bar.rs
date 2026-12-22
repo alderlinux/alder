@@ -3,6 +3,7 @@
 
 use alder_shell_model::quick::{Volume, Wifi, status_icons};
 use alder_shell_model::{ClickAction, PagerEntry, TaskbarItem, pager};
+use alder_view::IconName;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
@@ -10,8 +11,9 @@ use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
 use crate::{Shared, jumplist, launch, previews, tray};
 
-/// Where the Alder mark is installed.
-const MARK: &str = "/usr/share/alder/alder-mark.svg";
+/// The Alder mark, symbolic so the bar's tokens colour it. Named by path, not through the icon theme,
+/// so another icon theme does not take the brand off the bar.
+const MARK: &str = "/usr/share/icons/Alder/symbolic/apps/alder-mark-symbolic.svg";
 const LAUNCHER: &str = "dev.alderlinux.Launcher";
 const LAUNCHER_PATH: &str = "/dev/alderlinux/Launcher";
 const NOTIFYD: &str = "dev.alderlinux.Notifyd";
@@ -19,14 +21,36 @@ const NOTIFYD_PATH: &str = "/dev/alderlinux/Notifyd";
 const QUICK_SETTINGS: &str = "dev.alderlinux.QuickSettings";
 const QUICK_SETTINGS_PATH: &str = "/dev/alderlinux/QuickSettings";
 
+/// The sizes `03-taskbar.png` draws the bar's own glyphs at, in logical pixels.
+const GRID_GLYPH: i32 = 18;
+const CHEVRON_GLYPH: i32 = 15;
+const MOON_GLYPH: i32 = 15;
+const STATUS_GLYPH: i32 = 16;
+/// The battery is wider than it is tall, so it is drawn a step larger than its neighbours.
+const BATTERY_GLYPH: i32 = 18;
+
+/// A glyph of Alder's own icon set (`design/icons.toml`) at `size` px.
+pub(crate) fn glyph(name: &str, size: i32) -> gtk::Image {
+    // Every name here is a literal; a misspelt one draws nothing, which a screenshot shows.
+    let image =
+        IconName::new(name).map_or_else(|_| gtk::Image::new(), |n| alder_ui::widgets::icon(&n));
+    image.set_pixel_size(size);
+    image
+}
+
 pub struct Bar {
     window: gtk::Window,
     pager: gtk::Box,
+    grid: gtk::Button,
     tasks: gtk::Box,
     time: gtk::Label,
     date: gtk::Label,
     /// What is on screen now: the shell redraws only when the views change.
     shown: std::cell::RefCell<(Vec<TaskbarItem>, Vec<PagerEntry>)>,
+    /// The progress and counts the icons were last drawn with.
+    shown_progress: std::cell::RefCell<alder_shell_model::progress::Entries>,
+    /// Whether the pager was last drawn with names.
+    shown_names: std::cell::Cell<bool>,
 }
 
 impl Bar {
@@ -55,19 +79,18 @@ impl Bar {
         let mark = gtk::Button::new();
         mark.add_css_class("tb-btn");
         mark.add_css_class("tb-mark");
-        let glyph = gtk::Image::from_file(MARK);
-        glyph.set_pixel_size(28);
-        mark.set_child(Some(&glyph));
+        let logo = gtk::Image::from_gicon(&gio::FileIcon::new(&gio::File::for_path(MARK)));
+        logo.set_pixel_size(22);
+        mark.set_child(Some(&logo));
         left.append(&mark);
         let grid = gtk::Button::new();
         grid.add_css_class("tb-btn");
         grid.add_css_class("tb-grid");
-        let grid_glyph = gtk::Image::from_icon_name("view-app-grid-symbolic");
-        grid_glyph.set_pixel_size(18);
-        grid.set_child(Some(&grid_glyph));
+        grid.set_child(Some(&glyph("layout-grid", GRID_GLYPH)));
         grid.set_tooltip_text(Some("All apps"));
         left.append(&grid);
         wire_launcher(&mark, &grid);
+        let grid_for_bar = grid.clone();
         let pager = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         pager.add_css_class("pager");
         pager.set_valign(gtk::Align::Center);
@@ -92,7 +115,7 @@ impl Bar {
         status.add_css_class("tb-btn");
         status.add_css_class("status");
         status.set_valign(gtk::Align::Center);
-        let status_icons = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let status_icons = gtk::Box::new(gtk::Orientation::Horizontal, 11);
         status.set_child(Some(&status_icons));
         wire_status(&status, &status_icons);
         let right = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -108,10 +131,8 @@ impl Bar {
         count.add_css_class("count");
         count.set_valign(gtk::Align::Center);
         count.set_visible(false);
-        let moon = gtk::Image::from_icon_name("weather-clear-night-symbolic");
+        let moon = glyph("moon", MOON_GLYPH);
         moon.add_css_class("moon");
-        moon.set_valign(gtk::Align::Center);
-        moon.set_pixel_size(14);
         moon.set_visible(false);
         clock_row.append(&count);
         clock_row.append(&moon);
@@ -124,9 +145,7 @@ impl Bar {
         chevron.add_css_class("tb-btn");
         chevron.add_css_class("tray-chevron");
         chevron.set_valign(gtk::Align::Center);
-        let chev_glyph = gtk::Image::from_icon_name("go-up-symbolic");
-        chev_glyph.set_pixel_size(14);
-        chevron.set_child(Some(&chev_glyph));
+        chevron.set_child(Some(&glyph("chevron-up", CHEVRON_GLYPH)));
         chevron.set_tooltip_text(Some("Tray"));
         tray::wire(&chevron);
         right.append(&chevron);
@@ -143,10 +162,13 @@ impl Bar {
         let bar = Self {
             window,
             pager,
+            grid: grid_for_bar,
             tasks,
             time,
             date,
             shown: Default::default(),
+            shown_progress: Default::default(),
+            shown_names: Default::default(),
         };
         bar.tick();
         let (t, d) = (bar.time.clone(), bar.date.clone());
@@ -186,6 +208,11 @@ fn schedule_clock(time: gtk::Label, date: gtk::Label) {
     });
 }
 
+/// The size of an app's icon on its tile (`shell.bar-icon`).
+fn bar_icon() -> i32 {
+    alder_tokens::Tokens::load().map_or(32, |t| t.shell("bar-icon") as i32)
+}
+
 /// The app's icon at `size` px, for the taskbar and the preview cards.
 pub(crate) fn app_icon(item: &TaskbarItem, size: i32) -> gtk::Image {
     // The app's desktop file knows the best icon; the window's own icon name is the fallback.
@@ -201,9 +228,13 @@ pub(crate) fn app_icon(item: &TaskbarItem, size: i32) -> gtk::Image {
     img
 }
 
-fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
+fn task_button(
+    item: &TaskbarItem,
+    entry: Option<&alder_shell_model::progress::Entry>,
+    shared: &Shared,
+) -> gtk::Button {
     let overlay = gtk::Overlay::new();
-    let img = app_icon(item, 32);
+    let img = app_icon(item, bar_icon());
     // The icon sits 3 px above centre (design: margin-top -3) to leave room for the marks.
     img.set_margin_bottom(6);
     img.set_halign(gtk::Align::Center);
@@ -226,15 +257,37 @@ fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
         }
         marks.append(&m);
     }
-    overlay.add_overlay(&marks);
+    // An app that reports progress gets a thin bar in place of its marks.
+    if let Some(fraction) = entry.and_then(|e| e.progress) {
+        let bar = gtk::ProgressBar::new();
+        bar.add_css_class("tb-progress");
+        bar.set_fraction(fraction);
+        bar.set_hexpand(false);
+        bar.set_width_request(24);
+        bar.set_halign(gtk::Align::Center);
+        bar.set_valign(gtk::Align::End);
+        bar.set_margin_bottom(3);
+        overlay.add_overlay(&bar);
+    } else {
+        overlay.add_overlay(&marks);
+    }
+    if let Some(n) = entry.and_then(|e| e.count) {
+        let badge = gtk::Label::new(Some(&n.to_string()));
+        badge.add_css_class("tb-count");
+        badge.set_halign(gtk::Align::End);
+        badge.set_valign(gtk::Align::Start);
+        overlay.add_overlay(&badge);
+    }
 
     let b = gtk::Button::new();
     b.set_child(Some(&overlay));
     b.add_css_class("task");
+    // The tile is square (`shell.bar-item`), not as tall as the bar.
+    b.set_valign(gtk::Align::Center);
     if item.focused.is_some() {
         b.add_css_class("focus");
     }
-    if item.attention {
+    if item.attention || entry.is_some_and(|e| e.urgent) {
         b.add_css_class("attn");
     }
 
@@ -286,7 +339,7 @@ fn task_button(item: &TaskbarItem, shared: &Shared) -> gtk::Button {
     b
 }
 
-fn pager_widgets(entries: &[PagerEntry], shared: &Shared) -> Vec<gtk::Widget> {
+fn pager_widgets(entries: &[PagerEntry], names: bool, shared: &Shared) -> Vec<gtk::Widget> {
     entries
         .iter()
         .map(|e| {
@@ -295,6 +348,19 @@ fn pager_widgets(entries: &[PagerEntry], shared: &Shared) -> Vec<gtk::Widget> {
                 l.add_css_class("current");
                 l.set_valign(gtk::Align::Center);
                 l.upcast()
+            } else if names {
+                // The option: every workspace by name.
+                let b = gtk::Button::with_label(&e.name);
+                b.add_css_class("dot-btn");
+                b.add_css_class("named");
+                b.set_valign(gtk::Align::Center);
+                let (id, s) = (e.id, shared.clone());
+                b.connect_clicked(move |_| {
+                    if let Some(k) = &s.borrow().kwin {
+                        k.activate_desktop(id);
+                    }
+                });
+                b.upcast()
             } else {
                 let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
                 dot.add_css_class("dot");
@@ -333,18 +399,29 @@ pub(crate) fn button_for(shared: &Shared, app: &alder_shell_model::AppId) -> Opt
 }
 
 /// Redraw what changed.
+///
+/// The widgets are touched with no borrow of the shared state held: removing the icon under the
+/// pointer sends the cards' `leave` event, which comes back into the app (#847).
 pub fn refresh(shared: &Shared) {
-    let (items, entries) = {
+    let (items, entries, progress, bar, names, grid_button, windows) = {
         let a = shared.borrow();
-        (a.list.taskbar(&a.pins), pager(&a.desktops, &a.list))
+        let Some(bar) = a.bar.clone() else { return };
+        (
+            a.list.taskbar(&a.pins),
+            pager(&a.desktops, &a.list),
+            a.progress.clone(),
+            bar,
+            a.pager_names,
+            a.grid_button,
+            a.list.len(),
+        )
     };
-    let a = shared.borrow();
-    let Some(bar) = &a.bar else { return };
     let items_changed = bar.shown.borrow().0 != items;
+    let progress_changed = *bar.shown_progress.borrow() != progress;
     if items_changed {
         tracing::debug!(
             "window list: {} windows, {} icons: {}",
-            a.list.len(),
+            windows,
             items.len(),
             items
                 .iter()
@@ -357,23 +434,28 @@ pub fn refresh(shared: &Shared) {
                 .collect::<Vec<_>>()
                 .join(" ")
         );
+    }
+    if items_changed || progress_changed {
         while let Some(c) = bar.tasks.first_child() {
             bar.tasks.remove(&c);
         }
         for item in &items {
-            bar.tasks.append(&task_button(item, shared));
+            bar.tasks
+                .append(&task_button(item, progress.get(&item.app), shared));
         }
     }
-    if bar.shown.borrow().1 != entries {
+    bar.grid.set_visible(grid_button);
+    if bar.shown.borrow().1 != entries || bar.shown_names.get() != names {
         while let Some(c) = bar.pager.first_child() {
             bar.pager.remove(&c);
         }
-        for w in pager_widgets(&entries, shared) {
+        for w in pager_widgets(&entries, names, shared) {
             bar.pager.append(&w);
         }
     }
+    bar.shown_names.set(names);
     *bar.shown.borrow_mut() = (items, entries);
-    drop(a);
+    *bar.shown_progress.borrow_mut() = progress;
     if items_changed {
         previews::on_windows_changed(shared);
     }
@@ -431,7 +513,11 @@ fn wire_status(button: &gtk::Button, icons: &gtk::Box) {
             }
             for name in status_icons(&wifi, volume, battery) {
                 let img = gtk::Image::from_icon_name(name);
-                img.set_pixel_size(16);
+                img.set_pixel_size(if name.starts_with("battery") {
+                    BATTERY_GLYPH
+                } else {
+                    STATUS_GLYPH
+                });
                 icons.append(&img);
             }
         }

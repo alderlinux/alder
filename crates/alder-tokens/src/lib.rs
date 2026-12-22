@@ -117,6 +117,41 @@ impl Scheme {
     }
 }
 
+/// What VTE (or any terminal) needs for one appearance: ground, text, selection, cursor and the
+/// sixteen indexed colours in ANSI order. Every value is a `color.terminal` token; nothing here
+/// is computed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalColours {
+    pub background: Rgba,
+    pub foreground: Rgba,
+    /// Has alpha: the selection is drawn over the text.
+    pub selection: Rgba,
+    pub cursor: Rgba,
+    /// Indexes 0 to 15: black, red, green, yellow, blue, magenta, cyan, grey (white), then
+    /// bright black (`dim`), bright red .. bright cyan, bright white.
+    pub ansi: [Rgba; 16],
+}
+
+/// The `color.terminal` names of the sixteen ANSI colours, in index order.
+pub const ANSI_NAMES: [&str; 16] = [
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "grey",
+    "dim",
+    "bright-red",
+    "bright-green",
+    "bright-yellow",
+    "bright-blue",
+    "bright-magenta",
+    "bright-cyan",
+    "bright-white",
+];
+
 #[derive(Debug, Clone)]
 pub struct Tokens {
     /// `color.chart`: the series palette, in assignment order (processor, memory, graphics,
@@ -133,6 +168,8 @@ pub struct Tokens {
     /// `color.accent`: each accent as its `[light, dark]` pair, by name.
     accents: HashMap<String, (Rgba, Rgba)>,
     accent_default: String,
+    /// `color.accent.order`: every accent's name, in the order they are offered.
+    accent_order: Vec<String>,
     /// `color.dark`: the one dark theme, warm charcoal.
     pub dark: Palette,
     radius: HashMap<String, f32>,
@@ -230,8 +267,17 @@ impl Tokens {
             .and_then(Value::as_str)
             .ok_or("color.accent.default is not a string")?
             .to_owned();
+        let accent_order = accent_node
+            .get("order")
+            .and_then(Value::as_array)
+            .ok_or("color.accent.order is not a list")?
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+            .ok_or("color.accent.order holds something that is not a name")?;
         let accents = accent_node
             .iter()
+            .filter(|(name, _)| name.as_str() != "order")
             .filter_map(|(name, v)| v.as_array().map(|pair| (name, pair)))
             .map(|(name, pair)| {
                 let hex = |i: usize| {
@@ -248,6 +294,13 @@ impl Tokens {
                 "color.accent.default names `{accent_default}`, which is not an accent"
             ));
         }
+        let mut listed: Vec<&str> = accent_order.iter().map(String::as_str).collect();
+        listed.sort_unstable();
+        let mut defined: Vec<&str> = accents.keys().map(String::as_str).collect();
+        defined.sort_unstable();
+        if listed != defined {
+            return Err("color.accent.order does not name every accent exactly once".to_owned());
+        }
         Ok(Self {
             chart: scheme("chart")?,
             syntax: scheme("syntax")?,
@@ -263,6 +316,7 @@ impl Tokens {
             )?,
             accents,
             accent_default,
+            accent_order,
             dark: palette(root.pointer("/color/dark").unwrap_or(&Value::Null), "dark")?,
             radius: numbers(&root["radius"], "radius")?,
             type_scale: numbers(&root["type"]["scale"], "type.scale")?,
@@ -307,6 +361,11 @@ impl Tokens {
         (names, &self.accent_default)
     }
 
+    /// The names of the accents in the order they are offered (`color.accent.order`).
+    pub fn accent_order(&self) -> impl Iterator<Item = &str> {
+        self.accent_order.iter().map(String::as_str)
+    }
+
     pub fn radius(&self, name: &str) -> f32 {
         self.radius[name]
     }
@@ -349,8 +408,43 @@ impl Tokens {
     }
 }
 
+impl Tokens {
+    /// The Terminal's colours for one appearance, or the name of the token that is missing.
+    pub fn terminal_colours(&self, dark: bool) -> Result<TerminalColours, String> {
+        let get = |name: &str| {
+            self.terminal
+                .colour(name, dark)
+                .ok_or_else(|| format!("color.terminal has no `{name}`"))
+        };
+        let mut ansi = [get("black")?; 16];
+        for (slot, name) in ansi.iter_mut().zip(ANSI_NAMES) {
+            *slot = get(name)?;
+        }
+        Ok(TerminalColours {
+            background: get("background")?,
+            foreground: get("foreground")?,
+            selection: get("selection")?,
+            cursor: get("cursor")?,
+            ansi,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_accent_order_names_every_accent_once() {
+        let t = super::Tokens::load().unwrap();
+        let order: Vec<&str> = t.accent_order().collect();
+        assert_eq!(order.first(), Some(&t.accent_names().1));
+        assert_eq!(order.len(), t.accent_names().0.len());
+        for name in order {
+            assert!(t.accent(name).is_some(), "{name}");
+        }
+        let short = super::TOKENS_JSON.replace(r#""clay", "slate"]"#, r#""clay"]"#);
+        assert!(super::Tokens::parse(&short).is_err());
+    }
+
     use super::*;
 
     #[test]
@@ -453,6 +547,88 @@ mod tests {
             t.terminal.colour("selection", true).map(|c| c.a),
             Some(0x33)
         );
+    }
+
+    fn contrast(a: Rgba, b: Rgba) -> f64 {
+        let lum = |c: Rgba| {
+            let f = |v: u8| {
+                let v = f64::from(v) / 255.0;
+                if v <= 0.03928 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+        };
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn the_terminal_has_sixteen_ordered_colours_and_a_cursor_in_both_appearances() {
+        let t = Tokens::load().unwrap();
+        for dark in [false, true] {
+            let c = t.terminal_colours(dark).unwrap();
+            let named = |n: &str| t.terminal.colour(n, dark).unwrap();
+            // The order is the ANSI one.
+            assert_eq!(c.ansi[1], named("red"));
+            assert_eq!(c.ansi[4], named("blue"));
+            assert_eq!(c.ansi[8], named("dim"), "bright black is the dim colour");
+            assert_eq!(c.ansi[12], named("bright-blue"));
+            assert_eq!(c.ansi[15], named("bright-white"));
+            // All sixteen are different, and opaque.
+            for (i, a) in c.ansi.iter().enumerate() {
+                assert_eq!(a.a, 255, "ansi {i} is opaque");
+                for (j, b) in c.ansi.iter().enumerate().skip(i + 1) {
+                    assert_ne!(a, b, "ansi {i} and {j} are the same colour ({dark})");
+                }
+            }
+            // Text colours are readable on the ground.
+            for i in (1..=6).chain(9..=14) {
+                let ratio = contrast(c.ansi[i], c.background);
+                assert!(ratio >= 4.5, "ansi {i} is {ratio:.2}:1 (dark={dark})");
+            }
+            assert!(
+                contrast(c.ansi[8], c.background) >= 3.0,
+                "dim (dark={dark})"
+            );
+            assert!(
+                contrast(c.cursor, c.background) >= 3.0,
+                "cursor (dark={dark})"
+            );
+            assert!(contrast(c.foreground, c.background) >= 7.0);
+            // The pairs programs draw as a bar: black on grey and on bright white.
+            assert!(
+                contrast(c.ansi[0], c.ansi[7]) >= 4.5,
+                "0 on 7 (dark={dark})"
+            );
+            assert!(
+                contrast(c.ansi[0], c.ansi[15]) >= 4.5,
+                "0 on 15 (dark={dark})"
+            );
+            // A bright colour is a different colour from its normal one, not a copy.
+            for i in 1..=6 {
+                assert_ne!(c.ansi[i], c.ansi[i + 8]);
+            }
+        }
+        // The cursor is the prompt's accent in both.
+        for dark in [false, true] {
+            let c = t.terminal_colours(dark).unwrap();
+            assert_eq!(Some(c.cursor), t.terminal.colour("prompt", dark));
+        }
+    }
+
+    #[test]
+    fn a_missing_terminal_colour_is_named() {
+        let json = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../design/tokens.json"
+        ))
+        .replace("\"cursor\"", "\"caret\"");
+        let tokens = Tokens::parse(&json).unwrap();
+        let err = tokens.terminal_colours(false).err().unwrap();
+        assert!(err.contains("cursor"), "{err}");
     }
 
     #[test]

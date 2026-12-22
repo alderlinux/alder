@@ -10,9 +10,25 @@ pub struct Policy {
     pub ring: BTreeMap<String, u8>,
     pub closed: BTreeMap<String, BTreeSet<String>>,
     bus: BTreeMap<String, String>,
+    /// The one crate that lists every app's configuration schema (#1086). It may depend on the
+    /// apps' model crates, and anything may depend on it.
+    #[serde(default)]
+    schemas: Option<Schemas>,
     /// Crates that may start a process, each with its reason (`cargo xtask spawn`).
     #[serde(default, rename = "spawn")]
     _spawn: BTreeMap<String, String>,
+    /// Permit constructors and the modules allowed to name them (`crate::permit`).
+    #[serde(default, rename = "permit")]
+    _permit: BTreeMap<String, toml::Value>,
+    /// Generated files and their owning crates (`crate::permit`).
+    #[serde(default, rename = "generated")]
+    _generated: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Schemas {
+    pub registry: String,
 }
 
 #[derive(Deserialize)]
@@ -37,6 +53,38 @@ struct Resolve {
 struct Node {
     id: String,
     dependencies: Vec<String>,
+    /// The same edges with their kinds. A package left out of it (an old Cargo) counts as a
+    /// normal dependency.
+    #[serde(default)]
+    deps: Vec<NodeDep>,
+}
+#[derive(Deserialize)]
+struct NodeDep {
+    pkg: String,
+    #[serde(default)]
+    dep_kinds: Vec<DepKind>,
+}
+#[derive(Deserialize)]
+struct DepKind {
+    /// `null` is a normal dependency, `"build"` a build dependency, `"dev"` a dev-dependency.
+    kind: Option<String>,
+}
+
+impl Node {
+    /// What the crate ships with or builds with: an edge that is only a dev-dependency (proptest,
+    /// a test helper) is not part of the architecture the rules are about (#486).
+    fn shipped(&self) -> Vec<String> {
+        self.dependencies
+            .iter()
+            .filter(|id| {
+                self.deps.iter().find(|d| &d.pkg == *id).is_none_or(|d| {
+                    d.dep_kinds.is_empty()
+                        || d.dep_kinds.iter().any(|k| k.kind.as_deref() != Some("dev"))
+                })
+            })
+            .cloned()
+            .collect()
+    }
 }
 
 #[derive(Clone, Default)]
@@ -47,6 +95,8 @@ pub struct Crate {
     pub member: bool,
     pub mapped: bool,
     pub(super) app: Option<String>,
+    /// Whether the manifest declares `allowed-deps` in `[package.metadata.tauten]` (TAU-T003).
+    pub closed_deps: bool,
     pub deps: Vec<String>,
 }
 
@@ -92,6 +142,10 @@ impl Graph {
                     member: data.workspace_members.contains(&p.id),
                     tier: field("/tauten/tier"),
                     layer: field("/tauten/layer"),
+                    closed_deps: p
+                        .metadata
+                        .pointer("/tauten/allowed-deps")
+                        .is_some_and(serde_json::Value::is_array),
                     name: p.name,
                     app,
                     deps: Vec::new(),
@@ -102,17 +156,36 @@ impl Graph {
             if node.dependencies.iter().any(|id| !graph.0.contains_key(id)) {
                 return Err("unresolved dependency ID in cargo metadata".into());
             }
+            let shipped = node.shipped();
             graph
                 .0
                 .get_mut(&node.id)
                 .ok_or("unknown package ID in resolve.nodes")?
-                .deps = node.dependencies;
+                .deps = shipped;
         }
         Ok(graph)
     }
 
-    pub fn check(&self, policy: &Policy) -> BTreeSet<String> {
+    /// The ring rules, and the names in `served` (a bus name and the service file that names it)
+    /// against `[bus]`.
+    /// The names of the workspace's crates.
+    pub fn names(&self) -> Vec<String> {
+        self.0
+            .values()
+            .filter(|c| c.member)
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
+    pub fn check(&self, policy: &Policy, served: &[(String, String)]) -> BTreeSet<String> {
         let mut out = BTreeSet::new();
+        for (name, file) in served {
+            if ours(name) && !policy.bus.contains_key(name) {
+                out.insert(format!(
+                    "R7 one_owner: {name} is served ({file}) and not listed under [bus]"
+                ));
+            }
+        }
         let members: BTreeSet<_> = self
             .0
             .values()
@@ -159,7 +232,13 @@ impl Graph {
                 // An app may be several crates (a binary and its UI library); the rule is about
                 // crossing the app's directory, so an edge inside one `apps/<name>/` is fine.
                 let same_app = c.app.is_some() && c.app == d.app;
-                if !same_app && (to == Some(4) || d.app.is_some()) {
+                // The schema registry (#1086) is the one crate that names other apps' models, and
+                // the one app crate others may name, so a schema is declared once, in its app.
+                let registry = policy.schemas.as_ref().map(|s| s.registry.as_str());
+                let registry_edge = registry == Some(d.name.as_str())
+                    || (registry == Some(c.name.as_str())
+                        && (d.tier.as_str(), d.layer.as_str()) == ("core", "model"));
+                if !same_app && !registry_edge && (to == Some(4) || d.app.is_some()) {
                     report("R5 apps_are_leaves");
                 }
                 if policy
@@ -172,6 +251,19 @@ impl Graph {
             }
             if matches!(c.tier.as_str(), "kernel" | "core") {
                 self.toolkit_deps(c, &mut out);
+                // Rings 0 and 1 name what they may depend on (#745): Tauten holds a crate to its
+                // `allowed-deps` only when the list is there, so a missing list is the finding.
+                let outside = c
+                    .deps
+                    .iter()
+                    .filter_map(|id| self.0.get(id))
+                    .any(|d| !d.member);
+                if outside && !c.closed_deps {
+                    out.insert(format!(
+                        "R6 no_toolkit_inside: {} has third-party dependencies and no allowed-deps",
+                        c.name
+                    ));
+                }
             }
         }
         out
@@ -197,6 +289,19 @@ impl Graph {
     }
 }
 
+/// A name Alder serves under its own prefix, or a portal backend: the ones `[bus]` must list.
+fn ours(name: &str) -> bool {
+    name.starts_with("dev.alderlinux.") || name.starts_with("org.freedesktop.impl.portal.")
+}
+
+/// The `Name=` of a D-Bus service file.
+pub fn service_name(text: &str) -> Option<&str> {
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix("Name="))
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+}
+
 fn toolkit(name: &str) -> bool {
     [
         "gtk4",
@@ -216,4 +321,27 @@ fn toolkit(name: &str) -> bool {
                 .strip_prefix(family)
                 .is_some_and(|suffix| suffix.starts_with('-') || suffix.starts_with('_'))
     })
+}
+
+#[cfg(test)]
+mod shipped_tests {
+    use super::Node;
+
+    /// #486: an edge that is only a dev-dependency is not an architecture edge; one that is also
+    /// a normal or build dependency still is; an edge with no kinds (an old Cargo) counts.
+    #[test]
+    fn dev_only_edges_are_not_architecture_edges() {
+        let node: Node = serde_json::from_value(serde_json::json!({
+            "id": "k",
+            "dependencies": ["dev-only", "normal", "build", "both", "unknown"],
+            "deps": [
+                {"pkg": "dev-only", "dep_kinds": [{"kind": "dev"}]},
+                {"pkg": "normal", "dep_kinds": [{"kind": null}]},
+                {"pkg": "build", "dep_kinds": [{"kind": "build"}]},
+                {"pkg": "both", "dep_kinds": [{"kind": "dev"}, {"kind": null}]},
+            ]
+        }))
+        .unwrap();
+        assert_eq!(node.shipped(), ["normal", "build", "both", "unknown"]);
+    }
 }

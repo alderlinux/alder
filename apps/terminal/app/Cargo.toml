@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Alder Terminal: the terminal on the desk (scaffold)"
+description = "Alder Terminal: the terminal on the desk"
 
 [[bin]]
 name = "alder-terminal"
@@ -19,9 +19,26 @@ layer = "app"
 fixture = []
 
 [dependencies]
+alder-apps = { path = "../../../crates/alder-apps" }
+alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
+groves-client = { path = "../../../crates/adapters/groves-client" }
+groves-core = { path = "../../../crates/core/groves-core" }
+alder-config = { path = "../../../crates/alder-config" }
+alder-config-gio = { path = "../../../crates/alder-config-gio" }
+alder-command = { path = "../../../crates/alder-command" }
+alder-view = { path = "../../../crates/alder-view" }
 alder-terminal-model = { path = "../model" }
+alder-tokens = { path = "../../../crates/alder-tokens" }
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf-dfa"] }
+vte4 = { version = "0.10", features = ["v0_78"] }
+rustix = { version = "1", default-features = false, features = ["std", "termios", "fs"] }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
-alder-ui = { path = "../../../crates/alder-ui" }
+# `shell`: the quick terminal is a layer surface (#376). Terminal is the one app that links
+# gtk4-layer-shell; the Terminal RFC and `rings.toml` record the exception.
+alder-ui = { path = "../../../crates/alder-ui", features = ["shell"] }
 libadwaita = { version = "0.9", features = ["v1_5"] }
+
+[dev-dependencies]
+tempfile = "3"

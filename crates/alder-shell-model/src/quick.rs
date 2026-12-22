@@ -133,6 +133,105 @@ pub fn bluetooth_tile(b: &Bluetooth) -> Tile {
     }
 }
 
+/// The Dark style tile: copper while the desk is dark. `None` when the appearance service is not
+/// running, which draws it disabled.
+pub fn dark_style_tile(dark: Option<bool>) -> Tile {
+    Tile {
+        icon: "weather-clear-night-symbolic",
+        label: "Dark style".into(),
+        active: dark == Some(true),
+        available: dark.is_some(),
+    }
+}
+
+/// The screen brightness as a percentage, from the device's value and its maximum. `None` when
+/// the device has no brightness to set (a maximum of zero or less, as a desktop monitor reports).
+pub fn brightness_percent(value: i32, max: i32) -> Option<u8> {
+    if max <= 0 {
+        return None;
+    }
+    let v = i64::from(value.clamp(0, max));
+    let half = i64::from(max).checked_div(2)?;
+    let pct = v
+        .saturating_mul(100)
+        .saturating_add(half)
+        .checked_div(i64::from(max))?;
+    u8::try_from(pct.clamp(0, 100)).ok()
+}
+
+/// The device value for a slider position, never below 1 so the screen cannot be turned black
+/// from the panel. `None` when the device has no brightness to set.
+pub fn brightness_value(percent: u8, max: i32) -> Option<i32> {
+    if max <= 0 {
+        return None;
+    }
+    let p = i64::from(percent.min(100));
+    let v = p
+        .saturating_mul(i64::from(max))
+        .saturating_add(50)
+        .checked_div(100)?;
+    i32::try_from(v.clamp(1, i64::from(max))).ok()
+}
+
+/// A media player on the session bus (MPRIS), as read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Player {
+    /// The bus name, `org.mpris.MediaPlayer2.<name>`.
+    pub bus: String,
+    pub playing: bool,
+    pub title: String,
+    pub artist: String,
+}
+
+/// The media card (`05-quick-settings`): the player to show, or `None` and the card is absent and
+/// the panel shorter. A playing player wins; among equals the first listed does. A player with no
+/// title is not showing anything, so it never gets a card.
+pub fn media_card(players: &[Player]) -> Option<&Player> {
+    let titled = || players.iter().filter(|p| !p.title.trim().is_empty());
+    titled().find(|p| p.playing).or_else(|| titled().next())
+}
+
+/// The Do not disturb tile: copper while toasts are held back. `None` when the notification
+/// service is not running, which draws it disabled.
+pub fn dnd_tile(on: Option<bool>) -> Tile {
+    Tile {
+        icon: "notifications-disabled-symbolic",
+        label: "Do not disturb".into(),
+        active: on == Some(true),
+        available: on.is_some(),
+    }
+}
+
+/// What the compositor says about its Night light.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NightLight {
+    /// No Night light to ask (not KWin, or the screen has no colour control).
+    Absent,
+    /// Set up but switched off in Settings.
+    Off,
+    /// Warming the screen now or when the evening comes.
+    On,
+    /// Set up, and held off from the panel until it is tapped again.
+    Paused,
+}
+
+/// The Night light tile: copper while it is on. Tapping an `Off` one has nothing to switch (the
+/// schedule lives in Settings), so only `On` and `Paused` are tappable.
+pub fn night_light_tile(n: NightLight) -> Tile {
+    Tile {
+        icon: "night-light-symbolic",
+        label: match n {
+            NightLight::Absent => "No Night light",
+            NightLight::Off => "Night light off",
+            NightLight::On => "Night light",
+            NightLight::Paused => "Night light paused",
+        }
+        .into(),
+        active: n == NightLight::On,
+        available: matches!(n, NightLight::On | NightLight::Paused),
+    }
+}
+
 /// The power-mode tile is never copper: a mode is a choice, not an on/off switch.
 pub fn profile_tile(p: Option<Profile>) -> Tile {
     match p {
@@ -247,6 +346,84 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    proptest! {
+        // The slider and the device agree: a position set comes back as the same position, and the
+        // device value is always in 1..=max.
+        #[test]
+        fn a_brightness_set_reads_back_the_same(percent in 1u8..=100, max in 1i32..100_000) {
+            let v = brightness_value(percent, max);
+            prop_assert!(v.is_some_and(|v| (1..=max).contains(&v)));
+            if max >= 100 {
+                prop_assert_eq!(brightness_percent(v.unwrap_or(0), max), Some(percent));
+            }
+        }
+
+        #[test]
+        fn brightness_is_total(value in any::<i32>(), max in any::<i32>(), percent in any::<u8>()) {
+            let p = brightness_percent(value, max);
+            prop_assert!(p.is_none() == (max <= 0) && p.is_none_or(|p| p <= 100));
+            prop_assert_eq!(brightness_value(percent, max).is_none(), max <= 0);
+        }
+    }
+
+    fn player(bus: &str, playing: bool, title: &str) -> Player {
+        Player {
+            bus: bus.into(),
+            playing,
+            title: title.into(),
+            artist: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_media_card_prefers_what_is_playing_and_is_absent_with_nothing_to_show() {
+        assert_eq!(media_card(&[]), None);
+        let paused = player("a", false, "Paused song");
+        let playing = player("b", true, "Live song");
+        let blank = player("c", true, "  ");
+        assert_eq!(
+            media_card(&[paused.clone(), playing.clone()]),
+            Some(&playing)
+        );
+        assert_eq!(media_card(std::slice::from_ref(&paused)), Some(&paused));
+        assert_eq!(media_card(&[blank]), None);
+    }
+
+    proptest! {
+        // Whatever is listed, the card is one of the listed players, and a playing titled player is
+        // never passed over for a paused one.
+        #[test]
+        fn the_media_card_is_a_listed_player_and_playing_wins(
+            flags in proptest::collection::vec((any::<bool>(), "[a-z ]{0,3}"), 0..8),
+        ) {
+            let players: Vec<Player> = flags
+                .iter()
+                .enumerate()
+                .map(|(i, (on, t))| player(&i.to_string(), *on, t))
+                .collect();
+            let card = media_card(&players);
+            prop_assert!(card.is_none_or(|c| players.contains(c)));
+            let any_playing = players.iter().any(|p| p.playing && !p.title.trim().is_empty());
+            prop_assert_eq!(card.is_some_and(|c| c.playing), any_playing);
+        }
+    }
+
+    #[test]
+    fn dnd_and_night_light_are_copper_only_when_on_and_tappable_only_when_there() {
+        assert!(dnd_tile(Some(true)).active && dnd_tile(Some(true)).available);
+        assert!(!dnd_tile(Some(false)).active && dnd_tile(Some(false)).available);
+        assert!(!dnd_tile(None).available);
+        for (n, active, available) in [
+            (NightLight::Absent, false, false),
+            (NightLight::Off, false, false),
+            (NightLight::On, true, true),
+            (NightLight::Paused, false, true),
+        ] {
+            let t = night_light_tile(n);
+            assert_eq!((t.active, t.available), (active, available), "{n:?}");
+        }
+    }
+
     #[test]
     fn tiles_say_what_the_mockup_says() {
         let w = wifi_tile(&Wifi::On {
@@ -260,6 +437,9 @@ mod tests {
         let p = profile_tile(Some(Profile::Balanced));
         assert!(!p.active && p.label == "Balanced");
         assert!(!wifi_tile(&Wifi::Absent).available);
+        assert!(dark_style_tile(Some(true)).active);
+        assert!(!dark_style_tile(Some(false)).active && dark_style_tile(Some(false)).available);
+        assert!(!dark_style_tile(None).available);
     }
 
     #[test]

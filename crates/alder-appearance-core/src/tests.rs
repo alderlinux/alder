@@ -295,7 +295,7 @@ mod derived_tests {
             value(&p, KdeFile::Kdeglobals, "General", "fixed"),
             "JetBrains Mono,11,-1,5,50,0,0,0,1,0"
         );
-        assert_eq!(value(&p, KdeFile::Kdeglobals, "Icons", "Theme"), "breeze");
+        assert_eq!(value(&p, KdeFile::Kdeglobals, "Icons", "Theme"), "Alder");
         assert_eq!(
             value(&p, KdeFile::Kcminputrc, "Mouse", "cursorTheme"),
             "breeze_cursors"
@@ -521,6 +521,32 @@ mod device_tests {
         );
     }
 
+    /// #862: a key removed while a device is unplugged still reverts when it comes back.
+    #[test]
+    fn a_device_away_when_the_key_is_removed_is_reverted_on_return() {
+        let set = config("[pointer]\nleft_handed = true\n");
+        let empty = config("");
+        let port = FakeDevices::new(vec![sample_mouse("a")]);
+        let (_, mut memory) = apply_remembering(&port, &set, &none()).unwrap();
+        // `b` is the device that comes and goes; it took the setting while it was here.
+        let b = sample_mouse("b");
+        port.plug(b.clone());
+        (_, memory) = apply_remembering(&port, &set, &memory).unwrap();
+        port.unplug("b");
+        // The key goes while `b` is away: `a` reverts, and `b` is remembered.
+        (_, memory) = apply_remembering(&port, &empty, &memory).unwrap();
+        assert!(port.list().unwrap().iter().all(|d| !d.left_handed));
+        assert_eq!(memory.len(), 1, "{memory:?}");
+        // KWin gives `b` back as it was left.
+        port.plug(Device {
+            left_handed: true,
+            ..b
+        });
+        (_, memory) = apply_remembering(&port, &empty, &memory).unwrap();
+        assert!(port.list().unwrap().iter().all(|d| !d.left_handed));
+        assert!(memory.is_empty(), "{memory:?}");
+    }
+
     fn none() -> std::collections::BTreeSet<String> {
         std::collections::BTreeSet::new()
     }
@@ -534,6 +560,7 @@ mod device_tests {
             -1.0f64..1.0,
         )
             .prop_map(|(id, f, tap, c, acc)| Device {
+                ident: id.clone(),
                 id,
                 pointer: f.0,
                 touchpad: f.1,
@@ -649,4 +676,37 @@ mod device_tests {
             prop_assert!(ws.iter().all(|w| matches!(w.prop, Prop::LeftHanded(_))));
         }
     }
+}
+
+#[test]
+fn auto_is_dark_exactly_when_the_sun_says_night() {
+    use alder_config::{Layer, Source, resolve};
+    let t = tokens();
+    let text = |s: &str| {
+        let layers = [Layer {
+            source: Source::User,
+            text: s,
+        }];
+        resolve(&alder_config::areas::appearance::SCHEMA, &layers).0
+    };
+    let auto = text("style = \"auto\"\n");
+    assert_eq!(
+        Preference::from_config_at(&auto, &t, true).style,
+        Style::Dark
+    );
+    assert_eq!(
+        Preference::from_config_at(&auto, &t, false).style,
+        Style::Light
+    );
+    // A fixed style ignores the sun.
+    let dark = text("style = \"dark\"\n");
+    let light = text("style = \"light\"\n");
+    assert_eq!(
+        Preference::from_config_at(&dark, &t, false).style,
+        Style::Dark
+    );
+    assert_eq!(
+        Preference::from_config_at(&light, &t, true).style,
+        Style::Light
+    );
 }

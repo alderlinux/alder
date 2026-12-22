@@ -4,14 +4,12 @@
 #   refresh.sh [tag]      tag defaults to main-<short commit of this checkout>
 # Run it from an up-to-date main checkout, so every lane tests what main ships. The VM keeps its
 # /var and Home (it is an update, not a reinstall); /usr and the image's apps are replaced.
-# One VM at a time: if a QEMU is running that is not the dev VM, or the dev VM is in use by
-# another agent, say so first. This script stops nothing it did not start.
+# One VM per ALDER_OUT (so per lane), at most three at once; a fourth is refused. This script stops
+# nothing it did not start.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 tag=${1:-main-$(git -C "$REPO" rev-parse --short HEAD)}
-if pgrep -f '^qemu-system' >/dev/null && ! pgrep -f '^qemu-system-x86_64 -name alder-dev' >/dev/null; then
-  echo "another QEMU is running; wait for it" >&2; exit 1
-fi
+[ -n "$(vm_pid)" ] || claim_slot || exit 1
 "$VM_DIR/build.sh" "$tag"
 # The registry the VM pulls from (127.0.0.1:5000 here, 10.0.2.2:5000 in the VM).
 if ! curl -fs http://127.0.0.1:5000/v2/ >/dev/null; then
@@ -19,7 +17,7 @@ if ! curl -fs http://127.0.0.1:5000/v2/ >/dev/null; then
   for _ in $(seq 1 20); do curl -fs http://127.0.0.1:5000/v2/ >/dev/null && break; sleep 1; done
 fi
 "$VM_DIR/vmctl.sh" push "$tag"
-pgrep -f '^qemu-system-x86_64 -name alder-dev' >/dev/null || ALDER_DISPLAY=${ALDER_DISPLAY:-none} "$VM_DIR/vmctl.sh" start
+[ -n "$(vm_pid)" ] || ALDER_DISPLAY=${ALDER_DISPLAY:-none} "$VM_DIR/vmctl.sh" start
 "$VM_DIR/vmctl.sh" wait
 before=$("${SSH[@]}" cat /proc/sys/kernel/random/boot_id)
 "$VM_DIR/vmctl.sh" switch "$tag"

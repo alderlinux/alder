@@ -92,7 +92,7 @@ rust-2026-12-11-1432.grove.tar.zst
 
 Write: `<file>.partial`, sync, rename; never over an existing file (a second backup in the same minute gets `-2`). Read: unpack into `~/Groves/.<name>.restoring`, rename into place, then Create.
 
-It lives in Groves because only Groves knows what a grove is and only Groves may create one (the one-writer rule of the [monorepo draft](https://github.com/alderlinux/alder/pull/299)). Nothing is configured, so Alder Settings ([#283](https://github.com/alderlinux/alder/issues/283)) gains nothing. There is no shared crate: nothing else writes archives, and under the monorepo these stay the same four Groves crates at their new paths. Nothing is added to the image; nothing lands in `/usr`, `/etc` or `/var` beyond Groves itself.
+It lives in Groves because only Groves knows what a grove is and only Groves may create one (the one-writer rule of the [monorepo RFC](2026-12-11-monorepo-and-app-architecture.md), accepted 12 December 2026). Nothing is configured, so Alder Settings ([#283](https://github.com/alderlinux/alder/issues/283)) gains nothing. There is no shared crate: nothing else writes archives, and under the monorepo these stay the same four Groves crates at their new paths. Nothing is added to the image; nothing lands in `/usr`, `/etc` or `/var` beyond Groves itself.
 
 Reused: tar and zstd (formats), the system's file chooser, Groves' Create. Written: about one module in each crate.
 

@@ -5,7 +5,7 @@
 use alder_apps::{Apps as AppsPort, IconName, Origin};
 use alder_domain::quantity::{self, Form, Timestamp};
 use groves_core::port::GroveInfo;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -21,6 +21,8 @@ pub struct Apps {
     pub entries: Vec<Entry>,
     pub grid: Vec<GridApp>,
     pub icons: HashMap<String, gio::Icon>,
+    /// The ids of the terminal emulators, whose windows the start page draws as a glyph.
+    pub terminals: HashSet<String>,
 }
 
 /// Words people type for a System Settings page that its own name does not contain. The mockup's
@@ -62,6 +64,13 @@ pub fn apps(pins: &[String], source: &dyn AppsPort, groves: &[GroveInfo]) -> App
         keywords.extend(app.generic_name.clone());
         keywords.push(short.clone());
         keywords.extend(page_aliases(&id).iter().map(|k| (*k).to_owned()));
+        if app
+            .categories
+            .iter()
+            .any(|c| c.as_str() == "TerminalEmulator")
+        {
+            out.terminals.insert(id.clone());
+        }
         if let Some(icon) = &app.icon {
             out.icons.insert(id.clone(), gicon(icon));
         }
@@ -85,7 +94,6 @@ pub fn apps(pins: &[String], source: &dyn AppsPort, groves: &[GroveInfo]) -> App
         }
         e.chip = crate::groves::chip_of_app(&app.origin, groves);
         e.trailing = "Open".into();
-        out.entries.push(e);
         let cats: Vec<&str> = app.categories.iter().map(String::as_str).collect();
         out.grid.push(GridApp {
             key: id,
@@ -93,7 +101,9 @@ pub fn apps(pins: &[String], source: &dyn AppsPort, groves: &[GroveInfo]) -> App
             category: Category::of(&cats),
             pinned: pins.iter().any(|p| p == &short),
             from_grove: grove.is_some(),
+            chip: e.chip.clone(),
         });
+        out.entries.push(e);
     }
     out
 }
@@ -173,6 +183,30 @@ pub fn file_entry(
     e
 }
 
+/// The desktop's recent files as entries, newest first as `recents` has them: files that are
+/// gone are left out, as are folders and anything under a hidden folder.
+pub fn recent_entries(
+    home: &Path,
+    recents: &[alder_fileops::Recent],
+    now: SystemTime,
+) -> Vec<Entry> {
+    recents
+        .iter()
+        .filter(|r| r.present)
+        .filter_map(|r| {
+            let path = PathBuf::from(r.path.to_string());
+            let hidden = path
+                .components()
+                .any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
+            if hidden || path.is_dir() {
+                return None;
+            }
+            let at = SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(r.opened.millis());
+            Some(file_entry(home, &path, now, at, false))
+        })
+        .collect()
+}
+
 /// Open windows as entries: the title, the app and the workspace it is on.
 pub fn windows(
     list: &WindowList,
@@ -214,6 +248,31 @@ mod tests {
     use alder_apps::{AppEntry, FakeApps, GroveName};
     use alder_domain::AppId;
 
+    fn recent(path: &str, opened: u64, present: bool) -> alder_fileops::Recent {
+        alder_fileops::Recent {
+            path: alder_fileops::Path::parse(path).unwrap_or_else(|_| panic!("a path")),
+            opened: alder_fileops::Mtime::new(opened),
+            app: AppId::new("editor"),
+            present,
+        }
+    }
+
+    #[test]
+    fn recent_files_keep_their_order_and_leave_out_the_gone_and_the_hidden() {
+        let home = Path::new("/home/u");
+        let list = [
+            recent("/home/u/notes/a.md", 3_000, true),
+            recent("/home/u/notes/gone.md", 2_000, false),
+            recent("/home/u/.cache/x.bin", 1_500, true),
+            recent("/home/u/b.md", 1_000, true),
+        ];
+        let got = recent_entries(home, &list, SystemTime::UNIX_EPOCH);
+        let names: Vec<&str> = got.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["a.md", "b.md"]);
+        assert_eq!(got[0].key, "/home/u/notes/a.md");
+        assert_eq!(got[0].detail, "notes");
+    }
+
     fn app(id: &str, name: &str) -> AppEntry {
         AppEntry::new(AppId::new(id), name)
     }
@@ -233,6 +292,58 @@ mod tests {
         let code = got.entries.iter().find(|e| e.name == "Code");
         assert_eq!(code.map(|e| e.detail.as_str()), Some("rust"));
         assert_eq!(code.map(|e| e.key.as_str()), Some("code.desktop"));
+    }
+
+    #[test]
+    fn only_matching_exports_share_the_search_chip_without_changing_the_tile_key() {
+        use alder_shell_model::launcher::{GroveChip, grid};
+        use groves_core::port::Row;
+        let info = GroveInfo::from_row(
+            &Row {
+                name: "rust".into(),
+                image: "fedora".into(),
+                state: "stopped".into(),
+                updates: -1,
+                is_default: false,
+            },
+            Path::new("/home/u/Groves"),
+        )
+        .unwrap();
+        let export = |id, name| {
+            let mut entry = app(id, "Builder");
+            entry.origin = Origin::Grove(GroveName::parse(name).unwrap());
+            entry
+        };
+        let mut flatpak = app("org.example.Builder", "Builder");
+        flatpak.origin = Origin::Flatpak;
+        let source = FakeApps::with_entries(vec![
+            app("host", "Builder"),
+            flatpak,
+            export("other", "rust-next"),
+            export("code", "rust"),
+        ]);
+        let got = apps(&[], &source, &[info]);
+        let expected = GroveChip {
+            name: "rust".into(),
+            monogram: 'R',
+            dye: alder_view::Dye::Fen,
+        };
+        assert_eq!(got.grid.len(), 4);
+        for tile in &got.grid {
+            let result = got.entries.iter().find(|e| e.key == tile.key).unwrap();
+            assert_eq!(tile.chip, result.chip);
+            assert_eq!(
+                tile.chip.as_ref(),
+                (tile.key == "code.desktop").then_some(&expected)
+            );
+        }
+        let exports = grid(&got.grid, Category::Groves, "");
+        assert_eq!(
+            exports.iter().map(|a| a.key.as_str()).collect::<Vec<_>>(),
+            ["code.desktop", "other.desktop"]
+        );
+        let unresolved = apps(&[], &source, &[]);
+        assert!(unresolved.grid.iter().all(|a| a.chip.is_none()));
     }
 
     #[test]

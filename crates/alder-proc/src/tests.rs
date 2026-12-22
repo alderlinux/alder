@@ -240,18 +240,18 @@ fn arb_usage() -> impl Strategy<Value = Usage> {
     (
         0u64..1_000_000,
         0u64..1_000_000,
-        0u64..1_000_000,
-        0u64..1_000_000,
-        0u64..1_000_000,
-        0u64..1_000_000,
+        proptest::option::of(0u64..1_000_000),
+        proptest::option::of(0u64..1_000_000),
+        proptest::option::of(0u64..1_000_000),
+        proptest::option::of(0u64..1_000_000),
     )
         .prop_map(|(cpu, memory, read, written, net_rx, net_tx)| Usage {
             cpu: CpuMicros::new(cpu),
             memory: Bytes::new(memory),
-            read: Bytes::new(read),
-            written: Bytes::new(written),
-            net_rx: Bytes::new(net_rx),
-            net_tx: Bytes::new(net_tx),
+            read: read.map(Bytes::new),
+            written: written.map(Bytes::new),
+            net_rx: net_rx.map(Bytes::new),
+            net_tx: net_tx.map(Bytes::new),
         })
 }
 
@@ -319,7 +319,7 @@ fn rates_from_two_snapshots() {
             "/",
             Usage {
                 cpu: CpuMicros::new(100_000),
-                read: Bytes::new(1_000),
+                read: Some(Bytes::new(1_000)),
                 ..Usage::ZERO
             },
         )],
@@ -333,7 +333,7 @@ fn rates_from_two_snapshots() {
                 "/",
                 Usage {
                     cpu: CpuMicros::new(1_100_000),
-                    read: Bytes::new(5_000),
+                    read: Some(Bytes::new(5_000)),
                     ..Usage::ZERO
                 },
             ),
@@ -347,7 +347,11 @@ fn rates_from_two_snapshots() {
         .unwrap();
     // 1 s of CPU over 2 s is half a core: 50.00 %.
     assert_eq!(r.cpu, CpuLoad::new(5_000));
-    assert_eq!(r.read, BytesPerSec::new(2_000));
+    assert_eq!(r.read, Some(BytesPerSec::new(2_000)));
+    assert_eq!(
+        r.written, None,
+        "a counter absent in both readings has no rate"
+    );
     assert_eq!(
         rates_between(&Usage::ZERO, &Usage::ZERO, Millis::new(0)),
         Err(ProcError::ZeroElapsed)
@@ -727,4 +731,33 @@ fn the_fakes_pass_the_conformance_suite() {
         [(live, Signal::Terminate)],
         "the reused pid got nothing"
     );
+}
+
+#[test]
+fn an_absent_counter_is_not_zero() {
+    let some = |n| Some(Bytes::new(n));
+    let a = Usage {
+        read: some(4),
+        ..Usage::ZERO
+    };
+    let b = Usage {
+        read: some(6),
+        written: some(1),
+        ..Usage::ZERO
+    };
+    let none = Usage::ZERO;
+    // Sums: absent only when both are; a present counter is kept.
+    assert_eq!(a.checked_add(&b).unwrap().read, some(10));
+    assert_eq!(a.checked_add(&none).unwrap().read, some(4));
+    assert_eq!(none.checked_add(&none).unwrap().read, None);
+    assert_eq!(a.checked_add(&a).unwrap().written, None);
+    // Rates: both readings are needed.
+    let e = Millis::new(1_000);
+    assert_eq!(
+        rates_between(&a, &b, e).unwrap().read,
+        Some(BytesPerSec::new(2))
+    );
+    assert_eq!(rates_between(&a, &b, e).unwrap().written, None);
+    assert_eq!(rates_between(&none, &b, e).unwrap().read, None);
+    assert_eq!(rates_between(&a, &none, e).unwrap().read, None);
 }

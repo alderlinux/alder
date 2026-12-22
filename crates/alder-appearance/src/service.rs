@@ -52,7 +52,7 @@ pub fn load_with(
     old_state: Option<&str>,
 ) -> (Preference, Vec<Diagnostic>) {
     let (config, diagnostics) = store.get(&appearance::SCHEMA);
-    let mut pref = Preference::from_config(&config, tokens);
+    let mut pref = Preference::from_config_at(&config, tokens, crate::sun::night_now());
     let given = |key| config.origin(key) != Origin::Default;
     if !given(&appearance::STYLE) && !given(&appearance::ACCENT) {
         let old = old_state
@@ -80,8 +80,14 @@ fn carry(store: &Store, key: &Key, value: &str) {
 
 /// Run a helper in the background and reap it; a missing helper is not an error.
 fn background(program: &str, args: &[&str]) {
+    background_env(program, args, &[]);
+}
+
+/// [`background`] with environment variables set for the helper.
+fn background_env(program: &str, args: &[&str], envs: &[(&str, &str)]) {
     match Command::new(program)
         .args(args)
+        .envs(envs.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -305,7 +311,14 @@ pub fn apply_plan(plan: &Plan, before: Option<&Plan>) -> Result<(), Error> {
         )
     };
     if before.is_none_or(|b| colours(b) != colours(plan)) {
-        background("plasma-apply-colorscheme", &[&plan.kde_scheme]);
+        // The service starts before the compositor (apps must find the files in place), so it has no
+        // `WAYLAND_DISPLAY`, and the tool, a Qt application, aborts looking for a display (#215).
+        // It only writes `kdeglobals` and sends D-Bus notices: it needs no screen.
+        background_env(
+            "plasma-apply-colorscheme",
+            &[&plan.kde_scheme],
+            &[("QT_QPA_PLATFORM", "offscreen")],
+        );
     }
     match errors.into_iter().next() {
         Some(e) => Err(e),
@@ -318,7 +331,8 @@ pub fn apply(store: &Store, tokens: &Tokens, pref: &Preference) -> Result<(), Er
     apply_plan(&plan_for(store, tokens, pref)?, None)
 }
 
-/// Make the GTK files readable inside Flatpak sandboxes, read-only. Idempotent.
+/// Make the GTK files, and `kdeglobals` for Qt apps, readable inside Flatpak sandboxes, read-only.
+/// Idempotent.
 pub fn flatpak_access() {
     background(
         "flatpak",
@@ -327,6 +341,9 @@ pub fn flatpak_access() {
             "--user",
             "--filesystem=xdg-config/gtk-4.0:ro",
             "--filesystem=xdg-config/gtk-3.0:ro",
+            // Qt apps in Flatpak read the colour scheme, fonts and icons from here (KDE's own apps ask
+            // for it themselves; this covers every other Qt app).
+            "--filesystem=xdg-config/kdeglobals:ro",
         ],
     );
 }
@@ -374,7 +391,7 @@ fn emit(shared: &Shared) {
 
 /// Take a new effective configuration: apply the plan if the choice changed, and tell the bus.
 fn take(shared: &Shared, config: &Config) -> Result<(), String> {
-    let next = Preference::from_config(config, &shared.borrow().tokens);
+    let next = Preference::from_config_at(config, &shared.borrow().tokens, crate::sun::night_now());
     let store = shared.borrow().store.clone();
     let planned = plan_for(&store, &shared.borrow().tokens, &next).map_err(|e| e.to_string())?;
     let before_plan = shared.borrow().applied.clone();
@@ -391,6 +408,22 @@ fn take(shared: &Shared, config: &Config) -> Result<(), String> {
         crate::portal::announce(conn, &before, &after);
     }
     Ok(())
+}
+
+/// With `style = "auto"`, switch when the sun's answer changed since the style was last applied.
+fn sun_tick(shared: &Shared) {
+    let store = shared.borrow().store.clone();
+    let (config, _) = store.get(&appearance::SCHEMA);
+    if !appearance::follows_sun(&config) {
+        return;
+    }
+    let night = crate::sun::night_now();
+    let want = Preference::from_config_at(&config, &shared.borrow().tokens, night).style;
+    if want != shared.borrow().pref.style
+        && let Err(e) = take(shared, &config)
+    {
+        tracing::warn!("{e}");
+    }
 }
 
 /// What the bus methods answer when `appearance.toml` cannot be written.
@@ -416,8 +449,8 @@ fn set(shared: &Shared, method: &str, value: &str) -> Result<(), (&'static str, 
     const INVALID: &str = "dev.alderlinux.Appearance1.Error.Invalid";
     let key = match method {
         "SetStyle" => {
-            if Style::parse(value).is_none() {
-                return Err((INVALID, format!("`{value}` is not light or dark")));
+            if Style::parse(value).is_none() && value != "auto" {
+                return Err((INVALID, format!("`{value}` is not light, dark or auto")));
             }
             &appearance::STYLE
         }
@@ -475,12 +508,12 @@ fn apply_devices(store: &Store) {
     let port = crate::kwin_input::KwinDevices::new(conn, Some("org.kde.KWin"));
     let (config, _) = store.get(&alder_config::areas::input::SCHEMA);
     let before = applied_keys();
-    match alder_appearance_core::devices::apply_all(&port, &config, &before) {
-        Ok(n) => {
+    match alder_appearance_core::devices::apply_remembering(&port, &config, &before) {
+        Ok((n, remember)) => {
             if n > 0 {
                 tracing::info!("set {n} input device properties");
             }
-            remember_applied(&alder_appearance_core::devices::managed(&config));
+            remember_applied(&remember);
         }
         Err(e) => tracing::info!("input devices: {e:?}"),
     }
@@ -585,7 +618,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
     let on_acquired = move |conn: gio::DBusConnection, _: &str| {
         for_acquired.borrow_mut().conn = Some(conn.clone());
         let for_portal = for_acquired.clone();
-        crate::portal::serve(&conn, move || {
+        crate::portal::serve(&conn, kde_path(KdeFile::Kdeglobals), move || {
             portal_values(&for_portal.borrow()).unwrap_or(alder_appearance_core::PortalValues {
                 color_scheme: 0,
                 accent: (0.0, 0.0, 0.0),
@@ -627,6 +660,12 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
             std::process::exit(1);
         },
     );
+    // `style = "auto"` changes with the sun: look once a minute, and again when a day-part moves.
+    let sun = shared.clone();
+    glib::timeout_add_seconds_local(60, move || {
+        sun_tick(&sun);
+        glib::ControlFlow::Continue
+    });
     glib::MainLoop::new(None, false).run();
     Ok(())
 }

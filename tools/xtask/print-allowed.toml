@@ -9,4 +9,8 @@ allowed = [
     "crates/alder-config-cli/src/main.rs", # `alder-config check|show|path|derived`: a command-line tool; its output is its interface
     "apps/groves/xtask/", # a developer tool
     "crates/alder-backupd/src/main.rs", # `alder-backupd volumes`: lists volume ids for a developer; the service logs
+    "crates/alder-screencast/examples/", # `probe`: opens a window's stream in the VM and prints the frames; its output is its interface
+    "crates/alder-procfs/examples/", # `read_machine`: a developer probe whose output is its interface
+    "crates/alder-fileops-gio/examples/", # `vm_proof`: drives the adapters in the dev VM; its output is the evidence
+    "crates/alder-admin-client/examples/", # `admin_cli`: calls the helper from a shell for the VM drill; its output is its interface
 ]

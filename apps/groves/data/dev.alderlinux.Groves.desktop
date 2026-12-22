@@ -8,3 +8,12 @@ Terminal=false
 Categories=Development;System;GTK;
 Keywords=distrobox;podman;container;toolbox;environment;
 StartupNotify=true
+Actions=NewGrove;UpdateAll;
+
+[Desktop Action NewGrove]
+Name=New grove
+Exec=gapplication action dev.alderlinux.Groves new-grove
+
+[Desktop Action UpdateAll]
+Name=Update all
+Exec=gapplication action dev.alderlinux.Groves update-all

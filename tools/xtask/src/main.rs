@@ -3,7 +3,9 @@ mod claims;
 mod config_defaults;
 mod config_docs;
 mod graph;
+mod icons;
 mod logging;
+mod permit;
 mod plants;
 mod shot;
 mod spawn;
@@ -22,6 +24,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         && cmd == "affected"
     {
         return affected::run(flags);
+    }
+    if args.first().is_some_and(|c| c == "icons") {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return icons::run(&args[1..], &root.canonicalize()?);
     }
     if args.first().is_some_and(|c| c == "claims") {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -56,7 +62,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | config-defaults [--check] | config-docs [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask icons [--self-check] | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | config-defaults [--check] | config-docs [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([
@@ -77,12 +83,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     let root = &metadata.workspace_root;
     let policy: Policy = toml::from_str(&fs::read_to_string(root.join("rings.toml"))?)?;
     let map = fs::read_to_string(root.join("docs/engineering.md"))?;
+    let served = served_names(root)?;
+    let root = root.clone();
     let graph = Graph::load(metadata, &map)?;
     if self_check {
-        plants::run(&graph, &policy)?;
-        println!("self-check: detected all seven planted violations");
+        plants::run(&graph, &policy, &served)?;
+        println!("self-check: detected every planted violation");
     } else {
-        let findings = graph.check(&policy);
+        let mut findings: Vec<String> = graph.check(&policy, &served).into_iter().collect();
+        findings.extend(permit::find(&root, &graph.names())?);
         for finding in &findings {
             println!("{finding}");
         }
@@ -145,4 +154,32 @@ fn run_spawn(flags: &[String]) -> Result<(), Box<dyn Error>> {
         return Err("a crate that is not in rings.toml [spawn] starts a process".into());
     }
     Ok(())
+}
+
+/// Every bus name a D-Bus service file in the tree names, with the file: the apps' under
+/// `apps/*/data/` and the image's under `usr/share/dbus-1/services/` (#741).
+fn served_names(root: &std::path::Path) -> Result<Vec<(String, String)>, Box<dyn Error>> {
+    let mut dirs = vec![root.join("image/rootfs/usr/share/dbus-1/services")];
+    if let Ok(apps) = fs::read_dir(root.join("apps")) {
+        for app in apps {
+            dirs.push(app?.path().join("data"));
+        }
+    }
+    let mut out = Vec::new();
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().is_some_and(|e| e == "service")
+                && let Some(name) = graph::service_name(&fs::read_to_string(&path)?)
+            {
+                let file = path.strip_prefix(root).unwrap_or(&path);
+                out.push((name.to_owned(), file.to_string_lossy().replace('\\', "/")));
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
 }

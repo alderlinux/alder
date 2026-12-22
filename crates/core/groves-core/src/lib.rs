@@ -8,6 +8,9 @@
 #![forbid(unsafe_code)]
 
 pub mod conformance;
+// Start and entry for one managed row (#1031). Wired only into the staged service host
+// (`groves-host`), which is not the live writer until the cutover (#960).
+pub mod coordinator;
 pub mod curated;
 pub mod definition;
 pub mod diagnosis;
@@ -15,6 +18,8 @@ pub mod export;
 pub mod fake;
 pub mod format;
 pub mod history;
+pub mod inside_paths;
+pub mod jobs;
 pub mod library;
 pub mod limits;
 pub mod location;

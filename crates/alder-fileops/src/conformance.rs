@@ -14,17 +14,32 @@
 use std::fmt::Debug;
 use std::time::Duration;
 
+use alder_fileops_kernel::DeletePermit;
+
+use crate::devices::{Device, DeviceEvent, DeviceId, DeviceKind, DeviceState, Devices, Secret};
+use crate::servers::{
+    CONNECT_TIMEOUT, ConnectError, ConnectId, Credentials, Keep, ServerAddress, ServerEvent,
+    ServerKind, Servers, Trust, TrustKind, TrustQuestion,
+};
+
 use crate::recents::{Noted, Recents, RecentsChange, RecentsEvents, RecentsPolicy};
 use crate::save::{self, SaveError};
 use crate::{
-    Change, Comparison, EntryKind, FsError, Mtime, Name, Path, RenameMode, Subscription, Trash,
-    Tree, Volumes, Watch, WriteMode,
+    Access, Cancel, Change, Comparison, EntryKind, ExpiryPermit, FsError, Mtime, Name, Path,
+    Properties, RenameMode, Subscription, Trash, Tree, Volumes, Watch, WriteMode,
 };
+
+pub use crate::archive_conformance::archive;
+pub use crate::search_conformance::{Item as SearchItem, Outcome as SearchOutcome, search};
 
 /// A suite's result: `Err` carries what disagreed.
 pub type Verdict = Result<(), String>;
 
-/// Runs every suite, each on a fresh implementation. `pause` waits the given time (a real
+/// Runs every suite that every adapter passes today, each on a fresh implementation. The
+/// contracts of #780 to #783 have their own suites ([`purging`], and the others as they land),
+/// which the real adapter joins to this list when it implements them (#784).
+///
+/// `pause` waits the given time (a real
 /// adapter delivers events asynchronously; [`MemFs`](crate::MemFs) at once), so this crate needs
 /// no clock of its own: tests pass `std::thread::sleep`.
 pub fn all<F, M, P>(make: M, pause: P) -> Verdict
@@ -42,6 +57,7 @@ where
     trashing(&make)?;
     volumes(&make)?;
     saving(&make)?;
+    copying(&make)?;
     watching(&make, &pause)
 }
 
@@ -492,6 +508,837 @@ pub fn trashing<F: Tree + Trash, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     )
 }
 
+/// The Trash page's operations (#780), not yet in [`all`]: purge, empty, restore elsewhere and the expiry permit.
+pub fn purging<F: Tree + Trash, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
+    let permit = DeletePermit::confirmed();
+    let (mut fs, root) = make();
+    let start = ok(fs.count(), "count")?;
+
+    // Purge removes one item for good.
+    let a = put(&mut fs, &root, "a.txt", "a")?;
+    let item = ok(fs.trash(&a), "trash")?;
+    same(fs.count(), Ok(start.saturating_add(1)), "one more")?;
+    same(fs.purge(item.id, permit), Ok(()), "purge")?;
+    check(
+        !ok(fs.items(), "items")?.iter().any(|i| i.id == item.id),
+        "purged items are not listed",
+    )?;
+    same(fs.count(), Ok(start), "the Trash is as it was")?;
+    refuses(
+        fs.restore(item.id),
+        FsError::NotInTrash(item.id),
+        "restore after purge",
+    )?;
+    refuses(
+        fs.purge(item.id, permit),
+        FsError::NotInTrash(item.id),
+        "purge twice",
+    )?;
+    refuses(
+        fs.stat(&a),
+        FsError::NotFound(a.clone()),
+        "and it is not back",
+    )?;
+
+    // Restore elsewhere keeps the name, in the folder the caller names.
+    let x = put(&mut fs, &root, "x.txt", "first")?;
+    let first = ok(fs.trash(&x), "trash x")?;
+    let dst = dir(&mut fs, &root, "dst")?;
+    let landed = dst.join(&n("x.txt")?);
+    same(
+        fs.restore_to(first.id, &dst),
+        Ok(landed.clone()),
+        "restore_to",
+    )?;
+    same(text(&fs, &landed)?, "first".to_owned(), "its content")?;
+    refuses(
+        fs.stat(&x),
+        FsError::NotFound(x.clone()),
+        "not at the old place",
+    )?;
+    same(fs.count(), Ok(start), "it left the Trash")?;
+    refuses(
+        fs.restore_to(first.id, &dst),
+        FsError::NotInTrash(first.id),
+        "restore_to twice",
+    )?;
+
+    // A taken name changes nothing.
+    let x = put(&mut fs, &root, "x.txt", "second")?;
+    let second = ok(fs.trash(&x), "trash x again")?;
+    refuses(
+        fs.restore_to(second.id, &dst),
+        FsError::Exists(landed.clone()),
+        "restore_to onto a taken name",
+    )?;
+    same(
+        text(&fs, &landed)?,
+        "first".to_owned(),
+        "the file there is untouched",
+    )?;
+    same(
+        fs.count(),
+        Ok(start.saturating_add(1)),
+        "the item stays in the Trash",
+    )?;
+    let ghost = root.join(&n("ghost")?);
+    refuses(
+        fs.restore_to(second.id, &ghost),
+        FsError::NotFound(ghost),
+        "restore_to a missing folder",
+    )?;
+    refuses(
+        fs.restore_to(second.id, &landed),
+        FsError::NotAFolder(landed.clone()),
+        "restore_to a file",
+    )?;
+    same(fs.count(), Ok(start.saturating_add(1)), "still there")?;
+
+    // Expiry: a permit exists only for an item past 30 days.
+    check(
+        ExpiryPermit::for_item(&second, second.deleted).is_none(),
+        "no expiry permit for an item trashed just now",
+    )?;
+    let later = Mtime::new(
+        second
+            .deleted
+            .millis()
+            .saturating_add(crate::TRASH_DAYS * 86_400_000),
+    );
+    let Some(expiry) = ExpiryPermit::for_item(&second, later) else {
+        return Err("an item 30 days old is expired".to_owned());
+    };
+    same(fs.purge_expired(expiry), Ok(()), "purge_expired")?;
+    same(fs.count(), Ok(start), "expired item is gone")?;
+    refuses(
+        fs.purge_expired(expiry),
+        FsError::NotInTrash(second.id),
+        "purge_expired twice",
+    )?;
+
+    // Empty leaves nothing.
+    for name in ["e1", "e2", "e3"] {
+        let p = put(&mut fs, &root, name, name)?;
+        ok(fs.trash(&p), "trash")?;
+    }
+    same(fs.empty(permit), Ok(()), "empty")?;
+    same(fs.count(), Ok(0), "empty leaves the Trash empty")?;
+    same(fs.empty(permit), Ok(()), "emptying an empty Trash")
+}
+
+/// An entry's details and permissions (#781), not yet in [`all`].
+pub fn details<F: Tree + Properties, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
+    let (mut fs, root) = make();
+    let a = put(&mut fs, &root, "a.txt", "hello")?;
+    let d = dir(&mut fs, &root, "d")?;
+    put(&mut fs, &d, "one.txt", "12345")?;
+    let inner = dir(&mut fs, &d, "inner")?;
+    put(&mut fs, &inner, "two.txt", "123")?;
+
+    let info = ok(fs.details(&a), "details of a file")?;
+    same(
+        info.mime.as_str().to_owned(),
+        "text/plain".to_owned(),
+        "a text file's type",
+    )?;
+    same(info.size.bytes(), 5, "its size")?;
+    same(info.items, None, "a file has no items")?;
+    check(info.modified.is_some(), "a modification time")?;
+    check(info.owned_by_me, "the person owns what they made")?;
+    check(
+        !info.owner.is_empty() && !info.group.is_empty(),
+        "owner and group by name",
+    )?;
+    check(
+        info.permissions.owner == Access::ReadWrite,
+        "the owner of a new file reads and writes it",
+    )?;
+    let folder = ok(fs.details(&d), "details of a folder")?;
+    same(
+        folder.mime.as_str().to_owned(),
+        "inode/directory".to_owned(),
+        "a folder's type",
+    )?;
+    same(folder.items, Some(2), "items directly inside, not below")?;
+    check(!folder.permissions.runs_as_program, "a folder does not run")?;
+    let ghost = root.join(&n("ghost")?);
+    refuses(
+        fs.details(&ghost).map(|_| ()),
+        FsError::NotFound(ghost.clone()),
+        "details of a missing path",
+    )?;
+
+    // Reading and writing back what was read changes nothing.
+    ok(
+        fs.set_permissions(&a, &info.permissions),
+        "set the same permissions",
+    )?;
+    same(
+        ok(fs.details(&a), "details")?.permissions,
+        info.permissions,
+        "unchanged",
+    )?;
+
+    // Changing one class changes that class.
+    let mut want = info.permissions;
+    want.owner = Access::ReadOnly;
+    ok(fs.set_permissions(&a, &want), "make it read only")?;
+    same(
+        ok(fs.details(&a), "details")?.permissions.owner,
+        Access::ReadOnly,
+        "read only reads back",
+    )?;
+    want.owner = Access::ReadWrite;
+    want.runs_as_program = true;
+    ok(fs.set_permissions(&a, &want), "allow running")?;
+    check(
+        ok(fs.details(&a), "details")?.permissions.runs_as_program,
+        "runs as a program reads back",
+    )?;
+    refuses(
+        fs.set_permissions(&ghost, &info.permissions),
+        FsError::NotFound(ghost),
+        "set_permissions of a missing path",
+    )?;
+
+    // Writing in a folder.
+    same(
+        fs.can_write(&root),
+        Ok(true),
+        "the test's folder takes new items",
+    )?;
+    refuses(
+        fs.can_write(&a),
+        FsError::NotAFolder(a.clone()),
+        "can_write of a file",
+    )?;
+
+    // Measuring: everything below, reported as it goes, and cancellable.
+    let mut seen = Vec::new();
+    let total = ok(
+        fs.measure(&d, &Cancel::new(), &mut |m| seen.push(m)),
+        "measure",
+    )?;
+    same(total.bytes.bytes(), 8, "bytes of everything inside")?;
+    same(total.items, 3, "entries inside (two files and a folder)")?;
+    check(
+        seen.last().is_some_and(|last| *last == total),
+        "the last report is the total",
+    )?;
+    let cancel = Cancel::new();
+    cancel.cancel();
+    same(
+        fs.measure(&d, &cancel, &mut |_| {}),
+        Err(FsError::Interrupted),
+        "a cancelled measure stops",
+    )?;
+    refuses(
+        fs.measure(&a, &Cancel::new(), &mut |_| {}).map(|_| ()),
+        FsError::NotAFolder(a),
+        "measure of a file",
+    )
+}
+
+/// What a device suite needs from the world: devices that come and go. [`MemFs`](crate::MemFs)
+/// does it directly; an adapter replays a recorded sequence of the desktop's own events.
+pub trait Stage {
+    /// A drive with one file, `hello.txt`, containing `hello`, plugged in and not mounted; with
+    /// `password`, mounting asks for it first.
+    fn plug_drive(&mut self, label: &str, password: Option<&str>) -> DeviceId;
+    /// A phone that is locked, with one file below its mount.
+    fn plug_phone(&mut self, label: &str) -> DeviceId;
+    fn unlock(&mut self, id: DeviceId);
+    fn pull_out(&mut self, id: DeviceId);
+    /// Work is, or is no longer, in flight on the device (a job machine writing to it).
+    fn set_busy(&mut self, id: DeviceId, busy: bool);
+}
+
+fn find(fs: &impl Devices, id: DeviceId) -> Result<Device, String> {
+    ok(fs.devices(), "devices")?
+        .into_iter()
+        .find(|d| d.id == id)
+        .ok_or_else(|| format!("device {} is not listed", id.get()))
+}
+
+fn mount_of(device: &Device) -> Option<Path> {
+    match &device.state {
+        DeviceState::Mounted { mount, .. } => Some(mount.clone()),
+        DeviceState::NotMounted
+        | DeviceState::Mounting
+        | DeviceState::Locked
+        | DeviceState::Unmounting
+        | DeviceState::SafeToRemove => None,
+    }
+}
+
+/// Devices (#782), not yet in [`all`]: plugged in and not mounted, mounting, a password, a phone
+/// that is locked and then unlocks by itself, eject and `SafeToRemove`, and a device pulled out.
+pub fn devices<F, M>(make: M) -> Verdict
+where
+    F: Tree + Devices + Volumes + Stage,
+    M: Fn() -> (F, Path),
+{
+    let (mut fs, _root) = make();
+    let feed = ok(fs.subscribe(), "subscribe")?;
+
+    // Plugged in, not mounted: listed, with no volume.
+    let stick = fs.plug_drive("STICK", None);
+    let listed = find(&fs, stick)?;
+    same(
+        listed.state.clone(),
+        DeviceState::NotMounted,
+        "a new drive is not mounted",
+    )?;
+    same(listed.kind, DeviceKind::Drive, "its kind")?;
+    check(
+        !ok(fs.volumes(), "volumes")?
+            .iter()
+            .any(|v| v.label.as_str() == "STICK"),
+        "volumes() is the mounted subset only",
+    )?;
+    let events = feed.drain();
+    check(
+        matches!(events.first(), Some(DeviceEvent::Added(d)) if d.id == stick),
+        "plugging in is an Added event",
+    )?;
+
+    // Mount: the files appear, the volume is listed, events say Mounting then Mounted.
+    ok(fs.mount(stick), "mount")?;
+    let mount = mount_of(&find(&fs, stick)?).ok_or("mounted devices say where")?;
+    same(
+        text(&fs, &mount.join(&n("hello.txt")?))?,
+        "hello".to_owned(),
+        "the drive's files are under its mount",
+    )?;
+    check(
+        ok(fs.volumes(), "volumes")?
+            .iter()
+            .any(|v| v.mount == mount),
+        "a mounted device is in volumes()",
+    )?;
+    let states: Vec<DeviceState> = feed
+        .drain()
+        .into_iter()
+        .filter_map(|e| match e {
+            DeviceEvent::Changed(d) if d.id == stick => Some(d.state),
+            DeviceEvent::Changed(_) | DeviceEvent::Added(_) | DeviceEvent::Removed { .. } => None,
+        })
+        .collect();
+    check(
+        matches!(
+            states.as_slice(),
+            [DeviceState::Mounting, DeviceState::Mounted { .. }]
+        ),
+        "Mounting then Mounted",
+    )?;
+    same(
+        fs.mount(stick),
+        Ok(()),
+        "mounting a mounted device does nothing",
+    )?;
+
+    // Eject: SafeToRemove, nothing reachable, volume gone.
+    ok(Devices::eject(&mut fs, stick), "eject")?;
+    same(
+        find(&fs, stick)?.state,
+        DeviceState::SafeToRemove,
+        "safe to remove",
+    )?;
+    refuses(
+        fs.stat(&mount.join(&n("hello.txt")?)).map(|_| ()),
+        FsError::NotFound(mount.join(&n("hello.txt")?)),
+        "nothing below the mount after eject",
+    )?;
+    check(
+        !ok(fs.volumes(), "volumes")?
+            .iter()
+            .any(|v| v.mount == mount),
+        "an ejected device is not in volumes()",
+    )?;
+    feed.drain();
+
+    // Busy: work in flight, or an unsynced write, refuses eject.
+    let busy = fs.plug_drive("BUSY", None);
+    ok(fs.mount(busy), "mount")?;
+    fs.set_busy(busy, true);
+    refuses(
+        Devices::eject(&mut fs, busy),
+        FsError::DeviceBusy(busy),
+        "eject with work in flight",
+    )?;
+    check(mount_of(&find(&fs, busy)?).is_some(), "it stays mounted")?;
+    fs.set_busy(busy, false);
+    let busy_mount = mount_of(&find(&fs, busy)?).ok_or("mounted")?;
+    let fresh = busy_mount.join(&n("new.txt")?);
+    ok(fs.write(&fresh, b"x", WriteMode::CreateNew), "write")?;
+    refuses(
+        Devices::eject(&mut fs, busy),
+        FsError::DeviceBusy(busy),
+        "eject with an unsynced write",
+    )?;
+    ok(fs.sync(&fresh), "sync")?;
+    same(Devices::eject(&mut fs, busy), Ok(()), "eject once synced")?;
+
+    // A password.
+    let locked = fs.plug_drive("SECRET", Some("open sesame"));
+    refuses(
+        fs.mount(locked),
+        FsError::NeedsPassword(locked),
+        "mount asks for a password",
+    )?;
+    refuses(
+        fs.mount_with(locked, &Secret::new("wrong")),
+        FsError::WrongPassword(locked),
+        "a wrong password asks again",
+    )?;
+    same(
+        find(&fs, locked)?.state,
+        DeviceState::NotMounted,
+        "still not mounted",
+    )?;
+    same(
+        fs.mount_with(locked, &Secret::new("open sesame")),
+        Ok(()),
+        "the right password mounts",
+    )?;
+
+    // A phone: locked, then mounted by itself.
+    let phone = fs.plug_phone("Pixel");
+    same(
+        find(&fs, phone)?.state,
+        DeviceState::Locked,
+        "a new phone is locked",
+    )?;
+    refuses(
+        fs.mount(phone),
+        FsError::DeviceLocked(phone),
+        "a locked phone does not mount",
+    )?;
+    feed.drain();
+    fs.unlock(phone);
+    check(
+        mount_of(&find(&fs, phone)?).is_some(),
+        "unlocking mounts it, nothing polled",
+    )?;
+    check(
+        feed.drain().iter().any(|e| matches!(e, DeviceEvent::Changed(d) if d.id == phone && matches!(d.state, DeviceState::Mounted { .. }))),
+        "and says so as an event",
+    )?;
+
+    // Pulled out while mounted.
+    let phone_mount = mount_of(&find(&fs, phone)?).ok_or("mounted")?;
+    let file = phone_mount.join(&n("photo.jpg")?);
+    ok(fs.stat(&file), "the phone's file is there")?;
+    fs.pull_out(phone);
+    check(
+        feed.drain()
+            .iter()
+            .any(|e| matches!(e, DeviceEvent::Removed { id, was_mounted: true } if *id == phone)),
+        "Removed with was_mounted",
+    )?;
+    refuses(
+        fs.stat(&file).map(|_| ()),
+        FsError::NotFound(file),
+        "every path below the mount is gone",
+    )?;
+    refuses(
+        fs.mount(phone),
+        FsError::NoSuchDevice(phone),
+        "a pulled device is unknown",
+    )
+}
+
+/// The network a server suite needs: servers that exist, and time and trouble.
+pub trait NetStage {
+    /// A server on the network at `address`, found by discovery, asking for `credentials` if
+    /// given, answering unless `online` is false.
+    fn offer(&mut self, name: &str, address: &str, credentials: Option<(&str, &str)>, online: bool);
+    /// Time passes (the fake's clock; an adapter replays).
+    fn advance(&mut self, by: std::time::Duration);
+    /// The connection at `place` drops.
+    fn drop_connection(&mut self, place: &Path);
+    /// The server at `address` (offered already) now shows this identity: a host key or a
+    /// certificate the system does not trust. Showing another one later is a change.
+    fn show_identity(&mut self, address: &str, kind: crate::TrustKind, fingerprint: &str);
+}
+
+fn addr(text: &str) -> Result<ServerAddress, String> {
+    ok(ServerAddress::parse(text), text)
+}
+
+fn creds(user: &str, password: &str) -> Credentials {
+    Credentials {
+        user: user.to_owned(),
+        domain: None,
+        password: Secret::new(password),
+    }
+}
+
+fn ended(events: &[ServerEvent], id: ConnectId) -> Vec<&ServerEvent> {
+    events
+        .iter()
+        .filter(|e| match e {
+            ServerEvent::Connected { id: i, .. } | ServerEvent::Failed { id: i, .. } => *i == id,
+            ServerEvent::Found(_)
+            | ServerEvent::Gone(_)
+            | ServerEvent::NeedsCredentials { .. }
+            | ServerEvent::NeedsTrust { .. }
+            | ServerEvent::Disconnected { .. }
+            | ServerEvent::Lost { .. } => false,
+        })
+        .collect()
+}
+
+/// Network places (#783), not yet in [`all`]: a server that answers, one that asks for a
+/// password (wrong, then right), one that does not answer (within 20 seconds), a cancel, a
+/// connection that is lost and comes back, bookmarks and recent addresses.
+pub fn servers<F, M>(make: M) -> Verdict
+where
+    F: Tree + Servers + NetStage,
+    M: Fn() -> (F, Path),
+{
+    let (mut fs, _root) = make();
+    let feed = ok(fs.subscribe(), "subscribe")?;
+    fs.offer("NAS", "smb://nas.local", None, true);
+    fs.offer("Pi", "sftp://pi.local", Some(("rowan", "pw")), true);
+    fs.offer("Off", "nfs://off.local", None, false);
+
+    // A server that answers.
+    let nas = addr("smb://nas.local/Photos")?;
+    let id = ok(fs.connect(&nas, true), "connect")?;
+    let events = feed.drain();
+    let place = match ended(&events, id).as_slice() {
+        [ServerEvent::Connected { place, .. }] => place.clone(),
+        other => return Err(format!("a plain server connects at once: {other:?}")),
+    };
+    ok(fs.list(&place), "the place can be listed")?;
+    let rows = ok(fs.servers(), "servers")?;
+    check(
+        rows.iter().any(|r| {
+            r.address == nas
+                && matches!(&r.kind, ServerKind::Connected { place: p } if *p == place)
+                && r.bookmarked
+                && r.reachable
+        }),
+        "connected, bookmarked and reachable",
+    )?;
+    same(ok(fs.recent(), "recent")?, vec![nas.clone()], "recent")?;
+
+    // A password: wrong, asks again; then right.
+    let pi = addr("sftp://rowan@pi.local/home")?;
+    let id = ok(fs.connect(&pi, false), "connect")?;
+    check(
+        feed.drain().iter().any(
+            |e| matches!(e, ServerEvent::NeedsCredentials { id: i, again: false, .. } if *i == id),
+        ),
+        "asks for credentials",
+    )?;
+    ok(fs.answer(id, creds("rowan", "nope"), Keep::Never), "answer")?;
+    let events = feed.drain();
+    check(
+        events.iter().any(
+            |e| matches!(e, ServerEvent::NeedsCredentials { id: i, again: true, .. } if *i == id),
+        ),
+        "wrong credentials ask again, and are not Unreachable",
+    )?;
+    check(
+        ended(&events, id).is_empty(),
+        "and the connect has not ended",
+    )?;
+    ok(fs.answer(id, creds("rowan", "pw"), Keep::Session), "answer")?;
+    let events = feed.drain();
+    check(
+        matches!(
+            ended(&events, id).as_slice(),
+            [ServerEvent::Connected { .. }]
+        ),
+        "the right credentials connect",
+    )?;
+    refuses(
+        fs.answer(id, creds("rowan", "pw"), Keep::Never),
+        FsError::NoSuchConnection(id),
+        "an ended connect is not waiting",
+    )?;
+
+    // Three wrong answers end as WrongCredentials.
+    let again = addr("sftp://pi.local:2222/x")?;
+    fs.offer("Pi2", "sftp://pi.local:2222", Some(("rowan", "pw")), true);
+    let id = ok(fs.connect(&again, false), "connect")?;
+    for _ in 0..3 {
+        ok(fs.answer(id, creds("rowan", "bad"), Keep::Never), "answer")?;
+    }
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Failed {
+                error: ConnectError::WrongCredentials,
+                ..
+            }]
+        ),
+        "three wrong answers end as WrongCredentials",
+    )?;
+
+    // A server that does not answer: nothing at 19.9 s, Unreachable by 20 s.
+    let off = addr("nfs://off.local/share")?;
+    let id = ok(fs.connect(&off, false), "connect")?;
+    fs.advance(CONNECT_TIMEOUT.saturating_sub(std::time::Duration::from_millis(100)));
+    check(
+        ended(&feed.drain(), id).is_empty(),
+        "still trying at 19.9 s",
+    )?;
+    fs.advance(std::time::Duration::from_millis(100));
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Failed { error: ConnectError::Unreachable { tried, after }, .. }]
+                if *tried == off && *after <= CONNECT_TIMEOUT
+        ),
+        "Unreachable within 20 seconds",
+    )?;
+
+    // A connect that is cancelled ends once, as Cancelled.
+    let id = ok(fs.connect(&off, false), "connect")?;
+    ok(fs.cancel(id), "cancel")?;
+    fs.advance(CONNECT_TIMEOUT.saturating_mul(2));
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Failed {
+                error: ConnectError::Cancelled,
+                ..
+            }]
+        ),
+        "a cancelled connect ends once, as Cancelled",
+    )?;
+    refuses(fs.cancel(id), FsError::NoSuchConnection(id), "cancel twice")?;
+
+    // A connection that is lost: Lost, then Disconnected below it, then back.
+    ok(fs.list(&place), "listed before")?;
+    fs.drop_connection(&place);
+    check(
+        feed.drain()
+            .iter()
+            .any(|e| matches!(e, ServerEvent::Lost { place: p, .. } if *p == place)),
+        "Lost",
+    )?;
+    refuses(
+        fs.list(&place).map(|_| ()),
+        FsError::Disconnected(place.clone()),
+        "listing a lost place",
+    )?;
+    let id = ok(fs.reconnect(&place), "reconnect")?;
+    check(
+        matches!(ended(&feed.drain(), id).as_slice(), [ServerEvent::Connected { place: p, .. }] if *p == place),
+        "reconnect connects to the same place",
+    )?;
+    ok(fs.list(&place), "listed again")?;
+
+    // Disconnect, forget, and the recent list's bound.
+    ok(fs.disconnect(&place), "disconnect")?;
+    check(
+        feed.drain()
+            .iter()
+            .any(|e| matches!(e, ServerEvent::Disconnected { place: p } if *p == place)),
+        "Disconnected",
+    )?;
+    ok(fs.forget(&nas), "forget")?;
+    check(
+        !ok(fs.servers(), "servers")?
+            .iter()
+            .any(|r| r.address == nas && r.bookmarked),
+        "a forgotten server is not bookmarked",
+    )?;
+    for i in 0..(crate::servers::RECENT_LIMIT + 3) {
+        let host = format!("h{i}.local");
+        fs.offer(&host, &format!("smb://{host}"), None, true);
+        ok(
+            fs.connect(&addr(&format!("smb://{host}/s"))?, false),
+            "connect",
+        )?;
+    }
+    let recent = ok(fs.recent(), "recent")?;
+    same(
+        recent.len(),
+        crate::servers::RECENT_LIMIT,
+        "recent is bounded",
+    )?;
+    same(
+        recent.first().map(|a| a.host().to_owned()),
+        Some(format!("h{}.local", crate::servers::RECENT_LIMIT + 2)),
+        "newest first",
+    )?;
+    trust_questions(make)
+}
+
+fn asked_trust(events: &[ServerEvent], id: ConnectId) -> Option<TrustQuestion> {
+    events.iter().find_map(|e| match e {
+        ServerEvent::NeedsTrust { id: i, question } if *i == id => Some(question.clone()),
+        ServerEvent::Found(_)
+        | ServerEvent::Gone(_)
+        | ServerEvent::NeedsTrust { .. }
+        | ServerEvent::NeedsCredentials { .. }
+        | ServerEvent::Connected { .. }
+        | ServerEvent::Failed { .. }
+        | ServerEvent::Disconnected { .. }
+        | ServerEvent::Lost { .. } => None,
+    })
+}
+
+/// A server that cannot prove who it is (#850): the question comes first, `No` ends as
+/// `NotTrusted`, `Always` is remembered and `Once` is not, a changed identity asks again and says
+/// so, and with nobody subscribed the defaults apply.
+fn trust_questions<F, M>(make: M) -> Verdict
+where
+    F: Tree + Servers + NetStage,
+    M: Fn() -> (F, Path),
+{
+    let (mut fs, _root) = make();
+    let feed = ok(fs.subscribe(), "subscribe")?;
+    fs.offer("Key", "sftp://key.local", Some(("rowan", "pw")), true);
+    fs.show_identity("sftp://key.local", TrustKind::HostKey, "SHA256:one");
+    let key = addr("sftp://rowan@key.local/x")?;
+
+    let id = ok(fs.connect(&key, false), "connect")?;
+    let events = feed.drain();
+    let question = asked_trust(&events, id).ok_or("a host key seen first asks")?;
+    check(
+        question.kind == TrustKind::HostKey
+            && question.fingerprint == "SHA256:one"
+            && !question.changed
+            && question.host == "key.local",
+        "the question names the host key and is not a change",
+    )?;
+    check(
+        ended(&events, id).is_empty()
+            && !events
+                .iter()
+                .any(|e| matches!(e, ServerEvent::NeedsCredentials { .. })),
+        "nothing else happens before the answer, and no password is asked",
+    )?;
+    ok(fs.trust(id, Trust::No), "trust")?;
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Failed {
+                error: ConnectError::NotTrusted,
+                ..
+            }]
+        ),
+        "No ends as NotTrusted",
+    )?;
+    refuses(
+        fs.trust(id, Trust::Once),
+        FsError::NoSuchConnection(id),
+        "an ended connect is not waiting for trust",
+    )?;
+
+    // Always is remembered: the next connect goes to the password.
+    let id = ok(fs.connect(&key, false), "connect")?;
+    check(
+        asked_trust(&feed.drain(), id).is_some(),
+        "No was not remembered",
+    )?;
+    ok(fs.trust(id, Trust::Always), "trust")?;
+    check(
+        feed.drain().iter().any(
+            |e| matches!(e, ServerEvent::NeedsCredentials { id: i, again: false, .. } if *i == id),
+        ),
+        "after the answer the password is asked",
+    )?;
+    ok(fs.answer(id, creds("rowan", "pw"), Keep::Never), "answer")?;
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Connected { .. }]
+        ),
+        "and the server connects",
+    )?;
+    let id = ok(fs.connect(&key, false), "connect")?;
+    check(
+        asked_trust(&feed.drain(), id).is_none(),
+        "an identity said Always to is not asked again",
+    )?;
+    ok(fs.cancel(id), "cancel")?;
+    feed.drain();
+
+    // A changed identity asks again, and says so; Once is not remembered.
+    fs.show_identity("sftp://key.local", TrustKind::HostKey, "SHA256:two");
+    let id = ok(fs.connect(&key, false), "connect")?;
+    let question = asked_trust(&feed.drain(), id).ok_or("a changed host key asks")?;
+    check(
+        question.changed && question.fingerprint == "SHA256:two",
+        "the question says the identity changed",
+    )?;
+    ok(fs.trust(id, Trust::Once), "trust")?;
+    ok(fs.cancel(id), "cancel")?;
+    feed.drain();
+    let id = ok(fs.connect(&key, false), "connect")?;
+    check(
+        asked_trust(&feed.drain(), id).is_some(),
+        "Once is not remembered",
+    )?;
+    ok(fs.cancel(id), "cancel")?;
+
+    // A certificate: asked as one.
+    fs.offer("Dav", "https://dav.local", None, true);
+    fs.show_identity("https://dav.local", TrustKind::Certificate, "AB:CD");
+    let id = ok(fs.connect(&addr("https://dav.local/")?, false), "connect")?;
+    let question = asked_trust(&feed.drain(), id).ok_or("a certificate asks")?;
+    check(
+        question.kind == TrustKind::Certificate,
+        "a certificate is asked as one",
+    )?;
+    ok(fs.trust(id, Trust::Once), "trust")?;
+    check(
+        matches!(
+            ended(&feed.drain(), id).as_slice(),
+            [ServerEvent::Connected { .. }]
+        ),
+        "a server with no password connects once trusted",
+    )?;
+
+    // Nobody subscribed, so nobody to ask: a first-seen host key is accepted, a changed one and
+    // a certificate are declined. Seen through `servers()`, since no event can be read.
+    let (mut quiet, _root) = make();
+    quiet.offer("Key", "sftp://key.local", None, true);
+    quiet.show_identity("sftp://key.local", TrustKind::HostKey, "SHA256:one");
+    quiet.offer("Dav", "https://dav.local", None, true);
+    quiet.show_identity("https://dav.local", TrustKind::Certificate, "AB:CD");
+    let connected = |fs: &F| -> Result<usize, String> {
+        Ok(ok(fs.servers(), "servers")?
+            .iter()
+            .filter(|s| matches!(s.kind, ServerKind::Connected { .. }))
+            .count())
+    };
+    let key = addr("sftp://key.local/x")?;
+    ok(quiet.connect(&key, false), "connect")?;
+    same(connected(&quiet)?, 1, "a first-seen host key is accepted")?;
+    let place = match ok(quiet.servers(), "servers")?
+        .first()
+        .map(|s| s.kind.clone())
+    {
+        Some(ServerKind::Connected { place }) => place,
+        other => return Err(format!("the host key's server is connected: {other:?}")),
+    };
+    ok(quiet.disconnect(&place), "disconnect")?;
+    ok(quiet.connect(&key, false), "connect")?;
+    same(connected(&quiet)?, 1, "and it is remembered")?;
+    ok(quiet.disconnect(&place), "disconnect")?;
+    quiet.show_identity("sftp://key.local", TrustKind::HostKey, "SHA256:two");
+    ok(quiet.connect(&key, false), "connect")?;
+    same(connected(&quiet)?, 0, "a changed host key is declined")?;
+    ok(
+        quiet.connect(&addr("https://dav.local/")?, false),
+        "connect",
+    )?;
+    same(
+        connected(&quiet)?,
+        0,
+        "an untrusted certificate is declined",
+    )?;
+    Ok(())
+}
+
 pub fn volumes<F: Tree + Volumes, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
     let (fs, _root) = make();
     let listed = ok(fs.volumes(), "volumes")?;
@@ -570,6 +1417,127 @@ pub fn saving<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
 /// time: ten seconds in all.
 const ATTEMPTS: u32 = 500;
 const STEP: Duration = Duration::from_millis(20);
+
+/// `Tree::copy` (#1163): streamed in chunks with progress, staged and renamed into place, whole
+/// or absent, replacing only on request, cancellable without a trace.
+pub fn copying<F: Tree, M: Fn() -> (F, Path)>(make: &M) -> Verdict {
+    let (mut fs, root) = make();
+    let chunk = ok(usize::try_from(crate::COPY_CHUNK), "chunk")?;
+    let big = vec![b'x'; chunk.saturating_mul(2).saturating_add(7)];
+    let from = root.join(&n("src")?);
+    ok(fs.write(&from, &big, WriteMode::CreateNew), "fixture")?;
+    let to = root.join(&n("dst")?);
+
+    // The copy has the same bytes, is a new entry, leaves the source and no staged file, and
+    // reports its progress in whole chunks up to the size.
+    let mut seen = Vec::new();
+    let stamp = ok(
+        fs.copy(&from, &to, false, &mut |b| {
+            seen.push(b.bytes());
+            true
+        }),
+        "copy",
+    )?;
+    same(
+        ok(fs.compare(&from, &to), "compare")?,
+        Comparison::Identical,
+        "same bytes",
+    )?;
+    let (a, b) = (ok(fs.stat(&from), "stat")?, ok(fs.stat(&to), "stat")?);
+    check(a.stamp.id != b.stamp.id, "a copy is a new entry")?;
+    same(b.stamp.id, stamp.id, "the stamp returned is the copy's")?;
+    same(b.size, a.size, "size")?;
+    same(b.mtime, a.mtime, "a copy keeps the modification time")?;
+    check(
+        seen.len() >= 3 && seen.is_sorted_by(|a, b| a < b),
+        &format!("progress grows chunk by chunk: {seen:?}"),
+    )?;
+    same(
+        seen.last().copied(),
+        Some(a.size.bytes()),
+        "progress ends at the size",
+    )?;
+    same(
+        names(&fs, &root)?,
+        strings(&["dst", "src"]),
+        "no staged file is left",
+    )?;
+
+    // Nothing is replaced unless asked, and what is refused changes nothing.
+    let small = put(&mut fs, &root, "small", "old")?;
+    refuses(
+        fs.copy(&from, &small, false, &mut |_| true),
+        FsError::Exists(small.clone()),
+        "no replace",
+    )?;
+    same(
+        text(&fs, &small)?,
+        "old".to_owned(),
+        "the destination is as it was",
+    )?;
+    refuses(
+        fs.copy(&from, &from, true, &mut |_| true),
+        FsError::Exists(from.clone()),
+        "onto itself",
+    )?;
+    let folder = dir(&mut fs, &root, "folder")?;
+    refuses(
+        fs.copy(&folder, &root.join(&n("x")?), false, &mut |_| true),
+        FsError::NotAFile(folder.clone()),
+        "a folder is not copied here",
+    )?;
+    refuses(
+        fs.copy(&from, &folder, true, &mut |_| true),
+        FsError::NotAFile(folder.clone()),
+        "a folder is not replaced",
+    )?;
+    let gone = root.join(&n("gone")?);
+    refuses(
+        fs.copy(&gone, &root.join(&n("x")?), false, &mut |_| true),
+        FsError::NotFound(gone.clone()),
+        "a missing source",
+    )?;
+    let nowhere = root.join(&n("nowhere")?).join(&n("x")?);
+    check(
+        fs.copy(&from, &nowhere, false, &mut |_| true).is_err(),
+        "a missing destination folder",
+    )?;
+
+    // A cancelled copy leaves no trace; a cancelled replacing copy leaves the old file.
+    refuses(
+        fs.copy(&from, &root.join(&n("cut")?), false, &mut |_| false),
+        FsError::Interrupted,
+        "cancel",
+    )?;
+    refuses(
+        fs.copy(&from, &small, true, &mut |b| b.bytes() < 1),
+        FsError::Interrupted,
+        "cancel while replacing",
+    )?;
+    same(
+        text(&fs, &small)?,
+        "old".to_owned(),
+        "old or new, whole: the old",
+    )?;
+    same(
+        names(&fs, &root)?,
+        strings(&["dst", "folder", "small", "src"]),
+        "a cancelled copy leaves nothing",
+    )?;
+
+    // Replacing, when asked, ends with the whole new file.
+    ok(fs.copy(&from, &small, true, &mut |_| true), "replace")?;
+    same(
+        ok(fs.compare(&from, &small), "compare")?,
+        Comparison::Identical,
+        "replaced",
+    )?;
+    same(
+        names(&fs, &root)?,
+        strings(&["dst", "folder", "small", "src"]),
+        "no staged file after a replace",
+    )
+}
 
 fn await_change<P: Fn(Duration)>(
     sub: &Subscription,

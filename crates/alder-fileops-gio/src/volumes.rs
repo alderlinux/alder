@@ -36,7 +36,7 @@ impl Volumes for GioFs {
                 continue;
             };
             let info = convert::file(&mount_path)
-                .query_filesystem_info("filesystem:size,filesystem:free", self.token());
+                .query_filesystem_info("filesystem::size,filesystem::free", self.token());
             let Ok(info) = info else { continue };
             let total = info.attribute_uint64("filesystem::size");
             let free = info.attribute_uint64("filesystem::free").min(total);

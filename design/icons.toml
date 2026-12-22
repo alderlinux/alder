@@ -1,0 +1,73 @@
+# Every symbolic icon Alder draws. `node tools/build-icon-theme.mjs` turns this list into the Alder
+# icon theme (image/rootfs/usr/share/icons/Alder); CI runs it with --check.
+#
+# An icon is asked for by the name here plus `-symbolic` (`house` is `house-symbolic`); code gives the
+# name without the suffix to `alder_view::IconName`.
+#
+# To add one:
+#   1. Add its Lucide name (https://lucide.dev) to the section it belongs to, in alphabetical order.
+#   2. Run `node tools/build-icon-theme.mjs`. If it says the glyph is not in icons.js, add the name to
+#      tools/build-icons.mjs and run that first (the command is at the top of that file).
+#   3. Commit the list and the generated files together.
+# Draw your own only when Lucide has no such glyph: add the name to a section and its body to [own].
+
+[actions]
+names = [
+  "activity", "arrow-down", "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-up", "arrow-up-down",
+  "arrow-up-right", "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
+  "chevrons-up-down", "circle", "circle-stop", "code", "columns-2", "command", "contrast", "copy",
+  "corner-down-left", "dot", "download", "eject", "ellipsis", "ellipsis-vertical", "external-link", "eye", "focus",
+  "git-branch", "git-commit-horizontal", "hash", "history", "info", "layout-grid",
+  "link", "list", "list-filter", "lock", "log-out", "maximize-2", "menu", "minus", "panel-bottom", "panel-left",
+  "panel-right", "pause", "pen-line", "pencil", "pin", "play", "plus", "power", "refresh-ccw",
+  "refresh-cw", "rotate-ccw", "rotate-cw", "rows-2", "search", "send", "settings", "share-2",
+  "skip-back", "skip-forward", "sliders-horizontal", "square", "square-plus", "trash-2", "type", "undo-2",
+  "x", "zap",
+]
+
+# The brand's own mark, for the taskbar. Its midrib takes the `warning` paint, which the bar sets to the
+# accent.
+[apps]
+names = ["alder-mark"]
+
+# Things that live in the sidebar, the launcher and Monitor: places, apps and containers.
+[categories]
+names = [
+  "app-window", "box", "boxes", "calculator", "container", "globe", "hammer",
+  "keyboard", "languages", "layers", "notebook-pen", "package", "palette", "rocket", "server",
+  "shield", "shopping-bag", "square-terminal", "terminal", "user", "users", "accessibility",
+]
+
+[devices]
+names = [
+  "cpu", "disc", "hard-drive", "laptop", "memory-stick", "monitor", "mouse", "printer", "smartphone", "tv", "unplug",
+  "usb",
+]
+
+[mimetypes]
+names = [
+  "binary", "file", "file-archive", "file-code", "file-image", "file-music", "file-spreadsheet",
+  "file-terminal", "file-text", "file-type", "file-video", "image", "music", "presentation",
+  "scroll-text", "table", "video",
+]
+
+[places]
+names = ["clock", "folder", "folder-git-2", "folder-open", "folder-tree", "house", "network", "star", "tag"]
+
+[status]
+names = [
+  "battery", "battery-charging", "battery-full", "battery-low", "battery-medium", "battery-warning",
+  "bell", "bell-off", "bluetooth", "bluetooth-off", "calendar", "chart-line", "circle-alert",
+  "circle-check", "cloud-off", "cog", "ethernet-port", "gauge", "hourglass", "leaf", "moon", "sun",
+  "sunset", "thermometer-sun", "triangle-alert", "volume", "volume-1", "volume-2", "volume-x",
+  "wifi", "wifi-off",
+]
+
+# Glyphs Alder draws itself, on Lucide's 24-unit grid with its round 1.75 stroke.
+[own]
+alder-mark = '<path d="M12 2.6C7.2 6.6 4.9 12.6 6.3 21"/><path d="M12 2.6c4.8 4 7.1 10 5.7 18.4"/><path gpa:stroke="warning" d="M8.4 15.2c2.3-1.5 4.9-1.5 7.2 0"/>'
+eject = '<path d="M12 5 4.5 14h15Z"/><path d="M5 19h14"/>'
+
+# A second name for a glyph above, for code that still asks by the old name.
+[alias]
+speedometer = "gauge" # alder-shell-model's power-profile tile; #1305 asks for `gauge` and removes this.

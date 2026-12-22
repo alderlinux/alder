@@ -13,6 +13,8 @@
 //! - [`GroveInfo`] (name, monogram, dye, state, updates, default, home),
 //!   [`GroveState`] (unknown words are carried), [`Row`] (the wire row),
 //!   [`Change`] and [`Subscription`].
+//! - [`GroveResources`] (#349): `resources` and `watch_resources`, with [`Resources`],
+//!   [`ContainerCgroup`] and [`MilliCores`], for Monitor. A separate trait, so nothing above changed.
 //! - [`PortError`]: `Unavailable` ("Groves is not available"), `NotFound`,
 //!   `Refused` and `Malformed`.
 //! - [`crate::fake::FakeGroves`], [`crate::conformance`] and
@@ -22,6 +24,7 @@
 use crate::curated::{identify, Tile};
 use groves_kernel::{GroveName, ImageRef};
 use std::any::Any;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 
 /// A grove's state as the bus words say it. The interface may add words
@@ -171,6 +174,123 @@ pub enum PortError {
     Malformed(String),
 }
 
+/// A cgroup v2 path as Groves reports it (#349): relative to the cgroup mount, so it starts with
+/// `/`, with no empty segment and no NUL. It is where a running grove's container runs; every
+/// process of the grove is at or below it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ContainerCgroup(String);
+
+impl ContainerCgroup {
+    /// Read the text of the wire.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::Malformed`] when it is not an absolute path of non-empty segments.
+    pub fn parse(text: &str) -> Result<Self, PortError> {
+        let ok = text.strip_prefix('/').is_some_and(|rest| {
+            !rest.is_empty() && !text.contains('\0') && rest.split('/').all(|s| !s.is_empty())
+        });
+        if ok {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(PortError::Malformed(format!("cgroup path {text:?}")))
+        }
+    }
+
+    /// The path.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A processor limit in thousandths of a core (6000 is six cores). Never zero: no limit is `None`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MilliCores(NonZeroU32);
+
+impl MilliCores {
+    /// `None` for zero, which the wire says is no limit.
+    #[must_use]
+    pub fn new(thousandths: u32) -> Option<Self> {
+        NonZeroU32::new(thousandths).map(Self)
+    }
+
+    /// Thousandths of a core.
+    #[must_use]
+    pub const fn get(self) -> u32 {
+        self.0.get()
+    }
+}
+
+/// One row of `Resources`: where a grove's container runs and the limits it runs under.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resources {
+    /// The grove.
+    pub name: GroveName,
+    /// Its cgroup; `None` when it has no running container.
+    pub cgroup: Option<ContainerCgroup>,
+    /// The processor limit; `None` is no limit.
+    pub cpu_limit: Option<MilliCores>,
+    /// The memory limit in bytes; `None` is no limit.
+    pub memory_limit: Option<NonZeroU64>,
+}
+
+impl Resources {
+    /// Read a row of the wire: `(name, cgroup, cpu_limit, memory_limit)`, `""` and `0` meaning
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::Malformed`] for a name that is not a grove's or a cgroup that is not a path.
+    pub fn from_wire(
+        name: &str,
+        cgroup: &str,
+        cpu_limit: u32,
+        memory_limit: u64,
+    ) -> Result<Self, PortError> {
+        Ok(Self {
+            name: GroveName::parse(name)
+                .map_err(|e| PortError::Malformed(format!("grove name {name:?}: {e}")))?,
+            cgroup: if cgroup.is_empty() {
+                None
+            } else {
+                Some(ContainerCgroup::parse(cgroup)?)
+            },
+            cpu_limit: MilliCores::new(cpu_limit),
+            memory_limit: NonZeroU64::new(memory_limit),
+        })
+    }
+
+    /// The row as the wire says it.
+    #[must_use]
+    pub fn to_wire(&self) -> (String, String, u32, u64) {
+        (
+            self.name.as_str().to_owned(),
+            self.cgroup
+                .as_ref()
+                .map_or_else(String::new, |c| c.as_str().to_owned()),
+            self.cpu_limit.map_or(0, MilliCores::get),
+            self.memory_limit.map_or(0, NonZeroU64::get),
+        )
+    }
+}
+
+/// What Monitor asks of Groves (#349): where each grove's container runs, and its limits. A
+/// separate trait from [`Groves`], like [`GroveRecords`], so nothing that exists changes shape.
+pub trait GroveResources {
+    /// One row for each grove [`Groves::list`] returns, in its order.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::Unavailable`] when Groves cannot be reached or is older than version 3,
+    /// otherwise as [`Groves::list`].
+    fn resources(&self) -> Result<Vec<Resources>, PortError>;
+
+    /// Call `on_change` with a grove's new row whenever it is no longer what
+    /// [`GroveResources::resources`] last returned, until the returned value is dropped.
+    fn watch_resources(&self, on_change: Box<dyn Fn(&Resources)>) -> Subscription;
+}
+
 /// What a watcher holds on to: dropping it stops the watch.
 pub type Subscription = Box<dyn Any>;
 
@@ -243,4 +363,76 @@ pub trait Groves {
     /// Call `on_change` for every announced change until the returned value
     /// is dropped. Calls arrive on the thread that owns the main loop.
     fn watch(&self, on_change: Box<dyn Fn(&Change)>) -> Subscription;
+}
+
+/// What the jobs contract of `dev.alderlinux.Groves1` version 4 asks of Groves (#958): one
+/// snapshot of readiness, rows and jobs, and jobs whose end is observed, not acknowledged. A
+/// separate trait, like [`GroveRecords`], so nothing that exists changes shape. An older Groves
+/// answers [`PortError::Unavailable`] to every method: missing support is "unavailable for this
+/// contract", never a legacy write.
+pub trait GroveJobs {
+    /// One revision of the service's state.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::Unavailable`] when Groves cannot be reached or does not serve version 4.
+    fn snapshot(&self) -> Result<crate::jobs::Snapshot, PortError>;
+
+    /// Start the selected grove. The job ends successfully only when a fresh reading finds it
+    /// running (and, for a managed grove, the same container that was selected). Asking again
+    /// while it runs joins the same job.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::NotFound`], [`PortError::Refused`] for a grove replaced since it was
+    /// selected or busy with other work, and the errors of [`GroveJobs::snapshot`]. Not ready is
+    /// [`PortError::Unavailable`].
+    fn start_job(
+        &self,
+        target: &crate::jobs::Selection,
+    ) -> Result<crate::jobs::JobHandle, PortError>;
+
+    /// Stop the selected grove; success is a fresh reading that finds it stopped.
+    ///
+    /// # Errors
+    ///
+    /// As [`GroveJobs::start_job`].
+    fn stop_job(
+        &self,
+        target: &crate::jobs::Selection,
+    ) -> Result<crate::jobs::JobHandle, PortError>;
+
+    /// Make a grove from a catalogue key (`fedora`, `alpine`, ...), with the card's defaults.
+    /// Never replaces: a name in use is [`PortError::NameTaken`]. Not `Rebuild`.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::NameTaken`], [`PortError::Refused`] for an unknown key, and the errors of
+    /// [`GroveJobs::snapshot`].
+    fn create_curated(
+        &self,
+        name: &GroveName,
+        key: &str,
+    ) -> Result<crate::jobs::JobHandle, PortError>;
+
+    /// Ask for a job to be cancelled. A request, not a completion: the outcome says whether it
+    /// took effect.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError::NotFound`] for a job this owner does not know, [`PortError::Refused`] for
+    /// one that ended or cannot be cancelled.
+    fn cancel(&self, job: &crate::jobs::JobHandle) -> Result<(), PortError>;
+
+    /// Choose the grove new terminal tabs open in, or with `None` none. Replies after the choice
+    /// is committed.
+    ///
+    /// # Errors
+    ///
+    /// As [`GroveJobs::start_job`].
+    fn set_default(&self, target: Option<&crate::jobs::Selection>) -> Result<(), PortError>;
+
+    /// Call `on_change` with the new revision whenever the state a snapshot shows changed, until
+    /// the returned value is dropped. Subscribe before reading.
+    fn watch_changes(&self, on_change: Box<dyn Fn(crate::jobs::Revision)>) -> Subscription;
 }

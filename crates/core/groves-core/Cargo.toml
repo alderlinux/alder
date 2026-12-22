@@ -21,3 +21,4 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 [package.metadata.tauten]
 tier = "core"
 layer = "domain"
+allowed-deps = ["alder-domain", "groves-kernel", "serde", "serde_json", "thiserror"]

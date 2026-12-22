@@ -3,14 +3,19 @@
 //!
 //! When to show and hide is `alder_shell_model::preview` (a sans-IO machine); this file owns the
 //! timer that machine asks for, the popover, and the pictures. The pictures are stills from KWin's
-//! `ScreenShot2`, taken when the cards open and again every second while they stay (not a live
-//! stream: see `alder_kwin::thumbnail`). A window KWin will not capture (minimised, say) shows the
-//! app's icon on the same card, as the mockup's fallback does.
+//! `ScreenShot2`, taken when the cards open and again every second while they stay, until the
+//! live stream of that window (`alder_screencast`, KWin's screencast through PipeWire) delivers
+//! its first frame; from then on the card shows the stream. A stream that fails, closes or does not
+//! start in time sends the card back to the stills (`alder_shell_model::live` decides). A window
+//! KWin will not capture (minimised, say) shows the app's icon on the same card, as the mockup's
+//! fallback does.
 
 use std::collections::HashMap;
 use std::time::Duration;
 
 use alder_kwin::thumbnail::{self, Format, Thumbnail};
+use alder_screencast::{Frame, PixelFormat, Stream, Update};
+use alder_shell_model::live::{self, Source};
 use alder_shell_model::preview::{self, Card, Command, Event, Hover};
 use alder_shell_model::{AppId, TaskbarItem, WindowId};
 use gtk::prelude::*;
@@ -18,6 +23,10 @@ use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 
 use crate::{Shared, bar};
+
+/// The glyph sizes of the cards in `03-taskbar.png`, in logical pixels.
+const CLOSE_GLYPH: i32 = 13;
+const DESKTOP_GLYPH: i32 = 12;
 
 /// What the taskbar keeps for the cards.
 pub struct Previews {
@@ -31,6 +40,8 @@ pub struct Previews {
     conn: Option<gio::DBusConnection>,
     timer: Option<glib::SourceId>,
     refresh: Option<glib::SourceId>,
+    /// Reads the live streams of the cards that are up.
+    live_poll: Option<glib::SourceId>,
     /// Bumped when the cards are rebuilt or hidden, so a late picture for old cards is dropped.
     generation: u64,
 }
@@ -38,6 +49,10 @@ pub struct Previews {
 struct Slot {
     stack: gtk::Stack,
     picture: gtk::Picture,
+    /// Where the picture comes from now (`alder_shell_model::live`).
+    source: Source,
+    /// The live stream while there is one.
+    stream: Option<Stream>,
 }
 
 pub fn now() -> alder_shell_model::notify::Millis {
@@ -71,6 +86,7 @@ impl Previews {
             conn: gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok(),
             timer: None,
             refresh: None,
+            live_poll: None,
             generation: 0,
         }
     }
@@ -78,16 +94,28 @@ impl Previews {
 
 /// The pointer entered the icon `button` of `app` (which has windows).
 pub fn enter(shared: &Shared, app: &AppId, button: &gtk::Button) {
-    if let Some(p) = shared.borrow_mut().previews.as_mut() {
+    // GTK sends enter to the buttons of a bar while `App::apply` rebuilds it, with `shared`
+    // borrowed: do it on the next idle then (#859).
+    let Ok(mut inner) = shared.try_borrow_mut() else {
+        let (s, a, b) = (shared.clone(), app.clone(), button.clone());
+        glib::idle_add_local_once(move || enter(&s, &a, &b));
+        return;
+    };
+    if let Some(p) = inner.previews.as_mut() {
         p.anchor = Some(button.clone().upcast());
     }
+    drop(inner);
     send(shared, Event::Enter(app.clone()));
 }
 
 /// Feed the hover machine, act on what it says, and arm its timer.
 pub fn send(shared: &Shared, event: Event) {
     let command = {
-        let mut a = shared.borrow_mut();
+        let Ok(mut a) = shared.try_borrow_mut() else {
+            let (s, e) = (shared.clone(), event);
+            glib::idle_add_local_once(move || send(&s, e));
+            return;
+        };
         let (next, command) = preview::step(&a.hover, &event, now());
         a.hover = next;
         command
@@ -153,6 +181,9 @@ fn show(shared: &Shared, app: &AppId) {
         if let Some(r) = p.refresh.take() {
             r.remove();
         }
+        if let Some(t) = p.live_poll.take() {
+            t.remove();
+        }
         (p.popover.clone(), p.row.clone())
     };
     if let Some(w) = anchor
@@ -168,8 +199,18 @@ fn show(shared: &Shared, app: &AppId) {
     }
     let mut slots = HashMap::new();
     for card in &cards {
-        let (widget, slot) = card_widget(card, &item, shared);
+        let (widget, mut slot) = card_widget(card, &item, shared);
         row.append(&widget);
+        // The live stream, asked for now; the stills cover the card until its first frame.
+        let uuid = shared
+            .borrow()
+            .kwin
+            .as_ref()
+            .and_then(|k| k.uuid(card.window).map(str::to_owned));
+        if let Some(uuid) = uuid {
+            slot.stream = Some(Stream::open(uuid.trim_matches(['{', '}'])));
+            slot.source = Source::Starting { since: now() };
+        }
         slots.insert(card.window, slot);
     }
     // The first stills now, then one a second while the cards stay.
@@ -178,9 +219,18 @@ fn show(shared: &Shared, app: &AppId) {
         capture_all(&s);
         glib::ControlFlow::Continue
     });
+    let s = shared.clone();
+    let live_poll = glib::timeout_add_local(Duration::from_millis(100), move || {
+        poll_live(&s);
+        glib::ControlFlow::Continue
+    });
     if let Some(p) = shared.borrow_mut().previews.as_mut() {
+        if let Some(t) = p.live_poll.take() {
+            t.remove();
+        }
         p.slots = slots;
         p.refresh = Some(refresh);
+        p.live_poll = Some(live_poll);
     }
     popover.popup();
     capture_all(shared);
@@ -194,7 +244,15 @@ fn hide(shared: &Shared) {
         if let Some(r) = p.refresh.take() {
             r.remove();
         }
-        p.popover.clone()
+        if let Some(t) = p.live_poll.take() {
+            t.remove();
+        }
+        // The cards are gone: so are their streams.
+        let slots = std::mem::take(&mut p.slots);
+        let popover = p.popover.clone();
+        drop(a);
+        drop(slots);
+        popover
     };
     popover.popdown();
 }
@@ -232,6 +290,8 @@ fn capture_all(shared: &Shared) {
         let Some(p) = a.previews.as_mut() else { return };
         let todo: Vec<(WindowId, String)> = uuids
             .into_iter()
+            // A card with a live picture needs no still.
+            .filter(|(w, _)| p.slots.get(w).is_none_or(|s| live::wants_still(s.source)))
             .filter(|(w, _)| p.busy.insert(*w))
             .collect();
         (p.conn.clone(), p.generation, todo)
@@ -258,6 +318,77 @@ fn capture_all(shared: &Shared) {
             }
         });
     }
+}
+
+/// Reads what the cards' streams delivered, shows the newest frames, and moves a card whose
+/// stream failed (or never started) back to the stills.
+fn poll_live(shared: &Shared) {
+    let mut shown: Vec<(gtk::Picture, gtk::Stack, gdk::MemoryTexture)> = Vec::new();
+    {
+        let mut a = shared.borrow_mut();
+        let Some(p) = a.previews.as_mut() else { return };
+        for slot in p.slots.values_mut() {
+            let updates = slot.stream.as_ref().map(Stream::poll).unwrap_or_default();
+            let mut latest: Option<Frame> = None;
+            for u in updates {
+                let event = match u {
+                    Update::Frame(f) => {
+                        latest = Some(f);
+                        live::Event::Frame
+                    }
+                    Update::Failed(why) => {
+                        tracing::warn!("live preview: {why}");
+                        live::Event::Failed
+                    }
+                    Update::Closed => live::Event::Closed,
+                };
+                let was = slot.source;
+                slot.source = live::step(slot.source, event);
+                if matches!(was, Source::Starting { .. }) && slot.source == Source::Live {
+                    tracing::info!("live preview: first frame after {} ms", {
+                        let Source::Starting { since } = was else {
+                            continue;
+                        };
+                        now().0.saturating_sub(since.0)
+                    });
+                }
+            }
+            let was = slot.source;
+            slot.source = live::step(slot.source, live::Event::Tick(now()));
+            if was != slot.source && slot.source == Source::Still {
+                tracing::info!("live preview: back to stills");
+            }
+            if slot.source == Source::Still {
+                // Fell back: the stream is no use now.
+                slot.stream = None;
+            } else if let Some(f) = latest {
+                shown.push((slot.picture.clone(), slot.stack.clone(), frame_texture(&f)));
+            }
+        }
+    }
+    for (picture, stack, tex) in shown {
+        picture.set_paintable(Some(&tex));
+        stack.set_visible_child_name("pic");
+    }
+}
+
+fn frame_texture(f: &Frame) -> gdk::MemoryTexture {
+    let format = match f.format {
+        PixelFormat::Bgrx => gdk::MemoryFormat::B8g8r8x8,
+        PixelFormat::Bgra => gdk::MemoryFormat::B8g8r8a8Premultiplied,
+        PixelFormat::Rgbx => gdk::MemoryFormat::R8g8b8x8,
+        PixelFormat::Rgba => gdk::MemoryFormat::R8g8b8a8Premultiplied,
+    };
+    let bytes = glib::Bytes::from(&f.bytes);
+    let width = i32::try_from(f.width).unwrap_or(0);
+    let stride = usize::try_from(f.width).unwrap_or(0).saturating_mul(4);
+    gdk::MemoryTexture::new(
+        width,
+        i32::try_from(f.height).unwrap_or(0),
+        format,
+        &bytes,
+        stride,
+    )
 }
 
 fn texture(t: &Thumbnail) -> Option<gdk::MemoryTexture> {
@@ -288,7 +419,8 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
     title.set_hexpand(true);
     title.set_ellipsize(gtk::pango::EllipsizeMode::End);
     head.append(&title);
-    let close = gtk::Button::from_icon_name("window-close-symbolic");
+    let close = gtk::Button::new();
+    close.set_child(Some(&bar::glyph("x", CLOSE_GLYPH)));
     close.add_css_class("pv-close");
     close.set_tooltip_text(Some("Close"));
     let (id, s) = (card.window, shared.clone());
@@ -333,9 +465,11 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
     note.set_hexpand(true);
     foot.append(&note);
     if let Some(d) = &card.desktop {
-        let l = gtk::Label::new(Some(d));
-        l.add_css_class("pv-foot");
-        foot.append(&l);
+        let place = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        place.add_css_class("pv-foot");
+        place.append(&bar::glyph("app-window", DESKTOP_GLYPH));
+        place.append(&gtk::Label::new(Some(d)));
+        foot.append(&place);
     }
     col.append(&foot);
 
@@ -349,5 +483,13 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
         send(&s, Event::Click);
     });
     col.add_controller(click);
-    (col.upcast(), Slot { stack, picture })
+    (
+        col.upcast(),
+        Slot {
+            stack,
+            picture,
+            source: Source::Still,
+            stream: None,
+        },
+    )
 }

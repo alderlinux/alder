@@ -9,6 +9,7 @@ description = "Nominal types shared by every Alder crate: identifiers, image ref
 [package.metadata.tauten]
 tier = "core"
 layer = "domain"
+allowed-deps = []
 
 [dependencies]
 

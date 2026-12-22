@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Comment=Browse files
+Exec=alder-files %F
+Icon=dev.alderlinux.Files
+Terminal=false
+Categories=System;FileManager;GTK;
+MimeType=inode/directory;
+DBusActivatable=true
+StartupNotify=true

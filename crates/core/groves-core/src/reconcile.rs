@@ -7,7 +7,7 @@
 
 use crate::definition::{Definition, Options, LABEL_ID, LABEL_MANAGER, MANAGER_DISTROBOX};
 use crate::wire::ContainerSummary;
-use groves_kernel::{Event, GroveId, GroveName, ImageRef, State};
+use groves_kernel::{Event, GroveId, GroveName, ImageRef, Operation, State};
 
 /// One grove as observed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,9 +114,42 @@ fn is_up(state: &str) -> bool {
 #[must_use]
 pub fn sync_event(current: &State, container: Option<&ContainerSummary>) -> Option<Event> {
     match (current, container) {
+        // A create that failed has no container: that is its failure, not news. Reading it as
+        // "the container went missing" would replace Podman's error with "Image missing" (#513).
+        (State::Error(Operation::Creating, _), None) => None,
         (State::Stopped | State::Running | State::Error(..), None) => Some(Event::ObservedMissing),
         (State::Stopped, Some(c)) if is_up(&c.state) => Some(Event::ObservedRunning),
         (State::Running, Some(c)) if !is_up(&c.state) => Some(Event::ObservedStopped),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod sync_tests {
+    use super::*;
+    use groves_kernel::Cause;
+
+    #[test]
+    fn a_failed_create_keeps_podmans_error_when_no_container_is_found() {
+        let failed = State::Error(
+            Operation::Creating,
+            Cause("podman 500: bad label option label=disable".into()),
+        );
+        assert!(sync_event(&failed, None).is_none());
+    }
+
+    #[test]
+    fn other_states_still_notice_a_container_that_went_missing() {
+        for state in [State::Stopped, State::Running] {
+            assert!(matches!(
+                sync_event(&state, None),
+                Some(Event::ObservedMissing)
+            ));
+        }
+        let failed_start = State::Error(Operation::Starting, Cause("no".into()));
+        assert!(matches!(
+            sync_event(&failed_start, None),
+            Some(Event::ObservedMissing)
+        ));
     }
 }

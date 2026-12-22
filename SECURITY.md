@@ -29,7 +29,7 @@ In scope:
   to reach the session without authenticating.
 
 Out of scope here, and reported to their own projects: the kernel, Fedora
-packages, KWin and Plasma's services, GTK, Flatpak apps, Ghostty, and
+packages, KWin and Plasma's services, GTK, VTE, Flatpak apps, and
 software installed inside a grove. Groves itself is reported here too. If you are unsure where a problem belongs, report it here and
 we will route it.
 

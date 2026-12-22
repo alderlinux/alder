@@ -5,9 +5,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use alder_proc::machine::{ProcessDetail, ProcessDetails};
 use alder_proc::{
-    Bytes, Command, CpuMicros, Delivery, Millis, Pid, ProcError, ProcRecord, ProcSnapshot,
-    ProcessRef, Procs, Signal, Signals, Usage,
+    Command, CpuMicros, Delivery, Millis, Pid, ProcError, ProcRecord, ProcSnapshot, ProcessRef,
+    Procs, Signal, Signals, Usage,
 };
 
 use crate::parse;
@@ -17,6 +18,7 @@ pub struct ProcFs {
     root: PathBuf,
     ticks_per_second: u64,
     clock: Box<dyn FnMut() -> Millis + Send>,
+    pidfds: Box<dyn Pidfds>,
 }
 
 impl std::fmt::Debug for ProcFs {
@@ -33,6 +35,7 @@ impl ProcFs {
         Self {
             root: root.into(),
             ticks_per_second: 100,
+            pidfds: Box::new(RealPidfds),
             clock: Box::new(move || {
                 Millis::new(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX))
             }),
@@ -72,9 +75,13 @@ impl ProcFs {
             Some(text) => parse::status_rss(&text).map_err(malformed)?,
             None => return Ok(None),
         };
+        // A file the user may not read is absent, not zero.
         let (read, written) = match read_text_permitted(&dir.join("io"))? {
-            Some(text) => parse::proc_io(&text).map_err(malformed)?,
-            None => (Bytes::new(0), Bytes::new(0)),
+            Some(text) => {
+                let (r, w) = parse::proc_io(&text).map_err(malformed)?;
+                (Some(r), Some(w))
+            }
+            None => (None, None),
         };
         let cmd = match fs::read(dir.join("cmdline")) {
             Ok(bytes) => parse::cmdline(&bytes),
@@ -100,8 +107,8 @@ impl ProcFs {
                 memory,
                 read,
                 written,
-                net_rx: Bytes::new(0),
-                net_tx: Bytes::new(0),
+                net_rx: None,
+                net_tx: None,
             },
         }))
     }
@@ -161,6 +168,25 @@ impl Procs for ProcFs {
         ProcSnapshot::new(at, records)
     }
 
+    fn details(&mut self) -> Result<ProcessDetails, ProcError> {
+        let entries = fs::read_dir(&self.root).map_err(unavailable)?;
+        let mut out = ProcessDetails::new();
+        for entry in entries.filter_map(Result::ok) {
+            let Some(pid) = entry
+                .file_name()
+                .to_str()
+                .and_then(|n| n.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            // A process that exited, or whose status is unreadable, has no known owner.
+            if let Some((process, detail)) = self.read_detail(pid) {
+                out.insert(process, detail);
+            }
+        }
+        Ok(out)
+    }
+
     fn find(&mut self, process: ProcessRef) -> Result<Option<ProcRecord>, ProcError> {
         Ok(self
             .read_process(process.pid.get())?
@@ -168,23 +194,96 @@ impl Procs for ProcFs {
     }
 }
 
+impl ProcFs {
+    fn read_detail(&self, pid: u32) -> Option<(ProcessRef, ProcessDetail)> {
+        let dir = self.root.join(pid.to_string());
+        let start = parse::stat(&fs::read_to_string(dir.join("stat")).ok()?)
+            .ok()?
+            .start;
+        let (owner, threads) =
+            crate::machine_parse::status_detail(&fs::read_to_string(dir.join("status")).ok()?)?;
+        Some((
+            ProcessRef::new(Pid::new(pid), start),
+            ProcessDetail { owner, threads },
+        ))
+    }
+}
+
 impl Signals for ProcFs {
+    /// PS2, through an opened identity: the process is opened as a `pidfd`, its start time is read
+    /// while the handle exists, the handle is shown to still name the pid, and the signal goes
+    /// through the handle alone. A pid reused after the open cannot be reached by it. Whatever
+    /// cannot be established (no `pidfd_open`, an unreadable `fdinfo`, a malformed `stat`) is an
+    /// error and nothing is sent: there is no signal by raw pid.
     fn send(&mut self, process: ProcessRef, signal: Signal) -> Result<Delivery, ProcError> {
         let pid = process.pid.get();
+        let Some(handle) = self.pidfds.open(pid)? else {
+            return Ok(Delivery::Gone);
+        };
         if self.start_of(pid)? != Some(process.start) {
             return Ok(Delivery::Gone);
         }
+        if !handle.names_pid(pid)? {
+            return Ok(Delivery::Gone);
+        }
+        handle.signal(signal)
+    }
+}
+
+/// Opens processes as handles. The real one is `pidfd_open`; a test's is a script.
+trait Pidfds: Send {
+    /// `Ok(None)` if there is no such process.
+    fn open(&mut self, pid: u32) -> Result<Option<Box<dyn Handle>>, ProcError>;
+}
+
+/// An opened process: it names one process for as long as it is held.
+trait Handle {
+    /// Whether the handle still names `pid` (it does not once the process was reaped before the
+    /// start time was read, because the pid could then belong to another process).
+    fn names_pid(&self, pid: u32) -> Result<bool, ProcError>;
+    /// Sends through the handle.
+    fn signal(&self, signal: Signal) -> Result<Delivery, ProcError>;
+}
+
+struct RealPidfds;
+
+struct Pidfd(std::os::fd::OwnedFd);
+
+impl Pidfds for RealPidfds {
+    fn open(&mut self, pid: u32) -> Result<Option<Box<dyn Handle>>, ProcError> {
         let Some(raw) = i32::try_from(pid)
             .ok()
             .and_then(rustix::process::Pid::from_raw)
         else {
-            return Ok(Delivery::Gone);
+            return Ok(None);
         };
+        match rustix::process::pidfd_open(raw, rustix::process::PidfdFlags::empty()) {
+            Ok(fd) => Ok(Some(Box::new(Pidfd(fd)))),
+            Err(e) if e == rustix::io::Errno::SRCH => Ok(None),
+            Err(_) => Err(ProcError::Unavailable),
+        }
+    }
+}
+
+impl Handle for Pidfd {
+    fn names_pid(&self, pid: u32) -> Result<bool, ProcError> {
+        use std::os::fd::AsRawFd;
+        let text = fs::read_to_string(format!("/proc/self/fdinfo/{}", self.0.as_raw_fd()))
+            .map_err(unavailable)?;
+        let named = text
+            .lines()
+            .find_map(|l| l.strip_prefix("Pid:"))
+            .and_then(|v| v.trim().parse::<i64>().ok())
+            .ok_or(ProcError::Unavailable)?;
+        Ok(named == i64::from(pid))
+    }
+
+    fn signal(&self, signal: Signal) -> Result<Delivery, ProcError> {
         let sig = match signal {
             Signal::Terminate => rustix::process::Signal::TERM,
             Signal::Kill => rustix::process::Signal::KILL,
         };
-        match rustix::process::kill_process(raw, sig) {
+        match rustix::process::pidfd_send_signal(&self.0, sig) {
             Ok(()) => Ok(Delivery::Sent),
             Err(e) if e == rustix::io::Errno::SRCH => Ok(Delivery::Gone),
             Err(_) => Err(ProcError::Unavailable),
@@ -198,4 +297,150 @@ fn malformed<E>(_error: E) -> ProcError {
 
 fn unavailable<E>(_error: E) -> ProcError {
     ProcError::Unavailable
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alder_proc::StartTime;
+    use std::sync::{Arc, Mutex};
+
+    type Log = Arc<Mutex<Vec<String>>>;
+
+    /// A scripted kernel: what `open` finds, whether the handle still names the pid, what the
+    /// signal does. Every call is logged in order.
+    struct Script {
+        log: Log,
+        open: Result<bool, ProcError>,
+        names: Result<bool, ProcError>,
+        signal: Result<Delivery, ProcError>,
+    }
+
+    struct ScriptHandle {
+        log: Log,
+        names: Result<bool, ProcError>,
+        signal: Result<Delivery, ProcError>,
+    }
+
+    impl Pidfds for Script {
+        fn open(&mut self, pid: u32) -> Result<Option<Box<dyn Handle>>, ProcError> {
+            self.log.lock().unwrap().push(format!("open {pid}"));
+            Ok(self.open.clone()?.then(|| {
+                Box::new(ScriptHandle {
+                    log: self.log.clone(),
+                    names: self.names.clone(),
+                    signal: self.signal.clone(),
+                }) as Box<dyn Handle>
+            }))
+        }
+    }
+
+    impl Handle for ScriptHandle {
+        fn names_pid(&self, _pid: u32) -> Result<bool, ProcError> {
+            self.log.lock().unwrap().push("names".into());
+            self.names.clone()
+        }
+        fn signal(&self, signal: Signal) -> Result<Delivery, ProcError> {
+            self.log.lock().unwrap().push(format!("signal {signal:?}"));
+            self.signal.clone()
+        }
+    }
+
+    fn fixture(start: u64) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("42");
+        fs::create_dir_all(&p).unwrap();
+        fs::write(
+            p.join("stat"),
+            format!("42 (x) S 1 0 0 0 0 0 0 0 0 0 0 0 0 0 20 0 1 0 {start} 0 0\n"),
+        )
+        .unwrap();
+        dir
+    }
+
+    fn scripted(
+        dir: &Path,
+        open: Result<bool, ProcError>,
+        names: Result<bool, ProcError>,
+        signal: Result<Delivery, ProcError>,
+    ) -> (ProcFs, Log) {
+        let log = Log::default();
+        let mut p = ProcFs::new(dir);
+        p.pidfds = Box::new(Script {
+            log: log.clone(),
+            open,
+            names,
+            signal,
+        });
+        (p, log)
+    }
+
+    fn run(
+        start_on_disk: u64,
+        open: Result<bool, ProcError>,
+        names: Result<bool, ProcError>,
+        signal: Result<Delivery, ProcError>,
+    ) -> (Result<Delivery, ProcError>, Vec<String>) {
+        let dir = fixture(start_on_disk);
+        let (mut p, log) = scripted(dir.path(), open, names, signal);
+        let r = p.send(
+            ProcessRef::new(Pid::new(42), StartTime::new(7)),
+            Signal::Kill,
+        );
+        let l = log.lock().unwrap().clone();
+        (r, l)
+    }
+
+    #[test]
+    fn delivery_is_open_then_verify_then_signal_through_the_handle() {
+        let (r, log) = run(7, Ok(true), Ok(true), Ok(Delivery::Sent));
+        assert_eq!(r, Ok(Delivery::Sent));
+        assert_eq!(log, ["open 42", "names", "signal Kill"]);
+    }
+
+    #[test]
+    fn a_start_time_that_changed_sends_nothing() {
+        let (r, log) = run(8, Ok(true), Ok(true), Ok(Delivery::Sent));
+        assert_eq!(r, Ok(Delivery::Gone));
+        assert_eq!(log, ["open 42"]);
+    }
+
+    #[test]
+    fn a_handle_that_no_longer_names_the_pid_sends_nothing() {
+        let (r, log) = run(7, Ok(true), Ok(false), Ok(Delivery::Sent));
+        assert_eq!(r, Ok(Delivery::Gone));
+        assert_eq!(log, ["open 42", "names"]);
+    }
+
+    #[test]
+    fn no_such_process_is_gone_and_a_vanished_one_is_gone() {
+        assert_eq!(
+            run(7, Ok(false), Ok(true), Ok(Delivery::Sent)).0,
+            Ok(Delivery::Gone)
+        );
+        assert_eq!(
+            run(7, Ok(true), Ok(true), Ok(Delivery::Gone)).0,
+            Ok(Delivery::Gone)
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_established_fails_closed_without_a_signal() {
+        let (r, log) = run(7, Err(ProcError::Unavailable), Ok(true), Ok(Delivery::Sent));
+        assert_eq!(r, Err(ProcError::Unavailable));
+        assert_eq!(log, ["open 42"]);
+        let (r, log) = run(7, Ok(true), Err(ProcError::Unavailable), Ok(Delivery::Sent));
+        assert_eq!(r, Err(ProcError::Unavailable));
+        assert!(!log.iter().any(|l| l.starts_with("signal")));
+        // An unreadable start time is an error, not a guess.
+        let dir = fixture(7);
+        fs::write(dir.path().join("42").join("stat"), "garbage").unwrap();
+        let (mut p, log) = scripted(dir.path(), Ok(true), Ok(true), Ok(Delivery::Sent));
+        let r = p.send(
+            ProcessRef::new(Pid::new(42), StartTime::new(7)),
+            Signal::Terminate,
+        );
+        assert_eq!(r, Err(ProcError::Malformed));
+        assert!(!log.lock().unwrap().iter().any(|l| l.starts_with("signal")));
+    }
 }
