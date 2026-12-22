@@ -39,7 +39,7 @@ awk '/^== .* ==$/ { if (name != "" && !body) print name; name = $0; body = 0; ne
 [[ $(grep -c '^== .* ==$' "$f") -ge 18 ]] || say "sections are missing"
 ! grep -q 'this part of the report failed' "$f" || say "$(grep 'this part of the report failed' "$f")"
 # What only a booted desk answers: a probe that stopped working would otherwise read "could not tell".
-for want in '^OpenGL renderer string: ' '^KWin blur: supported (true|false), loaded (true|false), strength 8' '^output: .*mode now: [0-9]' \
+for want in '^OpenGL renderer string: ' '^KWin blur: supported (true|false), loaded (true|false), strength 8' '^Output: .*mode now: [0-9]' \
             '^booted image digest: sha256:' '^alder-taskbar: RSS [0-9]' '^alder-terminal: .*GPU libraries' '^Secure Boot: (on|off)' \
             '^/var/home: |^/var/home is its own subvolume' '^default apps: [0-9]+ of' '^the kernel offers: ' '^- failed |^- no failed system units'; do
   grep -qE -- "$want" "$f" || say "the report has no line like: $want"

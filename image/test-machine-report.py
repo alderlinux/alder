@@ -132,7 +132,7 @@ FILES = {
     "sys/power/state": "freeze mem disk",
     "proc/cpuinfo": "model name\t: Example CPU",
     "proc/meminfo": "MemTotal: 16000000 kB\nMemAvailable: 8000000 kB",
-    "proc/101/comm": "alder-taskbar",
+    "proc/101/cmdline": "/usr/libexec/alder-taskbar\0",
     "proc/101/smaps_rollup": "Rss: 90000 kB\nPss: 40000 kB",
     "proc/101/task/101/status": "voluntary_ctxt_switches:\t5",
     "usr/lib/os-release": 'PRETTY_NAME="Alder Linux"\nVERSION_ID=45',
@@ -186,6 +186,11 @@ class Made(unittest.TestCase):
             self.assertTrue(body.strip())
         self.assertNotIn("this part of the report failed", text)
         self.assertTrue(r.verdicts[report.UNKNOWN])
+
+    def test_an_account_named_like_the_system_leaves_the_system_readable(self):
+        scrub = report.Scrubber()
+        scrub.add("alder", "<user>")
+        self.assertEqual(scrub("Alder Linux: alder-taskbar failed for user alder"), "Alder Linux: alder-taskbar failed for user <user>")
 
     def test_a_software_renderer_does_not_work(self):
         real = answers

@@ -126,7 +126,11 @@ class Scrubber:
         # Longest first, so a full name goes before the first name in it.
         for value in sorted(self.known, key=len, reverse=True):
             label = self.known[value]
-            joined = r"\w-" if value.lower() in COMMON or len(value) < 4 else r"A-Za-z0-9"
+            if value.lower() in COMMON:
+                # "Alder" is also this system's name: only where the word is used as this value.
+                text = re.sub(rf"(\b(?:user|for|hostname|host)[ =:]+['\"]?){re.escape(value)}(?![\w-])", lambda m: m[1] + label, text, flags=re.I)
+                continue
+            joined = r"\w-" if len(value) < 4 else r"A-Za-z0-9"
             text = re.sub(rf"(?<![{joined}]){re.escape(value)}(?![{joined}])", lambda _: label, text, flags=re.I)
         for pattern, replacement in PATTERNS:
             text = pattern.sub(replacement, text)
@@ -163,6 +167,8 @@ def learn_private_values(scrub):
     for line in out(["lsblk", "-J", "-o", "SERIAL,WWN,UUID,PARTUUID,LABEL,PARTLABEL"]).splitlines():
         m = re.search(r'"(serial|wwn|uuid|partuuid|label|partlabel)": *"(.*)"', line)
         if m and m[2].lower() not in ("boot", "efi", "root", "efi-system", "efi system partition", "bios-boot"):
+            if re.fullmatch(r"zram\d+", m[2]):
+                continue
             scrub.add(m[2], {"serial": "<serial>", "wwn": "<serial>", "label": "<label>", "partlabel": "<label>"}.get(m[1], "<uuid>"))
     # Saved networks, VPNs and what the last scan heard.
     for args in (["nmcli", "-t", "-f", "NAME", "connection", "show"], ["nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "no"]):
@@ -240,7 +246,7 @@ def system_image(r):
     admin = out(["ostree", "admin", "status"])
     if admin:
         s.append("ostree deployments:")
-        s += ["  " + line.strip() for line in admin.splitlines() if "origin refspec" not in line]
+        s += ["  " + line.strip() for line in admin.splitlines() if not line.strip().startswith("origin")]
         booted = re.search(r"^\* \S+ ([0-9a-f]{64})", admin, re.M)
         if booted:
             digest = out(["ostree", "--repo=/ostree/repo", "show", "--print-metadata-key=ostree.manifest-digest", booted[1]])
@@ -264,7 +270,10 @@ def secure_boot(r):
         except (OSError, IndexError):
             pass
     lockdown = re.search(r"\[(\w+)\]", read("/sys/kernel/security/lockdown"))
-    s.append(f"Secure Boot: {'on' if on else 'off' if on is False else 'unknown'}; kernel lockdown: {lockdown[1] if lockdown else 'unknown'}")
+    state = "on" if on else "off" if on is False else "unknown"
+    if on is None and found("/sys/firmware/efi/efivars/*"):
+        on, state = False, "off (the firmware offers none)"
+    s.append(f"Secure Boot: {state}; kernel lockdown: {lockdown[1] if lockdown else 'unknown'}")
     if on is None:
         r.says(UNKNOWN, "whether Secure Boot is on")
     for module in ("nvidia", "wl", "nouveau"):
@@ -458,7 +467,8 @@ def sleep_states(r):
 
 def disks(r):
     s = r.section("Disks and btrfs layout")
-    s += out(["lsblk", "-d", "-e", "7,252", "-o", "NAME,SIZE,ROTA,TRAN,MODEL"]).splitlines() or ["lsblk gave no disks"]
+    listed = out(["lsblk", "-d", "-e", "7,11", "-o", "NAME,SIZE,ROTA,TRAN,MODEL"]).splitlines()
+    s += [line for line in listed if not line.startswith("zram")] or ["lsblk gave no disks"]
     encrypted = "crypt" in out(["lsblk", "-n", "-o", "TYPE"]).split()
     s.append(f"an encrypted volume is open: {'yes' if encrypted else 'no'}")
     mounts = out(["findmnt", "-n", "-r", "-t", "btrfs", "-o", "TARGET,FSROOT,OPTIONS"]).splitlines()
@@ -534,8 +544,9 @@ def desk(r):
 
 def processes():
     for p in found("/proc/[0-9]*"):
-        name = read(f"{p}/comm")
-        if name.startswith(("alder-", "kwin_wayland")) or name == "groves":
+        # comm is cut at 15 characters; the command line has the whole name.
+        name = os.path.basename(read(f"{p}/cmdline").split("\0")[0]) or read(f"{p}/comm")
+        if p != "/proc/self" and name.startswith(("alder-", "kwin_wayland")) and name != "alder-machine-report" or name == "groves":
             yield p, name
 
 
