@@ -29,3 +29,9 @@ The mockups' drawings replace those of #238 provisionally; the owner reviews lat
 ## App icons (#1302)
 
 `app-icons-parity.png`: the launcher's Pinned row and the taskbar's icons, cropped from the development VM running the image built from that branch (light and dark, scale 1 and 2), beside the same crops of the `04-launcher` and `03-taskbar` mockups. Shape, gradient and glyph match. Chrome and VS Code show their own icons, and Welcome stands where the mockup has apps Alder does not ship. The mockups also draw a soft shadow under each icon, which the shell does not yet; that is the shell's styling, not the icon. Alder Settings and Monitor are not in the image, so their icons were not seen running.
+
+## The taskbar (#1303)
+
+[`taskbar.png`](taskbar.png): the bar of [`03-taskbar`](../../../design/mockups/03-taskbar.png) and [`10-desk-dark`](../../../design/mockups/10-desk-dark.png) beside this crate's build in the development VM, light and dark: idle and focused apps, the hover preview, and the tray open on two items with no usable icon (both draw `app-window`). The VM ran an earlier image with this build's `alder-taskbar` and `Alder` icon theme copied over `/usr`; the two tray items were a test script.
+
+The network, volume and battery glyphs are chosen by `alder-shell-model` and change with #1305. The VM has no battery. Not run: a multi-window preview, a built image with this change.
