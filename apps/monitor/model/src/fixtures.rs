@@ -267,6 +267,7 @@ fn sample(building: bool) -> Option<Readings> {
     ]);
     Some(Readings {
         details: Default::default(),
+        folders: Default::default(),
         viewer: None,
         tasks: BTreeMap::new(),
         apps,

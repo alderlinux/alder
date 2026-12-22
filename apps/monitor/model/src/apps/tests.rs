@@ -123,6 +123,39 @@ fn search_groups_what_it_finds_and_marks_the_letters() {
 }
 
 #[test]
+fn a_process_is_found_by_its_folder_and_says_which() {
+    let mut r = fixtures::end_waiting_parts().unwrap().0;
+    let everyone_in = |r: &Readings, path: &str| {
+        r.processes
+            .records()
+            .iter()
+            .map(|p| (p.process, std::path::PathBuf::from(path)))
+            .collect()
+    };
+    let search = |r: &Readings, query: &str| {
+        let mut c = Choices::default();
+        c.search(query.into());
+        table(r, &c).search.unwrap()
+    };
+    r.folders = everyone_in(&r, "/var/home/rowan/code/Orchard");
+    let found = search(&r, "orchard");
+    // The folder is a process's, never a group's.
+    assert!(found.groups.is_empty());
+    assert!(!found.processes.is_empty());
+    for hit in &found.processes {
+        assert_eq!(hit.mark, (0, 0));
+        let detail = hit.row.detail.as_ref().unwrap().as_str();
+        assert!(detail.contains("~/code/Orchard"), "{detail}");
+    }
+    // The home folder's own name and the root are no one's folder.
+    assert!(search(&r, "rowan").processes.is_empty());
+    for path in ["/var/home/rowan", "/"] {
+        r.folders = everyone_in(&r, path);
+        assert!(search(&r, "/").processes.is_empty(), "{path}");
+    }
+}
+
+#[test]
 fn nothing_found_says_what_was_searched() {
     let r = fixtures::apps_rust_open().unwrap();
     let mut c = Choices::default();

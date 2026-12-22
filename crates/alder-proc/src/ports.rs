@@ -1,6 +1,6 @@
 //! The ports, and the in-memory fakes that tests and app fixtures script.
 
-use crate::machine::{CgroupCpusets, ProcessDetails};
+use crate::machine::{CgroupCpusets, ProcessDetails, ProcessFolders};
 use crate::{CgroupSnapshot, ProcError, ProcRecord, ProcSnapshot, ProcessRef};
 
 /// A signal the End machine asks for.
@@ -79,6 +79,12 @@ pub trait Procs {
     fn details(&mut self) -> Result<ProcessDetails, ProcError> {
         Ok(ProcessDetails::new())
     }
+
+    /// The folder each process is in. By default nothing is known; a process missing from the map
+    /// has no readable folder (another user's, or gone).
+    fn folders(&mut self) -> Result<ProcessFolders, ProcError> {
+        Ok(ProcessFolders::new())
+    }
 }
 
 /// Reads cgroup accounting.
@@ -102,6 +108,7 @@ pub struct MemProcs {
     next: usize,
     failure: Option<ProcError>,
     details: ProcessDetails,
+    folders: ProcessFolders,
 }
 
 impl MemProcs {
@@ -115,6 +122,7 @@ impl MemProcs {
             next: 0,
             failure: None,
             details: ProcessDetails::new(),
+            folders: ProcessFolders::new(),
         }
     }
 
@@ -126,6 +134,11 @@ impl MemProcs {
     /// What [`Procs::details`] returns.
     pub fn set_details(&mut self, details: ProcessDetails) {
         self.details = details;
+    }
+
+    /// What [`Procs::folders`] returns.
+    pub fn set_folders(&mut self, folders: ProcessFolders) {
+        self.folders = folders;
     }
 
     pub fn fail_next(&mut self, error: ProcError) {
@@ -149,6 +162,10 @@ impl Procs for MemProcs {
 
     fn details(&mut self) -> Result<ProcessDetails, ProcError> {
         Ok(self.details.clone())
+    }
+
+    fn folders(&mut self) -> Result<ProcessFolders, ProcError> {
+        Ok(self.folders.clone())
     }
 }
 

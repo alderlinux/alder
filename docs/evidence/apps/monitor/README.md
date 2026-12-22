@@ -166,8 +166,10 @@ Force quit, which killed it and nothing else. A process with no window got
 
 Sample data. Differences from 14l and 14r:
 
-- Only names are searched. Starting folders and command arguments are not
-  (#1420), and 14r's "Search files in Files" button is not built.
+- Names and folders are searched (#1420). A folder is the one a process is in
+  now, which is its starting folder unless it has moved; a result found that way
+  shows it. Command arguments are not searched, and 14r's "Search files in
+  Files" button waits for Files to have a search (#407).
 - The sample has no `rustup`, so two processes match where 14l draws three.
 - Each group's count sits beside its title. The "Grove" and "Running" chips
   are one chip, and the grove's monogram differs as in `apps-rust-open`.
