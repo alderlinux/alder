@@ -9,7 +9,7 @@ use alder_domain::{
 use alder_proc::machine::{Megahertz, Millidegrees};
 use alder_proc::{Bytes, BytesPerSec, Command, GroupKey, GroveKey, ProcError};
 use alder_view::{
-    Brand, Chart, IconName, Label, Lead, Line, Permille, Row, RowId, Section, Segment,
+    AppIconName, Brand, Chart, IconName, Label, Lead, Line, Permille, Row, RowId, Section, Segment,
     SegmentedMeter, Series, SeriesSlot, Sidebar, Text, Tint, Trailing, ViewError,
 };
 
@@ -28,16 +28,22 @@ pub struct OverviewView {
     pub ranges: [DurationText; 3],
     /// Whole-machine processor tile.
     pub processor: ProcessorCard,
+    /// Processor detail from the same tick and scope partition.
+    pub cpu_page: Result<crate::processor::ProcessorPage, ViewError>,
     /// Memory tile with a segmented bar instead of a time series.
     pub memory: MemoryCard,
     /// Omitted when GPU use cannot be read.
     pub graphics: Option<GraphicsCard>,
     /// Transfer rates and connection details.
     pub network: Option<NetworkCard>,
+    /// Full Apps & groves account, from the same partition as the six busiest groups.
+    pub apps: Option<crate::apps::Apps>,
     /// Ranked groups, or the reason process attribution failed.
     pub consumers: Result<Consumers, ProcError>,
-    /// All running groves, independently of the six-row cut.
+    /// Running groves, then inactive ones without usage, independent of the six-row cut.
     pub groves: Vec<GroveView>,
+    /// Distinguishes unavailable service from an empty list.
+    pub grove_empty: Option<alder_view::EmptyState>,
     /// Storage, temperature and battery rows.
     pub laptop: Laptop,
 }
@@ -217,20 +223,23 @@ pub(crate) fn size_of(used: Bytes, total: Bytes) -> SizeOfText {
         alder_domain::Bytes(total.get()),
     )
 }
-fn rate(value: BytesPerSec) -> RateText {
+pub(crate) fn rate(value: BytesPerSec) -> RateText {
     quantity::rate(Rate::bytes_per_second(value.get()))
 }
 fn percent(value: Permille) -> Percent {
     Percent::from_tenths(u32::from(value.get()))
 }
-fn compact(value: Millis) -> DurationText {
+pub(crate) fn compact(value: Millis) -> DurationText {
     quantity::duration(value, Form::Compact)
 }
 
 /// One headline even if attribution overflows. A partial reading only
 /// suppresses the figures for which there is no evidence.
 pub fn overview(r: &Readings) -> OverviewView {
-    let accounts = r.accounts();
+    with_accounts(r, r.accounts())
+}
+
+pub(crate) fn with_accounts(r: &Readings, accounts: Accounts) -> OverviewView {
     let cpu = &r.processor;
     let processor = ProcessorCard {
         busy: cpu.busy.map(percent),
@@ -295,7 +304,13 @@ pub fn overview(r: &Readings) -> OverviewView {
             processor: cpu.name.clone(),
             cores: cpu.cores,
             memory: memory.total,
-            uptime: cpu.uptime.map(compact),
+            uptime: cpu.uptime.map(|value| {
+                let mut brief = compact(value);
+                if brief.major.unit == quantity::TimeUnit::Day {
+                    brief.minor = None;
+                }
+                brief
+            }),
         },
         headline: r.headline(&accounts),
         ranges: [
@@ -304,11 +319,14 @@ pub fn overview(r: &Readings) -> OverviewView {
             compact(Millis(86_400_000)),
         ],
         processor,
+        cpu_page: r.cpu_page(),
         memory,
         graphics,
         network,
+        apps: crate::apps::Apps::new(r, &accounts),
         consumers: r.consumers(&accounts),
         groves: r.grove_views(&accounts),
+        grove_empty: r.groves.empty(),
         laptop: Laptop {
             storage: r
                 .storage
@@ -329,6 +347,7 @@ impl Readings {
         // The busiest saturated grove wins, then the first stable grove key.
         let winner = self
             .groves
+            .running
             .iter()
             .filter_map(|(key, grove)| {
                 let limit = grove.processor_limit?;
@@ -371,6 +390,7 @@ impl Readings {
             || self.processor.busy.is_none_or(|v| v == Permille::FULL)
             || self
                 .groves
+                .running
                 .values()
                 .any(|g| matches!(g.activity, Activity::Build { .. }))
         {
@@ -380,6 +400,7 @@ impl Readings {
             most_memory: self.leader(accounts),
             idle_grove: self
                 .groves
+                .running
                 .iter()
                 .find(|(_, g)| g.activity == Activity::Idle)
                 .map(|(key, _)| key.clone()),
@@ -423,6 +444,9 @@ impl Readings {
     }
 
     fn breakdown(&self, accounts: &Accounts, used: Bytes) -> Option<Breakdown> {
+        if !self.groves.available() {
+            return None;
+        }
         let system = accounts
             .groups
             .as_ref()
@@ -443,15 +467,7 @@ impl Readings {
         if apps.checked_add(groves)?.checked_add(system)? != used {
             return None;
         }
-        let segments = [apps, groves, system]
-            .into_iter()
-            .map(|value| {
-                Some(Segment {
-                    share: Permille::of(value.get(), self.memory.total.get())?,
-                    tint: Tint::Series(SeriesSlot::Memory),
-                })
-            })
-            .collect::<Option<Vec<_>>>()?;
+        let segments = memory_segments([apps, groves, system], self.memory.total)?;
         let [apps, groves, system] = [apps, groves, system].map(size);
         let label = Label::new(format!("Apps: {apps}, Groves: {groves}, System: {system}")).ok()?;
         Some(Breakdown {
@@ -472,7 +488,8 @@ impl Readings {
         let count = self
             .apps
             .len()
-            .checked_add(self.groves.len())
+            .checked_add(self.groves.running.len())
+            .filter(|_| self.groves.available())
             .and_then(|n| u32::try_from(n).ok());
         let main = vec![
             row("overview", "gauge", "Overview", Trailing::None)?,
@@ -517,7 +534,7 @@ impl Readings {
         Sidebar::new(
             Label::new("Monitor")?,
             Some(Brand {
-                icon: IconName::new("monitor")?,
+                app: AppIconName::new("dev.alderlinux.Monitor")?,
                 title: Text::new("Monitor"),
             }),
             vec![
@@ -537,6 +554,24 @@ impl Readings {
             Some(RowId::new("overview")?),
         )
     }
+}
+
+/// Round the boundaries, not the widths. The last boundary then equals
+/// the used share even when all three parts have fractional permille.
+pub(crate) fn memory_segments(parts: [Bytes; 3], total: Bytes) -> Option<Vec<Segment>> {
+    let mut used = Bytes::default();
+    let mut start = 0;
+    let mut segments = Vec::new();
+    for part in parts {
+        used = used.checked_add(part)?;
+        let end = Permille::of(used.get(), total.get())?.get();
+        segments.push(Segment {
+            share: Permille::new(end.checked_sub(start)?).ok()?,
+            tint: Tint::Series(SeriesSlot::Memory),
+        });
+        start = end;
+    }
+    Some(segments)
 }
 
 fn tail(value: Option<impl ToString>) -> Trailing {

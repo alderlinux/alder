@@ -1,6 +1,7 @@
 style = "dark"  # user
+# frost = true  # default
 accent = "ochre"  # admin
-# icon_theme = "breeze"  # default
+# icon_theme = "Alder"  # default
 
 [fonts]
 interface = "Inter 12"  # user

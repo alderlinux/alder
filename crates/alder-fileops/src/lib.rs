@@ -110,6 +110,7 @@ mod search_conformance;
 mod search_mem;
 pub mod search_walk;
 pub mod servers;
+pub mod staged;
 pub mod trash;
 pub mod types;
 pub mod watch;
@@ -124,7 +125,7 @@ pub use devices::{
 pub use events::Feed;
 pub use groves_core::kernel::GroveName;
 pub use memfs::{BuildError, DeviceSpec, FileSpec, MemFs, MemFsBuilder, ServerSpec, VolumeSpec};
-pub use ports::{Trash, Tree, Volumes, volume_of};
+pub use ports::{COPY_CHUNK, Trash, Tree, Volumes, volume_of};
 pub use recents::{
     Noted, Recent, Recents, RecentsCall, RecentsChange, RecentsError, RecentsEvents, RecentsPolicy,
     RecentsPublisher,
@@ -139,6 +140,7 @@ pub use servers::{
     RECENT_LIMIT, Scheme, Server, ServerAddress, ServerEvent, ServerKind, Servers, Trust,
     TrustKind, TrustQuestion,
 };
+pub use staged::{Probe, StageId, Verdict};
 pub use trash::{ExpiryPermit, TRASH_DAYS, TrashPlace, expired, expires};
 pub use types::{
     Comparison, ContentHash, Entry, EntryId, EntryKind, FsError, JobId, Mtime, Name, Path,
@@ -182,3 +184,6 @@ mod save_tests;
 
 #[cfg(test)]
 mod recents_tests;
+
+#[cfg(test)]
+mod copy_tests;

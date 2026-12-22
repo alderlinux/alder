@@ -104,8 +104,20 @@ fn check<T: Tree>(
 /// How many temporary names to try before giving up (leftovers of earlier crashes).
 const TEMP_ATTEMPTS: u32 = 16;
 
+/// How a temporary file is made: like the file it will replace, or with the port's default.
+#[derive(Clone, Copy)]
+enum Made<'a> {
+    Like(&'a Path),
+    Default,
+}
+
 /// Writes `bytes` to a new sibling temporary file, returning its path.
-fn write_temp<T: Tree>(tree: &mut T, path: &Path, bytes: &[u8]) -> Result<Path, FsError> {
+fn write_temp<T: Tree>(
+    tree: &mut T,
+    path: &Path,
+    bytes: &[u8],
+    made: Made<'_>,
+) -> Result<Path, FsError> {
     let (Some(parent), Some(name)) = (path.parent(), path.name()) else {
         return Err(FsError::IsRoot);
     };
@@ -116,7 +128,11 @@ fn write_temp<T: Tree>(tree: &mut T, path: &Path, bytes: &[u8]) -> Result<Path, 
             return Err(FsError::Io);
         };
         let temp = parent.join(&temp_name);
-        match tree.write(&temp, bytes, WriteMode::CreateNew) {
+        let made = match made {
+            Made::Like(like) => tree.create_like(&temp, bytes, like),
+            Made::Default => tree.write(&temp, bytes, WriteMode::CreateNew),
+        };
+        match made {
             Ok(_) => return Ok(temp),
             Err(FsError::Exists(p)) => last = FsError::Exists(p),
             Err(e) => return Err(e),
@@ -154,8 +170,31 @@ fn clean_up<T: Tree>(tree: &mut T, temp: &Path, error: FsError) -> SaveError {
 /// The returned stamp is the new file's, to be passed to the next save. The rename is atomic but
 /// the port has no compare-and-rename, so a writer that lands between step 3's check and the
 /// rename is still replaced: the window is two port calls, not the whole editing session.
-/// The new file is a new entry (a new [`EntryId`](crate::EntryId)); permissions are the port's
-/// default for a created file.
+///
+/// # What a save keeps, and what it does not
+///
+/// The temporary file is made with [`Tree::create_like`] from the file it will replace: private
+/// at creation, given that file's permission bits (set-id included), group and extended
+/// attributes before any byte is written, so it is never more readable than the file it replaces,
+/// not even after a crash. A script stays executable and a `0600` file stays `0600`.
+///
+/// What a save does not keep, by decision:
+/// - **The entry.** The new file is a new entry (a new [`EntryId`](crate::EntryId)). A file with
+///   several hard links is therefore *split*: the path saved gets the new text and the other
+///   names keep the old file. Editor may show this (the entry changed) but the port does not
+///   refuse it: refusing every saved hard link would make the save unusable on package files and
+///   on some backup trees, and the old text is not lost.
+/// - **The owner.** The new file belongs to the person saving. For a file owned by somebody else
+///   in a folder the person may write to, the save succeeds and the owner changes; saving *as*
+///   the owner is the privileged path's job (`alder-admin`), not this one.
+/// - **What the volume cannot hold** (extended attributes on a FAT drive, a group the person is
+///   not in, a security label the policy gives by folder): kept where the person may set them,
+///   dropped silently otherwise. The mode is the exception, see [`Tree::create_like`].
+///
+/// A path that is a symbolic link is not saved through: [`load`] refuses it ([`FsError::NotAFile`],
+/// nothing is resolved through links, see [`Tree`]), so Editor resolves a link at the edge
+/// (`std::fs::canonicalize` on the path the person opened) and loads and saves the real path;
+/// a save aimed at a link itself would replace the link with a file.
 pub fn save<T: Tree>(
     tree: &mut T,
     path: &Path,
@@ -164,7 +203,12 @@ pub fn save<T: Tree>(
     permit: Option<&OverwritePermit>,
 ) -> Result<Stamp, SaveError> {
     check(tree, path, expected, permit)?;
-    let temp = write_temp(tree, path, bytes).map_err(failed)?;
+    let temp = match write_temp(tree, path, bytes, Made::Like(path)) {
+        Ok(temp) => temp,
+        // The file went away between the check and the copy of its mode.
+        Err(FsError::NotFound(gone)) if &gone == path => return Err(SaveError::Deleted),
+        Err(e) => return Err(failed(e)),
+    };
     if let Err(e) = tree.sync(&temp) {
         return Err(clean_up(tree, &temp, e));
     }
@@ -192,10 +236,11 @@ pub fn save<T: Tree>(
 }
 
 /// Saves a document that has no file yet (a new document's first save): the same protocol, with
-/// nothing to replace. [`FsError::Exists`] (in [`SaveError::Failed`]) if something is at `path`,
+/// nothing to replace, so the file gets the port's default for a created file, which is the
+/// person's umask. [`FsError::Exists`] (in [`SaveError::Failed`]) if something is at `path`,
 /// so a new document never overwrites a file somebody made meanwhile.
 pub fn save_new<T: Tree>(tree: &mut T, path: &Path, bytes: &[u8]) -> Result<Stamp, SaveError> {
-    let temp = write_temp(tree, path, bytes).map_err(failed)?;
+    let temp = write_temp(tree, path, bytes, Made::Default).map_err(failed)?;
     if let Err(e) = tree.sync(&temp) {
         return Err(clean_up(tree, &temp, e));
     }

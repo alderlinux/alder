@@ -10,6 +10,7 @@ pub enum Action {
     Replace,
     Focus,
     QuickOpen,
+    Open,
 }
 
 pub struct Commands {
@@ -25,6 +26,7 @@ impl Commands {
             ("file.new", "New document", "Ctrl+N"),
             ("file.close", "Close document", "Ctrl+W"),
             ("tab.next", "Next tab", "Ctrl+Tab"),
+            ("file.open", "Open", "Ctrl+O"),
             ("file.save", "Save", "Ctrl+S"),
             ("edit.find", "Find", "Ctrl+F"),
             ("edit.replace", "Replace", "Ctrl+H"),
@@ -73,6 +75,7 @@ impl Commands {
         let current = iter.find(|tab| tab.current);
         match id {
             "file.quick-open" => Some(Action::QuickOpen),
+            "file.open" => Some(Action::Open),
             "view.focus" => current.map(|_| Action::Focus),
             "edit.find" => current.map(|_| Action::Find),
             "edit.replace" => current.map(|_| Action::Replace),
@@ -185,7 +188,7 @@ mod tests {
             panic!("no tabs")
         };
         let ctrl = M::CONTROL_MASK;
-        assert_eq!(commands.keys.palette().unwrap().len(), 8);
+        assert_eq!(commands.keys.palette().unwrap().len(), 9);
         for modifiers in [M::empty(), M::LOCK_MASK] {
             assert_eq!(
                 commands.resolve(Key::F11, modifiers, &tabs),
@@ -196,6 +199,7 @@ mod tests {
         for modifiers in [ctrl, M::SHIFT_MASK, M::ALT_MASK, M::SUPER_MASK] {
             assert_eq!(commands.resolve(Key::F11, modifiers, &tabs), None);
         }
+        assert_eq!(commands.resolve(Key::o, ctrl, &[]), Some(Action::Open));
         assert_eq!(commands.resolve(Key::f, ctrl, &tabs), Some(Action::Find));
         assert_eq!(commands.resolve(Key::h, ctrl, &tabs), Some(Action::Replace));
         assert_eq!(commands.resolve(Key::f, ctrl, &[]), None);

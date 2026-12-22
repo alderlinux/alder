@@ -7,8 +7,7 @@ use std::num::NonZeroU32;
 use alder_domain::{Millis, Timestamp};
 use alder_proc::machine::{Megahertz, MemoryReading, Millidegrees, Milliwatts};
 use alder_proc::{
-    AppKey, Bytes, BytesPerSec, CgroupPath, CgroupSnapshot, Command, GroveKey, ProcSnapshot,
-    ProcessRef,
+    AppKey, Bytes, BytesPerSec, CgroupPath, CgroupSnapshot, Command, ProcSnapshot, ProcessRef,
 };
 use alder_view::{Dye, IconName, Monogram, Permille, Text};
 
@@ -35,8 +34,10 @@ pub struct Readings {
     pub startup_apps: Option<u32>,
     /// Running apps by desktop identity.
     pub apps: BTreeMap<AppKey, App>,
-    /// Running groves only, with their own limits, not the host's capacity.
-    pub groves: BTreeMap<GroveKey, Grove>,
+    /// Identities and limits from the same Groves lookup.
+    pub groves: crate::Directory,
+    /// Optional task descriptions and glyphs from the source, not guessed from argv.
+    pub tasks: BTreeMap<ProcessRef, (IconName, Text)>,
     /// Processes at the end of the sampling interval.
     pub processes: ProcSnapshot,
     /// Earlier process counters, matched by PID and start time.
@@ -65,6 +66,8 @@ pub struct RowScale {
 /// Host processor facts and a whole-machine usage trace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Processor {
+    /// Measured groups, cores and optional detail for the Processor page.
+    pub minute: crate::processor::ProcessorMinute,
     /// Short model name in the sidebar.
     pub name: Option<Text>,
     /// Logical core count, also the denominator for group shares.
@@ -149,8 +152,10 @@ pub struct App {
     pub scopes: BTreeSet<CgroupPath>,
     /// Display name, not a process name.
     pub name: Text,
-    /// Icon from the catalogue.
+    /// Kit artwork for the design fixtures.
     pub icon: Option<IconName>,
+    /// Desktop-entry names can contain dots and capitals, unlike kit icons.
+    pub desktop_icon: Option<alder_apps::IconName>,
     /// Known window count.
     pub windows: Option<u32>,
     /// Known tab count.

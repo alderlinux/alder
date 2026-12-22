@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::offer::{Offer, Snapshot, What};
 use super::target::{EntryKind, Role, Target, Url};
+use crate::catalog::Origin;
 use crate::door::{Door, DoorApp, FileAt, MonitorDoor, Place};
 
 /// The command that opens a folder in VS Code attached to a grove. It is the one product-named
@@ -83,6 +84,14 @@ pub enum Refused {
     PathOutsidePlace,
     /// The offer asks the user to choose an app first.
     NeedsChoice,
+    /// The grove stopped after the offer was made without "starts it first"; choose again.
+    GroveStopped(GroveName),
+    /// The app is not the one the offer's place can run: a grove's app belongs to that grove
+    /// alone, and a host offer never starts a grove by launching an exported app.
+    AppNotHere(AppId),
+    /// The paths are not several files of one known type, or the offers differ in more than the
+    /// path.
+    MixedSelection,
 }
 
 impl fmt::Display for Refused {
@@ -95,6 +104,9 @@ impl fmt::Display for Refused {
             Self::GroveNotReady(g) => write!(f, "{g} cannot be used right now"),
             Self::PathOutsidePlace => f.write_str("that path is not in the grove"),
             Self::NeedsChoice => f.write_str("choose an app first"),
+            Self::GroveStopped(g) => write!(f, "{g} has stopped since you chose; choose again"),
+            Self::AppNotHere(a) => write!(f, "{a} cannot open that from here"),
+            Self::MixedSelection => f.write_str("those files are not one kind of file"),
         }
     }
 }
@@ -160,6 +172,39 @@ fn folder_of(target: &Target, place: &Place, groves: &[GroveInfo]) -> Result<Fol
     }
 }
 
+/// Whether `app` may open `path` in `place`. A grove's exported app opens only a file of that
+/// grove, at the path the grove's home has on the host (the home is bound onto itself); nothing
+/// else is mapped, and the host never launches a grove's app, which would start the grove unasked.
+fn open_path_check(
+    app: &AppId,
+    p: &super::target::PathTarget,
+    place: &Place,
+    snap: &Snapshot,
+    groves: &[GroveInfo],
+) -> Result<(), Refused> {
+    let origin = snap.find(app).map(|a| &a.origin);
+    match (place, origin) {
+        (Place::Host, Some(Origin::Grove(_))) => Err(Refused::AppNotHere(app.clone())),
+        (Place::Host, _) => Ok(()),
+        (Place::Grove(g), Some(Origin::Grove(n))) if n.as_str() == g.as_str() => {
+            let Location::Grove { name, path } = &p.location else {
+                return Err(Refused::PathOutsidePlace);
+            };
+            let home = groves
+                .iter()
+                .find(|i| &i.name == g)
+                .map(|i| &i.home)
+                .ok_or_else(|| Refused::GroveGone(g.clone()))?;
+            if name == g && p.path == home.join(path) {
+                Ok(())
+            } else {
+                Err(Refused::PathOutsidePlace)
+            }
+        }
+        (Place::Grove(_), _) => Err(Refused::AppNotHere(app.clone())),
+    }
+}
+
 /// The steps that carry out `offer`, from the state of the groves now. Pure and total (claim OP1
 /// `plan_total`).
 ///
@@ -172,6 +217,7 @@ fn folder_of(target: &Target, place: &Place, groves: &[GroveInfo]) -> Result<Fol
 /// [`Refused`] says why nothing should be started.
 pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<Step>, Refused> {
     let mut steps = Vec::new();
+    let mut unconsented = None;
     if let Place::Grove(g) = &offer.place {
         let state = groves
             .iter()
@@ -180,7 +226,12 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
             .ok_or_else(|| Refused::GroveGone(g.clone()))?;
         match state {
             GroveState::Running | GroveState::Updating => {}
-            GroveState::Stopped => steps.push(Step::StartGrove(g.clone())),
+            // Only an offer that said "starts it first" may start it: a grove that stopped after a
+            // choice was made is a changed situation, not a consent.
+            GroveState::Stopped if offer.starts.as_ref() == Some(g) => {
+                steps.push(Step::StartGrove(g.clone()));
+            }
+            GroveState::Stopped => unconsented = Some(g.clone()),
             GroveState::Creating
             | GroveState::Error
             | GroveState::ImageMissing
@@ -199,6 +250,9 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
             }
         }
     }
+    if let Some(g) = unconsented {
+        return Err(Refused::GroveStopped(g));
+    }
     let app_for = |role: Role| snap.resolve(role).ok_or(Refused::NotInstalled(role));
     let launch = match &offer.what {
         What::Choose => return Err(Refused::NeedsChoice),
@@ -207,10 +261,13 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
                 return Err(Refused::AppGone(app.clone()));
             }
             match &offer.target {
-                Target::Path(p) => Launch::OpenWith {
-                    app: app.clone(),
-                    paths: vec![p.path.clone()],
-                },
+                Target::Path(p) => {
+                    open_path_check(app, p, &offer.place, snap, groves)?;
+                    Launch::OpenWith {
+                        app: app.clone(),
+                        paths: vec![p.path.clone()],
+                    }
+                }
                 Target::App(_) => Launch::Activate(app.clone()),
                 Target::Url(_) | Target::Grove(_) | Target::Settings(_) => {
                     return Err(Refused::TargetMismatch);

@@ -26,7 +26,7 @@ use alder_view as view;
 
 use crate::{
     Comparison, EntryKind, FsError, Mtime, Name, Path, RenameMode, Size, Trash, Tree, Volumes,
-    WriteMode, volume_of,
+    volume_of,
 };
 
 /// What the user asked for.
@@ -593,9 +593,21 @@ fn outcome_with(entry: JobEntry, done: Event, result: Result<Option<Done>, FsErr
     }
 }
 
-/// Carries out one command through the ports. A copy removes a partial destination when it
-/// fails, which is what the kernel assumes.
+/// Carries out one command through the ports, with no progress watcher: see [`execute_with`].
 pub fn execute<F: Tree + Trash>(fs: &mut F, command: &JobCommand) -> Option<Executed> {
+    execute_with(fs, command, &mut |_, _| true)
+}
+
+/// Carries out one command through the ports. A copy is [`Tree::copy`]: streamed, staged beside
+/// its destination and renamed into place, keeping the mode and times, a link copied as a link,
+/// so a failure or a cancellation leaves the destination absent or, when replacing, as it was
+/// (#1163). `watch` is called with the entry and the bytes of it copied so far, after each
+/// chunk; returning `false` cancels that copy, which then fails with [`FsError::Interrupted`].
+pub fn execute_with<F: Tree + Trash>(
+    fs: &mut F,
+    command: &JobCommand,
+    watch: &mut dyn FnMut(JobEntry, Size) -> bool,
+) -> Option<Executed> {
     Some(match command {
         JobCommand::Copy {
             entry,
@@ -603,20 +615,9 @@ pub fn execute<F: Tree + Trash>(fs: &mut F, command: &JobCommand) -> Option<Exec
             to,
             replace,
         } => {
-            let mode = if *replace {
-                WriteMode::Overwrite
-            } else {
-                WriteMode::CreateNew
-            };
             let result = fs
-                .read(from)
-                .and_then(|bytes| fs.write(to, &bytes, mode))
+                .copy(from, to, *replace, &mut |bytes| watch(*entry, bytes))
                 .map(|_| ());
-            if result.is_err() && !replace {
-                // Whatever was half written is not left behind; if it cannot be removed the
-                // error below is still the first one.
-                if let Err(_cleanup) = fs.remove(to) {}
-            }
             outcome(*entry, Event::Completed(*entry), result)
         }
         JobCommand::Rename {
@@ -710,9 +711,21 @@ pub type Reply = Option<(Answer, Option<Rest>)>;
 /// Drives a machine to the end through the ports. `ask` is the dialog: `None` leaves the
 /// conflict unanswered, and the run ends when nothing else can go on.
 pub fn run<F: Tree + Trash>(
+    machine: JobMachine,
+    fs: &mut F,
+    ask: impl FnMut(&Question) -> Reply,
+) -> Run {
+    run_with(machine, fs, ask, &mut |_, _| true)
+}
+
+/// [`run`] with a watcher of the bytes copied: `watch(entry, bytes_of_it_so_far)` after each
+/// chunk of each file, and `false` cancels the file in flight (it fails with
+/// [`FsError::Interrupted`], and the run goes on to the next entry like any failed entry).
+pub fn run_with<F: Tree + Trash>(
     mut machine: JobMachine,
     fs: &mut F,
     mut ask: impl FnMut(&Question) -> Reply,
+    watch: &mut dyn FnMut(JobEntry, Size) -> bool,
 ) -> Run {
     let mut tape = Tape::default();
     let mut errors = Vec::new();
@@ -775,7 +788,7 @@ pub fn run<F: Tree + Trash>(
             | JobCommand::Trash { .. }
             | JobCommand::Unlink { .. }) => {
                 idle_in_a_row = 0;
-                match execute(fs, other) {
+                match execute_with(fs, other, watch) {
                     Some(done) => {
                         let mut event = done.event;
                         let streak_says = streak.saw(done.error.as_ref().map(|e| &e.1));

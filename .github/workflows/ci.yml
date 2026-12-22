@@ -58,6 +58,10 @@ jobs:
         run: cargo xtask spawn --deny
       - name: No literal colour, radius, duration or font (design/taste-allow.toml only shrinks)
         run: cargo xtask taste tokens
+      - name: Every icon name is in Alder's set (tools/xtask/icons-allow.toml only shrinks) and the self-check
+        run: |
+          cargo xtask icons
+          cargo xtask icons --self-check
       - name: The claims in docs/verification.md match the tests
         run: cargo xtask claims
 
@@ -118,7 +122,7 @@ jobs:
           for scheme in light dark; do
             cargo xtask shot --out shots/gallery-$scheme.png --size 960x720 --scale 2 -- target/debug/gallery --scheme $scheme
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gallery-shots
           path: shots/*.png
@@ -137,12 +141,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: image/check-release.sh
+      # The access-defaults check catches each synthetic developer default (#1118).
+      - run: image/check-access.sh --selftest
       # The lock screen's QML tokens are generated from design/tokens.json; a stale copy fails here.
       - run: node tools/build-lock-tokens.mjs && git diff --exit-code -- image/rootfs/usr/share/plasma
       # The mockups' tokens.css (the Terminal's colours included) is generated from the same file.
       - run: node tools/build-tokens.mjs && git diff --exit-code -- design/mockups/src/tokens.css
       # The Alder icon theme's folder icons (and their drawing sheet) are generated from the same file.
       - run: node tools/build-folder-icons.mjs --check
+      # The shipped app icons (and the rest of design/assets) are the mockup kit's export (#1302).
+      - run: node tools/export-assets.mjs --check
+      # The symbolic icons and index.theme are what design/icons.toml says (no hand edit), and the
+      # validator still refuses a broken SVG.
+      - run: node tools/build-icon-theme.mjs --self-check
+      - run: node tools/build-icon-theme.mjs --check
 
   # Tiers, layers and every error-level finding held by tauten-baseline.json,
   # which can only shrink. Pinned cargo-tauten release, digest checked by the
@@ -195,11 +207,21 @@ jobs:
       - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
 
+  # The third-party licence notices the image installs (image/notices, #1193) are generated from
+  # Cargo.lock; a dependency change that does not regenerate them fails here.
+  notices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-about --locked --features cli --version 0.9.3
+      - run: image/notices/generate.sh --check
+
   # The one check branch protection names. A lane that was skipped on purpose (its `if`) passes;
   # a lane that failed or was cancelled, or a plan that did not run, does not.
   gate:
     if: always()
-    needs: [plan, basics, inner, outer, gallery-shots, shell-profile, release-image-clean, tauten, clippy, deny]
+    needs: [plan, basics, inner, outer, gallery-shots, shell-profile, release-image-clean, tauten, clippy, deny, notices]
     runs-on: ubuntu-latest
     steps:
       - name: Every lane passed or was skipped on purpose

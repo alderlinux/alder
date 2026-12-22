@@ -24,6 +24,12 @@
   --warn: #B7801B;
   --danger: #B5443A;
   --info: #3B6E8F;
+  --file-doc: #FFFDF8;
+  --file-copper: #B85C2A;
+  --file-heather: #57448A;
+  --file-fen: #2F6F83;
+  --file-slate: #56636E;
+  --file-grey: #8A857C;
   --info-soft: #3B6E8F1F;
   --ok-soft: #3E7D5A1F;
   --ok-text: #2F6548;
@@ -65,6 +71,12 @@
   --warn: #E0B04E;
   --danger: #E0736A;
   --info: #74A9CC;
+  --file-doc: #34322F;
+  --file-copper: #E08A52;
+  --file-heather: #A592D8;
+  --file-fen: #74A9CC;
+  --file-slate: #9AA7B2;
+  --file-grey: #ADA79E;
   --info-soft: #74A9CC29;
   --ok-soft: #6DB58C29;
   --ok-text: #8CCBA6;
@@ -336,6 +348,18 @@
   --app-toast-gap: 12px;
   --app-button-height: 32px;
   --app-button-pad: 14px;
+  --app-file-page-width: 58px;
+  --app-file-page-height: 76px;
+  --app-file-page-lift: 4px;
+  --app-file-page-radius: 4px;
+  --app-file-glyph: 22px;
+  --app-file-glyph-lift: 10px;
+  --app-file-list-glyph: 15px;
+  --app-file-tag-inset: 5px;
+  --app-file-tag-height: 11px;
+  --app-file-tag-pad: 4px;
+  --app-file-tag-radius: 3px;
+  --app-file-tag-font: 7px;
 }
 :root {
   --fs-caption: 11px;

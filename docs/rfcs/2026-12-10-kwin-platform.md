@@ -2,10 +2,10 @@
 rfc: "2026-12-10-kwin-platform"
 title: "KWin as the platform: compositor, session services and what Alder writes inside them"
 status: draft
-implementation: not-started
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-18
 issue: https://github.com/alderlinux/alder/issues/4
 milestone: "Phase 0: prove it"
 supersedes: []
@@ -148,6 +148,8 @@ This is the least reversible decision in the project after the base image. What 
 | **Ordinary Plasma with Alder's theme** | The fallback above. Weeks of work and a weak identity. |
 
 ## Evidence and rollout
+
+**18 December · private VM.** [Installed session](../evidence/first-boot/deployment.md): selected Alder explicitly, observed one KWin Wayland process, no `plasmashell`, an active workspace, lock/unlock, logout and a second cold login. Plasma was the initial selection ([#1111](https://github.com/alderlinux/alder/issues/1111)). This does not resolve reference-laptop services, suspend, displays or other [Gate 1](https://github.com/alderlinux/alder/issues/79) checks.
 
 Rollout is Phase 0 ([epic, #16](https://github.com/alderlinux/alder/issues/16)): assemble the session; spike the window list; the GTK taskbar on it; theme the locker and the login screen; write the first effect. Then the [shell epic, #19](https://github.com/alderlinux/alder/issues/19) and the motion work in the [polish programme](2026-12-10-polish-programme.md).
 

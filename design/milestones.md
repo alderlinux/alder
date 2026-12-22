@@ -485,6 +485,42 @@ Bluetooth, Sharing, Printers and Firmware, drawn in #585 for the services the im
 - **S** The page says when it last looked. With nothing to install it says "Everything is up to date", when it last looked, and Check now, and lists the devices checked.
 - **S** After an update that needs a restart, the device's row (`13t`) says the firmware is ready and offers Restart now.
 
+### Settings, Network, Sound, Displays and Power: `21` to `21j`
+
+Drawn in #1364, in the parts the other Settings pages use. Behaviour follows the draft [Settings RFC](../docs/rfcs/2026-12-22-alder-settings.md). What a page shows agrees with quick settings. Points are `DP-NETWORK-<n>`, `DP-SOUND-<n>`, `DP-DISPLAYS-<n>` and `DP-POWER-<n>`. Copper is a page's one primary action. Example data only. Decisions here are provisional until the owner reviews them.
+
+#### `21-settings-network.png`, `21b-settings-network-password-dark.png`, `21c-settings-network-states.png`: Network
+
+- **S** Wired is first and says whether it is connected, or that no cable is plugged in. Wi-Fi follows under its own switch, then VPN.
+- **S** Each network in range shows its name, its signal in words (strong, good or weak) and a lock if it asks for a password; an open one says it is not encrypted. The connected one is first and says so. "Join a hidden network…" is last.
+- **S** Each VPN shows its kind and state with a switch; "Import a VPN file…" is last.
+- **S** Joining a secured network opens a sheet over the page: the network's name, a masked password field with a way to show it, Cancel, and Join in copper. A wrong password keeps the sheet and says it was not accepted.
+- **S** With Wi-Fi off, one row says so beside the switch. With no Wi-Fi hardware there is no switch: the wired row and a line saying why. A mobile-broadband row shows only when there is a modem.
+- **S** A saved network's page offers Connect automatically, its address and Forget (danger colour). A VPN that would not connect says the service's reason, shows the switch off and offers Try again.
+
+#### `21d-settings-sound.png`, `21e-settings-sound-test-dark.png`: Sound
+
+- **S** Output lists each device with the one in use selected, then its volume (the same value as quick settings) and Test.
+- **S** Input lists each microphone, then its volume and a live level. A headset's microphone says that choosing it switches the headset to calls.
+- **S** "Apps playing sound" has one row per app with its icon and volume, and says "Nothing is playing." when empty.
+- **S** While the test tone plays the page names the speaker it is playing on, Left and Right choose it, and Test reads Stop.
+- **S** With no microphone, Input says so and that one appears when plugged in or connected.
+
+#### `21f-settings-displays.png`, `21g-settings-displays-keep-dark.png`, `21h-settings-displays-one.png`: Displays
+
+- **S** With two displays each is drawn as a small desk in proportion, numbered and named, in the places they sit; dragging moves them; the chosen one has the accent ring. Join or Mirror follows.
+- **S** The chosen display's main-display switch, resolution, scale and refresh rate are below.
+- **S** A change applies at once and asks "Keep these display settings?" over the page, counting down from 15 seconds, with Keep (copper) and Revert. Revert, Escape, closing and the countdown ending put back what was there.
+- **S** With one display there is no arrangement and no Join or Mirror; a built-in one has brightness (the same value as quick settings), and a line says another display appears when plugged in.
+
+#### `21i-settings-power.png`, `21j-settings-power-desktop-dark.png`: Power
+
+- **S** A laptop shows the battery first: percentage, time left and a bar, and the switch for the percentage in the taskbar, off by default.
+- **S** Power mode is one choice of Power saver, Balanced and Performance, each with what it costs; the one in use is the one quick settings names. Only modes the computer offers are listed.
+- **S** "When idle" sets when the screen turns off and when the computer sleeps, on battery and plugged in.
+- **S** The lid row says what closing it does, and that with another display connected it keeps running.
+- **S** A computer without a battery has no battery group, no lid row, one value for each idle setting, and a power button row; its taskbar has no battery glyph.
+
 ### Lock screen and login screen: `19` to `19f`
 
 Drawn in #242, as they will be built: the locker takes its screen from the shell package and the login manager from its own theme, so both draw from the tokens and the same parts, and neither can blur the wallpaper (docs/kwin-findings.md). The clock is the one place the brand serif is used on the desk. Points are `DP-19-<n>` and so on; the images use the series after Editor's, `19`.

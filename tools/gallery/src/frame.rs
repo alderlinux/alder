@@ -3,8 +3,8 @@
 
 use alder_ui::widgets::{app_window, header, sidebar};
 use alder_view::{
-    Action, ActionId, Brand, Crumb, Dye, Header, HeaderForm, IconName, Label, Lead, Monogram, Row,
-    RowId, Section, Sidebar, Text, Tone, Tool, Trailing, ViewError,
+    Action, ActionId, AppIconName, Brand, Crumb, Dye, Header, HeaderForm, IconName, Label, Lead,
+    Monogram, Row, RowId, Section, Sidebar, Text, Tone, Tool, Trailing, ViewError,
 };
 use gtk4 as gtk;
 use gtk4::prelude::*;
@@ -138,7 +138,7 @@ fn files_window() -> Result<gtk::Widget, ViewError> {
     let side = Sidebar::new(
         Label::new("Places")?,
         Some(Brand {
-            icon: icon("folder")?,
+            app: AppIconName::new("files")?,
             title: Text::new("Files"),
         }),
         sections,
@@ -212,7 +212,7 @@ fn monitor_window() -> Result<gtk::Widget, ViewError> {
     let side = Sidebar::new(
         Label::new("Monitor sections")?,
         Some(Brand {
-            icon: icon("gauge")?,
+            app: AppIconName::new("monitor")?,
             title: Text::new("Monitor"),
         }),
         sections,

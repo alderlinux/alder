@@ -195,16 +195,96 @@ glib::wrapper! {
 /// happening, and a static ring keeps screenshots and reduced motion honest).
 pub fn progress_ring(view: &Progress) -> gtk::Widget {
     let ring: Ring = glib::Object::new();
-    *ring.imp().state.borrow_mut() = Some(view.state);
     ring.add_css_class("alder-ring");
     ring.set_size_request(metric("ring-size"), metric("ring-size"));
     ring.set_halign(gtk::Align::Center);
     ring.set_valign(gtk::Align::Center);
+    set_progress_ring(ring.upcast_ref(), view);
+    ring.upcast()
+}
+
+/// Shows `view` on a ring made by [`progress_ring`], keeping the widget (a press on it is not
+/// lost to an update). Anything that is not such a ring is left alone.
+pub fn set_progress_ring(ring: &gtk::Widget, view: &Progress) {
+    let Some(ring) = ring.downcast_ref::<Ring>() else {
+        return;
+    };
+    *ring.imp().state.borrow_mut() = Some(view.state);
     if matches!(view.state, ProgressState::Attention(_)) {
         ring.add_css_class("attention");
+    } else {
+        ring.remove_css_class("attention");
     }
-    name(&ring, &view.label);
-    ring.upcast()
+    name(ring, &view.label);
+    ring.queue_draw();
+}
+
+/// One job's title, bar and detail line, updated in place.
+pub struct JobLine {
+    root: gtk::Box,
+    title: gtk::Label,
+    bar: gtk::ProgressBar,
+    detail: gtk::Label,
+}
+
+impl JobLine {
+    pub fn new(job: &Progress) -> Self {
+        let root = gtk::Box::new(gtk::Orientation::Vertical, metric("key-gap"));
+        // A width that does not depend on the text: the numbers change length as they move, and a popover that grows and
+        // shrinks carries its buttons out from under the pointer.
+        root.set_size_request(metric("pop-width"), -1);
+        let title = gtk::Label::new(None);
+        title.add_css_class("alder-pjob");
+        title.set_xalign(0.0);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        title.set_max_width_chars(1);
+        root.append(&title);
+        let bar = gtk::ProgressBar::new();
+        bar.add_css_class("alder-jobbar");
+        root.append(&bar);
+        let detail = gtk::Label::new(None);
+        detail.add_css_class("alder-pdetail");
+        detail.set_xalign(0.0);
+        detail.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        detail.set_max_width_chars(1);
+        root.append(&detail);
+        let line = Self {
+            root,
+            title,
+            bar,
+            detail,
+        };
+        line.update(job);
+        line
+    }
+
+    pub fn widget(&self) -> &gtk::Box {
+        &self.root
+    }
+
+    /// Shows `job`, touching a widget only where its value changed.
+    pub fn update(&self, job: &Progress) {
+        if self.title.label().as_str() != job.label.as_str() {
+            self.title.set_label(job.label.as_str());
+        }
+        let (fraction, attention) = match job.state {
+            ProgressState::Indeterminate => (0.0, false),
+            ProgressState::Running(p) => (f64::from(p.get()) / 1000.0, false),
+            ProgressState::Attention(p) => (f64::from(p.get()) / 1000.0, true),
+        };
+        if attention {
+            self.bar.add_css_class("attention");
+        } else {
+            self.bar.remove_css_class("attention");
+        }
+        self.bar.set_fraction(fraction);
+        name(&self.bar, &job.label);
+        let text = job.detail.as_ref().map_or("", |d| d.as_str());
+        if self.detail.label().as_str() != text {
+            self.detail.set_label(text);
+        }
+        self.detail.set_visible(job.detail.is_some());
+    }
 }
 
 /// The list of running jobs under the header's ring: each a title, a bar and a detail line.
@@ -212,30 +292,7 @@ pub fn job_popover(jobs: &[Progress]) -> gtk::Widget {
     let pop = gtk::Box::new(gtk::Orientation::Vertical, metric("pop-gap"));
     pop.add_css_class("alder-pop");
     for job in jobs {
-        let one = gtk::Box::new(gtk::Orientation::Vertical, metric("key-gap"));
-        let title = gtk::Label::new(Some(job.label.as_str()));
-        title.add_css_class("alder-pjob");
-        title.set_xalign(0.0);
-        one.append(&title);
-        let bar = gtk::ProgressBar::new();
-        bar.add_css_class("alder-jobbar");
-        match job.state {
-            ProgressState::Indeterminate => bar.set_fraction(0.0),
-            ProgressState::Running(p) => bar.set_fraction(f64::from(p.get()) / 1000.0),
-            ProgressState::Attention(p) => {
-                bar.add_css_class("attention");
-                bar.set_fraction(f64::from(p.get()) / 1000.0);
-            }
-        }
-        name(&bar, &job.label);
-        one.append(&bar);
-        if let Some(d) = &job.detail {
-            let l = gtk::Label::new(Some(d.as_str()));
-            l.add_css_class("alder-pdetail");
-            l.set_xalign(0.0);
-            one.append(&l);
-        }
-        pop.append(&one);
+        pop.append(JobLine::new(job).widget());
     }
     pop.upcast()
 }

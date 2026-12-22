@@ -1,0 +1,9 @@
+# Optional private diagnostic derivative of the independently checked live
+# runtime. Never use this context for a payload, normal rehearsal or release.
+FROM localhost/alder-runtime:probe
+COPY observer.py /usr/libexec/alder-private-observer.py
+COPY alder-private-observer.service /usr/lib/systemd/system/alder-private-observer.service
+RUN set -eu; test -f /usr/lib/systemd/system/anaconda.target; \
+    mkdir -p /usr/lib/systemd/system/anaconda.target.wants; \
+    ln -s ../alder-private-observer.service \
+        /usr/lib/systemd/system/anaconda.target.wants/alder-private-observer.service

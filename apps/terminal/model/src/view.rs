@@ -79,7 +79,7 @@ impl Tree {
                             .unwrap_or_default(),
                     )
                 },
-                title: session.title.clone(),
+                title: session.shown_title(),
             }),
             Self::Split(_, a, b) => {
                 a.pane_views(panes)?;
@@ -94,7 +94,7 @@ impl Tree {
 pub fn view(state: &State) -> Result<WindowView, ViewError> {
     if state.tabs.is_empty() {
         return Ok(WindowView::Empty(EmptyState {
-            icon: IconName::new("utilities-terminal-symbolic")?,
+            icon: IconName::new("square-terminal")?,
             title: Text::new("No shell running"),
             body: None,
             actions: Vec::new(),
@@ -120,7 +120,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
                 title: if session.waiting.is_some() {
                     Text::new("Starting…")
                 } else {
-                    session.title.clone()
+                    session.shown_title()
                 },
                 activity: tab.activity(),
             })

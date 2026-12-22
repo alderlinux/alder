@@ -194,6 +194,11 @@
     bazaar:   { name: 'Bazaar',   placeholder: true, bg: ['#E3B85C', '#B7801B'], art: `<path d="M13.500 18.500h21l-1.600 17a3 3 0 0 1-3 2.700H18.100a3 3 0 0 1-3-2.700Z" fill="#FFF9EA"/><path d="M19 22v-5.500a5 5 0 0 1 10 0V22" stroke="#FFF9EA" stroke-width="2.700" fill="none" stroke-linecap="round"/><circle cx="19" cy="23.500" r="1.700" fill="#8A5F0F"/><circle cx="29" cy="23.500" r="1.700" fill="#8A5F0F"/>` },
   };
 
+  // Welcome's own app icon is the mark on the paper tile, in the colours those tiles already hold. No mockup draws it:
+  // provisional, the owner reviews it later.
+  const ink = APPS.store.bg[1], accent = APPS.code.bg[1];
+  APPS.welcome = { name: 'Welcome', bg: APPS.calendar.bg, art: `<g transform="translate(7.2 7.5) scale(1.4)" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.6C7.2 6.6 4.9 12.6 6.3 21" stroke="${ink}"/><path d="M12 2.6c4.8 4 7.1 10 5.7 18.4" stroke="${ink}"/><path d="M8.4 15.2c2.3-1.5 4.9-1.5 7.2 0" stroke="${accent}"/></g>` };
+
   // Alder's own system surfaces (Welcome, the installer, the update card) carry the Alder mark tile. It is the same
   // drawing as the earlier 'store' icon; the store itself is now Bazaar.
   APPS.system = { ...APPS.store, name: 'Alder', alias: true };

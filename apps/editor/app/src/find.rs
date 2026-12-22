@@ -81,11 +81,11 @@ impl Drop for Search {
     }
 }
 
-fn field(name: &str, icon: &str, fallback: &str) -> (gtk::Box, gtk::Entry) {
+fn field(name: &str, icon: &str) -> (gtk::Box, gtk::Entry) {
     let row = gtk::Box::new(Horizontal, 0);
     row.add_css_class("find-field");
     row.set_hexpand(true);
-    row.append(&chrome::image(icon, fallback));
+    row.append(&chrome::image(icon));
     let entry = gtk::Entry::builder()
         .hexpand(true)
         .has_frame(false)
@@ -113,7 +113,7 @@ impl Find {
         let toggle = gtk::ToggleButton::builder()
             .has_frame(false)
             .valign(Align::Center)
-            .child(&chrome::image("search", "edit-find"))
+            .child(&chrome::image("search"))
             .tooltip_text("Find (Ctrl+F)")
             .sensitive(false)
             .build();
@@ -127,7 +127,7 @@ impl Find {
             .build();
         panel.add_css_class("editor-find");
         let first = gtk::Box::new(Horizontal, 0);
-        let (input, query) = field("Find", "search", "edit-find");
+        let (input, query) = field("Find", "search");
         let count = gtk::Label::new(None);
         count.add_css_class("find-count");
         count.set_accessible_role(gtk::AccessibleRole::Status);
@@ -139,14 +139,14 @@ impl Find {
             input.append(button);
         }
         first.append(&input);
-        let previous = chrome::button("chevron-up", "go-up", "Previous match (Shift+Enter)");
-        let next = chrome::button("chevron-down", "go-down", "Next match (Enter)");
-        let close = chrome::button("x", "window-close", "Close find (Escape)");
+        let previous = chrome::button("chevron-up", "Previous match (Shift+Enter)");
+        let next = chrome::button("chevron-down", "Next match (Enter)");
+        let close = chrome::button("x", "Close find (Escape)");
         for button in [&previous, &next, &close] {
             first.append(button);
         }
         let second = gtk::Box::new(Horizontal, 0);
-        let (input, replacement) = field("Replace with", "pen-line", "document-edit");
+        let (input, replacement) = field("Replace with", "pen-line");
         second.append(&input);
         let replace = gtk::Button::with_label("Replace");
         let all = gtk::Button::with_label("All");

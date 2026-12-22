@@ -69,7 +69,7 @@ impl Search {
         bar.add_css_class("terminal-search");
         bar.set_halign(gtk::Align::End);
         bar.set_valign(gtk::Align::End);
-        bar.append(&crate::menu::image("search", "system-search"));
+        bar.append(&crate::menu::image("search"));
         let entry = gtk::Entry::builder()
             .placeholder_text("Search")
             .enable_undo(false)
@@ -80,18 +80,8 @@ impl Search {
         let count = gtk::Label::new(None);
         count.set_accessible_role(gtk::AccessibleRole::Status);
         bar.append(&count);
-        let previous = button(
-            "chevron-up",
-            "go-up",
-            "Previous match (Shift+Enter)",
-            "alder-tool",
-        );
-        let next = button(
-            "chevron-down",
-            "go-down",
-            "Next match (Enter)",
-            "alder-tool",
-        );
+        let previous = button("chevron-up", "Previous match (Shift+Enter)", "alder-tool");
+        let next = button("chevron-down", "Next match (Enter)", "alder-tool");
         bar.append(&previous);
         bar.append(&next);
         bar.append(&gtk::Separator::new(Vertical));
@@ -110,7 +100,7 @@ impl Search {
         case.set_active(true);
         let regex = toggle(".*", "Regular expression");
         bar.append(&gtk::Separator::new(Vertical));
-        let dismiss = button("x", "window-close", "Close search (Esc)", "alder-tool");
+        let dismiss = button("x", "Close search (Esc)", "alder-tool");
         dismiss.connect_clicked(move |_| close());
         bar.append(&dismiss);
         let search = Rc::new(Self {

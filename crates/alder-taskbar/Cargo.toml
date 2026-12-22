@@ -25,6 +25,7 @@ alder-shell-model = { path = "../alder-shell-model" }
 alder-kwin = { path = "../alder-kwin" }
 alder-screencast = { path = "../alder-screencast" }
 alder-ui = { path = "../alder-ui", features = ["shell"] }
+alder-view = { path = "../alder-view" }
 alder-system = { path = "../alder-system" }
 alder-tray = { path = "../alder-tray" }
 alder-config = { path = "../alder-config" }

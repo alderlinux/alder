@@ -1,0 +1,12 @@
+[Unit]
+Description=Say that a system update waits for a restart (#1312)
+PartOf=graphical-session.target
+After=alder-notifyd.service
+
+[Service]
+# RemainAfterExit: said once a session, not again for as long as the file is there.
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/notify-send --app-name=Alder --icon=software-update-available "Update ready" "It applies the next time you restart."
+Restart=on-failure
+RestartSec=10

@@ -1,0 +1,14 @@
+[Unit]
+Description=Temporary storage for the offline installer
+ConditionKernelCommandLine=rd.live.image
+ConditionKernelCommandLine=inst.noshell
+Before=anaconda.target
+
+[Mount]
+What=tmpfs
+Where=/var/tmp
+Type=tmpfs
+Options=mode=1777,nosuid,nodev,noexec,size=50%%
+
+[Install]
+RequiredBy=local-fs.target

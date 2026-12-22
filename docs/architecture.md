@@ -56,7 +56,7 @@ Owner direction, 12 December 2026: nothing to install or configure on first boot
 | Phones | Android over MTP and iPhone over `usbmuxd` and AFC |
 | Printing and scanning | CUPS with driverless IPP, network and USB printers found by themselves; Gutenprint, HPLIP and Foomatic for the rest; SANE with `sane-airscan` |
 | Bluetooth | BlueZ, file transfer, PipeWire with SBC, AAC, aptX, LDAC and LC3, and headset calls (HFP and HSP) |
-| Sharing | A Samba server that listens only while a folder is shared from Files, and wsdd so Windows lists the machine; `.local` names through Avahi |
+| Sharing | A Samba server that listens only while a folder is shared from Files, and wsdd so Windows lists the machine; `.local` names through Avahi; firewalld, with every new network untrusted |
 | Fonts | Noto including CJK and colour emoji; Liberation, Carlito and Caladea in place of Arial, Times New Roman, Courier New, Calibri and Cambria |
 | Machine | Every `linux-firmware` package, firmware updates through fwupd, power profiles, thermald, zram swap, VPN and mobile-broadband plugins |
 

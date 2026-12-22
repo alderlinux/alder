@@ -3,16 +3,23 @@
 use std::collections::BTreeMap;
 
 use alder_command::{Chord, Command, CommandError, CommandId, CommandTable, Context, Keymap};
-use alder_fileops::{Name, Path};
+use alder_fileops::{DeviceId, Name, Path};
 use alder_view::{
     Action, ActionId, Crumb, Header, HeaderForm, IconName, Label, RowId, Sidebar, Text, Tool,
     Trailing, ViewError,
 };
 
+use crate::jobs::Make;
 use crate::{BrowserView, Event, Places, Sort, SortField, State, ViewMode};
+
+/// The id of the Trash's row in the sidebar.
+pub const TRASH_ROW: &str = "trash";
 
 /// The number of columns in the Home grid in `15-files-home`.
 pub const COLUMNS: u16 = 6;
+
+/// The command that bookmarks the folder in view, or takes its bookmark away.
+pub const BOOKMARK_TOGGLE: &str = "bookmark.toggle";
 
 /// The frame, with the last sidebar section pinned below the scrolling places.
 pub struct Controls {
@@ -47,6 +54,9 @@ fn paths(places: &Places) -> Result<BTreeMap<CommandId, Path>, CommandError> {
             CommandId::new(format!("place.g-{}", g.info.name))?,
             g.home.clone(),
         );
+    }
+    for (index, b) in places.bookmarks.iter().enumerate() {
+        paths.insert(CommandId::new(format!("place.bm-{index}"))?, b.path.clone());
     }
     for v in &places.volumes {
         paths.insert(
@@ -117,6 +127,47 @@ impl Controls {
                     .with_chord(Chord::parse(key)?),
             );
         }
+        // File operations (#402). Whether they apply depends on the selection, which changes
+        // without the controls being rebuilt, so `intent` asks the live selection and these
+        // are always listed.
+        for (id, title, key) in [
+            ("copy", "Copy", "Ctrl+C"),
+            ("cut", "Cut", "Ctrl+X"),
+            ("paste", "Paste", "Ctrl+V"),
+            ("rename", "Rename", "F2"),
+            ("trash", "Move to Trash", "Delete"),
+            ("delete", "Delete permanently", "Shift+Delete"),
+        ] {
+            // Paste works in an empty folder too, where nothing in the listing can have focus.
+            let context = if id == "paste" { &app } else { &listing };
+            commands.push(
+                Command::new(CommandId::new(id)?, title, context.clone())?
+                    .with_chord(Chord::parse(key)?),
+            );
+        }
+        // New folder and New document (#789): on offer unless this folder refused a write.
+        for (make, key) in [(Make::Folder, Some("Ctrl+Shift+N")), (Make::Document, None)] {
+            let mut command =
+                Command::new(CommandId::new(make.command())?, make.title(), app.clone())?;
+            if let Some(key) = key {
+                command = command.with_chord(Chord::parse(key)?);
+            }
+            commands.push(if state.can_make_here() {
+                command
+            } else {
+                command.disabled()
+            });
+        }
+        // Bookmark this folder, or remove its bookmark (Ctrl+D, as GNOME Files has it). The window
+        // does it: the file is GTK's, not the model's.
+        commands.push(
+            Command::new(
+                CommandId::new(BOOKMARK_TOGGLE)?,
+                "Add to Bookmarks",
+                app.clone(),
+            )?
+            .with_chord(Chord::parse("Ctrl+D")?),
+        );
         if view.mode == ViewMode::List {
             for (id, title) in [
                 ("sort.name", "Sort by name"),
@@ -216,7 +267,12 @@ impl Controls {
         let mut sections = view.sidebar.sections().to_vec();
         for row in sections.iter_mut().flat_map(|s| &mut s.rows) {
             let id = CommandId::new(format!("place.{}", row.id.as_str()))?;
-            row.enabled = targets.contains_key(&id);
+            // The Trash is a page of its own, not a folder: the window opens it (#785).
+            // A device row is dimmed by its own state.
+            let device = row.id.as_str().starts_with(crate::devices::ROW);
+            if !device {
+                row.enabled = targets.contains_key(&id) || row.id.as_str() == TRASH_ROW;
+            }
             let command = Command::new(id, row.title.as_str(), app.clone())?;
             commands.push(if row.enabled {
                 command
@@ -224,15 +280,14 @@ impl Controls {
                 command.disabled()
             });
             if let Trailing::Action(action) = &mut row.trailing {
-                action.enabled = false;
-                commands.push(
-                    Command::new(
-                        CommandId::new(action.id.as_str())?,
-                        action.label.as_str(),
-                        app.clone(),
-                    )?
-                    .disabled(),
-                );
+                // Only a device of the Devices port can be ejected from here.
+                action.enabled = device;
+                let command = Command::new(
+                    CommandId::new(action.id.as_str())?,
+                    action.label.as_str(),
+                    app.clone(),
+                )?;
+                commands.push(if device { command } else { command.disabled() });
             }
         }
         let trash = sections.pop().ok_or(ViewError::UnknownSelection)?;
@@ -265,16 +320,106 @@ impl Controls {
         }
     }
 
+    /// Whether this sidebar row opens the Trash page rather than a folder.
+    pub fn is_trash(id: &RowId) -> bool {
+        id.as_str() == TRASH_ROW
+    }
+
+    /// The same frame while the Trash page is showing: the path is "Trash", the Trash row is the
+    /// selected place and no folder is.
+    ///
+    /// # Errors
+    /// Only a malformed label, which the fixed text here never has.
+    pub fn showing_trash(mut self) -> Result<Self, ViewError> {
+        self.header.form = HeaderForm::Path(vec![Crumb {
+            icon: Some(IconName::new("trash-2")?),
+            text: Text::new("Trash"),
+            label: Label::new("Trash")?,
+        }]);
+        // The Trash is one list: the mode switch does not apply, and the list is what is drawn.
+        for tool in &mut self.header.trailing {
+            match tool.action.id.as_str() {
+                "grid" | "list" => {
+                    tool.active = tool.action.id.as_str() == "list";
+                    tool.action.enabled = false;
+                }
+                _ => (),
+            }
+        }
+        let row = RowId::new(TRASH_ROW)?;
+        self.places = Sidebar::new(
+            self.places.label().clone(),
+            self.places.brand().cloned(),
+            self.places.sections().to_vec(),
+            None,
+        )?;
+        self.foot = Sidebar::new(
+            self.foot.label().clone(),
+            None,
+            self.foot.sections().to_vec(),
+            Some(row),
+        )?;
+        Ok(self)
+    }
+
     /// A sidebar button's location, if it has one in this browser.
     pub fn place(&self, id: &RowId) -> Option<Event> {
+        if let Some(device) = id.as_str().strip_prefix(crate::devices::ROW) {
+            return device
+                .parse()
+                .ok()
+                .map(|n| Event::DeviceClicked(DeviceId::new(n)));
+        }
         let command = CommandId::new(format!("place.{}", id.as_str())).ok()?;
         self.targets.get(&command).cloned().map(Event::GoTo)
+    }
+
+    /// The device a row's eject button (or its command) asks to eject.
+    pub fn eject(&self, action: &ActionId) -> Option<DeviceId> {
+        let command = CommandId::new(action.as_str()).ok()?;
+        if !self.keys.table().get(&command)?.enabled() {
+            return None;
+        }
+        let device = action.as_str().strip_prefix(crate::devices::EJECT)?;
+        device.parse().ok().map(DeviceId::new)
     }
 
     /// A step in the header's path.
     pub fn crumb(&self, index: usize) -> Option<Event> {
         let command = CommandId::new(format!("path.{index}")).ok()?;
         self.targets.get(&command).cloned().map(Event::GoTo)
+    }
+
+    /// The file operation a command asks for, on the live selection. `None` if it is not one, or
+    /// is disabled (nothing selected; Rename with several).
+    pub fn intent(&self, state: &State, id: &CommandId) -> Option<crate::jobs::Intent> {
+        use crate::jobs::Intent;
+        if !self.keys.table().get(id)?.enabled() {
+            return None;
+        }
+        let here = state.current()?;
+        let paths = || -> Vec<Path> {
+            state
+                .selection()
+                .iter()
+                .map(|key| here.join(&key.name))
+                .collect()
+        };
+        let selected = paths();
+        match id.as_str() {
+            "paste" => Some(Intent::Paste),
+            other if Make::of_command(other).is_some() => Make::of_command(other).map(Intent::New),
+            _ if selected.is_empty() => None,
+            "copy" => Some(Intent::Copy(selected)),
+            "cut" => Some(Intent::Cut(selected)),
+            "rename" => match selected.as_slice() {
+                [one] => Some(Intent::Rename(one.clone())),
+                _ => None,
+            },
+            "trash" => Some(Intent::Trash(selected)),
+            "delete" => Some(Intent::Delete(selected)),
+            _ => None,
+        }
     }
 
     /// Resolve the action against the live selection, not a position captured at bind time.

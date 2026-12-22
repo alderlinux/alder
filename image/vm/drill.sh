@@ -17,6 +17,13 @@ KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
 #   no-rollback   skip bootc rollback: "expected A" fails
 #   esp-over-boot mount the EFI partition over /boot before the restart (the original fault):
 #                 the /boot check fails
+#   break-session make the taskbar unit unable to start (a user drop-in) before the first
+#                 session check: "the session did not come up" fails
+#   no-firewall   stop firewalld before the probe: "the firewall" fails (#1257)
+#   no-sig-policy the VM is not told to require a signature from the drill's registry: "the
+#                 unsigned image was not refused" fails (#1312)
+#   bad-home-label never restore the home's SELinux labels after spoiling them: the wallet
+#                 directory check fails (#1274)
 # DRILL_SELFTEST=1 only runs the checks on canned journal text and exits (no VM).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 log() { printf '[drill %(%H:%M:%S)T] %s\n' -1 "$*"; }
@@ -93,6 +100,218 @@ check_boot() { # check_boot <when>; judges every mount stacked on /boot
 gpt_auto_evidence() {
   "${SSH[@]}" 'ls -l /etc/systemd/system-generators/ 2>&1; echo "- generated mount units:"; ls /run/systemd/generator/*.mount /run/systemd/generator.early/*.mount 2>&1; echo "- gpt-auto log:"; journalctl -b -o cat --no-pager | grep -i "gpt-auto" | head; echo "- mounts on /boot, /efi:"; grep -E " /(boot|efi)( |/)" /proc/self/mountinfo; echo "- automounts:"; systemctl list-units --all --no-legend "*.automount" 2>&1; ls /run/systemd/generator* | grep -E "boot|efi"; echo "- boot/efi units:"; systemctl list-units --all --no-legend "boot.mount" "efi.mount" "boot-efi.mount" 2>&1; echo "- LoaderDevicePartUUID:"; ls /sys/firmware/efi/efivars/ 2>/dev/null | grep -i LoaderDevicePart || echo none' | sed 's/^/   /'
 }
+# The session after login (#156). The dev image signs the user in by itself, so a booted machine
+# should have KWin, the Alder shell and the taskbar running in the user's systemd instance.
+# session_probe prints key=value lines read from the VM; session_verdict judges them (stdin).
+# plasma-kscreen-osd.service fails in the CI VM on a healthy boot (#1256); it is listed as known_failed, not judged.
+# What the resident Terminal may hold before the first F12 (#1295), in kB of PSS. Measured at about
+# 16000 kB; the renderer's GPU stack is loaded only when a window is first shown.
+TERMINAL_IDLE_PSS_KB=61440
+SESSION_UNITS="alder-launcher alder-notifyd alder-quick-settings alder-lockd alder-appearance alder-wallpaper alder-terminal"
+session_probe() {
+  "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); u="systemctl --user"
+    echo "kwin=$($u is-active plasma-kwin_wayland.service)"
+    echo "workspace=$($u is-active alder-workspace.target)"
+    echo "taskbar=$($u is-active alder-taskbar.service)"
+    echo "taskbar_restarts=$($u show -p NRestarts --value alder-taskbar.service)"
+    echo "taskbar_process=$(pgrep -c -x alder-taskbar)"
+    echo "kwin_process=$(pgrep -c -x kwin_wayland)"
+    echo "plasmashell_process=$(pgrep -c -x plasmashell)"
+    for n in '"$SESSION_UNITS"'; do echo "unit_$n=$($u is-active $n.service)"; done
+    echo "f12_registered=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel --method org.kde.KGlobalAccel.allComponents | grep -c /component/alder_terminal)"
+    echo "terminal_pss_kb=$(sed -n "s/^Pss: *\([0-9]*\) kB/\1/p" /proc/$($u show -p MainPID --value alder-terminal.service)/smaps_rollup)"
+    echo "failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep -E "^(alder-|plasma-|graphical-session)" | grep -v "^plasma-kscreen-osd" | paste -sd" ")"
+    echo "known_failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep "^plasma-kscreen-osd" | paste -sd" ")"' 2>/dev/null
+}
+session_verdict() { # reads session_probe's text; prints every problem, fails if there is one
+  local t k v bad=0 f; t=$(cat)
+  get() { sed -n "s/^$1=//p" <<<"$t" | head -1; }
+  need() { [[ "$(get "$1")" == "$2" ]] || { echo "$3 (got '$(get "$1")')"; bad=1; }; }
+  need kwin active "KWin (plasma-kwin_wayland.service) is not active"
+  need workspace active "alder-workspace.target is not active"
+  need taskbar active "the taskbar (alder-taskbar.service) is not active"
+  [[ "$(get taskbar_process)" =~ ^[1-9] ]] || { echo "no alder-taskbar process is running (got '$(get taskbar_process)')"; bad=1; }
+  [[ "$(get kwin_process)" =~ ^[1-9] ]] || { echo "no kwin_wayland process is running (got '$(get kwin_process)')"; bad=1; }
+  [[ "$(get plasmashell_process)" == 0 ]] || { echo "plasmashell is running; Alder never starts it (got '$(get plasmashell_process)')"; bad=1; }
+  for k in $SESSION_UNITS; do need "unit_$k" active "$k.service is not active"; done
+  # F12 from a fresh session (#1201): nobody opened Terminal, yet KWin already has its key.
+  [[ "$(get f12_registered)" =~ ^[1-9] ]] || { echo "the quick terminal's key (F12) is not registered with KWin in a fresh session (got '$(get f12_registered)')"; bad=1; }
+  # Valid only on a boot where nobody has opened the quick terminal yet.
+  k=$(get terminal_pss_kb)
+  [[ "$k" =~ ^[1-9][0-9]*$ && $k -le $TERMINAL_IDLE_PSS_KB ]] || { echo "the idle resident Terminal is over its budget of $TERMINAL_IDLE_PSS_KB kB PSS (got '$k' kB)"; bad=1; }
+  f=$(get failed); [[ -z "$f" ]] || { echo "failed user units: $f"; bad=1; }
+  return $bad
+}
+# Wait for the session to come up and be steady (two good probes in a row with the taskbar not
+# restarted in between), keep a screenshot, and fail with the verdict and the units' state if it
+# does not within about five minutes.
+check_session() { # check_session <when> <file tag>
+  local when=$1 tag=$2 out prev= cur v ok=0
+  for _ in $(seq 1 "${SESSION_TRIES:-60}"); do
+    out=$(session_probe) || out=
+    if v=$(session_verdict <<<"$out"); then
+      cur=$(sed -n 's/^taskbar_restarts=//p' <<<"$out")
+      if [[ "$prev" == "$cur" ]]; then ok=1; break; fi
+      prev=$cur
+    else prev=; fi
+    nap 5
+  done
+  echo "screendump $OUT/session-$tag.png -f png" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null 2>&1 || true
+  sleep 1
+  if [[ $ok != 1 ]]; then
+    echo "$out" | sed 's/^/   | /'
+    "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); systemctl --user --no-pager --failed; systemctl --user --no-pager status alder-taskbar.service plasma-kwin_wayland.service | head -40; journalctl --user -b --no-pager -n 40' 2>&1 | sed 's/^/   | /' || true
+    fail "$when: the session did not come up: $(session_verdict <<<"$out" | paste -sd';')"
+  fi
+  log "   $when: known failed, not judged: $(sed -n 's/^known_failed=//p' <<<"$out")"
+  log "   $when: the session is up (KWin, the shell units and the taskbar; screenshot session-$tag.png)"
+}
+
+# F12 from a fresh sign-in opens the quick terminal on the first press (#1201, #1295): one real key
+# press through QEMU, then the resident Terminal must have started a shell. Pressed again to hide.
+f12() { echo "sendkey f12" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null; }
+terminal_probe() { # prints the resident Terminal's child processes (its shells) and its PSS
+  "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); p=$(systemctl --user show -p MainPID --value alder-terminal.service)
+    echo "shells=$(pgrep -c -P $p)"; grep -E "^(Rss|Pss|Private_Dirty):" /proc/$p/smaps_rollup' 2>/dev/null
+}
+check_f12() { # check_f12 <when>
+  local out
+  out=$(terminal_probe) || out=
+  log "   $1: idle before F12: $(paste -sd' ' <<<"$out")"
+  grep -qx 'shells=0' <<<"$out" || fail "$1: the resident Terminal already runs a shell before F12"
+  f12
+  for _ in $(seq 1 30); do
+    nap 2; out=$(terminal_probe) || out=
+    if grep -qE '^shells=[1-9]' <<<"$out"; then break; fi
+  done
+  nap 5
+  echo "screendump $OUT/f12.png -f png" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null 2>&1 || true
+  grep -qE '^shells=[1-9]' <<<"$out" || fail "$1: one press of F12 did not open the quick terminal"
+  log "   $1: one press of F12 opened the quick terminal (screenshot f12.png): $(terminal_probe | paste -sd' ')"
+  f12
+}
+
+# The wallet at sign-in (#1274). pam_kwallet5 makes ~/.local/share/kwalletd in the login manager's
+# domain (xdm_t), which may create directories under data_home_t but not under user_home_t, the
+# label a home written without the policy's labels gives ~/.local/share. The image's tmpfiles.d
+# entry (alder-home-labels.conf) restores the labels at boot. The dev image signs in without a
+# password, so the real PAM path is not run. Instead the label is spoiled, systemd-tmpfiles is run
+# the way the boot runs it, and a copy of python3 labelled as the login manager's executable (so
+# that xdm_t may enter it) makes the directory as the user, in xdm_t, as the PAM module does.
+wallet_probe() { # wallet_probe <1 to skip the tmpfiles step>
+  local script
+  script='d=$(getent passwd alder | cut -d: -f6)/.local/share
+mkdir -p $d; rm -rf $d/kwalletd; chcon -t user_home_t $d
+if [ "$1" != 1 ]; then systemd-tmpfiles --create --prefix=/var/home; fi
+echo label=$(stat -c %C $d | cut -d: -f3)
+cp /usr/bin/python3 /var/tmp/xdm-probe; chcon -t xdm_exec_t /var/tmp/xdm-probe
+if runcon system_u:system_r:xdm_t:s0 /var/tmp/xdm-probe -c "import os,sys;os.setgid(1000);os.setuid(1000);os.mkdir(sys.argv[1])" $d/kwalletd
+then echo mkdir=ok; else echo mkdir=denied; fi
+rm -rf $d/kwalletd /var/tmp/xdm-probe'
+  "${SSH[@]}" "echo alder | sudo -S -p '' bash -c $(printf %q "$script") probe ${1:-0}" 2>&1
+}
+wallet_verdict() { # reads wallet_probe's text; prints every problem, fails if there is one
+  local t l m bad=0; t=$(cat)
+  l=$(sed -n 's/^label=//p' <<<"$t" | head -1); m=$(sed -n 's/^mkdir=//p' <<<"$t" | head -1)
+  [[ "$l" == data_home_t ]] || { echo "~/.local/share was not relabelled to data_home_t (got '$l')"; bad=1; }
+  [[ "$m" == ok ]] || { echo "the login manager's domain (xdm_t) cannot create ~/.local/share/kwalletd (got '$m')"; bad=1; }
+  return $bad
+}
+check_wallet() { # check_wallet <when>
+  local out v skip=0; sabotage bad-home-label && { log "   SABOTAGE bad-home-label: the labels are not restored"; skip=1; }
+  out=$(wallet_probe $skip) || true
+  if ! v=$(wallet_verdict <<<"$out"); then echo "$out" | sed 's/^/   | /'; fail "$1: the wallet directory: $(paste -sd';' <<<"$v")"; fi
+  log "   $1: with the labels spoiled, tmpfiles restores them and xdm_t can create ~/.local/share/kwalletd"
+}
+
+# The firewall (#1257), with real packets. A network namespace joined to the VM by a veth pair is
+# "another computer on the network": it connects to the VM's end while that interface sits in the
+# public zone (where every new network lands) and in home, without and with a shared folder. Port
+# 8000 is opened by nothing, and the last probe puts the interface in `trusted`, the control that
+# shows the listener and the wire work.
+firewall_probe() { # firewall_probe <1 to stop firewalld>
+  local script
+  script='export PATH=/usr/sbin:$PATH
+share=/var/lib/samba/usershares
+cleanup() { net usershare delete fwprobe >/dev/null 2>&1; kill $web 2>/dev/null; ip netns del fwprobe 2>/dev/null; firewall-cmd -q --zone=public --change-interface=fwprobe0 2>/dev/null; }
+trap cleanup EXIT
+echo active=$(systemctl is-active firewalld.service)
+echo default=$(firewall-cmd --get-default-zone)
+echo nic=$(firewall-cmd --get-zone-of-interface=$(ip -4 route show default | cut -d" " -f5 | head -1))
+[ "$1" != 1 ] || systemctl stop firewalld.service
+ip netns add fwprobe; ip link add fwprobe0 type veth peer name fwprobe1; ip link set fwprobe1 netns fwprobe
+ip addr add 10.99.99.1/24 dev fwprobe0; ip link set fwprobe0 up
+ip netns exec fwprobe ip addr add 10.99.99.2/24 dev fwprobe1; ip netns exec fwprobe ip link set fwprobe1 up
+python3 -m http.server 8000 --bind 10.99.99.1 >/dev/null 2>&1 & web=$!
+sleep 2
+zone() { firewall-cmd -q --zone=$1 --change-interface=fwprobe0 2>/dev/null; }
+try() { ip netns exec fwprobe timeout 3 bash -c "</dev/tcp/10.99.99.1/$1" 2>/dev/null && echo open || echo closed; }
+mdns() { firewall-cmd -q --zone=$1 --query-service=mdns && echo open || echo closed; }
+smbrule() { firewall-cmd -q --zone=$1 --query-service=samba && echo open || echo closed; }
+echo mdns_public=$(mdns public); echo mdns_home=$(mdns home)
+zone public; echo public_web=$(try 8000)
+mkdir -p /var/tmp/fwshare; chown alder: /var/tmp/fwshare
+su alder -c "net usershare add fwprobe /var/tmp/fwshare probe S-1-1-0:R guest_ok=y" || echo share=failed
+for _ in $(seq 30); do ss -Htln sport = :445 | grep -q . && break; sleep 1; done
+echo listening=$(ss -Htln sport = :445 | grep -q . && echo yes || echo no)
+echo shared_rule_public=$(smbrule public)
+zone public; echo shared_public_445=$(try 445)
+zone home; echo shared_home_445=$(try 445)
+net usershare delete fwprobe >/dev/null
+for _ in $(seq 30); do ss -Htln sport = :445 | grep -q . || break; sleep 1; done
+echo after_rule_home=$(smbrule home)
+zone trusted; echo trusted_web=$(try 8000)'
+  "${SSH[@]}" "echo alder | sudo -S -p '' bash -c $(printf %q "$script") probe ${1:-0}" 2>&1
+}
+firewall_verdict() { # reads firewall_probe's text; prints every problem, fails if there is one
+  local t bad=0 kv; t=$(cat)
+  for kv in active=active default=public nic=public mdns_public=closed mdns_home=open public_web=closed listening=yes \
+            shared_rule_public=closed shared_public_445=closed shared_home_445=open after_rule_home=closed trusted_web=open; do
+    grep -qx "$kv" <<<"$t" || { echo "expected $kv (got '$(sed -n "s/^${kv%=*}=//p" <<<"$t" | head -1)')"; bad=1; }
+  done
+  return $bad
+}
+check_firewall() { # check_firewall <when>
+  local out v stop=0; sabotage no-firewall && { log "   SABOTAGE no-firewall: firewalld is stopped"; stop=1; }
+  out=$(firewall_probe $stop) || true
+  if ! v=$(firewall_verdict <<<"$out"); then echo "$out" | sed 's/^/   | /'; fail "$1: the firewall: $(paste -sd';' <<<"$v")"; fi
+  log "   $1: a new network reaches nothing; a shared folder is reachable from a home network only"
+}
+
+# The update timer (#1312). The drill's registry is not ghcr.io, so the VM is given the shipped
+# signature policy plus one scope: the drill's repository wants a signature by the drill's own key.
+root_sh() { "${SSH[@]}" "echo alder | sudo -S -p '' bash -c $(printf %q "$1")"; }
+require_signatures() {
+  "${SSH[@]}" 'cat >/var/tmp/drill.pub' <"$OUT/drill.pub"
+  root_sh 'set -e; mkdir -p /etc/containers/registries.d; cp /var/tmp/drill.pub /etc/containers/drill.pub
+    jq ".transports.docker[\"10.0.2.2:5000/alder\"] = [{type:\"sigstoreSigned\", keyPath:\"/etc/containers/drill.pub\", signedIdentity:{type:\"exactRepository\", dockerRepository:\"localhost:5000/alder\"}}]" \
+      /usr/share/containers/policy.json >/etc/containers/policy.json
+    cp /usr/share/containers/registries.d/*.yaml /etc/containers/registries.d/
+    printf "docker:\n  10.0.2.2:5000/alder:\n    use-sigstore-attachments: true\n" >/etc/containers/registries.d/drill.yaml'
+}
+sign_dev() { # sign what was just pushed as :dev; its digest is in $OUT/b.digest
+  COSIGN_PASSWORD= cosign sign --yes --key "$OUT/drill.key" --use-signing-config=false --tlog-upload=false \
+    --new-bundle-format=false --allow-insecure-registry "localhost:5000/alder@$(cat "$OUT/b.digest")" >"$OUT/cosign.log" 2>&1 \
+    || { cat "$OUT/cosign.log"; fail "cosign could not sign B"; }
+}
+# Let the image's own timer start the service, five seconds from now, and wait for the run to end.
+# The drop-in stays in /etc, so after a restart the timer also runs shortly after boot.
+STAGE_LOG=
+fire_stage_timer() {
+  local since
+  since=$(root_sh 'mkdir -p /etc/systemd/system/alder-update-stage.timer.d
+    printf "[Timer]\nOnBootSec=\nOnUnitInactiveSec=\nRandomizedDelaySec=0\nAccuracySec=1s\nOnActiveSec=5s\n" >/etc/systemd/system/alder-update-stage.timer.d/drill.conf
+    systemctl daemon-reload; systemctl reset-failed alder-update-stage.service 2>/dev/null
+    date +%s; systemctl restart alder-update-stage.timer')
+  for _ in $(seq 1 180); do
+    nap 5
+    STAGE_LOG=$(root_sh "journalctl -u alder-update-stage.service --since @$since --no-pager -o cat") || continue
+    if grep -qE '^(Finished|Failed to start) ' <<<"$STAGE_LOG"; then sed 's/^/   | /' <<<"$STAGE_LOG" | tail -12; return 0; fi
+  done
+  fail "the timer did not run alder-update-stage.service to an end: $STAGE_LOG"
+}
+staged_digest() { root_sh 'bootc status --format=json' | jq -r '.status.staged.image.imageDigest // "none"'; }
+
 start_vm() {
   claim_slot || return 1
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
@@ -119,6 +338,46 @@ ostree-finalize-staged.service: Failed with result exit-code' >/dev/null || fail
 Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Remounting /boot after success passed"
   echo 'btrfs /dev/vda3[/ostree/deploy]' | boot_verdict || fail "selftest: a btrfs /boot was rejected"
   ! echo 'vfat /dev/vda2' | boot_verdict >/dev/null || fail "selftest: a vfat /boot passed"
+  # The wallet verdict: labels restored and the directory made passes; each fault fails it.
+  wallet_verdict <<<$'label=data_home_t\nmkdir=ok' >/dev/null || fail "selftest: a good wallet probe was rejected"
+  ! wallet_verdict <<<$'label=user_home_t\nmkdir=denied' >/dev/null || fail "selftest: unrestored labels passed"
+  ! wallet_verdict <<<$'label=data_home_t\nmkdir=denied' >/dev/null || fail "selftest: a denied mkdir passed"
+  ! wallet_verdict <<<"" >/dev/null || fail "selftest: an empty wallet probe passed"
+  fw=$'active=active\ndefault=public\nnic=public\nmdns_public=closed\nmdns_home=open\npublic_web=closed\nlistening=yes\nshared_rule_public=closed\nshared_public_445=closed\nshared_home_445=open\nafter_rule_home=closed\ntrusted_web=open'
+  firewall_verdict <<<"$fw" >/dev/null || fail "selftest: a good firewall probe was rejected"
+  ! firewall_verdict <<<"" >/dev/null || fail "selftest: an empty firewall probe passed"
+  ! firewall_verdict <<<"${fw/shared_public_445=closed/shared_public_445=open}" >/dev/null || fail "selftest: a share open to a public network passed"
+  ! firewall_verdict <<<"${fw/shared_home_445=open/shared_home_445=closed}" >/dev/null || fail "selftest: a share closed on a home network passed"
+  ! firewall_verdict <<<"${fw/trusted_web=open/trusted_web=closed}" >/dev/null || fail "selftest: a probe whose control does not connect passed"
+  # The session verdict: the good probe passes, and each fault the check exists for fails it.
+  good='kwin=active
+workspace=active
+taskbar=active
+taskbar_restarts=0
+taskbar_process=1
+kwin_process=1
+plasmashell_process=0
+unit_alder-launcher=active
+unit_alder-notifyd=active
+unit_alder-quick-settings=active
+unit_alder-lockd=active
+unit_alder-appearance=active
+unit_alder-wallpaper=active
+unit_alder-terminal=active
+f12_registered=1
+terminal_pss_kb=15600
+failed='
+  session_verdict <<<"$good" >/dev/null || fail "selftest: a good session was rejected"
+  ! session_verdict <<<"" >/dev/null || fail "selftest: an empty probe (no user manager) passed"
+  ! session_verdict <<<"${good/taskbar=active/taskbar=failed}" >/dev/null || fail "selftest: a failed taskbar passed"
+  ! session_verdict <<<"${good/taskbar_process=1/taskbar_process=0}" >/dev/null || fail "selftest: no taskbar process passed"
+  ! session_verdict <<<"${good/kwin=active/kwin=inactive}" >/dev/null || fail "selftest: no KWin passed"
+  ! session_verdict <<<"${good/plasmashell_process=0/plasmashell_process=1}" >/dev/null || fail "selftest: plasmashell running passed"
+  ! session_verdict <<<"${good/unit_alder-notifyd=active/unit_alder-notifyd=inactive}" >/dev/null || fail "selftest: a dead shell unit passed"
+  ! session_verdict <<<"${good/f12_registered=1/f12_registered=0}" >/dev/null || fail "selftest: an unregistered F12 passed"
+  ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=126695}" >/dev/null || fail "selftest: an idle Terminal over budget passed"
+  ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=}" >/dev/null || fail "selftest: an unmeasured Terminal passed"
+  ! session_verdict <<<"${good/failed=/failed=alder-launcher.service}" >/dev/null || fail "selftest: a failed user unit passed"
   # The wait for a reboot: the same boot (still shutting down, or down) is not enough, a new one is.
   st=$(mktemp); nap() { :; }
   boot_id() { local n; n=$(cat "$st"); echo $((n + 1)) > "$st"; case $n in [0-2]) echo old ;; [3-4]) return 1 ;; *) echo new ;; esac; }
@@ -128,7 +387,7 @@ Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Rem
   ! await_new_boot old >/dev/null 2>&1 || fail "selftest: the same boot passed as rebooted"
   ! await_new_boot "" >/dev/null 2>&1 || fail "selftest: no boot id passed"
   rm -f "$st"
-  log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id"; exit 0
+  log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id, and the session verdict rejects each broken session"; exit 0
 fi
 # The default apps (issues 138, 144): the three Flatpaks arrive by
 # themselves after first boot (alder-flatpak-preinstall.service, from Flathub, over the VM's NAT).
@@ -170,6 +429,7 @@ docker run --rm --privileged --pid=host --security-opt label=disable \
   -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$OUT":/output \
   localhost:5000/alder:$A bootc install to-disk --via-loopback --generic-image --filesystem "$FILESYSTEM" ${KARGS} \
   --source-imgref oci:/output/alder-oci --target-imgref 10.0.2.2:5000/alder:dev \
+  --enforce-container-sigpolicy \
   --skip-fetch-check /output/alder-dev.raw >"$OUT/install.log" 2>&1
 if [[ "$FILESYSTEM" == btrfs ]]; then
   # bootc makes one plain btrfs filesystem. The layout the installer must produce has /var/home
@@ -196,16 +456,59 @@ log "   layout:"
 "${SSH[@]}" 'findmnt -n -o TARGET,SOURCE,OPTIONS /sysroot /var /boot; cat /proc/cmdline' | sed 's/^/   /'
 gpt_auto_evidence
 check_boot "image A"
+if sabotage break-session; then
+  log "   SABOTAGE break-session: the taskbar unit cannot start"
+  "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); d=$HOME/.config/systemd/user/alder-taskbar.service.d; mkdir -p $d
+    printf "[Service]\nExecStart=\nExecStart=/bin/false\n" >$d/90-break.conf; systemctl --user daemon-reload; systemctl --user restart alder-taskbar.service' || true
+fi
+check_session "image A" a
+check_f12 "image A"
+check_wallet "image A"
+check_firewall "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
 apps_present "image A"
 
-log "3. publish B as :dev and upgrade"
-if sabotage no-upgrade; then log "   SABOTAGE no-upgrade: B is not published"; else
-podman tag localhost:5000/alder:$B localhost:5000/alder:dev
-podman push -q --tls-verify=false localhost:5000/alder:dev
+log "3. publish B as :dev; the update timer refuses it unsigned and stages it signed"
+command -v cosign >/dev/null || fail "cosign is needed to sign image B"
+[[ "$("${SSH[@]}" 'systemctl is-enabled alder-update-stage.timer; systemctl is-active alder-update-stage.timer' | paste -sd' ')" == "enabled active" ]] \
+  || fail "the image's update timer is not enabled and running"
+rm -f "$OUT/drill.key" "$OUT/drill.pub"
+(cd "$OUT" && COSIGN_PASSWORD= cosign generate-key-pair --output-key-prefix drill >/dev/null 2>&1) || fail "cosign could not make a key"
+if sabotage no-sig-policy; then log "   SABOTAGE no-sig-policy"; else require_signatures; fi
+if sabotage no-upgrade; then
+  log "   SABOTAGE no-upgrade: B is not published"
+  fire_stage_timer
+else
+  podman tag localhost:5000/alder:$B localhost:5000/alder:dev
+  podman push -q --tls-verify=false --digestfile "$OUT/b.digest" localhost:5000/alder:dev
+  fire_stage_timer
+  grep -q 'A signature was required, but no signature exists' <<<"$STAGE_LOG" \
+    || fail "the unsigned image was not refused"
+  [[ "$(staged_digest)" == none ]] || fail "an unsigned image was staged"
+  [[ "$("${SSH[@]}" 'systemctl show -p NRestarts --value alder-update-stage.service')" == 0 ]] \
+    || fail "the refused run was restarted"
+  log "   the unsigned B is refused and nothing is staged"
+  sign_dev
+  nic=$("${SSH[@]}" "ip -4 route show default | cut -d' ' -f5 | head -1")
+  root_sh "nmcli device modify $nic connection.metered yes" >/dev/null
+  fire_stage_timer
+  grep -q 'the connection is metered' <<<"$STAGE_LOG" || fail "a metered connection was not skipped"
+  [[ "$(staged_digest)" == none ]] || fail "an image was staged over a metered connection"
+  root_sh "nmcli device modify $nic connection.metered unknown" >/dev/null
+  before_stage=$(boot_id)
+  fire_stage_timer
+  [[ "$(staged_digest)" == "$(cat "$OUT/b.digest")" ]] || fail "the timer did not stage the signed B"
+  nap 30
+  [[ "$(boot_id)" == "$before_stage" ]] || fail "the machine restarted by itself after staging"
+  [[ "$(build_marker | head -1)" == "ALDER_BUILD=$A" ]] || fail "B runs before any restart"
+  for _ in $(seq 1 12); do
+    said=$("${SSH[@]}" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active alder-update-ready.service' || true)
+    [[ "$said" == active ]] && break; nap 5
+  done
+  [[ "$said" == active ]] || fail "the session did not say that an update is ready (alder-update-ready.service is $said)"
+  log "   the signed B is staged by the timer, the machine did not restart, and the session was told"
 fi
-vm_sudo bootc upgrade | tail -3 | sed 's/^/   /'
 # The staged deployment is only applied at shutdown by this unit, which libostree starts when it
 # stages: if it is not active now, the reboot would drop the update (#502).
 staged=$("${SSH[@]}" 'systemctl is-active ostree-finalize-staged.service; ls /run/ostree 2>&1' | paste -sd' ')
@@ -221,6 +524,7 @@ reboot_vm
 log "   running: $(build_marker | head -1)"
 check_boot "image B"
 expect_build "$B" "after the upgrade"
+check_session "image B" b
 apps_present "after the upgrade"   # still there: /var survives, and nothing re-installs
 # The check that would have caught the /boot fault: the previous boot finalised the staged
 # deployment (and it did not fail while remounting /boot).
@@ -236,5 +540,11 @@ reboot_vm
 log "   running: $(build_marker | head -1)"
 check_boot "image A again"
 expect_build "$A" "after the rollback"
+if ! sabotage no-rollback && ! sabotage no-upgrade; then
+  log "   the update timer does not bring back the image that was rolled back from"
+  fire_stage_timer
+  grep -q 'kept as the previous system' <<<"$STAGE_LOG" || fail "after the rollback the timer did not skip the image left behind"
+  [[ "$(staged_digest)" == none ]] || fail "after the rollback the timer staged the image left behind"
+fi
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
 log "done; the VM is left running"

@@ -107,7 +107,31 @@ ALDER_TEST_GROVES=1 cargo test --locked -p alder-terminal private_bus_lookup_sta
 
 This exercised the real client against a private scripted service, including activation flags, absence, a cold empty List, transient errors before object export, delayed Running after one Start, refusal, changed identities, a short timeout and closure during a delayed reply. The simulated UI context also serves the replies. Run `ALDER_TEST_TERMINAL_FOCUS=1 cargo test --locked -p alder-terminal --features fixture unresolved_choices_keep_input_off_the_host` separately on a private display and bus for the GTK focus regression.
 
-A second check used the non-fixture binary under headless Sway with VTE, disposable home and no network. The private bus could activate only a test service, which delayed List by 750 ms and returned a running `work` with no default. Both `$SHELL` and `groves` were inert test programs. Verified the initial host accepted a test line, then pressed Ctrl+Alt+1 and typed a second line during lookup. Neither stub received that line. The new program received exactly `enter work`. Repeated with the only host child exiting during lookup: the requested tab still opened. The GTK regression also checks that explicit close cancels the unresolved request. In each run, stopped the test service and pressed Ctrl+Shift+D: the bus launched a new instance and the split received the same argv. No real Groves service, container, shell command execution or installed desktop was tested. The two-grove VM check and comparison with 16 remain #439.
+A second check used the non-fixture binary under headless Sway with VTE, disposable home and no network. The private bus could activate only a test service, which delayed List by 750 ms and returned a running `work` with no default. Both `$SHELL` and `groves` were inert test programs. Verified the initial host accepted a test line, then pressed Ctrl+Alt+1 and typed a second line during lookup. Neither stub received that line. The new program received exactly `enter work`. Repeated with the only host child exiting during lookup: the requested tab still opened. The GTK regression also checks that explicit close cancels the unresolved request. In each run, stopped the test service and pressed Ctrl+Shift+D: the bus launched a new instance and the split received the same argv. No real Groves service, container, shell command execution or installed desktop was tested. The two-grove VM check is the next section (#439).
+
+## Real groves in the dev VM (#439)
+
+Light, 1920 × 1200 VM display: [two tabs in `rust`, window maximised](vm-two-groves-light.png) (beside [16-terminal.png](../../../../design/mockups/16-terminal.png)), [cold start of a stopped default](vm-cold-start-default-light.png), [two splits on the host when the service cannot start](vm-service-unavailable-light.png).
+
+**Setup.** The dev VM disk from an earlier build (`ALDER_BUILD=main-0652367`, Fedora 45, KWin session, rootless Podman 6.2.1, SELinux enforcing), **not** an image rebuilt from this commit. `alder-terminal` and `groves` were built from this commit with `image/vm/dev-build.sh build --release` and copied into the VM's transient `/usr` overlay; `vte291-gtk4` was installed there with `dnf` (the older image lacks it). Real Podman containers: `rust` and `web` (both Fedora toolbox 45) and `badbox` (image missing). The real Groves service (`groves --gapplication-service`, D-Bus activated); Terminal ran without `--fixture`; keys were sent through QEMU's monitor. Process state is from `ps` and `podman ps`.
+
+| Case | Observed |
+| --- | --- |
+| Cold service (no owner), default `rust` stopped, first window | The bus activated Groves, `rust` went from exited to running, the tab's child was `groves enter rust`, and the prompt `[alder@rust Projects]$` showed with tab label `rust`. |
+| Service running, `rust` running, Ctrl+Shift+T and Ctrl+Shift+D | Each new tab and split was another `groves enter rust`. |
+| Default `web` running (set with `groves default set web`), first window | `groves enter web`. |
+| Service exited on idle (killed, still activatable), default `rust` stopped, another tab open in `web`, Ctrl+Shift+T | Activated a new Groves, started `rust`, new tab `groves enter rust`; the `web` tab was untouched. |
+| Service unavailable: the activation file's `Exec` target removed, so the bus answers "Could not activate remote peer: unit failed", default `rust` running | Ctrl+Shift+T and Ctrl+Shift+D each opened `/bin/bash` tabs and panes labelled "Alder (system)" with the lock, no error, and the existing grove tabs kept running. |
+
+**Not exercised.** Input typed during a slow open and the sole child exiting before another tab arrives (only the scripted checks above); a delayed `Running` against the real service; closing a waiting tab; an image rebuilt from this commit, so this is not a check of the shipped image; the first-run flow (the two-grove state was made by hand: `web` was created with Groves' Recreate button after a hand edit of `groves.json`); dark theme. No `Start` was traced on the bus: that a stopped grove was started through the service is inferred from the container state change, with the service as the only likely cause.
+
+**Findings.** Two are fixed (#1209), one is filed, one is left.
+
+- On a cold start the first `List` answers `No such interface "dev.alderlinux.Groves1"` for a moment, then works. Terminal's retry covered it (the tabs opened): the "transient errors before export" case, seen for real.
+- A running Groves service keeps the default it read at start: after `groves default set X` (which only writes `~/.config/groves/default-grove`), a new tab still opened in the old default until the service exited. The Groves window's own control was not tried. This is the service's, not Terminal's (Terminal asks `List` for each new tab): filed as #1213, blocked by #957.
+- The tab label reads "rust  rust: ~/Projects": the grove name appears as the label and again in the shell's own title, unlike 16-terminal's single name. Fixed (#1209): a shell title that begins with the grove's name and a colon is shown without it, so the tab reads `rust  ~/Projects` ([default-window-light.png](default-window-light.png)).
+- A new window opens small (about 360 × 200 logical pixels); 16-terminal is drawn at 1300 × 852. Fixed (#1209): a new window opens at 1300 × 852, at most 90% of the screen ([default-window-light.png](default-window-light.png), headless Sway with floating windows, fake-groves and a stub `groves` whose shell sets the title `rust: ~/Projects`; [default-window.sh](default-window.sh); not the dev VM).
+- Stopping a grove closes every tab inside it, and the last tab closing closes the window (TM1); a test that stops the default grove must keep a tab in another one.
 
 ## Confirm before closing (#759)
 
@@ -117,7 +141,7 @@ Ctrl+Shift+W asks about the focused pane, a tab × about that tab’s panes even
 
 On disposable headless Sway, run the following filters separately with `cargo test --locked -p alder-terminal --features fixture FILTER`. The GTK checks use a private display and bus. The VTE check also needs a floating window, `SHELL=/bin/bash`, a temporary home and a disposable clipboard.
 
-- `ALDER_TEST_TERMINAL_CLOSE=1`, `close_requests_wait_for_the_dialog`: checked default focus, cancellation, dismissal, pending lookup cancellation, a stale button, a queued child exit before the answer and final confirmation.
+- `ALDER_TEST_TERMINAL_CLOSE=1`, `close_requests_wait_for_the_dialog`: checked default focus, cancellation, dismissal, pending lookup cancellation, a stale button, a queued child exit before the answer and final confirmation, and (#1269) that after Cancel focus is back on the grid when the header Close button held it (the dialog's hand-back is simulated: the test window is never active under headless Sway). Clicking the real header button was not exercised: headless Sway has no pointer.
 - `ALDER_TEST_TERMINAL_FOCUS=1`, `unresolved_choices_keep_input_off_the_host`: checked unresolved input and explicit close.
 - `ALDER_TEST_VTE=1`, `live_shell_on_disposable_display`: observed a distinct foreground group for a job-controlled child and unknown for the shell’s own blocking read. This is not live grove evidence or the installed replacement test.
 
@@ -140,6 +164,8 @@ done
 image/vm/dev-build.sh xtask shot --out "$out/three-tabs-tall.png" --size 1300x920 -- target/debug/alder-terminal --fixture three-tabs --scheme light
 ```
 
+For #758 (headless Fedora, Sway and a private session bus, not a VM or an Alder desktop session): `ALDER_TEST_VTE=1 cargo test --locked -p alder-terminal live_command` started `printf` with `$HOME`, `a b;id`, `*`, `$(id)`, a backquoted `id` and an empty word as arguments and read them back from the grid unchanged, and showed a missing program as a failed start. Two real launches on one bus: `alder-terminal -- sh -c '...'` twice gave one `alder-terminal` process, both commands ran, and the second saw the directory it was started from. `--place x -- ls` and a bare `-e` exited 2 with a message that does not repeat the command. Fedora's `xdg-terminal-exec` 0.14.4 reads `X-TerminalArgExec` (also `X-TerminalArgAppId`, `-Title`, `-Dir`, `-Hold`) from the entry; with the installed entry and `xdg-terminal-exec --print-cmd sh -c 'echo "a b"; ls'` it printed `alder-terminal`, `--`, `sh`, `-c`, `echo "a b"; ls` as separate words, and `xdg-terminal-exec sh -c '...'` ran the command in the running Terminal. Not run: an Alder image, a screenshot of the tab saying how the command ended (the model tests cover the title), the caller's environment (a forwarded command gets the running Terminal's environment and `PATH`, and only the caller's directory).
+
 For #372, two captures of each `three-tabs` image including tall matched byte for byte. In a disposable headless Fedora/Sway session with temporary home and `SHELL=/bin/bash`, `ALDER_TEST_BLOCKS=1 cargo test --locked -p alder-terminal --features fixture live_profile_blocks -- --nocapture` uses the actual profile as an interactive rcfile. With the test window floating, enter `false`, `sleep .3; seq 1 65`, then `sleep 2`, waiting for each prompt. It checked the failure, exact output, duration and rewrap invalidation. `ALDER_TEST_VTE=1` with the separate `live_shell` filter also checked missing marks, ambiguous rows, overwrite, eviction, alternate screen and reset. Neither opt-in test is exercised by plain `cargo test`.
 
 A virtual pointer clicked Copy output on a delayed three-line command; another GTK client on the private display read exactly those three lines. Two hidden bash sessions finished after about 10 and 14 seconds. A test `org.gtk.Notifications` receiver on a private bus checked both deliveries and withdrawals: Dismiss kept the third shell's PID and Show tab restored the second. This tested the application actions, not a real notification daemon, grove, VM or Alder session. Model properties cover malformed mark sequences (TM5) and a logical clock with tab switches and variable thresholds (TM6); they do not prove VTE's delivery, row stability or desktop delivery.
@@ -153,3 +179,45 @@ For #368, two captures per scheme matched byte for byte. Without `--then` the me
 For #367, two captures of each 1300 × 852 fixture and scheme matched byte for byte. Both `three-tabs` files were unchanged from #366. In headless Sway, opening and navigating real host tabs again gave the shell PID sequence A, B, A, B, A below. In **both** fixtures, neither a marker `SHELL` nor a marker `groves` on `PATH` was invoked, including after six Ctrl+Shift+T presses and a close.
 
 The original #366 checks reproduced all three `three-tabs` SHA-256 hashes. Separately, in disposable headless Sway with `wtype` and real bash children, recording `$BASHPID` after opening, Ctrl+Shift+T, Ctrl+Page Up, Ctrl+Page Down and Ctrl+Shift+W gave A, B, A, B, A. B disappeared from `/proc` while A continued. Exiting another shell returned to A, and closing the last tab exited Terminal. With a container init, both original shell PIDs disappeared; without an init, the last shell exited but PID 1 did not reap it. Also checked title changes and the hidden-output dot. In fixture mode a marker executable supplied as `SHELL` was not invoked, even after opening enough tabs to scroll the strip. These are not the VM replacement test, an input method check or a long-running leak test.
+
+## The quick terminal beside [16f](../../../../design/mockups/16f-terminal-quick-dark.png) (#376)
+
+| Headless Sway, 1728 × 1080 | Mockup |
+| --- | --- |
+| [Light, shown](quick/quick-light.png) | [16f](../../../../design/mockups/16f-terminal-quick-dark.png) (structure; the mockup is dark) |
+| [Warm charcoal, shown](quick/quick-dark.png), [hidden](quick/quick-hidden-dark.png) | [16f](../../../../design/mockups/16f-terminal-quick-dark.png) |
+
+Run by [`quick/session.sh`](quick/session.sh) on a private session bus in the Fedora build container: headless Sway (wlroots, pixman, no blur), the real `alder-terminal` and `fake-groves` (default grove `work`), and [`quick/fakekga.c`](quick/fakekga.c), a stand-in for KWin's `org.kde.kglobalaccel` that logs what it is asked and emits `globalShortcutPressed` on request. `groves enter` is a stub that starts `bash`. Not KWin, not an Alder image or VM, not a real grove.
+
+- **Seen:** the surface hangs from the top edge on the overlay layer over a normal window, 1280 × 384, tabs, "+" and the new-tab arrow, then pin, fill-the-screen and the menu, with the footer `F12 hides it`, `Stays above every window on this screen` and `New tabs open in the default grove` with the default grove's chip. It has bottom corners at the panel radius and takes the keyboard on show (`echo hello-quick` typed with `wtype` ran in it, not in the window beneath). The action `toggle-quick` (called over D-Bus as `org.freedesktop.Application.ActivateAction`) created and showed it; the key's signal hid it, and a second signal showed it again with its tab and scrollback.
+- **Registered with kglobalaccel** (the stand-in's log): `doRegister` and `setShortcutKeys` for component `alder-terminal`, action `toggle-quick`, key `0x0100003b` (`Qt::Key_F12`), flags 6, the call the launcher makes for Super.
+- **Differences from 16f:** the tab strip and icons are the window's, so spacing and weights differ as in the other captures; the pin and fill-the-screen glyphs come from the icon theme's fallbacks in this environment; the mockup draws no grip and neither does this. "Keep it open" (pin) is read as: unpinned, the surface holds the keyboard until F12; pinned, it keeps it only while clicked, so other windows can be used with it up. The mockup does not say; to be confirmed by the design owner.
+- **Not exercised:** KWin (placement on the focused output, layer, whether KWin focuses a new exclusive layer surface, the real `kglobalaccel`, a key press on hardware), several outputs, the fill-the-screen toggle and pin (no click was sent), `gapplication action` from the desktop action (the container could not find the desktop file), the key with no running Terminal ([#1201](https://github.com/alderlinux/alder/issues/1201)), blur, the dev VM the issue asks for.
+
+## Copy and paste (#1268)
+
+Ctrl+Shift+C and Ctrl+Shift+V are the commands `edit.copy` and `edit.paste` in the command table; the window takes them in the capture phase, so neither reaches the program, and a plain Ctrl+C is still `^C`. Middle-click pasting the primary selection is VTE's own and was not exercised. Run in headless Sway with the real window and real VTE ([clipboard.sh](clipboard.sh), not the dev VM; keys typed with `wtype`, which sometimes drops the first key, so the script is not a gate): `cat -v` runs in the tab, the search selects `zebra`, Ctrl+Shift+C then Ctrl+Shift+V pastes it and `cat` is still alive ([clipboard-paste.png](clipboard-paste.png)). Selecting by mouse was not exercised: headless Sway had no pointer. On the unfixed build the same keys sent `^C` (#1268).
+
+## What the resident process holds (#1295)
+
+**Budget: `alder-terminal --resident` holds at most 60 MB PSS (61,440 kB) from sign-in until the first F12 (provisional, owner reviews later).** Measured: 15.6 MB PSS, 44 MB RSS, 9 MB private dirty. `image/vm/drill.sh` fails above the budget, then presses F12 once and fails unless the quick terminal starts a shell.
+
+The 248 MB RSS and 126 MB PSS first reported ([RC gate](../../first-boot/rc1-gate.md)) were taken after the first F12, not at idle. No window, VTE grid or renderer exists before it.
+
+Measured on 21 December 2026 on an installed dev image in a KVM VM with `virtio-vga` and no 3D, not a reference machine. The dev image sets `GSK_RENDERER=cairo`; it was removed with a unit drop-in (`UnsetEnvironment=`) for the "default renderer" rows, which is what a release image uses. Source: `/proc/<pid>/smaps_rollup` and `smaps` grouped by mapping, in kB.
+
+| State | Renderer | RSS | PSS | Private dirty |
+| --- | --- | --- | --- | --- |
+| Signed in, no F12 | default | 44,236 | 15,625 | 9,156 |
+| Quick terminal shown | default | 273,016 | 170,210 | 96,172 |
+| Hidden for 60 s | default | 273,016 | 170,210 | 96,172 |
+| Normal window open | default | 275,080 | 166,868 | 85,788 |
+| Its window destroyed, 30 s later | default | 254,328 | 163,093 | 98,976 |
+| Quick terminal shown | cairo | 70,660 | 34,818 | 24,092 |
+| Hidden for 60 s | cairo | 65,476 | 29,635 | 18,908 |
+
+Before F12 the private memory is the heap (4.1 MB), anonymous maps (1.6 MB) and the libraries' written data. After it, with the default renderer (Vulkan on llvmpipe in this VM), the largest mappings by PSS are the heap (66.6 MB), `libLLVM` (26.8 MB), `libnvidia-gpucomp` (16.2 MB, although the VM has no NVIDIA device), anonymous maps (13.5 MB), Mesa's shared cache (10.4 MB), `libgallium` (5.8 MB) and `libvulkan_lvp` (5.4 MB).
+
+**The quick window is not freed when hidden, because freeing it does not help.** Destroying a window returned under 4 MB of PSS: the GPU stack and its heap stay with the process for its lifetime. The hidden quick terminal also holds its tabs' running shells and scrollback, which it promises to keep. Only ending the process returns that memory; this was not built.
+
+Not measured: real hardware, where the renderer and therefore the after-F12 figures differ.

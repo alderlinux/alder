@@ -107,10 +107,15 @@ systemd-analyze verify /usr/lib/systemd/system/alder-sharing.path /usr/lib/syste
 # The switch: with a share it starts smb and wsdd, with none it stops them (systemctl is a stub here).
 sw=$(mktemp -d); mkdir "$sw/bin" "$sw/shares"
 printf '#!/bin/sh\necho "$@" >> %s/log\n' "$sw" > "$sw/bin/systemctl"; chmod +x "$sw/bin/systemctl"
+printf '#!/bin/sh\necho "$@" >> %s/fwlog\n' "$sw" > "$sw/bin/firewall-cmd"; chmod +x "$sw/bin/firewall-cmd"
 PATH=$sw/bin:$PATH ALDER_USERSHARES=$sw/shares /usr/libexec/alder-sharing-sync
+[ "$(grep -c -- '--remove-service=' "$sw/fwlog")" = 4 ] && ! grep -q -- '--add-service\|public' "$sw/fwlog" || bad "with nothing shared the firewall is not closed: $(tr '\n' ';' < "$sw/fwlog")"
+: > "$sw/fwlog"
 touch "$sw/shares/music"
 PATH=$sw/bin:$PATH ALDER_USERSHARES=$sw/shares /usr/libexec/alder-sharing-sync
 [ "$(cat "$sw/log")" = "$(printf 'stop wsdd.service smb.service\nstart smb.service wsdd.service')" ] || bad "alder-sharing-sync does the wrong thing: $(cat "$sw/log" | tr '\n' ';')"
+[ "$(sort "$sw/fwlog" | tr '\n' ';')" = "$(for z in home work; do for s in samba wsdd; do echo "-q --zone=$z --add-service=$s"; done; done | sort | tr '\n' ';')" ] \
+  || bad "with a share the firewall is not opened on home and work only: $(tr '\n' ';' < "$sw/fwlog")"
 # A normal user can create a usershare (the SID, not "Everyone": a name needs smbd to be running).
 if useradd -m shareuser 2>/dev/null; then
   mkdir /home/shareuser/Pub; chown shareuser: /home/shareuser/Pub; rm -f /var/lib/samba/usershares/*

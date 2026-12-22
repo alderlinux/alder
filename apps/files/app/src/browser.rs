@@ -9,10 +9,12 @@ use std::{
     },
 };
 
+use crate::jobs::{Act, Host, Ui};
 use crate::listing::{Anchor, Listing, Rows};
 use crate::live::{Live, Reply};
 use alder_command::{Chord, CommandId};
-use alder_fileops::{FsError, Path};
+use alder_fileops::{DeviceEvent, DeviceId, DeviceState, FsError, Path};
+use alder_files_model::jobs::{DeleteAsk, Intent, Make, Next, Settled};
 use alder_files_model::{
     self as model, BrowserView, Command, Event, State, WindowView, controls::Controls,
 };
@@ -23,6 +25,9 @@ use libadwaita::{
     gtk::{self, gdk},
     prelude::*,
 };
+
+mod bookmark_menu;
+mod trash_page;
 
 pub enum Source {
     #[cfg(feature = "fixture")]
@@ -53,8 +58,18 @@ pub struct Browser {
     reads_in_flight: Cell<u8>,
     queued: RefCell<Option<Read>>,
     grove_watch: Cell<Option<groves_core::port::Subscription>>,
+    /// Watches GTK's bookmarks file for another program's changes (#1236).
+    bookmark_watch: RefCell<Option<adw::gio::FileMonitor>>,
+    bookmark_ticket: Cell<u32>,
     viewport: RefCell<Option<Viewport>>,
     icons: crate::style::Icons,
+    host: Rc<Host>,
+    jobs_ui: Ui,
+    status: RefCell<Option<gtk::Label>>,
+    /// The Trash page, while it is what the window shows instead of a folder (#785).
+    trash: RefCell<Option<alder_files_model::trash::TrashPage>>,
+    /// The toast on screen, so a redraw of the window (new listing) does not drop it.
+    shown: Rc<RefCell<Option<Toast>>>,
 }
 
 struct Viewport {
@@ -62,6 +77,9 @@ struct Viewport {
     adjustment: glib::WeakRef<gtk::Adjustment>,
     prior: Option<Anchor>,
 }
+
+/// The toast button that opens the job popover.
+const SHOW_JOB: &str = "show-job";
 
 struct Handoff {
     doors: Option<model::doors::Doors>,
@@ -77,7 +95,14 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
     use gdk::ModifierType as M;
     let name = match key {
         gdk::Key::t | gdk::Key::T => "T",
+        gdk::Key::n | gdk::Key::N => "N",
         gdk::Key::w | gdk::Key::W => "W",
+        gdk::Key::c | gdk::Key::C => "C",
+        gdk::Key::x | gdk::Key::X => "X",
+        gdk::Key::v | gdk::Key::V => "V",
+        gdk::Key::d | gdk::Key::D => "D",
+        gdk::Key::F2 => "F2",
+        gdk::Key::Delete | gdk::Key::KP_Delete => "Delete",
         gdk::Key::Page_Up => "PageUp",
         gdk::Key::Page_Down => "PageDown",
         gdk::Key::Left => "Left",
@@ -88,7 +113,13 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
         gdk::Key::BackSpace => "Backspace",
         _ => return None,
     };
-    if modifiers.intersects(M::SHIFT_MASK | M::SUPER_MASK | M::META_MASK | M::HYPER_MASK) {
+    // Shift is part of two chords only: Shift+Delete, which asks before deleting for good, and
+    // Ctrl+Shift+N, New folder.
+    let shift = modifiers.contains(M::SHIFT_MASK);
+    if modifiers.intersects(M::SUPER_MASK | M::META_MASK | M::HYPER_MASK)
+        || (shift && name != "Delete" && !(name == "N" && modifiers.contains(M::CONTROL_MASK)))
+        || (!shift && name == "N")
+    {
         return None;
     }
     let prefix = if modifiers.contains(M::CONTROL_MASK) {
@@ -101,7 +132,8 @@ fn chord(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Chord> {
     } else {
         ""
     };
-    Chord::parse(&format!("{prefix}{name}")).ok()
+    let shift = if shift { "Shift+" } else { "" };
+    Chord::parse(&format!("{prefix}{shift}{name}")).ok()
 }
 
 // The kit's Crumb currently has only text and an optional icon. Keep the
@@ -158,6 +190,20 @@ fn caption(view: &BrowserView) -> gtk::Box {
     row
 }
 
+/// The reason, as the tooltip of every disabled button under `widget`.
+fn explain_disabled(widget: &gtk::Widget, reason: &str) {
+    let mut next = widget.first_child();
+    while let Some(child) = next {
+        if let Some(button) = child.downcast_ref::<gtk::Button>()
+            && !button.is_sensitive()
+        {
+            button.set_tooltip_text(Some(reason));
+        }
+        explain_disabled(&child, reason);
+        next = child.next_sibling();
+    }
+}
+
 fn footer(view: &BrowserView) -> (gtk::Box, gtk::Label) {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.add_css_class("files-foot");
@@ -177,13 +223,19 @@ impl Browser {
         state: State,
         source: Source,
         icons: crate::style::Icons,
+        host: Rc<Host>,
     ) -> Rc<Self> {
         let catalogue = match &source {
             #[cfg(feature = "fixture")]
             Source::Sample { .. } => model::fixtures::catalogue().unwrap_or_default(),
             Source::Live(_) => alder_apps::open::Snapshot::default(),
         };
-        Rc::new(Self {
+        let browser = Rc::new(Self {
+            host: host.clone(),
+            jobs_ui: Ui::new(),
+            status: RefCell::default(),
+            trash: RefCell::default(),
+            shown: Rc::default(),
             catalogue: RefCell::new(Arc::new(catalogue)),
             pending: RefCell::default(),
             reads_in_flight: Cell::default(),
@@ -192,19 +244,25 @@ impl Browser {
             state: RefCell::new(state),
             source,
             grove_watch: Cell::default(),
+            bookmark_watch: RefCell::default(),
+            bookmark_ticket: Cell::default(),
             icons,
             viewport: RefCell::default(),
-        })
+        });
+        host.register(Rc::downgrade(&browser));
+        browser
     }
 
     pub fn live(
         window: &adw::ApplicationWindow,
         home: Path,
         icons: crate::style::Icons,
+        host: Rc<Host>,
     ) -> Rc<Self> {
         let live = Live::new(home);
         let state = model::step(State::default(), Event::PlacesChanged(live.places())).0;
-        let browser = Self::new(window.downgrade(), state, Source::Live(live), icons);
+        let state = model::step(state, Event::DevicesListed(host.devices())).0;
+        let browser = Self::new(window.downgrade(), state, Source::Live(live), icons, host);
         let weak = Rc::downgrade(&browser);
         // Replacing the listing widgets is not the same as closing the window:
         // a successful Start can itself trigger a service-driven redraw.
@@ -250,6 +308,7 @@ impl Browser {
             }
         });
         browser.grove_watch.set(Some(guard));
+        browser.follow_bookmarks();
         let weak = Rc::downgrade(&browser);
         glib::spawn_future_local(async move {
             let settings = adw::gio::spawn_blocking(crate::projects::preferences).await;
@@ -286,6 +345,21 @@ impl Browser {
         self.dispatch(Event::NewTab(path));
     }
 
+    /// One tab per folder the door names, with its items selected and scrolled to. What the model
+    /// refuses is reported by count and ignored.
+    pub fn open_door(self: &Rc<Self>, door: alder_apps::door::FilesDoor) {
+        let refused = model::show::plan(&door).refused;
+        if refused > 0 {
+            tracing::warn!(refused, "ignored locations Files cannot show");
+        }
+        self.dispatch(Event::Door(door));
+    }
+
+    /// Whether any folder is open: a door that named nothing usable leaves none.
+    pub fn is_open(&self) -> bool {
+        self.state.borrow().current().is_some()
+    }
+
     fn view(&self) -> Result<Box<BrowserView>, String> {
         match model::view(&self.state.borrow()).map_err(|e| e.to_string())? {
             WindowView::Browser(v) => Ok(v),
@@ -302,9 +376,23 @@ impl Browser {
     }
 
     fn dispatch(self: &Rc<Self>, event: Event) {
+        // Going anywhere else leaves the Trash page; a listing or a watch does not.
+        let leaving = matches!(
+            event,
+            Event::GoTo(_)
+                | Event::Back
+                | Event::Forward
+                | Event::Up
+                | Event::NewTab(_)
+                | Event::Door(_)
+                | Event::FocusTab(_)
+                | Event::DeviceClicked(_)
+        ) && self.trash.take().is_some();
         let mut state = self.state.take();
-        if matches!(event, Event::NewTab(_) | Event::FocusTab(_))
-            || matches!(event, Event::Listed(id, _) if state.awaiting(id))
+        if matches!(
+            event,
+            Event::NewTab(_) | Event::Door(_) | Event::FocusTab(_)
+        ) || matches!(event, Event::Listed(id, _) if state.awaiting(id))
         {
             let anchor = self.anchor().and_then(|a| a.remember(&state));
             state = model::step(state, Event::Scrolled(anchor)).0;
@@ -323,7 +411,15 @@ impl Browser {
         }
         let switched = active != next.active_tab();
         self.state.replace(next);
+        let notice = self.state.borrow_mut().take_notice();
         match cmd {
+            Command::Mount(id) => {
+                if leaving {
+                    self.update(None);
+                }
+                self.mount(id);
+            }
+            Command::None if leaving => self.update(None),
             Command::None => (),
             Command::Redraw => self.update(self.anchor()),
             Command::CloseWindow => {
@@ -367,6 +463,84 @@ impl Browser {
                 }
             },
         }
+        if let Some(notice) = notice {
+            self.toast(&notice.text, notice.tone);
+        }
+    }
+
+    /// What the Devices port announced, one event at a time.
+    pub fn device_events(self: &Rc<Self>, events: &[DeviceEvent]) {
+        if self.source.live().is_some() {
+            for event in events {
+                self.dispatch(Event::Device(event.clone()));
+            }
+        }
+    }
+
+    /// Mounting runs a nested main loop, so it starts once this event has been handled.
+    fn mount(self: &Rc<Self>, id: DeviceId) {
+        if self.source.live().is_none() {
+            self.toast("Sample drives cannot be opened.", Tone::Neutral);
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        let host = self.host.clone();
+        glib::idle_add_local_once(move || {
+            let result = host.mount(id);
+            host.deliver_devices();
+            if let (Err(error), Some(this)) = (result, weak.upgrade()) {
+                this.dispatch(Event::MountFailed(id, error));
+            }
+        });
+    }
+
+    fn eject(self: &Rc<Self>, id: DeviceId) {
+        if self.source.live().is_none() {
+            self.toast("Sample drives cannot be ejected.", Tone::Neutral);
+            return;
+        }
+        let Some(device) = self.host.devices().into_iter().find(|d| d.id == id) else {
+            return;
+        };
+        let DeviceState::Mounted { mount, .. } = &device.state else {
+            return;
+        };
+        // Refused while a job writes to it; nothing is cancelled for the person.
+        let writing = self.host.jobs().writing_below(mount);
+        if let Some((_, job)) = writing {
+            let show = alder_view::ActionId::new(SHOW_JOB)
+                .ok()
+                .zip(alder_view::Label::new("Show the job").ok())
+                .map(|(id, label)| alder_view::Action::new(id, Text::new("Show"), label));
+            self.show_toast(&Toast {
+                text: Text::new(format!("{} is in use: {job}", device.label)),
+                tone: Tone::Warn,
+                undo: show,
+            });
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        let host = self.host.clone();
+        glib::idle_add_local_once(move || {
+            let result = host.eject(id);
+            // Before the answer, so that "can be removed" is the last thing said.
+            host.deliver_devices();
+            let Some(this) = weak.upgrade() else { return };
+            match result {
+                Ok(()) => this.dispatch(Event::Ejected(device.label.clone())),
+                Err(FsError::DeviceBusy(_)) => this.toast(
+                    &format!(
+                        "{} is busy, so it was not ejected. Try again in a moment.",
+                        device.label
+                    ),
+                    Tone::Warn,
+                ),
+                Err(error) => this.toast(
+                    &format!("Cannot eject {}: {error}.", device.label),
+                    Tone::Danger,
+                ),
+            }
+        });
     }
 
     fn track_read(self: &Rc<Self>, id: model::RequestId, reading: adw::gio::JoinHandle<Reply>) {
@@ -560,7 +734,15 @@ impl Browser {
             .and_then(|v| v.rows.anchor(&v.adjustment.upgrade()?, v.prior))
     }
 
-    fn toast(&self, text: &str, tone: Tone) {
+    fn toast(self: &Rc<Self>, text: &str, tone: Tone) {
+        self.show_toast(&Toast {
+            text: Text::new(text),
+            tone,
+            undo: None,
+        });
+    }
+
+    fn show_toast(self: &Rc<Self>, message: &Toast) {
         let Some(overlay) = self
             .window
             .upgrade()
@@ -575,12 +757,24 @@ impl Browser {
         {
             overlay.remove_overlay(&old);
         }
-        let message = Toast {
-            text: Text::new(text),
-            tone,
-            undo: None,
-        };
-        let toast = widgets::toast(&message, |_| {}, || {});
+        let this = self.clone();
+        self.shown.replace(Some(message.clone()));
+        let (shown, mine) = (self.shown.clone(), message.clone());
+        let toast = widgets::toast(
+            message,
+            move |action| {
+                if action.as_str() == SHOW_JOB {
+                    this.jobs_ui.popup();
+                } else {
+                    this.undo();
+                }
+            },
+            move || {
+                if shown.borrow().as_ref() == Some(&mine) {
+                    shown.take();
+                }
+            },
+        );
         toast.add_css_class("files-toast");
         toast.set_halign(gtk::Align::Center);
         toast.set_valign(gtk::Align::End);
@@ -591,14 +785,21 @@ impl Browser {
         let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let this = self.clone();
         let actions = controls.clone();
-        let places = widgets::sidebar(
+        let menu = self.clone();
+        let (ejector, ejects) = (self.clone(), controls.clone());
+        let places = widgets::sidebar_with_menu(
             &controls.places,
             move |id| {
                 if let Some(event) = actions.place(id) {
                     this.dispatch(event);
                 }
             },
-            |_| {},
+            move |action| {
+                if let Some(id) = ejects.eject(action) {
+                    ejector.eject(id);
+                }
+            },
+            move |id, anchor| menu.bookmark_menu(id, anchor),
         );
         let scroll = gtk::ScrolledWindow::builder()
             .vexpand(true)
@@ -607,7 +808,16 @@ impl Browser {
             .child(&places)
             .build();
         side.append(&scroll);
-        side.append(&widgets::sidebar(&controls.foot, |_| {}, |_| {}));
+        let this = self.clone();
+        side.append(&widgets::sidebar(
+            &controls.foot,
+            move |id| {
+                if Controls::is_trash(id) && !this.in_trash() {
+                    this.open_trash();
+                }
+            },
+            |_| {},
+        ));
         side.upcast()
     }
 
@@ -638,7 +848,7 @@ impl Browser {
         let crumbs = controls.clone();
         let navigate = self.clone();
         let window = self.window.clone();
-        widgets::header(
+        let bar = widgets::header(
             &controls.header,
             move |id| {
                 if let Some(event) = this.command(&toolbar, id.as_str()) {
@@ -650,6 +860,10 @@ impl Browser {
                 }
             },
             move |index| {
+                // The only crumb of the Trash page is the page itself.
+                if navigate.in_trash() {
+                    return;
+                }
                 if let Some(event) = crumbs.crumb(index) {
                     navigate.dispatch(event);
                 }
@@ -665,7 +879,420 @@ impl Browser {
                     WindowAction::Close => window.close(),
                 }
             },
-        )
+        );
+        // The ring lives as long as the window, not as long as one rendering of it, so a job's
+        // popover and a question in it survive the listing being redrawn under it.
+        let ring = self.jobs_ui.widget();
+        let was_open = self.jobs_ui.is_open();
+        if ring.parent().is_some() {
+            ring.unparent();
+        }
+        if let Some(path) = std::iter::successors(bar.first_child(), |w| w.next_sibling())
+            .find(|w| w.has_css_class("alder-pathbar"))
+            .and_then(|w| w.parent().map(|_| w))
+            && let Some(bar) = bar.downcast_ref::<gtk::Box>()
+        {
+            bar.insert_child_after(ring, Some(&path));
+        }
+        if was_open {
+            ring.popup();
+        }
+        bar
+    }
+
+    /// Drag and drop inside this window: a drop is a copy or a move request like any other.
+    fn dnd_hooks(self: &Rc<Self>) -> crate::dnd::Hooks {
+        let (drag, drop) = (Rc::downgrade(self), Rc::downgrade(self));
+        crate::dnd::Hooks {
+            dragged: Rc::new(move |key| {
+                let Some(this) = drag.upgrade() else {
+                    return Vec::new();
+                };
+                let state = this.state.borrow();
+                let Some(here) = state.current() else {
+                    return Vec::new();
+                };
+                if state.selection().contains(key) {
+                    state
+                        .selection()
+                        .iter()
+                        .map(|k| here.join(&k.name))
+                        .collect()
+                } else {
+                    vec![here.join(&key.name)]
+                }
+            }),
+            dropped: Rc::new(move |sources, onto, copy| {
+                let Some(this) = drop.upgrade() else { return };
+                let Some(destination) = this
+                    .state
+                    .borrow()
+                    .current()
+                    .map(|here| here.join(&onto.name))
+                else {
+                    return;
+                };
+                // Dropped where they already are: nothing to do.
+                if sources
+                    .iter()
+                    .all(|s| s.parent().as_ref() == Some(&destination))
+                {
+                    return;
+                }
+                let op = if copy {
+                    alder_fileops::job::JobOp::Copy
+                } else {
+                    alder_fileops::job::JobOp::Move
+                };
+                this.start(&alder_fileops::job::Request {
+                    op,
+                    sources,
+                    destination,
+                });
+            }),
+        }
+    }
+
+    /// The ring and the popover, from what the model says now.
+    pub fn sync_jobs(self: &Rc<Self>) {
+        let Ok(view) = self.host.view() else { return };
+        let weak = Rc::downgrade(self);
+        let act: Rc<dyn Fn(Act)> = Rc::new(move |act| {
+            if let Some(this) = weak.upgrade() {
+                this.act(act);
+            }
+        });
+        if let Some(label) = self.status.borrow().as_ref() {
+            label.set_label(view.status.as_ref().map_or("", Text::as_str));
+        }
+        self.jobs_ui.sync(&view, &act);
+    }
+
+    fn act(self: &Rc<Self>, act: Act) {
+        match act {
+            Act::Answer(id, question, pressed, rest) => {
+                if !self.host.jobs().answer(id, &question, &pressed, rest) {
+                    tracing::warn!("a conflict answer was refused");
+                }
+            }
+            Act::Control(id, message) => {
+                tracing::info!(?message, "job control from the popover");
+                self.host.jobs().control(id, message);
+            }
+            Act::Undo => self.undo(),
+            Act::Dismiss(id) => self.host.jobs().dismiss(id),
+        }
+        self.sync_jobs();
+    }
+
+    /// Called by the host's timer, on the main thread.
+    pub fn jobs_changed(self: &Rc<Self>, settled: &[Settled]) {
+        let mut refresh = false;
+        for s in settled {
+            refresh |= s.touched;
+            if let Some(reason) = &s.failure {
+                self.toast(reason, Tone::Danger);
+            } else if s.undoable {
+                let toast = self.host.jobs().toast();
+                if let Ok(Some(toast)) = toast {
+                    self.show_toast(&toast);
+                }
+            }
+            if let Some(ask) = s.ask.clone() {
+                self.ask_delete(ask);
+            }
+        }
+        // Not `if let` on the borrow: dispatch takes the state.
+        let here = self.state.borrow().current().cloned();
+        if refresh && let Some(here) = here {
+            self.dispatch(Event::GoTo(here));
+        }
+        self.sync_jobs();
+    }
+
+    fn undo(self: &Rc<Self>) {
+        let mut fs = alder_fileops_gio::GioFs::new();
+        match self.host.undo(&mut fs) {
+            Ok(n) => self.toast(
+                &if n == 1 {
+                    "Put 1 item back".to_owned()
+                } else {
+                    format!("Put {n} items back")
+                },
+                Tone::Neutral,
+            ),
+            Err(reason) => self.toast(
+                &format!("Cannot undo, so nothing was changed: {reason}."),
+                Tone::Warn,
+            ),
+        }
+        let here = self.state.borrow().current().cloned();
+        if let Some(here) = here {
+            self.dispatch(Event::GoTo(here));
+        }
+        self.sync_jobs();
+    }
+
+    /// A file operation asked by a key, the menu or a drop.
+    pub fn file_op(self: &Rc<Self>, intent: Intent) {
+        let Some(here) = self.state.borrow().current().cloned() else {
+            return;
+        };
+        let next = self.host.jobs().intent(intent, &here);
+        match next {
+            Next::Nothing => (),
+            Next::Start(request) => self.start(&request),
+            Next::Ask(ask) => self.ask_delete(ask),
+            Next::Name(path) => self.ask_name(path, None, None),
+            Next::Make(make) => self.make(make),
+        }
+    }
+
+    /// The folder's own context menu: a secondary click on its background, not on an item.
+    fn background_menu(self: &Rc<Self>, content: &gtk::Box, enabled: bool) {
+        let click = gtk::GestureClick::new();
+        click.set_button(gdk::BUTTON_SECONDARY);
+        let (this, area) = (self.clone(), content.downgrade());
+        click.connect_pressed(move |_, _, x, y| {
+            let Some(area) = area.upgrade() else { return };
+            // Over an item the click belongs to the item.
+            let mut picked = area.pick(x, y, gtk::PickFlags::DEFAULT);
+            while let Some(widget) = picked {
+                if matches!(widget.css_name().as_str(), "row" | "child") {
+                    return;
+                }
+                picked = widget.parent();
+            }
+            let popover = gtk::Popover::new();
+            popover.set_parent(&area);
+            popover.set_has_arrow(false);
+            popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            for make in [Make::Folder, Make::Document] {
+                let item = gtk::Button::with_label(make.title());
+                item.set_has_frame(false);
+                item.set_sensitive(enabled);
+                let (this, popover) = (this.clone(), popover.clone());
+                item.connect_clicked(move |_| {
+                    popover.popdown();
+                    this.file_op(Intent::New(make));
+                });
+                column.append(&item);
+            }
+            let marked = this.bookmarked_here();
+            let item = gtk::Button::with_label(if marked {
+                "Remove from Bookmarks"
+            } else {
+                "Add to Bookmarks"
+            });
+            item.set_has_frame(false);
+            let (open, shut) = (this.clone(), popover.clone());
+            item.connect_clicked(move |_| {
+                shut.popdown();
+                open.toggle_bookmark();
+            });
+            column.append(&item);
+            popover.set_child(Some(&column));
+            popover.connect_closed(|p| p.unparent());
+            popover.popup();
+        });
+        content.add_controller(click);
+    }
+
+    /// New folder or New document, here: made at once under a proposed name, then the name is
+    /// asked as F2 asks it. A refusal for want of permission is remembered, so the commands are
+    /// disabled here from then on, with the reason.
+    fn make(self: &Rc<Self>, make: Make) {
+        let Some(here) = self.state.borrow().current().cloned() else {
+            return;
+        };
+        if !self.state.borrow().can_make_here() {
+            return;
+        }
+        if !matches!(self.source, Source::Live(_)) {
+            self.toast("Sample files cannot be changed.", Tone::Neutral);
+            return;
+        }
+        let result = {
+            let mut fs = alder_fileops_gio::GioFs::new();
+            self.host.jobs().create(&mut fs, &here, make)
+        };
+        match result {
+            Ok(created) => {
+                self.show_toast(&created.toast);
+                self.dispatch(Event::GoTo(here));
+                self.sync_jobs();
+                self.ask_name(created.path, None, Some(make));
+            }
+            Err(error) => {
+                if matches!(error, FsError::PermissionDenied(_)) {
+                    self.redraw(Event::WriteRefused(here), self.anchor());
+                }
+                self.toast(
+                    &alder_files_model::jobs::failure_words(make, &error),
+                    Tone::Danger,
+                );
+            }
+        }
+    }
+
+    fn start(self: &Rc<Self>, request: &alder_fileops::job::Request) {
+        match self.host.start(request) {
+            Ok(()) => self.sync_jobs(),
+            Err(reason) => self.toast(&reason, Tone::Danger),
+        }
+    }
+
+    fn dialog(self: &Rc<Self>, title: &str, child: &gtk::Widget) -> Option<adw::Dialog> {
+        let window = self.window.upgrade()?;
+        let dialog = adw::Dialog::builder().title(title).child(child).build();
+        dialog.present(Some(&window));
+        Some(dialog)
+    }
+
+    /// "This cannot be undone": the only way a permanent delete starts.
+    fn ask_delete(self: &Rc<Self>, ask: DeleteAsk) {
+        let Ok(view) = ask.view() else { return };
+        let slot = Rc::new(RefCell::new(Some(ask)));
+        let shown: Rc<RefCell<Option<adw::Dialog>>> = Rc::default();
+        let (this, closer) = (self.clone(), shown.clone());
+        let child = widgets::confirm(&view, move |pressed| {
+            if let Some(ask) = slot.borrow_mut().take()
+                && let Some(request) = ask.answer(pressed)
+            {
+                this.start(&request);
+            }
+            if let Some(dialog) = closer.borrow_mut().take() {
+                dialog.force_close();
+            }
+        });
+        *shown.borrow_mut() = self.dialog(view.title().as_str(), &child);
+    }
+
+    /// F2: a field with the name, the stem selected. A refusal comes back in words, and the
+    /// field stays.
+    fn ask_name(self: &Rc<Self>, path: Path, refusal: Option<String>, made: Option<Make>) {
+        let Some(old) = path.name().map(ToString::to_string) else {
+            return;
+        };
+        let own = path.name().cloned();
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        body.add_css_class("alder-db");
+        let entry = gtk::Entry::new();
+        entry.set_text(&old);
+        let stem = old.rfind('.').filter(|i| *i > 0).unwrap_or(old.len());
+        entry.select_region(0, i32::try_from(old[..stem].chars().count()).unwrap_or(-1));
+        body.append(&entry);
+        // One sentence under the field, kept up to date as the name is typed; while it says
+        // something, Enter and the button do nothing.
+        let note = gtk::Label::new(refusal.as_deref());
+        note.add_css_class("alder-pdetail");
+        note.set_xalign(0.0);
+        note.set_wrap(true);
+        note.set_visible(refusal.is_some());
+        body.append(&note);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.add_css_class("alder-da");
+        row.set_halign(gtk::Align::End);
+        let shown: Rc<RefCell<Option<adw::Dialog>>> = Rc::default();
+        let (this, closer, typed, target) = (self.clone(), shown.clone(), entry.clone(), path);
+        let finish: Rc<dyn Fn(&alder_view::ActionId)> = Rc::new(move |pressed| {
+            if let Some(dialog) = closer.borrow_mut().take() {
+                dialog.force_close();
+            }
+            if pressed.as_str() != "rename-ok" {
+                return;
+            }
+            // Keeping the proposed name of something just made is a rename to itself: nothing.
+            let result = {
+                let mut fs = alder_fileops_gio::GioFs::new();
+                this.host.jobs().rename(&mut fs, &target, &typed.text())
+            };
+            match result {
+                Ok(()) => {
+                    let toast = this.host.jobs().toast();
+                    if let Ok(Some(toast)) = toast {
+                        this.show_toast(&toast);
+                    }
+                    let here = this.state.borrow().current().cloned();
+                    if let Some(here) = here {
+                        this.dispatch(Event::GoTo(here));
+                    }
+                    this.sync_jobs();
+                }
+                Err(why) => this.ask_name(target.clone(), Some(why.to_string()), made),
+            }
+        });
+        let ok = finish.clone();
+        let (state, field_note) = (self.clone(), note.clone());
+        let refused = move |typed: &str| {
+            state
+                .state
+                .borrow()
+                .name_refusal(typed, own.as_ref())
+                .map(|why| why.to_string())
+        };
+        let refused = Rc::new(refused);
+        let check = refused.clone();
+        entry.connect_activate(move |entry| {
+            if check(&entry.text()).is_some() {
+                return;
+            }
+            if let Ok(id) = alder_view::ActionId::new("rename-ok") {
+                ok(&id);
+            }
+        });
+        let confirm: Rc<RefCell<Option<gtk::Button>>> = Rc::default();
+        let (live, button) = (refused.clone(), confirm.clone());
+        entry.connect_changed(move |entry| {
+            let why = live(&entry.text());
+            field_note.set_label(why.as_deref().unwrap_or(""));
+            field_note.set_visible(why.is_some());
+            if let Some(button) = button.borrow().as_ref() {
+                button.set_sensitive(why.is_none());
+            }
+        });
+        for (id, text, label, emphasis) in [
+            (
+                "rename-cancel",
+                "Cancel",
+                "Cancel the rename",
+                alder_view::Emphasis::Plain,
+            ),
+            (
+                "rename-ok",
+                "Rename",
+                "Rename",
+                alder_view::Emphasis::Primary,
+            ),
+        ] {
+            let (Ok(id), Ok(label)) =
+                (alder_view::ActionId::new(id), alder_view::Label::new(label))
+            else {
+                continue;
+            };
+            let mut action = alder_view::Action::new(id, Text::new(text), label);
+            action.emphasis = emphasis;
+            let button = widgets::button(&action, false, &finish);
+            if action.id.as_str() == "rename-ok" {
+                confirm.replace(Some(button.clone()));
+            }
+            row.append(&button);
+        }
+        body.append(&row);
+        let title = match made {
+            Some(make) => format!(
+                "Name your new {}",
+                if make == Make::Folder {
+                    "folder"
+                } else {
+                    "document"
+                }
+            ),
+            None => format!("Rename “{old}”"),
+        };
+        *shown.borrow_mut() = self.dialog(&title, body.upcast_ref());
+        entry.grab_focus();
     }
 
     pub fn render(
@@ -674,8 +1301,12 @@ impl Browser {
         anchor: Option<Anchor>,
     ) -> Result<(), String> {
         let view = self.view()?;
-        let controls =
-            Rc::new(Controls::new(&self.state.borrow(), &view).map_err(|e| e.to_string())?);
+        let controls = Controls::new(&self.state.borrow(), &view).map_err(|e| e.to_string())?;
+        if self.in_trash() {
+            let controls = Rc::new(controls.showing_trash().map_err(|e| e.to_string())?);
+            return self.render_trash(window, &controls);
+        }
+        let controls = Rc::new(controls);
         let selection = crate::listing::selection(&view.entries);
         let rows = Rows::new(view.mode, selection.n_items());
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -684,9 +1315,12 @@ impl Browser {
             .as_ref()
             .map(|_| self.folder_menu(&content, &selection));
         let listing = match view.mode {
-            model::ViewMode::Grid => {
-                Listing::Grid(crate::grid::grid(&selection, self.icons.grid, menu.clone()))
-            }
+            model::ViewMode::Grid => Listing::Grid(crate::grid::grid(
+                &selection,
+                self.icons.grid,
+                menu.clone(),
+                Some(self.dnd_hooks()),
+            )),
             model::ViewMode::List => {
                 let this = self.clone();
                 let actions = controls.clone();
@@ -698,6 +1332,7 @@ impl Browser {
                         .is_some_and(|p| p.checkout.changes.is_some()),
                     self.icons.list,
                     menu.clone(),
+                    Some(self.dnd_hooks()),
                     move |name| {
                         if let Some(event) = this.command(&actions, name) {
                             this.redraw(event, None);
@@ -710,6 +1345,12 @@ impl Browser {
             .widget()
             .update_property(&[gtk::accessible::Property::Label("Folder contents")]);
         let (foot, summary) = footer(&view);
+        // A running copy's count sits in the middle of the footer, as `15d` draws it.
+        let jobs_status = gtk::Label::new(None);
+        jobs_status.set_margin_start(crate::jobs::gap());
+        jobs_status.set_margin_end(crate::jobs::gap());
+        foot.insert_child_after(&jobs_status, Some(&summary));
+        self.status.replace(Some(jobs_status));
         let select = self.clone();
         // A refresh replaces the whole listing. Never interpret an old GTK
         // position against the entries of a different snapshot.
@@ -828,10 +1469,27 @@ impl Browser {
                 content.append(&busy);
             }
             model::Load::IdExhausted => return Err("no listing request id available".into()),
+            model::Load::Idle if view.empty.is_some() => {
+                if let Some(empty) = &view.empty {
+                    let this = self.clone();
+                    let widget = widgets::empty_state(empty, move |id| {
+                        if let Some(make) = Make::of_command(id.as_str()) {
+                            this.file_op(Intent::New(make));
+                        }
+                    });
+                    // A disabled command is still shown, and says why.
+                    if let Some(reason) = &view.make_reason {
+                        explain_disabled(&widget, reason.as_str());
+                    }
+                    widget.set_vexpand(true);
+                    content.append(&widget);
+                }
+            }
             model::Load::Idle | model::Load::Loading(_) => {
                 content.append(&scroll);
             }
         }
+        self.background_menu(&content, view.make_reason.is_none());
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         content.append(&foot);
         let side = self.sidebar(&controls);
@@ -883,7 +1541,13 @@ impl Browser {
                     }
                 }
                 Some(event) => this.dispatch(event),
-                None => (),
+                None if id.as_str() == model::controls::BOOKMARK_TOGGLE => this.toggle_bookmark(),
+                None => {
+                    let intent = controls.intent(&this.state.borrow(), id);
+                    if let Some(intent) = intent {
+                        this.file_op(intent);
+                    }
+                }
             }
             glib::Propagation::Stop
         });
@@ -907,6 +1571,15 @@ impl Browser {
             self.viewport.take();
             frame.set_focusable(true);
             frame.grab_focus();
+        }
+        let shown = self.shown.borrow().clone();
+        if let Some(message) = shown {
+            self.show_toast(&message);
+        }
+        self.sync_jobs();
+        if self.host.is_sample() {
+            // The sample is the screen of `15d`: the popover is open, as drawn.
+            self.jobs_ui.open_once();
         }
         Ok(())
     }
@@ -933,6 +1606,7 @@ mod tests {
             state,
             Source::Live(Live::new(home.clone())),
             crate::style::Style::load()?.icons,
+            Host::new(&adw::Application::builder().build()),
         );
         let (publisher, watch) = Subscription::channel();
         let (release, held) = mpsc::channel();
@@ -1002,6 +1676,7 @@ mod tests {
             state,
             Source::Live(Live::new(path.clone())),
             crate::style::Style::load()?.icons,
+            Host::new(&adw::Application::builder().build()),
         );
         browser.render(&window, None)?;
         window.present();
@@ -1013,6 +1688,73 @@ mod tests {
         browser.redraw(Event::Listed(id, Err(FsError::NotFound(path))), None);
         let failure = focused_frame().ok_or("no focus after failure")?;
         assert_ne!(loading, failure);
+        window.close();
+        Ok(())
+    }
+
+    /// New folder and New document on real temporary directories: made under the proposed names,
+    /// never over anything, undone by Undo, and refused (and then disabled) in a read-only folder.
+    /// Run with `HOME` and `XDG_DATA_HOME` pointing at temporary folders.
+    #[test]
+    #[ignore = "requires a disposable GTK display and a temporary HOME"]
+    fn new_folder_and_new_document_are_made_undone_and_refused_when_read_only()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::os::unix::fs::PermissionsExt;
+        let home_dir = std::path::PathBuf::from(std::env::var("HOME")?);
+        assert!(home_dir.to_string_lossy().contains("alder-make-test"));
+        adw::init()?;
+        let home = alder_fileops_gio::convert::path_of(&home_dir).ok_or("home")?;
+        let (work, locked) = (home_dir.join("work"), home_dir.join("locked"));
+        std::fs::create_dir_all(&work)?;
+        std::fs::create_dir_all(&locked)?;
+        std::fs::write(work.join("New document.txt"), "mine")?;
+        let window = adw::ApplicationWindow::builder().build();
+        let live = Live::new(home.clone());
+        let state = model::step(State::default(), Event::PlacesChanged(live.places())).0;
+        let state = model::step(
+            state,
+            Event::NewTab(home.join(&alder_fileops::Name::new("work")?)),
+        )
+        .0;
+        let browser = Browser::new(
+            window.downgrade(),
+            state,
+            Source::Live(live),
+            crate::style::Style::load()?.icons,
+            Host::new(&adw::Application::builder().build()),
+        );
+        window.present();
+        browser.make(Make::Folder);
+        browser.make(Make::Folder);
+        browser.make(Make::Document);
+        assert!(work.join("New folder").is_dir() && work.join("New folder (2)").is_dir());
+        assert_eq!(
+            std::fs::read_to_string(work.join("New document.txt"))?,
+            "mine"
+        );
+        assert_eq!(
+            std::fs::metadata(work.join("New document (2).txt"))?.len(),
+            0
+        );
+        // Undo takes back the document, then the second folder.
+        browser.undo();
+        assert!(!work.join("New document (2).txt").exists());
+        browser.undo();
+        assert!(!work.join("New folder (2)").exists() && work.join("New folder").is_dir());
+
+        // Read only: the first attempt is refused, and both commands are then disabled here.
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555))?;
+        browser.dispatch(Event::GoTo(home.join(&alder_fileops::Name::new("locked")?)));
+        browser.make(Make::Folder);
+        assert!(!browser.state.borrow().can_make_here());
+        assert_eq!(
+            std::fs::read_dir(&locked)?.count(),
+            0,
+            "nothing left behind"
+        );
+        browser.make(Make::Document);
+        assert_eq!(std::fs::read_dir(&locked)?.count(), 0);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))?;
         window.close();
         Ok(())
     }

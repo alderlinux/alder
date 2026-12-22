@@ -69,7 +69,7 @@ pub use palette::{Hint, Keycap, Marks, Palette, PaletteEntry, PaletteGroup};
 pub use progress::{Meter, Progress, ProgressState, Series};
 pub use sidebar::{Brand, Lead, Row, Section, Sidebar, Trailing};
 pub use style::{Dye, SeriesSlot, Tint, Tone};
-pub use text::{ActionId, IconName, Label, Monogram, Permille, RowId, Text};
+pub use text::{ActionId, AppIconName, IconName, Label, Monogram, Permille, RowId, Text};
 pub use usage::{Column, Figure, Level, Segment, SegmentedMeter, Sort, Table, TableRow, UsageRow};
 
 #[cfg(test)]

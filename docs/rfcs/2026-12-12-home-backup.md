@@ -2,7 +2,7 @@
 rfc: "2026-12-12-home-backup"
 title: "Home backup: a plain copy of Home on a drive you choose, and your groves rebuilt on restore"
 status: accepted
-implementation: not-started
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-12
 updated: 2026-12-12

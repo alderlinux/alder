@@ -53,7 +53,13 @@ impl Style {
         .files .files-caption {{ min-height: {header}px; }}
         .files .files-heading {{ font-size: {caption}px; font-weight: bold; color: @alder-ink-3; }}
         .files .files-foot {{ min-height: {foot}px; }}
-        .files .files-foot label, .files .files-sort {{ color: @alder-ink-2; font-size: {small}px; }}
+        .files .files-foot > label, .files .files-sort {{ color: @alder-ink-2; font-size: {small}px; }}
+        .files .files-trash-band {{ margin: {pad}px {pad}px {half}px; }}
+        .files .files-foot > label.files-trash-lead {{ font-weight: bold; color: @alder-ink; }}
+        .files .files-trash-dot {{ margin: 0 {pad_v}px; color: @alder-ink-3; }}
+        .files .files-trash-buttons {{ margin-left: {pad_v}px; }}
+        .files .files-trash-buttons button {{ margin-left: {gap}px; }}
+        .files .files-trash-chip {{ margin-right: {gap}px; }}
         .files separator {{ background: @alder-hairline; }}
         .files .files-project {{ margin: {pad}px {pad}px 0; padding: {pad_v}px; border: {line}px solid @alder-hairline; border-radius: {card}px; background: @alder-paper-raised; }}
         .files .files-project-icon {{ padding: {gap}px; margin-right: {pad_v}px; color: @alder-ink-2; background: @alder-fill-1; border-radius: {chip}px; }}
@@ -96,7 +102,12 @@ impl Style {
         .files-grid > child:selected .files-tile {{ background: @alder-accent-soft; }}
         .files-grid > child:selected .files-name {{ background: @alder-accent; color: @alder-accent-ink; font-weight: bold; }}
         .files-grid > child:selected .files-meta {{ color: @alder-accent-text; }}
-        .files .files-repos {{ color: @alder-grove-slate; margin-top: {gap}px; }}
+        .files-grid .files-page {{ min-width: {page_width}px; min-height: {page_height}px; margin-bottom: {page_lift}px; border-radius: {page_radius}px; background: @alder-file-doc; box-shadow: 0 0 0 {line}px @alder-hairline-strong, 0 {page_drop}px {tag_inset}px alpha(@alder-shadow, 0.12); }}
+        .files-grid .files-page > image {{ -gtk-icon-size: {glyph}px; margin-bottom: {glyph_lift}px; opacity: 0.8; }}
+        .files-grid .files-page .files-tag {{ margin: {tag_inset}px; min-height: {tag_height}px; padding: 0 {tag_pad}px; border-radius: {tag_radius}px; color: @alder-file-doc; font-size: {tag_font}px; font-weight: bold; }}
+        .files-grid .files-ignored .files-page {{ filter: grayscale(1); opacity: 0.55; }}
+        image.files-entry-icon {{ -gtk-icon-size: {list_glyph}px; }}
+        {tints}
         .files .files-star {{ background: @alder-paper-raised; color: @alder-warn; padding: {line}px; border-radius: {pill}px; }}
         "#,
             header = app("header-height")?,
@@ -116,7 +127,21 @@ impl Style {
             line = app("row-gap")?,
             card = tokens.radius("card"),
             chip = tokens.radius("chip"),
-            pill = tokens.radius("pill")
+            pill = tokens.radius("pill"),
+            page_width = app("file-page-width")?,
+            page_height = app("file-page-height")?,
+            page_lift = app("file-page-lift")?,
+            page_radius = app("file-page-radius")?,
+            page_drop = app("row-gap")? * 2.0,
+            glyph = app("file-glyph")?,
+            glyph_lift = app("file-glyph-lift")?,
+            list_glyph = app("file-list-glyph")?,
+            tag_inset = app("file-tag-inset")?,
+            tag_height = app("file-tag-height")?,
+            tag_pad = app("file-tag-pad")?,
+            tag_radius = app("file-tag-radius")?,
+            tag_font = app("file-tag-font")?,
+            tints = crate::file_art::tint_css(),
         );
         let pixels = |v: f32| v.round() as i32;
         Ok(Self {

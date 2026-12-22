@@ -1,10 +1,17 @@
 //! Resolve in the capture phase, before the focused grid can consume a Terminal key.
 use crate::search::Action;
-use alder_command::{Chord, Command, CommandError, CommandId, CommandTable, Context, Keymap};
+use alder_command::{Chord, CommandError, CommandId, Context, Keymap};
 use alder_terminal_model::{Axis, Direction, Event, MenuKey};
 use libadwaita::gtk::{self, gdk, glib, prelude::*};
 
 pub const RESIZE: &str = "pane.resize";
+
+/// What `edit.copy` and `edit.paste` ask of the focused grid. Neither key reaches the program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clip {
+    Copy,
+    Paste,
+}
 
 #[derive(Clone)]
 pub struct Commands {
@@ -15,57 +22,9 @@ pub struct Commands {
 
 impl Commands {
     pub fn new() -> Result<Self, CommandError> {
-        let app = Context::new("app")?;
-        let search = Context::new("search")?;
-        let mut entries = Vec::new();
-        for (id, title, chord) in [
-            ("tab.new", "New tab", "Ctrl+Shift+T"),
-            ("tab.menu", "New tab options", "Ctrl+Shift+Down"),
-            ("tab.host", "New tab in Alder (system)", "Ctrl+Alt+0"),
-            ("pane.search", "Search in pane", "Ctrl+Shift+F"),
-            ("pane.close", "Close pane", "Ctrl+Shift+W"),
-            ("pane.split-right", "Split right", "Ctrl+Shift+D"),
-            ("pane.split-down", "Split down", "Ctrl+Shift+S"),
-            ("pane.focus-left", "Focus pane on the left", "Alt+Left"),
-            ("pane.focus-right", "Focus pane on the right", "Alt+Right"),
-            ("pane.focus-up", "Focus pane above", "Alt+Up"),
-            ("pane.focus-down", "Focus pane below", "Alt+Down"),
-            ("tab.previous", "Previous tab", "Ctrl+PageUp"),
-            ("tab.next", "Next tab", "Ctrl+PageDown"),
-        ] {
-            entries.push(
-                Command::new(CommandId::new(id)?, title, app.clone())?
-                    .with_chord(Chord::parse(chord)?),
-            );
-        }
-        for (id, title, chord) in [
-            ("search.close", "Close search", "Esc"),
-            ("search.next", "Next match", "Enter"),
-            ("search.previous", "Previous match", "Shift+Enter"),
-        ] {
-            entries.push(
-                Command::new(CommandId::new(id)?, title, search.clone())?
-                    .with_chord(Chord::parse(chord)?),
-            );
-        }
-        for n in 1..=9 {
-            entries.push(
-                Command::new(
-                    CommandId::new(format!("tab.grove.{n}"))?,
-                    format!("New tab in grove {n}"),
-                    app.clone(),
-                )?
-                .with_chord(Chord::parse(&format!("Ctrl+Alt+{n}"))?),
-            );
-        }
-        for (id, title) in [
-            ("grove.new", "New grove…"),
-            ("tab.close", "Close tab"),
-            (RESIZE, "Resize panes"),
-        ] {
-            entries.push(Command::new(CommandId::new(id)?, title, app.clone())?);
-        }
-        let table = CommandTable::new(super::APP_ID, entries)?;
+        let app = Context::new(alder_terminal_model::commands::APP)?;
+        let search = Context::new(alder_terminal_model::commands::SEARCH)?;
+        let table = alder_terminal_model::commands::table()?;
         Ok(Self {
             keys: Keymap::new(table, [])?,
             app,
@@ -158,6 +117,7 @@ impl Commands {
         numbered: impl Fn(MenuKey) -> Option<Event> + 'static,
         search: impl Fn(Action) -> bool + 'static,
         send: impl Fn(Event) -> bool + 'static,
+        clip: impl Fn(Clip) -> bool + 'static,
     ) -> gtk::EventControllerKey {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -167,6 +127,8 @@ impl Commands {
                 Some("search.close") => search(Action::Close),
                 Some("search.next") => search(Action::Next),
                 Some("search.previous") => search(Action::Previous),
+                Some("edit.copy") => clip(Clip::Copy),
+                Some("edit.paste") => clip(Clip::Paste),
                 Some(id) => Self::event(id, &numbered).is_some_and(&send),
                 None => false,
             };
@@ -185,6 +147,37 @@ mod tests {
     use super::*;
     use gdk::{Key, ModifierType as M};
 
+    /// KB2 for what is implemented: every chord in the table runs something, through the same
+    /// resolver the window uses, and the table the window reads is the one the image ships.
+    #[test]
+    fn every_bound_command_is_dispatched() {
+        let commands = Commands::new().unwrap();
+        let table = commands.keys.table();
+        assert_eq!(
+            table.to_json().unwrap(),
+            alder_terminal_model::commands::table()
+                .unwrap()
+                .to_json()
+                .unwrap()
+        );
+        let searching = [
+            "pane.search",
+            "edit.copy",
+            "edit.paste",
+            "search.close",
+            "search.next",
+            "search.previous",
+        ];
+        for command in table.commands().iter().filter(|c| c.chord().is_some()) {
+            let id = command.id().as_str();
+            assert!(
+                searching.contains(&id)
+                    || Commands::event(id, |_| Some(Event::ChooseHost)).is_some(),
+                "{id} has a chord and nothing runs it"
+            );
+        }
+    }
+
     #[test]
     fn only_table_chords_take_keys_from_the_grid() {
         let commands = Commands::new().unwrap();
@@ -193,6 +186,18 @@ mod tests {
         let resolve = |key, mods| Commands::event(commands.command(key, mods)?, |_| None);
         assert_eq!(commands.command(Key::F, both), Some("pane.search"));
         assert_eq!(commands.command(Key::f, ctrl), None);
+        // Ctrl+Shift+C and V are the clipboard; a plain Ctrl+C or Ctrl+V stays the program's.
+        assert_eq!(commands.command(Key::C, both), Some("edit.copy"));
+        assert_eq!(commands.command(Key::V, both), Some("edit.paste"));
+        assert_eq!(
+            commands.command(Key::c, both | M::LOCK_MASK),
+            Some("edit.copy")
+        );
+        for key in [Key::c, Key::v] {
+            assert_eq!(commands.command(key, ctrl), None);
+            assert_eq!(commands.command(key, M::NO_MODIFIER_MASK), None);
+        }
+        assert_eq!(commands.command(Key::C, both | M::ALT_MASK), None);
         assert_eq!(
             commands.command(Key::KP_Enter, M::SHIFT_MASK),
             Some("search.previous")

@@ -81,12 +81,28 @@ pub(crate) fn icon(n: &Notification, size: i32) -> gtk::Image {
     } else if has(&n.app_name.to_lowercase()) {
         gtk::Image::from_icon_name(&n.app_name.to_lowercase())
     } else {
-        gtk::Image::from_icon_name("dialog-information")
+        gtk::Image::from_icon_name("info-symbolic")
     };
     img.set_pixel_size(size);
     img.add_css_class("app-icon");
     img.set_valign(gtk::Align::Start);
     img
+}
+
+/// An icon button drawn at the mockup's size (`06-notifications.png`), not GTK's 16 px.
+pub(crate) fn icon_button(name: &str, size: i32) -> gtk::Button {
+    let button = gtk::Button::from_icon_name(name);
+    if let Some(image) = button.child().and_downcast::<gtk::Image>() {
+        image.set_pixel_size(size);
+    }
+    button
+}
+
+/// An icon beside a label, at the mockup's size.
+pub(crate) fn glyph(name: &str) -> gtk::Image {
+    let image = gtk::Image::from_icon_name(name);
+    image.set_pixel_size(14);
+    image
 }
 
 fn toast(n: &Notification, shared: &Shared) -> gtk::Widget {
@@ -107,7 +123,7 @@ fn toast(n: &Notification, shared: &Shared) -> gtk::Widget {
     title.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let age = gtk::Label::new(Some("now"));
     age.add_css_class("age");
-    let close = gtk::Button::from_icon_name("window-close-symbolic");
+    let close = icon_button("x-symbolic", 13);
     close.add_css_class("close");
     close.set_valign(gtk::Align::Start);
     head.append(&title);

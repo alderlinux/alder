@@ -60,6 +60,10 @@ pub struct BrowserView {
     pub status: Status,
     /// Right-hand summary, absent without a selection.
     pub selection: Option<Selection>,
+    /// What replaces an empty listing: the empty folder, or "only hidden files".
+    pub empty: Option<EmptyState>,
+    /// Why New folder and New document are disabled here, if they are.
+    pub make_reason: Option<Text>,
 }
 
 impl BrowserView {
@@ -118,7 +122,7 @@ pub struct EntryView {
 pub fn view(state: &State) -> Result<WindowView, ViewError> {
     let Some(path) = state.current() else {
         return Ok(WindowView::Empty(EmptyState {
-            icon: IconName::new("folder-symbolic")?,
+            icon: IconName::new("folder")?,
             title: Text::new("No folder open"),
             body: None,
             actions: Vec::new(),
@@ -170,7 +174,9 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
     });
     let active = state.active_grove();
     let grove_home = state.doors(None);
-    let volume = volume_of(&places.volumes, path);
+    // Free space is the one of the filesystem that really holds the folder.
+    let held = state.listing.real.as_ref().unwrap_or(path);
+    let volume = volume_of(&places.volumes, held);
     Ok(WindowView::Browser(Box::new(BrowserView {
         path: path.clone(),
         title: state.title(path),
@@ -179,7 +185,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         can_go_back: !state.tab.back.is_empty(),
         can_go_forward: !state.tab.forward.is_empty(),
         can_go_up: !path.is_root(),
-        sidebar: places.sidebar(path, active.map(|g| &g.info.name))?,
+        sidebar: places.sidebar(path, active.map(|g| &g.info.name), &state.mounts)?,
         location,
         grove: active.map(Grove::chip),
         grove_notes: grove_home.as_ref().and(state.listing.grove_notes.clone()),
@@ -192,5 +198,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         now: state.listing.now,
         status: Status::new(state.entries(), volume),
         selection: Selection::new(state, &selected),
+        empty: state.empty_folder()?,
+        make_reason: state.make_reason().map(Text::new),
     })))
 }

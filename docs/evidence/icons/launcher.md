@@ -1,0 +1,5 @@
+# Launcher glyphs (#1304)
+
+[`launcher-parity.png`](launcher-parity.png): left to right, the mockup, the launcher in the light style and in the dark one. Rows: the start page beside [`04`](../../../design/mockups/04-launcher.png), a search for `rust` (grove, app, setting, file, window and offer rows) beside [`08e`](../../../design/mockups/08e-groves-launcher.png), the full-screen grid beside [`04b`](../../../design/mockups/04b-launcher-fullscreen.png), and the Actions filter beside `04`.
+
+Run in the development VM (KWin, an image built from the #1302 branch, software rendering, 1920x1200 at scale 1) with this branch's `alder-launcher` and Alder icon theme copied into a `/usr` overlay. Fixtures: `fake-groves`, a few files in the home folder, a GTK window with Terminal's app id standing in for a terminal, and `rust` added to the Display page's keywords. The wallpaper is the night one in both styles. Not run: a built image of this branch outside the drill, real hardware, and an app without an icon (`app-window`) on screen.

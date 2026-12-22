@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Alder v3 — Settings, Displays, keep these settings</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="groves.css"><link rel="stylesheet" href="thirdparty.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="monitor.css"><link rel="stylesheet" href="files.css"><link rel="stylesheet" href="terminal.css"><link rel="stylesheet" href="files2.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="backup.css"><link rel="stylesheet" href="devices.css"><link rel="stylesheet" href="pages.css">
+<script src="icons.js"></script><script src="kit.js"></script><script src="apps.js"></script><script src="groves.js"></script><script src="thirdparty.js"></script><script src="shell.js"></script><script src="scenes.js"></script><script src="terminal.js"></script><script src="files.js"></script><script src="backup.js"></script><script src="devices.js"></script><script src="pages.js"></script>
+<body><script>
+const { desk } = Alder, { settings } = AlderApps;
+// After a change: Keep, or the old settings return.
+document.body.innerHTML = desk('dusk', `
+  ${settings({ x: 264, y: 120, w: 1200, h: 760, current: 'Displays' }, Pages.displays('dusk') + Pages.over(Pages.keep(12)))}
+  ${Scenes.bar({ only: true, focus: 'settings', time: '20:14' })}
+`);
+</script></body>

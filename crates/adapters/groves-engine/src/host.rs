@@ -53,18 +53,7 @@ pub fn gather_host(
 ) -> Option<HostContext> {
     let me = std::fs::metadata("/proc/self").ok()?;
     let (uid, gid) = (me.uid(), me.gid());
-    let user_name = std::env::var("USER")
-        .or_else(|_| std::env::var("LOGNAME"))
-        .ok()
-        .filter(|u| !u.is_empty())
-        .or_else(|| {
-            let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
-            passwd.lines().find_map(|l| {
-                let f: Vec<&str> = l.split(':').collect();
-                (f.get(2).and_then(|u| u.parse::<u32>().ok()) == Some(uid))
-                    .then(|| f.first().map(|s| (*s).to_owned()))?
-            })
-        })?;
+    let user_name = user_name_of(uid)?;
     let shell = std::env::var("SHELL")
         .ok()
         .and_then(|s| s.rsplit('/').next().map(str::to_owned))
@@ -116,4 +105,26 @@ pub fn gather_host(
         selinux_sys: Path::new("/sys/fs/selinux").exists(),
         keep_id,
     })
+}
+
+/// The user's login name: `USER`, `LOGNAME`, or the passwd entry of the user running this.
+fn user_name_of(uid: u32) -> Option<String> {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("LOGNAME"))
+        .ok()
+        .filter(|u| !u.is_empty())
+        .or_else(|| {
+            let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
+            passwd.lines().find_map(|l| {
+                let f: Vec<&str> = l.split(':').collect();
+                (f.get(2).and_then(|u| u.parse::<u32>().ok()) == Some(uid))
+                    .then(|| f.first().map(|s| (*s).to_owned()))?
+            })
+        })
+}
+
+/// The user's login name, as [`gather_host`] reads it.
+#[must_use]
+pub fn user_name() -> Option<String> {
+    user_name_of(std::fs::metadata("/proc/self").ok()?.uid())
 }

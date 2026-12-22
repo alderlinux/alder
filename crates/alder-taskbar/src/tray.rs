@@ -12,6 +12,9 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 
+/// The size of an item's picture in the popover, in logical pixels.
+const SIZE: i32 = 20;
+
 /// Make `chevron` the tray's button: hidden until an item is visible, then a popover of icons.
 pub fn wire(chevron: &gtk::Button) {
     let popover = gtk::Popover::new();
@@ -71,7 +74,7 @@ fn item_button(item: &Rc<Item>, popover: &gtk::Popover) -> gtk::Button {
     let data = item.data();
     let b = gtk::Button::new();
     b.add_css_class("tray-item");
-    b.set_child(Some(&icon(&data.icon, 20)));
+    b.set_child(Some(&icon(&data.icon, SIZE)));
     let tip = if data.title.is_empty() {
         &data.id
     } else {
@@ -182,7 +185,7 @@ fn make_icon(icon: &Icon) -> gtk::Image {
     if let (Some(t), false) = (&theme, icon.theme_path.is_empty()) {
         t.add_search_path(&icon.theme_path);
     }
-    if icon.name.starts_with('/') {
+    if icon.name.starts_with('/') && std::path::Path::new(&icon.name).is_file() {
         return gtk::Image::from_file(&icon.name);
     }
     if !icon.name.is_empty() && theme.as_ref().is_some_and(|t| t.has_icon(&icon.name)) {
@@ -200,5 +203,5 @@ fn make_icon(icon: &Icon) -> gtk::Image {
         );
         return gtk::Image::from_paintable(Some(&tex));
     }
-    gtk::Image::from_icon_name("application-x-executable-symbolic")
+    crate::bar::glyph("app-window", SIZE)
 }

@@ -5,10 +5,12 @@
 
 mod chrome;
 mod commands;
+mod files;
 mod find;
 mod focus;
 mod guides;
 mod outline;
+mod persist;
 mod preview;
 mod window;
 
@@ -17,9 +19,10 @@ use alder_ui::AppScheme;
 use libadwaita as adw;
 use libadwaita::glib::ExitCode;
 use libadwaita::prelude::*;
+use std::{cell::RefCell, rc::Rc};
 
 const APP_ID: &str = "dev.alderlinux.Editor";
-const USAGE: &str = "usage: alder-editor [--scheme system|light|dark]";
+const USAGE: &str = "usage: alder-editor [--scheme system|light|dark] [FILE...]";
 
 /// What the command line asked for.
 struct Options {
@@ -46,6 +49,7 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         | model::Command::Write { .. }
         | model::Command::Keep(..)
         | model::Command::Reload(..)
+        | model::Command::DropDraft(_)
         | model::Command::IdExhausted => {
             return Err("unexpected command at startup".into());
         }
@@ -69,6 +73,7 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
 
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut scheme = AppScheme::System;
+    let mut positional = false;
     #[cfg(feature = "fixture")]
     let mut fixture = None;
     let mut it = args.iter();
@@ -91,9 +96,17 @@ fn parse(args: &[String]) -> Result<Options, String> {
             }
             // The bus starts the app with this; GApplication reads it, not us.
             "--gapplication-service" => {}
+            // Files are GApplication's: it opens them here or in the running Editor.
+            other if !other.starts_with('-') || other == "-" => positional = true,
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
+    #[cfg(feature = "fixture")]
+    if fixture.is_some() && positional {
+        return Err("files cannot be combined with --fixture".into());
+    }
+    #[cfg(not(feature = "fixture"))]
+    let _ = positional;
     #[cfg(feature = "fixture")]
     if let Some(name) = fixture {
         let input = model::fixtures::fixture(name)
@@ -108,6 +121,22 @@ fn parse(args: &[String]) -> Result<Options, String> {
         return Ok(options);
     }
     prepare(model::State::default(), scheme)
+}
+
+/// The arguments that are files: everything that is not an option or an option's value.
+fn files(args: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--scheme" | "--fixture" => {
+                it.next();
+            }
+            other if other.starts_with('-') && other != "-" => (),
+            other => found.push(other.to_owned()),
+        }
+    }
+    found
 }
 
 fn main() -> ExitCode {
@@ -126,11 +155,16 @@ fn main() -> ExitCode {
         }
     };
 
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(adw::gio::ApplicationFlags::HANDLES_OPEN)
+        .build();
     #[cfg(feature = "fixture")]
     if options.fixture_text.is_some() {
-        app.set_flags(adw::gio::ApplicationFlags::NON_UNIQUE);
+        app.set_flags(app.flags() | adw::gio::ApplicationFlags::NON_UNIQUE);
     }
+    let driver: Rc<RefCell<Option<Rc<window::Window>>>> = Rc::default();
+    let slot = driver.clone();
     app.connect_activate(move |app| {
         if let Some(window) = app.active_window() {
             window.present();
@@ -140,18 +174,35 @@ fn main() -> ExitCode {
         alder_ui::install_app_stylesheet(options.scheme);
         #[cfg(any(debug_assertions, feature = "fixture"))]
         alder_ui::widgets::register_dev_icons();
-        if let Err(error) = window::present(app, &options) {
-            tracing::error!(%error, "cannot open Editor");
+        match window::present(app, &options) {
+            Ok(window) => *slot.borrow_mut() = Some(window),
+            Err(error) => tracing::error!(%error, "cannot open Editor"),
+        }
+    });
+    app.connect_open(move |app, files, _| {
+        if driver.borrow().is_none() {
+            app.activate();
+        }
+        let Some(window) = driver.borrow().clone() else {
+            return;
+        };
+        let paths: Vec<_> = files.iter().filter_map(|f| f.path()).collect();
+        if paths.len() != files.len() {
+            tracing::warn!("only local files can be opened");
+        }
+        window.open_paths(&paths);
+        if let Some(window) = app.active_window() {
+            window.present();
         }
     });
     // The arguments are ours; GApplication is only told the bus-activation flag.
     let service = args.iter().any(|a| a == "--gapplication-service");
-    let run_args: &[&str] = if service {
-        &["alder-editor", "--gapplication-service"]
-    } else {
-        &["alder-editor"]
-    };
-    app.run_with_args(run_args)
+    let mut run_args = vec!["alder-editor".to_owned()];
+    if service {
+        run_args.push("--gapplication-service".into());
+    }
+    run_args.extend(files(&args));
+    app.run_with_args(&run_args)
 }
 
 #[cfg(test)]
@@ -203,6 +254,26 @@ mod tests {
     #[test]
     fn regular_build_refuses_the_fixture_flag() {
         assert!(parse(&args(&["--fixture", "empty"])).is_err());
+    }
+
+    #[test]
+    fn files_are_the_arguments_that_are_not_options() {
+        let list = args(&[
+            "--scheme",
+            "dark",
+            "a.txt",
+            "--gapplication-service",
+            "/tmp/b.md",
+        ]);
+        assert!(parse(&list).is_ok());
+        assert_eq!(files(&list), ["a.txt", "/tmp/b.md"]);
+        assert!(files(&[]).is_empty());
+    }
+
+    #[cfg(feature = "fixture")]
+    #[test]
+    fn files_and_a_fixture_do_not_mix() {
+        assert!(parse(&args(&["--fixture", "empty", "a.txt"])).is_err());
     }
 
     #[test]

@@ -38,6 +38,7 @@ use crate::{
     WriteMode,
 };
 
+mod copy;
 mod devs;
 mod net;
 
@@ -233,6 +234,8 @@ pub struct MemFs {
     /// until `sync` names them (which also makes their containing folders durable).
     volatile: std::collections::BTreeSet<Path>,
     net: Net,
+    /// The most bytes any copy held at once (see [`MemFs::largest_copy_chunk`]).
+    largest_chunk: u64,
 }
 
 impl Default for MemFs {
@@ -255,6 +258,7 @@ impl Default for MemFs {
             unsynced: std::collections::BTreeSet::new(),
             volatile: std::collections::BTreeSet::new(),
             net: Net::default(),
+            largest_chunk: 0,
         }
     }
 }
@@ -283,6 +287,12 @@ impl MemFs {
     /// The filesystem's logical clock: the time the next effect will carry, less one.
     pub fn clock(&self) -> Mtime {
         self.clock
+    }
+
+    /// The exact mode bits of the entry at `path` (permissions and set-id bits), for tests that
+    /// state what a write keeps. `None` if nothing is there.
+    pub fn mode_of(&self, path: &Path) -> Option<u32> {
+        self.nodes.get(path).map(|n| n.meta.mode)
     }
 
     pub fn set_clock(&mut self, now: Mtime) {
@@ -578,6 +588,31 @@ impl Tree for MemFs {
             Change::Appeared { path, stamp }
         });
         Ok(stamp)
+    }
+
+    fn create_like(&mut self, path: &Path, data: &[u8], like: &Path) -> Result<Stamp, FsError> {
+        self.guard(path)?;
+        self.guard(like)?;
+        let model = self.file(like)?.meta.clone();
+        // The file is made private and given the model's mode in one effect: there is no
+        // state in which it holds bytes and is wider than the model.
+        let stamp = self.write(path, data, WriteMode::CreateNew)?;
+        if let Some(node) = self.nodes.get_mut(path) {
+            node.meta.mode = model.mode;
+            node.meta.group = model.group;
+            node.meta.mime = model.mime;
+        }
+        Ok(stamp)
+    }
+
+    fn copy(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        replace: bool,
+        progress: &mut dyn FnMut(Size) -> bool,
+    ) -> Result<Stamp, FsError> {
+        self.copy_streaming(from, to, replace, progress)
     }
 
     fn sync(&mut self, path: &Path) -> Result<(), FsError> {
@@ -1188,6 +1223,19 @@ impl MemFsBuilder {
         self.step(|fs| Self::insert_leaf(fs, &Self::parse(path)?, EntryKind::File, spec))
     }
 
+    /// A symbolic link entry pointing at `target` (the ports never follow it), and any missing
+    /// folders above it. [`link`](MemFsBuilder::link) makes one with an empty target.
+    pub fn link_to(self, path: &str, target: &str) -> Self {
+        self.step(|fs| {
+            Self::insert_leaf(
+                fs,
+                &Self::parse(path)?,
+                EntryKind::Link,
+                FileSpec::text(target),
+            )
+        })
+    }
+
     /// A symbolic link entry (the ports never follow it), and any missing folders above it.
     pub fn link(self, path: &str) -> Self {
         self.step(|fs| {
@@ -1275,6 +1323,11 @@ impl MemFsBuilder {
             node.meta.mode = permissions.apply_to(node.meta.mode, is_folder);
             Ok(())
         })
+    }
+
+    /// Gives the entry at `path` this exact mode (permission and set-id bits).
+    pub fn mode(self, path: &str, mode: u32) -> Self {
+        self.meta(path, |m| m.mode = mode & crate::details::MODE_MASK)
     }
 
     /// Makes a folder a place nothing can be created in, as a phone or an archive is.

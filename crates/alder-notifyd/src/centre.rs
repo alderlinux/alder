@@ -23,7 +23,7 @@ use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-use crate::toasts::icon;
+use crate::toasts::{glyph, icon, icon_button};
 use crate::{Shared, dismiss, emit_action, emit_reply, wall_secs};
 
 pub struct Centre {
@@ -250,9 +250,7 @@ impl Centre {
         let dnd = gtk::ToggleButton::new();
         dnd.add_css_class("nc-pill");
         let dnd_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        dnd_row.append(&gtk::Image::from_icon_name(
-            "notifications-disabled-symbolic",
-        ));
+        dnd_row.append(&glyph("bell-off-symbolic"));
         dnd_row.append(&gtk::Label::new(Some("Do not disturb")));
         dnd.set_child(Some(&dnd_row));
         dnd.set_active(model.do_not_disturb());
@@ -307,7 +305,7 @@ impl Centre {
             let b = gtk::Button::new();
             b.add_css_class("nc-link");
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            row.append(&gtk::Image::from_icon_name("document-open-recent-symbolic"));
+            row.append(&glyph("history-symbolic"));
             row.append(&gtk::Label::new(Some(&format!(
                 "Earlier \u{b7} {}",
                 earlier.len()
@@ -326,9 +324,7 @@ impl Centre {
         let settings = gtk::Button::new();
         settings.add_css_class("nc-link");
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        row.append(&gtk::Image::from_icon_name(
-            "preferences-system-notifications-symbolic",
-        ));
+        row.append(&glyph("settings-symbolic"));
         row.append(&gtk::Label::new(Some("Notification settings")));
         settings.set_child(Some(&row));
         settings.connect_clicked(|_| open_notification_settings());
@@ -370,7 +366,7 @@ impl Centre {
         label.set_xalign(0.0);
         label.set_hexpand(true);
         bar.append(&label);
-        for (icon_name, delta) in [("go-up-symbolic", -1), ("go-down-symbolic", 1)] {
+        for (icon_name, delta) in [("chevron-up-symbolic", -1), ("chevron-down-symbolic", 1)] {
             let b = gtk::Button::from_icon_name(icon_name);
             b.add_css_class("nc-nav");
             b.set_tooltip_text(Some(if delta < 0 {
@@ -485,7 +481,7 @@ fn quiet_row(n: &Notification, age: u64, shared: &Shared) -> gtk::Widget {
 }
 
 fn dismiss_button(n: &Notification, shared: &Shared) -> gtk::Button {
-    let close = gtk::Button::from_icon_name("window-close-symbolic");
+    let close = icon_button("x-symbolic", 13);
     close.add_css_class("nc-x");
     close.set_valign(gtk::Align::Start);
     close.set_tooltip_text(Some("Dismiss"));
@@ -547,7 +543,7 @@ fn item(n: &Notification, shared: &Shared) -> gtk::Widget {
         entry.add_css_class("nc-reply");
         entry.set_placeholder_text(Some("Reply\u{2026}"));
         entry.set_hexpand(true);
-        let send = gtk::Button::from_icon_name("mail-send-symbolic");
+        let send = icon_button("send-symbolic", 14);
         send.add_css_class("nc-send");
         send.set_tooltip_text(Some("Send"));
         let go = {

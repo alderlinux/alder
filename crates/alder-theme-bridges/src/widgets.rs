@@ -261,7 +261,7 @@ button.alder-row.on { background: $accent-soft; color: $accent-text; font-weight
 button.alder-row.on image.alder-icon { color: $accent-text; }
 button.alder-row.disabled { opacity: 0.5; }
 button.alder-row:focus-visible, button.alder-tool:focus-visible, button.alder-crumb:focus-visible,
-button.alder-wc:focus-visible { outline: 2px solid $accent; outline-offset: -2px; }
+button.alder-wc:focus-visible, button.alder-btn:focus-visible { outline: 2px solid $accent; outline-offset: -2px; }
 .alder-row .alder-badge { min-width: 18px; min-height: 18px; padding: 0 5px; border-radius: 9px;
   background: $fill-3; color: $ink-2; font-size: $fs-caption; font-weight: 620; }
 .alder-row .alder-dot { min-width: 8px; min-height: 8px; border-radius: $r-pill; background: $ink-3; }

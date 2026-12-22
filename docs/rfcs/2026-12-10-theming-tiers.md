@@ -2,7 +2,7 @@
 rfc: "2026-12-10-theming-tiers"
 title: "Theming tiers and theme bridges: one look across toolkits"
 status: draft
-implementation: not-started
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-10
 updated: 2026-12-12

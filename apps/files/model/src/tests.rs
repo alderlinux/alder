@@ -21,7 +21,7 @@ fn list(command: Command) -> TestResult<(RequestId, Path)> {
 
 #[test]
 fn the_empty_model_says_no_folder_is_open() -> TestResult {
-    let WindowView::Empty(v) = view(&fixtures::empty())? else {
+    let WindowView::Empty(v) = view(&fixtures::no_folder())? else {
         return Err("expected empty".into());
     };
     assert_eq!(v.title.as_str(), "No folder open");
@@ -32,8 +32,8 @@ fn the_empty_model_says_no_folder_is_open() -> TestResult {
 
 #[test]
 fn starting_changes_nothing_and_asks_for_nothing() {
-    let (next, command) = step(fixtures::empty(), Event::Started);
-    assert_eq!(next, fixtures::empty());
+    let (next, command) = step(fixtures::no_folder(), Event::Started);
+    assert_eq!(next, fixtures::no_folder());
     assert_eq!(command, Command::None);
 }
 
@@ -362,7 +362,7 @@ fn home_controls_expose_only_the_fixture_destinations() -> TestResult {
     let [trash] = controls.foot.sections() else {
         return Err("expected pinned Trash".into());
     };
-    assert!(matches!(trash.rows.as_slice(), [row] if row.id.as_str() == "trash" && !row.enabled));
+    assert!(matches!(trash.rows.as_slice(), [row] if row.id.as_str() == "trash" && row.enabled));
     for tool in controls
         .header
         .leading
@@ -1213,5 +1213,353 @@ fn same_path_tabs_reject_old_listings_watches_projects_and_doors() -> TestResult
     ] {
         assert_eq!(step(closed.clone(), event), (closed.clone(), Command::None));
     }
+    Ok(())
+}
+
+fn show(paths: &[&str]) -> alder_apps::door::FilesDoor {
+    alder_apps::door::FilesDoor::Show(paths.iter().map(std::path::PathBuf::from).collect())
+}
+
+fn names(state: &State) -> Vec<&str> {
+    state.selection().iter().map(|k| k.name.as_str()).collect()
+}
+
+#[test]
+fn a_door_groups_items_by_folder_and_refuses_what_it_cannot_read() -> TestResult {
+    use crate::show::{Reveal, plan};
+    let at = |folder: &str, list: &[&str]| -> TestResult<Reveal> {
+        Ok(Reveal {
+            folder: Path::parse(folder)?,
+            names: list
+                .iter()
+                .map(|n| Name::new(n))
+                .collect::<Result<_, _>>()?,
+        })
+    };
+    let got = plan(&show(&[
+        "/home/rowan/todo.txt",
+        "/home/rowan/Documents/a.txt",
+        "/home/rowan/keymap.svg",
+        "/home/rowan/todo.txt",
+        "/",
+    ]));
+    assert_eq!(got.refused, 0);
+    assert_eq!(
+        got.requests,
+        [
+            at("/home/rowan", &["todo.txt", "keymap.svg"])?,
+            at("/home/rowan/Documents", &["a.txt"])?,
+            at("/", &[])?,
+        ]
+    );
+    // Relative, unnormalised and non-UTF-8 locations are counted and ignored, never guessed at.
+    let bad = plan(&show(&["todo.txt", "/a/../b", "/a//b", "", "/ok/item"]));
+    assert_eq!(bad.refused, 4);
+    assert_eq!(bad.requests, [at("/ok", &["item"])?]);
+    let raw = std::path::PathBuf::from(
+        <std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(vec![b'/', 0xff]),
+    );
+    assert_eq!(
+        plan(&alder_apps::door::FilesDoor::Show(vec![raw])).refused,
+        1
+    );
+    // Opening a folder selects nothing; showing nothing opens nothing.
+    let open = plan(&alder_apps::door::FilesDoor::Open("/home/rowan".into()));
+    assert_eq!(open.requests, [at("/home/rowan", &[])?]);
+    assert_eq!(plan(&show(&[])), crate::show::Plan::default());
+    let relative = plan(&alder_apps::door::FilesDoor::Open("rowan".into()));
+    assert_eq!((relative.refused, relative.requests.len()), (1, 0));
+    Ok(())
+}
+
+#[test]
+fn showing_items_selects_and_scrolls_to_them_and_never_activates() -> TestResult {
+    let (home, tree) = fixtures::home()?;
+    let (state, cmd) = step(
+        home,
+        Event::Door(show(&["/home/rowan/todo.txt", "/home/rowan/Pictures"])),
+    );
+    let (id, folder) = list(cmd)?;
+    assert_eq!(folder, Path::parse("/home/rowan")?);
+    // The names wait for the listing: nothing is selected against an empty one.
+    assert!(state.selection().is_empty() && state.scroll_anchor().is_none());
+    let (state, cmd) = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
+    );
+    assert_eq!(cmd, Command::None);
+    assert_eq!(names(&state), ["Pictures", "todo.txt"]);
+    let anchor = state.scroll_anchor().ok_or("no scroll")?;
+    assert_eq!(anchor.fraction, alder_view::Permille::ZERO);
+    assert!(state.selection().contains(&anchor.entry));
+    // A refresh keeps the selection and does not reveal again.
+    let (state, cmd) = step(state, Event::GoTo(folder.clone()));
+    let (id, _) = list(cmd)?;
+    let state = step(state, Event::Select(Vec::new())).0;
+    let state = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
+    )
+    .0;
+    assert!(state.selection().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_missing_item_opens_its_folder_and_selects_nothing() -> TestResult {
+    let (home, tree) = fixtures::home()?;
+    let (state, cmd) = step(home, Event::Door(show(&["/home/rowan/gone.txt"])));
+    let (id, folder) = list(cmd)?;
+    let (state, _) = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
+    );
+    assert!(state.selection().is_empty() && state.scroll_anchor().is_none());
+    // A name from another folder is not matched here.
+    let (state, cmd) = step(
+        state,
+        Event::Door(show(&["/home/rowan/Documents/todo.txt"])),
+    );
+    let (id, folder) = list(cmd)?;
+    assert_eq!(folder, Path::parse("/home/rowan/Documents")?);
+    let (state, _) = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
+    );
+    assert!(state.selection().is_empty());
+    Ok(())
+}
+
+#[test]
+fn several_folders_make_tabs_and_each_selects_only_in_its_own_listing() -> TestResult {
+    let (home, tree) = fixtures::home()?;
+    let first = home.active_tab();
+    let (state, cmd) = step(
+        home,
+        Event::Door(show(&[
+            "/home/rowan/Documents/x",
+            "/home/rowan/todo.txt",
+            "/home/rowan/Downloads/y",
+        ])),
+    );
+    let (id, folder) = list(cmd)?;
+    assert_eq!(folder, Path::parse("/home/rowan/Documents")?);
+    assert_eq!(state.parked.len(), 3);
+    assert!(state.parked.contains_key(&first));
+    let shown = state.active_tab();
+    // Only the foreground tab lists. A late reply for another request changes nothing.
+    let late = Event::Listed(RequestId(id.0 - 1), Ok(Listing::default()));
+    assert_eq!(step(state.clone(), late), (state.clone(), Command::None));
+    let (state, _) = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
+    );
+    assert!(state.selection().is_empty());
+    let second = state
+        .parked
+        .keys()
+        .copied()
+        .find(|t| *t > shown)
+        .ok_or("no second tab")?;
+    let (state, cmd) = step(state, Event::FocusTab(second));
+    let (id, folder) = list(cmd)?;
+    assert_eq!(folder, Path::parse("/home/rowan")?);
+    let (state, _) = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
+    );
+    assert_eq!(names(&state), ["todo.txt"]);
+    Ok(())
+}
+
+#[test]
+fn navigating_before_the_listing_arrives_drops_the_pending_selection() -> TestResult {
+    let (home, tree) = fixtures::home()?;
+    let (state, cmd) = step(home, Event::Door(show(&["/home/rowan/todo.txt"])));
+    let (old, folder) = list(cmd)?;
+    let (state, cmd) = step(state, Event::GoTo(Path::parse("/home/rowan/Documents")?));
+    let (id, docs) = list(cmd)?;
+    let stale = Event::Listed(old, Ok(fixtures::listing(&tree, &folder)?));
+    assert_eq!(step(state.clone(), stale), (state.clone(), Command::None));
+    let (state, _) = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &docs)?)),
+    );
+    assert!(state.selection().is_empty());
+    let (state, cmd) = step(state, Event::Back);
+    let (id, folder) = list(cmd)?;
+    let (state, _) = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
+    );
+    assert!(state.selection().is_empty(), "Back must not reveal again");
+    // A failed listing drops them too.
+    let (state, _) = step(state, Event::Door(show(&["/home/rowan/todo.txt"])));
+    let id = state.request();
+    let (state, _) = step(state, Event::Listed(id, Err(FsError::Io)));
+    assert!(state.selection().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_folder_door_opens_a_tab_without_selecting() -> TestResult {
+    let (home, tree) = fixtures::home()?;
+    let door = alder_apps::door::FilesDoor::Open("/home/rowan/Documents".into());
+    let (state, cmd) = step(home, Event::Door(door));
+    let (id, folder) = list(cmd)?;
+    let (state, _) = step(
+        state,
+        Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
+    );
+    assert_eq!(state.current(), Some(&folder));
+    assert!(state.selection().is_empty());
+    // Nothing usable, or no items: no command and no new tab.
+    for door in [
+        show(&[]),
+        show(&["relative"]),
+        alder_apps::door::FilesDoor::Open("x".into()),
+    ] {
+        assert_eq!(
+            step(state.clone(), Event::Door(door)),
+            (state.clone(), Command::None)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn bookmarks_have_a_section_and_a_missing_one_says_so_and_still_goes_there() -> TestResult {
+    use crate::bookmarks::BookmarkFile;
+    let (home, _) = fixtures::home()?;
+    let file = BookmarkFile::parse(
+        "file:///work/Taxes%202026\nsftp://pi.local/x Pi\nfile:///mnt/stick Kingston\n",
+    );
+    let marks = file.resolve(|p| p != &Path::parse("/mnt/stick").unwrap_or_default());
+    let (state, _) = step(home, Event::BookmarksChanged(marks));
+    let controls = controls_for(&state)?;
+    let sections = controls.places.sections();
+    let section = sections
+        .iter()
+        .find(|s| {
+            s.heading
+                .as_ref()
+                .is_some_and(|h| h.as_str() == "Bookmarks")
+        })
+        .ok_or("no Bookmarks section")?;
+    let titles: Vec<_> = section.rows.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(titles, ["Taxes 2026", "Kingston"]);
+    let [there, gone] = section.rows.as_slice() else {
+        return Err("two rows".into());
+    };
+    assert!(there.enabled && gone.enabled);
+    assert_eq!(there.trailing, Trailing::None);
+    assert_eq!(gone.trailing, Trailing::Text(Text::new("Not found")));
+    assert!(gone.label.as_str().contains("not found"));
+    assert_eq!(
+        controls.place(&gone.id),
+        Some(Event::GoTo(Path::parse("/mnt/stick")?))
+    );
+    Ok(())
+}
+
+#[test]
+fn no_bookmarks_no_section_and_the_command_exists() -> TestResult {
+    let (home, _) = fixtures::home()?;
+    let controls = controls_for(&home)?;
+    assert!(
+        controls
+            .places
+            .sections()
+            .iter()
+            .all(|s| s.heading.as_ref().is_none_or(|h| h.as_str() != "Bookmarks"))
+    );
+    let id = alder_command::CommandId::new(controls::BOOKMARK_TOGGLE)?;
+    assert!(controls.keys.table().get(&id).is_some());
+    Ok(())
+}
+
+fn volume(
+    id: u64,
+    label: &str,
+    mount: &str,
+    free: u64,
+    total: u64,
+) -> TestResult<alder_fileops::Volume> {
+    Ok(alder_fileops::Volume {
+        id: alder_fileops::VolumeId::new(id),
+        label: alder_fileops::Name::new(label)?,
+        mount: Path::parse(mount)?,
+        total: alder_fileops::Size::new(total),
+        free: alder_fileops::Size::new(free),
+        ejectable: false,
+    })
+}
+
+/// The mounts of an installed bootc system, as the walk in #1270 saw them.
+fn bootc_mounts() -> TestResult<Vec<alder_fileops::Volume>> {
+    let gb = 1_000_000_000;
+    Ok(vec![
+        volume(1, "Filesystem root", "/", 0, 31_700_000)?,
+        volume(2, "sysroot", "/sysroot", 56 * gb, 65 * gb)?,
+        volume(3, "etc", "/etc", 56 * gb, 65 * gb)?,
+        volume(4, "var", "/var", 56 * gb, 65 * gb)?,
+        volume(5, "home", "/var/home", 56 * gb, 65 * gb)?,
+        volume(6, "boot", "/boot", 2 * gb, 3 * gb)?,
+        volume(7, "efi", "/boot/efi", 620_000_000, 629_000_000)?,
+    ])
+}
+
+#[test]
+fn a_bootc_systems_plumbing_mounts_are_not_devices() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    state.places.volumes = bootc_mounts()?;
+    let v = browser(&state)?;
+    let devices = v
+        .sidebar
+        .sections()
+        .iter()
+        .find(|s| s.heading.as_ref().is_some_and(|h| h.as_str() == "Devices"))
+        .ok_or("no Devices section")?;
+    let titles: Vec<&str> = devices.rows.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(titles, ["home"]);
+    Ok(())
+}
+
+#[test]
+fn an_ordinary_systems_root_and_a_usb_stick_stay_devices() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    let mut usb = volume(9, "KINGSTON", "/run/media/u/KINGSTON", 1, 2)?;
+    usb.ejectable = true;
+    state.places.volumes = vec![volume(1, "Laptop", "/", 1, 2)?, usb];
+    let v = browser(&state)?;
+    let devices = v
+        .sidebar
+        .sections()
+        .iter()
+        .find(|s| s.heading.as_ref().is_some_and(|h| h.as_str() == "Devices"))
+        .ok_or("no Devices section")?;
+    assert_eq!(devices.rows.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn free_space_is_the_volume_holding_the_resolved_folder() -> TestResult {
+    let (mut state, _) = fixtures::home()?;
+    state.places.volumes = bootc_mounts()?;
+    // `/home/...` is a symlink into `/var/home`: without the resolved path it matches `/`.
+    state.listing.real = Some(Path::parse("/var/home/tester/Downloads")?);
+    let v = browser(&state)?;
+    assert!(
+        v.status.to_string().ends_with("· 56 GB free of 65 GB"),
+        "{}",
+        v.status
+    );
+    state.listing.real = None;
+    assert!(
+        browser(&state)?
+            .status
+            .to_string()
+            .contains("0 B free of 31.7 MB")
+    );
     Ok(())
 }

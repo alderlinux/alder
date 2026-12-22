@@ -15,3 +15,4 @@
 | [RFCs](rfcs/README.md) | The decisions that are costly to reverse, one record each. |
 | [Design](../design/README.md) | The design language, the tokens and the mockups. |
 | [Image](../image/README.md) | The recipe for the operating system image and what has been checked. |
+| [Redistribution](redistribution.md) | What the image and the installer ISO make Alder a distributor of, on what terms, and the decisions waiting for the owner. |

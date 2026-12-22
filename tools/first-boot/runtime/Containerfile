@@ -6,10 +6,51 @@ FROM quay.io/fedora/fedora-bootc:45
 RUN dnf -y install anaconda anaconda-install-img-deps anaconda-dracut \
     dracut-live dracut-config-generic dracut-network net-tools plymouth \
     cockpit-ws cockpit-bridge anaconda-webui \
-    firefox gnome-kiosk mesa-dri-drivers default-fonts-core-sans \
+    firefox gnome-kiosk mesa-dri-drivers default-fonts-core-sans default-fonts-ar \
     grub2-efi-x64-cdboot grub2-pc-modules grub2-tools-extra \
     xorrisofs squashfs-tools isomd5sum podman python-unversioned-command \
     && dnf clean all
+
+# The installer presents itself as Alder, not Fedora (#1194; Fedora's trademark guidelines).
+# Fedora's release and logo packages go for the generic ones Fedora publishes for derived
+# systems (no Fedora mark in them); --allowerasing also removes the console banner package that
+# prints "Fedora". The profile stays Fedora's (`inst.profile=fedora` in iso.yaml), so the machine
+# fields below keep ID=fedora and VERSION_ID=45: only what a screen can show changes. WebUI reads
+# NAME and PRETTY_NAME from the live /etc/os-release; Anaconda and its dracut module read the
+# product from /.buildstamp, so it is written for both the live root and the initramfs (the dracut
+# step below installs it). IsFinal=False is true and keeps the pre-release warning.
+RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all; \
+    ! rpm -q fedora-logos fedora-release fedora-release-common fedora-release-identity-basic; \
+    printf '%s\n' \
+      'NAME="Alder Linux"' 'VERSION="26.12 (development)"' 'ID=fedora' 'ID_LIKE=fedora' \
+      'VERSION_ID=45' 'PRETTY_NAME="Alder Linux 26.12 (development)"' 'ANSI_COLOR="38;2;184;92;42"' \
+      'HOME_URL="https://alderlinux.dev"' 'SUPPORT_URL="https://github.com/alderlinux/alder/issues"' \
+      'BUG_REPORT_URL="https://github.com/alderlinux/alder/issues"' 'DEFAULT_HOSTNAME=alder' \
+      > /usr/lib/os-release; \
+    printf '%s\n' '[Main]' 'Product=Alder Linux' 'Version=26.12' \
+      'BugURL=https://github.com/alderlinux/alder/issues' 'IsFinal=False' 'UUID=alder-installer' \
+      > /.buildstamp
+
+# The WebUI's success screen sends people to Fedora's Anaconda discussion tag, as a link and a QR
+# code (#1271). Both go to Alder's issue tracker instead: the URL in the bundle (and its source map)
+# is replaced, and the QR code is an SVG of the same URL (made with qrencode 4.1.1, decoded with zbar).
+COPY qr-code-feedback.svg /usr/share/cockpit/anaconda-webui/qr-code-feedback.svg
+RUN set -eu; cd /usr/share/cockpit/anaconda-webui; \
+    old=https://discussion.fedoraproject.org/tag/anaconda; new=https://github.com/alderlinux/alder/issues; \
+    zcat index.js.gz | sed "s|$old|$new|g" | gzip -9n > index.js.gz.new; mv index.js.gz.new index.js.gz; \
+    sed -i "s|$old|$new|g" index.js.map; \
+    zcat index.js.gz | grep -qF "$new"; \
+    ! grep -rIlF discussion.fedoraproject.org .
+
+# The installed machine's update origin must enforce the signature policy that the image ships
+# (#1154, #74). Anaconda runs `bootc install to-filesystem --source-imgref=...` from this runtime and
+# not from the payload, so bootc reads its install configuration here, and Anaconda passes no
+# --enforce-container-sigpolicy. With this drop-in the origin is recorded as
+# `ostree-image-signed:docker://...`, and `bootc upgrade` on the installed machine then follows the
+# payload's /usr/share/containers/policy.json. (A file, not a COPY: the runtime's context is fixed.)
+RUN mkdir -p /usr/lib/bootc/install \
+    && printf '%s\n' '[install]' 'enforce-container-sigpolicy = true' \
+       > /usr/lib/bootc/install/50-alder-sigpolicy.toml
 
 COPY iso.yaml /usr/lib/image-builder/bootc/iso.yaml
 COPY interactive-defaults.ks /usr/share/anaconda/interactive-defaults.ks
@@ -37,6 +78,17 @@ RUN set -eu; \
     set -- /usr/lib/modules/*/vmlinuz; test "$#" = 1; test -s "$1"; \
     modules=${1%/*}; kernel=${modules##*/}; mkdir -p "$(realpath /root)"; \
     DRACUT_NO_XATTR=1 dracut --force --zstd --reproducible --no-hostonly \
-      --add 'anaconda dmsquash-live' "$modules/initramfs.img" "$kernel"; \
+      --add 'anaconda dmsquash-live' --install /.buildstamp "$modules/initramfs.img" "$kernel"; \
+    lsinitrd "$modules/initramfs.img" | grep -q ' \.buildstamp$'; \
+    lsinitrd -f usr/lib/initrd-release "$modules/initramfs.img" | grep -q '^NAME="Alder Linux"'; \
     lsinitrd -m "$modules/initramfs.img" > /tmp/modules; \
     grep -x anaconda /tmp/modules; grep -x dmsquash-live /tmp/modules; rm /tmp/modules
+
+# Live environment only. Keep staging off the writable live root overlay.
+COPY var-tmp.mount /usr/lib/systemd/system/var-tmp.mount
+RUN set -eu; \
+    test ! -L /var/tmp; mkdir -p /var/tmp; \
+    test -z "$(ls -A /var/tmp)"; \
+    chmod 0644 /usr/lib/systemd/system/var-tmp.mount; \
+    mkdir -p /usr/lib/systemd/system/local-fs.target.requires; \
+    ln -s ../var-tmp.mount /usr/lib/systemd/system/local-fs.target.requires/var-tmp.mount

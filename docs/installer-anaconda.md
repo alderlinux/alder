@@ -43,9 +43,42 @@ Booted the unmodified base through a fresh 120 GiB qcow2 overlay on QEMU 10.2.1/
 
 **Why not Titanoboa first?** [Bluefin's workflow][bluefin] pins [Titanoboa][titan] to assemble live media. Its [non-LTS Anaconda hook][hook] hides accounts, uses `ostreecontainer` from local storage with signature verification disabled, then switches to a registry in `%post`. Image Builder's native `bootc` example avoids that extra switch. Don't copy Bluefin's trust settings.
 
+## Built in CI, from a signed digest (#1241)
+
+For the public pre-alpha ISO (#158) the media is built by [`iso.yml`](../.github/workflows/iso.yml) on `main`, not on a workstation. It starts after `publish image` succeeded (or by hand: `gh workflow run "installer ISO" --ref main [-f digest=sha256:<digest>]`), and:
+
+1. takes the digest `:testing` carries after `publish.yml` ran (a manual run takes a digest you name), and **verifies its signature with the pinned identity before building** (a wrong identity must fail);
+2. copies that digest into the builder's store under the name the defaults expect, builds the [runtime](../tools/first-boot/runtime/Containerfile), and runs Image Builder 92 (pinned by digest) with `generic-iso`, as in the recipe above;
+3. mounts the finished ISO and checks that the live root's image store holds the original manifest, byte for byte, with the digest it started from ([`embedded.py`](../tools/first-boot/embedded.py) is not used: it rejects the additional image store that Image Builder 92 configures, and is not loosened here);
+4. writes `SHA256SUMS` and `manifest.json` (name, version, architecture, size, SHA-256, payload digest and commit, builder inputs, run) and signs both keylessly with `cosign sign-blob`; the certificate names `iso.yml@refs/heads/main` and the commit the run used.
+
+The run keeps `alder-iso` (the ISO) for 7 days and `alder-iso-verification` (the checksum, the manifest and their `*.sigstore.json` bundles) for 30. Verify with:
+
+```sh
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/alderlinux/alder/.github/workflows/iso.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+The workflow has no credential but `GITHUB_TOKEN` (read the package, sign) and uploads nothing outside the run. Not covered by it: that the ISO installs or boots (#1104, #1105), the installer's own labels (the menu entry and ISO label still say "private rehearsal", #1194), the runtime's Fedora base (`fedora-bootc:45`, a mutable tag; its digest is recorded in the manifest) and the runtime's RPMs, which are fetched at build time and not frozen.
+
+## Which component makes the installed machine enforce the signature policy (#1154)
+
+**The installer runtime**, through a bootc install-configuration drop-in, not Anaconda and not the payload. Anaconda 45.30 runs `bootc install to-filesystem --source-imgref=... --target-imgref=...` and passes no `--enforce-container-sigpolicy`. With `--source-imgref`, bootc runs from the live runtime and reads its install configuration there (`/usr/lib/bootc/install/*.toml`), so the setting has to be in [the runtime's Containerfile](../tools/first-boot/runtime/Containerfile): `/usr/lib/bootc/install/50-alder-sigpolicy.toml` with `[install]` `enforce-container-sigpolicy = true`. [`check-runtime-sigpolicy.sh`](../tools/first-boot/check-runtime-sigpolicy.sh) checks the built runtime (`iso.yml` runs it after building it).
+
+Observed, 21 December 2026, bootc 1.17.1 in a privileged container with a loop-mounted target and the payload in the local store, the same `to-filesystem --source-imgref=containers-storage:... --target-imgref=ghcr.io/alderlinux/alder:testing` command Anaconda runs (but `--bootloader=none`, not Anaconda, not booted):
+
+| Runtime has the drop-in | Recorded origin (`ostree/deploy/default/deploy/*.origin`) |
+| --- | --- |
+| no | `container-image-reference=ostree-unverified-registry:ghcr.io/alderlinux/alder:testing` |
+| yes | `container-image-reference=ostree-image-signed:docker://ghcr.io/alderlinux/alder:testing` |
+
+On the installed machine, `bootc upgrade` then follows the payload's policy ([`image/README.md`](../image/README.md), "What an installed machine checks"): bootc 1.17.1's own pull path (`bootc internals ostree-container image pull ostree-image-signed:docker://...`) accepted an image signed by the policy's key and refused an unsigned one and one signed by another key; with Fedora's stock policy (default `insecureAcceptAnything`) it refuses to run at all, which is why the shipped policy's default is `reject`. **Not observed:** an Anaconda install, a booted installed machine, or the real `ghcr.io` reference (the package is private; a local registry stood in, with the policy's scope rewritten). The embedded source is still read without a signature check by design; the ISO's own checksum and signature (#158) authenticate the first deployment.
+
 ## #997 rehearsal
 
-**Not installable on the evidence so far.** The [offline attempts](evidence/first-boot/rehearsal.md) include a timeout and a separate, confirmed WebUI failure after storage setup. A successful pre-commit cancellation, layer metadata check or emulator exit is **not** a successful install. [#1065](https://github.com/alderlinux/alder/issues/1065) tracks the first failing operation. The checks below remain the acceptance criteria.
+**Two private installed sign-ins, not a qualified installer.** After [earlier failures](evidence/first-boot/rehearsal.md), a [fresh 32 GiB offline VM](evidence/first-boot/deployment.md) completed encrypted installation and two target-only cold boots into Alder. The same ISO failed during deployment at 6 GiB ([#1065](https://github.com/alderlinux/alder/issues/1065)). A [separate diagnostic run](evidence/first-boot/deployment.md#deployment-space-error--december-19) observed a no-space error naming `/var/tmp`. [Smaller layers alone](evidence/first-boot/layers.md) did not get a fresh 6 GiB installation through software deployment. The [20 December live scratch retest](evidence/first-boot/scratch.md) did complete encrypted deployment and two independent cold logins at 6 GiB. The first greeter still defaulted to Plasma and Welcome did not remember opting out. The 32 GiB installation lacked effective zstd and had a failed remount unit; do not assume the new build fixed them. The [ISO 1 gate rerun](evidence/first-boot/iso1-gate.md) repeated the walk from freshly built bytes through two cold logins and recorded the installed state; the embedded-store inspector rejected the real medium. The checks below remain the acceptance criteria.
 
 Disposable file-backed UEFI VMs only, read-only ISO, **no host storage or passthrough**, no NIC through second boot. Record recipe, commands, package/tool and firmware versions, ISO hash, runtime and payload digests, `T` and redacted logs. Fail closed on any mismatch.
 

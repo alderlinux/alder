@@ -2,7 +2,7 @@
 //! and identities; on return, re-list before restoring anything actionable.
 use std::collections::BTreeSet;
 
-use crate::{Command, EntryKey, Listing, Path, Sort, State, ViewMode};
+use crate::{Command, EntryKey, Listing, Name, Path, Sort, State, ViewMode};
 use alder_view::{IconName, Lead, Text, ViewError};
 
 /// Monotonic within the window. Neither a tab position nor a folder name.
@@ -29,6 +29,8 @@ pub(crate) struct Tab {
     pub anchor: Option<ScrollAnchor>,
     pub restore: BTreeSet<EntryKey>,
     pub project: bool,
+    /// Names the door asked to select, applied once to the next matching listing.
+    pub reveal: Vec<Name>,
 }
 
 /// One header target. The whole path disambiguates repeated titles.
@@ -71,6 +73,57 @@ impl State {
             },
             true,
         )
+    }
+
+    /// One tab per folder the door names. The first becomes the foreground tab; the rest are
+    /// parked with their names pending, and list when focused.
+    pub(crate) fn open_door(&mut self, door: &alder_apps::door::FilesDoor) -> Command {
+        let mut requests = crate::show::plan(door).requests.into_iter();
+        let Some(first) = requests.next() else {
+            return Command::None;
+        };
+        let command = self.new_tab(first.folder);
+        self.tab.reveal = first.names;
+        for request in requests {
+            let Some(next) = self.last_tab.0.checked_add(1) else {
+                break;
+            };
+            self.last_tab = TabId(next);
+            self.parked.insert(
+                self.last_tab,
+                Tab {
+                    id: self.last_tab,
+                    current: Some(request.folder),
+                    reveal: request.names,
+                    ..Tab::default()
+                },
+            );
+        }
+        command
+    }
+
+    /// Select what the door named in the listing that just arrived, and scroll to the first.
+    /// Only the foreground tab's own, current listing gets here, so a name is never matched
+    /// against another folder; a name that is not listed is simply not selected.
+    pub(crate) fn reveal(&mut self) {
+        let names = std::mem::take(&mut self.tab.reveal);
+        if names.is_empty() {
+            return;
+        }
+        let keys: Vec<EntryKey> = self
+            .entries()
+            .iter()
+            .filter(|item| names.contains(&item.entry.name))
+            .map(crate::Item::key)
+            .collect();
+        let Some(first) = keys.first().cloned() else {
+            return;
+        };
+        self.selection = keys.into_iter().collect();
+        self.tab.anchor = Some(ScrollAnchor {
+            entry: first,
+            fraction: alder_view::Permille::ZERO,
+        });
     }
 
     pub(crate) fn focus_tab(&mut self, id: TabId) -> Command {

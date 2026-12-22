@@ -257,3 +257,91 @@ proptest! {
         }
     }
 }
+
+/// The modes #1162 names: private, a script, and the set-id bits.
+const MODES: [u32; 5] = [0o600, 0o755, 0o4755, 0o2755, 0o640];
+
+fn fs_with_mode(text: &[u8], mode: u32) -> MemFs {
+    MemFs::build()
+        .file("/docs/a.txt", FileSpec::bytes(text.to_vec()))
+        .mode("/docs/a.txt", mode)
+        .finish()
+        .unwrap()
+}
+
+#[test]
+fn a_save_keeps_the_mode_and_group_of_the_file() {
+    for mode in MODES {
+        let mut fs = MemFs::build()
+            .file("/docs/a.txt", FileSpec::text("old"))
+            .mode("/docs/a.txt", mode)
+            .owned_by("/docs/a.txt", "me", "staff")
+            .finish()
+            .unwrap();
+        let opened = load(&fs, &doc()).unwrap();
+        save(&mut fs, &doc(), b"new", &opened.stamp, None).unwrap();
+        assert_eq!(fs.mode_of(&doc()), Some(mode), "mode {mode:o}");
+        assert_eq!(fs.details(&doc()).unwrap().group, "staff");
+        assert!(only_the_document(&fs));
+    }
+}
+
+#[test]
+fn save_new_keeps_the_ports_default() {
+    let mut fs = fs_with(b"x");
+    save_new(&mut fs, &p("/docs/b.txt"), b"hello").unwrap();
+    assert_eq!(fs.mode_of(&p("/docs/b.txt")), Some(0o644));
+}
+
+#[test]
+fn create_like_refuses_what_it_cannot_copy_from_and_creates_nothing() {
+    let mut fs = fs_with(b"x");
+    let temp = p("/docs/t");
+    assert_eq!(
+        fs.create_like(&temp, b"y", &p("/docs/none")),
+        Err(FsError::NotFound(p("/docs/none")))
+    );
+    assert_eq!(
+        fs.create_like(&temp, b"y", &p("/docs")),
+        Err(FsError::NotAFile(p("/docs")))
+    );
+    assert_eq!(
+        fs.create_like(&doc(), b"y", &doc()),
+        Err(FsError::Exists(doc()))
+    );
+    assert!(only_the_document(&fs));
+}
+
+#[test]
+fn a_save_of_a_file_removed_since_it_was_opened_is_deleted() {
+    let mut fs = fs_with(b"old");
+    let opened = load(&fs, &doc()).unwrap();
+    fs.outside_remove(&doc()).unwrap();
+    assert_eq!(
+        save(&mut fs, &doc(), b"new", &opened.stamp, None),
+        Err(SaveError::Deleted)
+    );
+}
+
+proptest! {
+    /// At every state of a save (cut or failed after any effect), no `.alder-save-*` temporary
+    /// file is wider than the file it replaces, and the file keeps its mode whichever text won.
+    #[test]
+    fn f9_the_temporary_file_is_never_wider(
+        mode in prop::sample::select(MODES.to_vec()),
+        point in 0u32..5,
+        cut in any::<bool>(),
+    ) {
+        let mut fs = fs_with_mode(b"old", mode);
+        let opened = load(&fs, &doc()).unwrap();
+        if cut { fs.cut_after(point) } else { fs.fail_after(point, FsError::Io) }
+        let _ = save(&mut fs, &doc(), b"new", &opened.stamp, None);
+        fs.clear_fault();
+        for entry in fs.list(&p("/docs")).unwrap() {
+            let at = p("/docs").join(&entry.name);
+            let seen = fs.mode_of(&at).unwrap();
+            prop_assert_eq!(seen & !mode & 0o777, 0, "{} is wider than {:o}", entry.name, mode);
+            prop_assert_eq!(seen, mode, "{} has another mode", entry.name);
+        }
+    }
+}

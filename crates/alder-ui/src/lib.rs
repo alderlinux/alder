@@ -13,6 +13,8 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 pub mod appearance;
 #[cfg(feature = "shell")]
+pub mod drop_down;
+#[cfg(feature = "shell")]
 pub mod frost;
 pub mod style;
 pub mod text;

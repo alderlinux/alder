@@ -1,7 +1,10 @@
 //! Home and its project from `15` and `15b`, using the same ports, reducer and sorter as any folder.
 use std::error::Error;
 
-use alder_fileops::{FileSpec, MemFs, Mtime, Properties, Size, Trash, Tree, VolumeSpec, Volumes};
+use alder_fileops::{
+    DeviceKind, DeviceSpec, Devices, FileSpec, MemFs, Mtime, Properties, Size, Trash, Tree,
+    VolumeSpec, Volumes,
+};
 use alder_view::{Monogram, RowId, Text};
 use groves_core::{fake::FakeGroves, port::Row};
 
@@ -42,19 +45,55 @@ const GROVES: [(&str, &str, &str, char); 4] = [
 ];
 
 /// The original scaffold with no folder open.
-pub fn empty() -> State {
+pub fn no_folder() -> State {
     State::default()
 }
 
+/// `15q`: `Pictures/Trip 2027`, a folder with nothing in it, in the home of the sample desk.
+///
+/// # Errors
+/// Reports invalid fixture data or a failed listing.
+pub fn empty() -> Result<(State, MemFs), Box<dyn Error>> {
+    let fs = builder(false, true, true)
+        .folder(&format!("{HOME}/Pictures/Trip 2027"))
+        .finish()?;
+    let groves = sample_places(&groves())?;
+    let home = Path::parse(HOME)?;
+    let places = Places {
+        home: Some(home.clone()),
+        groves,
+        volumes: fs.volumes()?,
+        devices: Vec::new(),
+        show_eject: true,
+        network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        bookmarks: Vec::new(),
+        trash_count: Some(u32::try_from(fs.count()?)?),
+    };
+    let mut state = step(no_folder(), Event::PlacesChanged(places)).0;
+    for path in [
+        "/home",
+        HOME,
+        "/home/rowan/Pictures",
+        "/home/rowan/Pictures/Trip 2027",
+    ] {
+        let (loading, Command::List(request, path)) = step(state, Event::GoTo(Path::parse(path)?))
+        else {
+            return Err("fixture did not request a listing".into());
+        };
+        state = step(loading, Event::Listed(request, Ok(listing(&fs, &path)?))).0;
+    }
+    Ok((state, fs))
+}
+
 fn tree(grove_rust: bool) -> Result<MemFs, alder_fileops::BuildError> {
+    builder(grove_rust, true, true).finish()
+}
+
+fn builder(grove_rust: bool, old_trash: bool, stick: bool) -> alder_fileops::MemFsBuilder {
     let mut fs = MemFs::build()
         .volume(
             "/",
             VolumeSpec::new("This laptop", Size::new(512_000_000_000)),
-        )
-        .volume(
-            "/media/KINGSTON",
-            VolumeSpec::new("KINGSTON", Size::new(32_000_000_000)).ejectable(),
         )
         // The rest of the laptop, sparse. MemFs computes free space from actual sizes.
         .file(
@@ -67,6 +106,12 @@ fn tree(grove_rust: bool) -> Result<MemFs, alder_fileops::BuildError> {
         )
         .folder(&format!("{HOME}/Desktop"))
         .folder(&format!("{HOME}/Public"));
+    if stick {
+        fs = fs.volume(
+            "/media/KINGSTON",
+            VolumeSpec::new("KINGSTON", Size::new(32_000_000_000)).ejectable(),
+        );
+    }
     for (name, count) in [
         ("Documents", 38),
         ("Downloads", 6),
@@ -161,9 +206,11 @@ fn tree(grove_rust: bool) -> Result<MemFs, alder_fileops::BuildError> {
         );
     }
     for n in 1..=12 {
-        fs = fs.trashed(&format!("{HOME}/old-{n}"), FileSpec::text(""));
+        if old_trash {
+            fs = fs.trashed(&format!("{HOME}/old-{n}"), FileSpec::text(""));
+        }
     }
-    fs.finish()
+    fs
 }
 
 /// Read folder counts from the tree. Projects' annotation is fixture data, not a
@@ -216,6 +263,8 @@ pub fn listing(fs: &MemFs, path: &Path) -> Result<Listing, alder_fileops::FsErro
             used: Size::new(9_400_000_000),
             hidden: Text::new(format!("{hidden} hidden (.cargo, .rustup, …)")),
         }),
+        real: None,
+        hidden: 0,
     })
 }
 
@@ -256,6 +305,48 @@ pub fn home_no_groves() -> Result<(State, MemFs), Box<dyn Error>> {
     home_with(&FakeGroves::unavailable(), false)
 }
 
+/// Home with drives from the Devices port (#790): one mounted, one not, one ejected and waiting
+/// to be pulled out.
+///
+/// # Errors
+/// Reports invalid fixture data or a failed listing.
+pub fn devices() -> Result<(State, MemFs), Box<dyn Error>> {
+    let stick = |label: &str, total| DeviceSpec::new(label, DeviceKind::Drive, Size::new(total));
+    let mut fs = builder(false, true, false)
+        .device(
+            stick("KINGSTON", 32_000_000_000)
+                .at("/media/KINGSTON")
+                .mounted(),
+        )
+        .device(stick("SANDISK", 64_000_000_000).at("/media/SANDISK"))
+        .device(
+            stick("BACKUP", 500_000_000_000)
+                .at("/media/BACKUP")
+                .mounted(),
+        )
+        .finish()?;
+    let backup = fs.devices()?.last().ok_or("missing BACKUP")?.id;
+    Devices::eject(&mut fs, backup)?;
+    let places = Places {
+        home: Some(Path::parse(HOME)?),
+        groves: sample_places(&groves())?,
+        volumes: fs.volumes()?,
+        devices: fs.devices()?,
+        show_eject: true,
+        network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        bookmarks: Vec::new(),
+        trash_count: Some(u32::try_from(fs.count()?)?),
+    };
+    let state = step(no_folder(), Event::PlacesChanged(places)).0;
+    let state = visit(
+        state,
+        &fs,
+        [Path::parse("/home")?, Path::parse(HOME)?],
+        "Pictures",
+    )?;
+    Ok((state, fs))
+}
+
 /// Refresh a sample while retaining the drawing's distribution initials.
 ///
 /// # Errors
@@ -284,11 +375,13 @@ fn home_with(service: &FakeGroves, grove_rust: bool) -> Result<(State, MemFs), B
         home: Some(home.clone()),
         groves,
         volumes: fs.volumes()?,
+        devices: Vec::new(),
         show_eject: true,
         network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        bookmarks: Vec::new(),
         trash_count: Some(u32::try_from(fs.count()?)?),
     };
-    let state = step(empty(), Event::PlacesChanged(places)).0;
+    let state = step(no_folder(), Event::PlacesChanged(places)).0;
     let state = visit(state, &fs, [Path::parse("/home")?, home], "Pictures")?;
     Ok((state, fs))
 }
@@ -314,6 +407,252 @@ fn visit(
     Ok(step(state, Event::Select(vec![key])).0)
 }
 
+const KINGSTON_DCIM: &str = "/media/KINGSTON/DCIM/Lisbon";
+const LISBON: &str = "/home/rowan/Pictures/2026/Lisbon";
+
+/// `15k`: the Trash page, drawn at 20:14 on 10 December. Seven items, as many as the drawing
+/// shows: from Home, from the `rust` grove, one with five days left, two selected.
+///
+/// # Errors
+/// Reports invalid fixture data.
+pub fn trash() -> Result<(State, MemFs, crate::trash::TrashPage), Box<dyn Error>> {
+    use alder_fileops::{GroveName, TrashId, TrashItem, TrashPlace};
+    let (state, fs) = home_with(&groves(), false)?;
+    let item = |id, path: &str, kind, bytes, deleted, place| -> Result<TrashItem, Box<dyn Error>> {
+        Ok(TrashItem {
+            id: TrashId::new(id),
+            original: Path::parse(path)?,
+            kind,
+            size: Size::new(bytes),
+            deleted: Mtime::new(deleted),
+            place,
+        })
+    };
+    let (file, folder) = (EntryKind::File, EntryKind::Folder);
+    let items = vec![
+        item(
+            1,
+            "/home/rowan/Documents/old-notes.md",
+            file,
+            3_000,
+            1_796_886_720_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            2,
+            "/home/rowan/Projects/draft-site",
+            folder,
+            212_000_000,
+            1_796_884_800_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            3,
+            "/home/rowan/Downloads/photos-old.zip",
+            file,
+            86_000_000,
+            1_796_839_200_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            4,
+            "/home/rowan/Groves/rust/scratch/tokenizer-old.rs",
+            file,
+            6_000,
+            1_796_812_200_000,
+            TrashPlace::Grove(GroveName::parse("rust").map_err(|e| format!("{e:?}"))?),
+        )?,
+        item(
+            5,
+            "/home/rowan/Pictures/Lisbon/IMG_4001.HEIC",
+            file,
+            2_600_000,
+            1_796_739_240_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            6,
+            "/home/rowan/Documents/Scans/scan-0412.pdf",
+            file,
+            1_100_000,
+            1_796_393_640_000,
+            TrashPlace::Computer,
+        )?,
+        item(
+            7,
+            "/home/rowan/Documents/budget-2026.ods",
+            file,
+            40_000,
+            1_794_766_440_000,
+            TrashPlace::Computer,
+        )?,
+    ];
+    let setting = crate::trash::Setting {
+        home: state.places.home.clone(),
+        groves: state.places.groves.clone().unwrap_or_default(),
+        now: Timestamp::from_millis(1_796_933_640_000),
+        offset: UtcOffset::UTC,
+    };
+    let mut page = crate::trash::TrashPage::new(items, Default::default(), setting);
+    page.select([TrashId::new(2), TrashId::new(3)]);
+    let mut places = state.places.clone();
+    places.trash_count = Some(u32::try_from(page.len())?);
+    let state = step(state, Event::PlacesChanged(places)).0;
+    Ok((state, fs, page))
+}
+
+/// `15d`: the sample window while a copy from the stick asks about one file.
+pub struct CopyConflict {
+    /// The folder the copy goes into, as it is part-way through.
+    pub state: State,
+    /// The tree, with the copy's effects so far.
+    pub fs: MemFs,
+    /// The job and the Trash that was undoable a moment ago.
+    pub jobs: crate::jobs::Jobs,
+    /// The time the views are drawn at.
+    pub now: Timestamp,
+    held: (crate::jobs::Job, crate::jobs::Link),
+}
+
+impl CopyConflict {
+    /// Everything, so a window can show the state and the host can hold the jobs.
+    pub fn into_parts(
+        self,
+    ) -> (
+        State,
+        MemFs,
+        crate::jobs::Jobs,
+        Timestamp,
+        (crate::jobs::Job, crate::jobs::Link),
+    ) {
+        (self.state, self.fs, self.jobs, self.now, self.held)
+    }
+}
+
+/// The `15d` sample, recorded from the job machine rather than drawn: twelve files moved to the
+/// Trash two minutes ago, then a copy of the stick's photos into `Lisbon` where two names hold
+/// identical files and one holds a different file. The copy has gone on past the question and
+/// waits for its answer.
+///
+/// # Errors
+/// Reports malformed fixture data or a failed run of the sample job.
+pub fn copy_conflict() -> Result<CopyConflict, Box<dyn Error>> {
+    use crate::jobs::{Intent, Jobs, Next, Pumped};
+    use alder_fileops::job::{JobOp, Request};
+    let now = Timestamp::from_millis(NOW);
+    let mut b = builder(false, false, true).folder(LISBON);
+    for n in 1..=12 {
+        b = b.file(
+            &format!("{HOME}/Downloads/scan-{n}.pdf"),
+            FileSpec::text("scan"),
+        );
+    }
+    // The stick: photos 4790 to 4838, a few of them videos, 1.3 to 3.8 GB in all.
+    let mut sources = Vec::new();
+    for n in 4790..=4838u32 {
+        let (ext, bytes) = if n % 12 == 0 {
+            ("MOV", 48_000_000)
+        } else {
+            (
+                "HEIC",
+                3_100_000_u64.saturating_add(
+                    u64::from(n.checked_rem(7).unwrap_or(0)).saturating_mul(300_000),
+                ),
+            )
+        };
+        let name = format!("IMG_{n}.{ext}");
+        let modified = Mtime::new(NOW - 50_000_000);
+        b = b.file(
+            &format!("{KINGSTON_DCIM}/{name}"),
+            FileSpec::sized(Size::new(bytes)).modified(modified),
+        );
+        if matches!(n, 4790 | 4791) {
+            // The same bytes, so the same name is the same photo.
+            b = b.file(
+                &format!("{LISBON}/{name}"),
+                FileSpec::sized(Size::new(bytes)).modified(modified),
+            );
+        }
+        if matches!(n, 4821 | 4833) {
+            b = b.file(
+                &format!("{LISBON}/{name}"),
+                FileSpec::sized(Size::new(3_100_000)).modified(Mtime::new(NOW - 66_000_000)),
+            );
+        }
+        sources.push(Path::parse(&format!("{KINGSTON_DCIM}/{name}"))?);
+    }
+    let mut fs = b.finish()?;
+    let mut jobs = Jobs::new();
+    let here = Path::parse(&format!("{HOME}/Downloads"))?;
+    let trash = (1..=12)
+        .map(|n| Path::parse(&format!("{HOME}/Downloads/scan-{n}.pdf")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let Next::Start(request) = jobs.intent(Intent::Trash(trash), &here) else {
+        return Err("a Trash intent starts a job".into());
+    };
+    let (mut job, link) = jobs
+        .begin(&fs, &request, Timestamp::from_millis(NOW - 125_000))
+        .map_err(|e| format!("{e:?}"))?;
+    while job.pump(&mut fs, Timestamp::from_millis(NOW - 120_000)) == Pumped::Go {}
+    link.publish(&job);
+    jobs.poll(Timestamp::from_millis(NOW - 120_000));
+    let lisbon = Path::parse(LISBON)?;
+    let request = Request {
+        op: JobOp::Copy,
+        sources,
+        destination: lisbon.clone(),
+    };
+    let (mut job, link) = jobs
+        .begin(&fs, &request, Timestamp::from_millis(NOW - 30_000))
+        .map_err(|e| format!("{e:?}"))?;
+    // Up to the question, and a little past it: the others do not wait.
+    let mut after = 0_u32;
+    for _ in 0..400 {
+        if !job.snapshot().waiting.is_empty() {
+            after = after.saturating_add(1);
+            if after > 24 {
+                break;
+            }
+        }
+        if job.pump(&mut fs, now) != Pumped::Go {
+            break;
+        }
+    }
+    link.publish(&job);
+    let groves = sample_places(&groves())?;
+    let home = Path::parse(HOME)?;
+    let places = Places {
+        home: Some(home.clone()),
+        groves,
+        volumes: fs.volumes()?,
+        devices: Vec::new(),
+        show_eject: true,
+        network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        bookmarks: Vec::new(),
+        trash_count: Some(u32::try_from(fs.count()?)?),
+    };
+    let state = step(no_folder(), Event::PlacesChanged(places)).0;
+    let state = visit(
+        state,
+        &fs,
+        [
+            Path::parse("/home")?,
+            home.clone(),
+            home.join(&alder_fileops::Name::new("Pictures")?),
+            Path::parse("/home/rowan/Pictures/2026")?,
+            lisbon,
+        ],
+        "IMG_4790.HEIC",
+    )?;
+    Ok(CopyConflict {
+        state,
+        fs,
+        jobs,
+        now,
+        held: (job, link),
+    })
+}
+
 /// The `15b` list. Enter through Projects so Back and the path bar both work.
 ///
 /// # Errors
@@ -326,6 +665,43 @@ pub fn project() -> Result<(State, MemFs), Box<dyn Error>> {
     ];
     let state = visit(state, &fs, paths, "README.md")?;
     Ok((step(state, Event::ViewChanged(ViewMode::List)).0, fs))
+}
+
+/// One file of every family `crate::art` knows, in a folder of its own, as a grid or a list.
+///
+/// # Errors
+/// Reports invalid sample data or a failed listing.
+pub fn kinds(mode: ViewMode) -> Result<(State, MemFs), Box<dyn Error>> {
+    let (state, _) = home()?;
+    let folder = format!("{HOME}/Kinds");
+    let mut fs = MemFs::build().volume(
+        "/",
+        VolumeSpec::new("This laptop", Size::new(512_000_000_000)),
+    );
+    for (name, bytes) in [
+        ("notes.txt", 1_000),
+        ("README.md", 8_400),
+        ("tokenizer.rs", 6_000),
+        ("hyperfine.json", 22_000),
+        ("Cargo.lock", 96_000),
+        ("LICENSE", 35_000),
+        ("tax-return.pdf", 412_000),
+        ("rowan.jpg", 2_100_000),
+        ("tram-28.flac", 31_000_000),
+        ("tram-28.mov", 212_000_000),
+        ("fonts-backup.zip", 86_000_000),
+        ("budget-2027.ods", 48_000),
+        ("build.log", 310_000),
+        ("firmware.bin", 512_000),
+    ] {
+        fs = fs.file(
+            &format!("{folder}/{name}"),
+            FileSpec::sized(Size::new(bytes)).modified(Mtime::new(1_797_148_920_000)),
+        );
+    }
+    let fs = fs.finish()?;
+    let state = visit(state, &fs, [Path::parse(&folder)?], "README.md")?;
+    Ok((step(state, Event::ViewChanged(mode)).0, fs))
 }
 
 /// The `15c` sample, visited through the Groves folder.
@@ -354,11 +730,16 @@ pub fn grove_rust() -> Result<(State, MemFs), Box<dyn Error>> {
 /// Returns the fixture's construction error rather than substituting an empty state.
 pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
     match name {
-        "empty" => Ok(Some(empty())),
+        "no-folder" => Ok(Some(no_folder())),
+        "empty" => empty().map(|(state, _)| Some(state)),
         "home" => home().map(|(state, _)| Some(state)),
         "home-no-groves" => home_no_groves().map(|(state, _)| Some(state)),
         "grove-rust" => grove_rust().map(|(state, _)| Some(state)),
         "project" => project().map(|(state, _)| Some(state)),
+        "kinds" => kinds(ViewMode::Grid).map(|(state, _)| Some(state)),
+        "kinds-list" => kinds(ViewMode::List).map(|(state, _)| Some(state)),
+        "copy-conflict" => copy_conflict().map(|c| Some(c.state)),
+        "trash" => trash().map(|(state, ..)| Some(state)),
         _ => Ok(None),
     }
 }

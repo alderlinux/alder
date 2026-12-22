@@ -18,6 +18,21 @@ Each phase ends in something a person can use, and each has an exit test: an act
 
 **Every milestone carries polish work**, with budgets it can fail on reference hardware ([polish programme](rfcs/2026-12-10-polish-programme.md)).
 
+## Where things stand, and what is next
+
+**22 December 2026.** The first public ISO, a pre-alpha, went out on 21 December ([receipt](evidence/first-boot/rc1-gate.md)): installed offline and encrypted, updated from the signed `:testing` image, refused an unsigned one and rolled back, all in VMs. Nothing has run on real hardware. Alder's own Files, Terminal, Editor and Groves are in the image; Settings is still KDE's; Monitor is not shipped. Since that ISO, `main` gained a firewall that is on by default, background staging of updates, Alder's own icon set and Editor's autosave.
+
+On 20 December the owner said what Alder is for now: one person's machine and use, with others welcome to use it and report issues, and no hardware matrix. The phases below are the founding plan and keep their exit tests. The work in front of them is ordered as **outcomes the owner would notice**, each a milestone with a goal, exit criteria and a pickup order in its description. This ordering is provisional until the owner decides the [one machine first](rfcs/2026-12-22-one-machine-first.md) RFC.
+
+| Order | Milestone | Ends when |
+| --- | --- | --- |
+| 1 | [Second ISO: the desk looks like its mockups](https://github.com/alderlinux/alder/milestone/23) | A fresh install lands in Alder's session with Alder's icons, the firewall and automatic updates; Open terminal on a grove works; the ISO updates from the first one and is published ([gate](https://github.com/alderlinux/alder/issues/1354)). Proven in VMs. |
+| 2 | [M1: the author lives in it](https://github.com/alderlinux/alder/milestone/2) | The scripted test passes on the owner's machine, then two weeks as the only desktop ([#175](https://github.com/alderlinux/alder/issues/175)). Before that, in VMs: Wi-Fi, sleep, printing, screenshots, the way back from a bad update. |
+| 3 | [Apps: Settings](https://github.com/alderlinux/alder/milestone/13) | The gear opens Alder's Settings, not KDE's: step 1 of the replacement test in the [Settings RFC](rfcs/2026-12-22-alder-settings.md). |
+| 4 | [Apps: Groves](https://github.com/alderlinux/alder/milestone/8) | A working day in a grove, from the cards and from the command line: the native release test ([#533](https://github.com/alderlinux/alder/issues/533)) and one daily workflow ([#963](https://github.com/alderlinux/alder/issues/963)). |
+
+Beside them: [Phase 0](https://github.com/alderlinux/alder/milestone/1) now holds only the gates, the gate review and the founding drafts, to be answered on the owner's machine; the `Apps:` queues for Foundation, Monitor, Terminal, Editor and Files run as [AGENTS.md](../AGENTS.md) describes; M2 and 1.0 are the horizon and are not scheduled; [Later](https://github.com/alderlinux/alder/milestone/6) holds what waits for users, equipment or hardware the owner's machine may not have. The ordered list of what to pick up next, in lanes that do not touch the same files, is [#1371](https://github.com/alderlinux/alder/issues/1371), replaced by a new issue whenever it goes stale.
+
 ## Groves ships first
 
 Groves, the app for development environments, can be built and tested without Alder's shell or image. It ships with Alder: the [image recipe](../image/Containerfile) installs it natively as `/usr/bin/groves`. The owner parked Flathub distribution on 11 December 2026 ([#514](https://github.com/alderlinux/alder/issues/514)).
@@ -28,7 +43,7 @@ Groves, the app for development environments, can be built and tested without Al
 
 **Decided by the owner on 10 December 2026: Groves 0.1 is the cards.** Design v3 also draws 0.1 in a smaller form, a plain list ([`m1-4-groves-early`](../design/mockups/m1-4-groves-early.png)); the first code already draws the cards of the full design, and 0.1 ships those. The seven points under that image still apply, read on cards. Open VS Code is in 0.1 as best effort: it works where VS Code and its Dev Containers extension are on the host, and says why where it cannot; the supported mechanism is 1.0. Alder's M1 needs both Open actions.
 
-**Terminal (owner, 12 December 2026).** Groves has no terminal of its own ([#433](https://github.com/alderlinux/alder/issues/433)). "Open terminal" uses the shared [Open in Terminal offer](https://github.com/alderlinux/alder/issues/476) to request a tab in [Alder Terminal](rfcs/2026-12-12-alder-terminal.md), whose only backend is VTE. Until it ships the image has no terminal ([#459](https://github.com/alderlinux/alder/pull/459)) and the action shows the toast "No terminal is installed".
+**Terminal (owner, 12 December 2026).** Groves has no terminal of its own ([#433](https://github.com/alderlinux/alder/issues/433)). "Open terminal" uses the shared [Open in Terminal offer](https://github.com/alderlinux/alder/issues/476) to request a tab in [Alder Terminal](rfcs/2026-12-12-alder-terminal.md), whose only backend is VTE. Alder Terminal has been in the image since 20 December ([#377](https://github.com/alderlinux/alder/issues/377)). On `main` today Terminal refuses the handoff's `--place` and `--folder`, so the card's action opens nothing ([#1350](https://github.com/alderlinux/alder/issues/1350)); a tab opened from Terminal's own new-tab menu does land in the grove.
 
 What Groves proves early: the engineering method on something small, the design language in real GTK, and whether anyone wants it. The [Groves RFC](rfcs/2026-12-10-groves.md) records the original plan. The source and [backlog](https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves) moved here on 12 December 2026 ([#341](https://github.com/alderlinux/alder/issues/341), [#342](https://github.com/alderlinux/alder/issues/342)).
 
@@ -80,6 +95,21 @@ The questions the first plan asked of the base still stand, and they are cheap. 
 | **A → B → A.** Publish a second image with a visible version marker. | In one VM: A finds B, stages it, reboots into B; a file created under A is intact; the retained A boots and still sees the file. An interrupted download leaves A usable. |
 | **The workspace is strict from day one.** Tiers, layers, `cargo tauten check`, `cargo deny check`, the first proved claim. | CI is green with a shrinking baseline; `alder-kernel` exists and one claim about the window model is recorded `proved`. |
 
+### From private installation to a public download
+
+**Done for the pre-alpha ISO, 21 December 2026.** The four checkpoints below were passed in VMs for the first public ISO ([receipt](evidence/first-boot/rc1-gate.md), [#1120](https://github.com/alderlinux/alder/issues/1120)); their milestones are closed or close with their last open issue. Secure Boot and real hardware were not part of it. The text is kept as the record of what the checkpoints were; the next ISO has one milestone and one gate ([#1354](https://github.com/alderlinux/alder/issues/1354)).
+
+The [18 December test](evidence/first-boot/deployment.md) reached two ordinary Alder sign-ins on an encrypted target with the installer removed. The same ISO failed at lower guest memory. It also exposed a failed remount, missing compression, a default Plasma selection and missing applications. This is **Phase 0 evidence**, not a release or a new channel.
+
+| Checkpoint | Exit test |
+| --- | --- |
+| [ISO 1 · install](https://github.com/alderlinux/alder/milestone/17) | Verify the source and targets, cancel safely, then install offline from scratch. Verify the unselected disk's bytes and its independent boot. Unlock, sign in and inspect the actual mounts on two target-only cold boots. |
+| [ISO 2 · use](https://github.com/alderlinux/alder/milestone/18) | Save and reopen work through real handlers, use Terminal and Groves, exercise Settings and media. Reproduce reported bugs on blank disks after each fix. Separately test Secure Boot, signed updates, refusal of untrusted updates and rollback with home intact. |
+| [ISO 3 · qualify](https://github.com/alderlinux/alder/milestone/19) | Clear redistribution and installed access defaults, promote only the tested OS digest, build and sign the final installer, then requalify those exact bytes on the VM and reference hardware. |
+| [ISO 4 · publish](https://github.com/alderlinux/alder/milestone/21) | After the owner's release decision, a visitor follows the public site, retrieves the complete installer and independently verifies its checksum and signature. [Record the result](https://github.com/alderlinux/alder/issues/1120). |
+
+Prepare the registry, hosting, reference hardware and policy decisions in parallel. A green build, a deployed website or an unsigned development drill cannot substitute for these checks. Phase 0, M1 and M2 retain their own exit tests.
+
 ### Gate review
 
 - **All pass:** the plan stands, and the remaining risk is execution.
@@ -101,11 +131,11 @@ What it looks like: [`m1-1-desk`](../design/mockups/m1-1-desk.png), [`m1-2-launc
 - **Lock and login:** drawn first (v3 does not draw them), then built.
 - **Not yet, by design:** live pictures in previews, the notification centre and calendar, Alder's overview, the pinned grid and the full-screen app grid, Alder's own Settings, dark, Alder's window decoration.
 - **Design system:** `alder-ui` and the stylesheet, the icon set, the appearance service and the bridges for libadwaita, GTK 3, the KDE-drawn surfaces and VS Code, all generated from the tokens.
-- **Apps:** no terminal until Alder Terminal passes its [replacement test](rfcs/2026-12-12-alder-terminal.md#the-replacement-test) and ships; Bazaar as the store; GNOME's everyday apps; the browser and VS Code installed at first run. Settings is KDE System Settings, in Alder's colours.
+- **Apps:** Alder's own Files, Terminal, Editor and Groves (in the image since December 2026, each through its replacement test); Bazaar as the store; GNOME's everyday apps; the browser and VS Code installed at first run. Settings is KDE System Settings, in Alder's colours.
 - **Groves on Alder:** preinstalled, Podman's socket enabled, a grove opens in a tab in Alder Terminal once it ships. One window per grove is the [design default](../design/v3.md#decisions).
 - **Image:** CI on every merge, signed digests, a `:stable` tag, an installer image, background staging of updates.
 - **Polish:** integer scale and greyscale text by default; Chromium tuned to match; a colour profile, touchpad tuning and speaker tuning for the first laptop; the seams from firmware to desktop; the defaults document; the hardware checklist.
-- **Machines:** the first reference laptop, and one desktop.
+- **Machines:** the owner's machine (owner direction, 20 December 2026: no hardware matrix). "The first reference laptop" in this section and in the exit test is read as that machine.
 
 **Exit test (M1).** On the first reference laptop: sign in; open Files and a Flatpak GTK app; put a second window of one app on another workspace and pick it from the taskbar; restart the shell with audio playing; close the lid and open it; change the display scale and let the timed revert fire; lock and unlock with a second monitor attached; open a file chooser from a sandboxed app; share one window from a browser; create an Ubuntu grove, open a terminal and VS Code in it, and build a project there. The key-to-character and launcher budgets are measured and met. Then the softer test that matters more: the author uses Alder as their only desktop for two weeks and keeps a list of every time they wanted to leave.
 
@@ -135,7 +165,7 @@ Months 10 to 24; four or five people. More than half the calendar, deliberately.
 What it looks like: [`m3-1-installer`](../design/mockups/m3-1-installer.png), [`m3-2-first-run`](../design/mockups/m3-2-first-run.png), [`m3-3-accessibility`](../design/mockups/m3-3-accessibility.png), with 19 points.
 
 - **Reach:** screen-reader labels and focus order in every shell surface, input methods, right-to-left layout, translations, high contrast, text size, reduced motion.
-- **Install and first run:** Alder's own installer front end over `bootc install`, disk encryption, first-run setup.
+- **Install and first run:** [local Anaconda](installer-anaconda.md), disk encryption and first-run setup. Revisit a custom front end only for a demonstrated gap ([#212](https://github.com/alderlinux/alder/issues/212)).
 - **Apps:** Settings complete, with no page falling back to KDE's; a curated Flatpak set; third-party Qt apps given the palette, fonts and icons.
 - **Platform:** sealed boot if Fedora has shipped it; the third reference machine; an NVIDIA variant; hibernate, or its stated absence.
 - **Project:** documentation, a release cadence tied to Fedora's, a security contact, a contributor guide.

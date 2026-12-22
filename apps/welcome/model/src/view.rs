@@ -38,6 +38,8 @@ pub struct View {
     pub start: Vec<StartView>,
     /// The switch.
     pub show_at_sign_in: bool,
+    /// The line under the switch when its last move could not be saved.
+    pub switch_problem: Option<Text>,
     /// The version line on the left panel.
     pub version: Text,
 }
@@ -131,12 +133,16 @@ fn start_view(row: StartRow) -> StartView {
     }
 }
 
-/// The window for a state. `version` is the line at the foot of the left panel ("26.12 · beta").
+/// The window for a state. `version` is the line at the foot of the left panel,
+/// from [`crate::version_line`].
 pub fn view(state: &State, version: &str) -> View {
     View {
         apps: state.apps.iter().map(|(k, s)| app_view(*k, *s)).collect(),
         start: StartRow::ALL.iter().map(|r| start_view(*r)).collect(),
         show_at_sign_in: state.show_at_sign_in,
+        switch_problem: state
+            .save_failed
+            .then(|| Text::new("That could not be saved, so the switch is back as it was.")),
         version: Text::new(version),
     }
 }

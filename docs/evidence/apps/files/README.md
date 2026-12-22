@@ -167,8 +167,8 @@ Differences from 15c:
   No Open in another grove (#928), new tab, Copy path, Star, Rename or
   Move to Trash is offered here.
 - Projects is a sample directory, not a link or shared mount. There is no
-  link badge, custom bench artwork or dimmed cache tile. Theme icons stand
-  in for the flame graph, page previews and type badges. The existing Home
+  link badge, custom bench artwork or dimmed cache tile. A page with a glyph
+  and tag (#1307) stands in for the flame graph and page previews. The existing Home
   differences in sidebar and header controls, typography, spacing, tile
   and icon proportions and Trash badge apply here too.
 
@@ -254,8 +254,8 @@ Differences from the reference:
   never launches either application.
 - GTK uses a chevron for the sort direction. Header alignment, text
   weights, row spacing, dividers and outer edge differ from the drawing.
-  The theme's folder and symbolic MIME icons replace the illustrated
-  folders and coloured file-type glyphs. The kit frame retains the Home
+  Folders are Alder's and files have the drawing's tinted tiles (#1307).
+  The kit frame retains the Home
   differences below, except that both view buttons now work.
 
 ### Project actions at three widths (#987, 15b)
@@ -362,14 +362,13 @@ fraction of a row, clamping at the end of a shorter view.
   its name on the accent, and the 1,206-item selection summary. The left
   status reads **9 folders, 8 files · 212 GB free of 512 GB**.
 - Continue and thumbnails are outside #398. The grid therefore starts higher
-  and leaves more paper beneath it. Files use theme MIME icons, without the
-  mockup's previews, type badges or movie duration. There is no pointer over
+  and leaves more paper beneath it. Files are a page with a glyph and tag
+  (#1307), without the mockup's previews or movie duration. There is no pointer over
   `tax-return-2025.pdf` in these captures.
-- The installed Alder folder shapes, shading, glyphs and glyph colours differ
-  from the drawing. Projects uses a symbolic repository emblem and an outline
-  star. The confirmed Groves collection uses the filled teal `folder-groves`
-  artwork from 15, including its boxes mark ([#895](https://github.com/alderlinux/alder/issues/895)).
-  The same icon is used in List. A theme without it falls back to `folder`.
+- Folders are the drawing's: a tone-on-tone glyph on copper, `folder-projects` for Projects and the teal
+  `folder-groves` with its boxes mark for Groves ([#1306](https://github.com/alderlinux/alder/issues/1306)).
+  The same icons are used in List. A theme without them falls back to
+  `folder`. Projects keeps an outline star.
 - The kit brand shows the theme folder rather than the orange app tile and
   has no trailing square-plus. The kit displays Grid and List as adjacent
   tools, not one segmented background. The Trash count is a badge. The
@@ -415,3 +414,227 @@ returns to Home, and Alt+Left returns to Music (214 files). Appending
 `-s 350 -M alt -k Right -m alt` returns to Home. The initial Shift lets the
 virtual keyboard acquire focus. From a fresh Home, Down, Up, Right, Down,
 Enter selects `keymap.svg` and displays the sample-file toast.
+
+## Copy, move, rename and Trash (#402, 15d)
+
+| Fixture | Scheme | Window | Compare with |
+| --- | --- | --- | --- |
+| `copy-conflict` | Light (checked first) | [copy-conflict-light.png](copy-conflict-light.png) | [15d-files-copy-conflict.png](../../../../design/mockups/15d-files-copy-conflict.png) |
+| `copy-conflict` | Warm charcoal (default dark) | [copy-conflict-dark.png](copy-conflict-dark.png) | [15d-files-copy-conflict.png](../../../../design/mockups/15d-files-copy-conflict.png) for structure; the reference is light |
+
+The fixture is **recorded from the job machine**, not drawn: `fixtures::copy_conflict()`
+runs a real Trash of twelve files and then a copy of 49 photos from a stick into `Lisbon` on
+`MemFs`, where two names hold identical files, two hold a file that differs, and stops
+the machine after it has asked about the first. The ring, the popover, the footer count and the
+Undo row are the app's own widgets reading that job's snapshot. The popover opens by itself in
+the sample, as drawn.
+
+Differences from the mockup, all of them:
+
+- The kit's conflict block is the dialog card (`widgets::conflict`): a centred title, no warning
+  glyph, and the "identical" line is plain text, not the green banner. The kit has no inline conflict
+  or banner for a popover; a shared widget for it would be a foundation issue.
+- The buttons are text (**Pause**, **Cancel**), not the pause and close glyphs, and the job has no
+  copy-glyph tile. The finished operation is the kit's toast (text and **Undo**) with its age on
+  a line under it, not a card with an icon and "From Downloads".
+- **Skip, Replace, Keep both** are in the kernel's order, Keep both first and primary, not
+  Skip, Replace, Keep both left to right. The checkbox reads "Do this for the remaining
+  conflicts" (the kit's label) and is unticked.
+- Words: "49 items", not "214 photos", because the job machine counts entries and Files does
+  not know they are photos. The sides read "In Lisbon / From KINGSTON" with size and the shared
+  date format ("Yesterday, 13:54"), not "taken 14:02". The sizes are the fixture's: 291 MB of
+  371 MB, not 1.3 of 3.8 GB, and the speed and time left are computed from the fixture's
+  clock, not drawn.
+- The photos are file-type art, not thumbnails, and the files still to arrive
+  are not drawn as ghost tiles with their own progress: the listing shows what is on disk.
+- The footer's count ("42 of 49 items copied · 2 waiting for you") is a second label at the right of
+  the footer, and the selected tile is whatever the listing selected (the drawing has none).
+- Pause stops between files; it cannot stop the file being copied.
+- Progress on the taskbar icon is the shell's and is not in this issue.
+
+### Not a picture: what ran
+
+Keyboard end to end under disposable headless Sway (Fedora build container, private session
+bus, a temporary HOME and XDG directories): `alder-files <folder>` on a folder with `a.txt` and
+`b.txt`; Right, Ctrl+C, Backspace, Right, Enter, Ctrl+V in the empty `dest` folder, Right,
+Delete. Afterwards `dest/a.txt` had been copied (the source untouched), and then trashed:
+`.local/share/Trash/files/a.txt` and its `.trashinfo` with the original path, and a toast **Moved 1 item to
+Trash** with **Undo** was on screen. A second run: Right, F2, select all, type `renamed.txt`, Enter
+renamed `a.txt` on disk (toast **Renamed a.txt to renamed.txt**, **Undo**); Right, Shift+Delete showed
+"Delete “b.txt” permanently? This cannot be undone." with **Cancel** and **Delete permanently**, and
+`b.txt` was still there. `xtask shot` photographs the window once it stops changing, so the keys must finish first: a
+`wtype` shim earlier on `PATH` (`wtype E2E` runs the whole key script synchronously, anything else
+goes to the real one) is passed with `--type E2E`, and the program after `--` is
+`env HOME=… XDG_DATA_HOME=… alder-files <folder>` with every directory temporary.
+
+## The Trash page (#785, 15k)
+
+| Fixture | Scheme | Window | Compare with |
+| --- | --- | --- | --- |
+| `trash` | Light (checked first) | [trash-light.png](trash-light.png) | [15k-files-trash-dark.png](../../../../design/mockups/15k-files-trash-dark.png) for structure; the reference is dark |
+| `trash` | Warm charcoal (default dark) | [trash-dark.png](trash-dark.png) | [15k-files-trash-dark.png](../../../../design/mockups/15k-files-trash-dark.png) |
+
+Headless GTK windows at 1300 × 828, scale 1, from `cargo xtask shot ... --bus -- target/debug/alder-files --scheme <scheme> --fixture trash`
+(build with `--features fixture`). The fixture is data (`fixtures::trash()`): seven items drawn at 20:14 on 10 December, two selected.
+
+Differences from the mockup, all of them:
+
+- The band says **7 items, 302 MB**, not 12 items, 340 MB: the drawing shows seven rows under a band that counts twelve, and the
+  fixture has the seven. The sidebar count is 7 for the same reason.
+- Two dates in the drawing cannot both be true at "Thu 10 Dec": a row "Yesterday" and a row "9 Dec", and "Goes in 5 days" beside
+  "22 Nov". The fixture is consistent with the 30-day rule instead: the near item was deleted 25 days ago (15 Nov), and the
+  row after "Yesterday" is 8 Dec.
+- "Yesterday" and "Today" carry the time ("Yesterday, 18:00"), as the shared date format does everywhere in Files.
+- The header's sort arrow on NAME is not drawn: the page is always newest deleted first (the model's order), so the column
+  headers do not sort. The grid and list switch is drawn disabled with List active, because the Trash is only a list.
+- The folder icon is the theme's folder, as in every other Files capture; files have the file-type tiles of #1307.
+- The Restore button's glyph is `undo-2`, added to the kit's development icon theme (`tools/build-kit-icons.mjs`); the installed theme (#101) supplies it for real.
+- The footer's sentence describes the first selected item (as drawn). With several, and some without a folder to return to, it says
+  how many and that Restore will ask where.
+
+### Not a picture: what ran
+
+- **Model** (`cargo test -p alder-files-model`, 76 passed, 17 of them new in `trash_tests.rs`): the order, "Goes in 5 days", the band, the
+  footer's sentence for none, one and several selected and for missing folders, the chip, Restore against `MemFs` (back; folder
+  gone: asks and the item stays; name taken: refused in words, the item stays), `restore_to`, the two questions (cancel or a wrong
+  button makes no permit, nothing is removed until the confirm button), a failed purge stops with the rest still listed, and
+  `clear_expired` removes exactly what is 30 days old or more (31 days, exactly 30 and 29 days less a millisecond).
+- **Real Trash, real temporary directories, headless sway** (`browser::trash_page::tests::the_page_restores_and_purges_the_real_trash`,
+  `--ignored`, in the Fedora build container, under sway on its headless backend with a private session bus and a temporary
+  `HOME` and `XDG_DATA_HOME`): four files were trashed through `GioFs`, one of them from a folder that was then removed. The page
+  loaded four items; Restore put two back on disk and left two listed; asking about Delete permanently removed nothing, the
+  confirm answer removed one; Empty Trash removed the last; the page then showed the empty state, and going to a folder left the page.
+- **Not run**: the folder chooser of "where to put it" (a modal `GtkFileDialog`; only its model half, `restore_into`, is tested),
+  a pointer or keyboard run through the dialogs, a grove's real Trash (#784's adapter reads it, and it was read, not run, there), a drive's
+  Trash, and row 7 of the replacement test in the dev VM (nothing has been booted).
+
+## New folder, New document and the empty folder (#789, 15q)
+
+| Fixture | Scheme | Window | Compare with |
+| --- | --- | --- | --- |
+| `empty` | Light (checked first) | [empty-light.png](empty-light.png) | [15q-files-empty.png](../../../../design/mockups/15q-files-empty.png) |
+| `empty` | Warm charcoal (default dark) | [empty-dark.png](empty-dark.png) | [15q-files-empty.png](../../../../design/mockups/15q-files-empty.png) for structure |
+
+Headless GTK windows at 1300 × 828 from `cargo xtask shot --bus -- target/debug/alder-files --scheme <scheme> --fixture empty`.
+The old `--fixture empty` (no folder open) is now `--fixture no-folder`, so that `empty` is the fixture the issue names.
+
+Differences from the mockup, all of them:
+
+- **The device line is not drawn** ("KINGSTON has 214 photos that are not in Pictures. Copy them here"). `Volumes` gives a volume's
+  label, space and whether it ejects; it does not say what files it holds, how many are photos, or which belong in this folder's
+  place. Per the issue the line is left out rather than guessed. Nothing of "once per device and folder" state was built either.
+- The title is the shared empty state's headline with its ring and icon; the mockup's dashed folder art is the kit's ring.
+  Ctrl+V is plain text, not key caps. The two buttons are the kit's, with the dev theme's `folder`, `file` glyphs.
+- The caption row ("IN TRIP 2027 ... Name, folders first") and the footer ("0 folders, 0 files, 212 GB free") are Files' own; the
+  drawing has no caption and says "0 items".
+- A proposed name that is taken becomes "New folder (2)", the kernel's keep-both name, not "New folder 2" as the issue's text
+  has it (the issue asks for no second rule).
+- The name is asked in the same dialog F2 uses (the stem selected), not in a field inside the listing; Escape or Cancel keeps the
+  proposed name. The dialog now checks the name as it is typed for both: a sentence under the field, and Enter and Rename do nothing while it shows.
+- Read only: no `Tree::can_write` yet (#781), so the first refused attempt disables both commands for that folder (greyed, with the
+  reason as tooltip) until the window is closed.
+
+### Not a picture: what ran
+
+- **Model** (`cargo test -p alder-files-model`): proposed names and keep-both, creation on `MemFs` (nothing overwritten, empty,
+  Undo takes back each in turn and refuses when the document was written to), the failure sentences and nothing left behind,
+  the name check, the commands and Ctrl+Shift+N, the empty state for an empty folder and for only hidden files, the
+  read-only disable (disabled, not hidden, with the reason), the `empty` fixture.
+- **Real directories, headless sway** (ignored test `new_folder_and_new_document_are_made_undone_and_refused_when_read_only`,
+  Fedora container, temporary HOME): two New folders gave `New folder` and `New folder (2)`; New document next to an existing
+  `New document.txt` gave `New document (2).txt`, empty, and the first was untouched; two Undos removed the document and the folder;
+  in a folder with mode 0555 the attempt was refused, left nothing behind and disabled the commands.
+- **Not run:** the folder's context menu and the dialog by pointer or key (built, not clicked); the palette (#408 has not landed; the
+  commands are in the table); the Templates folder is not read, as the issue says.
+
+## Bookmarks (#1236, replacement row 16)
+
+Files reads and writes GTK's own file, `$XDG_CONFIG_HOME/gtk-3.0/bookmarks`, so a bookmark added here is in every
+app's Open dialog that reads that file and the reverse (the dialogs themselves were not run). The sidebar's **Bookmarks**
+section sits under the well-known places. The mockups draw no bookmark editing, so the menu below is this
+change's design, not a drawn one.
+
+- **Reading and writing** is the model's (`alder_files_model::bookmarks`): a line is `file:///encoded/path` and an optional name.
+  Lines that are not local folders (`sftp://...`) are kept in place and written back untouched. Each edit re-reads the file,
+  changes the line it names by URI, and replaces the file by rename, so a bookmark another program added in between survives.
+- **Add and remove:** Ctrl+D, or "Add to Bookmarks" / "Remove from Bookmarks" in a folder's background menu.
+- **Rename, Move Up, Move Down, Remove, Open in New Tab:** a bookmark row's menu (secondary click, Menu, Shift+F10). An empty
+  name, or the folder's own, goes back to a bare line.
+- **A missing target** stays in its place, says "Not found" and has "folder not found" in its accessible name. It goes to the
+  usual missing-folder page when opened, and still has Rename, Move and Remove; Open in New Tab is off.
+- **Following the file:** a file monitor, and a re-read when the window is activated (a stick plugged in, a file created in a
+  folder no monitor could see).
+
+Run: Fedora 45 build container, headless Sway 1300 × 828, `wtype` and `grim`, a temporary HOME holding four folders and a
+four-line bookmarks file (one `sftp://`, one folder that does not exist). Results: the three folders show, the missing one
+as "Not found" ([start](bookmarks-light.png)); Ctrl+D added `file:///.../home`, Ctrl+D again removed it and the file was
+byte-identical to the start; a line appended with `echo >>` appeared in the sidebar at once
+([external](bookmarks-external-light.png)); the menu on the missing bookmark ([menu](bookmarks-menu-light.png)); Move Down on
+a row swapped it past the next folder line and left the `sftp://` line where it was; Rename wrote the name onto the line.
+Remove from the menu and a drag to reorder were not driven in the harness (keyboard focus in the popover was unreliable under
+`wtype`); Remove and Ctrl+D share one code path, which both unit tests and the run exercised. Pointer clicks on the
+menu were not run. Light scheme only, development icons (the generic glyph is the same on every row).
+
+Tests: the model's parse/render round trip, encoding, add, remove, rename and reorder (unit and property tests, including
+every name surviving encoding), the sidebar section and a missing row; the edge's read and write against a temporary file,
+including a line added by another program between read and write.
+
+## Jobs outlive windows, not the application (#975, #1218)
+
+Fedora 45 build container, GTK 4.24.2, libadwaita 1.10, headless Sway 1300 × 828, `wtype`, a Wayland
+virtual pointer and `grim`; private session bus, temporary HOME and XDG directories, only generated
+files (zeros and random bytes). `alder-files` is the debug build, no `--fixture`, `GioFs` on the real
+filesystem. The window was closed with `swaymsg '[app_id=…] kill'`, the same close as the title bar's.
+
+What ran, and what it showed:
+
+- **Close the last window during a big copy.** A 3 GB file copied from `src` to `dest` (Ctrl+C in the
+  source tab, a second launch with `--folder dest` for the other tab, Ctrl+V). With the window closed
+  (`get_tree` showed none) the process was still alive and the staged `.big.bin.alder-copy-0` kept
+  growing (2.47 GB, 2.73 GB, 3.0 GB in the next seconds). The file arrived whole (`cmp` with the
+  source: identical), no staged file was left, and the process exited about one second after the copy
+  ended. A 1.5 GB copy repeated after the change below: closed 0.4 s after Ctrl+V, still alive, exited
+  6 s after the window closed, identical, no staged file.
+- **Progress is reachable again.** A copy of a folder of nine 3 GB files, last window closed, a new
+  window opened with `alder-files --folder …` while it ran: the same job, "1 of 9 items copied" in
+  the footer and the ring turning; the ring's popover showed "Copying 9 items to dest4 · 6.3 GB of
+  25.2 GB · 107 MB/s · 2 min 57 s left" with Resume. The window closed while the job was **paused**
+  kept the application alive too (Pause is between files: nothing new was staged for four seconds).
+  Not run: the identical conflict question surviving a window change on real files (model tests
+  only), and a forwarded `--folder` or `--show` that must not answer a conflict (unit tests only).
+- **Pointer, in the popover.** The virtual pointer opened the popover from the ring and pressed
+  Pause, Resume and Cancel. Pause stopped after the file in flight and the button became Resume;
+  Resume went on; Cancel (a 250 ms press) ended the job after the file in flight: the file being
+  copied was removed with its staged part, the four finished files stayed (a cancel rolls nothing
+  back), the source was untouched. Presses of 80 ms on Cancel were lost four times (#1228).
+- **Crash.** `kill -9` of the application 1.5 s into a copy left the destination with no file at
+  the final name and one hidden `.f1.bin.alder-copy-0` of 781 MB, which nothing removes (#1227).
+  Cancel and a normal finish left none.
+- **The tree walk was on the main thread.** Pasting a folder of 200,000 empty files: the first
+  entry reached the destination 6.7 s after Ctrl+V and the main thread had used 7.07 s of CPU, with
+  the window not repainting or answering keys. After the change (the walk is the job's first step,
+  phase Preparing, the ring turns at once): 30 ms of main-thread CPU in the first half second,
+  Ctrl+PageUp switched tabs during the walk, and the first entry still arrived after about 7 s, now
+  on the job's thread. Closing the window during the walk kept the application alive. The copy then
+  ran at about 100 files per second (26,944 files in 280 s on the container's overlay with a sync
+  per file); that rate is not addressed here.
+
+Not run: drag and drop, the toast's Undo button, Keep both / Replace / Skip by pointer (#1218), a real
+Trash, KWin, any image, any removable or network place.
+
+## Drives (#790)
+
+| Reference | Light (checked first) | Warm charcoal |
+| --- | --- | --- |
+| [15-files-home.png](../../../../design/mockups/15-files-home.png), the Devices section | [devices-light.png](devices-light.png) | [devices-dark.png](devices-dark.png) |
+
+Captured with `cargo xtask shot --size 1300x880`, `--fixture devices` and
+`--scheme light` or `dark`: KINGSTON mounted (eject button), SANDISK not
+mounted, BACKUP ejected and waiting to be pulled out (dimmed). The mockup
+draws only the mounted drive; the other two states are built from the sidebar
+row. The rest of the frame differs as recorded above (no Continue strip).
+
+The rows and the window are tested against `MemFs` devices
+(`apps/files/model/src/devices_tests.rs`). Row 9 of the replacement test, a
+USB drive image in the dev VM, was not run: mounting, ejecting and pulling out
+have not been exercised against GIO and real hardware.
