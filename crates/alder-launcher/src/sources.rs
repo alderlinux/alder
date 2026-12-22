@@ -46,6 +46,14 @@ fn gicon(icon: &IconName) -> gio::Icon {
     }
 }
 
+/// The app that opens the settings module `module`.
+fn page_owner(module: &str) -> &'static str {
+    match alder_apps::door::settings_page_for(module) {
+        Some(_) => "Settings",
+        None => "System Settings",
+    }
+}
+
 /// Apps and System Settings pages, from the `Apps` port. A page is a `kcm_*` entry; it opens with
 /// its own `Exec`. Keys are `<id>.desktop`, as the launcher has always kept them.
 pub fn apps(pins: &[String], source: &dyn AppsPort, groves: &[GroveInfo]) -> Apps {
@@ -76,7 +84,8 @@ pub fn apps(pins: &[String], source: &dyn AppsPort, groves: &[GroveInfo]) -> App
         }
         if is_page {
             let mut e = Entry::new(Kind::Setting, &id, &app.name);
-            e.detail = "System Settings".into();
+            // Which window the row opens: ours where we have the page.
+            e.detail = page_owner(&short).into();
             e.keywords = keywords;
             out.entries.push(e);
             continue;
@@ -245,6 +254,12 @@ pub fn windows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pages_row_names_the_window_it_opens() {
+        assert_eq!(page_owner("kcm_pulseaudio"), "Settings");
+        assert_eq!(page_owner("kcm_krunnersettings"), "System Settings");
+    }
     use alder_apps::{AppEntry, FakeApps, GroveName};
     use alder_domain::AppId;
 
