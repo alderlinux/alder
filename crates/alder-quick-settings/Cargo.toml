@@ -22,6 +22,7 @@ alder-config-gio = { path = "../alder-config-gio" }
 alder-system = { path = "../alder-system" }
 alder-ui = { path = "../alder-ui", features = ["shell"] }
 alder-tokens = { path = "../alder-tokens" }
+alder-view = { path = "../alder-view" }
 gtk4 = { version = "0.11", features = ["v4_12"] }
 gtk4-layer-shell = "0.9"
 gio-unix = "0.22"

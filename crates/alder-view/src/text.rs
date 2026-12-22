@@ -93,12 +93,7 @@ impl IconName {
     /// `-symbolic` (the kit adds that suffix itself), with [`ViewError::BadIconName`].
     pub fn new(name: impl Into<String>) -> Result<Self, ViewError> {
         let name = name.into();
-        let ok = !name.is_empty()
-            && !name.ends_with("-symbolic")
-            && name
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-        if ok {
+        if is_icon_name(&name) {
             Ok(Self(name))
         } else {
             Err(ViewError::BadIconName)
@@ -109,6 +104,53 @@ impl IconName {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// For [`icon_name!`](crate::icon_name), which has checked `name` at compile time.
+    #[doc(hidden)]
+    pub fn from_checked_literal(name: &'static str) -> Self {
+        Self(name.to_owned())
+    }
+}
+
+/// Whether [`IconName::new`] takes `name`; `const`, so a name written in the source can be checked
+/// when it is compiled.
+pub const fn is_icon_name(name: &str) -> bool {
+    let mut rest = name.as_bytes();
+    if rest.is_empty()
+        || matches!(
+            rest,
+            [.., b'-', b's', b'y', b'm', b'b', b'o', b'l', b'i', b'c']
+        )
+    {
+        return false;
+    }
+    while let [c, tail @ ..] = rest {
+        if !(c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-') {
+            return false;
+        }
+        rest = tail;
+    }
+    true
+}
+
+/// An [`IconName`] written in the source: `icon_name!("wifi")`. A bad name does not compile, so
+/// there is no error to handle.
+///
+/// ```compile_fail
+/// let _ = alder_view::icon_name!("Not an icon");
+/// ```
+///
+/// Nor does a name that already ends `-symbolic`:
+///
+/// ```compile_fail
+/// let _ = alder_view::icon_name!("folder-symbolic");
+/// ```
+#[macro_export]
+macro_rules! icon_name {
+    ($name:literal) => {{
+        const { assert!($crate::is_icon_name($name), "not an icon name") };
+        $crate::IconName::from_checked_literal($name)
+    }};
 }
 
 /// The icon name of an app's full-colour tile, as its desktop entry's `Icon=` gives it
