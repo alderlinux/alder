@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Phase 0 A -> B -> A drill for the Alder dev image.
+# Phase 0 A -> B -> A drill for the Alder dev image. After it (step 6, #1352) a newer image whose
+# desk never starts is published, and A is chosen in the boot menu with QEMU key presses.
 # Needs: dev images localhost:5000/alder:{a,b} in rootless podman (build.sh a; build.sh b, with a
 # change between them), a registry on 127.0.0.1:5000 (docker container alder-dev-registry), QEMU
 # with KVM and OVMF. SKIP_INSTALL=1 reuses the disk in $ALDER_OUT.
@@ -26,6 +27,8 @@ KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
 #                 directory check fails (#1274)
 #   lose-secret   delete the keyring between the two password sign-ins: "the stored secret did
 #                 not survive" fails (#1357)
+#   no-menu-pick  leave the boot menu alone when the previous system is to be chosen: the broken
+#                 image starts again, "expected A" fails (#1352)
 # DRILL_SELFTEST=1 only runs the checks on canned journal text and exits (no VM).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 log() { printf '[drill %(%H:%M:%S)T] %s\n' -1 "$*"; }
@@ -386,6 +389,47 @@ fire_timer() { # fire_timer <unit name without suffix>
 }
 staged_digest() { root_sh 'bootc status --format=json' | jq -r '.status.staged.image.imageDigest // "none"'; }
 
+# The boot menu (#1352): the way back when the newer image's desk never starts and no terminal can
+# be reached. The menu is on screen only for its timeout, so the arrow key is tapped through the
+# whole restart: the first tap that reaches GRUB stops the countdown, and the menu then waits.
+# Entries are newest first, so the previous system is the second line.
+key() { echo "sendkey $1" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null; }
+boot_previous() { # restart and choose the previous system in the boot menu
+  local before; before=$(boot_id) || before=
+  vm_sudo systemctl reboot || true
+  if sabotage no-menu-pick; then log "   SABOTAGE no-menu-pick: the menu is left alone"
+  else
+    for _ in $(seq 1 "${MENU_TAPS:-150}"); do key down; nap 0.4; done
+    [[ -z "$(boot_id)" ]] || fail "a system started although the arrow key was tapped all through the restart"
+    echo "screendump $OUT/boot-menu.png -f png" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null
+    for _ in 1 2 3 4 5; do key up; nap 0.3; done
+    key down; nap 1
+    echo "screendump $OUT/boot-menu-previous.png -f png" | socat - UNIX-CONNECT:"$OUT/monitor.sock" >/dev/null
+    key ret
+  fi
+  await_new_boot "$before" || exit 1
+}
+# What the menu lists, one line per deployment: each must carry the name of the system it starts.
+# ostree leaves the lines alone unless the kernel or its arguments change, so they can name images
+# that are long gone, or be two identical lines.
+titles_verdict() { # titles_verdict <name of the default> <name of the previous>; reads the titles
+  local t; t=$(cat)
+  [[ "$1" != "$2" ]] && grep -qxF "$1 (ostree:0)" <<<"$t" && grep -qxF "$2 (ostree:1)" <<<"$t"
+}
+system_name() { "${SSH[@]}" 'sed -n "s/^PRETTY_NAME=\"\(.*\)\"/\1/p" /usr/lib/os-release'; }
+menu_titles() { root_sh 'sed -n "s/^title //p" /boot/loader/entries/*.conf'; }
+# The newer image is up and has no desk. `systemctl is-active` is asked for a while, so a slow
+# start is not taken for a broken one.
+expect_no_session() {
+  local out
+  for _ in $(seq 1 12); do
+    out=$(session_probe) || out=
+    session_verdict <<<"$out" >/dev/null && fail "$1: the session came up on the broken image"
+    nap 5
+  done
+  log "   $1: no session ($(session_verdict <<<"$out" | head -3 | paste -sd';'))"
+}
+
 start_vm() {
   claim_slot || return 1
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
@@ -470,6 +514,10 @@ failed='
   ! await_new_boot old >/dev/null 2>&1 || fail "selftest: the same boot passed as rebooted"
   ! await_new_boot "" >/dev/null 2>&1 || fail "selftest: no boot id passed"
   rm -f "$st"
+  titles_verdict 'New' 'Old' <<<$'Old (ostree:1)\nNew (ostree:0)' || fail "selftest: a good menu was rejected"
+  ! titles_verdict 'New' 'Old' <<<$'Older (ostree:1)\nNew (ostree:0)' || fail "selftest: a stale menu passed"
+  ! titles_verdict 'Same' 'Same' <<<$'Same (ostree:1)\nSame (ostree:0)' || fail "selftest: two identical entries passed"
+  ! titles_verdict 'New' 'Old' <<<'New (ostree:0)' || fail "selftest: a menu with one entry passed"
   log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id, and the session verdict rejects each broken session"; exit 0
 fi
 # The default apps (issues 138, 144): the three Flatpaks arrive by
@@ -584,6 +632,9 @@ log "   layout:"
 "${SSH[@]}" 'findmnt -n -o TARGET,SOURCE,OPTIONS /sysroot /var /boot; cat /proc/cmdline' | sed 's/^/   /'
 gpt_auto_evidence
 check_boot "image A"
+# The boot menu stays long enough to press a key (#1352; bootc's own grub.cfg allows one second).
+root_sh 'grep -x "set timeout=[0-9]*" /boot/grub2/grub.cfg | tail -1 | grep -qx "set timeout=5"' \
+  || fail "the installed boot menu does not wait five seconds"
 if sabotage break-session; then
   log "   SABOTAGE break-session: the taskbar unit cannot start"
   "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); d=$HOME/.config/systemd/user/alder-taskbar.service.d; mkdir -p $d
@@ -596,6 +647,7 @@ check_wallet "image A"
 check_firewall "image A"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
+name_a=$(system_name)
 apps_present "image A"
 log "   alder-log reaches the journal (#605)"
 "$VM_DIR/check-journal.sh" | sed 's/^/   /' || fail "alder-log: the journal path does not work"
@@ -658,6 +710,7 @@ reboot_vm
 log "   running: $(build_marker | head -1)"
 check_boot "image B"
 expect_build "$B" "after the upgrade"
+name_b=$(system_name)
 check_session "image B" b
 apps_present "after the upgrade"   # still there: /var survives, and nothing re-installs
 # The check that would have caught the /boot fault: the previous boot finalised the staged
@@ -684,4 +737,41 @@ vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
 
 log "5. the secret store through a password sign-in"
 check_keyring
+
+# 6. The same way back without a working desk or a terminal (#1352). C is B with KWin replaced by
+# `false`: it boots, and neither the login screen nor the session ever starts.
+log "6. a newer image whose desk never starts: the previous system, chosen in the boot menu"
+printf 'FROM localhost:5000/alder:%s\nRUN ln -sf /usr/bin/false /usr/bin/kwin_wayland && echo ALDER_BUILD=broken >/usr/lib/alder-build\n' "$B" \
+  | podman build -q -t localhost:5000/alder:broken -f - "$OUT" >/dev/null
+podman tag localhost:5000/alder:broken localhost:5000/alder:dev
+podman push -q --tls-verify=false --digestfile "$OUT/b.digest" localhost:5000/alder:dev
+sign_dev
+fire_timer alder-update-stage
+[[ "$(staged_digest)" == "$(cat "$OUT/b.digest")" ]] || fail "the timer did not stage the broken image"
+reboot_vm
+expect_build broken "after the broken update"
+expect_no_session "the broken image"
+titles=$(menu_titles); sed 's/^/   menu entry: /' <<<"$titles"
+# C is B with one thing broken, so it carries B's name.
+titles_verdict "$name_b" "$name_a" <<<"$titles" \
+  || fail "the boot menu does not name the systems it starts ('$name_b', then '$name_a'): $(paste -sd';' <<<"$titles")"
+
+boot_previous
+expect_build "$A" "the previous entry from the menu"
+check_session "the previous entry from the menu" previous
+log "   choosing in the menu lasts for one start: a plain restart is back on the newer image"
+reboot_vm
+expect_build broken "a plain restart after choosing in the menu"
+
+log "   the previous entry again, then bootc rollback to stay on it"
+boot_previous
+expect_build "$A" "the previous entry from the menu, the second time"
+vm_sudo bootc rollback | tail -2 | sed 's/^/   /'
+reboot_vm
+expect_build "$A" "a plain restart after bootc rollback"
+check_session "stayed on the previous system" stayed
+fire_timer alder-update-stage
+grep -q 'kept as the previous system' <<<"$TIMER_LOG" || fail "the timer did not skip the broken image"
+[[ "$(staged_digest)" == none ]] || fail "the timer staged the broken image again"
+vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
 log "done; the VM is left running"

@@ -50,7 +50,7 @@ Seen on the development build.
 
 ## Other known gaps
 
-- **Fedora branding** (#72). `fedora-release*` and `fedora-logos` are replaced by Fedora's `generic-release` and `generic-logos`, `plasma-lookandfeel-fedora` and Fedora's wallpaper are removed, and `os-release` is complete (`VERSION`, `IMAGE_ID`, `IMAGE_VERSION` = the build tag, `LOGO=alder-logo`, `SUPPORT_URL`). `image/check-branding.sh <image> [tag]` tests it (CI: the `drill` job). Left: GRUB's files are under `EFI/fedora` (the directory Fedora's signed shim expects). The login screen's wallpaper is Alder's (#1273): `usr/lib/plasmalogin/plasmalogin.conf.d/10-alder.conf` selects the image wallpaper plugin and the lock screen's rasterised `fen-dawn-lock.png`; seen in the dev VM, with the file bind-mounted over that directory ([before](../docs/evidence/first-boot/iso2/greeter-1273-before.png), [after](../docs/evidence/first-boot/iso2/greeter-1273-after.png)). The login screen's avatar, clock and card are still Plasma's (#58). The boot splash and boot menu were not looked at in a VM.
+- **Fedora branding** (#72). `fedora-release*` and `fedora-logos` are replaced by Fedora's `generic-release` and `generic-logos`, `plasma-lookandfeel-fedora` and Fedora's wallpaper are removed, and `os-release` is complete (`VERSION`, `IMAGE_ID`, `IMAGE_VERSION` = the build tag, `LOGO=alder-logo`, `SUPPORT_URL`). `image/check-branding.sh <image> [tag]` tests it (CI: the `drill` job). Left: GRUB's files are under `EFI/fedora` (the directory Fedora's signed shim expects). The login screen's wallpaper is Alder's (#1273): `usr/lib/plasmalogin/plasmalogin.conf.d/10-alder.conf` selects the image wallpaper plugin and the lock screen's rasterised `fen-dawn-lock.png`; seen in the dev VM, with the file bind-mounted over that directory ([before](../docs/evidence/first-boot/iso2/greeter-1273-before.png), [after](../docs/evidence/first-boot/iso2/greeter-1273-after.png)). The login screen's avatar, clock and card are still Plasma's (#58). The boot splash was not looked at in a VM; the boot menu was ([below](#getting-back-the-previous-system)).
 - **No Alder software and no Alder session yet.** The session this image offers is Plasma's. A session entry that starts KWin and the services without Plasma's shell is Phase 0's first gate, and it is added beside Plasma's, not in its place.
 - **The `/boot` fix** masks a systemd generator for the whole system. It is confirmed; it still needs narrowing to the one mount it is about.
 - **The filesystem.** The first drill ran on XFS. The development image and the drill now install on **btrfs**, and A → B → A passes there with a file in `/var/home` surviving both transitions (log: [`docs/evidence/phase0/drill-btrfs.log`](../docs/evidence/phase0/drill-btrfs.log), 10 December 2026, bootc 1.17.1). What `bootc install to-disk` makes, and what the installer still has to add, is in the [base image RFC](../docs/rfcs/2026-12-10-base-image-and-updates.md#disk-layout-btrfs-with-home-in-its-own-subvolume).
@@ -121,6 +121,22 @@ bootc upgrade        # stage B
 systemctl reboot
 bootc rollback       # back to A
 ```
+
+## Getting back the previous system
+
+When an update breaks the desk, the previous system is still on the disk and needs no desk or terminal to start.
+
+1. Restart, or switch the machine off and on. When the boot menu appears, **press the down arrow**: that stops the countdown (five seconds) and the menu waits.
+2. Choose the **second line** and press Enter. The first line is the system that starts by itself; the second is the one before it. Each line carries its build's day and name, as in `Alder Linux 26.12, 2026-12-22 sha-220df3c (development) (ostree:1)`.
+3. The choice lasts for one start. **To stay there**, open a terminal and run `sudo bootc rollback` once (running it a second time undoes it). The next restart then starts this system by itself. The update timer does not bring the broken image back; it stages the next one that is published.
+
+With a desk that still works, `sudo bootc rollback` and a restart do the same without the menu.
+
+A machine installed from an image built before this note (22 December 2026, including the first pre-alpha ISO) keeps a menu that shows for **one second**: tap the down arrow repeatedly from the moment it restarts. Its lines may name older images or look alike until it takes its first update; go by their position.
+
+Seen in a VM on 22 December 2026, with a newer image whose KWin was replaced by `false`, so that neither the login screen nor the session started: the previous line booted to the session with home intact, a plain restart after that went back to the broken image, and after `bootc rollback` it stayed. [`vm/drill.sh`](vm/drill.sh) step 6 repeats it. Not tried on real hardware or with an encrypted disk. Nothing falls back by itself (boot health is a draft, #1369).
+
+Why the names need help: ostree rewrites the menu only when the kernel, initramfs or kernel arguments change, so each build carries a kernel argument of its own (`alder.build`, in `/usr/lib/bootc/kargs.d/`).
 
 ## Reinstalling
 
