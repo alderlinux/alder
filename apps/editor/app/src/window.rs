@@ -989,7 +989,7 @@ fn state_tabs(state: &State) -> Vec<Tab> {
 fn newer_banner(count: usize) -> Option<Banner> {
     (count > 0).then(|| Banner {
         tone: Tone::Info,
-        icon: IconName::new("document-edit-symbolic").ok(),
+        icon: IconName::new("document-edit").ok(),
         title: Text::new(format!(
             "{count} document{} kept for a newer Editor",
             if count == 1 { " is" } else { "s are" }
