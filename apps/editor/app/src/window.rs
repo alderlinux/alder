@@ -1,4 +1,6 @@
 //! A window owns its model. Switching tabs never re-creates a buffer or its undo history.
+#[cfg(test)]
+mod display_tests;
 mod quick_open;
 
 use crate::{
@@ -661,7 +663,10 @@ impl Window {
             .name()
             .map_or("the file", |n| n.as_str())
             .to_owned();
-        if let Some(id) = self.state.borrow().id_of(&file.path) {
+        // Taken out first: in an `if let` the borrow would last through the body, and
+        // selecting takes the state (#1480).
+        let open = self.state.borrow().id_of(&file.path);
+        if let Some(id) = open {
             self.sender()(Event::Select(id));
             return Ok(());
         }
