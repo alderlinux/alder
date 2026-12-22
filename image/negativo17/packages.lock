@@ -1,0 +1,19 @@
+# The files Alder takes from negativo17 (https://negativo17.org), and nothing else from there.
+# A build installs exactly these bytes, from Alder's copy or from negativo17 (fetch.sh).
+# Changing the driver version is a change to this file: image/negativo17/update.sh.
+#   fedora <release>
+#   <sha256> <directory under repos/nvidia/fedora-<release>/> <file>
+fedora 45
+b556b2ca906af550f015831471f0f46ad5159a6b7125ee1ddbc8288d3861dde0 x86_64 nvidia-driver-620.85.02-1.fc45.x86_64.rpm
+6ee4a8e7bb6ec77c8710617867c4632cf146b405e1c3191b324408b790aa04df x86_64 nvidia-driver-common-620.85.02-1.fc45.x86_64.rpm
+8f6d3c47fa2686fc17c291add3a2862f39826ceed22530694dc4d22db70ad453 x86_64 nvidia-driver-cuda-620.85.02-1.fc45.x86_64.rpm
+e1e705a3a5eb14ccdeaed0d620e011f86c3b86af5e39318c1b5589db63a5788e x86_64 nvidia-driver-cuda-libs-620.85.02-1.fc45.x86_64.rpm
+8d8f5adf0b668cef641f5bd7ee0e53c1f582a7fc86cd8dbaac98433e7b7f9ceb x86_64 nvidia-driver-libs-620.85.02-1.fc45.x86_64.rpm
+338924e031cf136ca842d2f1b4d7c53aec24b1c1072147ac90a44667f89d73c4 x86_64 nvidia-driver-selinux-0.1-3.fc45.noarch.rpm
+ce73ea7b7af24dc8731b32aacea421be62b3523d9126759605b3e22f9cc92367 x86_64 nvidia-kmod-common-620.85.02-1.fc45.noarch.rpm
+236c6c3f94252b391ba3eb020426cabdae371fe079efc988aae80859a2d14349 x86_64 nvidia-modprobe-620.85.02-1.fc45.x86_64.rpm
+e8e93f509940ac4a304017dc05590740085c8eaadacbd7828bb35f8b543316a6 x86_64 nvidia-persistenced-620.85.02-1.fc45.x86_64.rpm
+1ca35b70f55932c36e678d9548b029ef1de6d1a05f1274f64abfcb1b88e42798 SRPMS nvidia-driver-selinux-0.1-3.fc45.src.rpm
+cc0b9a532a21ff4f9a9db5a208ef19f9e6449ffaced605a1d9ba48a2ad37c6fc SRPMS nvidia-kmod-620.85.02-2.fc45.src.rpm
+6c4f52d35bccaea2a1329bbda6dd79bfd4bce748e2b574317e98a5f5a5ca93c2 SRPMS nvidia-modprobe-620.85.02-1.fc45.src.rpm
+aab7886a98aacffbcba3a1f5b126298330ff7c55f2d06a216a3778c25efa2606 SRPMS nvidia-persistenced-620.85.02-1.fc45.src.rpm

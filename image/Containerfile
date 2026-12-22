@@ -52,6 +52,16 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && install -D -t /out target/release/alder-taskbar target/release/alder-launcher target/release/alder-quick-settings target/release/alder-notifyd \
          target/release/alder-wallpaper target/release/alder-lockd target/release/alder-screenshot target/release/alder-appearance target/release/alder-config target/release/alder-backupd target/release/alder-welcome
 
+# ---- negativo17's packages, pinned (#1464) -----------------------------------------------------
+# The NVIDIA driver comes from negativo17.org, a single server. packages.lock names each file and its
+# sha256; fetch.sh takes it from Alder's copy in its registry, else from negativo17, and checks the
+# hash and negativo17's signature either way. The result is a local repository that later stages
+# mount or copy. No build reads negativo17's own repository metadata.
+FROM fedora AS negativo17
+RUN dnf -y install createrepo_c && dnf clean all
+COPY image/negativo17/ /usr/local/share/alder-negativo17/
+RUN /usr/local/share/alder-negativo17/fetch.sh /out && createrepo_c -q /out/rpms
+
 # ---- Stage 1c: out-of-tree kernel modules (NVIDIA, Broadcom wl) --------------------------------
 # Built against the exact kernel of the base image above, in a stage that never reaches the OS
 # image: only the signed RPMs it produces do. The kmod RPMs require `kernel-uname-r` of that
@@ -61,6 +71,8 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
 # and is never written to a layer.
 FROM fedora AS kmods
 COPY image/kmods/build.sh /usr/local/bin/alder-build-kmods
+COPY --from=negativo17 /out /opt/negativo17
+COPY image/negativo17/RPM-GPG-KEY-slaanesh /opt/negativo17/
 RUN --mount=type=secret,id=alder_kmod_key,required=false \
     --mount=type=secret,id=alder_kmod_cert,required=false \
     /usr/local/bin/alder-build-kmods
@@ -293,7 +305,8 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 # has no package manager, so a repository file on it could only mislead. The two modprobe files
 # removed here blacklist nouveau and brcmfmac for everybody; image/rootfs/usr/lib/modprobe.d/
 # replaces them with rules that only apply where the proprietary driver will take the hardware.
-#   NVIDIA   negativo17: userspace (GL, Vulkan, EGL-wayland, GBM, VA-API, CUDA libraries, nvidia-smi)
+# The install fails unless what came from negativo17 is exactly what its lock names.
+#   NVIDIA   negativo17 (the pinned files of the negativo17 stage): userspace (GL, Vulkan, EGL-wayland, GBM, VA-API, CUDA libraries, nvidia-smi)
 #            and the open kernel modules, built in the `kmods` stage for this kernel.
 #   wl       RPM Fusion's wl-kmod, built the same way, and broadcom-wl for its metadata.
 #   codecs   RPM Fusion's full ffmpeg (replacing Fedora's libavcodec-free and friends), the
@@ -302,8 +315,12 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #            legacy driver) and NVIDIA, aptX and LDAC for Bluetooth audio, and unrar. Fedora's
 #            fedora-cisco-openh264 repository is already enabled in the base.
 COPY --from=kmods /out/rpms/ /tmp/kmod-rpms/
-RUN set -e; fedora=$(rpm -E %fedora); \
-    curl -fsSL https://negativo17.org/repos/fedora-nvidia.repo -o /etc/yum.repos.d/fedora-nvidia.repo; \
+COPY image/negativo17/packages.lock image/negativo17/RPM-GPG-KEY-slaanesh /tmp/negativo17-pin/
+RUN --mount=type=bind,from=negativo17,source=/out,target=/tmp/negativo17 \
+    set -e; fedora=$(rpm -E %fedora); \
+    printf '%s\n' '[alder-negativo17]' 'name=negativo17, pinned' 'baseurl=file:///tmp/negativo17/rpms' \
+      'gpgcheck=1' 'gpgkey=file:///tmp/negativo17-pin/RPM-GPG-KEY-slaanesh' 'priority=50' \
+      > /etc/yum.repos.d/alder-negativo17.repo; \
     dnf -y install \
       "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$fedora.noarch.rpm" \
       "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$fedora.noarch.rpm"; \
@@ -319,13 +336,16 @@ RUN set -e; fedora=$(rpm -E %fedora); \
       unrar 7zip bsdtar zip unzip unar \
       iwlwifi-dvm-firmware iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlegacy-firmware iwlbluetooth-firmware \
       libertas-firmware atmel-firmware; \
+    locked=$(awk '$2 == "x86_64" { print $3 }' /tmp/negativo17-pin/packages.lock | LC_ALL=C sort); \
+    installed=$(rpm -qa --qf '%{VENDOR}|%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm\n' | sed -n 's/^negativo17\.org|//p' | LC_ALL=C sort); \
+    test "$installed" = "$locked" || { printf 'negativo17 packages installed:\n%s\nlocked:\n%s\n' "$installed" "$locked" >&2; exit 1; }; \
     mkdir -p /usr/share/alder; \
     python3 -c 'import json; c=json.load(open("/usr/share/doc/nvidia-driver/supported-gpus.json"))["chips"]; print("\n".join(sorted({x["devid"][2:].lower() for x in c if "legacybranch" not in x})))' \
       > /usr/share/alder/nvidia-open-devids; \
     test "$(wc -l < /usr/share/alder/nvidia-open-devids)" -gt 200; \
     rm -f /usr/lib/modprobe.d/nvidia.conf /usr/lib/modprobe.d/broadcom-wl-blacklist.conf; \
     rpm -e --nodeps rpmfusion-free-release rpmfusion-nonfree-release; \
-    rm -rf /etc/yum.repos.d/fedora-nvidia.repo /etc/yum.repos.d/rpmfusion* /tmp/kmod-rpms; \
+    rm -rf /etc/yum.repos.d/alder-negativo17.repo /etc/yum.repos.d/rpmfusion* /tmp/kmod-rpms /tmp/negativo17-pin; \
     dnf clean all
 
 # KDE packages that stay for what they do, not for their launchers, are hidden from every

@@ -12,7 +12,10 @@ set -euo pipefail
 kver=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core)
 echo "kmods: building for kernel $kver"
 
-curl -fsSL https://negativo17.org/repos/fedora-nvidia.repo -o /etc/yum.repos.d/fedora-nvidia.repo
+# negativo17's files, fetched and checked by the negativo17 stage (image/negativo17/fetch.sh).
+printf '%s\n' '[alder-negativo17]' 'name=negativo17, pinned' 'baseurl=file:///opt/negativo17/rpms' \
+  'gpgcheck=1' 'gpgkey=file:///opt/negativo17/RPM-GPG-KEY-slaanesh' 'priority=50' \
+  > /etc/yum.repos.d/alder-negativo17.repo
 fedora=$(rpm -E %fedora)
 dnf -y install \
   "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$fedora.noarch.rpm" >/dev/null
@@ -36,13 +39,17 @@ if [ "$signing" = project ]; then install -m 0644 "$cert" /out/secureboot/alder-
 
 build() { # build <srpm-name> <repo>
   local dir=/tmp/src-$1; mkdir -p "$dir"
-  ( cd "$dir" && for try in 1 2 3; do dnf -y download --source --repo "$2" "$1" && break; sleep 5; done; ls ./*.src.rpm )
+  if [ "$2" = pinned ]; then
+    cp /opt/negativo17/srpms/"$1"-[0-9]*.src.rpm "$dir"/
+  else
+    ( cd "$dir" && for try in 1 2 3; do dnf -y download --source --repo "$2" "$1" && break; sleep 5; done; ls ./*.src.rpm )
+  fi
   dnf -y builddep --skip-unavailable "$dir"/*.src.rpm 2>&1 | tail -1
   rpmbuild --rebuild --nodeps "$dir"/*.src.rpm --define "_topdir /tmp/rpmbuild" --target "$(uname -m)" \
     --define "kernels $kver" --define "_rpmdir /out/rpms" \
     --define "_kmodtool_signmodules_privkey $key" --define "_kmodtool_signmodules_pubkey $cert"
 }
-build nvidia-kmod fedora-nvidia-source
+build nvidia-kmod pinned
 build wl-kmod rpmfusion-nonfree-source
 
 find /out/rpms -name '*.rpm' | sort
