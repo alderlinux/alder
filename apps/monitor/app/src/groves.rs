@@ -6,13 +6,14 @@ use alder_apps::{
 };
 use alder_apps_gio::{Dirs, GioApps, GioLauncher};
 use alder_proc::GroveKey;
-use groves_core::kernel::GroveName;
+use groves_core::{kernel::GroveName, port::Groves};
 use libadwaita::{gio, glib};
 
 fn launch(
     key: Option<&GroveKey>,
     apps: &Snapshot,
     launcher: &dyn open::Launcher,
+    port: &dyn Groves,
 ) -> Result<(), String> {
     let (target, label) = if let Some(key) = key {
         let name =
@@ -27,7 +28,7 @@ fn launch(
         .ok_or("Groves is not installed")?;
     let steps =
         open::plan(&offer, apps, &[]).map_err(|e| format!("Groves is unavailable: {e:?}"))?;
-    open::run(&steps, &crate::live::groves(), launcher).map_err(|e| e.to_string())
+    open::run(&steps, port, launcher).map_err(|e| e.to_string())
 }
 
 pub fn open(key: Option<GroveKey>) {
@@ -44,6 +45,7 @@ pub fn open(key: Option<GroveKey>) {
                     ..Snapshot::default()
                 },
                 &GioLauncher::new(move || token.clone()),
+                &crate::link::client().map_err(|e| format!("Groves is unreachable: {e:?}"))?,
             )
         })
         .await;
@@ -68,12 +70,13 @@ mod tests {
     fn named_open_preserves_the_door_and_generic_open_activates() {
         let mut apps = Snapshot::default();
         let launcher = FakeLauncher::new();
+        let port = groves_core::fake::FakeGroves::unavailable();
         let key = GroveKey::new("rust");
-        assert!(launch(Some(&key), &apps, &launcher).is_err());
+        assert!(launch(Some(&key), &apps, &launcher, &port).is_err());
         let id = DoorApp::Groves.app_id();
         apps.apps.push(AppEntry::new(id.clone(), "Groves"));
-        launch(None, &apps, &launcher).unwrap();
-        launch(Some(&key), &apps, &launcher).unwrap();
+        launch(None, &apps, &launcher, &port).unwrap();
+        launch(Some(&key), &apps, &launcher, &port).unwrap();
         assert_eq!(
             launcher.launched(),
             [

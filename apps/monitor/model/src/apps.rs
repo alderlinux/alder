@@ -177,7 +177,7 @@ pub struct Footer {
     pub key: GroveKey,
     /// Number accounted to this cgroup, if it was readable.
     pub processes: Option<u32>,
-    /// Updating groves cannot be stopped here.
+    /// Updating groves, and live ones (#438), cannot be stopped here.
     pub can_stop: bool,
 }
 
@@ -331,7 +331,7 @@ impl Apps {
                     footer = Some(Footer {
                         key: key.clone(),
                         processes: r.cgroups.lookup(&grove.cgroup).map(|g| g.processes),
-                        can_stop: !updating,
+                        can_stop: !updating && r.groves.stoppable(),
                     });
                 }
                 GroupKey::System => {
@@ -487,13 +487,34 @@ impl SortBy {
     }
 }
 
-/// A core reading in units of one ten-thousandth of a core.
+/// A reading in units of one ten-thousandth of a core: to the nearest tenth of a
+/// core, and exactly below a tenth, so a little use never reads as none.
 pub fn cores(load: u64) -> String {
-    // Split the fixed-point representation at four decimal places.
+    let load = if load < 1_000 {
+        load
+    } else {
+        load.saturating_add(500)
+            .div_euclid(1_000)
+            .saturating_mul(1_000)
+    };
     format!("{}.{:04}", load.div_euclid(10_000), load.rem_euclid(10_000))
         .trim_end_matches('0')
         .trim_end_matches('.')
         .to_owned()
+}
+
+/// The program's name alone. Arguments are not copied into labels or search
+/// results: they may hold credentials, and they split one program into many rows.
+pub(crate) fn program(command: &str) -> String {
+    command
+        .split_whitespace()
+        .next()
+        .and_then(|s| s.rsplit('/').next())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Process")
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect()
 }
 
 fn figure(value: Option<String>, sub: Option<String>) -> Figure {

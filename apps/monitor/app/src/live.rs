@@ -1,5 +1,6 @@
 //! Window-scoped polling. The GIO pool owns all synchronous reads and
 //! model work; at most one observation is in flight, even after slow I/O.
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use alder_apps::Apps;
@@ -11,15 +12,10 @@ use alder_proc::{Bytes, CgroupPath, Cgroups, Procs, machine::Machine};
 use alder_procfs::{CgroupFs, MachineFs, ProcFs};
 use alder_system::System;
 use alder_view::Permille;
-use groves_core::port::{GroveResources, Groves};
 use libadwaita::{gio, glib, prelude::*};
 
-use crate::model::{Battery, OverviewView, Sample, Sampler};
-
-// #438 replaces this factory with the real bus client, not the fixture port.
-pub fn groves() -> impl Groves + GroveResources {
-    groves_core::fake::FakeGroves::unavailable()
-}
+use crate::link::GroveLink;
+use crate::model::{self, Battery, Directory, OverviewView, Sample, Sampler};
 
 struct Worker {
     host: MachineFs,
@@ -27,6 +23,8 @@ struct Worker {
     groups: CgroupFs,
     refreshed: Option<Instant>,
     sampler: Sampler,
+    groves: Directory,
+    containers: Option<BTreeSet<CgroupPath>>,
 }
 
 fn capacity() -> Option<(Bytes, Bytes)> {
@@ -60,6 +58,8 @@ impl Worker {
             groups: CgroupFs::new("/sys/fs/cgroup", CgroupPath::root()),
             refreshed: None,
             sampler: Sampler::default(),
+            groves: Directory::default(),
+            containers: None,
         }
     }
 
@@ -78,20 +78,24 @@ impl Worker {
             self.refreshed = Some(Instant::now());
         }
         let epoch = SystemTime::now().duration_since(UNIX_EPOCH)?;
+        let machine = self.host.read()?;
+        let processes = self.procs.snapshot()?;
+        self.containers = Some(model::link::containers(&processes));
         Ok(Sample {
             now: Timestamp::from_millis(u64::try_from(epoch.as_millis())?),
-            machine: self.host.read()?,
-            processes: self.procs.snapshot()?,
+            machine,
+            processes,
             details: self.procs.details().unwrap_or_default(),
             cpusets: self.groups.cpusets().unwrap_or_default(),
             scopes: self.groups.snapshot().ok(),
-            groves: crate::model::Directory::from_port(&groves()),
+            groves: self.groves.clone(),
             capacity: capacity(),
             battery: battery(),
         })
     }
 
     fn poll(mut self) -> (Self, Option<OverviewView>) {
+        self.containers = None;
         let sample = self
             .read()
             .inspect_err(|error| tracing::debug!(%error, "Monitor sample unavailable"))
@@ -108,14 +112,19 @@ pub fn start(
     let weak = window.downgrade();
     glib::spawn_future_local(async move {
         let mut worker = Worker::new();
+        let groves = GroveLink::open();
         while weak.upgrade().is_some_and(|w| w.is_visible()) {
             let start = Instant::now();
+            worker.groves = groves.directory();
             let Ok((next, view)) = gio::spawn_blocking(move || worker.poll()).await else {
                 tracing::error!("Monitor sampler exited unexpectedly");
                 update(None);
                 break;
             };
             worker = next;
+            if let Some(containers) = worker.containers.take() {
+                groves.sampled(containers);
+            }
             if weak.upgrade().is_none_or(|w| !w.is_visible()) {
                 break;
             }

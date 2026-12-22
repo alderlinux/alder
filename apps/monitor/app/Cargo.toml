@@ -20,6 +20,7 @@ fixture = []
 
 [dependencies]
 groves-core = { path = "../../../crates/core/groves-core" }
+groves-client = { path = "../../../crates/adapters/groves-client" }
 alder-apps = { path = "../../../crates/alder-apps" }
 alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
 alder-fileops = { path = "../../../crates/alder-fileops" }

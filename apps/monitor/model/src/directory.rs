@@ -21,6 +21,7 @@ pub struct Directory {
     pub(crate) updating: BTreeSet<GroveKey>,
     pub(crate) stopped: usize,
     available: bool,
+    read_only: bool,
 }
 
 fn dye(tile: Tile) -> Dye {
@@ -139,6 +140,18 @@ impl Directory {
             body: None,
             actions: Vec::new(),
         })
+    }
+
+    /// Groves to show but not to act on: a stop asked by name alone could reach
+    /// a replacement of the same name (#438's boundary).
+    #[must_use]
+    pub fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self
+    }
+
+    pub(crate) fn stoppable(&self) -> bool {
+        !self.read_only
     }
 
     pub(crate) fn available(&self) -> bool {
