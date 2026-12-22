@@ -74,7 +74,7 @@ with `expected` taken from the release build, **not** from the medium:
 from pathlib import Path
 from embedded import verify
 
-local, config = verify(Path('/mnt/live/var/lib/containers/storage'), expected)
+local, config = verify(Path('/mnt/live'), expected)
 ```
 
 - The original manifest bytes hashed to the expected release digest. The
@@ -126,7 +126,7 @@ one had a synthetic marker, not an EFI partition or bootable system.
    copy. This establishes unchanged final contents, not that no writes ever
    occurred.
 
-The [remaining rehearsal](../../installer-anaconda.md#997-rehearsal-not-results)
+The [remaining rehearsal](../../installer-anaconda.md#997-rehearsal)
 needs an actual offline deployment, independent target boot, account login,
 a bootable EFI bystander and installed-system checks. Network-page navigation
 says nothing about bootc target reachability or installation completion.

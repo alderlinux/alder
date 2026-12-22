@@ -4,28 +4,44 @@ mod quick_open;
 use crate::{
     chrome::{self, SendEvent},
     commands::{Action, Commands},
+    files::{self, Decoded, Watches},
     find::Find,
     focus::{self, Focus},
     guides,
     outline::OutlinePane,
+    persist::{self, Clock, Outcome, Persist},
 };
 use alder_apps::{FakeApps, open::FakeLauncher};
+use alder_config::ConfigStore;
 use alder_editor_model::{
     self as model, Caret, Command, DocumentId, Event, SaveState, State, Tab, WindowView,
+    drafts::Store, settings,
 };
+use alder_fileops::Path;
+use alder_fileops_gio::GioFs;
 use alder_theme_bridges::{
     Mode,
     sourceview::{STYLES_DIR, scheme_id},
 };
 use alder_tokens::Tokens;
 use alder_ui::widgets;
+use alder_view::{Action as ViewAction, ActionId, Banner, IconName, Label, Text, Tone};
 use groves_core::{fake::FakeGroves, location::Roots, port::Groves};
 use libadwaita::{self as adw, glib, gtk, prelude::*};
 use sourceview5::{
     Buffer, LanguageManager, StyleSchemeManager, View,
     prelude::{BufferExt, ViewExt},
 };
-use std::{cell::RefCell, collections::BTreeMap, num::NonZeroU32, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    num::NonZeroU32,
+    rc::Rc,
+    time::Duration,
+};
+
+/// How often the watches are looked at. Events arrive on the adapter's own thread.
+const DISK_POLL: Duration = Duration::from_millis(250);
 
 struct Handoff {
     roots: Option<Roots>,
@@ -58,8 +74,18 @@ fn handoff(_options: &super::Options) -> Handoff {
     }
 }
 
-struct Window {
+pub(crate) struct Window {
     handoff: Handoff,
+    fs: RefCell<GioFs>,
+    watches: RefCell<Watches>,
+    persist: RefCell<Persist>,
+    /// Documents kept for a newer Editor.
+    newer: usize,
+    /// Text a new page starts with.
+    seeds: RefCell<BTreeMap<DocumentId, String>>,
+    /// Set while Editor itself replaces a buffer's text: those edits are not the user's.
+    installing: Cell<bool>,
+    banner: gtk::Box,
     commands: Commands,
     overlay: gtk::Overlay,
     quick: RefCell<Option<Rc<quick_open::Session>>>,
@@ -83,14 +109,12 @@ struct Window {
     messages: adw::ToastOverlay,
     pages: RefCell<BTreeMap<DocumentId, gtk::ScrolledWindow>>,
     tokens: Tokens,
-    #[cfg(feature = "fixture")]
-    seed: RefCell<Option<(DocumentId, String)>>,
 }
 
-pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
-    let (window, _) = build(app, options)?;
+pub fn present(app: &adw::Application, options: &super::Options) -> Result<Rc<Window>, String> {
+    let (window, driver) = build(app, options)?;
     window.present();
-    Ok(())
+    Ok(driver)
 }
 
 fn build(
@@ -125,12 +149,18 @@ fn build(
     let empty = adw::StatusPage::builder()
         .icon_name(empty.icon.as_str())
         .title(empty.title.as_str())
-        .description("Use + or Ctrl+N to start a document. Saving is not available yet.")
+        .description("Use + or Ctrl+N to start a document, or Ctrl+O to open a file.")
         .build()
         .upcast::<gtk::Widget>();
     stack.add_child(&empty);
     let focus = Focus::new(&window, &content, &outline.words)?;
     content.append(&focus.top);
+    let banner = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    banner.set_visible(false);
+    // The banner's icon asks to expand vertically and the request climbs to this box; without
+    // this the banner takes a share of the free height and leaves a gap above the text.
+    banner.set_vexpand(false);
+    content.append(&banner);
     content.append(&strip);
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     split.set_homogeneous(true);
@@ -162,8 +192,51 @@ fn build(
         (page + tokens.app("sidebar-width").ok_or("missing sidebar width")?) as i32,
         page as i32,
     );
+    #[cfg(feature = "fixture")]
+    let is_fixture = options.fixture_text.is_some();
+    #[cfg(not(feature = "fixture"))]
+    let is_fixture = false;
+    let mut fs = GioFs::new();
+    let mut notices = Vec::new();
+    // A fixture shows a named state: it neither reads nor writes the person's drafts.
+    let mut persist = if is_fixture {
+        Persist::still()
+    } else {
+        Persist::new(None)
+    };
+    let mut state = options.state.clone();
+    let mut seeds = BTreeMap::new();
+    let mut newer = 0;
+    if !is_fixture {
+        match persist::state_root(&glib_state_home()) {
+            Ok(root) => persist = Persist::new(Some(Store::new(root))),
+            Err(error) => {
+                tracing::error!(%error, "no state folder");
+                notices.push("Editor cannot keep drafts. Save your work to files.".to_owned());
+            }
+        }
+        let restored = persist.restore(&mut fs, read_settings(), clock());
+        state = restored.state;
+        seeds = restored.texts;
+        notices.extend(restored.messages);
+        newer = restored.newer;
+    }
+    #[cfg(feature = "fixture")]
+    seeds.extend(
+        state
+            .current()
+            .into_iter()
+            .zip(options.fixture_text.map(str::to_owned)),
+    );
     let driver = Rc::new(Window {
         handoff: handoff(options),
+        fs: RefCell::new(fs),
+        watches: RefCell::default(),
+        persist: RefCell::new(persist),
+        newer,
+        seeds: RefCell::new(seeds),
+        installing: Cell::new(false),
+        banner,
         commands,
         overlay,
         quick: RefCell::default(),
@@ -171,7 +244,7 @@ fn build(
         example: options.quick_open.clone(),
         #[cfg(feature = "fixture")]
         fixture: options.fixture_text.is_some(),
-        state: RefCell::new(options.state.clone()),
+        state: RefCell::new(state),
         shown: RefCell::default(),
         header,
         side,
@@ -187,13 +260,15 @@ fn build(
         messages,
         pages: RefCell::default(),
         tokens,
-        #[cfg(feature = "fixture")]
-        seed: RefCell::new(
-            options
-                .state
-                .current()
-                .zip(options.fixture_text.map(str::to_owned)),
-        ),
+    });
+    let weak = Rc::downgrade(&driver);
+    glib::timeout_add_local(DISK_POLL, move || {
+        let Some(ui) = weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        ui.poll_disk();
+        ui.tick();
+        glib::ControlFlow::Continue
     });
     let send = driver.sender();
     driver
@@ -244,7 +319,20 @@ fn build(
         glib::Propagation::Proceed
     });
     window.add_controller(keys);
+    driver.watch_restored();
     driver.render(true);
+    for notice in notices {
+        driver.messages.add_toast(adw::Toast::new(&notice));
+    }
+    // Leaving the window is a good moment to write: nothing waits on the timer then.
+    let ui = Rc::downgrade(&driver);
+    window.connect_is_active_notify(move |window| {
+        if !window.is_active()
+            && let Some(ui) = ui.upgrade()
+        {
+            ui.flush();
+        }
+    });
     #[cfg(feature = "fixture")]
     if let Some(find) = options.find {
         driver.find.seed(find);
@@ -259,7 +347,7 @@ fn build(
             return glib::Propagation::Stop;
         }
         ui.close_quick();
-        if !has_unsaved(&ui.shown.borrow()) {
+        if ui.quit() {
             return glib::Propagation::Proceed;
         }
         confirm_discard(window);
@@ -268,15 +356,37 @@ fn build(
     Ok((window, driver))
 }
 
-fn has_unsaved(tabs: &[Tab]) -> bool {
-    tabs.iter().any(|tab| tab.status != SaveState::Saved)
+fn clock() -> Clock {
+    let wall = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    Clock {
+        now: u64::try_from(glib::monotonic_time() / 1000).unwrap_or(0),
+        wall: u64::try_from(wall).unwrap_or(0),
+    }
+}
+
+/// `$XDG_STATE_HOME`, or `~/.local/state`.
+fn glib_state_home() -> std::path::PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| glib::home_dir().join(".local/state"))
+}
+
+fn read_settings() -> settings::Settings {
+    let (config, _) = alder_config_gio::Store::open().get(&settings::SCHEMA);
+    settings::Settings {
+        save_as_you_type: config.bool(&settings::SAVE_AS_YOU_TYPE),
+        keep_untitled: config.bool(&settings::KEEP_UNTITLED),
+    }
 }
 
 fn confirm_discard(window: &adw::ApplicationWindow) {
     let dialog = adw::AlertDialog::new(
-        Some("Discard all unsaved changes?"),
+        Some("Discard unsaved changes?"),
         Some(
-            "Saving and keeping drafts are not available yet. Closing Editor will permanently discard all unsaved changes in every tab.",
+            "Editor could not save or keep some of your changes. Closing now loses them. Cancel, then save them to a file.",
         ),
     );
     dialog.add_response("cancel", "Cancel");
@@ -293,39 +403,13 @@ fn confirm_discard(window: &adw::ApplicationWindow) {
     dialog.present(Some(window));
 }
 
-// No save or draft backend yet. Never acknowledge a write or a keep without one.
-fn apply(state: State, event: Event) -> (State, Option<&'static str>) {
-    let unavailable = Some("Saving is not available yet. Copy your text before closing Editor.");
-    if matches!(event, Event::SaveRequested(_)) {
-        // Don't start a write just to fail it: that would mark even a clean file edited.
-        return (state, unavailable);
-    }
-    let (state, command) = model::step(state, event);
-    match command {
-        Command::None => (state, None),
-        Command::Keep(id, req) => (
-            model::step(state, Event::KeepFailed(id, req)).0,
-            Some("This tab is still open. Editor cannot keep unsaved changes yet."),
-        ),
-        Command::ChooseDestination(_) => (state, unavailable),
-        Command::Write { id, request, .. } => (
-            model::step(state, Event::SaveFailed(id, request)).0,
-            unavailable,
-        ),
-        Command::Reload(id, req) => (
-            model::step(state, Event::ReloadFailed(id, req)).0,
-            Some("Reloading is not available yet."),
-        ),
-        Command::IdExhausted => (state, Some("No more document identifiers are available.")),
-    }
-}
-
 impl Window {
     fn run(self: &Rc<Self>, action: Action) {
         match action {
             Action::Focus => self.toggle_focus(),
             Action::Document(event) => self.sender()(event),
             Action::QuickOpen => self.open_quick(""),
+            Action::Open => self.choose_files(),
             Action::Find | Action::Replace => {
                 if self.focus.active() {
                     self.toggle_focus();
@@ -333,6 +417,375 @@ impl Window {
                 self.find.open(action == Action::Replace);
             }
         }
+    }
+
+    /// Runs one event and everything it makes the driver do, in one turn. Writes, drafts,
+    /// reloads and their acknowledgements happen here, so a late callback never meets a changed
+    /// document.
+    fn apply(self: &Rc<Self>, state: State, event: Event) -> (State, Vec<String>) {
+        let (state, out) = self.persist.borrow_mut().perform(
+            &mut *self.fs.borrow_mut(),
+            state,
+            event,
+            &|id| self.text_of(id),
+            clock(),
+        );
+        self.finish(state, out)
+    }
+
+    /// What is left of an outcome needs the window.
+    fn finish(self: &Rc<Self>, mut state: State, out: Outcome) -> (State, Vec<String>) {
+        let mut messages = out.messages;
+        for (id, path) in out.saved {
+            self.watch(id, &path);
+        }
+        for command in out.rest {
+            match command {
+                Command::ChooseDestination(id) => self.choose_destination(id),
+                Command::Reload(id, request) => {
+                    let event = match self.read_again(&state, id, request) {
+                        Ok(stamp) => Event::Reloaded(id, request, stamp),
+                        Err(message) => {
+                            messages.extend(message);
+                            Event::ReloadFailed(id, request)
+                        }
+                    };
+                    let (next, more) = self.apply(state, event);
+                    state = next;
+                    messages.extend(more);
+                }
+                Command::None
+                | Command::Write { .. }
+                | Command::Keep(..)
+                | Command::DropDraft(_)
+                | Command::IdExhausted => (),
+            }
+        }
+        (state, messages)
+    }
+
+    /// The autosave timer: saves or drafts what is due, and remembers the tabs.
+    fn tick(self: &Rc<Self>) {
+        let (state, out) = self.persist.borrow_mut().tick(
+            &mut *self.fs.borrow_mut(),
+            self.state.take(),
+            &|id| self.text_of(id),
+            clock(),
+        );
+        let changed = !out.saved.is_empty() || !out.messages.is_empty() || !out.rest.is_empty();
+        let (state, messages) = self.finish(state, out);
+        self.persist
+            .borrow_mut()
+            .save_session(&mut *self.fs.borrow_mut(), &state);
+        let shown = state_tabs(&state) != *self.shown.borrow();
+        self.state.replace(state);
+        for message in messages {
+            self.messages.add_toast(adw::Toast::new(&message));
+        }
+        if changed || shown {
+            self.render(false);
+        }
+    }
+
+    /// Writes everything now. `true` when every change is in a file or a draft.
+    fn flush(self: &Rc<Self>) -> bool {
+        let (state, safe) = self.persist.borrow_mut().flush(
+            &mut *self.fs.borrow_mut(),
+            self.state.take(),
+            &|id| self.text_of(id),
+            clock(),
+        );
+        self.state.replace(state);
+        self.render(false);
+        safe
+    }
+
+    /// Closing the window keeps everything; `false` when something could not be kept.
+    fn quit(self: &Rc<Self>) -> bool {
+        #[cfg(feature = "fixture")]
+        if self.fixture {
+            return true;
+        }
+        if !self.flush() {
+            return false;
+        }
+        let state = self
+            .persist
+            .borrow_mut()
+            .quit(&mut *self.fs.borrow_mut(), self.state.take());
+        self.state.replace(state);
+        true
+    }
+
+    /// Closing an untitled tab throws its text away, so it is asked about; anything else is
+    /// saved or kept by the model.
+    fn confirm_close(self: &Rc<Self>, id: DocumentId) -> Option<Event> {
+        let untitled = self.state.borrow().untitled_number(id);
+        let Some(number) = untitled else {
+            return Some(Event::Close(id));
+        };
+        if self.text_of(id).is_none_or(|t| t.is_empty()) {
+            return Some(Event::Discard(id));
+        }
+        let dialog = adw::AlertDialog::new(
+            Some(&format!("Discard Untitled {number}?")),
+            Some("It has no file. Cancel, then press Ctrl+S to save it."),
+        );
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("discard", "Discard");
+        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let send = self.sender();
+        dialog.connect_response(Some("discard"), move |_, _| send(Event::Discard(id)));
+        dialog.present(Some(&self.overlay));
+        None
+    }
+
+    /// The document's file is now `path`: watch it.
+    fn watch(&self, id: DocumentId, path: &Path) {
+        let watched = self
+            .watches
+            .borrow_mut()
+            .set(&mut *self.fs.borrow_mut(), id, path);
+        if let Err(error) = watched {
+            tracing::warn!(%error, "cannot watch the file; changes on disk will not be noticed");
+        }
+    }
+
+    fn watch_restored(&self) {
+        let paths: Vec<_> = self
+            .persist
+            .borrow()
+            .docs
+            .iter()
+            .filter_map(|(&id, m)| Some((id, m.path.clone()?)))
+            .collect();
+        for (id, path) in paths {
+            self.watch(id, &path);
+        }
+    }
+
+    fn text_of(&self, id: DocumentId) -> Option<String> {
+        let page = self.pages.borrow().get(&id)?.clone();
+        let buffer = page.child().and_downcast::<View>()?.buffer();
+        Some(
+            buffer
+                .text(&buffer.start_iter(), &buffer.end_iter(), true)
+                .into(),
+        )
+    }
+
+    /// Reads the file again off the buffer, and installs it only if the model still wants it.
+    fn read_again(
+        &self,
+        state: &State,
+        id: DocumentId,
+        request: model::RequestId,
+    ) -> Result<alder_fileops::Stamp, Option<String>> {
+        let path = self
+            .persist
+            .borrow()
+            .docs
+            .get(&id)
+            .and_then(|m| m.path.clone());
+        let Some(path) = path else { return Err(None) };
+        let opened = alder_fileops::save::load(&*self.fs.borrow(), &path).map_err(|error| {
+            Some(match error {
+                alder_fileops::FsError::NotFound(_) => {
+                    "The file is no longer there. Edit the text to be offered to save it again."
+                        .to_owned()
+                }
+                _ => "Could not read the file again.".to_owned(),
+            })
+        })?;
+        let Decoded::Text { text, eol } = files::decode(&opened.bytes) else {
+            return Err(Some(
+                "The file is no longer valid UTF-8, so it was not reloaded.".to_owned(),
+            ));
+        };
+        let page = self.pages.borrow().get(&id).cloned();
+        let view = page.and_then(|p| p.child().and_downcast::<View>());
+        let (Some(view), true) = (view, state.is_reloading(id, request)) else {
+            return Err(None);
+        };
+        let buffer = view.buffer();
+        let at = buffer.cursor_position();
+        self.installing.set(true);
+        buffer.begin_irreversible_action();
+        buffer.set_text(&text);
+        buffer.end_irreversible_action();
+        buffer.place_cursor(&buffer.iter_at_offset(at.min(buffer.char_count())));
+        self.installing.set(false);
+        self.persist
+            .borrow_mut()
+            .reloaded(id, opened.bytes, &opened.stamp, eol);
+        self.outline.changed(id);
+        Ok(opened.stamp)
+    }
+
+    /// Looks at every watched file that something happened to.
+    fn poll_disk(self: &Rc<Self>) {
+        let seen = self.watches.borrow().poll();
+        for seen in seen {
+            // A callback of a watch that was replaced (Save As, close) is not news.
+            if !self.watches.borrow().is_current(&seen) {
+                continue;
+            }
+            let Some(disk) = files::observe(&*self.fs.borrow(), &seen.path) else {
+                continue;
+            };
+            self.sender()(Event::ChangedOnDisk(seen.id, disk));
+        }
+    }
+
+    /// Opens one file: a link is resolved here, then it is read with its stamp.
+    pub(crate) fn open_file(self: &Rc<Self>, file: model::File) -> Result<(), String> {
+        let name = file
+            .path
+            .name()
+            .map_or("the file", |n| n.as_str())
+            .to_owned();
+        if let Some(id) = self.state.borrow().id_of(&file.path) {
+            self.sender()(Event::Select(id));
+            return Ok(());
+        }
+        let (state, opened) = self.persist.borrow_mut().open(
+            &mut *self.fs.borrow_mut(),
+            self.state.take(),
+            file.clone(),
+        );
+        self.state.replace(state);
+        let (id, text) = opened.map_err(|error| match error {
+            alder_fileops::FsError::NotFound(_) => format!("{name} does not exist."),
+            alder_fileops::FsError::PermissionDenied(_) => {
+                format!("{name} cannot be read: permission denied.")
+            }
+            alder_fileops::FsError::NotAFile(_) => format!("{name} is not a file."),
+            _ => format!("{name} could not be read."),
+        })?;
+        self.seeds.borrow_mut().insert(id, text);
+        self.watch(id, &file.path);
+        self.close_quick();
+        if self.focus.active() {
+            self.toggle_focus();
+        }
+        self.render(true);
+        Ok(())
+    }
+
+    /// Opens what the command line, the desktop or a chooser handed over.
+    pub(crate) fn open_paths(self: &Rc<Self>, paths: &[std::path::PathBuf]) {
+        for path in paths {
+            let result = files::real_path(path).and_then(|real| {
+                self.open_file(model::File {
+                    path: real,
+                    location: None,
+                })
+            });
+            if let Err(message) = result {
+                let name = path
+                    .file_name()
+                    .map_or_else(|| "file".into(), |n| n.to_string_lossy());
+                let message = if message.contains(&*name) {
+                    message
+                } else {
+                    format!("{name}: {message}")
+                };
+                self.messages.add_toast(adw::Toast::new(&message));
+            }
+        }
+    }
+
+    fn parent(&self) -> Option<gtk::Window> {
+        self.overlay.root().and_downcast::<gtk::Window>()
+    }
+
+    /// Ctrl+O: the file chooser (the portal's, when the session has one).
+    fn choose_files(self: &Rc<Self>) {
+        let dialog = gtk::FileDialog::new();
+        dialog.set_title("Open");
+        let weak = Rc::downgrade(self);
+        dialog.open_multiple(
+            self.parent().as_ref(),
+            adw::gio::Cancellable::NONE,
+            move |picked| {
+                let (Some(ui), Ok(list)) = (weak.upgrade(), picked) else {
+                    return;
+                };
+                let paths: Vec<_> = (0..list.n_items())
+                    .filter_map(|i| list.item(i).and_downcast::<adw::gio::File>())
+                    .filter_map(|f| f.path())
+                    .collect();
+                ui.open_paths(&paths);
+            },
+        );
+    }
+
+    /// Save as, for a document that has no file yet.
+    fn choose_destination(self: &Rc<Self>, id: DocumentId) {
+        let dialog = gtk::FileDialog::new();
+        dialog.set_title("Save as");
+        dialog.set_initial_name(Some("Untitled.txt"));
+        let weak = Rc::downgrade(self);
+        dialog.save(
+            self.parent().as_ref(),
+            adw::gio::Cancellable::NONE,
+            move |picked| {
+                let (Some(ui), Ok(file)) = (weak.upgrade(), picked) else {
+                    return;
+                };
+                // The folder's links are resolved, as an opened file's are.
+                let Some(path) = file.path().as_deref().and_then(files::destination) else {
+                    ui.messages
+                        .add_toast(adw::Toast::new("Editor can only save to a local file."));
+                    return;
+                };
+                ui.sender()(Event::SaveAs(
+                    id,
+                    model::File {
+                        path,
+                        location: None,
+                    },
+                ));
+            },
+        );
+    }
+
+    /// The banner under the tabs: a file that changed under unsaved edits, or one that is
+    /// read-only. It never replaces or reloads anything by itself.
+    fn show_banner(self: &Rc<Self>, current: Option<(DocumentId, &model::Strip)>) {
+        while let Some(child) = self.banner.first_child() {
+            self.banner.remove(&child);
+        }
+        let Some(view) = current.and_then(|(id, strip)| {
+            let read_only = self.read_only(id);
+            banner_for(strip, read_only).map(|b| (id, b))
+        }) else {
+            if let Some(banner) = newer_banner(self.newer) {
+                self.banner.append(&widgets::banner(&banner, |_| ()));
+                self.banner.set_visible(!self.focus.active());
+                return;
+            }
+            self.banner.set_visible(false);
+            return;
+        };
+        let (id, view) = view;
+        let send = self.sender();
+        self.banner.append(&widgets::banner(&view, move |action| {
+            if action.as_str() == "overwrite" {
+                send(Event::Overwrite(id));
+            }
+        }));
+        self.banner.set_visible(!self.focus.active());
+    }
+
+    fn read_only(&self, id: DocumentId) -> bool {
+        self.persist
+            .borrow()
+            .docs
+            .get(&id)
+            .is_some_and(|m| m.read_only)
     }
 
     fn front(&self) -> Option<View> {
@@ -363,9 +816,19 @@ impl Window {
         let target = Rc::downgrade(self);
         Rc::new(move |event| {
             let Some(ui) = target.upgrade() else { return };
+            if ui.installing.get() {
+                return;
+            }
+            let event = match event {
+                Event::Close(id) => match ui.confirm_close(id) {
+                    Some(event) => event,
+                    None => return,
+                },
+                other => other,
+            };
             let focus = matches!(
                 event,
-                Event::Select(_) | Event::Close(_) | Event::NewUntitled
+                Event::Select(_) | Event::Close(_) | Event::Discard(_) | Event::NewUntitled
             );
             // A position selected from an old outline must not jump into another revision.
             if focus || matches!(event, Event::TextChanged(_)) {
@@ -382,10 +845,10 @@ impl Window {
                     ui.focus.edited();
                 }
             }
-            let (state, message) = apply(ui.state.take(), event);
+            let (state, messages) = ui.apply(ui.state.take(), event);
             ui.state.replace(state);
-            if let Some(message) = message {
-                ui.messages.add_toast(adw::Toast::new(message));
+            for message in messages {
+                ui.messages.add_toast(adw::Toast::new(&message));
             }
             ui.render(focus);
         })
@@ -426,6 +889,10 @@ impl Window {
                 self.stack.remove(page);
                 false
             });
+            let open = |id: DocumentId| tabs.iter().any(|t| t.id == id);
+            self.persist.borrow_mut().retain(open);
+            self.watches.borrow_mut().retain(open);
+            self.seeds.borrow_mut().retain(|id, _| open(*id));
             self.shown.replace(tabs);
         }
         self.strip
@@ -433,9 +900,11 @@ impl Window {
         let Some((id, strip)) = self.state.borrow().current().zip(strip) else {
             self.find.front(None);
             self.outline.clear();
+            self.show_banner(None);
             self.stack.set_visible_child(&self.empty);
             return;
         };
+        self.show_banner(Some((id, &strip)));
         if changed {
             let folder = self.handoff.roots.as_ref().and_then(|roots| {
                 let list = self.handoff.groves.list().ok()?;
@@ -473,16 +942,11 @@ impl Window {
             .borrow_mut()
             .entry(id)
             .or_insert_with(|| {
-                #[cfg(not(feature = "fixture"))]
-                let text = "";
-                #[cfg(feature = "fixture")]
-                let seed = self.seed.borrow();
-                #[cfg(feature = "fixture")]
-                let text = seed
-                    .as_ref()
-                    .filter(|(target, _)| *target == id)
-                    .map_or("", |(_, text)| text.as_str());
-                let view = source(&self.tokens, id, text, &strip, self.sender());
+                let text = self.seeds.borrow_mut().remove(&id).unwrap_or_default();
+                let view = source(&self.tokens, id, &text, &strip, self.sender());
+                if self.read_only(id) {
+                    view.set_editable(false);
+                }
                 let page = gtk::ScrolledWindow::builder().child(&view).build();
                 guides::watch_scroll(&page, &self.outline.guides);
                 guides::watch_scroll(&page, &self.focus.veil);
@@ -496,6 +960,14 @@ impl Window {
             return;
         };
         self.find.front(Some(&view));
+        // A Save As can change the extension: the language follows the confirmed name.
+        if let Some(buffer) = view.buffer().downcast_ref::<Buffer>() {
+            let wanted = definition(strip.language);
+            if buffer.language().map(|l| l.id()) != wanted.as_ref().map(|l| l.id()) {
+                buffer.set_language(wanted.as_ref());
+                buffer.set_highlight_syntax(wanted.is_some());
+            }
+        }
         match strip.language {
             model::Language::Markdown | model::Language::Rust | model::Language::Toml => {
                 self.outline.show(id, &view, &strip)
@@ -504,6 +976,69 @@ impl Window {
         }
         view.grab_focus();
     }
+}
+
+fn state_tabs(state: &State) -> Vec<Tab> {
+    match model::view(state) {
+        Ok(WindowView::Documents { tabs, .. }) => tabs,
+        _ => Vec::new(),
+    }
+}
+
+/// The kit's banner for drafts an older Editor leaves alone (R8).
+fn newer_banner(count: usize) -> Option<Banner> {
+    (count > 0).then(|| Banner {
+        tone: Tone::Info,
+        icon: IconName::new("document-edit").ok(),
+        title: Text::new(format!(
+            "{count} document{} kept for a newer Editor",
+            if count == 1 { " is" } else { "s are" }
+        )),
+        detail: Some(Text::new(
+            "Nothing was changed. They open again in the newer version.",
+        )),
+        actions: Vec::new(),
+    })
+}
+
+fn banner_for(strip: &model::Strip, read_only: bool) -> Option<Banner> {
+    let action = |id: &str, text: &str| {
+        Some(ViewAction::new(
+            ActionId::new(id).ok()?,
+            Text::new(text),
+            Label::new(text).ok()?,
+        ))
+    };
+    let icon = IconName::new("document-edit").ok();
+    if read_only {
+        return Some(Banner {
+            tone: Tone::Info,
+            icon,
+            title: Text::new(format!("{} is not valid UTF-8", strip.name.as_str())),
+            detail: Some(Text::new(
+                "Opened read-only so nothing is damaged. Choosing an encoding is not available yet.",
+            )),
+            actions: Vec::new(),
+        });
+    }
+    if strip.status != SaveState::Conflicted {
+        return None;
+    }
+    Some(Banner {
+        tone: Tone::Info,
+        icon,
+        title: Text::new(format!(
+            "{} changed on disk while you were editing it",
+            strip.name.as_str()
+        )),
+        detail: Some(Text::new(
+            "Nothing was overwritten and nothing was reloaded. Overwrite replaces the version on disk with yours. Comparing the two versions is not available yet.",
+        )),
+        actions: vec![
+            action("disk", "Use the disk\u{2019}s version")?.disabled(),
+            action("overwrite", "Overwrite")?.with_emphasis(alder_view::Emphasis::Danger),
+        ],
+    })
 }
 
 pub(super) fn register_schemes() {
@@ -801,28 +1336,5 @@ mod tests {
             Err(groves_core::port::PortError::Unavailable(_))
         ));
         assert!(ports.launcher.launched().is_empty());
-    }
-
-    #[test]
-    fn unavailable_persistence_never_loses_or_acknowledges_edits() {
-        let (state, note) = model::fixtures::lisbon().unwrap();
-        let (clean, message) = apply(state.clone(), Event::SaveRequested(note));
-        assert!(message.is_some());
-        assert_eq!(clean, state);
-        let WindowView::Documents { tabs, .. } = model::view(&state).unwrap() else {
-            panic!("no tabs")
-        };
-        assert!(has_unsaved(&tabs)); // Includes background tabs.
-        let (mut edited, _) = apply(state, Event::TextChanged(note));
-        for event in [
-            Event::SaveRequested(note),
-            Event::Close(note),
-            Event::Close(note),
-        ] {
-            let (next, message) = apply(edited.clone(), event);
-            assert!(message.is_some());
-            assert_eq!(model::view(&next), model::view(&edited));
-            edited = next;
-        }
     }
 }

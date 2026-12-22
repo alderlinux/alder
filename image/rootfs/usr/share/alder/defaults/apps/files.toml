@@ -1,0 +1,8 @@
+# apps/files.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/apps/files.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# [git]
+
+# Show the project row, Git badges and ignored entries dimmed.
+# show = true

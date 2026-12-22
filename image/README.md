@@ -11,7 +11,7 @@ This is the Phase 0 recipe. What Phase 0 delivers from it is drawn in [`p0-1-pla
 - **Built, installed to a disk and booted, on 10 December 2026, in a development form of this recipe:** the base, the KDE desktop group, Plasma Login Manager, Flatpak with Flathub, Podman and Alder's `os-release`. It reached Plasma's first-boot setup screen in a virtual machine.
 - **Not built:** this file as it stands. It adds one step to what was built (GTK's layer-shell library, GNOME's everyday apps, the GTK 3 theme, Inter) and leaves out what the development form had for testing only (a fixed user and password, an SSH server and key, a local registry, Distrobox).
 - **Updated and rolled back, on 10 December 2026, in that development form, in a virtual machine:** image A installed, upgraded to image B, restarted into B, rolled back with `bootc rollback`, restarted into A. The images were unsigned and came from a local registry. Not yet tried: a file surviving both transitions, an interrupted download, a tampered image. The drill's script is [`vm/drill.sh`](vm/drill.sh).
-- **Not done at all:** CI, pushing, signing, Alder's own session.
+- **Not done at all:** Alder's own session. Pushing exists as a workflow ([below](#publishing)) and has been run only as far as its section says.
 
 ## What was learned on 10 December 2026
 
@@ -50,14 +50,14 @@ Seen on the development build.
 
 ## Other known gaps
 
-- **Fedora branding.** `os-release` is replaced, but Fedora logos, the `fedora-release` packages and the Fedora Flatpak remote service are still present, and GRUB's files are under `EFI/fedora`. A redistributed image must remove Fedora's marks to follow its trademark guidelines. Plasma's first-boot screen says "Welcome to Plasma Desktop"; KDE's names must not appear as Alder's either.
-- **The `os-release` here is minimal.** A real one keeps the fields tools expect (`VERSION`, `IMAGE_ID`, `IMAGE_VERSION`, a support URL).
+- **Fedora branding** (#72). `fedora-release*` and `fedora-logos` are replaced by Fedora's `generic-release` and `generic-logos`, `plasma-lookandfeel-fedora` and Fedora's wallpaper are removed, and `os-release` is complete (`VERSION`, `IMAGE_ID`, `IMAGE_VERSION` = the build tag, `LOGO=alder-logo`, `SUPPORT_URL`). `image/check-branding.sh <image> [tag]` tests it (CI: the `drill` job). Left: GRUB's files are under `EFI/fedora` (the directory Fedora's signed shim expects). The login screen's wallpaper is Alder's (#1273): `usr/lib/plasmalogin/plasmalogin.conf.d/10-alder.conf` selects the image wallpaper plugin and the lock screen's rasterised `fen-dawn-lock.png`; seen in the dev VM, with the file bind-mounted over that directory ([before](../docs/evidence/first-boot/iso2/greeter-1273-before.png), [after](../docs/evidence/first-boot/iso2/greeter-1273-after.png)). The login screen's avatar, clock and card are still Plasma's (#58). The boot splash and boot menu were not looked at in a VM.
 - **No Alder software and no Alder session yet.** The session this image offers is Plasma's. A session entry that starts KWin and the services without Plasma's shell is Phase 0's first gate, and it is added beside Plasma's, not in its place.
 - **The `/boot` fix** masks a systemd generator for the whole system. It is confirmed; it still needs narrowing to the one mount it is about.
 - **The filesystem.** The first drill ran on XFS. The development image and the drill now install on **btrfs**, and A → B → A passes there with a file in `/var/home` surviving both transitions (log: [`docs/evidence/phase0/drill-btrfs.log`](../docs/evidence/phase0/drill-btrfs.log), 10 December 2026, bootc 1.17.1). What `bootc install to-disk` makes, and what the installer still has to add, is in the [base image RFC](../docs/rfcs/2026-12-10-base-image-and-updates.md#disk-layout-btrfs-with-home-in-its-own-subvolume).
-- **The default apps.** The image ships no terminal until Alder Terminal does (issue 297); Bazaar, Chrome and VS Code are Flatpaks that `alder-flatpak-preinstall.service` installs after first boot (issues 138, 144). `image/check-apps.sh <image>` checks the wiring and the drill checks that they arrive. Groves is built into the image too (below). Not yet: Bazaar's curated page and `host-etc` override.
+- **Icons** (#1310). `Alder` is the default icon theme: its own glyphs and folders, then `Inherits=Adwaita,breeze,hicolor`. System Settings asks for `systemsettings`, which the theme draws with Alder's Settings tile. `image/check-icons.sh <image>` tests the index, the caches, the launchers' icons and every SVG Alder ships, and refuses a planted fault of each kind (CI: the `drill` job).
+- **The default apps.** Alder Terminal is the desk's terminal (#377; `/usr/bin/alder-terminal`, first in `/etc/xdg/xdg-terminals.list`, so `xdg-terminal-exec` opens it; built in the `terminal` stage); Bazaar, Chrome and VS Code are Flatpaks that `alder-flatpak-preinstall.service` installs after first boot (issues 138, 144). `image/check-apps.sh <image>` checks the wiring and the drill checks that they arrive. Groves is built into the image too (below). Not yet: Bazaar's curated page and `host-etc` override.
 - **The shell profile.** `rootfs/etc/profile.d/zz-alder-prompt.sh` gives interactive bash the mockups' prompt (`[user@alder dir]$` on the host, `[user@grove dir]$` in a grove), history settings, colour `ls` and `grep`, the title `<alder or grove>: <path>` and the OSC 7 and OSC 133 marks, and under VTE 0.78 or later VTE's terminal properties (`vte.shell.preexec`, `postexec=<status>`, `precmd`, which is how Alder Terminal learns a command's start, end and status; `vte.sh`'s own hooks are replaced, so nothing is sent twice); the user's `~/.bashrc` wins. Groves links it into each grove at enter time. `image/check-shell-profile.sh` tests it in a Fedora container (CI job `shell-profile`).
-- **Updates.** `bootc-fetch-apply-updates.timer` is masked because it applies and reboots by itself. `alder-update` replaces it: stage in the background, tell the user, restart when they choose.
+- **Updates.** `bootc-fetch-apply-updates.timer` is masked because it applies and reboots by itself. Until `alder-update` (#153, #154), [`alder-update-stage.timer`](rootfs/usr/lib/systemd/system/alder-update-stage.timer) runs `bootc upgrade` five minutes after boot and then every six hours (#1312): it downloads and stages, never restarts, and the update applies at the next restart, with the previous image kept as the rollback. It does not download without a connection, on a metered one, on battery under 40%, for an origin that does not enforce signatures, or when the newest image is the one that was rolled back from. A notification says when an update waits. **To switch it off:** `sudo systemctl disable --now alder-update-stage.timer`. `image/check-update-stage.sh <image>` tests the reasons; the drill runs the timer, with a signed and an unsigned B.
 - **Size.** About 4 GiB of packages on top of the base for the KDE group. Not measured for this recipe.
 - **NVIDIA, Secure Boot keys, disk encryption defaults, installer ISO**: not addressed here. See the [architecture](../docs/architecture.md).
 
@@ -65,11 +65,11 @@ Each of these is an issue in the [Phase 0 milestone](https://github.com/alderlin
 
 ## The release image and the development overlay
 
-The recipe has three stages: `build` (Rust, against Fedora's GTK), `base` (the OS) and `release` (`base` with the package manager removed as the last step, [#263](https://github.com/alderlinux/alder/issues/263)). `image/check-no-pkgmgr.sh <image>` tests the last one.
+The recipe has three stages: `build` (Rust, against Fedora's GTK), `base` (the OS) and `release` (`base` with the package manager removed as the last step, [#263](https://github.com/alderlinux/alder/issues/263)). `image/check-no-pkgmgr.sh <image>` tests the last one. `image/check-services.sh <image>` asserts that sshd is not enabled and lists the enabled sockets (#1248); the preset `00-alder.preset` keeps Fedora's `90-default.preset` from turning it back on.
 
-**Groves** is built into the image by a fourth stage, `groves`: it builds `apps/groves` and the `groves-*` crates from this tree with `cargo --locked` (the workspace's folders are copied whole, since Cargo loads every member), and installs under `/usr` (binary, desktop file, icon, metainfo, D-Bus service). It is not on Flathub (owner decision, 11 December 2026), runs unsandboxed and updates with the OS. `podman.socket` is enabled for every user (`systemctl --global`). `image/check-groves.sh <image>` tests it.
+**Groves** is built into the image by a fourth stage, `groves`: it builds `apps/groves` and the `groves-*` crates from this tree with `cargo --locked` (the workspace's folders are copied whole, since Cargo loads every member), and installs under `/usr` (binary, desktop file, icon, metainfo, D-Bus service). It is not on Flathub (owner decision, 11 December 2026), runs unsandboxed and updates with the OS. `podman.socket` is enabled for every user (`systemctl --global`), and `user@.service` delegates `cpu` and `cpuset` (with `io`, `memory`, `pids`) to user sessions for Groves' stats and limits. `image/check-groves.sh <image>` tests it.
 
-[`dev/`](dev/) is the **development overlay**, and it is kept apart on purpose: a user `alder` with password `alder`, an SSH server that accepts one developer key (generated into `image/output/vm/` by `vm/build.sh`; only the public half is baked in), autologin into the Alder session, Plasma's first-boot wizard switched off, the insecure local registry `10.0.2.2:5000` (QEMU's name for the host), and `gnome-calculator`. It is built on the `base` stage, so it keeps `dnf`. A release image cannot pick it up: the release `Containerfile` never names it, `.containerignore` keeps it out of the build context, and `image/check-release.sh` (CI job `release-image-clean`) fails if either stops being true or if dev material appears in `rootfs/`.
+[`dev/`](dev/) is the **development overlay**, and it is kept apart on purpose: a user `alder` with password `alder`, an SSH server that accepts one developer key (generated into `image/output/vm/` by `vm/build.sh`; only the public half is baked in), autologin into the Alder session, Plasma's first-boot wizard switched off, the insecure local registry `10.0.2.2:5000` (QEMU's name for the host), and `gnome-calculator`. It is built on the `base` stage, so it keeps `dnf`. A release image cannot pick it up: the release `Containerfile` never names it, `.containerignore` keeps it out of the build context, and `image/check-release.sh` (CI job `release-image-clean`) fails if either stops being true or if dev material appears in `rootfs/`. `image/check-access.sh <image>` reads the built image for the access defaults (accounts, keys, enabled remote-access and sharing units, sudo, polkit, autologin, SELinux; its `--selftest` runs in the same CI job, and the drill runs it on the built release image, not in the VM, which boots this overlay); the review and its boot evidence are in [`docs/evidence/first-boot/access-defaults.md`](../docs/evidence/first-boot/access-defaults.md) (#1118).
 
 [`vm/`](vm/) runs it: `build.sh <tag>` builds the release and dev images, `drill.sh` is the A to B to A drill, `vmctl.sh`, `app.sh`, `click.sh`, `login.sh` and `deploy-bin.sh` drive a running VM, and `dev-build.sh` runs cargo in the Fedora container the image is built in. `refresh.sh` brings the dev VM to the image built from an up-to-date main checkout (build, registry, `bootc switch`, restart, check), so every lane tests what main ships: run `image/vm/refresh.sh` after `git pull` on `main`, and it stops nothing it did not start (stop the `alder-dev-registry` container afterwards). The VM's disk, keys and logs are in `image/output/vm/`, which git ignores. **One VM per lane, at most three at once:** each `ALDER_OUT` (default `image/output/vm`) that starts a VM claims a slot (0 to 2) in `/tmp/alder-vm-slots-<uid>`, which fixes the VM's name (`alder-dev-<slot>`) and SSH port (2222 + 10 x slot); `vmctl.sh slots` lists them, and a fourth VM is refused with the holders named. A lane works from its own `ALDER_OUT` (`vmctl.sh init-from <ALDER_OUT>` copies an installed disk, firmware variables and key into a new one), always passes the same `ALDER_OUT` to every script, and stops only its own VM (`vmctl.sh stop`), never another lane's. `deploy-bin.sh` uses `bootc usr-overlay`, which is a development convenience and unsupported on a real machine.
 
@@ -107,11 +107,10 @@ qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 8G \
 
 `--target-imgref` is where the installed system will look for updates. `--skip-fetch-check` is needed while nothing has been pushed there.
 
-Not run yet, by anyone: pushing and signing, and the update and rollback inside the VM.
+Not run yet, by anyone: the update and rollback inside the VM from a pushed image. CI does the pushing; see [Publishing](#publishing).
 
 ```sh
 podman push alder:dev ghcr.io/alderlinux/alder:testing
-cosign sign ghcr.io/alderlinux/alder@<digest>
 
 # inside the VM
 bootc status
@@ -120,13 +119,78 @@ systemctl reboot
 bootc rollback       # back to A
 ```
 
+## Publishing
+
+[`publish.yml`](../.github/workflows/publish.yml) pushes the image to `ghcr.io/alderlinux/alder` (issue #67). The update drill builds the release image once, boots it and uploads it; when the drill succeeds on a push to `main`, `publish.yml` pushes it:
+
+- `:sha-<commit>` is pushed first and never moves. Its digest is checked against `skopeo inspect` and written to the job summary.
+- The digest is signed, and gets an SBOM and a provenance attestation, before `:testing` can move ([below](#verifying-an-image)).
+- `:testing` is set last, and only if the commit it currently carries is an ancestor of this one, so a slower, older run cannot move it back.
+- Drills of consecutive merges to `main` cancel each other, so a busy day can publish nothing: run the drill by hand on `main` (`gh workflow run "update drill" --ref main`, Actions tab) and its image is published the same way.
+- A failed or cancelled drill, a pull request, or a fork never reaches the registry: the workflow starts only from a successful drill on `main`, always runs main's copy of the file, and has no credential but its own `GITHUB_TOKEN` (`packages: write`). A commit that changes nothing the drill watches (documentation only) produces no image.
+
+**The package is private until the owner (or the #1117 inventory) says otherwise.** Making it public is one step, taken by hand: Package settings, Change visibility in the package's settings on GitHub (there is no API for it). Until then `podman pull ghcr.io/alderlinux/alder:testing` needs a login.
+
+### Verifying an image
+
+Images are signed with cosign's keyless mode (issue #68): the signature's certificate is issued to the publish workflow's GitHub OIDC identity and is recorded in the public Rekor log. There is no key. A verifier pins both of these, exactly:
+
+| | |
+|---|---|
+| Certificate identity | `https://github.com/alderlinux/alder/.github/workflows/publish.yml@refs/heads/main` |
+| OIDC issuer | `https://token.actions.githubusercontent.com` |
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/alderlinux/alder/.github/workflows/publish.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/alderlinux/alder@sha256:<digest>
+```
+
+Verify the digest, not a tag. The SBOM (SPDX, from `syft`: the Fedora packages in the image) and the SLSA build provenance are attestations made by the same workflow with GitHub's attest actions, and are checked with the same identity:
+
+```sh
+gh attestation verify oci://ghcr.io/alderlinux/alder@sha256:<digest> --repo alderlinux/alder \
+  --signer-workflow alderlinux/alder/.github/workflows/publish.yml \
+  --predicate-type https://slsa.dev/provenance/v1      # or https://spdx.dev/Document/v2.3 for the SBOM
+```
+
+The installer ISO (`iso.yml`, issue #1251) is signed by a different workflow identity, and carries its own SBOM: the packages of the installer runtime image the ISO is built from (the payload image keeps the SBOM above). Download the ISO and check it against GitHub's attestation store:
+
+```sh
+gh attestation verify alder-testing-<commit>-x86_64.iso --repo alderlinux/alder \
+  --signer-workflow alderlinux/alder/.github/workflows/iso.yml \
+  --predicate-type https://spdx.dev/Document/v2.3
+```
+
+The same SBOM is in the run's `alder-iso-verification` artifact as `runtime.spdx.json`; `SHA256SUMS` and `manifest.json` are signed with `cosign verify-blob` and the identity `https://github.com/alderlinux/alder/.github/workflows/iso.yml@refs/heads/main`.
+
+An image pushed from a fork, another workflow or another branch carries a different identity and fails; `publish.yml` checks that itself on every push by verifying with a wrong identity and requiring it to fail. The job summary of each run records the result.
+
+### What an installed machine checks
+
+The image carries a container signature policy (issue #74), and `bootc`, `skopeo` and `podman` all read it: `/usr/share/containers/policy.json`, `/usr/share/containers/registries.d/alder.yaml` and the public key `/usr/share/alder/alder-release.pub` (Fedora 45: bootc 1.17.1, skopeo 1.25.1, podman 6.2.1, containers-common 0.70.0, containers/image 5.42.1).
+
+- An image from `ghcr.io/alderlinux/alder` is accepted only with a cosign signature made by the **release key**, stored beside it in the registry as the `.sig` tag. An unsigned image, or one signed by another key, is refused before any layer is fetched.
+- **Why a key and not the keyless identity above.** containers/image can pin a Fulcio certificate only by an *email address* (`fulcio.subjectEmail`, checked against the certificate's email SANs). A GitHub workflow's identity is a URI SAN, which the policy cannot express, and it also reads only cosign's old `.sig` layout, not the bundle format cosign 3 writes by default. So keyless verification (above) is for people; the machine checks the key. `publish.yml` signs every image both ways, and fails before `:testing` moves if it cannot sign with the key.
+- Everything else is unchanged: the policy's default is `reject` (bootc refuses an enforcing origin whose default is `insecureAcceptAnything`), and every other registry and transport (`containers-storage:` and the installer's embedded store, `oci:`, `dir:`, `docker-archive:`, `docker-daemon:`, any other registry, the drill's local registry, Groves' images) is listed as accepted. The Red Hat registries keep Fedora's own rules. The policy is read only when something is pulled from the registry, so a machine with no network boots and signs in as before.
+- **A refusal is loud and harmless.** `bootc upgrade` and `bootc switch` fail with `Source image rejected: A signature was required, but no signature exists` (or `... signature verification failed`) and stage nothing; the booted deployment and the previous one are untouched, so `bootc rollback` and a reboot work as before. Rolling back to an image from before this policy leaves the machine without it.
+- `image/check-sigpolicy.sh <image>` (CI, in the drill job) checks the files and, with a throwaway key and a local registry, that the image's own `skopeo` accepts a signed image and refuses an unsigned one and one signed by another key. `publish.yml` checks the real digest against the shipped key on every publish.
+- Not covered: the first deployment of an installed machine (the installer's origin; issue #1154), and a machine that already runs an image from before the policy exists (it picks the policy up with the first update, unchecked).
+
+### The release key
+
+An ECDSA P-256 cosign key pair. The public half is in the repository (`image/rootfs/usr/share/alder/alder-release.pub`); the private half and its password are the repository secrets `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`, used only by `publish.yml`. To make a pair: `COSIGN_PASSWORD=... cosign generate-key-pair`, then `gh secret set COSIGN_PRIVATE_KEY < cosign.key` and `gh secret set COSIGN_PASSWORD`. If the secret is missing `publish.yml` fails at its signing step and publishes nothing.
+
+Rotation is two releases, never one: (1) add the new public key to the policy (`keyPaths` accepts several) and publish, still signing with the old key; once the machines have taken that image, (2) switch the secret to the new key, publish, and later drop the old key from the policy. Changing the key in one step strands every installed machine, which refuses the next image. A leaked private key is the same two steps with the old key distrusted at once, and a machine that has not taken step 1 has to be reinstalled or given the new key by hand (`/etc/containers/policy.json` overrides the shipped file).
+
 ## GNOME's everyday apps
 
-Issue #281. Alder ships GNOME's everyday suite so a fresh install is complete, minus every app Alder will own: **Alder ships no stand-in** (owner decision, 12 December 2026), so Files (Nautilus), Text Editor, System Monitor and Mission Center, and any terminal are left out until Alder Files, Editor, Monitor and Terminal ship (#298, #296, #288, #297); the image may simply lack them meanwhile. The split of the rest follows Bluefin's: an app is a **package** when it needs the host or must work before the first network connection, and a **preinstalled Flathub Flatpak** (`rootfs/usr/share/flatpak/preinstall.d/alder.preinstall`, installed once after first boot by `alder-flatpak-preinstall.service`, never reinstalled after a user removes it) otherwise, so it updates independently of the image.
+Issue #281. Alder ships GNOME's everyday suite so a fresh install is complete, minus every app Alder will own: **Alder ships no stand-in** (owner decision, 12 December 2026), so Files (Nautilus), Text Editor, System Monitor and Mission Center are left out until Alder Files, Editor and Monitor ship (#298, #296, #288); Alder Terminal is in (#377); the image may simply lack them meanwhile. The split of the rest follows Bluefin's: an app is a **package** when it needs the host or must work before the first network connection, and a **preinstalled Flathub Flatpak** (`rootfs/usr/share/flatpak/preinstall.d/alder.preinstall`, installed once after first boot by `alder-flatpak-preinstall.service`, never reinstalled after a user removes it) otherwise, so it updates independently of the image.
 
 | Need | App | Delivery | Why |
 | --- | --- | --- | --- |
-| Files, text, system monitor, terminal | none: Alder's own apps will cover them | not shipped | No stand-ins (#298, #296, #288, #297). File choosers do not need Files: the portal's (KDE's, GTK's as fallback) and GTK's own dialog work without it; nothing in the image depends on Nautilus (checked: it is not pulled in) |
+| Files, text, system monitor | Alder's own apps (Files ships, #410) | Files: image package; the rest not shipped yet | No stand-ins (#298, #296, #288). Nothing in the image depends on Nautilus (checked: it is not pulled in, and no package requires it) |
 | Disks | Disks (`org.gnome.DiskUtility`) | image package | Talks to the host's udisks and needs real device access |
 | Images | Image Viewer (Loupe) | image package | Already shipped (#139); works offline from the first boot |
 | Documents | Document Viewer (Papers) | image package | Same |
@@ -140,6 +204,8 @@ Issue #281. Alder ships GNOME's everyday suite so a fresh install is complete, m
 | Store | Bazaar | Flatpak | #138 |
 
 Left out on purpose: GNOME Software (Bazaar is the store), Tweaks, Refine and Extensions (one place for settings, #283), Console and Ptyxis, Nautilus, Text Editor, System Monitor and Mission Center (Alder's own apps). `image/check-apps.sh` asserts that none of them is installed, listed for preinstall or has a launcher. KDE's own apps were already left out of the package list (#278); of what `plasma-desktop` still brings, the font viewer and installer join the emoji picker in the hidden list (Fonts and Characters cover them), and the checker fails if any KDE launcher is visible. The launcher's default pins no longer name Files.
+
+Files (#410): Alder Files is built in the Containerfile's `files` stage and installed under `/usr` with its launcher, icon and both bus services (`dev.alderlinux.Files`, `org.freedesktop.FileManager1`). It is the default for `inode/directory` (`rootfs/usr/share/applications/mimeapps.list`) and the only provider of `FileManager1`; Nautilus stays out, and `check-apps.sh` asserts all of it.
 
 Services these apps expect from GNOME Shell's session, and what the image does about each:
 
@@ -187,11 +253,26 @@ A folder is shared with Samba's **usershares**: a normal user runs `net usershar
 - `/etc/samba/smb.conf` serves nothing else: no `[homes]`, no printers, no NetBIOS (SMB 445 only, SMB2 or newer, guests as "Bad User").
 - The directory is mode **1777** (`usr/lib/tmpfiles.d/alder-samba.conf`), so any user may create a share without being in the `usershares` group. The package creates that group and its own mode 1770; there is no step where the image could add a user it never creates to a group. Each share file belongs to its creator (`usershare owner only`).
 - **Nothing listens until there is something to share.** `alder-sharing.path` watches the directory and runs `alder-sharing.service` (`/usr/libexec/alder-sharing-sync`), which starts `smb.service` and `wsdd.service` while any usershare exists and stops them when the last one goes. It runs once at boot too. `smb`, `nmb` and `wsdd` are not enabled.
-- **No firewall is shipped**: `firewalld` is not installed, so there are no ports to open and no zone to configure. The on-demand start is the gate: with nothing shared nothing listens. If a firewall is added later, `alder-sharing-sync` is where its services are opened and closed.
+- **The firewall opens for a share on trusted networks only.** `alder-sharing-sync` adds `samba` and `wsdd` to the `home` and `work` zones at run time while a usershare exists, and removes them with the last one. See [Firewall](#firewall).
 - `wsdd` makes Windows 10 and 11 list the machine under Network; Macs and Linux see it through Avahi. Windows names the machine by its hostname.
 - The ACL is given as a SID (`S-1-1-0:R` is Everyone), not as a name: resolving "Everyone" needs `smbd` running, and it is not running before the first share. Files must pass the SID.
 - SELinux: sharing a folder in a home directory needs the `samba_export_all_rw` boolean; the sync script sets it at runtime, again on each boot. Not tested here (the build has no SELinux).
 - Not done: a share that asks for a login. Guest shares only for now; read-write for guests needs the folder's permissions to allow the `nobody` user, which is a Files decision (in the issue).
+
+### Firewall
+
+`firewalld` is installed and enabled. Its default zone is `public`, so every new network is untrusted until a person says otherwise. Alder replaces three of firewalld's zones ([`rootfs/usr/lib/firewalld/zones/`](rootfs/usr/lib/firewalld/zones/)):
+
+| Zone | Open | While a folder is shared |
+| --- | --- | --- |
+| `public` (default) | DHCPv6, SSH | nothing more |
+| `home`, `work` | DHCPv6, SSH, mDNS | Samba, wsdd |
+
+A network is marked trusted in System Settings (the connection, General, Firewall zone) or with `nmcli connection modify <name> connection.zone home`, then reconnecting. The SSH server is off by default; the rule only means that turning it on works.
+
+What this costs on an unmarked network: network printers, scanners and `.local` names are not found, shared folders cannot be opened from other computers, and no other program can be reached from outside (game or file-transfer apps that wait for a connection). Unlike Fedora Workstation, no high ports are open. `firewall-cmd --reload` drops the sharing rules until the shared folders next change or the machine restarts.
+
+The drill connects from a second network namespace to prove the public and home rows. It does not use a real LAN, a Windows client or the System Settings control.
 
 ### Not in the image, and why
 
@@ -202,7 +283,6 @@ A folder is shared with Samba's **usershares**: a normal user runs `net usershar
 | `gstreamer1-vaapi` | Gone in GStreamer 1.28; `gst-va` (in plugins-bad) replaces it and is installed |
 | A second Flatpak codecs branch | A Flatpak ref is one group in a preinstall file and a second file for the same ref replaces the first (tried). The apps on GNOME 50 (Logs, Document Scanner) play no media |
 | Touchpad gestures (`touchegg`) | Needed on X11 only. KWin on Wayland handles multi-finger swipes, pinch and tap itself (libinput); there is nothing to install. Defaults for tap-to-click and natural scrolling are a Settings matter |
-| A host firewall (`firewalld`) | See above. A desktop with no listening service needs none; revisit when something listens by default |
 | Input methods for CJK typing (`fcitx5`, `ibus`) | Not added: they need session environment wiring and a Settings page; filed with the Settings issues |
 | `tuned` and `tuned-ppd` | One power daemon is enough, and the shell is written against power-profiles-daemon |
 

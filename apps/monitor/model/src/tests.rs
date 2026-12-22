@@ -25,10 +25,10 @@ proptest! {
             fixtures::overview_quiet().unwrap()
         };
         let rust = GroveKey::new("rust");
-        let template = input.groves[&rust].clone();
+        let template = input.groves.running[&rust].clone();
         input.quiet = quiet;
         if !sampled { input.processor.busy = None; }
-        input.groves.retain(|key,_| build && key == &rust);
+        input.groves.running.retain(|key,_| build && key == &rust);
         let mut candidates = vec![];
         if build { candidates.push((rust.clone(), 6000)); }
         for (n, (limit, micros)) in loads.into_iter().enumerate() {
@@ -45,7 +45,7 @@ proptest! {
                     candidates.push((key.clone(), limit));
                 }
             }
-            input.groves.insert(key, Grove {
+            input.groves.running.insert(key, Grove {
                 cgroup: path,
                 processor_limit: NonZeroU32::new(limit).map(MilliCores),
                 activity: Activity::Unknown,
@@ -117,7 +117,7 @@ fn overview_building_names_the_command_and_shows_who_is_busy() {
         ]
     );
     let consumers = page.consumers.unwrap().using_most;
-    assert!(matches!(consumers[0].lead, Lead::Grove(m, Dye::Fen) if m.letter() == 'F'));
+    assert!(matches!(consumers[0].lead, Lead::Grove(m, Dye::Fen) if m.letter() == 'R'));
     assert!(matches!(&consumers[0].chip,Some(Chip::Tag { text, .. }) if text.as_str()=="Grove"));
     assert_eq!(
         consumers[0].detail,
@@ -193,12 +193,13 @@ fn overview_building_names_the_command_and_shows_who_is_busy() {
             .get(),
         525
     );
-    let [rust, work] = page.groves.as_slice() else {
-        panic!("expected two groves")
+    let [rust, work, docs] = page.groves.as_slice() else {
+        panic!("expected two running groves and one stopped")
     };
+    assert_eq!(docs.key.as_str(), "docs");
     assert!(matches!(&rust.status,Chip::Pill{tone:Tone::Ok,text} if text.as_str()=="Running"));
     assert!(
-        matches!(&work.chip,Chip::Grove {monogram,dye:Dye::Ochre,name} if name.as_str()=="work" && monogram.letter()=='U')
+        matches!(&work.chip,Chip::Grove {monogram,dye:Dye::Ochre,name} if name.as_str()=="work" && monogram.letter()=='W')
     );
     let cpu = rust.processor.as_ref().unwrap();
     assert_eq!(cpu.used.get(), 60_000);
@@ -322,6 +323,25 @@ fn both_sidebars_share_the_cards_quantities_and_the_selected_page() {
     }
 }
 
+proptest! {
+    #[test]
+    fn memory_segments_account_for_the_whole_used_share(
+        parts in prop::array::uniform3(0u64..1_000_000_000_000),
+        free in 1u64..1_000_000_000_000,
+    ) {
+        let used = parts.iter().sum::<u64>();
+        let total = used + free;
+        let segments = crate::overview::memory_segments(parts.map(Bytes::new), Bytes::new(total)).unwrap();
+        let sum = segments.iter().map(|s| s.share.get()).sum::<u16>();
+        prop_assert_eq!(sum, Permille::of(used, total).unwrap().get());
+        for (segment, bytes) in segments.iter().zip(parts) {
+            let floor = Permille::of(bytes, total).unwrap().get();
+            prop_assert!((floor..=floor + 1).contains(&segment.share.get()));
+            prop_assert_eq!(segment.tint, alder_view::Tint::Series(SeriesSlot::Memory));
+        }
+    }
+}
+
 #[test]
 fn cards_match_the_mockup_traces_legends_and_laptop() {
     for (name, cpu_temp, speed, gpu_temp, apps, groves, free, up, power, left, fans) in [
@@ -363,6 +383,20 @@ fn cards_match_the_mockup_traces_legends_and_laptop() {
         assert_eq!(breakdown.groves.to_string(), groves);
         assert_eq!(breakdown.system.to_string(), "1.4 GB");
         assert_eq!(breakdown.meter.segments.len(), 3);
+        let used = breakdown
+            .meter
+            .segments
+            .iter()
+            .map(|s| s.share.get())
+            .sum::<u16>();
+        let sample = fixtures::named(name).unwrap().readings.unwrap().memory;
+        let capacity = sample.total.get();
+        assert_eq!(
+            used,
+            Permille::of(capacity - sample.available.get(), capacity)
+                .unwrap()
+                .get()
+        );
         let graphics = page.graphics.unwrap();
         assert_eq!(graphics.name.as_str(), "Radeon 890M");
         assert_eq!(graphics.temperature.unwrap().get(), gpu_temp);
@@ -410,8 +444,8 @@ fn attribution_partitions_processes_even_below_the_cut_and_with_different_cgroup
             .get_mut(&AppKey::new("files"))
             .unwrap()
             .scopes
-            .insert(CgroupPath::parse("/groves").unwrap());
-        let rust = &r.groves[&GroveKey::new("rust")];
+            .insert(CgroupPath::parse("/user.slice").unwrap());
+        let rust = &r.groves.running[&GroveKey::new("rust")];
         r.cgroups
             .cgroups
             .iter_mut()
@@ -447,7 +481,7 @@ fn attribution_partitions_processes_even_below_the_cut_and_with_different_cgroup
 fn limit_priority_uses_raw_cgroup_rates_then_stable_identity_not_evidence_order() {
     let mut r = fixtures::overview_building().unwrap();
     r.quiet = true;
-    let work = r.groves.get_mut(&GroveKey::new("work")).unwrap();
+    let work = r.groves.running.get_mut(&GroveKey::new("work")).unwrap();
     work.processor_limit = NonZeroU32::new(1500).map(MilliCores);
     let work_path = work.cgroup.clone();
     let set_work = |r: &mut Readings, micros| {
@@ -470,6 +504,7 @@ fn limit_priority_uses_raw_cgroup_rates_then_stable_identity_not_evidence_order(
     );
     set_work(&mut r, 1_499_999);
     r.groves
+        .running
         .get_mut(&GroveKey::new("rust"))
         .unwrap()
         .processor_limit = None;
@@ -483,7 +518,7 @@ fn saturation_is_not_build_evidence_and_reused_pids_do_not_name_a_build() {
     let mut r = fixtures::overview_building().unwrap();
     let key = GroveKey::new("rust");
     for activity in [Activity::Idle, Activity::Unknown] {
-        r.groves.get_mut(&key).unwrap().activity = activity;
+        r.groves.running.get_mut(&key).unwrap().activity = activity;
         let page = overview(&r);
         assert!(matches!(page.headline, Headline::AtLimit { .. }));
         assert!(matches!(
@@ -492,7 +527,8 @@ fn saturation_is_not_build_evidence_and_reused_pids_do_not_name_a_build() {
         ));
     }
     let mut r = fixtures::overview_building().unwrap();
-    let Activity::Build { process, .. } = &mut r.groves.get_mut(&key).unwrap().activity else {
+    let Activity::Build { process, .. } = &mut r.groves.running.get_mut(&key).unwrap().activity
+    else {
         panic!()
     };
     process.start = StartTime::new(99);
@@ -504,7 +540,7 @@ fn saturation_is_not_build_evidence_and_reused_pids_do_not_name_a_build() {
 #[test]
 fn a_missing_or_reset_counter_is_not_a_measured_zero() {
     let mut r = fixtures::overview_quiet().unwrap();
-    let path = r.groves[&GroveKey::new("rust")].cgroup.clone();
+    let path = r.groves.running[&GroveKey::new("rust")].cgroup.clone();
     r.cgroups
         .cgroups
         .iter_mut()
@@ -611,7 +647,8 @@ fn six_visible_rows_alone_sum_to_a_snapshot_with_no_other_processes() {
     for record in &mut records {
         // Members below the grove root still belong to it, not the system.
         if record.command.as_str() == "rustc" {
-            record.cgroup = CgroupPath::parse("/groves/rust/container").unwrap();
+            let root = &r.groves.running[&GroveKey::new("rust")].cgroup;
+            record.cgroup = CgroupPath::parse(&format!("{root}/container")).unwrap();
         }
         record.usage.read = Some(Bytes::new(42));
     }
@@ -657,15 +694,14 @@ fn add_files_scope(r: &mut Readings, path: &str, micros: u64, bytes: u64) {
 fn app_scopes_equal_to_or_inside_a_grove_never_charge_the_app() {
     let mut r = fixtures::overview_building().unwrap();
     let expected = overview(&r);
+    let root = r.groves.running[&GroveKey::new("rust")].cgroup.clone();
     let files = r.apps.get_mut(&AppKey::new("files")).unwrap();
-    files
-        .scopes
-        .insert(CgroupPath::parse("/groves/rust").unwrap());
+    files.scopes.insert(root.clone());
     assert_eq!(overview(&r), expected);
 
     // An app scope below the grove must not take its initiating process
     // away from the grove, or duplicate the child's charge in Files.
-    let nested = "/groves/rust/container/app";
+    let nested = &format!("{root}/container/app");
     let mut records = r.processes.records().to_vec();
     let build = records
         .iter_mut()
@@ -684,7 +720,7 @@ fn app_scopes_equal_to_or_inside_a_grove_never_charge_the_app() {
 
 #[test]
 fn an_inclusive_parent_with_another_owner_inside_has_no_unambiguous_total() {
-    for parent in ["/groves", "/apps"] {
+    for parent in ["/user.slice", "/apps"] {
         let mut r = fixtures::overview_building().unwrap();
         // Keep Files inside the six-row cut even when its rate is absent.
         r.apps

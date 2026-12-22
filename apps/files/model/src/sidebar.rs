@@ -1,9 +1,12 @@
-use alder_fileops::{GroveName, Path, Volume};
+use std::collections::BTreeMap;
+
+use alder_fileops::{Device, DeviceId, DeviceState, GroveName, Name, Path, Volume};
 use alder_view::{
     Action, ActionId, Brand, Chip, Dye, IconName, Label, Lead, Monogram, Row, RowId, Section,
     Sidebar, Text, Tone, Trailing, ViewError,
 };
 
+use crate::bookmarks::Bookmark;
 use crate::messages::bytes;
 
 /// The caller supplies the order, identity, location and appearance of groves.
@@ -43,10 +46,15 @@ pub struct Places {
     pub groves: Option<Vec<Grove>>,
     /// Mounted volumes from the Volumes port.
     pub volumes: Vec<Volume>,
+    /// Drives, discs, phones and cameras from the Devices port, mounted or not (#790). A volume
+    /// that is one of these is drawn as the device.
+    pub devices: Vec<Device>,
     /// Show the eject affordance on removable devices instead of available space.
     pub show_eject: bool,
     /// Named network places before Connect to server.
     pub network: Vec<(RowId, Text)>,
+    /// GTK's bookmarks to local folders, in file order, each with whether it is still there.
+    pub bookmarks: Vec<Bookmark>,
     /// Number of items in the Trash, only when known.
     pub trash_count: Option<u32>,
 }
@@ -70,6 +78,37 @@ fn place(id: &str, icon: &str, title: &str, trailing: Trailing) -> Result<Row, V
         title,
         trailing,
     )
+}
+
+/// The volumes a person would call drives. On an ostree or bootc system the read-only root, the
+/// deployment mounts (`/sysroot`, `/etc`, `/var`, `/boot`, the ESP) are plumbing, and so is
+/// every mount below them but the user's own places. The Devices list shows the rest.
+fn listed(volumes: &[Volume]) -> impl Iterator<Item = &Volume> {
+    let ostree = volumes.iter().any(|v| mount_is(v, &["sysroot"]));
+    volumes.iter().filter(move |v| !plumbing(&v.mount, ostree))
+}
+
+fn mount_is(volume: &Volume, names: &[&str]) -> bool {
+    let have = volume.mount.names();
+    have.len() == names.len() && have.iter().zip(names).all(|(a, b)| a.as_str() == *b)
+}
+
+fn plumbing(mount: &Path, ostree: bool) -> bool {
+    let names = mount.names();
+    let Some(first) = names.first().map(Name::as_str) else {
+        // The root: a drive on an ordinary system, plumbing on an ostree one.
+        return ostree;
+    };
+    let second = names.get(1).map(Name::as_str);
+    match first {
+        "sysroot" | "etc" | "boot" | "efi" | "usr" | "ostree" | "sbin" | "bin" | "lib"
+        | "lib64" => {
+            // `/boot/efi` and the like are on a plain system too, but never a place to browse.
+            true
+        }
+        "var" => !matches!(second, Some("home" | "mnt" | "media")),
+        _ => false,
+    }
 }
 
 fn device(volume: &Volume, show_eject: bool) -> Result<Row, ViewError> {
@@ -102,6 +141,7 @@ impl Places {
         &self,
         current: &Path,
         active: Option<&GroveName>,
+        mounts: &BTreeMap<DeviceId, Path>,
     ) -> Result<Sidebar, ViewError> {
         let mut selected = None;
         if let Some(home) = &self.home {
@@ -150,13 +190,57 @@ impl Places {
                 rows,
             });
         }
+        let mut marks = Vec::new();
+        for (index, mark) in self.bookmarks.iter().enumerate() {
+            let id = RowId::new(format!("bm-{index}"))?;
+            if current == &mark.path && selected.is_none() && !mark.missing {
+                selected = Some(id.clone());
+            }
+            let mut line = row(
+                id,
+                Lead::Icon(IconName::new("folder")?),
+                &mark.title,
+                if mark.missing {
+                    Trailing::Text(Text::new("Not found"))
+                } else {
+                    Trailing::None
+                },
+            )?;
+            line.label = Label::new(if mark.missing {
+                format!("{}, folder not found", mark.title)
+            } else {
+                mark.title.clone()
+            })?;
+            marks.push(line);
+        }
+        if !marks.is_empty() {
+            sections.push(Section {
+                heading: Some(Text::new("Bookmarks")),
+                rows: marks,
+            });
+        }
         let mut devices = Vec::new();
-        for volume in &self.volumes {
+        for volume in listed(&self.volumes) {
+            if mounts.values().any(|mount| mount == &volume.mount) {
+                continue;
+            }
             let row = device(volume, self.show_eject)?;
             if current == &volume.mount && selected.is_none() {
                 selected = Some(row.id.clone());
             }
             devices.push(row);
+        }
+        let ostree = self.volumes.iter().any(|v| mount_is(v, &["sysroot"]));
+        for drive in self.devices.iter().filter(|d| crate::devices::listed(d)) {
+            if let DeviceState::Mounted { mount, .. } = &drive.state {
+                if plumbing(mount, ostree) {
+                    continue;
+                }
+                if current == mount && selected.is_none() {
+                    selected = Some(crate::devices::row(drive)?.id);
+                }
+            }
+            devices.push(crate::devices::row(drive)?);
         }
         sections.push(Section {
             heading: Some(Text::new("Devices")),

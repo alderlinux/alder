@@ -1,0 +1,22 @@
+[package]
+name = "alder-app-schemas"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The one list of Alder app configuration schemas, for check, defaults and the reference page."
+
+# Plain data over each app's model crate; no toolkit, no I/O. `rings.toml` `[schemas]` names this
+# crate as the only one that may depend on other apps' model crates (R5), and any crate may depend
+# on it. It is not an app: nothing here runs.
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["alder-config", "alder-editor-model", "alder-files-model", "alder-terminal-model", "alder-welcome-model"]
+
+[dependencies]
+alder-config = { path = "../../crates/alder-config" }
+alder-editor-model = { path = "../editor/model" }
+alder-files-model = { path = "../files/model" }
+alder-terminal-model = { path = "../terminal/model" }
+alder-welcome-model = { path = "../welcome/model" }

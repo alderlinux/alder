@@ -16,6 +16,7 @@ name = "alder-config"
 path = "src/main.rs"
 
 [dependencies]
+alder-app-schemas = { path = "../../apps/schemas" }
 alder-config = { path = "../alder-config" }
 alder-config-gio = { path = "../alder-config-gio" }
 alder-appearance-core = { path = "../alder-appearance-core" }

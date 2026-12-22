@@ -17,13 +17,16 @@ alder-log = { path = "../../../../crates/alder-log" }
 alder-domain = { path = "../../../../crates/alder-domain" }
 groves-ui = { path = "../groves-ui" }
 groves-engine = { path = "../../../../crates/adapters/groves-engine" }
+groves-host = { path = "../../../../crates/adapters/groves-host" }
+groves-client = { path = "../../../../crates/adapters/groves-client" }
+groves-core = { path = "../../../../crates/core/groves-core" }
+groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }
 rustix = { version = "1", features = ["termios", "stdio"] }
 
 [package.metadata.tauten]
 tier = "edge"
 layer = "app"
 
+
 [dev-dependencies]
-groves-core = { path = "../../../../crates/core/groves-core" }
-groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }
-groves-client = { path = "../../../../crates/adapters/groves-client" }
+gio = "0.22"

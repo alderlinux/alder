@@ -21,14 +21,16 @@ const WALLPAPERS: [&str; 2] = [
         "/../../../design/assets/wallpapers/fen-dusk.svg"
     ),
 ];
-const VERSION: &str = "26.12 · beta";
 
 /// Everything the window keeps: the state, the pieces that are redrawn, and the ways out.
 struct Shell {
     state: RefCell<State>,
+    /// The line at the foot of the left panel, read once.
+    version: String,
     apps: gtk::Box,
     start: gtk::Box,
     switch: gtk::Switch,
+    problem: gtk::Label,
     window: adw::ApplicationWindow,
     store: alder_config_gio::Store,
     launcher: Box<dyn Launcher>,
@@ -64,7 +66,7 @@ fn wallpaper() -> gtk::Picture {
     picture
 }
 
-fn left_panel() -> gtk::Widget {
+fn left_panel(version: &str) -> gtk::Widget {
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&wallpaper()));
     let column = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -82,10 +84,11 @@ fn left_panel() -> gtk::Widget {
     tagline.add_css_class("welcome-tagline");
     tagline.set_xalign(0.0);
     tagline.set_wrap(true);
-    let version = gtk::Label::new(Some(VERSION));
+    let version = gtk::Label::new(Some(version));
     version.add_css_class("welcome-version");
     version.add_css_class("monospace");
     version.set_xalign(0.0);
+    version.set_visible(!version.text().is_empty());
     version.set_vexpand(true);
     version.set_valign(gtk::Align::End);
     column.append(&title);
@@ -129,10 +132,14 @@ pub(crate) fn lines(title: &str, line: &str) -> gtk::Box {
 }
 
 fn app_icon(key: AppKey) -> gtk::Image {
+    // An app's own icon, when it has one the theme can draw; the kit's window otherwise, never
+    // GTK's missing-image mark.
+    let theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
     let image = machine::installed(key)
         .and_then(|info| info.icon())
+        .filter(|icon| theme.as_ref().is_some_and(|t| t.has_gicon(icon)))
         .map_or_else(
-            || gtk::Image::from_icon_name("application-x-executable-symbolic"),
+            || gtk::Image::from_icon_name("app-window-symbolic"),
             |icon| gtk::Image::from_gicon(&icon),
         );
     image.set_pixel_size(32);
@@ -169,11 +176,11 @@ fn app_row(v: &model::AppView) -> gtk::ListBoxRow {
 
 fn start_icon(row: StartRow) -> &'static str {
     match row {
-        StartRow::Restore => "drive-harddisk-symbolic",
-        StartRow::Find => "system-search-symbolic",
-        StartRow::Grove => "package-x-generic-symbolic",
-        StartRow::MoreApps => "system-software-install-symbolic",
-        StartRow::Appearance => "applications-graphics-symbolic",
+        StartRow::Restore => "hard-drive-symbolic",
+        StartRow::Find => "search-symbolic",
+        StartRow::Grove => "box-symbolic",
+        StartRow::MoreApps => "shopping-bag-symbolic",
+        StartRow::Appearance => "palette-symbolic",
     }
 }
 
@@ -185,7 +192,7 @@ fn start_row(v: &model::StartView) -> gtk::ListBoxRow {
     line.set_margin_end(14);
     line.append(&gtk::Image::from_icon_name(start_icon(v.row)));
     line.append(&lines(v.title.as_str(), v.line.as_str()));
-    line.append(&gtk::Image::from_icon_name("go-next-symbolic"));
+    line.append(&gtk::Image::from_icon_name("chevron-right-symbolic"));
     let row = gtk::ListBoxRow::new();
     row.set_activatable(true);
     row.set_child(Some(&line));
@@ -200,7 +207,16 @@ impl Shell {
         for command in commands {
             match command {
                 Command::WatchApps | Command::ReadShow => {}
-                Command::WriteShow(on) => machine::write_show(&self.store, on),
+                Command::WriteShow(on) => {
+                    if !machine::write_show(&self.store, on) {
+                        // After this signal is over: the switch is moved back from outside its
+                        // own handler.
+                        let me = Rc::clone(self);
+                        gtk::glib::idle_add_local_once(move || {
+                            me.send(Event::ShowNotSaved { wanted: on });
+                        });
+                    }
+                }
                 Command::Open(StartRow::Restore) => {
                     crate::restore_dialog::open(&self.window);
                 }
@@ -213,7 +229,7 @@ impl Shell {
 
     /// Draw the state: the lists are rebuilt, which is cheap and keeps one path.
     fn draw(self: &Rc<Self>) {
-        let v = model::view(&self.state.borrow(), VERSION);
+        let v = model::view(&self.state.borrow(), &self.version);
         while let Some(child) = self.apps.first_child() {
             self.apps.remove(&child);
         }
@@ -240,6 +256,9 @@ impl Shell {
         if self.switch.is_active() != v.show_at_sign_in {
             self.switch.set_active(v.show_at_sign_in);
         }
+        let problem = v.switch_problem.as_ref().map_or("", |t| t.as_str());
+        self.problem.set_label(problem);
+        self.problem.set_visible(!problem.is_empty());
     }
 
     /// Ask the machine how every app stands, and tell the model.
@@ -298,10 +317,22 @@ pub fn open(
     let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     spacer.set_vexpand(true);
     right.append(&spacer);
+    let problem = gtk::Label::new(None);
+    problem.add_css_class("error");
+    problem.add_css_class("caption");
+    problem.set_xalign(0.0);
+    problem.set_wrap(true);
+    problem.set_visible(false);
+    right.append(&problem);
     right.append(&foot);
 
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    root.append(&left_panel());
+    let version = if fixture.is_some() {
+        model::version_line(model::fixtures::OS_RELEASE)
+    } else {
+        machine::version_line()
+    };
+    root.append(&left_panel(&version));
     root.append(&right);
     let content = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
@@ -313,9 +344,11 @@ pub fn open(
     let store = alder_config_gio::Store::open();
     let shell = Rc::new(Shell {
         state: RefCell::new(fixture.clone().unwrap_or_default()),
+        version,
         apps,
         start,
         switch,
+        problem,
         window: window.clone(),
         store,
         launcher: Box::new(GioLauncher::without_token()),

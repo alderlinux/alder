@@ -90,6 +90,18 @@ pub const CURATED: [Distro; 6] = [
     },
 ];
 
+/// The catalogue keys, in [`CURATED`]'s order: what `CreateCurated` and the command line name a
+/// distribution by, never an image reference.
+pub const KEYS: [&str; 6] = ["ubuntu", "fedora", "arch", "debian", "opensuse", "alpine"];
+
+/// The distribution a catalogue key names.
+#[must_use]
+pub fn by_key(key: &str) -> Option<&'static Distro> {
+    KEYS.iter()
+        .position(|k| *k == key)
+        .and_then(|i| CURATED.get(i))
+}
+
 /// What a card says about an image: the release in words and the tile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {

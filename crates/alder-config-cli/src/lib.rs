@@ -11,8 +11,9 @@
 //! The functions here return what to print and the exit code, so they are tested without a
 //! terminal: [`run`] takes the arguments and the [`Store`].
 //!
-//! Alder's apps keep their own areas in their own model crates. Until an app registers its schema
-//! here, every key of its file is reported as an unknown key (a note, which does not fail `check`).
+//! Alder's apps keep their own areas in their own model crates and register them in
+//! `alder-app-schemas`. A file for an area nobody registered has every key reported as an unknown
+//! key (a note, which does not fail `check`).
 
 mod check;
 mod derived;
@@ -89,9 +90,15 @@ pub fn run(args: &[String], store: &Store) -> Outcome {
     }
 }
 
-/// The desk's schemas, plus a schema with no keys for an area nobody registered.
+/// Every registered schema: the desk's, then each app's (`alder-app-schemas`). A repeated area
+/// name is refused at build time by that crate's tests, so the fallback is the desk's list.
+fn registered() -> Vec<&'static Schema> {
+    alder_app_schemas::all().unwrap_or_else(|_| areas::all().to_vec())
+}
+
+/// The registered schemas, plus a schema with no keys for an area nobody registered.
 pub(crate) fn schema_for(name: &str) -> Schema {
-    areas::all()
+    registered()
         .into_iter()
         .find(|s| s.area.name() == name)
         .copied()
@@ -102,10 +109,10 @@ pub(crate) fn schema_for(name: &str) -> Schema {
         })
 }
 
-/// The areas to act on: the one named, or every desk area.
+/// The areas to act on: the one named, or every registered area.
 pub(crate) fn schemas(name: Option<&str>) -> Vec<Schema> {
     match name {
         Some(n) => vec![schema_for(n)],
-        None => areas::all().into_iter().copied().collect(),
+        None => registered().into_iter().copied().collect(),
     }
 }

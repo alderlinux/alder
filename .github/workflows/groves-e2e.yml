@@ -60,6 +60,11 @@ jobs:
         run: |
           sudo apt-get install -y xvfb dbus-daemon dbus-user-session
           dbus-run-session -- xvfb-run -a cargo test --locked -p groves --test service -- --ignored --nocapture --test-threads=1
+      - name: The command line is a client of the one service, scripted Podman, private buses (#960)
+        if: matrix.podman == '5.7'
+        run: |
+          sudo apt-get install -y dbus-daemon libgtk-4-bin
+          cargo test --locked -p groves --test service_cli -- --ignored --nocapture --test-threads=4
 
   # The round trip (create, enter, update, stop and start, delete; a file in the home survives)
   # on each curated base distribution.

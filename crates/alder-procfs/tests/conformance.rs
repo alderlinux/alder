@@ -209,6 +209,20 @@ fn signals_check_the_start_time_first() {
     assert!(!status.success());
 }
 
+#[test]
+fn a_reaped_child_is_gone_and_receives_nothing_through_any_signal() {
+    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let pid = child.id();
+    child.wait().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let ghost = record(pid, 5_000, None, "true", "/x");
+    write_process(dir.path(), &ghost, "true");
+    let mut procfs = ProcFs::new(dir.path());
+    for signal in [Signal::Terminate, Signal::Kill] {
+        assert_eq!(procfs.send(ghost.process, signal), Ok(Delivery::Gone));
+    }
+}
+
 fn write_cgroup(mount: &Path, path: &str, cpu: u64, mem: u64, pids: u32, io: &str) {
     let dir = mount.join(path.trim_start_matches('/'));
     fs::create_dir_all(&dir).unwrap();

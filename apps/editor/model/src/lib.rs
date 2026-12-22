@@ -1,11 +1,14 @@
 //! Editor's document metadata. Text buffers, IO and clocks belong to the edge. Commands
 //! identify the buffer the driver must save or keep, never a snapshot of some other tab.
 
+pub mod autosave;
+pub mod drafts;
 pub mod fixtures;
 mod grove;
 mod outline;
 pub mod preview;
 pub mod quick_open;
+pub mod settings;
 mod symbols;
 mod syntax;
 mod view;
@@ -22,7 +25,7 @@ pub use view::{Language, Strip, Tab, WindowView, language, view};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DocumentId(u64);
 /// A particular save, keep or reload. Late acknowledgements cannot complete another request.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RequestId(u64);
 /// One-based line and column in the buffer, supplied by the text view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -48,6 +51,10 @@ pub struct File {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UntitledNumber(NonZeroU64);
 impl UntitledNumber {
+    /// The number a draft recorded.
+    pub fn new(number: u64) -> Option<Self> {
+        NonZeroU64::new(number).map(Self)
+    }
     fn next(previous: Option<Self>) -> Option<Self> {
         match previous {
             None => Some(Self(NonZeroU64::MIN)),
@@ -114,6 +121,8 @@ struct Pending {
 enum AfterKeep {
     Close,
     Reload,
+    /// The draft the timer asked for: the tab stays as it is.
+    Stay,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Document {
@@ -125,8 +134,15 @@ struct Document {
     writing: Option<Pending>,
     keeping: Option<(RequestId, AfterKeep)>,
     reloading: Option<RequestId>,
+    /// The person closed the tab; it goes when this save lands.
+    closing: bool,
 }
 impl Document {
+    /// A close or a reload waits for its draft. The timer's own draft holds nothing up.
+    fn held(&self) -> bool {
+        self.keeping
+            .is_some_and(|(_, then)| then != AfterKeep::Stay)
+    }
     // A listing without a hash must not erase a matching, more precise observation.
     fn observe(&mut self, disk: Option<Stamp>) -> bool {
         match (self.disk, disk) {
@@ -158,6 +174,7 @@ pub struct State {
     current: Option<DocumentId>,
     sequence: u64,
     last_untitled: Option<UntitledNumber>,
+    settings: settings::Settings,
 }
 
 /// User actions and confirmations, targeted by stable id rather than current tab position.
@@ -188,6 +205,24 @@ pub enum Event {
     ChangedOnDisk(DocumentId, Option<Stamp>),
     Kept(DocumentId, RequestId),
     KeepFailed(DocumentId, RequestId),
+    /// The person chose to throw the document away.
+    Discard(DocumentId),
+    /// The autosave timer of this document fired: save it, or keep it as a draft.
+    Due(DocumentId),
+    /// What the settings file says.
+    Configured(settings::Settings),
+    /// A draft read back at start.
+    Restore(Restore),
+}
+/// A kept document, coming back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Restore {
+    /// The number of an untitled document, or the file and the version the text grew from.
+    pub origin: Origin,
+    /// What is at the file now; `None` when it is gone.
+    pub disk: Option<Stamp>,
+    /// The file is not the version the draft grew from: nothing is written without consent.
+    pub conflicted: bool,
 }
 /// Work for the driver. A keep request leaves the buffer alive until matching acknowledgement.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,10 +242,20 @@ pub enum Command {
     /// Read the confirmed file off-buffer. Check [`State::is_reloading`] before
     /// installing the result; report a failed read with [`Event::ReloadFailed`].
     Reload(DocumentId, RequestId),
+    /// The document's text is in its file, or the person discarded it: any draft of it may
+    /// go (ED4). Nothing else ever removes a draft.
+    DropDraft(DocumentId),
     IdExhausted,
 }
 
 impl State {
+    /// The open document whose confirmed file is `path`, if any.
+    pub fn id_of(&self, path: &Path) -> Option<DocumentId> {
+        self.docs
+            .iter()
+            .find(|(_, d)| matches!(&d.origin, Origin::File(f, _) if &f.path == path))
+            .map(|(&id, _)| id)
+    }
     /// The current buffer's stable identity.
     pub fn current(&self) -> Option<DocumentId> {
         self.current
@@ -244,6 +289,7 @@ impl State {
                 writing: None,
                 keeping: None,
                 reloading: None,
+                closing: false,
             },
         );
         self.current = Some(id);
@@ -264,7 +310,7 @@ impl State {
         let Some(d) = self.docs.get(&id) else {
             return Command::None;
         };
-        if d.writing.is_some() || d.keeping.is_some() || d.reloading.is_some() {
+        if d.writing.is_some() || d.held() || d.reloading.is_some() {
             return Command::None;
         }
         let expected = match kind {
@@ -308,6 +354,54 @@ impl State {
         }
         Command::Keep(id, request)
     }
+    /// Whether the text may go to the file without anyone asking for it.
+    fn autosaves(&self, d: &Document) -> bool {
+        self.settings.save_as_you_type
+            && matches!(d.origin, Origin::File(..))
+            && d.status != SaveState::Conflicted
+            && !d.disk_changed()
+    }
+    /// Why `id`'s text is a draft, if it were written now.
+    pub fn draft_reason(&self, id: DocumentId) -> Option<drafts::Reason> {
+        let d = self.docs.get(&id)?;
+        Some(match &d.origin {
+            Origin::Untitled(_) => drafts::Reason::Untitled,
+            Origin::File(..) if d.status == SaveState::Conflicted || d.disk_changed() => {
+                drafts::Reason::Conflict
+            }
+            Origin::File(..) if !self.settings.save_as_you_type => drafts::Reason::Manual,
+            Origin::File(..) => drafts::Reason::SaveFailed,
+        })
+    }
+    /// The number the next new document would get.
+    pub fn next_untitled(&self) -> UntitledNumber {
+        UntitledNumber::next(self.last_untitled).unwrap_or(UntitledNumber(NonZeroU64::MAX))
+    }
+    /// What the settings say.
+    pub fn settings(&self) -> settings::Settings {
+        self.settings
+    }
+    /// The number of `id`, when it has no file.
+    pub fn untitled_number(&self, id: DocumentId) -> Option<u64> {
+        match self.docs.get(&id)?.origin {
+            Origin::Untitled(n) => Some(n.0.get()),
+            Origin::File(..) => None,
+        }
+    }
+    fn due(&mut self, id: DocumentId) -> Command {
+        let Some(d) = self.docs.get(&id) else {
+            return Command::None;
+        };
+        if d.status == SaveState::Saved || d.writing.is_some() || d.held() {
+            return Command::None;
+        }
+        match &d.origin {
+            Origin::File(file, _) if self.autosaves(d) => {
+                self.write(id, file.clone(), WriteKind::Save)
+            }
+            Origin::File(..) | Origin::Untitled(_) => self.keep(id, AfterKeep::Stay),
+        }
+    }
     fn reload(&mut self, id: DocumentId) -> Command {
         let Some(request) = self.next().map(RequestId) else {
             return Command::IdExhausted;
@@ -344,7 +438,12 @@ impl State {
             return self.reload(id);
         }
         if d.disk_changed() {
+            let first = d.status != SaveState::Conflicted;
             d.status = SaveState::Conflicted;
+            // The file no longer holds what Editor wrote: keep the buffer now, not on the timer.
+            if first && d.keeping.is_none() {
+                return self.keep(id, AfterKeep::Stay);
+            }
         }
         Command::None
     }
@@ -375,7 +474,18 @@ impl State {
                 };
                 if d.status == SaveState::Saved {
                     self.remove(id);
-                } else if d.keeping.is_none() {
+                } else if let Origin::File(file, _) = &d.origin
+                    && d.writing.is_none()
+                    && !d.held()
+                    && d.reloading.is_none()
+                    && self.autosaves(d)
+                {
+                    let command = self.write(id, file.clone(), WriteKind::Save);
+                    if let Some(d) = self.docs.get_mut(&id) {
+                        d.closing = true;
+                    }
+                    return command;
+                } else if d.keeping.is_none_or(|(_, then)| then != AfterKeep::Close) {
                     return self.keep(id, AfterKeep::Close);
                 }
             }
@@ -384,6 +494,7 @@ impl State {
                     && let Some((_, then)) = d.keeping.take_if(|(r, _)| *r == req)
                 {
                     match then {
+                        AfterKeep::Stay => (),
                         AfterKeep::Close => self.remove(id),
                         AfterKeep::Reload => return self.reload(id),
                     }
@@ -405,6 +516,7 @@ impl State {
                 if let Some(d) = self.docs.get_mut(&id) {
                     d.keeping = None;
                     d.reloading = None;
+                    d.closing = false;
                     if let Some(p) = d.writing.as_mut() {
                         p.edited_since = true;
                         d.status = SaveState::Edited;
@@ -454,6 +566,13 @@ impl State {
                             SaveState::Saved
                         };
                     }
+                    if d.status == SaveState::Saved {
+                        if d.closing {
+                            self.remove(id);
+                        }
+                        return Command::DropDraft(id);
+                    }
+                    d.closing = false;
                 }
             }
             Event::SaveFailed(id, request) => {
@@ -468,12 +587,17 @@ impl State {
                         }
                         Origin::File(..) | Origin::Untitled(_) => SaveState::Edited,
                     };
+                    d.closing = false;
+                    // The text is not in a file: keep it at once.
+                    if d.keeping.is_none() {
+                        return self.keep(id, AfterKeep::Stay);
+                    }
                 }
             }
             Event::ChangedOnDisk(id, disk) => return self.changed_on_disk(id, disk),
             Event::Reload(id) => {
                 if let Some(d) = self.docs.get(&id)
-                    && d.keeping.is_none()
+                    && !d.held()
                     && d.reloading.is_none()
                 {
                     if d.status == SaveState::Conflicted {
@@ -494,6 +618,33 @@ impl State {
                     d.disk = Some(stamp);
                     d.status = SaveState::Saved;
                 }
+            }
+            Event::Discard(id) => {
+                if self.docs.contains_key(&id) {
+                    self.remove(id);
+                    return Command::DropDraft(id);
+                }
+            }
+            Event::Due(id) => return self.due(id),
+            Event::Configured(settings) => self.settings = settings,
+            Event::Restore(restore) => {
+                if let Origin::Untitled(n) = restore.origin
+                    && self.last_untitled.is_none_or(|last| last.0 < n.0)
+                {
+                    self.last_untitled = Some(n);
+                }
+                let command = self.open(restore.origin);
+                if let Some(d) = self.current.and_then(|id| self.docs.get_mut(&id)) {
+                    if matches!(d.origin, Origin::File(..)) {
+                        d.disk = restore.disk;
+                    }
+                    d.status = if restore.conflicted {
+                        SaveState::Conflicted
+                    } else {
+                        SaveState::Edited
+                    };
+                }
+                return command;
             }
             Event::ReloadFailed(id, request) => {
                 if let Some(d) = self.docs.get_mut(&id)

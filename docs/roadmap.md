@@ -80,6 +80,19 @@ The questions the first plan asked of the base still stand, and they are cheap. 
 | **A → B → A.** Publish a second image with a visible version marker. | In one VM: A finds B, stages it, reboots into B; a file created under A is intact; the retained A boots and still sees the file. An interrupted download leaves A usable. |
 | **The workspace is strict from day one.** Tiers, layers, `cargo tauten check`, `cargo deny check`, the first proved claim. | CI is green with a shrinking baseline; `alder-kernel` exists and one claim about the window model is recorded `proved`. |
 
+### From private installation to a public download
+
+The [18 December test](evidence/first-boot/deployment.md) reached two ordinary Alder sign-ins on an encrypted target with the installer removed. The same ISO failed at lower guest memory. It also exposed a failed remount, missing compression, a default Plasma selection and missing applications. This is **Phase 0 evidence**, not a release or a new channel.
+
+| Checkpoint | Exit test |
+| --- | --- |
+| [ISO 1 · install](https://github.com/alderlinux/alder/milestone/17) | Verify the source and targets, cancel safely, then install offline from scratch. Verify the unselected disk's bytes and its independent boot. Unlock, sign in and inspect the actual mounts on two target-only cold boots. |
+| [ISO 2 · use](https://github.com/alderlinux/alder/milestone/18) | Save and reopen work through real handlers, use Terminal and Groves, exercise Settings and media. Reproduce reported bugs on blank disks after each fix. Separately test Secure Boot, signed updates, refusal of untrusted updates and rollback with home intact. |
+| [ISO 3 · qualify](https://github.com/alderlinux/alder/milestone/19) | Clear redistribution and installed access defaults, promote only the tested OS digest, build and sign the final installer, then requalify those exact bytes on the VM and reference hardware. |
+| [ISO 4 · publish](https://github.com/alderlinux/alder/milestone/21) | After the owner's release decision, a visitor follows the public site, retrieves the complete installer and independently verifies its checksum and signature. [Record the result](https://github.com/alderlinux/alder/issues/1120). |
+
+Prepare the registry, hosting, reference hardware and policy decisions in parallel. A green build, a deployed website or an unsigned development drill cannot substitute for these checks. Phase 0, M1 and M2 retain their own exit tests.
+
 ### Gate review
 
 - **All pass:** the plan stands, and the remaining risk is execution.
@@ -135,7 +148,7 @@ Months 10 to 24; four or five people. More than half the calendar, deliberately.
 What it looks like: [`m3-1-installer`](../design/mockups/m3-1-installer.png), [`m3-2-first-run`](../design/mockups/m3-2-first-run.png), [`m3-3-accessibility`](../design/mockups/m3-3-accessibility.png), with 19 points.
 
 - **Reach:** screen-reader labels and focus order in every shell surface, input methods, right-to-left layout, translations, high contrast, text size, reduced motion.
-- **Install and first run:** Alder's own installer front end over `bootc install`, disk encryption, first-run setup.
+- **Install and first run:** [local Anaconda](installer-anaconda.md), disk encryption and first-run setup. Revisit a custom front end only for a demonstrated gap ([#212](https://github.com/alderlinux/alder/issues/212)).
 - **Apps:** Settings complete, with no page falling back to KDE's; a curated Flatpak set; third-party Qt apps given the palette, fonts and icons.
 - **Platform:** sealed boot if Fedora has shipped it; the third reference machine; an NVIDIA variant; hibernate, or its stated absence.
 - **Project:** documentation, a release cadence tied to Fedora's, a security contact, a contributor guide.

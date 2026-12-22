@@ -22,6 +22,12 @@ podman run --rm "$img" bash -euc '
   test -f /usr/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml || fail "no D-Bus interface file"
   test -L /etc/systemd/user/sockets.target.wants/podman.socket || fail "podman.socket (user) is not enabled by default"
   command -v podman >/dev/null || fail "no podman"
+  # Stats and limits (#150): cpu and cpuset are delegated to user sessions, and a new user gets
+  # a subordinate ID range large enough for rootless containers.
+  grep -q "^Delegate=.*\\bcpu\\b.*\\bcpuset\\b" /usr/lib/systemd/system/user@.service.d/10-alder-delegate.conf || fail "cpu and cpuset are not delegated to user sessions"
+  for k in SUB_UID_COUNT SUB_GID_COUNT; do
+    n=$(awk -v k=$k "\$1==k {print \$2}" /etc/login.defs); test "${n:-0}" -ge 65536 || fail "$k is ${n:-unset}, below 65536"
+  done
   # The taskbar icon menu (#249): the desktop file actions run gapplication, which must exist.
   command -v gapplication >/dev/null || fail "no gapplication for the menu actions"
   grep -q "^Actions=NewGrove;UpdateAll;" $d || fail "desktop file has no New grove and Update all actions"

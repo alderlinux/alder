@@ -1,0 +1,24 @@
+[package]
+name = "groves-service"
+description = "Groves service: the toolkit-free coordinator that owns the groves' state, runs their lifecycle jobs and reports outcomes"
+version = "0.1.1"
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+alder-proc = { path = "../../alder-proc" }
+groves-kernel = { path = "../../kernel/groves-kernel" }
+groves-core = { path = "../../core/groves-core" }
+groves-podman = { path = "../groves-podman" }
+groves-engine = { path = "../groves-engine" }
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dev-dependencies]
+groves-kernel = { path = "../../kernel/groves-kernel" }

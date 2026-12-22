@@ -19,13 +19,22 @@ fn write_if_different(path: &Path, bytes: &[u8]) -> Result<(), EngineError> {
     if std::fs::read(path).is_ok_and(|have| have == bytes) {
         return Ok(());
     }
-    let tmp = path.with_extension("new");
+    // Two connections in one process (the service host and the window's own) install at the same
+    // time: each writes a temporary file of its own and renames it into place.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = path.with_extension(format!(
+        "{}-{}.new",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     std::fs::write(&tmp, bytes)
         .map_err(|e| EngineError::io(format!("writing {}", tmp.display()), e))?;
     std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))
         .map_err(|e| EngineError::io("making a script executable", e))?;
-    std::fs::rename(&tmp, path)
-        .map_err(|e| EngineError::io(format!("installing {}", path.display()), e))
+    std::fs::rename(&tmp, path).map_err(|e| {
+        drop(std::fs::remove_file(&tmp));
+        EngineError::io(format!("installing {}", path.display()), e)
+    })
 }
 
 /// Install the scripts; returns the directory as the *host* sees it (what

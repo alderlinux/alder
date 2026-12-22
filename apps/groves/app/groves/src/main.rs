@@ -4,21 +4,28 @@
 //! sandbox, where there is no `podman` program.
 
 mod enter;
+mod service;
 
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: groves [enter <name> | run <name> -- <command> [args...] | default [set <name> | clear]]";
+const USAGE: &str = "usage: groves [enter <name> [--expect <id>] | run <name> [--expect <id>] -- <command> [args...] | default [set <name> | clear]]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("enter") => match args.get(1) {
-            Some(name) if args.len() == 2 => enter::enter(name),
+        Some("enter") => match args.get(1..).unwrap_or(&[]) {
+            [name] => enter::enter(name, None),
+            [name, flag, id] if flag == "--expect" => enter::enter(name, Some(id)),
             _ => usage(),
         },
-        Some("run") => match (args.get(1), args.get(2).map(String::as_str)) {
-            (Some(name), Some("--")) if args.len() > 3 => {
-                enter::run(name, args.get(3..).unwrap_or(&[]))
+        Some("run") => match args.get(1..).unwrap_or(&[]) {
+            [name, dashes, command @ ..] if dashes == "--" && !command.is_empty() => {
+                enter::run(name, None, command)
+            }
+            [name, flag, id, dashes, command @ ..]
+                if flag == "--expect" && dashes == "--" && !command.is_empty() =>
+            {
+                enter::run(name, Some(id), command)
             }
             _ => usage(),
         },
@@ -31,6 +38,12 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
+        Some("--gapplication-service") if no_display() => {
+            // The bus started Groves where no window could open (a login over SSH): the same
+            // service, with no toolkit. It runs under the same runtime lock as the window.
+            let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Groves"));
+            ExitCode::from(groves_host::cli::serve(std::iter::empty()))
+        }
         _ => {
             // The window is the one mode that logs: the commands above print for their caller.
             let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Groves"));
@@ -39,9 +52,17 @@ fn main() -> ExitCode {
     }
 }
 
+/// Whether this session has no display to open a window on.
+fn no_display() -> bool {
+    ["DISPLAY", "WAYLAND_DISPLAY"]
+        .iter()
+        .all(|v| std::env::var_os(v).is_none_or(|s| s.is_empty()))
+}
+
 /// `groves default`: the name of the grove new terminals open in. Prints it and exits 0, or prints
 /// nothing and exits 1 when there is none (or the chosen grove was deleted). Reads Groves' own
-/// files; it needs no Podman, so it is fast enough to run at every new terminal.
+/// files; it needs no Podman and no bus, so it is fast enough to run at every new terminal.
+/// `set` and `clear` change it, so they go through the one service that writes it.
 fn default(args: &[String]) -> ExitCode {
     let Some(paths) = groves_engine::Paths::from_env() else {
         eprintln!("groves: HOME is not set");
@@ -57,25 +78,22 @@ fn default(args: &[String]) -> ExitCode {
             println!("{name}");
             ExitCode::SUCCESS
         }),
-        ["set", name] => match groves_engine::set_default_by_name(&paths, name) {
-            Ok(true) => ExitCode::SUCCESS,
-            Ok(false) => {
-                eprintln!("groves: there is no grove called {name}");
-                ExitCode::from(1)
-            }
-            Err(e) => {
-                eprintln!("groves: {e}");
-                ExitCode::from(1)
-            }
-        },
-        ["clear"] => match groves_engine::save_default(&paths, None) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("groves: {e}");
-                ExitCode::from(1)
-            }
-        },
+        ["set", name] => finish(service::set_default(Some(name))),
+        ["clear"] => finish(service::set_default(None)),
         _ => usage(),
+    }
+}
+
+/// Silent success, or the reason. A grove that does not exist is a failure here, 1, as it always
+/// was; the other statuses are the service contract's.
+fn finish(result: Result<(), service::Stop>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(stop) if stop.status == service::status::NOT_FOUND => {
+            eprintln!("groves: {}", stop.words);
+            ExitCode::from(1)
+        }
+        Err(stop) => stop.report(),
     }
 }
 

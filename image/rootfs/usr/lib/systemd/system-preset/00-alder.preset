@@ -1,0 +1,7 @@
+# Alder's presets win over Fedora's (90-default.preset enables sshd.service). The release image
+# listens on no network port by default (#1248); a user who wants SSH runs
+# `sudo systemctl enable --now sshd`. The development overlay enables it explicitly.
+disable sshd.service
+disable sshd.socket
+# Updates are downloaded and staged in the background, and apply at the next restart (#1312).
+enable alder-update-stage.timer

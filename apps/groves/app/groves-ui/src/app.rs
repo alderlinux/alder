@@ -2,24 +2,21 @@
 //! lifecycle machine and the engine.
 
 use crate::{dialogs, style, widgets, worker};
-use alder_proc::series::{Range, Series};
 use groves_core::definition::{Definition, Options};
 use groves_core::history::{Entry, Kind};
-use groves_core::reconcile::{initial_state, sync_event};
-use groves_core::stats::{cpu_tenths_percent, memory, Memory, MemoryLimit};
-use groves_core::view::{card, CardInput, CardView, Disk, Updates};
+use groves_core::stats::{Memory, MemoryLimit};
+use groves_core::view::{card, CardView};
 use groves_core::wire::{ContainerStats, ContainerSummary};
 use groves_engine::{Engine, Snapshot};
 use groves_kernel::{
     step, Cause, Command, DeletePermit, Event, GroveId, GroveName, ImageRef, ResetPermit, State,
     Transition,
 };
-use groves_podman::HostInfo;
+use groves_service::roster;
 use relm4::adw::prelude::*;
 use relm4::prelude::*;
 use relm4::{adw, gtk};
-use std::collections::VecDeque;
-use std::num::NonZeroU32;
+use std::collections::{HashMap, VecDeque};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -78,7 +75,10 @@ pub enum Msg {
     NewGrove(Option<usize>),
     Create(CreateRequest),
     /// A rebuild from a record (Home backup): create this grove over its home.
-    Rebuild(Definition),
+    /// The host attached to this process changed what a snapshot shows, or ended some work.
+    HostChanged,
+    /// A start the host was not ready for, asked again (the number of times so far).
+    RetryStart(GroveId, u8),
     AskDelete(GroveId),
     ConfirmDelete(GroveId, bool),
     AskReset(GroveId),
@@ -131,147 +131,7 @@ pub enum Msg {
     Toast(String),
 }
 
-/// One grove as the app knows it.
-pub struct Grove {
-    pub def: Definition,
-    pub state: State,
-    pub container: Option<ContainerSummary>,
-    pub disk_rw: Option<u64>,
-    pub prev_stats: Option<ContainerStats>,
-    pub cpu_tenths: Option<u32>,
-    pub memory: Option<Memory>,
-    pub updates: Option<(u32, Instant)>,
-    pub progress: Option<(String, String)>,
-    pub cancel: Arc<AtomicBool>,
-    pub log: String,
-    pub started_at: Option<i64>,
-    /// What happened to it, newest first.
-    pub history: Vec<Entry>,
-    history_loaded: bool,
-    /// Its disk use was asked for (the first answer must not wait for the periodic sweep).
-    disk_asked: bool,
-    /// The running container's inspection, for `Resources` (#349): its cgroup and Podman's limits.
-    /// Kept with the container's id, so a container made again is read again.
-    inspected: Option<(String, groves_core::wire::ContainerInspect)>,
-    /// The id of the container whose inspection is being read.
-    inspect_asked: Option<String>,
-    /// A reset is under way (its Created event is a Reset in the history).
-    resetting: bool,
-    /// Recent CPU percent and memory bytes, for the detail view's lines.
-    pub cpu_series: Series,
-    pub mem_series: Series,
-}
-
-impl Grove {
-    fn new(def: Definition, container: Option<ContainerSummary>) -> Self {
-        let state = initial_state(container.as_ref());
-        Self {
-            def,
-            state,
-            started_at: container.as_ref().map(|c| c.started_at),
-            container,
-            disk_rw: None,
-            prev_stats: None,
-            cpu_tenths: None,
-            memory: None,
-            updates: None,
-            progress: None,
-            cancel: Arc::new(AtomicBool::new(false)),
-            log: String::new(),
-            history: Vec::new(),
-            history_loaded: false,
-            disk_asked: false,
-            inspected: None,
-            inspect_asked: None,
-            resetting: false,
-            cpu_series: Series::new(Range::Minute),
-            mem_series: Series::new(Range::Minute),
-        }
-    }
-
-    fn has_container(&self, id: &str) -> bool {
-        !id.is_empty() && self.container.as_ref().is_some_and(|c| c.id == id)
-    }
-
-    fn observe_container(&mut self, container: Option<ContainerSummary>) {
-        let started_at = container.as_ref().map(|c| c.started_at);
-        let replaced = self.container.as_ref().map(|c| &c.id) != container.as_ref().map(|c| &c.id);
-        if replaced {
-            self.disk_rw = None;
-        }
-        if replaced || self.started_at != started_at {
-            self.clear_live_readings();
-        }
-        self.container = container;
-        self.started_at = started_at;
-    }
-
-    fn clear_live_readings(&mut self) {
-        self.prev_stats = None;
-        self.cpu_tenths = None;
-        self.memory = None;
-        self.cpu_series = Series::new(Range::Minute);
-        self.mem_series = Series::new(Range::Minute);
-    }
-
-    fn cores(&self, host: Option<&HostInfo>) -> Option<NonZeroU32> {
-        self.def
-            .options
-            .cpu_limit
-            .or_else(|| host.map(|h| h.cpus))
-            .and_then(NonZeroU32::new)
-    }
-
-    fn sample(&mut self, s: ContainerStats, host: Option<&HostInfo>) {
-        let previous = self.prev_stats.as_ref();
-        if previous.is_some_and(|prev| s.system_nano < prev.system_nano) {
-            return;
-        }
-        self.cpu_tenths =
-            previous.and_then(|prev| cpu_tenths_percent(prev, &s, self.cores(host)?.get()));
-        if let Some(t) = self.cpu_tenths {
-            self.cpu_series.push(u64::from(t));
-        }
-        self.memory = Some(memory(&s, host.map(|h| h.mem_total)));
-        self.mem_series.push(s.mem_usage);
-        self.prev_stats = Some(s);
-    }
-
-    pub fn disk(&self, images: &[(String, u64)]) -> Disk {
-        let image = self
-            .container
-            .as_ref()
-            .filter(|c| !c.image_id.is_empty())
-            .and_then(|c| images.iter().find(|(id, _)| *id == c.image_id))
-            .map(|(_, size)| *size);
-        Disk {
-            grove: self.disk_rw,
-            image,
-        }
-    }
-
-    fn card_input(
-        &self,
-        images: &[(String, u64)],
-        host: Option<&HostInfo>,
-        is_default: bool,
-    ) -> CardInput<'_> {
-        CardInput {
-            def: &self.def,
-            state: &self.state,
-            disk: self.disk(images),
-            cpu_tenths: self.cpu_tenths,
-            cores: self.cores(host),
-            memory: self.memory,
-            updates: self.updates.map(|(n, at)| Updates {
-                available: n,
-                checked_ago: at.elapsed().as_secs(),
-            }),
-            progress: self.progress.clone(),
-            is_default,
-        }
-    }
-}
+pub use groves_service::roster::Grove;
 
 /// How the app is doing with Podman.
 pub enum Connection {
@@ -298,7 +158,10 @@ pub struct App {
     pending_show: Option<String>,
     pub refreshing: bool,
     pub refresh_again: bool,
-    dbus: crate::dbus::Bridge,
+    /// The service host attached to this process: the one writer of starts and the default.
+    host: crate::dbus::Guest,
+    /// Starts the host was asked for that have not ended, and what to open when one is ready.
+    starts: HashMap<GroveId, Option<(Open, Option<String>)>>,
     /// Held while a grove is being made, updated or deleted, so Groves does not exit mid-job.
     busy_hold: Option<gtk::gio::ApplicationHoldGuard>,
     /// The jobs of the running batch, and what was last sent to the taskbar's icon (#249).
@@ -324,53 +187,26 @@ impl App {
     }
 
     fn index(&self, id: &GroveId) -> Option<usize> {
-        self.groves.iter().position(|g| &g.def.id == id)
+        roster::index(&self.groves, id)
     }
 
     fn defs_to_save(&self) -> Vec<Definition> {
-        self.groves
-            .iter()
-            .filter(|g| !g.def.adopted)
-            .map(|g| g.def.clone())
-            .collect()
+        roster::defs_to_save(&self.groves)
     }
 
     fn publish_running(&self) {
-        let names: Vec<String> = self
-            .groves
-            .iter()
-            .filter(|g| {
-                matches!(g.state, State::Running | State::Updating(_)) && g.container.is_some()
-            })
-            .map(|g| g.def.name.to_string())
-            .collect();
         if let Ok(mut guard) = self.running_names.lock() {
-            *guard = names;
+            *guard = roster::running_names(&self.groves);
         }
     }
 
     /// Feed the lifecycle machine; returns the command to carry out.
     fn apply(&mut self, id: &GroveId, event: Event) -> Option<Command> {
-        let i = self.index(id)?;
-        let g = self.groves.get_mut(i)?;
-        match step(Some(&g.state), event) {
-            Ok(t) => {
-                match t.state {
-                    Some(s) => {
-                        if matches!(s, State::Stopped | State::Creating) {
-                            g.clear_live_readings();
-                        }
-                        g.state = s;
-                    }
-                    None => {
-                        self.groves.remove(i);
-                    }
-                }
-                self.publish_running();
-                Some(t.command)
-            }
-            Err(_) => None,
+        let command = roster::apply(&mut self.groves, id, event);
+        if command.is_some() {
+            self.publish_running();
         }
+        command
     }
 
     pub fn cards(&self) -> Vec<(GroveId, CardView)> {
@@ -390,126 +226,17 @@ impl App {
 
     /// Remember something that happened to a grove: in memory and in its log.
     fn record(&mut self, id: &GroveId, kind: Kind) {
-        let at = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        let entry = Entry { at, kind };
-        if let Some(engine) = self.engine() {
-            if let Err(e) = groves_engine::append_history(&engine.paths, id.as_str(), &entry) {
-                tracing::warn!("could not write the history: {e}");
-            }
-        }
-        if let Some(g) = self.groves.iter_mut().find(|g| &g.def.id == id) {
-            g.history.insert(0, entry);
-            g.history.truncate(groves_core::history::KEEP);
-        }
+        let engine = self.engine();
+        roster::record(&mut self.groves, engine.as_deref(), id, kind);
     }
 
     fn merge(&mut self, snap: Snapshot, sender: &ComponentSender<Self>) {
         self.image_sizes = snap.image_sizes;
         self.images = snap.images;
-        let mut next: Vec<Grove> = Vec::new();
-        let old = std::mem::take(&mut self.groves);
-        let mut old: Vec<Grove> = old;
-        for obs in snap.reconciled.groves {
-            let existing = old.iter().position(|g| g.def.id == obs.def.id);
-            match existing {
-                Some(p) => {
-                    let mut g = old.remove(p);
-                    if g.def.options.cpu_limit != obs.def.options.cpu_limit
-                        || g.def.options.memory_limit != obs.def.options.memory_limit
-                    {
-                        g.clear_live_readings();
-                    }
-                    g.def = obs.def;
-                    g.observe_container(obs.container);
-                    let busy = matches!(
-                        g.state,
-                        State::Creating | State::Updating(_) | State::Deleting
-                    );
-                    if !busy {
-                        if let Some(e) = sync_event(&g.state, g.container.as_ref()) {
-                            if let Ok(t) = step(Some(&g.state), e) {
-                                if let Some(s) = t.state {
-                                    g.state = s;
-                                }
-                            }
-                        } else if matches!(g.state, State::ImageMissing) && g.container.is_some() {
-                            // The container came back by other means: take it as observed.
-                            g.state = initial_state(g.container.as_ref());
-                        }
-                    }
-                    next.push(g);
-                }
-                None => next.push(Grove::new(obs.def, obs.container)),
-            }
-        }
-        // A grove being created has a definition but no container yet.
-        for g in old {
-            if matches!(g.state, State::Creating) {
-                next.push(g);
-            }
-        }
-        self.groves = next;
-        if let Some(engine) = self.engine() {
-            for g in &mut self.groves {
-                if !g.history_loaded {
-                    g.history = groves_engine::load_history(&engine.paths, g.def.id.as_str());
-                    g.history_loaded = true;
-                }
-                if g.container.is_some() && g.disk_rw.is_none() && !g.disk_asked {
-                    g.disk_asked = true;
-                    worker::measure_disk(
-                        engine.clone(),
-                        sender.input_sender().clone(),
-                        g.def.name.to_string(),
-                    );
-                }
-                // Where a running container runs, for Monitor (#349).
-                let running_id = g
-                    .container
-                    .as_ref()
-                    .filter(|c| c.is_running())
-                    .map(|c| c.id.clone());
-                match running_id {
-                    Some(cid)
-                        if g.inspected.as_ref().map(|(i, _)| i) != Some(&cid)
-                            && g.inspect_asked.as_ref() != Some(&cid) =>
-                    {
-                        g.inspect_asked = Some(cid.clone());
-                        worker::inspect(
-                            engine.clone(),
-                            sender.input_sender().clone(),
-                            g.def.id.clone(),
-                            g.def.name.to_string(),
-                            cid,
-                        );
-                    }
-                    Some(_) => {}
-                    None => {
-                        g.inspected = None;
-                        g.inspect_asked = None;
-                    }
-                }
-                if !matches!(g.state, State::Running) {
-                    g.clear_live_readings();
-                }
-            }
-        }
+        let engine = self.engine();
+        let tx = worker::Bridge::new(sender.input_sender().clone());
+        roster::merge(&mut self.groves, snap.reconciled, engine.as_ref(), &tx);
         self.publish_running();
-        // Check updates for running groves that were never checked.
-        if let Some(engine) = self.engine() {
-            for g in &self.groves {
-                if matches!(g.state, State::Running) && g.updates.is_none() {
-                    worker::check_updates(
-                        engine.clone(),
-                        sender.input_sender().clone(),
-                        g.def.id.clone(),
-                        g.def.name.to_string(),
-                    );
-                }
-            }
-        }
     }
 
     fn run_command(&mut self, id: &GroveId, cmd: Command, sender: &ComponentSender<Self>) {
@@ -533,8 +260,12 @@ impl App {
             }
             Command::AbortCreation => cancel.store(true, Ordering::Relaxed),
             Command::RemovePartial => {}
-            Command::StartContainer => worker::start(engine, tx, id.clone(), name, None),
-            Command::StopContainer => worker::stop(engine, tx, name),
+            Command::StartContainer => self.start_through_host(id, 0, sender),
+            Command::StopContainer => {
+                if let Err(e) = self.host.stop(id) {
+                    tx.emit(Msg::Toast(format!("Could not stop {name}: {e}")));
+                }
+            }
             Command::RunUpdate { start_first } => {
                 if let Some(g) = self.groves.get_mut(i) {
                     g.log.clear();
@@ -573,29 +304,18 @@ impl App {
         };
         let tx = sender.input_sender().clone();
         let job = kind.job();
+        let held_token = token.clone();
         let go = move |_: Arc<Engine>, tx: relm4::Sender<Msg>| {
             worker::launch(tx, job, subject, roots, token)
         };
         if matches!(g.state, State::Stopped) {
-            // Either Open action starts a stopped grove first.
+            // Either Open action starts a stopped grove first, through the host; it opens when
+            // the host's job has ended in a reading that finds the grove running.
             if let Some(Command::StartContainer) = self.apply(id, Event::Start) {
-                let name2 = self
-                    .groves
-                    .iter()
-                    .find(|g| &g.def.id == id)
-                    .map(|g| g.def.name.to_string())
-                    .unwrap_or_default();
-                let e2 = engine.clone();
-                let t2 = tx.clone();
-                let id2 = id.clone();
-                worker::spawn(move || {
-                    let r = e2.start(&name2).map_err(|e| e.to_string());
-                    let ok = r.is_ok();
-                    t2.emit(Msg::Started(id2, r));
-                    if ok {
-                        go(e2, t2);
-                    }
-                });
+                self.run_command(id, Command::StartContainer, sender);
+                if let Some(slot) = self.starts.get_mut(id) {
+                    *slot = Some((kind, held_token));
+                }
             }
         } else {
             go(engine, tx);
@@ -636,7 +356,8 @@ impl SimpleComponent for App {
             pending_show: None,
             refreshing: false,
             refresh_again: false,
-            dbus: crate::dbus::Bridge::default(),
+            host: crate::dbus::Guest::default(),
+            starts: HashMap::new(),
             busy_hold: None,
             batch: crate::entry::Batch::default(),
             entry: crate::entry::Sender::default(),
@@ -645,7 +366,11 @@ impl SimpleComponent for App {
             stop: Arc::new(AtomicBool::new(false)),
         };
         let mut model = model;
-        model.dbus.register(sender.input_sender());
+        if fixture().is_none() {
+            if let Some(lock) = crate::dbus::lock() {
+                model.host.attach(sender.input_sender(), lock);
+            }
+        }
         if let Some(which) = fixture() {
             model.connection = Connection::Fixture;
             // `GROVES_FIXTURE=empty` is a first run: no groves.
@@ -741,60 +466,98 @@ impl App {
     }
 
     fn publish_dbus(&mut self) {
-        let busy = self.groves.iter().any(|g| {
-            matches!(
-                g.state,
-                State::Creating | State::Updating(_) | State::Deleting
-            )
-        });
+        let busy = self.host.working()
+            || self.groves.iter().any(|g| {
+                matches!(
+                    g.state,
+                    State::Creating | State::Updating(_) | State::Deleting
+                )
+            });
         if busy && self.busy_hold.is_none() {
             self.busy_hold = Some(relm4::main_application().hold());
         } else if !busy {
             self.busy_hold = None;
         }
-        let entries = self
-            .groves
-            .iter()
-            .map(|g| crate::dbus::Entry {
-                id: g.def.id.clone(),
-                name: g.def.name.to_string(),
-                image: g.def.image.to_string(),
-                state: crate::dbus::state_word(&g.state),
-                updates: g
-                    .updates
-                    .map_or(-1, |(n, _)| i32::try_from(n).unwrap_or(i32::MAX)),
-                is_default: self.default_grove.as_ref() == Some(&g.def.id),
-                resources: groves_core::limits::wire_resources(
-                    &g.def,
-                    matches!(g.state, State::Running | State::Updating(_)),
-                    g.inspected
-                        .as_ref()
-                        .filter(|(cid, _)| g.container.as_ref().is_some_and(|c| &c.id == cid))
-                        .map(|(_, i)| i),
-                ),
-            })
-            .collect();
-        self.dbus.publish(entries);
         self.publish_entry();
-        let engine = self.engine();
-        self.dbus.set_records(crate::dbus::Records {
-            defs: self.groves.iter().map(|g| g.def.clone()).collect(),
-            left_out: groves_engine::Paths::from_env()
-                .map(|p| left_out(&p))
-                .unwrap_or_default(),
-            ready: engine.is_some() || matches!(self.connection, Connection::Fixture),
-        });
     }
 
-    fn save_default(&self) {
-        if let Some(engine) = self.engine() {
-            if let Err(e) = groves_engine::save_default(
-                &engine.paths,
-                self.default_grove.as_ref().map(GroveId::as_str),
-            ) {
-                tracing::warn!("could not remember the default grove: {e}");
+    /// Commit the default through the host, the one writer of the file. Without a host (another
+    /// service holds the runtime lock) nothing is written.
+    fn save_default(&mut self) {
+        if let Err(e) = self.host.set_default(self.default_grove.clone()) {
+            tracing::warn!("could not remember the default grove: {e}");
+            self.toast = Some(format!("Could not remember the default grove: {e}"));
+        }
+    }
+
+    /// Ask the host to start a grove. A start refused only because the host has not yet read
+    /// Podman since the grove was last touched (a stop a moment ago) is asked again shortly; any
+    /// other refusal is the card's error.
+    fn start_through_host(&mut self, id: &GroveId, tries: u8, sender: &ComponentSender<Self>) {
+        use crate::dbus::Refusal;
+        let tx = sender.input_sender().clone();
+        match self.host.start(id) {
+            Ok(()) => {
+                self.starts.entry(id.clone()).or_insert(None);
+            }
+            Err(Refusal::NotReady) if tries < RETRY_STARTS => {
+                self.starts.entry(id.clone()).or_insert(None);
+                let id = id.clone();
+                gtk::glib::timeout_add_local_once(Duration::from_millis(250), move || {
+                    tx.emit(Msg::RetryStart(id, tries.saturating_add(1)));
+                });
+            }
+            Err(Refusal::NotReady) => {
+                self.starts.remove(id);
+                tx.emit(Msg::Started(
+                    id.clone(),
+                    Err("Groves could not read Podman in time to start it".into()),
+                ));
+            }
+            Err(Refusal::Other(e)) => {
+                self.starts.remove(id);
+                tx.emit(Msg::Started(id.clone(), Err(e)));
             }
         }
+    }
+
+    /// The host changed something: take its default, and end the starts it has finished.
+    fn host_changed(&mut self, sender: &ComponentSender<Self>) {
+        if let Some(default) = self.host.default_if_ready() {
+            self.default_grove = default;
+        }
+        let waiting: Vec<GroveId> = self.starts.keys().cloned().collect();
+        for id in waiting {
+            // An adopted box has no reducer job: a reading that finds it running is its end.
+            let adopted_running = self.groves.iter().any(|g| {
+                g.def.id == id
+                    && g.def.adopted
+                    && g.container
+                        .as_ref()
+                        .is_some_and(ContainerSummary::is_running)
+            });
+            let outcome = self
+                .host
+                .outcome(&id)
+                .or_else(|| adopted_running.then_some(groves_core::coordinator::Outcome::Ready));
+            match outcome {
+                None => {}
+                Some(groves_core::coordinator::Outcome::Ready) => {
+                    if let Some(Some((kind, token))) = self.starts.remove(&id) {
+                        self.open(&id, kind, token, sender);
+                    }
+                }
+                Some(other) => {
+                    self.starts.remove(&id);
+                    sender.input(Msg::Started(
+                        id,
+                        Err(format!("the start did not finish: {other:?}")),
+                    ));
+                }
+            }
+        }
+        // What the host did to Podman, or to the definitions, the picture reads again.
+        sender.input(Msg::PodmanChanged);
     }
 
     fn update_inner(&mut self, msg: Msg, sender: ComponentSender<Self>, tx: relm4::Sender<Msg>) {
@@ -860,24 +623,10 @@ impl App {
                 }
             }
             Msg::Inspected(id, container_id, inspect) => {
-                if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
-                    if g.inspect_asked.as_ref() == Some(&container_id) {
-                        g.inspect_asked = None;
-                    }
-                    // An answer for a container that is no longer the grove's is not kept.
-                    if g.container.as_ref().is_some_and(|c| c.id == container_id) {
-                        g.inspected = inspect.map(|i| (container_id, *i));
-                    }
-                }
+                roster::note_inspection(&mut self.groves, &id, container_id, inspect);
             }
             Msg::Disk { container_id, rw } => {
-                if let Some(g) = self
-                    .groves
-                    .iter_mut()
-                    .find(|g| g.has_container(&container_id))
-                {
-                    g.disk_rw = rw;
-                }
+                roster::note_disk(&mut self.groves, &container_id, rw);
             }
             Msg::Updates(id, n) => {
                 if let Some(i) = self.index(&id) {
@@ -972,19 +721,6 @@ impl App {
                     self.create_with(def, &sender);
                 } else {
                     self.toast = Some("Could not make an identity for the grove".into());
-                }
-            }
-            Msg::Rebuild(def) => {
-                // The caller checked the name against the groves it knew; check again, for a
-                // second request that arrived before the first was drawn.
-                let taken = self
-                    .groves
-                    .iter()
-                    .any(|g| g.def.name == def.name || g.def.id == def.id);
-                if taken {
-                    tracing::warn!("a rebuild of {} found the name taken", def.name);
-                } else {
-                    self.create_with(def, &sender);
                 }
             }
             Msg::AskDelete(id) => {
@@ -1224,6 +960,12 @@ impl App {
                             alder_ui::activation_token(),
                         );
                     }
+                }
+            }
+            Msg::HostChanged => self.host_changed(&sender),
+            Msg::RetryStart(id, tries) => {
+                if self.starts.contains_key(&id) {
+                    self.start_through_host(&id, tries, &sender);
                 }
             }
             Msg::Start(id) => self.do_event(&id, Event::Start, &sender),
@@ -1621,16 +1363,9 @@ fn build_fixture() -> Option<Vec<Grove>> {
     Some(vec![work, play, rust])
 }
 
-/// What a backup is asked to skip because Groves rebuilds it (Home backup, #570): the definitions
-/// file and the file naming the default grove, as paths under Home (`/` is Home). Both name
-/// groves by an identity that a rebuilt grove does not have. A grove's home is never listed.
-fn left_out(paths: &groves_engine::Paths) -> Vec<String> {
-    [paths.definitions(), paths.default_grove()]
-        .iter()
-        .filter_map(|p| p.strip_prefix(&paths.home).ok())
-        .map(|rel| format!("/{}", rel.display()))
-        .collect()
-}
+/// How many times a start that the host was not ready for is asked again, a quarter of a second
+/// apart.
+const RETRY_STARTS: u8 = 40;
 
 /// How long Groves stays up with no window and nothing to do, in milliseconds.
 const IDLE_MS: u32 = 30_000;
@@ -1667,6 +1402,19 @@ pub fn run() -> ExitCode {
     crate::fonts::install();
     let app = RelmApp::new(APP_ID);
     handle_command_line();
+    // Only the primary starts up: a second `groves` hands its arguments over and never gets here.
+    // The primary is the one writer, so it holds the runtime lock before it shows or writes
+    // anything; if another service holds it (a service with no display, on another bus), this
+    // one does not run.
+    if fixture().is_none() {
+        use gtk::gio::prelude::*;
+        relm4::main_application().connect_startup(|_| {
+            if let Err((words, status)) = crate::dbus::take_lock() {
+                tracing::error!("{words}");
+                std::process::exit(i32::from(status));
+            }
+        });
+    }
     app.run::<App>(());
     ExitCode::SUCCESS
 }
@@ -1828,6 +1576,7 @@ fn handle_command_line() {
 mod reading_tests {
     use super::*;
     use groves_core::view::{Middle, Stat};
+    use groves_podman::HostInfo;
 
     fn stats(g: &Grove, images: &[(String, u64)], host: Option<&HostInfo>) -> [Stat; 4] {
         let Middle::Stats(stats) = card(&g.card_input(images, host, false)).middle else {

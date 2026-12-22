@@ -3,8 +3,9 @@
 mod close;
 mod lookup;
 mod notifications;
+pub(crate) mod quick;
 use crate::backend::{Backend, Launch, Listener, Report, Style, vte::Grid};
-use crate::commands::Commands;
+use crate::commands::{Clip, Commands};
 use crate::groves;
 use crate::header::{self, Header};
 use crate::search::{Action, Search};
@@ -18,7 +19,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
-struct Window {
+pub(crate) struct Window {
     window: glib::WeakRef<adw::ApplicationWindow>,
     header: Header,
     dialog: Option<(model::CloseId, adw::Dialog)>,
@@ -37,6 +38,12 @@ struct Window {
     waiting: BTreeMap<PaneId, groves::Pending>,
     state: model::State,
     tokens: Tokens,
+    /// Set for the quick terminal (#376): the second kind of window over the same machine.
+    quick: Option<quick::Parts>,
+    /// `apps/terminal.toml`, as last read; every grid follows it.
+    settings: model::settings::Settings,
+    /// Keeps the file followed for as long as the window lives.
+    followed: Option<alder_config_gio::Followed>,
     #[cfg(feature = "fixture")]
     fixture: bool,
 }
@@ -44,6 +51,7 @@ struct Window {
 fn build(
     app: &adw::Application,
     options: &super::Options,
+    quick: bool,
 ) -> Result<(adw::ApplicationWindow, Rc<RefCell<Window>>), String> {
     let commands = Commands::new().map_err(|e| e.to_string())?;
     let tokens = Tokens::load()?;
@@ -100,12 +108,18 @@ fn build(
                 }
             });
         });
-        let header = Header::new(send.clone(), menu);
-        window.set_content(Some(&alder_ui::widgets::app_window(
-            None,
-            header.handle.upcast_ref(),
-            overlay.upcast_ref(),
-        )));
+        let header = Header::new(send.clone(), menu, quick);
+        let (content, parts) = if quick {
+            let (content, parts) = quick::content(&overlay);
+            (content, Some(parts))
+        } else {
+            (overlay.clone().upcast(), None)
+        };
+        let frame = alder_ui::widgets::app_window(None, header.handle.upcast_ref(), &content);
+        if quick {
+            frame.add_css_class("terminal-quick");
+        }
+        window.set_content(Some(&frame));
         RefCell::new(Window {
             window: window.downgrade(),
             header,
@@ -125,10 +139,30 @@ fn build(
             waiting: BTreeMap::new(),
             state: options.state.clone(),
             tokens,
+            quick: parts,
+            settings: model::settings::Settings::default(),
+            followed: None,
             #[cfg(feature = "fixture")]
             fixture: options.fixture,
         })
     });
+    // A fixture shows a fixed state: it never reads the person's file.
+    #[cfg(feature = "fixture")]
+    let follow = !options.fixture;
+    #[cfg(not(feature = "fixture"))]
+    let follow = true;
+    if follow {
+        let weak = Rc::downgrade(&driver);
+        let (initial, followed) =
+            crate::settings::follow(&alder_config_gio::Store::open(), move |settings| {
+                if let Some(driver) = weak.upgrade() {
+                    driver.borrow_mut().configure(settings);
+                }
+            });
+        let mut ui = driver.borrow_mut();
+        ui.configure(initial);
+        ui.followed = Some(followed);
+    }
     let weak = Rc::downgrade(&driver);
     let search = move |action| {
         weak.upgrade()
@@ -150,6 +184,12 @@ fn build(
     let receiver = Rc::downgrade(&driver);
     let numbered = move |key| receiver.upgrade()?.borrow().numbered(key);
     let receiver = Rc::downgrade(&driver);
+    let clipboard = Rc::downgrade(&driver);
+    let clip = move |clip| {
+        clipboard
+            .upgrade()
+            .is_some_and(|driver| clipboard_action(&driver, clip))
+    };
     driver
         .borrow()
         .header
@@ -163,9 +203,14 @@ fn build(
                     .upgrade()
                     .is_some_and(|driver| shortcut(&driver, event))
             },
+            clip.clone(),
         ));
-    window
-        .add_controller(commands.controller(numbered, search, move |event| shortcut(&keys, event)));
+    window.add_controller(commands.controller(
+        numbered,
+        search,
+        move |event| shortcut(&keys, event),
+        clip,
+    ));
     let weak = Rc::downgrade(&driver);
     let settings = window.settings();
     let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |_| {
@@ -192,8 +237,40 @@ fn build(
     Ok((window, driver))
 }
 
-pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), String> {
-    let (window, driver) = build(app, options)?;
+/// The window's driver, held weakly by whatever may later hand it a command.
+pub(crate) type Handle = Weak<RefCell<Window>>;
+
+/// Run a command another launch asked for in the window that is already open (#758).
+pub(crate) fn run(handle: &Handle, command: model::HostCommand) -> bool {
+    let Some(driver) = handle.upgrade() else {
+        return false;
+    };
+    dispatch(&driver, Event::RunCommand(command));
+    let window = driver.borrow().window.upgrade();
+    if let Some(window) = window {
+        window.present();
+    }
+    true
+}
+
+/// What `16-terminal` draws, in logical pixels, never more than most of the screen
+/// (the RFC's default; GTK would otherwise open at the content's minimum).
+const DEFAULT_WIDTH: i32 = 1300;
+const DEFAULT_HEIGHT: i32 = 852;
+
+/// Open the window: with the commands this launch (or an early forwarded one) carried,
+/// one tab each, else the default tab.
+pub(crate) fn present(
+    app: &adw::Application,
+    options: &super::Options,
+    commands: Vec<model::HostCommand>,
+) -> Result<Handle, String> {
+    let (window, driver) = build(app, options, false)?;
+    let (screen_width, screen_height) = quick::screen_size();
+    window.set_default_size(
+        DEFAULT_WIDTH.min(screen_width.saturating_mul(9) / 10),
+        DEFAULT_HEIGHT.min(screen_height.saturating_mul(9) / 10),
+    );
     #[cfg(feature = "fixture")]
     if options.fixture {
         driver.borrow_mut().show_fixture(options)?;
@@ -221,11 +298,48 @@ pub fn present(app: &adw::Application, options: &super::Options) -> Result<(), S
         {
             search.replay(model::fixtures::SEARCH_OPEN);
         }
-        return Ok(());
+        return Ok(Rc::downgrade(&driver));
     }
-    dispatch(&driver, Event::NewDefaultTab);
+    if commands.is_empty() {
+        dispatch(&driver, Event::NewDefaultTab);
+    }
+    for command in commands {
+        dispatch(&driver, Event::RunCommand(command));
+    }
     window.present();
-    Ok(())
+    Ok(Rc::downgrade(&driver))
+}
+
+/// Ctrl+Shift+C and Ctrl+Shift+V act on the focused grid. While the search entry holds the
+/// keyboard they are left to it, so its own text is what they copy and paste.
+fn clipboard_action(driver: &Rc<RefCell<Window>>, clip: Clip) -> bool {
+    let mut ui = driver.borrow_mut();
+    if ui.dialog.is_some() {
+        return false;
+    }
+    let Some(id) = ui.state.focused() else {
+        return false;
+    };
+    let Some(widget) = ui.sessions.get(&id).and_then(|grid| grid.widget()) else {
+        return false;
+    };
+    let in_search = ui.search.is_some()
+        && ui
+            .window
+            .upgrade()
+            .and_then(|window| gtk::prelude::GtkWindowExt::focus(&window))
+            .is_some_and(|focus| focus != widget && !focus.is_ancestor(&widget));
+    if in_search {
+        return false;
+    }
+    let Some(grid) = ui.sessions.get_mut(&id) else {
+        return false;
+    };
+    match clip {
+        Clip::Copy => grid.copy(),
+        Clip::Paste => grid.paste(),
+    }
+    true
 }
 
 fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
@@ -301,11 +415,21 @@ fn session_event(id: PaneId, report: Report) -> Event {
                 None => Event::DirectoryCleared(id),
             }
         }
-        Report::Exited(_) => Event::SessionExited(id),
+        Report::Exited(status) => Event::Exited(id, exit_of(status)),
         Report::SpawnFailed => {
             tracing::warn!(?id, "could not start terminal child");
             Event::SpawnFailed(id)
         }
+    }
+}
+
+/// How the child ended, from its wait status: a code, else the signal that ended it.
+fn exit_of(status: std::process::ExitStatus) -> model::Exit {
+    use std::os::unix::process::ExitStatusExt;
+    match (status.code(), status.signal()) {
+        (Some(code), _) => model::Exit::Code(code),
+        (None, Some(signal)) => model::Exit::Signal(signal),
+        (None, None) => model::Exit::Code(-1),
     }
 }
 
@@ -499,10 +623,23 @@ fn deliver(
                 return;
             }
         }
+        Command::Run(id, command) => {
+            ui.waiting.remove(&id);
+            let launch = Launch::command(&command);
+            if let Err(error) = ui.launch(id, launch, listener(Rc::downgrade(driver), id)) {
+                // Never the command: its words are the caller's, not ours to log.
+                tracing::error!(?id, %error, "could not open tab");
+                drop(ui);
+                dispatch(driver, Event::SpawnFailed(id));
+                return;
+            }
+        }
         Command::Completed(id, block) => {
             if let Some(grid) = ui.sessions.get(&id) {
                 grid.ledger.complete(block);
-                if let Some(duration) = block.notification {
+                if let Some(duration) = block.notification
+                    && ui.settings.notify
+                {
                     ui.notices.send(id, duration);
                 }
             }
@@ -511,6 +648,20 @@ fn deliver(
         // tab does not depend on that child; a split does. Explicit close
         // still cancels the lookup above.
         Command::CloseWindow if matches!(ui.opening, Some((model::Placement::Tab, _))) => (),
+        // The quick terminal is hidden, not destroyed: it keeps its place and its next show
+        // starts a fresh tab if none is left.
+        Command::CloseWindow if ui.quick.is_some() => {
+            ui.cancel_reads();
+            if let Err(error) = ui.render(false) {
+                tracing::error!(%error, "cannot display Terminal");
+            }
+            let window = ui.window.upgrade();
+            drop(ui);
+            if let Some(window) = window {
+                window.set_visible(false);
+            }
+            return;
+        }
         Command::CloseWindow => {
             ui.cancel_reads();
             let window = ui.window.upgrade();
@@ -562,10 +713,28 @@ impl Window {
     }
 
     fn style(&self) -> Result<Style, String> {
-        Style::from_tokens(
-            &self.tokens,
-            self.stack.settings().is_gtk_application_prefer_dark_theme(),
+        let desk_dark = self.stack.settings().is_gtk_application_prefer_dark_theme();
+        Ok(
+            Style::from_tokens(&self.tokens, self.settings.theme.dark(desk_dark))?
+                .with_settings(&self.settings),
         )
+    }
+
+    /// A new reading of `apps/terminal.toml`: every open grid takes it now.
+    fn configure(&mut self, settings: model::settings::Settings) {
+        self.settings = settings;
+        self.state
+            .set_notify_after(std::time::Duration::from_secs(u64::from(
+                self.settings.notify_after,
+            )));
+        match self.style() {
+            Ok(style) => {
+                for grid in self.sessions.values_mut() {
+                    grid.apply(style.clone());
+                }
+            }
+            Err(error) => tracing::error!(%error, "cannot apply the configuration"),
+        }
     }
 
     fn add_grid(&mut self, id: PaneId, enabled: bool) -> Result<(), String> {
@@ -627,6 +796,14 @@ impl Window {
     }
 
     fn start(&mut self, id: PaneId, target: Target, notify: Listener) -> Result<(), String> {
+        let launch = match target {
+            Target::Host => Launch::shell(),
+            Target::Grove { name, .. } => Launch::enter(&name),
+        };
+        self.launch(id, launch, notify)
+    }
+
+    fn launch(&mut self, id: PaneId, launch: Launch, notify: Listener) -> Result<(), String> {
         if !self.sessions.contains_key(&id) {
             self.add_grid(id, true)?;
         }
@@ -636,10 +813,6 @@ impl Window {
             grid.replay("", model::Foreground::Idle);
             return Ok(());
         }
-        let launch = match target {
-            Target::Host => Launch::shell(),
-            Target::Grove { name, .. } => Launch::enter(&name),
-        };
         grid.spawn(launch, notify).map_err(|e| format!("{e:?}"))?;
         grid.widget()
             .ok_or("session has no grid")?
@@ -662,6 +835,12 @@ impl Window {
     }
 
     fn render(&mut self, focus: bool) -> Result<(), String> {
+        let shown = self.render_tabs(focus);
+        self.sync_footer();
+        shown
+    }
+
+    fn render_tabs(&mut self, focus: bool) -> Result<(), String> {
         match model::view(&self.state).map_err(|e| e.to_string())? {
             WindowView::Empty(view) => {
                 for page in std::mem::take(&mut self.pages).into_values() {
@@ -747,7 +926,15 @@ mod tests {
             panic!("no pane")
         };
         let exited = Report::Exited(ExitStatus::from_raw(1 << 8));
-        assert_eq!(session_event(pane, exited), Event::SessionExited(pane));
+        assert_eq!(
+            session_event(pane, exited),
+            Event::Exited(pane, model::Exit::Code(1))
+        );
+        let killed = Report::Exited(ExitStatus::from_raw(9));
+        assert_eq!(
+            session_event(pane, killed),
+            Event::Exited(pane, model::Exit::Signal(9))
+        );
         assert_eq!(
             session_event(pane, Report::SpawnFailed),
             Event::SpawnFailed(pane)

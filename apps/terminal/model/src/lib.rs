@@ -3,8 +3,13 @@
 
 pub mod blocks;
 mod close;
+mod command;
+pub mod commands;
+pub mod settings;
 use close::Scope;
 pub use close::{CloseId, Foreground};
+use command::Run;
+pub use command::{CommandError, Exit, HostCommand};
 pub mod fixtures;
 mod grove;
 mod menu;
@@ -85,6 +90,8 @@ pub struct Session {
     /// A command started in this pane and has not finished yet.
     pub running: bool,
     phase: blocks::Phase,
+    /// Started from the command line (#758): kept, with its status, after the child ends.
+    run: Option<Run>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,9 +125,15 @@ pub struct State {
     close_sequence: u64,
     question: Option<close::Question>,
     groves: Vec<MenuGrove>,
+    notify_after: Option<std::time::Duration>,
 }
 
 impl State {
+    /// How long a command must have run before a hidden tab's finish is worth a notification
+    /// (`commands.notify-after`). Takes effect for the next command that ends.
+    pub fn set_notify_after(&mut self, after: std::time::Duration) {
+        self.notify_after = Some(after);
+    }
     /// New-tab targets in menu order, then the host, even with no groves.
     pub fn targets(&self) -> impl Iterator<Item = &Target> {
         self.groves
@@ -135,6 +148,10 @@ impl State {
     /// The layout and sessions of one tab, independent of its visibility.
     pub fn tree(&self, id: TabId) -> Option<&Tree> {
         self.tabs.get(&id).map(|t| &t.root)
+    }
+    /// How the command given on the command line ended, once it has.
+    pub fn exit(&self, id: PaneId) -> Option<Exit> {
+        self.tabs.values().find_map(|t| t.root.get(id))?.run?.exit
     }
     fn owner(&self, id: PaneId) -> Option<TabId> {
         self.tabs
@@ -193,6 +210,27 @@ impl State {
                     unseen_finish: tab.unseen_finish,
                 },
             );
+        }
+        Command::None
+    }
+    fn exited(&mut self, id: PaneId, exit: Exit) -> Command {
+        let Some(owner) = self.owner(id) else {
+            return Command::None;
+        };
+        let active = self.active == Some(owner);
+        let Some(tab) = self.tabs.get_mut(&owner) else {
+            return Command::None;
+        };
+        let Some(session) = tab.root.get_mut(id) else {
+            return Command::None;
+        };
+        let Some(run) = session.run.as_mut() else {
+            return self.remove_pane(id);
+        };
+        run.exit.get_or_insert(exit);
+        session.running = false;
+        if !active {
+            tab.unseen_finish = true;
         }
         Command::None
     }
@@ -294,6 +332,26 @@ impl State {
             Event::CloseWindow => return self.request_close(Scope::Window, jobs),
             Event::CloseAnswered(id, action) => return self.answer_close(id, action, jobs),
             Event::SessionExited(id) => return self.remove_pane(id),
+            Event::RunCommand(command) => {
+                let Some(id) = self.fresh() else {
+                    return Command::IdExhausted;
+                };
+                let mut session = Session::new(id, Target::Host);
+                session.title = Text::new(command.name());
+                session.run = Some(Run::default());
+                self.tabs.insert(
+                    TabId(id),
+                    Tab {
+                        root: Tree::Pane(session),
+                        selected: id,
+                        unseen_output: false,
+                        unseen_finish: false,
+                    },
+                );
+                self.activate(TabId(id));
+                return Command::Run(id, command);
+            }
+            Event::Exited(id, exit) => return self.exited(id, exit),
             Event::FocusTab(id) => self.activate(id),
             Event::FocusPane(id) => {
                 if let Some(owner) = self.owner(id)
@@ -327,7 +385,9 @@ impl State {
                 }
             }
             Event::Mark(id, mark) => {
-                if let Some(block) = self.mark(id, mark, blocks::NOTIFY_AFTER) {
+                if let Some(block) =
+                    self.mark(id, mark, self.notify_after.unwrap_or(blocks::NOTIFY_AFTER))
+                {
                     return Command::Completed(id, block);
                 }
             }
@@ -360,6 +420,30 @@ impl Session {
             selection: menu::Selection::Automatic,
             running: false,
             phase: blocks::Phase::default(),
+            run: None,
+        }
+    }
+
+    /// The title the shell reported, without the grove's name when it leads: the chip beside the
+    /// title already says it.
+    fn reported_title(&self) -> &str {
+        let title = self.title.as_str();
+        let Target::Grove { name, .. } = &self.target else {
+            return title;
+        };
+        title
+            .strip_prefix(name.as_str())
+            .and_then(|rest| rest.strip_prefix(':'))
+            .map_or(title, str::trim_start)
+    }
+
+    /// The title, followed by how a command's child ended once it has.
+    fn shown_title(&self) -> Text {
+        let title = self.reported_title();
+        match self.run.and_then(|run| run.exit) {
+            Some(exit) if title.is_empty() => Text::new(exit.label()),
+            Some(exit) => Text::new(format!("{title} ({})", exit.label())),
+            None => Text::new(title),
         }
     }
 }
@@ -440,6 +524,11 @@ pub enum Event {
     Output(PaneId),
     /// The session ended: remove its pane.
     SessionExited(PaneId),
+    /// Open a tab on the host that runs the caller's own command (#758). Never offered by
+    /// the palette or the menu, and never built from a place, a folder or a door.
+    RunCommand(HostCommand),
+    /// The child ended. A shell's pane goes; a command's pane stays, saying how it ended.
+    Exited(PaneId, Exit),
     /// An observed shell-property batch from one session.
     Mark(PaneId, blocks::Mark),
     /// Shell integration reported activity.
@@ -468,6 +557,8 @@ pub enum Command {
     StartGrove(PaneId),
     /// Start a backend session reporting events with this pane's id.
     Start(PaneId, Target),
+    /// Start the caller's command on the host in this pane, as its argument vector.
+    Run(PaneId, HostCommand),
     /// Associate completion with backend rows and deliver any one-shot notification.
     Completed(PaneId, blocks::Block),
     /// The window was closed explicitly or its last tab was removed.

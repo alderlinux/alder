@@ -8,7 +8,8 @@ pub enum ViewError {
     /// An identifier ([`ActionId`](crate::ActionId), [`RowId`](crate::RowId)) was empty
     /// or contained white space.
     BadId,
-    /// An [`IconName`](crate::IconName) was not lower-case ASCII letters, digits and `-`.
+    /// An [`IconName`](crate::IconName) was not lower-case ASCII letters, digits and `-`,
+    /// or ended `-symbolic`.
     BadIconName,
     /// A [`Monogram`](crate::Monogram) was not a letter or digit.
     BadMonogram,
@@ -36,7 +37,9 @@ impl fmt::Display for ViewError {
         let what = match self {
             Self::EmptyLabel => "an accessible label must not be empty",
             Self::BadId => "an identifier must be non-empty and contain no white space",
-            Self::BadIconName => "an icon name is lower-case ASCII letters, digits and '-'",
+            Self::BadIconName => {
+                "an icon name is lower-case ASCII letters, digits and '-', without '-symbolic'"
+            }
             Self::BadMonogram => "a monogram is one letter or digit",
             Self::EmptyKeycap => "a keycap must not be empty",
             Self::OutOfRange => "a permille is at most 1000",

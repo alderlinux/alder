@@ -226,7 +226,7 @@ fn monitor_echo_before_or_after_saved_accepts_the_new_base() {
     assert_eq!(cmd, Command::None);
     assert_eq!(document(&pending, id).status, SaveState::Saving);
     let (before, cmd) = step(pending, done.clone());
-    assert_eq!(cmd, Command::None);
+    assert_eq!(cmd, Command::DropDraft(id));
     let (after, cmd) = step(step(state, done).0, echo);
     assert_eq!((after, cmd), (before.clone(), Command::None));
     assert_eq!(document(&before, id).status, SaveState::Saved);
@@ -249,8 +249,10 @@ fn foreign_write_or_deletion_survives_a_later_echo_and_a_failed_save() {
             (base, Event::SaveFailed(id, request)),
         ] {
             let pending = step(pending.clone(), Event::ChangedOnDisk(id, Some(echo))).0;
+            let failed = matches!(done, Event::SaveFailed(..));
             let (finished, cmd) = step(pending, done);
-            assert_eq!(cmd, Command::None);
+            // A failed save keeps the text at once.
+            assert_eq!(matches!(cmd, Command::Keep(..)), failed, "{cmd:?}");
             let doc = document(&finished, id);
             assert_eq!(doc.status, SaveState::Conflicted);
             assert_eq!(doc.origin, Origin::File(file.clone(), base));
@@ -542,6 +544,9 @@ struct TapeHistory {
     issued: Vec<RequestId>,
     writes: BTreeMap<DocumentId, RequestId>,
     keeps: BTreeMap<DocumentId, RequestId>,
+    /// ED4: how often each buffer changed, and which of those states each write carried.
+    revision: BTreeMap<DocumentId, u64>,
+    carried: BTreeMap<RequestId, u64>,
 }
 
 impl TapeHistory {
@@ -597,13 +602,23 @@ impl TapeHistory {
             16 => Event::ChangedOnDisk(id, (version != 0).then_some(stamp)),
             17 => Event::Kept(id, keep),
             18 => Event::KeepFailed(id, keep),
+            19 => Event::Due(id),
+            20 => Event::Discard(id),
+            21 => Event::Configured(settings::Settings {
+                save_as_you_type: version.is_multiple_of(2),
+                keep_untitled: true,
+            }),
             _ => unreachable!("tape operation outside the generator range"),
         }
     }
 
     fn stale(&self, before: &State, event: &Event) -> bool {
         match *event {
-            Event::Started | Event::NewUntitled | Event::Open(..) => false,
+            Event::Started
+            | Event::NewUntitled
+            | Event::Open(..)
+            | Event::Configured(_)
+            | Event::Restore(_) => false,
             Event::Saved(id, r, _) | Event::SaveFailed(id, r) => self.writes.get(&id) != Some(&r),
             Event::Kept(id, r) | Event::KeepFailed(id, r) => {
                 before
@@ -622,7 +637,9 @@ impl TapeHistory {
             | Event::SaveAs(id, _)
             | Event::ChangedOnDisk(id, _)
             | Event::Overwrite(id)
-            | Event::Reload(id) => !before.docs.contains_key(&id),
+            | Event::Reload(id)
+            | Event::Due(id)
+            | Event::Discard(id) => !before.docs.contains_key(&id),
         }
     }
 
@@ -653,12 +670,31 @@ impl TapeHistory {
         }
         if let Event::TextChanged(id) = event {
             self.keeps.remove(id);
+            *self.revision.entry(*id).or_default() += 1;
+        }
+        // ED4: a draft goes only for a discard, or for a save that carried the buffer as it is.
+        if let Command::DropDraft(id) = command {
+            match event {
+                Event::Discard(target) => prop_assert_eq!(target, id),
+                Event::Saved(target, r, _) => {
+                    prop_assert_eq!(target, id);
+                    let now = self.revision.get(id).copied().unwrap_or(0);
+                    prop_assert_eq!(
+                        self.carried.get(r),
+                        Some(&now),
+                        "a newer text is in no file"
+                    );
+                }
+                other => prop_assert!(false, "draft dropped on {:?}", other),
+            }
         }
         match *command {
             Command::Write { id, request, .. } => {
                 prop_assert_eq!(self.writes.insert(id, request), None);
                 prop_assert_eq!(document(after, id).status, SaveState::Saving);
                 self.issued.push(request);
+                let now = self.revision.get(&id).copied().unwrap_or(0);
+                self.carried.insert(request, now);
             }
             Command::Keep(id, r) => {
                 prop_assert_eq!(document(after, id).keeping.map(|(req, _)| req), Some(r));
@@ -669,7 +705,10 @@ impl TapeHistory {
                 prop_assert!(after.is_reloading(id, r));
                 self.issued.push(r);
             }
-            Command::None | Command::ChooseDestination(_) | Command::IdExhausted => (),
+            Command::None
+            | Command::ChooseDestination(_)
+            | Command::DropDraft(_)
+            | Command::IdExhausted => (),
         }
         for (&id, doc) in &before.docs {
             let Some(next) = after.docs.get(&id) else {
@@ -679,8 +718,10 @@ impl TapeHistory {
                 let kept_close = matches!(event, Event::Kept(target, r)
                     if *target == id && self.keeps.get(&id) == Some(r)
                         && doc.keeping == Some((*r, AfterKeep::Close)));
+                let discarded = *event == Event::Discard(id);
+                let saved_close = doc.closing && matches!(event, Event::Saved(t, ..) if *t == id);
                 prop_assert!(
-                    clean_close || kept_close,
+                    clean_close || kept_close || discarded || saved_close,
                     "unexpected removal on {:?}",
                     event
                 );
@@ -759,7 +800,15 @@ proptest! {
         };
         let (finished, cmd) = step(pending, done);
         let doc = document(&finished, id);
-        prop_assert_eq!(cmd, Command::None);
+        // Saved clean: a draft may go. Failed: the text is kept at once.
+        match (success, &cmd) {
+            (true, Command::DropDraft(_)) => prop_assert!(!foreign && !edited),
+            (true, Command::None) => prop_assert!(foreign || edited),
+            (false, Command::Keep(..)) => (),
+            // An earlier failure's draft is still on its way.
+            (false, Command::None) => prop_assert!(doc.keeping.is_some()),
+            other => prop_assert!(false, "{:?}", other),
+        }
         prop_assert!(doc.writing.is_none());
         prop_assert_eq!(&doc.origin, &Origin::File(file, if foreign { base } else { target }));
         let expected = if foreign {
@@ -814,8 +863,13 @@ proptest! {
             }
             if doc.status != SaveState::Saved {
                 if !next.docs.contains_key(&id) {
-                    prop_assert_eq!(event, Event::Kept(id, keep));
-                    prop_assert_eq!(doc.keeping, Some((keep, AfterKeep::Close)));
+                    // Removed by a kept draft, or by the save its close was waiting for.
+                    if doc.closing && matches!(event, Event::Saved(..)) {
+                        prop_assert!(matches!(cmd, Command::DropDraft(_)));
+                    } else {
+                        prop_assert_eq!(event, Event::Kept(id, keep));
+                        prop_assert_eq!(doc.keeping, Some((keep, AfterKeep::Close)));
+                    }
                 } else if matches!(cmd, Command::Reload(..)) || (matches!(event, Event::Reloaded(..))
                     && document(&next, id).status == SaveState::Saved) {
                     prop_assert!(kept.contains(&id));
@@ -843,7 +897,7 @@ proptest! {
     #[test]
     fn ed1_no_edit_closed_away(
         from_fixture in any::<bool>(),
-        tape in prop::collection::vec((0..19u8, any::<usize>(), 0..5u8, 0..4u8), 1..96),
+        tape in prop::collection::vec((0..22u8, any::<usize>(), 0..5u8, 0..4u8), 1..96),
     ) {
         let mut state = if from_fixture { fixtures::lisbon().unwrap().0 } else { State::default() };
         let mut history = TapeHistory::default();
@@ -854,4 +908,111 @@ proptest! {
             state = next;
         }
     }
+}
+
+/// The fault case of #896 and #888: a Write and a separate Keep in flight, in both orders,
+/// with either failing, and an edit before the Keep completes.
+#[test]
+fn ed4_draft_goes_only_when_safe_in_either_completion_order() {
+    let state = step(State::default(), Event::NewUntitled).0;
+    let id = state.current().unwrap();
+    let state = step(state, Event::TextChanged(id)).0;
+    let (state, write) = start_write(state, Event::SaveAs(id, tape_file(1)));
+    let (both, Command::Keep(_, keep)) = step(state, Event::Close(id)) else {
+        panic!("expected close keep")
+    };
+    let saved = Event::Saved(id, write, stamp(2));
+    let failed = Event::SaveFailed(id, write);
+    let kept = Event::Kept(id, keep);
+    let lost = Event::KeepFailed(id, keep);
+    for save in [saved.clone(), failed] {
+        for draft in [kept.clone(), lost.clone()] {
+            for order in [[&save, &draft], [&draft, &save]] {
+                let mut state = both.clone();
+                let mut dropped = false;
+                for event in order {
+                    let (next, command) = step(state, event.clone());
+                    dropped |= command == Command::DropDraft(id);
+                    state = next;
+                }
+                // Dropped only if the save landed while the document was still open.
+                if dropped {
+                    assert_eq!(save, saved);
+                }
+                // The text is in the file, in a draft, or still on screen.
+                assert!(save == saved || draft == kept || state.docs.contains_key(&id));
+            }
+        }
+    }
+    // A further edit: the late save of the old revision must not drop the newer text.
+    let edited = step(both, Event::TextChanged(id)).0;
+    for event in [kept, saved] {
+        let (next, command) = step(edited.clone(), event);
+        assert_ne!(command, Command::DropDraft(id));
+        assert!(next.docs.contains_key(&id));
+    }
+}
+
+#[test]
+fn a_due_document_is_saved_when_it_can_be_and_drafted_when_it_cannot() {
+    let (state, id, file, base) = edited_lisbon();
+    assert!(matches!(
+        step(state.clone(), Event::Due(id)).1,
+        Command::Write { .. }
+    ));
+    let off = step(
+        state.clone(),
+        Event::Configured(settings::Settings {
+            save_as_you_type: false,
+            keep_untitled: true,
+        }),
+    )
+    .0;
+    assert_eq!(off.draft_reason(id), Some(drafts::Reason::Manual));
+    assert!(matches!(step(off, Event::Due(id)).1, Command::Keep(..)));
+    let conflicted = step(state.clone(), Event::ChangedOnDisk(id, Some(stamp(9)))).0;
+    assert_eq!(conflicted.draft_reason(id), Some(drafts::Reason::Conflict));
+    assert!(matches!(
+        step(conflicted, Event::Due(id)).1,
+        Command::Keep(..)
+    ));
+    // Close saves first, and the tab goes only when the save lands.
+    let (closing, write) = start_write(state, Event::Close(id));
+    assert!(closing.docs.contains_key(&id));
+    let (closed, command) = step(closing.clone(), Event::Saved(id, write, stamp(2)));
+    assert_eq!(command, Command::DropDraft(id));
+    assert!(!closed.docs.contains_key(&id));
+    let (open, command) = step(closing, Event::SaveFailed(id, write));
+    assert!(matches!(command, Command::Keep(..)) && open.docs.contains_key(&id));
+    let restored = step(
+        State::default(),
+        Event::Restore(Restore {
+            origin: Origin::File(file, base),
+            disk: None,
+            conflicted: true,
+        }),
+    )
+    .0;
+    let id = restored.current().unwrap();
+    assert_eq!(document(&restored, id).status, SaveState::Conflicted);
+    // Consent writes it back, create-only.
+    assert!(matches!(
+        step(restored, Event::Overwrite(id)).1,
+        Command::Write { expected: None, .. }
+    ));
+}
+
+#[test]
+fn restored_untitled_numbers_are_not_reused() {
+    let restore = |n| {
+        Event::Restore(Restore {
+            origin: Origin::Untitled(UntitledNumber::new(n).unwrap()),
+            disk: None,
+            conflicted: false,
+        })
+    };
+    let state = step(State::default(), restore(3)).0;
+    let state = step(state, restore(2)).0;
+    let state = step(state, Event::NewUntitled).0;
+    assert_eq!(state.untitled_number(state.current().unwrap()), Some(4));
 }

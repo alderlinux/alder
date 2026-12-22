@@ -4,22 +4,14 @@ use alder_files_model::{
     EntryView, Sort, SortField,
     project::{Change, Mark},
 };
-use libadwaita::{gio, gtk, prelude::*};
+use libadwaita::{gtk, prelude::*};
 
 fn name(entry: &EntryView, size: i32) -> gtk::Widget {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     if entry.kind == EntryKind::Folder {
         row.append(&crate::grid::art(entry, size, false));
     } else {
-        let (mime, _) = gio::content_type_guess(Some(entry.key.name.as_str()), None);
-        let icon = if gio::content_type_is_unknown(&mime) {
-            gtk::Image::from_icon_name("file-text-symbolic")
-        } else {
-            gtk::Image::from_gicon(&gio::content_type_get_symbolic_icon(&mime))
-        };
-        icon.add_css_class("files-entry-icon");
-        icon.set_valign(gtk::Align::Center);
-        row.append(&icon);
+        row.append(&crate::file_art::row(entry.key.name.as_str()));
     }
     let label = gtk::Label::new(Some(entry.key.name.as_str()));
     label.add_css_class("files-entry-name");
@@ -50,6 +42,7 @@ pub fn list(
     show_git: bool,
     size: i32,
     menu: Option<crate::grove_row::FolderMenu>,
+    dnd: Option<crate::dnd::Hooks>,
     on_sort: impl Fn(&str) + 'static,
 ) -> Result<gtk::ColumnView, String> {
     let list = gtk::ColumnView::new(Some(selection.clone()));
@@ -62,6 +55,7 @@ pub fn list(
             crate::listing::factory(move |e| {
                 let row = name(e, size);
                 crate::grove_row::bind(&row, e, menu.as_ref());
+                crate::dnd::bind(&row, e, dnd.as_ref());
                 row
             }),
         ),

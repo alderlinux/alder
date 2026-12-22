@@ -17,10 +17,10 @@ mod palette;
 mod sidebar;
 mod usage;
 
-pub use button::button;
+pub use button::{button, set_button};
 pub use chart::{area, core_grid, sparkline, stacked_area};
 pub use chips::{MonogramSize, chip, monogram, status_pill};
-pub use dialog::{confirm, conflict, job_popover, progress_ring};
+pub use dialog::{JobLine, confirm, conflict, job_popover, progress_ring, set_progress_ring};
 pub use frame::{WindowAction, app_window};
 pub use header::header;
 pub use icons::{icon, register_dev_icons};
@@ -28,7 +28,7 @@ pub use meter::{meter, segmented_meter};
 pub use notice::{banner, empty_state, toast, toast_for};
 pub use open::{open_in, open_in_bar, open_with, project_open_in_bar};
 pub use palette::{keycap, keycaps, palette};
-pub use sidebar::sidebar;
+pub use sidebar::{sidebar, sidebar_with_menu};
 pub use usage::{table, usage_row};
 
 use std::sync::OnceLock;

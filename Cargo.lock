@@ -53,6 +53,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-app-schemas"
+version = "0.1.0"
+dependencies = [
+ "alder-config",
+ "alder-editor-model",
+ "alder-files-model",
+ "alder-terminal-model",
+ "alder-welcome-model",
+]
+
+[[package]]
 name = "alder-appearance"
 version = "0.1.0"
 dependencies = [
@@ -191,6 +202,7 @@ dependencies = [
 name = "alder-config-cli"
 version = "0.1.0"
 dependencies = [
+ "alder-app-schemas",
  "alder-appearance-core",
  "alder-config",
  "alder-config-gio",
@@ -231,6 +243,8 @@ version = "0.1.0"
 dependencies = [
  "alder-apps",
  "alder-command",
+ "alder-config",
+ "alder-config-gio",
  "alder-domain",
  "alder-editor-model",
  "alder-fileops",
@@ -243,7 +257,9 @@ dependencies = [
  "alder-view",
  "groves-core",
  "libadwaita",
+ "sha2",
  "sourceview5",
+ "tempfile",
  "tracing",
 ]
 
@@ -253,12 +269,14 @@ version = "0.1.0"
 dependencies = [
  "alder-apps",
  "alder-command",
+ "alder-config",
  "alder-domain",
  "alder-fileops",
  "alder-view",
  "groves-core",
  "proptest",
  "pulldown-cmark",
+ "toml_edit",
  "tree-sitter",
  "tree-sitter-md",
  "tree-sitter-rust",
@@ -331,6 +349,7 @@ dependencies = [
  "alder-config",
  "alder-domain",
  "alder-fileops",
+ "alder-fileops-kernel",
  "alder-view",
  "groves-core",
  "proptest",
@@ -403,10 +422,20 @@ dependencies = [
 name = "alder-monitor"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
  "alder-domain",
+ "alder-fileops",
+ "alder-fileops-gio",
  "alder-log",
  "alder-monitor-model",
+ "alder-proc",
+ "alder-procfs",
+ "alder-system",
+ "alder-tokens",
  "alder-ui",
+ "alder-view",
+ "groves-core",
  "libadwaita",
  "tracing",
 ]
@@ -415,9 +444,11 @@ dependencies = [
 name = "alder-monitor-model"
 version = "0.1.0"
 dependencies = [
+ "alder-apps",
  "alder-domain",
  "alder-proc",
  "alder-view",
+ "groves-core",
  "proptest",
 ]
 
@@ -517,7 +548,11 @@ dependencies = [
 name = "alder-settings-model"
 version = "0.1.0"
 dependencies = [
+ "alder-config",
+ "alder-fileops",
+ "alder-tokens",
  "alder-view",
+ "proptest",
 ]
 
 [[package]]
@@ -561,6 +596,7 @@ dependencies = [
  "alder-tokens",
  "alder-tray",
  "alder-ui",
+ "alder-view",
  "gio-unix",
  "glib-unix",
  "groves-client",
@@ -577,6 +613,8 @@ dependencies = [
  "alder-apps",
  "alder-apps-gio",
  "alder-command",
+ "alder-config",
+ "alder-config-gio",
  "alder-domain",
  "alder-log",
  "alder-terminal-model",
@@ -588,6 +626,7 @@ dependencies = [
  "libadwaita",
  "regex",
  "rustix",
+ "tempfile",
  "tracing",
  "vte4",
 ]
@@ -597,6 +636,8 @@ name = "alder-terminal-model"
 version = "0.1.0"
 dependencies = [
  "alder-apps",
+ "alder-command",
+ "alder-config",
  "alder-view",
  "groves-core",
  "proptest",
@@ -2418,9 +2459,11 @@ version = "0.1.1"
 dependencies = [
  "alder-domain",
  "alder-log",
+ "gio",
  "groves-client",
  "groves-core",
  "groves-engine",
+ "groves-host",
  "groves-kernel",
  "groves-ui",
  "rustix",
@@ -2465,6 +2508,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "groves-host"
+version = "0.1.1"
+dependencies = [
+ "alder-domain",
+ "alder-log",
+ "gio",
+ "glib",
+ "glib-unix",
+ "groves-client",
+ "groves-core",
+ "groves-engine",
+ "groves-kernel",
+ "groves-podman",
+ "groves-service",
+ "rustix",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "groves-kernel"
 version = "0.1.1"
 dependencies = [
@@ -2483,6 +2546,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "groves-service"
+version = "0.1.1"
+dependencies = [
+ "alder-proc",
+ "groves-core",
+ "groves-engine",
+ "groves-kernel",
+ "groves-podman",
+ "tracing",
+]
+
+[[package]]
 name = "groves-ui"
 version = "0.1.1"
 dependencies = [
@@ -2495,8 +2570,10 @@ dependencies = [
  "alder-view",
  "groves-core",
  "groves-engine",
+ "groves-host",
  "groves-kernel",
  "groves-podman",
+ "groves-service",
  "relm4",
  "serde_json",
  "tracing",
@@ -4099,6 +4176,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "alder-app-schemas",
  "alder-appearance-core",
  "alder-config",
  "serde",

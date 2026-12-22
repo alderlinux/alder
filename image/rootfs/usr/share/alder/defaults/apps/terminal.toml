@@ -1,0 +1,54 @@
+# apps/terminal.toml: every key and its default, commented out.
+# Copy the line you want to change into ~/.config/alder/apps/terminal.toml and remove the leading "# ".
+# Generated from the schema by `cargo xtask config-defaults`; do not edit.
+
+# [tabs]
+
+# A tab in a stopped grove: "start" the grove, or "ask" first.
+# when-stopped = "start"
+
+# With no grove: "host" opens Alder (system) and offers to make a grove, "groves" opens Groves.
+# without-grove = "host"
+
+# Colour the line under the current tab, and the split labels, by grove.
+# colour-by-grove = true
+
+# [text]
+
+# The text family; empty is Alder's mono family.
+# font = ""
+
+# The text size in points. Ctrl+ and Ctrl- change one window and are not saved.
+# size = 13.5
+
+# Draw ligatures where the font has them.
+# ligatures = true
+
+# [colours]
+
+# "desk" follows the desk; "light" is Alder Light; "dark" is Alder Dark.
+# theme = "desk"
+
+# [cursor]
+
+# The cursor: "block", "bar" or "underline".
+# shape = "block"
+
+# Blink the cursor; it stops after 10 seconds without typing.
+# blink = false
+
+# [commands]
+
+# The gutter: each command's status, and its time when over a second.
+# marks = true
+
+# Notify when a command finishes in a hidden tab.
+# notify = true
+
+# Seconds a command must have run before it notifies.
+# notify-after = 10
+
+# [scrollback]
+
+# Lines kept above the screen.
+# lines = 10000

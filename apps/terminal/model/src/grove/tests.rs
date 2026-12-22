@@ -208,3 +208,29 @@ fn creation_can_complete_without_a_second_start_and_a_deadline_rechecks_readines
         }
     }
 }
+
+// The tab already carries the grove's chip, so a shell title that begins with the grove's own
+// name ("rust: ~/Projects") is shown without it; other titles are untouched.
+#[test]
+fn a_title_does_not_repeat_the_grove_name() {
+    let port = scripted("rust", "running");
+    let mut state = State::default();
+    let Command::Start(id, Target::Grove { .. }) = default_tab(&mut state, &port) else {
+        panic!("missing default")
+    };
+    for (reported, shown) in [
+        ("rust: ~/Projects", "~/Projects"),
+        ("rust:~/Projects", "~/Projects"),
+        ("rust", "rust"),
+        ("rustc: ~/Projects", "rustc: ~/Projects"),
+        ("user@rust: ~", "user@rust: ~"),
+        ("cargo watch", "cargo watch"),
+    ] {
+        state.event(Event::Title(id, Text::new(reported)));
+        let WindowView::Tabs(tabs) = view(&state).unwrap() else {
+            panic!("no tabs")
+        };
+        assert_eq!(tabs[0].title.as_str(), shown, "{reported}");
+        assert_eq!(tabs[0].panes[0].title.as_str(), shown, "{reported}");
+    }
+}

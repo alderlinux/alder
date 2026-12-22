@@ -25,7 +25,8 @@ pub enum Delivery {
 /// Sends signals to processes. The only way to affect a process from this crate.
 pub trait Signals {
     /// Sends `signal` to `process` if, and only if, the pid still names the process that started
-    /// at `process.start`: the adapter reads the start time again immediately before sending.
+    /// at `process.start`: the adapter binds delivery to the opened process and checks the start time
+    /// against it, so a reused pid cannot be reached.
     fn send(&mut self, process: ProcessRef, signal: Signal) -> Result<Delivery, ProcError>;
 }
 

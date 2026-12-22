@@ -1,0 +1,233 @@
+name: publish image
+
+# Runs after a push to main, or a manual run of the drill on main.
+# Pushes, signs and attests the image that the update drill just built and booted to ghcr.io/alderlinux/alder
+# (issue #67; the releases RFC, docs/rfcs/2026-12-10-releases-and-signing.md).
+#
+#   :sha-<commit>  the image built from that commit; it never moves.
+#   :testing       the newest of those that passed the drill, set last, only after everything
+#                  else about the push is checked.
+#
+# Why a second workflow, started by `workflow_run`: it always runs the copy of this file on main, so
+# a pull request cannot change what has the registry token; and it starts only when the drill
+# succeeded on a push to main, so a failed build never reaches the registry, let alone :testing.
+# No pull-request workflow can push. The only credential is this workflow's own GITHUB_TOKEN.
+on:
+  workflow_run:
+    workflows: ['update drill']
+    types: [completed]
+    branches: [main]
+  # Publish an earlier drill's image again (its artifact is kept for a day), without waiting a
+  # drill's length: `gh workflow run "publish image" --ref main -f drill_run=<run id>`. Only from main,
+  # and only for a successful drill run of main (checked below).
+  workflow_dispatch:
+    inputs:
+      drill_run:
+        description: 'Run id of a successful update drill on main'
+        required: true
+
+permissions:
+  contents: read
+
+# One publish at a time, none cancelled: a later one decides about :testing by ancestry (below).
+concurrency:
+  group: publish-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/alderlinux/alder
+  # What a verifier pins (image/README.md, "Verifying an image"). It is this file, on main.
+  SIGNER: https://github.com/alderlinux/alder/.github/workflows/publish.yml@refs/heads/main
+  ISSUER: https://token.actions.githubusercontent.com
+  DRILL_RUN: ${{ github.event.workflow_run.id || inputs.drill_run }}
+
+jobs:
+  publish:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      || (github.event.workflow_run.conclusion == 'success'
+      && contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read      # download the drill's artifact
+      packages: write    # push to ghcr.io/alderlinux/alder
+      id-token: write    # the keyless signing certificate (cosign, attest-build-provenance)
+      attestations: write  # the SBOM and provenance attestations
+    steps:
+      - name: Which commit and which drill
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          info=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${DRILL_RUN}" \
+            --jq '[.path, .conclusion, .head_branch, .head_repository.full_name, .event, .head_sha] | @tsv')
+          IFS=$'\t' read -r path concl branch repo event sha <<< "$info"
+          echo "drill run ${DRILL_RUN}: ${path} ${concl} ${branch} ${repo} ${event} ${sha}"
+          [ "$path" = .github/workflows/drill.yml ] && [ "$concl" = success ] && [ "$branch" = main ] \
+            && [ "$repo" = "$GITHUB_REPOSITORY" ] && { [ "$event" = push ] || [ "$event" = workflow_dispatch ]; } \
+            || { echo "not a successful drill run of main"; exit 1; }
+          echo "SHA=${sha}" >> "$GITHUB_ENV"
+      - name: Fetch the image the drill built and booted
+        uses: actions/download-artifact@v4
+        with:
+          name: alder-image
+          path: ${{ runner.temp }}/in
+          run-id: ${{ env.DRILL_RUN }}
+          github-token: ${{ github.token }}
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push :sha-<commit>
+        id: push
+        run: |
+          set -euo pipefail
+          tag="sha-${SHA}"
+          skopeo copy --authfile ~/.docker/config.json \
+            --digestfile "$RUNNER_TEMP/digest" \
+            "oci-archive:${RUNNER_TEMP}/in/alder-image.tar" "docker://${IMAGE}:${tag}"
+          digest=$(cat "$RUNNER_TEMP/digest")
+          remote=$(skopeo inspect --authfile ~/.docker/config.json --format '{{.Digest}}' "docker://${IMAGE}:${tag}")
+          test "$digest" = "$remote" || { echo "digest mismatch: pushed $digest, registry says $remote"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # Signed and attested by digest, before :testing can move (issue #68). Keyless: the signature's
+      # certificate names this workflow and is logged in the public Rekor transparency log.
+      - uses: sigstore/cosign-installer@v4.1.4
+      # The public key and the policy as they are in the image that was just pushed (the commit the
+      # drill built); the checks below compare the pushed signature with them.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          sparse-checkout: |
+            image/rootfs/usr/share/alder
+            image/rootfs/usr/share/containers
+          persist-credentials: false
+      - uses: anchore/sbom-action/download-syft@v0
+      - name: Sign by digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # Sigstore's public services answer 502 now and then: try three times.
+          for i in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$i" = 3 ] && exit 1; sleep $((i * 20)); done
+      # The signature an installed machine checks (issue #74). containers/image's `sigstoreSigned` policy
+      # can pin a Fulcio certificate only by an email address, and a workflow's identity is a URI, so
+      # the policy in the image (image/rootfs/usr/share/containers/policy.json) requires a signature
+      # by the release key instead. cosign 3 must write the old `.sig` tag layout, which is the only one
+      # containers/image reads. Fails here, before :testing moves, if the secrets are missing: an image
+      # no installed machine would accept must not be published.
+      - name: Sign by digest with the release key
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$COSIGN_PRIVATE_KEY" || { echo "repository secret COSIGN_PRIVATE_KEY is not set (image/README.md, 'The release key')"; exit 1; }
+          for i in 1 2 3; do
+            cosign sign --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false \
+              --new-bundle-format=false "${IMAGE}@${DIGEST}" && break
+            [ "$i" = 3 ] && exit 1; sleep $((i * 20))
+          done
+      # The SBOM lists the packages in the image (Fedora's rpm database), from the exact bytes pushed.
+      # It is attested with GitHub's action, not `cosign attest`: Rekor refused the full SBOM with a
+      # 502 (first runs, 20 December), while the attest actions log only a hash of it.
+      - name: SBOM
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          syft scan "oci-archive:${RUNNER_TEMP}/in/alder-image.tar" -o "spdx-json=${RUNNER_TEMP}/sbom.spdx.json"
+          # Every file of every package is listed by default (over 16 MB, the attest action's limit):
+          # keep the packages, and the relationships between packages only.
+          f="${RUNNER_TEMP}/sbom.spdx.json"; ls -l "$f"
+          jq 'del(.files) | .relationships |= map(select((.spdxElementId | startswith("SPDXRef-File") | not) and (.relatedSpdxElement | startswith("SPDXRef-File") | not)))' "$f" > "$f.small" && mv "$f.small" "$f"
+          if [ "$(stat -c %s "$f")" -gt 15000000 ]; then jq 'del(.relationships)' "$f" > "$f.small" && mv "$f.small" "$f"; fi
+          n=$(jq '[.packages[]? | select(.externalRefs[]?.referenceLocator | strings | startswith("pkg:rpm/"))] | length' "${RUNNER_TEMP}/sbom.spdx.json")
+          ls -l "${RUNNER_TEMP}/sbom.spdx.json"
+          test "$n" -gt 100 || { echo "SBOM lists only $n rpm packages"; exit 1; }
+          echo "RPMS=$n" >> "$GITHUB_ENV"
+      - name: Attach the SBOM
+        uses: actions/attest-sbom@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/sbom.spdx.json
+          push-to-registry: true
+      - name: SLSA build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      # What a user does, with the pinned identity; and a wrong identity must fail.
+      - name: Check signature, SBOM and provenance
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref="${IMAGE}@${DIGEST}"
+          cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null
+          if cosign verify --certificate-identity "${SIGNER/publish.yml/other.yml}" --certificate-oidc-issuer "$ISSUER" "$ref" >/dev/null 2>&1; then
+            echo "a wrong identity verified"; exit 1
+          fi
+          # The release key, read from the old `.sig` layout (cosign 3 would read the keyless bundle first and stop at its certificate): the signature verifies with the public key that is in the image, and the
+          # shipped policy, read by skopeo, refuses an image that is signed by a different key
+          # (skopeo checks the policy before it copies any layer, so this fails fast).
+          pub="${GITHUB_WORKSPACE}/image/rootfs/usr/share/alder/alder-release.pub"
+          cosign verify --key "$pub" --insecure-ignore-tlog --new-bundle-format=false "$ref" >/dev/null
+          COSIGN_PASSWORD=x cosign generate-key-pair --output-key-prefix "${RUNNER_TEMP}/other" >/dev/null
+          if cosign verify --key "${RUNNER_TEMP}/other.pub" --insecure-ignore-tlog --new-bundle-format=false "$ref" >/dev/null 2>&1; then
+            echo "a wrong key verified"; exit 1
+          fi
+          mkdir "${RUNNER_TEMP}/regd"; cp image/rootfs/usr/share/containers/registries.d/alder.yaml "${RUNNER_TEMP}/regd/"
+          sed "s#/usr/share/alder/alder-release.pub#${RUNNER_TEMP}/other.pub#" image/rootfs/usr/share/containers/policy.json > "${RUNNER_TEMP}/policy.wrong.json"
+          if out=$(skopeo --policy "${RUNNER_TEMP}/policy.wrong.json" --registries.d "${RUNNER_TEMP}/regd" copy \
+               --authfile ~/.docker/config.json "docker://${ref}" "dir:${RUNNER_TEMP}/policy-out" 2>&1); then
+            echo "skopeo accepted the image under a policy with the wrong key"; exit 1
+          fi
+          echo "$out" | grep -q 'signature verification failed' || { echo "skopeo refused for another reason: $out"; exit 1; }
+          for t in https://spdx.dev/Document/v2.3 https://slsa.dev/provenance/v1; do
+            gh attestation verify "oci://${ref}" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/publish.yml" --predicate-type "$t" >/dev/null
+          done
+          {
+            echo "### Signature"
+            echo
+            echo "- Signed with the release key (\`image/rootfs/usr/share/alder/alder-release.pub\`): \`cosign verify --key\` succeeds; a different key is rejected by cosign and by skopeo under the shipped policy."
+            echo "- \`cosign verify\` with identity \`${SIGNER}\` and issuer \`${ISSUER}\` succeeds for \`${DIGEST}\`; a different identity is rejected."
+            echo "- SBOM (SPDX, ${RPMS} rpm packages) and SLSA provenance attached and verified with \`gh attestation verify\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+      # :testing moves only forward. If the commit that :testing carries is not an ancestor of this
+      # one (a newer build finished first), it stays.
+      - name: Move :testing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          move=yes
+          if cur=$(skopeo inspect --authfile ~/.docker/config.json --config "docker://${IMAGE}:testing" 2>/dev/null \
+                   | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty') && [ -n "$cur" ]; then
+            st=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${cur}...${SHA}" --jq .status)
+            case "$st" in ahead|identical) ;; *) move=no ;; esac
+            echo "testing carries ${cur}; this commit is '${st}' of it"
+          fi
+          if [ "$move" = yes ]; then
+            skopeo copy --authfile ~/.docker/config.json "docker://${IMAGE}@${DIGEST}" "docker://${IMAGE}:testing"
+          fi
+          now=$(skopeo inspect --authfile ~/.docker/config.json --format '{{.Digest}}' "docker://${IMAGE}:testing")
+          {
+            echo "### Published image"
+            echo
+            echo "- Commit: \`${SHA}\`"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- \`${IMAGE}:sha-${SHA}\` = \`${DIGEST}\` (matches \`skopeo inspect\`)"
+            if [ "$move" = yes ]; then echo "- \`:testing\` moved to this digest"; else echo "- \`:testing\` left at \`${now}\` (a newer commit holds it)"; fi
+          } >> "$GITHUB_STEP_SUMMARY"

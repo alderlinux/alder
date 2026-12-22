@@ -62,6 +62,7 @@ pub mod error;
 mod fs;
 mod recents;
 mod servers;
+mod staged;
 mod trash;
 mod volumes;
 mod watch;

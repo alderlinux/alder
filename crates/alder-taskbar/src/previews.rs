@@ -24,6 +24,10 @@ use gtk4 as gtk;
 
 use crate::{Shared, bar};
 
+/// The glyph sizes of the cards in `03-taskbar.png`, in logical pixels.
+const CLOSE_GLYPH: i32 = 13;
+const DESKTOP_GLYPH: i32 = 12;
+
 /// What the taskbar keeps for the cards.
 pub struct Previews {
     popover: gtk::Popover,
@@ -415,7 +419,8 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
     title.set_hexpand(true);
     title.set_ellipsize(gtk::pango::EllipsizeMode::End);
     head.append(&title);
-    let close = gtk::Button::from_icon_name("window-close-symbolic");
+    let close = gtk::Button::new();
+    close.set_child(Some(&bar::glyph("x", CLOSE_GLYPH)));
     close.add_css_class("pv-close");
     close.set_tooltip_text(Some("Close"));
     let (id, s) = (card.window, shared.clone());
@@ -460,9 +465,11 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
     note.set_hexpand(true);
     foot.append(&note);
     if let Some(d) = &card.desktop {
-        let l = gtk::Label::new(Some(d));
-        l.add_css_class("pv-foot");
-        foot.append(&l);
+        let place = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        place.add_css_class("pv-foot");
+        place.append(&bar::glyph("app-window", DESKTOP_GLYPH));
+        place.append(&gtk::Label::new(Some(d)));
+        foot.append(&place);
     }
     col.append(&foot);
 

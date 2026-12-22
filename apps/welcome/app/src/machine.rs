@@ -3,7 +3,7 @@
 //! port or a GIO object; the decisions are the model's.
 
 use alder_apps::door::{Door, SettingsPage};
-use alder_apps::open::{Launch, Launcher};
+use alder_apps::open::{Launch, LaunchError, Launcher};
 use alder_config::{ConfigStore, Value};
 use alder_domain::AppId;
 use alder_welcome_model::{AppKey, SCHEMA, SHOW_AT_SIGN_IN, StartRow, Status, Why};
@@ -51,16 +51,26 @@ pub fn network_up() -> bool {
     gio::NetworkMonitor::default().is_network_available()
 }
 
+/// The version line of the running system, from `os-release(5)`. Empty when neither file can be
+/// read.
+pub fn version_line() -> String {
+    ["/etc/os-release", "/usr/lib/os-release"]
+        .iter()
+        .find_map(|path| std::fs::read_to_string(path).ok())
+        .map_or_else(String::new, |text| alder_welcome_model::version_line(&text))
+}
+
 /// The switch, as the configuration has it.
 pub fn show_at_sign_in(store: &alder_config_gio::Store) -> bool {
     store.get(&SCHEMA).0.bool(&SHOW_AT_SIGN_IN)
 }
 
-/// Remember the switch.
-pub fn write_show(store: &alder_config_gio::Store, on: bool) {
-    if let Err(e) = store.set(&SCHEMA, &SHOW_AT_SIGN_IN, Value::Bool(on)) {
-        tracing::warn!("could not remember the switch: {e:?}");
-    }
+/// Remember the switch; false if it could not be written.
+pub fn write_show(store: &alder_config_gio::Store, on: bool) -> bool {
+    store
+        .set(&SCHEMA, &SHOW_AT_SIGN_IN, Value::Bool(on))
+        .inspect_err(|e| tracing::warn!("could not remember the switch: {e:?}"))
+        .is_ok()
 }
 
 /// What a row of "Start here" starts.
@@ -90,10 +100,22 @@ pub fn open(launcher: &dyn Launcher, row: StartRow) {
     let Some(what) = launch_for(row) else {
         return;
     };
-    if let Err(e) = launcher.launch(&what) {
-        tracing::warn!("could not open {row:?}: {e}");
+    match launcher.launch(&what) {
+        Ok(()) => {}
+        // Alder Settings is not in the image yet (#213): until it is, "Make it yours" opens
+        // KDE's Colors page, which holds light or dark and the accent. A tap must never do nothing.
+        Err(LaunchError::NotInstalled(_)) if row == StartRow::Appearance => {
+            let page = Launch::Activate(AppId::new(APPEARANCE_FALLBACK));
+            if let Err(e) = launcher.launch(&page) {
+                tracing::warn!("could not open {row:?}: {e}");
+            }
+        }
+        Err(e) => tracing::warn!("could not open {row:?}: {e}"),
     }
 }
+
+/// The KDE settings module that stands in for Settings' Appearance page.
+const APPEARANCE_FALLBACK: &str = "kcm_colors";
 
 #[cfg(test)]
 mod tests {
@@ -109,6 +131,26 @@ mod tests {
                 "{row:?}"
             );
         }
+    }
+
+    #[test]
+    fn make_it_yours_falls_back_to_the_colors_page_without_alder_settings() {
+        let fake = FakeLauncher::default();
+        fake.fail_next(LaunchError::NotInstalled(AppId::new(
+            "dev.alderlinux.Settings",
+        )));
+        open(&fake, StartRow::Appearance);
+        assert_eq!(
+            fake.launched(),
+            vec![Launch::Activate(AppId::new("kcm_colors"))]
+        );
+    }
+
+    #[test]
+    fn make_it_yours_opens_settings_when_it_is_there() {
+        let fake = FakeLauncher::default();
+        open(&fake, StartRow::Appearance);
+        assert_eq!(fake.launched().len(), 1);
     }
 
     #[test]

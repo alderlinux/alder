@@ -128,11 +128,13 @@ fn read(mut fs: GioFs, path: &Path) -> Reply {
         let offset = UtcOffset::from_minutes(minutes).ok_or(FsError::Io)?;
         let elapsed = glib::TimeSpan::from_microseconds(local.to_unix_usec());
         let time = u64::try_from(elapsed.as_milliseconds()).map_err(clock_error)?;
-        Ok(Listing::local(
-            entries,
-            Timestamp::from_millis(time),
-            offset,
-        ))
+        let mut listing = Listing::local(entries, Timestamp::from_millis(time), offset);
+        // Symbolic links resolved, so the status bar asks the filesystem that holds the folder.
+        listing.real = std::fs::canonicalize(std::path::Path::new(&path.to_string()))
+            .ok()
+            .and_then(|real| alder_fileops_gio::convert::path_of(&real))
+            .filter(|real| real != path);
+        Ok(listing)
     });
     Reply {
         listing,

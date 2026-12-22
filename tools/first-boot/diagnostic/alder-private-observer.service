@@ -1,0 +1,34 @@
+[Unit]
+Description=Private offline deployment status codes
+ConditionKernelCommandLine=rd.live.image
+ConditionKernelCommandLine=inst.noshell
+ConditionPathExists=/dev/tty8
+After=local-fs.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -IB /usr/libexec/alder-private-observer.py
+StandardInput=null
+StandardOutput=tty
+TTYPath=/dev/tty8
+StandardError=null
+RuntimeMaxSec=75min
+MemoryMax=64M
+LimitCORE=0
+CoredumpFilter=0x0
+DevicePolicy=closed
+DeviceAllow=/dev/tty8 w
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+InaccessiblePaths=-/mnt -/sysroot -/run/media -/var/lib/containers

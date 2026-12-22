@@ -12,6 +12,9 @@ pub struct Header {
     pub handle: gtk::WindowHandle,
     pub menu: crate::menu::Menu,
     pub search: gtk::Button,
+    /// The quick terminal's "keep it open" and "fill the screen" toggles; `None` in a window.
+    pub pin: Option<gtk::ToggleButton>,
+    pub expand: Option<gtk::ToggleButton>,
     viewport: gtk::Viewport,
     strip: gtk::Box,
     shown: Vec<TabView>,
@@ -31,7 +34,7 @@ pub(super) fn button(icon: &str, fallback: &str, name: &str, class: &str) -> gtk
 }
 
 impl Header {
-    pub fn new(send: SendEvent, menu: crate::menu::Menu) -> Self {
+    pub fn new(send: SendEvent, menu: crate::menu::Menu, quick: bool) -> Self {
         let handle = gtk::WindowHandle::new();
         let bar = gtk::Box::new(Horizontal, 0);
         bar.add_css_class("alder-header");
@@ -59,31 +62,58 @@ impl Header {
             "Search in pane (Ctrl+Shift+F)",
             "alder-tool",
         );
-        bar.append(&search);
-        let main_menu = button("menu", "open-menu", "Main menu", "alder-tool");
-        main_menu.set_sensitive(false);
-        bar.append(&main_menu);
-        let rule = gtk::Box::new(Horizontal, 0);
-        rule.add_css_class("alder-rule");
-        rule.set_valign(Align::Center);
-        bar.append(&rule);
-        for (glyph, fallback, name, action) in [
-            ("minus", "window-minimize", "Minimise", "window.minimize"),
-            (
-                "square",
-                "window-maximize",
-                "Maximise or restore",
-                "window.toggle-maximized",
-            ),
-            ("x", "window-close", "Close window", "window.close"),
-        ] {
-            let control = button(glyph, fallback, name, "alder-wc");
-            control.set_action_name(Some(action));
-            bar.append(&control);
-        }
+        let (pin, expand) = if quick {
+            // `16f`: the tabs, then "keep it open", "fill the screen" and the menu; no window
+            // controls, since F12 is what closes it.
+            let toggle = |icon, fallback, name| {
+                let toggle = gtk::ToggleButton::builder()
+                    .child(&crate::menu::image(icon, fallback))
+                    .has_frame(false)
+                    .valign(Align::Center)
+                    .tooltip_text(name)
+                    .build();
+                toggle.add_css_class("alder-tool");
+                toggle.update_property(&[gtk::accessible::Property::Label(name)]);
+                toggle
+            };
+            let pin = toggle("pin", "view-pin", "Keep it open");
+            let expand = toggle("maximize-2", "view-fullscreen", "Fill the screen");
+            bar.append(&pin);
+            bar.append(&expand);
+            let main_menu = button("menu", "open-menu", "Main menu", "alder-tool");
+            main_menu.set_sensitive(false);
+            bar.append(&main_menu);
+            (Some(pin), Some(expand))
+        } else {
+            bar.append(&search);
+            let main_menu = button("menu", "open-menu", "Main menu", "alder-tool");
+            main_menu.set_sensitive(false);
+            bar.append(&main_menu);
+            let rule = gtk::Box::new(Horizontal, 0);
+            rule.add_css_class("alder-rule");
+            rule.set_valign(Align::Center);
+            bar.append(&rule);
+            for (glyph, fallback, name, action) in [
+                ("minus", "window-minimize", "Minimise", "window.minimize"),
+                (
+                    "square",
+                    "window-maximize",
+                    "Maximise or restore",
+                    "window.toggle-maximized",
+                ),
+                ("x", "window-close", "Close window", "window.close"),
+            ] {
+                let control = button(glyph, fallback, name, "alder-wc");
+                control.set_action_name(Some(action));
+                bar.append(&control);
+            }
+            (None, None)
+        };
         Self {
             handle,
             search,
+            pin,
+            expand,
             menu,
             viewport,
             strip,
@@ -243,6 +273,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
             "\n.terminal-tab .underline.{name} {{ background: @alder-grove-{name}; }}"
         ));
     }
+    css.push_str(&crate::window::quick::style(tokens)?);
     css.push_str(&crate::menu::style(tokens)?);
     css.push_str(&crate::panes::style(tokens)?);
     css.push_str(&crate::search::style(tokens)?);

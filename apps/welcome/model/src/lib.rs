@@ -7,11 +7,13 @@
 //! the person can read and walk away from.
 
 pub mod fixtures;
+mod release;
 pub mod restore;
 pub mod restore_view;
 mod view;
 
 use alder_config::{Area, Fallback, Key, Kind, Schema};
+pub use release::version_line;
 pub use view::{AppView, StartView, View, view};
 
 /// `~/.config/alder/apps/welcome.toml`: the one thing Welcome remembers.
@@ -127,6 +129,8 @@ pub struct State {
     pub apps: Vec<(AppKey, Status)>,
     /// Whether Welcome opens at the next sign-in.
     pub show_at_sign_in: bool,
+    /// The last move of the switch could not be saved.
+    pub save_failed: bool,
     /// Done was pressed.
     pub closed: bool,
 }
@@ -140,6 +144,7 @@ impl Default for State {
                 .map(|k| (*k, Status::Waiting(Why::Queued)))
                 .collect(),
             show_at_sign_in: true,
+            save_failed: false,
             closed: false,
         }
     }
@@ -161,6 +166,11 @@ pub enum Event {
     },
     /// The person moved the switch.
     ShowToggled(bool),
+    /// The value [`Command::WriteShow`] asked for could not be written.
+    ShowNotSaved {
+        /// The value that was not written.
+        wanted: bool,
+    },
     /// The person opened a row of "Start here".
     RowOpened(StartRow),
     /// The person pressed Done.
@@ -208,8 +218,15 @@ pub fn step(mut state: State, event: Event) -> (State, Vec<Command>) {
         Event::ShowToggled(on) => {
             if state.show_at_sign_in != on {
                 state.show_at_sign_in = on;
+                state.save_failed = false;
                 commands.push(Command::WriteShow(on));
             }
+        }
+        // The switch goes back to what is still stored, so it never shows a choice that the
+        // next sign-in will not have (#1143).
+        Event::ShowNotSaved { wanted } => {
+            state.show_at_sign_in = !wanted;
+            state.save_failed = true;
         }
         Event::RowOpened(row) => commands.push(Command::Open(row)),
         Event::DonePressed => {

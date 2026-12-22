@@ -199,7 +199,7 @@ impl Window {
         glib::Propagation::Stop
     }
 
-    fn open_file(self: &Rc<Self>, _file: model::File) -> Result<(), &'static str> {
+    fn open_quick_file(self: &Rc<Self>, _file: model::File) -> Result<(), String> {
         #[cfg(feature = "fixture")]
         if let Some(example) = &self.example {
             let error = "Could not open this example.";
@@ -211,18 +211,19 @@ impl Window {
                 tracing::error!(%reason, "invalid example encoding");
                 error
             })?;
-            let (state, message) =
-                super::apply(self.state.take(), model::Event::Open(_file, loaded.stamp));
+            let (state, command) =
+                model::step(self.state.take(), model::Event::Open(_file, loaded.stamp));
             self.state.replace(state);
-            if let Some(message) = message {
-                return Err(message);
+            if command != model::Command::None {
+                return Err(error.into());
             }
-            self.seed
-                .replace(self.state.borrow().current().map(|id| (id, text)));
+            if let Some(id) = self.state.borrow().current() {
+                self.seeds.borrow_mut().insert(id, text);
+            }
             self.render(true);
             return Ok(());
         }
-        Err("Opening files from disk is not available yet. Choose an open document instead.")
+        self.open_file(_file)
     }
 }
 
@@ -378,8 +379,10 @@ impl Session {
                     ui.sender()(model::Event::Select(id));
                 }
                 Target::File(file) => {
-                    ui.open_file(file)?;
                     ui.close_quick();
+                    if let Err(message) = ui.open_quick_file(file) {
+                        ui.messages.add_toast(libadwaita::Toast::new(&message));
+                    }
                 }
                 Target::Jump(at) => {
                     let error = "Position unavailable.";

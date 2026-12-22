@@ -91,6 +91,7 @@ window.alder-bar button {{ background: none; border: none; box-shadow: none; pad
   color: @alder-ink-2; }}
 window.alder-bar .tb-btn {{ min-height: 40px; border-radius: {tile_r}px; }}
 window.alder-bar .tb-mark {{ min-width: 44px; min-height: 44px; }}
+window.alder-bar .tb-mark image {{ color: @alder-shell-ink; -gtk-icon-palette: warning @alder-accent; }}
 window.alder-bar .tb-btn:hover {{ background: @alder-fill-1; }}
 
 /* The pager: the current desktop by name, the others as dots (filled has windows, ring is empty). */

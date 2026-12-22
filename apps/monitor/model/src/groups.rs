@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 
 use alder_domain::quantity::{Percent, SizeOfText, SizeText};
 use alder_proc::{
-    AppScope, Bytes, CgroupPath, Command, CpuLoad, Group, GroupKey, Groups, GroveCgroup, GroveKey,
-    ProcError, ProcessRef, Rates, Usage, attribute, process_rates, rates_between,
+    AppScope, Bytes, BytesPerSec, CgroupPath, Command, CpuLoad, Group, GroupKey, Groups,
+    GroveCgroup, GroveKey, ProcError, ProcessRef, Rates, Usage, attribute, process_rates,
+    rates_between,
 };
 use alder_view::{
     Chip, Figure, IconName, Label, Lead, Level, Meter, Permille, SeriesSlot, Text, Tint, Tone,
@@ -33,6 +34,8 @@ pub struct Consumer {
     pub title: Text,
     /// Application icon or distribution tile.
     pub lead: Lead,
+    /// Theme name supplied by the installed app, not a kit symbol.
+    pub desktop_icon: Option<alder_apps::IconName>,
     /// The Grove tag, absent for apps.
     pub chip: Option<Chip>,
     /// Facts for the secondary line.
@@ -124,10 +127,58 @@ pub enum MemoryUse {
     },
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Totals {
     pub cpu: Option<CpuLoad>,
     pub memory: Option<Bytes>,
+    pub disk: Option<BytesPerSec>,
+    pub network: Option<BytesPerSec>,
+}
+
+impl Totals {
+    pub(crate) fn between(before: Option<(Usage, alder_proc::Millis)>, after: Usage) -> Self {
+        let mut result = Self {
+            memory: Some(after.memory),
+            ..Self::default()
+        };
+        if let Some((old, elapsed)) = before
+            && let Ok(rates) = rates_between(&old, &after, elapsed)
+        {
+            result.cpu = (after.cpu >= old.cpu).then_some(rates.cpu);
+            if after.read >= old.read && after.written >= old.written {
+                result.disk = rates
+                    .read
+                    .zip(rates.written)
+                    .and_then(|(r, w)| r.checked_add(w));
+            }
+            if after.net_rx >= old.net_rx && after.net_tx >= old.net_tx {
+                result.network = rates
+                    .net_rx
+                    .zip(rates.net_tx)
+                    .and_then(|(r, w)| r.checked_add(w));
+            }
+        }
+        result
+    }
+
+    // Never report a partial total for a command or a multi-scope app.
+    pub(crate) fn plus(self, other: Self) -> Self {
+        Self {
+            cpu: self.cpu.zip(other.cpu).and_then(|(a, b)| a.checked_add(b)),
+            memory: self
+                .memory
+                .zip(other.memory)
+                .and_then(|(a, b)| a.checked_add(b)),
+            disk: self
+                .disk
+                .zip(other.disk)
+                .and_then(|(a, b)| a.checked_add(b)),
+            network: self
+                .network
+                .zip(other.network)
+                .and_then(|(a, b)| a.checked_add(b)),
+        }
+    }
 }
 
 pub(crate) struct Accounts {
@@ -136,15 +187,17 @@ pub(crate) struct Accounts {
 }
 
 impl Readings {
-    fn cpu_at(&self, path: &CgroupPath) -> Option<CpuLoad> {
-        let prev = self.previous_cgroups.as_ref()?;
-        let before = prev.lookup(path)?.usage;
-        let after = self.cgroups.lookup(path)?.usage;
-        if after.cpu < before.cpu {
-            return None;
-        }
-        let elapsed = self.cgroups.at.saturating_sub(prev.at);
-        rates_between(&before, &after, elapsed).ok().map(|r| r.cpu)
+    fn counters(&self, path: &CgroupPath) -> Totals {
+        let Some(after) = self.cgroups.lookup(path) else {
+            return Totals::default();
+        };
+        let before = self.previous_cgroups.as_ref().and_then(|prev| {
+            Some((
+                prev.lookup(path)?.usage,
+                self.cgroups.at.saturating_sub(prev.at),
+            ))
+        });
+        Totals::between(before, after.usage)
     }
 
     fn totals(&self, owner: &GroupKey, scopes: &BTreeMap<&CgroupPath, GroupKey>) -> Totals {
@@ -169,18 +222,8 @@ impl Readings {
             {
                 continue;
             }
-            let cpu = self.cpu_at(path);
-            let memory = self.cgroups.lookup(path).map(|r| r.usage.memory);
-            totals = Some(match totals {
-                None => Totals { cpu, memory },
-                Some(Totals {
-                    cpu: old_cpu,
-                    memory: old_memory,
-                }) => Totals {
-                    cpu: old_cpu.zip(cpu).and_then(|(a, b)| a.checked_add(b)),
-                    memory: old_memory.zip(memory).and_then(|(a, b)| a.checked_add(b)),
-                },
-            });
+            let current = self.counters(path);
+            totals = Some(totals.map_or(current, |old| current.plus(old)));
         }
         totals.unwrap_or_default()
     }
@@ -191,7 +234,7 @@ impl Readings {
         let mut groves = Vec::new();
         // Match attribute's first-owner tie break. An app launched inside
         // a grove belongs to that grove, including in the process partition.
-        for (key, grove) in &self.groves {
+        for (key, grove) in &self.groves.running {
             scopes
                 .entry(&grove.cgroup)
                 .or_insert_with(|| GroupKey::Grove(key.clone()));
@@ -202,7 +245,12 @@ impl Readings {
         }
         for (key, app) in &self.apps {
             for path in &app.scopes {
-                if self.groves.values().any(|g| path.starts_with(&g.cgroup)) {
+                if self
+                    .groves
+                    .running
+                    .values()
+                    .any(|g| path.starts_with(&g.cgroup))
+                {
                     continue;
                 }
                 scopes
@@ -219,7 +267,7 @@ impl Readings {
             .keys()
             .cloned()
             .map(GroupKey::App)
-            .chain(self.groves.keys().cloned().map(GroupKey::Grove))
+            .chain(self.groves.running.keys().cloned().map(GroupKey::Grove))
             .map(|owner| {
                 let totals = self.totals(&owner, &scopes);
                 (owner, totals)
@@ -231,12 +279,13 @@ impl Readings {
         }
     }
 
-    fn capacity(&self) -> u64 {
+    pub(crate) fn capacity(&self) -> u64 {
         u64::from(self.processor.cores.get()).saturating_mul(10_000)
     }
 
     pub(crate) fn grove_views(&self, accounts: &Accounts) -> Vec<GroveView> {
         self.groves
+            .running
             .iter()
             .map(|(key, grove)| {
                 let totals = accounts.totals.get(&GroupKey::Grove(key.clone()));
@@ -286,14 +335,22 @@ impl Readings {
                         dye: grove.dye,
                         name: Text::new(key.as_str()),
                     },
-                    status: Chip::Pill {
-                        tone: Tone::Ok,
-                        text: Text::new("Running"),
+                    status: if self.groves.updating.contains(key) {
+                        Chip::Pill {
+                            tone: Tone::Info,
+                            text: Text::new("Updating"),
+                        }
+                    } else {
+                        Chip::Pill {
+                            tone: Tone::Ok,
+                            text: Text::new("Running"),
+                        }
                     },
                     processor,
                     memory,
                 }
             })
+            .chain(self.groves.inactive.iter().cloned())
             .collect()
     }
 
@@ -337,7 +394,7 @@ impl Readings {
         totals: &Totals,
         rates: Option<&BTreeMap<ProcessRef, Rates>>,
     ) -> Option<Consumer> {
-        let (title, lead, chip, detail) = match &group.key {
+        let (title, lead, desktop_icon, chip, detail) = match &group.key {
             GroupKey::System => return None,
             GroupKey::App(key) => {
                 let app = self.apps.get(key)?;
@@ -349,12 +406,13 @@ impl Readings {
                 (
                     app.name.clone(),
                     app.icon.clone().map_or(Lead::None, Lead::App),
+                    app.desktop_icon.clone(),
                     None,
                     detail,
                 )
             }
             GroupKey::Grove(key) => {
-                let grove = self.groves.get(key)?;
+                let grove = self.groves.running.get(key)?;
                 let chip = Chip::Tag {
                     icon: IconName::new("boxes").ok(),
                     text: Text::new("Grove"),
@@ -374,6 +432,7 @@ impl Readings {
                 (
                     Text::new(key.as_str()),
                     Lead::Grove(grove.monogram, grove.dye),
+                    None,
                     Some(chip),
                     grove_detail(group, activity, rates),
                 )
@@ -402,6 +461,7 @@ impl Readings {
         });
         Some(Consumer {
             key: group.key.clone(),
+            desktop_icon,
             title,
             lead,
             chip,
