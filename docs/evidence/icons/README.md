@@ -117,3 +117,30 @@ Every app with a launcher in the app grid of the built image and its preinstalle
 The calendar tile reads THU 10, as the mockup draws it; it does not follow the date.
 
 [`everyday-apps-parity.png`](everyday-apps-parity.png): the full-screen grid of [`04b`](../../../design/mockups/04b-launcher-fullscreen.png) (left) beside the grid of an image built from this change, run in the development VM at 1920x1200, scale 1 (right); below, the taskbar with everyday apps running, light (Calendar's tile last; the KDE tile is a portal dialog) and dark (Calculator's last). GTK 4 (`Gtk.IconTheme`, 16 to 128 px, scale 1 and 2) and Qt (`kiconfinder6`) resolve all eight names to Alder's files in that session, the Flatpak ones included. Not run: bare metal, scale 2 on screen.
+
+## The rest of the grid (#1398)
+
+[`1398-grid-parity.png`](1398-grid-parity.png): [`04b`](../../../design/mockups/04b-launcher-fullscreen.png) (left) beside the grid of an image built from this change, light (middle) and dark (right), in the development VM at the mock's own size, 1728x1080 at scale 1.
+
+| App | Wanted on the desk | Now |
+|---|---|---|
+| Disks | yes: the only tool for drives | `disks` |
+| Document Viewer | yes: PDFs | `documents` |
+| Online Accounts | yes: the only way to add an account until Alder Settings has the page | `accounts` |
+| Contacts | yes: the address book behind Calendar | `contacts` |
+| Characters | yes: the only way to pick a symbol or emoji | `characters` |
+| Camera | yes | `camera` |
+| Document Scanner | yes | `scanner` |
+| Disk Usage Analyzer | yes: until Alder Monitor's Storage page | `usage` |
+| Logs | yes: what one is asked to open when something breaks | `logs` |
+| Connections | yes: remote desktops | `remote` |
+| Audio Player | not from a grid: it plays the one file that was double-clicked, and Music is the library | off the grid |
+| Fonts | not from a grid: it previews and installs the font file that was opened | off the grid |
+
+Off the grid means installed, keeping its file types, listed when its name is typed or when it is pinned, with its own icon. Nothing left the image: #281 is the owner's list.
+
+- The calendar tile names no date. An installed icon is one drawing, and following the day would need the shell, the grid and every toolkit's lookup to agree; the mock's THU 10 is replaced by a month of days.
+- Grid metrics were the mock's in neither size nor pitch (64 px icons, 164 by 122). They are now `shell.grid-icon` 72 and a cell of 148 by 164.
+- Two highlighted tiles in the #1374 capture were the keyboard's selection (the first tile, which Enter opens) and the pointer, resting at the screen's centre where the virtual machine leaves it. With the pointer moved away only the first is lit.
+- GTK 4 (16 to 128 px, scale 1 and 2) and Qt (`kiconfinder6`) resolve the ten new names and the calendar to Alder's files in that session.
+- The finished drawings are in [`1398-tiles.png`](1398-tiles.png). They use only colours the kit already held (`cargo xtask taste tokens`), which moved six tiles to a neighbouring gradient after the grid above was captured: Disks, Document Viewer, Characters, Camera, Disk Usage Analyzer and, by a shade, their paper.

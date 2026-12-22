@@ -224,6 +224,9 @@
   --shell-panel-gap: 8px;
   --shell-window-gap: 8px;
   --shell-blur: 24px;
+  --shell-grid-icon: 72px;
+  --shell-grid-cell-width: 148px;
+  --shell-grid-cell-height: 164px;
   --shell-preview-card: 216px;
   --shell-toast-width: 372px;
   --shell-panel-width: 392px;

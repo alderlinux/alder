@@ -49,13 +49,17 @@ podman run --rm "$img" bash -euc '
   # The everyday apps the kit draws (#1374): the theme holds a tile under each name and the cache lists it.
   # A launcher that is in the image asks for that name; the Flatpak ones are checked by vm/drill.sh.
   for n in org.gnome.Calculator org.gnome.Calendar org.gnome.clocks org.gnome.Loupe org.gnome.Maps \
-    org.gnome.Music org.gnome.Showtime org.gnome.Weather; do
+    org.gnome.Music org.gnome.Showtime org.gnome.Weather org.gnome.DiskUtility org.gnome.Papers \
+    gnome-online-accounts-gtk org.gnome.Contacts org.gnome.Characters org.gnome.Snapshot \
+    org.gnome.SimpleScan org.gnome.baobab org.gnome.Logs org.gnome.Connections; do
     test -s $theme/scalable/apps/$n.svg || fail "the Alder theme has no tile for $n"
     grep -aq "$n" $theme/icon-theme.cache || fail "the Alder cache does not list $n"
   done
-  for n in org.gnome.Calculator org.gnome.Loupe; do
+  for n in org.gnome.Calculator org.gnome.Loupe org.gnome.DiskUtility org.gnome.Papers; do
     grep -qx "Icon=$n" /usr/share/applications/$n.desktop || fail "$n does not ask for the icon Alder draws"
   done
+  grep -qx "Icon=gnome-online-accounts-gtk" /usr/share/applications/gnome-online-accounts-gtk.desktop \
+    || fail "Online Accounts does not ask for the icon Alder draws"
 
   grep -qx "# icon_theme = \"Alder\"" /usr/share/alder/defaults/appearance.toml || fail "Alder is not the default icon theme"
 

@@ -420,12 +420,12 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 .fsveil entry.fs-entry text {{ color: {fs_ink}; }}
 .fsveil .fs-chips .chip {{ background: none; box-shadow: none; color: {fs_ink_2}; font-size: 13px; }}
 .fsveil .fs-chips .chip.on {{ background: {fs_fill_on}; color: {fs_ink}; box-shadow: inset 0 0 0 1px {fs_edge}; }}
-.fsveil flowbox flowboxchild {{ padding: 12px 8px; border-radius: 14px; }}
+.fsveil flowbox flowboxchild {{ padding: 0; border-radius: 14px; }}
 .fsveil flowbox flowboxchild:hover {{ background: {fs_fill}; }}
-.fsveil .tile {{ min-width: 148px; }}
+.fsveil .tile {{ min-width: {cell_w}px; min-height: {cell_min_h}px; padding-top: 14px; }}
 .fsveil entry.fs-entry:focus-within {{ outline: none; box-shadow: inset 0 0 0 1px {fs_edge}; }}
 .fsveil entry.fs-entry image {{ -gtk-icon-size: 18px; margin-right: 8px; color: {fs_ink_2}; }}
-.fsveil .tile > label {{ color: {fs_ink}; font-size: 12.5px; font-weight: 500; }}
+.fsveil .tile > label {{ color: {fs_ink}; font-size: 13.5px; font-weight: 520; }}
 .fsveil flowboxchild.on {{ background: {fs_fill_on}; border-radius: 14px; box-shadow: inset 0 0 0 1px {fs_edge}; }}
 .fsveil .tile .alder-mono {{ margin: 0 -{sp1}px -{sp1}px 0;
   box-shadow: 0 0 0 2px {fs_ink}, 0 2px 5px {icon_shadow}; }}
@@ -436,6 +436,9 @@ window.alder-bar .tb-btn.pressed {{ background: @alder-fill-2; box-shadow: inset
 ",
         veil = rgba_alpha(p, "shadow", 0.22),
         fs_veil = rgba_alpha(p, "shadow", 0.58),
+        cell_w = t.shell("grid-cell-width"),
+        // The mock's cell is its height with the padding in it; GTK adds the padding to the minimum.
+        cell_min_h = t.shell("grid-cell-height") - 14.0,
         sp1 = t.space("1").unwrap_or(0.0),
         panel_bg = c(panel),
         sheet = t.radius("sheet"),

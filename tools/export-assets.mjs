@@ -42,7 +42,17 @@ const SHIPPED = {
 // Vendor marks (Chrome, VS Code, Bazaar) and anything the kit has no drawing of are not listed.
 const THEMED = {
   settings: 'systemsettings',
+  accounts: 'gnome-online-accounts-gtk',
   calc: 'org.gnome.Calculator',
+  camera: 'org.gnome.Snapshot',
+  characters: 'org.gnome.Characters',
+  contacts: 'org.gnome.Contacts',
+  disks: 'org.gnome.DiskUtility',
+  documents: 'org.gnome.Papers',
+  logs: 'org.gnome.Logs',
+  remote: 'org.gnome.Connections',
+  scanner: 'org.gnome.SimpleScan',
+  usage: 'org.gnome.baobab',
   calendar: 'org.gnome.Calendar',
   clock: 'org.gnome.clocks',
   maps: 'org.gnome.Maps',
