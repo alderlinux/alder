@@ -185,6 +185,7 @@ fn cf6_no_derived_file_is_an_input() {
         "kwinrc",
         "kcminputrc",
         "kxkbrc",
+        "powerdevilrc",
     ] {
         let path = dir.join("user").join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();

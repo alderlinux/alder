@@ -8,7 +8,7 @@ use crate::*;
 fn page(state: &State) -> Appearance {
     match view(state).unwrap().body {
         Body::Appearance(page) => *page,
-        Body::Sound(_) | Body::About(_) | Body::Elsewhere(_) | Body::Empty(_) => {
+        Body::Sound(_) | Body::Power(_) | Body::About(_) | Body::Elsewhere(_) | Body::Empty(_) => {
             panic!("not the Appearance page")
         }
     }
@@ -546,7 +546,10 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
         let (state, _) = step(fixtures::appearance_light(), Event::Select(page));
         let command = step(state.clone(), Event::OpenModule).1;
         match (page.home(), view(&state).unwrap().body) {
-            (Home::Written, Body::Appearance(_) | Body::Sound(_) | Body::About(_))
+            (
+                Home::Written,
+                Body::Appearance(_) | Body::Sound(_) | Body::Power(_) | Body::About(_),
+            )
             | (Home::Nowhere, Body::Empty(_)) => {
                 assert_eq!(command, Command::None, "{page:?}");
             }

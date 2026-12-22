@@ -288,6 +288,13 @@ impl System {
         })
     }
 
+    /// Whether this computer has a lid.
+    pub fn has_lid(&self) -> bool {
+        self.prop(UPOWER, "/org/freedesktop/UPower", UPOWER, "LidIsPresent")
+            .and_then(|v| v.get::<bool>())
+            .unwrap_or(false)
+    }
+
     // ---- Session and power (logind) ----
 
     fn session_id() -> Option<String> {

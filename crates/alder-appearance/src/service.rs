@@ -169,7 +169,9 @@ pub fn plan_for(store: &Store, tokens: &Tokens, pref: &Preference) -> Result<Pla
     let (appearance_config, _) = store.get(&appearance::SCHEMA);
     let (desk_config, _) = store.get(&alder_config::areas::desk::SCHEMA);
     let (input_config, _) = store.get(&alder_config::areas::input::SCHEMA);
+    let (power_config, _) = store.get(&alder_config::areas::power::SCHEMA);
     let inputs = Inputs {
+        power: &power_config,
         appearance: &appearance_config,
         desk: &desk_config,
         input: &input_config,
@@ -243,6 +245,28 @@ fn announce(changed: &[KdeFile], plan: &Plan) {
                 }
             },
         );
+    }
+    // PowerDevil reads its file again only when told to.
+    if changed.contains(&KdeFile::Powerdevilrc) {
+        for method in ["reparseConfiguration", "refreshStatus"] {
+            conn.call(
+                Some("org.kde.Solid.PowerManagement"),
+                "/org/kde/Solid/PowerManagement",
+                "org.kde.Solid.PowerManagement",
+                method,
+                None,
+                None,
+                gio::DBusCallFlags::NONE,
+                2000,
+                gio::Cancellable::NONE,
+                |reply| {
+                    // Not running is fine: it reads the file when it starts.
+                    if let Err(e) = reply {
+                        tracing::debug!("PowerDevil: {e}");
+                    }
+                },
+            );
+        }
     }
     // KDE's own change notice, which KWin's keyboard layouts (and any KConfigWatcher) listen
     // for: a write by hand is silent. It names the group and the keys of each changed file.
@@ -679,6 +703,7 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
     for schema in [
         &alder_config::areas::desk::SCHEMA,
         &alder_config::areas::input::SCHEMA,
+        &alder_config::areas::power::SCHEMA,
     ] {
         let follower = shared.clone();
         let followed = store.follow(schema, move |_| {

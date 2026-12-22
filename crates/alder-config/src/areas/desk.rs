@@ -50,6 +50,14 @@ pub static PAGER_NAMES: Key = Key {
     earlier: &[],
 };
 
+pub static BATTERY_PERCENT: Key = Key {
+    path: "taskbar.battery_percent",
+    kind: Kind::Bool,
+    fallback: Fallback::Bool(false),
+    description: "Whether the taskbar shows the battery's percentage beside its glyph.",
+    earlier: &[],
+};
+
 pub static LAUNCHER_FILES: Key = Key {
     path: "launcher.files",
     kind: Kind::Bool,
@@ -149,10 +157,11 @@ pub static SNAPPING: Key = Key {
     earlier: &[],
 };
 
-static KEYS: [Key; 14] = [
+static KEYS: [Key; 15] = [
     PINS,
     GRID_BUTTON,
     PAGER_NAMES,
+    BATTERY_PERCENT,
     LAUNCHER_FILES,
     LAUNCHER_RECENTS,
     LAUNCHER_WINDOWS,

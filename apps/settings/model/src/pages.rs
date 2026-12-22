@@ -4,6 +4,7 @@ use alder_view::{
     EmptyState, IconName, Label, Lead, Row, RowId, Section, Sidebar, Text, Trailing, ViewError,
 };
 
+use crate::power::{self, Power};
 use crate::sound::{self, Sound};
 use crate::{About, Appearance, State, about, appearance};
 
@@ -110,7 +111,7 @@ impl Page {
             Self::Displays => Home::Module("kcm_kscreen"),
             Self::Sound => Home::Written,
             Self::Printers => Home::Nowhere,
-            Self::Power => Home::Module("kcm_powerdevilprofilesconfig"),
+            Self::Power => Home::Written,
             Self::DeskAndTaskbar => Home::Nowhere,
             Self::Notifications => Home::Module("kcm_notifications"),
             Self::WindowsAndWorkspaces => Home::Module("kcm_kwinoptions"),
@@ -194,6 +195,8 @@ pub enum Body {
     Appearance(Box<Appearance>),
     /// The Sound page.
     Sound(Box<Sound>),
+    /// The Power page.
+    Power(Box<Power>),
     /// The About page.
     About(Box<About>),
     /// A page that opens in KDE's settings.
@@ -269,6 +272,7 @@ fn body(state: &State) -> Result<Body, ViewError> {
             Body::About(Box::new(about::view(state.machine.as_ref())?))
         }
         Home::Written if page == Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
+        Home::Written if page == Page::Power => Body::Power(Box::new(power::view(&state.power)?)),
         Home::Written => Body::Appearance(Box::new(appearance::view(state)?)),
         Home::Module(modules) => Body::Elsewhere(Elsewhere {
             title: Text::new("This page opens in KDE\u{2019}s settings"),

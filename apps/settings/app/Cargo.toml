@@ -30,4 +30,5 @@ alder-tokens = { path = "../../../crates/alder-tokens" }
 alder-config = { path = "../../../crates/alder-config" }
 alder-config-gio = { path = "../../../crates/alder-config-gio" }
 alder-system = { path = "../../../crates/alder-system" }
+alder-shell-model = { path = "../../../crates/alder-shell-model" }
 libadwaita = { version = "0.9", features = ["v1_5"] }

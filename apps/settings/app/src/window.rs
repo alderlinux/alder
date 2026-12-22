@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use alder_config::Source;
 use alder_config::areas::appearance::SCHEMA;
+use alder_config::areas::{desk, power as power_area};
 use alder_config_gio::{Followed, Store};
+use alder_settings_model::power::{PowerCommand, PowerEvent, PowerPort, power_report, write_power};
 use alder_settings_model::sound::{DeviceId, SoundCommand, SoundEvent, SoundPort};
 use alder_settings_model::{self as model, Body, Change, Command, Event, Page, State, Wallpaper};
 use alder_system::sound::{self as server, Running};
@@ -21,6 +23,7 @@ use libadwaita::{self as adw, gio, glib, prelude::*};
 
 use crate::machine::Machine as Computer;
 use crate::pages::{self, Send};
+use crate::power;
 use crate::sound::Machine;
 use crate::sound_page;
 
@@ -34,6 +37,12 @@ struct Screen {
     followed: RefCell<Option<Followed>>,
     state: RefCell<State>,
     sound: SoundLink,
+    /// Absent for a fixture and without a system bus.
+    power: Option<power::Machine>,
+    /// The files, followed while the Power page shows.
+    power_files: RefCell<Vec<Followed>>,
+    /// Whether the machine's power signals are subscribed: once, for the life of the window.
+    watching: Cell<bool>,
 }
 
 /// The Sound page's hold on the machine: nothing is held while another page shows.
@@ -249,8 +258,51 @@ impl Screen {
         }
         if selected {
             self.hold_sound();
+            self.hold_power();
         }
         self.hold_meter();
+    }
+
+    /// Reads the machine and the files for the Power page, and follows both while it shows.
+    fn hold_power(self: &Rc<Self>) {
+        let (Some(machine), Some(store)) = (&self.power, &self.store) else {
+            return;
+        };
+        if self.state.borrow().page() != Page::Power {
+            self.power_files.borrow_mut().clear();
+            return;
+        }
+        if !self.power_files.borrow().is_empty() {
+            return;
+        }
+        for schema in [&power_area::SCHEMA, &desk::SCHEMA] {
+            let followed = store.follow(schema, |_| on_screen(|screen| screen.read_files()));
+            self.power_files.borrow_mut().push(followed);
+        }
+        if !self.watching.replace(true) {
+            machine.0.watch(|| on_screen(|screen| screen.read_power()));
+        }
+        self.read_power();
+        self.read_files();
+    }
+
+    fn read_power(self: &Rc<Self>) {
+        if let Some(machine) = &self.power
+            && self.state.borrow().page() == Page::Power
+        {
+            let heard = machine.read();
+            if self.state.borrow().power().heard() != Some(&heard) {
+                self.apply(Event::Power(PowerEvent::Heard(heard)));
+            }
+        }
+    }
+
+    fn read_files(self: &Rc<Self>) {
+        if let Some(store) = &self.store
+            && self.state.borrow().page() == Page::Power
+        {
+            self.apply(Event::Power(power_report(store)));
+        }
     }
 
     fn show_sound(&self, show: impl FnOnce(&sound_page::Live, &model::sound::Sound)) {
@@ -419,6 +471,34 @@ impl Screen {
     fn carry_out(self: &Rc<Self>, command: Command) {
         match command {
             Command::None => {}
+            Command::Power(PowerCommand::Mode(mode)) => {
+                let Some(machine) = &self.power else {
+                    return;
+                };
+                machine.set_mode(mode);
+                // The daemon signals the change; ask anyway, in case it refused.
+                let weak = Rc::downgrade(self);
+                glib::idle_add_local_once(move || {
+                    if let Some(screen) = weak.upgrade() {
+                        screen.read_power();
+                    }
+                });
+            }
+            Command::Power(PowerCommand::Write(setting)) => {
+                // A fixture has no files.
+                let Some(store) = &self.store else {
+                    return;
+                };
+                let wrote = write_power(store, setting);
+                let weak = Rc::downgrade(self);
+                glib::idle_add_local_once(move || {
+                    if let Some(screen) = weak.upgrade() {
+                        // What the file holds now first, then what went wrong, which it keeps.
+                        screen.read_files();
+                        screen.apply(Event::Power(wrote));
+                    }
+                });
+            }
             Command::Sound(command) => {
                 // A fixture has no machine: its page changes nothing.
                 let Some(machine) = &self.sound.machine else {
@@ -515,6 +595,13 @@ pub fn open(
             machine: store.is_some().then(Machine::default),
             ..SoundLink::default()
         },
+        power: store
+            .is_some()
+            .then(alder_system::System::connect)
+            .flatten()
+            .map(power::Machine),
+        power_files: RefCell::default(),
+        watching: Cell::new(false),
         store,
         followed: RefCell::new(None),
         state: RefCell::new(state),
@@ -525,6 +612,7 @@ pub fn open(
     screen.hold_sound();
     screen.follow();
     screen.apply(Event::Started);
+    screen.hold_power();
     // The window keeps its screen: the widgets hold only weak links to it. The stylesheet
     // alone follows a change of scheme, so nothing here is drawn again for one.
     let held = RefCell::new(Some(screen));

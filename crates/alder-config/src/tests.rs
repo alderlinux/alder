@@ -722,7 +722,7 @@ fn every_area_is_well_formed() {
     }
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 5);
+    assert_eq!(names.len(), 6);
 }
 
 #[test]

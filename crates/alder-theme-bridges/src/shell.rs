@@ -232,6 +232,7 @@ fn quick_settings(t: &Tokens, p: &Palette, blur: bool) -> String {
 window.alder-bar .status {{ padding: 0 10px; border-radius: {tile_r}px; min-height: 40px; }}
 window.alder-bar .status.pressed {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
 window.alder-bar .status image {{ color: @alder-ink-2; }}
+window.alder-bar .status label {{ color: @alder-ink-2; font-size: {small}px; font-weight: 560; }}
 ",
         panel_bg = c(panel),
         panel_r = t.radius("panel"),

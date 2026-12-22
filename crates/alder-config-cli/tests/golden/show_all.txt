@@ -21,6 +21,8 @@ pins = ["org.kde.dolphin", "firefox"]
 [keys]
 "shell.lock" = "none"
 
+# power.toml
+
 # backup.toml
 
 # apps/editor.toml

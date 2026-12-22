@@ -16,6 +16,7 @@ use libadwaita as adw;
 use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 
+use crate::power_page;
 use crate::sound_page;
 
 /// Hands an event to the app.
@@ -43,6 +44,7 @@ pub fn content(
             let (widget, live) = sound_page::build(page, tokens, send);
             return (widget, Some(live));
         }
+        Body::Power(page) => power_page::build(page, tokens, send),
         Body::Empty(empty) => widgets::empty_state(empty, |_| {}),
     };
     (widget, None)

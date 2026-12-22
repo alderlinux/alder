@@ -67,6 +67,7 @@ file = ""
 pins = ["dev.alderlinux.Files", "dev.alderlinux.Terminal", "dev.alderlinux.Editor", "systemsettings"]
 grid_button = true
 pager_names = false
+battery_percent = false
 
 [launcher]
 files = true
@@ -91,6 +92,7 @@ snapping = true
 | `taskbar.pins` | list of application id | `["dev.alderlinux.Files", "dev.alderlinux.Terminal", "dev.alderlinux.Editor", "systemsettings"]` | The apps pinned to the taskbar, in order, by application id. |  |
 | `taskbar.grid_button` | true or false | `true` | Whether the taskbar has the grid button that opens the full-screen grid of every app. |  |
 | `taskbar.pager_names` | true or false | `false` | Whether the taskbar's pager names every workspace instead of showing the others as dots. |  |
+| `taskbar.battery_percent` | true or false | `false` | Whether the taskbar shows the battery's percentage beside its glyph. |  |
 | `launcher.files` | true or false | `true` | Whether the launcher searches your files. |  |
 | `launcher.recents` | true or false | `true` | Whether the launcher's start page shows the files you opened recently, from the desktop's recent-files list. Off, the start page shows only open windows. |  |
 | `launcher.windows` | true or false | `true` | Whether the launcher lists open windows. |  |
@@ -151,6 +153,32 @@ disable_while_typing = "default"
 | Key | Type | Default | What it does | Earlier names |
 | --- | --- | --- | --- | --- |
 | `keys` | table of key chord, or `none` | empty | Shortcuts that differ from the defaults: a command id and a chord, or "none" to unbind. |  |
+
+## power.toml
+
+`~/.config/alder/power.toml`. A complete file, every key at its default:
+
+```toml
+lid = "sleep"
+power_button = "ask"
+
+[screen_off]
+battery = 5
+plugged_in = 10
+
+[sleep]
+battery = 15
+plugged_in = 0
+```
+
+| Key | Type | Default | What it does | Earlier names |
+| --- | --- | --- | --- | --- |
+| `lid` | one of `sleep`, `screen_off`, `lock`, `nothing` | `"sleep"` | What closing the lid does. With another display connected the computer keeps running. |  |
+| `power_button` | one of `ask`, `sleep`, `shut_down`, `nothing` | `"ask"` | What pressing the power button does. |  |
+| `screen_off.battery` | whole number, 0 to 1440 | `5` | Minutes without input before the screen turns off on battery; 0 never. |  |
+| `screen_off.plugged_in` | whole number, 0 to 1440 | `10` | Minutes without input before the screen turns off when plugged in, which a computer without a battery always is; 0 never. |  |
+| `sleep.battery` | whole number, 0 to 1440 | `15` | Minutes without input before the computer sleeps on battery; 0 never. |  |
+| `sleep.plugged_in` | whole number, 0 to 1440 | `0` | Minutes without input before the computer sleeps when plugged in; 0 never. |  |
 
 ## backup.toml
 
@@ -286,6 +314,7 @@ Alder writes these from your settings. Keep the settings, not these.
 | `kwinrc [org.kde.kdecoration2] ButtonsOnLeft, ButtonsOnRight` | INI | desk: windows.buttons_left, windows.buttons_right | named keys |
 | `kwinrc [Windows] FocusPolicy, TitlebarDoubleClickCommand, CommandTitlebarWheel` | INI | desk: windows.focus, windows.double_click, windows.middle_click | named keys |
 | `kwinrc [Windows] ElectricBorderMaximize, ElectricBorderTiling` | INI | desk: windows.snapping | named keys |
+| `powerdevilrc screen off, sleep, lid and power button keys` | INI | power: screen_off.*, sleep.*, lid, power_button | named keys |
 | `gsettings org.gnome.desktop.interface color-scheme, gtk-theme, accent-color` | GSettings | appearance: style, accent | named keys |
 | `gsettings org.gnome.desktop.interface font-name, document-font-name, monospace-font-name, icon-theme, cursor-theme, cursor-size` | GSettings | appearance: fonts.*, icon_theme, cursor.* | named keys |
 | `gsettings org.gnome.desktop.wm.preferences button-layout` | GSettings | desk: windows.buttons_left, windows.buttons_right | named keys |

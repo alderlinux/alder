@@ -7,7 +7,7 @@
 //! key is ever an input: the functions here take configurations and nothing else (claim CF6).
 //! The probe behind the design is `docs/evidence/config/2026-12-12-derived-files-probe.md`.
 
-use alder_config::areas::{appearance, desk, input};
+use alder_config::areas::{appearance, desk, input, power};
 use alder_config::{Config, Value};
 
 /// The shared KDE files Alder writes named keys into.
@@ -17,6 +17,7 @@ pub enum KdeFile {
     Kwinrc,
     Kcminputrc,
     Kxkbrc,
+    Powerdevilrc,
 }
 
 impl KdeFile {
@@ -26,6 +27,7 @@ impl KdeFile {
             KdeFile::Kwinrc => "kwinrc",
             KdeFile::Kcminputrc => "kcminputrc",
             KdeFile::Kxkbrc => "kxkbrc",
+            KdeFile::Powerdevilrc => "powerdevilrc",
         }
     }
 }
@@ -45,6 +47,7 @@ pub struct Inputs<'a> {
     pub appearance: &'a Config,
     pub desk: &'a Config,
     pub input: &'a Config,
+    pub power: &'a Config,
 }
 
 /// A row of the table of derived files.
@@ -79,7 +82,7 @@ pub fn derived() -> &'static [Row] {
 const WHOLE: &str = "whole file";
 const KEYS: &str = "named keys";
 
-static ROWS: [Row; 19] = [
+static ROWS: [Row; 20] = [
     row(
         "~/.config/gtk-4.0/gtk.css",
         "CSS",
@@ -168,6 +171,12 @@ static ROWS: [Row; 19] = [
         "kwinrc [Windows] ElectricBorderMaximize, ElectricBorderTiling",
         "INI",
         "desk: windows.snapping",
+        KEYS,
+    ),
+    row(
+        "powerdevilrc screen off, sleep, lid and power button keys",
+        "INI",
+        "power: screen_off.*, sleep.*, lid, power_button",
         KEYS,
     ),
     row(
@@ -453,6 +462,72 @@ pub fn key_writes(inputs: &Inputs<'_>) -> Vec<KeyWrite> {
         }
         .to_owned(),
     ));
+    out.extend(power_writes(inputs.power));
+    out
+}
+
+/// PowerDevil's actions, by its own numbers.
+fn power_action(word: &str) -> &'static str {
+    match word {
+        "sleep" => "1",
+        "shut_down" => "8",
+        "ask" => "16",
+        "lock" => "32",
+        "screen_off" => "64",
+        _ => "0",
+    }
+}
+
+/// The idle times, the lid and the power button, for each of PowerDevil's profiles that a
+/// person sets: on battery, and plugged in. Low battery keeps PowerDevil's own.
+fn power_writes(p: &Config) -> Vec<KeyWrite> {
+    use KdeFile::Powerdevilrc;
+    let mut out = Vec::new();
+    for (display, sleeping, screen, sleep) in [
+        (
+            "AC][Display",
+            "AC][SuspendAndShutdown",
+            &power::SCREEN_OFF_PLUGGED_IN,
+            &power::SLEEP_PLUGGED_IN,
+        ),
+        (
+            "Battery][Display",
+            "Battery][SuspendAndShutdown",
+            &power::SCREEN_OFF_BATTERY,
+            &power::SLEEP_BATTERY,
+        ),
+    ] {
+        let seconds = |minutes: i64| minutes.saturating_mul(60).to_string();
+        let (screen, sleep) = (p.int(screen), p.int(sleep));
+        let mut set = |group, key, value: String| out.push(kw(Powerdevilrc, group, key, value));
+        set(display, "TurnOffDisplayWhenIdle", yes(screen > 0));
+        if screen > 0 {
+            set(display, "TurnOffDisplayIdleTimeoutSec", seconds(screen));
+        }
+        set(
+            sleeping,
+            "AutoSuspendAction",
+            power_action(if sleep > 0 { "sleep" } else { "nothing" }).to_owned(),
+        );
+        if sleep > 0 {
+            set(sleeping, "AutoSuspendIdleTimeoutSec", seconds(sleep));
+        }
+        set(
+            sleeping,
+            "LidAction",
+            power_action(&p.text(&power::LID)).to_owned(),
+        );
+        set(
+            sleeping,
+            "InhibitLidActionWhenExternalMonitorPresent",
+            yes(true),
+        );
+        set(
+            sleeping,
+            "PowerButtonAction",
+            power_action(&p.text(&power::POWER_BUTTON)).to_owned(),
+        );
+    }
     out
 }
 

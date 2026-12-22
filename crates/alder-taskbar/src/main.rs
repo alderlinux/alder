@@ -44,6 +44,8 @@ pub(crate) struct App {
     /// `taskbar.grid_button` and `taskbar.pager_names` of `desk.toml`.
     pub grid_button: bool,
     pub pager_names: bool,
+    /// `taskbar.battery_percent` of `desk.toml`.
+    pub battery_percent: bool,
 }
 
 pub(crate) type Shared = Rc<RefCell<App>>;
@@ -103,6 +105,7 @@ fn activate(application: &gtk::Application) {
         progress: alder_shell_model::progress::Entries::new(),
         grid_button: true,
         pager_names: false,
+        battery_percent: false,
     }));
     let following = pinning::follow(&shared);
     launcher_entry::watch(&shared);
