@@ -37,12 +37,14 @@ const SHIPPED = {
   groves: hicolor('apps/groves/data/icons', 'Groves'),
   welcome: hicolor('image/rootfs/usr/share/icons', 'Welcome'),
 };
-// The system's everyday apps that the kit draws (#1374), under the icon name each one's launcher asks for.
+// What the kit draws of the system's apps and windows (#1374), under the icon name each one's launcher asks for.
 // Alder's theme draws them; the apps are unchanged. KDE System Settings stands in for Alder's Settings (#148).
 // Vendor marks (Chrome, VS Code, Bazaar) and anything the kit has no drawing of are not listed.
 const THEMED = {
   settings: 'systemsettings',
   accounts: 'gnome-online-accounts-gtk',
+  // The portal that draws file pickers and permission questions asks for KDE's mark by this name (#1392).
+  dialog: 'kde',
   calc: 'org.gnome.Calculator',
   camera: 'org.gnome.Snapshot',
   characters: 'org.gnome.Characters',
