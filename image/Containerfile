@@ -209,7 +209,7 @@ RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all
 # the `distrobox` command, so Distrobox is not installed.
 RUN dnf -y --setopt=install_weak_deps=False install \
       kwin plasma-workspace plasma-workspace-wayland powerdevil kscreen kscreenlocker polkit-kde \
-      kde-cli-tools kde-gtk-config kwallet-pam kglobalacceld breeze-icon-theme \
+      kde-cli-tools kde-gtk-config kglobalacceld breeze-icon-theme \
       xdg-desktop-portal-kde plasma-login-manager \
       plasma-systemsettings plasma-desktop plasma-nm bluedevil plasma-pa \
       NetworkManager NetworkManager-wifi bluez power-profiles-daemon upower \
@@ -228,8 +228,9 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #   services  what the Flatpak apps reach over D-Bus without GNOME Shell: gvfs (Files, mounts,
 #             MTP, SMB, cloud accounts), evolution-data-server (Calendar, Contacts), GNOME Online
 #             Accounts, geoclue (Weather, Maps; its demo agent authorises apps in a session that is
-#             not GNOME Shell), localsearch/tinysparql (Music, Files search), gnome-keyring (the
-#             secrets those accounts need).
+#             not GNOME Shell), localsearch/tinysparql (Music, Files search), gnome-keyring (the one
+#             secret store, #1357: every app's passwords, unlocked at sign-in by gnome-keyring-pam;
+#             rootfs/etc/xdg/kwalletrc keeps KWallet from being a second one).
 # Not installed, on purpose: Alder ships no stand-in for an app it will own. Files (Nautilus; Alder Files is built in stage 1f), Text
 # Editor (GNOME's; Alder Editor is built in stage 1d), System Monitor (and Mission Center) are left out until Alder's own
 # Monitor (#288) ships; Alder Terminal is the desk's terminal (stage 1e); GNOME Software (Bazaar is the store),
@@ -241,7 +242,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       gtk4 libadwaita gtk4-layer-shell gtksourceview5 \
       gnome-disk-utility loupe papers gnome-calculator xdg-terminal-exec vte291-gtk4 vte-profile \
       gvfs-fuse gvfs-mtp gvfs-smb gvfs-goa gvfs-gphoto2 gvfs-afc gvfs-nfs \
-      evolution-data-server gnome-online-accounts gnome-online-accounts-gtk gnome-keyring \
+      evolution-data-server gnome-online-accounts gnome-online-accounts-gtk gnome-keyring gnome-keyring-pam \
       geoclue2 geoclue2-demos localsearch tinysparql \
       xdg-desktop-portal-gtk adw-gtk3-theme \
       rsms-inter-fonts google-noto-emoji-fonts \

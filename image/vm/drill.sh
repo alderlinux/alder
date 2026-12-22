@@ -24,6 +24,8 @@ KARGS=; [[ "$FILESYSTEM" == btrfs ]] && KARGS="--karg=rootflags=compress=zstd:1"
 #                 unsigned image was not refused" fails (#1312)
 #   bad-home-label never restore the home's SELinux labels after spoiling them: the wallet
 #                 directory check fails (#1274)
+#   lose-secret   delete the keyring between the two password sign-ins: "the stored secret did
+#                 not survive" fails (#1357)
 # DRILL_SELFTEST=1 only runs the checks on canned journal text and exits (no VM).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 log() { printf '[drill %(%H:%M:%S)T] %s\n' -1 "$*"; }
@@ -226,6 +228,49 @@ check_wallet() { # check_wallet <when>
   log "   $1: with the labels spoiled, tmpfiles restores them and xdm_t can create ~/.local/share/kwalletd"
 }
 
+# The secret store (#1357), through a real password sign-in. Autologin is switched off, the machine
+# is restarted, and the password is typed at the greeter: gnome-keyring, unlocked by the sign-in,
+# must own org.freedesktop.secrets and take a secret without a prompt. The machine is restarted at
+# once, signed in again, and the secret must still be there.
+keyring_probe() { # keyring_probe <store|lookup>
+  "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u)
+    s="org.freedesktop.secrets"
+    [ '"$1"' != store ] || printf drill-secret | timeout 20 secret-tool store --label=drill app drill
+    echo "owner=$(busctl --user status $s | sed -n "s/^Comm=//p")"
+    echo "locked=$(busctl --user get-property $s /org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked | cut -d" " -f2)"
+    echo "secret=$(timeout 20 secret-tool lookup app drill)"' 2>/dev/null
+}
+keyring_verdict() { # reads keyring_probe's text; prints every problem, fails if there is one
+  local t bad=0; t=$(cat)
+  grep -qx 'owner=gnome-keyring-d' <<<"$t" || { echo "org.freedesktop.secrets is not gnome-keyring's (got '$(sed -n 's/^owner=//p' <<<"$t")')"; bad=1; }
+  grep -qx 'locked=false' <<<"$t" || { echo "the login keyring is not unlocked"; bad=1; }
+  grep -qx 'secret=drill-secret' <<<"$t" || { echo "the stored secret did not survive, or could not be stored"; bad=1; }
+  return $bad
+}
+sign_in_after_restart() {
+  reboot_vm
+  nap 30
+  "$VM_DIR/login.sh"
+  for _ in $(seq 1 30); do
+    nap 5
+    [[ "$("${SSH[@]}" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active alder-keyring.service' 2>/dev/null)" == active ]] && return 0
+  done
+  fail "no session after typing the password at the greeter"
+}
+check_keyring() {
+  local out v
+  root_sh 'mv /etc/plasmalogin.conf.d/50-alder-dev.conf /var/tmp/autologin.conf'
+  sign_in_after_restart
+  out=$(keyring_probe store) || true
+  v=$(keyring_verdict <<<"$out") || { echo "$out" | sed 's/^/   | /'; fail "after a password sign-in: $(paste -sd';' <<<"$v")"; }
+  sabotage lose-secret && { log "   SABOTAGE lose-secret"; "${SSH[@]}" 'rm -f ~/.local/share/keyrings/login.keyring'; }
+  sign_in_after_restart
+  out=$(keyring_probe lookup) || true
+  v=$(keyring_verdict <<<"$out") || { echo "$out" | sed 's/^/   | /'; fail "after a restart and a second sign-in: $(paste -sd';' <<<"$v")"; }
+  root_sh 'mv /var/tmp/autologin.conf /etc/plasmalogin.conf.d/50-alder-dev.conf'
+  log "   gnome-keyring owns org.freedesktop.secrets, the sign-in password unlocks it, and a secret stored just before a restart is there after it"
+}
+
 # The firewall (#1257), with real packets. A network namespace joined to the VM by a veth pair is
 # "another computer on the network": it connects to the VM's end while that interface sits in the
 # public zone (where every new network lands) and in home, without and with a shared folder. Port
@@ -346,6 +391,12 @@ Remounting /boot read-write: Invalid argument" >/dev/null || fail "selftest: Rem
   ! wallet_verdict <<<$'label=user_home_t\nmkdir=denied' >/dev/null || fail "selftest: unrestored labels passed"
   ! wallet_verdict <<<$'label=data_home_t\nmkdir=denied' >/dev/null || fail "selftest: a denied mkdir passed"
   ! wallet_verdict <<<"" >/dev/null || fail "selftest: an empty wallet probe passed"
+  kr=$'owner=gnome-keyring-d\nlocked=false\nsecret=drill-secret'
+  keyring_verdict <<<"$kr" >/dev/null || fail "selftest: a good keyring probe was rejected"
+  ! keyring_verdict <<<"" >/dev/null || fail "selftest: an empty keyring probe passed"
+  ! keyring_verdict <<<"${kr/gnome-keyring-d/ksecretd}" >/dev/null || fail "selftest: another provider passed"
+  ! keyring_verdict <<<"${kr/locked=false/locked=true}" >/dev/null || fail "selftest: a locked keyring passed"
+  ! keyring_verdict <<<"${kr/secret=drill-secret/secret=}" >/dev/null || fail "selftest: a lost secret passed"
   fw=$'active=active\ndefault=public\nnic=public\nmdns_public=closed\nmdns_home=open\npublic_web=closed\nlistening=yes\nshared_rule_public=closed\nshared_public_445=closed\nshared_home_445=open\nafter_rule_home=closed\ntrusted_web=open'
   firewall_verdict <<<"$fw" >/dev/null || fail "selftest: a good firewall probe was rejected"
   ! firewall_verdict <<<"" >/dev/null || fail "selftest: an empty firewall probe passed"
@@ -603,4 +654,7 @@ if ! sabotage no-rollback && ! sabotage no-upgrade; then
   [[ "$(staged_digest)" == none ]] || fail "after the rollback the timer staged the image left behind"
 fi
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
+
+log "5. the secret store through a password sign-in"
+check_keyring
 log "done; the VM is left running"

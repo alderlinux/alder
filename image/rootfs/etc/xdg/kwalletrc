@@ -1,0 +1,7 @@
+# One secret store: gnome-keyring answers org.freedesktop.secrets (#1357). KWallet's own daemon
+# stays off, and programs that speak KWallet's interface are passed on to that store.
+[KSecretD]
+Enabled=false
+
+[org.freedesktop.secrets]
+apiEnabled=false
