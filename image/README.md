@@ -1,17 +1,26 @@
 # Image recipe
 
-[`Containerfile`](Containerfile) is the whole operating system definition: Fedora's `bootc` base image; the session services of KDE Plasma as an explicit package list (KWin, PowerDevil, KScreen, the lock screen, System Settings and its login manager, no KDE apps); GTK 4, libadwaita and GNOME's everyday apps (the host-side ones as packages, the rest as preinstalled Flatpaks, [below](#gnomes-everyday-apps)); Flatpak with Flathub; Podman; and Alder's identity in [`rootfs/`](rootfs/). It is about eighty lines.
+[`Containerfile`](Containerfile) is the whole operating system definition: Fedora's `bootc` base image; the session services of KDE Plasma as an explicit package list (KWin, PowerDevil, KScreen, the lock screen, System Settings and its login manager, no KDE apps); GTK 4, libadwaita and GNOME's everyday apps (the host-side ones as packages, the rest as preinstalled Flatpaks, [below](#gnomes-everyday-apps)); Flatpak with Flathub; Podman; and Alder's identity in [`rootfs/`](rootfs/).
 
 Why the OS is built this way is in the [base image RFC](../docs/rfcs/2026-12-10-base-image-and-updates.md). Why KWin is in [the KWin platform RFC](../docs/rfcs/2026-12-10-kwin-platform.md). What goes in and what stays out is in the [default apps RFC](../docs/rfcs/2026-12-10-default-apps.md).
 
 ## Status
 
-This is the Phase 0 recipe. What Phase 0 delivers from it is drawn in [`p0-1-plasma.png`](../design/mockups/p0-1-plasma.png): stock KDE Plasma, booted from the Alder image, updating itself and rolling back.
+This is the Phase 0 recipe. What Phase 0 delivers from it is drawn in [`p0-1-plasma.png`](../design/mockups/p0-1-plasma.png): the Alder image, updating itself and rolling back. It has since gained Alder's own session and apps.
 
-- **Built, installed to a disk and booted, on 10 December 2026, in a development form of this recipe:** the base, the KDE desktop group, Plasma Login Manager, Flatpak with Flathub, Podman and Alder's `os-release`. It reached Plasma's first-boot setup screen in a virtual machine.
-- **Not built:** this file as it stands. It adds one step to what was built (GTK's layer-shell library, GNOME's everyday apps, the GTK 3 theme, Inter) and leaves out what the development form had for testing only (a fixed user and password, an SSH server and key, a local registry, Distrobox).
-- **Updated and rolled back, on 10 December 2026, in that development form, in a virtual machine:** image A installed, upgraded to image B, restarted into B, rolled back with `bootc rollback`, restarted into A. The images were unsigned and came from a local registry. Not yet tried: a file surviving both transitions, an interrupted download, a tampered image. The drill's script is [`vm/drill.sh`](vm/drill.sh).
-- **Not done at all:** Alder's own session. Pushing exists as a workflow ([below](#publishing)) and has been run only as far as its section says.
+- **Built by CI.** Every change to the image builds it, checks it and runs the update drill ([`vm/drill.sh`](vm/drill.sh)); a successful drill on `main` publishes it ([below](#publishing)).
+- **Installed, updated and rolled back in virtual machines.** The drill installs image A to a btrfs disk, boots it into Alder's session, lets the update timer refuse an unsigned B and stage a signed one, restarts into B and rolls back to A, with a file in `/var/home` surviving both transitions; it also boots an image whose desk never starts and picks the previous system in the boot menu ([below](#getting-back-the-previous-system)). Not yet tried: an interrupted download (#75).
+- **A public pre-alpha installer ISO exists** ([download](https://alderlinux.dev/download/)).
+- **Nothing has run on real hardware.**
+
+The published image of 22 December 2026 (commit `220df3c7`):
+
+| | |
+| --- | --- |
+| Packages | 1,542 |
+| Size | 4.0 GB to download, in 92 layers; 8.3 GB unpacked |
+| KWin, GTK, libadwaita | 6.8.4, 4.24.2, 1.10.0 |
+| Kernel, bootc, Plasma Login Manager | 7.3.9, 1.17.1, 6.8.4 |
 
 ## What was learned on 10 December 2026
 
@@ -37,40 +46,37 @@ This is the Phase 0 recipe. What Phase 0 delivers from it is drawn in [`p0-1-pla
 
 Base image digest used on 9 December: `quay.io/fedora/fedora-bootc:45@sha256:ba4cc554293f3fb8846a0cbe469c85f434b2041d20ed49e9a2e38aec383491ae`. The digest used on 10 December was not recorded.
 
-## Lint warnings to clear in Phase 0
+## Lint warnings left
 
-Seen on the development build.
+`bootc container lint` on the published image of 22 December 2026: 11 checks passed, 1 skipped, 3 warnings.
 
 1. **Content in `/run` and `/tmp`** left by `dnf` and by packages' install scripts. Clean up in the same `RUN` step.
-2. **An `/etc/passwd` entry with no `sysusers.d` entry.** It came from the user baked into the development image. This recipe creates no user, so it should not appear; if a later step adds a system user, it needs a `sysusers.d` file.
-3. **Non-empty log files** (`/var/log/dnf5.log`). Clean up in the same step.
-4. **Content in `/var` without tmpfiles.d entries.** On a bootc system `/var` is machine state and is only populated from the image on first install. Two things matter here:
+2. **Non-empty log files** (`/var/log/dnf5.log`). Clean up in the same step.
+3. **Content in `/var` without tmpfiles.d entries.** On a bootc system `/var` is machine state and is only populated from the image on first install. Two things matter here:
    - `flatpak remote-add` writes the Flathub remote into `/var/lib/flatpak`. That works for a fresh install but will not update on existing machines. Ship the remote as a file under `/usr/share/flatpak/remotes.d/` instead.
    - Package-created directories under `/var/cache` and `/var/lib` need `tmpfiles.d` entries; Fedora's Atomic desktop images carry these, and their configuration is the thing to copy.
 
 ## Other known gaps
 
 - **Fedora branding** (#72). `fedora-release*` and `fedora-logos` are replaced by Fedora's `generic-release` and `generic-logos`, `plasma-lookandfeel-fedora` and Fedora's wallpaper are removed, and `os-release` is complete (`VERSION`, `IMAGE_ID`, `IMAGE_VERSION` = the build tag, `LOGO=alder-logo`, `SUPPORT_URL`). `image/check-branding.sh <image> [tag]` tests it (CI: the `drill` job). Left: GRUB's files are under `EFI/fedora` (the directory Fedora's signed shim expects). The login screen's wallpaper is Alder's (#1273): `usr/lib/plasmalogin/plasmalogin.conf.d/10-alder.conf` selects the image wallpaper plugin and the lock screen's rasterised `fen-dawn-lock.png`; seen in the dev VM, with the file bind-mounted over that directory ([before](../docs/evidence/first-boot/iso2/greeter-1273-before.png), [after](../docs/evidence/first-boot/iso2/greeter-1273-after.png)). The login screen's avatar, clock and card are still Plasma's (#58). The boot splash was not looked at in a VM; the boot menu was ([below](#getting-back-the-previous-system)).
-- **No Alder software and no Alder session yet.** The session this image offers is Plasma's. A session entry that starts KWin and the services without Plasma's shell is Phase 0's first gate, and it is added beside Plasma's, not in its place.
-- **The `/boot` fix** masks a systemd generator for the whole system. It is confirmed; it still needs narrowing to the one mount it is about.
-- **The filesystem.** The first drill ran on XFS. The development image and the drill now install on **btrfs**, and A → B → A passes there with a file in `/var/home` surviving both transitions (log: [`docs/evidence/phase0/drill-btrfs.log`](../docs/evidence/phase0/drill-btrfs.log), 10 December 2026, bootc 1.17.1). What `bootc install to-disk` makes, and what the installer still has to add, is in the [base image RFC](../docs/rfcs/2026-12-10-base-image-and-updates.md#disk-layout-btrfs-with-home-in-its-own-subvolume).
+- **The filesystem.** The first drill ran on XFS. The development image and the drill now install on **btrfs**, and A → B → A passes there with a file in `/var/home` surviving both transitions (log: [`docs/evidence/phase0/drill-btrfs.log`](../docs/evidence/phase0/drill-btrfs.log), 10 December 2026, bootc 1.17.1). The disk layout is in the [base image RFC](../docs/rfcs/2026-12-10-base-image-and-updates.md#disk-layout-btrfs-with-home-in-its-own-subvolume).
 - **Icons** (#1310). `Alder` is the default icon theme: its own glyphs and folders, then `Inherits=Adwaita,breeze,hicolor`. System Settings asks for `systemsettings`, which the theme draws with Alder's Settings tile. `image/check-icons.sh <image>` tests the index, the caches, the launchers' icons and every SVG Alder ships, and refuses a planted fault of each kind (CI: the `drill` job).
 - **The default apps.** Alder Terminal is the desk's terminal (#377; `/usr/bin/alder-terminal`, first in `/etc/xdg/xdg-terminals.list`, so `xdg-terminal-exec` opens it; built in the `terminal` stage); Bazaar, Chrome and VS Code are Flatpaks that `alder-flatpak-preinstall.service` installs after first boot (issues 138, 144). `image/check-apps.sh <image>` checks the wiring and the drill checks that they arrive. Groves is built into the image too (below). Not yet: Bazaar's curated page and `host-etc` override.
 - **The shell profile.** `rootfs/etc/profile.d/zz-alder-prompt.sh` gives interactive bash the mockups' prompt (`[user@alder dir]$` on the host, `[user@grove dir]$` in a grove), history settings, colour `ls` and `grep`, the title `<alder or grove>: <path>` and the OSC 7 and OSC 133 marks, and under VTE 0.78 or later VTE's terminal properties (`vte.shell.preexec`, `postexec=<status>`, `precmd`, which is how Alder Terminal learns a command's start, end and status; `vte.sh`'s own hooks are replaced, so nothing is sent twice); the user's `~/.bashrc` wins. Groves links it into each grove at enter time. `image/check-shell-profile.sh` tests it in a Fedora container (CI job `shell-profile`).
 - **Updates.** `bootc-fetch-apply-updates.timer` is masked because it applies and reboots by itself. Until `alder-update` (#153, #154), [`alder-update-stage.timer`](rootfs/usr/lib/systemd/system/alder-update-stage.timer) runs `bootc upgrade` five minutes after boot and then every six hours (#1312): it downloads and stages, never restarts, and the update applies at the next restart, with the previous image kept as the rollback. It does not download without a connection, on a metered one, on battery under 40%, for an origin that does not enforce signatures, or when the newest image is the one that was rolled back from. A notification says when an update waits. **To switch it off:** `sudo systemctl disable --now alder-update-stage.timer`. `image/check-update-stage.sh <image>` tests the reasons; the drill runs the timer, with a signed and an unsigned B.
 - **Who updates what.** The system image: `alder-update-stage.timer`, above. Flatpak apps and runtimes installed for the whole system: [`alder-flatpak-update.timer`](rootfs/usr/lib/systemd/system/alder-flatpak-update.timer) runs `flatpak update --system` 15 minutes after boot and then every six hours (#1361), skipping for the same three reasons about the connection and the battery (both source `rootfs/usr/libexec/alder-download-rules`). Nothing is shown; a running app is left running and has the update at its next start. Apps a person installs only for their own account (`--user`) are not covered. It goes when Bazaar is shown to update apps by itself (#140). **To switch it off:** `sudo systemctl disable --now alder-flatpak-update.timer`. Firmware: fwupd, which `fwupd-refresh.timer` keeps informed; installing it is the person's choice.
-- **Size.** About 4 GiB of packages on top of the base for the KDE group. Not measured for this recipe.
-- **NVIDIA, Secure Boot keys, disk encryption defaults, installer ISO**: not addressed here. See the [architecture](../docs/architecture.md).
+- **Size.** The published image is 4.0 GB to download ([Status](#status)). Nothing has been trimmed yet.
+- **Secure Boot.** No project key signs the NVIDIA and Broadcom `wl` modules yet ([below](#secure-boot)). The installer ISO and its disk encryption are in [`docs/installer-anaconda.md`](../docs/installer-anaconda.md).
 
 Each of these is an issue in the [Phase 0 milestone](https://github.com/alderlinux/alder/milestones).
 
 ## The release image and the development overlay
 
-The recipe has three stages: `build` (Rust, against Fedora's GTK), `base` (the OS) and `release` (`base` with the package manager removed as the last step, [#263](https://github.com/alderlinux/alder/issues/263)). `image/check-no-pkgmgr.sh <image>` tests the last one. `image/check-services.sh <image>` asserts that sshd is not enabled and lists the enabled sockets (#1248); the preset `00-alder.preset` keeps Fedora's `90-default.preset` from turning it back on.
+The recipe builds what Alder writes in stages of its own (`build`, `groves`, `editor`, `terminal`, `files`, `kmods`, `lockpaper`), assembles the OS in `base`, and ships `release` (`base` with the package manager removed as the last step, [#263](https://github.com/alderlinux/alder/issues/263)). `image/check-no-pkgmgr.sh <image>` tests the last one. `image/check-services.sh <image>` asserts that sshd is not enabled and lists the enabled sockets (#1248); the preset `00-alder.preset` keeps Fedora's `90-default.preset` from turning it back on.
 
 **The first sign-in is Alder's** (#1111). The greeter preselects the remembered session, else the first of its list, which puts files named `plasma*` first and sorts the rest by name. So the Plasma session, kept as a fallback, is shipped as `kde-plasma.desktop` with no translated names; `image/check-session-default.sh <image>` tests the rule. `PreselectedSession` stays unset: it would override every remembered choice.
 
-**Groves** is built into the image by a fourth stage, `groves`: it builds `apps/groves` and the `groves-*` crates from this tree with `cargo --locked` (the workspace's folders are copied whole, since Cargo loads every member), and installs under `/usr` (binary, desktop file, icon, metainfo, D-Bus service). It is not on Flathub (owner decision, 11 December 2026), runs unsandboxed and updates with the OS. `podman.socket` is enabled for every user (`systemctl --global`), and `user@.service` delegates `cpu` and `cpuset` (with `io`, `memory`, `pids`) to user sessions for Groves' stats and limits. `image/check-groves.sh <image>` tests it.
+**Groves** is built into the image by the `groves` stage: it builds `apps/groves` and the `groves-*` crates from this tree with `cargo --locked` (the workspace's folders are copied whole, since Cargo loads every member), and installs under `/usr` (binary, desktop file, icon, metainfo, D-Bus service). It is not on Flathub (owner decision, 11 December 2026), runs unsandboxed and updates with the OS. `podman.socket` is enabled for every user (`systemctl --global`), and `user@.service` delegates `cpu` and `cpuset` (with `io`, `memory`, `pids`) to user sessions for Groves' stats and limits. `image/check-groves.sh <image>` tests it.
 
 [`dev/`](dev/) is the **development overlay**, and it is kept apart on purpose: a user `alder` with password `alder`, an SSH server that accepts one developer key (generated into `image/output/vm/` by `vm/build.sh`; only the public half is baked in), autologin into the Alder session, Plasma's first-boot wizard switched off, the insecure local registry `10.0.2.2:5000` (QEMU's name for the host), and `gnome-calculator`. It is built on the `base` stage, so it keeps `dnf`. A release image cannot pick it up: the release `Containerfile` never names it, `.containerignore` keeps it out of the build context, and `image/check-release.sh` (CI job `release-image-clean`) fails if either stops being true or if dev material appears in `rootfs/`. `image/check-access.sh <image>` reads the built image for the access defaults (accounts, keys, enabled remote-access and sharing units, sudo, polkit, autologin, SELinux; its `--selftest` runs in the same CI job, and the drill runs it on the built release image, not in the VM, which boots this overlay); the review and its boot evidence are in [`docs/evidence/first-boot/access-defaults.md`](../docs/evidence/first-boot/access-defaults.md) (#1118).
 
@@ -83,7 +89,7 @@ podman build -t alder:dev -f image/Containerfile .
 podman run --rm alder:dev bootc container lint
 ```
 
-Neither command has been run on this file as it stands. The steps below are the ones that worked for the development image, with its names replaced; `output/` is ignored by git.
+To boot it, `image/vm/build.sh <tag>` builds the development image and [`vm/drill.sh`](vm/drill.sh) installs and drives it. By hand, the installer is run from the image itself; `output/` is ignored by git.
 
 ```sh
 mkdir -p image/output
@@ -96,7 +102,7 @@ sudo podman run --rm --privileged --pid=host --security-opt label=disable \
   -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v ./image/output:/output \
   alder:dev bootc install to-disk --via-loopback --generic-image --filesystem btrfs --karg=rootflags=compress=zstd:1 \
     --source-imgref oci:/output/alder-oci \
-    --target-imgref ghcr.io/alderlinux/alder:testing --skip-fetch-check \
+    --target-imgref registry.example.com/alder:dev \
     /output/alder.raw
 
 # Boot it. The firmware paths are Debian's and Ubuntu's; Fedora keeps them under /usr/share/edk2/ovmf.
@@ -108,19 +114,9 @@ qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 8G \
   -device virtio-vga -nic user,model=virtio-net-pci
 ```
 
-`--target-imgref` is where the installed system will look for updates. `--skip-fetch-check` is needed while nothing has been pushed there.
+`--target-imgref` is where the installed system will look for updates. `registry.example.com/alder:dev` is a placeholder: name a registry of your own. The installer does not try to fetch it unless `--run-fetch-check` is given (bootc 1.17.1).
 
-Not run yet, by anyone: the update and rollback inside the VM from a pushed image. CI does the pushing; see [Publishing](#publishing).
-
-```sh
-podman push alder:dev ghcr.io/alderlinux/alder:testing
-
-# inside the VM
-bootc status
-bootc upgrade        # stage B
-systemctl reboot
-bootc rollback       # back to A
-```
+Nothing is pushed to `ghcr.io/alderlinux/alder` by hand. Only CI moves `:testing`, and it signs with the workflow's identity and the release key ([Publishing](#publishing), [releases RFC](../docs/rfcs/2026-12-10-releases-and-signing.md)).
 
 ## Getting back the previous system
 
@@ -152,7 +148,7 @@ Why the names need help: ostree rewrites the menu only when the kernel, initramf
 - Drills of consecutive merges to `main` cancel each other, so a busy day can publish nothing: run the drill by hand on `main` (`gh workflow run "update drill" --ref main`, Actions tab) and its image is published the same way.
 - A failed or cancelled drill, a pull request, or a fork never reaches the registry: the workflow starts only from a successful drill on `main`, always runs main's copy of the file, and has no credential but its own `GITHUB_TOKEN` (`packages: write`). A commit that changes nothing the drill watches (documentation only) produces no image.
 
-**The package is private until the owner (or the #1117 inventory) says otherwise.** Making it public is one step, taken by hand: Package settings, Change visibility in the package's settings on GitHub (there is no API for it). Until then `podman pull ghcr.io/alderlinux/alder:testing` needs a login.
+**The package is public:** `podman pull ghcr.io/alderlinux/alder:testing` needs no login.
 
 ### Verifying an image
 

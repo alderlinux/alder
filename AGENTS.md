@@ -8,8 +8,9 @@ and login themes, the theme bridges, `alder-update`, Welcome, the installer's
 front end, and Alder's own apps under `apps/`: Groves, Files, Terminal, Editor,
 Monitor and Settings. Groves, the app for development environments, lives in
 [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves) and ships first.
-**Status: pre-alpha, Phase 0.** Nothing has been booted or run in a real
-session yet; say so wherever it matters.
+**Status: pre-alpha, Phase 0.** Built, installed, updated and rolled back in
+virtual machines; a public pre-alpha ISO exists; nothing has run on real
+hardware. Say so wherever it matters.
 
 Read first: [README.md](README.md), [docs/architecture.md](docs/architecture.md),
 [docs/roadmap.md](docs/roadmap.md), [docs/engineering.md](docs/engineering.md),
@@ -156,8 +157,8 @@ node tools/build-tokens.mjs         # after editing design/tokens.json
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these in
 lanes chosen by what a change affects, and one check, `gate`, passes when
-every lane passed or was skipped on purpose. All of them are blocking. The image recipe has not been built
-since its package set changed; say so until it has. Build output goes to ignored directories
+every lane passed or was skipped on purpose. All of them are blocking. CI builds the image on every change to it
+and runs the update drill in a VM. Build output goes to ignored directories
 (`target/`, `node_modules/`, `image/output/`). A debug build of the workspace
 is large; prefer `-p <crate>` while iterating.
 
