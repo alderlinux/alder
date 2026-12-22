@@ -143,7 +143,7 @@
   const full = svg => svg.replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%" ');
   const fen = mood => full(Alder.wallpaper(mood, 432, 270, 11));
   // Stands for a photograph of the person's own: drawn, so that no real picture is in the repository.
-  const ownArt = full(`<svg viewBox="0 0 160 100" xmlns="http://www.w3.org/2000/svg"><rect width="160" height="100" fill="#9CC3D5"/><circle cx="122" cy="26" r="11" fill="#F6E7C1"/><path d="M0 62 Q40 50 80 61 T160 58 V100 H0Z" fill="#3F7C92"/><path d="M0 78 Q45 70 90 79 T160 76 V100 H0Z" fill="#2B5D73"/><path d="M58 64 L58 30 L82 64Z" fill="#F4EFE6"/><path d="M55 64 L55 38 L40 64Z" fill="#D9664C"/><path d="M36 66 H86 L78 73 H45Z" fill="#33302C"/></svg>`);
+  const ownArt = full(`<svg viewBox="0 0 160 100" xmlns="http://www.w3.org/2000/svg"><rect width="160" height="100" style="fill:var(--info-soft)"/><circle cx="122" cy="26" r="11" style="fill:var(--grove-ochre)"/><path d="M0 62 Q40 50 80 61 T160 58 V100 H0Z" style="fill:var(--grove-fen)"/><path d="M0 78 Q45 70 90 79 T160 76 V100 H0Z" style="fill:var(--info)"/><path d="M58 64 L58 30 L82 64Z" style="fill:var(--knob)"/><path d="M55 64 L55 38 L40 64Z" style="fill:var(--grove-clay)"/><path d="M36 66 H86 L78 73 H45Z" style="fill:var(--grove-slate)"/></svg>`);
   const wpick = (on, art, label) => `<div class="pick ${on ? 'on' : ''}"><div class="pv">${art}</div><div class="cap">${radio(on)}<span>${label}</span></div></div>`;
   const wallpapers = (o = {}) => dlg(720, 'Wallpaper', `
     <div class="grp" style="margin-top:0"><h3>Fen</h3>
