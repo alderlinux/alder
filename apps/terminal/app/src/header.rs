@@ -2,7 +2,7 @@
 use alder_terminal_model::{Activity, Event, TabView};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
-use alder_view::{Chip, Dye, IconName};
+use alder_view::{Chip, Dye};
 use libadwaita::gtk::{self, Align, Orientation::Horizontal, pango, prelude::*};
 use std::rc::Rc;
 
@@ -21,9 +21,9 @@ pub struct Header {
     send: SendEvent,
 }
 
-pub(super) fn button(icon: &str, fallback: &str, name: &str, class: &str) -> gtk::Button {
+pub(super) fn button(icon: &str, name: &str, class: &str) -> gtk::Button {
     let button = gtk::Button::builder()
-        .child(&crate::menu::image(icon, fallback))
+        .child(&crate::menu::image(icon))
         .has_frame(false)
         .valign(Align::Center)
         .tooltip_text(name)
@@ -40,7 +40,7 @@ impl Header {
         bar.add_css_class("alder-header");
         bar.add_css_class("terminal-header");
         handle.set_child(Some(&bar));
-        let add = button("plus", "list-add", "New tab", "alder-tool");
+        let add = button("plus", "New tab", "alder-tool");
         let new = send.clone();
         add.connect_clicked(move |_| new(Event::NewDefaultTab));
         bar.append(&add);
@@ -56,18 +56,13 @@ impl Header {
                 .vscrollbar_policy(gtk::PolicyType::Never)
                 .build(),
         );
-        let search = button(
-            "search",
-            "system-search",
-            "Search in pane (Ctrl+Shift+F)",
-            "alder-tool",
-        );
+        let search = button("search", "Search in pane (Ctrl+Shift+F)", "alder-tool");
         let (pin, expand) = if quick {
             // `16f`: the tabs, then "keep it open", "fill the screen" and the menu; no window
             // controls, since F12 is what closes it.
-            let toggle = |icon, fallback, name| {
+            let toggle = |icon, name| {
                 let toggle = gtk::ToggleButton::builder()
-                    .child(&crate::menu::image(icon, fallback))
+                    .child(&crate::menu::image(icon))
                     .has_frame(false)
                     .valign(Align::Center)
                     .tooltip_text(name)
@@ -76,34 +71,29 @@ impl Header {
                 toggle.update_property(&[gtk::accessible::Property::Label(name)]);
                 toggle
             };
-            let pin = toggle("pin", "view-pin", "Keep it open");
-            let expand = toggle("maximize-2", "view-fullscreen", "Fill the screen");
+            let pin = toggle("pin", "Keep it open");
+            let expand = toggle("maximize-2", "Fill the screen");
             bar.append(&pin);
             bar.append(&expand);
-            let main_menu = button("menu", "open-menu", "Main menu", "alder-tool");
+            let main_menu = button("menu", "Main menu", "alder-tool");
             main_menu.set_sensitive(false);
             bar.append(&main_menu);
             (Some(pin), Some(expand))
         } else {
             bar.append(&search);
-            let main_menu = button("menu", "open-menu", "Main menu", "alder-tool");
+            let main_menu = button("menu", "Main menu", "alder-tool");
             main_menu.set_sensitive(false);
             bar.append(&main_menu);
             let rule = gtk::Box::new(Horizontal, 0);
             rule.add_css_class("alder-rule");
             rule.set_valign(Align::Center);
             bar.append(&rule);
-            for (glyph, fallback, name, action) in [
-                ("minus", "window-minimize", "Minimise", "window.minimize"),
-                (
-                    "square",
-                    "window-maximize",
-                    "Maximise or restore",
-                    "window.toggle-maximized",
-                ),
-                ("x", "window-close", "Close window", "window.close"),
+            for (glyph, name, action) in [
+                ("minus", "Minimise", "window.minimize"),
+                ("square", "Maximise or restore", "window.toggle-maximized"),
+                ("x", "Close window", "window.close"),
             ] {
-                let control = button(glyph, fallback, name, "alder-wc");
+                let control = button(glyph, name, "alder-wc");
                 control.set_action_name(Some(action));
                 bar.append(&control);
             }
@@ -150,22 +140,6 @@ impl Header {
     }
 }
 
-pub(super) fn target_chip(chip: &Chip, widget: &gtk::Widget) -> gtk::Widget {
-    // The kit draws a grove's monogram inside its chip. Adwaita spells the host
-    // lock differently from the design icon set.
-    let mut target = chip.clone();
-    if let Chip::Tag {
-        icon: Some(icon), ..
-    } = &mut target
-        && icon.as_str() == "lock"
-        && !gtk::IconTheme::for_display(&widget.display()).has_icon("lock-symbolic")
-        && let Ok(lock) = IconName::new("system-lock-screen")
-    {
-        *icon = lock;
-    }
-    widgets::chip(&target)
-}
-
 fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
     let item = gtk::Overlay::new();
     item.set_hexpand(false);
@@ -183,7 +157,7 @@ fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
     let focus = send.clone();
     select.connect_clicked(move |_| focus(Event::FocusTab(id)));
     let content = gtk::Box::new(Horizontal, 0);
-    content.append(&target_chip(&tab.target, item.upcast_ref()));
+    content.append(&widgets::chip(&tab.target));
     let title = gtk::Label::builder()
         .label(tab.title.as_str())
         .single_line_mode(true)
@@ -195,7 +169,7 @@ fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
     title.add_css_class("session-title");
     content.append(&title);
     if tab.activity == Activity::Finished {
-        let check = crate::menu::image("check", "object-select");
+        let check = crate::menu::image("check");
         check.add_css_class("finished");
         check.set_valign(Align::Center);
         check.set_tooltip_text(Some("Command finished"));
@@ -203,7 +177,7 @@ fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
     } else if tab.panes.len() > 1 && (tab.current || tab.activity == Activity::Quiet) {
         let count = gtk::Box::new(Horizontal, 0);
         count.add_css_class("pane-count");
-        count.append(&crate::menu::image("columns-2", "view-dual"));
+        count.append(&crate::menu::image("columns-2"));
         count.append(&gtk::Label::new(Some(&tab.panes.len().to_string())));
         content.append(&count);
     } else if tab.activity != Activity::Quiet {
@@ -224,7 +198,7 @@ fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
         line.set_valign(Align::End);
         line.set_can_target(false);
         item.add_overlay(&line);
-        let close = button("x", "window-close", "Close tab", "alder-tool");
+        let close = button("x", "Close tab", "alder-tool");
         close.add_css_class("close-tab");
         let send = send.clone();
         close.connect_clicked(move |_| send(Event::CloseTab(id)));

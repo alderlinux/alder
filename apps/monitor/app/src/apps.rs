@@ -7,7 +7,7 @@ use alder_monitor_model::{
 };
 use alder_proc::{GroupKey, GroveKey};
 use alder_ui::widgets;
-use alder_view::{IconName, Lead, TableRow, ViewError};
+use alder_view::{TableRow, ViewError};
 use libadwaita::{gtk, prelude::*};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
@@ -296,14 +296,7 @@ impl Group {
         } else {
             "chevron-right"
         })?);
-        let mut parent = group.row.clone();
-        if let Lead::App(name) = &mut parent.lead {
-            match name.as_str() {
-                "chrome" => *name = IconName::new("web")?,
-                "vscode" => *name = IconName::new("code")?,
-                _ => (),
-            }
-        }
+        let parent = group.row.clone();
         let usage = widgets::usage_row(&parent, false);
         usage.set_hexpand(true);
         head.append(&usage);

@@ -316,6 +316,12 @@ fn present(app: &adw::Application, options: &Options, active: &Session, door: Op
     }
     #[cfg(feature = "fixture")]
     alder_ui::widgets::register_dev_icons();
+    // From a build tree the app's own tile is not installed yet.
+    #[cfg(feature = "fixture")]
+    if let Some(display) = adw::gtk::gdk::Display::default() {
+        adw::gtk::IconTheme::for_display(&display)
+            .add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../data/icons"));
+    }
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Files")

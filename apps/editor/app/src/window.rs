@@ -989,7 +989,7 @@ fn state_tabs(state: &State) -> Vec<Tab> {
 fn newer_banner(count: usize) -> Option<Banner> {
     (count > 0).then(|| Banner {
         tone: Tone::Info,
-        icon: IconName::new("document-edit").ok(),
+        icon: IconName::new("history").ok(),
         title: Text::new(format!(
             "{count} document{} kept for a newer Editor",
             if count == 1 { " is" } else { "s are" }
@@ -1009,11 +1009,10 @@ fn banner_for(strip: &model::Strip, read_only: bool) -> Option<Banner> {
             Label::new(text).ok()?,
         ))
     };
-    let icon = IconName::new("document-edit").ok();
     if read_only {
         return Some(Banner {
             tone: Tone::Info,
-            icon,
+            icon: IconName::new("languages").ok(),
             title: Text::new(format!("{} is not valid UTF-8", strip.name.as_str())),
             detail: Some(Text::new(
                 "Opened read-only so nothing is damaged. Choosing an encoding is not available yet.",
@@ -1026,7 +1025,7 @@ fn banner_for(strip: &model::Strip, read_only: bool) -> Option<Banner> {
     }
     Some(Banner {
         tone: Tone::Info,
-        icon,
+        icon: IconName::new("refresh-ccw").ok(),
         title: Text::new(format!(
             "{} changed on disk while you were editing it",
             strip.name.as_str()
