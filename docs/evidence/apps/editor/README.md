@@ -1,5 +1,16 @@
 # Editor
 
+## A save that failed (#1337)
+
+| Fixture | Headless GTK window, 1300 × 828 | Mockup |
+| --- | --- | --- |
+| `save-failed`, light | [Light](save-failed-light.png) | [17p-editor-save-failed.png](../../../../design/mockups/17p-editor-save-failed.png) |
+| `save-failed`, warm charcoal | [Dark](save-failed-dark.png) | [17p-editor-save-failed.png](../../../../design/mockups/17p-editor-save-failed.png) (structure; the reference is light) |
+
+Differences from the drawing: the strip has no folder breadcrumb (“Trips /”) outside a grove; the drive chip is the fixture's, and a real window does not yet classify a drive, so it shows the file name alone. The other differences of the [Lisbon comparison](#native-markdown-preview-385) apply.
+
+In Fedora 45 headless Sway, with a `tmpfs` at `/run/media/tester/Stick` as the drive: text typed with it mounted was saved; after `umount -l` and more typing the tab, banner and strip warned and a draft was kept; after `kill -9` and a restart they warned again; mounting a fresh `tmpfs` with the old file wrote the text without an edit, and the warning and the draft went. “Save a copy in Documents” (virtual pointer) wrote the text there and cleared the warning; “Save as…” opened the chooser with the file's name. No physical drive, no portal chooser and no installed session were used.
+
 ## Quick open (#391, partial)
 
 | Fixture | Headless GTK window, 1300 × 828 | Mockup |

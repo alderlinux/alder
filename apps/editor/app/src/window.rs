@@ -228,6 +228,14 @@ fn build(
             .into_iter()
             .zip(options.fixture_text.map(str::to_owned)),
     );
+    #[cfg(feature = "fixture")]
+    if let (Some((why, unsaved)), Some(id), Some(text)) =
+        (&options.failed, state.current(), options.fixture_text)
+    {
+        let kept = text.lines().count().saturating_sub(*unsaved);
+        let saved: Vec<_> = text.lines().take(kept).collect();
+        persist.pretend_failed(id, why.clone(), &saved.join("\n"));
+    }
     let driver = Rc::new(Window {
         handoff: handoff(options),
         fs: RefCell::new(fs),
@@ -436,6 +444,10 @@ impl Window {
     /// What is left of an outcome needs the window.
     fn finish(self: &Rc<Self>, mut state: State, out: Outcome) -> (State, Vec<String>) {
         let mut messages = out.messages;
+        // A watch does not outlive its place: the next save that lands watches again.
+        self.watches
+            .borrow_mut()
+            .retain(|id| !out.lost.contains(&id));
         for (id, path) in out.saved {
             self.watch(id, &path);
         }
@@ -472,7 +484,10 @@ impl Window {
             &|id| self.text_of(id),
             clock(),
         );
-        let changed = !out.saved.is_empty() || !out.messages.is_empty() || !out.rest.is_empty();
+        let changed = !out.saved.is_empty()
+            || !out.lost.is_empty()
+            || !out.messages.is_empty()
+            || !out.rest.is_empty();
         let (state, messages) = self.finish(state, out);
         self.persist
             .borrow_mut()
@@ -722,11 +737,40 @@ impl Window {
         );
     }
 
-    /// Save as, for a document that has no file yet.
+    /// The banner's offer: the document moves to a new file in Documents. Nothing there is
+    /// replaced, and the file that could not be written is left as it is.
+    fn save_copy(self: &Rc<Self>, id: DocumentId, name: &str) {
+        let folder = glib::user_special_dir(glib::UserDirectory::Documents)
+            .unwrap_or_else(|| glib::home_dir().join("Documents"));
+        let file = std::fs::create_dir_all(&folder)
+            .map_err(|e| e.to_string())
+            .and_then(|()| files::real_path(&folder))
+            .and_then(|folder| files::free_name(&*self.fs.borrow(), &folder, name));
+        match file {
+            Ok(path) => self.sender()(Event::SaveAs(
+                id,
+                model::File {
+                    path,
+                    location: None,
+                },
+            )),
+            Err(error) => self.messages.add_toast(adw::Toast::new(&format!(
+                "Could not use Documents: {error}."
+            ))),
+        }
+    }
+
+    /// Save as: for a document with no file yet, or one whose file cannot be written.
     fn choose_destination(self: &Rc<Self>, id: DocumentId) {
         let dialog = gtk::FileDialog::new();
         dialog.set_title("Save as");
-        dialog.set_initial_name(Some("Untitled.txt"));
+        let name = self
+            .persist
+            .borrow()
+            .docs
+            .get(&id)
+            .and_then(|m| m.path.as_ref()?.name().map(|n| n.as_str().to_owned()));
+        dialog.set_initial_name(Some(name.as_deref().unwrap_or("Untitled.txt")));
         let weak = Rc::downgrade(self);
         dialog.save(
             self.parent().as_ref(),
@@ -762,6 +806,21 @@ impl Window {
             let read_only = self.read_only(id);
             banner_for(strip, read_only).map(|b| (id, b))
         }) else {
+            if let Some((id, strip)) = current
+                && let Some(banner) = self.persist.borrow().failed_banner(
+                    &self.state.borrow(),
+                    id,
+                    strip.name.as_str(),
+                    // Before the page is built, its text is the one it will be seeded with.
+                    &self
+                        .text_of(id)
+                        .or_else(|| self.seeds.borrow().get(&id).cloned())
+                        .unwrap_or_default(),
+                )
+            {
+                self.show_failed(id, strip.name.as_str(), &banner);
+                return;
+            }
             if let Some(banner) = newer_banner(self.newer) {
                 self.banner.append(&widgets::banner(&banner, |_| ()));
                 self.banner.set_visible(!self.focus.active());
@@ -775,6 +834,20 @@ impl Window {
         self.banner.append(&widgets::banner(&view, move |action| {
             if action.as_str() == "overwrite" {
                 send(Event::Overwrite(id));
+            }
+        }));
+        self.banner.set_visible(!self.focus.active());
+    }
+
+    fn show_failed(self: &Rc<Self>, id: DocumentId, name: &str, banner: &Banner) {
+        let weak = Rc::downgrade(self);
+        let name = name.to_owned();
+        self.banner.append(&widgets::banner(banner, move |action| {
+            let Some(ui) = weak.upgrade() else { return };
+            match action.as_str() {
+                model::failed::SAVE_AS => ui.choose_destination(id),
+                model::failed::SAVE_COPY => ui.save_copy(id, &name),
+                _ => (),
             }
         }));
         self.banner.set_visible(!self.focus.active());

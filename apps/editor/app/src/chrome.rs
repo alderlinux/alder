@@ -223,8 +223,11 @@ impl Tabs {
             content.add_css_class("tab-label");
             if let Some(grove) = &tab.grove {
                 content.append(&widgets::chip(grove));
-            } else {
+            } else if !tab.failed {
                 content.append(&image("file-text"));
+            }
+            if tab.failed {
+                content.prepend(&image("triangle-alert"));
             }
             content.append(&gtk::Label::new(Some(label)));
             if tab.status != SaveState::Saved {
@@ -232,8 +235,11 @@ impl Tabs {
                 dot.set_valign(Align::Center);
                 dot.add_css_class("unsaved");
                 content.append(&dot);
-                select
-                    .update_property(&[gtk::accessible::Property::Description("Unsaved changes")]);
+                select.update_property(&[gtk::accessible::Property::Description(if tab.failed {
+                    "Could not be saved"
+                } else {
+                    "Unsaved changes"
+                })]);
             }
             select.set_child(Some(&content));
             let send = dispatch.clone();
@@ -314,10 +320,19 @@ pub fn strip(
     }
     let state = gtk::Label::new(Some(save_status(strip)));
     state.add_css_class("save-state");
+    if strip.failed {
+        let warning = image("circle-alert");
+        warning.add_css_class("save-failed");
+        row.append(&warning);
+        state.add_css_class("save-failed");
+    }
     row.append(&state);
 }
 
 pub fn save_status(strip: &Strip) -> &'static str {
+    if strip.failed {
+        return "Not saved";
+    }
     match strip.status {
         SaveState::Saved if strip.untitled => "New",
         SaveState::Saved => "Saved",
@@ -425,6 +440,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .editor-strip .position {{ margin: 0 {space}px; }}
 .editor-strip .saved {{ color: @alder-ok; }}
 .editor-strip .save-state {{ color: @alder-ink-2; }}
+.editor-strip .save-failed {{ color: @alder-danger-text; font-weight: bold; }}
 .editor-source, .editor-side, .editor-find {{ --editor-font-mono: "{mono}", monospace; }}
 .editor-source, .editor-source * {{ font-family: var(--editor-font-mono); font-size: {size}px; }}
 .editor-focus, .editor-focus .alder-header {{ background: {paper}; }}

@@ -608,6 +608,7 @@ impl TapeHistory {
                 save_as_you_type: version.is_multiple_of(2),
                 keep_untitled: true,
             }),
+            22 => Event::Returned(id, stamp),
             _ => unreachable!("tape operation outside the generator range"),
         }
     }
@@ -639,6 +640,7 @@ impl TapeHistory {
             | Event::Overwrite(id)
             | Event::Reload(id)
             | Event::Due(id)
+            | Event::Returned(id, _)
             | Event::Discard(id) => !before.docs.contains_key(&id),
         }
     }
@@ -746,6 +748,20 @@ impl TapeHistory {
             prop_assert!(after.docs.contains_key(&id));
         }
         for (&id, doc) in &after.docs {
+            // The warning starts with a failed write and ends only when the file holds what
+            // the person sees or chose.
+            if let Some(old) = before.docs.get(&id) {
+                if !old.failed && doc.failed {
+                    prop_assert!(matches!(event, Event::SaveFailed(t, _) if *t == id));
+                }
+                if old.failed && !doc.failed {
+                    prop_assert!(
+                        matches!(event, Event::Saved(t, ..) | Event::Reloaded(t, ..) if *t == id),
+                        "{:?} cleared the warning",
+                        event
+                    );
+                }
+            }
             // A simultaneous close may also have a Keep, but never a second Write.
             let pending = self.writes.get(&id).copied();
             prop_assert_eq!(doc.writing.as_ref().map(|p| p.request), pending);
@@ -897,7 +913,7 @@ proptest! {
     #[test]
     fn ed1_no_edit_closed_away(
         from_fixture in any::<bool>(),
-        tape in prop::collection::vec((0..22u8, any::<usize>(), 0..5u8, 0..4u8), 1..96),
+        tape in prop::collection::vec((0..23u8, any::<usize>(), 0..5u8, 0..4u8), 1..96),
     ) {
         let mut state = if from_fixture { fixtures::lisbon().unwrap().0 } else { State::default() };
         let mut history = TapeHistory::default();
@@ -990,6 +1006,7 @@ fn a_due_document_is_saved_when_it_can_be_and_drafted_when_it_cannot() {
             origin: Origin::File(file, base),
             disk: None,
             conflicted: true,
+            failed: true,
         }),
     )
     .0;
@@ -1009,10 +1026,56 @@ fn restored_untitled_numbers_are_not_reused() {
             origin: Origin::Untitled(UntitledNumber::new(n).unwrap()),
             disk: None,
             conflicted: false,
+            failed: false,
         })
     };
     let state = step(State::default(), restore(3)).0;
     let state = step(state, restore(2)).0;
     let state = step(state, Event::NewUntitled).0;
     assert_eq!(state.untitled_number(state.current().unwrap()), Some(4));
+}
+
+#[test]
+fn a_failed_save_warns_until_one_lands_and_a_returned_place_takes_the_write() {
+    let (state, id, file, base) = edited_lisbon();
+    let (state, write) = start_write(state, Event::Due(id));
+    let (state, command) = step(state, Event::SaveFailed(id, write));
+    assert!(matches!(command, Command::Keep(..)));
+    assert!(state.save_failed(id));
+    assert_eq!(state.draft_reason(id), Some(drafts::Reason::SaveFailed));
+    // Typing on does not clear it, and neither does the retry in flight.
+    let state = step(state, Event::TextChanged(id)).0;
+    assert!(state.save_failed(id));
+    // A remounted drive numbers the same file afresh: the retry writes against the new stamp.
+    let state = step(state, Event::Returned(id, stamp(7))).0;
+    let (
+        state,
+        Command::Write {
+            request, expected, ..
+        },
+    ) = step(state, Event::Due(id))
+    else {
+        panic!("expected the retry to write")
+    };
+    assert_eq!(expected, Some(stamp(7)));
+    assert!(state.save_failed(id));
+    let state = step(state, Event::Saved(id, request, stamp(8))).0;
+    assert!(!state.save_failed(id));
+    // Without a failure, `Returned` changes nothing.
+    assert_eq!(step(state.clone(), Event::Returned(id, stamp(9))).0, state);
+    // A failed Save As elsewhere says nothing about this file.
+    let (state, write) = start_write(state, Event::SaveAs(id, tape_file(1)));
+    assert!(!step(state, Event::SaveFailed(id, write)).0.save_failed(id));
+    // Restored after a restart, still warning.
+    let state = step(
+        State::default(),
+        Event::Restore(Restore {
+            origin: Origin::File(file, base),
+            disk: Some(base),
+            conflicted: false,
+            failed: true,
+        }),
+    )
+    .0;
+    assert!(state.save_failed(state.current().unwrap()));
 }
