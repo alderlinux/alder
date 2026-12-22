@@ -388,6 +388,15 @@ ARG ALDER_BUILD=dev
 RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build \
     && echo "IMAGE_VERSION=${ALDER_BUILD}" >> /usr/lib/os-release
 
+# The first sign-in is Alder's (#1111). Plasma Login Manager 6.8.4 preselects the remembered
+# session, else row 0, and sorts files named plasma* before all others, then by name. Its one
+# setting (PreselectedSession) would override every remembered choice, so it stays unset. The Plasma
+# session stays selectable as a fallback under a file name that does not start with "plasma"; its
+# translated names go, so "Alder" sorts before "Plasma" in every locale. mv fails the build if the
+# upstream file moves. image/check-session-default.sh is the test.
+RUN d=/usr/share/wayland-sessions; \
+    mv "$d/plasma.desktop" "$d/kde-plasma.desktop" && sed -i '/^Name\[/d' "$d/kde-plasma.desktop"
+
 # No user is created here. Plasma's first-boot setup makes one; a test VM gets one from the
 # development overlay (image/dev/), never from this recipe.
 
