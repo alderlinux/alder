@@ -2,9 +2,7 @@
 use alder_monitor_model::apps::cores;
 use alder_monitor_model::{Consumer, Detail, GroveView, Laptop, MemoryUse, OverviewView};
 use alder_ui::widgets::{self, MonogramSize};
-use alder_view::{
-    Chip, Figure, IconName, Label, Lead, Level, Meter, RowId, Text, UsageRow, ViewError,
-};
+use alder_view::{Chip, Figure, Label, Level, Meter, RowId, Text, UsageRow, ViewError};
 use libadwaita::{gtk, prelude::*};
 
 use crate::overview::{column, count, icon, label, line, quota, temperature};
@@ -54,15 +52,6 @@ fn detail(view: &Detail) -> Option<Text> {
 }
 
 fn usage(index: usize, row: &Consumer) -> Result<UsageRow, ViewError> {
-    let mut lead = row.lead.clone();
-    // The design's app artwork is named by role rather than vendor.
-    if let Lead::App(name) = &mut lead {
-        match name.as_str() {
-            "chrome" => *name = IconName::new("web")?,
-            "vscode" => *name = IconName::new("code")?,
-            _ => {}
-        }
-    }
     // An absent reading must not shift the other figure into the wrong column.
     let [processor, memory] = [&row.processor, &row.memory].map(|v| {
         v.clone().unwrap_or_else(|| Figure {
@@ -81,7 +70,7 @@ fn usage(index: usize, row: &Consumer) -> Result<UsageRow, ViewError> {
     ))?;
     Ok(UsageRow {
         id: RowId::new(format!("consumer-{index}"))?,
-        lead,
+        lead: row.lead.clone(),
         title: row.title.clone(),
         chip: row.chip.clone(),
         detail,

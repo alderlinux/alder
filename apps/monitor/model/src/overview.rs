@@ -9,7 +9,7 @@ use alder_domain::{
 use alder_proc::machine::{Megahertz, Millidegrees};
 use alder_proc::{Bytes, BytesPerSec, Command, GroupKey, GroveKey, ProcError};
 use alder_view::{
-    Brand, Chart, IconName, Label, Lead, Line, Permille, Row, RowId, Section, Segment,
+    AppIconName, Brand, Chart, IconName, Label, Lead, Line, Permille, Row, RowId, Section, Segment,
     SegmentedMeter, Series, SeriesSlot, Sidebar, Text, Tint, Trailing, ViewError,
 };
 
@@ -534,7 +534,7 @@ impl Readings {
         Sidebar::new(
             Label::new("Monitor")?,
             Some(Brand {
-                icon: IconName::new("monitor")?,
+                app: AppIconName::new("dev.alderlinux.Monitor")?,
                 title: Text::new("Monitor"),
             }),
             vec![
