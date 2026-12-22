@@ -178,6 +178,29 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/files/data/icons/hicolor/scalable/apps/*.svg \
     && sed -i 's|^Exec=alder-files|Exec=/usr/bin/alder-files|' /out/usr/share/dbus-1/services/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service
 
+# ---- Stage 1g: Settings -------------------------------------------------------------------------
+# Alder Settings (#283, #1403) is what every "settings" control opens. It asks KDE's modules, which
+# stay installed, for the pages Alder has not written.
+FROM fedora AS settings
+RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel \
+      wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel \
+    && dnf clean all
+COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
+COPY crates /src/crates
+COPY tools /src/tools
+COPY apps /src/apps
+COPY design /src/design
+WORKDIR /src
+ENV CARGO_HOME=/cargo-home
+RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
+    find /src/crates /src/apps -type f -exec touch {} + \
+    && cargo build --release --locked -j8 -p alder-settings \
+    && install -Dm755 target/release/alder-settings /out/usr/bin/alder-settings \
+    && install -Dm644 apps/settings/data/dev.alderlinux.Settings.desktop /out/usr/share/applications/dev.alderlinux.Settings.desktop \
+    && install -Dm644 apps/settings/data/dev.alderlinux.Settings.service /out/usr/share/dbus-1/services/dev.alderlinux.Settings.service \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/settings/data/icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-settings|Exec=/usr/bin/alder-settings|' /out/usr/share/dbus-1/services/dev.alderlinux.Settings.service
+
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
@@ -331,9 +354,10 @@ RUN set -e; fedora=$(rpm -E %fedora); \
 # KDE packages that stay for what they do, not for their launchers, are hidden from every
 # launcher (the shell's search, the grid and any other app list) with NoDisplay. The emoji picker
 # and the font viewer and installer are covered by GNOME's Characters and Fonts (#281).
-# KDE System Settings itself stays: it is the Settings app until Alder Settings exists, so it
-# loses its OnlyShowIn=KDE (the Alder session's desktop is "Alder").
-RUN for f in kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.kfontview org.kde.kfontinst; do \
+# KDE System Settings stays installed, hidden: Alder Settings is the Settings app, and opens KDE's
+# modules for the pages it has not written (#1403). It loses OnlyShowIn=KDE so that a person's own
+# pin of it still works (the Alder session's desktop is "Alder").
+RUN for f in systemsettings kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.kfontview org.kde.kfontinst; do \
       d=/usr/share/applications/$f.desktop; \
       test -f "$d" || continue; \
       sed -i '/^NoDisplay=/d; /^\[Desktop Entry\]/a NoDisplay=true' "$d"; \
@@ -372,6 +396,7 @@ COPY --from=groves /out/ /
 COPY --from=editor /out/ /
 COPY --from=files /out/ /
 COPY --from=terminal /out/ /
+COPY --from=settings /out/ /
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
 # Licence notices that travel with Alder's binaries (#1193): Alder's LICENSE, Lucide's, Fraunces' (OFL) and the

@@ -115,6 +115,29 @@ impl SettingsPage {
     }
 }
 
+/// The page of Settings that stands where the KDE module `module` stood (#1403), for a caller
+/// that knows modules. `None`: Settings has no page for it, and the module still opens itself.
+pub fn settings_page_for(module: &str) -> Option<SettingsPage> {
+    let page = match module {
+        "kcm_networkmanagement" => "network",
+        "kcm_bluetooth" => "bluetooth",
+        "kcm_kscreen" => "displays",
+        "kcm_pulseaudio" => "sound",
+        "kcm_powerdevilprofilesconfig" => "power",
+        "kcm_colors" => "appearance",
+        "kcm_notifications" => "notifications",
+        "kcm_kwinoptions" => "windows",
+        "kcm_keyboard" => "keyboard",
+        "kcm_mouse" | "kcm_touchpad" => "mouse",
+        "kcm_componentchooser" => "apps",
+        "kcm_screenlocker" => "privacy",
+        "kcm_users" => "accounts",
+        "kcm_about-distro" => "about",
+        _ => return None,
+    };
+    SettingsPage::parse(page)
+}
+
 /// What Files is asked to do.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FilesDoor {

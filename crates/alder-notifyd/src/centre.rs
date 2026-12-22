@@ -86,7 +86,7 @@ fn facts(m: Month) -> Facts {
 
 fn open_notification_settings() {
     let launcher = alder_apps_gio::GioLauncher::new(alder_ui::activation_token);
-    let page = Launch::Activate(AppId::new("kcm_notifications"));
+    let page = Launch::settings_for("kcm_notifications");
     if let Err(e) = launcher.launch(&page) {
         tracing::warn!(error = %e, "could not open the notification settings");
     }

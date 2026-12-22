@@ -157,22 +157,19 @@ fn glyph(name: &IconName, px: i32) -> gtk::Image {
     image
 }
 
-/// The app a control opens: the Settings app for the gear, a settings page for a tile's arrow.
-fn settings_target(page: &str) -> &str {
-    if page.is_empty() {
-        "systemsettings"
-    } else {
-        page
-    }
+/// What a control opens: Settings at Appearance for the gear (no page), and for a tile's arrow
+/// or a menu's "settings" line the page that stands for its module.
+fn settings_target(page: &str) -> Launch {
+    Launch::settings_for(if page.is_empty() { "kcm_colors" } else { page })
 }
 
 /// Ask `launcher` for the page. Every attempt is logged, and so is every failure: a control that
 /// does nothing must say why (#713).
 fn open_with(launcher: &dyn Launcher, page: &str) {
-    let id = settings_target(page);
-    tracing::info!("opening {id}");
-    if let Err(e) = launcher.launch(&Launch::Activate(AppId::new(id))) {
-        tracing::warn!("opening {id} failed: {e}");
+    let target = settings_target(page);
+    tracing::info!("opening {target:?}");
+    if let Err(e) = launcher.launch(&target) {
+        tracing::warn!("opening {target:?} failed: {e}");
     }
 }
 
@@ -1001,16 +998,32 @@ mod tests {
     use super::*;
     use alder_apps::open::{FakeLauncher, LaunchError};
 
+    fn page(name: &str) -> Launch {
+        match alder_apps::door::SettingsPage::parse(name) {
+            Some(name) => Launch::Door(alder_apps::door::Door::Settings(name)),
+            None => panic!("{name} is not a page name"),
+        }
+    }
+
     #[test]
     fn the_gear_opens_settings_and_an_arrow_opens_its_page() {
         let l = FakeLauncher::new();
-        open_with(&l, "");
-        open_with(&l, "kcm_pulseaudio");
+        for module in [
+            "",
+            "kcm_networkmanagement",
+            "kcm_pulseaudio",
+            "kcm_nightlight",
+        ] {
+            open_with(&l, module);
+        }
         assert_eq!(
             l.launched(),
             vec![
-                Launch::Activate(AppId::new("systemsettings")),
-                Launch::Activate(AppId::new("kcm_pulseaudio")),
+                page("appearance"),
+                page("network"),
+                page("sound"),
+                // Settings has no page for night light.
+                Launch::Activate(AppId::new("kcm_nightlight")),
             ]
         );
     }
@@ -1018,7 +1031,9 @@ mod tests {
     #[test]
     fn a_launch_that_fails_does_not_panic_or_stop_the_next() {
         let l = FakeLauncher::new();
-        l.fail_next(LaunchError::NotInstalled(AppId::new("systemsettings")));
+        l.fail_next(LaunchError::NotInstalled(AppId::new(
+            "dev.alderlinux.Settings",
+        )));
         open_with(&l, "");
         open_with(&l, "");
         assert_eq!(l.launched().len(), 1);

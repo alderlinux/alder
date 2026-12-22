@@ -819,7 +819,7 @@ fn the_desks_pins_default_to_what_the_shell_pins_today() {
             Value::text("dev.alderlinux.Files"),
             Value::text("dev.alderlinux.Terminal"),
             Value::text("dev.alderlinux.Editor"),
-            Value::text("systemsettings"),
+            Value::text("dev.alderlinux.Settings"),
         ]
     );
     // A pins list the user wrote replaces the defaults whole.

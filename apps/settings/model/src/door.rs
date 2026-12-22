@@ -41,10 +41,10 @@ pub fn read(args: &[OsString]) -> Result<Event, Refused> {
 
 #[cfg(test)]
 mod tests {
-    use alder_apps::door::SettingsPage;
+    use alder_apps::door::{SettingsPage, settings_page_for};
 
     use super::*;
-    use crate::{Body, State, step, view};
+    use crate::{Body, Home, State, step, view};
 
     fn args(list: &[&str]) -> Vec<OsString> {
         list.iter().map(OsString::from).collect()
@@ -66,6 +66,22 @@ mod tests {
             if let Some(name) = name {
                 let sent = Door::Settings(name).to_args();
                 assert_eq!(read(&sent), Ok(Event::Select(page)));
+            }
+        }
+    }
+
+    #[test]
+    fn every_module_a_page_falls_back_to_leads_callers_to_that_page() {
+        for page in Page::GROUPS.into_iter().flatten().copied() {
+            if let Home::Module(modules) = page.home() {
+                for module in modules.split(' ') {
+                    let name = settings_page_for(module);
+                    assert_eq!(
+                        name.as_ref().map(SettingsPage::as_str),
+                        Some(page.id()),
+                        "{module}"
+                    );
+                }
             }
         }
     }

@@ -803,7 +803,7 @@ pub fn ask(what: &str, value: &str) -> Result<(), String> {
 
 /// Open Settings, for the notification's action.
 pub fn open_settings() {
-    background("systemsettings", &["kcm_colors"]);
+    background("alder-settings", &["--page", "appearance"]);
 }
 
 #[cfg(test)]
