@@ -26,3 +26,9 @@ left or right Alt, pressed quickly or held, with either key released first. QEMU
 alt-print` (also `alt-sysrq`, `alt_r-print`) saved none: reading `/dev/input`, only Alt arrives.
 The kernel keeps Alt+SysRq to itself while it is held and passes it on at release, and `sendkey`
 releases both keys at once. The drill now presses Alt+Print. Not run: a physical keyboard.
+
+The drill's first run found a second way to lose the keys. On a loaded host KWin answered the
+registration later than the two seconds the service waits, it did not try again, and `Print` and
+`Alt+Print` did nothing for the whole session. The service now tries again every five seconds.
+Checked in the VM with KWin stopped (`SIGSTOP`) while the service restarted: the old binary saved
+no picture afterwards, the new one did.
