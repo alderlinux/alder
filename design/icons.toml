@@ -34,7 +34,7 @@ names = ["alder-mark"]
 [categories]
 names = [
   "app-window", "box", "boxes", "calculator", "container", "globe", "hammer",
-  "keyboard", "languages", "layers", "notebook-pen", "mouse", "package", "palette", "rocket", "server",
+  "keyboard", "languages", "layers", "notebook-pen", "package", "palette", "rocket", "server",
   "shield", "shopping-bag", "square-terminal", "terminal", "user", "users", "accessibility",
 ]
 
