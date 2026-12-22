@@ -22,7 +22,7 @@ Settings, the shell and the apps read and write the same files. Settings keeps y
 style = "light"
 frost = true
 accent = "copper"
-icon_theme = "breeze"
+icon_theme = "Alder"
 
 [fonts]
 interface = "Inter 11"
@@ -46,7 +46,7 @@ file = ""
 | `style` | one of `light`, `dark`, `auto` | `"light"` | The colour style of the desk and every app: "light", "dark", or "auto" to follow the sun (dark from an hour before sunset to sunrise). |  |
 | `frost` | true or false | `true` | Whether the taskbar and panels are frosted (translucent). Off makes them opaque; windows are always opaque. |  |
 | `accent` | the name of an accent | `"copper"` | The accent colour, by name. |  |
-| `icon_theme` | text | `"breeze"` | The icon theme, by its folder name under /usr/share/icons. |  |
+| `icon_theme` | text | `"Alder"` | The icon theme, by its folder name under /usr/share/icons. |  |
 | `fonts.interface` | font, `Family Size` | `"Inter 11"` | The font of controls and menus, with its size in points. |  |
 | `fonts.document` | font, `Family Size` | `"Inter 11"` | The font for reading and writing documents, with its size in points. |  |
 | `fonts.monospace` | font, `Family Size` | `"JetBrains Mono 11"` | The fixed-width font of terminals and code, with its size in points. |  |
