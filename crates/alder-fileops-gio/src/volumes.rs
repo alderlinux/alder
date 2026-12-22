@@ -5,6 +5,7 @@ use gio::prelude::*;
 
 use crate::convert;
 use crate::fs::GioFs;
+use crate::system::Protected;
 
 fn fnv(text: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -22,6 +23,7 @@ fn id_of(mount: &str) -> VolumeId {
 impl Volumes for GioFs {
     fn volumes(&self) -> Result<Vec<Volume>, FsError> {
         let (mounts, _) = gio_unix::MountEntry::mounts();
+        let protected = Protected::read();
         let mut volumes = Vec::new();
         for mount in mounts {
             let top = mount.mount_path();
@@ -54,7 +56,8 @@ impl Volumes for GioFs {
                 mount: mount_path,
                 total: Size::new(total),
                 free: Size::new(free),
-                ejectable: !mount.is_system_internal() && top != std::path::Path::new("/"),
+                ejectable: !mount.is_system_internal()
+                    && !protected.holds(Some(&top), device.to_str()),
             });
         }
         volumes.sort_by_key(|v| v.id);

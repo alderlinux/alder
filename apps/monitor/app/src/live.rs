@@ -30,8 +30,7 @@ struct Worker {
 /// The mounted drives: first the volume with the user's files, the one Files
 /// reports in their home (`/` is not it: on the image that is the small
 /// read-only root), then whatever is mounted where drives are added. Other
-/// mounts are not listed, ejectable or not: on the image GIO calls `/sysroot`,
-/// the same disk again, ejectable. The first value is the home volume's used and total.
+/// mounts are not listed: they are the system's own. The first value is the home volume's used and total.
 fn drives() -> (Option<(Bytes, Bytes)>, Vec<Drive>) {
     let Ok(mounts) = GioFs::new().volumes() else {
         return (None, Vec::new());

@@ -31,6 +31,7 @@ use alder_fileops::{
 use gio::prelude::*;
 
 use crate::convert;
+use crate::system::Protected;
 
 fn fnv(text: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -164,7 +165,7 @@ impl Default for GioDevices {
     }
 }
 
-fn facts_of(volume: &gio::Volume) -> Facts {
+fn facts_of(volume: &gio::Volume, protected: &Protected) -> Facts {
     let key = ["uuid", "unix-device", "label"]
         .iter()
         .find_map(|kind| volume.identifier(kind).map(|s| s.to_string()))
@@ -196,11 +197,16 @@ fn facts_of(volume: &gio::Volume) -> Facts {
             .query_filesystem_info("filesystem::readonly", gio::Cancellable::NONE)
             .is_ok_and(|i| i.boolean("filesystem::readonly"))
     });
-    let ejectable = volume.can_eject()
-        || drive
-            .as_ref()
-            .is_some_and(|d| d.can_eject() || d.can_stop())
-        || volume.get_mount().is_some_and(|m| m.can_unmount());
+    let held = protected.holds(
+        volume.get_mount().and_then(|m| m.root().path()).as_deref(),
+        volume.identifier("unix-device").as_deref(),
+    );
+    let ejectable = !held
+        && (volume.can_eject()
+            || drive
+                .as_ref()
+                .is_some_and(|d| d.can_eject() || d.can_stop())
+            || volume.get_mount().is_some_and(|m| m.can_unmount()));
     Facts {
         key,
         label: volume.name().to_string(),
@@ -226,6 +232,7 @@ impl GioDevices {
 
     fn snapshot(shared: &Shared) -> Vec<Device> {
         let monitor = gio::VolumeMonitor::get();
+        let protected = Protected::read();
         let mut devices: Vec<Device> = monitor
             .volumes()
             .iter()
@@ -235,7 +242,7 @@ impl GioDevices {
                 v.drive()
                     .is_none_or(|d| !(d.is_media_removable() && !d.has_media()))
             })
-            .filter_map(|v| device_of(&facts_of(v)))
+            .filter_map(|v| device_of(&facts_of(v, &protected)))
             .collect();
         devices.sort_by_key(|d| d.id);
         devices.dedup_by_key(|d| d.id);
@@ -264,10 +271,11 @@ impl GioDevices {
     }
 
     fn volume(&self, id: DeviceId) -> Result<gio::Volume, FsError> {
+        let protected = Protected::read();
         gio::VolumeMonitor::get()
             .volumes()
             .into_iter()
-            .find(|v| device_of(&facts_of(v)).is_some_and(|d| d.id == id))
+            .find(|v| device_of(&facts_of(v, &protected)).is_some_and(|d| d.id == id))
             .ok_or(FsError::NoSuchDevice(id))
     }
 
@@ -290,7 +298,7 @@ impl GioDevices {
         if volume.get_mount().is_some() {
             return Ok(());
         }
-        let facts = facts_of(&volume);
+        let facts = facts_of(&volume, &Protected::read());
         let kind = device_of(&facts).map(|d| d.kind);
         let asked = std::rc::Rc::new(std::cell::Cell::new(false));
         let op = gio::MountOperation::new();
@@ -358,7 +366,8 @@ impl Devices for GioDevices {
 
     fn eject(&mut self, id: DeviceId) -> Result<(), FsError> {
         let volume = self.volume(id)?;
-        let device = device_of(&facts_of(&volume)).ok_or(FsError::NoSuchDevice(id))?;
+        let device =
+            device_of(&facts_of(&volume, &Protected::read())).ok_or(FsError::NoSuchDevice(id))?;
         if !device.ejectable {
             let mount = match device.state {
                 DeviceState::Mounted { mount, .. } => mount,

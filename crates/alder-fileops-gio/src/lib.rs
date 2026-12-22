@@ -63,6 +63,7 @@ mod fs;
 mod recents;
 mod servers;
 mod staged;
+mod system;
 mod trash;
 mod volumes;
 mod watch;
