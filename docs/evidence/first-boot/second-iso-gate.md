@@ -1,87 +1,92 @@
-# Second ISO gate: rehearsal and the f08347b6 walk (draft)
+# Second ISO gate: the candidate walk
 
-**22 December 2026 · private KVM VMs.** Receipt for [#1354](https://github.com/alderlinux/alder/issues/1354). Synthetic credentials and data, throwaway disks, no real hardware. Secure Boot not qualified (#1147). This is an observation, not an approval.
+**22 and 23 December 2026, private KVM VMs.** Receipt for [#1354](https://github.com/alderlinux/alder/issues/1354). Synthetic credentials and data, throwaway disks, no real hardware. Secure Boot not qualified (#1147). This is an observation, not an approval. The walk itself published nothing.
 
-**This is not yet the candidate walk.** The ISO walked here does not contain the fix for [#1452](https://github.com/alderlinux/alder/issues/1452) (the notification service aborts when a toast goes away under the pointer), so it must not be published. The candidate is the first build that contains it. It could not be built when this was written: a package repository the image build needs was unreachable.
-
-## The image walked
+## The candidate
 
 | | |
 |---|---|
-| ISO | `alder-testing-f08347b66c17-x86_64.iso`, 4,628,260,864 bytes |
-| SHA-256 | `4340daae5dc05d1939479953527a6d2ebf203a074e8e2754905d5e92f8cb25fd` |
-| Built by | `iso.yml` run 51115411995 |
-| Payload | `ghcr.io/alderlinux/alder@sha256:d32fbcd55db4eeb9713797ae8182f41fc22f46483b8569815b34735054d8b6fc`, commit `f08347b66c17` |
+| ISO | `alder-testing-0ffdf5a601c6-x86_64.iso` |
+| SHA-256 | `a3a8d234bdb1326dc89198424817ed2e8768811a6be0f4b00a5b17946cede86c` |
+| Built by | `iso.yml` run 51220858928 |
+| Payload | `ghcr.io/alderlinux/alder@sha256:78952e47b36491547320df217f18d06601234d9422ee8ba097181cb06d1c62b3`, commit `0ffdf5a601c6` |
 | First public ISO, for updates | `alder-testing-04ba7cc9f4b4-x86_64.iso` ([rc1](rc1-gate.md)) |
 
-An installed system reports the digest `sha256:bc06f078...`, the image manifest under that payload digest; `bootc upgrade --check` reports no change.
+An installed system reports `sha256:fe53ef3f...`, the image manifest under that payload digest; its config and layer count are the same.
 
-## Artifacts
+## Results on the candidate
 
-`sha256sum -c` OK. `cosign verify-blob` of `SHA256SUMS` and `manifest.json` with the `iso.yml` identity: Verified OK; the `publish.yml` identity is rejected. The ISO's SPDX attestation verifies. The payload verifies keyless and with `alder-release.pub`, and its SLSA and SPDX attestations verify. `image/check-access.sh`: `ok: access defaults`.
+### Artifacts and media
 
-## Results on f08347b6
+The ISO's SHA-256 matches and `sha256sum -c` is OK. `cosign verify-blob` of `SHA256SUMS` and `manifest.json` with the `iso.yml` identity is Verified OK, the `publish.yml` identity is rejected, and the manifest names the payload, commit and run above. The payload verifies keyless and with `alder-release.pub` (legacy signature format), and its SLSA and SPDX attestations verify. The ISO file has no GitHub attestation of its own, only the cosign bundles. Volume label `Alder-26.12`; the boot menu has one entry, "Install Alder", on the USB-style disk and on the CD. Both reached the installer; the install was made from the USB-style one.
 
-### Install and first sign-in
+### Install, first sign-in, network
 
-- Two disks, no network, encryption ticked (it is off by default). The [destination list](second-iso/destination.png) shows both disks by WWN with nothing preselected; the [review](second-iso/review.png) names only the target.
-- Cancelling at the review left the other disk byte-identical and the target empty. After installing, the other disk (ext4 `PRECIOUS`) was still byte-identical (SHA-256 of the whole image).
-- The [greeter](second-iso/greeter.png) preselects the Alder session.
-- Offline, Welcome shows the default apps as waiting for the network. After the network was connected, with no restart, they installed at the service's next retry (#1432).
-- Firewall active (zone `public`), SELinux enforcing, root locked, both update timers active, image signature policy in force. One failed unit, `systemd-remount-fs` (#1110).
+- Offline, encrypted. The stick is not offered as a destination and the review named only the target. The second disk was byte-identical afterwards (SHA-256 of the whole image). The warm restart reached the menu.
+- On a copy of that disk: passphrase, then a greeter that preselects Alder, then Welcome with the default apps waiting for the network. After the network was connected all of them installed, with no restart. No core dumps. SELinux enforcing, firewall zone `public`, root locked, both update timers, image signature policy in force.
+- Wi-Fi (simulated radios): a WPA2 network joined from System Settings, stored system-wide, reconnected after a restart.
+- A lock and one unlock with the password.
 
-### Updates, rollback, boot menu
+### Updates
 
-- **From the first public ISO** (installed, then `sudo bootc upgrade`): test files unchanged including a 0600 one; the saved Wi-Fi network reconnected without a prompt; a saved secret was still readable after [one "Unlock Keyring" prompt](second-iso/keyring-prompt.png); firewall and update timers active; SELinux enforcing. That system keeps its 1-second boot menu, and the old [menu entry](second-iso/boot-menu-first-iso.png) does not name its build. Choosing it reached the old desktop with home intact.
-- **On the fresh encrypted install**, to another signed build (`26d62ff6`, which is older: no newer build existed): the [menu](second-iso/boot-menu-after-update.png) shows two entries with their commits, the passphrase prompt appeared, home was intact, Wi-Fi reconnected, and Welcome stayed closed as chosen.
+- **From the first public ISO** (`sudo bootc upgrade`, to this payload): test files unchanged, the Wi-Fi profile and its password still stored, a saved secret readable after one "Default keyring" unlock, 18 Flatpaks, SELinux enforcing, the old image kept as the rollback entry.
+- **Onwards to a newer signed build** (the same system, `bootc upgrade` to `:testing`, then restart): `sha256:da0198ac...`, commit `dd868fea`, which contains #1465 (`fce60ecd`; `:testing` had moved past that build when the row ran). The NVIDIA packages and six kernel modules are still there (driver 620.85.02, kernel 7.3.10-300.fc45; no GPU to load them on). Test files, the Wi-Fi profile, the saved secret and 18 Flatpaks intact, SELinux enforcing.
+- **Rollback** to the candidate payload: test files, Wi-Fi profile and secret intact, enforcing, firewall and both timers active.
 - **Unsigned image** (`:sha-1e343059...`): refused with "A signature was required, but no signature exists".
-- **Rollback** to f08347b6: home hashes unchanged, Wi-Fi reconnected, timers and firewall active.
-- **Power cut during finalisation** (the VM process killed, so the host's cache survived; not a real power loss): cuts 0.3 to 3.55 seconds after finalisation started, all booted with home intact, into the old system before the bootloader swap and the new one after it.
-- **Warm restarts**: ten with the serial console recorded, no hang at GRUB.
 
-### Lock
+### Desktop and apps
 
-[Ten locks](second-iso/lock-ten.png): the lock screen was up in under 0.4 seconds each time and one Enter unlocked. A wrong password is refused with a message. A lock a few minutes after first boot, offline, also needed one Enter. The session also locks by itself after five idle minutes. The 67-second start seen once during the fix was not seen.
+- Notifications (#1452): more than 50 clicks on toast buttons and X over several stacks of six, and five rounds of closing a toast under the pointer. `alder-notifyd` kept its PID, no core dump, one action per click.
+- Editor from Files (#1480): repeated opens kept one process and one tab per file. An already running Editor is not raised (#1499).
+- Keys after a slow sign-in (#1470): the guest at 15% CPU and 25 IOPS while the session started. Registration timed out, was retried, and Super, F12, Print and Alt+Print all worked. Print was pressed by the VM; Alt+Print needs a keyboard with real key timing and was pressed on a virtual `uinput` keyboard. The wallpaper stayed blank after that sign-in (#1498).
+- Groves: one Ubuntu grove created from the app, Open terminal landed in it.
+- Print saved the screen. Terminal: tabs, a grove tab and the F12 drop-down opened.
 
-### Apps
+## The slow first boot row: FAILED, released by the owner's decision
 
-- Groves opened from the launcher stayed open for more than a minute; Files, Groves and Terminal started over D-Bus did too. An Ubuntu grove was created, [showed its update count](second-iso/grove.png), and Open terminal landed inside it.
-- Files: a [USB stick](second-iso/files-usb.png) (emulated) appears and ejects; no eject or unmount for home, root, `/boot` or the EFI partition. A 200 MB copy finished, with a matching hash, after its window was closed (#975). Bookmarks: add with Ctrl+D, their menu, and they survive a restart. Cut and paste, drag and drop, and Trash restore, delete and empty passed in the rehearsal and were not repeated.
-- Terminal: bracketed paste holds a pasted two-line command at the prompt. Twenty tabs for five minutes: resident memory 329, 333, then 329 MB, and closing the window left no shells.
-- Wi-Fi: a protected network joined through Quick Settings (which opens System Settings) is stored system-wide and reconnected after two restarts with no prompt.
-- Dark style from Quick Settings changes the shell and the colour scheme. Welcome's "Make it yours" opens System Settings at Colors.
-- Welcome: turning it off holds after a restart; turning it on brings it back.
-- A file chooser opened by an app is grouped under that app in the taskbar.
-- Print saves the screen and says so.
-- The Flatpak update service runs and succeeds.
-- Desk, launcher, Quick Settings and Files were looked at by eye: no Adwaita glyph or missing-image mark seen. Not a pixel comparison with the mockups. `cargo xtask icons` passes in CI with an empty allow-list.
+The slow-setup row was run as ten real first boots of the candidate's installed disk (serial logging added, SELinux enforcing): a 15% CPU quota shared by four vCPUs after the switch to the installed system, 25 IOPS, on a host at load 35 to 80 from other work. **Boot 8 failed**: PID 1 stopped with `Failed to start up manager.` and `Freezing execution.` The other nine reached the local filesystems with `/boot` mounted. The CPU the VM really got was not recorded in that run; on a host that loaded it was less than 15%.
 
-## Problems found
+**Cause, inferred from source and timing, not captured in a log.** systemd runs all generators under one time limit, 45 seconds in Fedora's build, and going over it is fatal to PID 1 (#1496). Generators started about 80 seconds into the boot and the freeze was logged by 130 seconds.
 
-None of the open ones is judged to block on its own, apart from #1452.
+**Is it ours?** #1479 added a generator. It costs 15 to 17 ms of CPU of about 130 to 140 ms for all 25 (#1495). At a 5% quota (3.2 to 5.0% real), with eight boots per side fixed beforehand and alternating, the candidate froze 2 of 8 times and the same disk with our generator masked froze 4 of 8 times. The freeze is systemd's own limit on a starved machine. At a real 6 to 14% with two or four vCPUs the generator phase took 10 to 21 seconds and nothing froze.
 
-| Issue | What | State |
-|---|---|---|
-| #1452 | Notification service aborts when a toast is removed under the pointer | **Blocks**, fix waiting for CI |
-| #1426, #1432 | Lock screen ignored the first Enter; default apps never arrived after an offline install | Fixed, confirmed here |
-| #1430 | "Update ready" still shown after the restart that applied it | Open |
-| #1470 | Alt+Print saved nothing with keys injected into the VM; it works with human key timing. The flaw found behind it (keys can stay dead after a slow session start) is fixed in #1484 | Blocks the candidate |
-| #1471 | App grid hard to read over a window when there is no blur ([picture](second-iso/app-grid.png)) | Open |
-| #1472 | Dead keys type the bare letter in GTK apps | In the release notes, with a workaround |
-| #1477 | An app's file chooser still offers to eject the system volume; it is [refused as busy](second-iso/chooser-eject.png) | Open |
-| #1110 | `systemd-remount-fs` fails on an offline install | Open |
+**The row again, at a real 15%: failed too.** The quota was raised as needed to hold the measured CPU near 15%. The row was stopped after six boots, when the owner decided to release. Boots 1, 2, 4, 5 and 6 reached the local filesystems (measured CPU 13 to 16%). **Boot 3 froze** the same way. It had 21 to 90% of a CPU on offer, waited 0 s for it and used 5.8%: it was waiting on the disk (25 IOPS, 12 MB/s). So a very slow disk alone can reach the 45 seconds, and the 5% comparison above, which was limited by CPU, does not speak for that case.
 
-Seen and not filed: a restart with a grove running waits up to about 45 seconds for the container to stop; Files says "1 item could not be done." without the reason when the destination is not writable.
+| Boot | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Result | ok | ok | **froze** | ok | ok | ok |
+| CPU used | 15.3% | 13.4% | 5.8% | 14.6% | 15.5% | 13.1% |
+| Waited for CPU | 28 s | 7 s | 0 s | 25 s | 21 s | 15 s |
 
-In the rehearsal one first boot under heavy host load dropped to emergency mode. It is a real fault (#1479), reproduced on the f08347b6 install and fixed in #1487; the candidate must carry the fix.
+**The row is not passed.** The candidate is released with it failed, by the owner's decision. Not measured: a disk like an old laptop's (about 80 IOPS), ours against masked with the disk as the limit, and whether switching off and on after a freeze gets a start. The plan and its rules are on #1496.
 
-## Rehearsal (ISO `testing-34d7bff64c3d`)
+## Earlier: the rehearsal and the walk of f08347b6
 
-Artifacts verified; update from the first public ISO, onwards to the next signed build, unsigned image refused and rollback, with home intact; two-disk install with the other disk byte-identical; Welcome opt-out across a cold boot, with a second account still seeing Welcome (on a later build). It found #1426, #1430 and #1432. These results are not candidate results.
+These are not candidate results. The rehearsal ran on `testing-34d7bff64c3d`, then `f08347b66c17` was walked from its ISO (SHA-256 `4340daae5dc05d1939479953527a6d2ebf203a074e8e2754905d5e92f8cb25fd`). They found #1426, #1430, #1432, #1452, #1470, #1471, #1472, #1477 and #1479. Pictures from that walk: [destination list](second-iso/destination.png), [review](second-iso/review.png), [greeter](second-iso/greeter.png), [keyring prompt](second-iso/keyring-prompt.png), [first ISO's menu entry](second-iso/boot-menu-first-iso.png), [menu after update](second-iso/boot-menu-after-update.png), [Wi-Fi joined](second-iso/wifi-joined.png), [lock](second-iso/lock-ten.png), [grove](second-iso/grove.png), [USB stick](second-iso/files-usb.png), [app grid](second-iso/app-grid.png), [chooser eject](second-iso/chooser-eject.png).
+
+## Open problems
+
+None is judged to block on its own. The failed row above is released by the owner's decision.
+
+| Issue | What |
+|---|---|
+| #1496 | Generators over 45 s freeze PID 1 on a very slow machine: the failed row |
+| #1495 | Our generator can be cheaper |
+| #1497 | A slow first boot has no compressed swap |
+| #1498 | Blank wallpaper after a slow sign-in |
+| #1499 | A running Editor is not raised from Files |
+| #1430 | "Update ready" can show after the restart that applied it |
+| #1470 | Alt+Print is not yet tried on a physical keyboard |
+| #1471 | App grid hard to read without blur |
+| #1472 | Dead keys type the bare letter (release notes) |
+| #1477 | An app's file chooser offers to eject the system volume (refused as busy) |
+| #1110 | `systemd-remount-fs` fails |
 
 ## Not run
 
-Real hardware, a GPU, Secure Boot, NVMe. Input methods and a screen reader: neither is in the image. A forward update from f08347b6 to a newer build (none existed). Notifications (#1452). The portal hang of #1443. Power loss at the disk level.
+Not run on this ISO (the rehearsal and f08347b6 walks passed most of them): repeated lock timings (one lock and unlock was done), power cuts, the boot menu's two entries after an update, an install from the CD, Files' USB eject, system volumes, bookmarks and large copy, Terminal paste and tab soak.
+
+Not run at all: real hardware, a GPU, Secure Boot, NVMe, a physical keyboard. Input methods and a screen reader: neither is in the image. The portal hang of #1443. Power loss at the disk level.
 
 ## Draft release notes
 
@@ -103,6 +108,8 @@ Real hardware, a GPU, Secure Boot, NVMe. Input methods and a screen reader: neit
 - Files has no right-click menu on a file or folder yet.
 - When the lock screen has gone dark, the first key only wakes it. Wake it, then type your password.
 - If an app asks for a permission, answer the question: other requests wait until you do.
+- On a very slow disk or a heavily loaded VM, the first start can freeze with "Failed to start up manager" (#1496). Whether switching off and on again helps has not been tested.
+- After a very slow sign-in the wallpaper can stay blank (#1498).
 - "Update ready" can still show after the restart that applied it.
 - Without graphics blur (for example in a VM), the app grid is hard to read over an open window.
 - An app's Open or Save window lists system drives with an eject button. Leave them alone.
