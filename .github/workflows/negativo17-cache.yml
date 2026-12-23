@@ -1,0 +1,63 @@
+name: negativo17 copy
+
+# Keeps Alder's copy of the files image/negativo17/packages.lock names (#1464), so that a build does
+# not need negativo17.org to be up. The copy is an OCI artifact in Alder's own registry whose blobs
+# are the signed RPMs as negativo17 published them, fetched by sha256.
+# Only main writes it. Nothing trusts it for that: fetch.sh checks every file against the lock and
+# negativo17's key, wherever it came from.
+on:
+  push:
+    branches: [main]
+    paths: ['image/negativo17/**', '.github/workflows/negativo17-cache.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: negativo17-copy
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write    # push to ghcr.io/alderlinux/alder
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch and check the locked files
+        run: |
+          set -euo pipefail
+          release=$(awk '$1 == "fedora" { print $2 }' image/negativo17/packages.lock)
+          mkdir "$RUNNER_TEMP/files"
+          docker run --rm -v "$PWD/image/negativo17:/pin:ro" -v "$RUNNER_TEMP/files:/out" \
+            "quay.io/fedora/fedora:$release" /pin/fetch.sh /out
+      - uses: oras-project/setup-oras@v2.0.5
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push them
+        run: |
+          set -euo pipefail
+          tag="rpms-negativo17-$(sha256sum image/negativo17/packages.lock | cut -c1-12)"
+          cp image/negativo17/packages.lock image/negativo17/RPM-GPG-KEY-slaanesh "$RUNNER_TEMP/files/"
+          cd "$RUNNER_TEMP/files"
+          files=()
+          for f in rpms/*.rpm srpms/*.rpm packages.lock RPM-GPG-KEY-slaanesh; do
+            files+=("$f:application/octet-stream")
+          done
+          oras push "ghcr.io/alderlinux/alder:${tag}" --artifact-type application/vnd.alder.rpm-copy \
+            --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --annotation "org.opencontainers.image.description=Unmodified packages from negativo17.org. NVIDIA's parts under the NVIDIA Driver License Agreement, which each nvidia-driver package carries; source packages for the GPL parts are included." \
+            "${files[@]}"
+      - name: Read every file back without signing in
+        run: |
+          set -euo pipefail
+          release=$(awk '$1 == "fedora" { print $2 }' image/negativo17/packages.lock)
+          docker run --rm -v "$PWD/image/negativo17:/pin:ro" -e NEGATIVO17_UPSTREAM=file:///nowhere \
+            "quay.io/fedora/fedora:$release" /pin/fetch.sh /tmp/out
