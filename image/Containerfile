@@ -412,6 +412,10 @@ RUN echo "ALDER_BUILD=${ALDER_BUILD}" > /usr/lib/alder-build \
 RUN d=/usr/share/wayland-sessions; \
     mv "$d/plasma.desktop" "$d/kde-plasma.desktop" && sed -i '/^Name\[/d' "$d/kde-plasma.desktop"
 
+# The hardware database is built here, into /usr (#1479). Fedora builds it into /etc, which every first
+# boot then rebuilds before systemd-udevd may start, and no device appears until udevd runs.
+RUN systemd-hwdb update --usr && rm /etc/udev/hwdb.bin
+
 # No user is created here. Plasma's first-boot setup makes one; a test VM gets one from the
 # development overlay (image/dev/), never from this recipe.
 
