@@ -7,8 +7,8 @@ const { desk, icon, appIcon } = Alder, { settings } = AlderApps;
 // About keeps one row for the files behind every page: the folder that holds them, opened in Files.
 const kv = (k, v) => `<div class="li tight"><span class="k" style="width:150px">${k}</span><div class="t"><b style="font-weight:500">${v}</b></div></div>`;
 const page = `<div class="clamp">
-  <div style="display:flex;align-items:center;gap:16px;padding:18px 4px 4px">${appIcon('system', 64)}<div><div style="font:640 20px var(--font-ui);letter-spacing:-.015em">Alder 26.12.1</div><div class="muted">Running on Rowan’s laptop</div></div></div>
-  <div class="grp"><h3>This computer</h3><div class="list">${kv('Device name', 'Rowan’s laptop')}${kv('Processor', '12 cores')}${kv('Memory', '32 GB')}${kv('Disk', '512 GB, 212 GB free')}</div></div>
+  <div style="display:flex;align-items:center;gap:16px;padding:18px 4px 4px">${appIcon('system', 64)}<div><div style="font:640 20px var(--font-ui);letter-spacing:-.015em">Alder 26.12.1</div><div class="muted">Running on Test laptop</div></div></div>
+  <div class="grp"><h3>This computer</h3><div class="list">${kv('Device name', 'Test laptop')}${kv('Processor', '12 cores')}${kv('Memory', '32 GB')}${kv('Disk', '512 GB, 212 GB free')}</div></div>
   <div class="grp"><h3>Settings files</h3><div class="list">
     <div class="li"><span class="gico">${icon('folder', 16)}</span><div class="t"><b>Open the settings folder</b><small>Plain text in <span class="mono" style="font:500 12px var(--font-mono)">~/.config/alder</span>, one file for each part of the desk. Edit them by hand or keep them in a repository.</small></div><div class="r" style="color:var(--ink-3)">${icon('external-link', 16, 2)}</div></div>
   </div></div></div>`;

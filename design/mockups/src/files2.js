@@ -1,4 +1,4 @@
-// Files, the views and states 15 to 15f did not draw (issue #409). Same story: Rowan's laptop, the rust grove, the
+// Files, the views and states 15 to 15f did not draw (issue #409). Same story: Test laptop, the rust grove, the
 // KINGSTON stick, the nas, and now a phone. Built on files.js; components only, the pages are 15g onward.
 (function () {
   const { icon, appIcon, win, winControls, distro } = Alder, { gchip } = Shell, F = Files;
@@ -42,12 +42,12 @@
     const on = (i) => Array.isArray(sel) ? sel.includes(i) : (i === 1 && !!sel);
     const d = (g, n, s, m, x = {}) => ({ g, name: n, cells: [s, m], ...x });
     return table([['Size', 'c'], ['Modified', 'c wd']], [
-      d(fi('file-text', '#B5443A'), 'cv-rowan-2026.pdf', '96 KB', '3 Dec'),
+      d(fi('file-text', '#B5443A'), 'cv-test-2026.pdf', '96 KB', '3 Dec'),
       d(fi('file-text', '#B5443A'), 'lease-renewal-2027.pdf', '214 KB', 'Yesterday, 18:20', { sel: on(1) }),
       d(fi('file-text', '#57448A'), 'meeting-notes.md', '4.2 KB', '2 Dec', { sel: on(2) }),
       d(fi('file-archive', '#56636E'), 'fonts-backup.zip', '86 MB', '30 Nov', { sel: on(3) }),
       d(fi('file-spreadsheet', '#3E7D5A'), 'budget-2027.ods', '48 KB', '28 Nov', { sel: on(4) }),
-      d(fi('image', '#2F6F83'), 'rowan.jpg', '2.1 MB', '21 Nov'),
+      d(fi('image', '#2F6F83'), 'photo.jpg', '2.1 MB', '21 Nov'),
     ]);
   }
   function properties() {
@@ -58,7 +58,7 @@
       <div class="grp"><div class="list">${kv('Where', '~/Downloads')}${kv('Modified', 'Yesterday, 18:20')}${kv('Created', '9 Dec 2026, 18:19')}${kv('Last opened', 'Yesterday, 18:21 in Chrome')}
         <div class="li tight"><span class="k">Open with</span><span class="fl-dd">${appIcon('chrome', 16)}Chrome${icon('chevrons-up-down', 14, 2)}</span></div></div></div>
       <div class="grp"><span class="label" style="display:block;margin:0 2px 8px">Permissions</span><div class="list">
-        ${perm('Owner', 'rowan, you', 'Read and write')}${perm('Group', 'rowan', 'Read only')}${perm('Everyone else', 'other accounts on this computer', 'No access')}
+        ${perm('Owner', 'test, you', 'Read and write')}${perm('Group', 'test', 'Read only')}${perm('Everyone else', 'other accounts on this computer', 'No access')}
         <div class="li"><span class="k">Allow running as a program<small>Off for documents; Files turns it on for scripts you make here</small></span><span class="switch"></span></div></div>
         <div class="fl-note">${icon('info', 14)}<span>Inside a grove the same file has the same owner and the same permissions; a grove cannot give a file more access than it has here.</span></div></div>`;
   }
@@ -174,7 +174,7 @@
       <div class="fl-kinds"><span class="on">smb://</span><span>sftp://</span><span>https:// (WebDAV)</span><span>nfs://</span><span>ftp://</span></div>
       <div class="grp" style="margin-top:18px"><span class="label" style="display:block;margin:0 2px 8px">Recent servers</span><div class="list">
         <div class="li tight">${icon('server', 16)}<span class="k">smb://nas.local/Photos</span><span class="faint" style="font-size:12px">today</span></div>
-        <div class="li tight">${icon('server', 16)}<span class="k">sftp://pi.local/home/rowan/backups</span><span class="faint" style="font-size:12px">2 Dec</span></div></div></div>
+        <div class="li tight">${icon('server', 16)}<span class="k">sftp://pi.local/home/test/backups</span><span class="faint" style="font-size:12px">2 Dec</span></div></div></div>
       <div class="grp" style="margin-top:16px"><div class="list"><div class="li tight"><span class="k">Remember this server<small>Keeps the address in the sidebar; the password stays in the keyring</small></span><span class="switch on"></span></div></div></div>`;
     return dlg(520, 'Connect to server', body, `<span class="btn">Cancel</span><span class="btn primary">Connect</span>`);
   }

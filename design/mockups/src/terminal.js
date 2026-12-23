@@ -11,7 +11,7 @@
   // A span in one of the sixteen colours: k = g (green), r, b, y, m (magenta), c (cyan), p (copper), d (dim), w (bold ink)
   const s = (k, t, b) => `<span class="c-${k}${b ? ' b' : ''}">${t}</span>`;
   // The prompt of #282: brackets and $ dim, user@grove green, the directory blue. The host says "alder".
-  const P = (g, dir) => `${s('d', '[')}${s('g', `rowan@${g === 'host' ? 'alder' : g}`)} ${s('b', dir)}${s('d', ']$')} `;
+  const P = (g, dir) => `${s('d', '[')}${s('g', `test@${g === 'host' ? 'alder' : g}`)} ${s('b', dir)}${s('d', ']$')} `;
   const cursor = (o = {}) => `<span class="tm-cur ${o.hollow ? 'hollow' : ''}"></span>`;
   // A link the terminal found (OSC 8, or a path or URL it recognised): underlined only under the pointer.
   const link = (t, hover) => `<span class="tm-link ${hover ? 'hover' : ''}">${t}</span>`;
@@ -104,7 +104,7 @@
       ` design/v3.md                        | 15 ${s('g', '+++++++++++++++')}`,
       ' 2 files changed, 47 insertions(+), 16 deletions(-)'] }),
     block({ g: 'work', dir: 'alder', cmd: 'cargo test -p alder-taskbar', st: 'err', exit: 101, dur: '4.1 s', hover: !o.still, out: [
-      `${N('   Compiling')} alder-taskbar v0.3.0 (${link('/home/rowan/Projects/alder/crates/alder-taskbar')})`,
+      `${N('   Compiling')} alder-taskbar v0.3.0 (${link('/home/test/Projects/alder/crates/alder-taskbar')})`,
       `${s('r', 'error[E0308]', 1)}${s('w', ': mismatched types', 1)}`,
       `   ${s('b', '-->')} ${link('crates/alder-taskbar/src/preview.rs:112:21', !o.still)}`,
       `    ${s('b', '|')}`,
@@ -113,7 +113,7 @@
       '',
       `${s('r', 'error', 1)}${s('w', ': could not compile `alder-taskbar` (lib test) due to 1 previous error', 1)}`] }),
     block({ g: 'work', dir: 'alder', cmd: 'cargo test -p alder-taskbar', dur: '6.8 s', out: [
-      `${N('   Compiling')} alder-taskbar v0.3.0 (/home/rowan/Projects/alder/crates/alder-taskbar)`,
+      `${N('   Compiling')} alder-taskbar v0.3.0 (/home/test/Projects/alder/crates/alder-taskbar)`,
       `${N('    Finished')} \`test\` profile [unoptimized + debuginfo] target(s) in 6.12s`,
       `${N('     Running')} unittests src/lib.rs`,
       `running 24 tests ${s('d', '… 21 passed')}`,
@@ -158,7 +158,7 @@
     const sw = on => `<span class="switch ${on ? 'on' : ''}"></span>`;
     const keys = (...k) => `<span class="tail">${k.map(x => `<span class="kbd">${x}</span>`).join('')}</span>`;
     // a theme card: a few lines of a session in that theme
-    const pv = (bg, fg, g, b, d, r) => `<div style="background:${bg};color:${fg};height:100%;padding:8px 9px"><span style="color:${d}">[</span><span style="color:${g}">rowan@work</span> <span style="color:${b}">alder</span><span style="color:${d}">]$</span> cargo t
+    const pv = (bg, fg, g, b, d, r) => `<div style="background:${bg};color:${fg};height:100%;padding:8px 9px"><span style="color:${d}">[</span><span style="color:${g}">test@work</span> <span style="color:${b}">alder</span><span style="color:${d}">]$</span> cargo t
 <span style="color:${g};font-weight:700">  Finished</span> test in 6.1s
 test result: <span style="color:${g}">ok</span>. 24 passed
 <span style="color:${r};font-weight:700">error</span>: 1 warning</div>`;

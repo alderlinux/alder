@@ -99,7 +99,7 @@ mod tests {
     fn one_backup_found_runs_to_the_result() {
         let loc = location();
         let stored =
-            stored_nothing_differs(&loc, BackupId::new(1), Name::new("Rowan's laptop").unwrap());
+            stored_nothing_differs(&loc, BackupId::new(1), Name::new("Test laptop").unwrap());
         let fake = FakeBackup::new(Fixture::never_set_up().with_backup(stored));
         let drives = [loc];
         let s = settle(
@@ -116,7 +116,7 @@ mod tests {
         let a = stored_with_differences(
             &loc,
             BackupId::new(1),
-            Name::new("Rowan's laptop").unwrap(),
+            Name::new("Test laptop").unwrap(),
             Name::new("rust").unwrap(),
             Name::new("data").unwrap(),
         );

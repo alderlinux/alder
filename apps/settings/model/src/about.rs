@@ -274,10 +274,10 @@ mod tests {
 
     #[test]
     fn the_pretty_name_wins() {
-        let pretty = "PRETTY_HOSTNAME=\"Rowan’s laptop\"\n";
+        let pretty = "PRETTY_HOSTNAME=\"Test laptop\"\n";
         assert_eq!(
             device_name(Some(pretty), Some("alder\n")).as_deref(),
-            Some("Rowan’s laptop")
+            Some("Test laptop")
         );
         assert_eq!(
             device_name(Some(""), Some("alder\n")).as_deref(),

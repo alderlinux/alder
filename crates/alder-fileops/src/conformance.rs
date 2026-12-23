@@ -1000,7 +1000,7 @@ where
     let (mut fs, _root) = make();
     let feed = ok(fs.subscribe(), "subscribe")?;
     fs.offer("NAS", "smb://nas.local", None, true);
-    fs.offer("Pi", "sftp://pi.local", Some(("rowan", "pw")), true);
+    fs.offer("Pi", "sftp://pi.local", Some(("test", "pw")), true);
     fs.offer("Off", "nfs://off.local", None, false);
 
     // A server that answers.
@@ -1025,7 +1025,7 @@ where
     same(ok(fs.recent(), "recent")?, vec![nas.clone()], "recent")?;
 
     // A password: wrong, asks again; then right.
-    let pi = addr("sftp://rowan@pi.local/home")?;
+    let pi = addr("sftp://test@pi.local/home")?;
     let id = ok(fs.connect(&pi, false), "connect")?;
     check(
         feed.drain().iter().any(
@@ -1033,7 +1033,7 @@ where
         ),
         "asks for credentials",
     )?;
-    ok(fs.answer(id, creds("rowan", "nope"), Keep::Never), "answer")?;
+    ok(fs.answer(id, creds("test", "nope"), Keep::Never), "answer")?;
     let events = feed.drain();
     check(
         events.iter().any(
@@ -1045,7 +1045,7 @@ where
         ended(&events, id).is_empty(),
         "and the connect has not ended",
     )?;
-    ok(fs.answer(id, creds("rowan", "pw"), Keep::Session), "answer")?;
+    ok(fs.answer(id, creds("test", "pw"), Keep::Session), "answer")?;
     let events = feed.drain();
     check(
         matches!(
@@ -1055,17 +1055,17 @@ where
         "the right credentials connect",
     )?;
     refuses(
-        fs.answer(id, creds("rowan", "pw"), Keep::Never),
+        fs.answer(id, creds("test", "pw"), Keep::Never),
         FsError::NoSuchConnection(id),
         "an ended connect is not waiting",
     )?;
 
     // Three wrong answers end as WrongCredentials.
     let again = addr("sftp://pi.local:2222/x")?;
-    fs.offer("Pi2", "sftp://pi.local:2222", Some(("rowan", "pw")), true);
+    fs.offer("Pi2", "sftp://pi.local:2222", Some(("test", "pw")), true);
     let id = ok(fs.connect(&again, false), "connect")?;
     for _ in 0..3 {
-        ok(fs.answer(id, creds("rowan", "bad"), Keep::Never), "answer")?;
+        ok(fs.answer(id, creds("test", "bad"), Keep::Never), "answer")?;
     }
     check(
         matches!(
@@ -1194,9 +1194,9 @@ where
 {
     let (mut fs, _root) = make();
     let feed = ok(fs.subscribe(), "subscribe")?;
-    fs.offer("Key", "sftp://key.local", Some(("rowan", "pw")), true);
+    fs.offer("Key", "sftp://key.local", Some(("test", "pw")), true);
     fs.show_identity("sftp://key.local", TrustKind::HostKey, "SHA256:one");
-    let key = addr("sftp://rowan@key.local/x")?;
+    let key = addr("sftp://test@key.local/x")?;
 
     let id = ok(fs.connect(&key, false), "connect")?;
     let events = feed.drain();
@@ -1245,7 +1245,7 @@ where
         ),
         "after the answer the password is asked",
     )?;
-    ok(fs.answer(id, creds("rowan", "pw"), Keep::Never), "answer")?;
+    ok(fs.answer(id, creds("test", "pw"), Keep::Never), "answer")?;
     check(
         matches!(
             ended(&feed.drain(), id).as_slice(),

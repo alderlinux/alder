@@ -144,7 +144,7 @@ fn a_missing_folder_is_said_before_restore_asks_where() -> TestResult {
         page.items().to_vec(),
         [TrashId::new(2), TrashId::new(3)].into(),
         Setting {
-            home: Some(p("/home/rowan")),
+            home: Some(p("/home/test")),
             groves: Vec::new(),
             now: page.now(),
             offset: UtcOffset::UTC,
@@ -189,13 +189,13 @@ fn an_empty_trash_says_so_and_offers_nothing_to_empty() -> TestResult {
 
 fn world() -> MemFs {
     MemFs::build()
-        .groves("/home/rowan/Groves")
-        .folder("/home/rowan/Documents")
-        .folder("/home/rowan/Groves/rust/scratch")
-        .file("/home/rowan/Documents/a.txt", FileSpec::text("alpha"))
-        .file("/home/rowan/Documents/b.txt", FileSpec::text("beta"))
+        .groves("/home/test/Groves")
+        .folder("/home/test/Documents")
+        .folder("/home/test/Groves/rust/scratch")
+        .file("/home/test/Documents/a.txt", FileSpec::text("alpha"))
+        .file("/home/test/Documents/b.txt", FileSpec::text("beta"))
         .file(
-            "/home/rowan/Groves/rust/scratch/g.rs",
+            "/home/test/Groves/rust/scratch/g.rs",
             FileSpec::text("fn main() {}"),
         )
         .finish()
@@ -204,7 +204,7 @@ fn world() -> MemFs {
 
 fn setting(fs: &MemFs) -> Setting {
     Setting {
-        home: Some(p("/home/rowan")),
+        home: Some(p("/home/test")),
         groves: Vec::new(),
         now: Timestamp::from_millis(fs.clock().millis()),
         offset: UtcOffset::UTC,
@@ -214,10 +214,10 @@ fn setting(fs: &MemFs) -> Setting {
 #[test]
 fn load_reads_the_port_and_finds_folders_that_are_gone() -> TestResult {
     let mut fs = world();
-    fs.trash(&p("/home/rowan/Documents/a.txt"))?;
-    fs.trash(&p("/home/rowan/Documents/b.txt"))?;
-    fs.remove(&p("/home/rowan/Documents"))?;
-    fs.trash(&p("/home/rowan/Groves/rust/scratch/g.rs"))?;
+    fs.trash(&p("/home/test/Documents/a.txt"))?;
+    fs.trash(&p("/home/test/Documents/b.txt"))?;
+    fs.remove(&p("/home/test/Documents"))?;
+    fs.trash(&p("/home/test/Groves/rust/scratch/g.rs"))?;
     let mut page = TrashPage::load(&fs, setting(&fs))?;
     assert_eq!(page.len(), 3);
     let grove = page
@@ -241,9 +241,9 @@ fn load_reads_the_port_and_finds_folders_that_are_gone() -> TestResult {
 #[test]
 fn restore_puts_back_what_can_go_and_asks_for_the_rest() -> TestResult {
     let mut fs = world();
-    let a = fs.trash(&p("/home/rowan/Documents/a.txt"))?;
-    let b = fs.trash(&p("/home/rowan/Documents/b.txt"))?;
-    fs.remove(&p("/home/rowan/Documents/b.txt")).ok();
+    let a = fs.trash(&p("/home/test/Documents/a.txt"))?;
+    let b = fs.trash(&p("/home/test/Documents/b.txt"))?;
+    fs.remove(&p("/home/test/Documents/b.txt")).ok();
     let page = TrashPage::load(&fs, setting(&fs))?;
     let report = page.restore(&mut fs, &[a.id]);
     assert_eq!(
@@ -257,20 +257,20 @@ fn restore_puts_back_what_can_go_and_asks_for_the_rest() -> TestResult {
             alder_view::Tone::Neutral
         ))
     );
-    assert!(fs.stat(&p("/home/rowan/Documents/a.txt")).is_ok());
+    assert!(fs.stat(&p("/home/test/Documents/a.txt")).is_ok());
     assert_eq!(fs.count()?, 1);
 
     // Its folder goes away: Restore asks, and the item stays until it is answered.
-    fs.remove(&p("/home/rowan/Documents/a.txt"))?;
-    fs.remove(&p("/home/rowan/Documents"))?;
+    fs.remove(&p("/home/test/Documents/a.txt"))?;
+    fs.remove(&p("/home/test/Documents"))?;
     let page = TrashPage::load(&fs, setting(&fs))?;
     let report = page.restore(&mut fs, &[b.id]);
     assert_eq!(report.ask, [(b.id, "b.txt".to_owned())]);
     assert!(report.restored.is_empty() && report.toast().is_none());
     assert_eq!(fs.count()?, 1);
-    fs.create_folder(&p("/home/rowan/Documents"))?;
-    fs.create_folder(&p("/home/rowan/Elsewhere"))?;
-    let at = page.restore_into(&mut fs, b.id, &p("/home/rowan/Elsewhere"))?;
+    fs.create_folder(&p("/home/test/Documents"))?;
+    fs.create_folder(&p("/home/test/Elsewhere"))?;
+    let at = page.restore_into(&mut fs, b.id, &p("/home/test/Elsewhere"))?;
     assert_eq!(at, "~/Elsewhere/b.txt");
     assert_eq!(fs.count()?, 0);
     Ok(())
@@ -279,9 +279,9 @@ fn restore_puts_back_what_can_go_and_asks_for_the_rest() -> TestResult {
 #[test]
 fn a_taken_name_is_a_refusal_in_words_and_the_item_stays() -> TestResult {
     let mut fs = world();
-    let a = fs.trash(&p("/home/rowan/Documents/a.txt"))?;
+    let a = fs.trash(&p("/home/test/Documents/a.txt"))?;
     fs.write(
-        &p("/home/rowan/Documents/a.txt"),
+        &p("/home/test/Documents/a.txt"),
         b"new",
         alder_fileops::WriteMode::CreateNew,
     )?;
@@ -301,8 +301,8 @@ fn a_taken_name_is_a_refusal_in_words_and_the_item_stays() -> TestResult {
 #[test]
 fn nothing_is_purged_until_the_dialogs_confirm_button_is_pressed() -> TestResult {
     let mut fs = world();
-    fs.trash(&p("/home/rowan/Documents/a.txt"))?;
-    fs.trash(&p("/home/rowan/Documents/b.txt"))?;
+    fs.trash(&p("/home/test/Documents/a.txt"))?;
+    fs.trash(&p("/home/test/Documents/b.txt"))?;
     let mut page = TrashPage::load(&fs, setting(&fs))?;
     assert!(
         page.ask_purge().is_none(),
@@ -344,8 +344,8 @@ fn nothing_is_purged_until_the_dialogs_confirm_button_is_pressed() -> TestResult
 #[test]
 fn empty_trash_asks_with_the_count_and_removes_everything() -> TestResult {
     let mut fs = world();
-    fs.trash(&p("/home/rowan/Documents/a.txt"))?;
-    fs.trash(&p("/home/rowan/Documents/b.txt"))?;
+    fs.trash(&p("/home/test/Documents/a.txt"))?;
+    fs.trash(&p("/home/test/Documents/b.txt"))?;
     let page = TrashPage::load(&fs, setting(&fs))?;
     let ask = page.ask_empty().expect("a question");
     let view = ask.view()?;
@@ -368,8 +368,8 @@ fn empty_trash_asks_with_the_count_and_removes_everything() -> TestResult {
 #[test]
 fn a_failed_purge_says_so_and_what_is_left_stays_listed() -> TestResult {
     let mut fs = world();
-    fs.trash(&p("/home/rowan/Documents/a.txt"))?;
-    fs.trash(&p("/home/rowan/Documents/b.txt"))?;
+    fs.trash(&p("/home/test/Documents/a.txt"))?;
+    fs.trash(&p("/home/test/Documents/b.txt"))?;
     let mut page = TrashPage::load(&fs, setting(&fs))?;
     page.select(page.items().iter().map(|i| i.id).collect::<Vec<_>>());
     fs.fail_after(fs.effects_applied() + 1, FsError::Io);

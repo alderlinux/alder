@@ -210,7 +210,7 @@ pub fn power_desktop() -> State {
 pub fn about() -> State {
     let machine = Machine::read(&FakeSystem {
         os_release: Some("VERSION_ID=26.12\nIMAGE_VERSION=26.12.1\n".to_owned()),
-        machine_info: Some("PRETTY_HOSTNAME=\"Rowan\u{2019}s laptop\"\n".to_owned()),
+        machine_info: Some("PRETTY_HOSTNAME=\"Test laptop\"\n".to_owned()),
         host_name: Some("alder\n".to_owned()),
         cpu_info: Some((0..12).map(|n| format!("processor : {n}\n")).collect()),
         mem_info: Some("MemTotal: 32617236 kB\n".to_owned()),

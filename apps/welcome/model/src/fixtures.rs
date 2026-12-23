@@ -70,12 +70,7 @@ pub fn restore_named(name: &str) -> Option<crate::restore::Restore> {
     let two = Scan {
         drives: 1,
         found: vec![
-            found(
-                1,
-                "Rowan's laptop",
-                31_400_000_000,
-                &["rust", "node", "data"],
-            )?,
+            found(1, "Test laptop", 31_400_000_000, &["rust", "node", "data"])?,
             found(2, "Old desktop", 18_900_000_000, &["rust"])?,
         ],
     };

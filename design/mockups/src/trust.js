@@ -1,4 +1,4 @@
-// Files, the Connect to server trust questions. Example data only: Rowan's Raspberry Pi and a cloud address. The dialogs are
+// Files, the Connect to server trust questions. Example data only: Test User's Raspberry Pi and a cloud address. The dialogs are
 // Files' own (files2.js), over the Network page the Connect dialog (15n) was opened from; the answers are named by what they do.
 (function () {
   const { icon } = Alder, G = Files2;

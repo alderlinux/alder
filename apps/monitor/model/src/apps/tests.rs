@@ -137,7 +137,7 @@ fn a_process_is_found_by_its_folder_and_says_which() {
         c.search(query.into());
         table(r, &c).search.unwrap()
     };
-    r.folders = everyone_in(&r, "/var/home/rowan/code/Orchard");
+    r.folders = everyone_in(&r, "/var/home/test/code/Orchard");
     let found = search(&r, "orchard");
     // The folder is a process's, never a group's.
     assert!(found.groups.is_empty());
@@ -148,8 +148,8 @@ fn a_process_is_found_by_its_folder_and_says_which() {
         assert!(detail.contains("~/code/Orchard"), "{detail}");
     }
     // The home folder's own name and the root are no one's folder.
-    assert!(search(&r, "rowan").processes.is_empty());
-    for path in ["/var/home/rowan", "/"] {
+    assert!(search(&r, "test").processes.is_empty());
+    for path in ["/var/home/test", "/"] {
         r.folders = everyone_in(&r, path);
         assert!(search(&r, "/").processes.is_empty(), "{path}");
     }

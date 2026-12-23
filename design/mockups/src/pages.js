@@ -1,4 +1,4 @@
-// Settings' Network, Sound, Displays and Power pages. Example data only (Rowan's laptop, and a desktop for Power).
+// Settings' Network, Sound, Displays and Power pages. Example data only (Test laptop, and a desktop for Power).
 // What quick settings shows must agree: Fenwick 5G, the WH-1000XM5, volume 65%, Balanced, 82% and about 5 h 20 min left.
 (function () {
   const { icon, appIcon } = Alder, { miniDesk } = AlderApps, { dlg } = Dev;

@@ -1,9 +1,9 @@
-// The lock screen and the login screen. Example data only: Rowan. Both are one set of parts (clock, avatar, card, field,
+// The lock screen and the login screen. Example data only: Test User. Both are one set of parts (clock, avatar, card, field,
 // message, chips); the login screen adds the session and power controls and, with several people, a row of them.
 (function () {
   const { icon } = Alder;
-  const NAME = 'Rowan';
-  const ava = (l = 'R', cls = '') => `<span class="lk-ava ${cls}">${l}</span>`;
+  const NAME = 'Test User';
+  const ava = (l = 'T', cls = '') => `<span class="lk-ava ${cls}">${l}</span>`;
   const clock = () => `<div class="lk-clock"><div class="t">08:14</div><div class="d">Thursday 10 December</div></div>`;
   const chip = (ic, label) => `<span class="lk-chip">${icon(ic, 16, 2)}${label}</span>`;
   const round = (ic) => `<span class="lk-round">${icon(ic, 19, 1.9)}</span>`;
@@ -18,7 +18,7 @@
     const go = state === 'checking' ? `<span class="lk-go dis">${icon('refresh-cw', 18, 2)}</span>` : `<span class="lk-go ${typed ? '' : 'dis'}">${icon('arrow-right', 19, 2.2)}</span>`;
     const m = { idle: msg('', 'Type your password to unlock.'), typing: msg('', 'Press Enter to unlock.'), checking: msg('', 'Checking…'),
       wrong: msg('err', 'That password is not right. Try again.'), caps: msg('warn', 'Caps Lock is on.') }[state];
-    return `<div class="lk-card">${ava(o.letter || 'R')}<div class="lk-name">${o.name || NAME}</div><div class="lk-row">${fld}${go}</div>${m}</div>`;
+    return `<div class="lk-card">${ava(o.letter || 'T')}<div class="lk-name">${o.name || NAME}</div><div class="lk-row">${fld}${go}</div>${m}</div>`;
   }
 
   // 19, 19b: the lock screen
@@ -30,7 +30,7 @@
   // 19c, 19d: the login screen
   function login(state = 'idle', o = {}) {
     const people = o.people ? `<div class="lk-people">
-      <div class="lk-person on">${ava('R')}Rowan</div><div class="lk-person">${ava('M', '')}Maya</div><div class="lk-person">${ava('G')}Guest</div></div>` : '';
+      <div class="lk-person on">${ava('T')}Test User</div><div class="lk-person">${ava('M', '')}Maya</div><div class="lk-person">${ava('G')}Guest</div></div>` : '';
     return `<div class="lk"><div class="lk-scrim"></div>${clock()}${o.people ? '' : ''}${card(state)}
       <div class="lk-dock">${chip('monitor', 'Alder')}${o.layouts ? chip('keyboard', 'English (US)') : ''}<span style="flex:1"></span>${round('moon')}${round('rotate-cw')}${round('power')}</div>${o.overlay || ''}</div>`;
   }

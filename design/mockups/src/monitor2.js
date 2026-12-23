@@ -76,7 +76,7 @@
     const key = `<div class="mn-key" style="margin:12px 2px 0">${[['Apps', 1], ['Groves', .6], ['Your files', .35], ['System', .18]].map(([n, o]) => `<span><i style="background:var(--chart-storage);opacity:${o}"></i>${n}</span>`).join('')}<span><i style="background:var(--fill-3)"></i>Free</span></div>`;
     const list = `<div class="grp" style="margin-top:20px">${ghead('Drives')}<div class="list">
       ${dev('hard-drive', 'This laptop', 'NVMe 512 GB · healthy · 41 °C', '', [[9, 1], [5, .6], [37, .35], [8, .18]], `<div style="text-align:right"><b class="num" style="font-weight:600">212 GB free</b><div class="faint" style="font-size:12px">300 GB used</div></div>`)}
-      ${dev('usb', 'Kingston USB stick', 'Mounted at /run/media/rowan · 64 GB', '', [[2, .35]], `<div style="text-align:right"><b class="num" style="font-weight:600">62 GB free</b><div class="faint" style="font-size:12px">Eject in Files</div></div>`)}</div>${key}</div>`;
+      ${dev('usb', 'Kingston USB stick', 'Mounted at /run/media/test · 64 GB', '', [[2, .35]], `<div style="text-align:right"><b class="num" style="font-weight:600">62 GB free</b><div class="faint" style="font-size:12px">Eject in Files</div></div>`)}</div>${key}</div>`;
     const busy = `<div class="grp" style="margin-top:22px"><span class="label">Writing the most</span><div class="list"><div class="li tight"><span class="faint">${icon('hammer', 16)}</span><div class="t" style="flex:1">rustc in <span class="muted">rust</span> ${gtag}</div><span class="num muted">36 MB/s</span></div>
       <div class="li tight"><span class="faint">${icon('code', 16)}</span><div class="t" style="flex:1">rust-analyzer</div><span class="num muted">1.1 MB/s</span></div></div></div>`;
     return `${hero('hard-drive', 'busy', 'Storage', 'The build is writing 36 MB/s. 212 GB of 512 GB is free, and the drive reports itself healthy.')}${big}${list.replace('margin-top:20px', 'margin-top:16px')}${busy}`;
@@ -147,10 +147,10 @@
     const r = (n, pid, own, cpu, mem, disk, g, hi, sel) => `<div class="mn-tr ${sel ? 'sel' : ''}" style="min-height:40px;padding-left:16px"><div class="nm"><b style="font-family:var(--font-mono);font-weight:520;font-size:13px;letter-spacing:-.01em">${n}</b>${g ? gchip(g) : ''}</div>
       <span class="mn-pid">${pid}</span><span class="mn-own">${own}</span><div class="c ${hi ? 'hi' : ''}">${cpu}</div><div class="c">${mem}</div><div class="c ${disk ? '' : 'lo'}">${disk || '–'}</div><div class="a" style="width:60px">${sel ? '<span class="btn sm">End</span>' : ''}</div></div>`;
     const rows = [
-      ['rustc', 31842, 'rowan', '6.8%', '512 MB', '5 MB/s', 'rust', 1, 1], ['rustc', 31844, 'rowan', '6.5%', '498 MB', '4 MB/s', 'rust', 1], ['rustc', 31845, 'rowan', '6.4%', '470 MB', '6 MB/s', 'rust', 1],
-      ['rustc', 31847, 'rowan', '6.1%', '455 MB', '3 MB/s', 'rust', 1], ['chrome', 4410, 'rowan', '2.2%', '610 MB', '', null], ['rust-analyzer', 30911, 'rowan', '2.1%', '1.2 GB', '1.1 MB/s', 'rust'],
-      ['code', 5120, 'rowan', '1.4%', '420 MB', '', null], ['kwin_wayland', 1302, 'rowan', '1.1%', '280 MB', '', null], ['hugo', 22017, 'rowan', '0.8%', '210 MB', '12 KB/s', 'work'],
-      ['terminal', 4812, 'rowan', '0.4%', '120 MB', '', null], ['cargo', 31790, 'rowan', '0.4%', '96 MB', '', 'rust'], ['pipewire', 1190, 'rowan', '0.3%', '34 MB', '', null],
+      ['rustc', 31842, 'test', '6.8%', '512 MB', '5 MB/s', 'rust', 1, 1], ['rustc', 31844, 'test', '6.5%', '498 MB', '4 MB/s', 'rust', 1], ['rustc', 31845, 'test', '6.4%', '470 MB', '6 MB/s', 'rust', 1],
+      ['rustc', 31847, 'test', '6.1%', '455 MB', '3 MB/s', 'rust', 1], ['chrome', 4410, 'test', '2.2%', '610 MB', '', null], ['rust-analyzer', 30911, 'test', '2.1%', '1.2 GB', '1.1 MB/s', 'rust'],
+      ['code', 5120, 'test', '1.4%', '420 MB', '', null], ['kwin_wayland', 1302, 'test', '1.1%', '280 MB', '', null], ['hugo', 22017, 'test', '0.8%', '210 MB', '12 KB/s', 'work'],
+      ['terminal', 4812, 'test', '0.4%', '120 MB', '', null], ['cargo', 31790, 'test', '0.4%', '96 MB', '', 'rust'], ['pipewire', 1190, 'test', '0.3%', '34 MB', '', null],
       ['systemd-journald', 612, 'root', '0.2%', '48 MB', '0.1 MB/s', null],
     ];
     return `<div class="mn-table">${th}<div class="list" style="overflow:hidden">${rows.map(x => r(...x)).join('')}</div></div>`;

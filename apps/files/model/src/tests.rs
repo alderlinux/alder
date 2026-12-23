@@ -67,10 +67,10 @@ fn home_matches_the_grid_and_status_in_15_files_home() -> TestResult {
         ("Public", "Empty"),
         ("Videos", "17 items"),
         ("budget-2027.ods", "48 KB"),
-        ("cv-rowan-2026.pdf", "96 KB"),
+        ("cv-test-2026.pdf", "96 KB"),
         ("fonts-backup.zip", "86 MB"),
         ("keymap.svg", "18 KB"),
-        ("rowan.jpg", "2.1 MB"),
+        ("photo.jpg", "2.1 MB"),
         ("tax-return-2025.pdf", "412 KB"),
         ("todo.txt", "1 KB"),
         ("tram-28.mov", "212 MB"),
@@ -410,7 +410,7 @@ fn keyboard_navigation_uses_live_selection_and_history() -> TestResult {
     );
     for (key, target) in [
         ("Down", "fonts-backup.zip"),
-        ("Left", "cv-rowan-2026.pdf"),
+        ("Left", "cv-test-2026.pdf"),
         ("Up", "Music"),
         ("Right", "Pictures"),
     ] {
@@ -684,7 +684,7 @@ fn grove_watch_refreshes_order_and_state_without_overwriting_pending_folder_or_v
         updates: -1,
         is_default: false,
     };
-    let root = "/home/rowan/Groves";
+    let root = "/home/test/Groves";
     let initial = FakeGroves::new(root, &[row("work", "stopped")]);
     let (home, fs) = fixtures::home_no_groves()?;
     let home = step(home, Event::GrovesChanged(groves::snapshot(&initial)?)).0;
@@ -804,8 +804,8 @@ fn grove_watch_refreshes_order_and_state_without_overwriting_pending_folder_or_v
 fn grove_path_is_a_chip_and_relative_crumbs_only_for_a_known_grove() -> TestResult {
     use alder_view::{Chip, Dye, HeaderForm};
     let (home, fs) = fixtures::home()?;
-    let root = Path::parse("/home/rowan/Groves/rust")?;
-    let src = Path::parse("/home/rowan/Groves/rust/src")?;
+    let root = Path::parse("/home/test/Groves/rust")?;
+    let src = Path::parse("/home/test/Groves/rust/src")?;
     fs.list(&src)?;
     let state = step(home, Event::GoTo(src.clone())).0;
     let current = browser(&state)?;
@@ -839,7 +839,7 @@ fn grove_path_is_a_chip_and_relative_crumbs_only_for_a_known_grove() -> TestResu
 fn unavailable_home_keeps_ordinary_folders_and_uses_no_grove_art_or_count() -> TestResult {
     let (state, fs) = fixtures::home_no_groves()?;
     assert_eq!(fixtures::named("home-no-groves")?, Some(state.clone()));
-    assert_eq!(fs.list(&Path::parse("/home/rowan/Groves")?)?.len(), 4);
+    assert_eq!(fs.list(&Path::parse("/home/test/Groves")?)?.len(), 4);
     let view = browser(&state)?;
     assert!(
         view.sidebar
@@ -1054,7 +1054,7 @@ fn grove_rust_has_only_the_confirmed_home_and_selected_folder_doors() -> TestRes
     let (id, path) = list(cmd)?;
     let below = step(below, Event::Listed(id, Ok(fixtures::listing(&fs, &path)?))).0;
     assert!(browser(&below)?.grove_home.is_none() && !root.current(&below));
-    let home = Path::parse("/home/rowan")?;
+    let home = Path::parse("/home/test")?;
     assert!(project::offers(&home, &path, &apps, &[]).is_empty());
     assert!(project::offers(&home, &view.path, &apps, &rows).is_empty());
     let other = rows.iter_mut().find(|g| g.name == rust).ok_or("no rust")?;
@@ -1082,7 +1082,7 @@ fn new_tab_shortcut_requires_a_selected_listed_folder() -> TestResult {
     let open = controls.resolve(&chord, true).ok_or("no shortcut")?;
     assert_eq!(
         controls.event(&home, open),
-        Some(Event::NewTab(Path::parse("/home/rowan/Pictures")?))
+        Some(Event::NewTab(Path::parse("/home/test/Pictures")?))
     );
     let file = home
         .entries()
@@ -1240,18 +1240,18 @@ fn a_door_groups_items_by_folder_and_refuses_what_it_cannot_read() -> TestResult
         })
     };
     let got = plan(&show(&[
-        "/home/rowan/todo.txt",
-        "/home/rowan/Documents/a.txt",
-        "/home/rowan/keymap.svg",
-        "/home/rowan/todo.txt",
+        "/home/test/todo.txt",
+        "/home/test/Documents/a.txt",
+        "/home/test/keymap.svg",
+        "/home/test/todo.txt",
         "/",
     ]));
     assert_eq!(got.refused, 0);
     assert_eq!(
         got.requests,
         [
-            at("/home/rowan", &["todo.txt", "keymap.svg"])?,
-            at("/home/rowan/Documents", &["a.txt"])?,
+            at("/home/test", &["todo.txt", "keymap.svg"])?,
+            at("/home/test/Documents", &["a.txt"])?,
             at("/", &[])?,
         ]
     );
@@ -1267,10 +1267,10 @@ fn a_door_groups_items_by_folder_and_refuses_what_it_cannot_read() -> TestResult
         1
     );
     // Opening a folder selects nothing; showing nothing opens nothing.
-    let open = plan(&alder_apps::door::FilesDoor::Open("/home/rowan".into()));
-    assert_eq!(open.requests, [at("/home/rowan", &[])?]);
+    let open = plan(&alder_apps::door::FilesDoor::Open("/home/test".into()));
+    assert_eq!(open.requests, [at("/home/test", &[])?]);
     assert_eq!(plan(&show(&[])), crate::show::Plan::default());
-    let relative = plan(&alder_apps::door::FilesDoor::Open("rowan".into()));
+    let relative = plan(&alder_apps::door::FilesDoor::Open("test".into()));
     assert_eq!((relative.refused, relative.requests.len()), (1, 0));
     Ok(())
 }
@@ -1280,10 +1280,10 @@ fn showing_items_selects_and_scrolls_to_them_and_never_activates() -> TestResult
     let (home, tree) = fixtures::home()?;
     let (state, cmd) = step(
         home,
-        Event::Door(show(&["/home/rowan/todo.txt", "/home/rowan/Pictures"])),
+        Event::Door(show(&["/home/test/todo.txt", "/home/test/Pictures"])),
     );
     let (id, folder) = list(cmd)?;
-    assert_eq!(folder, Path::parse("/home/rowan")?);
+    assert_eq!(folder, Path::parse("/home/test")?);
     // The names wait for the listing: nothing is selected against an empty one.
     assert!(state.selection().is_empty() && state.scroll_anchor().is_none());
     let (state, cmd) = step(
@@ -1311,7 +1311,7 @@ fn showing_items_selects_and_scrolls_to_them_and_never_activates() -> TestResult
 #[test]
 fn a_missing_item_opens_its_folder_and_selects_nothing() -> TestResult {
     let (home, tree) = fixtures::home()?;
-    let (state, cmd) = step(home, Event::Door(show(&["/home/rowan/gone.txt"])));
+    let (state, cmd) = step(home, Event::Door(show(&["/home/test/gone.txt"])));
     let (id, folder) = list(cmd)?;
     let (state, _) = step(
         state,
@@ -1319,12 +1319,9 @@ fn a_missing_item_opens_its_folder_and_selects_nothing() -> TestResult {
     );
     assert!(state.selection().is_empty() && state.scroll_anchor().is_none());
     // A name from another folder is not matched here.
-    let (state, cmd) = step(
-        state,
-        Event::Door(show(&["/home/rowan/Documents/todo.txt"])),
-    );
+    let (state, cmd) = step(state, Event::Door(show(&["/home/test/Documents/todo.txt"])));
     let (id, folder) = list(cmd)?;
-    assert_eq!(folder, Path::parse("/home/rowan/Documents")?);
+    assert_eq!(folder, Path::parse("/home/test/Documents")?);
     let (state, _) = step(
         state,
         Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
@@ -1340,13 +1337,13 @@ fn several_folders_make_tabs_and_each_selects_only_in_its_own_listing() -> TestR
     let (state, cmd) = step(
         home,
         Event::Door(show(&[
-            "/home/rowan/Documents/x",
-            "/home/rowan/todo.txt",
-            "/home/rowan/Downloads/y",
+            "/home/test/Documents/x",
+            "/home/test/todo.txt",
+            "/home/test/Downloads/y",
         ])),
     );
     let (id, folder) = list(cmd)?;
-    assert_eq!(folder, Path::parse("/home/rowan/Documents")?);
+    assert_eq!(folder, Path::parse("/home/test/Documents")?);
     assert_eq!(state.parked.len(), 3);
     assert!(state.parked.contains_key(&first));
     let shown = state.active_tab();
@@ -1366,7 +1363,7 @@ fn several_folders_make_tabs_and_each_selects_only_in_its_own_listing() -> TestR
         .ok_or("no second tab")?;
     let (state, cmd) = step(state, Event::FocusTab(second));
     let (id, folder) = list(cmd)?;
-    assert_eq!(folder, Path::parse("/home/rowan")?);
+    assert_eq!(folder, Path::parse("/home/test")?);
     let (state, _) = step(
         state,
         Event::Listed(id, Ok(fixtures::listing(&tree, &folder)?)),
@@ -1378,9 +1375,9 @@ fn several_folders_make_tabs_and_each_selects_only_in_its_own_listing() -> TestR
 #[test]
 fn navigating_before_the_listing_arrives_drops_the_pending_selection() -> TestResult {
     let (home, tree) = fixtures::home()?;
-    let (state, cmd) = step(home, Event::Door(show(&["/home/rowan/todo.txt"])));
+    let (state, cmd) = step(home, Event::Door(show(&["/home/test/todo.txt"])));
     let (old, folder) = list(cmd)?;
-    let (state, cmd) = step(state, Event::GoTo(Path::parse("/home/rowan/Documents")?));
+    let (state, cmd) = step(state, Event::GoTo(Path::parse("/home/test/Documents")?));
     let (id, docs) = list(cmd)?;
     let stale = Event::Listed(old, Ok(fixtures::listing(&tree, &folder)?));
     assert_eq!(step(state.clone(), stale), (state.clone(), Command::None));
@@ -1397,7 +1394,7 @@ fn navigating_before_the_listing_arrives_drops_the_pending_selection() -> TestRe
     );
     assert!(state.selection().is_empty(), "Back must not reveal again");
     // A failed listing drops them too.
-    let (state, _) = step(state, Event::Door(show(&["/home/rowan/todo.txt"])));
+    let (state, _) = step(state, Event::Door(show(&["/home/test/todo.txt"])));
     let id = state.request();
     let (state, _) = step(state, Event::Listed(id, Err(FsError::Io)));
     assert!(state.selection().is_empty());
@@ -1407,7 +1404,7 @@ fn navigating_before_the_listing_arrives_drops_the_pending_selection() -> TestRe
 #[test]
 fn a_folder_door_opens_a_tab_without_selecting() -> TestResult {
     let (home, tree) = fixtures::home()?;
-    let door = alder_apps::door::FilesDoor::Open("/home/rowan/Documents".into());
+    let door = alder_apps::door::FilesDoor::Open("/home/test/Documents".into());
     let (state, cmd) = step(home, Event::Door(door));
     let (id, folder) = list(cmd)?;
     let (state, _) = step(

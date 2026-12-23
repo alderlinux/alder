@@ -636,11 +636,6 @@ fn about_reads_the_machine_each_time_it_is_shown() {
     let facts: Vec<&str> = page.facts.iter().map(|f| f.value.as_str()).collect();
     assert_eq!(
         facts,
-        [
-            "Rowan\u{2019}s laptop",
-            "12 cores",
-            "32 GB",
-            "512 GB, 212 GB free"
-        ]
+        ["Test laptop", "12 cores", "32 GB", "512 GB, 212 GB free"]
     );
 }

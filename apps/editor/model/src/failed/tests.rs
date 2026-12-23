@@ -9,8 +9,8 @@ fn path(text: &str) -> Path {
 fn a_drive_is_named_from_where_it_was_mounted() {
     let on = |p: &str| drive_name(&path(p));
     assert_eq!(
-        on("/run/media/example/Rowan\u{2019}s stick/Trips/a.md").as_deref(),
-        Some("Rowan\u{2019}s stick")
+        on("/run/media/example/Test stick/Trips/a.md").as_deref(),
+        Some("Test stick")
     );
     assert_eq!(on("/media/example/STICK/a.md").as_deref(), Some("STICK"));
     assert_eq!(on("/run/media/example/a.md"), None);

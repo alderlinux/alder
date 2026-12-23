@@ -10,7 +10,7 @@ const st = (on, label, note, pv) => `<div class="pick ${on ? 'on' : ''}"><div cl
 document.body.innerHTML = desk('dawn', `
   <div class="panel frost setup">
     <div style="display:flex;align-items:center">${mark(30, 'var(--brand)')}<div class="dots" style="margin-left:auto"><i></i><i></i><i class="on"></i><i></i><i></i></div></div>
-    <div style="font:460 40px/1.1 var(--font-brand);letter-spacing:-.02em;margin-top:22px;font-variation-settings:'opsz' 96,'SOFT' 60">Make it yours, Rowan</div>
+    <div style="font:460 40px/1.1 var(--font-brand);letter-spacing:-.02em;margin-top:22px;font-variation-settings:'opsz' 96,'SOFT' 60">Make it yours, Test User</div>
     <div class="muted" style="font-size:14.5px;margin-top:6px">You can change all of this later in Settings.</div>
     <div class="label" style="margin:24px 0 9px 2px">Style</div>
     <div class="picks" style="grid-template-columns:repeat(3,1fr)">${st(0, 'Light', '', light)}${st(0, 'Dark', '', dark)}${st(1, 'Follow the sun', 'Dark at 16:12', `${light}<div style="position:absolute;inset:0;clip-path:polygon(56% 0,100% 0,100% 100%,44% 100%)">${dark}</div>`)}</div>

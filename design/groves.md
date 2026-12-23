@@ -240,7 +240,7 @@ The mockups are a promise, so each element that rests on something unproven is l
 | "14 available" | Running the package manager's check inside a running grove, at start and daily | The cell shows only when the grove was last updated, and Update is always offered, without a count. |
 | "9 of 14" and the package name during an update | Parsing each package manager's progress output | A moving bar without a count, and the last line of output. |
 | Open in Terminal as a new tab of that grove's Terminal window | Terminal accepting a grove and a directory over D-Bus. Groves keeps one Terminal window for each grove, so the grove chip on a window stays true | A new Terminal window each time. |
-| Tab title `rust: ~/Projects/alder/shell` | A small shell snippet added to the grove at creation | The shell's default title, `rowan@rust: ~/…`, which still names the grove. |
+| Tab title `rust: ~/Projects/alder/shell` | A small shell snippet added to the grove at creation | The shell's default title, `test@rust: ~/…`, which still names the grove. |
 | New tabs open in the default grove | Terminal's own setting for the default grove | New tabs open on the host; groves are entered from the launcher or Groves. |
 | VS Code attached to a grove | Microsoft's VS Code with the Dev Containers extension, configured for Podman | VS Code opens the folder on the host with an integrated terminal profile that enters the grove. The button stays; the status bar then shows no container. |
 | The grove chip on a terminal window | Groves starting Terminal with an app id that names the grove, and the shell reading it from KWin's window list. Proposed, not built | No chip. The tab title still names the grove. |

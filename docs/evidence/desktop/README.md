@@ -12,4 +12,4 @@
 
 Blur is forced with `image/vm/vmctl.sh blur on`, as real graphics hardware would load it; with a window open it hides the window behind the launcher ([#1413](https://github.com/alderlinux/alder/issues/1413)). The launcher cuts off "System Settings" ([#1412](https://github.com/alderlinux/alder/issues/1412)).
 
-Set up by hand, to look like an installed machine: the account's full name is the sample name "Rowan", and `/var/home` is its own `home` subvolume, mounted, as the installer lays it out. Not run: real hardware, a GPU, an installer-made disk.
+Set up by hand, to look like an installed machine: the account's full name is the sample name "Test User", and `/var/home` is its own `home` subvolume, mounted, as the installer lays it out. Not run: real hardware, a GPU, an installer-made disk.

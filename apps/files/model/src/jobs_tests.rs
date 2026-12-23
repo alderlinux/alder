@@ -720,7 +720,7 @@ fn the_copy_conflict_fixture_is_what_15d_draws() -> TestResult {
         alder_view::ProgressState::Attention(_)
     ));
     // The copy went on past the question: some of the others have arrived.
-    let arrived = c.fs.list(&p("/home/rowan/Pictures/2026/Lisbon"))?.len();
+    let arrived = c.fs.list(&p("/home/test/Pictures/2026/Lisbon"))?.len();
     assert!(arrived > 3 && arrived < 49, "{arrived}");
     Ok(())
 }
@@ -735,7 +735,7 @@ fn the_keys_ask_the_live_selection_and_shift_delete_is_its_own_chord() -> TestRe
     };
     let controls = Controls::new(&state, &view)?;
     let intent = |id: &str| controls.intent(&state, &CommandId::new(id).expect("an id"));
-    let pictures = p("/home/rowan/Pictures");
+    let pictures = p("/home/test/Pictures");
     assert_eq!(intent("copy"), Some(Intent::Copy(vec![pictures.clone()])));
     assert_eq!(intent("cut"), Some(Intent::Cut(vec![pictures.clone()])));
     assert_eq!(intent("rename"), Some(Intent::Rename(pictures.clone())));

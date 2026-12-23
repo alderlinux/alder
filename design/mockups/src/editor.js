@@ -1,7 +1,7 @@
 // Editor (dev.alderlinux.Editor): Alder's everyday text editor, GTK 4 + libadwaita, after 1.0. It replaces GNOME Text
 // Editor and takes its taskbar pin. Not an IDE: notes, config files, quick code edits and Markdown, opened in a blink.
 // VS Code, attached to a grove, stays the IDE; Editor hands a folder over to it in one click.
-// One story across the pages: Rowan keeps notes in ~/Notes, works in the "rust" grove (~/Groves/rust on the host) and
+// One story across the pages: Test User keeps notes in ~/Notes, works in the "rust" grove (~/Groves/rust on the host) and
 // now and then touches a system file in /etc.
 (function () {
   const { icon, appIcon, win, winControls } = Alder, { gchip } = Shell;
@@ -595,10 +595,10 @@
     const n = note();
     const tabs = [{ name: 'Lisbon in March.md', on: true, dot: true, ic: 'triangle-alert' }, { name: 'Groceries.md' }, { name: 'Untitled 1', ic: 'file', dot: true }];
     const banner = `<div class="ed-ban err"><span class="gico">${icon('usb', 16)}</span>
-      <div class="tt"><b>Couldn’t save Lisbon in March.md</b><small>The drive “Rowan’s stick” was removed. Your 12 unsaved lines are kept safe in Editor and nothing is lost; Editor tries again when the drive is back.</small></div>
+      <div class="tt"><b>Couldn’t save Lisbon in March.md</b><small>The drive “Test stick” was removed. Your 12 unsaved lines are kept safe in Editor and nothing is lost; Editor tries again when the drive is back.</small></div>
       <div class="acts"><span class="btn sm">Save as…</span><span class="btn sm primary">Save a copy in Documents</span></div></div>`;
     return { ...n, tabs, banner, side: undefined, actions: actions({ preview: 'on' }),
-      crumb: crumb({ host: 'Rowan’s stick', hostIcon: 'usb', path: ['Trips', 'Lisbon in March.md'], meta: ['Markdown', 'Ln 20, Col 25'], save: `<span class="st fail">${icon('circle-alert', 14)}Not saved</span>` }),
+      crumb: crumb({ host: 'Test stick', hostIcon: 'usb', path: ['Trips', 'Lisbon in March.md'], meta: ['Markdown', 'Ln 20, Col 25'], save: `<span class="st fail">${icon('circle-alert', 14)}Not saved</span>` }),
       body: n.body };
   }
 

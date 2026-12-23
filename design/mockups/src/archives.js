@@ -1,4 +1,4 @@
-// Files, compressing and extracting. Example data only: Rowan's Downloads. Dialogs are Files' own (files2.js); the
+// Files, compressing and extracting. Example data only: Test User's Downloads. Dialogs are Files' own (files2.js); the
 // progress and the conflict are the operation card and the conflict block of 15d, so a copy, a compress and an extract
 // look and behave alike.
 (function () {
