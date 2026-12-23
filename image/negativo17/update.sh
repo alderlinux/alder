@@ -14,7 +14,8 @@ dnf -y -q install dnf5-plugins >/dev/null
 names() { awk -v d="$1" '$2 == d { n = $3; sub(/-[^-]+-[^-]+$/, "", n); print n }' /lock/packages.lock; }
 mkdir -p /tmp/x86_64 /tmp/SRPMS
 dnf -q --repofrompath="n17,$base/x86_64/" --repo=n17 download --destdir=/tmp/x86_64 --arch=x86_64 --arch=noarch $(names x86_64)
-dnf -q --repofrompath="n17s,$base/SRPMS/" --repo=n17s download --destdir=/tmp/SRPMS --arch=src $(names SRPMS)
+# A source repository: dnf takes no --arch=src, and needs none.
+dnf -q --repofrompath="n17s,$base/SRPMS/" --repo=n17s download --destdir=/tmp/SRPMS $(names SRPMS)
 for d in x86_64 SRPMS; do
   [ "$(ls /tmp/$d | wc -l)" = "$(names $d | wc -l)" ] || { echo "$d: not every package was found" >&2; exit 1; }
 done
@@ -28,4 +29,4 @@ rpmkeys --define '_pkgverify_level all' --checksig /tmp/x86_64/*.rpm /tmp/SRPMS/
 } > /tmp/packages.lock
 cp /tmp/packages.lock /lock/packages.lock
 IN
-git -C "$here" diff --stat -- packages.lock
+echo "wrote $here/packages.lock"
