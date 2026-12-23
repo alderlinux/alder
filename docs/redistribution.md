@@ -144,7 +144,8 @@ Precedent shows what others consider tolerable. It is not permission.
 
 negativo17.org is one server, and no image could be built while it was down ([#1464](https://github.com/alderlinux/alder/issues/1464)). So the project keeps a copy of exactly the files [`image/negativo17/packages.lock`](../image/negativo17/packages.lock) names, as a public OCI artifact beside the image (`ghcr.io/alderlinux/alder`, tags `rpms-negativo17-*`). Publishing it is distribution too:
 
-- The files are negativo17's signed RPMs, byte for byte. NVIDIA's agreement (row 3) allows copies that are unmodified and carry the agreement; each `nvidia-driver` RPM set includes it.
+- The files are negativo17's signed RPMs, byte for byte. NVIDIA's agreement (row 3) allows copies that are unmodified and carry the agreement; the `nvidia-driver` RPM in the same artifact carries it.
+- Beside the RPMs the artifact holds only `packages.lock` and negativo17's public key.
 - The source RPMs of the GPL packages (`nvidia-modprobe`, `nvidia-persistenced`, `nvidia-driver-selinux`, `nvidia-kmod`) are in the same copy. NVIDIA's userspace has no source to give.
 - Only a workflow on `main` writes the copy, and no build trusts it: every file must have the sha256 in the lock and negativo17's signature, from the copy or from negativo17.
 - Old tags are kept, so an earlier commit can still be built after negativo17 drops a version.
