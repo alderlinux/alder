@@ -73,7 +73,7 @@ None of the open ones is judged to block on its own, apart from #1452.
 
 Seen and not filed: a restart with a grove running waits up to about 45 seconds for the container to stop; Files says "1 item could not be done." without the reason when the destination is not writable.
 
-In the rehearsal one first boot under heavy host load dropped to emergency mode. It is a real fault, filed as #1479 and blocking the ISO; the fix is #1487.
+In the rehearsal one first boot under heavy host load dropped to emergency mode. It is a real fault (#1479), reproduced on the f08347b6 install and fixed in #1487; the candidate must carry the fix.
 
 ## Rehearsal (ISO `testing-34d7bff64c3d`)
 
@@ -91,6 +91,7 @@ Real hardware, a GPU, Secure Boot, NVMe. Input methods and a screen reader: neit
 - Secure Boot is not supported yet; NVIDIA and Broadcom `wl` drivers need it off.
 
 **If you installed the first ISO**
+- On a very slow computer or disk, a first boot could end in emergency mode. The second ISO fixes this. If you are installing from the first ISO on such a machine: at the boot menu press `e`, add `systemd.default_device_timeout_sec=300` to the end of the line that starts with `linux`, then press Ctrl+X. The menu waits only 1 second, so press a key at once.
 - It does not update by itself. Run `sudo bootc upgrade` once, then restart.
 - You may be asked once to unlock "Default keyring". Tick "Automatically unlock".
 - Passwords kept only in KWallet are not read any more. A fresh first-ISO install made no KWallet by default.
