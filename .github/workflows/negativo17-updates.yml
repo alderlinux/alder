@@ -1,0 +1,81 @@
+name: negativo17 updates
+
+# The driver changes only when image/negativo17/packages.lock does (#1464), so look every day and
+# propose the change (#1466). negativo17 being down is not a failure here: builds use the copy. If
+# it has not answered for a week, an issue says so.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: negativo17-updates
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write       # push the proposal's branch
+      pull-requests: write
+      issues: write
+      actions: write        # start ci and the drill on the branch; list earlier artifacts
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOWN_TITLE: 'negativo17.org has been unreachable for more than a week'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0    # when the site never answered a run, the lock's last change dates it
+      - name: Is negativo17 there
+        id: site
+        run: |
+          release=$(awk '$1 == "fedora" { print $2 }' image/negativo17/packages.lock)
+          url="https://negativo17.org/repos/nvidia/fedora-${release}/x86_64/repodata/repomd.xml"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if curl -fsS --retry 3 --retry-all-errors --connect-timeout 30 --max-time 120 -o /dev/null "$url"; then
+            echo "up=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "up=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Propose what is new
+        id: propose
+        if: steps.site.outputs.up == 'true'
+        run: |
+          if ! image/negativo17/update.sh; then
+            # It went away in the middle: as quiet as if it had not answered. Anything else is a failure.
+            curl -fsS --max-time 60 -o /dev/null '${{ steps.site.outputs.url }}' && exit 1
+            echo "::notice::negativo17 stopped answering during the update"
+            exit 0
+          fi
+          .github/scripts/negativo17-propose.sh
+      - name: Remember that it answered
+        if: steps.site.outputs.up == 'true'
+        run: |
+          date -u > "$RUNNER_TEMP/reached"
+          n=$(gh issue list --state open --search "in:title \"$DOWN_TITLE\"" --json number --jq '.[0].number // empty')
+          [ -z "$n" ] || gh issue close "$n" --comment "negativo17.org answers again."
+      - if: steps.site.outputs.up == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: negativo17-reached
+          path: ${{ runner.temp }}/reached
+          retention-days: 30
+      - name: Say so if it has been down for a week
+        if: steps.site.outputs.up == 'false'
+        run: |
+          set -euo pipefail
+          seen=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=negativo17-reached&per_page=1" \
+            --jq '.artifacts[0].created_at // empty')
+          seen=$([ -n "$seen" ] && date -d "$seen" +%s || git log -1 --format=%ct -- image/negativo17/packages.lock)
+          days=$(( ($(date +%s) - seen) / 86400 ))
+          echo "negativo17 did not answer; last reached ${days} days ago" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$days" -ge 7 ] || exit 0
+          n=$(gh issue list --state open --search "in:title \"$DOWN_TITLE\"" --json number --jq '.[0].number // empty')
+          [ -n "$n" ] || gh issue create --title "$DOWN_TITLE" --label area/image \
+            --body "Last reached ${days} days ago. Builds still work from the copy of the locked files, but no driver update (security fixes included) can arrive. Check the site; if it is gone, the driver needs another source."

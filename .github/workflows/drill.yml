@@ -162,6 +162,7 @@ jobs:
           image/check-sigpolicy.sh localhost/alder:a-release
           image/check-update-stage.sh localhost/alder:a-release
           image/check-session-default.sh localhost/alder:a-release
+          image/check-first-boot.sh localhost/alder:a-release
           image/check-branding.sh localhost/alder:a-release a
       - name: A -> B -> A, with the default Flatpaks arriving after first boot
         run: |

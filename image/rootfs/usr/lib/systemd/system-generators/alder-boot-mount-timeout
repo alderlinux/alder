@@ -1,0 +1,33 @@
+#!/bin/sh
+# Gives the partitions fstab puts on /boot and /boot/efi longer to appear (#1479). No device appears
+# until systemd-udevd runs, and on a first boot it starts only after sysusers, so on a slow computer
+# the default 45 seconds passed and the boot ended in emergency mode. The installer sets
+# x-systemd.device-timeout=0 for / and /home only. A longer default for every device would also
+# hold up the boot over any other missing disk, so only these two get it. A timeout already given in
+# fstab wins. image/check-first-boot.sh is the test.
+set -eu
+out=${1:?usage: alder-boot-mount-timeout <generator directory>}
+fstab=${SYSTEMD_FSTAB:-/etc/fstab}
+[ -r "$fstab" ] || exit 0
+while read -r what where _ options _ || [ -n "$what" ]; do
+  case $what in '' | '#'*) continue ;; esac
+  case $where in /boot | /boot/efi) ;; *) continue ;; esac
+  case $options in *x-systemd.device-timeout=*) continue ;; esac
+  case $what in
+    UUID=*) tag=uuid ;;
+    PARTUUID=*) tag=partuuid ;;
+    LABEL=*) tag=label ;;
+    PARTLABEL=*) tag=partlabel ;;
+    /dev/*) tag= ;;
+    *) continue ;;
+  esac
+  if [ -n "$tag" ]; then
+    value=${what#*=}
+    value=${value#\"}
+    what=/dev/disk/by-$tag/${value%\"}
+  fi
+  unit=$(systemd-escape --path --suffix=device "$what")
+  mkdir -p "$out/$unit.d"
+  printf '# /usr/lib/systemd/system-generators/alder-boot-mount-timeout (#1479)\n[Unit]\nJobRunningTimeoutSec=300s\n' \
+    > "$out/$unit.d/40-alder-boot-mount-timeout.conf"
+done < "$fstab"

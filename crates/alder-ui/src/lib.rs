@@ -16,6 +16,7 @@ pub mod appearance;
 pub mod drop_down;
 #[cfg(feature = "shell")]
 pub mod frost;
+pub mod global_keys;
 pub mod style;
 pub mod text;
 pub mod widgets;

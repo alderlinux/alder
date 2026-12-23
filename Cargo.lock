@@ -547,6 +547,7 @@ dependencies = [
  "alder-kwin",
  "alder-log",
  "alder-shell-model",
+ "alder-ui",
  "gtk4",
  "tempfile",
  "tracing",

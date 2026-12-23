@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # For a branch a workflow pushed (negativo17-updates.yml): such a push starts nothing by itself.
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -18,6 +18,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use alder_shell_model::launcher::Surface;
+use alder_ui::global_keys::Registration;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
@@ -68,39 +69,7 @@ fn register_shortcut(app: &gtk::Application, ui: &Rc<ui::Launcher>) {
 fn register_global_shortcut(conn: &gio::DBusConnection, ui: &Rc<ui::Launcher>) {
     const KEY_META: i32 = 0x0100_0022;
     const SET_PRESENT_NO_AUTOLOAD: u32 = 2 | 4;
-    let action = [
-        "alder-launcher",
-        "toggle-search",
-        "Alder Launcher",
-        "Toggle the launcher",
-    ];
-    let call = |method: &str, args: glib::Variant| {
-        conn.call_sync(
-            Some("org.kde.kglobalaccel"),
-            "/kglobalaccel",
-            "org.kde.KGlobalAccel",
-            method,
-            Some(&args),
-            None,
-            gio::DBusCallFlags::NONE,
-            2000,
-            gio::Cancellable::NONE,
-        )
-    };
-    let ids = action.to_vec();
-    if let Err(e) = call("doRegister", (ids.clone(),).to_variant()) {
-        tracing::warn!("kglobalaccel doRegister: {e}");
-        return;
-    }
-    // `a(ai)`: a list of sequences, each a struct holding an array of up to four key codes.
-    let keys: Vec<(Vec<i32>,)> = vec![(vec![KEY_META, 0, 0, 0],)];
-    if let Err(e) = call(
-        "setShortcutKeys",
-        (ids, keys, SET_PRESENT_NO_AUTOLOAD).to_variant(),
-    ) {
-        tracing::warn!("kglobalaccel setShortcutKeys: {e}");
-        return;
-    }
+    // Subscribed once: KWin may come and go, and a second subscription would toggle twice.
     let ui = ui.clone();
     let subscription = conn.subscribe_to_signal(
         Some("org.kde.kglobalaccel"),
@@ -113,7 +82,41 @@ fn register_global_shortcut(conn: &gio::DBusConnection, ui: &Rc<ui::Launcher>) {
     );
     // Held for the life of the process.
     std::mem::forget(subscription);
-    tracing::info!("Super toggles the launcher");
+    Registration::keep(conn, |conn| {
+        let action = [
+            "alder-launcher",
+            "toggle-search",
+            "Alder Launcher",
+            "Toggle the launcher",
+        ];
+        let call = |method: &str, args: glib::Variant| {
+            conn.call_sync(
+                Some("org.kde.kglobalaccel"),
+                "/kglobalaccel",
+                "org.kde.KGlobalAccel",
+                method,
+                Some(&args),
+                None,
+                gio::DBusCallFlags::NONE,
+                2000,
+                gio::Cancellable::NONE,
+            )
+        };
+        let ids = action.to_vec();
+        // `a(ai)`: a list of sequences, each a struct holding an array of up to four key codes.
+        let keys: Vec<(Vec<i32>,)> = vec![(vec![KEY_META, 0, 0, 0],)];
+        let done = call("doRegister", (ids.clone(),).to_variant()).and_then(|_| {
+            call(
+                "setShortcutKeys",
+                (ids, keys, SET_PRESENT_NO_AUTOLOAD).to_variant(),
+            )
+        });
+        match &done {
+            Ok(_) => tracing::info!("Super toggles the launcher"),
+            Err(e) => tracing::warn!("kglobalaccel: {e}"),
+        }
+        done.is_ok()
+    });
 }
 
 fn main() -> glib::ExitCode {
@@ -146,14 +149,7 @@ fn main() -> glib::ExitCode {
         register_shortcut(app, &l);
         if let Some(conn) = app.dbus_connection() {
             let l2 = l.clone();
-            // KWin owns org.kde.kglobalaccel; it may appear after this service starts.
-            let _ = gio::bus_watch_name_on_connection(
-                &conn,
-                "org.kde.kglobalaccel",
-                gio::BusNameWatcherFlags::NONE,
-                move |c, _, _| register_global_shortcut(&c, &l2),
-                |_, _| {},
-            );
+            register_global_shortcut(&conn, &l2);
         }
         *u.borrow_mut() = Some(l);
     });

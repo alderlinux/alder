@@ -64,7 +64,7 @@ The ISO is the release image embedded, and around it the **runtime**: a second, 
 | 16e | `fedora-repos`, `fedora-gpg-keys` (also in the image); the runtime moves its repository files to `/etc/anaconda.repos.d` | free | Configuration that names Fedora's repositories, accurately. Not a mark in the sense of row 14 |
 | 16f | `generic-release`, `generic-logos`, Alder's `os-release` and `/.buildstamp` in the live root and the initramfs | mark: handled | The runtime replaces Fedora's release and logo packages and `check-runtime-identity.sh` passes on the built image: no `fedora-logos` or `fedora-release`, and the installer's `pixmaps` come from `generic-logos`. Anaconda's profile files are still named `fedora*.conf` and `anaconda_options.txt` says Fedora; these are file names and help text for a profile selected by `inst.profile=fedora`, not screens |
 | 17 | The installer's screens showed "Fedora Linux 45" on 18 December ([evidence](evidence/first-boot/identity.md)) | mark | The recipe now sets the product to Alder Linux (#1194, 20 December). The identity check passes at the source level and on the built image; **no installer has been booted since**, so what the screens show now is not confirmed |
-| 17a | What the ISO adds around the runtime: GRUB configuration (`iso.yaml`, entry "Install Alder (private VM rehearsal)"), the ISO 9660 structure, the squashfs of the runtime, the embedded payload and its manifest, an `implantisomd5` checksum | Alder's own configuration | Alder's text, under the repository's licence. The image-builder and `osbuild` tools that assemble the ISO are not on it |
+| 17a | What the ISO adds around the runtime: GRUB configuration (`iso.yaml`, entry "Install Alder"), the ISO 9660 structure, the squashfs of the runtime, the embedded payload and its manifest, an `implantisomd5` checksum | Alder's own configuration | Alder's text, under the repository's licence. The image-builder and `osbuild` tools that assemble the ISO are not on it |
 
 ### Fetched on the user's machine
 
@@ -76,7 +76,7 @@ The ISO is the release image embedded, and around it the **runtime**: a second, 
 
 ### Used to build, not shipped
 
-Rust and its toolchain, `kernel-devel`, the `nvidia-kmod` and `wl-kmod` source RPMs, the RPM Fusion and negativo17 repository files (removed in the same layer), `librsvg`. The crates are the exception: they end up inside the binaries (row 12a).
+Rust and its toolchain, `kernel-devel`, the `nvidia-kmod` and `wl-kmod` source RPMs, the RPM Fusion repository files and the local repository of negativo17's pinned files (removed in the same layer), `librsvg`. The crates are the exception: they end up inside the binaries (row 12a).
 
 ## Comparison with the signed SBOM
 
@@ -140,6 +140,16 @@ Precedent shows what others consider tolerable. It is not permission.
 | **I. Firefox in the installer runtime (row 16a)** | (1) Ship it unmodified for the pre-alpha ISO and revisit at the first signed release. (2) Also override `distribution.ini` and the distributor preferences in the runtime recipe, so it does not say "for Fedora": this removes Fedora's name, not Mozilla's. (3) Replace the browser Anaconda's WebUI renders in: Fedora's installer depends on it, so this is a design change | **(1)**, with (2) done if the owner wants no "Fedora" string anywhere in the installer. Firefox is a Fedora-built binary and Mozilla's marks are theirs; whether Alder may pass Fedora's build on under another name is a question for someone who can answer it, not for this page |
 | **J. The ISO and Alder's own bytes are not covered by the SBOM** | (1) Before a public ISO, attest a second SBOM (and the ISO's SHA-256 and a build provenance) for the runtime and the ISO, in a workflow like `publish.yml`, and add Alder's binaries by `cargo auditable` or by pointing to the notices file. (2) State on the release page that the SBOM covers the OS image's RPMs only. (3) Nothing | **(2) now, (1) before the public ISO.** The attested SBOM says nothing of the installer's 211 extra packages or of Alder's crates and fonts; the notices file and this page do, but they are not signed |
 
+## The copy of negativo17's packages
+
+negativo17.org is one server, and no image could be built while it was down ([#1464](https://github.com/alderlinux/alder/issues/1464)). So the project keeps a copy of exactly the files [`image/negativo17/packages.lock`](../image/negativo17/packages.lock) names, as a public OCI artifact beside the image (`ghcr.io/alderlinux/alder`, tags `rpms-negativo17-*`). Publishing it is distribution too:
+
+- The files are negativo17's signed RPMs, byte for byte. NVIDIA's agreement (row 3) allows copies that are unmodified and carry the agreement; the `nvidia-driver` RPM in the same artifact carries it.
+- Beside the RPMs the artifact holds only `packages.lock` and negativo17's public key.
+- The source RPMs of the GPL packages (`nvidia-modprobe`, `nvidia-persistenced`, `nvidia-driver-selinux`, `nvidia-kmod`) are in the same copy. NVIDIA's userspace has no source to give.
+- Only a workflow on `main` writes the copy, and no build trusts it: every file must have the sha256 in the lock and negativo17's signature, from the copy or from negativo17.
+- Old tags are kept, so an earlier commit can still be built after negativo17 drops a version.
+
 ## Source
 
 Decided under item F (2026-12-21) for now, this is where the source of what Alder distributes can be had:
@@ -147,7 +157,7 @@ Decided under item F (2026-12-21) for now, this is where the source of what Alde
 - **Alder's own code, artwork and the bundled Distrobox scripts:** this repository, at the commit the image was built from.
 - **Fedora's packages:** the source RPM named by `rpm -qi <package>` on an installed system, from [Fedora's build system](https://koji.fedoraproject.org/) and its source repositories.
 - **RPM Fusion's packages:** the same, from [RPM Fusion](https://rpmfusion.org/).
-- **The NVIDIA kernel modules:** negativo17's [`nvidia-kmod`](https://github.com/negativo17/nvidia-kmod) source RPM and NVIDIA's [open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules).
+- **The other negativo17 packages and the NVIDIA kernel modules:** the source RPMs in the copy above; also negativo17's [`nvidia-kmod`](https://github.com/negativo17/nvidia-kmod) source RPM and NVIDIA's [open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules).
 - **On request:** open an issue in this repository naming the package and the image, and the project will supply the source.
 
 ## Owner: yes or no

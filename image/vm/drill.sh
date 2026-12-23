@@ -224,6 +224,22 @@ check_lock() { # check_lock <when>
   log "   $1: the lock screen unlocked with the password and one Enter"
 }
 
+# Alt+Print saves the focused window (#1470), pressed on a virtual keyboard: `sendkey` releases both
+# keys at once, which the kernel's SysRq handling swallows.
+screenshots() { "${SSH[@]}" 'ls ~/Pictures/Screenshots 2>/dev/null | wc -l'; }
+check_screenshot_key() { # check_screenshot_key <when>
+  local before now=
+  before=$(screenshots)
+  scp -q "${SSH_OPTS[@]}" -P "$PORT" "$REPO/image/dev/uinput-keys.py" alder@127.0.0.1:/tmp/uinput-keys.py
+  "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); systemd-run --user --collect -q -u drill-window gnome-calculator'
+  nap 8
+  vm_sudo python3 /tmp/uinput-keys.py +alt +print -print -alt
+  for _ in $(seq 1 15); do nap 1; now=$(screenshots) || now=; [[ -n $now && $now -gt $before ]] && break; done
+  "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); systemctl --user stop drill-window' || true
+  [[ -n $now && $now -gt $before ]] || fail "$1: Alt+Print saved no picture of the focused window"
+  log "   $1: Alt+Print saved the focused window"
+}
+
 # The wallet at sign-in (#1274). pam_kwallet5 makes ~/.local/share/kwalletd in the login manager's
 # domain (xdm_t), which may create directories under data_home_t but not under user_home_t, the
 # label a home written without the policy's labels gives ~/.local/share. The image's tmpfiles.d
@@ -675,8 +691,11 @@ fi
 check_session "image A" a
 check_f12 "image A"
 check_lock "image A"
+check_screenshot_key "image A"
 check_wallet "image A"
 check_firewall "image A"
+log "   a toast taken away under the pointer leaves the notification service running (#1452)"
+"$VM_DIR/check-toasts.sh" | sed 's/^/   /' || fail "image A: a toast taken away under the pointer (see check-toasts above)"
 "${SSH[@]}" 'echo drill-home-survives > /var/home/alder/drill-marker; sync'
 expect_build "$A" "image A"
 name_a=$(system_name)
