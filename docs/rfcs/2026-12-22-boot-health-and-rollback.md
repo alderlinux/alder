@@ -2,10 +2,10 @@
 rfc: "2026-12-22-boot-health-and-rollback"
 title: "Boot health: an update that cannot reach the desk goes back by itself"
 status: draft
-implementation: not-started
+implementation: in-progress
 authors: [Alder-RFC]
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-23
 issue: https://github.com/alderlinux/alder/issues/1369
 milestone: "M1: alpha, the author lives in it"
 supersedes: []
@@ -105,7 +105,7 @@ Undoing the decision is an image change (remove the units and the check). What c
 
 Checked: `bootc rollback` reorders the deployments, discards a staged one, and bootc documents no health check or automatic rollback (bootc's manual page for `bootc-rollback`, fetched and read 22 December 2026). greenboot-rs describes itself as for bootc systems, with `required.d` and `wanted.d` checks, `GREENBOOT_MAX_BOOT_ATTEMPTS`, the GRUB variables `boot_counter` and `boot_success`, and a rollback to the previous deployment (its README, fetched and read the same day). The stopgap's rules were read in `image/rootfs/usr/libexec/alder-update-stage`: it skips when a rollback is queued and when the newest image is the one rolled back from; it has no notion of a confirmed image.
 
-**Not verified:** that a greenboot package for bootc is in Fedora 45's repositories; that it works on Alder's installed layout (GRUB, a separate ext4 `/boot`, LUKS) and with the composefs root; what the boot menu shows today. The check: acceptance test 3 in a VM, before anything is enabled in the image. If greenboot does not fit, the fallback is the first alternative for that layer, with the session layer unchanged.
+**Not verified:** that a greenboot package for bootc is in Fedora 45's repositories; that it works on Alder's installed layout (GRUB, a separate ext4 `/boot`, LUKS) and with the composefs root. What the boot menu shows was not known when this was drafted; step 1 has since shown it (below). The check: acceptance test 3 in a VM, before anything is enabled in the image. If greenboot does not fit, the fallback is the first alternative for that layer, with the session layer unchanged.
 
 Steps, each safe alone:
 
@@ -114,6 +114,14 @@ Steps, each safe alone:
 3. After acceptance: the trial record and the "do not stage while on trial" rule (closes the second hole).
 4. The session confirmation and the two-sign-in rollback, with acceptance tests 1, 2, 5 and 6 in the drill.
 5. greenboot, after acceptance test 3 passes in a VM.
+
+**As built, 23 December 2026.** This draft is not accepted; what follows is what `main` holds of the two steps that needed no decision.
+
+- Step 1 is on `main` ([#1352](https://github.com/alderlinux/alder/issues/1352)): the boot menu waits five seconds and lists the previous system with its build's day and name, and the drill picks that line by hand from an image whose session cannot start ([image notes](../../image/README.md#getting-back-the-previous-system)). Seen in a VM; it is in the second public ISO.
+- Step 2 is half done. The update machine is on `main` as `alder_update_kernel::step` with U1 to U6 property-tested ([#153](https://github.com/alderlinux/alder/issues/153)), driven over fakes by `alder-update-core` ([#1362](https://github.com/alderlinux/alder/issues/1362)). It has no trial state: U2 still reads "booted successfully" as "it ran", and the two new claims are not written. That part is [#1503](https://github.com/alderlinux/alder/issues/1503).
+- **The claim numbers in the table above are taken.** [verification.md](../verification.md) already uses U7 for the drill. `trial_ends` and `confirmed_is_kept` get the next free numbers when #1503 lands, and this table follows.
+- Steps 3 to 5 are not started and wait for the decision.
+- A related fault is outside this RFC: on a very slow disk the first start of a fresh install can freeze before any health check could run ([#1496](https://github.com/alderlinux/alder/issues/1496)). The bootloader's counting (step 5) would not see it as a failed update, since there is no previous image to go back to.
 
 ## Unresolved questions
 
@@ -127,3 +135,5 @@ Steps, each safe alone:
 2026-12-09: Owner adopted the update model's plan (a Fedora bootc image, the previous image kept, going back is one click).
 
 2026-12-22: This text drafted in a grooming pass, after background staging landed ([#1312](https://github.com/alderlinux/alder/issues/1312)). Not accepted. Steps 1 and 2 proceed; nothing that changes what a machine does at boot is built before the owner decides.
+
+2026-12-23: As-built notes added after step 1 and the first half of step 2 landed; the implementation field now reads in-progress for those two steps only. Still a draft, still not accepted.

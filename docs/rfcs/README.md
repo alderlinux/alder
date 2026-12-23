@@ -77,5 +77,5 @@ Creation order. For the [public ISO path](../roadmap.md#from-private-installatio
 | [Alder Files: calm, and it knows what a developer's folders are](2026-12-12-alder-files.md) | accepted | in-progress | [#298](https://github.com/alderlinux/alder/issues/298) |
 | [Groves: one lifecycle writer for the command line and the cards](2026-12-14-groves-authority.md) | accepted | in-progress | [#956](https://github.com/alderlinux/alder/issues/956) |
 | [Alder Settings: one place, what it owns and what it only shows](2026-12-22-alder-settings.md) | draft | in-progress | [#1368](https://github.com/alderlinux/alder/issues/1368) |
-| [Boot health: an update that cannot reach the desk goes back by itself](2026-12-22-boot-health-and-rollback.md) | draft | not-started | [#1369](https://github.com/alderlinux/alder/issues/1369) |
+| [Boot health: an update that cannot reach the desk goes back by itself](2026-12-22-boot-health-and-rollback.md) | draft | in-progress | [#1369](https://github.com/alderlinux/alder/issues/1369) |
 | [One machine first: outcome milestones, the owner's machine as the reference, and exits without strangers](2026-12-22-one-machine-first.md) | draft | in-progress | [#1370](https://github.com/alderlinux/alder/issues/1370) |

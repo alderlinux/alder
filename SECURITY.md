@@ -2,9 +2,10 @@
 
 ## Supported versions
 
-Alder Linux is pre-alpha. No image has been released, and nothing here should
-be relied on to protect a real machine yet. From the first public beta, the
-latest image on the `stable` channel will receive fixes.
+Alder Linux is pre-alpha. Public pre-alpha ISOs exist and an installed machine
+follows the `testing` channel; only the newest `testing` image receives fixes,
+and nothing here should be relied on to protect a real machine yet. From the
+first public beta, the latest image on the `stable` channel will receive fixes.
 
 ## Reporting a vulnerability
 
