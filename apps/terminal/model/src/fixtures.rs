@@ -192,15 +192,15 @@ pub fn named(name: &str) -> Option<State> {
 /// never input to a shell. SGR indices select the backend's ANSI palette.
 pub fn recording(pane: &crate::PaneView) -> &'static str {
     if matches!(pane.target, alder_view::Chip::Tag { .. }) {
-        return "\x1b[90m[\x1b[32mrowan@alder \x1b[34m~\x1b[90m]$\x1b[0m ";
+        return "\x1b[90m[\x1b[32mtest@alder \x1b[34m~\x1b[90m]$\x1b[0m ";
     }
     match pane.title.as_str() {
         "alder" if pane.detail.as_str() == "~/Projects/alder" => CLIPPY,
         "cargo watch" if pane.detail.as_str() == "~/Projects/alder/crates/snap" => WATCH,
         "hugo server" if pane.detail.as_str() == "~/Projects/site" => HUGO,
         "alder" => ALDER,
-        "hugo server" => "[rowan@work ~]$ hugo server\n",
-        "cargo watch" => "[rowan@rust ~]$ cargo watch\n",
+        "hugo server" => "[test@work ~]$ hugo server\n",
+        "cargo watch" => "[test@rust ~]$ cargo watch\n",
         _ => "",
     }
 }
@@ -208,11 +208,11 @@ pub fn recording(pane: &crate::PaneView) -> &'static str {
 // The transcript of 16-terminal (terminal.js, session), without the gutter and hover UI.
 macro_rules! prompt {
     () => {
-        "\x1b[90m[\x1b[32mrowan@work \x1b[34malder\x1b[90m]$\x1b[0m "
+        "\x1b[90m[\x1b[32mtest@work \x1b[34malder\x1b[90m]$\x1b[0m "
     };
 }
 const ALDER: &str = concat!(
-    "\x1b]7;file://work/home/rowan/Groves/work/alder\x07",
+    "\x1b]7;file://work/home/test/Groves/work/alder\x07",
     prompt!(), "git pull --rebase
 Updating 9ebf4bf..062df66
 Fast-forward
@@ -221,7 +221,7 @@ Fast-forward
  2 files changed, 47 insertions(+), 16 deletions(-)
 ",
     prompt!(), "cargo test -p alder-taskbar
-\x1b[1;32m   Compiling\x1b[0m alder-taskbar v0.3.0 (/home/rowan/Projects/alder/crates/alder-taskbar)
+\x1b[1;32m   Compiling\x1b[0m alder-taskbar v0.3.0 (/home/test/Projects/alder/crates/alder-taskbar)
 \x1b[1;31merror[E0308]\x1b[39m: mismatched types\x1b[0m
    \x1b[34m-->\x1b[0m crates/alder-taskbar/src/preview.rs:112:21
     \x1b[34m|\x1b[0m
@@ -231,7 +231,7 @@ Fast-forward
 \x1b[1;31merror\x1b[39m: could not compile `alder-taskbar` (lib test) due to 1 previous error\x1b[0m
 ",
     prompt!(), "cargo test -p alder-taskbar
-\x1b[1;32m   Compiling\x1b[0m alder-taskbar v0.3.0 (/home/rowan/Projects/alder/crates/alder-taskbar)
+\x1b[1;32m   Compiling\x1b[0m alder-taskbar v0.3.0 (/home/test/Projects/alder/crates/alder-taskbar)
 \x1b[1;32m    Finished\x1b[0m `test` profile [unoptimized + debuginfo] target(s) in 6.12s
 \x1b[1;32m     Running\x1b[0m unittests src/lib.rs
 running 24 tests \x1b[90m… 21 passed\x1b[0m
@@ -254,7 +254,7 @@ To github.com:alderlinux/alder.git
 );
 
 // Recorded pane output from 16b. Search, timing labels and gutter marks are not grid text.
-const CLIPPY: &str = "\x1b[90m[\x1b[32mrowan@rust \x1b[34malder\x1b[90m]$\x1b[0m cargo clippy --all-targets -p alder-shell-model
+const CLIPPY: &str = "\x1b[90m[\x1b[32mtest@rust \x1b[34malder\x1b[90m]$\x1b[0m cargo clippy --all-targets -p alder-shell-model
 \x1b[1;32m    Checking\x1b[0m alder-shell-model v0.1.0 (crates/alder-shell-model)
 \x1b[1;33mwarning\x1b[39m: this `if` has identical blocks\x1b[0m
    \x1b[34m-->\x1b[0m crates/alder-shell-model/src/model.rs:142:9
@@ -271,12 +271,12 @@ const CLIPPY: &str = "\x1b[90m[\x1b[32mrowan@rust \x1b[34malder\x1b[90m]$\x1b[0m
 
 \x1b[1;33mwarning\x1b[39m: `alder-shell-model` (lib) generated 2 warnings\x1b[0m
 \x1b[1;32m    Finished\x1b[0m `dev` profile [unoptimized + debuginfo] target(s) in 9.38s
-\x1b[90m[\x1b[32mrowan@rust \x1b[34malder\x1b[90m]$\x1b[0m git diff --stat
+\x1b[90m[\x1b[32mtest@rust \x1b[34malder\x1b[90m]$\x1b[0m git diff --stat
  crates/alder-shell-model/src/model.rs | 6 \x1b[32m+++\x1b[31m---\x1b[0m
  1 file changed, 3 insertions(+), 3 deletions(-)
-\x1b[90m[\x1b[32mrowan@rust \x1b[34malder\x1b[90m]$\x1b[0m ";
+\x1b[90m[\x1b[32mtest@rust \x1b[34malder\x1b[90m]$\x1b[0m ";
 
-const WATCH: &str = "\x1b[90m[\x1b[32mrowan@rust \x1b[34msnap\x1b[90m]$\x1b[0m cargo watch -x test
+const WATCH: &str = "\x1b[90m[\x1b[32mtest@rust \x1b[34msnap\x1b[90m]$\x1b[0m cargo watch -x test
 \x1b[90m[Running 'cargo test']\x1b[0m
 running 9 tests
 \x1b[32m.........\x1b[0m
@@ -289,7 +289,7 @@ running 9 tests
 test result: \x1b[32mok\x1b[0m. 9 passed; 0 failed; finished in 0.06s
 \x1b[90m[Finished running. Exit status: 0]\x1b[0m\x1b[?25l";
 
-const HUGO: &str = "\x1b[90m[\x1b[32mrowan@work \x1b[34msite\x1b[90m]$\x1b[0m hugo server
+const HUGO: &str = "\x1b[90m[\x1b[32mtest@work \x1b[34msite\x1b[90m]$\x1b[0m hugo server
 Watching for changes in ~/Projects/site/{content,layouts,static}
 Built in 212 ms
 Web Server is available at http://localhost:1313/

@@ -1,5 +1,5 @@
 // Files (dev.alderlinux.Files): Alder's own file manager, GTK 4 + libadwaita, after 1.0.
-// One story across the pages: Rowan's laptop. ~/Projects/alder is a git checkout with three changes; the groves are
+// One story across the pages: Test laptop. ~/Projects/alder is a git checkout with three changes; the groves are
 // real folders, ~/Groves/<name>, which is each grove's home; a USB stick holds a trip's photos on their way to Pictures.
 // The desk's Files window (apps.js, AlderApps.files) is this app too.
 (function () {
@@ -158,10 +158,10 @@
       F('music', 'Music', '214 items'), F('image', 'Pictures', '1,206 items', { sel: true }),
       F('folder-git-2', 'Projects', '9 repositories', { star: true }), F('', 'Public', 'Empty'), F('video', 'Videos', '17 items'),
       { art: sheet(), name: 'budget-2027.ods', meta: '48 KB' },
-      { art: pdf('Curriculum vitae', { fig: '' }), name: 'cv-rowan-2026.pdf', meta: '96 KB' },
+      { art: pdf('Curriculum vitae', { fig: '' }), name: 'cv-test-2026.pdf', meta: '96 KB' },
       { art: plain('ZIP', '#56636E', 'file-archive'), name: 'fonts-backup.zip', meta: '86 MB' },
       { art: `<div class="fl-ph-wrap">${svgArt()}</div>`, name: 'keymap.svg', meta: '18 KB' },
-      { art: `<div class="fl-ph-wrap">${ph(9, 92, 62)}</div>`, name: 'rowan.jpg', meta: '2.1 MB' },
+      { art: `<div class="fl-ph-wrap">${ph(9, 92, 62)}</div>`, name: 'photo.jpg', meta: '2.1 MB' },
       { art: pdf('Tax return 2025'), name: 'tax-return-2025.pdf', meta: '412 KB', hover: true },
       { art: page([['Groceries', 'font-weight:800;font-size:5.4px'], [''], ['- oat milk'], ['- lemons ×4'], ['- sourdough'], ['- coffee beans'], ['- miso'], [''], ['Pharmacy', 'font-weight:800'], ['- plasters']]), name: 'todo.txt', meta: '1 KB' },
       { art: `<div class="fl-ph-wrap">${video(8, 92, 62, '1:12')}</div>`, name: 'tram-28.mov', meta: '212 MB' },

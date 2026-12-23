@@ -200,7 +200,7 @@ fn controls_for(state: &crate::State) -> TestResult<(Controls, Box<crate::Browse
 fn the_empty_fixture_is_15q() -> TestResult {
     let (state, _) = fixtures::empty()?;
     let (_, view) = controls_for(&state)?;
-    assert_eq!(view.path, p("/home/rowan/Pictures/Trip 2027"));
+    assert_eq!(view.path, p("/home/test/Pictures/Trip 2027"));
     let empty = view.empty.ok_or("the empty state")?;
     assert_eq!(empty.title.as_str(), "This folder is empty");
     assert_eq!(

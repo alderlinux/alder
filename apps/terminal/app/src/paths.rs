@@ -273,7 +273,7 @@ pub(crate) fn connect(
     let reset = state.clone();
     let probe = grid.path_probe(move || reset.borrow_mut().invalidate())?;
     let roots = roots(if fixture {
-        "/home/rowan".into()
+        "/home/test".into()
     } else {
         glib::home_dir()
     });

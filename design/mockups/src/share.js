@@ -1,8 +1,8 @@
 // Files, sharing a folder: the menu entry, the Share sheet in its states, "Shared by you" in Network, and what goes
-// wrong. Example data only: Rowan's laptop shares Pictures. The sheet is Files' dialog (files2.js); no new widget.
+// wrong. Example data only: Test laptop shares Pictures. The sheet is Files' dialog (files2.js); no new widget.
 (function () {
   const { icon } = Alder, F = Files, G = Files2;
-  const HOST = 'rowans-laptop';
+  const HOST = 'test-laptop';
   const radio = (on) => `<span class="radio ${on ? 'on' : ''}">${on ? icon('check', 10, 3.4) : ''}</span>`;
   const who = (can) => `<div class="grp"><span class="label" style="display:block;margin:0 2px 8px">Who can open it</span><div class="list">
       <div class="sh-row">${icon('wifi', 16)}<div class="t"><b>Anyone on this network</b><small>Computers on the same network as this one.</small></div></div>

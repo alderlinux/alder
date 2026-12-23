@@ -227,7 +227,7 @@ pub struct Fixture {
 
 /// `17p`: the note is on a drive that was pulled out.
 fn save_failed() -> Option<Fixture> {
-    let drive = "Rowan\u{2019}s stick";
+    let drive = "Test stick";
     let location = Chip::Tag {
         icon: Some(IconName::new("usb").ok()?),
         text: Text::new(drive),

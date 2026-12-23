@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn git_show_turns_off_and_cancels_the_current_project() -> TestResult {
-        let home = Path::parse("/home/rowan")?;
+        let home = Path::parse("/home/test")?;
         let (_, Command::List(id, folder)) = step(State::default(), Event::GoTo(home.clone()))
         else {
             return Err("expected a listing".into());

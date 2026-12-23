@@ -4,7 +4,7 @@
 <body><script>
 const { files } = AlderApps, { konsole, bare, bar0, stock, adwFolder } = Stages;
 // A record of Phase 0, drawn as it was: the stock Nautilus and Konsole windows a bare KWin session had before any Alder app. Not the destination.
-const P = '[rowan@alder ~]$ ', g = s => `<span style="color:#54D45F">${s}</span>`;
+const P = '[test@alder ~]$ ', g = s => `<span style="color:#54D45F">${s}</span>`;
 document.body.innerHTML = bare(`
   ${stock(files({ x: 56, y: 170, w: 760, h: 560, folder: adwFolder, status: false }))}
   ${konsole({ x: 850, y: 84, w: 820, h: 520, active: true, lines: [

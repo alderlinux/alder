@@ -67,11 +67,11 @@
           <div class="vsc-code">${code}</div>
           <div class="vsc-panel"><div class="tabs"><span>PROBLEMS</span><span>OUTPUT</span><span>DEBUG CONSOLE</span><b>TERMINAL</b><span>PORTS</span>
               <span style="margin-left:auto;display:flex;align-items:center;gap:12px;letter-spacing:0;font-size:12px">${icon('terminal', 14)}bash${icon('plus', 15)}${icon('chevron-down', 13)}${icon('trash-2', 14)}${icon('x', 15)}</span></div>
-            <div class="term">[rowan@rust shell]$ cargo test -p alder-shell-model
+            <div class="term">[test@rust shell]$ cargo test -p alder-shell-model
 <span style="color:${g};font-weight:600">    Finished</span> \`test\` profile [unoptimized + debuginfo] target(s) in 0.31s
 <span style="color:${g};font-weight:600">     Running</span> unittests src/lib.rs
 test result: <span style="color:${g}">ok</span>. 15 passed; 0 failed; 0 ignored; finished in 0.41s
-[rowan@rust shell]$ <span style="display:inline-block;width:7px;height:15px;background:var(--ink);vertical-align:-3px"></span></div></div>
+[test@rust shell]$ <span style="display:inline-block;width:7px;height:15px;background:var(--ink);vertical-align:-3px"></span></div></div>
         </div>
       </div>
       <div class="vsc-status"><span class="remote">${icon('chevrons-left-right', 13, 2)}${remote}</span><span>${icon('git-branch', 13)}main</span><span>${icon('circle-x', 13)}0 ${icon('triangle-alert', 13)}0</span>
@@ -86,7 +86,7 @@ test result: <span style="color:${g}">ok</span>. 15 passed; 0 failed; 0 ignored;
         <div class="chr-wc"><span>${icon('minus', 16, 1.5)}</span><span>${icon('square', 12, 1.7)}</span><span>${icon('x', 17, 1.5)}</span></div></div>
       <div class="chr-bar"><span class="chr-ic">${icon('arrow-left', 18)}</span><span class="chr-ic" style="opacity:.45">${icon('arrow-right', 18)}</span><span class="chr-ic">${icon('rotate-cw', 16)}</span>
         <div class="chr-omni"><span class="site">${icon('sliders-horizontal', 13)}</span><span>alderlinux.dev/releases/26.12</span><div style="flex:1"></div><span class="chr-ic" style="width:28px;height:28px">${icon('star', 16)}</span></div>
-        <span class="chr-ic">${icon('puzzle', 17)}</span><span class="chr-ic"><i style="width:24px;height:24px;border-radius:99px;background:linear-gradient(#6FA088,#2F5C48);color:#fff;font:650 11px var(--font-ui);display:grid;place-items:center;font-style:normal">R</i></span><span class="chr-ic">${icon('ellipsis-vertical', 17)}</span></div>
+        <span class="chr-ic">${icon('puzzle', 17)}</span><span class="chr-ic"><i style="width:24px;height:24px;border-radius:99px;background:linear-gradient(#6FA088,#2F5C48);color:#fff;font:650 11px var(--font-ui);display:grid;place-items:center;font-style:normal">T</i></span><span class="chr-ic">${icon('ellipsis-vertical', 17)}</span></div>
       <div class="chr-page">${o.page || `<div style="max-width:980px;margin:0 auto;padding:44px 40px">
         <div style="display:flex;align-items:center;gap:10px;color:var(--brand)">${mark(26, 'var(--brand)')}<b style="font-size:16px;font-weight:650;letter-spacing:-.01em">Alder</b><span style="margin-left:auto;display:flex;gap:26px;color:var(--ink-2);font-weight:500;font-size:14px"><span>Download</span><span>Releases</span><span>Docs</span><span>Source</span></span></div>
         <h1 style="font:480 52px/1.08 var(--font-brand);letter-spacing:-.02em;margin:56px 0 14px;font-variation-settings:'opsz' 96,'SOFT' 50">Alder 26.12</h1>

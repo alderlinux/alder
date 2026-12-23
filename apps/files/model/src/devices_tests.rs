@@ -13,7 +13,7 @@ use crate::{Command, Event, Path, Places, State, WindowView, fixtures, step, vie
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-const HOME: &str = "/home/rowan";
+const HOME: &str = "/home/test";
 
 struct Window {
     state: State,
@@ -232,7 +232,7 @@ fn a_drive_pulled_out_mid_copy_leaves_an_account_and_only_whole_files() -> TestR
         .map_err(|e| format!("{e:?}"))?;
     assert_eq!(
         jobs.writing_below(&dest).map(|(_, name)| name),
-        Some("Copying to rowan".into())
+        Some("Copying to test".into())
     );
     assert_eq!(
         jobs.writing_below(&mount),

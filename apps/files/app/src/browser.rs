@@ -1765,7 +1765,7 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         gtk::init()?;
         let (home, _) = model::fixtures::home()?;
-        let path = Path::parse("/home/rowan/Groves/rust/src")?;
+        let path = Path::parse("/home/test/Groves/rust/src")?;
         let state = model::step(home, Event::GoTo(path)).0;
         let WindowView::Browser(view) = model::view(&state)? else {
             return Err("no browser".into());
@@ -1796,7 +1796,7 @@ mod tests {
         after.emit_clicked();
         assert_eq!(
             selected.take(),
-            Some(Event::GoTo(Path::parse("/home/rowan/Groves/rust")?))
+            Some(Event::GoTo(Path::parse("/home/test/Groves/rust")?))
         );
         Ok(())
     }

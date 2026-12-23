@@ -178,7 +178,7 @@ mod tests {
                     assert_eq!(name, &rust);
                     assert_eq!(
                         folder.as_deref().and_then(std::path::Path::to_str),
-                        Some("/home/rowan/Groves/rust/scratch")
+                        Some("/home/test/Groves/rust/scratch")
                     );
                 }
                 (Job::VsCode, Some(Launch::Spawn { argv, .. })) => {
@@ -186,7 +186,7 @@ mod tests {
                         argv.last(),
                         Some(&groves_core::launch::vscode_folder_uri(
                             "rust",
-                            "/home/rowan/Groves/rust/scratch"
+                            "/home/test/Groves/rust/scratch"
                         ))
                     );
                 }
@@ -238,11 +238,11 @@ mod tests {
         let other = fixtures::groves();
         other.remove(&rust);
         assert!(choice.run(&tree, &other, catalogue, &launcher).is_err());
-        let link = MemFs::build().link("/home/rowan/Groves").finish()?;
+        let link = MemFs::build().link("/home/test/Groves").finish()?;
         assert!(choice.run(&link, &service, catalogue, &launcher).is_err());
         tree.outside_rename(
             choice.doors.folder(),
-            &Path::parse("/home/rowan/Groves/rust/old")?,
+            &Path::parse("/home/test/Groves/rust/old")?,
         )?;
         tree.create_folder(choice.doors.folder())?;
         assert!(choice.run(&tree, &service, catalogue, &launcher).is_err());
@@ -261,7 +261,7 @@ mod tests {
         let _watch = service.watch(Box::new(move |_| flag.store(true, Ordering::Release)));
         let launch = Step::Launch(Launch::Door(Door::Terminal {
             place: Place::Grove(rust.clone()),
-            folder: Some("/home/rowan/Groves/rust".into()),
+            folder: Some("/home/test/Groves/rust".into()),
         }));
         assert!(
             run_checked(

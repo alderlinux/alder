@@ -1,8 +1,8 @@
-// Settings' Backup page, its states and the restore dialog. Example data only: Rowan's laptop and Rowan's drive.
+// Settings' Backup page, its states and the restore dialog. Example data only: Test laptop and Test drive.
 // The words are the Home backup RFC's (docs/rfcs/2026-12-12-home-backup.md) and the copy asked for in issues 662 and 569.
 (function () {
   const { icon } = Alder;
-  const DRIVE = 'Rowan’s drive', COMPUTER = 'Rowan’s laptop';
+  const DRIVE = 'Test drive', COMPUTER = 'Test laptop';
   const PATH = `Alder Backup/${COMPUTER}/Home`;
   const glyph = (ic, tone = '') => `<span class="bk-glyph ${tone}">${icon(ic, 16)}</span>`;
   const row = (g, title, sub, r, cls = '') => `<div class="li ${cls}">${g}<div class="t bk-st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div><div class="r">${r || ''}</div></div>`;

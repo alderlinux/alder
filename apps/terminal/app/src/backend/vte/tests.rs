@@ -371,7 +371,7 @@ fn live_paths_on_disposable_display() {
     until("stable", || settled.elapsed() >= Duration::from_millis(250));
     let columns = usize::try_from(term.column_count()).unwrap();
     let output = format!(
-        "\x1b]7;file://work/home/rowan/Groves/work/alder\x07src/preview.rs:112:21\r\n\
+        "\x1b]7;file://work/home/test/Groves/work/alder\x07src/preview.rs:112:21\r\n\
          https://example.invalid/src/x.rs:9\r\n\
          \x1b]8;;https://example.invalid\x07src/x.rs:9\x1b]8;;\x07\r\n\
          https://example.invalid/{}src/x.rs:9\r\n\
@@ -395,12 +395,12 @@ fn live_paths_on_disposable_display() {
         assert_eq!(
             launcher.launched(),
             [Launch::Door(Door::Editor(vec![FileAt {
-                path: "/home/rowan/Groves/work/alder/src/preview.rs".into(),
+                path: "/home/test/Groves/work/alder/src/preview.rs".into(),
                 at: Position::new(112, Some(21)),
             }]))]
         );
     }
-    term.feed(b"\x1b]7;file://remote.invalid/home/rowan/Groves/work/alder\x07");
+    term.feed(b"\x1b]7;file://remote.invalid/home/test/Groves/work/alder\x07");
     until("remote directory invalidates the target", || {
         hit(x, y / 2.0).is_none()
     });

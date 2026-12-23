@@ -944,10 +944,7 @@ mod tests {
     fn the_five_forms_map_to_gvfs_uris_and_back() {
         for (text, uri) in [
             ("smb://nas.local/Photos", "smb://nas.local/Photos"),
-            (
-                "sftp://rowan@pi.local:2222/x",
-                "sftp://rowan@pi.local:2222/x",
-            ),
+            ("sftp://test@pi.local:2222/x", "sftp://test@pi.local:2222/x"),
             (
                 "https://cloud.example.org/dav",
                 "davs://cloud.example.org/dav",
@@ -1064,7 +1061,7 @@ mod tests {
 
     #[test]
     fn the_state_file_holds_addresses_only_and_is_bounded() {
-        let bookmarks = vec![a("smb://nas.local/Photos"), a("sftp://rowan@pi.local/x")];
+        let bookmarks = vec![a("smb://nas.local/Photos"), a("sftp://test@pi.local/x")];
         let recents: Vec<ServerAddress> =
             (0..12).map(|i| a(&format!("smb://h{i}.local/s"))).collect();
         let text = render_state(&bookmarks, &recents);

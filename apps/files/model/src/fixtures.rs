@@ -13,8 +13,8 @@ use crate::{
     ViewMode, step,
 };
 
-const HOME: &str = "/home/rowan";
-const RUST: &str = "/home/rowan/Groves/rust";
+const HOME: &str = "/home/test";
+const RUST: &str = "/home/test/Groves/rust";
 const RUST_FOLDERS: [(&str, u32, u64); 5] = [
     ("Projects", 0, 1_797_149_640_000),
     ("scratch", 23, 1_797_149_580_000),
@@ -23,7 +23,7 @@ const RUST_FOLDERS: [(&str, u32, u64); 5] = [
     ("crates-cache", 0, 1_797_149_400_000),
 ];
 const CACHE_SIZE: Size = Size::new(1_400_000_000);
-const PROJECT: &str = "/home/rowan/Projects/alder";
+const PROJECT: &str = "/home/test/Projects/alder";
 const BUILD_SIZE: Size = Size::new(18_200_000_000);
 // 13 December 2026, 08:14 UTC. MemFs accepts file times, but folder times
 // are additional listing metadata, just like the annotations for Projects.
@@ -73,8 +73,8 @@ pub fn empty() -> Result<(State, MemFs), Box<dyn Error>> {
     for path in [
         "/home",
         HOME,
-        "/home/rowan/Pictures",
-        "/home/rowan/Pictures/Trip 2027",
+        "/home/test/Pictures",
+        "/home/test/Pictures/Trip 2027",
     ] {
         let (loading, Command::List(request, path)) = step(state, Event::GoTo(Path::parse(path)?))
         else {
@@ -191,9 +191,9 @@ fn builder(grove_rust: bool, old_trash: bool, stick: bool) -> alder_fileops::Mem
         fs = fs.folder(&format!("{HOME}/Groves/{name}"));
     }
     for (name, bytes) in [
-        ("rowan.jpg", 2_100_000),
+        ("photo.jpg", 2_100_000),
         ("budget-2027.ods", 48_000),
-        ("cv-rowan-2026.pdf", 96_000),
+        ("cv-test-2026.pdf", 96_000),
         ("fonts-backup.zip", 86_000_000),
         ("keymap.svg", 18_000),
         ("tax-return-2025.pdf", 412_000),
@@ -408,7 +408,7 @@ fn visit(
 }
 
 const KINGSTON_DCIM: &str = "/media/KINGSTON/DCIM/Lisbon";
-const LISBON: &str = "/home/rowan/Pictures/2026/Lisbon";
+const LISBON: &str = "/home/test/Pictures/2026/Lisbon";
 
 /// `15k`: the Trash page, drawn at 20:14 on 10 December. Seven items, as many as the drawing
 /// shows: from Home, from the `rust` grove, one with five days left, two selected.
@@ -432,7 +432,7 @@ pub fn trash() -> Result<(State, MemFs, crate::trash::TrashPage), Box<dyn Error>
     let items = vec![
         item(
             1,
-            "/home/rowan/Documents/old-notes.md",
+            "/home/test/Documents/old-notes.md",
             file,
             3_000,
             1_796_886_720_000,
@@ -440,7 +440,7 @@ pub fn trash() -> Result<(State, MemFs, crate::trash::TrashPage), Box<dyn Error>
         )?,
         item(
             2,
-            "/home/rowan/Projects/draft-site",
+            "/home/test/Projects/draft-site",
             folder,
             212_000_000,
             1_796_884_800_000,
@@ -448,7 +448,7 @@ pub fn trash() -> Result<(State, MemFs, crate::trash::TrashPage), Box<dyn Error>
         )?,
         item(
             3,
-            "/home/rowan/Downloads/photos-old.zip",
+            "/home/test/Downloads/photos-old.zip",
             file,
             86_000_000,
             1_796_839_200_000,
@@ -456,7 +456,7 @@ pub fn trash() -> Result<(State, MemFs, crate::trash::TrashPage), Box<dyn Error>
         )?,
         item(
             4,
-            "/home/rowan/Groves/rust/scratch/tokenizer-old.rs",
+            "/home/test/Groves/rust/scratch/tokenizer-old.rs",
             file,
             6_000,
             1_796_812_200_000,
@@ -464,7 +464,7 @@ pub fn trash() -> Result<(State, MemFs, crate::trash::TrashPage), Box<dyn Error>
         )?,
         item(
             5,
-            "/home/rowan/Pictures/Lisbon/IMG_4001.HEIC",
+            "/home/test/Pictures/Lisbon/IMG_4001.HEIC",
             file,
             2_600_000,
             1_796_739_240_000,
@@ -472,7 +472,7 @@ pub fn trash() -> Result<(State, MemFs, crate::trash::TrashPage), Box<dyn Error>
         )?,
         item(
             6,
-            "/home/rowan/Documents/Scans/scan-0412.pdf",
+            "/home/test/Documents/Scans/scan-0412.pdf",
             file,
             1_100_000,
             1_796_393_640_000,
@@ -480,7 +480,7 @@ pub fn trash() -> Result<(State, MemFs, crate::trash::TrashPage), Box<dyn Error>
         )?,
         item(
             7,
-            "/home/rowan/Documents/budget-2026.ods",
+            "/home/test/Documents/budget-2026.ods",
             file,
             40_000,
             1_794_766_440_000,
@@ -639,7 +639,7 @@ pub fn copy_conflict() -> Result<CopyConflict, Box<dyn Error>> {
             Path::parse("/home")?,
             home.clone(),
             home.join(&alder_fileops::Name::new("Pictures")?),
-            Path::parse("/home/rowan/Pictures/2026")?,
+            Path::parse("/home/test/Pictures/2026")?,
             lisbon,
         ],
         "IMG_4790.HEIC",
@@ -686,7 +686,7 @@ pub fn kinds(mode: ViewMode) -> Result<(State, MemFs), Box<dyn Error>> {
         ("Cargo.lock", 96_000),
         ("LICENSE", 35_000),
         ("tax-return.pdf", 412_000),
-        ("rowan.jpg", 2_100_000),
+        ("photo.jpg", 2_100_000),
         ("tram-28.flac", 31_000_000),
         ("tram-28.mov", 212_000_000),
         ("fonts-backup.zip", 86_000_000),

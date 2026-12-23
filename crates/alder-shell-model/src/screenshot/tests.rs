@@ -19,14 +19,14 @@ fn a_name_is_the_date_and_time() {
 
 #[test]
 fn the_folder_is_under_pictures_and_home_stands_in() {
-    let home = Path::new("/home/rowan");
-    let fallback = PathBuf::from("/home/rowan/Pictures/Screenshots");
+    let home = Path::new("/home/test");
+    let fallback = PathBuf::from("/home/test/Pictures/Screenshots");
     assert_eq!(folder(None, home), fallback);
     assert_eq!(folder(Some(home), home), fallback);
     assert_eq!(folder(Some(Path::new("Bilder")), home), fallback);
     assert_eq!(
-        folder(Some(Path::new("/home/rowan/Bilder")), home),
-        PathBuf::from("/home/rowan/Bilder/Screenshots")
+        folder(Some(Path::new("/home/test/Bilder")), home),
+        PathBuf::from("/home/test/Bilder/Screenshots")
     );
 }
 
@@ -67,7 +67,7 @@ impl Folder for Disk {
 
 #[test]
 fn a_missing_folder_is_made_and_a_full_disk_is_said() {
-    let dir = Path::new("/home/rowan/Pictures/Screenshots");
+    let dir = Path::new("/home/test/Pictures/Screenshots");
     let mut disk = Disk::default();
     let path = save(&mut disk, dir, AT, b"png").unwrap();
     assert_eq!(path, dir.join("Screenshot 2026-12-22 14-03-05.png"));

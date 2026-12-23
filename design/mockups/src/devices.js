@@ -1,4 +1,4 @@
-// Settings' hardware pages: Bluetooth, Sharing, Printers, Firmware. Example data only (Rowan's laptop). Words state what
+// Settings' hardware pages: Bluetooth, Sharing, Printers, Firmware. Example data only (Test laptop). Words state what
 // happens and name jobs; no codes, no products beyond the device names a person would see.
 (function () {
   const { icon, appIcon } = Alder;
@@ -13,7 +13,7 @@
   function bluetooth() {
     return `<div class="clamp">
       <div class="grp" style="margin-top:6px"><div class="list">
-        <div class="li"><div class="t bk-st"><b>Bluetooth</b><small>Visible as “Rowan’s laptop” while this page is open.</small></div><div class="r"><span class="switch on"></span></div></div></div></div>
+        <div class="li"><div class="t bk-st"><b>Bluetooth</b><small>Visible as “Test laptop” while this page is open.</small></div><div class="r"><span class="switch on"></span></div></div></div></div>
       <div class="grp"><h3>Your devices</h3><div class="list">
         ${row(glyph('headphones'), 'WH-1000XM5', 'Connected · Music', bat(72) + chev)}
         ${row(glyph('keyboard'), 'Keyboard K380', 'Connected', bat(18, true) + chev)}
@@ -60,11 +60,11 @@
   function sharing() {
     return `<div class="clamp">
       <div class="grp" style="margin-top:6px"><h3>This computer</h3><div class="list">
-        ${row('', 'Computer name', 'What other computers see. Others reach it as <span style="font:500 12px var(--font-mono)">rowans-laptop</span>.', '<span class="muted">Rowan’s laptop</span><span class="btn">Rename…</span>', '')}</div></div>
+        ${row('', 'Computer name', 'What other computers see. Others reach it as <span style="font:500 12px var(--font-mono)">test-laptop</span>.', '<span class="muted">Test laptop</span><span class="btn">Rename…</span>', '')}</div></div>
       <div class="grp"><h3>File sharing</h3><div class="list">
         <div class="li"><div class="t bk-st"><b>Share folders on this network</b><small>2 folders are shared. Turn this off to stop all sharing at once.</small></div><div class="r"><span class="switch on"></span></div></div>
-        ${row(glyph('folder-open', 'ok'), 'Pictures', 'smb://rowans-laptop/Pictures · Can view', '<span class="btn">Stop sharing</span>')}
-        ${row(glyph('folder-open', 'ok'), 'Projects', 'smb://rowans-laptop/Projects · Can view and change', '<span class="btn">Stop sharing</span>')}
+        ${row(glyph('folder-open', 'ok'), 'Pictures', 'smb://test-laptop/Pictures · Can view', '<span class="btn">Stop sharing</span>')}
+        ${row(glyph('folder-open', 'ok'), 'Projects', 'smb://test-laptop/Projects · Can view and change', '<span class="btn">Stop sharing</span>')}
       </div><div class="bk-quiet">${icon('info', 14, 2)}<span>To share another folder, right-click it in Files and choose Share…</span></div></div>
       <div class="grp"><h3>Remote desktop</h3><div class="list" style="opacity:.6">
         <div class="li"><div class="t bk-st"><b>Let another computer see and control this desktop</b><small>Not yet.</small></div><div class="r"><span class="pill plain" style="background:var(--fill-2);color:var(--ink-2)">Not yet</span></div></div></div></div></div>`;
@@ -89,8 +89,8 @@
       <div class="grp"><div class="list"><div class="li"><div class="t bk-st"><b>Default printer</b><small>New print jobs go here unless you choose another.</small></div><div class="r"><span class="switch on"></span></div></div></div></div>
       <div class="grp"><h3>Ink and toner</h3><div class="list" style="padding:10px 16px">${lv('Dark', 64)}${lv('Cyan', 38)}${lv('Magenta', 12, true)}${lv('Yellow', 71)}</div></div>
       <div class="grp"><h3>Waiting to print</h3><div class="list">
-        ${row('', 'lease-renewal-2027.pdf', 'Rowan · 3 pages · Printing, 40%', '<span class="btn">Cancel</span>', '')}
-        ${row('', 'budget-2027.ods', 'Rowan · 1 page · Waiting', '<span class="btn">Cancel</span>', '')}
+        ${row('', 'lease-renewal-2027.pdf', 'Test User · 3 pages · Printing, 40%', '<span class="btn">Cancel</span>', '')}
+        ${row('', 'budget-2027.ods', 'Test User · 1 page · Waiting', '<span class="btn">Cancel</span>', '')}
       </div></div>
       <div class="grp"><div class="list"><div class="li"><div class="t bk-st"><b>Remove this printer</b><small>You can add it again from Found.</small></div><div class="r"><span class="btn danger">Remove</span></div></div></div></div></div>`;
   }

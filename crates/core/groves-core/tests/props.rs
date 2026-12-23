@@ -703,17 +703,13 @@ mod diagnosis {
         );
         assert_eq!(Distro::from_os_release("ID=nixos\n"), Distro::Unknown);
         assert!(has_subid_range(
-            "root:1:2\nrowan:100000:65536\n",
-            "rowan",
+            "root:1:2\ntest:100000:65536\n",
+            "test",
             1000
         ));
-        assert!(has_subid_range("1000:100000:65536\n", "rowan", 1000));
-        assert!(!has_subid_range(
-            "rowan:100000:0\nother:1:5\n",
-            "rowan",
-            1000
-        ));
-        assert!(!has_subid_range("", "rowan", 1000));
+        assert!(has_subid_range("1000:100000:65536\n", "test", 1000));
+        assert!(!has_subid_range("test:100000:0\nother:1:5\n", "test", 1000));
+        assert!(!has_subid_range("", "test", 1000));
     }
 
     proptest! {

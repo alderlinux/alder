@@ -28,7 +28,7 @@ fn creds(user: &str, password: &str) -> Credentials {
 fn the_five_forms_of_the_dialog_parse() {
     for (text, scheme) in [
         ("smb://nas.local/Photos", Scheme::Smb),
-        ("sftp://pi.local/home/rowan/backups", Scheme::Sftp),
+        ("sftp://pi.local/home/test/backups", Scheme::Sftp),
         ("https://cloud.example.org/remote.php/dav", Scheme::Https),
         ("nfs://nas.local/export", Scheme::Nfs),
         ("ftp://files.example.org", Scheme::Ftp),
@@ -37,8 +37,8 @@ fn the_five_forms_of_the_dialog_parse() {
         assert_eq!(address.scheme(), scheme, "{text}");
     }
     assert_eq!(a("SMB://NAS.Local").to_string(), "smb://nas.local/");
-    let full = a("sftp://rowan@pi.local:2222/x");
-    assert_eq!(full.user(), Some("rowan"));
+    let full = a("sftp://test@pi.local:2222/x");
+    assert_eq!(full.user(), Some("test"));
     assert_eq!(full.port(), Some(2222));
     assert_eq!(full.redacted(), "sftp://pi.local:2222/x");
     assert_eq!(Scheme::ALL.len(), 5);
@@ -62,7 +62,7 @@ fn anything_else_says_which_part_is_wrong() {
         ("smb://na s.local", AddressError::BadHost),
         ("smb://nas.local:0", AddressError::BadPort),
         ("smb://nas.local:99999", AddressError::BadPort),
-        ("sftp://rowan:hunter2@pi.local", AddressError::HasPassword),
+        ("sftp://test:hunter2@pi.local", AddressError::HasPassword),
         ("smb://nas.local/a\nb", AddressError::BadCharacter),
     ];
     for (text, want) in cases {
@@ -81,12 +81,12 @@ fn fixture() -> MemFs {
         .server(
             ServerSpec::new("Pi", "sftp://pi.local")
                 .unwrap()
-                .requires("rowan", "pw"),
+                .requires("test", "pw"),
         )
         .server(
             ServerSpec::new("Key", "sftp://key.local")
                 .unwrap()
-                .requires("rowan", "pw")
+                .requires("test", "pw")
                 .vouched_by(crate::TrustKind::HostKey, "SHA256:one"),
         )
         .server(ServerSpec::new("Old", "ftp://old.local").unwrap().offline())
@@ -143,7 +143,7 @@ fn a_kept_password_connects_next_time_without_asking() {
     let feed = fs.subscribe().unwrap();
     let pi = a("sftp://pi.local/home");
     let id = fs.connect(&pi, false).unwrap();
-    fs.answer(id, creds("rowan", "pw"), Keep::Forever).unwrap();
+    fs.answer(id, creds("test", "pw"), Keep::Forever).unwrap();
     let place = match terminal(&feed.drain(), id).as_slice() {
         [ServerEvent::Connected { place, .. }] => place.clone(),
         other => panic!("{other:?}"),
@@ -307,7 +307,7 @@ proptest! {
                 }
                 Act::Answer(right) => {
                     if let Some(id) = asking.first().copied() {
-                        let c = if right { creds("rowan", "pw") } else { creds("rowan", "bad") };
+                        let c = if right { creds("test", "pw") } else { creds("test", "bad") };
                         let _ = fs.answer(id, c, Keep::Never);
                     }
                 }

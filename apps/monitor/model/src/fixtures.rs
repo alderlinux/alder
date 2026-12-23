@@ -154,7 +154,7 @@ pub(crate) fn storage_drives() -> Option<crate::Readings> {
         ),
         drive(
             "USB stick",
-            "/run/media/rowan/stick",
+            "/run/media/test/stick",
             true,
             2_000_000_000,
             64_000_000_000,

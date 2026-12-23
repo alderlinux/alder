@@ -13,7 +13,7 @@ This replaces an earlier milestone set, drawn for a different base and shell, wh
 ## How to read and check them
 
 - Every image is 1728 × 1080 logical pixels, rendered at 2×. The story is one computer, `alder`, belonging to
-  Rowan, on Thursday 10 December 2026 at 08:14.
+  Test User, on Thursday 10 December 2026 at 08:14.
 - **Phase 0 is drawn as it will really look**, which is rough: stock KDE Plasma, then a black screen with a
   plain bar. Nothing in those three images is Alder's design, and nothing in them should be polished to match
   it. They exist so nobody expects more from Phase 0 than it delivers.
@@ -370,7 +370,7 @@ Alder's own Settings, a GTK 4 and libadwaita app.
 
 ### Backup: `13c` to `13f`, `m2-2b`, `m2-2c`
 
-Home backup, drawn from the [RFC](../docs/rfcs/2026-12-12-home-backup.md); example data only (Rowan's laptop and Rowan's drive). Points are `DP-13C-<n>` and so on. Copper is the primary action of each view and nothing else.
+Home backup, drawn from the [RFC](../docs/rfcs/2026-12-12-home-backup.md); example data only (Test laptop and Test drive). Points are `DP-13C-<n>` and so on. Copper is the primary action of each view and nothing else.
 
 #### `13c-settings-backup.png` and `13d-settings-backup-dark.png`: the page, set up
 
@@ -1129,7 +1129,7 @@ Images `15` to `15u` in [`mockups/`](mockups). Light is the hero; the dark ones 
 
 #### Sharing a folder: `15v` to `15z`
 
-Drawn in #583 for the file-sharing service the image ships. Pictures is the example folder; Rowan's laptop is `rowans-laptop`. Copper is the sheet's one primary action; moss says a folder is shared.
+Drawn in #583 for the file-sharing service the image ships. Pictures is the example folder; Test laptop is `test-laptop`. Copper is the sheet's one primary action; moss says a folder is shared.
 
 #### `15v-files-share-menu.png`: the Share entry
 

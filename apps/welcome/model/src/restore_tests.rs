@@ -54,7 +54,7 @@ fn two_backups() -> Event {
     Event::Scanned(Scan {
         drives: 1,
         found: vec![
-            found(1, "Rowan's laptop", &["rust", "node", "data"]),
+            found(1, "Test laptop", &["rust", "node", "data"]),
             found(2, "Old desktop", &["rust"]),
         ],
     })
@@ -110,7 +110,7 @@ fn one_backup_is_picked_and_two_wait_for_a_pick() {
         Event::Opened,
         Event::Scanned(Scan {
             drives: 1,
-            found: vec![found(1, "Rowan's laptop", &[])],
+            found: vec![found(1, "Test laptop", &[])],
         }),
     ]);
     assert_eq!(one.selected, Some(BackupId::new(1)));
@@ -127,7 +127,7 @@ fn a_backup_row_names_the_computer_the_time_the_size_and_the_groves() {
     let Body::Choose { rows, .. } = view(&s, ctx()).body else {
         panic!()
     };
-    assert_eq!(rows[0].title.as_str(), "Rowan's laptop");
+    assert_eq!(rows[0].title.as_str(), "Test laptop");
     assert_eq!(
         rows[0].line.as_str(),
         "Yesterday, 01:46 · 31.4 GB · 3 groves"
@@ -227,7 +227,7 @@ fn step_two_says_which_groves_are_rebuilt_and_which_are_left() {
     else {
         panic!()
     };
-    assert!(heading.as_str().starts_with("Rowan's laptop, Yesterday"));
+    assert!(heading.as_str().starts_with("Test laptop, Yesterday"));
     assert_eq!(groves[0].name.as_str(), "rust, node");
     assert_eq!(groves[1].name.as_str(), "data");
     assert!(
