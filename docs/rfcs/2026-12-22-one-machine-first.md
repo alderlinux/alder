@@ -5,7 +5,7 @@ status: draft
 implementation: in-progress
 authors: [Alder-RFC]
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-23
 issue: https://github.com/alderlinux/alder/issues/1370
 milestone: "Phase 0: prove it"
 supersedes: []
@@ -68,7 +68,7 @@ No decision logic changes. The acceptance tests are the exits of the four milest
 
 **M2 and 1.0.** Their content that is design v3 or real polish for one person stays. Their exit tests are read without the stranger and the ten watched people until there are users to recruit.
 
-**Records.** The table of every issue moved, with its old and new milestone, is in [#1371](https://github.com/alderlinux/alder/issues/1371), the ordered stream of work that replaced [#1313](https://github.com/alderlinux/alder/issues/1313). Every close carries its reason. Nothing was closed to make a count.
+**Records.** The table of every issue moved, with its old and new milestone, is in [#1371](https://github.com/alderlinux/alder/issues/1371), the ordered stream of work that replaced [#1313](https://github.com/alderlinux/alder/issues/1313). #1371 was itself replaced on 23 December by [#1504](https://github.com/alderlinux/alder/issues/1504); the table stays where it is. Every close carries its reason. Nothing was closed to make a count.
 
 ## Compatibility and reversibility
 
@@ -100,3 +100,5 @@ Done: the milestones, the moves and closes, the gap issues, [the roadmap](../roa
 2026-12-20: Owner: Alder is crafted for the owner's own needs, not as a general-purpose distribution; others are welcome to use it and report issues; no hardware support matrix. Pre-alpha: decide provisionally, ship when it works, the owner reviews later.
 
 2026-12-22: This text drafted with the grooming pass it describes. Not accepted. The re-shaping is in effect provisionally and is recorded in [#1370](https://github.com/alderlinux/alder/issues/1370).
+
+2026-12-23: The second ISO was published, so the first row of the table above is done but for its gate ([#1354](https://github.com/alderlinux/alder/issues/1354)). A second new milestone was added in the same shape and takes its place as order 1: [Third ISO: what the walk and the owner's install found](https://github.com/alderlinux/alder/milestone/24), with the gate [#1502](https://github.com/alderlinux/alder/issues/1502). Nothing else in the shape changed, and the draft is still not accepted. Question 2 is about to answer itself: `alder-machine-report` ([#1355](https://github.com/alderlinux/alder/issues/1355)) is finished and lands with that milestone.

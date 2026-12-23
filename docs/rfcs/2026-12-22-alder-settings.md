@@ -5,7 +5,7 @@ status: draft
 implementation: in-progress
 authors: [Alder-RFC]
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-23
 issue: https://github.com/alderlinux/alder/issues/1368
 milestone: "Apps: Settings"
 supersedes: []
@@ -132,6 +132,14 @@ Steps, each independently safe:
 4. System Updates ([#1365](https://github.com/alderlinux/alder/issues/1365), [#1366](https://github.com/alderlinux/alder/issues/1366)) and Backup ([#572](https://github.com/alderlinux/alder/issues/572), [#574](https://github.com/alderlinux/alder/issues/574)).
 5. The remaining pages, then step 2 ([#213](https://github.com/alderlinux/alder/issues/213)).
 
+**As built, 23 December 2026.** This draft is not accepted; work proceeded on it as [#1368](https://github.com/alderlinux/alder/issues/1368) records.
+
+- Rollout step 1 is on `main`: the window and Appearance, live ([#413](https://github.com/alderlinux/alder/issues/413), [#414](https://github.com/alderlinux/alder/issues/414)), About and the fallback rows ([#415](https://github.com/alderlinux/alder/issues/415)), the door ([#481](https://github.com/alderlinux/alder/issues/481)).
+- Rollout step 2, the replacement test's step 1, is built and held: Settings in the image with the gear, the launcher, Welcome and the chevrons opening it ([#1403](https://github.com/alderlinux/alder/issues/1403), a draft pull request). It is not merged, because it is this RFC's replacement test and the RFC is a draft. On `main` the image still ships only KDE System Settings, and the sentence in the summary ("today the gear ... open a KDE module") is still true.
+- Of rollout step 3: the drawings ([#1364](https://github.com/alderlinux/alder/issues/1364)), Sound ([#416](https://github.com/alderlinux/alder/issues/416)) and Power ([#418](https://github.com/alderlinux/alder/issues/418)) are on `main`; Network is in review, Bluetooth and Displays are finished on branches ([#417](https://github.com/alderlinux/alder/issues/417), [#421](https://github.com/alderlinux/alder/issues/421)). Bluetooth ran against a mock BlueZ only ([#1456](https://github.com/alderlinux/alder/issues/1456)).
+- **Displays was built on the proposed answer to question 1** (the arrangement is KScreen's state), although the tracking issue asked for it to wait. It is unmerged; a different answer means reworking that page's storage, not the countdown.
+- One page was added that the sidebar does not list: night light, a fallback row over KDE's module, so that its chevron has somewhere to go ([#1450](https://github.com/alderlinux/alder/issues/1450)). Where night light finally lives is an owner question there. The pages Alder has not written say what to use meanwhile ([#1468](https://github.com/alderlinux/alder/issues/1468)).
+
 ## Unresolved questions
 
 1. **Owner:** is a display arrangement the service's state (proposed: KScreen stores it per set of outputs) or a file of Alder's that a user can keep in version control? The proposal follows the rule above; the cost is that `~/.config/alder` does not describe the displays.
@@ -146,3 +154,5 @@ Steps, each independently safe:
 2026-12-12: Owner: Alder owns Settings as one of six apps; configuration is plain text.
 
 2026-12-22: This text drafted in a grooming pass. Not accepted. Work proceeds on it provisionally, as recorded in [#1368](https://github.com/alderlinux/alder/issues/1368).
+
+2026-12-23: As-built notes added. Still a draft: the step that makes Alder's Settings what the desk opens waits for the owner.
