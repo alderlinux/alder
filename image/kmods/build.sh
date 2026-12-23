@@ -45,9 +45,18 @@ build() { # build <srpm-name> <repo>
     ( cd "$dir" && for try in 1 2 3; do dnf -y download --source --repo "$2" "$1" && break; sleep 5; done; ls ./*.src.rpm )
   fi
   dnf -y builddep --skip-unavailable "$dir"/*.src.rpm 2>&1 | tail -1
+  local srpm; srpm=$(cd "$dir" && ls ./*.src.rpm)
   rpmbuild --rebuild --nodeps "$dir"/*.src.rpm --define "_topdir /tmp/rpmbuild" --target "$(uname -m)" \
     --define "kernels $kver" --define "_rpmdir /out/rpms" \
-    --define "_kmodtool_signmodules_privkey $key" --define "_kmodtool_signmodules_pubkey $cert"
+    --define "_kmodtool_signmodules_privkey $key" --define "_kmodtool_signmodules_pubkey $cert" \
+    || mismatch "${srpm#./}"
+  # rpmbuild can succeed and leave no module for this kernel.
+  compgen -G "/out/rpms/*/kmod-${1%-kmod}-$kver-*.rpm" >/dev/null || mismatch "${srpm#./}"
+}
+mismatch() {
+  echo "kmods: ERROR: $1 does not build for the base image's kernel $kver (the compiler's output is above)." >&2
+  echo "kmods: the driver does not match the kernel: take a driver that supports it (for NVIDIA, image/negativo17/update.sh) or hold the base image." >&2
+  exit 1
 }
 build nvidia-kmod pinned
 build wl-kmod rpmfusion-nonfree-source
