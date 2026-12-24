@@ -100,7 +100,7 @@ jobs:
       - uses: sigstore/cosign-installer@v4.1.4
       # The public key and the policy as they are in the image that was just pushed (the commit the
       # drill built); the checks below compare the pushed signature with them.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.SHA }}
           sparse-checkout: |
