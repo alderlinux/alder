@@ -14,6 +14,6 @@ ce73ea7b7af24dc8731b32aacea421be62b3523d9126759605b3e22f9cc92367 x86_64 nvidia-k
 236c6c3f94252b391ba3eb020426cabdae371fe079efc988aae80859a2d14349 x86_64 nvidia-modprobe-620.85.02-1.fc45.x86_64.rpm
 e8e93f509940ac4a304017dc05590740085c8eaadacbd7828bb35f8b543316a6 x86_64 nvidia-persistenced-620.85.02-1.fc45.x86_64.rpm
 1ca35b70f55932c36e678d9548b029ef1de6d1a05f1274f64abfcb1b88e42798 SRPMS nvidia-driver-selinux-0.1-3.fc45.src.rpm
-cc0b9a532a21ff4f9a9db5a208ef19f9e6449ffaced605a1d9ba48a2ad37c6fc SRPMS nvidia-kmod-620.85.02-2.fc45.src.rpm
+6065fb62ba9440f96e6e0ab81b4d0290c0ec557d3c11f42e34d07e3bf0bc2c4f SRPMS nvidia-kmod-620.85.02-3.fc45.src.rpm
 6c4f52d35bccaea2a1329bbda6dd79bfd4bce748e2b574317e98a5f5a5ca93c2 SRPMS nvidia-modprobe-620.85.02-1.fc45.src.rpm
 aab7886a98aacffbcba3a1f5b126298330ff7c55f2d06a216a3778c25efa2606 SRPMS nvidia-persistenced-620.85.02-1.fc45.src.rpm
