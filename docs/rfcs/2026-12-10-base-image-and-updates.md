@@ -147,3 +147,5 @@ Rollout is Phase 0's M0.1 and M0.2 ([Phase 0 epic, #16](https://github.com/alder
 2026-12-11: The CI drill, run with `systemd-gpt-auto-generator` active on btrfs and on XFS, passes, and shows the EFI partition is never mounted over `/boot`. The mask is removed; the drill asserts that `/boot` is not the EFI partition and that `ostree-finalize-staged` succeeded, and each assertion has been seen to fail ([#286](https://github.com/alderlinux/alder/pull/286)). The 10 December observation was not reproduced.
 
 2026-12-10: This text drafted from that plan. Not yet accepted.
+
+2026-12-27: The end-to-end update experience (`alder-updated`, clickable notification, Settings → System Updates unifying Core OS, `fwupd` firmware, and quiet Flatpak/VS Code status) is specified in draft [Unified system updates](2026-12-27-unified-system-updates.md).

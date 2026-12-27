@@ -174,3 +174,5 @@ Tracked in [`app:groves` issues](https://github.com/alderlinux/alder/issues?q=is
 2026-12-10: Checked: the scripts are GPL-3.0-only, the licence already proposed for Alder's code.
 
 2026-12-10: This text drafted. Not yet accepted.
+
+2026-12-27: Option B (static Rust `groves-init` for curated images, dropping `distrobox-init` runtime reliance and GitHub `host-spawn` downloads) is specified in detail in draft [groves-init](2026-12-27-groves-init.md).

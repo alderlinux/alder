@@ -10,12 +10,15 @@ the look from the firmware logo to the desktop, and the tools that make it
 feel like one product are Alder's own. The kernel, the compositor and the
 toolkit are borrowed from projects that are good at them.
 
-> **Status: pre-alpha, Phase 0.** Nothing here is installable yet, and nothing
-> has run as an Alder session. There are no screenshots because there is
-> nothing to take them of. The design is drawn and approved (v3), and the
-> pictures in this repository are its mockups. What exists and what has been checked
-> is listed under [What is real today](#what-is-real-today), and the plan is
-> the [roadmap](docs/roadmap.md).
+> **Status: pre-alpha (two public ISOs, VMs only).** Two signed pre-alpha ISOs
+> have been built, installed offline and encrypted, updated (`bootc upgrade`),
+> and rolled back in KVM virtual machines ([second ISO receipt](docs/evidence/first-boot/second-iso-gate.md)).
+> Alder's shell (taskbar, launcher, notifications, quick settings, wallpaper, lock
+> screen) and core apps (Files, Terminal, Editor, Groves, Welcome) run in the
+> image; Settings and Monitor are built and in integration. **Nothing has run on
+> real bare-metal hardware yet.** What exists and what has been checked is listed
+> under [What is real today](#what-is-real-today), and the plan is the
+> [roadmap](docs/roadmap.md).
 
 ## The idea
 
