@@ -273,6 +273,43 @@ impl Session {
             .collect()
     }
 
+    /// Current playback fraction (`0.0..=1.0`) for one MPRIS player, when both `Position` and
+    /// `mpris:length` are reported and positive.
+    pub fn player_progress(&self, bus: &str) -> Option<f64> {
+        let get = |name: &str| {
+            self.conn
+                .call_sync(
+                    Some(bus),
+                    MPRIS_PATH,
+                    PROPS,
+                    "Get",
+                    Some(&(MPRIS_PLAYER, name).to_variant()),
+                    None,
+                    gio::DBusCallFlags::NONE,
+                    TIMEOUT_MS,
+                    gio::Cancellable::NONE,
+                )
+                .ok()
+                .and_then(|r| r.child_value(0).as_variant())
+        };
+        let pos = get("Position").and_then(|v| v.get::<i64>())?;
+        let meta = get("Metadata")?;
+        let len_var = (0..meta.n_children()).find_map(|i| {
+            let e = meta.child_value(i);
+            (e.child_value(0).str() == Some("mpris:length")).then(|| {
+                let v = e.child_value(1);
+                v.as_variant().unwrap_or(v)
+            })
+        })?;
+        let len = len_var
+            .get::<i64>()
+            .or_else(|| len_var.get::<u64>().and_then(|n| i64::try_from(n).ok()))?;
+        if len <= 0 || pos < 0 {
+            return None;
+        }
+        Some((pos as f64 / len as f64).clamp(0.0, 1.0))
+    }
+
     /// `PlayPause`, `Next` or `Previous` to one player.
     pub fn player_command(&self, bus: &str, method: &str) {
         let sent = self.conn.call_sync(

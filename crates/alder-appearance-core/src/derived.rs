@@ -126,7 +126,7 @@ static ROWS: [Row; 20] = [
         KEYS,
     ),
     row(
-        "kdeglobals [General] XftAntialias, XftHintStyle",
+        "kdeglobals [General] XftAntialias, XftHintStyle, XftSubPixel",
         "INI",
         "appearance: fonts.antialiasing, fonts.hinting",
         KEYS,
@@ -186,7 +186,7 @@ static ROWS: [Row; 20] = [
         KEYS,
     ),
     row(
-        "gsettings org.gnome.desktop.interface font-name, document-font-name, monospace-font-name, icon-theme, cursor-theme, cursor-size",
+        "gsettings org.gnome.desktop.interface font-name, document-font-name, monospace-font-name, text-scaling-factor, font-antialiasing, font-hinting, icon-theme, cursor-theme, cursor-size",
         "GSettings",
         "appearance: fonts.*, icon_theme, cursor.*",
         KEYS,
@@ -344,6 +344,17 @@ pub fn key_writes(inputs: &Inputs<'_>) -> Vec<KeyWrite> {
                 "medium" => "hintmedium",
                 "full" => "hintfull",
                 _ => "hintslight",
+            }
+            .to_owned(),
+        ),
+        kw(
+            Kdeglobals,
+            "General",
+            "XftSubPixel",
+            if a.text(&appearance::ANTIALIASING) == "rgba" {
+                "rgb"
+            } else {
+                "none"
             }
             .to_owned(),
         ),
@@ -538,8 +549,20 @@ pub fn gtk_settings_ini(inputs: &Inputs<'_>, dark: bool) -> String {
         let (family, size) = split_font(f);
         format!("{family} {size}")
     };
+    let aa = a.text(&appearance::ANTIALIASING);
+    let hinting = a.text(&appearance::HINTING);
+    let xft_antialias = i32::from(aa != "none");
+    let xft_hinting = i32::from(hinting != "none");
+    let xft_hintstyle = match hinting.as_str() {
+        "none" => "hintnone",
+        "medium" => "hintmedium",
+        "full" => "hintfull",
+        _ => "hintslight",
+    };
+    let xft_rgba = if aa == "rgba" { "rgb" } else { "none" };
+    let hint_metrics = xft_hinting;
     format!(
-        "{first}\n\n[Settings]\ngtk-application-prefer-dark-theme={dark}\ngtk-font-name={font}\ngtk-icon-theme-name={icons}\ngtk-cursor-theme-name={cursor}\ngtk-cursor-theme-size={size}\ngtk-decoration-layout={layout}\n",
+        "{first}\n\n[Settings]\ngtk-application-prefer-dark-theme={dark}\ngtk-font-name={font}\ngtk-icon-theme-name={icons}\ngtk-cursor-theme-name={cursor}\ngtk-cursor-theme-size={size}\ngtk-decoration-layout={layout}\ngtk-xft-antialias={xft_antialias}\ngtk-xft-hinting={xft_hinting}\ngtk-xft-hintstyle={xft_hintstyle}\ngtk-xft-rgba={xft_rgba}\ngtk-hint-font-metrics={hint_metrics}\n",
         first = alder_theme_bridges::GENERATED_INI_COMMENT,
         font = font(&a.text(&appearance::FONT_INTERFACE)),
         icons = a.text(&appearance::ICON_THEME),

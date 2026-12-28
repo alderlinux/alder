@@ -17,13 +17,13 @@
 # [fonts]
 
 # The font of controls and menus, with its size in points.
-# interface = "Inter 11"
+# interface = "Inter 10"
 
 # The font for reading and writing documents, with its size in points.
 # document = "Inter 11"
 
 # The fixed-width font of terminals and code, with its size in points.
-# monospace = "JetBrains Mono 11"
+# monospace = "JetBrains Mono 10"
 
 # Scales all text: 1.0 is the sizes above, 1.25 is a quarter larger.
 # scale = 1.0

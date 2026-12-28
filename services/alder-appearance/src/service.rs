@@ -147,10 +147,11 @@ fn write_settings(plan: &Plan) {
             continue;
         }
         let settings = gio::Settings::new(s.schema);
-        // A number key (the cursor size) takes a number, not its text.
+        // A number key (cursor size, text scaling factor) takes a number, not its text.
         let want = match schema.key(s.key).value_type().as_str() {
             "i" => s.value.parse::<i32>().ok().map(|n| n.to_variant()),
             "u" => s.value.parse::<u32>().ok().map(|n| n.to_variant()),
+            "d" => s.value.parse::<f64>().ok().map(|n| n.to_variant()),
             _ => Some(s.value.to_variant()),
         };
         let Some(want) = want else { continue };

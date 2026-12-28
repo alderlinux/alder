@@ -316,6 +316,7 @@ COPY --from=lockpaper /out/usr/ /usr/
 # The lock screen's clock is set in Fraunces, the brand serif (design/v3.md): the one place in the
 # running desktop that uses it.
 COPY design/fonts/Fraunces-Variable.ttf design/fonts/Fraunces-OFL.txt /usr/share/fonts/alder/
+RUN fc-cache -rf
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
 # Licence notices that travel with Alder's binaries (#1193): Alder's LICENSE, Lucide's, Fraunces' (OFL) and the

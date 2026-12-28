@@ -512,7 +512,14 @@ impl Panel {
                 .unwrap_or_default()
         };
         if let Some(player) = media_card(&players) {
-            self.media.append(&self.media_card(player));
+            let progress = if self.fixture {
+                Some(0.42)
+            } else {
+                self.session
+                    .as_ref()
+                    .and_then(|s| s.player_progress(&player.bus))
+            };
+            self.media.append(&self.media_card(player, progress));
             self.media.set_visible(true);
         }
 
@@ -528,6 +535,7 @@ impl Panel {
         if let Some(percent) = bright {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, sz.slider_gap);
             row.add_css_class("qs-sl");
+            row.add_css_class("qs-bright");
             let sun = glyph(&icon_name!("sun"), sz.slider_icon);
             let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 1.0, 100.0, 1.0);
             scale.set_hexpand(true);
@@ -764,12 +772,16 @@ impl Panel {
         col
     }
 
-    /// The player's card: its cover, what it plays and the three transport buttons.
-    fn media_card(self: &Rc<Self>, p: &Player) -> gtk::Box {
+    /// The player's card: its cover, what it plays, the three transport buttons, and a thin
+    /// 2px copper progress rail along the bottom when playback position is known.
+    fn media_card(self: &Rc<Self>, p: &Player, progress: Option<f64>) -> gtk::Box {
         let sz = self.sizes;
-        let card = gtk::Box::new(gtk::Orientation::Horizontal, sz.media_gap);
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
         card.add_css_class("qs-media");
-        card.append(&cover(&p.art, sz));
+        card.set_overflow(gtk::Overflow::Hidden);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, sz.media_gap);
+        row.add_css_class("qs-media-row");
+        row.append(&cover(&p.art, sz));
         let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
         text.set_hexpand(true);
         text.set_valign(gtk::Align::Center);
@@ -787,7 +799,7 @@ impl Panel {
         if !p.artist.is_empty() {
             text.append(&line(&p.artist, "m-artist"));
         }
-        card.append(&text);
+        row.append(&text);
         let playing = p.playback == Playback::Playing;
         let buttons = [
             (icon_name!("skip-back"), "Previous", "Previous"),
@@ -823,7 +835,15 @@ impl Panel {
             });
             transport.append(&b);
         }
-        card.append(&transport);
+        row.append(&transport);
+        card.append(&row);
+        if let Some(fraction) = progress {
+            let bar = gtk::ProgressBar::new();
+            bar.add_css_class("qs-media-progress");
+            bar.set_fraction(fraction.clamp(0.0, 1.0));
+            bar.set_hexpand(true);
+            card.append(&bar);
+        }
         card
     }
 

@@ -404,6 +404,12 @@ pub fn decide_all(tokens: &Tokens, inputs: &Inputs<'_>) -> Option<Plan> {
         gnome("font-name", font(&a::FONT_INTERFACE)),
         gnome("document-font-name", font(&a::FONT_DOCUMENT)),
         gnome("monospace-font-name", font(&a::FONT_MONOSPACE)),
+        gnome(
+            "text-scaling-factor",
+            format!("{}", cfg.num(&a::TEXT_SCALE)),
+        ),
+        gnome("font-antialiasing", cfg.text(&a::ANTIALIASING)),
+        gnome("font-hinting", cfg.text(&a::HINTING)),
         gnome("icon-theme", cfg.text(&a::ICON_THEME)),
         gnome("cursor-theme", cfg.text(&a::CURSOR_THEME)),
         gnome("cursor-size", cfg.int(&a::CURSOR_SIZE).to_string()),

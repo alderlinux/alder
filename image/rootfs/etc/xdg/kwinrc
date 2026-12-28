@@ -6,3 +6,5 @@
 # default of 15 blurs a window behind the launcher away altogether (#1413). 8 is the step closest
 # to a Gaussian of 24 px, measured: docs/evidence/launcher-blur/.
 BlurStrength=8
+# Subtle micro-grain avoids 8-bit gradient banding on frosted surfaces (#1541).
+NoiseStrength=2

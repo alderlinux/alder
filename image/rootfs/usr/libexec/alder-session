@@ -12,6 +12,7 @@ export QT_QPA_PLATFORMTHEME=kde
 # KWin starts the locker, which loads its screen from the shell package of this name.
 export PLASMA_DEFAULT_SHELL=org.alder.shell
 export XDG_CONFIG_DIRS="${XDG_CONFIG_DIRS:-/etc/xdg}"
+export FREETYPE_PROPERTIES="cff:no-stem-darkening=0 autofitter:no-stem-darkening=0"
 
 systemctl --user import-environment
 dbus-update-activation-environment --systemd --all 2>/dev/null
