@@ -1,4 +1,4 @@
-<!-- tauten agent profile, cargo-tauten 0.9.1. Generated: do not edit; project rules go in AGENTS.md. -->
+<!-- tauten agent profile, cargo-tauten 0.12.0. Generated: do not edit; project rules go in AGENTS.md. -->
 ## Strictness profile (tauten)
 
 This workspace uses the tauten profile. `cargo tauten check` must pass before
@@ -15,6 +15,7 @@ reason), *tested*, or *not checked*. Links are to
 
 1. **Decisions are total kernel functions with claims.** Put a decision in a
    `kernel` crate as a plain function that returns for every input.
+   - Use bounded tools for `core` and `edge` code the proofs do not reach; report the bound. A decision still needs a kernel claim.
    - The crate is `#![no_std]`, so it cannot do IO: *compiler-enforced*,
      required by TAU-K003 (decided by the proved
      [`layout::k003`](https://github.com/tauten-dev/tauten/blob/main/crates/tauten-check-kernel/src/layout.rs)).
@@ -61,12 +62,10 @@ reason), *tested*, or *not checked*. Links are to
      `#[derive(Cap)]` field must be a capability: *compiler-enforced*. Test
      fakes (`ManualClock`, `Env::from_pairs`) can be built anywhere; they
      reach nothing real.
-   - `#[effects(..)]` lists exactly what the signature grants (TAU-F001):
-     *lint*, decided by the proved
-     [`effects::verdict`](https://github.com/tauten-dev/tauten/blob/main/crates/tauten-check-kernel/src/effects.rs);
-     parameter types are classified by name, and an unclassified type only
-     warns. With `effects = "required"` in a crate's
-     `[package.metadata.tauten]`, a missing or wrong row is an error.
+   - `#[effects(..)]` (TAU-F001) is deprecated in 0.12.0 (#207) and replaced
+     by compiler-resolved MIR effect and capture inference in v2 (#212).
+     Do not add new `#[effects(..)]` annotations unless a crate explicitly
+     sets `effects = "required"`.
 4. **A check travels as evidence or a binding.**
    - [`tauten::origin::Evidence`](https://github.com/tauten-dev/tauten/blob/main/crates/tauten/src/origin.rs)
      (`#[evidence(subject = T)]`) borrows the state it checked: changing

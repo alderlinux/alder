@@ -127,10 +127,11 @@ an RFC.
   what was tested and what was not run; never round up.
 - **`cargo tauten check` passes before you report a task done.**
   `tauten-baseline.json` holds today's accepted findings and only shrinks. Fix
-  the site; do not grow the baseline. No `unwrap`, `expect`, unchecked
-  indexing or arithmetic in `kernel` and `core` crates. Exceptions are
-  `#[expect(lint, reason = "...")]` on the smallest item, and never in a
-  kernel crate.
+  the site; do not grow the baseline. No `unwrap` or `expect` in production
+  code, and no unchecked indexing, lossy casts or unchecked arithmetic in
+  `kernel` crates (`overflow-checks = true` stays on workspace-wide).
+  Exceptions are `#[expect(lint, reason = "...")]` on the smallest item, and
+  never in a kernel crate.
 - **Supply chain.** `cargo deny check` passes. A new dependency, git source or
   licence is a reviewed change to `deny.toml` with the reason. rustls only.
 - **Pinned upstreams.** The Plasma and GTK versions in the image move on a
@@ -143,7 +144,7 @@ an RFC.
 ```sh
 cargo fmt --check
 cargo test --workspace
-cargo tauten check                  # needs cargo-tauten 0.9.1 and Rust 1.98.0 (rust-toolchain.toml)
+cargo tauten check                  # needs cargo-tauten 0.12.0 and Rust 1.98.0 (rust-toolchain.toml)
 cargo deny check
 cargo xtask graph                   # the ring rules; any finding fails
 cargo xtask spawn --deny            # only [spawn] crates start a process

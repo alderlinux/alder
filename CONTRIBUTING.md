@@ -41,7 +41,7 @@ With the toolchain that `rust-toolchain.toml` pins (Rust 1.98.0):
 ```sh
 cargo fmt --check
 cargo test --workspace
-cargo tauten check      # cargo install --locked --version 0.9.1 cargo-tauten
+cargo tauten check      # cargo +1.98.0 install --locked --git https://github.com/tauten-dev/tauten --tag v0.12.0 cargo-tauten
 cargo deny check        # cargo install --locked cargo-deny
 ```
 

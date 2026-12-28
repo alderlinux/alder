@@ -5,10 +5,13 @@
 # unchecked fails the run (a silently partial run is not a pass).
 #
 # usage: tauten-gate.sh [CARGO_TAUTEN]
-# Without an argument it downloads the pinned release and checks its digest.
+# Without an argument it builds the pinned release commit (tag v0.12.0) with
+# `cargo install --locked` into a temporary root.
 set -eu
-version=0.9.1
-digest=e26f98c5368d5e43aac13afc3947e7cf12b3c4e564ea892257f8f33396ce46a2
+version=0.12.0
+# Commit of tag v0.12.0 on tauten-dev/tauten. Switch back to the static
+# x86_64-unknown-linux-musl release tarball + SHA-256 once v0.12.0 publishes.
+rev=c2c08a861e7776fc9554cc2871c6d3fcbf634842
 root=$(cd "$(dirname "$0")/../.." && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
@@ -16,14 +19,16 @@ trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 if [ "$#" -ge 1 ]; then
     tauten=$1
 else
-    archive="cargo-tauten-$version-x86_64-unknown-linux-musl.tar.gz"
-    curl -fsSL -o "$scratch/$archive" \
-        "https://github.com/tauten-dev/tauten/releases/download/v$version/$archive"
-    echo "$digest  $scratch/$archive" | sha256sum -c --quiet -
-    tar -xzf "$scratch/$archive" -C "$scratch"
-    tauten="$scratch/cargo-tauten"
+    cargo install --locked --root "$scratch/cargo" \
+        --git https://github.com/tauten-dev/tauten --rev "$rev" cargo-tauten
+    tauten="$scratch/cargo/bin/cargo-tauten"
 fi
-"$tauten" tauten --version
+installed=$("$tauten" tauten --version)
+printf '%s\n' "$installed"
+case "$installed" in
+    "cargo-tauten $version"*) ;;
+    *) echo "expected cargo-tauten $version, got: $installed" >&2; exit 1 ;;
+esac
 
 status=0
 (cd "$root" && "$tauten" tauten check) >"$scratch/out" 2>&1 || status=$?

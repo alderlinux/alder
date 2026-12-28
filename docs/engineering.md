@@ -156,7 +156,7 @@ Core code that needs the world takes a capability as a parameter (`&dyn Clock`, 
 
 ### The baseline today
 
-The two seeded crates were written before the profile was adopted. `tauten-baseline.json` accepts 14 findings (lossy casts, indexing, arithmetic and one panic in `alder-tokens`). It was 16 when the profile was adopted; reading the v3.1 tokens removed one, and the Phase 0 window model (which has no unchecked arithmetic) removed the one in `alder-shell-model`. Clearing them is a Phase 0 issue (#76). The window model's decisions have since moved into `alder-kernel`, which has no baseline entry (#77).
+The two seeded crates were written before the profile was adopted. `tauten-baseline.json` accepts 1 finding (one `panic!` in `alder-tokens::Palette::get`). It was 16 when the profile was adopted; reading the v3.1 tokens removed one, the Phase 0 window model removed the one in `alder-shell-model`, and migrating to Tauten 0.12.0 moved `TAU-N001`, `TAU-N002` and `TAU-P003` to `kernel` crates only (removing 13 findings from `alder-tokens`). Clearing the remaining site is a Phase 0 issue (#76). The window model's decisions have since moved into `alder-kernel`, which has no baseline entry (#77).
 
 ### What the profile does not cover
 

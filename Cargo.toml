@@ -49,6 +49,8 @@ homepage = "https://alderlinux.dev"
 # docs/engineering.md and RFC 2026-12-10-engineering-discipline.
 [workspace.metadata.tauten]
 layers = ["kernel", "domain", "model", "adapter", "ui", "app", "tools"]
+image = "ghcr.io/tauten-dev/tauten:0.12.0"
+image-lite = "ghcr.io/tauten-dev/tauten:0.12.0-lite"
 
 [profile.release]
 debug = false
