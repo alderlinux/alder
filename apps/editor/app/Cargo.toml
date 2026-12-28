@@ -21,7 +21,7 @@ fixture = []
 [dependencies]
 alder-config = { path = "../../../crates/alder-config" }
 alder-config-gio = { path = "../../../crates/alder-config-gio" }
-sha2 = "0.10"
+sha2 = "0.11"
 alder-fileops = { path = "../../../crates/alder-fileops" }
 alder-fileops-gio = { path = "../../../crates/alder-fileops-gio" }
 alder-search = { path = "../../../crates/alder-search" }
