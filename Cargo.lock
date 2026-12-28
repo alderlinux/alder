@@ -200,6 +200,7 @@ name = "alder-editor"
 version = "0.1.0"
 dependencies = [
  "alder-apps",
+ "alder-apps-gio",
  "alder-command",
  "alder-config",
  "alder-config-gio",
@@ -212,6 +213,7 @@ dependencies = [
  "alder-tokens",
  "alder-ui",
  "alder-view",
+ "groves-client",
  "groves-core",
  "libadwaita",
  "proptest",

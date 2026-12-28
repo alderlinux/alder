@@ -2,7 +2,7 @@
 rfc: "2026-12-28-visual-crispness-and-materials"
 title: "Visual crispness and materials: typography pipeline, WCAG & dark-mode tokens, concentric geometry, and blur discipline"
 status: accepted
-implementation: not-started
+implementation: complete
 authors:
   - Gemini
 created: 2026-12-28

@@ -170,8 +170,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn v4_craft_selectors_are_token_driven_and_drop_grey_boxes_and_gridlines() -> Result<(), String>
-    {
+    fn files_v4_craft_selectors_are_token_driven_and_drop_grey_boxes_and_gridlines()
+    -> Result<(), String> {
         let style = Style::load()?;
         assert!(style.css.contains(".files .files-tabbar"));
         assert!(

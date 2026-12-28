@@ -2,7 +2,7 @@
 rfc: "2026-12-27-monorepo-consolidation-and-ui-parity"
 title: "Monorepo consolidation and alder-ui parity for the fixed core app suite"
 status: accepted
-implementation: in-progress
+implementation: complete
 authors:
   - Gemini
 created: 2026-12-27

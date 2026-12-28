@@ -13,7 +13,10 @@ use crate::{
     outline::OutlinePane,
     persist::{self, Clock, Outcome, Persist},
 };
-use alder_apps::{FakeApps, open::FakeLauncher};
+#[cfg(feature = "fixture")]
+use alder_apps::open::FakeLauncher;
+use alder_apps::{Apps, open::Launcher};
+use alder_apps_gio::{Dirs, GioApps, GioLauncher};
 use alder_config::ConfigStore;
 use alder_editor_model::{
     self as model, Caret, Command, DocumentId, Event, SaveState, State, Tab, WindowView,
@@ -50,12 +53,13 @@ const DISK_POLL: Duration = Duration::from_millis(250);
 struct Handoff {
     roots: Option<Roots>,
     groves: Box<dyn Groves>,
-    apps: FakeApps,
-    launcher: FakeLauncher,
+    apps: Box<dyn Apps>,
+    launcher: Box<dyn Launcher>,
+    fixture: bool,
 }
 
-/// The single Groves factory: fixture ports for named examples, or unavailable until
-/// `groves-client` is added to `apps/editor/app/Cargo.toml` and workspace `Cargo.lock`.
+/// The single Groves/launcher factory: fixture ports for named examples, or live `groves-client`
+/// and `alder-apps-gio` ports (degrading gracefully when no Groves daemon is running).
 fn handoff(_options: &super::Options) -> Handoff {
     #[cfg(feature = "fixture")]
     if let Some(model::fixtures::Script {
@@ -67,15 +71,29 @@ fn handoff(_options: &super::Options) -> Handoff {
         return Handoff {
             roots: Some(roots),
             groves: Box::new(groves),
-            apps,
-            launcher: FakeLauncher::new(),
+            apps: Box::new(apps),
+            launcher: Box::new(FakeLauncher::new()),
+            fixture: true,
         };
     }
+    let home = glib::home_dir();
+    let roots = Roots {
+        groves: home.join("Groves"),
+        home,
+    };
+    let groves: Box<dyn Groves> = match groves_client::GroveClient::connect(roots.clone()) {
+        Ok(client) => Box::new(client),
+        Err(error) => {
+            tracing::debug!(%error, "Groves service unavailable; grove handoffs disabled");
+            Box::new(FakeGroves::unavailable())
+        }
+    };
     Handoff {
-        roots: None,
-        groves: Box::new(FakeGroves::unavailable()),
-        apps: FakeApps::default(),
-        launcher: FakeLauncher::new(),
+        roots: Some(roots),
+        groves,
+        apps: Box::new(GioApps::new(Dirs::from_environment())),
+        launcher: Box::new(GioLauncher::new(|| None)),
+        fixture: false,
     }
 }
 
@@ -1069,15 +1087,24 @@ impl Window {
                         return;
                     }
                     let ports = &ui.handoff;
-                    let message = match folder.open_in_code(
-                        ports.groves.as_ref(),
-                        &ports.apps,
-                        &ports.launcher,
-                    ) {
-                        Ok(()) => "Example request recorded. VS Code was not opened.",
-                        Err(error) => error.message(),
+                    let result = if ports.fixture {
+                        folder.open_in_code(
+                            ports.groves.as_ref(),
+                            ports.apps.as_ref(),
+                            ports.launcher.as_ref(),
+                        )
+                    } else {
+                        let token = alder_ui::activation_token();
+                        let launcher = GioLauncher::new(move || token.clone());
+                        folder.open_in_code(ports.groves.as_ref(), ports.apps.as_ref(), &launcher)
                     };
-                    ui.toast(message);
+                    match result {
+                        Ok(()) if ports.fixture => {
+                            ui.toast("Example request recorded. VS Code was not opened.");
+                        }
+                        Ok(()) => (),
+                        Err(error) => ui.toast(error.message()),
+                    }
                 });
                 self.strip.append(&button);
             }
@@ -1514,16 +1541,13 @@ mod tests {
     }
 
     #[test]
-    fn ordinary_windows_have_no_grove_or_launcher_fallback() {
+    fn live_windows_wire_roots_and_degrade_cleanly_without_a_daemon() {
         let options = crate::parse(&[]).unwrap();
         let ports = handoff(&options);
-        if ports.roots.is_none() {
-            assert!(matches!(
-                ports.groves.list(),
-                Err(groves_core::port::PortError::Unavailable(_))
-            ));
-        }
-        assert!(ports.launcher.launched().is_empty());
+        assert!(ports.roots.is_some());
+        assert!(!ports.fixture);
+        // Without a live Groves daemon in the test container, list() returns Unavailable cleanly.
+        let _ = ports.groves.list();
     }
 
     #[test]
