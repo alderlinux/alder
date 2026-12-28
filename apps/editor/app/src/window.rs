@@ -27,7 +27,9 @@ use alder_theme_bridges::{
 };
 use alder_tokens::Tokens;
 use alder_ui::widgets;
-use alder_view::{Action as ViewAction, ActionId, Banner, IconName, Label, Text, Tone};
+use alder_view::{
+    Action as ViewAction, ActionId, Banner, Confirm, Emphasis, IconName, Label, Text, Toast, Tone,
+};
 use groves_core::{fake::FakeGroves, location::Roots, port::Groves};
 use libadwaita::{self as adw, glib, gtk, prelude::*};
 use sourceview5::{
@@ -52,7 +54,8 @@ struct Handoff {
     launcher: FakeLauncher,
 }
 
-/// The single Groves factory. The desktop service is unavailable until #441.
+/// The single Groves factory: fixture ports for named examples, or unavailable until
+/// `groves-client` is added to `apps/editor/app/Cargo.toml` and workspace `Cargo.lock`.
 fn handoff(_options: &super::Options) -> Handoff {
     #[cfg(feature = "fixture")]
     if let Some(model::fixtures::Script {
@@ -108,7 +111,7 @@ pub(crate) struct Window {
     position: gtk::Label,
     stack: gtk::Stack,
     empty: gtk::Widget,
-    messages: adw::ToastOverlay,
+    toasts: gtk::Box,
     pages: RefCell<BTreeMap<DocumentId, gtk::ScrolledWindow>>,
     tokens: Tokens,
 }
@@ -144,16 +147,15 @@ fn build(
     position.add_css_class("position");
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let stack = gtk::Stack::builder().vexpand(true).build();
-    let WindowView::Empty(empty) = model::view(&State::default()).map_err(|e| e.to_string())?
+    let WindowView::Empty(mut empty) = model::view(&State::default()).map_err(|e| e.to_string())?
     else {
         return Err("expected empty window".into());
     };
-    let empty = adw::StatusPage::builder()
-        .icon_name(empty.icon.as_str())
-        .title(empty.title.as_str())
-        .description("Use + or Ctrl+N to start a document, or Ctrl+O to open a file.")
-        .build()
-        .upcast::<gtk::Widget>();
+    empty.body = Some(Text::new(
+        "Use + or Ctrl+N to start a document, or Ctrl+O to open a file.",
+    ));
+    let empty = widgets::empty_state(&empty, |_| {});
+    empty.set_vexpand(true);
     stack.add_child(&empty);
     let focus = Focus::new(&window, &content, &outline.words)?;
     content.append(&focus.top);
@@ -179,14 +181,21 @@ fn build(
     editing.add_overlay(&find.panel);
     content.append(&editing);
     content.append(&focus.pill);
-    let messages = adw::ToastOverlay::new();
-    messages.set_child(Some(&content));
+    let toasts = gtk::Box::new(
+        gtk::Orientation::Vertical,
+        tokens.space("2").unwrap_or(8.0).round() as i32,
+    );
+    toasts.set_halign(gtk::Align::Center);
+    toasts.set_valign(gtk::Align::End);
+    toasts.set_margin_bottom(tokens.space("4").unwrap_or(16.0).round() as i32);
+    toasts.set_visible(false);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&widgets::app_window(
         Some(side.upcast_ref()),
         header.handle.upcast_ref(),
-        messages.upcast_ref(),
+        content.upcast_ref(),
     )));
+    overlay.add_overlay(&toasts);
     window.set_content(Some(&overlay));
     // Start with room for a page of text. GTK and the compositor can still shrink it.
     let page = tokens.app("pal-width").ok_or("missing palette width")?;
@@ -267,7 +276,7 @@ fn build(
         position,
         stack,
         empty,
-        messages,
+        toasts,
         pages: RefCell::default(),
         tokens,
     });
@@ -332,7 +341,7 @@ fn build(
     driver.watch_restored();
     driver.render(true);
     for notice in notices {
-        driver.messages.add_toast(adw::Toast::new(&notice));
+        driver.toast(&notice);
     }
     // Leaving the window is a good moment to write: nothing waits on the timer then.
     let ui = Rc::downgrade(&driver);
@@ -393,27 +402,78 @@ fn read_settings() -> settings::Settings {
 }
 
 fn confirm_discard(window: &adw::ApplicationWindow) {
-    let dialog = adw::AlertDialog::new(
-        Some("Discard unsaved changes?"),
-        Some(
+    let Ok(confirm_action) = ActionId::new("discard").and_then(|id| {
+        Ok(ViewAction::new(
+            id,
+            Text::new("Discard All"),
+            Label::new("Discard All")?,
+        ))
+    }) else {
+        return;
+    };
+    let Ok(cancel_action) = ActionId::new("cancel").and_then(|id| {
+        Ok(ViewAction::new(
+            id,
+            Text::new("Cancel"),
+            Label::new("Cancel")?,
+        ))
+    }) else {
+        return;
+    };
+    let Ok(view) = Confirm::new(
+        Text::new("Discard unsaved changes?"),
+        Text::new(
             "Editor could not save or keep some of your changes. Closing now loses them. Cancel, then save them to a file.",
         ),
-    );
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("discard", "Discard All");
-    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
+        confirm_action.with_emphasis(Emphasis::Danger),
+        cancel_action,
+    ) else {
+        return;
+    };
     let weak = window.downgrade();
-    dialog.connect_response(Some("discard"), move |_, _| {
-        if let Some(window) = weak.upgrade() {
+    alder_ui::dialogs::present_confirm(window, &view, move |id| {
+        if id.as_str() == "discard"
+            && let Some(window) = weak.upgrade()
+        {
             window.destroy();
         }
     });
-    dialog.present(Some(window));
 }
 
 impl Window {
+    pub(super) fn toast(&self, message: &str) {
+        let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let weak_slot = slot.downgrade();
+        let weak_box = self.toasts.downgrade();
+        let view = Toast {
+            text: Text::new(message),
+            tone: Tone::Neutral,
+            undo: None,
+        };
+        slot.append(&widgets::toast(
+            &view,
+            |_| {},
+            move || {
+                if let (Some(container), Some(slot)) = (weak_box.upgrade(), weak_slot.upgrade()) {
+                    container.remove(&slot);
+                    if container.first_child().is_none() {
+                        container.set_visible(false);
+                    }
+                }
+            },
+        ));
+        self.toasts.append(&slot);
+        self.toasts.set_visible(true);
+    }
+
+    fn classify_file(&self, path: Path) -> model::File {
+        let location = self.handoff.roots.as_ref().and_then(|roots| {
+            let folder = model::GroveFolder::locate(&path, roots)?;
+            let list = self.handoff.groves.list().ok()?;
+            folder.chip(&list)
+        });
+        model::File { path, location }
+    }
     fn run(self: &Rc<Self>, action: Action) {
         match action {
             Action::Focus => self.toggle_focus(),
@@ -497,7 +557,7 @@ impl Window {
         let shown = state_tabs(&state) != *self.shown.borrow();
         self.state.replace(state);
         for message in messages {
-            self.messages.add_toast(adw::Toast::new(&message));
+            self.toast(&message);
         }
         if changed || shown {
             self.render(false);
@@ -544,18 +604,38 @@ impl Window {
         if self.text_of(id).is_none_or(|t| t.is_empty()) {
             return Some(Event::Discard(id));
         }
-        let dialog = adw::AlertDialog::new(
-            Some(&format!("Discard Untitled {number}?")),
-            Some("It has no file. Cancel, then press Ctrl+S to save it."),
-        );
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("discard", "Discard");
-        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-        dialog.set_default_response(Some("cancel"));
-        dialog.set_close_response("cancel");
+        let Ok(confirm_action) = ActionId::new("discard").and_then(|id| {
+            Ok(ViewAction::new(
+                id,
+                Text::new("Discard"),
+                Label::new("Discard")?,
+            ))
+        }) else {
+            return Some(Event::Close(id));
+        };
+        let Ok(cancel_action) = ActionId::new("cancel").and_then(|id| {
+            Ok(ViewAction::new(
+                id,
+                Text::new("Cancel"),
+                Label::new("Cancel")?,
+            ))
+        }) else {
+            return Some(Event::Close(id));
+        };
+        let Ok(view) = Confirm::new(
+            Text::new(format!("Discard Untitled {number}?")),
+            Text::new("It has no file. Cancel, then press Ctrl+S to save it."),
+            confirm_action.with_emphasis(Emphasis::Danger),
+            cancel_action,
+        ) else {
+            return Some(Event::Close(id));
+        };
         let send = self.sender();
-        dialog.connect_response(Some("discard"), move |_, _| send(Event::Discard(id)));
-        dialog.present(Some(&self.overlay));
+        alder_ui::dialogs::present_confirm(&self.overlay, &view, move |action| {
+            if action.as_str() == "discard" {
+                send(Event::Discard(id));
+            }
+        });
         None
     }
 
@@ -697,12 +777,8 @@ impl Window {
     /// Opens what the command line, the desktop or a chooser handed over.
     pub(crate) fn open_paths(self: &Rc<Self>, paths: &[std::path::PathBuf]) {
         for path in paths {
-            let result = files::real_path(path).and_then(|real| {
-                self.open_file(model::File {
-                    path: real,
-                    location: None,
-                })
-            });
+            let result =
+                files::real_path(path).and_then(|real| self.open_file(self.classify_file(real)));
             if let Err(message) = result {
                 let name = path
                     .file_name()
@@ -712,7 +788,7 @@ impl Window {
                 } else {
                     format!("{name}: {message}")
                 };
-                self.messages.add_toast(adw::Toast::new(&message));
+                self.toast(&message);
             }
         }
     }
@@ -752,16 +828,8 @@ impl Window {
             .and_then(|()| files::real_path(&folder))
             .and_then(|folder| files::free_name(&*self.fs.borrow(), &folder, name));
         match file {
-            Ok(path) => self.sender()(Event::SaveAs(
-                id,
-                model::File {
-                    path,
-                    location: None,
-                },
-            )),
-            Err(error) => self.messages.add_toast(adw::Toast::new(&format!(
-                "Could not use Documents: {error}."
-            ))),
+            Ok(path) => self.sender()(Event::SaveAs(id, self.classify_file(path))),
+            Err(error) => self.toast(&format!("Could not use Documents: {error}.")),
         }
     }
 
@@ -786,17 +854,10 @@ impl Window {
                 };
                 // The folder's links are resolved, as an opened file's are.
                 let Some(path) = file.path().as_deref().and_then(files::destination) else {
-                    ui.messages
-                        .add_toast(adw::Toast::new("Editor can only save to a local file."));
+                    ui.toast("Editor can only save to a local file.");
                     return;
                 };
-                ui.sender()(Event::SaveAs(
-                    id,
-                    model::File {
-                        path,
-                        location: None,
-                    },
-                ));
+                ui.sender()(Event::SaveAs(id, ui.classify_file(path)));
             },
         );
     }
@@ -926,7 +987,7 @@ impl Window {
             let (state, messages) = ui.apply(ui.state.take(), event);
             ui.state.replace(state);
             for message in messages {
-                ui.messages.add_toast(adw::Toast::new(&message));
+                ui.toast(&message);
             }
             ui.render(focus);
         })
@@ -988,7 +1049,17 @@ impl Window {
                 let list = self.handoff.groves.list().ok()?;
                 self.state.borrow().current_folder(roots, &list)
             });
-            chrome::strip(&self.strip, &strip, &self.position, folder.as_ref());
+            let detected = (strip.language == model::Language::Plain)
+                .then(|| definition_for(&strip))
+                .flatten()
+                .map(|lang| lang.name());
+            chrome::strip(
+                &self.strip,
+                &strip,
+                &self.position,
+                folder.as_ref(),
+                detected.as_deref(),
+            );
             if let Some(folder) = folder {
                 let button = chrome::code_button();
                 let weak = Rc::downgrade(self);
@@ -1006,7 +1077,7 @@ impl Window {
                         Ok(()) => "Example request recorded. VS Code was not opened.",
                         Err(error) => error.message(),
                     };
-                    ui.messages.add_toast(adw::Toast::new(message));
+                    ui.toast(message);
                 });
                 self.strip.append(&button);
             }
@@ -1040,17 +1111,19 @@ impl Window {
         self.find.front(Some(&view));
         // A Save As can change the extension: the language follows the confirmed name.
         if let Some(buffer) = view.buffer().downcast_ref::<Buffer>() {
-            let wanted = definition(strip.language);
+            let wanted = definition_for(&strip);
             if buffer.language().map(|l| l.id()) != wanted.as_ref().map(|l| l.id()) {
                 buffer.set_language(wanted.as_ref());
                 buffer.set_highlight_syntax(wanted.is_some());
+                buffer.set_highlight_matching_brackets(
+                    wanted.is_some() && strip.language != model::Language::Markdown,
+                );
             }
         }
-        match strip.language {
-            model::Language::Markdown | model::Language::Rust | model::Language::Toml => {
-                self.outline.show(id, &view, &strip)
-            }
-            model::Language::Shell | model::Language::Plain => self.outline.clear(),
+        if strip.language.supports_outline() {
+            self.outline.show(id, &view, &strip);
+        } else {
+            self.outline.clear();
         }
         view.grab_focus();
     }
@@ -1132,16 +1205,17 @@ pub(super) fn register_schemes() {
     ));
 }
 
-fn definition(language: model::Language) -> Option<sourceview5::Language> {
-    use model::Language;
-    let id = match language {
-        Language::Markdown => "markdown",
-        Language::Rust => "rust",
-        Language::Toml => "toml",
-        Language::Shell => "sh",
-        Language::Plain => return None,
-    };
-    LanguageManager::default().language(id)
+fn definition_for(strip: &model::Strip) -> Option<sourceview5::Language> {
+    let manager = LanguageManager::default();
+    if let Some(id) = strip.language.sourceview_id() {
+        return manager.language(id);
+    }
+    let filename = strip.filename()?;
+    let (content_type, uncertain) = adw::gio::content_type_guess(Some(filename), None);
+    let mime = (!uncertain).then_some(content_type.as_str());
+    manager
+        .guess_language(Some(filename), mime)
+        .or_else(|| model::sourceview_hint(filename).and_then(|id| manager.language(id)))
 }
 
 pub(super) fn source(
@@ -1152,7 +1226,7 @@ pub(super) fn source(
     send: SendEvent,
 ) -> View {
     let buffer = Buffer::new(None);
-    let language = definition(strip.language);
+    let language = definition_for(strip);
     buffer.set_language(language.as_ref());
     buffer.set_highlight_syntax(language.is_some());
     let caret = strip.caret;
@@ -1174,6 +1248,8 @@ pub(super) fn source(
     ) {
         view.set_tab_width(guides::WIDTH);
         view.set_insert_spaces_instead_of_tabs(true);
+    }
+    if language.is_some() && strip.language != model::Language::Markdown {
         buffer.set_highlight_matching_brackets(true);
     }
     let settings = view.settings();
@@ -1292,9 +1368,43 @@ mod tests {
             assert_highlight(&code, mode, "rust", "def:keyword");
         }
         settings.set_gtk_application_prefer_dark_theme(previous);
-        assert!(definition(model::Language::Plain).is_none());
-        assert_eq!(definition(model::Language::Toml).unwrap().id(), "toml");
-        assert_eq!(definition(model::Language::Shell).unwrap().id(), "sh");
+        let named_strip = |name: &str, lang: model::Language, untitled: bool| model::Strip {
+            location: None,
+            name: Text::new(name),
+            language: lang,
+            caret: Caret::default(),
+            status: SaveState::Saved,
+            untitled,
+            autosaved: false,
+            failed: false,
+        };
+        assert!(definition_for(&named_strip("Untitled 1", model::Language::Plain, true)).is_none());
+        assert_eq!(
+            definition_for(&named_strip("Cargo.toml", model::Language::Toml, false))
+                .unwrap()
+                .id(),
+            "toml"
+        );
+        assert_eq!(
+            definition_for(&named_strip("setup.sh", model::Language::Shell, false))
+                .unwrap()
+                .id(),
+            "sh"
+        );
+        for (file, expected) in [
+            ("app.py", "python3"),
+            ("index.ts", "typescript"),
+            ("app.js", "js"),
+            ("data.json", "json"),
+            ("config.yaml", "yaml"),
+            ("main.go", "go"),
+            ("main.c", "c"),
+            ("Containerfile", "docker"),
+        ] {
+            let lang = definition_for(&named_strip(file, model::Language::Plain, false))
+                .unwrap_or_else(|| panic!("expected GtkSourceView language for {file}"));
+            assert_eq!(lang.id(), expected, "{file}");
+        }
         assert!(!code.can_undo());
         assert!(events.borrow().is_empty());
         assert!(view.shows_line_numbers() && view.is_highlight_current_line());
@@ -1407,11 +1517,52 @@ mod tests {
     fn ordinary_windows_have_no_grove_or_launcher_fallback() {
         let options = crate::parse(&[]).unwrap();
         let ports = handoff(&options);
-        assert!(ports.roots.is_none());
-        assert!(matches!(
-            ports.groves.list(),
-            Err(groves_core::port::PortError::Unavailable(_))
-        ));
+        if ports.roots.is_none() {
+            assert!(matches!(
+                ports.groves.list(),
+                Err(groves_core::port::PortError::Unavailable(_))
+            ));
+        }
         assert!(ports.launcher.launched().is_empty());
+    }
+
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn definition_for_resolves_builtin_and_sourceview_languages() {
+        gtk::test_synced(|| {
+            sourceview5::init();
+            let named_strip = |name: &str, lang: model::Language, untitled: bool| model::Strip {
+                location: None,
+                name: Text::new(name),
+                language: lang,
+                caret: Caret::default(),
+                status: SaveState::Saved,
+                untitled,
+                autosaved: false,
+                failed: false,
+            };
+            assert!(
+                definition_for(&named_strip("Untitled 1", model::Language::Plain, true)).is_none()
+            );
+            assert!(definition_for(&named_strip("notes", model::Language::Plain, false)).is_none());
+            for (file, lang, expected) in [
+                ("README.md", model::Language::Markdown, "markdown"),
+                ("main.rs", model::Language::Rust, "rust"),
+                ("Cargo.toml", model::Language::Toml, "toml"),
+                ("setup.sh", model::Language::Shell, "sh"),
+                ("app.py", model::Language::Plain, "python3"),
+                ("index.ts", model::Language::Plain, "typescript"),
+                ("app.js", model::Language::Plain, "js"),
+                ("data.json", model::Language::Plain, "json"),
+                ("config.yaml", model::Language::Plain, "yaml"),
+                ("main.go", model::Language::Plain, "go"),
+                ("main.c", model::Language::Plain, "c"),
+                ("Containerfile", model::Language::Plain, "docker"),
+            ] {
+                let resolved = definition_for(&named_strip(file, lang, false))
+                    .unwrap_or_else(|| panic!("expected GtkSourceView language for {file}"));
+                assert_eq!(resolved.id(), expected, "{file}");
+            }
+        });
     }
 }

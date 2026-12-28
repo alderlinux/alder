@@ -8,7 +8,7 @@ use alder_fileops_gio::{GioFs, GioRecents};
 use alder_ui::widgets;
 use alder_view::{ActionId, Keycap};
 use groves_core::location::Roots;
-use libadwaita::{self as adw, gio, glib, gtk, gtk::gdk, prelude::*};
+use libadwaita::{gio, glib, gtk, gtk::gdk, prelude::*};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -33,8 +33,7 @@ impl Window {
         self.find.toggle.set_active(false);
         if let Err(error) = self.start_quick(query) {
             tracing::error!(%error, "cannot display Quick open");
-            self.messages
-                .add_toast(adw::Toast::new("Quick open is unavailable."));
+            self.toast("Quick open is unavailable.");
         }
     }
 
@@ -378,7 +377,7 @@ impl Session {
                 Target::File(file) => {
                     ui.close_quick();
                     if let Err(message) = ui.open_quick_file(file) {
-                        ui.messages.add_toast(libadwaita::Toast::new(&message));
+                        ui.toast(&message);
                     }
                 }
                 Target::Jump(at) => {
@@ -407,6 +406,7 @@ impl Session {
 mod tests {
     use super::*;
     use gdk::{Key, ModifierType as Mods};
+    use libadwaita as adw;
 
     // Leave the fake's events queued until the test chooses to poll them, like a slow walk.
     fn delay_file(session: &Session, name: &str) {

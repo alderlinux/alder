@@ -5,7 +5,10 @@ use crate::machine;
 use alder_apps::open::Launcher;
 use alder_apps_gio::GioLauncher;
 use alder_tokens::Tokens;
-use alder_ui::rgba as css_colour;
+use alder_ui::{
+    rgba as css_colour,
+    widgets::{self, WindowAction},
+};
 use alder_welcome_model::{self as model, AppKey, Command, Event, StartRow, State};
 use libadwaita as adw;
 use libadwaita::gtk;
@@ -32,27 +35,34 @@ struct Shell {
     switch: gtk::Switch,
     problem: gtk::Label,
     window: adw::ApplicationWindow,
+    tokens: Tokens,
     store: alder_config_gio::Store,
     launcher: Box<dyn Launcher>,
 }
 
-/// The left panel's own CSS: the serif is the brand face and the text is the light palette's
-/// paper, because the panel is dark in both schemes.
-fn panel_css() -> String {
-    let Ok(t) = Tokens::load() else {
-        return String::new();
-    };
+/// A spacing step from `design/tokens.json` (`space.*`), in whole logical pixels.
+pub(crate) fn space(tokens: &Tokens, step: &str) -> i32 {
+    tokens.space(step).unwrap_or(0.0).round() as i32
+}
+
+/// The left panel's own CSS: the serif is the brand face (permitted for Welcome first-run) and
+/// the text is the light palette's paper, because the panel is dark in both schemes.
+fn panel_css(t: &Tokens) -> String {
     let font = t.font("brand").unwrap_or("serif");
     let paint = |palette: &alder_tokens::Palette| {
         palette.try_get("paper").map(css_colour).unwrap_or_default()
     };
     let (paper, ink) = (paint(&t.light), paint(&t.dark));
+    let hero = t.type_size("hero");
+    let header_height = t.app("header-height").unwrap_or(48.0);
+    let head_pad = t.space("2").unwrap_or(8.0);
     format!(
-        ".welcome-panel {{ background: {ink}; }}\n\
+        ".welcome-panel {{ --welcome-brand: \"{font}\", serif; background: {ink}; }}\n\
          .welcome-panel label {{ color: {paper}; }}\n\
-         .welcome-title {{ font: 600 40px {font}, serif; }}\n\
+         .welcome-title {{ font-family: var(--welcome-brand); font-size: {hero}px; font-weight: 600; }}\n\
          .welcome-version {{ opacity: 0.6; }}\n\
-         .welcome-tagline {{ opacity: 0.8; }}\n"
+         .welcome-tagline {{ opacity: 0.8; }}\n\
+         .welcome-head {{ min-height: {header_height}px; padding: 0 {head_pad}px; background: transparent; }}\n"
     )
 }
 
@@ -66,14 +76,15 @@ fn wallpaper() -> gtk::Picture {
     picture
 }
 
-fn left_panel(version: &str) -> gtk::Widget {
+fn left_panel(version: &str, tokens: &Tokens) -> gtk::Widget {
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&wallpaper()));
-    let column = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    column.set_margin_top(48);
-    column.set_margin_bottom(28);
-    column.set_margin_start(36);
-    column.set_margin_end(36);
+    let column = gtk::Box::new(gtk::Orientation::Vertical, space(tokens, "3"));
+    let inset = space(tokens, "8");
+    column.set_margin_top(space(tokens, "10"));
+    column.set_margin_bottom(inset);
+    column.set_margin_start(inset);
+    column.set_margin_end(inset);
     let title = gtk::Label::new(Some("Welcome\nto Alder"));
     title.add_css_class("welcome-title");
     title.set_xalign(0.0);
@@ -98,7 +109,9 @@ fn left_panel(version: &str) -> gtk::Widget {
     overlay.add_css_class("welcome-panel");
     overlay.set_size_request(340, -1);
     overlay.set_overflow(gtk::Overflow::Hidden);
-    overlay.upcast()
+    let handle = gtk::WindowHandle::new();
+    handle.set_child(Some(&overlay));
+    handle.upcast()
 }
 
 pub(crate) fn heading(text: &str) -> gtk::Label {
@@ -110,7 +123,7 @@ pub(crate) fn heading(text: &str) -> gtk::Label {
 
 pub(crate) fn card() -> gtk::ListBox {
     let list = gtk::ListBox::new();
-    list.add_css_class("boxed-list");
+    list.add_css_class("alder-card-list");
     list.set_selection_mode(gtk::SelectionMode::None);
     list
 }
@@ -131,7 +144,7 @@ pub(crate) fn lines(title: &str, line: &str) -> gtk::Box {
     text
 }
 
-fn app_icon(key: AppKey) -> gtk::Image {
+fn app_icon(key: AppKey, tokens: &Tokens) -> gtk::Image {
     // An app's own icon, when it has one the theme can draw; the kit's window otherwise, never
     // GTK's missing-image mark.
     let theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
@@ -142,18 +155,21 @@ fn app_icon(key: AppKey) -> gtk::Image {
             || gtk::Image::from_icon_name("app-window-symbolic"),
             |icon| gtk::Image::from_gicon(&icon),
         );
-    image.set_pixel_size(32);
+    image.set_pixel_size(
+        tokens
+            .app("tool")
+            .map_or_else(|| space(tokens, "8"), |v| v.round() as i32),
+    );
     image
 }
 
-fn app_row(v: &model::AppView) -> gtk::ListBoxRow {
-    let outer = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    outer.set_margin_top(10);
-    outer.set_margin_bottom(10);
-    outer.set_margin_start(14);
-    outer.set_margin_end(14);
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    top.append(&app_icon(v.key));
+fn app_row(v: &model::AppView, tokens: &Tokens) -> gtk::ListBoxRow {
+    let outer = gtk::Box::new(gtk::Orientation::Vertical, space(tokens, "2"));
+    let pad_v = space(tokens, "2");
+    outer.set_margin_top(pad_v);
+    outer.set_margin_bottom(pad_v);
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, space(tokens, "3"));
+    top.append(&app_icon(v.key, tokens));
     top.append(&lines(v.name.as_str(), v.line.as_str()));
     let trailing = gtk::Label::new(Some(v.trailing.as_str()));
     trailing.add_css_class(if v.ready { "success" } else { "dim-label" });
@@ -184,12 +200,11 @@ fn start_icon(row: StartRow) -> &'static str {
     }
 }
 
-fn start_row(v: &model::StartView) -> gtk::ListBoxRow {
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    line.set_margin_top(10);
-    line.set_margin_bottom(10);
-    line.set_margin_start(14);
-    line.set_margin_end(14);
+fn start_row(v: &model::StartView, tokens: &Tokens) -> gtk::ListBoxRow {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, space(tokens, "3"));
+    let pad_v = space(tokens, "2");
+    line.set_margin_top(pad_v);
+    line.set_margin_bottom(pad_v);
     line.append(&gtk::Image::from_icon_name(start_icon(v.row)));
     line.append(&lines(v.title.as_str(), v.line.as_str()));
     line.append(&gtk::Image::from_icon_name("chevron-right-symbolic"));
@@ -235,7 +250,7 @@ impl Shell {
         }
         let apps = card();
         for a in &v.apps {
-            apps.append(&app_row(a));
+            apps.append(&app_row(a, &self.tokens));
         }
         self.apps.append(&apps);
         while let Some(child) = self.start.first_child() {
@@ -244,7 +259,7 @@ impl Shell {
         let start = card();
         let rows: Vec<StartRow> = v.start.iter().map(|s| s.row).collect();
         for s in &v.start {
-            start.append(&start_row(s));
+            start.append(&start_row(s, &self.tokens));
         }
         let me = Rc::clone(self);
         start.connect_row_activated(move |_, row| {
@@ -277,9 +292,13 @@ pub fn open(
     fixture: Option<State>,
     restore: Option<alder_welcome_model::restore::Restore>,
 ) {
+    let Ok(tokens) = Tokens::load() else {
+        tracing::error!("cannot load design tokens for Welcome");
+        return;
+    };
     if let Some(display) = gtk::gdk::Display::default() {
         let provider = gtk::CssProvider::new();
-        provider.load_from_string(&panel_css());
+        provider.load_from_string(&panel_css(&tokens));
         gtk::style_context_add_provider_for_display(
             &display,
             &provider,
@@ -292,15 +311,36 @@ pub fn open(
         .default_width(920)
         .default_height(600)
         .build();
-    let right = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    right.set_hexpand(true);
-    right.set_margin_top(24);
-    right.set_margin_bottom(20);
-    right.set_margin_start(24);
-    right.set_margin_end(24);
+
+    let top_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    top_bar.add_css_class("welcome-head");
+    let top_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    top_spacer.set_hexpand(true);
+    top_bar.append(&top_spacer);
+    let weak = window.downgrade();
+    top_bar.append(&widgets::window_buttons(move |action| {
+        let Some(window) = weak.upgrade() else { return };
+        match action {
+            WindowAction::Close => window.close(),
+            WindowAction::Minimize => window.minimize(),
+            WindowAction::Maximize if window.is_maximized() => window.unmaximize(),
+            WindowAction::Maximize => window.maximize(),
+        }
+    }));
+    let top_handle = gtk::WindowHandle::new();
+    top_handle.set_child(Some(&top_bar));
+
+    let right_body = gtk::Box::new(gtk::Orientation::Vertical, space(&tokens, "3"));
+    right_body.set_hexpand(true);
+    right_body.set_vexpand(true);
+    right_body.set_margin_top(space(&tokens, "2"));
+    right_body.set_margin_bottom(space(&tokens, "5"));
+    let side_margin = space(&tokens, "6");
+    right_body.set_margin_start(side_margin);
+    right_body.set_margin_end(side_margin);
     let apps = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let start = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let foot = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let foot = gtk::Box::new(gtk::Orientation::Horizontal, space(&tokens, "3"));
     let switch = gtk::Switch::new();
     switch.set_valign(gtk::Align::Center);
     let switch_label = gtk::Label::new(Some("Show Welcome when I sign in"));
@@ -311,21 +351,26 @@ pub fn open(
     foot.append(&switch);
     foot.append(&switch_label);
     foot.append(&done);
-    right.append(&heading("Your apps"));
-    right.append(&apps);
-    right.append(&heading("Start here"));
-    right.append(&start);
+    right_body.append(&heading("Your apps"));
+    right_body.append(&apps);
+    right_body.append(&heading("Start here"));
+    right_body.append(&start);
     let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     spacer.set_vexpand(true);
-    right.append(&spacer);
+    right_body.append(&spacer);
     let problem = gtk::Label::new(None);
     problem.add_css_class("error");
     problem.add_css_class("caption");
     problem.set_xalign(0.0);
     problem.set_wrap(true);
     problem.set_visible(false);
-    right.append(&problem);
-    right.append(&foot);
+    right_body.append(&problem);
+    right_body.append(&foot);
+
+    let right_pane = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    right_pane.set_hexpand(true);
+    right_pane.append(&top_handle);
+    right_pane.append(&right_body);
 
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let version = if fixture.is_some() {
@@ -333,14 +378,9 @@ pub fn open(
     } else {
         machine::version_line()
     };
-    root.append(&left_panel(&version));
-    root.append(&right);
-    let content = adw::ToolbarView::new();
-    let header = adw::HeaderBar::new();
-    header.add_css_class("flat");
-    content.add_top_bar(&header);
-    content.set_content(Some(&root));
-    window.set_content(Some(&content));
+    root.append(&left_panel(&version, &tokens));
+    root.append(&right_pane);
+    window.set_content(Some(&root));
 
     let store = alder_config_gio::Store::open();
     let shell = Rc::new(Shell {
@@ -351,6 +391,7 @@ pub fn open(
         switch,
         problem,
         window: window.clone(),
+        tokens,
         store,
         launcher: Box::new(GioLauncher::without_token()),
     });

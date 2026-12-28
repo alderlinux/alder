@@ -20,7 +20,7 @@ pub use outline::{Heading, HeadingLevel, Outline, current_heading, outline};
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 pub use symbols::{Symbol, symbols};
-pub use view::{Language, Strip, Tab, WindowView, language, view};
+pub use view::{Language, Strip, Tab, WindowView, language, sourceview_hint, view};
 
 /// A buffer in one window; not reused after a close.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

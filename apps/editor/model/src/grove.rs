@@ -46,7 +46,7 @@ pub struct GroveFolder {
 }
 
 impl GroveFolder {
-    pub(crate) fn locate(file: &Path, roots: &Roots) -> Option<Self> {
+    pub fn locate(file: &Path, roots: &Roots) -> Option<Self> {
         let path = PathBuf::from(file.to_string());
         let location = locate(&path, roots);
         let name = location.grove()?.clone();
@@ -63,7 +63,7 @@ impl GroveFolder {
         (matching.next().is_none() && info.home.join(path) == self.folder.path).then_some(info)
     }
 
-    pub(crate) fn chip(&self, list: &[GroveInfo]) -> Option<Chip> {
+    pub fn chip(&self, list: &[GroveInfo]) -> Option<Chip> {
         let info = self.confirmed(list)?;
         Some(Chip::Grove {
             monogram: Monogram::new(info.monogram).ok()?,

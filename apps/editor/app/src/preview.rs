@@ -78,6 +78,7 @@ impl Preview {
             }
             .get("fill-2"),
             mono: self.tokens.font("mono").unwrap_or("monospace"),
+            indent: self.tokens.space("4").unwrap_or(16.0).round() as i32,
         };
         let paper = gtk::Box::new(Vertical, 0);
         paper.add_css_class("preview-paper");
@@ -145,6 +146,7 @@ struct Style<'a> {
     link: Rgba,
     code: Rgba,
     mono: &'a str,
+    indent: i32,
 }
 
 fn label(text: &str) -> gtk::Label {
@@ -218,9 +220,16 @@ impl Style<'_> {
                 quote.add_css_class("preview-quote");
                 quote.upcast()
             }
-            Element::Item(marker, spans) => {
+            Element::Item {
+                marker,
+                depth,
+                spans,
+            } => {
                 let row = gtk::Box::new(Horizontal, 0);
                 row.add_css_class("preview-item");
+                if *depth > 0 {
+                    row.set_margin_start(i32::from((*depth).min(8)) * self.indent);
+                }
                 let text = self.text(spans);
                 match marker {
                     Marker::Task(done) => {
@@ -243,6 +252,53 @@ impl Style<'_> {
                 }
                 row.append(&text);
                 row.upcast()
+            }
+            Element::CodeBlock { language, code } => {
+                let block = gtk::Box::new(Vertical, 0);
+                block.add_css_class("preview-code");
+                if let Some(lang) = language {
+                    let header = gtk::Label::builder().label(lang).xalign(0.0).build();
+                    header.add_css_class("preview-code-lang");
+                    block.append(&header);
+                }
+                let body = gtk::Label::builder().label(code).xalign(0.0).build();
+                body.add_css_class("preview-code-body");
+                let scroll = gtk::ScrolledWindow::builder()
+                    .vscrollbar_policy(gtk::PolicyType::Never)
+                    .propagate_natural_height(true)
+                    .child(&body)
+                    .build();
+                block.append(&scroll);
+                block.upcast()
+            }
+            Element::Rule => {
+                let rule = gtk::Separator::new(Horizontal);
+                rule.add_css_class("preview-rule");
+                rule.upcast()
+            }
+            Element::Image { alt, src } => {
+                let card = gtk::Box::new(Horizontal, 0);
+                card.add_css_class("preview-image");
+                card.set_tooltip_text(Some("Images are shown as placeholders in the preview"));
+                let glyph = crate::chrome::image("image");
+                glyph.set_valign(gtk::Align::Center);
+                card.append(&glyph);
+                let meta = gtk::Box::new(Vertical, 0);
+                meta.set_hexpand(true);
+                let title = label(if alt.is_empty() { "Image" } else { alt });
+                title.add_css_class("preview-image-alt");
+                meta.append(&title);
+                if !src.is_empty() {
+                    let source = gtk::Label::builder()
+                        .label(src)
+                        .xalign(0.0)
+                        .ellipsize(pango::EllipsizeMode::Middle)
+                        .build();
+                    source.add_css_class("preview-image-src");
+                    meta.append(&source);
+                }
+                card.append(&meta);
+                card.upcast()
             }
             Element::Table(rows) => gtk::ScrolledWindow::builder()
                 .vscrollbar_policy(gtk::PolicyType::Never)
@@ -326,7 +382,8 @@ mod tests {
             for expected in [
                 "<span foreground='red'>unsafe</span>",
                 "Inês & me",
-                "![alt](https://example.org/)",
+                "alt",
+                "https://example.org/",
             ] {
                 assert!(labels.iter().any(|s| s == expected), "{labels:?}");
             }

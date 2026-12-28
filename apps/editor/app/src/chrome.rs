@@ -280,6 +280,7 @@ pub fn strip(
     strip: &Strip,
     position: &gtk::Label,
     folder: Option<&alder_editor_model::GroveFolder>,
+    language_label: Option<&str>,
 ) {
     clear(row);
     if let Some(chip) = &strip.location {
@@ -302,7 +303,10 @@ pub fn strip(
         .build();
     name.add_css_class("filename");
     row.append(&name);
-    row.append(&gtk::Label::new(Some(strip.language.label().as_str())));
+    let fallback = strip.language.label();
+    row.append(&gtk::Label::new(Some(
+        language_label.unwrap_or(fallback.as_str()),
+    )));
     row.append(position);
     if matches!(
         strip.language,
@@ -382,11 +386,11 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .editor-find .find-field button {{ min-width: {inner}px; min-height: {option}px; padding: 0; border-radius: {tick_radius}px; font-family: var(--editor-font-mono); font-size: {caption}px; font-weight: bold; color: @alder-ink-2; }}
 .editor-find .find-field button:checked {{ background: @alder-fill-3; color: @alder-ink; }}
 .editor-preview {{ background: @alder-paper; border-left: {hair}px solid @alder-hairline-strong; }}
-.preview-paper {{ --preview-brand: "{brand}", serif; padding: {top}px {outer}px {top}px {inner}px; color: @alder-ink; font-size: {prose}px; }}
+.preview-paper {{ --preview-ui: "{ui}", sans-serif; padding: {top}px {outer}px {top}px {inner}px; color: @alder-ink; font-size: {prose}px; }}
 .preview-section + .preview-section {{ margin-top: {inset}px; }}
 .preview-marker {{ min-width: {stroke}px; min-height: {close}px; margin: {thin}px {indent}px 0 0; border-radius: {pill}px; }}
 .preview-marker.on {{ background: @alder-accent; }}
-.preview-title {{ font-family: var(--preview-brand); font-size: {display}px; margin-bottom: {pad}px; }}
+.preview-title {{ font-family: var(--preview-ui); font-size: {display}px; font-weight: bold; margin-bottom: {pad}px; }}
 .preview-heading {{ font-size: {title}px; font-weight: bold; margin-bottom: {gap}px; }}
 .preview-item label, .preview-paragraph, .preview-quote {{ font-size: {prose}px; line-height: {leading}; }}
 .preview-title + .preview-paragraph {{ font-size: {title}px; color: @alder-ink-2; }}
@@ -397,6 +401,13 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .preview-item checkbutton check {{ opacity: 1; min-width: {icon}px; min-height: {icon}px; padding: 0; margin: 0; border-radius: {tick_radius}px; box-shadow: inset 0 0 0 {hair}px @alder-ink-3; }}
 .preview-item checkbutton check:checked {{ background: @alder-ok; color: @alder-paper-raised; box-shadow: none; }}
 .preview-done {{ text-decoration-line: line-through; }}
+.preview-code {{ margin-top: {gap}px; padding: {pad}px {end}px; background: @alder-fill-1; border-radius: {radius}px; box-shadow: inset 0 0 0 {hair}px @alder-hairline; border-spacing: {small_gap}px; }}
+.preview-code-lang {{ font-family: var(--editor-font-mono); font-size: {caption}px; font-weight: bold; color: @alder-ink-3; }}
+.preview-code-body {{ font-family: var(--editor-font-mono); font-size: {size}px; color: @alder-ink; }}
+.preview-rule {{ margin: {inset}px 0; background: @alder-hairline-strong; min-height: {hair}px; }}
+.preview-image {{ margin-top: {gap}px; padding: {pad}px {end}px; border-spacing: {space}px; background: @alder-fill-1; border-radius: {radius}px; box-shadow: inset 0 0 0 {hair}px @alder-hairline; color: @alder-ink-2; }}
+.preview-image-alt {{ font-size: {size}px; font-weight: bold; color: @alder-ink; }}
+.preview-image-src {{ font-family: var(--editor-font-mono); font-size: {small_text}px; color: @alder-ink-3; }}
 .preview-table {{ font-size: {size}px; margin-top: {small_gap}px; }}
 .preview-table label {{ border-bottom: {hair}px solid @alder-hairline; padding: {cell}px {pad}px {cell}px 0; }}
 .preview-table label.preview-last {{ padding-right: 0; }}
@@ -440,7 +451,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .editor-strip .saved {{ color: @alder-ok; }}
 .editor-strip .save-state {{ color: @alder-ink-2; }}
 .editor-strip .save-failed {{ color: @alder-danger-text; font-weight: bold; }}
-.editor-source, .editor-side, .editor-find {{ --editor-font-mono: "{mono}", monospace; }}
+.editor-source, .editor-side, .editor-find, .preview-paper {{ --editor-font-mono: "{mono}", monospace; }}
 .editor-source, .editor-source * {{ font-family: var(--editor-font-mono); font-size: {size}px; }}
 .editor-focus, .editor-focus .alder-header {{ background: {paper}; }}
 .editor-focus.dark, .editor-focus.dark .alder-header {{ background: {paper_dark}; }}
@@ -464,7 +475,6 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
         tool = app("banner-icon")?,
         field = app("button-height")?,
         option = app("app-icon")?,
-        brand = tokens.font("brand").ok_or("missing brand family")?,
         top = app("pathbar-crumb-height")?,
         outer = tokens.space("10").ok_or("missing page margin")?,
         inner = app("mono-md")?,
