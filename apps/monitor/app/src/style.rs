@@ -29,7 +29,6 @@ impl Style {
 .monitor {{ font-size: {body}px; font-variant-numeric: tabular-nums; }}
 .monitor .alder-header {{ padding-left: {inset}px; }}
 .monitor .alder-header .alder-title {{ font-size: {heading}px; }}
-.monitor .alder-header .alder-tool:disabled, .monitor .alder-header .alder-tool:disabled image {{ opacity: 1; filter: none; color: @alder-ink-3; }}
 .monitor .alder-side .alder-badge {{ background: none; padding: 0; color: @alder-ink-3; font-size: {small}px; }}
 .monitor .alder-side .alder-row:last-child {{ margin-top: {gap}px; }}
 .monitor .machine {{ padding: {gap}px {pad}px; font-size: {small}px; background: @alder-paper-side; color: @alder-ink-2; border-top: {rule}px solid @alder-hairline; border-right: {rule}px solid @alder-hairline; }}

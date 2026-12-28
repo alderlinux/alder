@@ -51,19 +51,7 @@ impl Commands {
         modifiers: gdk::ModifierType,
         tabs: &[Tab],
     ) -> Option<Action> {
-        use gdk::ModifierType as M;
-        let modifiers = modifiers & !M::LOCK_MASK;
-        let chord = if modifiers.is_empty() && key == gdk::Key::F11 {
-            Chord::parse("F11")
-        } else if modifiers == M::CONTROL_MASK {
-            match key {
-                gdk::Key::Tab => Chord::parse("Ctrl+Tab"),
-                key => Chord::parse(&format!("Ctrl+{}", key.to_unicode()?)),
-            }
-        } else {
-            return None;
-        }
-        .ok()?;
+        let chord = alder_ui::keys::to_chord(key, modifiers)?;
         let id = self
             .keys
             .resolve(std::slice::from_ref(&self.context), &chord)?;

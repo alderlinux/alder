@@ -336,21 +336,19 @@ impl Browser {
 
     /// "This cannot be undone": the only way anything leaves the Trash for good.
     fn ask_purge(self: &Rc<Self>, ask: trash::PurgeAsk) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
         let Ok(view) = ask.view() else { return };
         let slot = Rc::new(RefCell::new(Some(ask)));
-        let shown: Rc<RefCell<Option<adw::Dialog>>> = Rc::default();
-        let (this, closer) = (self.clone(), shown.clone());
-        let child = widgets::confirm(&view, move |pressed| {
+        let this = self.clone();
+        alder_ui::dialogs::present_confirm(&window, &view, move |pressed| {
             if let Some(ask) = slot.borrow_mut().take()
                 && let Some(purge) = ask.answer(pressed)
             {
                 this.purge(purge);
             }
-            if let Some(dialog) = closer.borrow_mut().take() {
-                dialog.force_close();
-            }
         });
-        *shown.borrow_mut() = self.dialog(view.title().as_str(), &child);
     }
 
     fn purge(self: &Rc<Self>, purge: trash::Purge) {

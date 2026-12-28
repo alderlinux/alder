@@ -56,12 +56,11 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
     while let Some(arg) = it.next() {
         match arg.to_str() {
             Some("--scheme") => {
-                scheme = match it.next().and_then(|v| v.to_str()) {
-                    Some("system") => AppScheme::System,
-                    Some("light") => AppScheme::Light,
-                    Some("dark") => AppScheme::Dark,
-                    other => return Err(format!("--scheme: unknown scheme {other:?}")),
-                }
+                let value = it
+                    .next()
+                    .and_then(|v| v.to_str())
+                    .ok_or("--scheme requires system, light, dark or charcoal")?;
+                scheme = alder_ui::app::parse_scheme(value)?;
             }
             #[cfg(feature = "fixture")]
             Some("--fixture") => {
@@ -176,10 +175,9 @@ fn present(app: &adw::Application, options: &Options, event: Option<model::Event
             return;
         }
     };
-    alder_ui::install_app_stylesheet(options.scheme);
+    alder_ui::app::install(options.scheme);
     #[cfg(feature = "fixture")]
     if options.fixture.is_some() {
-        alder_ui::widgets::register_dev_icons();
         register_app_icons();
     }
     install_style(&tokens);

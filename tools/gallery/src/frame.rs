@@ -4,7 +4,7 @@
 use alder_ui::widgets::{app_window, header, sidebar};
 use alder_view::{
     Action, ActionId, AppIconName, Brand, Crumb, Dye, Header, HeaderForm, IconName, Label, Lead,
-    Monogram, Row, RowId, Section, Sidebar, Text, Tone, Tool, Trailing, ViewError,
+    Monogram, Row, RowId, Section, Sidebar, Tab, Text, Tone, Tool, Trailing, ViewError,
 };
 use gtk4 as gtk;
 use gtk4::prelude::*;
@@ -227,4 +227,56 @@ fn monitor_window() -> Result<gtk::Widget, ViewError> {
         ],
     };
     Ok(window(&side, &head, &fill_content("Overview goes here")))
+}
+
+/// Tabbed header form (`HeaderForm::Tabs`) showcasing the shared tab bar widget (#1532).
+pub fn tabs(_: &Context) -> gtk::Widget {
+    show(tabs_window())
+}
+
+fn tabs_window() -> Result<gtk::Widget, ViewError> {
+    let head = Header {
+        leading: vec![tool("new", "plus", "New tab", false, true)?],
+        form: HeaderForm::Tabs(vec![
+            Tab {
+                id: ActionId::new("tab-host")?,
+                title: Text::new("Host — ~/Projects"),
+                label: Label::new("Host tab")?,
+                tooltip: Some(Text::new("Host — ~/Projects")),
+                lead: Lead::Icon(icon("terminal")?),
+                current: false,
+                indicator: None,
+                close_label: Some(Label::new("Close Host tab")?),
+            },
+            Tab {
+                id: ActionId::new("tab-rust")?,
+                title: Text::new("rust — cargo test"),
+                label: Label::new("rust grove tab")?,
+                tooltip: Some(Text::new("rust — cargo test")),
+                lead: Lead::Grove(Monogram::new('R')?, Dye::Fen),
+                current: true,
+                indicator: Some(Tone::Ok),
+                close_label: Some(Label::new("Close rust tab")?),
+            },
+            Tab {
+                id: ActionId::new("tab-work")?,
+                title: Text::new("work — build"),
+                label: Label::new("work grove tab")?,
+                tooltip: Some(Text::new("work — build")),
+                lead: Lead::Grove(Monogram::new('W')?, Dye::Ochre),
+                current: false,
+                indicator: Some(Tone::Accent),
+                close_label: Some(Label::new("Close work tab")?),
+            },
+        ]),
+        trailing: vec![
+            tool("search", "search", "Search", false, true)?,
+            tool("menu", "menu", "Main menu", false, true)?,
+        ],
+    };
+    let head = header(&head, |_| {}, |_| {}, |_| {});
+    let w = app_window(None, &head, &fill_content("Tabbed content goes here"));
+    w.set_vexpand(true);
+    w.set_hexpand(true);
+    Ok(w)
 }

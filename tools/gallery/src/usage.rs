@@ -1,6 +1,6 @@
 //! Meters, usage rows and the table (`14-monitor-overview.png`, `14c-monitor-apps.png`).
 
-use alder_ui::widgets::{meter, segmented_meter, table, usage_row};
+use alder_ui::widgets::{meter, segmented_meter, usage_row};
 use alder_view::{
     AppIconName, Chip, Column, Dye, Figure, IconName, Label, Lead, Level, Meter, Monogram,
     Permille, RowId, Segment, SegmentedMeter, SeriesSlot, Sort, Table, TableRow, Text, Tint, Tone,
@@ -216,14 +216,6 @@ fn processes() -> Result<Table, ViewError> {
         }),
     )?
     .with_selected(RowId::new("cargo")?)
-}
-
-pub fn usage_table(_: &Context) -> gtk::Widget {
-    show(processes().map(|t| {
-        let w = table(&t, |_| {}, |_| {}, |_| {});
-        w.add_css_class("alder-main");
-        w
-    }))
 }
 
 pub fn usage_rows(_: &Context) -> gtk::Widget {

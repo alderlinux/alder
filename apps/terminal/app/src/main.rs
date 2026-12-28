@@ -131,12 +131,11 @@ fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Op
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--scheme" => {
-                scheme = match it.next().map(String::as_str) {
-                    Some("system") => AppScheme::System,
-                    Some("light") => AppScheme::Light,
-                    Some("dark") => AppScheme::Dark,
-                    other => return Err(format!("--scheme: unknown scheme {other:?}")),
-                }
+                let value = it
+                    .next()
+                    .map(String::as_str)
+                    .ok_or("--scheme requires system, light, dark or charcoal")?;
+                scheme = alder_ui::app::parse_scheme(value)?;
             }
             #[cfg(feature = "fixture")]
             "--fixture" => {
@@ -232,22 +231,14 @@ fn from_here(words: Vec<OsString>, directory: Option<&Path>) -> Vec<OsString> {
 
 /// The action a second launch uses to hand its door's words to the running instance.
 const OPEN_ACTION: &str = "open-place";
-type OpenPayload = Vec<Vec<u8>>;
 
 fn open_payload(words: &[OsString]) -> glib::Variant {
-    use std::os::unix::ffi::OsStrExt;
-    words
-        .iter()
-        .map(|word| word.as_bytes().to_vec())
-        .collect::<OpenPayload>()
-        .to_variant()
+    alder_ui::app::encode_door_args(words)
 }
 
 /// The words a peer sent. The window reads them with the door's parser, like a command line.
 fn open_words(variant: &glib::Variant) -> Option<Vec<OsString>> {
-    use std::os::unix::ffi::OsStringExt;
-    let words = variant.get::<OpenPayload>()?;
-    Some(words.into_iter().map(OsString::from_vec).collect())
+    alder_ui::app::decode_door_args(variant)
 }
 
 /// The action a second launch uses to hand its command to the running instance: the words as
@@ -287,9 +278,7 @@ fn unpayload(variant: &glib::Variant) -> Option<model::HostCommand> {
 fn ensure_style(scheme: AppScheme) {
     thread_local!(static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
     if !DONE.replace(true) {
-        alder_ui::install_app_stylesheet(scheme);
-        #[cfg(any(debug_assertions, feature = "fixture"))]
-        alder_ui::widgets::register_dev_icons();
+        alder_ui::app::install(scheme);
     }
 }
 
@@ -348,7 +337,7 @@ fn main() -> ExitCode {
         None => tracing::warn!("refused a malformed command"),
     });
     app.add_action(&run);
-    let open = adw::gio::SimpleAction::new(OPEN_ACTION, Some(&OpenPayload::static_variant_type()));
+    let open = adw::gio::SimpleAction::new(OPEN_ACTION, Some(glib::VariantTy::BYTE_STRING_ARRAY));
     open.connect_activate(move |_, parameter| match parameter.and_then(open_words) {
         Some(words) => take(Request::Open(words)),
         None => tracing::warn!("refused a malformed request to open"),

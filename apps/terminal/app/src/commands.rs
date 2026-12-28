@@ -51,39 +51,11 @@ impl Commands {
     }
 
     fn command(&self, key: gdk::Key, mods: gdk::ModifierType) -> Option<&str> {
-        use gdk::ModifierType as M;
-        let mods = mods & !M::LOCK_MASK;
+        let chord = alder_ui::keys::to_chord(key, mods)?;
         let search_key = matches!(
             key,
             gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::Escape
         );
-        let prefix = if search_key && mods.is_empty() {
-            ""
-        } else if search_key && mods == M::SHIFT_MASK {
-            "Shift+"
-        } else if mods == M::CONTROL_MASK {
-            "Ctrl+"
-        } else if mods == M::ALT_MASK {
-            "Alt+"
-        } else if mods == M::CONTROL_MASK | M::SHIFT_MASK {
-            "Ctrl+Shift+"
-        } else if mods == M::CONTROL_MASK | M::ALT_MASK {
-            "Ctrl+Alt+"
-        } else {
-            return None;
-        };
-        let name = match key {
-            gdk::Key::Return | gdk::Key::KP_Enter => "Enter".into(),
-            gdk::Key::Escape => "Esc".into(),
-            gdk::Key::Up | gdk::Key::KP_Up => "Up".into(),
-            gdk::Key::Left | gdk::Key::KP_Left => "Left".into(),
-            gdk::Key::Right | gdk::Key::KP_Right => "Right".into(),
-            gdk::Key::Down | gdk::Key::KP_Down => "Down".into(),
-            gdk::Key::Page_Up | gdk::Key::KP_Page_Up => "PageUp".into(),
-            gdk::Key::Page_Down | gdk::Key::KP_Page_Down => "PageDown".into(),
-            other => other.to_unicode()?.to_string(),
-        };
-        let chord = Chord::parse(&format!("{prefix}{name}")).ok()?;
         let context = if search_key { &self.search } else { &self.app };
         Some(
             self.keys

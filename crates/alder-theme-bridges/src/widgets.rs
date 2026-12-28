@@ -277,7 +277,7 @@ button.alder-tool { min-width: $tool; min-height: $tool; padding: 0; border-radi
   box-shadow: none; border: none; color: $ink-2; }
 button.alder-tool:hover { background: $fill-1; }
 button.alder-tool.on { background: $fill-2; color: $ink; }
-button.alder-tool:disabled { color: $ink-3; opacity: 0.6; }
+button.alder-tool:disabled, button.alder-tool:disabled image { color: $ink-3; opacity: 1; filter: none; }
 .alder-pathbar { min-height: $pathbar-height; border-radius: $r-control; background: $fill-2; padding: 0 4px 0 6px; }
 button.alder-crumb { min-height: $pathbar-crumb-height; padding: 0 7px; border-radius: $r-chip; background: transparent;
   box-shadow: none; border: none; color: $ink-2; font-weight: 500; }
@@ -427,6 +427,38 @@ button.alder-chev { background: none; box-shadow: none; border: none; padding: 0
 .alder-toast { padding: $toast-pad-v $toast-pad-h; border-radius: $r-card; background: $paper-raised; color: $ink;
   box-shadow: $card-shadow; font-weight: 560; }
 .alder-toast.danger { color: $danger-text; } .alder-toast.warn { color: $warn-text; } .alder-toast.ok { color: $ok-text; }
+
+/* ---- shared card lists, segmented controls, and tab bars (issue 1532) ---- */
+.alder-card-list { background: $paper-raised; border-radius: $r-card; box-shadow: $card-shadow; }
+.alder-card-list > row { padding: 0 $dlg-pad; min-height: $header-height; }
+.alder-card-list > row + row { border-top: 1px solid $hairline; }
+.alder-card-list > row:hover { background: $fill-1; }
+
+.alder-segmented { background: $fill-2; border-radius: $r-control; padding: 2px; }
+.alder-segmented button { min-height: $pathbar-crumb-height; padding: 0 $row-pad; border-radius: $r-chip;
+  background: transparent; box-shadow: none; border: none; color: $ink-2; font-size: $fs-small; font-weight: 560; }
+.alder-segmented button:hover { color: $ink; }
+.alder-segmented button.on, .alder-segmented button:checked { background: $paper-raised; color: $ink;
+  font-weight: 620; box-shadow: $card-shadow; }
+
+.alder-tabs { min-height: $row-height; }
+.alder-tab { min-height: $row-height; border-radius: $r-control; padding: 0 2px; }
+.alder-tab:hover { background: $fill-1; }
+.alder-tab.current { background: $paper-raised; box-shadow: $card-shadow; }
+button.alder-tab-focus { min-height: $row-height; padding: 0 $row-pad; background: transparent;
+  box-shadow: none; border: none; color: $ink-2; font-size: $fs-small; font-weight: 500; }
+.alder-tab.current button.alder-tab-focus { color: $ink; font-weight: 600; }
+button.alder-tab-focus:focus-visible, button.alder-tab-close:focus-visible { outline: 2px solid $accent; outline-offset: -2px; }
+.alder-tab-dot { min-width: 6px; min-height: 6px; border-radius: $r-pill; background: $accent; }
+.alder-tab-dot.ok { background: $ok; }
+.alder-tab-dot.warn { background: $warn; }
+.alder-tab-dot.danger { background: $danger; }
+.alder-tab-dot.info { background: $info; }
+.alder-tab-divider { min-width: 1px; min-height: 16px; background: $hairline; margin: 6px 0; }
+button.alder-tab-close { min-width: 22px; min-height: 22px; padding: 0; border-radius: $r-chip;
+  background: transparent; box-shadow: none; border: none; color: $ink-3; }
+button.alder-tab-close:hover { background: $fill-2; color: $ink; }
+.alder-tab:not(.current):not(:hover):not(:focus-within) button.alder-tab-close { opacity: 0; }
 ";
 
 #[cfg(test)]

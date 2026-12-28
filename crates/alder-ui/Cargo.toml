@@ -12,10 +12,12 @@ layer = "ui"
 
 [dependencies]
 tracing.workspace = true
+alder-command = { path = "../alder-command" }
 alder-theme-bridges = { path = "../alder-theme-bridges" }
 alder-tokens = { path = "../alder-tokens" }
 alder-view = { path = "../alder-view" }
 gtk4.workspace = true
+libadwaita.workspace = true
 gtk4-layer-shell = { workspace = true, optional = true }
 wayland-client = { workspace = true, optional = true }
 wayland-protocols = { workspace = true, optional = true }

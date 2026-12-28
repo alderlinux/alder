@@ -651,11 +651,13 @@ dependencies = [
 name = "alder-ui"
 version = "0.1.0"
 dependencies = [
+ "alder-command",
  "alder-theme-bridges",
  "alder-tokens",
  "alder-view",
  "gtk4",
  "gtk4-layer-shell",
+ "libadwaita",
  "tracing",
  "wayland-client",
  "wayland-protocols",

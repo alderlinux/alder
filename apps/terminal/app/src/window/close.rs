@@ -1,6 +1,6 @@
 //! The kit reports an action id. Neither GTK close-request nor the buttons
 //! can remove a session: only a committed model transition can do that.
-use super::{Event, Window, adw, glib, gtk};
+use super::{Event, Window, glib, gtk};
 use libadwaita::prelude::*;
 
 impl Window {
@@ -34,35 +34,13 @@ impl Window {
             return;
         };
         let send = self.send.clone();
-        let child = alder_ui::widgets::confirm(view, move |action| {
+        let dialog = alder_ui::dialogs::present_confirm(&window, view, move |action| {
             // Child exit and launch failure are queued outside VTE signals.
             // Deliver the button after any such reports already in the queue.
             let answer = Event::CloseAnswered(id, action.clone());
             let send = send.clone();
             glib::idle_add_local_once(move || send(answer));
         });
-        // The kit's last row is Cancel, then the destructive action. Never
-        // default to a destructive button, even if the kit layout changes.
-        let Some(cancel) = child
-            .last_child()
-            .and_then(|row| row.first_child())
-            .and_downcast::<gtk::Button>()
-            .filter(|button| !button.has_css_class("danger"))
-        else {
-            tracing::error!("cannot find Cancel in Terminal confirmation");
-            return;
-        };
-        let dialog = adw::Dialog::builder()
-            .title(view.title().as_str())
-            .can_close(false)
-            .child(&child)
-            .default_widget(&cancel)
-            .focus_widget(&cancel)
-            .build();
-        let send = self.send.clone();
-        let action = view.cancel().id.clone();
-        dialog.connect_close_attempt(move |_| send(Event::CloseAnswered(id, action.clone())));
-        dialog.present(Some(&window));
         self.dialog = Some((id, dialog));
     }
 }

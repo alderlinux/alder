@@ -15,21 +15,23 @@ mod notice;
 mod open;
 mod palette;
 mod sidebar;
+mod tab_bar;
 mod usage;
 
 pub use button::{button, set_button};
 pub use chart::{area, core_grid, sparkline, stacked_area};
 pub use chips::{MonogramSize, chip, monogram, status_pill};
-pub use dialog::{JobLine, confirm, conflict, job_popover, progress_ring, set_progress_ring};
+pub use dialog::{JobLine, JobsPopover, confirm, conflict, progress_ring, set_progress_ring};
 pub use frame::{WindowAction, app_window};
-pub use header::header;
+pub use header::{header, header_with_tabs, window_buttons};
 pub use icons::{app_icon, icon, register_dev_icons};
 pub use meter::{meter, segmented_meter};
 pub use notice::{banner, empty_state, toast, toast_for};
-pub use open::{open_in, open_in_bar, open_with, project_open_in_bar};
+pub use open::{open_in, open_in_bar, project_open_in_bar};
 pub use palette::{keycap, keycaps, palette};
 pub use sidebar::{sidebar, sidebar_with_menu};
-pub use usage::{table, usage_row};
+pub use tab_bar::{TabBarCallbacks, tab_bar};
+pub use usage::usage_row;
 
 use std::sync::OnceLock;
 

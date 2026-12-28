@@ -418,7 +418,6 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .outline-footer {{ padding: {foot}px {inset}px; border-top: {hair}px solid @alder-hairline; color: @alder-ink-2; font-size: {small_text}px; }}
 .editor-bar {{ background: @alder-paper; box-shadow: inset 0 -{hair}px @alder-hairline; padding-left: {pad}px; }}
 .editor-side {{ min-width: {sidebar}px; background: @alder-paper-side; border-right: {hair}px solid @alder-hairline; }}
-.editor-bar .alder-tool:disabled {{ color: @alder-ink-2; }}
 .editor-side .alder-side {{ border: none; }}
 .editor-side .alder-header {{ padding: 0 {gap}px; border-spacing: {gap}px; }}
 .editor-switch {{ background: @alder-fill-2; border-radius: {radius}px; padding: {hair}px; }}

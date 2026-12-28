@@ -43,28 +43,15 @@ const APP_ID: &str = "dev.alderlinux.Files";
 const USAGE: &str =
     "usage: alder-files [--scheme system|light|dark] [[--folder] PATH | --show PATH...]";
 
-/// The door a running instance is handed: `alder_apps::door`'s own arguments, as byte strings.
-const DOOR_ACTION: &str = "door";
-type DoorPayload = Vec<Vec<u8>>;
-
+#[cfg(test)]
 fn payload(door: &FilesDoor) -> adw::glib::Variant {
-    use std::os::unix::ffi::OsStrExt;
-    let args: DoorPayload = Door::Files(door.clone())
-        .to_args()
-        .iter()
-        .map(|a| a.as_bytes().to_vec())
-        .collect();
-    args.to_variant()
+    alder_ui::app::encode_door_args(&Door::Files(door.clone()).to_args())
 }
 
 /// What a peer on the session bus sent, read by the same parser as the command line.
+#[cfg(test)]
 fn unpayload(variant: &adw::glib::Variant) -> Option<FilesDoor> {
-    use std::os::unix::ffi::OsStringExt;
-    let args: Vec<OsString> = variant
-        .get::<DoorPayload>()?
-        .into_iter()
-        .map(OsString::from_vec)
-        .collect();
+    let args = alder_ui::app::decode_door_args(variant)?;
     match door::parse(DoorApp::Files, &args) {
         Ok(Door::Files(door)) => Some(door),
         _ => None,
@@ -148,12 +135,11 @@ fn parse(args: &[String]) -> Result<Options, String> {
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--scheme" => {
-                scheme = match it.next().map(String::as_str) {
-                    Some("system") => AppScheme::System,
-                    Some("light") => AppScheme::Light,
-                    Some("dark") => AppScheme::Dark,
-                    _ => return Err("--scheme: expected system, light or dark".into()),
-                }
+                let value = it
+                    .next()
+                    .map(String::as_str)
+                    .ok_or("--scheme requires system, light, dark or charcoal")?;
+                scheme = alder_ui::app::parse_scheme(value)?;
             }
             #[cfg(feature = "fixture")]
             "--fixture" => {
@@ -311,11 +297,9 @@ fn present(app: &adw::Application, options: &Options, active: &Session, door: Op
         window.present();
         return;
     }
-    if !alder_ui::install_app_stylesheet(options.scheme) {
+    if !alder_ui::app::install(options.scheme) {
         return;
     }
-    #[cfg(feature = "fixture")]
-    alder_ui::widgets::register_dev_icons();
     // From a build tree the app's own tile is not installed yet.
     #[cfg(feature = "fixture")]
     if let Some(display) = adw::gtk::gdk::Display::default() {
@@ -464,12 +448,10 @@ fn main() -> ExitCode {
             });
             // The same door for a running instance's own bus peers: `org.freedesktop.FileManager1`
             // (below) and a second `alder-files` launch.
-            let door_action =
-                adw::gio::SimpleAction::new(DOOR_ACTION, Some(&DoorPayload::static_variant_type()));
             let weak = app.downgrade();
             let (options_d, active_d) = (options.clone(), active.clone());
-            door_action.connect_activate(move |_, parameter| {
-                let Some(door) = parameter.and_then(unpayload) else {
+            alder_ui::app::install_door_action(&app, move |args| {
+                let Ok(Door::Files(door)) = door::parse(DoorApp::Files, &args) else {
                     tracing::warn!("refused a malformed door");
                     return;
                 };
@@ -477,7 +459,6 @@ fn main() -> ExitCode {
                     present(&app, &options_d, &active_d, Some(door));
                 }
             });
-            app.add_action(&door_action);
             let weak = app.downgrade();
             let (options, active) = (options.clone(), active.clone());
             app.connect_startup(move |_| {
@@ -503,7 +484,7 @@ fn main() -> ExitCode {
         && app.register(adw::gio::Cancellable::NONE).is_ok()
         && app.is_remote()
     {
-        app.activate_action(DOOR_ACTION, Some(&payload(door)));
+        alder_ui::app::forward_door(&app, &Door::Files(door.clone()).to_args());
         initial = None;
     }
     let initial = RefCell::new(initial);

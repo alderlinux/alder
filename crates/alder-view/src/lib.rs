@@ -62,7 +62,7 @@ pub use chart::{Chart, Core, CoreGrid, Layer, Line, StackedChart};
 pub use chip::Chip;
 pub use dialog::{Confirm, Conflict, Side};
 pub use error::ViewError;
-pub use header::{Crumb, Header, HeaderForm, Tool};
+pub use header::{Crumb, Header, HeaderForm, Tab, Tool};
 pub use notice::{Banner, EmptyState, Toast};
 pub use open::{Always, Job, Offer, OfferGroup, OpenIn, OpenItem, OpenWith, Readiness};
 pub use palette::{Hint, Keycap, Marks, Palette, PaletteEntry, PaletteGroup};

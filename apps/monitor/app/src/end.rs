@@ -7,7 +7,6 @@ use alder_admin_client::{BusSignals, Client};
 use alder_proc::end::ForceQuitPermit;
 use alder_proc::{Delivery, Millis, ProcError, ProcessRef, Signal, Signals};
 use alder_procfs::ProcFs;
-use alder_ui::widgets;
 use libadwaita::{self as adw, gio, glib, prelude::*};
 
 use crate::model::ending::{Command, Ending, Event, JobId, Outcome, Route};
@@ -201,11 +200,9 @@ impl Ender {
                 return;
             }
         };
-        let dialog = adw::Dialog::new();
         let weak = Rc::downgrade(self);
-        let shown = dialog.downgrade();
         let processes = offer.processes;
-        let body = widgets::confirm(&offer.confirm, move |answer| {
+        let dialog = alder_ui::dialogs::present_confirm(&window, &offer.confirm, move |answer| {
             let Some(ender) = weak.upgrade() else { return };
             if answer.as_str() == "force" {
                 let permits = processes
@@ -215,19 +212,14 @@ impl Ender {
                 let now = ender.now();
                 ender.step(Event::ForceQuit { job, permits, now });
             }
-            if let Some(dialog) = shown.upgrade() {
-                dialog.close();
-            }
         });
-        dialog.set_child(Some(&body));
         let weak = Rc::downgrade(self);
         dialog.connect_closed(move |_| {
             if let Some(ender) = weak.upgrade() {
                 ender.dialog.borrow_mut().take();
             }
         });
-        self.dialog.replace(Some((job, dialog.clone())));
-        dialog.present(Some(&window));
+        self.dialog.replace(Some((job, dialog)));
     }
 
     /// Take down a dialog whose app has meanwhile gone.

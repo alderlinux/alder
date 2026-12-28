@@ -11,12 +11,15 @@ use gtk4 as gtk;
 #[cfg(feature = "shell")]
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+pub mod app;
 pub mod appearance;
+pub mod dialogs;
 #[cfg(feature = "shell")]
 pub mod drop_down;
 #[cfg(feature = "shell")]
 pub mod frost;
 pub mod global_keys;
+pub mod keys;
 pub mod style;
 pub mod text;
 pub mod widgets;

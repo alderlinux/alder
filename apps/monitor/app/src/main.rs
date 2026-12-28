@@ -66,12 +66,11 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
     while let Some(arg) = it.next() {
         match arg.to_str() {
             Some("--scheme") => {
-                scheme = match it.next().and_then(|v| v.to_str()) {
-                    Some("system") => AppScheme::System,
-                    Some("light") => AppScheme::Light,
-                    Some("dark" | "charcoal") => AppScheme::Dark,
-                    _ => return Err("--scheme requires system, light, dark or charcoal".into()),
-                };
+                let value = it
+                    .next()
+                    .and_then(|v| v.to_str())
+                    .ok_or("--scheme requires system, light, dark or charcoal")?;
+                scheme = alder_ui::app::parse_scheme(value)?;
             }
             #[cfg(feature = "fixture")]
             Some("--fixture") => {
@@ -177,9 +176,7 @@ fn application(options: Options, style: style::Style) -> adw::Application {
         .build();
     let size = style.size;
     app.connect_startup(move |_| {
-        alder_ui::install_app_stylesheet(options.scheme);
-        #[cfg(any(debug_assertions, feature = "fixture"))]
-        alder_ui::widgets::register_dev_icons();
+        alder_ui::app::install(options.scheme);
         style.install();
     });
     let present = Rc::new(window::presenter(options, size));

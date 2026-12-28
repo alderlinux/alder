@@ -45,12 +45,11 @@ fn parse(args: &[String]) -> Result<Options, String> {
         match arg.as_str() {
             "--autostart" => options.autostart = true,
             "--scheme" => {
-                options.scheme = match it.next().map(String::as_str) {
-                    Some("system") => AppScheme::System,
-                    Some("light") => AppScheme::Light,
-                    Some("dark") => AppScheme::Dark,
-                    other => return Err(format!("--scheme: unknown scheme {other:?}")),
-                }
+                let value = it
+                    .next()
+                    .map(String::as_str)
+                    .ok_or("--scheme requires system, light, dark or charcoal")?;
+                options.scheme = alder_ui::app::parse_scheme(value)?;
             }
             #[cfg(feature = "fixture")]
             "--fixture" => match it.next() {
@@ -106,7 +105,7 @@ fn main() -> ExitCode {
             window.present();
             return;
         }
-        alder_ui::install_app_stylesheet(scheme);
+        alder_ui::app::install(scheme);
         window::open(app, fixture.clone(), restore.clone());
     });
     // The arguments are ours; GApplication is told none of them.

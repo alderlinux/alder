@@ -40,16 +40,16 @@ pub const PAGES: &[Page] = &[
         build: crate::frame::monitor,
     },
     Page {
+        name: "frame-tabs",
+        build: crate::frame::tabs,
+    },
+    Page {
         name: "meters",
         build: crate::usage::meters,
     },
     Page {
         name: "usage-rows",
         build: crate::usage::usage_rows,
-    },
-    Page {
-        name: "usage-table",
-        build: crate::usage::usage_table,
     },
     Page {
         name: "command-palette",
@@ -78,10 +78,6 @@ pub const PAGES: &[Page] = &[
     Page {
         name: "open-in",
         build: crate::open::menus,
-    },
-    Page {
-        name: "open-with",
-        build: crate::open::dialog,
     },
     Page {
         name: "chips",

@@ -84,12 +84,11 @@ fn parse(args: &[String]) -> Result<Options, String> {
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--scheme" => {
-                scheme = match it.next().map(String::as_str) {
-                    Some("system") => AppScheme::System,
-                    Some("light") => AppScheme::Light,
-                    Some("dark") => AppScheme::Dark,
-                    other => return Err(format!("--scheme: unknown scheme {other:?}")),
-                }
+                let value = it
+                    .next()
+                    .map(String::as_str)
+                    .ok_or("--scheme requires system, light, dark or charcoal")?;
+                scheme = alder_ui::app::parse_scheme(value)?;
             }
             #[cfg(feature = "fixture")]
             "--fixture" => {
@@ -176,9 +175,7 @@ fn main() -> ExitCode {
             return;
         }
         sourceview5::init();
-        alder_ui::install_app_stylesheet(options.scheme);
-        #[cfg(any(debug_assertions, feature = "fixture"))]
-        alder_ui::widgets::register_dev_icons();
+        alder_ui::app::install(options.scheme);
         match window::present(app, &options) {
             Ok(window) => *slot.borrow_mut() = Some(window),
             Err(error) => tracing::error!(%error, "cannot open Editor"),

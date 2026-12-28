@@ -39,7 +39,6 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .alder-side {{ min-width: {side}px; padding-top: 0; }}
 .settings .side-head {{ min-height: {header}px; }}
 .settings .side-head label {{ font-weight: 700; font-size: {large}px; }}
-.settings .side-head button.alder-tool:disabled, .settings .side-head button.alder-tool:disabled image {{ opacity: 1; filter: none; color: @alder-ink-2; }}
 .settings button.alder-row.on {{ background: @alder-fill-2; color: @alder-ink; }}
 .settings button.alder-row.on image.alder-icon {{ color: @alder-ink-2; }}
 .settings separator.group {{ margin: {sm}px {md}px; background: @alder-hairline; }}

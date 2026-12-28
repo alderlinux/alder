@@ -1,4 +1,4 @@
-use crate::{Action, IconName, Label, Text};
+use crate::{Action, ActionId, IconName, Label, Lead, Text, Tone};
 
 /// One step of a path field: a place and the name of that place.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,6 +11,27 @@ pub struct Crumb {
     pub label: Label,
 }
 
+/// One tab in an app's tab strip (Files, Editor, Terminal).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tab {
+    /// Identifies the tab to the caller when selected or closed.
+    pub id: ActionId,
+    /// The visible title.
+    pub title: Text,
+    /// The name assistive technology reads for the tab button.
+    pub label: Label,
+    /// Optional hover tooltip (such as the full file or folder path).
+    pub tooltip: Option<Text>,
+    /// Optional leading glyph, app icon or grove monogram.
+    pub lead: Lead,
+    /// Whether this tab is the active one.
+    pub current: bool,
+    /// Optional status dot (dirty indicator, running/finished/failed activity).
+    pub indicator: Option<Tone>,
+    /// Accessible label for the close button; `None` hides the close button.
+    pub close_label: Option<Label>,
+}
+
 /// What stands in the middle of an app's header bar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HeaderForm {
@@ -19,6 +40,8 @@ pub enum HeaderForm {
     /// The path field (Files): the crumbs from the root to here; the last is the current
     /// place.
     Path(Vec<Crumb>),
+    /// A scrollable tab strip (Terminal, Editor, Files).
+    Tabs(Vec<Tab>),
 }
 
 /// A header button and whether it is switched on (the view switch's current half, an open

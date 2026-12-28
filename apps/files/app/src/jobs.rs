@@ -261,8 +261,7 @@ struct Built {
 /// One window's ring and its popover.
 pub struct Ui {
     /// Made when first needed, so a window with no job never touches GTK for it.
-    parts: std::cell::OnceCell<(gtk::MenuButton, gtk::Popover)>,
-    ring: RefCell<Option<gtk::Widget>>,
+    shell: std::cell::OnceCell<widgets::JobsPopover>,
     built: RefCell<Built>,
     key: RefCell<String>,
     opened: Cell<bool>,
@@ -287,35 +286,19 @@ pub fn gap() -> i32 {
 impl Ui {
     pub fn new() -> Self {
         Self {
-            parts: std::cell::OnceCell::new(),
-            ring: RefCell::default(),
+            shell: std::cell::OnceCell::new(),
             built: RefCell::default(),
             key: RefCell::default(),
             opened: Cell::new(false),
         }
     }
 
-    fn parts(&self) -> &(gtk::MenuButton, gtk::Popover) {
-        self.parts.get_or_init(|| {
-            let pop = gtk::Popover::new();
-            pop.set_has_arrow(true);
-            // Keys go to the popover when it opens: Tab walks Pause, Cancel and the answers
-            // instead of the window behind it.
-            pop.connect_map(|p| {
-                p.child_focus(gtk::DirectionType::TabForward);
-            });
-            let button = gtk::MenuButton::new();
-            button.set_has_frame(false);
-            button.add_css_class("alder-tool");
-            button.set_valign(gtk::Align::Center);
-            button.set_popover(Some(&pop));
-            button.set_visible(false);
-            (button, pop)
-        })
+    fn shell(&self) -> &widgets::JobsPopover {
+        self.shell.get_or_init(widgets::JobsPopover::new)
     }
 
     pub fn widget(&self) -> &gtk::MenuButton {
-        &self.parts().0
+        self.shell().button()
     }
 
     /// Opens the popover the first time it is asked, for a sample that shows it open.
@@ -323,17 +306,17 @@ impl Ui {
         if self.opened.replace(true) {
             return;
         }
-        let pop = self.parts().1.clone();
+        let pop = self.shell().popover().clone();
         glib::idle_add_local_once(move || pop.popup());
     }
 
     /// Opens the popover.
     pub fn popup(&self) {
-        self.parts().1.popup();
+        self.shell().popup();
     }
 
     pub fn is_open(&self) -> bool {
-        self.parts.get().is_some_and(|(_, pop)| pop.is_visible())
+        self.shell.get().is_some_and(widgets::JobsPopover::is_open)
     }
 
     /// Shows what the model says. The popover's widgets are built when its shape changes (a
@@ -341,36 +324,19 @@ impl Ui {
     /// however often the numbers move, so a press is never lost to a refresh under the pointer.
     pub fn sync(&self, view: &JobsView, act: &Handler) {
         let Some(ring) = &view.ring else {
-            if let Some((button, pop)) = self.parts.get() {
-                button.set_visible(false);
-                pop.popdown();
+            if let Some(shell) = self.shell.get() {
+                shell.update_ring(None);
             }
             return;
         };
-        let (button, pop) = self.parts();
-        button.set_visible(true);
-        let shown = self.ring.borrow().clone();
-        if let Some(w) = shown {
-            widgets::set_progress_ring(&w, ring);
-        } else {
-            let w = widgets::progress_ring(ring);
-            button.set_child(Some(&w));
-            self.ring.replace(Some(w));
-        }
+        let shell = self.shell();
+        shell.update_ring(Some(ring));
         let shape = shape_of(view);
         if *self.key.borrow() != shape {
             self.key.replace(shape);
             let (content, built) = content(view, act);
-            let had_focus = pop.is_visible()
-                && pop
-                    .root()
-                    .and_then(|r| r.focus())
-                    .is_some_and(|w| w.is_ancestor(pop));
-            pop.set_child(Some(&content));
+            shell.set_body(content.upcast_ref());
             self.built.replace(built);
-            if had_focus {
-                pop.child_focus(gtk::DirectionType::TabForward);
-            }
             return;
         }
         let built = self.built.borrow();
@@ -616,7 +582,7 @@ mod tests {
             (
                 row.pause.clone(),
                 row.cancel.clone(),
-                ui.ring.borrow().clone().ok_or("no ring")?,
+                ui.shell().ring().ok_or("no ring")?,
             )
         };
         let words = |b: &gtk::Button| {
@@ -641,7 +607,7 @@ mod tests {
         assert_eq!(row.pause, pause, "the pause button was replaced");
         assert_eq!(row.cancel, cancel, "the cancel button was replaced");
         assert_eq!(
-            ui.ring.borrow().as_ref(),
+            ui.shell().ring().as_ref(),
             Some(&ring),
             "the ring was replaced"
         );

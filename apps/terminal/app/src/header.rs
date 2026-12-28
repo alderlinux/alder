@@ -88,15 +88,20 @@ impl Header {
             rule.add_css_class("alder-rule");
             rule.set_valign(Align::Center);
             bar.append(&rule);
-            for (glyph, name, action) in [
-                ("minus", "Minimise", "window.minimize"),
-                ("square", "Maximise or restore", "window.toggle-maximized"),
-                ("x", "Close window", "window.close"),
-            ] {
-                let control = button(glyph, name, "alder-wc");
-                control.set_action_name(Some(action));
-                bar.append(&control);
-            }
+            let weak_bar = bar.downgrade();
+            bar.append(&widgets::window_buttons(move |action| {
+                let Some(bar) = weak_bar.upgrade() else {
+                    return;
+                };
+                let name = match action {
+                    widgets::WindowAction::Minimize => "window.minimize",
+                    widgets::WindowAction::Maximize => "window.toggle-maximized",
+                    widgets::WindowAction::Close => "window.close",
+                };
+                if let Err(error) = bar.activate_action(name, None) {
+                    tracing::debug!(action = name, %error, "window action unavailable");
+                }
+            }));
             (None, None)
         };
         Self {
@@ -220,8 +225,6 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
     };
     let mut css = format!("
 .terminal-header {{ background: @alder-paper-side; padding-left: {pad}px; box-shadow: inset 0 -{hair}px @alder-hairline; }}
-.terminal-header button.alder-tool:disabled {{ opacity: 1; color: @alder-ink-3; }}
-.terminal-header button.alder-tool:disabled image {{ opacity: 1; color: @alder-ink-2; }}
 .terminal-header button.alder-wc image, button.close-tab image {{ -gtk-icon-size: {small}px; }}
 .terminal-strip {{ border-spacing: {gap}px; }}
 .terminal-tab {{ min-width: {width}px; min-height: {height}px; padding: 0 {pad}px; border-radius: {radius}px; }}

@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use alder_tokens::Tokens;
@@ -287,12 +287,104 @@ impl JobLine {
     }
 }
 
-/// The list of running jobs under the header's ring: each a title, a bar and a detail line.
-pub fn job_popover(jobs: &[Progress]) -> gtk::Widget {
-    let pop = gtk::Box::new(gtk::Orientation::Vertical, metric("pop-gap"));
-    pop.add_css_class("alder-pop");
-    for job in jobs {
-        pop.append(JobLine::new(job).widget());
+/// Header button + progress ring + popover shell for background jobs (#1532).
+///
+/// Apps update the ring in place with [`JobsPopover::update_ring`] and swap the popover body
+/// whenever the list of jobs or conflict prompts changes structurally via
+/// [`JobsPopover::set_body`].
+pub struct JobsPopover {
+    button: gtk::MenuButton,
+    ring: RefCell<Option<gtk::Widget>>,
+    popover: gtk::Popover,
+}
+
+impl Default for JobsPopover {
+    fn default() -> Self {
+        Self::new()
     }
-    pop.upcast()
+}
+
+impl JobsPopover {
+    /// Builds a hidden job ring button and its attached popover.
+    pub fn new() -> Self {
+        let popover = gtk::Popover::new();
+        popover.set_has_arrow(true);
+        // Keys go to the popover when it opens: Tab walks Pause, Cancel and conflict actions
+        // instead of the window behind it.
+        popover.connect_map(|p| {
+            p.child_focus(gtk::DirectionType::TabForward);
+        });
+        let button = gtk::MenuButton::new();
+        button.set_has_frame(false);
+        button.add_css_class("alder-tool");
+        button.set_valign(gtk::Align::Center);
+        button.set_popover(Some(&popover));
+        button.set_visible(false);
+        Self {
+            button,
+            ring: RefCell::new(None),
+            popover,
+        }
+    }
+
+    /// The header button holding the progress ring.
+    pub fn button(&self) -> &gtk::MenuButton {
+        &self.button
+    }
+
+    /// The attached popover.
+    pub fn popover(&self) -> &gtk::Popover {
+        &self.popover
+    }
+
+    /// The current header progress ring widget, once initialized.
+    pub fn ring(&self) -> Option<gtk::Widget> {
+        self.ring.borrow().clone()
+    }
+
+    /// Whether the popover is currently open.
+    pub fn is_open(&self) -> bool {
+        self.popover.is_visible()
+    }
+
+    /// Opens the popover.
+    pub fn popup(&self) {
+        self.popover.popup();
+    }
+
+    /// Updates the header ring's state and accessible label (or hides the button when `None`).
+    pub fn update_ring(&self, progress: Option<&Progress>) {
+        match progress {
+            Some(p) => {
+                if let Some(ring) = self.ring.borrow().as_ref() {
+                    set_progress_ring(ring, p);
+                } else {
+                    let ring = progress_ring(p);
+                    self.button.set_child(Some(&ring));
+                    self.ring.replace(Some(ring));
+                }
+                name(&self.button, &p.label);
+                self.button.set_tooltip_text(Some(p.label.as_str()));
+                self.button.set_visible(true);
+            }
+            None => {
+                self.popover.popdown();
+                self.button.set_visible(false);
+            }
+        }
+    }
+
+    /// Replaces the popover's child widget, preserving keyboard focus when it was inside.
+    pub fn set_body(&self, child: &gtk::Widget) {
+        let had_focus = self.popover.is_visible()
+            && self
+                .popover
+                .root()
+                .and_then(|r| gtk::prelude::RootExt::focus(&r))
+                .is_some_and(|w| w.is_ancestor(&self.popover));
+        self.popover.set_child(Some(child));
+        if had_focus {
+            self.popover.child_focus(gtk::DirectionType::TabForward);
+        }
+    }
 }

@@ -1,7 +1,7 @@
 //! Dialogs, the job popover and the progress ring (`14e-monitor-end-dark.png`,
 //! `15d-files-copy-conflict.png`).
 
-use alder_ui::widgets::{confirm, conflict, job_popover, progress_ring};
+use alder_ui::widgets::{JobLine, confirm, conflict, progress_ring};
 use alder_view::{
     Action, ActionId, Confirm, Conflict, Emphasis, Label, Permille, Progress, ProgressState, Side,
     Text, ViewError,
@@ -101,12 +101,16 @@ pub fn jobs(_: &Context) -> gtk::Widget {
         ] {
             rings.append(&progress_ring(&p));
         }
+        let pop = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        pop.add_css_class("alder-pop");
+        pop.append(JobLine::new(&copying).widget());
+        pop.append(JobLine::new(&paused).widget());
         Ok(page(vec![
             (
                 "Progress ring: starting, 25%, done, needs attention",
                 rings.upcast(),
             ),
-            ("Job popover", job_popover(&[copying, paused])),
+            ("Job lines", pop.upcast()),
         ]))
     })())
 }
