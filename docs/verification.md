@@ -407,9 +407,10 @@ What is not claimed: that the adapter reads what is on a disk (the adapter issue
 
 | Claim | Statement | How |
 | --- | --- | --- |
-| T1 contrast | Ink on paper, accent ink on accent, and every text colour on every surface it is used on meet a stated contrast ratio in both palettes. | Tested over the tokens (floats; not kernel). Run today over light, light with more contrast and warm charcoal (4.5:1 for text, 3:1 for the third ink) and every accent. Two pairs miss and are held where they are, issue #446: light `ink-3` on `paper` 2.94:1 and the ochre accent's label 4.02:1. |
+| T1 contrast | Ink on paper, accent ink on accent, and every text colour on every surface it is used on meet a stated contrast ratio in both palettes. | Tested over the tokens (floats; not kernel). Run today over light, light with more contrast and warm charcoal (4.5:1 for text including `info-text`, 3:1 for the third ink) and every accent with zero exceptions (#446 cleared in #1539). |
 | T2 generation is a function (see CF6) | The same tokens produce byte-identical theme files; committed generated files match (`cargo tauten generated`). | Tested: determinism, and the committed `gtk-4.0/gtk.css` equals the generator's output (`alder-appearance` test, in CI's `cargo test`). `cargo tauten generated` is not wired. |
 | T3 no structure | Colour files generated for other people's GTK apps contain only colour definitions. | Tested by parsing the output, for every accent |
+| VC1 `tokens_wcag_aa` | Every elevation role parses, light `ink-3` meets `>= 3.8:1` on `paper`, and all six grove tiles meet `>= 4.5:1` against monogram ink in both modes (and dark grove tiles meet `>= 4.5:1` on Warm Charcoal `paper`). | Tested in `alder-tokens` (`vc1_elevation_and_grove_tokens_meet_wcag_aa`). |
 
 ### Architecture: the rings hold
 

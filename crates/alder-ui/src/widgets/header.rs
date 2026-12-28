@@ -90,7 +90,7 @@ fn window_buttons_rc(on_window: &Rc<dyn Fn(WindowAction)>) -> gtk::Box {
         button.add_css_class("alder-wc");
         button.set_valign(gtk::Align::Center);
         let image = icon(&glyph);
-        image.set_pixel_size(metric("icon-sm"));
+        image.set_pixel_size(metric("icon"));
         button.set_child(Some(&image));
         button.update_property(&[gtk::accessible::Property::Label(label)]);
         button.set_tooltip_text(Some(label));

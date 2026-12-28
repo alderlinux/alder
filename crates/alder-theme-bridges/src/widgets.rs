@@ -29,15 +29,32 @@ fn px(v: f32) -> String {
 }
 
 pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
+    let dark = crate::colour::luminance(p.get("paper")) < 0.5;
+    let grove = t.grove_palette(dark);
     let mut s = String::new();
-    let mut dyes: Vec<&str> = t.grove.names().collect();
+    let mut dyes: Vec<&str> = grove.names().collect();
     dyes.sort_unstable();
     for name in dyes {
         s.push_str(&format!(
             "@define-color alder-grove-{name} {};\n",
-            rgba(t.grove.get(name))
+            rgba(grove.get(name))
         ));
     }
+    let app_shadow = if dark {
+        format!(
+            "inset 0 1px 0 {}, inset 0 0 0 1px {}, 0 0 0 1px {}",
+            rgba(t.light.get("knob").faded(0.095)),
+            rgba(t.light.get("knob").faded(0.05)),
+            rgba(p.get("shadow").faded(0.58)),
+        )
+    } else {
+        format!("0 0 0 1px {}", rgba(p.get("hairline")))
+    };
+    let mono_ink = if dark {
+        rgba(t.dark.get("paper-sunken"))
+    } else {
+        rgba(t.light.get("paper-raised"))
+    };
     let a = |n: &str| px(t.app(n).unwrap_or(0.0));
     let vals: Vec<(&str, String)> = vec![
         ("sidebar-width", a("sidebar-width")),
@@ -107,7 +124,8 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("pop-pad", a("pop-pad")),
         ("ow-width", a("ow-width")),
         ("mono", a("mono")),
-        ("mono-ink", rgba(t.light.get("paper-raised"))),
+        ("mono-ink", mono_ink),
+        ("app-shadow", app_shadow),
         ("mono-md", a("mono-md")),
         ("mono-lg", a("mono-lg")),
         ("mono-xl", a("mono-xl")),
@@ -165,6 +183,7 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("danger-soft", rgba(p.get("danger-soft"))),
         ("danger-text", rgba(p.get("danger-text"))),
         ("info-soft", rgba(p.get("info-soft"))),
+        ("info-text", rgba(p.get("info-text"))),
         ("r-card", px(t.radius("card"))),
         ("r-panel", px(t.radius("panel"))),
         (
@@ -191,6 +210,7 @@ pub(crate) fn build(t: &Tokens, p: &Palette) -> String {
         ("fill-3", rgba(p.get("fill-3"))),
         ("accent", rgba(p.get("accent"))),
         ("accent-soft", rgba(p.get("accent-soft"))),
+        ("accent-border", rgba(p.get("accent-border"))),
         ("accent-text", rgba(p.get("accent-text"))),
         ("accent-ink", rgba(p.get("accent-ink"))),
         ("ok", rgba(p.get("ok"))),
@@ -220,15 +240,25 @@ fn tints(t: &Tokens, p: &Palette) -> String {
         ("tone-info".to_owned(), rgba(p.get("info"))),
         ("tone-accent".to_owned(), rgba(p.get("accent"))),
     ];
-    let mut dyes: Vec<&str> = t.grove.names().collect();
+    let grove = t.grove_palette(dark);
+    let mut dyes: Vec<&str> = grove.names().collect();
     dyes.sort_unstable();
+    let card_shadow = format!(
+        "0 0 0 1px {}, 0 1px 2px {}",
+        rgba(p.get("hairline")),
+        rgba(p.get("shadow").faded(CARD_SHADOW))
+    );
+    let mut out = String::new();
     for name in dyes {
-        colours.push((format!("dye-{name}"), rgba(t.grove.get(name))));
+        let colour = rgba(grove.get(name));
+        out.push_str(&format!(
+            ".alder-card.dye-{name} {{ box-shadow: inset 0 2px 0 {colour}, {card_shadow}; }}\n"
+        ));
+        colours.push((format!("dye-{name}"), colour));
     }
     for (name, c) in t.chart.in_order(dark) {
         colours.push((format!("series-{name}"), rgba(c)));
     }
-    let mut out = String::new();
     for (class, colour) in colours {
         out.push_str(&format!(
             "progressbar.{class} > trough > progress, .alder-seg.{class} {{ background-color: {colour}; background-image: none; }}\n"
@@ -241,7 +271,8 @@ fn tints(t: &Tokens, p: &Palette) -> String {
 /// `.wc`, `.pathbar`). `$name` is a token, filled by [`build`].
 const TEMPLATE: &str = "
 /* ---- the kit: app window frame, sidebar, header ---- */
-.alder-app { background: $paper; color: $ink; border-radius: $r-window; }
+.alder-app { background: $paper; color: $ink; border-radius: $r-window; box-shadow: $app-shadow; }
+window.maximized .alder-app, window.tiled .alder-app, window.fullscreen .alder-app { border-radius: 0; box-shadow: none; }
 .alder-main { background: $paper; color: $ink; }
 
 .alder-side { background: $paper-side; min-width: $sidebar-width; padding: $sidebar-pad;
@@ -257,7 +288,8 @@ button.alder-row { min-height: $row-height; padding: 0 $row-pad; margin-bottom: 
 button.alder-row:hover { background: $fill-1; }
 button.alder-row image.alder-icon { color: $ink-2; }
 button.alder-row .alder-tail { color: $ink-3; font-size: $fs-small; font-weight: 400; }
-button.alder-row.on { background: $accent-soft; color: $accent-text; font-weight: 600; }
+button.alder-row.on { background: $accent-soft; color: $accent-text; font-weight: 600;
+  box-shadow: inset 3px 0 0 $accent; }
 button.alder-row.on image.alder-icon { color: $accent-text; }
 button.alder-row.disabled { opacity: 0.5; }
 button.alder-row:focus-visible, button.alder-tool:focus-visible, button.alder-crumb:focus-visible,
@@ -285,9 +317,10 @@ button.alder-crumb.cur { color: $ink; font-weight: 700; }
 .alder-pathbar image.alder-sep { color: $ink-3; }
 .alder-rule { min-width: 1px; min-height: 18px; background: $hairline-strong; margin: 0 4px; }
 .alder-wcs { margin-left: 4px; }
-button.alder-wc { min-width: $window-control; min-height: $window-control; padding: 0; border-radius: $r-pill;
-  background: $fill-2; color: $ink; box-shadow: none; border: none; margin-left: $window-control-gap; }
-.alder-app:backdrop button.alder-wc { background: $fill-1; color: $ink-3; }
+button.alder-wc { min-width: $window-control; min-height: $window-control; padding: 0; border-radius: $r-chip;
+  background: transparent; color: $ink-2; box-shadow: none; border: none; margin-left: $window-control-gap; }
+button.alder-wc:hover { background: $fill-2; color: $ink; }
+.alder-app:backdrop button.alder-wc { background: transparent; color: $ink-3; }
 
 /* ---- monogram, chips, pills ---- */
 .alder-mono { min-width: $mono; min-height: $mono; border-radius: $mono-radius; color: $mono-ink; font-weight: 680;
@@ -311,7 +344,7 @@ button.alder-wc { min-width: $window-control; min-height: $window-control; paddi
 .alder-pill.ok { background: $ok-soft; color: $ok-text; } .alder-pill.ok .alder-pdot { background: $ok; }
 .alder-pill.warn { background: $warn-soft; color: $warn-text; } .alder-pill.warn .alder-pdot { background: $warn; }
 .alder-pill.danger { background: $danger-soft; color: $danger-text; } .alder-pill.danger .alder-pdot { background: $danger; }
-.alder-pill.info { background: $info-soft; color: $info; } .alder-pill.info .alder-pdot { background: $info; }
+.alder-pill.info { background: $info-soft; color: $info-text; } .alder-pill.info .alder-pdot { background: $info; }
 .alder-pill.accent { background: $accent-soft; color: $accent-text; } .alder-pill.accent .alder-pdot { background: $accent; }
 
 /* ---- keycaps, command palette ---- */
@@ -395,7 +428,7 @@ button.alder-btn image { margin-right: $tag-gap; }
 .alder-banner.ok { background: $ok-soft; } .alder-banner.ok .alder-bicon { background: $ok-soft; color: $ok-text; }
 .alder-banner.warn { background: $warn-soft; } .alder-banner.warn .alder-bicon { background: $warn-soft; color: $warn-text; }
 .alder-banner.danger { background: $danger-soft; } .alder-banner.danger .alder-bicon { background: $danger-soft; color: $danger-text; }
-.alder-banner.info { background: $info-soft; } .alder-banner.info .alder-bicon { background: $info-soft; color: $info; }
+.alder-banner.info { background: $info-soft; } .alder-banner.info .alder-bicon { background: $info-soft; color: $info-text; }
 .alder-banner.accent { background: $accent-soft; } .alder-banner.accent .alder-bicon { background: $accent-soft; color: $accent-text; }
 
 /* ---- meters, usage rows, tables ---- */
@@ -421,14 +454,18 @@ listview.alder-rows { background: $paper; color: $ink; }
 listview.alder-rows > row { padding: 0; border-top: 1px solid $hairline; background: transparent; }
 listview.alder-rows > row:hover { background: $fill-1; }
 listview.alder-rows > row:focus-visible { outline: 2px solid $accent; outline-offset: -2px; }
-listview.alder-rows .selected { background: $accent-soft; }
+listview.alder-rows .selected { background: $accent-soft; box-shadow: inset 3px 0 0 $accent; }
 button.alder-chev { background: none; box-shadow: none; border: none; padding: 0; min-width: $usage-chev; min-height: $usage-chev; color: $ink-3; }
 
 .alder-toast { padding: $toast-pad-v $toast-pad-h; border-radius: $r-card; background: $paper-raised; color: $ink;
   box-shadow: $card-shadow; font-weight: 560; }
 .alder-toast.danger { color: $danger-text; } .alder-toast.warn { color: $warn-text; } .alder-toast.ok { color: $ok-text; }
 
-/* ---- shared card lists, segmented controls, and tab bars (issue 1532) ---- */
+/* ---- shared cards, card lists, segmented controls, and tab bars (issue 1532, 1543) ---- */
+.alder-card { background: $paper-raised; border-radius: $r-card; box-shadow: $card-shadow; }
+.alder-card.accent-top { box-shadow: inset 0 2px 0 $accent, $card-shadow; }
+.alder-card.focused { box-shadow: inset 3px 0 0 $accent, $card-shadow; }
+.alder-card.accent-top.focused { box-shadow: inset 0 2px 0 $accent, inset 3px 0 0 $accent, $card-shadow; }
 .alder-card-list { background: $paper-raised; border-radius: $r-card; box-shadow: $card-shadow; }
 .alder-card-list > row { padding: 0 $dlg-pad; min-height: $header-height; }
 .alder-card-list > row + row { border-top: 1px solid $hairline; }

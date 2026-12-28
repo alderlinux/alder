@@ -28,13 +28,9 @@ fn seen(p: &Palette, name: &str, on: &str) -> Rgba {
     composite(p.get(name), p.get(on))
 }
 
-/// Pairs known to miss their bar, filed as #446 (the tokens are the design owner's). Each is
-/// held at the ratio shown or better, so it cannot get worse unnoticed; delete the entry when the
-/// tokens are fixed.
-const KNOWN: &[(&str, f32)] = &[
-    ("light: ink-3 on paper", 2.9),
-    ("ochre Light: ink on accent", 4.0),
-];
+/// Pairs known to miss their bar, filed as #446. Cleared in #1539: every palette and accent now
+/// meets WCAG AA with zero exceptions.
+const KNOWN: &[(&str, f32)] = &[];
 
 fn known_floor(what: &str) -> Option<f32> {
     KNOWN
@@ -64,7 +60,7 @@ fn t1_text_meets_its_contrast_in_every_palette() {
             check(format!("ink on {s}"), p.get("ink"), bg, 4.5);
             check(format!("ink-2 on {s}"), p.get("ink-2"), bg, 4.5);
             check(format!("accent-text on {s}"), p.get("accent-text"), bg, 4.5);
-            for kind in ["ok", "warn", "danger"] {
+            for kind in ["ok", "warn", "danger", "info"] {
                 check(
                     format!("{kind}-text on {s}"),
                     p.get(&format!("{kind}-text")),
@@ -94,7 +90,7 @@ fn t1_text_meets_its_contrast_in_every_palette() {
             seen(&p, "accent-soft", "paper"),
             4.5,
         );
-        for kind in ["ok", "warn", "danger"] {
+        for kind in ["ok", "warn", "danger", "info"] {
             check(
                 format!("{kind}-text on {kind}-soft"),
                 p.get(&format!("{kind}-text")),

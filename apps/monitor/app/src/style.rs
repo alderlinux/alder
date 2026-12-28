@@ -44,7 +44,7 @@ impl Style {
 .monitor .search-results .group-button > box > image {{ margin-right: {gap}px; }}
 .monitor .search-results .alder-usage.child {{ border-top: 0; background: none; padding-left: {pad}px; }}
 .monitor .search-results .alder-usage.child > image {{ min-width: {toggle}px; min-height: {toggle}px; border-radius: {control}px; background: @alder-fill-2; color: @alder-ink-2; }}
-.monitor .mark-hit {{ background: @alder-accent-soft; color: @alder-accent; }}
+.monitor .mark-hit {{ background: @alder-accent-soft; color: @alder-accent-text; }}
 .monitor .apps-page {{ padding: {gap}px {inset}px 0; }}
 .monitor .apps-page .alder-th {{ padding-right: {pad}px; }}
 .monitor .apps-page .app-tree {{ margin: {rule}px; }}

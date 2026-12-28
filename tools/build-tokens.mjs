@@ -19,7 +19,8 @@ const data = (mode) => Object.assign({}, ...['chart', 'syntax', 'terminal'].map(
   Object.fromEntries(Object.entries(t.color[g][mode]).map(([k, v]) => [`${g}-${k}`, v]))));
 block(':root, .theme-light', data('light'), '');
 block('.theme-dark', data('dark'), '');
-block(':root', t.color.grove, 'grove-');
+block(':root, .theme-light', t.color.grove, 'grove-');
+block('.theme-dark', t.color['grove-dark'], 'grove-');
 block(':root', t.radius, 'r-');
 block(':root', t.space, 's-');
 block(':root', Object.fromEntries(Object.entries(t.shell).filter(([k]) => !k.endsWith('-ms'))), 'shell-');

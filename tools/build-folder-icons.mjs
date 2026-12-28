@@ -1,5 +1,6 @@
-// Draws the Alder icon theme's folder icons (issues 238 and 1306) as the Files mockups draw them:
-// copper folders with a tone-on-tone emblem, plus the teal Groves folder.
+// Draws the Alder icon theme's folder icons (issues 238, 1306, 1543):
+// warm linen stone folders with a tone-on-tone emblem (reserving copper strictly for selection),
+// plus the teal Groves folder.
 // Usage: node tools/build-folder-icons.mjs        (rewrites the files; the output is committed)
 //        node tools/build-folder-icons.mjs --check (fails if the committed files differ)
 import fs from 'node:fs';
@@ -14,7 +15,7 @@ const copper = tokens.color.accent.copper[0];
 // same 64-unit box. Its gradient stops are drawing colours with no token. The Groves front is the
 // app gradient mixed with white at 62% and 86%, resolved here because SVG icon loaders need not
 // support color-mix.
-const COPPER = { back: ['#C98349', '#B26D36'], front: ['#F2C08A', '#DF9C5E'], ink: '#8F4E22' };
+const LINEN = { back: ['#C4BA9F', '#AEA48E'], front: ['#DDD5C2', '#CBC1AC'], ink: '#6F6657' };
 const GROVE = { back: ['#5F9A94', '#245258'], front: ['#9CC0BD', '#75A8A3'], ink: '#245258' };
 
 const backPath = 'M5 15a5 5 0 0 1 5-5h13.6a5 5 0 0 1 3.7 1.64l2.7 2.96A5 5 0 0 0 33.7 16.24H54a5 5 0 0 1 5 5V48a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5Z';
@@ -44,7 +45,7 @@ const icons = {
   'user-desktop': null,
 };
 
-function svg(id, glyph, { colors = COPPER, open = false } = {}) {
+function svg(id, glyph, { colors = LINEN, open = false } = {}) {
   if (glyph && !lucide[glyph]) throw new Error(`Missing Lucide artwork: ${glyph}`);
   const emblem = glyph
     ? `<g transform="translate(23.5 28.5) scale(.71)" stroke="${colors.ink}" stroke-opacity=".62" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${lucide[glyph]}</g>\n`

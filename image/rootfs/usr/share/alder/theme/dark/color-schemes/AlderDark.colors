@@ -6,7 +6,7 @@ ColorScheme=AlderDark
 
 [Colors:Window]
 BackgroundNormal=32,30,28
-BackgroundAlternate=28,26,24
+BackgroundAlternate=23,22,20
 DecorationFocus=224,138,82
 DecorationHover=224,138,82
 ForegroundNormal=239,235,227
@@ -19,7 +19,7 @@ ForegroundNeutral=224,176,78
 ForegroundPositive=109,181,140
 
 [Colors:View]
-BackgroundNormal=42,40,38
+BackgroundNormal=44,42,39
 BackgroundAlternate=32,30,28
 DecorationFocus=224,138,82
 DecorationHover=224,138,82
@@ -33,7 +33,7 @@ ForegroundNeutral=224,176,78
 ForegroundPositive=109,181,140
 
 [Colors:Tooltip]
-BackgroundNormal=42,40,38
+BackgroundNormal=44,42,39
 BackgroundAlternate=32,30,28
 DecorationFocus=224,138,82
 DecorationHover=224,138,82
@@ -47,8 +47,8 @@ ForegroundNeutral=224,176,78
 ForegroundPositive=109,181,140
 
 [Colors:Complementary]
-BackgroundNormal=24,23,21
-BackgroundAlternate=28,26,24
+BackgroundNormal=19,18,16
+BackgroundAlternate=23,22,20
 DecorationFocus=224,138,82
 DecorationHover=224,138,82
 ForegroundNormal=239,235,227
@@ -62,7 +62,7 @@ ForegroundPositive=109,181,140
 
 [Colors:Header]
 BackgroundNormal=32,30,28
-BackgroundAlternate=28,26,24
+BackgroundAlternate=23,22,20
 DecorationFocus=224,138,82
 DecorationHover=224,138,82
 ForegroundNormal=239,235,227
@@ -105,7 +105,7 @@ ForegroundPositive=109,181,140
 [WM]
 activeBackground=32,30,28
 activeForeground=239,235,227
-inactiveBackground=28,26,24
+inactiveBackground=23,22,20
 inactiveForeground=123,118,110
 activeBlend=239,235,227
 inactiveBlend=123,118,110

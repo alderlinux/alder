@@ -177,10 +177,13 @@ pub struct Tokens {
     shell: HashMap<String, f32>,
     app: HashMap<String, f32>,
     motion: HashMap<String, String>,
-    /// `color.grove`: one dye per grove, by name (`"ochre"`, `"fen"`, ...). The same in both schemes.
+    /// `color.grove`: one dye per grove in light mode (`"ochre"`, `"fen"`, ...).
     pub grove: Palette,
+    /// `color.grove-dark`: dark-mode grove dyes lifted for Warm Charcoal contrast (#1539).
+    pub grove_dark: Palette,
     space: HashMap<String, f32>,
     fonts: HashMap<String, String>,
+    elevation: HashMap<String, String>,
 }
 
 impl Tokens {
@@ -335,6 +338,10 @@ impl Tokens {
                 root.pointer("/color/grove").unwrap_or(&Value::Null),
                 "grove",
             )?,
+            grove_dark: palette(
+                root.pointer("/color/grove-dark").unwrap_or(&Value::Null),
+                "grove-dark",
+            )?,
             space: numbers(root.get("space").unwrap_or(&Value::Null), "space")?,
             fonts: root
                 .pointer("/type")
@@ -346,7 +353,27 @@ impl Tokens {
                         .collect()
                 })
                 .unwrap_or_default(),
+            elevation: root
+                .get("elevation")
+                .and_then(Value::as_object)
+                .map(|o| {
+                    o.iter()
+                        .filter(|(k, _)| !k.starts_with('$'))
+                        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                        .collect()
+                })
+                .unwrap_or_default(),
         })
+    }
+
+    /// Grove dyes for the active appearance (`color.grove` in light, `color.grove-dark` in dark).
+    pub fn grove_palette(&self, dark: bool) -> &Palette {
+        if dark { &self.grove_dark } else { &self.grove }
+    }
+
+    /// Elevation shadow CSS value by role (`"window"`, `"window-active"`, `"panel"`, `"card"`).
+    pub fn elevation(&self, name: &str) -> Option<&str> {
+        self.elevation.get(name).map(String::as_str)
     }
 
     /// An accent's `[light, dark]` colours by name (`"copper"`, `"ochre"`, ...).
@@ -647,8 +674,18 @@ mod tests {
     /// test until one or the other is true.
     #[test]
     fn every_colour_group_is_read_or_listed_as_unread() {
-        const READ: &[&str] = &["light", "dark", "chart", "syntax", "terminal", "grove"];
-        const NOT_READ_YET: &[&str] = &["light-contrast", "accent"];
+        const READ: &[&str] = &[
+            "light",
+            "light-contrast",
+            "dark",
+            "accent",
+            "chart",
+            "syntax",
+            "terminal",
+            "grove",
+            "grove-dark",
+        ];
+        const NOT_READ_YET: &[&str] = &[];
         let root: Value = serde_json::from_str(TOKENS_JSON).unwrap();
         let groups = root["color"].as_object().unwrap();
         for name in groups.keys().filter(|k| !k.starts_with('$')) {
@@ -666,5 +703,37 @@ mod tests {
         for name in NOT_READ_YET {
             assert!(!READ.contains(name));
         }
+    }
+
+    #[test]
+    fn vc1_elevation_and_grove_tokens_meet_wcag_aa() {
+        let t = Tokens::load().unwrap();
+        for role in ["window", "window-active", "panel", "card"] {
+            assert!(t.elevation(role).is_some(), "missing elevation.{role}");
+        }
+        let light_ink = t.light.get("paper-raised");
+        let dark_ink = t.dark.get("paper-sunken");
+        let dark_paper = t.dark.get("paper");
+        for dye in t.grove.names() {
+            let light_tile = t.grove_palette(false).get(dye);
+            let dark_tile = t.grove_palette(true).get(dye);
+            let light_ratio = contrast(light_ink, light_tile);
+            let dark_ink_ratio = contrast(dark_ink, dark_tile);
+            let dark_surface_ratio = contrast(dark_tile, dark_paper);
+            assert!(
+                light_ratio >= 4.5,
+                "light grove.{dye} ink contrast {light_ratio:.2}:1 < 4.5"
+            );
+            assert!(
+                dark_ink_ratio >= 4.5,
+                "dark grove.{dye} ink contrast {dark_ink_ratio:.2}:1 < 4.5"
+            );
+            assert!(
+                dark_surface_ratio >= 4.5,
+                "dark grove.{dye} on paper contrast {dark_surface_ratio:.2}:1 < 4.5"
+            );
+        }
+        // Light ink-3 meets >= 3.8:1 on paper (#1539).
+        assert!(contrast(t.light.get("ink-3"), t.light.get("paper")) >= 3.8);
     }
 }

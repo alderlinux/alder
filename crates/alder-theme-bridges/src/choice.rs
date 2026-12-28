@@ -59,6 +59,7 @@ pub fn palette(tokens: &Tokens, mode: Mode, choice: &Choice) -> Option<Palette> 
 pub fn with_accent(p: Palette, accent: Rgba) -> Palette {
     let (ink, paper) = (p.get("ink"), p.get("paper"));
     let alpha = p.get("accent-soft").a;
+    let border_alpha = p.get("accent-border").a;
     let on = most_legible(accent, &[p.get("accent-ink"), p.get("ink")]);
     let mut text = accent;
     let mut step = 0u16;
@@ -70,5 +71,12 @@ pub fn with_accent(p: Palette, accent: Rgba) -> Palette {
         .with("accent-hover", mix(accent, ink, 110))
         .with("accent-ink", on)
         .with("accent-soft", Rgba { a: alpha, ..accent })
+        .with(
+            "accent-border",
+            Rgba {
+                a: border_alpha,
+                ..accent
+            },
+        )
         .with("accent-text", text)
 }
