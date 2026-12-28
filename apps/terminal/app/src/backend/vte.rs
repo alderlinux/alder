@@ -36,6 +36,14 @@ fn libc_long(lines: u32) -> std::ffi::c_long {
 
 // VTE requires PCRE2_MULTILINE in addition to its UTF defaults.
 const PCRE2_MULTILINE: u32 = 0x0000_0400;
+/// Line height scale matching design tokens (1.15x cell height for 13.5px mono, #1537).
+const CELL_HEIGHT_SCALE: f64 = 1.15;
+
+/// Convert authored CSS-pixel size (default `13.5` px) to Pango point units (`10.125` pt at 96 DPI)
+/// so Terminal matches Editor's 13px density and still scales with `fonts.scale`.
+fn font_size_pango(px: f64) -> i32 {
+    (px * (72.0 / 96.0) * f64::from(pango::SCALE)).round() as i32
+}
 
 impl Grid {
     pub fn new(style: Style) -> Self {
@@ -211,10 +219,11 @@ impl Backend for Grid {
     fn apply(&mut self, style: Style) {
         let mut font = pango::FontDescription::new();
         font.set_family(&style.family);
-        // Terminal RFC: size in points, independent of the display scale.
-        // `text.size`, 13.5 by default.
-        font.set_size((style.size * f64::from(pango::SCALE)).round() as i32);
+        // `text.size` is authored in logical pixels (13.5px by default); convert to points
+        // (10.125pt at 96 DPI) so Terminal renders at 13.5px instead of 18px and follows `fonts.scale`.
+        font.set_size(font_size_pango(style.size));
         self.terminal.set_font(Some(&font));
+        self.terminal.set_cell_height_scale(CELL_HEIGHT_SCALE);
         self.terminal.set_cursor_shape(match style.cursor {
             CursorShape::Block => vte4::CursorShape::Block,
             CursorShape::Bar => vte4::CursorShape::Ibeam,
@@ -269,5 +278,17 @@ impl Backend for Grid {
             Direction::Next => self.terminal.search_find_next(),
             Direction::Previous => self.terminal.search_find_previous(),
         }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn default_size_converts_css_px_to_ten_point_one_pt() {
+        let pango_units = font_size_pango(13.5);
+        let pt = f64::from(pango_units) / f64::from(pango::SCALE);
+        assert!((pt - 10.125).abs() < 0.01, "expected ~10.125pt, got {pt}");
     }
 }

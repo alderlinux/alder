@@ -25,9 +25,9 @@ accent = "copper"
 icon_theme = "Alder"
 
 [fonts]
-interface = "Inter 11"
+interface = "Inter 10"
 document = "Inter 11"
-monospace = "JetBrains Mono 11"
+monospace = "JetBrains Mono 10"
 scale = 1.0
 hinting = "slight"
 antialiasing = "grayscale"
@@ -47,9 +47,9 @@ file = ""
 | `frost` | true or false | `true` | Whether the taskbar and panels are frosted (translucent). Off makes them opaque; windows are always opaque. |  |
 | `accent` | the name of an accent | `"copper"` | The accent colour, by name. |  |
 | `icon_theme` | text | `"Alder"` | The icon theme, by its folder name under /usr/share/icons. |  |
-| `fonts.interface` | font, `Family Size` | `"Inter 11"` | The font of controls and menus, with its size in points. |  |
+| `fonts.interface` | font, `Family Size` | `"Inter 10"` | The font of controls and menus, with its size in points. |  |
 | `fonts.document` | font, `Family Size` | `"Inter 11"` | The font for reading and writing documents, with its size in points. |  |
-| `fonts.monospace` | font, `Family Size` | `"JetBrains Mono 11"` | The fixed-width font of terminals and code, with its size in points. |  |
+| `fonts.monospace` | font, `Family Size` | `"JetBrains Mono 10"` | The fixed-width font of terminals and code, with its size in points. |  |
 | `fonts.scale` | number, 0.5 to 3 | `1.0` | Scales all text: 1.0 is the sizes above, 1.25 is a quarter larger. |  |
 | `fonts.hinting` | one of `none`, `slight`, `medium`, `full` | `"slight"` | How strongly glyph outlines are fitted to the pixel grid. |  |
 | `fonts.antialiasing` | one of `none`, `grayscale`, `rgba` | `"grayscale"` | How glyph edges are smoothed: "rgba" uses the screen's sub-pixels. |  |
@@ -306,7 +306,7 @@ Alder writes these from your settings. Keep the settings, not these.
 | `~/.local/share/color-schemes/AlderLight.colors` | INI | appearance: accent | whole file |
 | `~/.local/share/color-schemes/AlderDark.colors` | INI | appearance: accent | whole file |
 | `kdeglobals [General] font, menuFont, toolBarFont, fixed; [WM] activeFont, inactiveFont` | INI | appearance: fonts.interface, fonts.monospace | named keys |
-| `kdeglobals [General] XftAntialias, XftHintStyle` | INI | appearance: fonts.antialiasing, fonts.hinting | named keys |
+| `kdeglobals [General] XftAntialias, XftHintStyle, XftSubPixel` | INI | appearance: fonts.antialiasing, fonts.hinting | named keys |
 | `kdeglobals [Icons] Theme` | INI | appearance: icon_theme | named keys |
 | `kcminputrc [Mouse] cursorTheme, cursorSize` | INI | appearance: cursor.theme, cursor.size | named keys |
 | `kcminputrc [Keyboard] RepeatDelay, RepeatRate` | INI | input: keyboard.repeat_delay, keyboard.repeat_rate | named keys |
@@ -316,7 +316,7 @@ Alder writes these from your settings. Keep the settings, not these.
 | `kwinrc [Windows] ElectricBorderMaximize, ElectricBorderTiling` | INI | desk: windows.snapping | named keys |
 | `powerdevilrc screen off, sleep, lid and power button keys` | INI | power: screen_off.*, sleep.*, lid, power_button | named keys |
 | `gsettings org.gnome.desktop.interface color-scheme, gtk-theme, accent-color` | GSettings | appearance: style, accent | named keys |
-| `gsettings org.gnome.desktop.interface font-name, document-font-name, monospace-font-name, icon-theme, cursor-theme, cursor-size` | GSettings | appearance: fonts.*, icon_theme, cursor.* | named keys |
+| `gsettings org.gnome.desktop.interface font-name, document-font-name, monospace-font-name, text-scaling-factor, font-antialiasing, font-hinting, icon-theme, cursor-theme, cursor-size` | GSettings | appearance: fonts.*, icon_theme, cursor.* | named keys |
 | `gsettings org.gnome.desktop.wm.preferences button-layout` | GSettings | desk: windows.buttons_left, windows.buttons_right | named keys |
 | `KWin InputDevice properties (pointer and touchpad, live, per device)` | D-Bus | input: pointer.*, touchpad.* | named keys |
 

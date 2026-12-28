@@ -178,6 +178,7 @@ impl Launcher {
         foot.append(&hint);
         let panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
         panel.add_css_class("lpanel");
+        panel.set_overflow(gtk::Overflow::Hidden);
         panel.set_size_request(width, -1);
         panel.set_halign(gtk::Align::Center);
         panel.set_valign(gtk::Align::Start);

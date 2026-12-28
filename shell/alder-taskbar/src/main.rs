@@ -7,6 +7,7 @@
 //! font is a token, through `alder-ui`'s stylesheet.
 
 mod bar;
+mod grove_pill;
 mod jumplist;
 mod launch;
 mod launcher_entry;
@@ -49,6 +50,8 @@ pub(crate) struct App {
     pub pager_names: bool,
     /// `taskbar.battery_percent` of `desk.toml`.
     pub battery_percent: bool,
+    /// Cached grove metadata and app origins for the ambient active-grove pill.
+    pub groves: grove_pill::GroveIndex,
 }
 
 pub(crate) type Shared = Rc<RefCell<App>>;
@@ -109,10 +112,12 @@ fn activate(application: &gtk::Application) {
         grid_button: true,
         pager_names: false,
         battery_percent: false,
+        groves: grove_pill::GroveIndex::default(),
     }));
     let following = pinning::follow(&shared);
     launcher_entry::watch(&shared);
     let settings = settings::follow(&shared);
+    grove_pill::watch(&shared);
     let previews = previews::Previews::new(&shared);
     shared.borrow_mut().previews = Some(previews);
     let bar = bar::Bar::new(application, &shared);

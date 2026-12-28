@@ -765,7 +765,7 @@ fn the_defaults_file_for_appearance_reads_well() {
     let t = defaults_file(&areas::appearance::SCHEMA);
     assert!(t.contains("# The colour style of the desk and every app: \"light\", \"dark\", or \"auto\" to follow the sun (dark from an hour before sunset to sunrise).\n# style = \"light\"\n"), "{t}");
     assert!(t.contains("\n# [fonts]\n\n# The font of controls and menus"));
-    assert!(t.contains("# interface = \"Inter 11\"\n"));
+    assert!(t.contains("# interface = \"Inter 10\"\n"));
 }
 
 #[test]

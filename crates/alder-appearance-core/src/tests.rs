@@ -344,11 +344,11 @@ mod derived_tests {
         let p = plan_of("", "", "");
         assert_eq!(
             value(&p, KdeFile::Kdeglobals, "General", "font"),
-            "Inter,11,-1,5,50,0,0,0,0,0"
+            "Inter,10,-1,5,50,0,0,0,0,0"
         );
         assert_eq!(
             value(&p, KdeFile::Kdeglobals, "General", "fixed"),
-            "JetBrains Mono,11,-1,5,50,0,0,0,1,0"
+            "JetBrains Mono,10,-1,5,50,0,0,0,1,0"
         );
         assert_eq!(value(&p, KdeFile::Kdeglobals, "Icons", "Theme"), "Alder");
         assert_eq!(
@@ -500,6 +500,117 @@ mod derived_tests {
                 .all(|r| !r.from.is_empty() && !r.target.is_empty())
         );
         assert!(crate::derived().iter().any(|r| r.owns == "named keys"));
+    }
+
+    /// Claim VC4 (`fonts_propagated`): font family, size, `text-scaling-factor`, AA
+    /// (`none`/`grayscale`/`rgba`), and hinting reach GTK 3/4 `settings.ini`, `kdeglobals`, and
+    /// `org.gnome.desktop.interface` GSettings from one source.
+    #[test]
+    fn vc4_fonts_propagated() {
+        let gsetting = |p: &Plan, key: &str| -> String {
+            p.settings
+                .iter()
+                .find(|s| s.schema == "org.gnome.desktop.interface" && s.key == key)
+                .map(|s| s.value.clone())
+                .unwrap_or_else(|| panic!("missing GSettings key {key}"))
+        };
+
+        // Defaults: Inter 10, JetBrains Mono 10, scale 1.0, grayscale AA, slight hinting.
+        let def = plan_of("", "", "");
+        assert_eq!(gsetting(&def, "font-name"), "Inter 10");
+        assert_eq!(gsetting(&def, "monospace-font-name"), "JetBrains Mono 10");
+        assert_eq!(gsetting(&def, "text-scaling-factor"), "1");
+        assert_eq!(gsetting(&def, "font-antialiasing"), "grayscale");
+        assert_eq!(gsetting(&def, "font-hinting"), "slight");
+        assert_eq!(
+            value(&def, KdeFile::Kdeglobals, "General", "XftAntialias"),
+            "true"
+        );
+        assert_eq!(
+            value(&def, KdeFile::Kdeglobals, "General", "XftHintStyle"),
+            "hintslight"
+        );
+        assert_eq!(
+            value(&def, KdeFile::Kdeglobals, "General", "XftSubPixel"),
+            "none"
+        );
+        for path in ["gtk-3.0/settings.ini", "gtk-4.0/settings.ini"] {
+            let ini = &def.files.iter().find(|f| f.path == path).unwrap().text;
+            assert!(ini.contains("gtk-font-name=Inter 10\n"), "{path}:\n{ini}");
+            assert!(ini.contains("gtk-xft-antialias=1\n"), "{path}:\n{ini}");
+            assert!(ini.contains("gtk-xft-hinting=1\n"), "{path}:\n{ini}");
+            assert!(
+                ini.contains("gtk-xft-hintstyle=hintslight\n"),
+                "{path}:\n{ini}"
+            );
+            assert!(ini.contains("gtk-xft-rgba=none\n"), "{path}:\n{ini}");
+            assert!(ini.contains("gtk-hint-font-metrics=1\n"), "{path}:\n{ini}");
+        }
+
+        // Custom scale, rgba subpixel AA, and full hinting propagate everywhere.
+        let rgba = plan_of(
+            "[fonts]\ninterface = \"Inter 11\"\nmonospace = \"JetBrains Mono 10.5\"\nscale = 1.25\nantialiasing = \"rgba\"\nhinting = \"full\"\n",
+            "",
+            "",
+        );
+        assert_eq!(gsetting(&rgba, "font-name"), "Inter 11");
+        assert_eq!(
+            gsetting(&rgba, "monospace-font-name"),
+            "JetBrains Mono 10.5"
+        );
+        assert_eq!(gsetting(&rgba, "text-scaling-factor"), "1.25");
+        assert_eq!(gsetting(&rgba, "font-antialiasing"), "rgba");
+        assert_eq!(gsetting(&rgba, "font-hinting"), "full");
+        assert_eq!(
+            value(&rgba, KdeFile::Kdeglobals, "General", "XftSubPixel"),
+            "rgb"
+        );
+        assert_eq!(
+            value(&rgba, KdeFile::Kdeglobals, "General", "XftHintStyle"),
+            "hintfull"
+        );
+        for path in ["gtk-3.0/settings.ini", "gtk-4.0/settings.ini"] {
+            let ini = &rgba.files.iter().find(|f| f.path == path).unwrap().text;
+            assert!(ini.contains("gtk-xft-antialias=1\n"), "{path}:\n{ini}");
+            assert!(ini.contains("gtk-xft-rgba=rgb\n"), "{path}:\n{ini}");
+            assert!(
+                ini.contains("gtk-xft-hintstyle=hintfull\n"),
+                "{path}:\n{ini}"
+            );
+            assert!(ini.contains("gtk-hint-font-metrics=1\n"), "{path}:\n{ini}");
+        }
+
+        // Disabled AA and hinting propagate cleanly as off.
+        let off = plan_of(
+            "[fonts]\nantialiasing = \"none\"\nhinting = \"none\"\n",
+            "",
+            "",
+        );
+        assert_eq!(gsetting(&off, "font-antialiasing"), "none");
+        assert_eq!(gsetting(&off, "font-hinting"), "none");
+        assert_eq!(
+            value(&off, KdeFile::Kdeglobals, "General", "XftAntialias"),
+            "false"
+        );
+        assert_eq!(
+            value(&off, KdeFile::Kdeglobals, "General", "XftHintStyle"),
+            "hintnone"
+        );
+        assert_eq!(
+            value(&off, KdeFile::Kdeglobals, "General", "XftSubPixel"),
+            "none"
+        );
+        for path in ["gtk-3.0/settings.ini", "gtk-4.0/settings.ini"] {
+            let ini = &off.files.iter().find(|f| f.path == path).unwrap().text;
+            assert!(ini.contains("gtk-xft-antialias=0\n"), "{path}:\n{ini}");
+            assert!(ini.contains("gtk-xft-hinting=0\n"), "{path}:\n{ini}");
+            assert!(
+                ini.contains("gtk-xft-hintstyle=hintnone\n"),
+                "{path}:\n{ini}"
+            );
+            assert!(ini.contains("gtk-xft-rgba=none\n"), "{path}:\n{ini}");
+            assert!(ini.contains("gtk-hint-font-metrics=0\n"), "{path}:\n{ini}");
+        }
     }
 }
 

@@ -20,6 +20,7 @@ use wayland_protocols::ext::background_effect::v1::client::ext_background_effect
 #[derive(Default)]
 struct Probe {
     blur: bool,
+    changed: bool,
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Probe {
@@ -44,9 +45,13 @@ impl Dispatch<ExtBackgroundEffectManagerV1, ()> for Probe {
         _: &QueueHandle<Self>,
     ) {
         if let ext_background_effect_manager_v1::Event::Capabilities { flags } = event {
-            state.blur = flags
+            let next = flags
                 .into_result()
                 .is_ok_and(|f| f.contains(Capability::Blur));
+            if next != state.blur {
+                state.blur = next;
+                state.changed = true;
+            }
         }
     }
 }
@@ -68,4 +73,29 @@ pub fn supported() -> bool {
     };
     let mut probe = Probe::default();
     queue.roundtrip(&mut probe).is_ok() && probe.blur
+}
+
+/// Watch `ext-background-effect-v1` `capabilities` events on a dedicated Wayland connection and
+/// invoke `on_change` whenever compositor blur support flips dynamically (#1541).
+///
+/// Returns `None` when no compositor or background-effect global is available.
+pub fn watch(on_change: impl Fn(bool) + Send + 'static) -> Option<std::thread::JoinHandle<()>> {
+    let conn = Connection::connect_to_env().ok()?;
+    let (globals, mut queue) = registry_queue_init::<Probe>(&conn).ok()?;
+    let qh = queue.handle();
+    let mgr = globals
+        .bind::<ExtBackgroundEffectManagerV1, _, _>(&qh, 1..=1, ())
+        .ok()?;
+    let mut probe = Probe::default();
+    queue.roundtrip(&mut probe).ok()?;
+    probe.changed = false;
+    Some(std::thread::spawn(move || {
+        let _keep = mgr;
+        while queue.blocking_dispatch(&mut probe).is_ok() {
+            if probe.changed {
+                probe.changed = false;
+                on_change(probe.blur);
+            }
+        }
+    }))
 }

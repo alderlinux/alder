@@ -578,13 +578,259 @@ fn t1_the_jump_list_uses_the_shell_ink_for_its_rows() {
     }
 }
 
-/// KWin has one blur strength for every frosted surface, set by the image (#1413). Strength 8 was
-/// measured as the step closest to the token's radius; a new radius needs a new measurement
-/// (docs/evidence/launcher-blur/).
+/// KWin has one blur strength for every frosted surface, set by the image (#1413), plus subtle
+/// micro-grain (`NoiseStrength=2`) to prevent 8-bit banding on warm skies (#1541).
 #[test]
 fn the_compositors_blur_strength_is_the_one_measured_for_the_token() {
     let kwinrc = include_str!("../../../image/rootfs/etc/xdg/kwinrc");
     assert_eq!(tokens().shell("blur"), 24.0);
     assert!(kwinrc.contains("\n[Effect-blur]\n"));
-    assert!(kwinrc.ends_with("\nBlurStrength=8\n"));
+    assert!(kwinrc.contains("\nBlurStrength=8\n"));
+    assert!(kwinrc.contains("\nNoiseStrength=2\n"));
+}
+
+/// Parse top-level `selector { body }` blocks from generated CSS (skipping comments and `@define-color`).
+fn css_rules(css: &str) -> Vec<(String, String)> {
+    let mut cleaned = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(start) = rest.find("/*") {
+        cleaned.push_str(&rest[..start]);
+        rest = match rest[start + 2..].find("*/") {
+            Some(end) => &rest[start + 2 + end + 2..],
+            None => "",
+        };
+    }
+    cleaned.push_str(rest);
+    let mut out = Vec::new();
+    let mut cur = cleaned.as_str();
+    while let Some(open) = cur.find('{') {
+        let header = cur[..open].trim();
+        let after = &cur[open + 1..];
+        let Some(close) = after.find('}') else {
+            break;
+        };
+        let body = after[..close].trim().to_owned();
+        let selector = header
+            .rsplit(';')
+            .next()
+            .unwrap_or(header)
+            .trim()
+            .to_owned();
+        if !selector.is_empty() {
+            out.push((selector, body));
+        }
+        cur = &after[close + 1..];
+    }
+    out
+}
+
+fn css_prop<'a>(rules: &'a [(String, String)], selector: &str, prop: &str) -> Option<&'a str> {
+    let prefix = format!("{prop}:");
+    rules
+        .iter()
+        .filter(|(s, _)| s == selector)
+        .filter_map(|(_, body)| {
+            body.split(';').find_map(|decl| {
+                let d = decl.trim();
+                d.strip_prefix(&prefix).map(str::trim)
+            })
+        })
+        .next_back()
+}
+
+fn first_px(val: &str) -> f32 {
+    val.split_whitespace()
+        .next()
+        .unwrap_or("0")
+        .trim_end_matches("px")
+        .parse::<f32>()
+        .unwrap_or_else(|e| panic!("not a px length {val:?}: {e}"))
+}
+
+fn horizontal_px(val: &str) -> f32 {
+    let nums: Vec<f32> = val
+        .split_whitespace()
+        .map(|part| {
+            part.trim_end_matches("px")
+                .parse::<f32>()
+                .unwrap_or_else(|e| panic!("not a px length {part:?}: {e}"))
+        })
+        .collect();
+    match nums.as_slice() {
+        [all] => *all,
+        [_, horiz] => *horiz,
+        [_, horiz, _] => *horiz,
+        [_, right, _, left] => right.min(*left),
+        _ => panic!("unexpected shorthand {val:?}"),
+    }
+}
+
+/// Claim VC2 (`radii_concentric`): shell nested containers satisfy `R_inner <= R_outer - pad`
+/// (within 1px), preventing mismatched corners across Quick Settings, Media Card, Notification
+/// Centre, Taskbar Previews, Launcher, and Popovers.
+#[test]
+fn vc2_radii_concentric() {
+    let t = tokens();
+    let css = shell_stylesheet(&t, &t.light, true);
+    let rules = css_rules(&css);
+    let cases = [
+        (
+            "Quick Settings tiles",
+            ".qs, .qs-media",
+            ".qs .qs-body",
+            "padding",
+            ".qs .qtile",
+        ),
+        (
+            "Quick Settings media art",
+            ".qs, .qs-media",
+            ".qs-media .qs-media-row",
+            "padding",
+            ".qs-media .art",
+        ),
+        (
+            "Notification Centre groups",
+            ".nc-card",
+            ".nc-list",
+            "padding",
+            ".nc-group",
+        ),
+        (
+            "Taskbar Previews cards",
+            "popover.preview-pop > contents",
+            "popover.preview-pop > contents",
+            "padding",
+            ".preview-card",
+        ),
+        (
+            "Taskbar Previews thumb",
+            ".preview-card",
+            ".preview-card",
+            "padding",
+            ".preview-card .pv-thumb",
+        ),
+        (
+            "Launcher results",
+            ".lpanel",
+            ".lpanel .res",
+            "margin",
+            ".lpanel .res",
+        ),
+        (
+            "Tray popover",
+            "popover.tray-pop > contents",
+            "popover.tray-pop > contents",
+            "padding",
+            "popover.tray-pop .tray-item",
+        ),
+        (
+            "Taskbar menu",
+            "popover.task-menu > contents",
+            "popover.task-menu > contents",
+            "padding",
+            "popover.task-menu button",
+        ),
+        (
+            "Quick Settings menu",
+            ".qs-menu contents",
+            ".qs-menu contents",
+            "padding",
+            ".qs-menu-item",
+        ),
+    ];
+    for (label, outer_sel, pad_sel, pad_prop, inner_sel) in cases {
+        let r_outer = first_px(
+            css_prop(&rules, outer_sel, "border-radius")
+                .unwrap_or_else(|| panic!("{label}: missing border-radius on {outer_sel}")),
+        );
+        let pad = horizontal_px(
+            css_prop(&rules, pad_sel, pad_prop)
+                .unwrap_or_else(|| panic!("{label}: missing {pad_prop} on {pad_sel}")),
+        );
+        let r_inner = first_px(
+            css_prop(&rules, inner_sel, "border-radius")
+                .unwrap_or_else(|| panic!("{label}: missing border-radius on {inner_sel}")),
+        );
+        let max_inner = (r_outer - pad).max(0.0);
+        assert!(
+            r_inner <= max_inner + 1.0,
+            "{label}: R_inner ({r_inner}px) > R_outer ({r_outer}px) - pad ({pad}px)"
+        );
+    }
+    // Brightness slider keeps a 9px right margin so the 18px knob aligns flush with the tiles.
+    let bright_margin = css_prop(&rules, ".qs .qs-bright scale", "margin-right")
+        .expect("missing brightness slider margin-right");
+    assert_eq!(first_px(bright_margin), 9.0);
+}
+
+/// Claim VC3 (`frost_has_backdrop`): when `blur == true`, every CSS selector that paints
+/// `frost-panel` or `frost-bar` emits `backdrop-filter: blur(...)`, `.lveil` omits blur while
+/// `.fsveil` keeps it; when `blur == false`, no rule references `@alder-frost-edge`.
+#[test]
+fn vc3_frost_has_backdrop() {
+    let t = tokens();
+    let blur_decl = format!("backdrop-filter: blur({}px);", t.shell("blur"));
+    for (mode, p) in [("light", &t.light), ("dark", &t.dark)] {
+        let frost_css = shell_stylesheet(&t, p, true);
+        let frost_panel = rgba(p.get("frost-panel"));
+        let frost_bar = rgba(p.get("frost-bar"));
+        let rules = css_rules(&frost_css);
+        for (selector, body) in &rules {
+            // `.alder-bar-bg` is a colour-probe utility class, not a frosted surface widget.
+            if selector == ".alder-bar-bg" {
+                continue;
+            }
+            if body.contains(&frost_panel) || body.contains(&frost_bar) {
+                assert!(
+                    body.contains(&blur_decl),
+                    "{mode}: frosted selector `{selector}` is missing `{blur_decl}`: {body}"
+                );
+            }
+        }
+        // Explicitly check the four popovers that previously painted unblurred glass (#1541).
+        for pop in [
+            "popover.tray-pop > contents",
+            "popover.task-menu > contents",
+            ".qs-menu contents",
+            "popover.preview-pop > contents",
+        ] {
+            let body = rules
+                .iter()
+                .find(|(s, _)| s == pop)
+                .map(|(_, b)| b.as_str())
+                .unwrap_or_else(|| panic!("{mode}: missing rule `{pop}`"));
+            assert!(
+                body.contains(&blur_decl),
+                "{mode}: `{pop}` must emit `{blur_decl}`"
+            );
+        }
+        // `.lveil` uses a subtle dim scrim with NO blur; `.fsveil` retains full-screen blur.
+        let lveil = rules
+            .iter()
+            .find(|(s, _)| s == ".lveil")
+            .map(|(_, b)| b.as_str())
+            .expect("missing .lveil");
+        assert!(
+            !lveil.contains("backdrop-filter"),
+            "{mode}: .lveil must not blur: {lveil}"
+        );
+        let fsveil = rules
+            .iter()
+            .find(|(s, _)| s == ".fsveil")
+            .map(|(_, b)| b.as_str())
+            .expect("missing .fsveil");
+        assert!(
+            fsveil.contains(&blur_decl),
+            "{mode}: .fsveil must keep full-screen blur: {fsveil}"
+        );
+
+        // When blur is off, no rule uses white `@alder-frost-edge`.
+        let solid_css = shell_stylesheet(&t, p, false);
+        for (selector, body) in css_rules(&solid_css) {
+            assert!(
+                !body.contains("@alder-frost-edge"),
+                "{mode} solid: `{selector}` still references @alder-frost-edge: {body}"
+            );
+        }
+    }
 }

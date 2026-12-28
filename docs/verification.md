@@ -411,6 +411,9 @@ What is not claimed: that the adapter reads what is on a disk (the adapter issue
 | T2 generation is a function (see CF6) | The same tokens produce byte-identical theme files; committed generated files match (`cargo tauten generated`). | Tested: determinism, and the committed `gtk-4.0/gtk.css` equals the generator's output (`alder-appearance` test, in CI's `cargo test`). `cargo tauten generated` is not wired. |
 | T3 no structure | Colour files generated for other people's GTK apps contain only colour definitions. | Tested by parsing the output, for every accent |
 | VC1 `tokens_wcag_aa` | Every elevation role parses, light `ink-3` meets `>= 3.8:1` on `paper`, and all six grove tiles meet `>= 4.5:1` against monogram ink in both modes (and dark grove tiles meet `>= 4.5:1` on Warm Charcoal `paper`). | Tested in `alder-tokens` (`vc1_elevation_and_grove_tokens_meet_wcag_aa`). |
+| VC2 `radii_concentric` | Shell nested containers (Quick Settings, Media Card, Notification Centre, Taskbar Previews, Launcher, Popovers) satisfy `R_inner <= R_outer - pad` (within 1px). | Tested over generated CSS in `alder-theme-bridges` (`vc2_radii_concentric`). |
+| VC3 `frost_has_backdrop` | When `blur == true`, every shell surface selector setting `frost-panel` or `frost-bar` emits `backdrop-filter: blur(...)`, `.lveil` omits blur while `.fsveil` retains it; when `blur == false`, no rule uses `@alder-frost-edge`. | Tested over generated CSS in `alder-theme-bridges` (`vc3_frost_has_backdrop`). |
+| VC4 `fonts_propagated` | `alder-appearance-core` writes font family, size, `text-scaling-factor`, AA (`none`/`grayscale`/`rgba`), and hinting to GTK 3/4 `settings.ini`, `kdeglobals`, and `org.gnome.desktop.interface` GSettings from one source. | Tested in `alder-appearance-core` (`vc4_fonts_propagated`). |
 
 ### Architecture: the rings hold
 

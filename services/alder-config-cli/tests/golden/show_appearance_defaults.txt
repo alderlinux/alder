@@ -6,7 +6,7 @@ accent = "ochre"  # admin
 [fonts]
 interface = "Inter 12"  # user
 # document = "Inter 11"  # default
-# monospace = "JetBrains Mono 11"  # default
+# monospace = "JetBrains Mono 10"  # default
 # scale = 1.0  # default
 # hinting = "slight"  # default
 # antialiasing = "grayscale"  # default

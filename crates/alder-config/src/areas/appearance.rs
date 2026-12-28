@@ -48,7 +48,7 @@ pub static ICON_THEME: Key = Key {
 pub static FONT_INTERFACE: Key = Key {
     path: "fonts.interface",
     kind: Kind::Font,
-    fallback: Fallback::Text("Inter 11"),
+    fallback: Fallback::Text("Inter 10"),
     description: "The font of controls and menus, with its size in points.",
     earlier: &[],
 };
@@ -62,7 +62,7 @@ pub static FONT_DOCUMENT: Key = Key {
 pub static FONT_MONOSPACE: Key = Key {
     path: "fonts.monospace",
     kind: Kind::Font,
-    fallback: Fallback::Text("JetBrains Mono 11"),
+    fallback: Fallback::Text("JetBrains Mono 10"),
     description: "The fixed-width font of terminals and code, with its size in points.",
     earlier: &[],
 };

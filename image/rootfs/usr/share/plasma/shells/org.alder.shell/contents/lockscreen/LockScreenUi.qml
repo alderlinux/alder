@@ -145,6 +145,8 @@ Item {
             font.family: Tokens.brand
             font.pixelSize: Tokens.fsHero * 2
             font.weight: Font.Normal
+            font.variableAxes: ({ "opsz": 144, "SOFT": 60 })
+            font.features: ({ "tnum": 1 })
             color: ui.isDark ? ui.c.ink : Tokens.light.paperRaised
             text: Qt.formatTime(clock.now, "hh:mm")
             style: Text.Outline
@@ -179,8 +181,8 @@ Item {
         y: ui.awake ? parent.height * 0.14 + clockBlock.height + Tokens.space10 : parent.height
         opacity: ui.awake ? 1 : 0       // never invisible: the field would lose the keyboard
         radius: Tokens.radiusPanel
-        color: ui.c.frostPanel
-        border.color: ui.c.frostEdge
+        color: ui.c.paperRaised
+        border.color: ui.c.hairlineStrong
         border.width: 1
         Behavior on opacity { NumberAnimation { duration: Tokens.base } }
         Behavior on y { NumberAnimation { duration: Tokens.slow; easing.type: Easing.OutCubic } }
@@ -287,13 +289,15 @@ Item {
                     focusPolicy: Qt.TabFocus
                     Accessible.name: qsTr("Unlock")
                     onClicked: ui.submit()
-                    contentItem: Text {
-                        text: "→"
-                        font.family: Tokens.ui
-                        font.pixelSize: Tokens.fsHeading
-                        color: ui.c.accentInk
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+                    contentItem: Item {
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: 18
+                            height: 18
+                            source: "arrow-right-symbolic"
+                            color: ui.c.accentInk
+                            isMask: true
+                        }
                     }
                     background: Rectangle {
                         radius: Tokens.radiusControl
@@ -367,10 +371,10 @@ Item {
             }
             background: Rectangle {
                 radius: Tokens.radiusPill
-                color: ui.c.frostPanel
-                opacity: chip.hovered ? 1 : 0.9
+                color: ui.c.paperRaised
+                opacity: chip.hovered ? 1 : 0.94
                 border.width: chip.visualFocus ? 2 : 1
-                border.color: chip.visualFocus ? ui.c.accent : ui.c.frostEdge
+                border.color: chip.visualFocus ? ui.c.accent : ui.c.hairlineStrong
             }
         }
 

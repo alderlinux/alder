@@ -2,15 +2,16 @@
 //! model's `click()`. The widgets keep no state of their own.
 
 use alder_shell_model::quick::{Volume, Wifi, status_icons};
-use alder_shell_model::{ClickAction, PagerEntry, TaskbarItem, pager};
-use alder_view::IconName;
+use alder_shell_model::{AppId, ClickAction, PagerEntry, TaskbarItem, pager};
+use alder_ui::widgets::MonogramSize;
+use alder_view::{IconName, Monogram};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use std::rc::Rc;
 
-use crate::{Shared, jumplist, launch, previews, tray};
+use crate::{Shared, grove_pill, jumplist, launch, previews, tray};
 
 /// The Alder mark, symbolic so the bar's tokens colour it. Named by path, not through the icon theme,
 /// so another icon theme does not take the brand off the bar.
@@ -42,12 +43,16 @@ pub(crate) fn glyph(name: &str, size: i32) -> gtk::Image {
 pub struct Bar {
     window: gtk::Window,
     pager: gtk::Box,
+    grove_sep: gtk::Box,
+    grove_pill: gtk::Button,
     grid: gtk::Button,
     tasks: gtk::Box,
     time: gtk::Label,
     date: gtk::Label,
     /// What is on screen now: the shell redraws only when the views change.
     shown: std::cell::RefCell<(Vec<TaskbarItem>, Vec<PagerEntry>)>,
+    /// The active grove pill last drawn beside the pager.
+    shown_grove: std::cell::RefCell<Option<grove_pill::ActiveGrove>>,
     /// The progress and counts the icons were last drawn with.
     shown_progress: std::cell::RefCell<alder_shell_model::progress::Entries>,
     /// Whether the pager was last drawn with names.
@@ -99,6 +104,17 @@ impl Bar {
         pager.add_css_class("pager");
         pager.set_valign(gtk::Align::Center);
         left.append(&pager);
+        let grove_sep = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        grove_sep.add_css_class("tb-sep");
+        grove_sep.set_valign(gtk::Align::Center);
+        grove_sep.set_visible(false);
+        let grove_pill = gtk::Button::new();
+        grove_pill.add_css_class("grove-pill");
+        grove_pill.set_valign(gtk::Align::Center);
+        grove_pill.set_visible(false);
+        grove_pill.connect_clicked(|_| launch::launch(&AppId::new("dev.alderlinux.Groves")));
+        left.append(&grove_sep);
+        left.append(&grove_pill);
 
         let tasks = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         tasks.add_css_class("tb-center");
@@ -169,11 +185,14 @@ impl Bar {
             draw_status,
             window,
             pager,
+            grove_sep,
+            grove_pill,
             grid: grid_for_bar,
             tasks,
             time,
             date,
             shown: Default::default(),
+            shown_grove: Default::default(),
             shown_progress: Default::default(),
             shown_names: Default::default(),
         };
@@ -410,12 +429,19 @@ pub(crate) fn button_for(shared: &Shared, app: &alder_shell_model::AppId) -> Opt
 /// The widgets are touched with no borrow of the shared state held: removing the icon under the
 /// pointer sends the cards' `leave` event, which comes back into the app (#847).
 pub fn refresh(shared: &Shared) {
-    let (items, entries, progress, bar, names, grid_button, percent, windows) = {
+    let (items, entries, active_grove, progress, bar, names, grid_button, percent, windows) = {
         let a = shared.borrow();
         let Some(bar) = a.bar.clone() else { return };
+        let items = a.list.taskbar(&a.pins);
+        let focused = items
+            .iter()
+            .find_map(|item| item.focused)
+            .and_then(|id| a.list.get(id));
+        let active_grove = grove_pill::resolve(focused.as_ref(), &a.groves);
         (
-            a.list.taskbar(&a.pins),
+            items,
             pager(&a.desktops, &a.list),
+            active_grove,
             a.progress.clone(),
             bar,
             a.pager_names,
@@ -463,6 +489,39 @@ pub fn refresh(shared: &Shared) {
         for w in pager_widgets(&entries, names, shared) {
             bar.pager.append(&w);
         }
+    }
+    if *bar.shown_grove.borrow() != active_grove {
+        if let Some(g) = &active_grove {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            row.set_valign(gtk::Align::Center);
+            if let Ok(letter) = Monogram::new(g.monogram) {
+                row.append(&alder_ui::widgets::monogram(
+                    letter,
+                    g.dye,
+                    MonogramSize::Row,
+                ));
+            }
+            let name = gtk::Label::new(Some(&g.name));
+            name.add_css_class("grove-name");
+            row.append(&name);
+            let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            dot.add_css_class("grove-dot");
+            if g.running {
+                dot.add_css_class("ok");
+            }
+            dot.set_valign(gtk::Align::Center);
+            row.append(&dot);
+            bar.grove_pill.set_child(Some(&row));
+            bar.grove_pill
+                .set_tooltip_text(Some(&format!("Active grove: {}", g.name)));
+            bar.grove_sep.set_visible(true);
+            bar.grove_pill.set_visible(true);
+        } else {
+            bar.grove_sep.set_visible(false);
+            bar.grove_pill.set_visible(false);
+            bar.grove_pill.set_child(None::<&gtk::Widget>);
+        }
+        *bar.shown_grove.borrow_mut() = active_grove;
     }
     bar.shown_names.set(names);
     *bar.shown.borrow_mut() = (items, entries);
