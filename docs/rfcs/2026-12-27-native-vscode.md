@@ -1,19 +1,17 @@
 ---
 rfc: "2026-12-27-native-vscode"
 title: "Native VS Code in user space, without Flatpak or a Podman shim"
-status: draft
+status: accepted
 implementation: not-started
 authors:
   - Gemini
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-28
 issue: https://github.com/alderlinux/alder/issues/1520
 milestone: "M1: alpha, the author lives in it"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: accept native tarball VS Code as the default in place of the community Flatpak draft (2026-12-10-vscode)"
-  - "Owner: confirm whether first-run install runs automatically in the background like Flatpak preinstall, or only after user consent in Welcome (question 1)"
+blocked_on: []
 ---
 
 # RFC: Native VS Code in user space, without Flatpak or a Podman shim
@@ -132,4 +130,5 @@ Rollout steps:
 
 ## Decision log
 
-2026-12-27: Owner directed moving away from Flatpak VS Code + the `flatpak-spawn` Podman shim to native VS Code. Drafted for owner review and acceptance.
+- 2026-12-27: Owner directed moving away from Flatpak VS Code + the `flatpak-spawn` Podman shim to native VS Code. Drafted for owner review and acceptance.
+- 2026-12-28: **Accepted by owner.** Defaulting to deferred update swap when VS Code is running and `--ozone-platform-hint=auto` for Wayland; first-run consent vs background install follows Welcome's existing flow.

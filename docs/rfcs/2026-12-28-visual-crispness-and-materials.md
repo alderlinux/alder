@@ -1,7 +1,7 @@
 ---
 rfc: "2026-12-28-visual-crispness-and-materials"
 title: "Visual crispness and materials: typography pipeline, WCAG & dark-mode tokens, concentric geometry, and blur discipline"
-status: draft
+status: accepted
 implementation: not-started
 authors:
   - Gemini
@@ -11,9 +11,7 @@ issue: https://github.com/alderlinux/alder/issues/1542
 milestone: "M1: alpha, the author lives in it"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: confirm dropping full-screen .lveil blur behind the centred Launcher in favour of a light dim scrim (Spotlight / Windows 11 Search discipline, question 1)"
-  - "Owner: confirm 1x (96–110 PPI) default font crispness mode (FreeType stem darkening + gtk-hint-font-metrics=1 vs optional subpixel rgba, question 2)"
+blocked_on: []
 ---
 
 # RFC: Visual crispness and materials: typography pipeline, WCAG & dark-mode tokens, concentric geometry, and blur discipline
@@ -99,6 +97,17 @@ Acceptance tests in a booted Alder VM (1× and 2×) and on the owner's machine:
 - Pair frosted surfaces' inner `@alder-frost-edge` highlight with a `1px` outer dark hairline; swap `@alder-frost-edge` for `@alder-hairline-strong` when `blur == false`.
 - Set `NoiseStrength=2` under `[Effect-blur]` in `image/rootfs/etc/xdg/kwinrc` and make `alder-ui::frost` react dynamically to compositor blur capability changes.
 
+### 5. v4 Visual craft & copper discipline (`design/mockups/v4/`, `alder-tokens`, `alder-ui`, Shell, Groves, Files, Settings)
+Approved via the five 2× reference scenes in `design/mockups/v4/`:
+- **Copper restraint (`--accent-border`):** Add `--accent-border` (`#B85C2A4D` light / `#E08A5257` dark). Quick Settings active tiles switch from solid-fill orange blocks to tinted copper (`rgba(224,138,82,0.13)`) + `1px` copper hairline + `2px` top copper bar, paired with a thin `2px` copper media progress rail (`01-desktop-dark.png`). Hero/focused status cards (Settings → System Updates ready card, Groves cards) use `2px` top accent/grove-dye rules rather than full perimeter glow outlines (`03-groves-dark.png`, `05-settings-updates-dark.png`).
+- **Standardized Strop selection rail:** Across all Alder app sidebars and selected list rows (`Files`, `Groves`, `Settings`, `Monitor`, `Editor`), use a `2.5–3px` copper left selection rail + `--accent-soft` wash instead of dull grey active pills or glowing box outlines.
+- **Warm linen folders (`--folder-back`, `--folder-front`):** Replace orange-copper folder icons in Files with warm linen/parchment stone (`#D5CCB9`/`#B8AE9A` light, `#746B5E`/`#5A5349` dark) so copper strictly signifies *"here / selected / primary action"* while moss Groves and grove chips carry color cleanly (`02-desktop-light.png`, `04-files-light.png`).
+- **Borderless editorial hierarchy:**
+  - **Groves (`03-groves-dark.png`):** Drop nested dark-grey metric sub-boxes inside cards; present `DISK / CPU / MEMORY / UPDATES` as borderless hairline-separated tabular telemetry with inline SVG CPU sparklines, thin memory bars, a proportional storage ribbon in the sidebar footer, and a single copper `Open terminal` CTA on the focused card.
+  - **Files (`04-files-light.png`):** Merge the tab strip into the top window header chrome (~40px vertical space reclaimed), flatten the Git project bar into a top-ruled strip, and drop inter-row horizontal gridlines in the file table.
+  - **Settings → System Updates (`05-settings-updates-dark.png`):** Top-ruled copper reboot-ready hero card, hairline release highlights with monospace tags, bootc A/B deployments table (`Next` / `Running` / `Roll back…`), and machined segmented controls.
+- **Quieter chrome & ambient grove context:** Replace filled grey circular blobs behind `- □ ×` with quiet borderless pixel-snapped `16×16` integer glyphs (`1.25px` stroke, subtle hover fill only); add a whisper-quiet active-grove pill (`[F] rust ●`) separated by a hairline beside the taskbar workspace pager when focus is inside a grove (`01-desktop-dark.png`); and render faint vertical indent guides in Editor.
+
 ## Compatibility and reversibility
 
 - All changes are strictly additive or visual refinements to tokens, CSS, fontconfig, `kwinrc`, and widget properties; no user data formats, D-Bus contracts, or CLI flags break.
@@ -124,9 +133,11 @@ Rollout (four independent, parallelizable PRs):
 
 ## Unresolved questions
 
-1. **Owner:** Confirm replacing full-screen `.lveil` blur behind the centred Launcher with a light dim scrim (`rgba(15,26,20,0.14)`), keeping full-screen blur strictly on the full-screen app grid (`.fsveil`).
-2. **Owner:** On 1× (96–110 PPI) panels, prefer FreeType stem darkening + `gtk-hint-font-metrics=1` with greyscale AA by default (and `rgba` as an opt-in setting), or enable `rgba` subpixel AA automatically at `scale == 1`?
+None — all questions resolved and v4 visual craft mockups (`design/mockups/v4/*.png`) approved by the owner on 2026-12-28:
+1. **Resolved:** Centred Launcher uses a subtle dim scrim (`rgba(15,26,20,0.14)`); full-screen blur remains exclusively on `.fsveil`.
+2. **Resolved:** 1× panels default to FreeType stem darkening + `gtk-hint-font-metrics=1` with greyscale AA, with `rgba` subpixel AA exposed as an explicit opt-in setting.
 
 ## Decision log
 
-2026-12-28: Carbon typography, color, geometry, and blur audit completed with 2× comparison mocks reviewed by owner. Drafted for owner review and acceptance.
+- 2026-12-28: Carbon typography, color, geometry, and blur audit completed with 2× comparison mocks reviewed by owner. Drafted for owner review and acceptance.
+- 2026-12-28: **Accepted by owner** together with the five approved 2× v4 visual craft mockups committed under `design/mockups/v4/`. Pillar 5 craft rules folded in and tracked via linked implementation issues.

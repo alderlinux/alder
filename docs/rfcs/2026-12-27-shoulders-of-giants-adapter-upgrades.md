@@ -1,18 +1,17 @@
 ---
 rfc: "2026-12-27-shoulders-of-giants-adapter-upgrades"
 title: "Shoulders of giants: pragmatic adapter upgrades, bug fixes and dead-code removal"
-status: draft
-implementation: not-started
+status: accepted
+implementation: in-progress
 authors:
   - Gemini
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-28
 issue: https://github.com/alderlinux/alder/issues/1514
 milestone: "M1: alpha, the author lives in it"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: confirm home backup engine direction — keep plain browseable folders (fixing per-file fsync) vs wrap rustic for encrypted, deduplicated backups supporting exFAT/NTFS drives (question 1)"
+blocked_on: []
 ---
 
 # RFC: Shoulders of giants: pragmatic adapter upgrades, bug fixes and dead-code removal
@@ -122,4 +121,5 @@ Rollout: each numbered item under Design and boundaries is an independent issue/
 
 ## Decision log
 
-2026-12-27: Carbon pragmatic reuse audit completed under owner's "functionality over purity, shoulders of giants" direction. Drafted for owner review and acceptance.
+- 2026-12-27: Carbon pragmatic reuse audit completed under owner's "functionality over purity, shoulders of giants" direction. Drafted for owner review and acceptance.
+- 2026-12-28: **Accepted by owner.** Podman stream frame cap already landed in `#1533` (`cac9b102`). Remaining adapter upgrades proceed independently; Home Backup keeps plain browseable folders with tree `syncfs` / `flock` hardening for M1 unless encrypted exFAT/NTFS backup is explicitly prioritized later.

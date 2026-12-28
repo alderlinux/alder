@@ -1,19 +1,17 @@
 ---
 rfc: "2026-12-27-core-verification-and-fileops-hardening"
 title: "Targeted formal verification for data-safety kernels, and pragmatic fileops and backup hardening"
-status: draft
+status: accepted
 implementation: not-started
 authors:
   - Gemini
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-28
 issue: https://github.com/alderlinux/alder/issues/1516
 milestone: "Phase 0: prove it"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: confirm narrowing Lean 4 / Aeneas proof scope strictly to data-safety and boot-safety kernels (question 1)"
-  - "Owner: confirm backup deduplication hardening strategy (content hash vs ctime+inode+size+mtime, question 2)"
+blocked_on: []
 ---
 
 # RFC: Targeted formal verification for data-safety kernels, and pragmatic fileops and backup hardening
@@ -123,4 +121,5 @@ Rollout steps (independently shippable):
 
 ## Decision log
 
-2026-12-27: Owner clarified that formal verification (Lean 4 / TLA+ / Loom) is intended for data-safety core crates rather than UI, and approved pragmatic reuse of existing Linux/Rust building blocks where Alder's UX guarantees stay intact. Drafted for owner review and acceptance.
+- 2026-12-27: Owner clarified that formal verification (Lean 4 / TLA+ / Loom) is intended for data-safety core crates rather than UI, and approved pragmatic reuse of existing Linux/Rust building blocks where Alder's UX guarantees stay intact. Drafted for owner review and acceptance.
+- 2026-12-28: **Accepted by owner.** Formal proofs focus strictly on `alder-update-kernel`, `groves-kernel`, and `alder-fileops-kernel`; backup dedup hardens with `(size, mtime, ctime, inode, mode)` plus destination `flock`.

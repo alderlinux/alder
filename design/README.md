@@ -2,7 +2,7 @@
 
 This folder holds Alder's design language: what it is, what each milestone looks like, the tokens, the type, the marks, the wallpapers, the icons and the mockups.
 
-**Design language v3 was approved by the owner on 10 December 2026.** It replaced two earlier drafts, which are not in this repository. Start with these three documents:
+**Design language v3 was approved by the owner on 10 December 2026.** On **28 December 2026**, the owner approved the **v4 visual craft elevation** ([`mockups/v4/`](mockups/v4/README.md), [RFC #1542](../docs/rfcs/2026-12-28-visual-crispness-and-materials.md)), tightening copper restraint (tinted copper tiles with `2px` top rules, non-copper warm linen folders), standardizing the Strop copper left selection rail, widening Warm Charcoal depth, and replacing box-in-box cages with borderless editorial telemetry. Start with these documents:
 
 | Document | What it is |
 | --- | --- |
@@ -27,7 +27,7 @@ This folder holds Alder's design language: what it is, what each milestone looks
 | Path | Contents |
 | --- | --- |
 | [`tokens.json`](tokens.json) | Version 3.2. Colours (light, dark, seven accents, the grove colours, the chart, syntax and terminal colours, frost), radii, spacing, type, motion and the shell's metrics. The source of every value |
-| [`mockups/`](mockups) | 164 images, including eight [native Groves references](milestones.md#native-groves-windows), listed in [v3.md](v3.md#images) |
+| [`mockups/`](mockups) | 164 v3 reference images, plus the 5 approved [v4 visual craft scenes](mockups/v4/README.md) (`mockups/v4/`) |
 | [`mockups/src/`](mockups/src) | The pages, the kit and the styles the images are rendered from |
 | [`parity.md`](parity.md) | The points that hold everywhere, and how the points under each image are named |
 | [`fonts/`](fonts) | Inter, JetBrains Mono and Fraunces, variable, with their licences |

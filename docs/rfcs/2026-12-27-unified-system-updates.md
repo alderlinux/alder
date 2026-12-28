@@ -1,18 +1,17 @@
 ---
 rfc: "2026-12-27-unified-system-updates"
 title: "Unified system updates: silent background staging, clean next-reboot apply, and one Settings control plane"
-status: draft
+status: accepted
 implementation: not-started
 authors:
   - Gemini
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-28
 issue: https://github.com/alderlinux/alder/issues/1517
 milestone: "M1: alpha, the author lives in it"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: confirm unified auto-update policy by layer (OS auto-stage + reboot; Flatpak/VS Code silent auto-update; firmware explicit click; Groves manual)"
+blocked_on: []
 ---
 
 # RFC: Unified system updates: silent background staging, clean next-reboot apply, and one Settings control plane
@@ -115,4 +114,5 @@ Rollout steps (connects existing issues cleanly):
 
 ## Decision log
 
-2026-12-27: Owner asked to unify background systemd staging, clickable notifications, and Settings → System Updates (including firmware and background app status) so updates stay clean and silent until reboot. Drafted for owner review and acceptance.
+- 2026-12-27: Owner asked to unify background systemd staging, clickable notifications, and Settings → System Updates (including firmware and background app status) so updates stay clean and silent until reboot. Drafted for owner review and acceptance.
+- 2026-12-28: **Accepted by owner** together with the approved v4 Settings → System Updates mockup (`design/mockups/v4/05-settings-updates-dark.png`). Per-layer update policy confirmed; scheduled "Tonight at 02:00" restart stays in M2.

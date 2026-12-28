@@ -1,19 +1,17 @@
 ---
 rfc: "2026-12-27-groves-init"
 title: "groves-init: a static Rust container init for curated groves, removing the Distrobox runtime dependency"
-status: draft
+status: accepted
 implementation: not-started
 authors:
   - Gemini
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-28
 issue: https://github.com/alderlinux/alder/issues/1518
 milestone: "Apps: Groves"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: confirm handling of Alpine in the curated list (pre-baked image vs fallback to distrobox-init, question 1)"
-  - "Owner: confirm whether host-exec / xdg-open inside curated groves uses a bundled Rust D-Bus helper or is omitted until needed (question 2)"
+blocked_on: []
 ---
 
 # RFC: groves-init: a static Rust container init for curated groves, removing the Distrobox runtime dependency
@@ -152,4 +150,5 @@ Rollout steps:
 
 ## Decision log
 
-2026-12-27: Owner approved removing the `distrobox-init` runtime dependency for curated groves and incorporating learnings from Distrobox 2.0 and Toolbx. Drafted for owner review and acceptance.
+- 2026-12-27: Owner approved removing the `distrobox-init` runtime dependency for curated groves and incorporating learnings from Distrobox 2.0 and Toolbx. Drafted for owner review and acceptance.
+- 2026-12-28: **Accepted by owner.** Start with `x86_64-unknown-linux-musl` matching the current ISO target; keep Alpine on `distrobox-init` fallback (or BusyBox/doas support) until a pre-baked Alpine image is chosen, and ship host-exec helper via `org.freedesktop.Flatpak.Development.HostCommand` when needed.
