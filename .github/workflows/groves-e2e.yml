@@ -50,8 +50,8 @@ jobs:
       - name: The runner has the Podman this job is named for
         run: podman --version | tee /dev/stderr | grep -q "version ${{ matrix.podman }}\."
       - name: A real grove through Podman's API with the bundled Distrobox scripts
-        # The engine and the client only: the UI crates need a newer GTK than Ubuntu 24.04 has.
-        run: cargo test --locked -p groves-engine -p groves-podman -- --ignored --nocapture
+        # The backend only: the UI crates need a newer GTK than Ubuntu 24.04 has.
+        run: cargo test --locked -p groves-backend --test engine_e2e --test podman_tty_e2e -- --ignored --nocapture
       - name: groves run and groves enter, with no podman program on PATH
         if: matrix.podman == '5.7'
         run: cargo test --locked -p groves --test cli -- --ignored --nocapture
@@ -62,7 +62,7 @@ jobs:
           dbus-run-session -- xvfb-run -a cargo test --locked -p groves --test service -- --ignored --nocapture --test-threads=1
       - name: A window opened by bus activation is kept (#1379)
         if: matrix.podman == '5.7'
-        run: xvfb-run -a cargo test --locked -p groves-ui serving_tests -- --ignored --nocapture
+        run: xvfb-run -a cargo test --locked -p groves serving_tests -- --ignored --nocapture
       - name: The command line is a client of the one service, scripted Podman, private buses (#960)
         if: matrix.podman == '5.7'
         run: |
@@ -90,6 +90,6 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
       - run: systemctl --user start podman.socket
-      - run: cargo test --locked -p groves-engine --test e2e -- --ignored --nocapture create_update
+      - run: cargo test --locked -p groves-backend --test engine_e2e -- --ignored --nocapture create_update
         env:
           GROVES_E2E_IMAGE: ${{ matrix.image }}

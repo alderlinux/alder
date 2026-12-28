@@ -1,0 +1,25 @@
+[package]
+name = "groves-model"
+description = "Groves-private pure model: card views, diagnosis, history, limits, reconciliation and coordinator"
+version = "0.1.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.tauten]
+tier = "core"
+layer = "model"
+allowed-deps = ["alder-domain", "groves-kernel", "groves-core", "serde", "serde_json", "thiserror"]
+
+[dependencies]
+alder-domain = { path = "../../../crates/alder-domain" }
+groves-core = { path = "../../../crates/core/groves-core" }
+groves-kernel = { path = "../../../crates/kernel/groves-kernel" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

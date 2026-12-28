@@ -1,0 +1,31 @@
+[package]
+name = "groves-backend"
+description = "Groves backend: Podman client, container engine, coordinator service and D-Bus host"
+version = "0.1.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+alder-domain = { path = "../../../crates/alder-domain" }
+alder-proc = { path = "../../../crates/alder-proc" }
+groves-core = { path = "../../../crates/core/groves-core" }
+groves-kernel = { path = "../../../crates/kernel/groves-kernel" }
+groves-model = { path = "../model" }
+gio.workspace = true
+glib.workspace = true
+glib-unix = "0.22"
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+groves-client = { path = "../../../crates/adapters/groves-client" }

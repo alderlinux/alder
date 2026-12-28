@@ -34,7 +34,7 @@ const EXTRA: &[(&str, &[&str])] = &[
     ("image/rootfs/usr/share/icons/Alder/", &["alder-ui"]),
     (
         "apps/groves/data/",
-        &["groves-client", "groves-engine", "groves-ui"],
+        &["groves-client", "groves-backend", "groves"],
     ),
 ];
 /// Paths that no Rust build reads.
@@ -385,8 +385,8 @@ mod tests {
             ),
             m("monitor", "apps/monitor/app", false, &["alder-ui"]),
             m("groves-client", "crates/adapters/groves-client", false, &[]),
-            m("groves-engine", "crates/adapters/groves-engine", false, &[]),
-            m("groves-ui", "apps/groves/app/groves-ui", false, &[]),
+            m("groves-backend", "apps/groves/backend", false, &[]),
+            m("groves", "apps/groves/app", false, &[]),
             m("gallery", "tools/gallery", false, &["alder-ui"]),
         ]
     }
@@ -469,7 +469,7 @@ mod tests {
         let r = p(&["apps/groves/data/dev.alderlinux.Groves1.xml"]);
         assert_eq!(
             r.affected,
-            set(&["groves-client", "groves-engine", "groves-ui"])
+            set(&["groves-client", "groves-backend", "groves"])
         );
     }
 

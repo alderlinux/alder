@@ -2453,17 +2453,43 @@ dependencies = [
 name = "groves"
 version = "0.1.1"
 dependencies = [
+ "alder-apps",
+ "alder-apps-gio",
  "alder-domain",
  "alder-log",
+ "alder-proc",
+ "alder-tokens",
+ "alder-ui",
+ "alder-view",
  "gio",
+ "groves-backend",
  "groves-client",
  "groves-core",
- "groves-engine",
- "groves-host",
  "groves-kernel",
- "groves-ui",
+ "groves-model",
+ "relm4",
  "rustix",
  "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "groves-backend"
+version = "0.1.1"
+dependencies = [
+ "alder-domain",
+ "alder-proc",
+ "gio",
+ "glib",
+ "glib-unix",
+ "groves-client",
+ "groves-core",
+ "groves-kernel",
+ "groves-model",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror",
  "tracing",
 ]
 
@@ -2482,44 +2508,11 @@ dependencies = [
 name = "groves-core"
 version = "0.1.1"
 dependencies = [
- "alder-domain",
  "groves-kernel",
  "proptest",
  "serde",
  "serde_json",
  "thiserror",
-]
-
-[[package]]
-name = "groves-engine"
-version = "0.1.1"
-dependencies = [
- "groves-core",
- "groves-kernel",
- "groves-podman",
- "serde_json",
- "thiserror",
- "tracing",
-]
-
-[[package]]
-name = "groves-host"
-version = "0.1.1"
-dependencies = [
- "alder-domain",
- "alder-log",
- "gio",
- "glib",
- "glib-unix",
- "groves-client",
- "groves-core",
- "groves-engine",
- "groves-kernel",
- "groves-podman",
- "groves-service",
- "rustix",
- "serde_json",
- "tracing",
 ]
 
 [[package]]
@@ -2530,48 +2523,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "groves-podman"
+name = "groves-model"
 version = "0.1.1"
 dependencies = [
+ "alder-domain",
  "groves-core",
  "groves-kernel",
+ "proptest",
  "serde",
  "serde_json",
  "thiserror",
-]
-
-[[package]]
-name = "groves-service"
-version = "0.1.1"
-dependencies = [
- "alder-proc",
- "groves-core",
- "groves-engine",
- "groves-kernel",
- "groves-podman",
- "tracing",
-]
-
-[[package]]
-name = "groves-ui"
-version = "0.1.1"
-dependencies = [
- "alder-apps",
- "alder-apps-gio",
- "alder-domain",
- "alder-proc",
- "alder-tokens",
- "alder-ui",
- "alder-view",
- "groves-core",
- "groves-engine",
- "groves-host",
- "groves-kernel",
- "groves-podman",
- "groves-service",
- "relm4",
- "serde_json",
- "tracing",
 ]
 
 [[package]]

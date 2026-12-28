@@ -1,0 +1,38 @@
+[package]
+name = "groves"
+description = "Groves: development environments on Podman, for GTK"
+version = "0.1.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "groves"
+path = "src/main.rs"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[dependencies]
+alder-apps = { path = "../../../crates/alder-apps" }
+alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
+alder-domain = { path = "../../../crates/alder-domain" }
+alder-log = { path = "../../../crates/alder-log" }
+alder-proc = { path = "../../../crates/alder-proc" }
+alder-tokens = { path = "../../../crates/alder-tokens" }
+alder-ui = { path = "../../../crates/alder-ui" }
+alder-view = { path = "../../../crates/alder-view" }
+groves-backend = { path = "../backend" }
+groves-client = { path = "../../../crates/adapters/groves-client" }
+groves-core = { path = "../../../crates/core/groves-core" }
+groves-kernel = { path = "../../../crates/kernel/groves-kernel" }
+groves-model = { path = "../model" }
+relm4 = { version = "0.11", features = ["libadwaita", "gnome_48"] }
+rustix.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+gio.workspace = true
