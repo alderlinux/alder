@@ -251,7 +251,7 @@ impl Body {
                         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                     ) =>
                 {
-                    return Ok(Line::Tick)
+                    return Ok(Line::Tick);
                 }
                 Err(e) => return Err(e.into()),
             }

@@ -2,14 +2,14 @@
 name = "groves-ui"
 description = "Groves user interface: GTK 4, libadwaita and Relm4, presenting view models from groves-core"
 version = "0.1.1"
-edition = "2021"
+edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
 
 [dependencies]
-serde_json = "1"
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+serde_json.workspace = true
+tracing.workspace = true
 alder-apps = { path = "../../../../crates/alder-apps" }
 alder-apps-gio = { path = "../../../../crates/alder-apps-gio" }
 alder-proc = { path = "../../../../crates/alder-proc" }

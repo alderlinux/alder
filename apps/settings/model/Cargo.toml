@@ -20,4 +20,4 @@ alder-tokens = { path = "../../../crates/alder-tokens" }
 alder-shell-model = { path = "../../../crates/alder-shell-model" }
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

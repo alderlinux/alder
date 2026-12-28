@@ -8,7 +8,7 @@
 //! a child (`O_CLOEXEC`). A process that cannot take it does not serve and does not fall back to
 //! writing locally.
 
-use rustix::fs::{flock, FlockOperation};
+use rustix::fs::{FlockOperation, flock};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};

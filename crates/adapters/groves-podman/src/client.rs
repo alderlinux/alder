@@ -1,9 +1,9 @@
 use crate::error::Error;
-use crate::http::{encode, request, upgrade, Line, Response};
+use crate::http::{Line, Response, encode, request, upgrade};
 use groves_core::spec::ContainerSpec;
 use groves_core::wire::{
     ApiError, ContainerInspect, ContainerStats, ContainerSummary, Event, ExecInspect, IdResponse,
-    ImageSummary, PullLine, PullProgress, SemVer, StatsReport, VersionInfo, MIN_PODMAN,
+    ImageSummary, MIN_PODMAN, PullLine, PullProgress, SemVer, StatsReport, VersionInfo,
 };
 use serde::{Deserialize, Serialize};
 use std::io::Read;
@@ -447,7 +447,7 @@ impl Client {
                                 return Err(Error::Api {
                                     status: 500,
                                     message,
-                                })
+                                });
                             }
                             PullProgress::Blob { .. } | PullProgress::Step(_) => {}
                         }
@@ -575,7 +575,7 @@ impl Client {
                 Err(Error::Stopped) => return Ok(()),
                 Err(e) => return Err(e),
             }
-            let len = u32::from_be_bytes([header[4], header[5], header[6], header[7]]) as usize;
+            let len = checked_frame_len(header, "log")?;
             let mut payload = vec![0u8; len];
             match read_full_patient(&mut r.body, &mut payload, &keep_going) {
                 Ok(n) if n == len => {}
@@ -626,7 +626,7 @@ impl Client {
                 _ => return Err(Error::Protocol("truncated exec frame header".into())),
             }
             let kind = header[0];
-            let len = u32::from_be_bytes([header[4], header[5], header[6], header[7]]) as usize;
+            let len = checked_frame_len(header, "exec")?;
             let mut payload = vec![0u8; len];
             if read_full(&mut r.body, &mut payload)? != len {
                 return Err(Error::Protocol("truncated exec frame".into()));
@@ -807,4 +807,48 @@ fn read_full(reader: &mut impl Read, buf: &mut [u8]) -> Result<usize, Error> {
         filled += n;
     }
     Ok(filled)
+}
+
+/// Hard ceiling for a single multiplexed Podman log or exec frame (16 MiB).
+/// Podman emits chunks of a few KiB; refusing anything larger stops a
+/// malformed or hostile header from allocating up to 4 GiB.
+const MAX_STREAM_FRAME: usize = 16 * 1024 * 1024;
+
+fn checked_frame_len(header: [u8; 8], stream: &str) -> Result<usize, Error> {
+    let len = u32::from_be_bytes([header[4], header[5], header[6], header[7]]) as usize;
+    if len > MAX_STREAM_FRAME {
+        return Err(Error::Protocol(format!(
+            "{stream} frame length {len} exceeds maximum {MAX_STREAM_FRAME}"
+        )));
+    }
+    Ok(len)
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::{MAX_STREAM_FRAME, checked_frame_len};
+    use crate::Error;
+
+    fn header_with_len(len: u32) -> [u8; 8] {
+        let b = len.to_be_bytes();
+        [1, 0, 0, 0, b[0], b[1], b[2], b[3]]
+    }
+
+    #[test]
+    fn frame_len_accepts_up_to_cap_and_rejects_oversized() {
+        assert_eq!(checked_frame_len(header_with_len(0), "log").unwrap(), 0);
+        let cap = u32::try_from(MAX_STREAM_FRAME).unwrap();
+        assert_eq!(
+            checked_frame_len(header_with_len(cap), "exec").unwrap(),
+            MAX_STREAM_FRAME
+        );
+        assert!(matches!(
+            checked_frame_len(header_with_len(cap + 1), "exec"),
+            Err(Error::Protocol(_))
+        ));
+        assert!(matches!(
+            checked_frame_len(header_with_len(u32::MAX), "log"),
+            Err(Error::Protocol(_))
+        ));
+    }
 }

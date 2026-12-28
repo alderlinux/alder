@@ -19,11 +19,11 @@ alder-admin = { path = "../alder-admin" }
 alder-admin-client = { path = "../alder-admin-client" }
 alder-domain = { path = "../alder-domain" }
 alder-log = { path = "../alder-log" }
-gio = "0.22"
-glib = "0.22"
-rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+gio.workspace = true
+glib.workspace = true
+rustix.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
-proptest = "1"
-tempfile = "3"
+proptest.workspace = true
+tempfile.workspace = true

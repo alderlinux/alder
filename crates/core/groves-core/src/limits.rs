@@ -59,15 +59,15 @@ pub fn validate(
     host_cores: u32,
     host_memory: u64,
 ) -> Result<(), Refused> {
-    if let Some(c) = cpu {
-        if c == 0 || c > host_cores {
-            return Err(Refused::Cores { have: host_cores });
-        }
+    if let Some(c) = cpu
+        && (c == 0 || c > host_cores)
+    {
+        return Err(Refused::Cores { have: host_cores });
     }
-    if let Some(m) = memory {
-        if m < MIN_MEMORY || m > host_memory {
-            return Err(Refused::Memory { have: host_memory });
-        }
+    if let Some(m) = memory
+        && (m < MIN_MEMORY || m > host_memory)
+    {
+        return Err(Refused::Memory { have: host_memory });
     }
     Ok(())
 }
@@ -165,10 +165,10 @@ pub fn submit(
     confirmed: bool,
     mut change: impl FnMut(Option<u32>, Option<u64>),
 ) -> Submitted {
-    if let Some(w) = needs_warning(running, current, memory) {
-        if !confirmed {
-            return Submitted::NeedsConfirmation(w);
-        }
+    if let Some(w) = needs_warning(running, current, memory)
+        && !confirmed
+    {
+        return Submitted::NeedsConfirmation(w);
     }
     change(cpu, memory);
     Submitted::Applied

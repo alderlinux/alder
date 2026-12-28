@@ -8,7 +8,7 @@
 //! Each has a mutant that the property catches.
 
 use groves_core::definition::{Definition, Options};
-use groves_core::record::{rebuild, record_of, Record, RecordError};
+use groves_core::record::{Record, RecordError, rebuild, record_of};
 use groves_kernel::rebuild::Refusal;
 use groves_kernel::{GroveId, GroveName, ImageRef};
 use proptest::prelude::*;

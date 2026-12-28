@@ -56,7 +56,7 @@ pub fn enable_podman_socket(mode: FlatpakMode) -> Result<(), EngineError> {
 /// Look at this computer after a failed connect and say which condition it is.
 #[must_use]
 pub fn diagnose(error: &EngineError) -> groves_core::diagnosis::Diagnosis {
-    use groves_core::diagnosis::{classify, has_subid_range, Distro, Facts, Failure};
+    use groves_core::diagnosis::{Distro, Facts, Failure, classify, has_subid_range};
     let failure = match error {
         EngineError::Podman(groves_podman::Error::NoSocket(_)) => Failure::NoSocket,
         EngineError::Podman(groves_podman::Error::TooOld { found, needed }) => Failure::TooOld {

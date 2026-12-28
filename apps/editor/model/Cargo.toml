@@ -15,7 +15,7 @@ allowed-deps = [
 ]
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true
 
 [dependencies]
 alder-config = { path = "../../../crates/alder-config" }

@@ -2,14 +2,14 @@
 name = "groves-service"
 description = "Groves service: the toolkit-free coordinator that owns the groves' state, runs their lifecycle jobs and reports outcomes"
 version = "0.1.1"
-edition = "2021"
+edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
 
 [dependencies]
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 alder-proc = { path = "../../alder-proc" }
 groves-kernel = { path = "../../kernel/groves-kernel" }
 groves-core = { path = "../../core/groves-core" }

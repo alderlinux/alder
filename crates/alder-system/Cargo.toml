@@ -11,8 +11,8 @@ tier = "edge"
 layer = "adapter"
 
 [dependencies]
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 alder-shell-model = { path = "../alder-shell-model" }
-gio = "0.22"
-glib = "0.22"
-serde_json = "1"
+gio.workspace = true
+glib.workspace = true
+serde_json.workspace = true

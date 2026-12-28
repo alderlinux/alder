@@ -14,7 +14,7 @@ layer = "adapter"
 [dependencies]
 alder-apps = { path = "../alder-apps" }
 alder-domain = { path = "../alder-domain" }
-gio = "0.22"
-gio-unix = "0.22"
-glib = "0.22"
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+gio.workspace = true
+gio-unix.workspace = true
+glib.workspace = true
+tracing.workspace = true

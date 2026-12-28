@@ -1,7 +1,7 @@
 //! What a card may offer. Derived from the machine, so the UI offers exactly
 //! what `step` accepts.
 
-use crate::lifecycle::{step, DeletePermit, Event, Operation, ResetPermit, State};
+use crate::lifecycle::{DeletePermit, Event, Operation, ResetPermit, State, step};
 
 /// The actions available on one card.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

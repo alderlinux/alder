@@ -204,7 +204,7 @@ fn other_posts_are_sent_once() {
 
 fn spec() -> groves_core::spec::ContainerSpec {
     use groves_core::definition::{Definition, Options};
-    use groves_core::spec::{container_spec, HostContext};
+    use groves_core::spec::{HostContext, container_spec};
     use groves_kernel::{GroveId, GroveName, ImageRef};
     let def = Definition {
         id: GroveId::parse("0123456789abcdef0123456789abcdef").unwrap(),

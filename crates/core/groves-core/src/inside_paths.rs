@@ -23,7 +23,7 @@
 //! of every lexical answer (the same as P3b), not something this module can decide.
 
 use crate::definition::Definition;
-use crate::location::{locate, Location, Roots};
+use crate::location::{Location, Roots, locate};
 use groves_kernel::{GroveId, GroveName};
 use std::path::{Component, Path, PathBuf};
 
@@ -184,7 +184,7 @@ mod tests {
     use super::*;
     use crate::curated::CURATED;
     use crate::definition::Options;
-    use crate::spec::{container_spec, HostContext};
+    use crate::spec::{HostContext, container_spec};
     use crate::wire::KeepId;
     use std::collections::BTreeMap;
 

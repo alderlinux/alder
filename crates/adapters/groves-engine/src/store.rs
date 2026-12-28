@@ -1,7 +1,7 @@
 use crate::error::EngineError;
 use crate::paths::Paths;
 use groves_core::definition::{Definition, DefinitionFile};
-use groves_core::history::{parse_log, render_line, Entry};
+use groves_core::history::{Entry, parse_log, render_line};
 
 /// Read the definition file; a missing file is an empty list.
 ///
@@ -132,10 +132,10 @@ pub fn load_history(paths: &Paths, id: &str) -> Vec<Entry> {
 
 /// Forget a deleted grove's history.
 pub fn forget_history(paths: &Paths, id: &str) {
-    if let Err(e) = std::fs::remove_file(paths.history(id)) {
-        if e.kind() != std::io::ErrorKind::NotFound {
-            tracing::warn!("could not remove the history of {id}: {e}");
-        }
+    if let Err(e) = std::fs::remove_file(paths.history(id))
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!("could not remove the history of {id}: {e}");
     }
 }
 

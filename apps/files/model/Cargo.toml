@@ -22,4 +22,4 @@ alder-view = { path = "../../../crates/alder-view" }
 groves-core = { path = "../../../crates/core/groves-core" }
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

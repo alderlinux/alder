@@ -1,11 +1,11 @@
 use crate::error::EngineError;
-use crate::host::{gather_host, FlatpakMode};
+use crate::host::{FlatpakMode, gather_host};
 use crate::paths::Paths;
 use crate::scripts::{install_scripts, scripts_dir};
 use groves_core::definition::{Definition, LABEL_MANAGER, MANAGER_DISTROBOX};
-use groves_core::reconcile::{reconcile, Reconciled};
-use groves_core::spec::{container_spec, grove_home, HostContext};
-use groves_core::update::{progress_text, PackageManager};
+use groves_core::reconcile::{Reconciled, reconcile};
+use groves_core::spec::{HostContext, container_spec, grove_home};
+use groves_core::update::{PackageManager, progress_text};
 use groves_core::wire::KeepId;
 use groves_core::wire::{ContainerStats, PullProgress};
 use groves_podman::{Client, ExecSpec, HostInfo};

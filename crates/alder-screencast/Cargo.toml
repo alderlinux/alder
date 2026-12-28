@@ -11,11 +11,11 @@ tier = "edge"
 layer = "adapter"
 
 [dependencies]
-tracing = { version = "0.1", default-features = false, features = ["std"] }
-wayland-client = "0.31"
+tracing.workspace = true
+wayland-client.workspace = true
 wayland-scanner = "0.31"
 pipewire = "0.9"
-libc = "0.2"
+libc.workspace = true
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

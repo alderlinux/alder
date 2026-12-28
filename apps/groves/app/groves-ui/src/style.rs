@@ -5,8 +5,8 @@
 
 use crate::widgets::CARD_INSET;
 use alder_tokens::Tokens;
-use alder_ui::appearance;
 use alder_ui::AppScheme;
+use alder_ui::appearance;
 use relm4::adw;
 use relm4::gtk;
 
@@ -263,10 +263,10 @@ mod tests {
         let rules = groves_rules(&Tokens::load().unwrap());
         for focus in [":focus", ":focus-within"] {
             let slot = format!(".groves-slot{focus}");
-            assert!(rules
-                .lines()
-                .any(|line| line.contains(&slot)
-                    && line.contains("outline: 2px solid @alder-accent;")));
+            assert!(
+                rules.lines().any(|line| line.contains(&slot)
+                    && line.contains("outline: 2px solid @alder-accent;"))
+            );
             assert!(rules.contains(&format!("{slot} .open-terminal:not(:disabled)")));
         }
     }

@@ -44,7 +44,10 @@ pub fn install() {
             );
             let file = dir.join("fonts.conf");
             std::fs::write(&file, conf)?;
-            std::env::set_var("FONTCONFIG_FILE", &file);
+            // SAFETY: called once during startup before GTK or worker threads spawn.
+            unsafe {
+                std::env::set_var("FONTCONFIG_FILE", &file);
+            }
             Ok(())
         });
     if let Err(e) = result {

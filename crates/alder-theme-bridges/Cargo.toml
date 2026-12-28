@@ -15,4 +15,4 @@ allowed-deps = ["alder-tokens"]
 alder-tokens = { path = "../alder-tokens" }
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

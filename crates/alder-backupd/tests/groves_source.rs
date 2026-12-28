@@ -1,7 +1,8 @@
-//! The client implements Home backup's `GroveSource` over `Groves1` (#570), tested against a
+//! `SessionGroves` implements Home backup's `GroveSource` over `Groves1` (#570), tested against a
 //! service on a private peer-to-peer connection (no bus daemon) answering from `FakeGroves`.
 
 use alder_backup::{GroveRecord, GroveSettings, GroveSource, SourceError};
+use alder_backupd::groves::SessionGroves;
 use groves_client::GroveClient;
 use groves_core::definition::{Definition, Options};
 use groves_core::fake::FakeGroves;
@@ -14,7 +15,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, mpsc};
 
-const XML: &str = include_str!("../../../../apps/groves/data/dev.alderlinux.Groves1.xml");
+const XML: &str = include_str!("../../../apps/groves/data/dev.alderlinux.Groves1.xml");
 
 fn def(n: u8, name: &str, adopted: bool, options: Options) -> Definition {
     Definition {
@@ -169,6 +170,29 @@ fn record(name: &str, version: u32) -> GroveRecord {
     }
 }
 
+fn peer_source(address: String, autostart: Option<std::time::Duration>) -> SessionGroves {
+    SessionGroves::with(move || {
+        let connection = gio::DBusConnection::for_address_sync(
+            &address,
+            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT,
+            None,
+            gio::Cancellable::NONE,
+        )
+        .map_err(|e| PortError::Unavailable(e.to_string()))?;
+        let client = GroveClient::with_peer_connection(
+            connection,
+            Roots {
+                home: "/home/u".into(),
+                groves: "/home/u/Groves".into(),
+            },
+        );
+        Ok(match autostart {
+            Some(patience) => client.with_autostart(patience),
+            None => client,
+        })
+    })
+}
+
 #[test]
 fn backup_reads_and_rebuilds_groves_over_the_interface() {
     let stop = Arc::new(AtomicBool::new(false));
@@ -179,48 +203,37 @@ fn backup_reads_and_rebuilds_groves_over_the_interface() {
         std::thread::spawn(move || serve(context, stop, Arc::new(AtomicU32::new(0)), tx))
     };
     let address = rx.recv().unwrap();
-    let connection = gio::DBusConnection::for_address_sync(
-        &address,
-        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT,
-        None,
-        gio::Cancellable::NONE,
-    )
-    .unwrap();
-    let roots = Roots {
-        home: "/home/u".into(),
-        groves: "/home/u/Groves".into(),
-    };
-    let client = GroveClient::with_peer_connection(connection, roots);
+    let source = peer_source(address, None);
 
     // The grove Groves made is a record; the adopted box is not.
-    let records = GroveSource::records(&client).unwrap();
+    let records = GroveSource::records(&source).unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].name.as_str(), "work");
     assert_eq!(records[0].settings.json()["options"]["cpu_limit"], 2);
     assert_eq!(records[0].settings.json()["version"], 1);
 
     // What backup is asked to skip, as paths under Home; a grove's home is not among them.
-    let left_out = GroveSource::leave_out(&client).unwrap();
+    let left_out = GroveSource::leave_out(&source).unwrap();
     assert_eq!(left_out.len(), 1);
     assert!(!format!("{:?}", left_out[0]).contains("Groves"));
 
     // A name in use is refused, and nothing changes.
     assert_eq!(
-        GroveSource::rebuild(&client, &record("work", 1)),
+        GroveSource::rebuild(&source, &record("work", 1)),
         Err(SourceError::NameTaken(
             alder_fileops::Name::new("work").unwrap()
         ))
     );
-    assert_eq!(GroveSource::records(&client).unwrap().len(), 1);
+    assert_eq!(GroveSource::records(&source).unwrap().len(), 1);
 
     // A new name is rebuilt with its settings; rebuilding it again is refused.
-    GroveSource::rebuild(&client, &record("rebuilt", 1)).unwrap();
-    let after = GroveSource::records(&client).unwrap();
+    GroveSource::rebuild(&source, &record("rebuilt", 1)).unwrap();
+    let after = GroveSource::records(&source).unwrap();
     assert_eq!(after.len(), 2);
     let rebuilt = after.iter().find(|r| r.name.as_str() == "rebuilt").unwrap();
     assert_eq!(rebuilt.settings.json()["options"]["cpu_limit"], 4);
     assert!(matches!(
-        GroveSource::rebuild(&client, &record("rebuilt", 1)),
+        GroveSource::rebuild(&source, &record("rebuilt", 1)),
         Err(SourceError::NameTaken(_))
     ));
 
@@ -228,26 +241,26 @@ fn backup_reads_and_rebuilds_groves_over_the_interface() {
     // that is a failure however `Rebuild` answered (#842).
     let mut unpullable = record("badbox", 1);
     unpullable.image = "unreachable.invalid/nothing/img:1".to_owned();
-    match GroveSource::rebuild(&client, &unpullable) {
+    match GroveSource::rebuild(&source, &unpullable) {
         Err(SourceError::Failed(words)) => assert!(words.contains("could not create"), "{words}"),
         other => panic!("{other:?}"),
     }
-    GroveSource::rebuild(&client, &record("afterwards", 1)).unwrap();
+    GroveSource::rebuild(&source, &record("afterwards", 1)).unwrap();
 
     // A record newer than Groves reads, or a name that is a path, is refused in Groves' words.
     assert!(matches!(
-        GroveSource::rebuild(&client, &record("newer", 2)),
+        GroveSource::rebuild(&source, &record("newer", 2)),
         Err(SourceError::Failed(_))
     ));
     assert!(matches!(
-        GroveSource::rebuild(&client, &record("a b", 1)),
+        GroveSource::rebuild(&source, &record("a b", 1)),
         Err(SourceError::Failed(_)) | Err(SourceError::NameTaken(_))
     ));
-    assert_eq!(GroveSource::records(&client).unwrap().len(), 4);
+    assert_eq!(GroveSource::records(&source).unwrap().len(), 4);
 
     stop.store(true, Ordering::Relaxed);
     context.wakeup();
-    drop(client);
+    drop(source);
     service.join().unwrap();
 }
 
@@ -265,27 +278,12 @@ fn a_client_that_waits_gets_the_answer_of_a_groves_that_is_still_starting() {
         std::thread::spawn(move || serve(context, stop, starting, tx))
     };
     let address = rx.recv().unwrap();
-    let connect = || {
-        let connection = gio::DBusConnection::for_address_sync(
-            &address,
-            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT,
-            None,
-            gio::Cancellable::NONE,
-        )
-        .unwrap();
-        GroveClient::with_peer_connection(
-            connection,
-            Roots {
-                home: "/home/u".into(),
-                groves: "/home/u/Groves".into(),
-            },
-        )
-    };
+    let impatient = peer_source(address.clone(), None);
     // Without patience the first call fails.
-    assert!(GroveSource::records(&connect()).is_err());
+    assert!(GroveSource::records(&impatient).is_err());
     assert_eq!(starting.load(Ordering::SeqCst), 1);
     // With it the next tries ride out the rest of the start and the answer comes.
-    let patient = connect().with_autostart(std::time::Duration::from_secs(10));
+    let patient = peer_source(address, Some(std::time::Duration::from_secs(10)));
     let records = GroveSource::records(&patient).unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(starting.load(Ordering::SeqCst), 0);

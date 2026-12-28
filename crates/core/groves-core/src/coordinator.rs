@@ -187,7 +187,7 @@ impl State {
             }
             (Action::Inspect, Report::Ready(_)) => (Phase::Reconciling, Outcome::Replaced),
             (Action::Start, Report::Ready(_)) | (Action::Inspect, Report::Started) => {
-                return Command::None
+                return Command::None;
             }
             (Action::Start | Action::Inspect, Report::Failed) => {
                 (Phase::Reconciling, Outcome::Failed)
@@ -220,10 +220,10 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
         Event::Request(owner, target, intent) => state.request(owner, target, intent),
         Event::Reply(effect, report) => state.reply(effect, report),
         Event::Lost(owner) => {
-            if owner == state.owner {
-                if let Phase::Pending(effect) = std::mem::replace(&mut state.phase, Phase::Lost) {
-                    return (state, Command::Finished(effect, Outcome::Unknown));
-                }
+            if owner == state.owner
+                && let Phase::Pending(effect) = std::mem::replace(&mut state.phase, Phase::Lost)
+            {
+                return (state, Command::Finished(effect, Outcome::Unknown));
             }
             Command::None
         }

@@ -72,25 +72,8 @@ impl Service {
         }
     }
 
-    fn client(&self) -> Result<GroveClient, PortError> {
-        let connection = gio::DBusConnection::for_address_sync(
-            &self.address,
-            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT,
-            None,
-            gio::Cancellable::NONE,
-        )
-        .map_err(|e| PortError::Unavailable(e.to_string()))?;
-        Ok(GroveClient::with_peer_connection(
-            connection,
-            Roots {
-                home: "/home/u".into(),
-                groves: "/home/u/Groves".into(),
-            },
-        ))
-    }
-
     fn names(&self) -> Vec<String> {
-        let mut names: Vec<String> = GroveSource::records(&self.client().unwrap())
+        let mut names: Vec<String> = GroveSource::records(&self.asked_by())
             .unwrap()
             .into_iter()
             .map(|r| r.name.as_str().to_owned())

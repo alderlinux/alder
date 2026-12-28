@@ -48,6 +48,10 @@ fn change_at(
     target: &std::path::Path,
     edit: impl FnOnce(&mut BookmarkFile) -> bool,
 ) -> std::io::Result<bool> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
     let mut list = read_at(target);
     if !edit(&mut list) {
         return Ok(false);
@@ -56,9 +60,35 @@ fn change_at(
         .parent()
         .map_or_else(|| PathBuf::from("."), PathBuf::from);
     std::fs::create_dir_all(&dir)?;
-    let mut temp = tempfile::NamedTempFile::new_in(&dir)?;
-    temp.write_all(list.render().as_bytes())?;
-    temp.persist(target).map_err(|e| e.error)?;
+    let pid = std::process::id();
+    let mut attempt = 0u32;
+    let (temp_path, mut file) = loop {
+        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = dir.join(format!(".bookmarks.tmp.{pid}.{seq}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => break (candidate, file),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && attempt < 32 => {
+                attempt += 1;
+            }
+            Err(err) => return Err(err),
+        }
+    };
+    let write_res = (|| -> std::io::Result<()> {
+        file.write_all(list.render().as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temp_path, target)
+    })();
+    if let Err(err) = write_res {
+        if let Err(cleanup) = std::fs::remove_file(&temp_path) {
+            tracing::debug!(error = %cleanup, "could not remove temporary bookmarks file");
+        }
+        return Err(err);
+    }
     Ok(true)
 }
 

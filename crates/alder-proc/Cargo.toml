@@ -15,4 +15,4 @@ allowed-deps = []
 alder-view = { path = "../alder-view" }
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

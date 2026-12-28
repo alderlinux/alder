@@ -5,7 +5,7 @@
 //! definition owns are *adopted*: they get a definition with
 //! `adopted = true`, and nothing about them is changed.
 
-use crate::definition::{Definition, Options, LABEL_ID, LABEL_MANAGER, MANAGER_DISTROBOX};
+use crate::definition::{Definition, LABEL_ID, LABEL_MANAGER, MANAGER_DISTROBOX, Options};
 use crate::wire::ContainerSummary;
 use groves_kernel::{Event, GroveId, GroveName, ImageRef, Operation, State};
 
@@ -65,10 +65,10 @@ pub fn reconcile(defs: &[Definition], containers: &[ContainerSummary]) -> Reconc
             .iter()
             .enumerate()
             .find(|(i, c)| !used.get(*i).copied().unwrap_or(true) && matches(def, c));
-        if let Some((i, _)) = found {
-            if let Some(u) = used.get_mut(i) {
-                *u = true;
-            }
+        if let Some((i, _)) = found
+            && let Some(u) = used.get_mut(i)
+        {
+            *u = true;
         }
         out.groves.push(Observation {
             def: def.clone(),

@@ -10,7 +10,7 @@
 //! `HOME`, `XDG_DATA_HOME` and `XDG_CONFIG_HOME` for Groves' files, as `groves` does.
 
 use crate::host::{Config, IDLE, RETRY};
-use crate::run::{run, Bus, Code, Options};
+use crate::run::{Bus, Code, Options, run};
 use std::time::Duration;
 
 /// Run the service with these arguments (without the program name) and say how it ended.
@@ -27,7 +27,9 @@ pub fn serve(args: impl IntoIterator<Item = String>) -> u8 {
             ("--retry-ms", Some(v)) => retry = millis(&v).unwrap_or(retry),
             ("--podman-socket", Some(v)) => socket = Some(v.into()),
             _ => {
-                tracing::error!("usage: groves-service-host [--bus-address A] [--idle-ms N] [--retry-ms N] [--podman-socket P]");
+                tracing::error!(
+                    "usage: groves-service-host [--bus-address A] [--idle-ms N] [--retry-ms N] [--podman-socket P]"
+                );
                 return 2;
             }
         }

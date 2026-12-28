@@ -6,7 +6,7 @@
 
 use glib::prelude::*;
 use groves_core::definition::Definition;
-use groves_core::record::{rebuild, record_of, RecordError};
+use groves_core::record::{RecordError, rebuild, record_of};
 use groves_kernel::GroveId;
 use groves_service::snapshot::Entry;
 

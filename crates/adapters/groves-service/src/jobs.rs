@@ -103,10 +103,10 @@ pub fn watch_stats(
     spawn(move || {
         while !stop.load(Ordering::Relaxed) {
             let names = running.lock().map(|g| g.clone()).unwrap_or_default();
-            if !names.is_empty() {
-                if let Ok(samples) = engine.stats(&names) {
-                    sink.emit(Outcome::Stats(samples));
-                }
+            if !names.is_empty()
+                && let Ok(samples) = engine.stats(&names)
+            {
+                sink.emit(Outcome::Stats(samples));
             }
             std::thread::sleep(RECONNECT);
         }
@@ -183,11 +183,9 @@ pub fn stop(engine: Arc<Engine>, sink: impl Sink, name: String) {
 pub fn update(engine: Arc<Engine>, sink: impl Sink, id: GroveId, name: String, start_first: bool) {
     spawn(move || {
         let began = std::time::Instant::now();
-        if start_first {
-            if let Err(e) = engine.start(&name) {
-                sink.emit(Outcome::UpdateDone(id, Err(e.to_string()), began.elapsed()));
-                return;
-            }
+        if start_first && let Err(e) = engine.start(&name) {
+            sink.emit(Outcome::UpdateDone(id, Err(e.to_string()), began.elapsed()));
+            return;
         }
         let s = sink.clone();
         let i = id.clone();
@@ -245,14 +243,13 @@ pub fn remove(
             engine.unexport_all(&name);
         }
         let mut note = None;
-        if result.is_ok() {
-            if let Some(trash) = trash {
-                if let Err(e) = trash() {
-                    note = Some(format!(
-                        "The grove was deleted, but its home could not be moved to the Trash: {e}"
-                    ));
-                }
-            }
+        if result.is_ok()
+            && let Some(trash) = trash
+            && let Err(e) = trash()
+        {
+            note = Some(format!(
+                "The grove was deleted, but its home could not be moved to the Trash: {e}"
+            ));
         }
         sink.emit(Outcome::Removed(id, result, note));
     });
@@ -340,12 +337,12 @@ pub fn export(
                 }
             }
         }
-        if failure.is_none() {
-            if let Some(cmd) = &command {
-                match engine.export_command(&name, cmd) {
-                    Ok(()) => done.push(cmd.clone()),
-                    Err(e) => failure = Some(e.to_string()),
-                }
+        if failure.is_none()
+            && let Some(cmd) = &command
+        {
+            match engine.export_command(&name, cmd) {
+                Ok(()) => done.push(cmd.clone()),
+                Err(e) => failure = Some(e.to_string()),
             }
         }
         let result = match failure {

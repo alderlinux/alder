@@ -2,7 +2,7 @@
 name = "groves"
 description = "Groves: development environments on Podman, for GTK"
 version = "0.1.1"
-edition = "2021"
+edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
@@ -12,7 +12,7 @@ name = "groves"
 path = "src/main.rs"
 
 [dependencies]
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 alder-log = { path = "../../../../crates/alder-log" }
 alder-domain = { path = "../../../../crates/alder-domain" }
 groves-ui = { path = "../groves-ui" }
@@ -21,8 +21,8 @@ groves-host = { path = "../../../../crates/adapters/groves-host" }
 groves-client = { path = "../../../../crates/adapters/groves-client" }
 groves-core = { path = "../../../../crates/core/groves-core" }
 groves-kernel = { path = "../../../../crates/kernel/groves-kernel" }
-serde_json = "1"
-rustix = { version = "1", features = ["termios", "stdio"] }
+serde_json.workspace = true
+rustix.workspace = true
 
 [package.metadata.tauten]
 tier = "edge"
@@ -30,4 +30,4 @@ layer = "app"
 
 
 [dev-dependencies]
-gio = "0.22"
+gio.workspace = true

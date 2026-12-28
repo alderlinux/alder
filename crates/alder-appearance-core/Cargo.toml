@@ -16,4 +16,4 @@ alder-config = { path = "../alder-config" }
 alder-theme-bridges = { path = "../alder-theme-bridges" }
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

@@ -17,7 +17,7 @@ use groves_core::jobs::{self, Readiness, Snapshot, SnapshotRow};
 use groves_core::port::{GroveJobs, PortError};
 use groves_engine::{Exec, Paths};
 use groves_kernel::GroveName;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::Write;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -118,7 +118,7 @@ fn snapshot() -> Result<Snapshot, Failure> {
                     "engine",
                     status::FAILED,
                     "Groves cannot reach Podman; `groves doctor` says why",
-                ))
+                ));
             }
             Readiness::Starting | Readiness::Other(_) => {
                 // A store that cannot be read keeps the service from ever becoming ready.
@@ -190,11 +190,7 @@ fn row_json(row: &SnapshotRow) -> Value {
 }
 
 fn yes(default: bool) -> &'static str {
-    if default {
-        "yes"
-    } else {
-        "-"
-    }
+    if default { "yes" } else { "-" }
 }
 
 fn table(rows: &[SnapshotRow]) -> String {

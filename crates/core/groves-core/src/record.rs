@@ -6,9 +6,9 @@
 //! from a record: it never replaces a grove, and an adopted Distrobox box has no record.
 
 use crate::definition::{Definition, Options};
-use groves_kernel::rebuild::{self, Refusal, Taken, Wanted, SETTINGS_VERSION};
 use groves_kernel::GroveId;
-use serde_json::{json, Value};
+use groves_kernel::rebuild::{self, Refusal, SETTINGS_VERSION, Taken, Wanted};
+use serde_json::{Value, json};
 
 /// One grove as a record.
 #[derive(Clone, Debug, PartialEq, Eq)]

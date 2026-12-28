@@ -2,7 +2,7 @@
 //! with a scripted Podman is held to (`groves-host`'s `tests/service.rs`), and the cases only the
 //! fake can reach (creation, cancellation, the default).
 
-use groves_core::conformance::{self, JobsEnv, StartScript, JOBS_TRACE};
+use groves_core::conformance::{self, JOBS_TRACE, JobsEnv, StartScript};
 use groves_core::fake::{Effect, FakeGroves};
 use groves_core::jobs::{self, Outcome, Pace, Readiness, Selection, Unknown, Waited};
 use groves_core::port::{GroveJobs, GroveState, PortError, Row};

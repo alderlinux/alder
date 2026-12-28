@@ -23,7 +23,7 @@ alder-settings-model = { path = "../model" }
 alder-apps = { path = "../../../crates/alder-apps" }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 alder-ui = { path = "../../../crates/alder-ui" }
 alder-view = { path = "../../../crates/alder-view" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
@@ -31,4 +31,4 @@ alder-config = { path = "../../../crates/alder-config" }
 alder-config-gio = { path = "../../../crates/alder-config-gio" }
 alder-system = { path = "../../../crates/alder-system" }
 alder-shell-model = { path = "../../../crates/alder-shell-model" }
-libadwaita = { version = "0.9", features = ["v1_5"] }
+libadwaita.workspace = true

@@ -17,9 +17,9 @@ pub mod ids;
 pub mod lifecycle;
 pub mod rebuild;
 
-pub use actions::{offered, Actions};
+pub use actions::{Actions, offered};
 pub use ids::{GroveId, GroveName, IdError, ImageDigest, ImageRef};
 pub use lifecycle::{
-    step, Cause, Command, DeletePermit, Event, Operation, Origin, Rejected, ResetPermit, State,
-    Transition,
+    Cause, Command, DeletePermit, Event, Operation, Origin, Rejected, ResetPermit, State,
+    Transition, step,
 };

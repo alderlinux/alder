@@ -14,7 +14,7 @@
 
 mod common;
 
-use common::{Podman, GROVE};
+use common::{GROVE, Podman};
 use gio::prelude::*;
 use groves_client::GroveClient;
 use groves_core::location::Roots;
@@ -676,7 +676,7 @@ fn two_clients_starting_a_managed_grove_make_one_start_of_one_container_by_id() 
 // that joins the same job, the `Changed` signal, and a service that does not serve version 4.
 
 use groves_client::ContextPace;
-use groves_core::conformance::{self, JobsEnv, StartScript, JOBS_TRACE};
+use groves_core::conformance::{self, JOBS_TRACE, JobsEnv, StartScript};
 use groves_core::jobs::{self, Outcome, Selection, Waited};
 use groves_core::port::GroveJobs;
 use std::cell::RefCell;
@@ -796,8 +796,8 @@ fn two_clients_inner() {
 fn a_service_that_does_not_serve_version_four_is_unavailable_for_jobs_and_never_a_legacy_write() {
     use groves_host::bridge::Served;
     use groves_host::iface::{Fault, WINDOW_VERSION};
-    use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
     let s = Session::new("jobs-v3", false, &[]);
     // What the window serves while it is the live writer: version 3, the jobs methods absent.
     // It lives on a thread and a main context of its own, as a service does.

@@ -8,11 +8,11 @@ use groves_engine::{Engine, EngineError, Paths};
 use groves_kernel::{Command, Event, State};
 use groves_podman::Error as PodmanError;
 use groves_service::roster::{self, Grove};
-use groves_service::{jobs, snapshot, Outcome};
+use groves_service::{Outcome, jobs, snapshot};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -139,12 +139,13 @@ fn it_connects_refreshes_and_reconciles_without_a_toolkit() {
     let rows = snapshot::entries(&groves, None);
     assert_eq!(rows.first().map(|r| r.state), Some("running"));
     assert_eq!(snapshot::announcements(&[], &rows).len(), 2);
-    assert!(fake
-        .seen
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|l| l.contains("/containers/json")));
+    assert!(
+        fake.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|l| l.contains("/containers/json"))
+    );
 }
 
 #[test]
@@ -158,12 +159,13 @@ fn a_stop_is_decided_by_the_machine_and_carried_out_by_a_job() {
     jobs::stop(engine, tx, "groves-fixture".into());
     // The stop worked: no toast, and the picture is asked to refresh.
     assert!(matches!(next(&rx), Outcome::PodmanChanged));
-    assert!(fake
-        .seen
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|l| l.starts_with("POST") && l.contains("/stop")));
+    assert!(
+        fake.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|l| l.starts_with("POST") && l.contains("/stop"))
+    );
 }
 
 #[test]

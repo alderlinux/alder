@@ -1,9 +1,9 @@
 use groves_core::curated::CURATED;
-use groves_core::definition::{Definition, DefinitionFile, Options, LABEL_ID};
+use groves_core::definition::{Definition, DefinitionFile, LABEL_ID, Options};
 use groves_core::reconcile::reconcile;
-use groves_core::spec::{container_spec, HostContext, RootDir};
+use groves_core::spec::{HostContext, RootDir, container_spec};
 use groves_core::stats::cpu_tenths_percent;
-use groves_core::wire::{ContainerStats, ContainerSummary, KeepId, SemVer, KEEP_ID_SIZE_SINCE};
+use groves_core::wire::{ContainerStats, ContainerSummary, KEEP_ID_SIZE_SINCE, KeepId, SemVer};
 use groves_core::{format, kernel::*};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -61,14 +61,16 @@ fn summary(name: &str, state: &str, distrobox: bool) -> ContainerSummary {
 fn spec_own_home_and_projects() {
     let s = container_spec(&def("rust", true), &host());
     assert_eq!(s.env["HOME"], "/home/user/Groves/rust");
-    assert!(s
-        .mounts
-        .iter()
-        .any(|m| m.destination == "/home/user/Groves/rust/Projects"));
-    assert!(!s
-        .mounts
-        .iter()
-        .any(|m| m.source == "/home/user" && m.destination == "/home/user"));
+    assert!(
+        s.mounts
+            .iter()
+            .any(|m| m.destination == "/home/user/Groves/rust/Projects")
+    );
+    assert!(
+        !s.mounts
+            .iter()
+            .any(|m| m.source == "/home/user" && m.destination == "/home/user")
+    );
     assert_eq!(s.labels["manager"], "distrobox");
     assert_eq!(s.entrypoint, vec!["/usr/bin/entrypoint"]);
     assert!(s.privileged && s.pids_limit == -1);
@@ -92,10 +94,11 @@ fn spec_plain_keep_id_for_old_podman() {
 #[test]
 fn spec_shared_home_mounts_host_home() {
     let s = container_spec(&def("box", false), &host());
-    assert!(s
-        .mounts
-        .iter()
-        .any(|m| m.source == "/home/user" && m.destination == "/home/user"));
+    assert!(
+        s.mounts
+            .iter()
+            .any(|m| m.source == "/home/user" && m.destination == "/home/user")
+    );
     assert_eq!(s.env["HOME"], "/home/user");
     assert!(!s.env.contains_key("DISTROBOX_HOST_HOME"));
 }
@@ -248,7 +251,10 @@ fn terminal_choice_prefers_ghostty_then_xdg_then_table() {
 #[test]
 fn vscode_uri_hex_encodes_the_container() {
     let u = groves_core::launch::vscode_folder_uri("rust", "/home/user/Projects");
-    assert_eq!(u, "vscode-remote://attached-container+7b22636f6e7461696e65724e616d65223a2272757374227d/home/user/Projects");
+    assert_eq!(
+        u,
+        "vscode-remote://attached-container+7b22636f6e7461696e65724e616d65223a2272757374227d/home/user/Projects"
+    );
 }
 
 #[test]
@@ -296,10 +302,10 @@ fn update_outputs_are_parsed() {
 // ---- history, limits, series ----------------------------------------------
 
 mod detail {
-    use groves_core::history::{civil_from_days, parse_log, render_line, when, Entry, Kind, KEEP};
+    use groves_core::history::{Entry, KEEP, Kind, civil_from_days, parse_log, render_line, when};
     use groves_core::limits::{
-        can_update, needs_warning, parse_memory_current, submit, update_body, validate, Refused,
-        Submitted, Warning, MIN_MEMORY,
+        MIN_MEMORY, Refused, Submitted, Warning, can_update, needs_warning, parse_memory_current,
+        submit, update_body, validate,
     };
     use groves_core::wire::SemVer;
     use proptest::prelude::*;
@@ -399,10 +405,12 @@ mod detail {
         assert!(text.starts_with("This grove is using 1.2 GB. A "), "{text}");
         assert!(text.ends_with(" limit will stop it."), "{text}");
         assert!(text.contains("MB"), "{text}");
-        assert!(needs_warning(true, None, Some(1 << 30))
-            .unwrap()
-            .message()
-            .contains("could not read"));
+        assert!(
+            needs_warning(true, None, Some(1 << 30))
+                .unwrap()
+                .message()
+                .contains("could not read")
+        );
     }
 
     #[test]
@@ -566,10 +574,10 @@ mod export {
             ),
             ("rust", "org.kde.hotspot", "Hotspot")
         );
-        assert!(parse_exported(
-            &entry.replace("X-Groves-App=org.kde.hotspot", "X-Groves-App=../../x")
-        )
-        .is_none());
+        assert!(
+            parse_exported(&entry.replace("X-Groves-App=org.kde.hotspot", "X-Groves-App=../../x"))
+                .is_none()
+        );
         // Something Groves did not write is never taken for its own.
         assert!(parse_exported(&FILE.replace("Hotspot", "Hotspot (on rust)")).is_none());
     }
@@ -724,8 +732,8 @@ mod diagnosis {
 
 mod card_readings {
     use super::*;
-    use groves_core::stats::{memory, Memory, MemoryLimit};
-    use groves_core::view::{card, cpu_limit, memory_limit, CardInput, Disk, Middle, Updates};
+    use groves_core::stats::{Memory, MemoryLimit, memory};
+    use groves_core::view::{CardInput, Disk, Middle, Updates, card, cpu_limit, memory_limit};
     use std::num::NonZeroU32;
 
     proptest! {

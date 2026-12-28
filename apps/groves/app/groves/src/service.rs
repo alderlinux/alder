@@ -110,7 +110,7 @@ fn ready_snapshot(client: &GroveClient) -> Result<jobs::Snapshot, Stop> {
                 return Err(Stop::new(
                     status::UNAVAILABLE,
                     format!("Groves cannot reach Podman: {why}"),
-                ))
+                ));
             }
             Readiness::Starting | Readiness::Other(_) => {
                 if began.elapsed() >= jobs::COLD {
@@ -165,13 +165,13 @@ pub fn start(name: &str, expect: Option<&str>) -> Result<Ready, Stop> {
             format!("{name} has no container to enter; open Groves to look at it"),
         )
     })?;
-    if let Some(expected) = &expected {
-        if expected != &pin {
-            return Err(Stop::new(
-                status::REFUSED,
-                format!("{name} is not the grove that was selected: it was replaced"),
-            ));
-        }
+    if let Some(expected) = &expected
+        && expected != &pin
+    {
+        return Err(Stop::new(
+            status::REFUSED,
+            format!("{name} is not the grove that was selected: it was replaced"),
+        ));
     }
     let target = Selection {
         name: grove.clone(),
@@ -184,16 +184,16 @@ pub fn start(name: &str, expect: Option<&str>) -> Result<Ready, Stop> {
             return Err(Stop::new(
                 status::FAILED,
                 format!("could not start {name} ({step}): {message}"),
-            ))
+            ));
         }
         Waited::Outcome(Outcome::Cancelled) => {
-            return Err(Stop::new(status::CANCELLED, "the start was cancelled"))
+            return Err(Stop::new(status::CANCELLED, "the start was cancelled"));
         }
         Waited::Outcome(Outcome::Other(word)) => {
             return Err(Stop::new(
                 status::FAILED,
                 format!("the start ended: {word}"),
-            ))
+            ));
         }
         Waited::Unknown(why) => {
             return Err(Stop::new(
@@ -202,7 +202,7 @@ pub fn start(name: &str, expect: Option<&str>) -> Result<Ready, Stop> {
                     "the outcome of starting {name} is not known: {}",
                     unknown(&why)
                 ),
-            ))
+            ));
         }
     }
     // Delivery: the grove is the one that was selected, and it is running now.

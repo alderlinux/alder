@@ -19,4 +19,4 @@ alder-view = { path = "../alder-view" }
 groves-core = { path = "../core/groves-core" }
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

@@ -352,10 +352,10 @@ fn race_catches_independent_entry_optimistic_completion_and_name_only_feedback()
         step(state, event)
     }));
     assert!(!passes(|state, mut event| {
-        if let Event::Reply(key, _) = &mut event {
-            if key.target.name == target().name {
-                key.target = target();
-            }
+        if let Event::Reply(key, _) = &mut event
+            && key.target.name == target().name
+        {
+            key.target = target();
         }
         step(state, event)
     }));

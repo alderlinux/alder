@@ -12,5 +12,5 @@ tier = "edge"
 layer = "tools"
 
 [dependencies]
-gio = "0.22"
-glib = "0.22"
+gio.workspace = true
+glib.workspace = true

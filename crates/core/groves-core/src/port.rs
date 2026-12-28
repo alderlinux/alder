@@ -21,7 +21,7 @@
 //!   [`crate::location::locate`]. After this merges, a change to a signature
 //!   is a new issue.
 
-use crate::curated::{identify, Tile};
+use crate::curated::{Tile, identify};
 use groves_kernel::{GroveName, ImageRef};
 use std::any::Any;
 use std::num::{NonZeroU32, NonZeroU64};

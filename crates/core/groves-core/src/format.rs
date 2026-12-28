@@ -1,8 +1,8 @@
 //! Words and numbers for cards. The rule is `alder_domain::quantity` (one for every app); these
 //! are the Groves-shaped entry points, one call each.
 
-use alder_domain::quantity::{self, Form, Percent, Timestamp};
 use alder_domain::Bytes;
+use alder_domain::quantity::{self, Form, Percent, Timestamp};
 
 /// Bytes as the mockups write them: `6.8 GB`, `212 MB`. See `alder_domain::quantity`.
 #[must_use]

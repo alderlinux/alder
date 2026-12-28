@@ -701,12 +701,12 @@ impl Board {
 
     /// A step of a job: each new one counts as a measured step.
     pub fn progress(&mut self, serial: u64, step: &str, detail: &str) {
-        if let Some(v) = self.get(serial) {
-            if v.step != step || v.detail != detail {
-                v.done = v.done.saturating_add(1);
-                step.clone_into(&mut v.step);
-                detail.clone_into(&mut v.detail);
-            }
+        if let Some(v) = self.get(serial)
+            && (v.step != step || v.detail != detail)
+        {
+            v.done = v.done.saturating_add(1);
+            step.clone_into(&mut v.step);
+            detail.clone_into(&mut v.detail);
         }
     }
 
@@ -855,10 +855,11 @@ impl View {
     /// Take a snapshot. `false` when it was stale (an older revision from the same owner) and
     /// dropped.
     pub fn apply(&mut self, snapshot: Snapshot) -> bool {
-        if let Some(held) = &self.held {
-            if held.epoch == snapshot.epoch && snapshot.revision < held.revision {
-                return false;
-            }
+        if let Some(held) = &self.held
+            && held.epoch == snapshot.epoch
+            && snapshot.revision < held.revision
+        {
+            return false;
         }
         self.held = Some(snapshot);
         true

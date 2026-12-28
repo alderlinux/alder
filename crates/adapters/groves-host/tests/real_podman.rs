@@ -9,10 +9,10 @@
 //!   cargo test -p groves-host --test real_podman -- --ignored --nocapture
 //! ```
 
-use groves_core::jobs::{wire, JobHandle, Outcome, Readiness, Snapshot};
+use groves_core::jobs::{JobHandle, Outcome, Readiness, Snapshot, wire};
 use groves_host::host::{Config, Event, Host};
 use groves_host::iface::{Call, Reply};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 struct Rig {
@@ -132,11 +132,11 @@ fn a_real_grove_is_created_stopped_and_started_by_jobs_each_ended_by_a_reading()
     let end = Instant::now() + Duration::from_secs(600);
     while rig.snapshot().outcome(created.serial).is_none() {
         assert!(Instant::now() < end, "creation did not end");
-        if let Some(j) = rig.snapshot().job(created.serial) {
-            if seen_steps.last() != Some(&j.step) {
-                println!("create: {} / {} ({:?})", j.step, j.detail, j.phase);
-                seen_steps.push(j.step.clone());
-            }
+        if let Some(j) = rig.snapshot().job(created.serial)
+            && seen_steps.last() != Some(&j.step)
+        {
+            println!("create: {} / {} ({:?})", j.step, j.detail, j.phase);
+            seen_steps.push(j.step.clone());
         }
         rig.step();
     }
@@ -229,10 +229,11 @@ fn a_real_creation_cancelled_at_a_safe_step_leaves_nothing_behind() {
     // Ask as soon as the job is seen: a request, not a completion.
     assert!(rig.snapshot().job(h.serial).is_some_and(|j| j.cancellable));
     assert_eq!(rig.call(Call::Cancel(h.epoch, h.serial)), Ok(Reply::Unit));
-    assert!(rig
-        .snapshot()
-        .job(h.serial)
-        .is_some_and(|j| j.cancel_requested));
+    assert!(
+        rig.snapshot()
+            .job(h.serial)
+            .is_some_and(|j| j.cancel_requested)
+    );
     let outcome = rig.outcome(&h, 300);
     println!("cancel outcome: {outcome:?}");
     let listed = std::process::Command::new("podman")

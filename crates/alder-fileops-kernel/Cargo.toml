@@ -13,4 +13,4 @@ layer = "kernel"
 [dependencies]
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

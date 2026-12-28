@@ -131,40 +131,43 @@ pub fn locate(path: &Path, roots: &Roots) -> Location {
         return Location::System;
     };
     let groves = normalise(&roots.groves).unwrap_or_default();
-    if let Some(tail) = under(&parts, &groves) {
-        if let Some(name) = tail.first().and_then(|n| GroveName::parse(n).ok()) {
-            return Location::Grove {
-                name,
-                path: rest(tail, 1),
-            };
-        }
+    if let Some(tail) = under(&parts, &groves)
+        && let Some(name) = tail.first().and_then(|n| GroveName::parse(n).ok())
+    {
+        return Location::Grove {
+            name,
+            path: rest(tail, 1),
+        };
     }
     // /run/user/<uid>/gvfs/<mount>/...
-    if let [run, user, _uid, gvfs, mount, ..] = parts.as_slice() {
-        if run == "run" && user == "user" && gvfs == "gvfs" {
-            return Location::Network {
-                mount: mount.clone(),
-                path: rest(&parts, 5),
-            };
-        }
+    if let [run, user, _uid, gvfs, mount, ..] = parts.as_slice()
+        && run == "run"
+        && user == "user"
+        && gvfs == "gvfs"
+    {
+        return Location::Network {
+            mount: mount.clone(),
+            path: rest(&parts, 5),
+        };
     }
     // /run/media/<user>/<label>/...
-    if let [run, media, _user, label, ..] = parts.as_slice() {
-        if run == "run" && media == "media" {
-            return Location::Device {
-                label: label.clone(),
-                path: rest(&parts, 4),
-            };
-        }
+    if let [run, media, _user, label, ..] = parts.as_slice()
+        && run == "run"
+        && media == "media"
+    {
+        return Location::Device {
+            label: label.clone(),
+            path: rest(&parts, 4),
+        };
     }
     // /media/<label>/... and /mnt/<label>/...
-    if let [top, label, ..] = parts.as_slice() {
-        if top == "media" || top == "mnt" {
-            return Location::Device {
-                label: label.clone(),
-                path: rest(&parts, 2),
-            };
-        }
+    if let [top, label, ..] = parts.as_slice()
+        && (top == "media" || top == "mnt")
+    {
+        return Location::Device {
+            label: label.clone(),
+            path: rest(&parts, 2),
+        };
     }
     let home = normalise(&roots.home).unwrap_or_default();
     if let Some(tail) = under(&parts, &home) {

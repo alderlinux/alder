@@ -12,8 +12,8 @@ layer = "adapter"
 
 [dependencies]
 alder-backup = { path = "../alder-backup" }
-gio = "0.22"
-glib = "0.22"
+gio.workspace = true
+glib.workspace = true
 
 [dev-dependencies]
 alder-fileops = { path = "../alder-fileops" }

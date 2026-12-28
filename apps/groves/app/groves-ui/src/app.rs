@@ -5,12 +5,12 @@ use crate::{dialogs, style, widgets, worker};
 use groves_core::definition::{Definition, Options};
 use groves_core::history::{Entry, Kind};
 use groves_core::stats::{Memory, MemoryLimit};
-use groves_core::view::{card, CardView};
+use groves_core::view::{CardView, card};
 use groves_core::wire::{ContainerStats, ContainerSummary};
 use groves_engine::{Engine, Snapshot};
 use groves_kernel::{
-    step, Cause, Command, DeletePermit, Event, GroveId, GroveName, ImageRef, ResetPermit, State,
-    Transition,
+    Cause, Command, DeletePermit, Event, GroveId, GroveName, ImageRef, ResetPermit, State,
+    Transition, step,
 };
 use groves_service::roster;
 use relm4::adw::prelude::*;
@@ -377,10 +377,10 @@ impl SimpleComponent for App {
             stop: Arc::new(AtomicBool::new(false)),
         };
         let mut model = model;
-        if fixture().is_none() {
-            if let Some(lock) = crate::dbus::lock() {
-                model.host.attach(sender.input_sender(), lock);
-            }
+        if fixture().is_none()
+            && let Some(lock) = crate::dbus::lock()
+        {
+            model.host.attach(sender.input_sender(), lock);
         }
         if let Some(which) = fixture() {
             model.connection = Connection::Fixture;
@@ -670,39 +670,38 @@ impl App {
             }
             Msg::Show(p) => self.page = p,
             Msg::ActNamed(spec) => {
-                if let Some((name, act)) = spec.split_once(':') {
-                    if let Some(id) = self
+                if let Some((name, act)) = spec.split_once(':')
+                    && let Some(id) = self
                         .groves
                         .iter()
                         .find(|g| g.def.name.as_str() == name)
                         .map(|g| g.def.id.clone())
-                    {
-                        match act {
-                            "update" => sender.input(Msg::Update(id)),
-                            "stop" => sender.input(Msg::Stop(id)),
-                            "start" => sender.input(Msg::Start(id)),
-                            "delete" => sender.input(Msg::AskDelete(id)),
-                            "confirmdelete" => sender.input(Msg::ConfirmDelete(id, false)),
-                            "terminal" => sender.input(Msg::OpenTerminal(id)),
-                            "limits" => sender.input(Msg::AskLimits(id)),
-                            "export" => sender.input(Msg::AskExport(id)),
-                            "reset" => sender.input(Msg::AskReset(id)),
-                            // Development aid: export XTerm and the git command.
-                            "exportdemo" => {
-                                if let Some(e) = self.engine() {
-                                    let (n, t) = (name.to_owned(), tx.clone());
-                                    std::thread::spawn(move || {
-                                        let apps = e.list_apps(&n).unwrap_or_default();
-                                        let pick: Vec<_> = apps
-                                            .into_iter()
-                                            .filter(|a| a.id == "debian-xterm")
-                                            .collect();
-                                        worker::export(e, t, id, n, pick, Some("git".into()));
-                                    });
-                                }
+                {
+                    match act {
+                        "update" => sender.input(Msg::Update(id)),
+                        "stop" => sender.input(Msg::Stop(id)),
+                        "start" => sender.input(Msg::Start(id)),
+                        "delete" => sender.input(Msg::AskDelete(id)),
+                        "confirmdelete" => sender.input(Msg::ConfirmDelete(id, false)),
+                        "terminal" => sender.input(Msg::OpenTerminal(id)),
+                        "limits" => sender.input(Msg::AskLimits(id)),
+                        "export" => sender.input(Msg::AskExport(id)),
+                        "reset" => sender.input(Msg::AskReset(id)),
+                        // Development aid: export XTerm and the git command.
+                        "exportdemo" => {
+                            if let Some(e) = self.engine() {
+                                let (n, t) = (name.to_owned(), tx.clone());
+                                std::thread::spawn(move || {
+                                    let apps = e.list_apps(&n).unwrap_or_default();
+                                    let pick: Vec<_> = apps
+                                        .into_iter()
+                                        .filter(|a| a.id == "debian-xterm")
+                                        .collect();
+                                    worker::export(e, t, id, n, pick, Some("git".into()));
+                                });
                             }
-                            _ => {}
                         }
+                        _ => {}
                     }
                 }
             }
@@ -970,18 +969,17 @@ impl App {
             Msg::OpenHome(id) => {
                 if let (Some(e), Some(g)) =
                     (self.engine(), self.groves.iter().find(|g| g.def.id == id))
+                    && let Some((mut subject, roots)) = open_subject(g, &e)
                 {
-                    if let Some((mut subject, roots)) = open_subject(g, &e) {
-                        // The grove's home itself, not its Projects folder.
-                        subject.folder = groves_core::spec::grove_home(&g.def, &e.host).into();
-                        worker::launch(
-                            sender.input_sender().clone(),
-                            crate::open::Job::Files,
-                            subject,
-                            roots,
-                            alder_ui::activation_token(),
-                        );
-                    }
+                    // The grove's home itself, not its Projects folder.
+                    subject.folder = groves_core::spec::grove_home(&g.def, &e.host).into();
+                    worker::launch(
+                        sender.input_sender().clone(),
+                        crate::open::Job::Files,
+                        subject,
+                        roots,
+                        alder_ui::activation_token(),
+                    );
                 }
             }
             Msg::HostChanged => self.host_changed(&sender),
@@ -1046,10 +1044,10 @@ impl App {
                 }
             }
             Msg::Progress(id, a, b) => {
-                if let Some(i) = self.index(&id) {
-                    if let Some(g) = self.groves.get_mut(i) {
-                        g.progress = Some((a, b));
-                    }
+                if let Some(i) = self.index(&id)
+                    && let Some(g) = self.groves.get_mut(i)
+                {
+                    g.progress = Some((a, b));
                 }
             }
             Msg::CreateDone(id, result) => {
@@ -1138,10 +1136,8 @@ impl App {
                             "{name} is up to date. {n} packages updated in {} s.",
                             took.as_secs()
                         ));
-                        if was_stopped {
-                            if let Some(e) = self.engine() {
-                                worker::stop_after_update(e, name);
-                            }
+                        if was_stopped && let Some(e) = self.engine() {
+                            worker::stop_after_update(e, name);
                         }
                     }
                     Err(e) => self.do_event(&id, Event::Failed(Cause(e)), &sender),
@@ -1252,21 +1248,21 @@ impl App {
             self.defs_to_save(),
             sender.input_sender().clone(),
         );
-        if let Some(i) = self.index(&id) {
-            if let Some(g) = self.groves.get_mut(i) {
-                // Drive the machine from "absent" for the first transition.
-                if let Ok(Transition { state: Some(s), .. }) = step(None, Event::Create) {
-                    g.state = s;
-                }
-                g.cancel.store(false, Ordering::Relaxed);
-                worker::create(
-                    engine,
-                    sender.input_sender().clone(),
-                    def,
-                    g.cancel.clone(),
-                    false,
-                );
+        if let Some(i) = self.index(&id)
+            && let Some(g) = self.groves.get_mut(i)
+        {
+            // Drive the machine from "absent" for the first transition.
+            if let Ok(Transition { state: Some(s), .. }) = step(None, Event::Create) {
+                g.state = s;
             }
+            g.cancel.store(false, Ordering::Relaxed);
+            worker::create(
+                engine,
+                sender.input_sender().clone(),
+                def,
+                g.cancel.clone(),
+                false,
+            );
         }
     }
 }
@@ -1513,12 +1509,12 @@ fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App
             let paintable = gtk::WidgetPaintable::new(Some(&target));
             let snapshot = gtk::Snapshot::new();
             paintable.snapshot(&snapshot, f64::from(w), f64::from(h));
-            if let (Some(node), Some(native)) = (snapshot.to_node(), target.native()) {
-                if let Some(renderer) = native.renderer() {
-                    let texture = renderer.render_texture(node, None);
-                    if texture.save_to_png(&path).is_err() {
-                        tracing::warn!("could not write {path}");
-                    }
+            if let (Some(node), Some(native)) = (snapshot.to_node(), target.native())
+                && let Some(renderer) = native.renderer()
+            {
+                let texture = renderer.render_texture(node, None);
+                if texture.save_to_png(&path).is_err() {
+                    tracing::warn!("could not write {path}");
                 }
             }
             if last {

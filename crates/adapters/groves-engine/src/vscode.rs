@@ -368,9 +368,10 @@ mod tests {
                 &mut |_| Err("offline".into()),
             )
             .expect_err("fails");
-        assert!(err
-            .to_string()
-            .contains("Could not install the extension: offline"));
+        assert!(
+            err.to_string()
+                .contains("Could not install the extension: offline")
+        );
         std::fs::remove_dir_all(root).ok();
     }
 }

@@ -2,7 +2,7 @@
 
 use groves_core::conformance;
 use groves_core::fake::FakeGroves;
-use groves_core::location::{from_inside, inside, locate, Location, Roots};
+use groves_core::location::{Location, Roots, from_inside, inside, locate};
 use groves_core::port::{Change, GroveState, Groves, PortError, Row};
 use groves_kernel::GroveName;
 use proptest::prelude::*;

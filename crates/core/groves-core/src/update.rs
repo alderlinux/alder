@@ -45,10 +45,14 @@ impl PackageManager {
     #[must_use]
     pub fn check_script(self) -> &'static str {
         match self {
-            Self::Apt => "apt-get update -qq >/dev/null 2>&1; apt-get -s -o Debug::NoLocking=1 upgrade",
+            Self::Apt => {
+                "apt-get update -qq >/dev/null 2>&1; apt-get -s -o Debug::NoLocking=1 upgrade"
+            }
             Self::Dnf => "dnf -q check-update --refresh; true",
             Self::Pacman => "pacman -Sy >/dev/null 2>&1; pacman -Qu; true",
-            Self::Zypper => "zypper -q --non-interactive refresh >/dev/null 2>&1; zypper -q --non-interactive list-updates; true",
+            Self::Zypper => {
+                "zypper -q --non-interactive refresh >/dev/null 2>&1; zypper -q --non-interactive list-updates; true"
+            }
             Self::Apk => "apk update >/dev/null 2>&1; apk version -l '<'",
         }
     }

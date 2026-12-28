@@ -6,14 +6,14 @@
 
 mod common;
 
-use common::{Podman, GROVE};
+use common::{GROVE, Podman};
 use groves_core::jobs::{
-    wire, Availability, JobHandle, Operation, Outcome, Phase, Readiness, Snapshot,
+    Availability, JobHandle, Operation, Outcome, Phase, Readiness, Snapshot, wire,
 };
 use groves_host::host::{Config, Event, Host, Link};
 use groves_host::iface::{Call, Fault, Reply};
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 struct Rig {

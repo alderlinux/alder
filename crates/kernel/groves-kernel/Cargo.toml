@@ -2,7 +2,7 @@
 name = "groves-kernel"
 description = "Groves kernel: nominal types and the grove lifecycle machine, pure and toolkit-free"
 version = "0.1.1"
-edition = "2021"
+edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -12,7 +12,7 @@ publish = false
 [dependencies]
 
 [dev-dependencies]
-proptest = { version = "1", default-features = false, features = ["std"] }
+proptest.workspace = true
 
 [package.metadata.tauten]
 tier = "kernel"

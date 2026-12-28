@@ -1,19 +1,17 @@
 ---
 rfc: "2026-12-27-monorepo-consolidation-and-ui-parity"
 title: "Monorepo consolidation and alder-ui parity for the fixed core app suite"
-status: draft
-implementation: not-started
+status: accepted
+implementation: in-progress
 authors:
   - Gemini
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-28
 issue: https://github.com/alderlinux/alder/issues/1515
 milestone: "Apps: Foundation"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: confirm migrating Groves off Relm4 onto raw gtk4-rs + alder-ui to unify all seven apps (question 1)"
-  - "Owner: confirm keeping crates/ flat (libraries only) and moving Ring 4 binaries to shell/ and services/ instead of #340's ring subdirectories (question 2)"
+blocked_on: []
 ---
 
 # RFC: Monorepo consolidation and alder-ui parity for the fixed core app suite
@@ -127,3 +125,4 @@ Rollout order (independently shippable PRs):
 ## Decision log
 
 2026-12-27: Carbon monorepo topology audit completed under owner's fixed-app-scope, functionality-first direction. Drafted for owner review and acceptance.
+2026-12-28: Accepted by owner and prioritized ahead of feature/hardening lanes so new work lands directly in the consolidated layout (`crates/` flat libraries + `shell/` + `services/` + `apps/`, Groves migrated off Relm4 onto `gtk4-rs` + `alder-ui`). Implementation started (`#1533` → `#1531` → `#1532` → `#1530`).

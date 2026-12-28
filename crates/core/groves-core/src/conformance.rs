@@ -11,11 +11,7 @@ use groves_kernel::GroveName;
 use std::path::Path;
 
 fn check(ok: bool, what: &str) -> Result<(), String> {
-    if ok {
-        Ok(())
-    } else {
-        Err(what.to_owned())
-    }
+    if ok { Ok(()) } else { Err(what.to_owned()) }
 }
 
 /// What every implementation promises, whatever groves exist.

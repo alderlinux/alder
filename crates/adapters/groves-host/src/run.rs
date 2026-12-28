@@ -122,17 +122,15 @@ impl Service {
         // Whatever a snapshot shows, a job's step included, advances its revision.
         let revision = self.host.borrow_mut().snapshot(Instant::now()).revision.0;
         let advanced = self.revision.replace(revision) != revision;
-        if advanced {
-            if let Some(served) = self.served.borrow().as_ref() {
-                served.announce_revision(revision);
-            }
+        if advanced && let Some(served) = self.served.borrow().as_ref() {
+            served.announce_revision(revision);
         }
         let working = self.host.borrow().working();
         let busy_changed = self.working.replace(working) != working;
-        if before != now || advanced || busy_changed {
-            if let Some(hooks) = &self.hooks {
-                (hooks.changed)();
-            }
+        if (before != now || advanced || busy_changed)
+            && let Some(hooks) = &self.hooks
+        {
+            (hooks.changed)();
         }
     }
 

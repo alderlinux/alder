@@ -3,20 +3,20 @@
 //! machine; [`merge`] reconciles with a Podman snapshot. Both decide nothing themselves: the
 //! kernel's `step` and the core's reconciliation do, and jobs carry out the commands.
 
-use crate::{jobs, Sink};
+use crate::{Sink, jobs};
 use alder_proc::series::{Range, Series};
 use groves_core::definition::Definition;
 use groves_core::history::{Entry, Kind};
-use groves_core::reconcile::{initial_state, sync_event, Reconciled};
-use groves_core::stats::{cpu_tenths_percent, memory, Memory};
+use groves_core::reconcile::{Reconciled, initial_state, sync_event};
+use groves_core::stats::{Memory, cpu_tenths_percent, memory};
 use groves_core::view::{CardInput, Disk, Updates};
 use groves_core::wire::{ContainerInspect, ContainerStats, ContainerSummary};
 use groves_engine::Engine;
-use groves_kernel::{step, Command, Event, GroveId, State};
+use groves_kernel::{Command, Event, GroveId, State, step};
 use groves_podman::HostInfo;
 use std::num::NonZeroU32;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 /// One grove as the service knows it.
@@ -270,10 +270,10 @@ pub fn record(groves: &mut [Grove], engine: Option<&Engine>, id: &GroveId, kind:
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let entry = Entry { at, kind };
-    if let Some(engine) = engine {
-        if let Err(e) = groves_engine::append_history(&engine.paths, id.as_str(), &entry) {
-            tracing::warn!("could not write the history: {e}");
-        }
+    if let Some(engine) = engine
+        && let Err(e) = groves_engine::append_history(&engine.paths, id.as_str(), &entry)
+    {
+        tracing::warn!("could not write the history: {e}");
     }
     if let Some(g) = groves.iter_mut().find(|g| &g.def.id == id) {
         g.history.insert(0, entry);
@@ -312,10 +312,10 @@ pub fn merge(
                 );
                 if !busy {
                     if let Some(e) = sync_event(&g.state, g.container.as_ref()) {
-                        if let Ok(t) = step(Some(&g.state), e) {
-                            if let Some(s) = t.state {
-                                g.state = s;
-                            }
+                        if let Ok(t) = step(Some(&g.state), e)
+                            && let Some(s) = t.state
+                        {
+                            g.state = s;
                         }
                     } else if matches!(g.state, State::ImageMissing) && g.container.is_some() {
                         // The container came back by other means: take it as observed.

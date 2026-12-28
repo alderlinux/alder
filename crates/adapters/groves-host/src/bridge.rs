@@ -84,10 +84,10 @@ impl Served {
 
     /// Take the object off the connection. No further call reaches the closure.
     pub fn withdraw(&mut self) {
-        if let Some(id) = self.id.take() {
-            if let Err(e) = self.connection.unregister_object(id) {
-                tracing::warn!("could not withdraw {}: {e}", iface::INTERFACE);
-            }
+        if let Some(id) = self.id.take()
+            && let Err(e) = self.connection.unregister_object(id)
+        {
+            tracing::warn!("could not withdraw {}: {e}", iface::INTERFACE);
         }
     }
 }

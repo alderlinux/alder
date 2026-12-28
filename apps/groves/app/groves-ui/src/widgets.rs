@@ -9,7 +9,7 @@ use alder_view::{
 };
 use groves_core::curated::Tile;
 use groves_core::format;
-use groves_core::view::{cpu_limit, memory_limit, Block, CardView, Middle, Pill, Stat, Tone};
+use groves_core::view::{Block, CardView, Middle, Pill, Stat, Tone, cpu_limit, memory_limit};
 use groves_kernel::{GroveId, State};
 use relm4::adw::prelude::*;
 use relm4::prelude::*;
@@ -1017,7 +1017,10 @@ fn first_run(sender: &ComponentSender<App>) -> gtk::Widget {
         l
     };
     col.append(&centered("Create your first grove", "groves-hero"));
-    let sentence = centered("A grove is its own Linux, such as Ubuntu, Fedora or Arch, with its own packages and tools.", "groves-intro");
+    let sentence = centered(
+        "A grove is its own Linux, such as Ubuntu, Fedora or Arch, with its own packages and tools.",
+        "groves-intro",
+    );
     col.append(
         &adw::Clamp::builder()
             .child(&sentence)
@@ -1415,10 +1418,10 @@ fn detail_page(
             "An existing Distrobox box, adopted as it is and never changed",
         ));
     }
-    if let Some(c) = &g.container {
-        if let Some(date) = c.created.get(..10) {
-            details.add(&kv("Created", date));
-        }
+    if let Some(c) = &g.container
+        && let Some(date) = c.created.get(..10)
+    {
+        details.add(&kv("Created", date));
     }
     let tabs = adw::SwitchRow::builder()
         .title("Open new terminal tabs here")
@@ -1898,10 +1901,10 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                 }
             }
             Screen::Detail(id, _) => {
-                if let Some(ex) = &r.extras {
-                    if let Some(g) = app.groves.iter().find(|g| &g.def.id == id) {
-                        refresh_extras(app, g, ex);
-                    }
+                if let Some(ex) = &r.extras
+                    && let Some(g) = app.groves.iter().find(|g| &g.def.id == id)
+                {
+                    refresh_extras(app, g, ex);
                 }
                 if let (Some((_, d)), Some((_, v))) =
                     (r.detail.as_mut(), all_cards.iter().find(|(i, _)| i == id))
@@ -2042,20 +2045,20 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
     }
 
     // Toast.
-    if let Some(t) = &app.toast {
-        if app.toast_seq != r.toast_seq {
-            r.toast_seq = app.toast_seq;
-            while let Some(old) = ui.toasts.first_child() {
-                ui.toasts.remove(&old);
-            }
-            let view = Toast {
-                text: Text::new(t.as_str()),
-                tone: alder_view::Tone::Neutral,
-                undo: None,
-            };
-            ui.toasts
-                .append(&alder_ui::widgets::toast(&view, |_| {}, || {}));
+    if let Some(t) = &app.toast
+        && app.toast_seq != r.toast_seq
+    {
+        r.toast_seq = app.toast_seq;
+        while let Some(old) = ui.toasts.first_child() {
+            ui.toasts.remove(&old);
         }
+        let view = Toast {
+            text: Text::new(t.as_str()),
+            tone: alder_view::Tone::Neutral,
+            undo: None,
+        };
+        ui.toasts
+            .append(&alder_ui::widgets::toast(&view, |_| {}, || {}));
     }
 }
 
@@ -2147,11 +2150,11 @@ fn select_sidebar(list: &gtk::ListBox, page: &Page) {
     };
     let mut child = list.first_child();
     while let Some(c) = child {
-        if let Some(row) = c.downcast_ref::<gtk::ListBoxRow>() {
-            if row.widget_name() == want.as_str() {
-                list.select_row(Some(row));
-                return;
-            }
+        if let Some(row) = c.downcast_ref::<gtk::ListBoxRow>()
+            && row.widget_name() == want.as_str()
+        {
+            list.select_row(Some(row));
+            return;
         }
         child = c.next_sibling();
     }

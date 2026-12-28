@@ -14,9 +14,9 @@ layer = "adapter"
 [dependencies]
 alder-config = { path = "../alder-config" }
 alder-fileops = { path = "../alder-fileops" }
-gio = "0.22"
-glib = "0.22"
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+gio.workspace = true
+glib.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
+tempfile.workspace = true

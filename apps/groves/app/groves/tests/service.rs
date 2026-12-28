@@ -159,11 +159,13 @@ fn a_grove_is_rebuilt_from_its_record_over_its_home() {
                 .into_iter()
                 .find(|r| r.name == name)
         });
-        assert!(client
-            .leave_out()
-            .unwrap()
-            .iter()
-            .all(|p| !p.contains("Groves")));
+        assert!(
+            client
+                .leave_out()
+                .unwrap()
+                .iter()
+                .all(|p| !p.contains("Groves"))
+        );
         // Rebuilding a grove that exists is refused.
         assert_eq!(
             client.rebuild(&record),

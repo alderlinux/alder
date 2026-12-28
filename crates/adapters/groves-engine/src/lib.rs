@@ -18,7 +18,7 @@ mod vscode;
 
 pub use error::EngineError;
 pub use export::Export;
-pub use host::{gather_host, FlatpakMode};
+pub use host::{FlatpakMode, gather_host};
 pub use launch::{diagnose, enable_podman_socket, which};
 pub use ops::{Engine, Exec, Snapshot};
 pub use paths::Paths;

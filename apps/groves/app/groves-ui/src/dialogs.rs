@@ -1,9 +1,9 @@
 //! Dialogs. Each only collects a decision; the machine and the engine act on it.
 
 use crate::app::{App, CreateRequest, Msg};
-use groves_core::curated::{Distro, CURATED};
+use groves_core::curated::{CURATED, Distro};
 use groves_core::definition::{Definition, Options};
-use groves_core::limits::{submit, Submitted};
+use groves_core::limits::{Submitted, submit};
 use groves_kernel::{GroveName, ImageRef};
 use relm4::adw::prelude::*;
 use relm4::prelude::*;
@@ -670,11 +670,7 @@ fn new_grove_sheet(
                     _ => home.set_subtitle("Shares your home on this computer"),
                 }
             }
-            if ok {
-                name.ok().zip(image.ok())
-            } else {
-                None
-            }
+            if ok { name.ok().zip(image.ok()) } else { None }
         }
     };
     let validate = Rc::new(validate);

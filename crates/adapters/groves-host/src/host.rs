@@ -11,19 +11,19 @@ use crate::lifecycle::{self, Lifecycle, Step, Verdict};
 use groves_core::coordinator::{self as co, Intent, Refusal, Report};
 use groves_core::definition::{Definition, Options};
 use groves_core::jobs::{
-    wire, Admission, Board, CancelRefusal, JobHandle, Kind as RowKind, Operation,
-    Outcome as JobOutcome, Pin, Readiness, Revision, Revisions, Snapshot, SnapshotRow,
+    Admission, Board, CancelRefusal, JobHandle, Kind as RowKind, Operation, Outcome as JobOutcome,
+    Pin, Readiness, Revision, Revisions, Snapshot, SnapshotRow, wire,
 };
 use groves_core::port::GroveState;
 use groves_engine::{Engine, Paths};
 use groves_kernel::{Cause, Command, Event as Kernel, GroveId, GroveName, ImageRef, State};
 use groves_service::roster::{self, Grove};
 use groves_service::snapshot::{self, Entry};
-use groves_service::{jobs, Outcome, Sink};
+use groves_service::{Outcome, Sink, jobs};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Something that happened, delivered to the host's loop from any thread.
@@ -510,10 +510,10 @@ impl<M: Mailbox> Host<M> {
             sink.clone(),
         );
         if let Some(grove) = self.groves.iter_mut().find(|g| g.def.id == id) {
-            if let Ok(t) = groves_kernel::step(None, Kernel::Create) {
-                if let Some(s) = t.state {
-                    grove.state = s;
-                }
+            if let Ok(t) = groves_kernel::step(None, Kernel::Create)
+                && let Some(s) = t.state
+            {
+                grove.state = s;
             }
             grove.cancel.store(false, Ordering::Relaxed);
             jobs::create(engine, sink, def, grove.cancel.clone(), rebuild);

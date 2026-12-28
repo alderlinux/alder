@@ -3,13 +3,13 @@
 use crate::service;
 use groves_engine::{Exec, Paths};
 use rustix::termios::{
-    isatty, tcgetattr, tcgetwinsize, tcsetattr, OptionalActions, Termios, Winsize,
+    OptionalActions, Termios, Winsize, isatty, tcgetattr, tcgetwinsize, tcsetattr,
 };
 use std::io::{Read, Write};
 use std::os::fd::AsFd;
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// The service says the grove is running and which container it is; then Podman's exec side,

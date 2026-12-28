@@ -32,5 +32,5 @@ alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
 alder-ui = { path = "../../../crates/alder-ui" }
-tracing = { version = "0.1", default-features = false, features = ["std"] }
-libadwaita = { version = "0.9", features = ["v1_5"] }
+tracing.workspace = true
+libadwaita.workspace = true

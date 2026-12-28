@@ -7,8 +7,8 @@ use crate::error::EngineError;
 use crate::host::FlatpakMode;
 use crate::ops::Engine;
 use groves_core::export::{
-    check_command, host_entry, host_file_name, host_icon_name, parse_exported, parse_listing,
-    parse_wrapper, wrapper_script, App, Exported, Runner, LIST_SCRIPT,
+    App, Exported, LIST_SCRIPT, Runner, check_command, host_entry, host_file_name, host_icon_name,
+    parse_exported, parse_listing, parse_wrapper, wrapper_script,
 };
 use groves_podman::ExecSpec;
 use std::os::unix::fs::PermissionsExt;
@@ -277,10 +277,10 @@ impl Engine {
     /// Remove every export of a grove (it is being deleted).
     pub fn unexport_all(&self, grove: &str) {
         for item in self.list_exports() {
-            if item.grove() == grove {
-                if let Err(e) = self.unexport(&item) {
-                    tracing::warn!("could not remove an export of {grove}: {e}");
-                }
+            if item.grove() == grove
+                && let Err(e) = self.unexport(&item)
+            {
+                tracing::warn!("could not remove an export of {grove}: {e}");
             }
         }
     }
@@ -296,10 +296,10 @@ impl Engine {
         for size in sizes.flatten() {
             for ext in ["svg", "png"] {
                 let p = size.path().join("apps").join(format!("{icon_name}.{ext}"));
-                if p.is_file() {
-                    if let Err(e) = std::fs::remove_file(&p) {
-                        tracing::warn!("could not remove {}: {e}", p.display());
-                    }
+                if p.is_file()
+                    && let Err(e) = std::fs::remove_file(&p)
+                {
+                    tracing::warn!("could not remove {}: {e}", p.display());
                 }
             }
         }

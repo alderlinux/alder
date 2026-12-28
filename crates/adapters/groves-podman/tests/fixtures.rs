@@ -221,16 +221,19 @@ fn lifecycle_calls() {
     c.stop_container("a", 5).unwrap();
     c.remove_container("a", true).unwrap();
     let seen = seen.lock().unwrap();
-    assert!(seen
-        .iter()
-        .any(|s| s.starts_with("POST /v4.0.0/libpod/containers/create")
-            && s.contains("\"nsmode\":\"keep-id\"")));
-    assert!(seen
-        .iter()
-        .any(|s| s.starts_with("POST /v4.0.0/libpod/containers/a/stop?timeout=5")));
-    assert!(seen
-        .iter()
-        .any(|s| s.starts_with("DELETE /v4.0.0/libpod/containers/a?force=true&v=true")));
+    assert!(
+        seen.iter()
+            .any(|s| s.starts_with("POST /v4.0.0/libpod/containers/create")
+                && s.contains("\"nsmode\":\"keep-id\""))
+    );
+    assert!(
+        seen.iter()
+            .any(|s| s.starts_with("POST /v4.0.0/libpod/containers/a/stop?timeout=5"))
+    );
+    assert!(
+        seen.iter()
+            .any(|s| s.starts_with("DELETE /v4.0.0/libpod/containers/a?force=true&v=true"))
+    );
 }
 
 fn sample_spec() -> groves_core::spec::ContainerSpec {
@@ -239,7 +242,7 @@ fn sample_spec() -> groves_core::spec::ContainerSpec {
 
 fn sample_spec_for(keep_id: groves_core::wire::KeepId) -> groves_core::spec::ContainerSpec {
     use groves_core::definition::{Definition, Options};
-    use groves_core::spec::{container_spec, HostContext};
+    use groves_core::spec::{HostContext, container_spec};
     use groves_kernel::{GroveId, GroveName, ImageRef};
     let def = Definition {
         id: GroveId::parse("0123456789abcdef0123456789abcdef").unwrap(),
@@ -327,9 +330,10 @@ fn pull_reports_progress_over_a_chunked_stream() {
         id,
         "e50d940e9d2c4d81e5b3506b2ed87bfc7e91267b36ff016eb4b4cb21c39a3331"
     );
-    assert!(seen
-        .iter()
-        .any(|p| matches!(p, PullProgress::Blob { short } if short == "871d48e9bf6b")));
+    assert!(
+        seen.iter()
+            .any(|p| matches!(p, PullProgress::Blob { short } if short == "871d48e9bf6b"))
+    );
     assert!(matches!(seen.last(), Some(PullProgress::Done(_))));
 }
 

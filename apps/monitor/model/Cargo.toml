@@ -20,4 +20,4 @@ alder-proc = { path = "../../../crates/alder-proc" }
 alder-view = { path = "../../../crates/alder-view" }
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

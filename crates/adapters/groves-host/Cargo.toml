@@ -2,7 +2,7 @@
 name = "groves-host"
 description = "Groves service host: the process that owns dev.alderlinux.Groves with no toolkit, under a runtime lock, and serves dev.alderlinux.Groves1"
 version = "0.1.1"
-edition = "2021"
+edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -20,12 +20,12 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-gio = "0.22"
-glib = "0.22"
+gio.workspace = true
+glib.workspace = true
 glib-unix = "0.22"
-rustix = { version = "1", features = ["fs", "process"] }
-serde_json = "1"
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+rustix.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
 alder-domain = { path = "../../alder-domain" }
 alder-log = { path = "../../alder-log" }
 groves-kernel = { path = "../../kernel/groves-kernel" }

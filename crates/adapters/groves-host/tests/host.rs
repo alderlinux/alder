@@ -5,12 +5,12 @@
 
 mod common;
 
-use common::{Podman, GROVE};
+use common::{GROVE, Podman};
 use groves_core::coordinator::{Intent, Outcome};
 use groves_host::host::{Config, Event, Exit, Host, Link};
 use groves_host::iface::{Call, Reply};
 use groves_kernel::GroveId;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 const IDLE: Duration = Duration::from_secs(30);
@@ -377,11 +377,12 @@ fn an_entry_for_a_running_grove_inspects_and_starts_nothing() {
     let mut rig = Rig::managed("entry", true);
     rig.host.connect();
     rig.pump("running", |h| h.directory().records.ready);
-    assert!(rig
-        .host
-        .start(&id(), Intent::Entry)
-        .expect("accepted")
-        .is_some());
+    assert!(
+        rig.host
+            .start(&id(), Intent::Entry)
+            .expect("accepted")
+            .is_some()
+    );
     rig.pump("the outcome", |h| h.last_outcome(&id()).is_some());
     assert_eq!(rig.host.last_outcome(&id()), Some(Outcome::Ready));
     assert_eq!(rig.podman.count("POST", "/start"), 0);
@@ -404,10 +405,11 @@ fn a_replacement_is_not_started_for_the_selection_of_the_original() {
         0,
         "neither the old container nor the new one"
     );
-    assert!(!rig
-        .podman
-        .running
-        .load(std::sync::atomic::Ordering::Relaxed));
+    assert!(
+        !rig.podman
+            .running
+            .load(std::sync::atomic::Ordering::Relaxed)
+    );
     // Read again, the row is pinned to the replacement; a new start is for that one.
     assert_eq!(
         rig.call_when_ready(&Call::Start(GROVE.into())),
@@ -528,9 +530,10 @@ fn losing_the_bus_mid_start_leaves_the_outcome_unknown_and_follows_it_with_nothi
     // and nothing was stopped.
     assert_eq!(rig.podman.count("POST", "/start"), 1);
     assert_eq!(rig.podman.count("POST", "/stop"), 0);
-    assert!(rig
-        .podman
-        .running
-        .load(std::sync::atomic::Ordering::Relaxed));
+    assert!(
+        rig.podman
+            .running
+            .load(std::sync::atomic::Ordering::Relaxed)
+    );
     assert_eq!(rig.host.last_outcome(&id()), Some(Outcome::Unknown));
 }

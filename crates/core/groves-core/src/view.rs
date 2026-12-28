@@ -2,11 +2,11 @@
 //! decides nothing: what is shown, in which words, and which actions are
 //! offered are all fixed here.
 
-use crate::curated::{identify, Tile};
+use crate::curated::{Tile, identify};
 use crate::definition::Definition;
 use crate::format;
 use crate::stats::{Memory, MemoryLimit};
-use groves_kernel::{offered, Actions, Operation, State};
+use groves_kernel::{Actions, Operation, State, offered};
 use std::num::NonZeroU32;
 
 /// Colour meaning of a pill or a value. Colour is never the only cue.

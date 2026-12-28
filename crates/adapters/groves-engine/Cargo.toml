@@ -2,19 +2,19 @@
 name = "groves-engine"
 description = "Groves engine: carries out the lifecycle's commands against Podman, the filesystem and the host's launchers"
 version = "0.1.1"
-edition = "2021"
+edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
 
 [dependencies]
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 groves-kernel = { path = "../../kernel/groves-kernel" }
 groves-core = { path = "../../core/groves-core" }
 groves-podman = { path = "../groves-podman" }
-serde_json = "1"
-thiserror = "2"
+serde_json.workspace = true
+thiserror.workspace = true
 
 [package.metadata.tauten]
 tier = "edge"

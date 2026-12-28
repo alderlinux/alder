@@ -11,12 +11,12 @@ tier = "edge"
 layer = "app"
 
 [dependencies]
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 alder-log = { path = "../alder-log" }
 alder-domain = { path = "../alder-domain" }
 alder-daylight = { path = "../alder-daylight" }
 alder-config = { path = "../alder-config" }
 alder-config-gio = { path = "../alder-config-gio" }
 alder-ui = { path = "../alder-ui", features = ["shell"] }
-gtk4 = { version = "0.11", features = ["v4_12"] }
-gtk4-layer-shell = "0.9"
+gtk4.workspace = true
+gtk4-layer-shell.workspace = true

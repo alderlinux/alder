@@ -27,17 +27,17 @@ FROM quay.io/fedora/fedora-bootc:${FEDORA} AS fedora
 COPY image/dnf-build.conf /etc/dnf/libdnf5.conf.d/90-alder-build.conf
 
 # ---- Stage 1: Alder's own Rust workspace ------------------------------------------------------
-# Built on the same Fedora base as the OS, so the binaries link against exactly the GTK 4 and
-# gtk4-layer-shell the image ships. Compilers stay out of the OS image.
-FROM fedora AS build
+# Built once on the same Fedora base as the OS, so every shell binary, daemon and core app links
+# against exactly the GTK 4, libadwaita, gtk4-layer-shell, GtkSourceView 5, VTE and PipeWire the
+# image ships, without multi-stage cache thrashing (#1533). Compilers stay out of the OS image.
+FROM fedora AS rust-build
 RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
-      wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel \
+      gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel \
     && dnf clean all
-COPY Cargo.toml Cargo.lock rust-toolchain.toml /src/
+COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
 COPY crates /src/crates
 # Cargo loads every workspace member's manifest even when building selected packages, so each
-# top-level folder holding a member is copied here (tools/xtask, later tools/gallery, apps/ since
-# Groves was imported). Only the shell binaries reach the image.
+# top-level folder holding a member is copied here.
 COPY tools /src/tools
 COPY apps /src/apps
 COPY design /src/design
@@ -46,11 +46,42 @@ ENV CARGO_HOME=/cargo-home
 # `touch`: COPY keeps the files' own mtimes, and cargo trusts mtimes, so a cached target/ would
 # otherwise skip a source file that is older than the cached build.
 RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
-    find crates -type f -exec touch {} + \
+    find crates apps -type f -exec touch {} + \
     && cargo build --release --locked -j8 \
-      -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper -p alder-lockd -p alder-screenshot -p alder-appearance -p alder-config-cli -p alder-backupd -p alder-welcome \
-    && install -D -t /out target/release/alder-taskbar target/release/alder-launcher target/release/alder-quick-settings target/release/alder-notifyd \
-         target/release/alder-wallpaper target/release/alder-lockd target/release/alder-screenshot target/release/alder-appearance target/release/alder-config target/release/alder-backupd target/release/alder-welcome
+      -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper \
+      -p alder-lockd -p alder-screenshot -p alder-appearance -p alder-config-cli -p alder-backupd \
+      -p alder-welcome -p groves -p alder-editor -p alder-terminal -p alder-files \
+    && install -D -t /out/usr/libexec \
+         target/release/alder-taskbar target/release/alder-launcher target/release/alder-quick-settings \
+         target/release/alder-notifyd target/release/alder-wallpaper target/release/alder-lockd \
+         target/release/alder-screenshot target/release/alder-appearance target/release/alder-config \
+         target/release/alder-backupd target/release/alder-welcome \
+    && install -Dm755 target/release/groves /out/usr/bin/groves \
+    && install -Dm644 apps/groves/data/dev.alderlinux.Groves.desktop /out/usr/share/applications/dev.alderlinux.Groves.desktop \
+    && install -Dm644 apps/groves/data/dev.alderlinux.Groves.metainfo.xml /out/usr/share/metainfo/dev.alderlinux.Groves.metainfo.xml \
+    && install -Dm644 apps/groves/data/dev.alderlinux.Groves.service /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service \
+    && install -Dm644 apps/groves/data/dev.alderlinux.Groves1.xml /out/usr/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/groves/data/icons/hicolor/scalable/apps/*.svg \
+    && install -Dm644 /src/LICENSE /out/usr/share/licenses/groves/LICENSE \
+    && install -Dm644 -t /out/usr/share/licenses/groves apps/groves/data/fonts/*-OFL.txt \
+    && sed -i 's|^Exec=groves|Exec=/usr/bin/groves|' /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service \
+    && install -Dm755 target/release/alder-editor /out/usr/bin/alder-editor \
+    && install -Dm644 apps/editor/data/dev.alderlinux.Editor.desktop /out/usr/share/applications/dev.alderlinux.Editor.desktop \
+    && install -Dm644 apps/editor/data/dev.alderlinux.Editor.service /out/usr/share/dbus-1/services/dev.alderlinux.Editor.service \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/editor/data/icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-editor|Exec=/usr/bin/alder-editor|' /out/usr/share/dbus-1/services/dev.alderlinux.Editor.service \
+    && install -Dm755 target/release/alder-terminal /out/usr/bin/alder-terminal \
+    && install -Dm644 apps/terminal/data/dev.alderlinux.Terminal.desktop /out/usr/share/applications/dev.alderlinux.Terminal.desktop \
+    && install -Dm644 apps/terminal/data/dev.alderlinux.Terminal.service /out/usr/share/dbus-1/services/dev.alderlinux.Terminal.service \
+    && install -Dm644 apps/terminal/data/dev.alderlinux.Terminal.commands.json /out/usr/share/alder/commands/dev.alderlinux.Terminal.json \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/terminal/data/icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-terminal|Exec=/usr/bin/alder-terminal|' /out/usr/share/dbus-1/services/dev.alderlinux.Terminal.service \
+    && install -Dm755 target/release/alder-files /out/usr/bin/alder-files \
+    && install -Dm644 apps/files/data/dev.alderlinux.Files.desktop /out/usr/share/applications/dev.alderlinux.Files.desktop \
+    && install -Dm644 apps/files/data/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/dev.alderlinux.Files.service \
+    && install -Dm644 apps/files/data/org.freedesktop.FileManager1.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/files/data/icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-files|Exec=/usr/bin/alder-files|' /out/usr/share/dbus-1/services/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service
 
 # ---- negativo17's packages, pinned (#1464) -----------------------------------------------------
 # The NVIDIA driver comes from negativo17.org, a single server. packages.lock names each file and its
@@ -86,109 +117,6 @@ RUN dnf -y install librsvg2-tools && dnf clean all
 COPY design/assets/wallpapers/fen-dawn.svg /in/fen-dawn.svg
 RUN mkdir -p /out/usr/share/backgrounds/alder \
     && rsvg-convert -w 2560 -h 1600 /in/fen-dawn.svg -o /out/usr/share/backgrounds/alder/fen-dawn-lock.png
-
-# ---- Stage 1b: Groves --------------------------------------------------------------------------
-# Groves ships only with Alder (owner decision, 11 December 2026: not on Flathub), so it is part of
-# the OS image: built here from this tree (apps/groves and the groves-* crates; imported with its
-# history in #341), installed under /usr, updated by `bootc upgrade` and run unsandboxed, which is
-# why it needs no flatpak-spawn to reach the host's terminal, VS Code or Podman. Cargo loads every
-# workspace member's manifest, so the workspace's folders are copied whole. Compilers stay in this stage.
-FROM fedora AS groves
-RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel \
-      wayland-devel libxkbcommon-devel glib2-devel \
-    && dnf clean all
-COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
-COPY crates /src/crates
-COPY tools /src/tools
-COPY apps /src/apps
-COPY design /src/design
-WORKDIR /src/apps/groves
-ENV CARGO_HOME=/cargo-home
-RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
-    find /src/crates /src/apps -type f -exec touch {} + \
-    && cargo build --release --locked -j8 -p groves \
-    && install -Dm755 /src/target/release/groves /out/usr/bin/groves \
-    && install -Dm644 data/dev.alderlinux.Groves.desktop /out/usr/share/applications/dev.alderlinux.Groves.desktop \
-    && install -Dm644 data/dev.alderlinux.Groves.metainfo.xml /out/usr/share/metainfo/dev.alderlinux.Groves.metainfo.xml \
-    && install -Dm644 data/dev.alderlinux.Groves.service /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service \
-    && install -Dm644 data/dev.alderlinux.Groves1.xml /out/usr/share/dbus-1/interfaces/dev.alderlinux.Groves1.xml \
-    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps data/icons/hicolor/scalable/apps/*.svg \
-    && install -Dm644 /src/LICENSE /out/usr/share/licenses/groves/LICENSE \
-    && install -Dm644 -t /out/usr/share/licenses/groves data/fonts/*-OFL.txt \
-    && sed -i 's|^Exec=groves|Exec=/usr/bin/groves|' /out/usr/share/dbus-1/services/dev.alderlinux.Groves.service
-
-# ---- Stage 1d: Editor --------------------------------------------------------------------------
-# Alder Editor (#296, #394) is built here from this tree and installed under /usr like Groves; it
-# links GtkSourceView 5 from Fedora. Compilers stay in this stage.
-FROM fedora AS editor
-RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel \
-      wayland-devel libxkbcommon-devel glib2-devel \
-    && dnf clean all
-COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
-COPY crates /src/crates
-COPY tools /src/tools
-COPY apps /src/apps
-COPY design /src/design
-WORKDIR /src
-ENV CARGO_HOME=/cargo-home
-RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
-    find /src/crates /src/apps -type f -exec touch {} + \
-    && cargo build --release --locked -j8 -p alder-editor \
-    && install -Dm755 target/release/alder-editor /out/usr/bin/alder-editor \
-    && install -Dm644 apps/editor/data/dev.alderlinux.Editor.desktop /out/usr/share/applications/dev.alderlinux.Editor.desktop \
-    && install -Dm644 apps/editor/data/dev.alderlinux.Editor.service /out/usr/share/dbus-1/services/dev.alderlinux.Editor.service \
-    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/editor/data/icons/hicolor/scalable/apps/*.svg \
-    && sed -i 's|^Exec=alder-editor|Exec=/usr/bin/alder-editor|' /out/usr/share/dbus-1/services/dev.alderlinux.Editor.service
-
-# ---- Stage 1e: Alder Terminal ------------------------------------------------------------------
-# The desk's terminal (#377, Terminal RFC): built here against the VTE the OS ships, installed under
-# /usr (the binary as /usr/bin/alder-terminal, which its desktop entry and bus service name), and
-# updated by `bootc upgrade`. Its own stage so that the other apps' stages do not move with it.
-FROM fedora AS terminal
-RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
-      vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel \
-    && dnf clean all
-COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
-COPY crates /src/crates
-COPY tools /src/tools
-COPY apps /src/apps
-COPY design /src/design
-WORKDIR /src
-ENV CARGO_HOME=/cargo-home
-RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
-    find /src/crates /src/apps -type f -exec touch {} + \
-    && cargo build --release --locked -j8 -p alder-terminal \
-    && install -Dm755 /src/target/release/alder-terminal /out/usr/bin/alder-terminal \
-    && cd apps/terminal/data \
-    && install -Dm644 dev.alderlinux.Terminal.desktop /out/usr/share/applications/dev.alderlinux.Terminal.desktop \
-    && install -Dm644 dev.alderlinux.Terminal.service /out/usr/share/dbus-1/services/dev.alderlinux.Terminal.service \
-    && install -Dm644 dev.alderlinux.Terminal.commands.json /out/usr/share/alder/commands/dev.alderlinux.Terminal.json \
-    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps icons/hicolor/scalable/apps/*.svg \
-    && sed -i 's|^Exec=alder-terminal|Exec=/usr/bin/alder-terminal|' /out/usr/share/dbus-1/services/dev.alderlinux.Terminal.service
-
-# ---- Stage 1f: Files ----------------------------------------------------------------------------
-# Alder Files (#395, #410) is built here from this tree and installed under /usr like Groves and Editor.
-# It owns `dev.alderlinux.Files` and `org.freedesktop.FileManager1`; GNOME Files is not in the image.
-FROM fedora AS files
-RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel \
-      wayland-devel libxkbcommon-devel glib2-devel \
-    && dnf clean all
-COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
-COPY crates /src/crates
-COPY tools /src/tools
-COPY apps /src/apps
-COPY design /src/design
-WORKDIR /src
-ENV CARGO_HOME=/cargo-home
-RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
-    find /src/crates /src/apps -type f -exec touch {} + \
-    && cargo build --release --locked -j8 -p alder-files \
-    && install -Dm755 target/release/alder-files /out/usr/bin/alder-files \
-    && install -Dm644 apps/files/data/dev.alderlinux.Files.desktop /out/usr/share/applications/dev.alderlinux.Files.desktop \
-    && install -Dm644 apps/files/data/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/dev.alderlinux.Files.service \
-    && install -Dm644 apps/files/data/org.freedesktop.FileManager1.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service \
-    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/files/data/icons/hicolor/scalable/apps/*.svg \
-    && sed -i 's|^Exec=alder-files|Exec=/usr/bin/alder-files|' /out/usr/share/dbus-1/services/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service
 
 # ---- Stage 2: the OS, with its package manager still on it ----------------------------------
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
@@ -379,19 +307,13 @@ RUN for f in kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.
 
 # Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
 COPY image/rootfs/ /
-COPY --from=build /out/ /usr/libexec/
+COPY --from=rust-build /out/ /
 # `alder-config check|show|path|derived`: the one command a person types (docs/rfcs/2026-12-12-config-in-dotfiles.md).
 RUN ln -s ../libexec/alder-config /usr/bin/alder-config
 COPY --from=lockpaper /out/usr/ /usr/
 # The lock screen's clock is set in Fraunces, the brand serif (design/v3.md): the one place in the
 # running desktop that uses it.
 COPY design/fonts/Fraunces-Variable.ttf design/fonts/Fraunces-OFL.txt /usr/share/fonts/alder/
-
-
-COPY --from=groves /out/ /
-COPY --from=editor /out/ /
-COPY --from=files /out/ /
-COPY --from=terminal /out/ /
 # The default wallpaper is the design's own file, not a copy of it.
 COPY design/assets/wallpapers/ /usr/share/backgrounds/alder/
 # Licence notices that travel with Alder's binaries (#1193): Alder's LICENSE, Lucide's, Fraunces' (OFL) and the

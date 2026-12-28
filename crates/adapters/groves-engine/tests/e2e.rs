@@ -129,9 +129,11 @@ fn create_update_stop_start_remove_a_real_grove() {
             );
             engine.export_app(&name, probe)?;
             engine.export_command(&name, "ls")?;
-            assert!(engine
-                .export_command(&name, "no-such-command-here")
-                .is_err());
+            assert!(
+                engine
+                    .export_command(&name, "no-such-command-here")
+                    .is_err()
+            );
             assert!(engine.export_command(&name, "../ls").is_err());
             let found = engine.list_exports();
             assert!(found.iter().any(|e| matches!(e, groves_engine::Export::App(x) if x.name == "Probe" && x.grove == name)), "{found:?}");
@@ -215,11 +217,13 @@ fn create_update_stop_start_remove_a_real_grove() {
         survived,
         "the file in the grove's home is still on the host after the grove is deleted"
     );
-    assert!(engine
-        .client
-        .inspect_container(&name)
-        .unwrap_err()
-        .is_not_found());
+    assert!(
+        engine
+            .client
+            .inspect_container(&name)
+            .unwrap_err()
+            .is_not_found()
+    );
 }
 
 /// Every `file` (e.g. `cpu.max`) in the container's cgroup on the host and below it, with its
@@ -372,9 +376,11 @@ fn a_taken_name_is_refused_and_the_other_container_survives() {
     let name = format!("groves-test-taken-{}", std::process::id());
     let image = "docker.io/library/alpine:3.21";
     assert!(podman(&["pull", "-q", image]).status.success());
-    assert!(podman(&["create", "--name", &name, image, "sleep", "600"])
-        .status
-        .success());
+    assert!(
+        podman(&["create", "--name", &name, image, "sleep", "600"])
+            .status
+            .success()
+    );
     let def = Definition {
         id: GroveId::parse("e2e1111111111111111111111111e2e1").unwrap(),
         name: GroveName::parse(&name).unwrap(),
@@ -416,18 +422,20 @@ fn an_existing_distrobox_box_is_adopted_and_left_unchanged() {
     let name = format!("groves-test-adopt-{}", std::process::id());
     let image = "docker.io/library/alpine:3.21";
     assert!(podman(&["pull", "-q", image]).status.success());
-    assert!(podman(&[
-        "create",
-        "--name",
-        &name,
-        "--label",
-        "manager=distrobox",
-        image,
-        "sleep",
-        "600"
-    ])
-    .status
-    .success());
+    assert!(
+        podman(&[
+            "create",
+            "--name",
+            &name,
+            "--label",
+            "manager=distrobox",
+            image,
+            "sleep",
+            "600"
+        ])
+        .status
+        .success()
+    );
     let fingerprint = |e: &Engine| {
         let c = e.client.inspect_container(&name).unwrap();
         (c.image_name, c.config.labels, c.config.cmd)
@@ -442,9 +450,11 @@ fn an_existing_distrobox_box_is_adopted_and_left_unchanged() {
             .find(|o| o.def.name.as_str() == name)
             .expect("the box is adopted");
         assert!(obs.def.adopted);
-        assert!(engine
-            .rebuild(&obs.def, &AtomicBool::new(false), &mut |_, _| {})
-            .is_err());
+        assert!(
+            engine
+                .rebuild(&obs.def, &AtomicBool::new(false), &mut |_, _| {})
+                .is_err()
+        );
         engine.start(&name)?;
         engine.check_updates(&name)?;
         engine.stop(&name)?;

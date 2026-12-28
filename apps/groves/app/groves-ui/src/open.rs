@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use alder_apps::door::Place;
 use alder_apps::open::{
-    offers, plan, EntryKind, Launch, LaunchError, OpenLabel, PathTarget, Refused, Role, Snapshot,
-    Step, Target,
+    EntryKind, Launch, LaunchError, OpenLabel, PathTarget, Refused, Role, Snapshot, Step, Target,
+    offers, plan,
 };
 use groves_core::curated::Tile;
 use groves_core::location::Roots;
@@ -237,13 +237,15 @@ mod tests {
     #[test]
     fn a_grove_that_is_not_ready_opens_nothing() {
         let snap = installed(&["dev.alderlinux.Terminal"]);
-        assert!(launches(
-            Job::Terminal,
-            &subject(GroveState::Creating),
-            &roots(),
-            &snap
-        )
-        .is_err());
+        assert!(
+            launches(
+                Job::Terminal,
+                &subject(GroveState::Creating),
+                &roots(),
+                &snap
+            )
+            .is_err()
+        );
     }
 
     #[test]

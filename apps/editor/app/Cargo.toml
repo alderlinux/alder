@@ -35,10 +35,10 @@ sourceview5 = "0.11"
 alder-editor-model = { path = "../model" }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 alder-ui = { path = "../../../crates/alder-ui" }
-libadwaita = { version = "0.9", features = ["v1_5"] }
+libadwaita.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
-proptest = "1"
+tempfile.workspace = true
+proptest.workspace = true

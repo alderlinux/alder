@@ -26,12 +26,12 @@ alder-fileops-gio = { path = "../alder-fileops-gio" }
 alder-log = { path = "../alder-log" }
 groves-client = { path = "../adapters/groves-client" }
 groves-core = { path = "../core/groves-core" }
-gio = "0.22"
-glib = "0.22"
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+gio.workspace = true
+glib.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
-serde_json = "1"
+tempfile.workspace = true
+serde_json.workspace = true
 groves-kernel = { path = "../kernel/groves-kernel" }
-glib = "0.22"
+glib.workspace = true

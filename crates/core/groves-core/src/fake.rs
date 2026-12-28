@@ -14,7 +14,7 @@ use crate::port::{
     Change, ContainerCgroup, GroveInfo, GroveJobs, GroveRecords, GroveResources, GroveState,
     Groves, MilliCores, PortError, Resources, Row, Subscription,
 };
-use crate::record::{rebuild, record_of, Record, RecordError};
+use crate::record::{Record, RecordError, rebuild, record_of};
 use groves_kernel::GroveId;
 use groves_kernel::GroveName;
 use std::cell::RefCell;
@@ -677,12 +677,12 @@ impl FakeGroves {
                 "the last job for this grove ended unknown".into(),
             ));
         }
-        if let Some(expect) = &target.expect {
-            if self.pin_of(&target.name) != *expect {
-                return Err(PortError::Refused(
-                    "the grove was replaced since it was selected".into(),
-                ));
-            }
+        if let Some(expect) = &target.expect
+            && self.pin_of(&target.name) != *expect
+        {
+            return Err(PortError::Refused(
+                "the grove was replaced since it was selected".into(),
+            ));
         }
         Ok(())
     }
@@ -716,7 +716,7 @@ impl FakeGroves {
             Some(Admission::Busy(_)) => {
                 return Err(PortError::Refused(
                     "the grove is busy with other work".into(),
-                ))
+                ));
             }
             None => return Err(PortError::Refused("no more jobs can be numbered".into())),
         };

@@ -18,4 +18,4 @@ alder-command = { path = "../alder-command" }
 groves-core = { path = "../core/groves-core" }
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

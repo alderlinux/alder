@@ -11,10 +11,10 @@ tier = "edge"
 layer = "app"
 
 [dev-dependencies]
-tempfile = "3"
+tempfile.workspace = true
 
 [dependencies]
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 alder-log = { path = "../alder-log" }
 alder-domain = { path = "../alder-domain" }
 alder-appearance-core = { path = "../alder-appearance-core" }
@@ -22,5 +22,5 @@ alder-theme-bridges = { path = "../alder-theme-bridges" }
 alder-daylight = { path = "../alder-daylight" }
 alder-config = { path = "../alder-config" }
 alder-config-gio = { path = "../alder-config-gio" }
-gio = "0.22"
-glib = "0.22"
+gio.workspace = true
+glib.workspace = true

@@ -1,7 +1,7 @@
 //! P1..P8 as property tests over the lifecycle machine. Tested, not proved.
 
 use groves_kernel::{
-    offered, step, Cause, Command, DeletePermit, Event, Operation, Origin, ResetPermit, State,
+    Cause, Command, DeletePermit, Event, Operation, Origin, ResetPermit, State, offered, step,
 };
 use proptest::prelude::*;
 
@@ -96,25 +96,23 @@ proptest! {
     // P4: only Cancelled (from Creating) and Deleted (from Deleting) make a grove absent.
     #[test]
     fn p4_absence_only_by_cancel_or_delete(s in state(), e in event()) {
-        if let Ok(t) = step(Some(&s), e.clone()) {
-            if t.state.is_none() {
+        if let Ok(t) = step(Some(&s), e.clone())
+            && t.state.is_none() {
                 prop_assert!(
                     matches!((&s, &e), (State::Creating, Event::Cancelled) | (State::Deleting, Event::Deleted))
                 );
             }
-        }
     }
 
     // P5: Deleting is reached only through a confirmed Delete (or retry of a failed delete).
     #[test]
     fn p5_deleting_needs_permit(s in state(), e in event()) {
-        if let Ok(t) = step(Some(&s), e.clone()) {
-            if t.state == Some(State::Deleting) && s != State::Deleting {
+        if let Ok(t) = step(Some(&s), e.clone())
+            && t.state == Some(State::Deleting) && s != State::Deleting {
                 let by_delete = matches!(e, Event::Delete(_));
                 let by_retry = matches!((&s, &e), (State::Error(Operation::Deleting, _), Event::TryAgain));
                 prop_assert!(by_delete || by_retry);
             }
-        }
     }
 
     // P6: Open actions are never offered while Creating, Deleting or Image missing,
@@ -132,13 +130,11 @@ proptest! {
     #[test]
     fn p7_observation_idempotent(s in state()) {
         for ev in [Event::ObservedMissing, Event::ObservedRunning, Event::ObservedStopped] {
-            if let Ok(t1) = step(Some(&s), ev.clone()) {
-                if let Some(s1) = t1.state {
-                    if let Ok(t2) = step(Some(&s1), ev.clone()) {
+            if let Ok(t1) = step(Some(&s), ev.clone())
+                && let Some(s1) = t1.state
+                    && let Ok(t2) = step(Some(&s1), ev.clone()) {
                         prop_assert_eq!(t2.state, Some(s1));
                     }
-                }
-            }
         }
     }
 

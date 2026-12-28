@@ -13,12 +13,12 @@ layer = "app"
 [dependencies]
 alder-apps-gio = { path = "../alder-apps-gio" }
 alder-apps = { path = "../alder-apps" }
-gio-unix = "0.22"
+gio-unix.workspace = true
 alder-domain = { path = "../alder-domain" }
 alder-log = { path = "../alder-log" }
 alder-shell-model = { path = "../alder-shell-model" }
 alder-ui = { path = "../alder-ui", features = ["shell"] }
 alder-tokens = { path = "../alder-tokens" }
-gtk4 = { version = "0.11", features = ["v4_12"] }
-gtk4-layer-shell = "0.9"
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+gtk4.workspace = true
+gtk4-layer-shell.workspace = true
+tracing.workspace = true

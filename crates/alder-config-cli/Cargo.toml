@@ -24,4 +24,4 @@ alder-domain = { path = "../alder-domain" }
 alder-log = { path = "../alder-log" }
 
 [dev-dependencies]
-tempfile = "3"
+tempfile.workspace = true

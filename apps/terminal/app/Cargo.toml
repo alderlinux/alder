@@ -31,14 +31,14 @@ alder-terminal-model = { path = "../model" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf-dfa"] }
 vte4 = { version = "0.10", features = ["v0_78"] }
-rustix = { version = "1", default-features = false, features = ["std", "termios", "fs"] }
+rustix.workspace = true
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-log = { path = "../../../crates/alder-log" }
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 # `shell`: the quick terminal is a layer surface (#376). Terminal is the one app that links
 # gtk4-layer-shell; the Terminal RFC and `rings.toml` record the exception.
 alder-ui = { path = "../../../crates/alder-ui", features = ["shell"] }
-libadwaita = { version = "0.9", features = ["v1_5"] }
+libadwaita.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
+tempfile.workspace = true

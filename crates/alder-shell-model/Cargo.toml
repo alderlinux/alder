@@ -19,4 +19,4 @@ alder-config = { path = "../alder-config" }
 alder-domain = { path = "../alder-domain" }
 
 [dev-dependencies]
-proptest = "1"
+proptest.workspace = true

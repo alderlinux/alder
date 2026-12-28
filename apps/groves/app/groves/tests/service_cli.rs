@@ -13,7 +13,7 @@
 #[path = "../../../../../crates/adapters/groves-host/tests/common/mod.rs"]
 mod common;
 
-use common::{Podman, GROVE, GROVE_ID, OLD_ID};
+use common::{GROVE, GROVE_ID, OLD_ID, Podman};
 use groves_client::GroveClient;
 use groves_core::location::Roots;
 use groves_core::port::Groves;

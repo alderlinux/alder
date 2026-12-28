@@ -13,9 +13,9 @@ layer = "adapter"
 [dependencies]
 alder-backup = { path = "../alder-backup" }
 alder-fileops = { path = "../alder-fileops" }
-rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+rustix.workspace = true
 
 [dev-dependencies]
 alder-backup = { path = "../alder-backup" }
-proptest = "1"
-tempfile = "3"
+proptest.workspace = true
+tempfile.workspace = true

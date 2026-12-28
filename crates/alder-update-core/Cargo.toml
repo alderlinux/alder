@@ -17,8 +17,8 @@ allowed-deps = ["alder-domain", "alder-fileops", "alder-update-kernel", "serde_j
 alder-domain = { path = "../alder-domain" }
 alder-fileops = { path = "../alder-fileops" }
 alder-update-kernel = { path = "../kernel/alder-update-kernel" }
-serde_json = "1"
+serde_json.workspace = true
 
 [dev-dependencies]
 alder-update-kernel = { path = "../kernel/alder-update-kernel" }
-proptest = "1"
+proptest.workspace = true

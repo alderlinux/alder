@@ -12,10 +12,10 @@ layer = "adapter"
 
 [dependencies]
 alder-fileops = { path = "../alder-fileops" }
-gio = "0.22"
-glib = "0.22"
+gio.workspace = true
+glib.workspace = true
 groves-core = { path = "../core/groves-core" }
-serde_json = "1"
+serde_json.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
+tempfile.workspace = true
