@@ -5,9 +5,8 @@
 
 use std::collections::HashSet;
 
+use glib::prelude::ToVariant;
 use groves_kernel::GroveId;
-use relm4::gtk::gio;
-use relm4::gtk::glib::{self, prelude::ToVariant};
 
 /// The desktop entry the signal names. The taskbar matches its tile by this.
 pub const APP_URI: &str = "application://dev.alderlinux.Groves.desktop";

@@ -8,11 +8,13 @@
 //! grove from a custom image, package updates, Reset, Recreate, Delete, limits and exports.
 
 use crate::ui::app::Msg;
+use crate::ui::channel::Sender;
 use groves_backend::host::lock::RuntimeLock;
 use groves_backend::host::run::{Attached, Hooks};
 use groves_backend::host::server::Config;
 use groves_kernel::GroveId;
 use groves_model::coordinator::{Intent, Outcome};
+use libadwaita as adw;
 
 /// Why the host did not take a start.
 #[derive(Debug)]
@@ -32,9 +34,9 @@ pub struct Guest {
 impl Guest {
     /// Attach the host to the application's connection. `lock` is the runtime lock taken before
     /// the window began (see [`take_lock`]).
-    pub fn attach(&mut self, sender: &relm4::Sender<Msg>, lock: RuntimeLock) {
-        use relm4::gtk::gio::prelude::*;
-        let Some(conn) = relm4::main_application().dbus_connection() else {
+    pub fn attach(&mut self, app: &adw::Application, sender: &Sender<Msg>, lock: RuntimeLock) {
+        use gio::prelude::*;
+        let Some(conn) = app.dbus_connection() else {
             tracing::warn!("no session bus: Groves is not served and writes nothing");
             return;
         };

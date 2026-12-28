@@ -350,7 +350,7 @@ fn stats(i: &CardInput<'_>) -> [Stat; 4] {
                     label: "UPDATES",
                     value: "Up to date".to_owned(),
                     sub: when,
-                    tone: Tone::Neutral,
+                    tone: Tone::Ok,
                 }
             } else {
                 Stat {

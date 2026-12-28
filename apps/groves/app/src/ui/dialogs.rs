@@ -1,13 +1,16 @@
 //! Dialogs. Each only collects a decision; the machine and the engine act on it.
 
-use crate::ui::app::{App, CreateRequest, Msg};
+use crate::ui::app::{CreateRequest, Msg};
+use crate::ui::channel::Sender;
+use alder_view::{Action, ActionId, Confirm, Emphasis, Label as ViewLabel, Text};
 use groves_core::curated::{CURATED, Distro};
 use groves_core::definition::{Definition, Options};
 use groves_kernel::{GroveName, ImageRef};
 use groves_model::limits::{Submitted, submit};
-use relm4::adw::prelude::*;
-use relm4::prelude::*;
-use relm4::{adw, gtk};
+use libadwaita as adw;
+use libadwaita::gtk;
+use libadwaita::gtk::prelude::*;
+use libadwaita::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -23,13 +26,23 @@ fn parent() -> Option<gtk::Widget> {
         .map(|w| w.upcast())
 }
 
+fn confirm_action(id: &str, text: &str, emphasis: Emphasis) -> Option<Action> {
+    let mut action = Action::new(
+        ActionId::new(id).ok()?,
+        Text::new(text),
+        ViewLabel::new(text).ok()?,
+    );
+    action.emphasis = emphasis;
+    Some(action)
+}
+
 /// Change limits: a cap on cores and on memory, each optional.
 ///
 /// A memory limit below what a running grove uses would get it killed by the kernel, so the
 /// sheet says so plainly and asks a second time ([`groves_model::limits::submit`]); it never
 /// kills silently (#655). `used` is the grove's memory in use now, `None` when unknown.
 pub fn change_limits(
-    sender: &ComponentSender<App>,
+    tx: &Sender<Msg>,
     def: &Definition,
     host_cores: u32,
     host_mem: u64,
@@ -77,7 +90,7 @@ pub fn change_limits(
     dialog.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
-    let tx = sender.input_sender().clone();
+    let tx = tx.clone();
     let id = def.id.clone();
     let name = def.name.to_string();
     dialog.connect_response(None, move |_, response| {
@@ -124,11 +137,7 @@ pub struct LimitsAsk {
 
 /// The second question of the Limits sheet: a limit below what a running grove uses will stop
 /// it. Cancel is the default; only the destructive answer sends the change.
-pub fn confirm_limits(
-    tx: &relm4::Sender<Msg>,
-    ask: &LimitsAsk,
-    warning: groves_model::limits::Warning,
-) {
+pub fn confirm_limits(tx: &Sender<Msg>, ask: &LimitsAsk, warning: groves_model::limits::Warning) {
     let LimitsAsk {
         id,
         name,
@@ -137,29 +146,34 @@ pub fn confirm_limits(
         running,
         used,
     } = ask.clone();
-    let sure = adw::AlertDialog::builder()
-        .heading(format!("Set this limit and stop {name}?"))
-        .body(warning.message())
-        .build();
-    sure.add_response("cancel", "Cancel");
-    sure.add_response("confirm", "Set limit and stop it");
-    sure.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
-    sure.set_default_response(Some("cancel"));
-    sure.set_close_response("cancel");
+    let Some(host) = parent() else { return };
+    let (Some(confirm), Some(cancel)) = (
+        confirm_action("confirm", "Set limit and stop it", Emphasis::Danger),
+        confirm_action("cancel", "Cancel", Emphasis::Plain),
+    ) else {
+        return;
+    };
+    let Ok(view) = Confirm::new(
+        Text::new(format!("Set this limit and stop {name}?")),
+        Text::new(warning.message()),
+        confirm,
+        cancel,
+    ) else {
+        return;
+    };
     let tx = tx.clone();
-    sure.connect_response(None, move |_, response| {
-        if response == "confirm" {
+    alder_ui::dialogs::present_confirm(&host, &view, move |answer| {
+        if answer.as_str() == "confirm" {
             let send = |cpu, mem| tx.emit(Msg::ChangeLimits(id.clone(), cpu, mem));
             submit(running, used, cpu, mem, true, send);
         }
     });
-    sure.present(parent().as_ref());
 }
 
 /// Export: the apps installed in the grove, then a command by name. Apps that
 /// are already exported are shown ticked and cannot be exported twice.
 pub fn export(
-    sender: &ComponentSender<App>,
+    tx: &Sender<Msg>,
     def: &Definition,
     apps: Vec<groves_model::export::App>,
     done: &[String],
@@ -241,7 +255,7 @@ pub fn export(
     }
     {
         let d = dialog.clone();
-        let tx = sender.input_sender().clone();
+        let tx = tx.clone();
         let id = def.id.clone();
         go.connect_clicked(move |_| {
             let text = command.text().trim().to_owned();
@@ -448,7 +462,7 @@ fn keep_validation_visible(
     // Let the viewport finish its own focus handling first.
     let on_enter = reveal.clone();
     focus.connect_enter(move |_| {
-        gtk::glib::idle_add_local_once(on_enter.clone());
+        glib::idle_add_local_once(on_enter.clone());
     });
     field.add_controller(focus);
     if let Some(adjustment) = viewport.vadjustment() {
@@ -457,16 +471,12 @@ fn keep_validation_visible(
 }
 
 /// New grove: one dialog, three parts: a distribution, a name, four options.
-pub fn new_grove(sender: &ComponentSender<App>, preset: Option<usize>, taken: Vec<String>) {
-    let dialog = new_grove_sheet(sender.input_sender().clone(), preset, taken);
+pub fn new_grove(tx: &Sender<Msg>, preset: Option<usize>, taken: Vec<String>) {
+    let dialog = new_grove_sheet(tx.clone(), preset, taken);
     dialog.present(parent().as_ref());
 }
 
-fn new_grove_sheet(
-    tx: relm4::Sender<Msg>,
-    preset: Option<usize>,
-    taken: Vec<String>,
-) -> adw::Dialog {
+fn new_grove_sheet(tx: Sender<Msg>, preset: Option<usize>, taken: Vec<String>) -> adw::Dialog {
     let dialog = adw::Dialog::builder()
         .title("New grove")
         .content_width(760)
@@ -661,7 +671,7 @@ fn new_grove_sheet(
             if let Some(home) = own_home.upgrade() {
                 match &name {
                     Ok(n) if ok && home.is_active() => {
-                        let name = gtk::glib::markup_escape_text(n.as_str());
+                        let name = glib::markup_escape_text(n.as_str());
                         home.set_subtitle(&format!(
                             "<tt>~/Groves/{name}</tt>, kept apart from your home"
                         ));
@@ -751,7 +761,7 @@ fn new_grove_sheet(
 
 /// Delete: removes the container; Projects are never touched; the grove's own
 /// home is kept unless the user asks for the Trash, a second, separate consent.
-pub fn confirm_delete(sender: &ComponentSender<App>, def: &Definition) {
+pub fn confirm_delete(tx: &Sender<Msg>, def: &Definition) {
     let dialog = adw::AlertDialog::builder()
         .heading(format!("Delete {}?", def.name))
         .body("This removes the grove's packages and settings. Projects are never touched.")
@@ -764,7 +774,7 @@ pub fn confirm_delete(sender: &ComponentSender<App>, def: &Definition) {
     dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
-    let tx = sender.input_sender().clone();
+    let tx = tx.clone();
     let id = def.id.clone();
     dialog.connect_response(None, move |_, response| {
         if response == "delete" {
@@ -774,55 +784,65 @@ pub fn confirm_delete(sender: &ComponentSender<App>, def: &Definition) {
     dialog.present(parent().as_ref());
 }
 
-/// Reset: says what goes and what stays.
-pub fn confirm_reset(sender: &ComponentSender<App>, def: &Definition) {
-    let dialog = adw::AlertDialog::builder()
-        .heading(format!("Reset {}?", def.name))
-        .body(format!(
+/// Reset: says what goes and what stays, via the kit's confirmation dialog.
+pub fn confirm_reset(tx: &Sender<Msg>, def: &Definition) {
+    let Some(host) = parent() else { return };
+    let (Some(confirm), Some(cancel)) = (
+        confirm_action("reset", "Reset", Emphasis::Danger),
+        confirm_action("cancel", "Cancel", Emphasis::Plain),
+    ) else {
+        return;
+    };
+    let Ok(view) = Confirm::new(
+        Text::new(format!("Reset {}?", def.name)),
+        Text::new(format!(
             "This rebuilds {} from its base image, {}.\n\nGone: installed packages and system changes.\nKept: its home, Projects, its name and its options.",
             def.name,
             def.image.short()
-        ))
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("reset", "Reset");
-    dialog.set_response_appearance("reset", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    let tx = sender.input_sender().clone();
+        )),
+        confirm,
+        cancel,
+    ) else {
+        return;
+    };
+    let tx = tx.clone();
     let id = def.id.clone();
-    dialog.connect_response(None, move |_, response| {
-        if response == "reset" {
+    alder_ui::dialogs::present_confirm(&host, &view, move |answer| {
+        if answer.as_str() == "reset" {
             tx.emit(Msg::ConfirmReset(id.clone()));
         }
     });
-    dialog.present(parent().as_ref());
 }
 
 /// Open in VS Code, the first time: says what will be set up, and that it comes from Microsoft.
-pub fn confirm_code_setup(sender: &ComponentSender<App>, id: groves_kernel::GroveId) {
-    let dialog = adw::AlertDialog::builder()
-        .heading("Set up VS Code for groves?")
-        .body(
+pub fn confirm_code_setup(tx: &Sender<Msg>, id: groves_kernel::GroveId) {
+    let Some(host) = parent() else { return };
+    let (Some(confirm), Some(cancel)) = (
+        confirm_action("install", "Set up and open", Emphasis::Primary),
+        confirm_action("cancel", "Cancel", Emphasis::Plain),
+    ) else {
+        return;
+    };
+    let Ok(view) = Confirm::new(
+        Text::new("Set up VS Code for groves?"),
+        Text::new(
             "VS Code reaches a grove through Microsoft's Dev Containers extension. Groves will install it into VS Code from the Visual Studio Marketplace, and give VS Code a small helper that passes its container commands to Podman.\n\nThis is done once. Nothing in your VS Code settings changes. VS Code will also ask once whether to trust the container; that is its own question, and \"Got It\" answers it.",
-        )
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("install", "Set up and open");
-    dialog.set_response_appearance("install", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("install"));
-    dialog.set_close_response("cancel");
-    let tx = sender.input_sender().clone();
-    dialog.connect_response(None, move |_, response| {
-        if response == "install" {
+        ),
+        confirm,
+        cancel,
+    ) else {
+        return;
+    };
+    let tx = tx.clone();
+    alder_ui::dialogs::present_confirm(&host, &view, move |answer| {
+        if answer.as_str() == "install" {
             tx.emit(Msg::CodeSetupConfirmed(id.clone()));
         }
     });
-    dialog.present(parent().as_ref());
 }
 
 /// The package manager's output so far.
-pub fn show_log(_sender: &ComponentSender<App>, name: &str, log: &str) {
+pub fn show_log(name: &str, log: &str) {
     let dialog = adw::Dialog::builder()
         .title(format!("Update log: {name}"))
         .content_width(720)
@@ -891,7 +911,7 @@ mod tests {
     #[ignore = "requires a disposable GTK display with GTK_A11Y=test"]
     fn distribution_radios_keep_identity_name_and_custom_validation() {
         adw::init().unwrap();
-        let (tx, _rx) = relm4::channel();
+        let (tx, _rx) = crate::ui::channel::channel();
         let sheet = new_grove_sheet(tx, Some(1), vec!["work".into()]);
         let root = sheet.child().unwrap();
         let create = sheet.default_widget().unwrap();
@@ -1000,7 +1020,7 @@ mod tests {
             .default_height(720)
             .resizable(false)
             .build();
-        let (tx, _rx) = relm4::channel();
+        let (tx, _rx) = crate::ui::channel::channel();
         let sheet = new_grove_sheet(tx, Some(1), vec!["work".into()]);
         let root = sheet.child().unwrap();
         let view = &descendants::<gtk::Viewport>(&root)[0];
@@ -1053,7 +1073,7 @@ mod tests {
                 std::time::Instant::now() < deadline,
                 "layout did not settle: {reason}"
             );
-            gtk::glib::MainContext::default().iteration(false);
+            glib::MainContext::default().iteration(false);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }

@@ -15,6 +15,10 @@ path = "src/main.rs"
 tier = "edge"
 layer = "app"
 
+[features]
+# `--fixture <name>`: show a model fixture instead of the machine's state. Off by default.
+fixture = []
+
 [dependencies]
 alder-apps = { path = "../../../crates/alder-apps" }
 alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
@@ -24,15 +28,15 @@ alder-proc = { path = "../../../crates/alder-proc" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
 alder-ui = { path = "../../../crates/alder-ui" }
 alder-view = { path = "../../../crates/alder-view" }
+gio.workspace = true
+glib.workspace = true
 groves-backend = { path = "../backend" }
 groves-client = { path = "../../../crates/groves-client" }
 groves-core = { path = "../../../crates/groves-core" }
 groves-kernel = { path = "../../../crates/groves-kernel" }
 groves-model = { path = "../model" }
-relm4 = { version = "0.11", features = ["libadwaita", "gnome_48"] }
+gtk4.workspace = true
+libadwaita.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
-
-[dev-dependencies]
-gio.workspace = true

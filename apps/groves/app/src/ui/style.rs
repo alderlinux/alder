@@ -1,46 +1,37 @@
-//! Groves' stylesheet: the kit's (`alder_ui`, which carries the palette, the monogram, chip,
-//! status pill, empty state and toast) and, on top of it, the rules for what only Groves draws
-//! (the sidebar, the card, the stats strip). Those are written here against the kit's named colours
-//! and the tokens' sizes; Groves-specific measurements follow the approved app mockups.
+//! Groves' stylesheet: the kit's (`alder_ui`, which carries the palette, `.alder-card` +
+//! `.dye-*`, `.alder-row.on` Strop selection rail, monogram, chip, status pill, segmented meter,
+//! empty state and toast) and, on top of it, the rules for what only Groves draws (the sidebar
+//! storage footer, the card's borderless hairline telemetry, the detail view and New grove sheet).
+//! Every colour is an `@alder-*` or libadwaita named colour and every radius/size comes from
+//! `Tokens::load()`.
 
 use crate::ui::widgets::CARD_INSET;
 use alder_tokens::Tokens;
-use alder_ui::AppScheme;
-use alder_ui::appearance;
-use relm4::adw;
-use relm4::gtk;
+use alder_ui::{AppScheme, appearance};
+use libadwaita as adw;
+use libadwaita::gtk;
 
-/// Install the kit's stylesheet and Groves' rules, and keep libadwaita's light or dark in step.
-pub fn install() {
+/// Install Alder's stylesheet, dev icons, and Groves' rules, keeping libadwaita's light or dark
+/// colour scheme in step with `scheme`.
+pub fn install(scheme: AppScheme) {
+    alder_ui::app::install(scheme);
     let Ok(tokens) = Tokens::load() else {
         tracing::warn!("the embedded tokens do not parse");
         return;
     };
-    let forced = crate::ui::app::dev_var("GROVES_DARK").is_some();
-    let scheme = if forced {
-        AppScheme::Dark
-    } else {
-        AppScheme::System
-    };
-    alder_ui::install_app_stylesheet(scheme);
-    if cfg!(debug_assertions) || crate::ui::app::fixture().is_some() {
-        // A run from the build tree and a screenshot have no installed Alder icon theme, which holds
-        // Groves' own glyphs: the source tree's copy of it stands in.
-        alder_ui::widgets::register_dev_icons();
-    }
     if let Some(display) = gtk::gdk::Display::default() {
         // Register the packaged artwork before constructing either Groves mark.
         gtk::IconTheme::for_display(&display)
-            .add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/icons"));
+            .add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../data/icons"));
         let provider = gtk::CssProvider::new();
         provider.load_from_string(&groves_rules(&tokens));
         gtk::style_context_add_provider_for_display(
             &display,
             &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
         );
     }
-    // The palette is the kit's; libadwaita's own widgets follow the same switch.
+    // Keep libadwaita's own widgets in sync with the chosen scheme.
     let manager = adw::StyleManager::default();
     let set = move |dark: bool| {
         manager.set_color_scheme(if dark {
@@ -49,12 +40,40 @@ pub fn install() {
             adw::ColorScheme::ForceLight
         });
     };
-    if forced {
-        set(true);
-    } else {
-        set(appearance::current().is_some_and(|a| a.dark()));
-        appearance::watch(move |a| set(a.dark()));
+    match scheme {
+        AppScheme::Dark => set(true),
+        AppScheme::Light => set(false),
+        AppScheme::System => {
+            let dark = alder_ui::style::current(&tokens)
+                .or_else(appearance::current)
+                .is_some_and(|a| a.dark());
+            set(dark);
+            let set = std::rc::Rc::new(set);
+            let again = std::rc::Rc::clone(&set);
+            alder_ui::style::watch(move |a| set(a.dark()));
+            appearance::watch(move |a| again(a.dark()));
+        }
     }
+}
+
+/// Per-dye card focus and telemetry tint rules generated from the token palette.
+fn dye_rules(t: &Tokens) -> String {
+    let mut dyes: Vec<&str> = t.grove.names().collect();
+    dyes.sort_unstable();
+    let mut out = String::new();
+    for name in dyes {
+        // Preserve the 2px top grove-dye rule alongside the 3px Strop copper left selection rail.
+        out.push_str(&format!(
+            ".alder-card.dye-{name}.focused, \
+             .groves-slot:focus .alder-card.dye-{name}, \
+             .groves-slot:focus-within .alder-card.dye-{name} {{ \
+             box-shadow: inset 0 2px 0 @alder-grove-{name}, \
+             inset 3px 0 0 @alder-accent, \
+             0 0 0 1px @alder-hairline-strong; }}\n\
+             .groves-spark.groves-dye-{name} {{ color: @alder-grove-{name}; }}\n"
+        ));
+    }
+    out
 }
 
 /// The rules only Groves needs.
@@ -68,12 +87,6 @@ fn groves_rules(t: &Tokens) -> String {
     let icon_sm = app("icon-sm");
     let wc = app("window-control");
     let wc_gap = app("window-control-gap");
-    let row = app("row-height");
-    let row_pad = app("row-pad");
-    let row_gap = app("row-gap");
-    let side_pad = app("sidebar-pad");
-    let dot = app("pill-dot");
-    let meter = app("meter-height");
     let pill = t.radius("pill");
     let ty = |n: &str| t.type_size(n);
     let display = ty("display");
@@ -85,42 +98,44 @@ fn groves_rules(t: &Tokens) -> String {
         ty("title"),
         ty("heading"),
     );
+    let dyes = dye_rules(t);
     format!(
         r#"
 /* the family is the kit's `.mono` */
 .groves-mono {{ font-size: {small}px; }}
 
-/* Sidebar */
-.groves-sidebar {{ background: @sidebar_bg_color; }}
-list.groves-sidebar {{ padding: 3px {side_pad}px; }}
+/* Sidebar: deep charcoal @alder-paper-side with kit button.alder-row.on Strop rail */
+.groves-sidebar {{ background: @alder-paper-side; border-right: 1px solid @alder-hairline; }}
+.groves-sidebar headerbar.groves-header {{ background: transparent; border-bottom: none; }}
+.groves-sidebar .alder-side {{ background: transparent; border-right: none; min-width: 0; }}
 .groves-mark {{ -gtk-icon-size: {mark}px; }}
-.groves-sidebar-heading, .groves-start {{ font-size: {caption}px; font-weight: 620; letter-spacing: 0.04em; color: @alder-ink-2; }}
-.groves-sidebar-heading {{ margin-top: 6px; }}
-.groves-sidebar row {{ border-radius: {control}px; margin: 0 0 {row_gap}px; padding: 0 {row_pad}px; min-height: {row}px; }}
-.groves-sidebar row:selected {{ background: @alder-accent-soft; color: @alder-accent-text; font-weight: 560; }}
-.groves-sidebar row:hover:not(:selected) {{ background: @alder-fill-1; }}
+.groves-start {{ font-size: {caption}px; font-weight: 620; letter-spacing: 0.04em; color: @alder-ink-2; }}
 .groves-caption {{ font-size: {small}px; }}
-.groves-sidebar levelbar trough, .groves-sidebar levelbar block {{ min-height: {meter}px; padding: 0; margin: 0; }}
-.groves-sidebar levelbar block.filled {{ background: @alder-ok; }}
-.groves-dot {{ min-width: {dot}px; min-height: {dot}px; border-radius: {pill}px; background: @alder-ink-3; opacity: 0.45; }}
-.groves-dot.running {{ background: @alder-ok; opacity: 1; }}
-.groves-dot.busy {{ background: @accent_bg_color; opacity: 1; }}
-.groves-dot.attention {{ background: @alder-danger; opacity: 1; }}
-.groves-dot.warn {{ background: @alder-warn; opacity: 1; }}
+.groves-storage {{ padding: 12px 14px 12px; border-top: 1px solid @alder-hairline; }}
+.groves-storage-title {{ font-size: {small}px; font-weight: 580; color: @alder-ink-2; }}
+.groves-storage-total {{ font-size: {small}px; font-weight: 560; font-feature-settings: "tnum"; color: @alder-ink; }}
+.groves-storage-legend {{ font-size: {caption}px; font-feature-settings: "tnum"; color: @alder-ink-3; }}
 
-/* Card */
+/* Card: .alder-card + .dye-<grove> 2px top rule + .focused 3px Strop copper left rail */
 .groves-grid {{ padding: 0 28px; }}
 .groves-narrow .groves-grid {{ padding: 0 12px; }}
-.groves-narrow .groves-stats .groves-stat {{ padding: 10px 2px 0 6px; }}
+.groves-narrow .groves-stats .groves-stat {{ padding: 0 4px 0 8px; }}
 .groves-slot {{ padding: 0; border-radius: {card}px; }}
-.groves-card {{ background: @card_bg_color; border-radius: {card}px; padding: {CARD_INSET}px; box-shadow: 0 0 0 1px @alder-hairline; }}
-.groves-slot:focus, .groves-slot:focus-within {{ outline: 2px solid @alder-accent; outline-offset: 0; box-shadow: 0 0 0 5px @alder-accent-soft; }}
+.groves-slot:focus, .groves-slot:focus-within {{ outline: none; }}
+.groves-card {{ padding: {CARD_INSET}px 22px {CARD_INSET}px; }}
 .groves-card.dimmed > * {{ opacity: 0.55; }}
-.groves-card .alder-mono.lg {{ font-size: 22px; border-radius: {card}px; }}
+.groves-card .alder-mono.lg {{ font-size: 20px; border-radius: {control}px; }}
 .groves-sidebar .alder-mono, .groves-card .alder-mono, .groves-starter .alder-mono {{
   background-image: linear-gradient(alpha(currentColor, 0.12), transparent 45%, alpha(@alder-hairline, 0.9));
   box-shadow: inset 0 1px alpha(currentColor, 0.22), inset 0 0 0 1px @alder-hairline, 0 1px 2px @alder-hairline; }}
 .groves-card .alder-tag {{ box-shadow: inset 0 0 0 1px @alder-hairline; }}
+{dyes}
+/* Single disciplined copper primary CTA on the focused card */
+.alder-card.focused .open-terminal:not(:disabled),
+.groves-slot:focus .open-terminal:not(:disabled),
+.groves-slot:focus-within .open-terminal:not(:disabled) {{ background: @alder-accent; color: @alder-accent-ink; font-weight: 600; }}
+button.alder-btn.groves-update-btn {{ background: @alder-warn-soft; color: @alder-warn-text; box-shadow: inset 0 0 0 1px alpha(@alder-warn, 0.28); font-feature-settings: "tnum"; }}
+button.alder-btn.groves-update-btn:hover {{ background: alpha(@alder-warn, 0.22); }}
 
 /* New grove */
 .groves-new floating-sheet > dimming {{ background: @alder-scrim; }}
@@ -163,29 +178,33 @@ list.groves-sidebar {{ padding: 3px {side_pad}px; }}
 .groves-other-image:checked {{ color: @alder-accent-text; background: @alder-accent-soft; }}
 
 /* The main window's two native header bars, not the dialogs. */
-headerbar.groves-header {{ min-height: {header}px; padding-top: 0; padding-bottom: 0; box-shadow: none; }}
+headerbar.groves-header {{ min-height: {header}px; padding-top: 0; padding-bottom: 0; box-shadow: none; border-bottom: 1px solid @alder-hairline; }}
 .groves-header windowcontrols button {{ min-width: {wc}px; min-height: {wc}px; padding: 0; border-radius: {pill}px; }}
 .groves-header windowcontrols.end {{ border-left: 1px solid @alder-hairline; padding: 0 8px 0 12px; margin: 6px 0 6px 8px; }}
 .groves-header windowcontrols button + button {{ margin-left: calc({wc_gap}px - 3px); }}
 .groves-header button.alder-tool:checked {{ background: @alder-fill-2; color: @alder-ink; }}
+.groves-header-sub {{ font-size: {small}px; color: @alder-ink-3; margin-left: 8px; font-feature-settings: "tnum"; }}
 .groves-card-name {{ font-size: {title}px; font-weight: 640; letter-spacing: -0.012em; }}
 .groves-card-sub {{ color: @alder-ink-2; font-size: {body}px; }}
 .groves-card-sub.groves-mono {{ font-size: {small}px; }}
 
-/* Stats strip */
-.groves-stats {{ box-shadow: inset 0 0 0 1px @alder-hairline; border-radius: {control}px; background: @alder-fill-1; }}
-.groves-stats .groves-stat {{ padding: 10px 4px 0 12px; }}
+/* Borderless hairline-separated tabular telemetry (no nested dark-grey sub-box cage) */
+.groves-stats {{ background: transparent; box-shadow: none; border-radius: 0; border-top: 1px solid @alder-hairline; border-bottom: 1px solid @alder-hairline; padding: 14px 0; }}
+.groves-stats .groves-stat {{ padding: 0 10px 0 12px; }}
+.groves-stats .groves-stat:first-child {{ padding-left: 0; }}
 .groves-stats .groves-stat + .groves-stat {{ border-left: 1px solid @alder-hairline; }}
-.groves-stats .groves-stat-label {{ font-size: 10px; font-weight: 620; }}
+.groves-stats .groves-stat-label {{ font-size: 10px; font-weight: 640; }}
 .groves-stats .groves-stat-sub {{ font-size: {caption}px; }}
 .groves-stat-card .groves-stat {{ padding: 14px 16px; }}
 .groves-stat-card {{ background: @card_bg_color; border-radius: {control}px; border: 1px solid @alder-hairline; }}
 .groves-stat-label {{ font-size: {caption}px; font-weight: 600; letter-spacing: 0.06em; color: @alder-ink-2; }}
 .groves-stat-value {{ font-size: {body_lg}px; font-weight: 600; font-feature-settings: "tnum"; }}
+.groves-stat-value.ok {{ color: @alder-ok-text; }}
 .groves-stat-value.warn {{ color: @alder-warn-text; }}
-.groves-stat-sub {{ font-size: {small}px; color: @alder-ink-2; }}
+.groves-stat-value.muted {{ color: @alder-ink-3; }}
+.groves-stat-sub {{ font-size: {small}px; color: @alder-ink-2; font-feature-settings: "tnum"; }}
 
-/* Detail view: sparklines and the disk bar draw in the text colour of their widget */
+/* Sparklines and inline bars draw in the foreground colour of their widget */
 .groves-spark {{ color: @alder-ok; }}
 .groves-link {{ color: @alder-accent-text; font-weight: 600; padding: 0; min-height: 0; min-width: 0; background: none; box-shadow: none; }}
 .groves-history-dot {{ min-width: 9px; min-height: 9px; border-radius: {pill}px; border: 2px solid @alder-ink-3; }}
@@ -222,20 +241,19 @@ headerbar.groves-header {{ min-height: {header}px; padding-top: 0; padding-botto
 .groves-block progressbar trough {{ min-height: 4px; }}
 .groves-block progressbar progress {{ min-height: 4px; }}
 
-/* The slot can itself hold keyboard focus. Keep each button's own outline too. */
+/* Overflow button */
 .groves-more > button {{ min-height: {tool}px; min-width: {tool}px; padding: 0; border-radius: {control}px; color: @alder-ink-2; }}
 .groves-more > button:not(:hover):not(:checked) {{ background: transparent; box-shadow: none; }}
-.groves-count {{ background: @alder-paper-raised; color: @alder-warn-text; border-radius: {pill}px; min-height: 18px; padding: 0 5px; margin-right: -4px; font-size: {caption}px; font-weight: 650; }}
-.groves-slot:focus .open-terminal:not(:disabled), .groves-slot:focus-within .open-terminal:not(:disabled) {{ background: @alder-accent; color: @alder-accent-ink; }}
 
 /* Page chrome */
-.groves-title {{ font-size: {heading}px; font-weight: 560; letter-spacing: -0.015em; }}
+.groves-title {{ font-size: {heading}px; font-weight: 640; letter-spacing: -0.018em; }}
 .groves-header box:not(.groves-narrow) > .groves-title:first-child {{ margin-left: 16px; }}
 .groves-back-arrow {{ min-width: {tool}px; }}
 .groves-parent {{ margin-left: 14px; font-size: {body}px; font-weight: 500; }}
 .groves-separator {{ -gtk-icon-size: {icon_sm}px; margin-right: 6px; color: @alder-ink-3; }}
 .groves-current {{ font-size: {body}px; font-weight: 680; color: @alder-ink; }}
-.groves-footer {{ color: @alder-ink-2; font-size: {small}px; padding: 0 16px 0 28px; min-height: 33px; border-top: 1px solid @alder-hairline; }}
+.groves-footer {{ color: @alder-ink-2; font-size: {small}px; padding: 0 24px 0 28px; min-height: 36px; border-top: 1px solid @alder-hairline; font-feature-settings: "tnum"; }}
+.groves-hint-label {{ color: @alder-ink-3; font-size: {small}px; }}
 .groves-muted {{ color: @alder-ink-2; }}
 .groves-faint {{ color: @alder-ink-3; }}
 .groves-kv-key {{ color: @alder-ink-3; font-size: {small}px; }}
@@ -259,14 +277,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keyboard_focus_emphasises_only_an_enabled_primary() {
-        let rules = groves_rules(&Tokens::load().unwrap());
+    fn focus_uses_strop_copper_rail_and_emphasises_only_an_enabled_primary() {
+        let tokens = Tokens::load().unwrap();
+        let rules = groves_rules(&tokens);
+        assert!(rules.contains("inset 3px 0 0 @alder-accent"));
+        assert!(!rules.contains("outline: 2px solid @alder-accent;"));
+        assert!(rules.contains(".alder-card.focused .open-terminal:not(:disabled)"));
         for focus in [":focus", ":focus-within"] {
             let slot = format!(".groves-slot{focus}");
-            assert!(
-                rules.lines().any(|line| line.contains(&slot)
-                    && line.contains("outline: 2px solid @alder-accent;"))
-            );
             assert!(rules.contains(&format!("{slot} .open-terminal:not(:disabled)")));
         }
     }

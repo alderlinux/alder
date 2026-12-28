@@ -1,11 +1,14 @@
-//! The application component: model, messages and the glue between the
-//! lifecycle machine and the engine.
+//! The application controller: model, messages, `adw::Application` lifecycle and the glue between
+//! the lifecycle machine and the engine.
 
+use crate::args::{Fixture, WindowOptions};
+use crate::ui::channel::{self, Sender};
 use crate::ui::{dialogs, style, widgets, worker};
-use groves_backend::engine::{Engine, Snapshot};
+use alder_ui::AppScheme;
+use groves_backend::engine::{Engine, Export, Snapshot};
 use groves_backend::service::roster;
 use groves_core::definition::{Definition, Options};
-use groves_core::wire::{ContainerStats, ContainerSummary};
+use groves_core::wire::{ContainerStats, ContainerSummary, ImageSummary};
 use groves_kernel::{
     Cause, Command, DeletePermit, Event, GroveId, GroveName, ImageRef, ResetPermit, State,
     Transition, step,
@@ -13,11 +16,13 @@ use groves_kernel::{
 use groves_model::history::{Entry, Kind};
 use groves_model::stats::{Memory, MemoryLimit};
 use groves_model::view::{CardView, card};
-use relm4::adw::prelude::*;
-use relm4::prelude::*;
-use relm4::{adw, gtk};
+use libadwaita as adw;
+use libadwaita::gtk;
+use libadwaita::gtk::prelude::*;
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -63,8 +68,9 @@ pub enum Msg {
         rw: Option<u64>,
     },
     Updates(GroveId, Option<u32>),
-    // Navigation.
+    // Navigation & focus.
     Show(Page),
+    Focus(GroveId),
     ShowNamed(String),
     /// The door: show this grove's page, if there is such a grove, and raise the window.
     ShowGrove(String),
@@ -74,7 +80,6 @@ pub enum Msg {
     // Dialogs.
     NewGrove(Option<usize>),
     Create(CreateRequest),
-    /// A rebuild from a record (Home backup): create this grove over its home.
     /// The window came on screen or left it.
     Shown(bool),
     /// The host attached to this process changed what a snapshot shows, or ended some work.
@@ -91,8 +96,8 @@ pub enum Msg {
     ExportChoices(GroveId, Result<Vec<groves_model::export::App>, String>),
     DoExport(GroveId, Vec<groves_model::export::App>, Option<String>),
     ExportDone(GroveId, Result<Vec<String>, String>),
-    Unexport(groves_backend::engine::Export),
-    Exports(Vec<groves_backend::engine::Export>),
+    Unexport(Export),
+    Exports(Vec<Export>),
     AskLimits(GroveId),
     /// What the grove holds against its limit now (`None`: unreadable), for the Limits sheet.
     LimitsUse(GroveId, Option<u64>),
@@ -144,18 +149,21 @@ pub use groves_backend::service::roster::Grove;
 pub enum Connection {
     Connecting,
     Ready(Arc<Engine>),
-    /// `GROVES_FIXTURE`: made-up groves and no engine, so a screenshot needs no Podman.
+    /// `--fixture` or `GROVES_FIXTURE`: made-up groves and no engine, so a screenshot needs no Podman.
     Fixture,
     Failed(groves_model::diagnosis::Diagnosis),
 }
 
 pub struct App {
+    pub application: adw::Application,
     pub connection: Connection,
     pub groves: Vec<Grove>,
     pub image_sizes: Vec<(String, u64)>,
-    pub images: Vec<groves_core::wire::ImageSummary>,
-    pub exports: Vec<groves_backend::engine::Export>,
+    pub images: Vec<ImageSummary>,
+    pub exports: Vec<Export>,
     pub page: Page,
+    /// Focused card on the overview page (receives the Strop copper left rail and copper CTA).
+    pub focused: Option<GroveId>,
     pub search: String,
     pub update_queue: VecDeque<GroveId>,
     pub default_grove: Option<GroveId>,
@@ -172,7 +180,7 @@ pub struct App {
     /// Starts the host was asked for that have not ended, and what to open when one is ready.
     starts: HashMap<GroveId, Option<(Open, Option<String>)>>,
     /// Held while a grove is being made, updated or deleted, so Groves does not exit mid-job.
-    busy_hold: Option<gtk::gio::ApplicationHoldGuard>,
+    busy_hold: Option<gio::ApplicationHoldGuard>,
     /// The jobs of the running batch, and what was last sent to the taskbar's icon (#249).
     batch: crate::ui::entry::Batch,
     entry: crate::ui::entry::Sender,
@@ -239,25 +247,24 @@ impl App {
         roster::record(&mut self.groves, engine.as_deref(), id, kind);
     }
 
-    fn merge(&mut self, snap: Snapshot, sender: &ComponentSender<Self>) {
+    fn merge(&mut self, snap: Snapshot, tx: &Sender<Msg>) {
         self.image_sizes = snap.image_sizes;
         self.images = snap.images;
         let engine = self.engine();
-        let tx = worker::Bridge::new(sender.input_sender().clone());
+        let bridge = worker::Bridge::new(tx.clone());
         roster::merge(
             &mut self.groves,
             snap.reconciled,
             engine.as_ref(),
             self.shown,
-            &tx,
+            &bridge,
         );
         self.publish_running();
     }
 
-    fn run_command(&mut self, id: &GroveId, cmd: Command, sender: &ComponentSender<Self>) {
+    fn run_command(&mut self, id: &GroveId, cmd: Command, tx: &Sender<Msg>) {
         let Some(engine) = self.engine() else { return };
         let Some(i) = self.index(id) else { return };
-        let tx = sender.input_sender().clone();
         let (def, cancel) = match self.groves.get(i) {
             Some(g) => (g.def.clone(), g.cancel.clone()),
             None => return,
@@ -267,15 +274,15 @@ impl App {
             Command::None | Command::NotifyUpdated => {}
             Command::CreateContainer => {
                 cancel.store(false, Ordering::Relaxed);
-                worker::create(engine, tx, def, cancel, false);
+                worker::create(engine, tx.clone(), def, cancel, false);
             }
             Command::Rebuild => {
                 cancel.store(false, Ordering::Relaxed);
-                worker::create(engine, tx, def, cancel, true);
+                worker::create(engine, tx.clone(), def, cancel, true);
             }
             Command::AbortCreation => cancel.store(true, Ordering::Relaxed),
             Command::RemovePartial => {}
-            Command::StartContainer => self.start_through_host(id, 0, sender),
+            Command::StartContainer => self.start_through_host(id, 0, tx),
             Command::StopContainer => {
                 if let Err(e) = self.host.stop(id) {
                     tx.emit(Msg::Toast(format!("Could not stop {name}: {e}")));
@@ -285,31 +292,25 @@ impl App {
                 if let Some(g) = self.groves.get_mut(i) {
                     g.log.clear();
                 }
-                worker::update(engine, tx, id.clone(), name, start_first);
+                worker::update(engine, tx.clone(), id.clone(), name, start_first);
             }
             Command::RemoveContainer { trash_home } => {
                 let home = (trash_home && def.options.own_home)
                     .then(|| groves_core::spec::grove_home(&def, &engine.host).into());
-                worker::remove(engine, tx, id.clone(), name, home);
+                worker::remove(engine, tx.clone(), id.clone(), name, home);
             }
         }
     }
 
-    fn do_event(&mut self, id: &GroveId, event: Event, sender: &ComponentSender<Self>) {
+    fn do_event(&mut self, id: &GroveId, event: Event, tx: &Sender<Msg>) {
         if let Some(cmd) = self.apply(id, event) {
-            self.run_command(id, cmd, sender);
+            self.run_command(id, cmd, tx);
         }
     }
 
     /// Open the grove in `kind`'s app. `token` is the `xdg-activation` token taken on the main
     /// thread at the click, so the launched app may take focus.
-    fn open(
-        &mut self,
-        id: &GroveId,
-        kind: Open,
-        token: Option<String>,
-        sender: &ComponentSender<Self>,
-    ) {
+    fn open(&mut self, id: &GroveId, kind: Open, token: Option<String>, tx: &Sender<Msg>) {
         let (Some(engine), Some(i)) = (self.engine(), self.index(id)) else {
             return;
         };
@@ -317,126 +318,31 @@ impl App {
         let Some((subject, roots)) = open_subject(g, &engine) else {
             return;
         };
-        let tx = sender.input_sender().clone();
         let job = kind.job();
         let held_token = token.clone();
-        let go = move |_: Arc<Engine>, tx: relm4::Sender<Msg>| {
-            worker::launch(tx, job, subject, roots, token)
-        };
         if matches!(g.state, State::Stopped) {
             // Either Open action starts a stopped grove first, through the host; it opens when
             // the host's job has ended in a reading that finds the grove running.
             if let Some(Command::StartContainer) = self.apply(id, Event::Start) {
-                self.run_command(id, Command::StartContainer, sender);
+                self.run_command(id, Command::StartContainer, tx);
                 if let Some(slot) = self.starts.get_mut(id) {
                     *slot = Some((kind, held_token));
                 }
             }
         } else {
-            go(engine, tx);
+            worker::launch(tx.clone(), job, subject, roots, token);
         }
     }
-}
 
-impl SimpleComponent for App {
-    type Init = ();
-    type Input = Msg;
-    type Output = ();
-    type Root = adw::ApplicationWindow;
-    type Widgets = Widgets;
-
-    fn init_root() -> Self::Root {
-        adw::ApplicationWindow::builder()
-            .title("Groves")
-            .default_width(1320)
-            .default_height(780)
-            .build()
-    }
-
-    fn init(_: (), root: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
-        style::install();
-        let ui = widgets::build(&root, &sender);
-        let model = App {
-            connection: Connection::Connecting,
-            groves: Vec::new(),
-            image_sizes: Vec::new(),
-            images: Vec::new(),
-            exports: Vec::new(),
-            page: Page::All,
-            search: String::new(),
-            update_queue: VecDeque::new(),
-            default_grove: None,
-            toast: None,
-            toast_seq: 0,
-            pending_show: None,
-            refreshing: false,
-            refresh_again: false,
-            shown: false,
-            host: crate::ui::dbus::Guest::default(),
-            starts: HashMap::new(),
-            busy_hold: None,
-            batch: crate::ui::entry::Batch::default(),
-            entry: crate::ui::entry::Sender::default(),
-            pending_update_all: false,
-            running_names: Arc::new(Mutex::new(Vec::new())),
-            stop: Arc::new(AtomicBool::new(false)),
-        };
-        let mut model = model;
-        if fixture().is_none()
-            && let Some(lock) = crate::ui::dbus::lock()
-        {
-            model.host.attach(sender.input_sender(), lock);
-        }
-        if let Some(which) = fixture() {
-            model.connection = Connection::Fixture;
-            // `GROVES_FIXTURE=empty` is a first run: no groves.
-            if which != "empty" {
-                model.groves = fixture_groves();
-            }
-            model.default_grove = model.groves.first().map(|g| g.def.id.clone());
-            // Nothing else will say the model changed, so the window is drawn once from here.
-            sender.input(Msg::Search(String::new()));
-            if let Some(name) = dev_var("GROVES_SHOW") {
-                sender.input(Msg::ShowNamed(name));
-            }
-        } else {
-            worker::connect(sender.input_sender().clone());
-        }
-        autocreate_hook(&sender);
-        screenshot_hook(&root, &sender);
-        keep_serving(&root);
-        let shown = sender.input_sender().clone();
-        root.connect_map(move |_| shown.emit(Msg::Shown(true)));
-        let hidden = sender.input_sender().clone();
-        root.connect_unmap(move |_| hidden.emit(Msg::Shown(false)));
-        door(&sender);
-        let widgets = Widgets {
-            ui,
-            rendered: widgets::Rendered::default(),
-        };
-        ComponentParts { model, widgets }
-    }
-
-    fn update(&mut self, msg: Msg, sender: ComponentSender<Self>) {
-        let tx = sender.input_sender().clone();
+    fn update(&mut self, msg: Msg, tx: &Sender<Msg>) {
         self.toast = None;
-        self.update_inner(msg, sender.clone(), tx);
+        self.update_inner(msg, tx);
         self.publish_dbus();
         if self.toast.is_some() {
             self.toast_seq = self.toast_seq.wrapping_add(1);
         }
     }
 
-    fn update_view(&self, widgets: &mut Self::Widgets, sender: ComponentSender<Self>) {
-        widgets::render(self, widgets, &sender);
-    }
-
-    fn shutdown(&mut self, _widgets: &mut Self::Widgets, _output: relm4::Sender<()>) {
-        self.stop.store(true, Ordering::Relaxed);
-    }
-}
-
-impl App {
     /// The taskbar's icon: a bar for the jobs under way, attention for a grove that needs the user.
     /// When the last job of a batch ends with no window open, a notification says so.
     fn publish_entry(&mut self) {
@@ -467,7 +373,7 @@ impl App {
                 .iter()
                 .any(|g| matches!(g.state, State::Error(..))),
         };
-        let app = relm4::main_application();
+        let app = &self.application;
         self.entry.send(app.dbus_connection().as_ref(), entry);
         let ended = running.is_empty() && queued == 0 && finished > before;
         let window_open = app
@@ -479,7 +385,7 @@ impl App {
                 (1, Some(t)) => t,
                 (n, _) => format!("{n} groves are done"),
             };
-            let note = gtk::gio::Notification::new("Groves");
+            let note = gio::Notification::new("Groves");
             note.set_body(Some(&words));
             app.send_notification(Some("jobs-done"), &note);
         }
@@ -494,7 +400,7 @@ impl App {
                 )
             });
         if busy && self.busy_hold.is_none() {
-            self.busy_hold = Some(relm4::main_application().hold());
+            self.busy_hold = Some(self.application.hold());
         } else if !busy {
             self.busy_hold = None;
         }
@@ -513,9 +419,8 @@ impl App {
     /// Ask the host to start a grove. A start refused only because the host has not yet read
     /// Podman since the grove was last touched (a stop a moment ago) is asked again shortly; any
     /// other refusal is the card's error.
-    fn start_through_host(&mut self, id: &GroveId, tries: u8, sender: &ComponentSender<Self>) {
+    fn start_through_host(&mut self, id: &GroveId, tries: u8, tx: &Sender<Msg>) {
         use crate::ui::dbus::Refusal;
-        let tx = sender.input_sender().clone();
         match self.host.start(id) {
             Ok(()) => {
                 self.starts.entry(id.clone()).or_insert(None);
@@ -523,7 +428,8 @@ impl App {
             Err(Refusal::NotReady) if tries < RETRY_STARTS => {
                 self.starts.entry(id.clone()).or_insert(None);
                 let id = id.clone();
-                gtk::glib::timeout_add_local_once(Duration::from_millis(250), move || {
+                let tx = tx.clone();
+                glib::timeout_add_local_once(Duration::from_millis(250), move || {
                     tx.emit(Msg::RetryStart(id, tries.saturating_add(1)));
                 });
             }
@@ -542,7 +448,7 @@ impl App {
     }
 
     /// The host changed something: take its default, and end the starts it has finished.
-    fn host_changed(&mut self, sender: &ComponentSender<Self>) {
+    fn host_changed(&mut self, tx: &Sender<Msg>) {
         if let Some(default) = self.host.default_if_ready() {
             self.default_grove = default;
         }
@@ -564,12 +470,12 @@ impl App {
                 None => {}
                 Some(groves_model::coordinator::Outcome::Ready) => {
                     if let Some(Some((kind, token))) = self.starts.remove(&id) {
-                        self.open(&id, kind, token, sender);
+                        self.open(&id, kind, token, tx);
                     }
                 }
                 Some(other) => {
                     self.starts.remove(&id);
-                    sender.input(Msg::Started(
+                    tx.emit(Msg::Started(
                         id,
                         Err(format!("the start did not finish: {other:?}")),
                     ));
@@ -577,10 +483,10 @@ impl App {
             }
         }
         // What the host did to Podman, or to the definitions, the picture reads again.
-        sender.input(Msg::PodmanChanged);
+        tx.emit(Msg::PodmanChanged);
     }
 
-    fn update_inner(&mut self, msg: Msg, sender: ComponentSender<Self>, tx: relm4::Sender<Msg>) {
+    fn update_inner(&mut self, msg: Msg, tx: &Sender<Msg>) {
         match msg {
             Msg::Connected(Ok(engine)) => {
                 self.connection = Connection::Ready(engine.clone());
@@ -593,19 +499,19 @@ impl App {
                     self.running_names.clone(),
                     self.stop.clone(),
                 );
-                worker::refresh(engine, tx);
+                worker::refresh(engine, tx.clone());
             }
             Msg::Connected(Err(e)) => self.connection = Connection::Failed(e),
             Msg::Retry => {
                 self.connection = Connection::Connecting;
-                worker::connect(tx);
+                worker::connect(tx.clone());
             }
-            Msg::EnableSocket => worker::enable_socket(tx),
+            Msg::EnableSocket => worker::enable_socket(tx.clone()),
             Msg::Shown(shown) => {
                 self.shown = shown;
                 self.host.set_shown(shown);
                 if shown {
-                    sender.input(Msg::PodmanChanged);
+                    tx.emit(Msg::PodmanChanged);
                 }
             }
             Msg::PodmanChanged => {
@@ -614,24 +520,27 @@ impl App {
                         self.refresh_again = true;
                     } else {
                         self.refreshing = true;
-                        worker::refresh(engine, tx);
+                        worker::refresh(engine, tx.clone());
                     }
                 }
             }
             Msg::Snapshot(Ok((_defs, snap))) => {
-                self.merge(snap, &sender);
+                self.merge(snap, tx);
+                if self.focused.is_none() {
+                    self.focused = self.groves.first().map(|g| g.def.id.clone());
+                }
                 if let Some(name) = self.pending_show.take() {
-                    sender.input(Msg::ShowGrove(name));
+                    tx.emit(Msg::ShowGrove(name));
                 }
                 if std::mem::take(&mut self.pending_update_all) {
-                    sender.input(Msg::UpdateAll);
+                    tx.emit(Msg::UpdateAll);
                 }
                 if let Some(engine) = self.engine() {
                     worker::load_exports(engine, tx.clone());
                 }
                 self.refreshing = false;
                 if std::mem::take(&mut self.refresh_again) {
-                    sender.input(Msg::PodmanChanged);
+                    tx.emit(Msg::PodmanChanged);
                 }
             }
             Msg::Snapshot(Err(e)) => {
@@ -674,6 +583,7 @@ impl App {
                 }
             }
             Msg::Show(p) => self.page = p,
+            Msg::Focus(id) => self.focused = Some(id),
             Msg::ActNamed(spec) => {
                 if let Some((name, act)) = spec.split_once(':')
                     && let Some(id) = self
@@ -683,15 +593,15 @@ impl App {
                         .map(|g| g.def.id.clone())
                 {
                     match act {
-                        "update" => sender.input(Msg::Update(id)),
-                        "stop" => sender.input(Msg::Stop(id)),
-                        "start" => sender.input(Msg::Start(id)),
-                        "delete" => sender.input(Msg::AskDelete(id)),
-                        "confirmdelete" => sender.input(Msg::ConfirmDelete(id, false)),
-                        "terminal" => sender.input(Msg::OpenTerminal(id)),
-                        "limits" => sender.input(Msg::AskLimits(id)),
-                        "export" => sender.input(Msg::AskExport(id)),
-                        "reset" => sender.input(Msg::AskReset(id)),
+                        "update" => tx.emit(Msg::Update(id)),
+                        "stop" => tx.emit(Msg::Stop(id)),
+                        "start" => tx.emit(Msg::Start(id)),
+                        "delete" => tx.emit(Msg::AskDelete(id)),
+                        "confirmdelete" => tx.emit(Msg::ConfirmDelete(id, false)),
+                        "terminal" => tx.emit(Msg::OpenTerminal(id)),
+                        "limits" => tx.emit(Msg::AskLimits(id)),
+                        "export" => tx.emit(Msg::AskExport(id)),
+                        "reset" => tx.emit(Msg::AskReset(id)),
                         // Development aid: export XTerm and the git command.
                         "exportdemo" => {
                             if let Some(e) = self.engine() {
@@ -731,7 +641,7 @@ impl App {
             }
             Msg::Search(t) => self.search = t,
             Msg::NewGrove(preset) => dialogs::new_grove(
-                &sender,
+                tx,
                 preset,
                 self.groves.iter().map(|g| g.def.name.to_string()).collect(),
             ),
@@ -744,14 +654,14 @@ impl App {
                         options: req.options,
                         adopted: false,
                     };
-                    self.create_with(def, &sender);
+                    self.create_with(def, tx);
                 } else {
                     self.toast = Some("Could not make an identity for the grove".into());
                 }
             }
             Msg::AskDelete(id) => {
                 if let Some(g) = self.groves.iter().find(|g| g.def.id == id) {
-                    dialogs::confirm_delete(&sender, &g.def);
+                    dialogs::confirm_delete(tx, &g.def);
                 }
             }
             Msg::ConfirmDelete(id, trash) => {
@@ -759,27 +669,23 @@ impl App {
                 if matches!(self.page, Page::Detail(_)) {
                     self.page = Page::All;
                 }
-                self.do_event(&id, Event::Delete(permit), &sender);
+                self.do_event(&id, Event::Delete(permit), tx);
             }
             Msg::AskReset(id) => {
                 if let Some(g) = self.groves.iter().find(|g| g.def.id == id) {
-                    dialogs::confirm_reset(&sender, &g.def);
+                    dialogs::confirm_reset(tx, &g.def);
                 }
             }
             Msg::ConfirmReset(id) => {
                 if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
                     g.resetting = true;
                 }
-                self.do_event(
-                    &id,
-                    Event::Reset(ResetPermit::confirmed_by_dialog()),
-                    &sender,
-                );
+                self.do_event(&id, Event::Reset(ResetPermit::confirmed_by_dialog()), tx);
             }
             Msg::Exports(list) => self.exports = list,
             Msg::AskExportHere => {
                 if let Page::Detail(id) = &self.page {
-                    sender.input(Msg::AskExport(id.clone()));
+                    tx.emit(Msg::AskExport(id.clone()));
                 }
             }
             Msg::AskExport(id) => {
@@ -797,15 +703,13 @@ impl App {
                             .exports
                             .iter()
                             .filter_map(|x| match x {
-                                groves_backend::engine::Export::App(a)
-                                    if a.grove == g.def.name.as_str() =>
-                                {
+                                Export::App(a) if a.grove == g.def.name.as_str() => {
                                     Some(a.app_id.clone())
                                 }
                                 _ => None,
                             })
                             .collect();
-                        dialogs::export(&sender, &g.def, apps, &done);
+                        dialogs::export(tx, &g.def, apps, &done);
                     }
                 }
                 Err(e) => self.toast = Some(format!("Could not read the grove's apps: {e}")),
@@ -850,10 +754,8 @@ impl App {
                         .map(|g| g.def.id.clone())
                     {
                         let name = match &item {
-                            groves_backend::engine::Export::App(a) => a.name.clone(),
-                            groves_backend::engine::Export::Command { command, .. } => {
-                                command.clone()
-                            }
+                            Export::App(a) => a.name.clone(),
+                            Export::Command { command, .. } => command.clone(),
                         };
                         self.record(&id, Kind::Unexported { name });
                     }
@@ -873,7 +775,7 @@ impl App {
                         // Judged against memory.current, read now, not the stats figure.
                         worker::memory_in_use(e, tx.clone(), id.clone(), g.def.name.to_string());
                     } else {
-                        sender.input(Msg::LimitsUse(id, Some(0)));
+                        tx.emit(Msg::LimitsUse(id, Some(0)));
                     }
                 }
             }
@@ -883,7 +785,7 @@ impl App {
                 {
                     let running = g.container.as_ref().is_some_and(|c| c.is_running());
                     dialogs::change_limits(
-                        &sender,
+                        tx,
                         &g.def,
                         e.info.cpus,
                         e.info.mem_total,
@@ -915,7 +817,7 @@ impl App {
                         used: 1_200_000_000,
                         limit: 512 * 1000 * 1000,
                     };
-                    dialogs::confirm_limits(sender.input_sender(), &ask, warning);
+                    dialogs::confirm_limits(tx, &ask, warning);
                 }
             }
             Msg::ChangeLimits(id, cpu, memory) => {
@@ -943,36 +845,36 @@ impl App {
             Msg::OpenTerminal(id) => {
                 // The token is taken on the main thread, at the click: a worker cannot ask the display.
                 let token = alder_ui::activation_token();
-                self.open(&id, Open::Terminal, token, &sender);
+                self.open(&id, Open::Terminal, token, tx);
             }
             Msg::OpenCode(id) => {
                 let token = alder_ui::activation_token();
                 if let Some(engine) = self.engine() {
-                    worker::check_code(engine, sender.input_sender().clone(), id, token);
+                    worker::check_code(engine, tx.clone(), id, token);
                 }
             }
             Msg::CodeChecked(id, need, consented, token) => {
                 if need.is_none() {
-                    self.open(&id, Open::Code, token, &sender);
+                    self.open(&id, Open::Code, token, tx);
                 } else if consented {
                     // Agreed before (the extension was removed since): repair it without asking.
                     self.toast = Some("Setting up VS Code for groves".into());
                     if let Some(engine) = self.engine() {
-                        worker::prepare_code(engine, sender.input_sender().clone(), id, token);
+                        worker::prepare_code(engine, tx.clone(), id, token);
                     }
                 } else {
-                    dialogs::confirm_code_setup(&sender, id);
+                    dialogs::confirm_code_setup(tx, id);
                 }
             }
             Msg::CodeSetupConfirmed(id) => {
                 self.toast = Some("Setting up VS Code for groves".into());
                 let token = alder_ui::activation_token();
                 if let Some(engine) = self.engine() {
-                    worker::prepare_code(engine, sender.input_sender().clone(), id, token);
+                    worker::prepare_code(engine, tx.clone(), id, token);
                 }
             }
             Msg::CodePrepared(id, result, token) => match result {
-                Ok(()) => self.open(&id, Open::Code, token, &sender),
+                Ok(()) => self.open(&id, Open::Code, token, tx),
                 Err(e) => self.toast = Some(e),
             },
             Msg::OpenHome(id) => {
@@ -983,7 +885,7 @@ impl App {
                     // The grove's home itself, not its Projects folder.
                     subject.folder = groves_core::spec::grove_home(&g.def, &e.host).into();
                     worker::launch(
-                        sender.input_sender().clone(),
+                        tx.clone(),
                         crate::ui::open::Job::Files,
                         subject,
                         roots,
@@ -991,18 +893,18 @@ impl App {
                     );
                 }
             }
-            Msg::HostChanged => self.host_changed(&sender),
+            Msg::HostChanged => self.host_changed(tx),
             Msg::RetryStart(id, tries) => {
                 if self.starts.contains_key(&id) {
-                    self.start_through_host(&id, tries, &sender);
+                    self.start_through_host(&id, tries, tx);
                 }
             }
-            Msg::Start(id) => self.do_event(&id, Event::Start, &sender),
-            Msg::Stop(id) => self.do_event(&id, Event::Stop, &sender),
-            Msg::Update(id) => self.do_event(&id, Event::Update, &sender),
+            Msg::Start(id) => self.do_event(&id, Event::Start, tx),
+            Msg::Stop(id) => self.do_event(&id, Event::Stop, tx),
+            Msg::Update(id) => self.do_event(&id, Event::Update, tx),
             Msg::UpdateAllAsked => {
                 if matches!(self.connection, Connection::Ready(_)) && !self.groves.is_empty() {
-                    sender.input(Msg::UpdateAll);
+                    tx.emit(Msg::UpdateAll);
                 } else {
                     self.pending_update_all = true;
                 }
@@ -1018,11 +920,11 @@ impl App {
                 if self.update_queue.is_empty() {
                     self.toast = Some("Every grove is up to date".into());
                 } else if let Some(first) = self.update_queue.pop_front() {
-                    self.do_event(&first, Event::Update, &sender);
+                    self.do_event(&first, Event::Update, tx);
                 }
             }
-            Msg::Cancel(id) => self.do_event(&id, Event::CancelRequested, &sender),
-            Msg::TryAgain(id) => self.do_event(&id, Event::TryAgain, &sender),
+            Msg::Cancel(id) => self.do_event(&id, Event::CancelRequested, tx),
+            Msg::TryAgain(id) => self.do_event(&id, Event::TryAgain, tx),
             Msg::Dismiss(id) => {
                 let running = self
                     .groves
@@ -1035,10 +937,10 @@ impl App {
                     Event::Dismiss {
                         observed_running: running,
                     },
-                    &sender,
+                    tx,
                 );
             }
-            Msg::Recreate(id) => self.do_event(&id, Event::Recreate, &sender),
+            Msg::Recreate(id) => self.do_event(&id, Event::Recreate, tx),
             Msg::MakeDefault(id) => {
                 self.default_grove = if self.default_grove.as_ref() == Some(&id) {
                     None
@@ -1049,7 +951,7 @@ impl App {
             }
             Msg::ShowLog(id) => {
                 if let Some(g) = self.groves.iter().find(|g| g.def.id == id) {
-                    dialogs::show_log(&sender, &g.def.name.to_string(), &g.log);
+                    dialogs::show_log(&g.def.name.to_string(), &g.log);
                 }
             }
             Msg::Progress(id, a, b) => {
@@ -1068,7 +970,7 @@ impl App {
                             .find(|g| g.def.id == id)
                             .map(|g| g.def.name.to_string())
                             .unwrap_or_default();
-                        self.do_event(&id, Event::Created, &sender);
+                        self.do_event(&id, Event::Created, tx);
                         let (resetting, image) = self
                             .groves
                             .iter_mut()
@@ -1098,24 +1000,24 @@ impl App {
                         }
                     }
                     Err(e) if e == "cancelled" => {
-                        self.do_event(&id, Event::Cancelled, &sender);
+                        self.do_event(&id, Event::Cancelled, tx);
                         if let Some(engine) = self.engine() {
-                            worker::save(engine, self.defs_to_save(), tx);
+                            worker::save(engine, self.defs_to_save(), tx.clone());
                         }
                     }
                     Err(e) => {
-                        self.do_event(&id, Event::Failed(Cause(e)), &sender);
+                        self.do_event(&id, Event::Failed(Cause(e)), tx);
                         if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
                             g.progress = None;
                             g.resetting = false;
                         }
                     }
                 }
-                sender.input(Msg::PodmanChanged);
+                tx.emit(Msg::PodmanChanged);
             }
             Msg::Started(id, result) => {
                 if let Err(e) = result {
-                    self.do_event(&id, Event::Failed(Cause(e)), &sender);
+                    self.do_event(&id, Event::Failed(Cause(e)), tx);
                 }
             }
             Msg::UpdateLog(id, text) => {
@@ -1137,7 +1039,7 @@ impl App {
                     .is_some_and(|g| g.state == State::Updating(groves_kernel::Origin::Stopped));
                 match result {
                     Ok(n) => {
-                        self.do_event(&id, Event::Finished, &sender);
+                        self.do_event(&id, Event::Finished, tx);
                         if n > 0 {
                             self.record(&id, Kind::Updated { packages: n });
                         }
@@ -1149,15 +1051,15 @@ impl App {
                             worker::stop_after_update(e, name);
                         }
                     }
-                    Err(e) => self.do_event(&id, Event::Failed(Cause(e)), &sender),
+                    Err(e) => self.do_event(&id, Event::Failed(Cause(e)), tx),
                 }
                 if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
                     g.progress = None;
                 }
                 if let Some(next) = self.update_queue.pop_front() {
-                    self.do_event(&next, Event::Update, &sender);
+                    self.do_event(&next, Event::Update, tx);
                 }
-                sender.input(Msg::PodmanChanged);
+                tx.emit(Msg::PodmanChanged);
             }
             Msg::Removed(id, result, note) => {
                 match result {
@@ -1165,24 +1067,53 @@ impl App {
                         if let Some(engine) = self.engine() {
                             groves_backend::engine::forget_history(&engine.paths, id.as_str());
                         }
-                        self.do_event(&id, Event::Deleted, &sender);
+                        self.do_event(&id, Event::Deleted, tx);
                         if let Some(engine) = self.engine() {
-                            worker::save(engine, self.defs_to_save(), tx);
+                            worker::save(engine, self.defs_to_save(), tx.clone());
                         }
                         self.toast =
                             Some(note.unwrap_or_else(|| {
                                 "Grove deleted. Projects were not touched.".into()
                             }));
                     }
-                    Err(e) => self.do_event(&id, Event::Failed(Cause(e)), &sender),
+                    Err(e) => self.do_event(&id, Event::Failed(Cause(e)), tx),
                 }
-                sender.input(Msg::PodmanChanged);
+                tx.emit(Msg::PodmanChanged);
             }
             Msg::Toast(t) => {
                 if !t.is_empty() {
                     self.toast = Some(t);
                 }
             }
+        }
+    }
+
+    fn create_with(&mut self, def: Definition, tx: &Sender<Msg>) {
+        let Some(engine) = self.engine() else { return };
+        let id = def.id.clone();
+        let mut g = Grove::new(def.clone(), None);
+        g.state = State::Creating;
+        g.progress = Some((
+            format!("Downloading {}", def.image.short()),
+            "Starting".into(),
+        ));
+        if def.options.default_for_tabs {
+            self.default_grove = Some(id.clone());
+            self.save_default();
+        }
+        self.groves.push(g);
+        self.page = Page::All;
+        // Save the definition first: a grove exists from the moment it is asked for.
+        worker::save(engine.clone(), self.defs_to_save(), tx.clone());
+        if let Some(i) = self.index(&id)
+            && let Some(g) = self.groves.get_mut(i)
+        {
+            // Drive the machine from "absent" for the first transition.
+            if let Ok(Transition { state: Some(s), .. }) = step(None, Event::Create) {
+                g.state = s;
+            }
+            g.cancel.store(false, Ordering::Relaxed);
+            worker::create(engine, tx.clone(), def, g.cancel.clone(), false);
         }
     }
 }
@@ -1210,7 +1141,7 @@ fn open_subject(
     engine: &Engine,
 ) -> Option<(crate::ui::open::Subject, groves_core::location::Roots)> {
     use groves_core::port::GroveState;
-    let name = groves_kernel::GroveName::parse(g.def.name.as_str()).ok()?;
+    let name = GroveName::parse(g.def.name.as_str()).ok()?;
     let home = std::path::PathBuf::from(groves_core::spec::grove_home(&g.def, &engine.host));
     let state = match g.state {
         State::Running | State::Stopped => GroveState::Running,
@@ -1233,47 +1164,6 @@ fn open_subject(
         },
         roots,
     ))
-}
-
-impl App {
-    fn create_with(&mut self, def: Definition, sender: &ComponentSender<Self>) {
-        let Some(engine) = self.engine() else { return };
-        let id = def.id.clone();
-        let mut g = Grove::new(def.clone(), None);
-        g.state = State::Creating;
-        g.progress = Some((
-            format!("Downloading {}", def.image.short()),
-            "Starting".into(),
-        ));
-        if def.options.default_for_tabs {
-            self.default_grove = Some(id.clone());
-            self.save_default();
-        }
-        self.groves.push(g);
-        self.page = Page::All;
-        // Save the definition first: a grove exists from the moment it is asked for.
-        worker::save(
-            engine.clone(),
-            self.defs_to_save(),
-            sender.input_sender().clone(),
-        );
-        if let Some(i) = self.index(&id)
-            && let Some(g) = self.groves.get_mut(i)
-        {
-            // Drive the machine from "absent" for the first transition.
-            if let Ok(Transition { state: Some(s), .. }) = step(None, Event::Create) {
-                g.state = s;
-            }
-            g.cancel.store(false, Ordering::Relaxed);
-            worker::create(
-                engine,
-                sender.input_sender().clone(),
-                def,
-                g.cancel.clone(),
-                false,
-            );
-        }
-    }
 }
 
 /// 128 random bits as 32 lower-case hex digits, from the system's source.
@@ -1299,13 +1189,21 @@ pub fn dev_var(name: &str) -> Option<String> {
     }
 }
 
-/// `GROVES_FIXTURE`, in a debug build only: a release Groves never draws made-up groves.
-pub fn fixture() -> Option<String> {
-    dev_var("GROVES_FIXTURE")
+/// Resolve the active fixture from `--fixture` or debug-only `GROVES_FIXTURE`.
+fn active_fixture(cli: Option<Fixture>) -> Option<Fixture> {
+    cli.or_else(|| {
+        dev_var("GROVES_FIXTURE").map(|v| match v.as_str() {
+            "empty" | "first-run" => Fixture::FirstRun,
+            "overview-dark" => Fixture::OverviewDark,
+            "detail" => Fixture::Detail,
+            "apps" => Fixture::Apps,
+            "images" => Fixture::Images,
+            _ => Fixture::Overview,
+        })
+    })
 }
 
-/// Development aid: `GROVES_FIXTURE=1` shows these groves with no Podman, for `cargo xtask shot`
-/// (docs/design-parity.md). Nothing acts on them: there is no engine.
+/// Development/fixture aid: four groves matching the v4 overview mockup with no Podman.
 fn fixture_groves() -> Vec<Grove> {
     build_fixture().unwrap_or_default()
 }
@@ -1321,6 +1219,47 @@ fn build_fixture() -> Option<Vec<Grove>> {
         })
     };
     let gib = 1u64 << 30;
+    let mut rust = Grove::new(
+        def(
+            0xc3,
+            "rust-dev",
+            "docker.io/library/archlinux:latest",
+            Options {
+                cpu_limit: Some(6),
+                memory_limit: Some(gib * 8),
+                ..Options::default()
+            },
+        )?,
+        None,
+    );
+    rust.state = State::Running;
+    rust.cpu_tenths = Some(184);
+    rust.memory = Some(Memory {
+        used: 2_100_000_000,
+        limit: MemoryLimit::Bytes(gib * 8),
+    });
+    rust.disk_rw = Some(4_800_000_000);
+    rust.updates = Some((0, Instant::now()));
+    for sample in [55, 72, 60, 118, 175, 145, 108, 102, 130, 162, 148, 184] {
+        rust.cpu_series.push(sample);
+    }
+    for i in 0..12u64 {
+        rust.mem_series.push(1_600_000_000 + i * 45_000_000);
+    }
+    rust.history_loaded = true;
+    rust.history = vec![
+        Entry {
+            at: 1_765_100_000,
+            kind: Kind::LimitsChanged,
+        },
+        Entry {
+            at: 1_764_000_000,
+            kind: Kind::Created {
+                image: "docker.io/library/archlinux:latest".into(),
+            },
+        },
+    ];
+
     let mut work = Grove::new(
         def(
             0xa1,
@@ -1331,16 +1270,18 @@ fn build_fixture() -> Option<Vec<Grove>> {
         None,
     );
     work.state = State::Running;
-    work.cpu_tenths = Some(124);
+    work.cpu_tenths = Some(42);
     work.memory = Some(Memory {
-        used: gib * 3 / 2,
+        used: 1_600_000_000,
         limit: MemoryLimit::Unlimited,
     });
-    work.disk_rw = Some(gib * 4);
+    work.disk_rw = Some(4_300_000_000);
     work.updates = Some((12, Instant::now()));
-    for i in 0..40u64 {
-        work.cpu_series.push(40 + (i * 37 % 90));
-        work.mem_series.push(gib + i * (gib / 80));
+    for sample in [35, 58, 45, 95, 70, 42, 38, 42] {
+        work.cpu_series.push(sample);
+    }
+    for i in 0..12u64 {
+        work.mem_series.push(1_200_000_000 + i * 35_000_000);
     }
     work.history_loaded = true;
     work.history = vec![
@@ -1355,6 +1296,33 @@ fn build_fixture() -> Option<Vec<Grove>> {
             },
         },
     ];
+
+    let mut data = Grove::new(
+        def(
+            0xd4,
+            "data",
+            "docker.io/library/debian:13",
+            Options {
+                cpu_limit: Some(4),
+                memory_limit: Some(4_000_000_000),
+                ..Options::default()
+            },
+        )?,
+        None,
+    );
+    data.state = State::Running;
+    data.cpu_tenths = Some(11);
+    data.memory = Some(Memory {
+        used: 640_000_000,
+        limit: MemoryLimit::Bytes(4_000_000_000),
+    });
+    data.disk_rw = Some(2_600_000_000);
+    data.updates = Some((0, Instant::now()));
+    for sample in [18, 18, 10, 32, 18, 10, 11, 11] {
+        data.cpu_series.push(sample);
+    }
+    data.history_loaded = true;
+
     let mut play = Grove::new(
         def(
             0xb2,
@@ -1365,29 +1333,53 @@ fn build_fixture() -> Option<Vec<Grove>> {
         None,
     );
     play.state = State::Stopped;
-    let mut rust = Grove::new(
-        def(
-            0xc3,
-            "rust-dev",
-            "docker.io/library/archlinux:latest",
-            Options {
-                cpu_limit: Some(4),
-                memory_limit: Some(gib * 8),
-                ..Options::default()
-            },
-        )?,
-        None,
-    );
-    rust.state = State::Running;
-    rust.cpu_tenths = Some(31);
-    rust.memory = Some(Memory {
-        used: gib * 2,
-        limit: MemoryLimit::Bytes(gib * 8),
-    });
-    rust.disk_rw = Some(gib * 9 / 2);
-    rust.updates = Some((0, Instant::now()));
-    rust.history_loaded = true;
-    Some(vec![work, play, rust])
+    play.disk_rw = Some(1_400_000_000);
+
+    Some(vec![rust, work, data, play])
+}
+
+fn fixture_exports() -> Vec<Export> {
+    vec![
+        Export::Command {
+            grove: "rust-dev".into(),
+            command: "cargo".into(),
+        },
+        Export::Command {
+            grove: "rust-dev".into(),
+            command: "rustc".into(),
+        },
+        Export::Command {
+            grove: "data".into(),
+            command: "psql".into(),
+        },
+        Export::Command {
+            grove: "work".into(),
+            command: "nvim".into(),
+        },
+    ]
+}
+
+fn fixture_images() -> Vec<ImageSummary> {
+    vec![
+        ImageSummary {
+            id: "arch-id".into(),
+            names: Some(vec!["docker.io/library/archlinux:latest".into()]),
+            size: 480_000_000,
+            ..ImageSummary::default()
+        },
+        ImageSummary {
+            id: "fedora-id".into(),
+            names: Some(vec!["registry.fedoraproject.org/fedora-toolbox:42".into()]),
+            size: 1_100_000_000,
+            ..ImageSummary::default()
+        },
+        ImageSummary {
+            id: "debian-id".into(),
+            names: Some(vec!["docker.io/library/debian:13".into()]),
+            size: 140_000_000,
+            ..ImageSummary::default()
+        },
+    ]
 }
 
 /// How many times a start that the host was not ready for is asked again, a quarter of a second
@@ -1404,53 +1396,194 @@ const IDLE_MS: u32 = 30_000;
 ///
 /// The application stays up for a window it owns, so a window that has been opened must never be
 /// taken from it (#1379).
-fn keep_serving(window: &adw::ApplicationWindow) {
-    let app = relm4::main_application();
+fn keep_serving(app: &adw::Application, window: &adw::ApplicationWindow) {
     app.set_inactivity_timeout(IDLE_MS);
     window.set_hide_on_close(true);
+    let a = app.clone();
     let w = window.clone();
     window.connect_close_request(move |_| {
-        relm4::main_application().remove_window(&w);
-        gtk::glib::Propagation::Proceed
+        a.remove_window(&w);
+        glib::Propagation::Proceed
     });
     let w = window.clone();
     app.connect_activate(move |app| {
-        app.add_window(&w);
+        if w.application().is_none() {
+            app.add_window(&w);
+        }
         w.present();
     });
-    if app.flags().contains(gtk::gio::ApplicationFlags::IS_SERVICE) {
-        // The application adds the window after this runs; take it off again once it has. A bus
-        // that started Groves in order to open it has its `Activate` handled before this idle, so
-        // only a window nobody has opened is taken off.
-        let w = window.clone();
-        gtk::glib::idle_add_local_once(move || {
-            if !w.is_visible() {
-                relm4::main_application().remove_window(&w);
-            }
-        });
-    }
+}
+
+struct Runtime {
+    app: App,
+    widgets: Widgets,
+    _guard: channel::Guard,
 }
 
 /// Start the application.
-pub fn run() -> ExitCode {
+pub fn run(options: WindowOptions, service: bool) -> ExitCode {
     crate::ui::fonts::install();
-    let app = RelmApp::new(APP_ID);
-    handle_command_line();
-    // Only the primary starts up: a second `groves` hands its arguments over and never gets here.
-    // The primary is the one writer, so it holds the runtime lock before it shows or writes
-    // anything; if another service holds it (a service with no display, on another bus), this
-    // one does not run.
-    if fixture().is_none() {
-        use gtk::gio::prelude::*;
-        relm4::main_application().connect_startup(|_| {
-            if let Err((words, status)) = crate::ui::dbus::take_lock() {
+    let fixture = active_fixture(options.fixture);
+    let effective_scheme = if options.scheme_explicit {
+        options.scheme
+    } else if dev_var("GROVES_DARK").is_some() {
+        AppScheme::Dark
+    } else {
+        options.scheme
+    };
+    let mut flags = gio::ApplicationFlags::HANDLES_COMMAND_LINE;
+    if fixture.is_some() {
+        flags |= gio::ApplicationFlags::NON_UNIQUE;
+    }
+    if service {
+        flags |= gio::ApplicationFlags::IS_SERVICE;
+    }
+    let application = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(flags)
+        .build();
+
+    let runtime: Rc<RefCell<Option<Rc<RefCell<Runtime>>>>> = Rc::new(RefCell::new(None));
+    let stop = Arc::new(AtomicBool::new(false));
+    {
+        let runtime = Rc::clone(&runtime);
+        let stop = Arc::clone(&stop);
+        let initial_grove = options.grove.clone();
+        application.connect_startup(move |app| {
+            // Only the primary starts up: a second `groves` hands its arguments over and never gets
+            // here. The primary is the one writer, so it holds the runtime lock before it shows or
+            // writes anything; if another service holds it (a service with no display, on another
+            // bus), this one does not run.
+            if fixture.is_none()
+                && let Err((words, status)) = crate::ui::dbus::take_lock()
+            {
                 tracing::error!("{words}");
                 std::process::exit(i32::from(status));
             }
+            style::install(effective_scheme);
+
+            let (tx, rx) = channel::channel::<Msg>();
+            let window = adw::ApplicationWindow::builder()
+                .title("Groves")
+                .default_width(1320)
+                .default_height(780)
+                .build();
+            let ui = widgets::build(&window, &tx);
+
+            let mut model = App {
+                application: app.clone(),
+                connection: Connection::Connecting,
+                groves: Vec::new(),
+                image_sizes: Vec::new(),
+                images: Vec::new(),
+                exports: Vec::new(),
+                page: Page::All,
+                focused: None,
+                search: String::new(),
+                update_queue: VecDeque::new(),
+                default_grove: None,
+                toast: None,
+                toast_seq: 0,
+                pending_show: initial_grove.as_ref().map(|g| g.as_str().to_owned()),
+                refreshing: false,
+                refresh_again: false,
+                shown: false,
+                host: crate::ui::dbus::Guest::default(),
+                starts: HashMap::new(),
+                busy_hold: None,
+                batch: crate::ui::entry::Batch::default(),
+                entry: crate::ui::entry::Sender::default(),
+                pending_update_all: false,
+                running_names: Arc::new(Mutex::new(Vec::new())),
+                stop: Arc::clone(&stop),
+            };
+            if fixture.is_none()
+                && let Some(lock) = crate::ui::dbus::lock()
+            {
+                model.host.attach(app, &tx, lock);
+            }
+            if let Some(which) = fixture {
+                model.connection = Connection::Fixture;
+                if which != Fixture::FirstRun {
+                    model.groves = fixture_groves();
+                    model.exports = fixture_exports();
+                    model.images = fixture_images();
+                }
+                model.focused = model.groves.first().map(|g| g.def.id.clone());
+                model.default_grove = model
+                    .groves
+                    .iter()
+                    .find(|g| g.def.name.as_str() == "work")
+                    .or_else(|| model.groves.first())
+                    .map(|g| g.def.id.clone());
+                match which {
+                    Fixture::Detail => {
+                        if let Some(first) = model.groves.first() {
+                            model.page = Page::Detail(first.def.id.clone());
+                        }
+                    }
+                    Fixture::Apps => model.page = Page::Apps,
+                    Fixture::Images => model.page = Page::Images,
+                    Fixture::Overview | Fixture::OverviewDark | Fixture::FirstRun => {}
+                }
+                if let Some(name) = dev_var("GROVES_SHOW") {
+                    tx.emit(Msg::ShowNamed(name));
+                }
+            } else {
+                worker::connect(tx.clone());
+            }
+
+            let mut w = Widgets {
+                ui,
+                rendered: widgets::Rendered::default(),
+            };
+            // Initial paint before the window is presented.
+            widgets::render(&model, &mut w, &tx);
+
+            autocreate_hook(&tx);
+            screenshot_hook(app, &window, &tx);
+            keep_serving(app, &window);
+            let shown_tx = tx.clone();
+            window.connect_map(move |_| shown_tx.emit(Msg::Shown(true)));
+            let hidden_tx = tx.clone();
+            window.connect_unmap(move |_| hidden_tx.emit(Msg::Shown(false)));
+            door(app, &tx);
+
+            let slot: Rc<RefCell<Option<Rc<RefCell<Runtime>>>>> = Rc::clone(&runtime);
+            let tx_loop = tx.clone();
+            let guard = rx.attach_local(move |msg| {
+                let state = slot.borrow().clone();
+                if let Some(state) = state {
+                    let mut rt = state.borrow_mut();
+                    let rt = &mut *rt;
+                    rt.app.update(msg, &tx_loop);
+                    widgets::render(&rt.app, &mut rt.widgets, &tx_loop);
+                }
+            });
+            *runtime.borrow_mut() = Some(Rc::new(RefCell::new(Runtime {
+                app: model,
+                widgets: w,
+                _guard: guard,
+            })));
         });
     }
-    app.run::<App>(());
-    ExitCode::SUCCESS
+    {
+        let stop = Arc::clone(&stop);
+        let runtime = Rc::clone(&runtime);
+        application.connect_shutdown(move |_| {
+            stop.store(true, Ordering::Relaxed);
+            runtime.borrow_mut().take();
+        });
+    }
+    handle_command_line(&application);
+
+    let mut run_args = vec!["groves".to_owned()];
+    if let Some(grove) = &options.grove {
+        run_args.push("--grove".to_owned());
+        run_args.push(grove.as_str().to_owned());
+    }
+    let code = application.run_with_args(&run_args);
+    code.into()
 }
 
 /// Development aid: with `GROVES_SCREENSHOT=<file.png>` the window is drawn
@@ -1458,13 +1591,13 @@ pub fn run() -> ExitCode {
 /// quits. `GROVES_SHOW=<grove>` opens that grove's detail first and
 /// `GROVES_DIALOG=new` opens the New grove dialog first, `GROVES_DIALOG=limits-warning` the
 /// question of the Limits sheet about a limit below the grove's use.
-fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) {
+fn screenshot_hook(app: &adw::Application, window: &adw::ApplicationWindow, tx: &Sender<Msg>) {
     if dev_var("GROVES_DARK").is_some() {
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     }
     if dev_var("GROVES_DIALOG").as_deref() == Some("limits-warning") {
-        let s = sender.input_sender().clone();
-        gtk::glib::timeout_add_local_once(Duration::from_millis(150), move || {
+        let s = tx.clone();
+        glib::timeout_add_local_once(Duration::from_millis(150), move || {
             s.emit(Msg::ShowLimitsWarning)
         });
     }
@@ -1478,27 +1611,27 @@ fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App
         .collect();
     let first = delays.first().copied().unwrap_or(7000);
     if let Some(name) = dev_var("GROVES_SHOW") {
-        let s = sender.input_sender().clone();
-        gtk::glib::timeout_add_local_once(
+        let s = tx.clone();
+        glib::timeout_add_local_once(
             Duration::from_millis(first.saturating_sub(2500)),
             move || s.emit(Msg::ShowNamed(name)),
         );
     }
     if dev_var("GROVES_DIALOG").as_deref() == Some("new") {
-        let s = sender.input_sender().clone();
-        gtk::glib::timeout_add_local_once(
+        let s = tx.clone();
+        glib::timeout_add_local_once(
             Duration::from_millis(first.saturating_sub(2000)),
             move || s.emit(Msg::NewGrove(None)),
         );
     }
     if let Some(spec) = dev_var("GROVES_ACT") {
         for (n, item) in spec.split(',').enumerate() {
-            let s = sender.input_sender().clone();
+            let s = tx.clone();
             let item = item.to_owned();
             let at = first
                 .saturating_sub(4000)
                 .saturating_add(u64::try_from(n).unwrap_or(0).saturating_mul(200));
-            gtk::glib::timeout_add_local_once(Duration::from_millis(at), move || {
+            glib::timeout_add_local_once(Duration::from_millis(at), move || {
                 s.emit(Msg::ActNamed(item))
             });
         }
@@ -1506,13 +1639,14 @@ fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App
     let count = delays.len();
     for (n, delay) in delays.into_iter().enumerate() {
         let window = window.clone();
+        let app = app.clone();
         let path = if count > 1 {
             path.replace(".png", &format!("-{n}.png"))
         } else {
             path.clone()
         };
         let last = n.saturating_add(1) == count;
-        gtk::glib::timeout_add_local_once(Duration::from_millis(delay), move || {
+        glib::timeout_add_local_once(Duration::from_millis(delay), move || {
             let target: gtk::Window = window.clone().upcast();
             let (w, h) = (target.width(), target.height());
             let paintable = gtk::WidgetPaintable::new(Some(&target));
@@ -1527,7 +1661,7 @@ fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App
                 }
             }
             if last {
-                relm4::main_application().quit();
+                app.quit();
             }
         });
     }
@@ -1535,7 +1669,7 @@ fn screenshot_hook(window: &adw::ApplicationWindow, sender: &ComponentSender<App
 
 /// Development aid: `GROVES_AUTOCREATE="name=image;name=image"` sends the same
 /// message the New grove dialog sends, two seconds after start.
-fn autocreate_hook(sender: &ComponentSender<App>) {
+fn autocreate_hook(tx: &Sender<Msg>) {
     let Some(spec) = dev_var("GROVES_AUTOCREATE") else {
         return;
     };
@@ -1546,9 +1680,9 @@ fn autocreate_hook(sender: &ComponentSender<App>) {
         let (Ok(name), Ok(image)) = (GroveName::parse(name), ImageRef::parse(image)) else {
             continue;
         };
-        let s = sender.input_sender().clone();
+        let s = tx.clone();
         let delay = 2000u64.saturating_add(u64::try_from(n).unwrap_or(0).saturating_mul(300));
-        gtk::glib::timeout_add_local_once(Duration::from_millis(delay), move || {
+        glib::timeout_add_local_once(Duration::from_millis(delay), move || {
             s.emit(Msg::Create(CreateRequest {
                 name,
                 image,
@@ -1564,11 +1698,9 @@ const SHOW_GROVE: &str = "show-grove";
 const UPDATE_ALL: &str = "update-all";
 const NEW_GROVE: &str = "new-grove";
 
-fn door(sender: &ComponentSender<App>) {
-    use gtk::gio::prelude::*;
-    let app = relm4::main_application();
-    let action = gtk::gio::SimpleAction::new(SHOW_GROVE, Some(gtk::glib::VariantTy::STRING));
-    let s = sender.input_sender().clone();
+fn door(app: &adw::Application, tx: &Sender<Msg>) {
+    let action = gio::SimpleAction::new(SHOW_GROVE, Some(glib::VariantTy::STRING));
+    let s = tx.clone();
     action.connect_activate(move |_, name| {
         if let Some(name) = name.and_then(|v| v.get::<String>()) {
             s.emit(Msg::ShowGrove(name));
@@ -1577,14 +1709,17 @@ fn door(sender: &ComponentSender<App>) {
     app.add_action(&action);
     // The icon's menu (#249): the desktop file runs `gapplication action ... update-all`. Neither
     // shows the window except New grove, which needs the user.
-    let update_all = gtk::gio::SimpleAction::new(UPDATE_ALL, None);
-    let s = sender.input_sender().clone();
+    let update_all = gio::SimpleAction::new(UPDATE_ALL, None);
+    let s = tx.clone();
     update_all.connect_activate(move |_, _| s.emit(Msg::UpdateAllAsked));
     app.add_action(&update_all);
-    let new_grove = gtk::gio::SimpleAction::new(NEW_GROVE, None);
-    let s = sender.input_sender().clone();
+    let new_grove = gio::SimpleAction::new(NEW_GROVE, None);
+    let s = tx.clone();
+    let app_weak = app.downgrade();
     new_grove.connect_activate(move |_, _| {
-        relm4::main_application().activate();
+        if let Some(app) = app_weak.upgrade() {
+            app.activate();
+        }
         s.emit(Msg::NewGrove(None));
     });
     app.add_action(&new_grove);
@@ -1592,17 +1727,14 @@ fn door(sender: &ComponentSender<App>) {
 
 /// Read the command line as a door. The first process to run is the application and the others
 /// hand their arguments to it; each shows the window and then names the grove.
-fn handle_command_line() {
-    use gtk::gio::prelude::*;
-    let app = relm4::main_application();
-    app.set_flags(app.flags() | gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE);
+fn handle_command_line(app: &adw::Application) {
     app.connect_command_line(|app, line| {
         let args: Vec<std::ffi::OsString> = line.arguments().into_iter().skip(1).collect();
         app.activate();
         if let Some(name) = crate::ui::open::door_grove(&args) {
             app.activate_action(SHOW_GROVE, Some(&name.as_str().to_variant()));
         }
-        gtk::glib::ExitCode::SUCCESS
+        glib::ExitCode::SUCCESS
     });
 }
 
@@ -1611,29 +1743,24 @@ mod serving_tests {
     use super::*;
 
     fn run_idles() {
-        let context = gtk::glib::MainContext::default();
+        let context = glib::MainContext::default();
         while context.iteration(false) {}
     }
 
-    /// #1379: a window opened by bus activation was taken from the application, which then left
-    /// after [`IDLE_MS`] with the window on screen. An application keeps running for the windows
-    /// it owns, so ownership is what is asserted, with no half-minute wait. One test, because GTK
-    /// lives on one thread.
+    /// #1379: a window opened by bus activation stays owned by the application; an unopened
+    /// service window is never attached to the application so idle timeout still runs.
     #[test]
     #[ignore = "requires a disposable display"]
     fn a_service_owns_exactly_the_window_it_has_opened() {
         adw::init().unwrap();
-        let app = relm4::main_application();
-        app.set_flags(
-            gtk::gio::ApplicationFlags::IS_SERVICE | gtk::gio::ApplicationFlags::NON_UNIQUE,
-        );
-        app.register(gtk::gio::Cancellable::NONE).unwrap();
+        let app = adw::Application::builder()
+            .application_id(APP_ID)
+            .flags(gio::ApplicationFlags::IS_SERVICE | gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        app.register(gio::Cancellable::NONE).unwrap();
         for opened in [true, false] {
             let window = adw::ApplicationWindow::builder().build();
-            keep_serving(&window);
-            // The order of a start by the bus: RelmApp adds the window, the queued `Activate`
-            // arrives, and only then is the main loop idle.
-            app.add_window(&window);
+            keep_serving(&app, &window);
             if opened {
                 app.activate();
             }
@@ -1661,24 +1788,36 @@ mod reading_tests {
     #[test]
     fn fixture_has_no_image_sizes_or_host_capacity() {
         let groves = build_fixture().unwrap();
-        let [disk, cpu, memory, _] = stats(&groves[0], &[], None);
+        // rust-dev
+        let [disk, cpu, memory, updates] = stats(&groves[0], &[], None);
+        assert_eq!(disk.value, "4.8 GB");
+        assert!(disk.sub.is_empty());
+        assert_eq!(cpu.value, "18.4%");
+        assert_eq!(cpu.sub, "of 6 cores");
+        assert_eq!(memory.sub, "of 8.6 GB");
+        assert_eq!(updates.value, "Up to date");
+        // work
+        let [disk, cpu, memory, updates] = stats(&groves[1], &[], None);
         assert_eq!(disk.value, "4.3 GB");
         assert!(disk.sub.is_empty());
-        assert_eq!(cpu.value, "12.4%");
+        assert_eq!(cpu.value, "4.2%");
         assert!(cpu.sub.is_empty());
         assert_eq!(memory.sub, "no limit");
-        let [disk, cpu, memory, _] = stats(&groves[1], &[], None);
-        assert_eq!(disk.sub, "not measured");
-        assert_eq!(cpu.value, "—");
-        assert_eq!(memory.value, "—");
+        assert_eq!(updates.value, "12 available");
+        // data
         let [_, cpu, memory, _] = stats(&groves[2], &[], None);
         assert_eq!(cpu.sub, "of 4 cores");
-        assert_eq!(memory.sub, "of 8.6 GB");
+        assert_eq!(memory.sub, "of 4 GB");
+        // playground (stopped)
+        let [disk, cpu, memory, _] = stats(&groves[3], &[], None);
+        assert_eq!(disk.value, "1.4 GB");
+        assert_eq!(cpu.value, "—");
+        assert_eq!(memory.value, "—");
     }
 
     #[test]
     fn disk_follows_current_image_and_container_not_the_name() {
-        let mut work = fixture_groves().remove(0);
+        let mut work = fixture_groves().remove(1);
         let images = [("old".into(), 1000), ("new".into(), 0), (String::new(), 99)];
         assert_eq!(work.disk(&images).image, None);
         let container = |id: &str, image: &str| {
@@ -1705,7 +1844,7 @@ mod reading_tests {
 
     #[test]
     fn older_sample_changes_neither_readings_nor_the_next_cpu_interval() {
-        let mut work = fixture_groves().remove(0);
+        let mut work = fixture_groves().remove(1);
         work.observe_container(Some(ContainerSummary {
             id: "a".into(),
             state: "running".into(),
@@ -1745,7 +1884,7 @@ mod reading_tests {
             (Some(1_000), 1_000, "no limit"),
             (Some(500), 1_000, "no limit"),
         ] {
-            let mut work = fixture_groves().remove(0);
+            let mut work = fixture_groves().remove(1);
             let host = total.map(|mem_total| HostInfo {
                 mem_total,
                 ..Default::default()
@@ -1772,7 +1911,7 @@ mod reading_tests {
             (Some(8), Some(1), "100%", "of 1 core"),
             (None, Some(4), "25%", "of 4 cores"),
         ] {
-            let mut work = fixture_groves().remove(0);
+            let mut work = fixture_groves().remove(1);
             work.def.options.cpu_limit = limit;
             work.observe_container(Some(ContainerSummary {
                 id: "a".into(),
