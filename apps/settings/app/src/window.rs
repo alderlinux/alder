@@ -12,11 +12,13 @@ use alder_config::areas::{desk, power as power_area};
 use alder_config_gio::{Followed, Store};
 use alder_settings_model::power::{PowerCommand, PowerEvent, PowerPort, power_report, write_power};
 use alder_settings_model::sound::{DeviceId, SoundCommand, SoundEvent, SoundPort};
+use alder_settings_model::updates::{UpdatesCommand, UpdatesEvent};
 use alder_settings_model::{self as model, Body, Change, Command, Event, Page, State, Wallpaper};
 use alder_system::sound::{self as server, Running};
 use alder_tokens::Tokens;
+use alder_ui::dialogs;
 use alder_ui::widgets::{self, WindowAction};
-use alder_view::{Header, HeaderForm, IconName, RowId, Text, ViewError};
+use alder_view::{Action, ActionId, Header, HeaderForm, IconName, Label, RowId, Text, ViewError};
 use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 use libadwaita::{self as adw, gio, glib, prelude::*};
@@ -26,6 +28,7 @@ use crate::pages::{self, Send};
 use crate::power;
 use crate::sound::Machine;
 use crate::sound_page;
+use crate::updates as updates_edge;
 
 struct Screen {
     window: adw::ApplicationWindow,
@@ -43,6 +46,8 @@ struct Screen {
     power_files: RefCell<Vec<Followed>>,
     /// Whether the machine's power signals are subscribed: once, for the life of the window.
     watching: Cell<bool>,
+    /// Guards against presenting duplicate confirmation dialogs across re-renders.
+    dialog_open: Cell<bool>,
 }
 
 /// The Sound page's hold on the machine: nothing is held while another page shows.
@@ -136,7 +141,61 @@ fn sidebar(view: &alder_view::Sidebar, send: &Send) -> Result<gtk::Widget, ViewE
     Ok(side)
 }
 
-fn header(title: &str, window: &adw::ApplicationWindow) -> gtk::Widget {
+fn header(title: &str, body: &Body, window: &adw::ApplicationWindow, send: &Send) -> gtk::Widget {
+    if let Body::Updates(page) = body {
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        bar.add_css_class("alder-header");
+
+        let heading = gtk::Label::new(Some(title));
+        heading.add_css_class("header-title");
+        bar.append(&heading);
+
+        if let Some(meta) = &page.last_checked {
+            let note = gtk::Label::new(Some(meta.as_str()));
+            note.add_css_class("updates-head-meta");
+            bar.append(&note);
+        }
+
+        let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        spacer.set_hexpand(true);
+        bar.append(&spacer);
+
+        if let (Ok(id), Ok(label), Ok(glyph)) = (
+            ActionId::new("check-now"),
+            Label::new("Check for updates now"),
+            IconName::new("refresh-cw"),
+        ) {
+            let mut action = Action::new(id, Text::new("Check now"), label).with_icon(glyph);
+            if page.checking {
+                action = action.disabled();
+            }
+            let send = Rc::clone(send);
+            let on_click: Rc<dyn Fn(&ActionId)> =
+                Rc::new(move |_| send(Event::Updates(UpdatesEvent::CheckNow)));
+            let check = widgets::button(&action, true, &on_click);
+            check.add_css_class("updates-check-btn");
+            check.set_widget_name(&pages::focus_name("check-now"));
+            bar.append(&check);
+        }
+
+        let rule = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        rule.add_css_class("alder-rule");
+        rule.set_valign(gtk::Align::Center);
+        bar.append(&rule);
+
+        let window = window.clone();
+        bar.append(&widgets::window_buttons(move |action| match action {
+            WindowAction::Minimize => window.minimize(),
+            WindowAction::Maximize if window.is_maximized() => window.unmaximize(),
+            WindowAction::Maximize => window.maximize(),
+            WindowAction::Close => window.close(),
+        }));
+
+        let handle = gtk::WindowHandle::new();
+        handle.set_child(Some(&bar));
+        return handle.upcast();
+    }
+
     let view = Header {
         leading: Vec::new(),
         form: HeaderForm::Title(Text::new("")),
@@ -222,7 +281,7 @@ impl Screen {
         let side = sidebar(&view.sidebar, &send)?;
         let frame = widgets::app_window(
             Some(&side),
-            &header(view.title.as_str(), &self.window),
+            &header(view.title.as_str(), &view.body, &self.window, &send),
             &content,
         );
         frame.add_css_class("settings");
@@ -231,6 +290,23 @@ impl Screen {
         self.window.set_content(Some(&frame));
         if let Some(widget) = had.and_then(|name| find(&frame, &name)) {
             widget.grab_focus();
+        }
+        if let Body::Updates(page) = &view.body
+            && let Some(confirm) = &page.confirm
+            && !self.dialog_open.replace(true)
+        {
+            let weak = Rc::downgrade(self);
+            dialogs::present_confirm(&self.window, confirm, move |id| {
+                if let Some(screen) = weak.upgrade() {
+                    screen.dialog_open.set(false);
+                    let event = match id.as_str() {
+                        "confirm-rollback" => UpdatesEvent::ConfirmRollback,
+                        "confirm-firmware" => UpdatesEvent::ConfirmFirmwareUpdate,
+                        _ => UpdatesEvent::CancelDialog,
+                    };
+                    screen.apply(Event::Updates(event));
+                }
+            });
         }
         Ok(())
     }
@@ -563,6 +639,83 @@ impl Screen {
             }
             Command::OpenSettingsFolder => self.open_settings_folder(),
             Command::OpenModule(page, module) => self.open_module(page, module),
+            Command::Updates(cmd) => self.carry_out_updates(cmd),
+        }
+    }
+
+    fn carry_out_updates(self: &Rc<Self>, command: UpdatesCommand) {
+        match command {
+            UpdatesCommand::Refresh => {
+                // Fixtures keep their own deterministic snapshot.
+                if self.store.is_none() {
+                    return;
+                }
+                let prefs = updates_edge::load_preferences();
+                self.advance(Event::Updates(UpdatesEvent::PreferencesLoaded(prefs)));
+                std::thread::spawn(|| {
+                    let snap = updates_edge::read_snapshot();
+                    on_screen(move |screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
+                    });
+                });
+            }
+            UpdatesCommand::CheckNow => {
+                if self.store.is_none() {
+                    return;
+                }
+                std::thread::spawn(|| match updates_edge::check_now() {
+                    Ok(snap) => on_screen(move |screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
+                    }),
+                    Err(msg) => on_screen(move |screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::CheckFailed(msg)));
+                    }),
+                });
+            }
+            UpdatesCommand::Restart => {
+                if self.store.is_none() {
+                    return;
+                }
+                std::thread::spawn(|| {
+                    if let Err(error) = updates_edge::restart() {
+                        tracing::warn!(%error, "restart failed");
+                    }
+                });
+            }
+            UpdatesCommand::Rollback => {
+                if self.store.is_none() {
+                    self.advance(Event::Updates(UpdatesEvent::RollbackQueued));
+                    return;
+                }
+                std::thread::spawn(|| match updates_edge::rollback() {
+                    Ok(()) => on_screen(|screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::RollbackQueued));
+                    }),
+                    Err(msg) => on_screen(move |screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::RollbackFailed(msg)));
+                    }),
+                });
+            }
+            UpdatesCommand::SavePreferences(prefs) => {
+                if self.store.is_none() {
+                    return;
+                }
+                updates_edge::save_preferences(&prefs);
+            }
+            UpdatesCommand::UpdateFirmware => {
+                if self.store.is_none() {
+                    self.advance(Event::Updates(UpdatesEvent::FirmwareUpdated(Ok(
+                        "All device firmware is up to date".to_owned(),
+                    ))));
+                    return;
+                }
+                std::thread::spawn(|| {
+                    let result = updates_edge::update_firmware();
+                    on_screen(move |screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::FirmwareUpdated(result)));
+                    });
+                });
+            }
         }
     }
 }
@@ -602,6 +755,7 @@ pub fn open(
             .map(power::Machine),
         power_files: RefCell::default(),
         watching: Cell::new(false),
+        dialog_open: Cell::new(false),
         store,
         followed: RefCell::new(None),
         state: RefCell::new(state),

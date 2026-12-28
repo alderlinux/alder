@@ -16,6 +16,7 @@ pub mod fixtures;
 mod pages;
 pub mod power;
 pub mod sound;
+pub mod updates;
 
 use std::collections::BTreeMap;
 
@@ -182,6 +183,7 @@ pub struct State {
     unsaved: Option<String>,
     sound: sound::SoundState,
     power: power::PowerState,
+    updates_page: updates::UpdatesState,
     updates: u32,
     dark_at: Option<TimeOfDay>,
     /// The machine, once About has read it.
@@ -207,6 +209,7 @@ impl State {
             unsaved: None,
             sound: sound::SoundState::default(),
             power: power::PowerState::default(),
+            updates_page: updates::UpdatesState::default(),
             updates: 0,
             dark_at: None,
             machine: None,
@@ -229,6 +232,11 @@ impl State {
         &self.power
     }
 
+    /// The System Updates page's part.
+    pub fn updates(&self) -> &updates::UpdatesState {
+        &self.updates_page
+    }
+
     /// The change a control has asked for and the store has not answered yet.
     pub fn pending(&self, control: Control) -> Option<&Change> {
         self.pending.get(&control)
@@ -244,6 +252,8 @@ pub enum Event {
     Sound(sound::SoundEvent),
     /// Something on the Power page.
     Power(power::PowerEvent),
+    /// Something on the System Updates page.
+    Updates(updates::UpdatesEvent),
     /// A row of the sidebar was chosen.
     Select(Page),
     /// A control was used.
@@ -281,6 +291,8 @@ pub enum Command {
     Sound(sound::SoundCommand),
     /// Change the power mode or a file, then report it with a [`power::PowerEvent`].
     Power(power::PowerCommand),
+    /// Carry out an action for System Updates, then report it with an [`updates::UpdatesEvent`].
+    Updates(updates::UpdatesCommand),
     /// Set one key of `appearance.toml`, and answer with [`Event::Wrote`].
     Write(Change),
     /// Read the area again ([`report`]). A write that changes a file's text but no value in
@@ -317,6 +329,20 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             Some(command) => Command::Power(command),
             None => Command::None,
         },
+        Event::Updates(event) => {
+            let sync_badge = matches!(
+                event,
+                updates::UpdatesEvent::Snapshot(_) | updates::UpdatesEvent::RollbackQueued
+            );
+            let cmd = updates::step(&mut state.updates_page, event);
+            if sync_badge {
+                state.updates = state.updates_page.waiting_count();
+            }
+            match cmd {
+                Some(command) => Command::Updates(command),
+                None => Command::None,
+            }
+        }
         Event::Sound(event) => {
             // The tone and the microphone belong to the page on screen.
             let starts = matches!(event, sound::SoundEvent::Test) && state.page != Page::Sound;
@@ -391,11 +417,11 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
 
 /// What a page needs when it is shown.
 fn entered(page: Page) -> Command {
-    if page == Page::About {
+    match page {
         // Read each time, so that the free space is today's.
-        Command::ReadMachine
-    } else {
-        Command::None
+        Page::About => Command::ReadMachine,
+        Page::SystemUpdates => Command::Updates(updates::UpdatesCommand::Refresh),
+        _ => Command::None,
     }
 }
 

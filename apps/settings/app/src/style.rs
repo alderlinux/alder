@@ -39,8 +39,6 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .alder-side {{ min-width: {side}px; padding-top: 0; }}
 .settings .side-head {{ min-height: {header}px; }}
 .settings .side-head label {{ font-weight: 700; font-size: {large}px; }}
-.settings button.alder-row.on {{ background: @alder-fill-2; color: @alder-ink; }}
-.settings button.alder-row.on image.alder-icon {{ color: @alder-ink-2; }}
 .settings separator.group {{ margin: {sm}px {md}px; background: @alder-hairline; }}
 .settings .alder-header .alder-rule {{ opacity: 0; }}
 .settings .header-title {{ font-weight: 700; font-size: {large}px; }}
@@ -127,6 +125,25 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .segmented button {{ background: none; box-shadow: none; border: none; color: @alder-ink-2; font-weight: 540; min-height: {segment}px; padding: 0 {md}px; border-radius: {chip}px; }}
 .settings .segmented button.on {{ background: {on}; color: @alder-ink; }}
 .settings .glyph.ok {{ background: @alder-ok-soft; color: @alder-ok-text; }}
+.settings .glyph.danger {{ background: @alder-danger-soft; color: @alder-danger-text; }}
+.settings .updates-page {{ padding-top: {lg}px; }}
+.settings .updates-hero {{ padding: {hero_pad}px; }}
+.settings .updates-hero-title {{ font-weight: 640; font-size: {title}px; }}
+.settings .updates-hero-icon {{ border-radius: {tile}px; }}
+.settings .updates-note {{ color: @alder-ink-3; font-size: {small}px; margin-top: {xxs}px; }}
+.settings .updates-section-head {{ margin: {group}px {xxs}px {sm}px; }}
+.settings .updates-section-head.first {{ margin-top: {sm}px; }}
+.settings .updates-section-title {{ font-size: {caption}px; font-weight: 640; color: @alder-ink-3; letter-spacing: 0.06em; }}
+.settings .updates-section-meta {{ font-size: {caption}px; font-weight: 500; color: @alder-ink-3; }}
+.settings .updates-tag {{ background: @alder-fill-1; box-shadow: inset 0 0 0 1px @alder-hairline; color: @alder-ink-3; font-weight: 500; }}
+.settings .dep-ver {{ min-width: {dep_ver}px; font-size: {body}px; font-weight: 620; color: @alder-ink; font-feature-settings: "tnum"; }}
+.settings .dep-ver.muted {{ color: @alder-ink-2; }}
+.settings .dep-title-muted {{ font-weight: 480; color: @alder-ink-2; }}
+.settings .dep-meta {{ color: @alder-ink-3; font-size: {small}px; }}
+.settings .updates-layer-status {{ color: @alder-ink-2; font-size: {small}px; }}
+.settings .updates-head-meta {{ color: @alder-ink-3; font-size: {small}px; margin-left: {sm}px; font-feature-settings: "tnum"; }}
+.settings button.updates-check-btn {{ background: transparent; box-shadow: none; color: @alder-ink-2; font-weight: 540; }}
+.settings button.updates-check-btn:hover {{ background: @alder-fill-1; color: @alder-ink; }}
 .settings switch {{ min-width: {switch_room}px; min-height: {knob_side}px; padding: {switch_inset}px {switch_side}px; }}
 .settings switch > slider {{ min-width: {knob_side}px; min-height: {knob_side}px; margin: 0; }}
 .settings dropdown.choice arrow {{ -gtk-icon-source: -gtk-icontheme("chevron-down-symbolic"); -gtk-icon-size: {chevron}px; min-width: {chevron}px; min-height: {chevron}px; color: @alder-ink-2; }}
@@ -146,6 +163,15 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
         knob_side = app("slider-knob")?,
         pull = (app("slider-knob")? - app("slider-track")?) / 2.0,
         small = tokens.type_size("small"),
+        caption = tokens.type_size("caption"),
+        body = tokens.type_size("body"),
+        title = tokens.type_size("title"),
+        tile = tokens.radius("tile"),
+        hero_pad = space("5")?,
+        lg = space("4")?,
+        sm = space("2")?,
+        group = app("settings-group-gap")?,
+        dep_ver = app("settings-fact-width")? / 2.0,
         radio = app("radio")?,
         xxs = space("1")? / 2.0,
         md = space("3")?,

@@ -6,6 +6,7 @@ use alder_view::{
 
 use crate::power::{self, Power};
 use crate::sound::{self, Sound};
+use crate::updates::{self, Updates};
 use crate::{About, Appearance, State, about, appearance};
 
 /// A page of Settings.
@@ -144,9 +145,7 @@ impl Page {
             Self::Backup => Home::Nowhere(
                 "Meanwhile, use Files to copy what you want to keep to another drive.",
             ),
-            Self::SystemUpdates => Home::Nowhere(
-                "Updates download by themselves and take effect at the next restart. To go back to the system before, run sudo bootc rollback in a terminal and restart.",
-            ),
+            Self::SystemUpdates => Home::Written,
             Self::Firmware => Home::Nowhere(
                 "Meanwhile, run fwupdmgr update in a terminal to install what your machine\u{2019}s maker has published.",
             ),
@@ -227,6 +226,8 @@ pub enum Body {
     Sound(Box<Sound>),
     /// The Power page.
     Power(Box<Power>),
+    /// The System Updates page.
+    Updates(Box<Updates>),
     /// The About page.
     About(Box<About>),
     /// A page that opens in KDE's settings.
@@ -303,6 +304,9 @@ fn body(state: &State) -> Result<Body, ViewError> {
         }
         Home::Written if page == Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
         Home::Written if page == Page::Power => Body::Power(Box::new(power::view(&state.power)?)),
+        Home::Written if page == Page::SystemUpdates => {
+            Body::Updates(Box::new(updates::view(&state.updates_page)?))
+        }
         Home::Written => Body::Appearance(Box::new(appearance::view(state)?)),
         Home::Module(modules) => Body::Elsewhere(Elsewhere {
             title: Text::new("This page opens in KDE\u{2019}s settings"),
