@@ -1033,9 +1033,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 BSD 3-Clause "New" or "Revised" License
 
 Used by:
-  zstd-safe 7.4.2 (https://github.com/gyscos/zstd-rs)
+  zstd-safe 8.4.0 (https://github.com/gyscos/zstd-rs)
   zstd-sys 2.2.0+zstd.1.6.0 (https://github.com/gyscos/zstd-rs)
-  zstd 0.13.6 (https://github.com/gyscos/zstd-rs)
+  zstd 0.14.5 (https://github.com/gyscos/zstd-rs)
 
 BSD 3-Clause License
 
