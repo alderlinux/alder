@@ -39,10 +39,14 @@ fn main() -> ExitCode {
             let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Groves"));
             ExitCode::from(groves_backend::host::cli::serve(std::iter::empty()))
         }
-        Invocation::Service | Invocation::Window => {
+        Invocation::Service => {
+            let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Groves"));
+            crate::ui::run(args::WindowOptions::default(), true)
+        }
+        Invocation::Window(options) => {
             // The window is the one mode that logs: the commands above print for their caller.
             let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Groves"));
-            crate::ui::run()
+            crate::ui::run(options, false)
         }
     }
 }

@@ -1,35 +1,41 @@
 //! Widgets. Everything shown comes from a `CardView` or a small struct made
 //! here from the model; nothing is decided in this file.
 
-use crate::ui::app::{App, Msg, Page, Widgets};
+use crate::ui::app::{App, Grove, Msg, Page, Widgets};
+use crate::ui::channel::Sender;
 use crate::ui::detail::{Bar, Spark};
 use alder_ui::widgets::MonogramSize;
 use alder_view::{
-    Action, ActionId, Chip, Dye, EmptyState, IconName, Label as ViewLabel, Monogram, Text, Toast,
+    Action, ActionId, Chip, Dye, EmptyState, IconName, Keycap, Label as ViewLabel, Lead, Monogram,
+    Permille, Row, RowId, Section, Segment, SegmentedMeter, Sidebar, Text, Tint, Toast, Trailing,
 };
 use groves_core::curated::Tile;
 use groves_kernel::{GroveId, State};
 use groves_model::format;
+use groves_model::stats::MemoryLimit;
 use groves_model::view::{Block, CardView, Middle, Pill, Stat, Tone, cpu_limit, memory_limit};
-use relm4::adw::prelude::*;
-use relm4::prelude::*;
-use relm4::{adw, gtk};
+use libadwaita as adw;
+use libadwaita::gtk;
+use libadwaita::gtk::prelude::*;
+use libadwaita::prelude::*;
 
 /// The fixed frame of the window.
 pub struct Ui {
     /// The window's content, under the slot a toast appears in.
     pub toasts: gtk::Box,
-    pub sidebar_list: gtk::ListBox,
-    pub storage_label: gtk::Label,
-    pub storage_sub: gtk::Label,
-    pub storage_bar: gtk::LevelBar,
+    pub sidebar_bin: adw::Bin,
+    pub storage_total: gtk::Label,
+    pub storage_ribbon_bin: adw::Bin,
+    pub storage_count: gtk::Label,
+    pub storage_free: gtk::Label,
     pub title: gtk::Label,
+    pub header_sub: gtk::Label,
     pub header_actions: gtk::Box,
     pub back: gtk::Button,
     parent_crumb: gtk::Box,
     pub bin: adw::Bin,
     pub footer_left: gtk::Label,
-    pub footer_right: gtk::Label,
+    pub footer_hints: gtk::Box,
     pub split: adw::NavigationSplitView,
 }
 
@@ -37,11 +43,11 @@ pub struct Ui {
 #[derive(Default)]
 pub struct Rendered {
     screen: Option<Screen>,
-    sidebar: Option<Vec<SidebarRow>>,
-    library: Option<(usize, usize)>,
-    footer: Option<(String, String)>,
+    sidebar: Option<SidebarState>,
+    footer: Option<String>,
+    header_sub: Option<String>,
     toast_seq: u64,
-    storage: Option<(String, u32)>,
+    storage: Option<StorageState>,
     cards: Vec<(GroveId, CardWidget)>,
     detail: Option<(GroveId, CardWidget)>,
     extras: Option<Extras>,
@@ -65,7 +71,22 @@ struct SidebarRow {
     name: String,
     monogram: char,
     tile: Tile,
-    dot: &'static str,
+    dot_tone: alder_view::Tone,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct SidebarState {
+    rows: Vec<SidebarRow>,
+    library: (usize, usize),
+    selected: Page,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct StorageState {
+    total: String,
+    count: String,
+    free: String,
+    segments: Vec<(Tile, u16)>,
 }
 
 fn label(text: &str, classes: &[&str]) -> gtk::Label {
@@ -76,16 +97,20 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
-/// The kit's monogram in a grove's dye.
-pub(crate) fn tile_widget(ch: char, tile: Tile, size: &str) -> gtk::Widget {
-    let dye = match tile {
+fn tile_dye(tile: Tile) -> Dye {
+    match tile {
         Tile::Ochre => Dye::Ochre,
         Tile::Fen => Dye::Fen,
         Tile::Slate => Dye::Slate,
         Tile::Clay => Dye::Clay,
         Tile::Moss => Dye::Moss,
         Tile::Heather => Dye::Heather,
-    };
+    }
+}
+
+/// The kit's monogram in a grove's dye.
+pub(crate) fn tile_widget(ch: char, tile: Tile, size: &str) -> gtk::Widget {
+    let dye = tile_dye(tile);
     let letter = Monogram::new(ch).or_else(|_| Monogram::new('?')).ok();
     let size = match size {
         "row" => MonogramSize::Row,
@@ -124,13 +149,13 @@ fn pill_widget(p: &Pill) -> gtk::Widget {
     alder_ui::widgets::status_pill(view_tone(p.tone), &Text::new(p.word))
 }
 
-fn dot_class(state: &State) -> &'static str {
+fn dot_tone(state: &State) -> alder_view::Tone {
     match state {
-        State::Running => "running",
-        State::Creating | State::Updating(_) => "busy",
-        State::Error(..) => "attention",
-        State::ImageMissing => "warn",
-        State::Stopped | State::Deleting => "",
+        State::Running => alder_view::Tone::Ok,
+        State::Creating | State::Updating(_) => alder_view::Tone::Accent,
+        State::Error(..) => alder_view::Tone::Danger,
+        State::ImageMissing => alder_view::Tone::Warn,
+        State::Stopped | State::Deleting => alder_view::Tone::Neutral,
     }
 }
 
@@ -140,21 +165,50 @@ struct StatCell {
     root: gtk::Box,
     value: gtk::Label,
     sub: gtk::Label,
+    spark: Option<Spark>,
+    bar: Option<Bar>,
 }
 
-fn stat_cell(s: &Stat) -> StatCell {
+fn card_stat_cell(s: &Stat, dye_class: &str, with_spark: bool, with_bar: bool) -> StatCell {
     let root = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .hexpand(true)
-        .spacing(1)
+        .spacing(4)
         .build();
     root.add_css_class("groves-stat");
     root.append(&label(s.label, &["groves-stat-label"]));
     let value = label(&s.value, &["groves-stat-value"]);
-    let sub = label(&s.sub, &["groves-stat-sub"]);
     root.append(&value);
+    let spark = if with_spark {
+        let sp = Spark::card();
+        sp.area.add_css_class(dye_class);
+        sp.area.set_margin_top(2);
+        root.append(&sp.area);
+        Some(sp)
+    } else {
+        None
+    };
+    let bar = if with_bar {
+        let b = Bar::compact();
+        b.area.add_css_class(dye_class);
+        b.area.set_margin_top(4);
+        b.area.set_margin_bottom(2);
+        root.append(&b.area);
+        Some(b)
+    } else {
+        None
+    };
+    let sub = label(&s.sub, &["groves-stat-sub"]);
+    sub.set_vexpand(true);
+    sub.set_valign(gtk::Align::End);
     root.append(&sub);
-    let cell = StatCell { root, value, sub };
+    let cell = StatCell {
+        root,
+        value,
+        sub,
+        spark,
+        bar,
+    };
     cell.set(s);
     cell
 }
@@ -167,6 +221,16 @@ impl StatCell {
             self.value.add_css_class("warn");
         } else {
             self.value.remove_css_class("warn");
+        }
+        if s.tone == Tone::Ok {
+            self.value.add_css_class("ok");
+        } else {
+            self.value.remove_css_class("ok");
+        }
+        if s.value == "—" {
+            self.value.add_css_class("muted");
+        } else {
+            self.value.remove_css_class("muted");
         }
     }
 }
@@ -201,13 +265,13 @@ fn block_widget(b: &Block) -> BlockParts {
         let bar = gtk::ProgressBar::new();
         root.append(&bar);
         let weak = bar.downgrade();
-        gtk::glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
+        glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
             match weak.upgrade() {
                 Some(bar) if bar.is_mapped() || bar.root().is_some() => {
                     bar.pulse();
-                    gtk::glib::ControlFlow::Continue
+                    glib::ControlFlow::Continue
                 }
-                _ => gtk::glib::ControlFlow::Break,
+                _ => glib::ControlFlow::Break,
             }
         });
     }
@@ -225,12 +289,50 @@ enum MiddleParts {
     Block(BlockParts),
 }
 
-/// A card, rebuilt only when its structure changes; otherwise its texts are
-/// updated in place, so focus and hover survive live stats.
+/// Live telemetry snapshots fed into a card's inline sparkline and memory bar.
+struct CardTelemetry {
+    cpu_points: Vec<f64>,
+    mem_share: Option<f64>,
+}
+
+fn card_telemetry(g: &Grove, host_mem: Option<u64>) -> CardTelemetry {
+    let running = matches!(g.state, State::Running);
+    let cpu_points = if running {
+        groves_model::stats::scaled(&g.cpu_series.values(), 100)
+    } else {
+        Vec::new()
+    };
+    let mem_share = if running {
+        g.memory.and_then(|m| {
+            let denom = match m.limit {
+                MemoryLimit::Bytes(n) if n > 0 => Some(n),
+                MemoryLimit::Unlimited | MemoryLimit::Unknown => {
+                    // When unlimited, show usage against host RAM (or 16 GiB fallback in fixtures).
+                    host_mem.filter(|n| *n > 0).or(Some(16 * (1u64 << 30)))
+                }
+                MemoryLimit::Bytes(_) => None,
+            }?;
+            Some((m.used as f64 / denom as f64).clamp(0.02, 1.0))
+        })
+    } else {
+        None
+    };
+    CardTelemetry {
+        cpu_points,
+        mem_share,
+    }
+}
+
+/// A card, rebuilt only when its structure changes; otherwise its texts,
+/// focus rail and telemetry visuals are updated in place, so focus and hover
+/// survive live stats and focus transitions.
 pub struct CardWidget {
     pub root: gtk::Box,
     shape: Option<Shape>,
     middle: Option<MiddleParts>,
+    dye_class: Option<String>,
+    focused_tag: Option<gtk::Widget>,
+    open_terminal: Option<gtk::Button>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -238,6 +340,7 @@ struct Shape {
     name: String,
     title: String,
     image: String,
+    tile: Tile,
     pill: &'static str,
     is_default: bool,
     kind: u8,
@@ -256,6 +359,7 @@ fn shape_of(v: &CardView) -> Shape {
         name: v.name.clone(),
         title: v.title.clone(),
         image: v.image_short.clone(),
+        tile: v.tile,
         pill: v.pill.word,
         is_default: v.is_default,
         kind,
@@ -268,7 +372,7 @@ fn shape_of(v: &CardView) -> Shape {
 
 fn icon_button(icon: &str, text: &str, classes: &[&str]) -> gtk::Button {
     let content = gtk::Box::builder()
-        .spacing(4)
+        .spacing(6)
         .halign(gtk::Align::Center)
         .build();
     let glyph = gtk::Image::from_icon_name(icon);
@@ -289,7 +393,7 @@ fn icon_button(icon: &str, text: &str, classes: &[&str]) -> gtk::Button {
 }
 
 /// The More menu: a popover of flat buttons that each send one message.
-fn more_menu(v: &CardView, id: &GroveId, sender: &ComponentSender<App>) -> gtk::MenuButton {
+fn more_menu(v: &CardView, id: &GroveId, tx: &Sender<Msg>) -> gtk::MenuButton {
     type Make = Box<dyn Fn() -> Msg>;
     let pop = gtk::Popover::new();
     let col = gtk::Box::builder()
@@ -360,7 +464,7 @@ fn more_menu(v: &CardView, id: &GroveId, sender: &ComponentSender<App>) -> gtk::
         if let Some(l) = b.child().and_then(|c| c.downcast::<gtk::Label>().ok()) {
             l.set_xalign(0.0);
         }
-        let tx = sender.input_sender().clone();
+        let tx = tx.clone();
         let p = pop.clone();
         b.connect_clicked(move |_| {
             p.popdown();
@@ -381,17 +485,17 @@ fn more_menu(v: &CardView, id: &GroveId, sender: &ComponentSender<App>) -> gtk::
     mb
 }
 
-fn emit_on(button: &gtk::Button, sender: &ComponentSender<App>, make: impl Fn() -> Msg + 'static) {
-    let tx = sender.input_sender().clone();
+fn emit_on(button: &gtk::Button, tx: &Sender<Msg>, make: impl Fn() -> Msg + 'static) {
+    let tx = tx.clone();
     button.connect_clicked(move |_| tx.emit(make()));
 }
 
 fn action_row(
     v: &CardView,
     id: &GroveId,
-    sender: &ComponentSender<App>,
+    tx: &Sender<Msg>,
     detail: bool,
-) -> adw::WrapBox {
+) -> (adw::WrapBox, Option<gtk::Button>) {
     let row = adw::WrapBox::builder()
         .child_spacing(8)
         .line_spacing(8)
@@ -403,14 +507,15 @@ fn action_row(
         row.set_natural_line_length(488 - 2 * CARD_INSET);
     }
     let a = v.actions;
+    let mut open_terminal_btn = None;
     if a.recreate {
         let b = icon_button("refresh-cw-symbolic", "Recreate", &["primary"]);
         let i = id.clone();
-        emit_on(&b, sender, move || Msg::Recreate(i.clone()));
+        emit_on(&b, tx, move || Msg::Recreate(i.clone()));
         row.append(&b);
         let h = icon_button("folder-open-symbolic", "Open home", &[]);
         let i = id.clone();
-        emit_on(&h, sender, move || Msg::OpenHome(i.clone()));
+        emit_on(&h, tx, move || Msg::OpenHome(i.clone()));
         row.append(&h);
     } else {
         let t = icon_button(
@@ -420,15 +525,16 @@ fn action_row(
         );
         t.set_sensitive(a.open_terminal);
         let i = id.clone();
-        emit_on(&t, sender, move || Msg::OpenTerminal(i.clone()));
+        emit_on(&t, tx, move || Msg::OpenTerminal(i.clone()));
         if detail {
             t.add_css_class("primary");
         }
         row.append(&t);
+        open_terminal_btn = Some(t);
         let c = icon_button("code-symbolic", "Open VS Code", &[]);
         c.set_sensitive(a.open_code);
         let i = id.clone();
-        emit_on(&c, sender, move || Msg::OpenCode(i.clone()));
+        emit_on(&c, tx, move || Msg::OpenCode(i.clone()));
         row.append(&c);
     }
     // Wrap the trailing actions together rather than orphaning More on a line.
@@ -437,54 +543,52 @@ fn action_row(
         .line_spacing(8)
         .build();
     if let Some(n) = v.update_count {
-        let ub = icon_button("refresh-cw-symbolic", "Update", &[]);
-        if let Some(content) = ub.child().and_then(|c| c.downcast::<gtk::Box>().ok()) {
-            let count = label(&n.to_string(), &["groves-count"]);
-            count.set_valign(gtk::Align::Center);
-            content.append(&count);
-            ub.update_property(&[gtk::accessible::Property::Description(&n.to_string())]);
-        }
+        let ub = icon_button(
+            "refresh-cw-symbolic",
+            &format!("Update {n}"),
+            &["groves-update-btn"],
+        );
         let i = id.clone();
-        emit_on(&ub, sender, move || Msg::Update(i.clone()));
+        emit_on(&ub, tx, move || Msg::Update(i.clone()));
         extra.append(&ub);
     }
     if a.cancel {
         let b = icon_button("x-symbolic", "Cancel", &[]);
         let i = id.clone();
-        emit_on(&b, sender, move || Msg::Cancel(i.clone()));
+        emit_on(&b, tx, move || Msg::Cancel(i.clone()));
         extra.append(&b);
     }
     if a.show_log {
         let b = icon_button("scroll-text-symbolic", "Show log", &[]);
         let i = id.clone();
-        emit_on(&b, sender, move || Msg::ShowLog(i.clone()));
+        emit_on(&b, tx, move || Msg::ShowLog(i.clone()));
         extra.append(&b);
     }
     if a.try_again {
         let b = icon_button("refresh-cw-symbolic", "Try again", &[]);
         let i = id.clone();
-        emit_on(&b, sender, move || Msg::TryAgain(i.clone()));
+        emit_on(&b, tx, move || Msg::TryAgain(i.clone()));
         extra.append(&b);
         let d = icon_button("x-symbolic", "Dismiss", &[]);
         let i = id.clone();
-        emit_on(&d, sender, move || Msg::Dismiss(i.clone()));
+        emit_on(&d, tx, move || Msg::Dismiss(i.clone()));
         extra.append(&d);
     }
     if detail {
         if a.stop {
             let b = icon_button("circle-stop-symbolic", "Stop", &[]);
             let i = id.clone();
-            emit_on(&b, sender, move || Msg::Stop(i.clone()));
+            emit_on(&b, tx, move || Msg::Stop(i.clone()));
             extra.append(&b);
         } else if a.start {
             let b = icon_button("play-symbolic", "Start", &[]);
             let i = id.clone();
-            emit_on(&b, sender, move || Msg::Start(i.clone()));
+            emit_on(&b, tx, move || Msg::Start(i.clone()));
             extra.append(&b);
         }
     } else {
         if !(a.cancel && !a.delete) {
-            extra.append(&more_menu(v, id, sender));
+            extra.append(&more_menu(v, id, tx));
         }
         extra.set_hexpand(true);
         extra.set_halign(gtk::Align::End);
@@ -492,11 +596,11 @@ fn action_row(
     if extra.first_child().is_some() {
         row.append(&extra);
     }
-    row
+    (row, open_terminal_btn)
 }
 
-pub(crate) const CARD_INSET: i32 = 16;
-const MIDDLE_HEIGHT: i32 = 64;
+pub(crate) const CARD_INSET: i32 = 18;
+const MIDDLE_HEIGHT: i32 = 82;
 
 /// The complete reading remains available without making the card's width
 /// or the position of the dividers depend on live text.
@@ -508,18 +612,23 @@ fn fit_reading(text: &gtk::Label) {
         .build();
 }
 
-fn stats_strip(stats: &[Stat; 4]) -> (gtk::Grid, Vec<StatCell>) {
-    // Thirteen equal tracks: three each for Disk, CPU and Memory, four for Updates.
-    // Content, including a missing reading, never sets the divider positions.
+fn stats_strip(stats: &[Stat; 4], tile: Tile) -> (gtk::Grid, Vec<StatCell>) {
+    // Borderless hairline-separated tabular telemetry: Disk, CPU (with sparkline),
+    // Memory (with inline bar), Updates. Thirteen equal tracks keep dividers stable.
     let strip = gtk::Grid::builder()
         .column_homogeneous(true)
         .vexpand(false)
         .height_request(MIDDLE_HEIGHT)
         .build();
     strip.add_css_class("groves-stats");
+    let dye_class = format!("groves-dye-{}", tile.token());
     let mut cells = Vec::new();
-    for (s, (start, span)) in stats.iter().zip([(0, 3), (3, 3), (6, 3), (9, 4)]) {
-        let cell = stat_cell(s);
+    for (idx, (s, (start, span))) in stats
+        .iter()
+        .zip([(0, 3), (3, 3), (6, 3), (9, 4)])
+        .enumerate()
+    {
+        let cell = card_stat_cell(s, &dye_class, idx == 1, idx == 2);
         cell.root.set_vexpand(true);
         fit_reading(&cell.value);
         fit_reading(&cell.sub);
@@ -540,40 +649,96 @@ impl CardWidget {
     fn new() -> Self {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(14)
+            .spacing(16)
             .build();
+        root.add_css_class("alder-card");
         root.add_css_class("groves-card");
+        // Clip the 2px top dye accent rule and 3px left copper selection rail to card radius.
+        root.set_overflow(gtk::Overflow::Hidden);
         Self {
             root,
             shape: None,
             middle: None,
+            dye_class: None,
+            focused_tag: None,
+            open_terminal: None,
         }
     }
 
-    fn apply(&mut self, v: &CardView, id: &GroveId, sender: &ComponentSender<App>) {
+    fn set_focused(&self, focused: bool, is_default: bool) {
+        if focused {
+            self.root.add_css_class("focused");
+        } else {
+            self.root.remove_css_class("focused");
+        }
+        if let Some(tag) = &self.focused_tag {
+            tag.set_visible(focused && !is_default);
+        }
+        if let Some(btn) = &self.open_terminal {
+            if focused && btn.is_sensitive() {
+                btn.add_css_class("primary");
+            } else {
+                btn.remove_css_class("primary");
+            }
+        }
+    }
+
+    fn apply_telemetry(&self, telemetry: &CardTelemetry) {
+        if let Some(MiddleParts::Stats(cells)) = &self.middle {
+            if let Some(cpu_cell) = cells.get(1)
+                && let Some(spark) = &cpu_cell.spark
+            {
+                spark.set(telemetry.cpu_points.clone());
+            }
+            if let Some(mem_cell) = cells.get(2)
+                && let Some(bar) = &mem_cell.bar
+            {
+                bar.set(telemetry.mem_share);
+            }
+        }
+    }
+
+    fn apply(
+        &mut self,
+        v: &CardView,
+        id: &GroveId,
+        focused: bool,
+        telemetry: &CardTelemetry,
+        tx: &Sender<Msg>,
+    ) {
         let shape = shape_of(v);
         if self.shape.as_ref() != Some(&shape) {
-            self.rebuild(v, id, sender);
+            self.rebuild(v, id, tx);
             self.shape = Some(shape);
-            return;
-        }
-        match (&self.middle, &v.middle) {
-            (Some(MiddleParts::Stats(cells)), Middle::Stats(stats)) => {
-                for (c, s) in cells.iter().zip(stats.iter()) {
-                    c.set(s);
+        } else {
+            match (&self.middle, &v.middle) {
+                (Some(MiddleParts::Stats(cells)), Middle::Stats(stats)) => {
+                    for (c, s) in cells.iter().zip(stats.iter()) {
+                        c.set(s);
+                    }
                 }
+                (Some(MiddleParts::Block(b)), Middle::Block(nb)) => {
+                    b.title.set_label(&nb.title);
+                    b.detail.set_label(&nb.detail);
+                }
+                _ => {}
             }
-            (Some(MiddleParts::Block(b)), Middle::Block(nb)) => {
-                b.title.set_label(&nb.title);
-                b.detail.set_label(&nb.detail);
-            }
-            _ => {}
         }
+        self.apply_telemetry(telemetry);
+        self.set_focused(focused, v.is_default);
     }
 
-    fn rebuild(&mut self, v: &CardView, id: &GroveId, sender: &ComponentSender<App>) {
+    fn rebuild(&mut self, v: &CardView, id: &GroveId, tx: &Sender<Msg>) {
         while let Some(child) = self.root.first_child() {
             self.root.remove(&child);
+        }
+        let next_dye = format!("dye-{}", v.tile.token());
+        if self.dye_class.as_deref() != Some(next_dye.as_str()) {
+            if let Some(old) = self.dye_class.take() {
+                self.root.remove_css_class(&old);
+            }
+            self.root.add_css_class(&next_dye);
+            self.dye_class = Some(next_dye);
         }
         if matches!(v.pill.tone, Tone::Neutral) && v.pill.word == "Deleting" {
             self.root.add_css_class("dimmed");
@@ -604,6 +769,13 @@ impl CardWidget {
             let chip = alder_ui::widgets::chip(&chip);
             name_row.append(&chip);
         }
+        let focused_chip = alder_ui::widgets::chip(&Chip::Tag {
+            icon: None,
+            text: Text::new("Focused"),
+        });
+        focused_chip.set_visible(false);
+        name_row.append(&focused_chip);
+        self.focused_tag = Some(focused_chip);
         names.append(&name_row);
         let sub = gtk::Box::builder().spacing(6).build();
         let distribution = short_label(&v.title, &["groves-card-sub"]);
@@ -620,7 +792,7 @@ impl CardWidget {
         self.root.append(&head);
         match &v.middle {
             Middle::Stats(stats) => {
-                let (strip, cells) = stats_strip(stats);
+                let (strip, cells) = stats_strip(stats, v.tile);
                 self.root.append(&strip);
                 self.middle = Some(MiddleParts::Stats(cells));
             }
@@ -633,49 +805,53 @@ impl CardWidget {
                 self.middle = Some(MiddleParts::Block(parts));
             }
         }
-        self.root.append(&action_row(v, id, sender, false));
+        let (actions, open_terminal) = action_row(v, id, tx, false);
+        self.open_terminal = open_terminal;
+        self.root.append(&actions);
     }
 }
 
 // ---- the frame -------------------------------------------------------------
 
-pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> Ui {
-    let tx = sender.input_sender().clone();
+fn hint_pair(key: &str, text: &str) -> gtk::Box {
+    let pair = gtk::Box::builder()
+        .spacing(6)
+        .valign(gtk::Align::Center)
+        .build();
+    if let Ok(cap) = Keycap::new(key) {
+        pair.append(&alder_ui::widgets::keycap(&cap));
+    }
+    pair.append(&label(text, &["groves-hint-label"]));
+    pair
+}
+
+pub fn build(window: &adw::ApplicationWindow, tx: &Sender<Msg>) -> Ui {
     // Sidebar.
-    let sidebar_list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::Single)
-        .build();
-    sidebar_list.add_css_class("navigation-sidebar");
-    sidebar_list.add_css_class("groves-sidebar");
-    let storage_label = label("Grove storage", &[]);
-    let storage_sub = label("", &["groves-muted", "groves-caption"]);
-    storage_sub.set_wrap(true);
-    let storage_bar = gtk::LevelBar::builder()
-        .min_value(0.0)
-        .max_value(100.0)
-        .value(0.0)
-        .build();
-    let storage_box = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(5)
-        .hexpand(true)
-        .build();
-    storage_box.append(&storage_label);
-    storage_box.append(&storage_bar);
-    storage_box.append(&storage_sub);
+    let sidebar_bin = adw::Bin::builder().vexpand(true).build();
+    let storage_title = label("Grove storage", &["groves-storage-title"]);
+    storage_title.set_hexpand(true);
+    let storage_total = label("", &["groves-storage-total"]);
+    let storage_top = gtk::Box::builder().spacing(8).build();
+    storage_top.append(&storage_title);
+    storage_top.append(&storage_total);
+    let storage_ribbon_bin = adw::Bin::builder().hexpand(true).build();
+    let storage_count = label("", &["groves-storage-legend"]);
+    storage_count.set_hexpand(true);
+    let storage_free = label("", &["groves-storage-legend"]);
+    let storage_legend = gtk::Box::builder().spacing(8).build();
+    storage_legend.append(&storage_count);
+    storage_legend.append(&storage_free);
     let storage = gtk::Box::builder()
-        .spacing(10)
-        .margin_start(18)
-        .margin_end(18)
-        .margin_bottom(14)
-        .margin_top(8)
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
         .build();
-    let drive = gtk::Image::from_icon_name("hard-drive-symbolic");
-    drive.add_css_class("groves-muted");
-    storage.append(&drive);
-    storage.append(&storage_box);
+    storage.add_css_class("groves-storage");
+    storage.append(&storage_top);
+    storage.append(&storage_ribbon_bin);
+    storage.append(&storage_legend);
+
     let sidebar_scroll = gtk::ScrolledWindow::builder()
-        .child(&sidebar_list)
+        .child(&sidebar_bin)
         .vexpand(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .build();
@@ -704,6 +880,9 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     // Content.
     let title = label("All groves", &["groves-title"]);
     title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    let header_sub = label("", &["groves-header-sub"]);
+    header_sub.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    header_sub.set_valign(gtk::Align::Center);
     // The parent and its arrow share one Back action. The kit's path field
     // would also make the current grove a button.
     let back_content = gtk::Box::default();
@@ -736,6 +915,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     let title_box = gtk::Box::builder().spacing(6).margin_start(6).build();
     title_box.append(&back);
     title_box.append(&title);
+    title_box.append(&header_sub);
     header.pack_start(&title_box);
     let header_actions = gtk::Box::builder().spacing(8).build();
     let search_toggle = gtk::ToggleButton::builder()
@@ -780,11 +960,18 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     footer_left.set_wrap(true);
     footer_left.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     footer_left.set_hexpand(true);
-    let footer_right = label("", &[]);
-    let footer = gtk::Box::builder().spacing(8).build();
+    footer_left.set_valign(gtk::Align::Center);
+    let footer_hints = gtk::Box::builder()
+        .spacing(14)
+        .valign(gtk::Align::Center)
+        .build();
+    footer_hints.append(&hint_pair("Enter", "Open terminal"));
+    footer_hints.append(&hint_pair("Ctrl+N", "New grove"));
+    footer_hints.append(&hint_pair("Ctrl+U", "Update all"));
+    let footer = gtk::Box::builder().spacing(12).build();
     footer.add_css_class("groves-footer");
     footer.append(&footer_left);
-    footer.append(&footer_right);
+    footer.append(&footer_hints);
 
     let content_body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -803,7 +990,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     let sidebar_width = alder_tokens::Tokens::load()
         .ok()
         .and_then(|t| t.app("sidebar-width"))
-        .map_or(0.0, f64::from);
+        .map_or(224.0, f64::from);
     let split = adw::NavigationSplitView::builder()
         .sidebar(&side_page)
         .content(&content_page)
@@ -821,10 +1008,12 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         ));
         point.add_setter(&parent, "visible", Some(&false.to_value()));
         point.add_setter(&separator, "visible", Some(&false.to_value()));
+        point.add_setter(&header_sub, "visible", Some(&false.to_value()));
         if collapse_sidebar {
             point.add_setter(&split, "collapsed", Some(&true.to_value()));
             let grid = "layout-grid-symbolic";
             point.add_setter(&arrow, "icon-name", Some(&grid.to_value()));
+            point.add_setter(&footer_hints, "visible", Some(&false.to_value()));
         }
         point
     };
@@ -868,37 +1057,14 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     window.set_content(Some(&overlay));
     let toasts = toast_slot;
 
-    // Sidebar clicks.
-    {
-        let tx = tx.clone();
-        let split = split.downgrade();
-        sidebar_list.connect_row_activated(move |_, row| {
-            if let Some(split) = split.upgrade() {
-                split.set_show_content(true);
-            }
-            let name = row.widget_name();
-            if name == "all" {
-                tx.emit(Msg::Show(Page::All));
-            } else if name == "apps" {
-                tx.emit(Msg::Show(Page::Apps));
-            } else if name == "images" {
-                tx.emit(Msg::Show(Page::Images));
-            } else if let Ok(id) = GroveId::parse(name.as_str()) {
-                tx.emit(Msg::Show(Page::Detail(id)));
-            }
-        });
-    }
-    // Keyboard: Ctrl+N new grove, Ctrl+F search, Escape back to All groves.
+    // Keyboard: Ctrl+N new grove, Ctrl+U update all, Ctrl+E export, Ctrl+F search.
     let keys = gtk::ShortcutController::new();
     keys.set_scope(gtk::ShortcutScope::Global);
-    let add = |keys: &gtk::ShortcutController,
-               trigger: &str,
-               msg: fn() -> Msg,
-               tx: relm4::Sender<Msg>| {
+    let add = |keys: &gtk::ShortcutController, trigger: &str, msg: fn() -> Msg, tx: Sender<Msg>| {
         if let Some(t) = gtk::ShortcutTrigger::parse_string(trigger) {
             let action = gtk::CallbackAction::new(move |_, _| {
                 tx.emit(msg());
-                gtk::glib::Propagation::Stop
+                glib::Propagation::Stop
             });
             keys.add_shortcut(gtk::Shortcut::new(Some(t), Some(action)));
         }
@@ -911,7 +1077,7 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
         if let Some(t) = gtk::ShortcutTrigger::parse_string("<Control>f") {
             let action = gtk::CallbackAction::new(move |_, _| {
                 toggle.set_active(!toggle.is_active());
-                gtk::glib::Propagation::Stop
+                glib::Propagation::Stop
             });
             keys.add_shortcut(gtk::Shortcut::new(Some(t), Some(action)));
         }
@@ -919,17 +1085,19 @@ pub fn build(window: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> 
     window.add_controller(keys);
     Ui {
         toasts,
-        sidebar_list,
-        storage_label,
-        storage_sub,
-        storage_bar,
+        sidebar_bin,
+        storage_total,
+        storage_ribbon_bin,
+        storage_count,
+        storage_free,
         title,
+        header_sub,
         header_actions,
         back,
         parent_crumb,
         bin,
         footer_left,
-        footer_right,
+        footer_hints,
         split,
     }
 }
@@ -944,7 +1112,7 @@ fn status_page(
     title: &str,
     text: &str,
     buttons: &[Button],
-    sender: &ComponentSender<App>,
+    tx: &Sender<Msg>,
 ) -> gtk::Widget {
     let actions = buttons
         .iter()
@@ -962,7 +1130,7 @@ fn status_page(
         })
         .collect();
     let makers: Vec<fn() -> Msg> = buttons.iter().map(|(_, make, _)| *make).collect();
-    let tx = sender.input_sender().clone();
+    let tx = tx.clone();
     empty(icon, title, text, actions, move |id| {
         let n = id
             .as_str()
@@ -995,7 +1163,7 @@ fn empty(
     alder_ui::widgets::empty_state(&view, on_action)
 }
 
-fn first_run(sender: &ComponentSender<App>) -> gtk::Widget {
+fn first_run(tx: &Sender<Msg>) -> gtk::Widget {
     let col = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .halign(gtk::Align::Center)
@@ -1031,7 +1199,7 @@ fn first_run(sender: &ComponentSender<App>) -> gtk::Widget {
     let new = icon_button("plus-symbolic", "New grove", &["primary", "groves-create"]);
     new.set_halign(gtk::Align::Center);
     {
-        let tx = sender.input_sender().clone();
+        let tx = tx.clone();
         new.connect_clicked(move |_| tx.emit(Msg::NewGrove(None)));
     }
     col.append(&new);
@@ -1072,7 +1240,7 @@ fn first_run(sender: &ComponentSender<App>) -> gtk::Widget {
         }
         inner.append(&t);
         b.set_child(Some(&inner));
-        let tx = sender.input_sender().clone();
+        let tx = tx.clone();
         b.connect_clicked(move |_| tx.emit(Msg::NewGrove(Some(n))));
         row.append(&b);
     }
@@ -1097,56 +1265,76 @@ fn first_run(sender: &ComponentSender<App>) -> gtk::Widget {
 }
 
 fn cards_page(
+    app: &App,
     rendered: &mut Rendered,
-    sender: &ComponentSender<App>,
+    tx: &Sender<Msg>,
     shown: &[(GroveId, CardView)],
+    focused_id: Option<&GroveId>,
 ) -> gtk::Widget {
-    // Let GTK recalculate the columns from the preferred card width. Setting
-    // the minimum to the current count would prevent narrowing the window.
+    // 2-column editorial grid matching v4 mockups, collapsing to 1 column on narrow widths.
     let flow = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .homogeneous(true)
         .min_children_per_line(1)
-        .max_children_per_line(3)
-        .column_spacing(16)
-        .row_spacing(16)
+        .max_children_per_line(2)
+        .column_spacing(22)
+        .row_spacing(22)
         .activate_on_single_click(false)
         .valign(gtk::Align::Start)
-        .margin_top(16)
-        .margin_bottom(20)
+        .margin_top(24)
+        .margin_bottom(24)
         .build();
     flow.add_css_class("groves-grid");
     rendered.cards.clear();
+    let host_mem = app.engine().map(|e| e.info.mem_total);
     for (id, view) in shown {
         let mut c = CardWidget::new();
-        c.apply(view, id, sender);
+        let telemetry = app.groves.iter().find(|g| &g.def.id == id).map_or(
+            CardTelemetry {
+                cpu_points: Vec::new(),
+                mem_share: None,
+            },
+            |g| card_telemetry(g, host_mem),
+        );
+        let is_focused = focused_id == Some(id);
+        c.apply(view, id, is_focused, &telemetry, tx);
         let child = gtk::FlowBoxChild::builder()
             .child(&c.root)
             .hexpand(true)
             .halign(gtk::Align::Fill)
             .build();
         child.add_css_class("groves-slot");
+        // Keyboard focus moves the Strop copper left rail and single primary CTA.
+        let focus_ctrl = gtk::EventControllerFocus::new();
+        {
+            let tx = tx.clone();
+            let i = id.clone();
+            focus_ctrl.connect_enter(move |_| tx.emit(Msg::Focus(i.clone())));
+        }
+        child.add_controller(focus_ctrl);
         // Enter on the focused card runs its primary action, Open terminal.
-        let tx = sender.input_sender().clone();
+        let key_tx = tx.clone();
         let open = view.actions.open_terminal;
         let i = id.clone();
         let key = gtk::EventControllerKey::new();
         key.connect_key_pressed(move |_, k, _, _| {
             if open && (k == gtk::gdk::Key::Return || k == gtk::gdk::Key::KP_Enter) {
-                tx.emit(Msg::OpenTerminal(i.clone()));
-                return gtk::glib::Propagation::Stop;
+                key_tx.emit(Msg::OpenTerminal(i.clone()));
+                return glib::Propagation::Stop;
             }
-            gtk::glib::Propagation::Proceed
+            glib::Propagation::Proceed
         });
         child.add_controller(key);
-        // Double click opens the detail view.
-        let tx = sender.input_sender().clone();
+        // Single click focuses the card; double click opens the detail view.
+        let click_tx = tx.clone();
         let i = id.clone();
         let click = gtk::GestureClick::new();
         click.connect_released(move |g, n, _, _| {
             if n == 2 {
-                tx.emit(Msg::Show(Page::Detail(i.clone())));
+                click_tx.emit(Msg::Show(Page::Detail(i.clone())));
                 g.set_state(gtk::EventSequenceState::Claimed);
+            } else if n == 1 {
+                click_tx.emit(Msg::Focus(i.clone()));
             }
         });
         child.add_controller(click);
@@ -1162,7 +1350,7 @@ fn cards_page(
 }
 
 fn running_since(secs: i64) -> Option<String> {
-    let t = gtk::glib::DateTime::from_unix_local(secs).ok()?;
+    let t = glib::DateTime::from_unix_local(secs).ok()?;
     t.format("%H:%M").ok().map(|s| s.to_string())
 }
 
@@ -1190,7 +1378,13 @@ fn detail_metric(stat: &Stat, spark: Option<&Spark>) -> StatCell {
     sub.set_vexpand(true);
     sub.set_valign(gtk::Align::End);
     root.append(&sub);
-    let cell = StatCell { root, value, sub };
+    let cell = StatCell {
+        root,
+        value,
+        sub,
+        spark: None,
+        bar: None,
+    };
     cell.set(stat);
     cell
 }
@@ -1198,7 +1392,7 @@ fn detail_metric(stat: &Stat, spark: Option<&Spark>) -> StatCell {
 fn detail_page(
     app: &App,
     rendered: &mut Rendered,
-    sender: &ComponentSender<App>,
+    tx: &Sender<Msg>,
     id: &GroveId,
     view: &CardView,
 ) -> gtk::Widget {
@@ -1248,7 +1442,7 @@ fn detail_page(
     ));
     identity.append(&names);
     head.append(&identity);
-    let actions = action_row(view, id, sender, true);
+    let (actions, _) = action_row(view, id, tx, true);
     actions.set_child_spacing(16);
     head.append(&actions);
     page.append(&head);
@@ -1300,7 +1494,7 @@ fn detail_page(
                     let b = gtk::Button::with_label("Change");
                     b.add_css_class("flat");
                     b.add_css_class("groves-link");
-                    let tx = sender.input_sender().clone();
+                    let tx = tx.clone();
                     let i = id.clone();
                     b.connect_clicked(move |_| tx.emit(Msg::AskLimits(i.clone())));
                     r.append(&b);
@@ -1428,7 +1622,7 @@ fn detail_page(
         .active(view.is_default)
         .build();
     {
-        let tx = sender.input_sender().clone();
+        let tx = tx.clone();
         let i = id.clone();
         let want = view.is_default;
         tabs.connect_active_notify(move |s| {
@@ -1447,7 +1641,7 @@ fn detail_page(
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let offset = gtk::glib::DateTime::now_local()
+        let offset = glib::DateTime::now_local()
             .map(|t| t.utc_offset().as_seconds() / 1_000_000)
             .unwrap_or(0);
         for (n, e) in g.history.iter().take(6).enumerate() {
@@ -1483,7 +1677,7 @@ fn detail_page(
         .sensitive(view.actions.reset)
         .build();
     {
-        let tx = sender.input_sender().clone();
+        let tx = tx.clone();
         let i = id.clone();
         rb.connect_clicked(move |_| tx.emit(Msg::AskReset(i.clone())));
     }
@@ -1504,13 +1698,13 @@ fn detail_page(
     db.add_css_class("alder-btn");
     db.add_css_class("destructive-action");
     {
-        let tx = sender.input_sender().clone();
+        let tx = tx.clone();
         let i = id.clone();
         db.connect_clicked(move |_| tx.emit(Msg::AskDelete(i.clone())));
     }
     del.add_suffix(&db);
     maint.add(&del);
-    left.append(&exported_group(app, g, id, sender));
+    left.append(&exported_group(app, g, id, tx));
     left.append(&maint);
     columns.append(&left);
     columns.append(&right);
@@ -1566,7 +1760,7 @@ struct Extras {
     when_note: gtk::Label,
 }
 
-fn refresh_extras(app: &App, g: &crate::ui::app::Grove, ex: &Extras) {
+fn refresh_extras(app: &App, g: &Grove, ex: &Extras) {
     // CPU samples are tenths of a percent; the line is scaled to at least 10 % so idle stays low.
     ex.cpu
         .set(groves_model::stats::scaled(&g.cpu_series.values(), 100));
@@ -1597,7 +1791,7 @@ fn refresh_extras(app: &App, g: &crate::ui::app::Grove, ex: &Extras) {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            let offset = gtk::glib::DateTime::now_local()
+            let offset = glib::DateTime::now_local()
                 .map(|t| t.utc_offset().as_seconds() / 1_000_000)
                 .unwrap_or(0);
             format!(
@@ -1610,12 +1804,7 @@ fn refresh_extras(app: &App, g: &crate::ui::app::Grove, ex: &Extras) {
 }
 
 /// The "Exported" group of a grove's detail page.
-fn exported_group(
-    app: &App,
-    g: &crate::ui::app::Grove,
-    id: &GroveId,
-    sender: &ComponentSender<App>,
-) -> adw::PreferencesGroup {
+fn exported_group(app: &App, g: &Grove, id: &GroveId, tx: &Sender<Msg>) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
         .title("EXPORTED TO THIS DESKTOP")
         .build();
@@ -1624,7 +1813,7 @@ fn exported_group(
         .iter()
         .filter(|x| x.grove() == g.def.name.as_str())
     {
-        group.add(&export_row(item, false, sender));
+        group.add(&export_row(item, false, tx));
     }
     let add = adw::ActionRow::builder()
         .title("Export an app or command…")
@@ -1635,13 +1824,10 @@ fn exported_group(
     plus.add_css_class("groves-export-icon");
     add.add_prefix(&plus);
     add.add_css_class("groves-add-export");
-    if let (Ok(ctrl), Ok(e)) = (
-        alder_view::Keycap::new("Ctrl"),
-        alder_view::Keycap::new("E"),
-    ) {
+    if let (Ok(ctrl), Ok(e)) = (Keycap::new("Ctrl"), Keycap::new("E")) {
         add.add_suffix(&alder_ui::widgets::keycaps(&[ctrl, e]));
     }
-    let tx = sender.input_sender().clone();
+    let tx = tx.clone();
     let i = id.clone();
     add.connect_activated(move |_| tx.emit(Msg::AskExport(i.clone())));
     group.add(&add);
@@ -1651,7 +1837,7 @@ fn exported_group(
 fn export_row(
     item: &groves_backend::engine::Export,
     show_grove: bool,
-    sender: &ComponentSender<App>,
+    tx: &Sender<Msg>,
 ) -> adw::ActionRow {
     let (title, sub, kind, icon) = match item {
         groves_backend::engine::Export::App(a) => (
@@ -1678,7 +1864,7 @@ fn export_row(
     remove.add_css_class("flat");
     remove.set_valign(gtk::Align::Center);
     remove.set_tooltip_text(Some("Stop exporting"));
-    let tx = sender.input_sender().clone();
+    let tx = tx.clone();
     let item = item.clone();
     remove.connect_clicked(move |_| tx.emit(Msg::Unexport(item.clone())));
     row.add_suffix(&remove);
@@ -1713,7 +1899,7 @@ fn library_page(icon: &str, title: &str, text: &str, content: Option<gtk::Widget
         .upcast()
 }
 
-fn apps_page(app: &App, sender: &ComponentSender<App>) -> gtk::Widget {
+fn apps_page(app: &App, tx: &Sender<Msg>) -> gtk::Widget {
     if app.exports.is_empty() {
         return library_page(
             "app-window-symbolic",
@@ -1724,7 +1910,7 @@ fn apps_page(app: &App, sender: &ComponentSender<App>) -> gtk::Widget {
     }
     let group = adw::PreferencesGroup::new();
     for item in &app.exports {
-        group.add(&export_row(item, true, sender));
+        group.add(&export_row(item, true, tx));
     }
     library_page(
         "app-window-symbolic",
@@ -1775,7 +1961,165 @@ fn images_page(app: &App) -> gtk::Widget {
     library_page("layers-symbolic", "Images", intro, Some(group.upcast()))
 }
 
-pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
+/// Compute proportional storage ribbon shares (in permille, summing to `<= 1000`) per grove.
+fn storage_shares(groves: &[(Tile, u64)]) -> Vec<(Tile, u16)> {
+    let total: u64 = groves.iter().map(|(_, b)| *b).sum();
+    if total == 0 {
+        return Vec::new();
+    }
+    let mut shares: Vec<(Tile, u16)> = groves
+        .iter()
+        .filter(|(_, b)| *b > 0)
+        .map(|(tile, b)| {
+            let raw = (u128::from(*b) * 1000) / u128::from(total);
+            let clamped = u16::try_from(raw.clamp(10, 1000)).unwrap_or(10);
+            (*tile, clamped)
+        })
+        .collect();
+    let sum: u32 = shares.iter().map(|(_, s)| u32::from(*s)).sum();
+    if sum > 1000
+        && let Some((_, max_share)) = shares.iter_mut().max_by_key(|(_, s)| *s)
+    {
+        let excess = u16::try_from(sum - 1000).unwrap_or(0);
+        *max_share = max_share.saturating_sub(excess);
+    }
+    shares
+}
+
+fn storage_ribbon_widget(shares: &[(Tile, u16)]) -> gtk::Widget {
+    let Ok(label) = ViewLabel::new("Grove storage") else {
+        return gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast();
+    };
+    let segments: Vec<Segment> = shares
+        .iter()
+        .filter_map(|(tile, share)| {
+            Some(Segment {
+                share: Permille::new(*share).ok()?,
+                tint: Tint::Dye(tile_dye(*tile)),
+            })
+        })
+        .collect();
+    alder_ui::widgets::segmented_meter(&SegmentedMeter { label, segments })
+}
+
+fn build_sidebar_widget(
+    state: &SidebarState,
+    split: &adw::NavigationSplitView,
+    tx: &Sender<Msg>,
+) -> gtk::Widget {
+    let Ok(nav_label) = ViewLabel::new("Groves navigation") else {
+        return gtk::Box::new(gtk::Orientation::Vertical, 0).upcast();
+    };
+    let make_row = |id: &str, lead: Lead, title: &str, trailing: Trailing| -> Option<Row> {
+        Some(Row {
+            id: RowId::new(id).ok()?,
+            lead,
+            title: Text::new(title),
+            subtitle: None,
+            trailing,
+            label: ViewLabel::new(title).ok()?,
+            enabled: true,
+        })
+    };
+    let mut sections = Vec::new();
+    let mut top_rows = Vec::new();
+    if let Ok(grid_icon) = IconName::new("layout-grid")
+        && let Some(row) = make_row(
+            "all",
+            Lead::Icon(grid_icon),
+            "All groves",
+            if state.rows.is_empty() {
+                Trailing::None
+            } else {
+                Trailing::Text(Text::new(state.rows.len().to_string()))
+            },
+        )
+    {
+        top_rows.push(row);
+    }
+    sections.push(Section {
+        heading: None,
+        rows: top_rows,
+    });
+    if !state.rows.is_empty() {
+        let grove_rows: Vec<Row> = state
+            .rows
+            .iter()
+            .filter_map(|r| {
+                let mono = Monogram::new(r.monogram)
+                    .or_else(|_| Monogram::new('?'))
+                    .ok()?;
+                make_row(
+                    r.id.as_str(),
+                    Lead::Grove(mono, tile_dye(r.tile)),
+                    &r.name,
+                    Trailing::Dot(r.dot_tone),
+                )
+            })
+            .collect();
+        sections.push(Section {
+            heading: Some(Text::new("Groves")),
+            rows: grove_rows,
+        });
+    }
+    let mut lib_rows = Vec::new();
+    if let Ok(apps_icon) = IconName::new("app-window")
+        && let Some(row) = make_row(
+            "apps",
+            Lead::Icon(apps_icon),
+            "Exported apps",
+            Trailing::Text(Text::new(state.library.0.to_string())),
+        )
+    {
+        lib_rows.push(row);
+    }
+    if let Ok(layers_icon) = IconName::new("layers")
+        && let Some(row) = make_row(
+            "images",
+            Lead::Icon(layers_icon),
+            "Images",
+            Trailing::Text(Text::new(state.library.1.to_string())),
+        )
+    {
+        lib_rows.push(row);
+    }
+    sections.push(Section {
+        heading: Some(Text::new("Library")),
+        rows: lib_rows,
+    });
+    let selected_id = match &state.selected {
+        Page::All => RowId::new("all").ok(),
+        Page::Apps => RowId::new("apps").ok(),
+        Page::Images => RowId::new("images").ok(),
+        Page::Detail(id) => RowId::new(id.as_str()).ok(),
+    };
+    let Ok(view) = Sidebar::new(nav_label, None, sections, selected_id) else {
+        return gtk::Box::new(gtk::Orientation::Vertical, 0).upcast();
+    };
+    let tx = tx.clone();
+    let split = split.downgrade();
+    alder_ui::widgets::sidebar(
+        &view,
+        move |row_id| {
+            if let Some(split) = split.upgrade() {
+                split.set_show_content(true);
+            }
+            match row_id.as_str() {
+                "all" => tx.emit(Msg::Show(Page::All)),
+                "apps" => tx.emit(Msg::Show(Page::Apps)),
+                "images" => tx.emit(Msg::Show(Page::Images)),
+                other => {
+                    if let Ok(id) = GroveId::parse(other) {
+                        tx.emit(Msg::Show(Page::Detail(id)));
+                    }
+                }
+            }
+        },
+        |_| {},
+    )
+}
+
+pub fn render(app: &App, w: &mut Widgets, tx: &Sender<Msg>) {
     let ui = &w.ui;
     let r = &mut w.rendered;
     // A grove that vanished while its detail was open returns to the overview.
@@ -1798,6 +2142,11 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
         .filter(|(_, v)| query.is_empty() || v.name.to_lowercase().contains(&query))
         .cloned()
         .collect();
+    let focused_id = app
+        .focused
+        .as_ref()
+        .filter(|id| shown.iter().any(|(sid, _)| sid == *id))
+        .or_else(|| shown.first().map(|(id, _)| id));
     let screen = match &app.connection {
         crate::ui::app::Connection::Connecting => Screen::Connecting,
         crate::ui::app::Connection::Failed(e) => Screen::Failed(e.clone()),
@@ -1830,12 +2179,7 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
             ),
         },
     };
-    let structure_same = r.screen.as_ref() == Some(&screen)
-        && match &screen {
-            Screen::All(..) => true,
-            Screen::Detail(..) | Screen::Apps(_) | Screen::Images(_) => true,
-            _ => true,
-        };
+    let structure_same = r.screen.as_ref() == Some(&screen);
     // Redraw the main pane when the screen changed or a card's shape did.
     let shapes_changed = match &screen {
         Screen::All(..) => {
@@ -1860,8 +2204,8 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                 Vec::new(),
                 |_| {},
             ),
-            Screen::Failed(e) => diagnosis(e, sender),
-            Screen::FirstRun => first_run(sender),
+            Screen::Failed(e) => diagnosis(e, tx),
+            Screen::FirstRun => first_run(tx),
             Screen::All(..) => {
                 if shown.is_empty() {
                     empty(
@@ -1872,13 +2216,13 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
                         |_| {},
                     )
                 } else {
-                    cards_page(r, sender, &shown)
+                    cards_page(app, r, tx, &shown, focused_id)
                 }
             }
-            Screen::Apps(_) => apps_page(app, sender),
+            Screen::Apps(_) => apps_page(app, tx),
             Screen::Images(_) => images_page(app),
             Screen::Detail(id, _) => match all_cards.iter().find(|(i, _)| i == id) {
-                Some((_, v)) => detail_page(app, r, sender, id, v),
+                Some((_, v)) => detail_page(app, r, tx, id, v),
                 None => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
             },
         };
@@ -1894,11 +2238,19 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
             ui.bin.set_child(Some(&child));
         }
     } else {
-        // Same structure: update texts in place.
+        // Same structure: update texts, focus rail and telemetry in place.
+        let host_mem = app.engine().map(|e| e.info.mem_total);
         match &screen {
             Screen::All(..) => {
                 for ((id, c), (_, v)) in r.cards.iter_mut().zip(shown.iter()) {
-                    c.apply(v, id, sender);
+                    let telemetry = app.groves.iter().find(|g| &g.def.id == id).map_or(
+                        CardTelemetry {
+                            cpu_points: Vec::new(),
+                            mem_share: None,
+                        },
+                        |g| card_telemetry(g, host_mem),
+                    );
+                    c.apply(v, id, focused_id == Some(id), &telemetry, tx);
                 }
             }
             Screen::Detail(id, _) => {
@@ -1931,6 +2283,37 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
 
     // Header.
     let detail = matches!(page, Page::Detail(_));
+    let running = app
+        .groves
+        .iter()
+        .filter(|g| matches!(g.state, State::Running | State::Updating(_)))
+        .count();
+    let total_updates: u32 = app
+        .groves
+        .iter()
+        .filter_map(|g| g.updates.map(|(n, _)| n))
+        .sum();
+    let sub_text = if page == Page::All && !app.groves.is_empty() {
+        let mut s = format!("{} groves · {running} running", app.groves.len());
+        if total_updates > 0 {
+            s.push_str(&format!(
+                " · {total_updates} {}",
+                if total_updates == 1 {
+                    "update"
+                } else {
+                    "updates"
+                }
+            ));
+        }
+        s
+    } else {
+        String::new()
+    };
+    if r.header_sub.as_ref() != Some(&sub_text) {
+        ui.header_sub.set_label(&sub_text);
+        ui.header_sub.set_visible(!sub_text.is_empty());
+        r.header_sub = Some(sub_text);
+    }
     ui.title.set_label(title);
     ui.title.set_tooltip_text(detail.then_some(title));
     ui.header_actions.set_visible(
@@ -1951,98 +2334,106 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
         ui.split.set_show_content(true);
     }
 
-    // Sidebar.
+    // Sidebar using kit's `sidebar` widget (with standardized Strop copper rail).
     let rows: Vec<SidebarRow> = app
         .groves
         .iter()
         .map(|g| {
-            let v = &all_cards
+            let tile = all_cards
                 .iter()
                 .find(|(i, _)| *i == g.def.id)
-                .map(|(_, v)| v.clone());
+                .map_or(Tile::Slate, |(_, v)| v.tile);
             SidebarRow {
                 id: g.def.id.clone(),
                 name: g.def.name.to_string(),
                 monogram: g.def.name.monogram(),
-                tile: v.as_ref().map_or(Tile::Slate, |v| v.tile),
-                dot: dot_class(&g.state),
+                tile,
+                dot_tone: dot_tone(&g.state),
             }
         })
         .collect();
     let library = (app.exports.len(), image_rows_of(app).len());
-    if r.sidebar.as_ref() != Some(&rows) || r.library != Some(library) {
-        rebuild_sidebar(&ui.sidebar_list, &rows, library);
-        r.sidebar = Some(rows);
-        r.library = Some(library);
+    let sidebar_state = SidebarState {
+        rows,
+        library,
+        selected: page.clone(),
+    };
+    if r.sidebar.as_ref() != Some(&sidebar_state) {
+        let nav = build_sidebar_widget(&sidebar_state, &ui.split, tx);
+        ui.sidebar_bin.set_child(Some(&nav));
+        r.sidebar = Some(sidebar_state);
     }
-    select_sidebar(&ui.sidebar_list, &page);
 
     // Footer.
-    let running = app
-        .groves
-        .iter()
-        .filter(|g| matches!(g.state, State::Running | State::Updating(_)))
-        .count();
-    let updates: Vec<String> = app
-        .groves
-        .iter()
-        .filter_map(|g| {
-            g.updates.filter(|(n, _)| *n > 0).map(|(n, _)| {
-                format!(
-                    "{n} {} in {}",
-                    if n == 1 { "update" } else { "updates" },
-                    g.def.name
-                )
-            })
-        })
-        .collect();
     let mut left = if matches!(screen, Screen::FirstRun) {
         "No groves yet".to_owned()
     } else {
-        format!("{} groves · {} running", app.groves.len(), running)
+        format!("{} groves · {running} running", app.groves.len())
     };
-    if let Some(u) = updates.first() {
-        left.push_str(" · ");
-        left.push_str(u);
-    }
-    let right = app.engine().map_or_else(String::new, |e| {
-        format!(
-            "Podman {} · {}",
+    if let Some(e) = app.engine() {
+        left.push_str(&format!(
+            " · Podman {} · {}",
             e.info.podman_version,
             if e.info.rootless {
                 "rootless"
             } else {
                 "rootful"
             }
-        )
-    });
-    if r.footer.as_ref() != Some(&(left.clone(), right.clone())) {
-        ui.footer_left.set_label(&left);
-        ui.footer_right.set_label(&right);
-        r.footer = Some((left, right));
+        ));
+    } else if matches!(app.connection, crate::ui::app::Connection::Fixture)
+        && !app.groves.is_empty()
+    {
+        left.push_str(" · cgroups v2 active · live telemetry via Monitor");
     }
+    if r.footer.as_ref() != Some(&left) {
+        ui.footer_left.set_label(&left);
+        r.footer = Some(left);
+    }
+    ui.footer_hints
+        .set_visible(page == Page::All && !app.groves.is_empty());
 
-    // Storage.
+    // Proportional storage ribbon in sidebar footer.
     let total: u64 = app.groves.iter().filter_map(|g| g.disk_rw).sum();
     let free = free_space();
-    let used = if matches!(screen, Screen::FirstRun) {
-        "Nothing yet".to_owned()
+    let total_text = if matches!(screen, Screen::FirstRun) {
+        "0 B".to_owned()
     } else {
         format::bytes(total)
     };
-    let text = match free {
-        Some(f) => format!("{used} · {} free", format::bytes(f)),
-        None => used,
+    let count_text = match app.groves.len() {
+        0 => "No containers".to_owned(),
+        1 => "1 container".to_owned(),
+        n => format!("{n} containers"),
     };
-    let percent = free.map_or(0, |f| {
-        let denom = total.saturating_add(f);
-        u32::try_from(total.saturating_mul(100).checked_div(denom).unwrap_or(0)).unwrap_or(0)
-    });
-    if r.storage.as_ref() != Some(&(text.clone(), percent)) {
-        ui.storage_label.set_label("Grove storage");
-        ui.storage_bar.set_value(f64::from(percent));
-        ui.storage_sub.set_label(&text);
-        r.storage = Some((text, percent));
+    let free_text = free
+        .map(|f| format!("{} free", format::bytes(f)))
+        .unwrap_or_default();
+    let grove_disks: Vec<(Tile, u64)> = app
+        .groves
+        .iter()
+        .filter_map(|g| {
+            let bytes = g.disk_rw?;
+            let tile = all_cards
+                .iter()
+                .find(|(i, _)| *i == g.def.id)
+                .map_or(Tile::Slate, |(_, v)| v.tile);
+            Some((tile, bytes))
+        })
+        .collect();
+    let shares = storage_shares(&grove_disks);
+    let storage_state = StorageState {
+        total: total_text,
+        count: count_text,
+        free: free_text,
+        segments: shares,
+    };
+    if r.storage.as_ref() != Some(&storage_state) {
+        ui.storage_total.set_label(&storage_state.total);
+        ui.storage_ribbon_bin
+            .set_child(Some(&storage_ribbon_widget(&storage_state.segments)));
+        ui.storage_count.set_label(&storage_state.count);
+        ui.storage_free.set_label(&storage_state.free);
+        r.storage = Some(storage_state);
     }
 
     // Toast.
@@ -2064,104 +2455,17 @@ pub fn render(app: &App, w: &mut Widgets, sender: &ComponentSender<App>) {
 }
 
 fn free_space() -> Option<u64> {
-    use gtk::gio::prelude::FileExt;
+    use gio::prelude::FileExt;
     let home = std::env::var_os("HOME")?;
-    let info = gtk::gio::File::for_path(home)
-        .query_filesystem_info("filesystem::free", gtk::gio::Cancellable::NONE)
+    let info = gio::File::for_path(home)
+        .query_filesystem_info("filesystem::free", gio::Cancellable::NONE)
         .ok()?;
     Some(info.attribute_uint64("filesystem::free"))
 }
 
 const APP_ICON: &str = "dev.alderlinux.Groves";
 
-fn library_row(list: &gtk::ListBox, name: &str, icon: &str, text: &str, count: usize) {
-    let row = gtk::ListBoxRow::new();
-    row.set_widget_name(name);
-    let b = gtk::Box::builder().spacing(10).build();
-    let glyph = gtk::Image::from_icon_name(icon);
-    glyph.add_css_class("groves-muted");
-    b.append(&glyph);
-    let t = label(text, &[]);
-    t.set_hexpand(true);
-    b.append(&t);
-    b.append(&label(
-        &count.to_string(),
-        &["groves-muted", "groves-caption"],
-    ));
-    row.set_child(Some(&b));
-    list.append(&row);
-}
-
-fn rebuild_sidebar(list: &gtk::ListBox, rows: &[SidebarRow], library: (usize, usize)) {
-    while let Some(c) = list.first_child() {
-        list.remove(&c);
-    }
-    let all = gtk::ListBoxRow::new();
-    all.set_widget_name("all");
-    let b = gtk::Box::builder().spacing(10).build();
-    b.append(&gtk::Image::from_icon_name("layout-grid-symbolic"));
-    b.append(&gtk::Label::new(Some("All groves")));
-    all.set_child(Some(&b));
-    list.append(&all);
-    let heading = |text| {
-        let row = gtk::ListBoxRow::builder()
-            .selectable(false)
-            .activatable(false)
-            .build();
-        row.set_child(Some(&label(text, &["groves-sidebar-heading"])));
-        list.append(&row);
-    };
-    if !rows.is_empty() {
-        heading("GROVES");
-    }
-    for r in rows {
-        let row = gtk::ListBoxRow::new();
-        row.set_widget_name(r.id.as_str());
-        let b = gtk::Box::builder().spacing(10).build();
-        b.append(&tile_widget(r.monogram, r.tile, "row"));
-        let n = short_label(&r.name, &[]);
-        n.set_hexpand(true);
-        b.append(&n);
-        let dot = gtk::Box::builder().valign(gtk::Align::Center).build();
-        dot.add_css_class("groves-dot");
-        if !r.dot.is_empty() {
-            dot.add_css_class(r.dot);
-        }
-        b.append(&dot);
-        row.set_child(Some(&b));
-        list.append(&row);
-    }
-    heading("LIBRARY");
-    library_row(
-        list,
-        "apps",
-        "app-window-symbolic",
-        "Exported apps",
-        library.0,
-    );
-    library_row(list, "images", "layers-symbolic", "Images", library.1);
-}
-
-fn select_sidebar(list: &gtk::ListBox, page: &Page) {
-    let want = match page {
-        Page::All => "all".to_owned(),
-        Page::Apps => "apps".to_owned(),
-        Page::Images => "images".to_owned(),
-        Page::Detail(id) => id.to_string(),
-    };
-    let mut child = list.first_child();
-    while let Some(c) = child {
-        if let Some(row) = c.downcast_ref::<gtk::ListBoxRow>()
-            && row.widget_name() == want.as_str()
-        {
-            list.select_row(Some(row));
-            return;
-        }
-        child = c.next_sibling();
-    }
-}
-
-fn diagnosis(d: &groves_model::diagnosis::Diagnosis, sender: &ComponentSender<App>) -> gtk::Widget {
+fn diagnosis(d: &groves_model::diagnosis::Diagnosis, tx: &Sender<Msg>) -> gtk::Widget {
     use groves_model::diagnosis::Condition;
     let text = match &d.command {
         Some(c) => format!("{}\n\n{c}", d.text),
@@ -2175,5 +2479,28 @@ fn diagnosis(d: &groves_model::diagnosis::Diagnosis, sender: &ComponentSender<Ap
     } else {
         vec![("Check again", || Msg::Retry, true)]
     };
-    status_page("triangle-alert-symbolic", &d.title, &text, &buttons, sender)
+    status_page("triangle-alert-symbolic", &d.title, &text, &buttons, tx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn storage_shares_are_proportional_and_never_exceed_permille_budget() {
+        assert!(storage_shares(&[]).is_empty());
+        assert!(storage_shares(&[(Tile::Fen, 0)]).is_empty());
+        let shares = storage_shares(&[
+            (Tile::Fen, 4_800),
+            (Tile::Ochre, 4_300),
+            (Tile::Moss, 2_600),
+            (Tile::Slate, 1_400),
+        ]);
+        assert_eq!(shares.len(), 4);
+        let sum: u32 = shares.iter().map(|(_, s)| u32::from(*s)).sum();
+        assert!((990..=1000).contains(&sum), "sum={sum}");
+        assert!(
+            shares[0].1 > shares[1].1 && shares[1].1 > shares[2].1 && shares[2].1 > shares[3].1
+        );
+    }
 }

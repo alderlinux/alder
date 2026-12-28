@@ -3,13 +3,13 @@
 //! things only the toolkit can: moving a home to the Trash and launching an app.
 
 use crate::ui::app::Msg;
+use crate::ui::channel::Sender;
 use groves_backend::engine::Engine;
 use groves_backend::service::jobs;
 use groves_backend::service::{Outcome, Sink};
 use groves_core::definition::Definition;
 use groves_core::location::Roots;
 use groves_kernel::GroveId;
-use relm4::Sender;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -115,9 +115,9 @@ pub fn remove(
 ) {
     let trash = trash_home.map(|home| -> jobs::Trash {
         Box::new(move || {
-            use relm4::gtk::gio::prelude::FileExt;
-            relm4::gtk::gio::File::for_path(&home)
-                .trash(relm4::gtk::gio::Cancellable::NONE)
+            use gio::prelude::FileExt;
+            gio::File::for_path(&home)
+                .trash(gio::Cancellable::NONE)
                 .map_err(|e| e.to_string())
         })
     });
