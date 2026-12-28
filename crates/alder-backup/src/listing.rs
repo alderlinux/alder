@@ -1,9 +1,12 @@
 //! A listing: what a walk of a tree found, as plain data. The planners read two of them and never
 //! touch a filesystem. Paths are relative to the tree's root (`/` is Home, or a backup's `Home/`).
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use alder_fileops::{Mtime, Path, PathError, Size};
+
+use crate::manifest::FileStamp;
 
 /// What a listed entry is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,6 +26,10 @@ pub struct Node {
     pub kind: NodeKind,
     pub size: Size,
     pub mtime: Mtime,
+    /// Status-change timestamp of the source file (nanoseconds since UNIX epoch), when known (FH2).
+    pub ctime: Option<u64>,
+    /// Filesystem inode number of the source file, when known (FH2).
+    pub inode: Option<u64>,
     /// Permission bits (`0o755`).
     pub mode: u32,
     /// A folder that holds a valid `CACHEDIR.TAG`.
@@ -36,9 +43,19 @@ impl Node {
             kind,
             size: Size::new(size),
             mtime: Mtime::new(mtime),
+            ctime: None,
+            inode: None,
             mode,
             cache_tag: false,
         }
+    }
+
+    /// Attaches source-file `(ctime, inode)` identity for sound hard-link deduplication (FH2).
+    #[must_use]
+    pub fn with_identity(mut self, ctime: Option<u64>, inode: Option<u64>) -> Self {
+        self.ctime = ctime;
+        self.inode = inode;
+        self
     }
 }
 
@@ -105,5 +122,24 @@ impl Listing {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// Replaces each file's `(ctime, inode)` with the source stamps recorded in a backup manifest
+    /// (FH2). Files missing from `stamps` (including older v1 manifests) get `None` so deduplication
+    /// falls back to copying rather than comparing backup-drive inodes against Home.
+    #[must_use]
+    pub fn with_stamps(mut self, stamps: &BTreeMap<Path, FileStamp>) -> Self {
+        for node in &mut self.0 {
+            if node.kind == NodeKind::File
+                && let Some(stamp) = stamps.get(&node.path)
+            {
+                node.ctime = stamp.ctime;
+                node.inode = stamp.inode;
+            } else {
+                node.ctime = None;
+                node.inode = None;
+            }
+        }
+        self
     }
 }

@@ -8,10 +8,12 @@
 //! not backed up: they are listed by [`FsStore::skipped`] so the caller can name them.
 
 mod copy;
+mod lock;
 mod probe;
 mod store;
 mod trash;
 mod walk;
 
+pub use lock::{DestinationLock, LockError};
 pub use probe::{find, free_space, probe};
 pub use store::FsStore;

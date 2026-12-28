@@ -23,6 +23,7 @@ flate2 = { version = "1", optional = true }
 gio.workspace = true
 gio-unix.workspace = true
 glib.workspace = true
+rustix.workspace = true
 serde_json.workspace = true
 tar = { version = "0.4", default-features = false, optional = true }
 tracing.workspace = true

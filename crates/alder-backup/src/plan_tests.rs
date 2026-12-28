@@ -10,7 +10,7 @@ fn p(text: &str) -> Path {
 }
 
 fn file(path: &str, size: u64, mtime: u64) -> Node {
-    Node::new(p(path), NodeKind::File, size, mtime, 0o644)
+    Node::new(p(path), NodeKind::File, size, mtime, 0o644).with_identity(Some(mtime), Some(1))
 }
 
 fn dir(path: &str) -> Node {
@@ -25,9 +25,11 @@ fn node_strategy() -> impl Strategy<Value = Node> {
         0u8..5,
         0u64..4,
         0u64..3,
+        0u64..3,
+        1u64..4,
         any::<bool>(),
     )
-        .prop_map(|(names, kind, size, mtime, tag)| {
+        .prop_map(|(names, kind, size, mtime, ctime, inode, tag)| {
             let path = names
                 .iter()
                 .fold(Path::root(), |q, w| q.join(&Name::new(w).unwrap()));
@@ -38,6 +40,10 @@ fn node_strategy() -> impl Strategy<Value = Node> {
                 _ => NodeKind::Special,
             };
             let mut node = Node::new(path, kind, size, mtime, 0o644);
+            if node.kind == NodeKind::File {
+                node.ctime = Some(ctime);
+                node.inode = Some(inode);
+            }
             node.cache_tag = tag && node.kind == NodeKind::Folder;
             node
         })
@@ -171,6 +177,28 @@ proptest! {
                 && plan::difference(n, home.get(&n.path)) == Difference::Differs);
         prop_assert_eq!(plan::restore(&backup, &home, None).is_err(), differs);
     }
+
+    #[test]
+    fn fh2_backup_dedup_sound_property(
+        size in 0u64..1024,
+        mtime in 0u64..1000,
+        ctime1 in 0u64..1000,
+        ctime2 in 0u64..1000,
+        inode1 in 1u64..1000,
+        inode2 in 1u64..1000,
+    ) {
+        let before = Listing::new(vec![
+            Node::new(p("/a"), NodeKind::File, size, mtime, 0o644)
+                .with_identity(Some(ctime1), Some(inode1)),
+        ]);
+        let now = Listing::new(vec![
+            Node::new(p("/a"), NodeKind::File, size, mtime, 0o644)
+                .with_identity(Some(ctime2), Some(inode2)),
+        ]);
+        let plan = plan::backup(&now, &before, &Exclusions::defaults());
+        let linked = matches!(plan.steps.first(), Some(BackupStep::Link { .. }));
+        prop_assert_eq!(linked, ctime1 == ctime2 && inode1 == inode2);
+    }
 }
 
 /// HB2: every write onto a path that exists in Home is an `UseBackup` write directly preceded by
@@ -295,6 +323,16 @@ fn a_changed_mode_is_copied_not_linked() {
     let mut now = file("/a", 1, 1);
     now.mode = 0o755;
     let plan = plan::backup(&Listing::new(vec![now]), &before, &Exclusions::defaults());
+    assert!(matches!(plan.steps.first(), Some(BackupStep::Copy { .. })));
+}
+
+#[test]
+fn fh2_missing_v1_stamps_fall_back_to_copy() {
+    let old_v1 = Listing::new(vec![Node::new(p("/a"), NodeKind::File, 10, 100, 0o644)]);
+    let now = Listing::new(vec![
+        Node::new(p("/a"), NodeKind::File, 10, 100, 0o644).with_identity(Some(500), Some(42)),
+    ]);
+    let plan = plan::backup(&now, &old_v1, &Exclusions::defaults());
     assert!(matches!(plan.steps.first(), Some(BackupStep::Copy { .. })));
 }
 

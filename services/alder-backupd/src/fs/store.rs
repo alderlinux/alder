@@ -9,13 +9,15 @@ use std::path::{Path as StdPath, PathBuf};
 use alder_backup::exclude::Exclusions;
 use alder_backup::layout::{CURRENT, HOME, INCOMING, MANIFEST};
 use alder_backup::listing::{Listing, NodeKind};
+use alder_backup::manifest;
 use alder_backup::plan::{BackupStep, RestoreStep};
 use alder_backup::run::{BackupCommand, Fault};
 use alder_backup::store::{Store, Walk};
 use alder_fileops::Path;
-use rustix::fs::{CWD, RenameFlags, renameat_with};
+use rustix::fs::{CWD, RenameFlags, renameat_with, syncfs};
 
 use super::copy::{Side, copy_file, write_fault};
+use super::lock::{DestinationLock, LockError};
 use super::trash::move_to_trash;
 use super::walk::walk;
 
@@ -28,6 +30,8 @@ pub struct FsStore {
     /// Folder modes to set once the folder is full: a read-only folder cannot be filled.
     modes: Vec<(PathBuf, u32)>,
     skipped: RefCell<Vec<String>>,
+    /// Exclusive destination lock held for the full backup/restore lifecycle (FH3).
+    lock: Option<DestinationLock>,
 }
 
 fn join(base: &StdPath, path: &Path) -> PathBuf {
@@ -48,6 +52,17 @@ fn sync_tree(dir: &StdPath) -> io::Result<()> {
         }
     }
     sync_dir(dir)
+}
+
+/// Flushes the filesystem holding `dir` in a single `syncfs(2)` call (falling back to walking
+/// directories if `syncfs` is unsupported on the target filesystem).
+fn sync_fs(dir: &StdPath) -> io::Result<()> {
+    let f = fs::File::open(dir)?;
+    match syncfs(&f) {
+        Ok(()) => Ok(()),
+        Err(rustix::io::Errno::NOSYS | rustix::io::Errno::OPNOTSUPP) => sync_tree(dir),
+        Err(e) => Err(io::Error::from(e)),
+    }
 }
 
 fn remove_tree(dir: &StdPath) -> io::Result<()> {
@@ -83,7 +98,30 @@ impl FsStore {
             exclusions,
             modes: Vec::new(),
             skipped: RefCell::new(Vec::new()),
+            lock: None,
         }
+    }
+
+    /// Attaches an already-acquired exclusive destination lock to this store (FH3).
+    #[must_use]
+    pub fn with_lock(mut self, lock: DestinationLock) -> Self {
+        self.lock = Some(lock);
+        self
+    }
+
+    /// Acquires the exclusive destination lock on `<backup>/.alder-backup.lock` if not already held.
+    pub fn lock(&mut self) -> Result<(), LockError> {
+        if self.lock.is_none() {
+            self.lock = Some(DestinationLock::acquire(&self.backup)?);
+        }
+        Ok(())
+    }
+
+    fn ensure_lock(&mut self) -> Result<(), Fault> {
+        self.lock().map_err(|err| match err {
+            LockError::Busy(_) => Fault::Busy,
+            LockError::Io(e) => write_fault(&e, Fault::LocationFull, Fault::LocationRemoved),
+        })
     }
 
     fn incoming_home(&self) -> PathBuf {
@@ -119,13 +157,14 @@ impl FsStore {
     }
 
     fn commit(&mut self) -> Result<(), Fault> {
+        self.ensure_lock()?;
         let gone = |e: io::Error| write_fault(&e, Fault::LocationFull, Fault::LocationRemoved);
         let mut modes = std::mem::take(&mut self.modes);
         modes.sort_by_key(|(p, _)| std::cmp::Reverse(p.as_os_str().len()));
         for (dir, mode) in modes {
             fs::set_permissions(&dir, fs::Permissions::from_mode(mode)).map_err(gone)?;
         }
-        sync_tree(&self.backup.join(INCOMING)).map_err(gone)?;
+        sync_fs(&self.backup.join(INCOMING)).map_err(gone)?;
         self.exchange()
     }
 }
@@ -187,7 +226,14 @@ impl FsStore {
             .min();
         match blocked {
             Some(p) => Err(Fault::NotReadable(p)),
-            None => Ok(listing),
+            None => {
+                let stamps = fs::read(self.backup.join(CURRENT).join(MANIFEST))
+                    .ok()
+                    .and_then(|bytes| manifest::parse(&bytes).ok())
+                    .map(|m| m.files)
+                    .unwrap_or_default();
+                Ok(listing.with_stamps(&stamps))
+            }
         }
     }
 }
@@ -197,6 +243,7 @@ impl Store for FsStore {
         let dest = |e: io::Error| write_fault(&e, Fault::LocationFull, Fault::LocationRemoved);
         match command {
             BackupCommand::Prepare => {
+                self.ensure_lock()?;
                 self.modes.clear();
                 remove_tree(&self.backup.join(INCOMING)).map_err(dest)?;
                 fs::create_dir_all(self.incoming_home()).map_err(dest)
@@ -224,10 +271,7 @@ impl Store for FsStore {
             }
             BackupCommand::WriteManifest { text } => {
                 let file = self.backup.join(INCOMING).join(MANIFEST);
-                fs::write(&file, text).map_err(dest)?;
-                fs::File::open(&file)
-                    .and_then(|f| f.sync_all())
-                    .map_err(dest)
+                fs::write(&file, text).map_err(dest)
             }
             BackupCommand::Commit => self.commit(),
             BackupCommand::RemoveOld | BackupCommand::Discard => {
@@ -237,6 +281,7 @@ impl Store for FsStore {
     }
 
     fn restore(&mut self, step: &RestoreStep) -> Result<(), Fault> {
+        self.ensure_lock()?;
         let home = |e: io::Error| write_fault(&e, Fault::HomeFull, Fault::WriteFailed);
         let target = join(&self.home, step.path());
         match step {
@@ -278,6 +323,7 @@ impl Store for FsStore {
                 .ok()
                 .ok_or(Fault::WriteFailed)?;
         }
+        sync_fs(&self.home).ok().ok_or(Fault::WriteFailed)?;
         Ok(())
     }
 }

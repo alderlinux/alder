@@ -6,12 +6,12 @@
 //! The commands are typed by what they may write (HB5): a backup's commands write only the new
 //! tree on the location; a restore's write only Home, the Trash and, through Groves, groves.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use alder_fileops::{Mtime, Name, Path};
 
 use crate::exclude::Exclusions;
-use crate::manifest::{self, GroveRecord, Manifest};
+use crate::manifest::{self, FileStamp, GroveRecord, Manifest};
 use crate::plan::{BackupPlan, BackupStep, RestorePlan, RestoreStep, SkipWhy};
 use crate::types::{
     Counts, Failure, GroveState, Job, Outcome, Phase, Progress, RestoreOutcome, Status,
@@ -41,6 +41,8 @@ pub enum Fault {
     /// The backup holds something this user cannot read (a file or folder owned by another account
     /// and closed to this one). Found before a restore writes anything; the path is inside the backup's `Home`.
     NotReadable(Path),
+    /// Another process already holds the backup destination's exclusive lock (FH3).
+    Busy,
     /// Something could not be written, or any other failure. The run stops.
     WriteFailed,
 }
@@ -127,6 +129,7 @@ pub struct BackupRun {
     in_flight: BackupCommand,
     meta: Meta,
     outcome: Outcome,
+    files: BTreeMap<Path, FileStamp>,
     done: Counts,
     expected: Counts,
     committed: bool,
@@ -183,7 +186,7 @@ fn reason(fault: &Fault) -> Failure {
         Fault::LocationFull => Failure::LocationFull,
         Fault::HomeFull => Failure::HomeFull,
         Fault::NotReadable(_) => Failure::NotReadable,
-        Fault::Unreadable(_) | Fault::WriteFailed => Failure::Io,
+        Fault::Busy | Fault::Unreadable(_) | Fault::WriteFailed => Failure::Io,
     }
 }
 
@@ -224,6 +227,7 @@ impl BackupRun {
                     groves: self.meta.groves.clone(),
                     exclusions: self.meta.exclusions.clone(),
                     outcome: self.outcome.clone(),
+                    files: self.files.clone(),
                 }),
             },
         };
@@ -234,13 +238,42 @@ impl BackupRun {
     fn account(&mut self) {
         if let BackupCommand::Step(step) = &self.in_flight {
             match step {
-                BackupStep::Copy { size, .. } => {
+                BackupStep::Copy {
+                    path,
+                    size,
+                    ctime,
+                    inode,
+                    ..
+                } => {
                     add(&mut self.outcome.copied, 1, *size);
                     add(&mut self.done, 1, *size);
+                    if ctime.is_some() || inode.is_some() {
+                        self.files.insert(
+                            path.clone(),
+                            FileStamp {
+                                ctime: *ctime,
+                                inode: *inode,
+                            },
+                        );
+                    }
                 }
-                BackupStep::Link { size, .. } => {
+                BackupStep::Link {
+                    path,
+                    size,
+                    ctime,
+                    inode,
+                } => {
                     add(&mut self.outcome.unchanged, 1, *size);
                     add(&mut self.done, 1, *size);
+                    if ctime.is_some() || inode.is_some() {
+                        self.files.insert(
+                            path.clone(),
+                            FileStamp {
+                                ctime: *ctime,
+                                inode: *inode,
+                            },
+                        );
+                    }
                 }
                 BackupStep::MakeFolder { .. } | BackupStep::StoreLink { .. } => {}
             }
@@ -436,6 +469,7 @@ pub fn step(state: State, event: Event) -> (State, Vec<Command>) {
                 in_flight: BackupCommand::Prepare,
                 meta,
                 outcome,
+                files: BTreeMap::new(),
                 done: Counts::default(),
                 expected,
                 committed: false,

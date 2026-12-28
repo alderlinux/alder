@@ -27,6 +27,12 @@ pub(crate) fn millis(m: &fs::Metadata) -> u64 {
     secs.saturating_mul(1000).saturating_add(nanos / 1_000_000)
 }
 
+pub(crate) fn ctime_nanos(m: &fs::Metadata) -> Option<u64> {
+    let secs = u64::try_from(m.ctime()).ok()?;
+    let nanos = u64::try_from(m.ctime_nsec()).ok()?;
+    secs.checked_mul(1_000_000_000)?.checked_add(nanos)
+}
+
 /// Walks `root`. With `prune`, a folder the rules leave out is listed but not entered: a backup of
 /// Home does not read through container storage to throw it away.
 pub(crate) fn walk(
@@ -76,6 +82,12 @@ pub(crate) fn walk(
                 kind,
                 size: Size::new(if ft.is_file() { meta.len() } else { 0 }),
                 mtime: Mtime::new(millis(&meta)),
+                ctime: if ft.is_file() {
+                    ctime_nanos(&meta)
+                } else {
+                    None
+                },
+                inode: if ft.is_file() { Some(meta.ino()) } else { None },
                 mode: meta.mode() & 0o7777,
                 cache_tag: false,
             };

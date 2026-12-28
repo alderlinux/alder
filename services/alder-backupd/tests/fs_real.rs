@@ -15,7 +15,7 @@ use alder_backup::listing::{Listing, NodeKind};
 use alder_backup::run::{BackupCommand, Event, Fault, Meta};
 use alder_backup::store::{Store, Walk, drive};
 use alder_backup::{Exclusions, Reason, Status, Suitability, manifest, plan};
-use alder_backupd::fs::{FsStore, find, free_space, probe};
+use alder_backupd::fs::{DestinationLock, FsStore, LockError, find, free_space, probe};
 use alder_fileops::{Mtime, Name, Path};
 
 fn scratch(label: &str) -> PathBuf {
@@ -477,5 +477,139 @@ fn hb3_a_killed_run_leaves_the_earlier_backup_or_the_new_one() {
     assert!(
         finished && seen_old && seen_new,
         "the cuts must cover before and after the commit"
+    );
+}
+
+#[test]
+fn fh2_backup_dedup_sound_detects_same_size_same_mtime_edit() {
+    let place = Place::new("fh2-dedup");
+    let fixed_mtime = 1_700_000_000u64;
+    put(&place.home, "Documents/a.txt", b"alpha", 0o644, fixed_mtime);
+
+    let Status::Done { outcome: first, .. } = back_up(&place, 1) else {
+        panic!("first backup not done")
+    };
+    assert_eq!(first.copied.files, 1);
+    let backed = place
+        .backup
+        .join(CURRENT)
+        .join(HOME)
+        .join("Documents/a.txt");
+    assert_eq!(fs::read(&backed).unwrap(), b"alpha");
+    let backup_ino_1 = fs::metadata(&backed).unwrap().ino();
+    let src_path = place.home.join("Documents/a.txt");
+    let ctime_before = {
+        let m = fs::metadata(&src_path).unwrap();
+        (m.ctime(), m.ctime_nsec())
+    };
+
+    // Wait briefly so the kernel's coarse clock advances ctime on the overwrite.
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        std::thread::sleep(Duration::from_millis(15));
+        // Overwrite with exact same byte length (5 bytes), same mode, and restored mtime.
+        put(&place.home, "Documents/a.txt", b"omega", 0o644, fixed_mtime);
+        let m = fs::metadata(&src_path).unwrap();
+        if (m.ctime(), m.ctime_nsec()) != ctime_before || std::time::Instant::now() >= deadline {
+            break;
+        }
+    }
+    let m_after = fs::metadata(&src_path).unwrap();
+    assert_ne!(
+        (m_after.ctime(), m_after.ctime_nsec()),
+        ctime_before,
+        "kernel must advance ctime after modifying the file"
+    );
+
+    let Status::Done {
+        outcome: second, ..
+    } = back_up(&place, 2)
+    else {
+        panic!("second backup not done")
+    };
+    assert_eq!(
+        second.copied.files, 1,
+        "same-size same-mtime edit must be copied, never hard-linked"
+    );
+    assert_eq!(second.unchanged.files, 0);
+    assert_eq!(fs::read(&backed).unwrap(), b"omega");
+    assert_ne!(fs::metadata(&backed).unwrap().ino(), backup_ino_1);
+
+    // A third run with no further edits hard-links again.
+    let backup_ino_2 = fs::metadata(&backed).unwrap().ino();
+    let Status::Done { outcome: third, .. } = back_up(&place, 3) else {
+        panic!("third backup not done")
+    };
+    assert_eq!(third.copied.files, 0);
+    assert_eq!(third.unchanged.files, 1);
+    assert_eq!(fs::metadata(&backed).unwrap().ino(), backup_ino_2);
+}
+
+#[test]
+fn fh3_backup_dest_exclusive_rejects_concurrent_lock() {
+    let place = Place::new("fh3-lock");
+    make_home(&place.home);
+    assert!(matches!(back_up(&place, 1), Status::Done { .. }));
+    let current_manifest_before =
+        fs::read_to_string(place.backup.join(CURRENT).join(MANIFEST)).unwrap();
+    let current_file_before = fs::read(
+        place
+            .backup
+            .join(CURRENT)
+            .join(HOME)
+            .join("Documents/a.txt"),
+    )
+    .unwrap();
+
+    // First contender acquires the exclusive destination lock.
+    let held = DestinationLock::acquire(&place.backup).expect("first lock succeeds");
+    assert!(held.path().ends_with(alder_backup::layout::LOCK));
+
+    // A second DestinationLock on the same folder fails immediately with LockError::Busy.
+    assert!(matches!(
+        DestinationLock::acquire(&place.backup),
+        Err(LockError::Busy(_))
+    ));
+
+    // A contending FsStore cannot Prepare or touch `.incoming` or `current`.
+    let mut contender = place.store();
+    assert_eq!(contender.backup(&BackupCommand::Prepare), Err(Fault::Busy));
+    assert!(!place.backup.join(INCOMING).exists());
+    assert_eq!(
+        fs::read_to_string(place.backup.join(CURRENT).join(MANIFEST)).unwrap(),
+        current_manifest_before
+    );
+    assert_eq!(
+        fs::read(
+            place
+                .backup
+                .join(CURRENT)
+                .join(HOME)
+                .join("Documents/a.txt")
+        )
+        .unwrap(),
+        current_file_before
+    );
+
+    // Releasing the first lock allows a subsequent backup to proceed cleanly.
+    drop(held);
+    put(
+        &place.home,
+        "Documents/after-unlock.txt",
+        b"ok",
+        0o644,
+        1_700_002_000,
+    );
+    assert!(matches!(back_up(&place, 2), Status::Done { .. }));
+    assert_eq!(
+        fs::read(
+            place
+                .backup
+                .join(CURRENT)
+                .join(HOME)
+                .join("Documents/after-unlock.txt")
+        )
+        .unwrap(),
+        b"ok"
     );
 }

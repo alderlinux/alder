@@ -492,3 +492,29 @@ fn a_restore_uses_the_backups_own_exclusions_and_accepts_a_folder_that_exists() 
         b"alpha"
     );
 }
+
+#[test]
+fn fh3_engine_rejects_locked_destination() {
+    let (root, drive) = setup();
+    let e = engine(root.path(), "home", &drive);
+    e.set_settings(Settings {
+        location: Some(location()),
+        ..Settings::default()
+    })
+    .unwrap();
+    put(&root.path().join("home"), "Documents/a.txt", b"alpha");
+    e.back_up_now().unwrap();
+    assert!(matches!(wait_for_end(&e), Status::Done { .. }));
+
+    let backup_dir = drive.join("Alder Backup/pc");
+    let _held = alder_backupd::fs::DestinationLock::acquire(&backup_dir).unwrap();
+
+    // Another engine/process cannot start a backup or restore while the lock is held.
+    assert_eq!(e.back_up_now(), Err(BackupError::AlreadyRunning));
+    assert!(!backup_dir.join(".incoming").exists());
+
+    let other = engine(root.path(), "other", &drive);
+    fs::create_dir_all(root.path().join("other")).unwrap();
+    let id = other.find(&location()).unwrap()[0].id;
+    assert_eq!(other.restore(id, None), Err(BackupError::AlreadyRunning));
+}

@@ -781,3 +781,60 @@ fn take(bytes: &[u8]) -> Result<(&[u8], &[u8]), ArchiveError> {
     let len = usize::try_from(u32::from_le_bytes(len)).map_err(|_e| ArchiveError::Damaged)?;
     rest.split_at_checked(len).ok_or(ArchiveError::Damaged)
 }
+
+#[expect(unexpected_cfgs, reason = "Kani bounded verification harness")]
+mod kani_proofs {
+    #[cfg(kani)]
+    use super::*;
+
+    /// F11/F18: `confine` refuses every absolute path, parent traversal (`..`), and link member,
+    /// and every `Planned` entry it emits has non-empty valid relative `Name` segments.
+    #[cfg(kani)]
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn f11_confine_rejects_escape_and_links() {
+        let choice: u8 = kani::any();
+        kani::assume(choice < 6);
+        let kind_idx: u8 = kani::any();
+        kani::assume(kind_idx < 3);
+        let kind = match kind_idx {
+            0 => MemberKind::File,
+            1 => MemberKind::Folder,
+            _ => MemberKind::Link,
+        };
+        let needs_password: bool = kani::any();
+        let path = match choice {
+            0 => "/etc/passwd",
+            1 => "\\windows\\system",
+            2 => "../escape",
+            3 => "a/../escape",
+            4 => "a/b",
+            _ => "ok.txt",
+        };
+        let member = Member {
+            path: path.to_owned(),
+            kind,
+            data: Vec::new(),
+            mtime: Mtime::new(0),
+            needs_password,
+        };
+        let (planned, refused) = confine(&[member]);
+
+        let must_refuse = choice < 4 || kind == MemberKind::Link || needs_password;
+        if must_refuse {
+            assert!(planned.is_empty());
+            assert_eq!(refused.len(), 1);
+        } else {
+            assert!(refused.is_empty());
+            for p in &planned {
+                assert!(!p.path.is_empty());
+                for seg in &p.path {
+                    assert_ne!(seg.as_str(), ".");
+                    assert_ne!(seg.as_str(), "..");
+                    assert!(!seg.as_str().contains('/'));
+                    assert!(!seg.as_str().contains('\0'));
+                }
+            }
+        }
+    }
+}

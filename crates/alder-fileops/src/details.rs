@@ -224,3 +224,52 @@ pub trait Properties {
         progress: &mut dyn FnMut(Measured),
     ) -> Result<Measured, FsError>;
 }
+
+#[expect(unexpected_cfgs, reason = "Kani bounded verification harness")]
+mod kani_proofs {
+    #[cfg(kani)]
+    use super::*;
+
+    /// F15: exhaustive over all u32 modes (all 4,096 permission/special bit combinations and
+    /// arbitrary file-type bits) for both files and folders: `from_mode` followed by `apply_to`
+    /// is the exact identity function.
+    #[cfg(kani)]
+    #[kani::proof]
+    fn f15_mode_round_trip() {
+        let mode: u32 = kani::any();
+        let is_folder: bool = kani::any();
+        let perms = Permissions::from_mode(mode, is_folder);
+        assert_eq!(perms.apply_to(mode, is_folder), mode);
+    }
+
+    /// F15: applying a single class access change never touches file-type bits above `MODE_MASK`
+    /// or any other class's permission/special bits.
+    #[cfg(kani)]
+    #[kani::proof]
+    fn f15_single_class_change_is_isolated() {
+        let mode: u32 = kani::any();
+        let is_folder: bool = kani::any();
+        let class_idx: u8 = kani::any();
+        kani::assume(class_idx < 3);
+        let word_idx: u8 = kani::any();
+        kani::assume(word_idx < 3);
+        let word = match word_idx {
+            0 => Access::None,
+            1 => Access::ReadOnly,
+            _ => Access::ReadWrite,
+        };
+        let mut perms = Permissions::from_mode(mode, is_folder);
+        match class_idx {
+            0 => perms.owner = word,
+            1 => perms.group = word,
+            _ => perms.others = word,
+        }
+        let next = perms.apply_to(mode, is_folder);
+        // File-type bits above MODE_MASK are never touched.
+        assert_eq!(next & !MODE_MASK, mode & !MODE_MASK);
+        // Only the targeted class's read/write bits may differ.
+        let (shift, _) = CLASSES[usize::from(class_idx)];
+        let allowed_diff = (READ | WRITE) << shift;
+        assert_eq!((next ^ mode) & !allowed_diff, 0);
+    }
+}
