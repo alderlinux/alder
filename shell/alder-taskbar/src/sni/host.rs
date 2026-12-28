@@ -8,7 +8,7 @@ use std::rc::Rc;
 use alder_shell_model::tray::{ItemKey, Tray};
 use glib::variant::ToVariant;
 
-use super::item::Item;
+use super::item::{Item, SubscriptionBag};
 use super::watcher::{self, NAME, PATH};
 
 const TIMEOUT_MS: i32 = 2000;
@@ -17,6 +17,7 @@ struct Inner {
     conn: gio::DBusConnection,
     tray: RefCell<Tray>,
     items: RefCell<HashMap<ItemKey, Rc<Item>>>,
+    subscriptions: RefCell<SubscriptionBag<gio::SignalSubscription>>,
     changed: Box<dyn Fn()>,
 }
 
@@ -41,6 +42,7 @@ impl Host {
                 conn: conn.clone(),
                 tray: RefCell::new(Tray::new()),
                 items: RefCell::new(HashMap::new()),
+                subscriptions: RefCell::new(SubscriptionBag::default()),
                 changed: Box::new(changed),
             }),
         };
@@ -145,8 +147,7 @@ impl Host {
                     }
                 },
             );
-            // Held for the life of the process.
-            std::mem::forget(subscription);
+            self.inner.subscriptions.borrow_mut().push(subscription);
         }
         let listed = conn
             .call_future(

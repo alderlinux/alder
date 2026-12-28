@@ -442,6 +442,178 @@ fn parsers_on_known_text() {
         })
     );
     assert!(mp::meminfo("MemTotal: 1 kB\n").is_err());
+    assert_eq!(
+        mp::uevent_driver("DRIVER=nvidia\nPCI_ID=10DE:2684\nPCI_SLOT_NAME=0000:01:00.0\n")
+            .as_deref(),
+        Some("nvidia")
+    );
+    assert_eq!(
+        mp::uevent_pci_slot("DRIVER=nvidia\nPCI_SLOT_NAME=0000:01:00.0\n").as_deref(),
+        Some("0000:01:00.0")
+    );
+    assert_eq!(
+        mp::uevent_pci_id("DRIVER=nvidia\nPCI_ID=10DE:2684\n"),
+        Some((0x10de, 0x2684))
+    );
+    assert_eq!(
+        mp::nvidia_gpu_model("Model: \t\t NVIDIA GeForce RTX 4090\nIRQ: 142\n").as_deref(),
+        Some("NVIDIA GeForce RTX 4090")
+    );
+    assert!(mp::is_rapl_package_dir("intel-rapl:0"));
+    assert!(mp::is_rapl_package_dir("amd-rapl:0"));
+    assert!(!mp::is_rapl_package_dir("intel-rapl:0:0"));
+    assert!(!mp::is_rapl_package_dir("intel-rapl"));
+    assert_eq!(mp::rapl_delta_uj(100, 350, Some(1000)), Some(250));
+    assert_eq!(mp::rapl_delta_uj(900, 100, Some(1000)), Some(200));
+    assert_eq!(mp::rapl_delta_uj(900, 100, None), None);
+}
+
+#[test]
+fn nvidia_gpu_is_detected_from_uevent_and_proc_driver_or_pci_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let proc = dir.path().join("proc");
+    let sys = dir.path().join("sys");
+    put(&proc, "stat", "cpu 10 0 10 80 0 0 0 0\n");
+    put(
+        &proc,
+        "meminfo",
+        "MemTotal: 16000 kB\nMemAvailable: 8000 kB\nCached: 1000 kB\n",
+    );
+    // NVIDIA card with uevent (no driver symlink) and /proc/driver/nvidia/gpus/<pdev>/information.
+    let dev = sys.join("devices/pci0000:00/0000:01:00.0");
+    fs::create_dir_all(&dev).unwrap();
+    fs::create_dir_all(sys.join("class/drm/card0")).unwrap();
+    symlink(&dev, sys.join("class/drm/card0/device")).unwrap();
+    fs::write(
+        dev.join("uevent"),
+        "DRIVER=nvidia\nPCI_CLASS=30000\nPCI_ID=10DE:2684\nPCI_SLOT_NAME=0000:01:00.0\n",
+    )
+    .unwrap();
+    put(&sys, "class/hwmon/hwmon0/name", "nvidia\n");
+    put(&sys, "class/hwmon/hwmon0/temp1_input", "58000\n");
+    put(
+        &proc,
+        "driver/nvidia/gpus/0000:01:00.0/information",
+        "Model: \t\t NVIDIA GeForce RTX 4090\nBus Location: \t 0000:01:00.0\n",
+    );
+    put(
+        dir.path(),
+        "pci.ids",
+        "10de  NVIDIA Corporation\n\t2684  AD102 [GeForce RTX 4090]\n",
+    );
+
+    let r = machine(dir.path()).read().unwrap();
+    let g = r.graphics.expect("nvidia gpu detected");
+    assert_eq!(g.driver, "nvidia");
+    assert_eq!(g.device.as_deref(), Some("NVIDIA GeForce RTX 4090"));
+    assert!(!g.memory_shared, "discrete GPU memory is not shared");
+    let gpu_temp = r
+        .temperatures
+        .iter()
+        .find(|t| t.sensor == Sensor::Graphics)
+        .expect("nvidia hwmon temp");
+    assert_eq!(gpu_temp.value.get(), 58_000);
+
+    // Without /proc/driver/nvidia/gpus/.../information, fall back to cached pci.ids via PCI_ID.
+    fs::remove_file(proc.join("driver/nvidia/gpus/0000:01:00.0/information")).unwrap();
+    let r2 = machine(dir.path()).read().unwrap();
+    let g2 = r2.graphics.expect("nvidia gpu via pci.ids");
+    assert_eq!(g2.driver, "nvidia");
+    assert_eq!(g2.device.as_deref(), Some("AD102 [GeForce RTX 4090]"));
+}
+
+#[test]
+fn rapl_package_power_is_preferred_over_hwmon_and_skips_subdomains() {
+    let dir = tree();
+    let sys = dir.path().join("sys");
+    // hwmon3 reports 12.5 W (12500 mW); RAPL reports 20 W (20_000_000 uJ over 1000 ms).
+    // A subdomain (intel-rapl:0:0) must not be double-counted.
+    put(&sys, "class/powercap/intel-rapl:0/name", "package-0\n");
+    put(&sys, "class/powercap/intel-rapl:0/energy_uj", "100000000\n");
+    put(
+        &sys,
+        "class/powercap/intel-rapl:0/max_energy_range_uj",
+        "262143328850\n",
+    );
+    put(&sys, "class/powercap/intel-rapl:0:0/name", "core\n");
+    put(
+        &sys,
+        "class/powercap/intel-rapl:0:0/energy_uj",
+        "50000000\n",
+    );
+
+    let mut m = machine(dir.path());
+    // Tick 1 records RAPL baseline and falls back to hwmon while delta is unavailable.
+    let r1 = m.read().unwrap();
+    assert_eq!(r1.power, Some(Milliwatts::new(12_500)));
+
+    // Advance package energy by 20_000_000 uJ over 1000 ms => 20_000 mW (20 W).
+    put(&sys, "class/powercap/intel-rapl:0/energy_uj", "120000000\n");
+    put(
+        &sys,
+        "class/powercap/intel-rapl:0:0/energy_uj",
+        "65000000\n",
+    );
+    let r2 = m.read().unwrap();
+    assert_eq!(r2.power, Some(Milliwatts::new(20_000)));
+}
+
+#[test]
+fn pci_ids_is_cached_and_drm_clients_do_not_rescan_proc_every_tick() {
+    let dir = tree();
+    let mut m = machine(dir.path());
+    let r1 = m.read().unwrap();
+    assert_eq!(
+        r1.graphics.as_ref().and_then(|g| g.device.as_deref()),
+        Some("Strix [Radeon 890M]")
+    );
+    assert_eq!(r1.graphics.as_ref().unwrap().clients.len(), 1);
+    assert_eq!(r1.graphics.as_ref().unwrap().clients[0].busy.get(), 5000);
+
+    // Delete pci.ids on disk: cached name must still be returned without re-reading.
+    fs::remove_file(dir.path().join("pci.ids")).unwrap();
+    // Update existing DRM client's fdinfo: intermediate tick refreshes it directly.
+    put(
+        &dir.path().join("proc"),
+        "10/fdinfo/3",
+        "drm-driver:\tamdgpu\ndrm-pdev:\t0000:c1:00.0\ndrm-client-id:\t42\ndrm-engine-gfx:\t9000 ns\ndrm-memory-vram:\t2 KiB\n",
+    );
+    put(
+        &dir.path().join("proc"),
+        "10/fdinfo/4",
+        "drm-driver:\tamdgpu\ndrm-pdev:\t0000:c1:00.0\ndrm-client-id:\t42\ndrm-engine-gfx:\t9000 ns\ndrm-memory-vram:\t2 KiB\n",
+    );
+    // Add a brand-new process 20 holding a DRM fd: intermediate tick (< 5s) must NOT walk all of /proc/*/fd.
+    put(
+        &dir.path().join("proc"),
+        "20/stat",
+        "20 (newgame) S 1 1 1 0 -1 0 0 0 0 0 5 6 0 0 20 0 1 0 888 1 1 1\n",
+    );
+    put(
+        &dir.path().join("proc"),
+        "20/fdinfo/3",
+        "drm-driver:\tamdgpu\ndrm-pdev:\t0000:c1:00.0\ndrm-client-id:\t99\ndrm-engine-gfx:\t1200 ns\n",
+    );
+    fs::create_dir_all(dir.path().join("proc/20/fd")).unwrap();
+    symlink("/dev/dri/renderD128", dir.path().join("proc/20/fd/3")).unwrap();
+
+    // Tick 2 (t = 2000 ms, 1s since scan): cached pci.ids works, pid 10 updated, pid 20 not yet scanned.
+    let r2 = m.read().unwrap();
+    let g2 = r2.graphics.unwrap();
+    assert_eq!(g2.device.as_deref(), Some("Strix [Radeon 890M]"));
+    assert_eq!(g2.clients.len(), 1);
+    assert_eq!(g2.clients[0].busy.get(), 9000);
+
+    // Advance past the 5s rescan interval (ticks at 3000, 4000, 5000, 6000 ms).
+    for _ in 0..3 {
+        let _ = m.read().unwrap();
+    }
+    let r6 = m.read().unwrap();
+    assert_eq!(
+        r6.graphics.unwrap().clients.len(),
+        2,
+        "rescan after 5s discovers new DRM client"
+    );
 }
 
 proptest! {
@@ -465,6 +637,12 @@ proptest! {
         let _ = mp::drm_fdinfo(&text);
         let _ = mp::pci_name(&text, 0x1002, 0x150e);
         let _ = mp::hex_id(&text);
+        let _ = mp::uevent_driver(&text);
+        let _ = mp::uevent_pci_slot(&text);
+        let _ = mp::uevent_pci_id(&text);
+        let _ = mp::nvidia_gpu_model(&text);
+        let _ = mp::is_rapl_package_dir(&text);
+        let _ = mp::energy_uj(&text);
     }
 
     #[test]

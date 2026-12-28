@@ -220,96 +220,132 @@ pub struct Planned {
     pub member: Option<usize>,
 }
 
-/// F11: what may be written from a member list, and what is refused. Folders come before what
-/// is in them, and every path is a relative list of valid names with no `..`.
-pub fn confine(members: &[Member]) -> (Vec<Planned>, Vec<Refused>) {
-    let mut planned: Vec<Planned> = Vec::new();
-    let mut refused: Vec<Refused> = Vec::new();
-    let mut kinds: BTreeMap<Vec<String>, bool> = BTreeMap::new(); // true = folder
-    let mut blocked: BTreeSet<Vec<String>> = BTreeSet::new();
-    for (index, member) in members.iter().enumerate() {
-        let no = |why: Refusal, refused: &mut Vec<Refused>| {
-            refused.push(Refused {
-                path: member.path.clone(),
-                why,
-            });
-        };
-        if member.path.starts_with('/') || member.path.starts_with('\\') {
-            no(Refusal::Absolute, &mut refused);
-            continue;
+/// Decision for one archive member under F11 confinement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConfineOutcome {
+    /// Refused: must not be created or written.
+    Refused(Refusal),
+    /// Benign no-op (`.` / `./` root entry or a folder named twice).
+    Skip,
+    /// Safe to write under the destination: missing parent folders to create first, then this
+    /// entry's validated relative path and whether it is a folder.
+    Allow {
+        parents: Vec<Vec<Name>>,
+        path: Vec<Name>,
+        folder: bool,
+    },
+}
+
+/// Incremental F11 confinement state machine shared by batch [`confine`] and streaming archive
+/// extraction. Pure: tracks only relative path kinds and blocked prefixes, never file payloads.
+#[derive(Clone, Debug, Default)]
+pub struct Confiner {
+    kinds: BTreeMap<Vec<String>, bool>, // true = folder
+    blocked: BTreeSet<Vec<String>>,
+}
+
+impl Confiner {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Checks one archive entry in archive order and updates the confinement state.
+    pub fn check(&mut self, path: &str, kind: MemberKind, needs_password: bool) -> ConfineOutcome {
+        if path.starts_with('/') || path.starts_with('\\') {
+            return ConfineOutcome::Refused(Refusal::Absolute);
         }
-        let segments: Vec<String> = member
-            .path
+        let segments: Vec<String> = path
             .split(['/', '\\'])
             .filter(|s| !s.is_empty() && *s != ".")
             .map(str::to_owned)
             .collect();
         if segments.iter().any(|s| s == "..") {
-            no(Refusal::ParentSegment, &mut refused);
-            continue;
+            return ConfineOutcome::Refused(Refusal::ParentSegment);
         }
         if segments.is_empty() {
-            continue; // "./": the destination itself
+            return ConfineOutcome::Skip; // "./": the destination itself
         }
         if segments.iter().any(|s| Name::new(s).is_err()) {
-            no(Refusal::BadName, &mut refused);
-            continue;
+            return ConfineOutcome::Refused(Refusal::BadName);
         }
         let under_bad = (1..segments.len()).any(|n| {
             let prefix = segments
                 .get(..n)
                 .map(<[String]>::to_vec)
                 .unwrap_or_default();
-            blocked.contains(&prefix) || kinds.get(&prefix) == Some(&false)
+            self.blocked.contains(&prefix) || self.kinds.get(&prefix) == Some(&false)
         });
-        if member.kind == MemberKind::Link {
-            blocked.insert(segments);
-            no(Refusal::Link, &mut refused);
-            continue;
+        if kind == MemberKind::Link {
+            self.blocked.insert(segments);
+            return ConfineOutcome::Refused(Refusal::Link);
         }
         if under_bad {
-            no(Refusal::UnderNonFolder, &mut refused);
-            continue;
+            return ConfineOutcome::Refused(Refusal::UnderNonFolder);
         }
-        if member.needs_password {
-            blocked.insert(segments);
-            no(Refusal::NeedsPassword, &mut refused);
-            continue;
+        if needs_password {
+            self.blocked.insert(segments);
+            return ConfineOutcome::Refused(Refusal::NeedsPassword);
         }
-        let folder = member.kind == MemberKind::Folder;
-        match kinds.get(&segments) {
-            Some(false) => {
-                no(Refusal::Duplicate, &mut refused);
-                continue;
-            }
-            Some(true) if !folder => {
-                no(Refusal::UnderNonFolder, &mut refused);
-                continue;
-            }
-            Some(true) => continue, // a folder named twice is one folder
+        let folder = kind == MemberKind::Folder;
+        match self.kinds.get(&segments) {
+            Some(false) => return ConfineOutcome::Refused(Refusal::Duplicate),
+            Some(true) if !folder => return ConfineOutcome::Refused(Refusal::UnderNonFolder),
+            Some(true) => return ConfineOutcome::Skip, // a folder named twice is one folder
             None => {}
         }
         // Parents the archive did not list are made.
+        let mut parents = Vec::new();
         for n in 1..segments.len() {
             let prefix = segments
                 .get(..n)
                 .map(<[String]>::to_vec)
                 .unwrap_or_default();
-            if !kinds.contains_key(&prefix) {
-                kinds.insert(prefix.clone(), true);
+            if !self.kinds.contains_key(&prefix) {
+                self.kinds.insert(prefix.clone(), true);
+                parents.push(names(&prefix));
+            }
+        }
+        self.kinds.insert(segments.clone(), folder);
+        ConfineOutcome::Allow {
+            parents,
+            path: names(&segments),
+            folder,
+        }
+    }
+}
+
+/// F11: what may be written from a member list, and what is refused. Folders come before what
+/// is in them, and every path is a relative list of valid names with no `..`.
+pub fn confine(members: &[Member]) -> (Vec<Planned>, Vec<Refused>) {
+    let mut confiner = Confiner::new();
+    let mut planned: Vec<Planned> = Vec::new();
+    let mut refused: Vec<Refused> = Vec::new();
+    for (index, member) in members.iter().enumerate() {
+        match confiner.check(&member.path, member.kind, member.needs_password) {
+            ConfineOutcome::Refused(why) => refused.push(Refused {
+                path: member.path.clone(),
+                why,
+            }),
+            ConfineOutcome::Skip => {}
+            ConfineOutcome::Allow {
+                parents,
+                path,
+                folder,
+            } => {
+                for parent in parents {
+                    planned.push(Planned {
+                        path: parent,
+                        folder: true,
+                        member: None,
+                    });
+                }
                 planned.push(Planned {
-                    path: names(&prefix),
-                    folder: true,
-                    member: None,
+                    path,
+                    folder,
+                    member: Some(index),
                 });
             }
         }
-        kinds.insert(segments.clone(), folder);
-        planned.push(Planned {
-            path: names(&segments),
-            folder,
-            member: Some(index),
-        });
     }
     (planned, refused)
 }

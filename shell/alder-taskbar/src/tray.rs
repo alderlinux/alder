@@ -4,8 +4,10 @@
 //! action of its own), a right click opens its dbusmenu, a middle click is the secondary action.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::sni::item::argb32_to_rgba8888;
 use crate::sni::{Host, Icon, Item};
 use alder_shell_model::tray::{MenuKind, MenuNode, Toggle, clean_menu};
 use gtk::prelude::*;
@@ -112,17 +114,17 @@ fn item_button(item: &Rc<Item>, popover: &gtk::Popover) -> gtk::Button {
 fn show_menu(item: &Rc<Item>, anchor: &gtk::Button) {
     let (item, anchor) = (item.clone(), anchor.clone());
     glib::spawn_future_local(async move {
-        let Some(nodes) = item.menu().await else {
+        let Some(fetched) = item.menu().await else {
             item.context_menu(0, 0);
             return;
         };
-        let nodes = clean_menu(nodes);
+        let nodes = clean_menu(fetched.nodes);
         if nodes.is_empty() {
             item.context_menu(0, 0);
             return;
         }
         let group = gio::SimpleActionGroup::new();
-        let menu = build(&nodes, &group, &item);
+        let menu = build(&nodes, &fetched.icons, &group, &item);
         let pop = gtk::PopoverMenu::from_model(Some(&menu));
         pop.add_css_class("qs-menu");
         pop.set_position(gtk::PositionType::Top);
@@ -137,7 +139,22 @@ fn show_menu(item: &Rc<Item>, anchor: &gtk::Button) {
     });
 }
 
-fn build(nodes: &[MenuNode], group: &gio::SimpleActionGroup, item: &Rc<Item>) -> gio::Menu {
+fn attach_menu_icon(mi: &gio::MenuItem, node: &MenuNode, icons: &HashMap<i32, Vec<u8>>) {
+    if let Some(bytes) = icons.get(&node.id)
+        && !bytes.is_empty()
+    {
+        mi.set_icon(&gio::BytesIcon::new(&glib::Bytes::from(bytes)));
+    } else if !node.icon_name.is_empty() {
+        mi.set_icon(&gio::ThemedIcon::new(&node.icon_name));
+    }
+}
+
+fn build(
+    nodes: &[MenuNode],
+    icons: &HashMap<i32, Vec<u8>>,
+    group: &gio::SimpleActionGroup,
+    item: &Rc<Item>,
+) -> gio::Menu {
     let root = gio::Menu::new();
     let mut section = gio::Menu::new();
     for n in nodes {
@@ -147,7 +164,10 @@ fn build(nodes: &[MenuNode], group: &gio::SimpleActionGroup, item: &Rc<Item>) ->
             continue;
         }
         if !n.children.is_empty() {
-            section.append_submenu(Some(&n.label), &build(&n.children, group, item));
+            let sub = build(&n.children, icons, group, item);
+            let mi = gio::MenuItem::new_submenu(Some(&n.label), &sub);
+            attach_menu_icon(&mi, n, icons);
+            section.append_item(&mi);
             continue;
         }
         let name = format!("n{}", n.id);
@@ -162,9 +182,7 @@ fn build(nodes: &[MenuNode], group: &gio::SimpleActionGroup, item: &Rc<Item>) ->
         action.connect_activate(move |_, _| it.menu_click(id));
         group.add_action(&action);
         let mi = gio::MenuItem::new(Some(&n.label), Some(&format!("tm.{name}")));
-        if !n.icon_name.is_empty() {
-            mi.set_icon(&gio::ThemedIcon::new(&n.icon_name));
-        }
+        attach_menu_icon(&mi, n, icons);
         section.append_item(&mi);
     }
     root.append_section(None, &section);
@@ -191,13 +209,15 @@ fn make_icon(icon: &Icon) -> gtk::Image {
     if !icon.name.is_empty() && theme.as_ref().is_some_and(|t| t.has_icon(&icon.name)) {
         return gtk::Image::from_icon_name(&icon.name);
     }
-    if let Some(p) = &icon.pixmap {
-        let bytes = glib::Bytes::from(&p.argb);
+    if let Some(p) = &icon.pixmap
+        && let Some(rgba) = argb32_to_rgba8888(p.width, p.height, &p.argb)
+    {
+        let bytes = glib::Bytes::from_owned(rgba);
         let stride = usize::try_from(p.width).unwrap_or(0).saturating_mul(4);
         let tex = gdk::MemoryTexture::new(
             p.width,
             p.height,
-            gdk::MemoryFormat::A8r8g8b8,
+            gdk::MemoryFormat::R8g8b8a8,
             &bytes,
             stride,
         );
