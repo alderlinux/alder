@@ -1,0 +1,67 @@
+//! `alder-updated` binary entry point:
+//! - `alder-updated` — system D-Bus daemon owning `dev.alderlinux.Update1`.
+//! - `alder-updated --tick` — triggers one background update check via `dev.alderlinux.Update1`.
+//! - `alder-updated --notify` — user session notifier listening for `Changed` signals.
+#![forbid(unsafe_code)]
+
+use std::path::Path;
+
+use alder_domain::AppId;
+use alder_updated::DEFAULT_RECORD_PATH;
+use alder_updated::dbus::{DEFAULT_IDLE_EXIT, call_check_now, run_daemon};
+use alder_updated::notify::run_notifier;
+
+fn run_tick() -> glib::ExitCode {
+    let system = match gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!(error = %e, "no system bus");
+            return glib::ExitCode::FAILURE;
+        }
+    };
+    match call_check_now(&system) {
+        Ok(summary) => {
+            tracing::info!(
+                state = %summary.state,
+                ready_for_reboot = summary.ready_for_reboot,
+                rollback_queued = summary.rollback_queued,
+                "system update check finished"
+            );
+            glib::ExitCode::SUCCESS
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "system update check failed");
+            glib::ExitCode::FAILURE
+        }
+    }
+}
+
+fn main() -> glib::ExitCode {
+    let arg = std::env::args().nth(1);
+    match arg.as_deref() {
+        None => {
+            let _sink = alder_log::init(&AppId::new("dev.alderlinux.Updated"));
+            run_daemon(Path::new(DEFAULT_RECORD_PATH), Some(DEFAULT_IDLE_EXIT))
+        }
+        Some("--no-idle-exit") => {
+            let _sink = alder_log::init(&AppId::new("dev.alderlinux.Updated"));
+            run_daemon(Path::new(DEFAULT_RECORD_PATH), None)
+        }
+        Some("--tick") => {
+            let _sink = alder_log::init(&AppId::new("dev.alderlinux.UpdateTick"));
+            run_tick()
+        }
+        Some("--notify") => {
+            let _sink = alder_log::init(&AppId::new("dev.alderlinux.UpdateNotify"));
+            run_notifier()
+        }
+        Some(other) => {
+            let _sink = alder_log::init(&AppId::new("dev.alderlinux.Updated"));
+            tracing::error!(
+                flag = other,
+                "unknown option; expected none, --tick, or --notify"
+            );
+            glib::ExitCode::FAILURE
+        }
+    }
+}

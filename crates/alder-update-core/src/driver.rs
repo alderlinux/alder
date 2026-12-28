@@ -11,6 +11,7 @@ use alder_update_kernel::{Command, Conditions, Event, Record, State, step};
 
 use crate::port::{Announce, Deployments, PortError, Registry};
 use crate::record::{Loaded, RecordFile};
+use crate::status::BootcStatus;
 use crate::{from_kernel, to_kernel};
 
 /// What comes from outside.
@@ -60,6 +61,7 @@ pub struct Driver<P, T> {
     file: RecordFile<T>,
     saved: Record,
     state: State,
+    last_status: Option<BootcStatus>,
     queue: VecDeque<Command>,
 }
 
@@ -76,6 +78,7 @@ impl<P: Deployments + Registry + Announce, T: Tree> Driver<P, T> {
             file,
             state: State::resume(saved.clone()),
             saved,
+            last_status: None,
             queue: VecDeque::new(),
         };
         Ok((driver, loaded))
@@ -129,9 +132,19 @@ impl<P: Deployments + Registry + Announce, T: Tree> Driver<P, T> {
         &self.state
     }
 
+    /// The last full deployment status read from [`Deployments::status`].
+    pub const fn last_status(&self) -> Option<&BootcStatus> {
+        self.last_status.as_ref()
+    }
+
     /// The command that is carried out next.
     pub fn next_command(&self) -> Option<Command> {
         self.queue.front().copied()
+    }
+
+    /// The ports.
+    pub const fn ports(&self) -> &P {
+        &self.ports
     }
 
     /// The ports, for a test to change the world behind them.
@@ -165,10 +178,9 @@ impl<P: Deployments + Registry + Announce, T: Tree> Driver<P, T> {
 
     fn read(&mut self) -> Result<Event, PortError> {
         let status = self.ports.status()?;
-        status
-            .reading()
-            .map(Event::Status)
-            .ok_or(PortError::Refused)
+        let reading = status.reading().ok_or(PortError::Refused)?;
+        self.last_status = Some(status);
+        Ok(Event::Status(reading))
     }
 
     fn carry_out(&mut self, command: Command) -> Option<Event> {
@@ -191,8 +203,18 @@ impl<P: Deployments + Registry + Announce, T: Tree> Driver<P, T> {
             Command::RollBack => self.ports.roll_back().map(|()| Event::RollBackQueued),
             Command::Notify(digest) => {
                 // Said at most once: a notification that could not be shown is not repeated, and
-                // nothing in the machine waits for it.
-                let _shown = image(digest).and_then(|i| self.ports.update_ready(&i));
+                // nothing in the machine waits for it. Never announce the already-booted digest
+                // (Claim U8, #1430).
+                let _shown = image(digest).and_then(|i| {
+                    if self
+                        .last_status
+                        .as_ref()
+                        .is_some_and(|s| s.booted.digest == i)
+                    {
+                        return Ok(());
+                    }
+                    self.ports.update_ready(&i)
+                });
                 return None;
             }
         };

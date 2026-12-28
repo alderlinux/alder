@@ -1,0 +1,13 @@
+# Switch automatic updates off with: sudo systemctl disable --now alder-update.timer
+[Unit]
+Description=Look for a system update after boot and every six hours
+Documentation=https://github.com/alderlinux/alder/blob/main/docs/rfcs/2026-12-27-unified-system-updates.md
+
+[Timer]
+OnBootSec=5min
+# Often enough that a run skipped for a metered connection or a low battery is made up the same day.
+OnUnitInactiveSec=6h
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

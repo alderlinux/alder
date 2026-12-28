@@ -1,5 +1,6 @@
 [Unit]
-Description=Say that a system update waits for a restart (#1312)
+Description=Say that a system update waits for a restart (retired stopgap; superseded by alder-update-notify.service)
+ConditionPathExists=!/usr/libexec/alder-updated
 PartOf=graphical-session.target
 After=alder-notifyd.service
 

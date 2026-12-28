@@ -685,6 +685,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "alder-updated"
+version = "0.1.0"
+dependencies = [
+ "alder-domain",
+ "alder-fileops",
+ "alder-log",
+ "alder-update-core",
+ "alder-update-kernel",
+ "gio",
+ "glib",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "alder-view"
 version = "0.1.0"
 

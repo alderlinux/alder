@@ -1,0 +1,12 @@
+[Unit]
+Description=Notify the desktop session when a system update is ready and clear stale notices after reboot
+Documentation=https://github.com/alderlinux/alder/blob/main/docs/rfcs/2026-12-27-unified-system-updates.md
+ConditionPathExists=/run/ostree-booted
+PartOf=graphical-session.target
+After=alder-notifyd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/alder-updated --notify
+Restart=on-failure
+RestartSec=5

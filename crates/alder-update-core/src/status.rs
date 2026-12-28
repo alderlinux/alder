@@ -169,6 +169,20 @@ impl BootcStatus {
         })
     }
 
+    /// The staged deployment waiting for the next restart, if any.
+    ///
+    /// Returns `None` when a rollback is queued or when `staged` matches the already-booted digest
+    /// (Claim U8: never treat the running image as a pending update).
+    #[must_use]
+    pub fn staged_ready(&self) -> Option<&Deployment> {
+        if self.rollback_queued {
+            return None;
+        }
+        self.staged
+            .as_ref()
+            .filter(|staged| staged.digest != self.booted.digest)
+    }
+
     /// The part the machine decides on. `None` cannot happen (see [`crate::to_kernel`]).
     #[must_use]
     pub fn reading(&self) -> Option<alder_update_kernel::Status> {

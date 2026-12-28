@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=dev.alderlinux.Update1
+Exec=/usr/libexec/alder-updated
+User=root
+SystemdService=alder-updated.service

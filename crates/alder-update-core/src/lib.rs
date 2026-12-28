@@ -7,6 +7,7 @@
 mod digest;
 mod driver;
 mod fake;
+mod notice;
 mod port;
 mod record;
 mod status;
@@ -15,6 +16,7 @@ pub use alder_update_kernel::{Command, Conditions, Event, Phase, Record, State};
 pub use digest::{from_kernel, to_kernel};
 pub use driver::{Driver, DriverError, Input, Step};
 pub use fake::{Call, FakeSystem, Fault};
+pub use notice::{ActiveNotice, NoticeAction, NoticeState};
 pub use port::{Announce, Deployments, PortError, Registry};
 pub use record::{Loaded, RECORD_VERSION, RecordFile};
 pub use status::{BootcStatus, Deployment, Origin, Signature, StatusError};

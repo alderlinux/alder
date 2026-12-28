@@ -1,0 +1,13 @@
+[Unit]
+Description=Check for and silently stage the next Alder system image
+Documentation=https://github.com/alderlinux/alder/blob/main/docs/rfcs/2026-12-27-unified-system-updates.md
+ConditionPathExists=/run/ostree-booted
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alder-updated --tick
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=3h

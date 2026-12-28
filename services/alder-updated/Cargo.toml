@@ -1,0 +1,32 @@
+[package]
+name = "alder-updated"
+description = "The system update daemon and session notifier: owns dev.alderlinux.Update1 on the system bus, drives alder-update-core over bootc and skopeo, and keeps the desktop update notification in sync."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[[bin]]
+name = "alder-updated"
+path = "src/main.rs"
+
+[dependencies]
+alder-domain = { path = "../../crates/alder-domain" }
+alder-fileops = { path = "../../crates/alder-fileops" }
+alder-log = { path = "../../crates/alder-log" }
+alder-update-core = { path = "../../crates/alder-update-core" }
+alder-update-kernel = { path = "../../crates/alder-update-kernel" }
+gio.workspace = true
+glib.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

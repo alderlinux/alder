@@ -1,7 +1,8 @@
 [Unit]
-Description=Download and stage the next system image (stopgap until alder-update, #154)
+Description=Download and stage the next system image (retired stopgap; superseded by alder-update.service)
 Documentation=https://github.com/alderlinux/alder/issues/1312
 ConditionPathExists=/run/ostree-booted
+ConditionPathExists=!/usr/libexec/alder-updated
 After=network-online.target
 Wants=network-online.target
 

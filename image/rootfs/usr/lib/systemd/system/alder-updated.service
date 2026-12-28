@@ -1,0 +1,16 @@
+[Unit]
+Description=Alder system update service (dev.alderlinux.Update1)
+Documentation=https://github.com/alderlinux/alder/blob/main/docs/rfcs/2026-12-27-unified-system-updates.md
+ConditionPathExists=/run/ostree-booted
+After=network-online.target
+
+[Service]
+Type=dbus
+BusName=dev.alderlinux.Update1
+ExecStart=/usr/libexec/alder-updated
+User=root
+StateDirectory=alder-update
+StateDirectoryMode=0755
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=3h
