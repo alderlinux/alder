@@ -8,7 +8,7 @@ use std::time::Duration;
 use alder_fileops::Path;
 use alder_fileops::conformance::{self, SearchItem};
 use alder_fileops::search::{IndexUse, LookIn, Matched, Query, Search, SearchEvent, Stop, Why};
-use alder_search::{Ask, Index, IndexError, IndexedFolder, LocalSearch};
+use alder_fileops_gio::search::{Ask, Index, IndexError, IndexedFolder, LocalSearch};
 use groves_core::location::Roots;
 
 fn roots(home: &std::path::Path) -> Roots {

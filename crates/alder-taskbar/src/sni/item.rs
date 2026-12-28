@@ -8,7 +8,7 @@ use std::rc::Rc;
 use alder_shell_model::tray::{ItemKey, MenuNode, Status};
 use glib::{Variant, variant::ToVariant};
 
-use crate::menu;
+use super::menu;
 
 const IFACE: &str = "org.kde.StatusNotifierItem";
 const TIMEOUT_MS: i32 = 2000;
@@ -175,10 +175,6 @@ impl Item {
         }
     }
 
-    pub fn key(&self) -> &ItemKey {
-        &self.key
-    }
-
     pub fn data(&self) -> ItemData {
         self.data.borrow().clone()
     }
@@ -216,11 +212,6 @@ impl Item {
     /// Ask the app to show its own context menu (for items without a dbusmenu).
     pub fn context_menu(&self, x: i32, y: i32) {
         self.call("ContextMenu", (x, y).to_variant());
-    }
-
-    pub fn scroll(&self, delta: i32, horizontal: bool) {
-        let orientation = if horizontal { "horizontal" } else { "vertical" };
-        self.call("Scroll", (delta, orientation).to_variant());
     }
 
     /// The item's menu, if it has a dbusmenu.

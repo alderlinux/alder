@@ -11,6 +11,7 @@
 //! - [`quantity`]: how sizes, rates, durations, ages and days are printed, once, for every app.
 //! - [`units`]: [`Logical`], [`Physical`], [`Scale`], [`Bytes`], [`Millis`].
 
+pub mod daylight;
 pub mod ids;
 pub mod image;
 pub mod quantity;

@@ -12,8 +12,8 @@ use spa::param::format::{FormatProperties, MediaSubtype, MediaType};
 use spa::param::video::{VideoFormat, VideoInfoRaw};
 use spa::pod::Pod;
 
-use crate::frame::{Frame, PixelFormat, decimate};
-use crate::{MAX_WIDTH, Update, Updates};
+use super::frame::{Frame, PixelFormat, decimate};
+use super::{MAX_WIDTH, Update, Updates};
 
 /// At most this often a frame is sent on. The newest frame always goes, at the next beat: a window
 /// that stops changing must end up showing its last picture, not the one before it.
@@ -46,7 +46,7 @@ pub fn start(node: u32, updates: Updates) -> Option<(Quit, JoinHandle<()>)> {
         .spawn(move || {
             if let Err(e) = read(node, &updates, rx) {
                 tracing::warn!("screencast node {node}: {e}");
-                crate::say(&updates, Update::Failed(e.to_string()));
+                super::say(&updates, Update::Failed(e.to_string()));
             }
         })
         .ok()?;
@@ -64,7 +64,7 @@ fn read(node: u32, updates: &Updates, quit: pw::channel::Receiver<()>) -> Result
         .error({
             let (ml, updates) = (mainloop.clone(), updates.clone());
             move |_, _, res, msg| {
-                crate::say(
+                super::say(
                     &updates,
                     Update::Failed(format!("PipeWire error {res}: {msg}")),
                 );
@@ -90,7 +90,7 @@ fn read(node: u32, updates: &Updates, quit: pw::channel::Receiver<()>) -> Result
         let (pending, updates) = (pending.clone(), updates.clone());
         move |_| {
             if let Some(f) = pending.borrow_mut().take() {
-                crate::say(&updates, Update::Frame(f));
+                super::say(&updates, Update::Frame(f));
             }
         }
     });
@@ -106,7 +106,7 @@ fn read(node: u32, updates: &Updates, quit: pw::channel::Receiver<()>) -> Result
             let ml = mainloop.clone();
             move |_, d, _, new| {
                 if let pw::stream::StreamState::Error(e) = new {
-                    crate::say(&d.updates, Update::Failed(e));
+                    super::say(&d.updates, Update::Failed(e));
                     ml.quit();
                 }
             }

@@ -15,7 +15,7 @@ use alder_backup::listing::{Listing, NodeKind};
 use alder_backup::run::{BackupCommand, Event, Fault, Meta};
 use alder_backup::store::{Store, Walk, drive};
 use alder_backup::{Exclusions, Reason, Status, Suitability, manifest, plan};
-use alder_backup_fs::{FsStore, find, free_space, probe};
+use alder_backupd::fs::{FsStore, find, free_space, probe};
 use alder_fileops::{Mtime, Name, Path};
 
 fn scratch(label: &str) -> PathBuf {

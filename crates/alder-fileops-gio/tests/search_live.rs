@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use alder_fileops::Path;
 use alder_fileops::search::{IndexUse, LookIn, Query, Search, SearchEvent};
-use alder_search::{Ask, BusIndex, Index, LocalSearch};
+use alder_fileops_gio::search::{Ask, BusIndex, Index, LocalSearch};
 use groves_core::location::Roots;
 
 #[test]

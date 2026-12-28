@@ -15,7 +15,6 @@ groves-podman = ["groves-engine", "groves-host", "groves-service", "groves-ui", 
 groves-engine = ["groves-host", "groves-service", "groves-ui", "groves"]
 groves-service = ["groves-host", "groves-ui", "groves"]
 groves-host = ["groves-ui", "groves"]
-alder-screencast = ["alder-taskbar"]
 alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-notifyd", "alder-lockd", "alder-wallpaper", "alder-screenshot", "alder-monitor"]
 
 # Well-known names served by the workspace (not services it only calls). `cargo xtask graph` reads
@@ -40,8 +39,8 @@ alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-
 "org.freedesktop.Notifications" = "alder-notifyd"
 "dev.alderlinux.Backup1" = "alder-backupd"
 "dev.alderlinux.Admin1" = "alder-admind"
-"org.kde.StatusNotifierWatcher" = "alder-tray"
-"org.kde.StatusNotifierHost-<pid>" = "alder-tray"
+"org.kde.StatusNotifierWatcher" = "alder-taskbar"
+"org.kde.StatusNotifierHost-<pid>" = "alder-taskbar"
 
 # Exception to "no app links gtk4-layer-shell" (architecture RFC): `alder-terminal` enables
 # `alder-ui`'s `shell` feature, because its quick terminal (F12) is a layer surface in the same

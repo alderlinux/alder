@@ -8,8 +8,8 @@ use std::rc::Rc;
 use alder_shell_model::tray::{ItemKey, Tray};
 use glib::variant::ToVariant;
 
-use crate::item::Item;
-use crate::watcher::{self, NAME, PATH};
+use super::item::Item;
+use super::watcher::{self, NAME, PATH};
 
 const TIMEOUT_MS: i32 = 2000;
 
@@ -90,10 +90,6 @@ impl Host {
             .into_iter()
             .filter_map(|k| items.get(k).cloned())
             .collect()
-    }
-
-    pub fn chevron_visible(&self) -> bool {
-        !self.items().is_empty()
     }
 
     pub fn needs_attention(&self) -> bool {
@@ -186,7 +182,7 @@ impl Host {
         }
         let host = self.clone();
         glib::spawn_future_local(async move {
-            let on_change: crate::item::Changed = {
+            let on_change: super::item::Changed = {
                 let host = host.clone();
                 Rc::new(move |k, status| {
                     host.inner.tray.borrow_mut().set_status(k, status);

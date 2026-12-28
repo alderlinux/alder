@@ -5,7 +5,7 @@
 //! The wallpaper reads the same clock and zone for its own picture (`alder-wallpaper`); the two
 //! agree because both ask `alder-daylight`.
 
-use alder_daylight::{Mood, Place, Schedule, UnixSecs, place_for_zone};
+use alder_domain::daylight::{Mood, Place, Schedule, UnixSecs, place_for_zone};
 
 /// The timezone name, from `/etc/localtime`'s target.
 fn zone_name() -> Option<String> {

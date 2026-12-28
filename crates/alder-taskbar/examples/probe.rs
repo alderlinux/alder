@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use alder_screencast::{Stream, Update};
+use alder_taskbar::screencast::{Stream, Update};
 
 fn main() {
     let Some(uuid) = std::env::args().nth(1) else {

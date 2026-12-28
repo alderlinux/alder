@@ -16,4 +16,4 @@ pub mod menu;
 pub mod watcher;
 
 pub use host::Host;
-pub use item::{Icon, Item, ItemData, Pixmap};
+pub use item::{Icon, Item};

@@ -27,7 +27,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use alder_config::ConfigStore as _;
-use alder_daylight::{Choice, Mood, Place, Schedule, UnixSecs, place_for_zone};
+use alder_domain::daylight::{Choice, Mood, Place, Schedule, UnixSecs, place_for_zone};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;

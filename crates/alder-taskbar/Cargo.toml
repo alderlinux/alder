@@ -23,15 +23,22 @@ alder-fileops = { path = "../alder-fileops" }
 alder-fileops-gio = { path = "../alder-fileops-gio" }
 alder-shell-model = { path = "../alder-shell-model" }
 alder-kwin = { path = "../alder-kwin" }
-alder-screencast = { path = "../alder-screencast" }
 alder-ui = { path = "../alder-ui", features = ["shell"] }
 alder-view = { path = "../alder-view" }
 alder-system = { path = "../alder-system" }
-alder-tray = { path = "../alder-tray" }
 alder-config = { path = "../alder-config" }
 alder-config-gio = { path = "../alder-config-gio" }
 alder-tokens = { path = "../alder-tokens" }
+gio.workspace = true
+glib.workspace = true
 gtk4.workspace = true
 glib-unix = "0.22"
 gio-unix.workspace = true
 gtk4-layer-shell.workspace = true
+libc.workspace = true
+pipewire = "0.9"
+wayland-client.workspace = true
+wayland-scanner = "0.31"
+
+[dev-dependencies]
+proptest.workspace = true

@@ -59,7 +59,6 @@ dependencies = [
  "alder-appearance-core",
  "alder-config",
  "alder-config-gio",
- "alder-daylight",
  "alder-domain",
  "alder-log",
  "alder-theme-bridges",
@@ -102,18 +101,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "alder-archive"
-version = "0.1.0"
-dependencies = [
- "alder-fileops",
- "alder-fileops-kernel",
- "flate2",
- "tar",
- "zip",
- "zstd",
-]
-
-[[package]]
 name = "alder-backup"
 version = "0.1.0"
 dependencies = [
@@ -133,23 +120,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "alder-backup-fs"
-version = "0.1.0"
-dependencies = [
- "alder-backup",
- "alder-fileops",
- "proptest",
- "rustix",
- "tempfile",
-]
-
-[[package]]
 name = "alder-backupd"
 version = "0.1.0"
 dependencies = [
  "alder-backup",
  "alder-backup-client",
- "alder-backup-fs",
  "alder-config",
  "alder-config-gio",
  "alder-domain",
@@ -161,6 +136,8 @@ dependencies = [
  "groves-client",
  "groves-core",
  "groves-kernel",
+ "proptest",
+ "rustix",
  "serde_json",
  "tempfile",
  "tracing",
@@ -212,13 +189,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "alder-daylight"
-version = "0.1.0"
-dependencies = [
- "proptest",
-]
-
-[[package]]
 name = "alder-domain"
 version = "0.1.0"
 dependencies = [
@@ -238,7 +208,6 @@ dependencies = [
  "alder-fileops",
  "alder-fileops-gio",
  "alder-log",
- "alder-search",
  "alder-theme-bridges",
  "alder-tokens",
  "alder-ui",
@@ -291,11 +260,18 @@ dependencies = [
  "alder-apps",
  "alder-domain",
  "alder-fileops",
+ "alder-fileops-kernel",
+ "flate2",
  "gio",
  "gio-unix",
  "glib",
+ "groves-core",
+ "serde_json",
+ "tar",
  "tempfile",
  "tracing",
+ "zip",
+ "zstd",
 ]
 
 [[package]]
@@ -512,18 +488,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "alder-screencast"
-version = "0.1.0"
-dependencies = [
- "libc",
- "pipewire",
- "proptest",
- "tracing",
- "wayland-client",
- "wayland-scanner",
-]
-
-[[package]]
 name = "alder-screenshot"
 version = "0.1.0"
 dependencies = [
@@ -539,18 +503,6 @@ dependencies = [
  "gtk4",
  "tempfile",
  "tracing",
-]
-
-[[package]]
-name = "alder-search"
-version = "0.1.0"
-dependencies = [
- "alder-fileops",
- "gio",
- "glib",
- "groves-core",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -622,20 +574,25 @@ dependencies = [
  "alder-fileops-gio",
  "alder-kwin",
  "alder-log",
- "alder-screencast",
  "alder-shell-model",
  "alder-system",
  "alder-tokens",
- "alder-tray",
  "alder-ui",
  "alder-view",
+ "gio",
  "gio-unix",
+ "glib",
  "glib-unix",
  "groves-client",
  "groves-core",
  "gtk4",
  "gtk4-layer-shell",
+ "libc",
+ "pipewire",
+ "proptest",
  "tracing",
+ "wayland-client",
+ "wayland-scanner",
 ]
 
 [[package]]
@@ -691,16 +648,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "alder-tray"
-version = "0.1.0"
-dependencies = [
- "alder-shell-model",
- "gio",
- "glib",
- "tracing",
-]
-
-[[package]]
 name = "alder-ui"
 version = "0.1.0"
 dependencies = [
@@ -742,7 +689,6 @@ version = "0.1.0"
 dependencies = [
  "alder-config",
  "alder-config-gio",
- "alder-daylight",
  "alder-domain",
  "alder-log",
  "alder-ui",

@@ -3,8 +3,8 @@
 use super::{Commands, Window, model};
 use alder_editor_model::quick_open::{self as quick, Files, Open, QueryKind, Results, Target};
 use alder_fileops::{RecentsError, Search};
+use alder_fileops_gio::search::LocalSearch;
 use alder_fileops_gio::{GioFs, GioRecents};
-use alder_search::LocalSearch;
 use alder_ui::widgets;
 use alder_view::{ActionId, Keycap};
 use groves_core::location::Roots;

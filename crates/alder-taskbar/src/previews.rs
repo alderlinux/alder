@@ -13,8 +13,8 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use crate::screencast::{Frame, PixelFormat, Stream, Update};
 use alder_kwin::thumbnail::{self, Format, Thumbnail};
-use alder_screencast::{Frame, PixelFormat, Stream, Update};
 use alder_shell_model::live::{self, Source};
 use alder_shell_model::preview::{self, Card, Command, Event, Hover};
 use alder_shell_model::{AppId, TaskbarItem, WindowId};

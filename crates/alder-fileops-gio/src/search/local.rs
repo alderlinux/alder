@@ -10,8 +10,8 @@ use alder_fileops::search::{
 };
 use groves_core::location::Roots;
 
-use crate::disk::Disk;
-use crate::index::{Ask, Index, IndexedFolder};
+use super::disk::Disk;
+use super::index::{Ask, Index, IndexedFolder};
 
 /// The real [`Search`].
 pub struct LocalSearch {
@@ -33,7 +33,7 @@ impl LocalSearch {
 
     /// LocalSearch on the session bus.
     pub fn on_session_bus(roots: Roots) -> LocalSearch {
-        LocalSearch::new(roots, Some(Arc::new(crate::bus::BusIndex)))
+        LocalSearch::new(roots, Some(Arc::new(super::bus::BusIndex)))
     }
 }
 

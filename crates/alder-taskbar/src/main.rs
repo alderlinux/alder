@@ -13,7 +13,10 @@ mod launcher_entry;
 mod pinning;
 mod previews;
 mod settings;
+mod sni;
 mod tray;
+
+use alder_taskbar::screencast;
 
 use std::cell::RefCell;
 use std::rc::Rc;

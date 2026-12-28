@@ -10,14 +10,25 @@ description = "The real side of alder-fileops: local files, the Trash, volumes a
 tier = "edge"
 layer = "adapter"
 
+[features]
+default = ["archive"]
+archive = ["dep:flate2", "dep:tar", "dep:zip", "dep:zstd"]
+
 [dependencies]
 alder-apps = { path = "../alder-apps" }
 alder-domain = { path = "../alder-domain" }
 alder-fileops = { path = "../alder-fileops" }
+groves-core = { path = "../core/groves-core" }
+flate2 = { version = "1", optional = true }
 gio.workspace = true
 gio-unix.workspace = true
 glib.workspace = true
+serde_json.workspace = true
+tar = { version = "0.4", default-features = false, optional = true }
 tracing.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2"], optional = true }
+zstd = { version = "0.13", optional = true }
 
 [dev-dependencies]
+alder-fileops-kernel = { path = "../alder-fileops-kernel" }
 tempfile.workspace = true

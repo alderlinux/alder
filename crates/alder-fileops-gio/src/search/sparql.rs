@@ -11,7 +11,7 @@ use alder_fileops::Path;
 use alder_fileops::search::LookIn;
 use gio::prelude::*;
 
-use crate::index::{Ask, IndexError};
+use super::index::{Ask, IndexError};
 
 /// Escapes `text` for a SPARQL string literal.
 pub(crate) fn literal(text: &str) -> String {
@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn a_recorded_answer_is_read() {
-        let text = include_str!("../tests/fixtures/names-answer.jsonld");
+        let text = include_str!("../../tests/fixtures/names-answer.jsonld");
         let paths = parse_answer(text).expect("answer");
         assert_eq!(
             paths,

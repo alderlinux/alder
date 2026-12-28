@@ -1,14 +1,16 @@
+#![cfg(feature = "archive")]
+
 //! The real codec: the shared suite, crafted hostile archives through the whole extract on
 //! `MemFs` (F11), a bomb, an encrypted member, and the system's own tools reading what it makes.
 
 use std::io::Write;
 
-use alder_archive::RealCodec;
 use alder_fileops::archive::{
     ArchiveError, Codec, Format, Member, MemberKind, Refusal, Staging, Step,
 };
 use alder_fileops::job::{JobMachine, prepare, run};
 use alder_fileops::{FileSpec, MemFs, Path, Tree, WriteMode, conformance};
+use alder_fileops_gio::archive::RealCodec;
 use alder_fileops_kernel as kernel;
 
 fn p(text: &str) -> Path {

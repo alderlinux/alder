@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use crate::fs::{FsStore, find, free_space, probe};
 use crate::settings;
 use alder_backup::exclude::{Exclusions, Rule};
 use alder_backup::layout::{CURRENT, MANIFEST, ROOT};
@@ -23,7 +24,6 @@ use alder_backup::store::{Store, Walk, drive_observed};
 use alder_backup::{
     BackupError, BackupId, Failure, Found, Job, Location, Settings, Status, Suitability,
 };
-use alder_backup_fs::{FsStore, find, free_space, probe};
 use alder_config::{ConfigStore, Subscription as ConfigChanges};
 use alder_fileops::{Mtime, Name, Path, Volumes};
 

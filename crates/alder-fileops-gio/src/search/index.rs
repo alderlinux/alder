@@ -46,7 +46,7 @@ impl fmt::Display for IndexError {
 
 impl std::error::Error for IndexError {}
 
-/// The index, as asked by [`LocalSearch`](crate::LocalSearch). Calls block; the adapter makes
+/// The index, as asked by [`LocalSearch`](super::LocalSearch). Calls block; the adapter makes
 /// them on its own thread.
 pub trait Index: Send + Sync {
     /// The folders the index reads, and whether each is settled.

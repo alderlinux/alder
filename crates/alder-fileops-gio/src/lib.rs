@@ -55,12 +55,15 @@
 //!     [`GioServers`] for what was and was not run. Grove Trashes are read from
 //!     `<groves>/<name>/.local/share/Trash`.
 
+#[cfg(feature = "archive")]
+pub mod archive;
 pub mod convert;
 mod details;
 mod devices;
 pub mod error;
 mod fs;
 mod recents;
+pub mod search;
 mod servers;
 mod staged;
 mod system;

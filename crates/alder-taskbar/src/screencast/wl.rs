@@ -10,13 +10,9 @@ use wayland_client::{
     protocol::wl_registry::WlRegistry,
 };
 
-use crate::{Update, Updates, pw};
+use super::{Update, Updates, pw};
 
 mod proto {
-    #[expect(
-        clippy::single_component_path_imports,
-        reason = "the generated code names it as `super::wayland_client`"
-    )]
     use wayland_client;
     use wayland_client::protocol::*;
 
@@ -48,7 +44,7 @@ struct State {
 pub fn run(uuid: &str, stop: &AtomicBool, updates: &Updates) {
     let fail = |why: String| {
         tracing::warn!("screencast {uuid}: {why}");
-        crate::say(updates, Update::Failed(why));
+        super::say(updates, Update::Failed(why));
     };
     let conn = match Connection::connect_to_env() {
         Ok(c) => c,
@@ -144,11 +140,11 @@ impl Dispatch<ZkdeScreencastStreamUnstableV1, ()> for State {
                 }
             }
             stream_ev::Event::Failed { error } => {
-                crate::say(&state.updates, Update::Failed(error));
+                super::say(&state.updates, Update::Failed(error));
                 state.done = true;
             }
             stream_ev::Event::Closed => {
-                crate::say(&state.updates, Update::Closed);
+                super::say(&state.updates, Update::Closed);
                 state.done = true;
             }
         }

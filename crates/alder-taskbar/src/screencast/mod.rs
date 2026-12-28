@@ -58,7 +58,7 @@ impl Stream {
                 .spawn(move || wl::run(&uuid, &stop, &tx))
         };
         if let Err(e) = started {
-            crate::say(&tx, Update::Failed(format!("cannot start the thread: {e}")));
+            self::say(&tx, Update::Failed(format!("cannot start the thread: {e}")));
         }
         Stream { rx, stop }
     }

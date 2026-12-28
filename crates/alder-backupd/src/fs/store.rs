@@ -15,9 +15,9 @@ use alder_backup::store::{Store, Walk};
 use alder_fileops::Path;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 
-use crate::copy::{Side, copy_file, write_fault};
-use crate::trash::move_to_trash;
-use crate::walk::walk;
+use super::copy::{Side, copy_file, write_fault};
+use super::trash::move_to_trash;
+use super::walk::walk;
 
 /// Home, and one computer's folder on a location (`<location>/Alder Backup/<computer>`).
 pub struct FsStore {

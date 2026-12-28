@@ -24,7 +24,6 @@ alder-config-gio = { path = "../../../crates/alder-config-gio" }
 sha2 = "0.10"
 alder-fileops = { path = "../../../crates/alder-fileops" }
 alder-fileops-gio = { path = "../../../crates/alder-fileops-gio" }
-alder-search = { path = "../../../crates/alder-search" }
 alder-apps = { path = "../../../crates/alder-apps" }
 groves-core = { path = "../../../crates/core/groves-core" }
 alder-command = { path = "../../../crates/alder-command" }

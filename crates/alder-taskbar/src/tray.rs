@@ -6,8 +6,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::sni::{Host, Icon, Item};
 use alder_shell_model::tray::{MenuKind, MenuNode, Toggle, clean_menu};
-use alder_tray::{Host, Icon, Item};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;

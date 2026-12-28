@@ -11,8 +11,8 @@ use gio::prelude::*;
 use gio::{DBusCallFlags, DBusConnection};
 use glib::Variant;
 
-use crate::index::{Ask, Index, IndexError, IndexedFolder};
-use crate::sparql;
+use super::index::{Ask, Index, IndexError, IndexedFolder};
+use super::sparql;
 
 const NAME: &str = "org.freedesktop.LocalSearch3";
 const ENDPOINT: &str = "/org/freedesktop/Tracker3/Endpoint";
