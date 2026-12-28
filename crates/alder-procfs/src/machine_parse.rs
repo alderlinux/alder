@@ -409,3 +409,73 @@ pub fn pci_name(text: &str, vendor: u16, device: u16) -> Option<String> {
 pub fn hex_id(text: &str) -> Option<u16> {
     u16::from_str_radix(text.trim().strip_prefix("0x")?, 16).ok()
 }
+
+/// `DRIVER=<name>` from a sysfs `device/uevent` file.
+pub fn uevent_driver(text: &str) -> Option<String> {
+    text.lines()
+        .find_map(|l| l.strip_prefix("DRIVER="))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+/// `PCI_SLOT_NAME=<addr>` from a sysfs `device/uevent` file.
+pub fn uevent_pci_slot(text: &str) -> Option<String> {
+    text.lines()
+        .find_map(|l| l.strip_prefix("PCI_SLOT_NAME="))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+/// `PCI_ID=VVVV:DDDD` from a sysfs `device/uevent` file.
+pub fn uevent_pci_id(text: &str) -> Option<(u16, u16)> {
+    let raw = text
+        .lines()
+        .find_map(|l| l.strip_prefix("PCI_ID="))
+        .map(str::trim)?;
+    let (v, d) = raw.split_once(':')?;
+    Some((
+        u16::from_str_radix(v, 16).ok()?,
+        u16::from_str_radix(d, 16).ok()?,
+    ))
+}
+
+/// `Model:` line from `/proc/driver/nvidia/gpus/<pdev>/information`.
+pub fn nvidia_gpu_model(text: &str) -> Option<String> {
+    text.lines()
+        .find_map(|l| l.strip_prefix("Model:"))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+/// Whether a `/sys/class/powercap` directory name is a top-level Intel or AMD RAPL package
+/// domain (`intel-rapl:0`, `amd-rapl:0`, `intel-rapl-mmio:0`) and not a subdomain
+/// (`intel-rapl:0:0`).
+pub fn is_rapl_package_dir(name: &str) -> bool {
+    let rest = name
+        .strip_prefix("intel-rapl:")
+        .or_else(|| name.strip_prefix("amd-rapl:"))
+        .or_else(|| name.strip_prefix("intel-rapl-mmio:"));
+    rest.is_some_and(|r| !r.is_empty() && r.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// A RAPL `energy_uj` or `max_energy_range_uj` counter: microjoules.
+pub fn energy_uj(text: &str) -> Option<u64> {
+    text.trim().parse::<u64>().ok()
+}
+
+/// Microjoules elapsed between two RAPL readings, handling wrap-around when `max_range` is
+/// known. Returns `None` if the counter jumped backwards without a plausible wrap.
+pub fn rapl_delta_uj(prev: u64, cur: u64, max_range: Option<u64>) -> Option<u64> {
+    if cur >= prev {
+        Some(cur - prev)
+    } else if let Some(max) = max_range
+        && max >= prev
+    {
+        (max - prev).checked_add(cur)
+    } else {
+        None
+    }
+}

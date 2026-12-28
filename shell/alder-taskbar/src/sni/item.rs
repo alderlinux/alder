@@ -5,10 +5,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use alder_shell_model::tray::{ItemKey, MenuNode, Status};
+use alder_shell_model::tray::{ItemKey, Status};
 use glib::{Variant, variant::ToVariant};
 
-use super::menu;
+use super::menu::{self, FetchedMenu};
 
 const IFACE: &str = "org.kde.StatusNotifierItem";
 const TIMEOUT_MS: i32 = 2000;
@@ -16,12 +16,60 @@ const TIMEOUT_MS: i32 = 2000;
 /// What an item calls when its status changes.
 pub type Changed = Rc<dyn Fn(&ItemKey, Status)>;
 
+/// Holds D-Bus signal subscription handles for the lifetime of an item or host, unsubscribing
+/// every handle when dropped instead of leaking them via `std::mem::forget`.
+#[derive(Debug)]
+pub(crate) struct SubscriptionBag<T>(Vec<T>);
+
+impl<T> Default for SubscriptionBag<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T> SubscriptionBag<T> {
+    pub(crate) fn push(&mut self, handle: T) {
+        self.0.push(handle);
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.0.len()
+    }
+}
+
+impl<T> Drop for SubscriptionBag<T> {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+
 /// A picture sent as pixels: ARGB32 in network byte order, as the protocol defines it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pixmap {
     pub width: i32,
     pub height: i32,
     pub argb: Vec<u8>,
+}
+
+/// Converts a StatusNotifierItem `IconPixmap` buffer (network-byte-order `[A, R, G, B]` pixels,
+/// unpremultiplied) into `[R, G, B, A]` (`gdk::MemoryFormat::R8g8b8a8`). Returns `None` if the
+/// dimensions are non-positive, overflow, or the source buffer has fewer than `width * height * 4`
+/// bytes.
+pub fn argb32_to_rgba8888(width: i32, height: i32, argb: &[u8]) -> Option<Vec<u8>> {
+    let w = usize::try_from(width).ok().filter(|&n| n > 0)?;
+    let h = usize::try_from(height).ok().filter(|&n| n > 0)?;
+    let expected = w.checked_mul(h)?.checked_mul(4)?;
+    let src = argb.get(..expected)?;
+    let mut rgba = Vec::with_capacity(expected);
+    for &[a, r, g, b] in src.as_chunks::<4>().0 {
+        rgba.extend_from_slice(&[r, g, b, a]);
+    }
+    Some(rgba)
 }
 
 /// Where an item's picture comes from, in the order to try: the theme name (searching
@@ -49,19 +97,32 @@ pub struct Item {
     conn: gio::DBusConnection,
     key: ItemKey,
     data: RefCell<ItemData>,
+    subscriptions: RefCell<SubscriptionBag<gio::SignalSubscription>>,
+}
+
+impl Drop for Item {
+    fn drop(&mut self) {
+        self.subscriptions.borrow_mut().clear();
+    }
 }
 
 fn pixmap_of(v: &Variant) -> Option<Pixmap> {
-    // `a(iiay)`: take the largest.
+    // `a(iiay)`: take the largest valid pixmap.
     v.get::<Vec<(i32, i32, Vec<u8>)>>()?
         .into_iter()
         .filter(|(w, h, px)| {
-            *w > 0
-                && *h > 0
-                && usize::try_from(w.saturating_mul(*h))
-                    .is_ok_and(|n| px.len() >= n.saturating_mul(4))
+            usize::try_from(*w)
+                .ok()
+                .filter(|&n| n > 0)
+                .and_then(|wn| {
+                    usize::try_from(*h)
+                        .ok()
+                        .filter(|&n| n > 0)
+                        .and_then(|hn| wn.checked_mul(hn)?.checked_mul(4))
+                })
+                .is_some_and(|need| px.len() >= need)
         })
-        .max_by_key(|(w, h, _)| w.saturating_mul(*h))
+        .max_by_key(|(w, h, _)| i64::from(*w).saturating_mul(i64::from(*h)))
         .map(|(width, height, argb)| Pixmap {
             width,
             height,
@@ -108,6 +169,7 @@ pub fn parse_properties(props: &HashMap<String, Variant>) -> ItemData {
 
 impl Item {
     /// Read the item and keep it fresh: `changed` runs after every property refresh.
+    /// All six D-Bus signal subscriptions are owned by the [`Item`] and unsubscribed on drop.
     pub async fn connect(
         conn: &gio::DBusConnection,
         key: ItemKey,
@@ -118,6 +180,7 @@ impl Item {
             conn: conn.clone(),
             key: key.clone(),
             data: RefCell::new(data),
+            subscriptions: RefCell::new(SubscriptionBag::default()),
         });
         for signal in [
             "NewIcon",
@@ -147,8 +210,7 @@ impl Item {
                     });
                 },
             );
-            // Held for the life of the process.
-            std::mem::forget(subscription);
+            item.subscriptions.borrow_mut().push(subscription);
         }
         Some(item)
     }
@@ -214,8 +276,8 @@ impl Item {
         self.call("ContextMenu", (x, y).to_variant());
     }
 
-    /// The item's menu, if it has a dbusmenu.
-    pub async fn menu(&self) -> Option<Vec<MenuNode>> {
+    /// The item's menu and any inline PNG icon bytes, if it has a dbusmenu.
+    pub async fn menu(&self) -> Option<FetchedMenu> {
         let path = self.data.borrow().menu_path.clone()?;
         Some(menu::fetch(&self.conn, &self.key.bus_name, &path).await)
     }
@@ -230,6 +292,8 @@ impl Item {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
 
     fn v<T: ToVariant>(x: T) -> Variant {
@@ -282,6 +346,54 @@ mod tests {
                 height: 2,
                 argb: big.2
             })
+        );
+    }
+
+    #[test]
+    fn argb32_converts_network_byte_order_to_rgba8888() {
+        // Two pixels in network-byte-order ARGB32:
+        // pixel 0: A=0xFF, R=0x11, G=0x22, B=0x33 -> RGBA [0x11, 0x22, 0x33, 0xFF]
+        // pixel 1: A=0x80, R=0xAA, G=0xBB, B=0xCC -> RGBA [0xAA, 0xBB, 0xCC, 0x80]
+        let argb = [0xFF, 0x11, 0x22, 0x33, 0x80, 0xAA, 0xBB, 0xCC];
+        assert_eq!(
+            argb32_to_rgba8888(2, 1, &argb),
+            Some(vec![0x11, 0x22, 0x33, 0xFF, 0xAA, 0xBB, 0xCC, 0x80])
+        );
+        // Oversized buffer is cleanly sliced to width * height * 4.
+        let padded = [0xFF, 0x10, 0x20, 0x30, 0xDE, 0xAD];
+        assert_eq!(
+            argb32_to_rgba8888(1, 1, &padded),
+            Some(vec![0x10, 0x20, 0x30, 0xFF])
+        );
+        // Invalid dimensions or short buffers are rejected.
+        assert_eq!(argb32_to_rgba8888(0, 1, &argb), None);
+        assert_eq!(argb32_to_rgba8888(-2, 2, &argb), None);
+        assert_eq!(argb32_to_rgba8888(2, 2, &argb), None);
+        assert_eq!(argb32_to_rgba8888(i32::MAX, i32::MAX, &argb), None);
+    }
+
+    #[test]
+    fn subscription_bag_unsubscribes_every_handle_on_drop() {
+        struct CountingSub(Rc<Cell<usize>>);
+        impl Drop for CountingSub {
+            fn drop(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+
+        let dropped = Rc::new(Cell::new(0usize));
+        for _ in 0..50 {
+            let mut bag = SubscriptionBag::default();
+            for _ in 0..6 {
+                bag.push(CountingSub(Rc::clone(&dropped)));
+            }
+            assert_eq!(bag.len(), 6);
+            drop(bag);
+        }
+        assert_eq!(
+            dropped.get(),
+            300,
+            "50 items x 6 subscriptions dropped with zero leaks"
         );
     }
 }
