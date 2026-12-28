@@ -48,6 +48,9 @@ pub struct Distro {
     pub tile: Tile,
     /// The name suggested for a first grove.
     pub suggested: &'static str,
+    /// Whether this pre-baked image runs with `groves-init` (rather than the `distrobox-init`
+    /// package-bootstrapping fallback).
+    pub groves_init: bool,
 }
 
 /// Six distributions, in the order of the dialog.
@@ -57,38 +60,55 @@ pub const CURATED: [Distro; 6] = [
         image: "quay.io/toolbx/ubuntu-toolbox:26.04",
         tile: Tile::Ochre,
         suggested: "work",
+        groves_init: true,
     },
     Distro {
         title: "Fedora 45",
         image: "registry.fedoraproject.org/fedora-toolbox:45",
         tile: Tile::Fen,
         suggested: "rust",
+        groves_init: true,
     },
     Distro {
         title: "Arch Linux",
         image: "quay.io/toolbx/arch-toolbox:latest",
         tile: Tile::Slate,
         suggested: "sandbox",
+        groves_init: true,
     },
     Distro {
         title: "Debian 13",
         image: "quay.io/toolbx-images/debian-toolbox:13",
         tile: Tile::Clay,
         suggested: "data",
+        groves_init: true,
     },
     Distro {
         title: "openSUSE Tumbleweed",
         image: "registry.opensuse.org/opensuse/distrobox:latest",
         tile: Tile::Moss,
         suggested: "suse",
+        groves_init: true,
     },
     Distro {
         title: "Alpine 3.21",
         image: "docker.io/library/alpine:3.21",
         tile: Tile::Heather,
         suggested: "alpine",
+        groves_init: false,
     },
 ];
+
+/// Whether `image` is a pre-baked curated image eligible for `groves-init`.
+///
+/// Bare base images (including Alpine 3.21) and arbitrary user images return
+/// `false` so they continue using the `distrobox-init` fallback.
+#[must_use]
+pub fn supports_groves_init(image: &ImageRef) -> bool {
+    CURATED
+        .iter()
+        .any(|d| d.groves_init && d.image == image.as_str())
+}
 
 /// The catalogue keys, in [`CURATED`]'s order: what `CreateCurated` and the command line name a
 /// distribution by, never an image reference.

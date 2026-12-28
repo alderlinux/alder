@@ -11,9 +11,35 @@ use crate::definition::{
 use crate::wire::KeepId;
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 /// The Distrobox release whose scripts are bundled and whose `create` this follows.
 pub const DISTROBOX_VERSION: &str = "1.8.2.6";
+
+/// The `groves-init` release version stamped on containers created with it.
+pub const GROVES_INIT_VERSION: &str = "0.1.0";
+
+/// Label: the `groves-init` version the grove was created with.
+pub const LABEL_INIT: &str = "dev.alderlinux.groves.init";
+
+/// Which container init mechanism a grove specification mounts at `/usr/bin/entrypoint`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InitKind {
+    /// Static Rust `groves-init` binary bind-mounted read-only at `/usr/bin/entrypoint`.
+    GrovesInit {
+        /// Version stamped on [`LABEL_INIT`].
+        version: String,
+        /// Path to the `groves-init` binary as the host sees it.
+        binary_path: PathBuf,
+    },
+    /// Bundled Distrobox shell scripts (fallback for arbitrary images, Alpine, and existing boxes).
+    DistroboxScripts {
+        /// Version stamped on [`LABEL_SCRIPTS`].
+        version: String,
+        /// Directory holding `distrobox-init`, `distrobox-export`, and `distrobox-host-exec`.
+        scripts_dir: PathBuf,
+    },
+}
 
 /// The fields of Distrobox's `create` that Groves relies on, re-checked at
 /// each bump of [`DISTROBOX_VERSION`].
@@ -215,30 +241,55 @@ fn bind(source: &str, destination: &str, options: &[&str]) -> Mount {
     }
 }
 
-/// The specification for a definition on a host. Total: no input fails.
+/// The specification for a definition on a host using Distrobox scripts. Total: no input fails.
 #[must_use]
 pub fn container_spec(def: &Definition, host: &HostContext) -> ContainerSpec {
+    container_spec_with_init(
+        def,
+        host,
+        &InitKind::DistroboxScripts {
+            version: DISTROBOX_VERSION.to_owned(),
+            scripts_dir: PathBuf::from(&host.scripts_dir),
+        },
+    )
+}
+
+/// The specification for a definition on a host with an explicit [`InitKind`].
+/// Total: no input fails.
+#[must_use]
+pub fn container_spec_with_init(
+    def: &Definition,
+    host: &HostContext,
+    init: &InitKind,
+) -> ContainerSpec {
     let home = grove_home(def, host);
     let name = def.name.to_string();
     let rslave = ["rslave"];
-    let mut mounts = vec![
-        bind("/tmp", "/tmp", &rslave),
-        bind(
-            &format!("{}/distrobox-init", host.scripts_dir),
-            "/usr/bin/entrypoint",
-            &["ro"],
-        ),
-        bind(
-            &format!("{}/distrobox-export", host.scripts_dir),
-            "/usr/bin/distrobox-export",
-            &["ro"],
-        ),
-        bind(
-            &format!("{}/distrobox-host-exec", host.scripts_dir),
-            "/usr/bin/distrobox-host-exec",
-            &["ro"],
-        ),
-    ];
+    let mut mounts = vec![bind("/tmp", "/tmp", &rslave)];
+    match init {
+        InitKind::GrovesInit { binary_path, .. } => {
+            let binary = binary_path.to_string_lossy();
+            mounts.push(bind(&binary, "/usr/bin/entrypoint", &["ro"]));
+        }
+        InitKind::DistroboxScripts { scripts_dir, .. } => {
+            let dir = scripts_dir.to_string_lossy();
+            mounts.push(bind(
+                &format!("{dir}/distrobox-init"),
+                "/usr/bin/entrypoint",
+                &["ro"],
+            ));
+            mounts.push(bind(
+                &format!("{dir}/distrobox-export"),
+                "/usr/bin/distrobox-export",
+                &["ro"],
+            ));
+            mounts.push(bind(
+                &format!("{dir}/distrobox-host-exec"),
+                "/usr/bin/distrobox-host-exec",
+                &["ro"],
+            ));
+        }
+    }
     if def.options.own_home {
         mounts.push(bind(&home, &home, &rslave));
         if def.options.share_projects {
@@ -309,35 +360,62 @@ pub fn container_spec(def: &Definition, host: &HostContext) -> ContainerSpec {
     labels.insert("distrobox.unshare_groups".to_owned(), "0".to_owned());
     labels.insert(LABEL_ID.to_owned(), def.id.to_string());
     labels.insert(LABEL_FORMAT.to_owned(), "1".to_owned());
-    labels.insert(LABEL_SCRIPTS.to_owned(), DISTROBOX_VERSION.to_owned());
+    match init {
+        InitKind::GrovesInit { version, .. } => {
+            labels.insert(LABEL_INIT.to_owned(), version.clone());
+        }
+        InitKind::DistroboxScripts { version, .. } => {
+            labels.insert(LABEL_SCRIPTS.to_owned(), version.clone());
+        }
+    }
 
     let mut annotations = BTreeMap::new();
     annotations.insert("run.oci.keep_original_groups".to_owned(), "1".to_owned());
 
-    let command: Vec<String> = [
-        "--verbose",
-        "--name",
-        &host.user_name,
-        "--user",
-        &host.uid.to_string(),
-        "--group",
-        &host.gid.to_string(),
-        "--home",
-        &home,
-        "--init",
-        "0",
-        "--nvidia",
-        "0",
-        "--pre-init-hooks",
-        "",
-        "--additional-packages",
-        "",
-        "--",
-        "",
-    ]
-    .iter()
-    .map(|s| (*s).to_owned())
-    .collect();
+    let command: Vec<String> = match init {
+        InitKind::GrovesInit { .. } => {
+            let mut args = vec![
+                "--name".to_owned(),
+                host.user_name.clone(),
+                "--uid".to_owned(),
+                host.uid.to_string(),
+                "--gid".to_owned(),
+                host.gid.to_string(),
+                "--home".to_owned(),
+                home,
+                "--shell".to_owned(),
+                host.shell.clone(),
+            ];
+            if def.options.own_home {
+                args.push("--own-home".to_owned());
+            }
+            args
+        }
+        InitKind::DistroboxScripts { .. } => [
+            "--verbose",
+            "--name",
+            &host.user_name,
+            "--user",
+            &host.uid.to_string(),
+            "--group",
+            &host.gid.to_string(),
+            "--home",
+            &home,
+            "--init",
+            "0",
+            "--nvidia",
+            "0",
+            "--pre-init-hooks",
+            "",
+            "--additional-packages",
+            "",
+            "--",
+            "",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect(),
+    };
 
     let cpu = def.options.cpu_limit.map(|cores| CpuLimit {
         quota: i64::from(cores).saturating_mul(100_000),
@@ -377,5 +455,106 @@ pub fn container_spec(def: &Definition, host: &HostContext) -> ContainerSpec {
         command,
         oci_runtime: host.crun.then(|| "crun".to_owned()),
         resource_limits,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::curated::{CURATED, supports_groves_init};
+    use crate::definition::Options;
+    use groves_kernel::{GroveId, GroveName, ImageRef};
+
+    fn test_host() -> HostContext {
+        HostContext {
+            user_name: "alice".into(),
+            uid: 1000,
+            gid: 1000,
+            home: "/home/alice".into(),
+            shell: "bash".into(),
+            scripts_dir: "/home/alice/.local/share/groves/distrobox/1.8.2.6".into(),
+            runtime_dir: Some("/run/user/1000".into()),
+            root_dirs: None,
+            net_files: vec!["/etc/hosts".into()],
+            var_home: None,
+            crun: true,
+            selinux_sys: false,
+            keep_id: KeepId::Sized,
+        }
+    }
+
+    fn test_def(image: &str, own_home: bool) -> Definition {
+        Definition {
+            id: GroveId::parse(&"ab".repeat(16)).expect("id"),
+            name: GroveName::parse("work").expect("name"),
+            image: ImageRef::parse(image).expect("image"),
+            options: Options {
+                own_home,
+                ..Options::default()
+            },
+            adopted: false,
+        }
+    }
+
+    #[test]
+    fn groves_init_spec_mounts_only_binary_and_sets_init_label() {
+        let def = test_def(CURATED[0].image, true);
+        let host = test_host();
+        let init = InitKind::GrovesInit {
+            version: GROVES_INIT_VERSION.to_owned(),
+            binary_path: PathBuf::from("/home/alice/.local/share/groves/init/0.1.0/groves-init"),
+        };
+        let spec = container_spec_with_init(&def, &host, &init);
+
+        assert_eq!(
+            spec.labels.get(LABEL_MANAGER).map(String::as_str),
+            Some(MANAGER_DISTROBOX)
+        );
+        assert_eq!(
+            spec.labels.get(LABEL_ID).map(String::as_str),
+            Some(def.id.as_str())
+        );
+        assert_eq!(spec.labels.get(LABEL_FORMAT).map(String::as_str), Some("1"));
+        assert_eq!(
+            spec.labels.get(LABEL_INIT).map(String::as_str),
+            Some(GROVES_INIT_VERSION)
+        );
+        assert!(!spec.labels.contains_key(LABEL_SCRIPTS));
+
+        assert!(spec.mounts.iter().any(|m| {
+            m.source == "/home/alice/.local/share/groves/init/0.1.0/groves-init"
+                && m.destination == "/usr/bin/entrypoint"
+                && m.options == ["ro"]
+        }));
+        assert!(
+            !spec
+                .mounts
+                .iter()
+                .any(|m| m.destination == "/usr/bin/distrobox-export")
+        );
+        assert!(
+            !spec
+                .mounts
+                .iter()
+                .any(|m| m.destination == "/usr/bin/distrobox-host-exec")
+        );
+        assert!(spec.command.contains(&"--own-home".to_owned()));
+        assert!(spec.command.contains(&"--uid".to_owned()));
+    }
+
+    #[test]
+    fn curated_groves_init_excludes_alpine_and_arbitrary_images() {
+        for distro in &CURATED[..5] {
+            let image = ImageRef::parse(distro.image).expect("curated image");
+            assert!(
+                supports_groves_init(&image),
+                "{} should use groves-init",
+                distro.title
+            );
+        }
+        let alpine = ImageRef::parse(CURATED[5].image).expect("alpine");
+        assert!(!supports_groves_init(&alpine));
+        let arbitrary = ImageRef::parse("docker.io/library/ubuntu:24.04").expect("arbitrary");
+        assert!(!supports_groves_init(&arbitrary));
     }
 }

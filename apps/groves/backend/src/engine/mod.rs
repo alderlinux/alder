@@ -22,7 +22,7 @@ pub use host::{FlatpakMode, gather_host};
 pub use launch::{diagnose, enable_podman_socket, which};
 pub use ops::{Engine, Exec, Snapshot};
 pub use paths::Paths;
-pub use scripts::install_scripts;
+pub use scripts::{init_binary_host_path, install_init_binary, install_scripts};
 pub use store::{
     append_history, default_name, forget_history, load_default, load_definitions, load_history,
     save_default, save_definitions, set_default_by_name,

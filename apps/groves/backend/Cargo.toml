@@ -29,3 +29,4 @@ tracing.workspace = true
 
 [dev-dependencies]
 groves-client = { path = "../../../crates/groves-client" }
+tempfile.workspace = true
