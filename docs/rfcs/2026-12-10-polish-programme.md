@@ -172,3 +172,5 @@ Tracked by the [polish programme epic, #27](https://github.com/alderlinux/alder/
 2026-12-10: Owner approved the polish programme: reference hardware, the text lab, colour profiles, latency and motion budgets, speaker tuning, touchpad tuning, the seams and error states. The first text-lab photographs are a Phase 0 gate.
 
 2026-12-10: This text drafted. Not yet accepted.
+
+2026-12-28: Concrete 1×/2× font crispness, color contrast, concentric geometry, and blur/grain fixes surfaced by the visual audit are drafted in [Visual crispness and materials](2026-12-28-visual-crispness-and-materials.md).

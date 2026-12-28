@@ -198,3 +198,5 @@ Tracked by the [theme bridges epic, #21](https://github.com/alderlinux/alder/iss
 2026-12-10: Owner approved design language v3: one dark theme, warm charcoal (superseded 2026-12-12: the other three dark palettes were dropped); seven accents, copper the default; frost with an opaque fallback and a switch.
 
 2026-12-10: This text drafted. Not yet accepted.
+
+2026-12-28: Pixel-level fixes for fontconfig, `pt`/`px` alignment, WCAG & Warm Charcoal tokens, concentric radii, and blur/frost borders are drafted in [Visual crispness and materials](2026-12-28-visual-crispness-and-materials.md).
