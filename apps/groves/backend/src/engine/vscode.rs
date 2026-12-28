@@ -1,10 +1,11 @@
-//! What "Open in VS Code" needs before it can attach to a grove (#308).
+//! What "Open in VS Code" needs before it can attach to a grove (#308, #1520).
 //!
 //! VS Code reaches a container through Microsoft's Dev Containers extension, and that extension
-//! runs `docker`. Alder has Podman, and the VS Code it ships is a Flatpak: no `docker` inside its
-//! sandbox. So the first time, with the user's consent, Groves installs the extension into VS Code
-//! and gives the sandbox a `docker` that hands every call to the host's Podman. After that the
-//! open is silent.
+//! runs `docker`. Alder installs VS Code natively in `~/.local/share/vscode` and ships
+//! `podman-docker` (`/usr/bin/docker`), so native VS Code reaches Podman directly with no shim.
+//! If a user is still on a manually installed Flatpak build (`com.visualstudio.code`) with no
+//! native install present, Groves also gives its sandbox a `docker` helper that hands every call
+//! to the host's Podman. After the first-time consent, opening is silent.
 //!
 //! The reading is plain files (no process starts to ask): the extension is in VS Code's
 //! `extensions.json`, the shim is a file in Groves' data directory and the Flatpak override is the
@@ -65,15 +66,19 @@ impl Setup {
         }
     }
 
-    /// For the VS Code on this machine: asks Flatpak whether it is the Flatpak build.
+    /// For the VS Code on this machine: prefers Alder's native user-space install under
+    /// `~/.local/share/vscode` over an older Flatpak, and falls back to Flatpak only when no
+    /// native install is present and `flatpak info com.visualstudio.code` succeeds.
     #[must_use]
     pub fn detect(paths: &Paths) -> Self {
-        let flatpak = std::process::Command::new("flatpak")
-            .args(["info", FLATPAK_ID])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
+        let flatpak = detect_flatpak(paths, || {
+            std::process::Command::new("flatpak")
+                .args(["info", FLATPAK_ID])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        });
         Self::new(paths, flatpak)
     }
 
@@ -180,16 +185,51 @@ impl Setup {
             .join(FLATPAK_ID)
     }
 
-    /// Where the extension list of a Flatpak VS Code, and of a normal one, are.
-    fn extension_lists(&self) -> [PathBuf; 2] {
-        [
-            self.home
-                .join(".var/app")
-                .join(FLATPAK_ID)
-                .join("data/vscode/extensions/extensions.json"),
-            self.home.join(".vscode/extensions/extensions.json"),
-        ]
+    /// Where the extension list of the active VS Code install lives.
+    fn extension_lists(&self) -> Vec<PathBuf> {
+        let native = self.home.join(".vscode/extensions/extensions.json");
+        if self.flatpak {
+            vec![
+                self.home
+                    .join(".var/app")
+                    .join(FLATPAK_ID)
+                    .join("data/vscode/extensions/extensions.json"),
+                native,
+            ]
+        } else {
+            vec![native]
+        }
     }
+}
+
+/// Returns `true` only when no native user-space VS Code is installed and the Flatpak build is.
+fn detect_flatpak(paths: &Paths, flatpak_installed: impl FnOnce() -> bool) -> bool {
+    if has_native_install(paths) {
+        return false;
+    }
+    flatpak_installed()
+}
+
+/// Whether Alder's native user-space VS Code binary is present under `$XDG_DATA_HOME/vscode`
+/// or `~/.local/share/vscode`.
+fn has_native_install(paths: &Paths) -> bool {
+    let mut candidates = Vec::new();
+    if let Some(data_home) = paths.host_data_dir.parent() {
+        candidates.push(data_home.join("vscode/bin/code"));
+    }
+    candidates.push(paths.home.join(".local/share/vscode/bin/code"));
+    candidates.into_iter().any(|p| is_executable_file(&p))
+}
+
+#[cfg(unix)]
+fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
+}
+
+#[cfg(not(unix))]
+fn is_executable_file(path: &Path) -> bool {
+    path.is_file()
 }
 
 fn io(e: std::io::Error) -> EngineError {
@@ -354,6 +394,55 @@ mod tests {
                 shim: false
             }
         );
+    }
+
+    /// VS3 (`no_flatpak_shim_for_native`): when native `~/.local/share/vscode/bin/code` is
+    /// present, it takes precedence over an older Flatpak, and `apply` emits no Flatpak override
+    /// and writes no `docker` shim.
+    #[test]
+    fn vscode_no_flatpak_shim_for_native_prefers_native_over_flatpak() {
+        let root = unique_root();
+        let data_home = root.join("home/.local/share");
+        let paths = Paths {
+            data_dir: data_home.join("groves"),
+            host_data_dir: data_home.join("groves"),
+            config_dir: root.join("home/.config/groves"),
+            home: root.join("home"),
+        };
+
+        // Without native binary, an installed Flatpak is detected.
+        assert!(detect_flatpak(&paths, || true));
+        assert!(!detect_flatpak(&paths, || false));
+
+        // With native binary installed, native wins even if Flatpak is also installed.
+        let native_code = data_home.join("vscode/bin/code");
+        std::fs::create_dir_all(native_code.parent().expect("parent")).expect("mkdir");
+        std::fs::write(&native_code, "#!/bin/sh\n").expect("write");
+        make_executable(&native_code).expect("chmod");
+        assert!(!detect_flatpak(&paths, || true));
+
+        let setup = Setup::new(&paths, detect_flatpak(&paths, || true));
+        let need = setup.missing();
+        assert_eq!(
+            need,
+            Need {
+                extension: true,
+                shim: false
+            }
+        );
+
+        let mut ran: Vec<Vec<String>> = Vec::new();
+        setup
+            .apply(need, &mut |argv| {
+                ran.push(argv.to_vec());
+                Ok(())
+            })
+            .expect("apply");
+        assert_eq!(ran, vec![vec!["code", "--install-extension", EXTENSION]]);
+        assert!(!setup.shim_dir.join("docker").exists());
+        assert!(!setup.override_file().exists());
+
+        std::fs::remove_dir_all(root).ok();
     }
 
     #[test]

@@ -38,6 +38,16 @@ podman run --rm "$img" bash -euc '
   test "$rc" -eq 1 || fail "groves default must exit 1 with no default grove (got $rc)"
   command -v xdg-terminal-exec >/dev/null || fail "no xdg-terminal-exec"
   command -v code >/dev/null || fail "no code command for Groves"
+  grep -q "XDG_CURRENT_DESKTOP=Alder:GNOME" /usr/bin/code || fail "/usr/bin/code does not set XDG_CURRENT_DESKTOP=Alder:GNOME"
+  # Native user-space VS Code (#1520, VS4 no_redistribution): updater and timer are wired, no
+  # Microsoft binary or repo is baked into the image, and com.visualstudio.code is not preinstalled.
+  test -x /usr/libexec/alder-vscode-sync || fail "no /usr/libexec/alder-vscode-sync"
+  test -f /usr/lib/systemd/user/alder-vscode-update.service || fail "missing alder-vscode-update.service"
+  test -f /usr/lib/systemd/user/alder-vscode-update.timer || fail "missing alder-vscode-update.timer"
+  test -L /usr/lib/systemd/user/timers.target.wants/alder-vscode-update.timer || fail "alder-vscode-update.timer is not enabled"
+  test "$(XDG_DATA_DIRS=/usr/share gio mime x-scheme-handler/vscode | sed -n "s/^Default application for .*: //p")" = code-url-handler.desktop || fail "x-scheme-handler/vscode does not point at code-url-handler.desktop"
+  ! grep -q "^\[Flatpak Preinstall com\.visualstudio\.code\]" /usr/share/flatpak/preinstall.d/alder.preinstall || fail "com.visualstudio.code must not be in preinstall.d"
+  test ! -e /usr/share/code && test ! -e /etc/yum.repos.d/vscode.repo || fail "Microsoft VS Code files or repo found in the image"
   # podman-docker (#720): tools that expect `docker` (a VS Code that is not the Flatpak, Dev Containers,
   # scripts) get Podman. nodocker keeps it from printing the emulation notice on every call. Groves does
   # not use it: it talks to the user podman.socket (check-groves.sh), which this leaves alone.
@@ -45,7 +55,7 @@ podman run --rm "$img" bash -euc '
   docker --version | grep -qi podman || fail "docker is not Podman: $(docker --version)"
   test -e /etc/containers/nodocker || fail "docker would print the Podman emulation notice"
   command -v gnome-console >/dev/null && fail "GNOME Console is still installed"
-  for app in io.github.kolunmi.Bazaar com.google.Chrome com.visualstudio.code \
+  for app in io.github.kolunmi.Bazaar com.google.Chrome \
       org.gnome.Calendar org.gnome.Contacts org.gnome.clocks org.gnome.Weather org.gnome.Maps \
       org.gnome.Characters org.gnome.font-viewer org.gnome.Showtime org.gnome.Music org.gnome.Decibels \
       org.gnome.Snapshot org.gnome.SimpleScan org.gnome.baobab \

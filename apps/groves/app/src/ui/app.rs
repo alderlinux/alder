@@ -863,7 +863,7 @@ impl App {
                         worker::prepare_code(engine, tx.clone(), id, token);
                     }
                 } else {
-                    dialogs::confirm_code_setup(tx, id);
+                    dialogs::confirm_code_setup(tx, id, need);
                 }
             }
             Msg::CodeSetupConfirmed(id) => {

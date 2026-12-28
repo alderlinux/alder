@@ -1,4 +1,14 @@
 #!/bin/sh
-# `code` for the Flatpak build of VS Code, which has no command on the host's PATH. Groves
-# (native, unsandboxed) finds this on the PATH and runs `code --folder-uri ...` to open a grove.
-exec flatpak run com.visualstudio.code "$@"
+# Launch Alder's user-space VS Code (RFC 2026-12-27-native-vscode, #1520).
+# Setting XDG_CURRENT_DESKTOP=Alder:GNOME lets Electron unlock gnome-keyring via libsecret.
+# Falls back to a manually installed Flatpak only when the native install is absent.
+native="${XDG_DATA_HOME:-$HOME/.local/share}/vscode/bin/code"
+if [ -x "$native" ]; then
+    export XDG_CURRENT_DESKTOP=Alder:GNOME
+    exec "$native" "$@"
+fi
+if command -v flatpak >/dev/null 2>&1 && flatpak info com.visualstudio.code >/dev/null 2>&1; then
+    exec flatpak run com.visualstudio.code "$@"
+fi
+printf 'code: VS Code is not installed yet (expected %s)\n' "$native" >&2
+exit 127

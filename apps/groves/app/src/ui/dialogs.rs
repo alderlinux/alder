@@ -814,8 +814,25 @@ pub fn confirm_reset(tx: &Sender<Msg>, def: &Definition) {
     });
 }
 
+/// Copy for the first-time "Set up VS Code for groves?" consent dialog.
+///
+/// Native VS Code reaches host Podman directly via `podman-docker` (`need.shim == false`), so
+/// only Microsoft's Dev Containers extension is mentioned. The Flatpak fallback (`need.shim ==
+/// true`) also explains the host Podman helper.
+pub(crate) fn code_setup_body(need: groves_backend::engine::VscodeNeed) -> &'static str {
+    if need.shim {
+        "VS Code reaches a grove through Microsoft's Dev Containers extension. Groves will install it into VS Code from the Visual Studio Marketplace, and give VS Code a small helper that passes its container commands to Podman.\n\nThis is done once. Nothing in your VS Code settings changes. VS Code will also ask once whether to trust the container; that is its own question, and \"Got It\" answers it."
+    } else {
+        "VS Code reaches a grove through Microsoft's Dev Containers extension. Groves will install it into VS Code from the Visual Studio Marketplace.\n\nThis is done once. Nothing in your VS Code settings changes. VS Code will also ask once whether to trust the container; that is its own question, and \"Got It\" answers it."
+    }
+}
+
 /// Open in VS Code, the first time: says what will be set up, and that it comes from Microsoft.
-pub fn confirm_code_setup(tx: &Sender<Msg>, id: groves_kernel::GroveId) {
+pub fn confirm_code_setup(
+    tx: &Sender<Msg>,
+    id: groves_kernel::GroveId,
+    need: groves_backend::engine::VscodeNeed,
+) {
     let Some(host) = parent() else { return };
     let (Some(confirm), Some(cancel)) = (
         confirm_action("install", "Set up and open", Emphasis::Primary),
@@ -825,9 +842,7 @@ pub fn confirm_code_setup(tx: &Sender<Msg>, id: groves_kernel::GroveId) {
     };
     let Ok(view) = Confirm::new(
         Text::new("Set up VS Code for groves?"),
-        Text::new(
-            "VS Code reaches a grove through Microsoft's Dev Containers extension. Groves will install it into VS Code from the Visual Studio Marketplace, and give VS Code a small helper that passes its container commands to Podman.\n\nThis is done once. Nothing in your VS Code settings changes. VS Code will also ask once whether to trust the container; that is its own question, and \"Got It\" answers it.",
-        ),
+        Text::new(code_setup_body(need)),
         confirm,
         cancel,
     ) else {
@@ -871,6 +886,24 @@ pub fn show_log(name: &str, log: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_setup_copy_omits_podman_helper_when_no_shim_needed() {
+        let native = code_setup_body(groves_backend::engine::VscodeNeed {
+            extension: true,
+            shim: false,
+        });
+        assert!(native.contains("Dev Containers extension"));
+        assert!(!native.contains("Podman"));
+        assert!(!native.contains("helper"));
+
+        let flatpak = code_setup_body(groves_backend::engine::VscodeNeed {
+            extension: true,
+            shim: true,
+        });
+        assert!(flatpak.contains("Dev Containers extension"));
+        assert!(flatpak.contains("Podman"));
+    }
 
     #[test]
     fn distribution_captions_follow_the_catalogue_not_the_mockup_order() {

@@ -185,7 +185,17 @@ proptest! {
 fn a_waiting_terminal_does_not_come_from_flathub() {
     let v = view(&State::default(), "");
     assert_eq!(v.apps[0].line.as_str(), "Coming from the Alder apps");
-    assert_eq!(v.apps[1].line.as_str(), "Coming from Flathub");
+    assert_eq!(v.apps[1].line.as_str(), "Coming from Microsoft");
+    assert_eq!(v.apps[2].line.as_str(), "Coming from Flathub");
+
+    let (installing, _) = step(
+        State::default(),
+        Event::AppChanged(AppKey::VsCode, Status::Installing { done: 0, total: 0 }),
+    );
+    assert_eq!(
+        view(&installing, "").apps[1].line.as_str(),
+        "Installing from Microsoft"
+    );
 }
 
 #[test]

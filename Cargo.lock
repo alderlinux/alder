@@ -706,6 +706,24 @@ name = "alder-view"
 version = "0.1.0"
 
 [[package]]
+name = "alder-vscode-sync"
+version = "0.1.0"
+dependencies = [
+ "alder-domain",
+ "alder-log",
+ "flate2",
+ "proptest",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "alder-wallpaper"
 version = "0.1.0"
 dependencies = [
