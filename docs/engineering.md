@@ -68,6 +68,8 @@ Generated from the workspace manifests by `cargo xtask crate-map` (`cargo xtask 
 | **`alder-screenshot`** | `shell/alder-screenshot` | edge | app | Alder's screenshots: Print and Alt+Print, taken through KWin, saved, copied and said |
 | **`alder-taskbar`** | `shell/alder-taskbar` | edge | app | Alder's taskbar: a GTK 4 layer-shell bar fed by KWin's window list |
 | **`alder-wallpaper`** | `shell/alder-wallpaper` | edge | app | Alder's wallpaper: a background layer surface, since KWin draws none without Plasma's shell |
+| **`alder-updated`** | `services/alder-updated` | edge | adapter | The system update daemon and session notifier: owns dev.alderlinux.Update1 on the system bus, drives alder-update-core over bootc and skopeo, and keeps the desktop update notification in sync. |
+| **`alder-vscode-sync`** | `services/alder-vscode-sync` | edge | adapter | Per-user installer and updater for native VS Code in ~/.local/share/vscode (#1520) |
 | **`alder-admind`** | `services/alder-admind` | edge | app | The privileged helper: owns dev.alderlinux.Admin1 on the system bus, runs as root, and writes one file below /etc or signals one process for a caller polkit has authorised. |
 | **`alder-appearance`** | `services/alder-appearance` | edge | app | The appearance service: the one writer of Alder's generated theme files, GNOME interface settings and KDE colour scheme |
 | **`alder-backupd`** | `services/alder-backupd` | edge | app | The one process that copies Home to a backup and back: owns dev.alderlinux.Backup1, follows the chosen drive, and notifies when a connected-drive run ends. |
@@ -80,6 +82,7 @@ Generated from the workspace manifests by `cargo xtask crate-map` (`cargo xtask 
 | **`alder-welcome-model`** | `apps/welcome/model` | core | model | Alder Welcome's model: what the first-run window holds and shows, as plain data. No GTK, no I/O. |
 | **`groves-model`** | `apps/groves/model` | core | model | Groves-private pure model: card views, diagnosis, history, limits, reconciliation and coordinator |
 | **`groves-backend`** | `apps/groves/backend` | edge | adapter | Groves backend: Podman client, container engine, coordinator service and D-Bus host |
+| **`groves-init`** | `apps/groves/init` | edge | adapter | Static Rust PID 1 container init for curated Alder groves |
 | **`alder-editor`** | `apps/editor/app` | edge | app | Alder Editor: a tabbed GtkSourceView window |
 | **`alder-files`** | `apps/files/app` | edge | app | Alder Files: the file browser on the desk |
 | **`alder-monitor`** | `apps/monitor/app` | edge | app | Alder Monitor: the system monitor for apps and groves |

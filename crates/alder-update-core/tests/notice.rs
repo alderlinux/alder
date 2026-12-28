@@ -242,7 +242,7 @@ proptest! {
     /// 2. If `active` was holding `d` when `booted == d` arrives, `Clear` is emitted immediately.
     /// 3. No digest is ever announced (`Show`) more than once (U5 + U8).
     #[test]
-    fn update_core_no_stale_ready_notice_property(steps in prop::collection::vec(arb_step(), 0..100)) {
+    fn u8_no_stale_ready_notice_property(steps in prop::collection::vec(arb_step(), 0..100)) {
         let mut state = NoticeState::new();
         let mut next_id: u32 = 1;
         let mut ever_booted: BTreeSet<ImageDigest> = BTreeSet::new();

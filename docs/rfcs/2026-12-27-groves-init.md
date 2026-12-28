@@ -2,7 +2,7 @@
 rfc: "2026-12-27-groves-init"
 title: "groves-init: a static Rust container init for curated groves, removing the Distrobox runtime dependency"
 status: accepted
-implementation: not-started
+implementation: complete
 authors:
   - Gemini
 created: 2026-12-27

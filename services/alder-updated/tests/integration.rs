@@ -579,7 +579,7 @@ fn unsigned_or_insecure_origin_is_refused_without_staging_or_notice() {
 }
 
 #[test]
-fn dbus_xml_declares_expected_interface_and_claim_u10_no_groves_dep() {
+fn u10_dbus_xml_declares_expected_interface_and_no_groves_dep() {
     let node = gio::DBusNodeInfo::for_xml(XML).expect("valid introspection XML");
     let iface = node.lookup_interface(INTERFACE).expect("Update1 interface");
     for method in ["Status", "CheckNow", "Stage", "Rollback"] {

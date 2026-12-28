@@ -52,12 +52,15 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && cargo build --release --locked -j8 \
       -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper \
       -p alder-lockd -p alder-screenshot -p alder-appearance -p alder-config-cli -p alder-backupd \
+      -p alder-updated -p alder-vscode-sync \
       -p alder-welcome -p groves -p alder-editor -p alder-terminal -p alder-files \
+      -p alder-settings -p alder-monitor \
     && install -D -t /out/usr/libexec \
          target/release/alder-taskbar target/release/alder-launcher target/release/alder-quick-settings \
          target/release/alder-notifyd target/release/alder-wallpaper target/release/alder-lockd \
          target/release/alder-screenshot target/release/alder-appearance target/release/alder-config \
-         target/release/alder-backupd target/release/alder-welcome \
+         target/release/alder-backupd target/release/alder-updated target/release/alder-vscode-sync \
+         target/release/alder-welcome \
     && install -Dm755 target/release/groves /out/usr/bin/groves \
     && install -Dm644 apps/groves/data/dev.alderlinux.Groves.desktop /out/usr/share/applications/dev.alderlinux.Groves.desktop \
     && install -Dm644 apps/groves/data/dev.alderlinux.Groves.metainfo.xml /out/usr/share/metainfo/dev.alderlinux.Groves.metainfo.xml \
@@ -83,7 +86,36 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && install -Dm644 apps/files/data/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/dev.alderlinux.Files.service \
     && install -Dm644 apps/files/data/org.freedesktop.FileManager1.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service \
     && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/files/data/icons/hicolor/scalable/apps/*.svg \
-    && sed -i 's|^Exec=alder-files|Exec=/usr/bin/alder-files|' /out/usr/share/dbus-1/services/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service
+    && sed -i 's|^Exec=alder-files|Exec=/usr/bin/alder-files|' /out/usr/share/dbus-1/services/dev.alderlinux.Files.service /out/usr/share/dbus-1/services/org.freedesktop.FileManager1.service \
+    && install -Dm755 target/release/alder-settings /out/usr/bin/alder-settings \
+    && install -Dm644 apps/settings/data/dev.alderlinux.Settings.desktop /out/usr/share/applications/dev.alderlinux.Settings.desktop \
+    && install -Dm644 apps/settings/data/dev.alderlinux.Settings.service /out/usr/share/dbus-1/services/dev.alderlinux.Settings.service \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/settings/data/icons/hicolor/scalable/apps/*.svg \
+    && sed -i 's|^Exec=alder-settings|Exec=/usr/bin/alder-settings|' /out/usr/share/dbus-1/services/dev.alderlinux.Settings.service \
+    && install -Dm755 target/release/alder-monitor /out/usr/bin/alder-monitor \
+    && install -Dm644 apps/monitor/data/dev.alderlinux.Monitor.desktop /out/usr/share/applications/dev.alderlinux.Monitor.desktop \
+    && install -Dm644 apps/monitor/data/dev.alderlinux.Monitor.service /out/usr/share/dbus-1/services/dev.alderlinux.Monitor.service \
+    && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/monitor/data/icons/hicolor/scalable/apps/*.svg
+
+# ---- Stage 1b: static musl groves-init (#1518) -------------------------------------------------
+# Built statically against musl so the same entrypoint binary runs inside Ubuntu, Fedora, Arch,
+# Debian, openSUSE, and older/newer container glibc versions without host-library coupling.
+FROM docker.io/library/rust:alpine AS groves-init-build
+RUN apk add --no-cache musl-dev binutils
+COPY Cargo.toml Cargo.lock LICENSE /src/
+COPY crates /src/crates
+COPY shell /src/shell
+COPY services /src/services
+COPY tools /src/tools
+COPY apps /src/apps
+COPY design /src/design
+WORKDIR /src
+ENV CARGO_HOME=/cargo-home-musl
+RUN --mount=type=cache,target=/cargo-home-musl --mount=type=cache,target=/src/target-musl \
+    CARGO_TARGET_DIR=/src/target-musl RUSTFLAGS="-C target-feature=+crt-static" \
+    cargo build --release --locked -p groves-init \
+    && strip /src/target-musl/release/groves-init \
+    && install -Dm755 /src/target-musl/release/groves-init /out/usr/libexec/alder/groves-init
 
 # ---- negativo17's packages, pinned (#1464) -----------------------------------------------------
 # The NVIDIA driver comes from negativo17.org, a single server. packages.lock names each file and its
@@ -184,6 +216,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       geoclue2 geoclue2-demos localsearch tinysparql \
       xdg-desktop-portal-gtk adw-gtk3-theme \
       rsms-inter-fonts google-noto-emoji-fonts \
+      openssl3-libs nss nspr libsecret krb5-libs libxkbfile libXScrnSaver at-spi2-core libdrm mesa-libgbm alsa-lib \
     && dnf clean all
 
 # Everything that should just work on the first boot (owner direction, 12 December 2026:
@@ -310,6 +343,7 @@ RUN for f in kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.
 # Alder's identity and defaults. Everything Alder ships as files lives under rootfs/.
 COPY image/rootfs/ /
 COPY --from=rust-build /out/ /
+COPY --from=groves-init-build /out/ /
 # `alder-config check|show|path|derived`: the one command a person types (docs/rfcs/2026-12-12-config-in-dotfiles.md).
 RUN ln -s ../libexec/alder-config /usr/bin/alder-config
 COPY --from=lockpaper /out/usr/ /usr/
@@ -364,14 +398,14 @@ RUN systemd-hwdb update --usr && rm /etc/udev/hwdb.bin
 # No user is created here. Plasma's first-boot setup makes one; a test VM gets one from the
 # development overlay (image/dev/), never from this recipe.
 
-# Boot to the login screen. Updates are staged by alder-update-stage.timer running
-# `bootc upgrade` (#1312; later: alder-update) and applied when the user restarts, so the timer that fetches, applies and
-# reboots on its own is masked. Fedora's base enables the SSH server; the release image opens no
-# network port (#1248), so it is disabled here (a user can still enable it) and 00-alder.preset says the same.
+# Boot to the login screen. Updates are staged by alder-update.timer via alder-updated (#1517)
+# and applied when the user restarts, so the timer that fetches, applies and reboots on its own is
+# masked. Fedora's base enables the SSH server; the release image opens no network port (#1248), so
+# it is disabled here (a user can still enable it) and 00-alder.preset says the same.
 RUN systemctl set-default graphical.target \
     && systemctl enable plasmalogin.service alder-flatpak-preinstall.service \
          cups-browsed.service fwupd-refresh.timer firewalld.service alder-sharing.path alder-sharing.service \
-         alder-update-stage.timer alder-flatpak-update.timer \
+         alder-update.timer alder-flatpak-update.timer \
     && systemctl mask bootc-fetch-apply-updates.timer flatpak-add-fedora-repos.service \
     && grep -qx 'DefaultZone=public' /etc/firewalld/firewalld.conf \
     && systemctl disable sshd.service

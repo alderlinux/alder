@@ -272,16 +272,21 @@ pub fn run<M: Mailbox>(engine: Arc<Engine>, mail: M, id: GroveId, generation: u6
 /// Podman to say it runs. A start whose outcome cannot be told is `Unknown`, never `Failed`.
 fn start(engine: &Engine, target: &Target) -> Report {
     let full = hex(&target.container);
-    match engine.client.inspect_container(&full) {
+    let uses_groves_init = match engine.client.inspect_container(&full) {
         Ok(found) if identity_of(&found).as_ref() == Some(target) => {
             if found.state.running {
                 return Report::Started;
             }
+            found
+                .config
+                .labels
+                .as_ref()
+                .is_some_and(|l| l.contains_key(groves_core::spec::LABEL_INIT))
         }
         // Gone, or another container under the same name: nothing is started for this selection.
         Ok(_) | Err(_) => return Report::Failed,
-    }
-    if engine.prepare_scripts().is_err() {
+    };
+    if !uses_groves_init && engine.prepare_scripts().is_err() {
         return Report::Failed;
     }
     match engine.client.start_container(&full) {

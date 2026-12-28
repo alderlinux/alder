@@ -9,7 +9,7 @@ The method is the one in [engineering.md](engineering.md): decisions live in `al
 | Area | Today |
 | --- | --- |
 | Window model and taskbar | Decided in `alder-kernel` (`windows`), which `alder-shell-model` calls (#77). Property-tested there (the 21 tests and 7 properties that predate the move now run through the kernel), in the kernel's own tests (S1, S3, S4), and by a differential test against the implementation from before the move, which is kept as test code only. Nothing proved. The virtual desktop list (order, which is current) is still decided in `alder-shell-model`. |
-| Updates | The machine is `alder_update_kernel::step` (#153). U1 to U6 are property-tested against a fake of the deployments, the registry and the driver, each with a mutant its property must fail; `models/update-rollback.tla` specifies reboot and rollback safety for TLC. Nothing proved in Lean 4 yet, and nothing runs it: installed machines still stage with `alder-update-stage`. |
+| Updates | The machine is `alder_update_kernel::step` (#153), driven by `alder-update-core` and the live system daemon `services/alder-updated` (#1517, #154) over `bootc`, Polkit, and `dev.alderlinux.Update1`, with a clickable session notifier (`alder-updated --notify`, #1430) opening Settings → System Updates. U1 to U6, U8, U9, and U10 are tested; `models/update-rollback.tla` specifies reboot and rollback safety for TLC. Nothing proved in Lean 4 yet. |
 | File operations & backup | Hardening claims FH1 to FH4 (RFC #1516) are tested and enforced; Kani bounded harnesses live in `crates/alder-fileops/src/{details,staged,trash,archive}.rs`; TLA+ crash-consistency specs live in `models/backup-exchange.tla` and `models/fileops-save-stage.tla`. Nothing proved in Lean 4 yet. |
 | Groves, notifications, units | Groves lifecycle and reconciliation properties (`P1`–`P8`, `E1`, `E3`) are property-tested; notifications and units are not written. Nothing proved in Lean 4 yet. |
 | Budgets (latency, frames, idle) | Proposed, never measured. |
@@ -44,7 +44,9 @@ Each claim names the function it is about, what it says in plain words, and how 
 | U5 `one_notification` | Each staged digest raises at most one "ready" notification, across restarts. A power loss between writing the record and showing it loses the notification. | Property-tested (`u5_one_notification`, with its mutant); not proved (#187). |
 | U6 `step_total` | `step` returns for every state and event. | Property-tested (`u6_step_total`, with its mutant) over arbitrary records and events, and `cargo tauten check` reports nothing in the kernel; not proved (#187). Running out of memory is not covered. |
 | U7 the drill | A → B → A in a VM with a file surviving both transitions and an interrupted download leaving A usable. | Tested on a real image (the Phase 0 drill, then CI) |
+| U8 `no_stale_ready_notice` | Once the machine has booted into deployment `d`, no active "ready" notification for `d` remains visible and `d` is never re-notified (#1430, RFC #1517). | Property-tested (`u8_no_stale_ready_notice_property` + 5 unit tests in `crates/alder-update-core/tests/notice.rs`) and integration-tested in `services/alder-updated/tests/integration.rs`. |
 | U9 `firmware_never_auto_flashed` | Background update ticks refresh `fwupd` metadata and report available updates, but never invoke firmware installation without an explicit user confirmation (RFC #1517). | Tested in `alder-settings-model` (`u9_firmware_never_auto_flashed_without_explicit_confirmation`). |
+| U10 `groves_never_auto_updated` | `alder-updated` has no dependency on `groves-*` and never initiates container updates (RFC #1517). | Tested (`u10_dbus_xml_declares_expected_interface_and_no_groves_dep` in `services/alder-updated/tests/integration.rs`). |
 
 What is assumed, not proved: that bootc does what its commands say, that the registry serves the bytes the digest names, and that cosign verification is sound. Of the driver, which `alder-update-core` does over its fakes and the service (#154) still has to: it writes the machine's record before carrying out a command, it carries out commands one at a time and in order, and nobody else changes the deployments between the reading that leads to a stage or a rollback and that command. These are named conditions on the claims.
 
@@ -74,6 +76,8 @@ What is assumed, not proved: that bootc does what its commands say, that the reg
 | E2 `spec_matches_reference` | For the same options, the specification Groves sends equals what Distrobox's `create` would pass to Podman, for the fields in the contract list. | Not written. Planned: a differential test against a recorded reference. |
 | E3 `reconcile_is_idempotent` | Reconciling definitions with Podman's report twice gives the same result as once, and never emits a destructive request. | Property-tested (`e3_reconcile_idempotent`); Lean 4 proof planned (RFC #1516). |
 | E4 `events_converge` | A model that missed events and then reconciles equals one that saw them all. | Planned (Lean 4); not written. |
+| GI1 `user_records_valid` | `groves-core::init` `/etc/passwd` and `/etc/group` synthesis preserves unrelated valid entries, avoids UID/GID/name collisions, and is idempotent across container restarts (RFC #1518). | Property-tested (`gi1_user_records_valid_prop` in `crates/groves-core/src/init.rs`). |
+| GI2 `mount_flags_preserved` | `groves-core::init` `/proc/self/mountinfo` parsing and RO remount flag calculation preserve kernel-locked mount flags (`MS_NOSUID`, `MS_NODEV`, `MS_NOEXEC`, `MS_NOATIME`, `MS_NODIRATIME`, `MS_RELATIME`) so unprivileged user-namespace remounts never fail with `EPERM` (RFC #1518). | Property-tested (`gi2_mount_flags_preserved_prop` in `crates/groves-core/src/init.rs`). |
 | The round trip | Create, enter, update, reset and delete against real Podman, on each supported distribution, checking the home and a project file survive. | Tested in CI |
 
 What is assumed, not proved: that Podman does what its API says, and that Distrobox's container-side scripts keep the contract Groves records.
@@ -389,6 +393,15 @@ What is not claimed: that the adapter starts what a plan says (the adapter issue
 | Claim | Statement | How |
 | --- | --- | --- |
 | V1 `version_line_is_os_release` | The line at the foot of Welcome is `VERSION_ID` of the running system's `os-release`, then the stage `PRETTY_NAME` ends with in brackets, if it has one; without a `VERSION_ID` there is no line. No channel, stage or version comes from Welcome. | Property-tested (`v1_the_version_line_is_what_the_file_says`, and against the image's own file); not proved. |
+
+### Native VS Code sync (`alder-vscode-sync`)
+
+| Claim | Statement | How |
+| --- | --- | --- |
+| VS1 `verify_before_swap` | `alder-vscode-sync` verifies HTTPS allowlisted Microsoft URLs and the downloaded archive's SHA-256 digest before extracting or replacing `~/.local/share/vscode` (RFC #1520). | Property-tested (`vs1_verify_before_swap_bitflip_always_fails` + unit tests in `services/alder-vscode-sync/src/{core,sync}.rs`). |
+| VS2 `atomic_swap_preserves_state` | Extraction enforces path/symlink confinement and swaps atomically via `renameat2(RENAME_EXCHANGE)` / `RENAME_NOREPLACE`, deferring while VS Code is running and never touching `~/.config/Code` or `~/.vscode` (RFC #1520). | Property-tested (`vs2_atomic_swap_confinement_rejects_parent_dir_traversal` + unit tests in `services/alder-vscode-sync/src/{core,sync}.rs`). |
+| VS3 `no_flatpak_shim_for_native` | Groves prefers native user-space VS Code over any older Flatpak install and requires no `flatpak-spawn` Podman shim for native VS Code (RFC #1520). | Tested (`vs3_no_flatpak_shim_for_native_prefers_native_over_flatpak` in `apps/groves/backend/src/engine/vscode.rs`). |
+| VS4 `no_redistribution` | The OS image carries no Microsoft VS Code binary, repository, or `com.visualstudio.code` Flatpak preinstall entry (RFC #1520). | Tested (`vs4_no_redistribution_preinstall_and_containerfile` in `services/alder-vscode-sync/src/core.rs` and `image/check-apps.sh` against the built image). |
 
 ### Configuration
 

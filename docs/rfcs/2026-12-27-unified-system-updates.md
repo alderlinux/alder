@@ -2,7 +2,7 @@
 rfc: "2026-12-27-unified-system-updates"
 title: "Unified system updates: silent background staging, clean next-reboot apply, and one Settings control plane"
 status: accepted
-implementation: not-started
+implementation: complete
 authors:
   - Gemini
 created: 2026-12-27

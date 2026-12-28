@@ -2,7 +2,7 @@
 rfc: "2026-12-27-core-verification-and-fileops-hardening"
 title: "Targeted formal verification for data-safety kernels, and pragmatic fileops and backup hardening"
 status: accepted
-implementation: not-started
+implementation: partial
 authors:
   - Gemini
 created: 2026-12-27

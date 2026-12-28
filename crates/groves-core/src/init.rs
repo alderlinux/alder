@@ -1279,7 +1279,7 @@ ubuntu:x:1000:
         // creates no UID/GID/username collisions, writes valid colon-delimited records,
         // and is idempotent across restarts.
         #[test]
-        fn init_user_records_valid_prop(
+        fn gi1_user_records_valid_prop(
             passwd_lines in prop::collection::vec(arbitrary_passwd_line(), 0..20),
             group_lines in prop::collection::vec(arbitrary_group_line(), 0..20),
             shadow_lines in prop::collection::vec(arbitrary_shadow_line(), 0..20),
@@ -1385,7 +1385,7 @@ ubuntu:x:1000:
         // Claim GI2: parsing /proc/self/mountinfo and computing remount flags preserves
         // every kernel-locked mount flag (MS_RDONLY, MS_NOSUID, MS_NODEV, MS_NOEXEC, atime).
         #[test]
-        fn init_mount_flags_preserved_prop(
+        fn gi2_mount_flags_preserved_prop(
             rdonly in any::<bool>(),
             super_ro in any::<bool>(),
             nosuid in any::<bool>(),

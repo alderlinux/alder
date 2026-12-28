@@ -400,7 +400,7 @@ mod tests {
     /// present, it takes precedence over an older Flatpak, and `apply` emits no Flatpak override
     /// and writes no `docker` shim.
     #[test]
-    fn vscode_no_flatpak_shim_for_native_prefers_native_over_flatpak() {
+    fn vs3_no_flatpak_shim_for_native_prefers_native_over_flatpak() {
         let root = unique_root();
         let data_home = root.join("home/.local/share");
         let paths = Paths {

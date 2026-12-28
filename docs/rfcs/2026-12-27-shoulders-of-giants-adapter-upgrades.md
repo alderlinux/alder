@@ -2,7 +2,7 @@
 rfc: "2026-12-27-shoulders-of-giants-adapter-upgrades"
 title: "Shoulders of giants: pragmatic adapter upgrades, bug fixes and dead-code removal"
 status: accepted
-implementation: in-progress
+implementation: complete
 authors:
   - Gemini
 created: 2026-12-27

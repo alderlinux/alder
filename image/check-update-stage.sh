@@ -12,12 +12,16 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "update-stage check: $*" >&2; exit 1; }
 
 enabled() { podman run --rm "$img" systemctl is-enabled "$1" 2>/dev/null || true; }
-[[ $(enabled alder-update-stage.timer) == enabled ]] || fail "alder-update-stage.timer is not enabled"
+[[ $(enabled alder-update.timer) == enabled ]] || fail "alder-update.timer is not enabled"
 [[ $(enabled alder-flatpak-update.timer) == enabled ]] || fail "alder-flatpak-update.timer is not enabled"
-podman run --rm "$img" systemd-analyze verify /usr/lib/systemd/system/alder-flatpak-update.{service,timer} \
-  || fail "the app update units do not verify"
+podman run --rm "$img" test -x /usr/libexec/alder-updated || fail "alder-updated binary is missing"
+podman run --rm "$img" systemd-analyze verify \
+  /usr/lib/systemd/system/alder-updated.service \
+  /usr/lib/systemd/system/alder-update.{service,timer} \
+  /usr/lib/systemd/system/alder-flatpak-update.{service,timer} \
+  || fail "the update units do not verify"
 [[ $(enabled bootc-fetch-apply-updates.timer) == masked ]] || fail "bootc-fetch-apply-updates.timer is not masked (it restarts the machine)"
-podman run --rm "$img" sh -c 'grep -qx "Wants=alder-update-ready.path" /usr/lib/systemd/user/alder-workspace.target' \
+podman run --rm "$img" sh -c 'grep -qx "Wants=alder-update-notify.service" /usr/lib/systemd/user/alder-workspace.target' \
   || fail "the session does not watch for a staged update"
 
 cat > "$work/busctl" <<'STUB'

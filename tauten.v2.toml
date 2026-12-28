@@ -185,9 +185,17 @@ effects = []
 match = ["alder_update_kernel"]
 effects = []
 
+[components.alder_updated]
+match = ["alder_updated"]
+effects = ["fs.read", "fs.write", "clock", "env", "process"]
+
 [components.alder_view]
 match = ["alder_view"]
 effects = []
+
+[components.alder_vscode_sync]
+match = ["alder_vscode_sync"]
+effects = ["fs.read", "fs.write", "env", "process"]
 
 [components.alder_wallpaper]
 match = ["alder_wallpaper"]
@@ -224,6 +232,10 @@ effects = ["clock"]
 [components.groves_core]
 match = ["groves_core"]
 effects = []
+
+[components.groves_init]
+match = ["groves_init"]
+effects = ["fs.read", "fs.write", "env", "unsafe", "ffi"]
 
 [components.groves_kernel]
 match = ["groves_kernel"]

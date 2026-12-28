@@ -782,7 +782,7 @@ mod tests {
         /// VS1 property: flipping any single bit in any non-empty archive payload always fails
         /// SHA-256 verification before extraction or swap.
         #[test]
-        fn vscode_verify_before_swap_bitflip_always_fails(
+        fn vs1_verify_before_swap_bitflip_always_fails(
             payload in proptest::collection::vec(any::<u8>(), 1..4096),
             idx in any::<usize>(),
             bit in 0u8..8,
@@ -813,7 +813,7 @@ mod tests {
 
         /// VS2 property: any archive path containing a `..` component is always rejected.
         #[test]
-        fn vscode_atomic_swap_confinement_rejects_parent_dir_traversal(
+        fn vs2_atomic_swap_confinement_rejects_parent_dir_traversal(
             prefix in proptest::collection::vec("[a-z0-9_-]{1,8}", 0..4),
             suffix in proptest::collection::vec("[a-z0-9_-]{1,8}", 0..4),
         ) {
@@ -827,5 +827,33 @@ mod tests {
             }
             prop_assert!(confine_relative_path(&p).is_err());
         }
+    }
+
+    /// VS4: neither the Flatpak preinstall manifest nor the image recipe redistributes VS Code
+    /// or enables a Microsoft package repository.
+    #[test]
+    fn vs4_no_redistribution_preinstall_and_containerfile() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("workspace root");
+        let preinstall = std::fs::read_to_string(
+            root.join("image/rootfs/usr/share/flatpak/preinstall.d/alder.preinstall"),
+        )
+        .expect("read alder.preinstall");
+        assert!(
+            !preinstall.contains("com.visualstudio.code"),
+            "alder.preinstall must not list com.visualstudio.code"
+        );
+        let containerfile =
+            std::fs::read_to_string(root.join("image/Containerfile")).expect("read Containerfile");
+        assert!(
+            !containerfile.contains("packages.microsoft.com"),
+            "Containerfile must not add a Microsoft package repository"
+        );
+        assert!(
+            !containerfile.contains("update.code.visualstudio.com"),
+            "Containerfile must not bake Microsoft VS Code binaries into the image"
+        );
     }
 }

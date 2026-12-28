@@ -33,6 +33,7 @@ podman run --rm "$img" bash -euc '
   grep -q "^Actions=NewGrove;UpdateAll;" $d || fail "desktop file has no New grove and Update all actions"
   grep -q "^Exec=gapplication action dev.alderlinux.Groves update-all" $d || fail "Update all does not run the update-all action"
   command -v code >/dev/null || fail "Groves finds no code on the PATH"
+  test -x /usr/libexec/alder/groves-init || fail "no /usr/libexec/alder/groves-init"
   ! command -v flatpak-spawn >/dev/null || echo "note: flatpak-spawn present (not needed by Groves)"
   # The icon cache must be newer than the icon, or the launcher draws a blank.
   test /usr/share/icons/hicolor/icon-theme.cache -nt /usr/share/icons/hicolor/scalable/apps/dev.alderlinux.Groves.svg || fail "icon cache is older than the Groves icon"

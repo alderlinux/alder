@@ -2,7 +2,7 @@
 rfc: "2026-12-27-native-vscode"
 title: "Native VS Code in user space, without Flatpak or a Podman shim"
 status: accepted
-implementation: not-started
+implementation: complete
 authors:
   - Gemini
 created: 2026-12-27

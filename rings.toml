@@ -36,6 +36,7 @@ alder-kwin = ["alder-taskbar", "alder-launcher", "alder-quick-settings", "alder-
 "org.freedesktop.Notifications" = "alder-notifyd"
 "dev.alderlinux.Backup1" = "alder-backupd"
 "dev.alderlinux.Admin1" = "alder-admind"
+"dev.alderlinux.Update1" = "alder-updated"
 "org.kde.StatusNotifierWatcher" = "alder-taskbar"
 "org.kde.StatusNotifierHost-<pid>" = "alder-taskbar"
 
@@ -56,6 +57,8 @@ alder-system = "existing: wpctl for the volume, and pactl, parec and pacat for S
 alder-appearance = "existing: the gsettings and portal helpers; move behind a port"
 alder-terminal = "Terminal's backend: the person's shell on the host, `groves enter <name>` in a tab, and the caller's own host argv from `-- COMMAND…` or `-e`, verbatim, never a shell string, nothing else (Terminal RFC, question 9, provisional amendment of 2026-12-20)"
 alder-files = "Files: installed thumbnailers, each in a sandbox, and `net usershare`, with fixed argument vectors, nothing else (Files RFC, question 11)"
+alder-updated = "The system update daemon: runs `bootc` (`status`, `upgrade`, `rollback`) and `skopeo inspect` with fixed argument vectors, nothing else (Unified system updates RFC, #1517)"
+alder-vscode-sync = "Native VS Code sync: `curl` (HTTPS fetch from allowlisted Microsoft hosts) and `busctl` (Alder download rules via NetworkManager/UPower, Native VS Code RFC, #1520)"
 
 # Permits (R7, RFC section 3): proof that the user answered a specific question. Only the dialog
 # makes one, and the compiler cannot close that across crates because each constructor is public.
