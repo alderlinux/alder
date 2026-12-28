@@ -1,10 +1,15 @@
 use crate::engine::error::EngineError;
 use crate::engine::host::{FlatpakMode, gather_host};
 use crate::engine::paths::Paths;
-use crate::engine::scripts::{install_scripts, scripts_dir};
+use crate::engine::scripts::{install_init_binary, install_scripts, scripts_dir};
 use crate::podman::{Client, ExecSpec, HostInfo};
+use groves_core::curated::supports_groves_init;
 use groves_core::definition::{Definition, LABEL_MANAGER, MANAGER_DISTROBOX};
-use groves_core::spec::{HostContext, container_spec, grove_home};
+use groves_core::init::SETUP_COMPLETE_MARKER;
+use groves_core::spec::{
+    DISTROBOX_VERSION, GROVES_INIT_VERSION, HostContext, InitKind, LABEL_INIT,
+    container_spec_with_init, grove_home,
+};
 use groves_core::wire::KeepId;
 use groves_core::wire::{ContainerStats, PullProgress};
 use groves_model::reconcile::{Reconciled, reconcile};
@@ -12,10 +17,10 @@ use groves_model::update::{PackageManager, progress_text};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// The marker `distrobox-init` prints when first-start setup is done (the
-/// same line `distrobox-enter` waits for). Matched as a whole line: the
-/// `set -x` trace also contains the word.
-const SETUP_COMPLETE: &str = "container_setup_done";
+/// The marker `distrobox-init` and `groves-init` print when first-start setup
+/// is done (the same line `distrobox-enter` waits for). Matched as a whole
+/// line: `distrobox-init`'s `set -x` trace also contains the word.
+const SETUP_COMPLETE: &str = SETUP_COMPLETE_MARKER;
 const SETUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// How long `wait_running` waits for Podman to report a started container as running.
 const RUNNING_TIMEOUT: Duration = Duration::from_secs(10);
@@ -86,6 +91,42 @@ impl Engine {
     /// [`EngineError::Io`] when they cannot be written.
     pub fn prepare_scripts(&self) -> Result<(), EngineError> {
         install_scripts(&self.paths).map(|_| ())
+    }
+
+    /// Choose and stage the container init for `def`.
+    ///
+    /// Curated non-Alpine images use `groves-init` when the binary is installed
+    /// (skipping Distrobox script staging); arbitrary images, Alpine, adopted
+    /// boxes, and hosts without `/usr/libexec/alder/groves-init` fall back
+    /// cleanly to bundled Distrobox scripts.
+    ///
+    /// # Errors
+    ///
+    /// [`EngineError::Io`] when staging the binary or scripts fails.
+    pub fn prepare_init_for(&self, def: &Definition) -> Result<InitKind, EngineError> {
+        if !def.adopted
+            && supports_groves_init(&def.image)
+            && let Some(binary_path) = install_init_binary(&self.paths)?
+        {
+            return Ok(InitKind::GrovesInit {
+                version: GROVES_INIT_VERSION.to_owned(),
+                binary_path,
+            });
+        }
+        self.prepare_scripts()?;
+        Ok(InitKind::DistroboxScripts {
+            version: DISTROBOX_VERSION.to_owned(),
+            scripts_dir: scripts_dir(&self.paths),
+        })
+    }
+
+    /// Whether an existing container was created with `groves-init`.
+    fn uses_groves_init(&self, name: &str) -> bool {
+        self.client
+            .inspect_container(name)
+            .ok()
+            .and_then(|c| c.config.labels)
+            .is_some_and(|l| l.contains_key(LABEL_INIT))
     }
 
     /// List the Distrobox-labelled containers and reconcile.
@@ -194,12 +235,12 @@ impl Engine {
             }
         }
         check()?;
-        self.prepare_scripts()?;
+        let init = self.prepare_init_for(def)?;
         // The making and the first start are one turn; the long wait for the setup is not.
         let turn = self.one_at_a_time()?;
         progress(format!("Creating {name}"), "Making the container".into());
         self.client
-            .create_container(&container_spec(def, &self.host))?;
+            .create_container(&container_spec_with_init(def, &self.host, &init))?;
         made.set(true);
         check()?;
         progress(format!("Starting {name}"), "First start".into());
@@ -262,7 +303,15 @@ impl Engine {
                         ready = true;
                         return false;
                     }
-                    progress(format!("Setting up {name}"), line.to_owned());
+                    let detail = match line.strip_prefix("groves-init: phase=") {
+                        Some("pty") => "Preparing terminal".to_owned(),
+                        Some("mounts") => "Mounting host environment".to_owned(),
+                        Some("user") => "Setting up user account".to_owned(),
+                        Some("profile") => "Configuring shell and package manager".to_owned(),
+                        Some("ready") => "Finishing setup".to_owned(),
+                        _ => line.to_owned(),
+                    };
+                    progress(format!("Setting up {name}"), detail);
                 }
                 true
             });
@@ -289,7 +338,9 @@ impl Engine {
     ///
     /// Podman errors.
     pub fn start(&self, name: &str) -> Result<(), EngineError> {
-        self.prepare_scripts()?;
+        if !self.uses_groves_init(name) {
+            self.prepare_scripts()?;
+        }
         let turn = self.one_at_a_time()?;
         self.client.start_container(name)?;
         drop(turn);

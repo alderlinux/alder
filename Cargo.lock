@@ -2446,6 +2446,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tracing",
 ]
@@ -2470,6 +2471,16 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "groves-init"
+version = "0.1.0"
+dependencies = [
+ "groves-core",
+ "libc",
+ "rustix",
+ "tempfile",
 ]
 
 [[package]]

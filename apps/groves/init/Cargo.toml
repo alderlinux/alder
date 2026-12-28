@@ -1,0 +1,21 @@
+[package]
+name = "groves-init"
+description = "Static Rust PID 1 container init for curated Alder groves"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "adapter"
+
+[dependencies]
+groves-core = { path = "../../../crates/groves-core" }
+libc.workspace = true
+rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "mount", "process", "system"] }
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -9,6 +9,7 @@ pub mod conformance;
 pub mod curated;
 pub mod definition;
 pub mod fake;
+pub mod init;
 pub mod inside_paths;
 pub mod jobs;
 pub mod launch;
