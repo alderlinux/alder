@@ -58,6 +58,7 @@ pub struct Browser {
     reads_in_flight: Cell<u8>,
     queued: RefCell<Option<Read>>,
     grove_watch: Cell<Option<groves_core::port::Subscription>>,
+    groves_seq: Cell<u64>,
     /// Watches GTK's bookmarks file for another program's changes (#1236).
     bookmark_watch: RefCell<Option<adw::gio::FileMonitor>>,
     bookmark_ticket: Cell<u32>,
@@ -153,6 +154,31 @@ fn show_grove_chip(header: &gtk::Widget, chip: &alder_view::Chip) {
     }
 }
 
+fn perform_window_action(window: &glib::WeakRef<adw::ApplicationWindow>, action: WindowAction) {
+    let Some(window) = window.upgrade() else {
+        return;
+    };
+    match action {
+        WindowAction::Minimize => window.minimize(),
+        WindowAction::Maximize if window.is_maximized() => window.unmaximize(),
+        WindowAction::Maximize => window.maximize(),
+        WindowAction::Close => window.close(),
+    }
+}
+
+/// Removes the trailing divider and window controls from a kit header bar when the unified top
+/// tab strip owns the window controls above it.
+fn strip_window_controls(header: &gtk::Widget) {
+    let Some(bar) = header.downcast_ref::<gtk::Box>() else {
+        return;
+    };
+    for class in ["alder-wcs", "alder-rule"] {
+        if let Some(child) = bar.last_child().filter(|w| w.has_css_class(class)) {
+            bar.remove(&child);
+        }
+    }
+}
+
 fn caption(view: &BrowserView) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.add_css_class("files-caption");
@@ -244,6 +270,7 @@ impl Browser {
             state: RefCell::new(state),
             source,
             grove_watch: Cell::default(),
+            groves_seq: Cell::default(),
             bookmark_watch: RefCell::default(),
             bookmark_ticket: Cell::default(),
             icons,
@@ -271,43 +298,43 @@ impl Browser {
                 this.cancel_handoff();
             }
         });
-        let weak = Rc::downgrade(&browser);
-        let guard = model::groves::follow(crate::live::groves(), move |result| {
-            let Some(this) = weak.upgrade() else { return };
-            let groves = result.unwrap_or_else(|error| {
-                tracing::warn!(%error, "cannot update Groves");
-                None
-            });
-            // A later service announcement invalidates this catalogue request.
-            let loading = Arc::new(alder_apps::open::Snapshot::default());
-            this.catalogue.replace(loading.clone());
-            if groves.as_ref().is_some_and(|rows| !rows.is_empty()) {
+        let home = browser.source.live().map(|l| l.home.clone());
+        if let Some(home) = home {
+            let weak = Rc::downgrade(&browser);
+            let refresh_home = home.clone();
+            let refresh = Rc::new(move || {
+                let Some(this) = weak.upgrade() else { return };
+                let seq = this.groves_seq.get().wrapping_add(1);
+                this.groves_seq.set(seq);
                 let weak = Rc::downgrade(&this);
+                let home = refresh_home.clone();
                 glib::spawn_future_local(async move {
-                    let result = adw::gio::spawn_blocking(crate::grove::catalogue).await;
+                    let result =
+                        adw::gio::spawn_blocking(move || crate::live::groves_snapshot(&home)).await;
                     let Some(this) = weak.upgrade() else { return };
-                    if !Arc::ptr_eq(&this.catalogue.borrow(), &loading) {
+                    if this.groves_seq.get() != seq {
                         return;
                     }
-                    let apps = match result {
-                        Ok(Ok(apps)) => apps,
-                        _ => {
-                            tracing::warn!("cannot list grove handoffs");
-                            Default::default()
+                    let groves = match result {
+                        Ok(Ok(groves)) => groves,
+                        Ok(Err(error)) => {
+                            tracing::warn!(%error, "cannot update Groves");
+                            None
+                        }
+                        Err(_) => {
+                            tracing::warn!("Groves lookup was interrupted");
+                            None
                         }
                     };
-                    this.catalogue.replace(Arc::new(apps));
-                    if this.state.borrow().current().is_some() {
-                        this.update(this.anchor());
-                    }
+                    this.apply_groves(groves);
                 });
-            }
-            this.dispatch(Event::GrovesChanged(groves));
-            if this.state.borrow().current().is_some() {
-                this.update(this.anchor());
-            }
-        });
-        browser.grove_watch.set(Some(guard));
+            });
+            // Subscribe before the initial read so no daemon signal or bus appearance is missed.
+            let notify = Rc::clone(&refresh);
+            let guard = crate::live::watch_groves(&home, move || notify());
+            browser.grove_watch.set(guard);
+            refresh();
+        }
         browser.follow_bookmarks();
         let weak = Rc::downgrade(&browser);
         glib::spawn_future_local(async move {
@@ -343,6 +370,42 @@ impl Browser {
 
     pub fn open_folder(self: &Rc<Self>, path: Path) {
         self.dispatch(Event::NewTab(path));
+    }
+
+    fn apply_groves(self: &Rc<Self>, groves: Option<Vec<model::Grove>>) {
+        // A later service announcement invalidates this catalogue request.
+        let loading = Arc::new(alder_apps::open::Snapshot::default());
+        self.catalogue.replace(loading.clone());
+        if groves.as_ref().is_some_and(|rows| !rows.is_empty()) {
+            let weak = Rc::downgrade(self);
+            glib::spawn_future_local(async move {
+                let result = adw::gio::spawn_blocking(crate::grove::catalogue).await;
+                let Some(this) = weak.upgrade() else { return };
+                if !Arc::ptr_eq(&this.catalogue.borrow(), &loading) {
+                    return;
+                }
+                let apps = match result {
+                    Ok(Ok(apps)) => apps,
+                    _ => {
+                        tracing::warn!("cannot list grove handoffs");
+                        Default::default()
+                    }
+                };
+                this.catalogue.replace(Arc::new(apps));
+                if this.state.borrow().current().is_some() {
+                    this.update(this.anchor());
+                }
+            });
+        }
+        let before = self.state.borrow().clone();
+        self.dispatch(Event::GrovesChanged(groves));
+        let changed = *self.state.borrow() != before;
+        if changed && let Some(live) = self.source.live() {
+            live.projects.borrow_mut().refresh();
+        }
+        if self.state.borrow().current().is_some() {
+            self.update(self.anchor());
+        }
     }
 
     /// One tab per folder the door names, with its items selected and scrolled to. What the model
@@ -436,7 +499,8 @@ impl Browser {
                     self.toast("Sample files cannot be opened.", Tone::Neutral);
                     return;
                 };
-                self.handoff(None, |cancelled| live.open(path, stamp, cancelled));
+                let token = alder_ui::activation_token();
+                self.handoff(None, |cancelled| live.open(path, stamp, token, cancelled));
             }
             Command::List(id, path) => match &self.source {
                 #[cfg(feature = "fixture")]
@@ -668,10 +732,12 @@ impl Browser {
                         Err(reason) => this.toast(&reason, Tone::Danger),
                     }
                 }
-                Source::Live(_) => {
+                Source::Live(live) => {
+                    let home = live.home.clone();
+                    let token = alder_ui::activation_token();
                     this.handoff(Some(doors.clone()), |cancelled| {
                         let choice = choice(cancelled);
-                        adw::gio::spawn_blocking(move || choice.live())
+                        adw::gio::spawn_blocking(move || choice.live(&home, token))
                     });
                 }
             }
@@ -869,15 +935,7 @@ impl Browser {
                 }
             },
             move |action| {
-                let Some(window) = window.upgrade() else {
-                    return;
-                };
-                match action {
-                    WindowAction::Minimize => window.minimize(),
-                    WindowAction::Maximize if window.is_maximized() => window.unmaximize(),
-                    WindowAction::Maximize => window.maximize(),
-                    WindowAction::Close => window.close(),
-                }
+                perform_window_action(&window, action);
             },
         );
         // The ring lives as long as the window, not as long as one rendering of it, so a job's
@@ -898,6 +956,51 @@ impl Browser {
             ring.popup();
         }
         bar
+    }
+
+    /// Top window chrome: a single nav/pathbar header for one tab, or a unified tab strip with
+    /// window controls merged above a slim nav bar when multiple tabs are open.
+    fn chrome(
+        self: &Rc<Self>,
+        view: &BrowserView,
+        controls: &Rc<Controls>,
+        content: &gtk::Box,
+    ) -> Result<gtk::Widget, String> {
+        let nav = self.header(controls);
+        if let Some(chip) = &view.grove {
+            show_grove_chip(&nav, chip);
+        }
+        if view.tabs.len() <= 1 {
+            return Ok(nav);
+        }
+        strip_window_controls(&nav);
+        nav.add_css_class("files-nav");
+        let this = self.clone();
+        let new_tab = self
+            .command(controls, "tab.new")
+            .ok_or("missing new tab action")?;
+        let source = content.downgrade();
+        let tabs = crate::tabs::strip(view, new_tab, move |event| {
+            if source.upgrade().is_some_and(|w| w.is_mapped()) {
+                this.dispatch(event);
+            }
+        })?;
+        let tabbar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        tabbar.add_css_class("files-tabbar");
+        tabbar.append(&tabs);
+        let window = self.window.clone();
+        let buttons = widgets::window_buttons(move |action| {
+            perform_window_action(&window, action);
+        });
+        buttons.set_valign(gtk::Align::Center);
+        tabbar.append(&buttons);
+        let handle = gtk::WindowHandle::new();
+        handle.set_child(Some(&tabbar));
+        let stack = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        stack.add_css_class("files-chrome");
+        stack.append(&handle);
+        stack.append(&nav);
+        Ok(stack.upcast())
     }
 
     /// Drag and drop inside this window: a drop is a copy or a move request like any other.
@@ -1378,18 +1481,6 @@ impl Browser {
                 list.connect_activate(move |list, pos| open(list.upcast_ref(), pos))
             }
         };
-        if view.tabs.len() > 1 {
-            let this = self.clone();
-            let new_tab = self
-                .command(&controls, "tab.new")
-                .ok_or("missing new tab action")?;
-            let source = content.downgrade();
-            content.append(&crate::tabs::strip(&view, new_tab, move |event| {
-                if source.upgrade().is_some_and(|w| w.is_mapped()) {
-                    this.dispatch(event);
-                }
-            })?);
-        }
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         if let (Some(chip), Some(doors)) = (&view.grove, &view.grove_home) {
             let offers = doors
@@ -1426,10 +1517,12 @@ impl Browser {
                         return;
                     };
                     let Some(app) = shown.get(action) else { return };
+                    let token = alder_ui::activation_token();
                     this.handoff(None, |cancelled| {
                         crate::projects::handoff(
                             live.home.clone(),
                             folder.clone(),
+                            token,
                             crate::projects::Choice {
                                 action: action.clone(),
                                 app: app.clone(),
@@ -1491,10 +1584,7 @@ impl Browser {
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         content.append(&foot);
         let side = self.sidebar(&controls);
-        let header = self.header(&controls);
-        if let Some(chip) = &view.grove {
-            show_grove_chip(&header, chip);
-        }
+        let header = self.chrome(&view, &controls, &content)?;
         let frame = widgets::app_window(Some(&side), &header, content.upcast_ref());
         frame.add_css_class("files");
         let keys = gtk::EventControllerKey::new();

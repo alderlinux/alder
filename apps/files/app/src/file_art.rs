@@ -24,14 +24,13 @@ fn class(tint: Tint) -> &'static str {
         .map_or("files-tint-grey", |(_, class, _)| class)
 }
 
-/// The colour rules for glyphs, list tiles and tags.
+/// The colour rules for glyphs and grid page tags.
 pub fn tint_css() -> String {
     TINTS
         .iter()
         .map(|(_, class, token)| {
             format!(
                 "image.files-kind.{class} {{ color: @alder-{token}; }}\n\
-                 image.files-entry-icon.{class} {{ background: alpha(@alder-{token}, 0.13); }}\n\
                  .files-grid .files-page .files-tag.{class} {{ background: @alder-{token}; }}\n"
             )
         })

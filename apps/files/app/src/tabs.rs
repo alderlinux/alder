@@ -1,4 +1,4 @@
-//! Header strip for the focused browser, below the kit path bar as in 15b.
+//! Folder tab strip merged into the top window chrome when multiple tabs are open.
 use std::rc::Rc;
 
 use alder_files_model::{BrowserView, Event};

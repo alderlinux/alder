@@ -9,7 +9,9 @@ use libadwaita::{gtk, prelude::*};
 fn name(entry: &EntryView, size: i32) -> gtk::Widget {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     if entry.kind == EntryKind::Folder {
-        row.append(&crate::grid::art(entry, size, false));
+        let icon = crate::grid::art(entry, size, false);
+        icon.set_valign(gtk::Align::Center);
+        row.append(&icon);
     } else {
         row.append(&crate::file_art::row(entry.key.name.as_str()));
     }
@@ -36,6 +38,34 @@ fn detail(value: &str, git: Option<Mark>) -> gtk::Widget {
     label.upcast()
 }
 
+fn find_label(widget: &gtk::Widget) -> Option<gtk::Label> {
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        return Some(label.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(found) = find_label(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
+}
+
+/// Aligns GTK `ColumnView` column header titles with their cell columns (`0.0` left, `0.5` centre,
+/// `1.0` right) so numeric and badge columns line up cleanly under their headings.
+pub fn align_column_headers(list: &gtk::ColumnView, alignments: &[f32]) {
+    let Some(header) = list.first_child() else {
+        return;
+    };
+    let titles = std::iter::successors(header.first_child(), |w| w.next_sibling());
+    for (title, &align) in titles.zip(alignments) {
+        if let Some(label) = find_label(&title) {
+            label.set_xalign(align);
+        }
+    }
+}
+
 pub fn list(
     selection: &gtk::SingleSelection,
     sort: Sort,
@@ -47,11 +77,13 @@ pub fn list(
 ) -> Result<gtk::ColumnView, String> {
     let list = gtk::ColumnView::new(Some(selection.clone()));
     list.add_css_class("files-list");
-    for (field, id, title, factory) in [
+    let mut alignments = Vec::with_capacity(4);
+    for (field, id, title, align, factory) in [
         (
             SortField::Name,
             "sort.name",
             "NAME",
+            0.0,
             crate::listing::factory(move |e| {
                 let row = name(e, size);
                 crate::grove_row::bind(&row, e, menu.as_ref());
@@ -63,6 +95,7 @@ pub fn list(
             SortField::Size,
             "sort.size",
             "SIZE",
+            1.0,
             crate::listing::factory(|e| {
                 detail(
                     &e.secondary.map(|s| s.to_string()).unwrap_or_default(),
@@ -74,6 +107,7 @@ pub fn list(
             SortField::Modified,
             "sort.modified",
             "MODIFIED",
+            1.0,
             crate::listing::factory(|e| detail(&e.modified.to_string(), e.git)),
         ),
     ] {
@@ -84,10 +118,15 @@ pub fn list(
         // indicator. Leave the comparison chain empty: FL3 supplies the order.
         column.set_sorter(Some(&gtk::MultiSorter::new()));
         list.append_column(&column);
+        alignments.push(align);
         if show_git && field == SortField::Name {
-            let badges =
-                crate::listing::factory(|entry| crate::project_row::badge(entry.git).upcast());
+            let badges = crate::listing::factory(|entry| {
+                let badge = crate::project_row::badge(entry.git);
+                badge.add_css_class("files-git-cell");
+                badge.upcast()
+            });
             list.append_column(&gtk::ColumnViewColumn::new(Some("GIT"), Some(badges)));
+            alignments.push(0.5);
         }
         if field == sort.field {
             let direction = if sort.descending {
@@ -98,6 +137,7 @@ pub fn list(
             list.sort_by_column(Some(&column), direction);
         }
     }
+    align_column_headers(&list, &alignments);
     let sorter = list
         .sorter()
         .and_downcast::<gtk::ColumnViewSorter>()

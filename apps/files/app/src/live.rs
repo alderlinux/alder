@@ -19,14 +19,74 @@ use alder_fileops::{
     Change, EntryKind, FsError, Path, Properties, Stamp, Subscription, Tree, Volume, Volumes, Watch,
 };
 use alder_fileops_gio::GioFs;
-use alder_files_model::{Listing, Places, RequestId};
-use groves_core::{fake::FakeGroves, port::Groves};
+use alder_files_model::{Grove, Listing, Places, RequestId};
+use groves_client::{BUS_NAME, GroveClient};
+use groves_core::{
+    fake::FakeGroves,
+    port::{Groves, PortError},
+};
 use libadwaita::{gio, glib};
 
-/// #440 replaces this factory with the session client. Never infer groves by
-/// scanning Home or display the recorded sample rows on the live desk.
-pub fn groves() -> Rc<dyn Groves> {
-    Rc::new(FakeGroves::unavailable())
+/// Live `groves-client` over the session bus, degrading cleanly to an unavailable port when
+/// there is no session bus. Never infers groves by scanning Home or shows sample rows.
+pub fn groves(home: &Path) -> Rc<dyn Groves> {
+    let roots = alder_files_model::groves::roots(home);
+    match GroveClient::connect(roots) {
+        Ok(client) => Rc::new(client),
+        Err(error) => {
+            tracing::debug!(%error, "Groves unavailable on the session bus");
+            Rc::new(FakeGroves::unavailable())
+        }
+    }
+}
+
+/// One snapshot of the session's groves; intended to run off the GTK main thread.
+/// An absent bus or stopped Groves daemon is `Ok(None)`, never an error.
+pub fn groves_snapshot(home: &Path) -> Result<Option<Vec<Grove>>, PortError> {
+    alder_files_model::groves::snapshot(groves(home).as_ref())
+}
+
+/// Watches `dev.alderlinux.Groves` signals (`GroveChanged`, `GroveRemoved`) and bus name
+/// appearance/disappearance (`NameOwnerChanged`) on the thread-default GLib main context.
+/// Returns `None` gracefully when there is no session bus.
+pub fn watch_groves(
+    home: &Path,
+    on_change: impl Fn() + 'static,
+) -> Option<groves_core::port::Subscription> {
+    let bus = match gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
+        Ok(bus) => bus,
+        Err(error) => {
+            tracing::debug!(%error, "session bus unavailable; not watching Groves");
+            return None;
+        }
+    };
+    let on_change: Rc<dyn Fn()> = Rc::new(on_change);
+    let client = GroveClient::with_connection(bus.clone(), alder_files_model::groves::roots(home));
+    let notify_signal = Rc::clone(&on_change);
+    let signals = client.watch(Box::new(move |_| notify_signal()));
+    let notify_owner = Rc::clone(&on_change);
+    let owner = bus.subscribe_to_signal(
+        Some("org.freedesktop.DBus"),
+        Some("org.freedesktop.DBus"),
+        Some("NameOwnerChanged"),
+        Some("/org/freedesktop/DBus"),
+        Some(BUS_NAME),
+        gio::DBusSignalFlags::NONE,
+        move |_| notify_owner(),
+    );
+    Some(Box::new((signals, owner)))
+}
+
+/// Builds a `GioLauncher` carrying an optional Wayland `xdg-activation` token minted on the GTK
+/// thread before handing off to a blocking worker.
+pub fn launcher(token: Option<String>) -> GioLauncher {
+    match token {
+        Some(token) => {
+            let slot = RefCell::new(Some(token));
+            GioLauncher::new(move || slot.borrow_mut().take())
+        }
+        None => GioLauncher::without_token(),
+    }
 }
 
 pub struct Live {
@@ -91,19 +151,14 @@ impl Live {
         &self,
         path: Path,
         stamp: Stamp,
+        token: Option<String>,
         cancelled: Arc<AtomicBool>,
     ) -> gio::JoinHandle<Result<(), String>> {
         let home = self.home.clone();
         gio::spawn_blocking(move || {
             let apps = GioApps::new(Dirs::from_environment());
-            activate(
-                &home,
-                &path,
-                stamp,
-                &apps,
-                &GioLauncher::without_token(),
-                &cancelled,
-            )
+            let launcher = launcher(token);
+            activate(&home, &path, stamp, &apps, &launcher, &cancelled)
         })
     }
 }
@@ -304,6 +359,29 @@ mod tests {
             }]
         );
         assert!(apps.requests().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn live_groves_and_launcher_degrade_cleanly_without_a_daemon() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let home = convert::path_of(dir.path()).ok_or("temporary folder")?;
+        // Without a running Groves daemon (or without a session bus), snapshot returns Ok(None)
+        // or the live bus's rows, never panicking or failing startup.
+        let snapshot = groves_snapshot(&home)?;
+        let _ = snapshot;
+        let _watch = watch_groves(&home, || {});
+        // A launcher carrying an activation token consumes cleanly on spawn.
+        let with_token = launcher(Some("alder-test-token".into()));
+        with_token.launch(&Launch::Spawn {
+            argv: vec!["true".into()],
+            cwd: Some(dir.path().to_path_buf()),
+        })?;
+        let without_token = launcher(None);
+        without_token.launch(&Launch::Spawn {
+            argv: vec!["true".into()],
+            cwd: Some(dir.path().to_path_buf()),
+        })?;
         Ok(())
     }
 }

@@ -299,6 +299,7 @@ dependencies = [
  "alder-ui",
  "alder-view",
  "gix",
+ "groves-client",
  "groves-core",
  "libadwaita",
  "tempfile",

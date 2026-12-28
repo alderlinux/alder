@@ -1,6 +1,6 @@
 //! Carry out a single, explicitly chosen grove door. No alternate host action.
 use alder_apps::open::{self, Launcher, Snapshot, Step};
-use alder_apps_gio::{Dirs, GioApps, GioLauncher};
+use alder_apps_gio::{Dirs, GioApps};
 use alder_fileops::{EntryKind, Path, Tree};
 use alder_fileops_gio::GioFs;
 use alder_files_model::doors::{Doors, Pick};
@@ -22,13 +22,10 @@ pub struct Choice {
 }
 
 impl Choice {
-    pub fn live(self) -> Result<(), String> {
-        self.run(
-            &GioFs::new(),
-            crate::live::groves().as_ref(),
-            catalogue,
-            &GioLauncher::without_token(),
-        )
+    pub fn live(self, home: &Path, token: Option<String>) -> Result<(), String> {
+        let service = crate::live::groves(home);
+        let launcher = crate::live::launcher(token);
+        self.run(&GioFs::new(), service.as_ref(), catalogue, &launcher)
     }
 
     fn check_folder(&self, tree: &dyn Tree) -> Result<(), String> {

@@ -34,11 +34,17 @@ impl Style {
         let sidebar = app("sidebar-width")? + 2.0 * app("sidebar-pad")?;
         let width = sidebar + 2.0 * inset + tile * f32::from(alder_files_model::controls::COLUMNS);
         let height = app("header-height")? + tile * 4.0 + app("pathbar-height")?;
-        let list_icon = app("pathbar-crumb-height")?;
+        let list_icon = app("mono")?;
+        let nav_height = app("pathbar-height")? + space("3")?;
         let css = format!(
             r#"
-        .files button.alder-row:disabled, .files button.alder-row:disabled * {{ filter: none; opacity: 1; color: @alder-ink-3; }}
-        .files .alder-tabs {{ padding: 0 {gap}px {half}px; }}
+        .files button.alder-row:disabled, .files button.alder-row:disabled label:not(.alder-mono), .files button.alder-row:disabled image {{ filter: none; opacity: 1; color: @alder-ink-3; }}
+        .files .files-tabbar {{ min-height: {tabbar_height}px; padding: {half}px {header_end}px 0 {gap}px; background: @alder-paper-sunken; border-bottom: {line}px solid @alder-hairline; }}
+        .files .files-tabbar .alder-tabs {{ padding: 0; }}
+        .files .files-tabbar .alder-tab {{ border-radius: {control}px {control}px 0 0; padding: 0 {half}px; margin-right: {half}px; }}
+        .files .files-tabbar .alder-tab.current {{ background: @alder-paper; box-shadow: inset 0 {accent_line}px 0 @alder-accent, inset {line}px 0 0 @alder-hairline, inset -{line}px 0 0 @alder-hairline; }}
+        .files .files-tabbar .alder-wcs {{ margin-bottom: {half}px; }}
+        .files .files-nav {{ min-height: {nav_height}px; background: @alder-paper; }}
         .files .files-caption, .files .files-foot {{ padding: 0 {inset}px; }}
         .files .files-caption {{ min-height: {header}px; }}
         .files .files-heading {{ font-size: {caption}px; font-weight: bold; color: @alder-ink-3; }}
@@ -51,8 +57,8 @@ impl Style {
         .files .files-trash-buttons button {{ margin-left: {gap}px; }}
         .files .files-trash-chip {{ margin-right: {gap}px; }}
         .files separator {{ background: @alder-hairline; }}
-        .files .files-project {{ margin: {pad}px {pad}px 0; padding: {pad_v}px; border: {line}px solid @alder-hairline; border-radius: {card}px; background: @alder-paper-raised; }}
-        .files .files-project-icon {{ padding: {gap}px; margin-right: {pad_v}px; color: @alder-ink-2; background: @alder-fill-1; border-radius: {chip}px; }}
+        .files .files-project {{ margin: 0; padding: {pad_v}px {pad}px; border: none; border-bottom: {line}px solid @alder-hairline; border-radius: 0; background: @alder-paper-raised; }}
+        .files .files-project-icon {{ padding: {gap}px; margin-right: {pad_v}px; color: @alder-accent-text; background: @alder-accent-soft; border-radius: {control}px; }}
         .files .files-grove-title {{ margin-bottom: {half}px; }}
         .files .files-grove-title .alder-chip, .files .files-project > .alder-btn {{ margin-right: {gap}px; }}
         .files .files-project-name {{ font-weight: bold; }}
@@ -66,23 +72,21 @@ impl Style {
         .files .files-badge.problem {{ color: @alder-danger-text; background: @alder-danger-soft; }}
         .files .files-ignored, .files .files-ignored label {{ color: @alder-ink-3; }}
         .files .files-ignored image {{ filter: grayscale(1); }}
-        columnview.files-list {{ margin: {pad}px; background: @alder-paper; color: @alder-ink; }}
-        .files-list header, .files-list header * {{ opacity: 1; filter: none; font-size: {caption}px; color: @alder-ink-2; }}
-        .files-list header button {{ min-height: {head_height}px; padding: 0 {pad_v}px; background: @alder-paper; }}
-        .files-list header button:first-child {{ padding-left: {name_inset}px; }}
+        columnview.files-list {{ margin: 0; background: @alder-paper; color: @alder-ink; }}
+        .files-list header {{ padding: 0 {row_inset}px; border-bottom: {line}px solid @alder-hairline; background: @alder-paper; }}
+        .files-list header, .files-list header * {{ opacity: 1; filter: none; font-size: {caption}px; font-weight: 600; color: @alder-ink-3; }}
+        .files-list header button {{ min-height: {head_height}px; padding: 0 {row_inset}px; background: @alder-paper; }}
         .files-list header button:hover {{ background: @alder-fill-1; }}
-        .files-list listview {{ background: @alder-paper; }}
-        .files-list row {{ min-height: {row_height}px; background: @alder-paper-raised; color: @alder-ink; padding: 0; }}
-        .files-list row:first-child {{ border-radius: {card}px {card}px 0 0; }}
-        .files-list row:last-child {{ border-radius: 0 0 {card}px {card}px; }}
-        .files-list row + row {{ border-top: {line}px solid @alder-hairline; }}
-        .files-list cell {{ padding: 0 {pad_v}px; }}
-        .files-list .files-entry-icon {{ min-width: {list_icon}px; min-height: {list_icon}px; color: @alder-ink-2; background: @alder-fill-1; border-radius: {chip}px; }}
-        .files-list .files-entry-name {{ margin-left: {pad_v}px; }}
+        .files-list listview {{ background: @alder-paper; padding: {half}px {row_inset}px; }}
+        .files-list row {{ min-height: {row_height}px; background: transparent; color: @alder-ink; padding: 0; border-radius: {control}px; margin: {line}px 0; }}
+        .files-list cell {{ padding: 0 {row_inset}px; }}
+        .files-list .files-entry-icon {{ min-width: {list_icon}px; min-height: {list_icon}px; color: @alder-ink-2; background: transparent; }}
+        .files-list .files-entry-name {{ margin-left: {row_inset}px; }}
+        .files-list .files-git-cell {{ min-width: {git_col}px; }}
         .files-list .files-detail {{ min-width: {column}px; color: @alder-ink-2; font-size: {small}px; font-variant-numeric: tabular-nums; }}
         .files-list row:hover {{ background: @alder-fill-1; }}
-        .files-list row:selected {{ background: @alder-accent-soft; }}
-        .files-list row:selected .files-entry-name {{ color: @alder-accent-text; font-weight: bold; }}
+        .files-list row:selected {{ background: @alder-accent-soft; box-shadow: inset {rail}px 0 0 @alder-accent; }}
+        .files-list row:selected .files-entry-name {{ color: @alder-ink; font-weight: 600; }}
         gridview.files-grid {{ background: @alder-paper; color: @alder-ink; padding: 0 {pad}px; }}
         gridview.files-grid > child {{ background: transparent; color: @alder-ink; padding: {half}px {gap}px; }}
         .files-grid .files-tile {{ padding: {pad_v}px {half}px; border-radius: {card}px; }}
@@ -100,11 +104,17 @@ impl Style {
         {tints}
         .files .files-star {{ background: @alder-paper-raised; color: @alder-warn; padding: {line}px; border-radius: {pill}px; }}
         "#,
+            tabbar_height = space("10")?,
+            header_end = app("header-pad-end")?,
+            accent_line = app("stack-stroke")?,
+            nav_height = nav_height,
             header = app("header-height")?,
             head_height = app("table-head-height")?,
             row_height = space("10")?,
+            row_inset = app("row-pad")?,
+            rail = app("ring-stroke")?,
+            git_col = app("header-height")?,
             column = app("usage-col-width")?,
-            name_inset = app("table-pad-start")? + list_icon + space("3")?,
             caption = tokens.type_size("caption"),
             small = tokens.type_size("small"),
             foot = app("pathbar-height")?,
@@ -114,6 +124,7 @@ impl Style {
             half = space("1")?,
             line = app("row-gap")?,
             card = tokens.radius("card"),
+            control = tokens.radius("control"),
             chip = tokens.radius("chip"),
             pill = tokens.radius("pill"),
             page_width = app("file-page-width")?,
@@ -151,5 +162,43 @@ impl Style {
             &provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v4_craft_selectors_are_token_driven_and_drop_grey_boxes_and_gridlines() -> Result<(), String>
+    {
+        let style = Style::load()?;
+        assert!(style.css.contains(".files .files-tabbar"));
+        assert!(
+            style
+                .css
+                .contains(".files .files-tabbar .alder-tab.current")
+        );
+        assert!(style.css.contains(".files .files-nav"));
+        // Flat top-ruled project strip, no boxed card cage.
+        assert!(style.css.contains(".files .files-project { margin: 0;"));
+        assert!(style.css.contains("border-radius: 0;"));
+        // No grey square behind folder/file icons in list view.
+        assert!(
+            style
+                .css
+                .contains(".files-list .files-entry-icon { min-width: 18px; min-height: 18px; color: @alder-ink-2; background: transparent; }")
+        );
+        // No inter-row horizontal gridlines; Strop 3px copper left selection rail.
+        assert!(!style.css.contains(".files-list row + row"));
+        assert!(!style.css.contains("header button:first-child"));
+        assert!(
+            style
+                .css
+                .contains(".files-list row:selected { background: @alder-accent-soft; box-shadow: inset 3px 0 0 @alder-accent; }")
+        );
+        // Disabled sidebar rows must not clobber WCAG-AA grove monogram ink.
+        assert!(style.css.contains("label:not(.alder-mono)"));
+        Ok(())
     }
 }

@@ -130,6 +130,7 @@ fn list(rows: &[RowView], icon: i32) -> (gtk::ColumnView, gtk::MultiSelection) {
         column.set_expand(expand);
         view.append_column(&column);
     }
+    crate::list::align_column_headers(&view, &[0.0, 0.0, 1.0, 1.0]);
     (view, selection)
 }
 

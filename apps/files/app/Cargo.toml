@@ -27,6 +27,7 @@ alder-apps-gio = { path = "../../../crates/alder-apps-gio" }
 alder-command = { path = "../../../crates/alder-command" }
 alder-fileops = { path = "../../../crates/alder-fileops" }
 alder-fileops-gio = { path = "../../../crates/alder-fileops-gio" }
+groves-client = { path = "../../../crates/groves-client" }
 groves-core = { path = "../../../crates/groves-core" }
 alder-tokens = { path = "../../../crates/alder-tokens" }
 alder-view = { path = "../../../crates/alder-view" }

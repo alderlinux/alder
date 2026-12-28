@@ -10,7 +10,7 @@ use alder_apps::{
     Apps,
     open::{self, Launcher, Snapshot},
 };
-use alder_apps_gio::{Dirs, GioApps, GioLauncher};
+use alder_apps_gio::{Dirs, GioApps};
 use alder_config::{ConfigStore, Subscription};
 use alder_fileops::{EntryKind, Path, Tree};
 use alder_fileops_gio::GioFs;
@@ -19,6 +19,7 @@ use alder_files_model::{
     project::{self, FILES, GIT_SHOW, GitStatus, Project},
 };
 use alder_view::ActionId;
+use groves_core::port::Groves;
 use libadwaita::gio;
 
 use crate::{git::Scan, live::groves};
@@ -62,6 +63,13 @@ impl Projects {
         }
         self.pending = current.is_some();
         self.current = current;
+    }
+
+    /// Re-evaluates the current folder's project handoffs (for example when a grove starts or stops).
+    pub fn refresh(&mut self) {
+        if self.current.is_some() {
+            self.listing(self.current.clone());
+        }
     }
 
     pub fn poll(&mut self, home: &Path) -> Option<Event> {
@@ -119,7 +127,7 @@ impl Projects {
                         tracing::warn!(%error, "cannot list project handoffs");
                         Snapshot::default()
                     });
-                    let places = groves().list().unwrap_or_default();
+                    let places = groves(&home).list().unwrap_or_default();
                     project::project(
                         checkout,
                         &project::offers(&home, &path, &snapshot, &places),
@@ -140,16 +148,17 @@ pub struct Choice {
     pub cancelled: Arc<AtomicBool>,
 }
 
-pub fn handoff(home: Path, folder: Path, choice: Choice) -> gio::JoinHandle<Result<(), String>> {
+pub fn handoff(
+    home: Path,
+    folder: Path,
+    token: Option<String>,
+    choice: Choice,
+) -> gio::JoinHandle<Result<(), String>> {
     gio::spawn_blocking(move || {
         let apps = GioApps::new(Dirs::from_environment());
-        activate(
-            &home,
-            &folder,
-            &choice,
-            &apps,
-            &GioLauncher::without_token(),
-        )
+        let service = groves(&home);
+        let launcher = crate::live::launcher(token);
+        activate(&home, &folder, &choice, &apps, service.as_ref(), &launcher)
     })
 }
 
@@ -158,9 +167,9 @@ fn activate(
     folder: &Path,
     choice: &Choice,
     apps: &dyn Apps,
+    service: &dyn Groves,
     launcher: &dyn Launcher,
 ) -> Result<(), String> {
-    let service = groves();
     let plan = || {
         let snapshot = Snapshot::read(apps, &[]).map_err(|e| e.to_string())?;
         let places = service.list().unwrap_or_default();
@@ -176,7 +185,7 @@ fn activate(
         }
         open::plan(&offer, &snapshot, &places).map_err(|e| e.to_string())
     };
-    crate::grove::run_checked(plan()?, plan, &choice.cancelled, service.as_ref(), launcher)
+    crate::grove::run_checked(plan()?, plan, &choice.cancelled, service, launcher)
 }
 
 #[cfg(test)]
@@ -244,24 +253,94 @@ mod tests {
             .first()
             .and_then(open::Offer::action)
             .ok_or("missing offer")?;
+        let service = groves_core::fake::FakeGroves::unavailable();
         let launcher = FakeLauncher::new();
         let mut choice = Choice {
             action: action.id,
             app: alder_domain::AppId::new("org.example.Replaced"),
             cancelled: Arc::default(),
         };
-        assert!(activate(&home, &folder, &choice, &apps, &launcher).is_err());
+        assert!(activate(&home, &folder, &choice, &apps, &service, &launcher).is_err());
         choice.app = alder_domain::AppId::new("org.example.Code");
         choice.cancelled.store(true, Ordering::Release);
-        assert!(activate(&home, &folder, &choice, &apps, &launcher).is_err());
+        assert!(activate(&home, &folder, &choice, &apps, &service, &launcher).is_err());
         choice.cancelled.store(false, Ordering::Release);
-        assert!(activate(&home, &folder, &choice, &FakeApps::default(), &launcher).is_err());
+        assert!(
+            activate(
+                &home,
+                &folder,
+                &choice,
+                &FakeApps::default(),
+                &service,
+                &launcher
+            )
+            .is_err()
+        );
         assert!(launcher.launched().is_empty());
-        activate(&home, &folder, &choice, &apps, &launcher)?;
+        activate(&home, &folder, &choice, &apps, &service, &launcher)?;
         std::fs::remove_dir(&path)?;
-        assert!(activate(&home, &folder, &choice, &apps, &launcher).is_err());
+        assert!(activate(&home, &folder, &choice, &apps, &service, &launcher).is_err());
         assert!(
             matches!(launcher.launched().as_slice(), [Launch::OpenWith {paths, ..}] if paths == &[path])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn grove_project_handoff_starts_stopped_grove_before_launching_door() -> TestResult {
+        use alder_apps::door::{Door, Place};
+        use groves_core::{
+            fake::{FakeGroves, Request},
+            port::Row,
+        };
+
+        let temp = tempfile::tempdir()?;
+        let home = convert::path_of(temp.path()).ok_or("temporary home")?;
+        let grove_root = temp.path().join("Groves");
+        let repo = grove_root.join("rust/alder");
+        std::fs::create_dir_all(&repo)?;
+        let folder = convert::path_of(&repo).ok_or("repo folder")?;
+        let service = FakeGroves::new(
+            &grove_root,
+            &[Row {
+                name: "rust".into(),
+                image: "fedora:45".into(),
+                state: "stopped".into(),
+                updates: -1,
+                is_default: false,
+            }],
+        );
+        let places = service.list()?;
+        let apps = FakeApps::new(&Fixture {
+            entries: vec![
+                parse_entry(
+                    "dev.alderlinux.Terminal",
+                    "[Desktop Entry]\nType=Application\nName=Terminal\nExec=alder-terminal\n",
+                )
+                .ok_or("terminal app")?,
+            ],
+            ..Fixture::default()
+        });
+        let snapshot = Snapshot::read(&apps, &[])?;
+        let offers = project::offers(&home, &folder, &snapshot, &places);
+        let offer = offers.first().ok_or("missing grove terminal offer")?;
+        let action = offer.action().ok_or("missing action")?;
+        let app = project::resolved(offer, &snapshot).ok_or("missing app")?;
+        let launcher = FakeLauncher::new();
+        let choice = Choice {
+            action: action.id,
+            app,
+            cancelled: Arc::default(),
+        };
+        activate(&home, &folder, &choice, &apps, &service, &launcher)?;
+        let rust = alder_fileops::GroveName::parse("rust").map_err(|e| e.to_string())?;
+        assert_eq!(service.requests(), [Request::Start(rust.clone())]);
+        assert_eq!(
+            launcher.launched(),
+            [Launch::Door(Door::Terminal {
+                place: Place::Grove(rust),
+                folder: Some(repo),
+            })]
         );
         Ok(())
     }
