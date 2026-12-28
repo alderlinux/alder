@@ -18,6 +18,8 @@ mod preview;
 mod sound;
 mod sound_page;
 mod style;
+mod updates;
+mod updates_page;
 mod window;
 
 use std::ffi::OsString;

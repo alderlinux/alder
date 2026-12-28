@@ -18,6 +18,7 @@ use libadwaita::gtk::prelude::*;
 
 use crate::power_page;
 use crate::sound_page;
+use crate::updates_page;
 
 /// Hands an event to the app.
 pub type Send = Rc<dyn Fn(Event)>;
@@ -45,6 +46,7 @@ pub fn content(
             return (widget, Some(live));
         }
         Body::Power(page) => power_page::build(page, tokens, send),
+        Body::Updates(page) => updates_page::build(page, tokens, send),
         Body::Empty(empty) => widgets::empty_state(empty, |_| {}),
     };
     (widget, None)

@@ -8,7 +8,12 @@ use crate::*;
 fn page(state: &State) -> Appearance {
     match view(state).unwrap().body {
         Body::Appearance(page) => *page,
-        Body::Sound(_) | Body::Power(_) | Body::About(_) | Body::Elsewhere(_) | Body::Empty(_) => {
+        Body::Sound(_)
+        | Body::Power(_)
+        | Body::Updates(_)
+        | Body::About(_)
+        | Body::Elsewhere(_)
+        | Body::Empty(_) => {
             panic!("not the Appearance page")
         }
     }
@@ -543,7 +548,6 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
             Page::Printers,
             Page::DeskAndTaskbar,
             Page::Backup,
-            Page::SystemUpdates,
             Page::Firmware
         ],
         "a page leaves this list when it is written or KDE's module is in the image"
@@ -554,7 +558,11 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
         match (page.home(), view(&state).unwrap().body) {
             (
                 Home::Written,
-                Body::Appearance(_) | Body::Sound(_) | Body::Power(_) | Body::About(_),
+                Body::Appearance(_)
+                | Body::Sound(_)
+                | Body::Power(_)
+                | Body::Updates(_)
+                | Body::About(_),
             ) => {
                 assert_eq!(command, Command::None, "{page:?}");
             }
@@ -638,4 +646,40 @@ fn about_reads_the_machine_each_time_it_is_shown() {
         facts,
         ["Test laptop", "12 cores", "32 GB", "512 GB, 212 GB free"]
     );
+}
+
+#[test]
+fn updates_door_and_fixtures_show_system_updates_page() {
+    let args: Vec<std::ffi::OsString> = ["--page", "updates"]
+        .into_iter()
+        .map(std::ffi::OsString::from)
+        .collect();
+    let event = door::read(&args).unwrap();
+    assert_eq!(event, Event::Select(Page::SystemUpdates));
+    let (state, command) = step(fixtures::appearance_light(), event);
+    assert_eq!(state.page(), Page::SystemUpdates);
+    assert_eq!(command, Command::Updates(updates::UpdatesCommand::Refresh));
+    assert!(matches!(view(&state).unwrap().body, Body::Updates(_)));
+
+    let ready = view(&fixtures::updates_ready_dark()).unwrap();
+    assert_eq!(ready.title.as_str(), "System Updates");
+    assert!(matches!(ready.body, Body::Updates(_)));
+    let badge = ready
+        .sidebar
+        .sections()
+        .iter()
+        .flat_map(|s| &s.rows)
+        .find(|r| r.id.as_str() == "updates")
+        .map(|r| &r.trailing);
+    assert_eq!(badge, Some(&Trailing::Count(1)));
+
+    let current = view(&fixtures::updates_up_to_date()).unwrap();
+    let badge = current
+        .sidebar
+        .sections()
+        .iter()
+        .flat_map(|s| &s.rows)
+        .find(|r| r.id.as_str() == "updates")
+        .map(|r| &r.trailing);
+    assert_eq!(badge, Some(&Trailing::None));
 }
