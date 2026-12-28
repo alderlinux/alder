@@ -161,9 +161,9 @@ jobs:
       - run: node tools/build-icon-theme.mjs --self-check
       - run: node tools/build-icon-theme.mjs --check
 
-  # Tiers, layers and every error-level finding held by tauten-baseline.json,
-  # which can only shrink. Pinned cargo-tauten 0.12.0 release (v0.12.0 commit,
-  # pinned in tauten-gate.sh); the Clippy pass needs Rust 1.98.0.
+  # Tauten 2.0.3 MIR/TyCtxt effect budgets, protocol & boundary checks against
+  # tauten.v2.toml (pinned prebuilt v2.0.3 tarball in tauten-gate.sh; driver
+  # runs on Charon's pinned nightly-2026-09-17 in isolated target/tauten-v2).
   tauten:
     needs: plan
     if: needs.plan.outputs.rust == 'true'
@@ -173,13 +173,13 @@ jobs:
       - name: System libraries and tools
         run: dnf -y --setopt=minrate=256k --setopt=timeout=15 install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel rustup curl
       - uses: actions/checkout@v7
-      - name: Rust 1.98.0 with Clippy
+      - name: Pinned nightly-2026-09-17 for tauten-driver
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           rustup-init -y --default-toolchain none --profile minimal
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          "$HOME/.cargo/bin/rustup" toolchain install 1.98.0 --profile minimal --component clippy
-          "$HOME/.cargo/bin/rustup" default 1.98.0
+          "$HOME/.cargo/bin/rustup" toolchain install nightly-2026-09-17 --profile minimal --component rustc-dev llvm-tools
+          "$HOME/.cargo/bin/rustup" default nightly-2026-09-17
       - uses: Swatinem/rust-cache@v2
       - name: cargo tauten check
         run: .github/scripts/tauten-gate.sh

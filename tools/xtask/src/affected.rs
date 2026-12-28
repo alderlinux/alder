@@ -25,7 +25,7 @@ const GLOBAL: &[&str] = &[
     ".cargo/",
     ".github/workflows/ci.yml",
     ".github/scripts/",
-    "tauten-baseline.json",
+    "tauten.v2.toml",
 ];
 /// Paths outside every crate that some crates read at build or test time.
 const EXTRA: &[(&str, &[&str])] = &[

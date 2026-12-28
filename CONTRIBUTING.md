@@ -41,11 +41,11 @@ With the toolchain that `rust-toolchain.toml` pins (Rust 1.98.0):
 ```sh
 cargo fmt --check
 cargo test --workspace
-cargo tauten check      # cargo +1.98.0 install --locked --git https://github.com/tauten-dev/tauten --tag v0.12.0 cargo-tauten
+cargo tauten check      # tauten 2.0.3 (prebuilt release tarball or ghcr.io/tauten-dev/tauten-cli:v2.0.3)
 cargo deny check        # cargo install --locked cargo-deny
 ```
 
-`cargo tauten check` compares against `tauten-baseline.json`, which only shrinks. If your change removes an accepted finding, shrink the baseline in the same change (`cargo tauten baseline`); never grow it to make a check pass.
+`cargo tauten check` extracts MIR Fact Graphs into `target/tauten-v2` and checks every crate's effect budget and protocol/boundary rules against `tauten.v2.toml`. Never widen a pure (`effects = []`) crate's budget to make a check pass; shrink budgets as code moves to the edge.
 
 For the image:
 

@@ -133,7 +133,7 @@ Core code that needs the world takes a capability as a parameter (`&dyn Clock`, 
 | Check | Where | What fails it |
 | --- | --- | --- |
 | `cargo fmt --check`, `cargo test --workspace` | CI `basics` | The usual. |
-| `cargo tauten check` | CI `tauten`, [script](../.github/scripts/tauten-gate.sh) | A finding `tauten-baseline.json` does not accept; a crate left unchecked. The baseline only shrinks. |
+| `cargo tauten check` | CI `tauten`, [script](../.github/scripts/tauten-gate.sh) | Any tauten 2.0.3 MIR effect budget (`TAU-E001`), protocol (`TAU-R006`, `TAU-A008`, `TAU-U003`, `TAU-S050`/`S051`), persisted shape (`TAU-P001`), or component boundary (`TAU-M002`) violation against `tauten.v2.toml`. |
 | `cargo xtask graph` (and `--self-check`) | CI `basics`, `rings.toml` | Any ring finding R1 to R7 on the workspace's resolved dependencies, or a planted violation the detector misses. Blocking. |
 | `cargo xtask spawn --deny` | CI `basics`, `rings.toml` `[spawn]` | `std::process::Command` in a crate the `[spawn]` table does not list with its reason (#636). Blocking. |
 | `cargo xtask logging --deny` | CI `basics`, [`print-allowed.toml`](../tools/xtask/print-allowed.toml) | `println!`, `eprintln!` or `dbg!` outside the listed command-line entry points (#474). Blocking. |
@@ -147,9 +147,9 @@ Core code that needs the world takes a capability as a parameter (`&dyn Clock`, 
 | Design parity | Added in Phase 0 with the first GTK surface | A shell surface that drifts from its mockup ([design parity](design-parity.md)). |
 | Budgets | Measured on reference hardware at each milestone | A latency, frame or idle budget missed ([polish programme](rfcs/2026-12-10-polish-programme.md)). |
 
-### The baseline today
+### Tauten 2.0.3 effect budgets (`tauten.v2.toml`)
 
-The two seeded crates were written before the profile was adopted. `tauten-baseline.json` accepts 1 finding (one `panic!` in `alder-tokens::Palette::get`). It was 16 when the profile was adopted; reading the v3.1 tokens removed one, the Phase 0 window model removed the one in `alder-shell-model`, and migrating to Tauten 0.12.0 moved `TAU-N001`, `TAU-N002` and `TAU-P003` to `kernel` crates only (removing 13 findings from `alder-tokens`). Clearing the remaining site is a Phase 0 issue (#76). The window model's decisions have since moved into `alder-kernel`, which has no baseline entry (#77).
+Alder migrated from tauten 0.12.0 (Clippy note-scraping + `tauten-baseline.json`) to **tauten 2.0.3** (`tauten-driver` MIR/`TyCtxt` Fact Graph extraction + Lean-proved `tauten-analyzer-kernel`). Today **26 workspace crates**—every kernel, every app/shell model, and every pure domain/core crate—are compiler-verified pure (`effects = []`) in `tauten.v2.toml`, and `cargo tauten audit` reports zero `unsafe` in any kernel/model/core crate and zero `extern "C"` unwind hazards. Removing the remaining `panic!` in `alder-tokens::Palette::get` stays tracked in #76, and clearing the pre-existing detached `JoinHandle` drops (`TAU-A020`) will let `[protocol] deny_join_handle_drop` flip to `true`.
 
 ### What the profile does not cover
 

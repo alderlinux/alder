@@ -46,8 +46,8 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # docs/engineering.md and RFC 2026-12-10-engineering-discipline.
 [workspace.metadata.tauten]
 layers = ["kernel", "domain", "model", "adapter", "ui", "app", "tools"]
-image = "ghcr.io/tauten-dev/tauten:0.12.0"
-image-lite = "ghcr.io/tauten-dev/tauten:0.12.0-lite"
+image = "ghcr.io/tauten-dev/tauten-lean:v2.0.3"
+image-lite = "ghcr.io/tauten-dev/tauten-cli:v2.0.3"
 
 [profile.release]
 debug = false

@@ -1,17 +1,20 @@
 #!/bin/sh
-# The Tauten gate: the full `cargo tauten check` (structure plus the Clippy
-# pass) against tauten-baseline.json. Any error-level finding the baseline
-# does not accept fails, so the count can only fall. A crate Tauten reports
-# unchecked fails the run (a silently partial run is not a pass).
+# The Tauten 2.0 gate: compiler-resolved MIR/TyCtxt Fact Graph extraction
+# (`tauten-driver` on nightly-2026-09-17 in isolated `target/tauten-v2`) plus
+# Lean-proved effect budget and Sovel protocol/boundary checks against
+# `tauten.v2.toml` (`TAU-E001`, `TAU-R006`, `TAU-A020`, `TAU-A008`, `TAU-U003`,
+# `TAU-S050`, `TAU-S051`, `TAU-P001`, `TAU-M001..M003`).
 #
 # usage: tauten-gate.sh [CARGO_TAUTEN]
-# Without an argument it builds the pinned release commit (tag v0.12.0) with
-# `cargo install --locked` into a temporary root.
+# Without an argument it downloads and SHA-256-verifies the pinned release
+# tarball for tag v2.0.3 (`cargo-tauten` + `tauten-driver`) into a temp dir.
 set -eu
-version=0.12.0
-# Commit of tag v0.12.0 on tauten-dev/tauten. Switch back to the static
-# x86_64-unknown-linux-musl release tarball + SHA-256 once v0.12.0 publishes.
-rev=c2c08a861e7776fc9554cc2871c6d3fcbf634842
+version=2.0.3
+toolchain=nightly-2026-09-17
+tarball="tauten-v${version}-x86_64-unknown-linux-gnu.tar.gz"
+url="https://github.com/tauten-dev/tauten/releases/download/v${version}/${tarball}"
+sha256="faada2a8f54c38ae881e1088c406b9b74a811e6976a775c7aaf8a28fff5af397"
+
 root=$(cd "$(dirname "$0")/../.." && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
@@ -19,40 +22,27 @@ trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 if [ "$#" -ge 1 ]; then
     tauten=$1
 else
-    cargo install --locked --root "$scratch/cargo" \
-        --git https://github.com/tauten-dev/tauten --rev "$rev" cargo-tauten
-    tauten="$scratch/cargo/bin/cargo-tauten"
+    curl -fsSL -o "$scratch/$tarball" "$url"
+    printf '%s  %s\n' "$sha256" "$scratch/$tarball" | sha256sum -c -
+    tar -xzf "$scratch/$tarball" -C "$scratch"
+    tauten="$scratch/cargo-tauten"
 fi
-installed=$("$tauten" tauten --version)
+
+# Ensure `tauten-driver` can locate `librustc_driver-*.so` from the pinned
+# nightly sysroot when invoked via rustup (if LD_LIBRARY_PATH was not pre-set).
+if [ -z "${LD_LIBRARY_PATH:-}" ] && command -v rustc >/dev/null 2>&1; then
+    if sysroot=$(rustc "+$toolchain" --print sysroot 2>/dev/null); then
+        export LD_LIBRARY_PATH="$sysroot/lib"
+    fi
+fi
+
+installed=$("$tauten" --version)
 printf '%s\n' "$installed"
 case "$installed" in
     "cargo-tauten $version"*) ;;
     *) echo "expected cargo-tauten $version, got: $installed" >&2; exit 1 ;;
 esac
 
-status=0
-(cd "$root" && "$tauten" tauten check) >"$scratch/out" 2>&1 || status=$?
-tail -n 25 "$scratch/out"
-
-failed=0
-# Growth fails. A stale entry (TAU-R001: the baseline accepts more than
-# exists, because a change removed sites) is reported, not failed, so that
-# parallel pull requests do not all rewrite the same file. The baseline is
-# tightened on main with `cargo tauten baseline`.
-if [ "$status" -ne 0 ]; then
-    if grep -E '^error\[' "$scratch/out" | grep -qv '^error\[TAU-R001\]'; then
-        grep -E '^error\[' "$scratch/out" | grep -v '^error\[TAU-R001\]' >&2
-        echo "tauten check failed (exit $status): a finding the baseline does not accept" >&2
-        failed=1
-    elif [ "$status" -gt 1 ]; then
-        echo "tauten could not run (exit $status)" >&2
-        failed=1
-    else
-        echo "note: the baseline has stale entries (TAU-R001); tighten it with cargo tauten baseline" >&2
-    fi
-fi
-if grep -qi "unchecked" "$scratch/out"; then
-    echo "tauten left a crate unchecked" >&2
-    failed=1
-fi
-exit "$failed"
+cd "$root"
+"$tauten" check
+"$tauten" audit --no-extract

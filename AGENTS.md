@@ -126,12 +126,13 @@ an RFC.
   [docs/verification.md](docs/verification.md). Say exactly what was proved,
   what was tested and what was not run; never round up.
 - **`cargo tauten check` passes before you report a task done.**
-  `tauten-baseline.json` holds today's accepted findings and only shrinks. Fix
-  the site; do not grow the baseline. No `unwrap` or `expect` in production
-  code, and no unchecked indexing, lossy casts or unchecked arithmetic in
-  `kernel` crates (`overflow-checks = true` stays on workspace-wide).
-  Exceptions are `#[expect(lint, reason = "...")]` on the smallest item, and
-  never in a kernel crate.
+  `tauten.v2.toml` locks every pure crate to `effects = []` and bounds each
+  crate's MIR effect footprint (enforced by Lean-proved `tauten-analyzer-kernel`
+  in tauten 2.0.3). Fix the site; do not widen a pure crate's budget. No
+  `unwrap` or `expect` in production code, and no unchecked indexing, lossy
+  casts or unchecked arithmetic in `kernel` crates (`overflow-checks = true`
+  stays on workspace-wide). Exceptions are `#[expect(lint, reason = "...")]` on
+  the smallest item, and never in a kernel crate.
 - **Supply chain.** `cargo deny check` passes. A new dependency, git source or
   licence is a reviewed change to `deny.toml` with the reason. rustls only.
 - **Pinned upstreams.** The Plasma and GTK versions in the image move on a
@@ -144,7 +145,7 @@ an RFC.
 ```sh
 cargo fmt --check
 cargo test --workspace
-cargo tauten check                  # needs cargo-tauten 0.12.0 and Rust 1.98.0 (rust-toolchain.toml)
+cargo tauten check                  # tauten 2.0.3 (tauten.v2.toml; uses isolated target/tauten-v2 on nightly-2026-09-17)
 cargo deny check
 cargo xtask graph                   # the ring rules; any finding fails
 cargo xtask spawn --deny            # only [spawn] crates start a process

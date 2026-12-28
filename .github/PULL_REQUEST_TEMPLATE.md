@@ -10,7 +10,7 @@ Refs #
 <!-- Commands and their results, test names, a VM run, a screenshot next to the mockup. Say plainly what was NOT run. -->
 
 - [ ] `cargo fmt --check`, `cargo test --workspace`
-- [ ] `cargo tauten check` (the baseline did not grow)
+- [ ] `cargo tauten check` (pure crate effect budgets in `tauten.v2.toml` clean)
 - [ ] `cargo deny check`
 - [ ] Image changes: `bootc container lint` passes; booted in a VM: yes / no
 - [ ] Surface with a mockup: parity points checked ([docs/design-parity.md](../blob/main/docs/design-parity.md)); screenshot attached

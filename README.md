@@ -97,7 +97,7 @@ Related repository:
 
 ```sh
 cargo test --workspace             # model and token tests
-cargo tauten check                 # the strictness profile, against tauten-baseline.json
+cargo tauten check                 # tauten 2.0.3 MIR effect budgets & checks (tauten.v2.toml)
 cargo deny check                   # advisories, licences, sources
 podman build -t alder:dev -f image/Containerfile .   # the OS image; not yet built with this package set
 ```
