@@ -2,7 +2,10 @@ use super::{Caret, DocumentId, Origin, SaveState, State};
 use alder_fileops::Name;
 use alder_view::{Chip, EmptyState, IconName, Text, ViewError};
 
-/// Languages recognised without inspecting the buffer or disk.
+/// Built-in semantic modes Editor recognises without inspecting the buffer or disk.
+///
+/// Syntax highlighting in the edge crate is not restricted to this enum: any language known
+/// to `GtkSourceView 5` is resolved from the document's filename and content type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
     Markdown,
@@ -12,7 +15,7 @@ pub enum Language {
     Plain,
 }
 impl Language {
-    /// Human-readable name in the strip.
+    /// Human-readable name in the strip for built-in modes.
     pub fn label(self) -> Text {
         Text::new(match self {
             Self::Markdown => "Markdown",
@@ -22,6 +25,39 @@ impl Language {
             Self::Plain => "Plain text",
         })
     }
+
+    /// Explicit `GtkSourceView 5` language id for built-in modes, or `None` to let
+    /// `GtkSourceView` guess from the filename and content type.
+    pub fn sourceview_id(self) -> Option<&'static str> {
+        match self {
+            Self::Markdown => Some("markdown"),
+            Self::Rust => Some("rust"),
+            Self::Toml => Some("toml"),
+            Self::Shell => Some("sh"),
+            Self::Plain => None,
+        }
+    }
+
+    /// Whether Editor builds an outline (Markdown headings or tree-sitter symbols) for this mode.
+    pub fn supports_outline(self) -> bool {
+        matches!(self, Self::Markdown | Self::Rust | Self::Toml)
+    }
+}
+
+/// Fallback `GtkSourceView 5` language id for filenames whose names or extensions are not always
+/// covered by upstream language specs (for example `Containerfile`).
+pub fn sourceview_hint(filename: &str) -> Option<&'static str> {
+    let lower = filename.to_ascii_lowercase();
+    if lower == "containerfile" || lower.ends_with(".containerfile") {
+        return Some("docker");
+    }
+    if matches!(
+        lower.as_str(),
+        ".bashrc" | ".zshrc" | ".profile" | ".bash_profile"
+    ) {
+        return Some("sh");
+    }
+    None
 }
 /// Classify by the last suffix (case-insensitively), or a shell's dotfile name.
 pub fn language(name: &Name) -> Language {
@@ -65,6 +101,13 @@ pub struct Strip {
     pub autosaved: bool,
     /// The last save failed and none has landed since.
     pub failed: bool,
+}
+
+impl Strip {
+    /// Confirmed filename for language detection, or `None` for an untitled buffer.
+    pub fn filename(&self) -> Option<&str> {
+        (!self.untitled).then_some(self.name.as_str())
+    }
 }
 /// Plain data for either the empty window or its open tabs and current strip.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -149,9 +149,25 @@ fn filename_classification_needs_no_disk() {
         (".bashrc", Language::Shell),
         ("setup.sh", Language::Shell),
         ("todo", Language::Plain),
+        ("app.py", Language::Plain),
+        ("Containerfile", Language::Plain),
     ] {
         assert_eq!(language(&Name::new(name).unwrap()), want);
     }
+    assert_eq!(sourceview_hint("Containerfile"), Some("docker"));
+    assert_eq!(sourceview_hint("dev.containerfile"), Some("docker"));
+    assert_eq!(sourceview_hint(".bashrc"), Some("sh"));
+    assert_eq!(sourceview_hint("main.py"), None);
+    assert_eq!(Language::Markdown.sourceview_id(), Some("markdown"));
+    assert_eq!(Language::Rust.sourceview_id(), Some("rust"));
+    assert_eq!(Language::Toml.sourceview_id(), Some("toml"));
+    assert_eq!(Language::Shell.sourceview_id(), Some("sh"));
+    assert_eq!(Language::Plain.sourceview_id(), None);
+    assert!(Language::Markdown.supports_outline());
+    assert!(Language::Rust.supports_outline());
+    assert!(Language::Toml.supports_outline());
+    assert!(!Language::Shell.supports_outline());
+    assert!(!Language::Plain.supports_outline());
 }
 fn stamp(n: u64) -> Stamp {
     Stamp {

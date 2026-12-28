@@ -3,12 +3,13 @@
 //! connection; the dialog never waits on it and a restore goes on if the dialog is closed.
 
 use crate::restore_io::execute;
-use crate::window::{card, heading, lines};
+use crate::window::{card, heading, lines, space};
 use alder_backup::{Answer, Location};
 use alder_backup_client::Client;
 use alder_domain::{Timestamp, UtcOffset};
 use alder_fileops::{Path, Volumes};
 use alder_fileops_gio::GioFs;
+use alder_tokens::Tokens;
 use alder_welcome_model::restore::{self, Command, Event, Restore, Step};
 use alder_welcome_model::restore_view::{self, Body, Context, GroveLine, Pill};
 use libadwaita as adw;
@@ -63,6 +64,7 @@ fn unreachable(command: &Command) -> Vec<Event> {
 
 struct Dialog {
     window: adw::Window,
+    tokens: Tokens,
     state: RefCell<Restore>,
     body: gtk::Box,
     step_of: gtk::Label,
@@ -85,17 +87,16 @@ fn pill(kind: Pill, text: &str) -> gtk::Label {
     label
 }
 
-fn grove_rows(list: &[GroveLine]) -> Option<gtk::ListBox> {
+fn grove_rows(list: &[GroveLine], tokens: &Tokens) -> Option<gtk::ListBox> {
     if list.is_empty() {
         return None;
     }
     let card = card();
+    let pad_v = space(tokens, "2");
     for g in list {
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        line.set_margin_top(10);
-        line.set_margin_bottom(10);
-        line.set_margin_start(14);
-        line.set_margin_end(14);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, space(tokens, "3"));
+        line.set_margin_top(pad_v);
+        line.set_margin_bottom(pad_v);
         let note = g.note.as_ref().map_or("", |n| n.as_str());
         let text = if note.is_empty() {
             let l = gtk::Label::new(Some(g.name.as_str()));
@@ -118,12 +119,11 @@ fn grove_rows(list: &[GroveLine]) -> Option<gtk::ListBox> {
     Some(card)
 }
 
-fn choice_row(title: &str, line: &str, chosen: bool) -> gtk::ListBoxRow {
-    let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    row_box.set_margin_top(10);
-    row_box.set_margin_bottom(10);
-    row_box.set_margin_start(14);
-    row_box.set_margin_end(14);
+fn choice_row(title: &str, line: &str, chosen: bool, tokens: &Tokens) -> gtk::ListBoxRow {
+    let row_box = gtk::Box::new(gtk::Orientation::Horizontal, space(tokens, "3"));
+    let pad_v = space(tokens, "2");
+    row_box.set_margin_top(pad_v);
+    row_box.set_margin_bottom(pad_v);
     row_box.append(&gtk::Image::from_icon_name(if chosen {
         "check-symbolic"
     } else {
@@ -206,7 +206,12 @@ impl Dialog {
                 if !rows.is_empty() {
                     let list = card();
                     for r in rows {
-                        list.append(&choice_row(r.title.as_str(), r.line.as_str(), r.selected));
+                        list.append(&choice_row(
+                            r.title.as_str(),
+                            r.line.as_str(),
+                            r.selected,
+                            &self.tokens,
+                        ));
                     }
                     let ids: Vec<_> = rows.iter().map(|r| r.id).collect();
                     let me = Rc::clone(self);
@@ -231,7 +236,8 @@ impl Dialog {
             } => {
                 self.body.append(&heading(h.as_str()));
                 for c in counts {
-                    let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+                    let line =
+                        gtk::Box::new(gtk::Orientation::Horizontal, space(&self.tokens, "3"));
                     let n = gtk::Label::new(Some(c.number.as_str()));
                     n.add_css_class("heading");
                     if c.attention {
@@ -249,7 +255,12 @@ impl Dialog {
                     self.body.append(&heading(q.as_str()));
                     let list = card();
                     for o in options {
-                        list.append(&choice_row(o.title.as_str(), o.line.as_str(), o.chosen));
+                        list.append(&choice_row(
+                            o.title.as_str(),
+                            o.line.as_str(),
+                            o.chosen,
+                            &self.tokens,
+                        ));
                     }
                     let answers: Vec<Answer> = options.iter().map(|o| o.answer).collect();
                     let me = Rc::clone(self);
@@ -263,7 +274,7 @@ impl Dialog {
                     });
                     self.body.append(&list);
                 }
-                if let Some(list) = grove_rows(groves) {
+                if let Some(list) = grove_rows(groves, &self.tokens) {
                     self.body.append(&heading("Groves that will be rebuilt"));
                     self.body.append(&list);
                 }
@@ -288,7 +299,7 @@ impl Dialog {
                 d.set_xalign(0.0);
                 d.add_css_class("dim-label");
                 self.body.append(&d);
-                if let Some(list) = grove_rows(groves) {
+                if let Some(list) = grove_rows(groves, &self.tokens) {
                     self.body.append(&heading("Groves"));
                     self.body.append(&list);
                 }
@@ -308,7 +319,7 @@ impl Dialog {
                 l.set_wrap(true);
                 l.set_xalign(0.0);
                 self.body.append(&l);
-                if let Some(list) = grove_rows(groves) {
+                if let Some(list) = grove_rows(groves, &self.tokens) {
                     self.body.append(&list);
                 }
                 if *open_groves {
@@ -366,17 +377,22 @@ pub fn open(parent: &adw::ApplicationWindow) {
 
 /// [`open`], showing `start` instead of looking at the drives (screenshots).
 pub fn open_at(parent: &adw::ApplicationWindow, start: Option<Restore>) {
+    let Ok(tokens) = Tokens::load() else {
+        tracing::error!("cannot load design tokens for Restore dialog");
+        return;
+    };
     let window = adw::Window::builder()
         .transient_for(parent)
         .modal(true)
         .default_width(480)
         .default_height(420)
         .build();
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    head.set_margin_top(14);
-    head.set_margin_bottom(10);
-    head.set_margin_start(20);
-    head.set_margin_end(20);
+    let pad_h = space(&tokens, "5");
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, space(&tokens, "2"));
+    head.set_margin_top(space(&tokens, "4"));
+    head.set_margin_bottom(space(&tokens, "3"));
+    head.set_margin_start(pad_h);
+    head.set_margin_end(pad_h);
     let title = gtk::Label::new(None);
     title.add_css_class("heading");
     title.set_hexpand(true);
@@ -384,15 +400,15 @@ pub fn open_at(parent: &adw::ApplicationWindow, start: Option<Restore>) {
     step_of.add_css_class("dim-label");
     head.append(&title);
     head.append(&step_of);
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    body.set_margin_start(20);
-    body.set_margin_end(20);
+    let body = gtk::Box::new(gtk::Orientation::Vertical, space(&tokens, "3"));
+    body.set_margin_start(pad_h);
+    body.set_margin_end(pad_h);
     body.set_vexpand(true);
-    let foot = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    foot.set_margin_start(20);
-    foot.set_margin_end(20);
-    foot.set_margin_top(10);
-    foot.set_margin_bottom(16);
+    let foot = gtk::Box::new(gtk::Orientation::Horizontal, space(&tokens, "2"));
+    foot.set_margin_start(pad_h);
+    foot.set_margin_end(pad_h);
+    foot.set_margin_top(space(&tokens, "3"));
+    foot.set_margin_bottom(space(&tokens, "4"));
     let hint = gtk::Label::new(None);
     hint.add_css_class("dim-label");
     hint.set_hexpand(true);
@@ -411,6 +427,7 @@ pub fn open_at(parent: &adw::ApplicationWindow, start: Option<Restore>) {
 
     let dialog = Rc::new(Dialog {
         window: window.clone(),
+        tokens,
         state: RefCell::new(Restore::default()),
         body,
         step_of,
