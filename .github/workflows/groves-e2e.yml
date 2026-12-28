@@ -7,12 +7,12 @@ on:
   push:
     branches: [main]
     paths:
-      - "crates/*/groves-*/**"
+      - "crates/groves-*/**"
       - "apps/groves/**"
       - ".github/workflows/groves-e2e.yml"
   pull_request:
     paths:
-      - "crates/*/groves-*/**"
+      - "crates/groves-*/**"
       - "apps/groves/**"
       - ".github/workflows/groves-e2e.yml"
 

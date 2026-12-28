@@ -36,6 +36,8 @@ RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel
     && dnf clean all
 COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
 COPY crates /src/crates
+COPY shell /src/shell
+COPY services /src/services
 # Cargo loads every workspace member's manifest even when building selected packages, so each
 # top-level folder holding a member is copied here.
 COPY tools /src/tools
@@ -46,7 +48,7 @@ ENV CARGO_HOME=/cargo-home
 # `touch`: COPY keeps the files' own mtimes, and cargo trusts mtimes, so a cached target/ would
 # otherwise skip a source file that is older than the cached build.
 RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
-    find crates apps -type f -exec touch {} + \
+    find crates shell services apps -type f -exec touch {} + \
     && cargo build --release --locked -j8 \
       -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper \
       -p alder-lockd -p alder-screenshot -p alder-appearance -p alder-config-cli -p alder-backupd \

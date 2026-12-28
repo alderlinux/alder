@@ -1,0 +1,21 @@
+[package]
+name = "alder-wallpaper"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder's wallpaper: a background layer surface, since KWin draws none without Plasma's shell"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[dependencies]
+tracing.workspace = true
+alder-log = { path = "../../crates/alder-log" }
+alder-domain = { path = "../../crates/alder-domain" }
+alder-config = { path = "../../crates/alder-config" }
+alder-config-gio = { path = "../../crates/alder-config-gio" }
+alder-ui = { path = "../../crates/alder-ui", features = ["shell"] }
+gtk4.workspace = true
+gtk4-layer-shell.workspace = true

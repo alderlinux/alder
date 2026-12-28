@@ -1,0 +1,38 @@
+[package]
+name = "alder-backupd"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The one process that copies Home to a backup and back: owns dev.alderlinux.Backup1, follows the chosen drive, and notifies when a connected-drive run ends."
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[[bin]]
+name = "alder-backupd"
+path = "src/main.rs"
+
+[dependencies]
+alder-backup = { path = "../../crates/alder-backup" }
+alder-backup-client = { path = "../../crates/alder-backup-client" }
+alder-config = { path = "../../crates/alder-config" }
+alder-config-gio = { path = "../../crates/alder-config-gio" }
+alder-domain = { path = "../../crates/alder-domain" }
+alder-fileops = { path = "../../crates/alder-fileops" }
+alder-fileops-gio = { path = "../../crates/alder-fileops-gio" }
+alder-log = { path = "../../crates/alder-log" }
+groves-client = { path = "../../crates/groves-client" }
+groves-core = { path = "../../crates/groves-core" }
+gio.workspace = true
+glib.workspace = true
+rustix.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+serde_json.workspace = true
+groves-kernel = { path = "../../crates/groves-kernel" }
+glib.workspace = true

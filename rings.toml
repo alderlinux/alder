@@ -94,13 +94,13 @@ modules = [
 reason = "the conflict dialog's 'do the same for the rest' answer (job.rs makes it); the kernel compares against it"
 [permit."ResetPermit::confirmed_by_dialog"]
 modules = [
-  "crates/kernel/groves-kernel/src/actions.rs",
+  "crates/groves-kernel/src/actions.rs",
   "apps/groves/app/src/ui/app.rs",
 ]
 reason = "Groves' Reset confirmation; the kernel's actions probe whether Reset is allowed"
 [permit."DeletePermit::confirmed_by_dialog"]
 modules = [
-  "crates/kernel/groves-kernel/src/actions.rs",
+  "crates/groves-kernel/src/actions.rs",
   "apps/groves/app/src/ui/app.rs",
 ]
 reason = "Groves' Delete confirmation; the kernel's actions probe whether Delete is allowed"

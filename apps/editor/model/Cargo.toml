@@ -22,7 +22,7 @@ alder-config = { path = "../../../crates/alder-config" }
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-command = { path = "../../../crates/alder-command" }
 alder-apps = { path = "../../../crates/alder-apps" }
-groves-core = { path = "../../../crates/core/groves-core" }
+groves-core = { path = "../../../crates/groves-core" }
 pulldown-cmark = { version = "0.13", default-features = false }
 alder-fileops = { path = "../../../crates/alder-fileops" }
 alder-view = { path = "../../../crates/alder-view" }

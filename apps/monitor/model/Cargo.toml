@@ -12,7 +12,7 @@ layer = "model"
 allowed-deps = ["alder-apps", "alder-command", "alder-domain", "alder-proc", "alder-view", "groves-core"]
 
 [dependencies]
-groves-core = { path = "../../../crates/core/groves-core" }
+groves-core = { path = "../../../crates/groves-core" }
 alder-command = { path = "../../../crates/alder-command" }
 alder-apps = { path = "../../../crates/alder-apps" }
 alder-domain = { path = "../../../crates/alder-domain" }

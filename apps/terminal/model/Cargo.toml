@@ -15,7 +15,7 @@ allowed-deps = ["alder-apps", "alder-command", "alder-config", "alder-view", "gr
 alder-apps = { path = "../../../crates/alder-apps" }
 alder-command = { path = "../../../crates/alder-command" }
 alder-config = { path = "../../../crates/alder-config" }
-groves-core = { path = "../../../crates/core/groves-core" }
+groves-core = { path = "../../../crates/groves-core" }
 alder-view = { path = "../../../crates/alder-view" }
 
 [dev-dependencies]

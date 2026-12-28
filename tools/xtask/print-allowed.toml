@@ -4,12 +4,12 @@
 allowed = [
     "tools/xtask/", # the build tool's own reports
     "tools/gallery/", # a developer tool: its output is its interface
-    "crates/alder-appearance/src/main.rs", # `alder-appearance set|sync|generate`: a command-line tool; `serve` logs
+    "services/alder-appearance/src/main.rs", # `alder-appearance set|sync|generate`: a command-line tool; `serve` logs
     "apps/groves/app/src/", # `groves enter|run|default`: stdout and usage are the interface; the window logs
-    "crates/alder-config-cli/src/main.rs", # `alder-config check|show|path|derived`: a command-line tool; its output is its interface
+    "services/alder-config-cli/src/main.rs", # `alder-config check|show|path|derived`: a command-line tool; its output is its interface
     "apps/groves/xtask/", # a developer tool
-    "crates/alder-backupd/src/main.rs", # `alder-backupd volumes`: lists volume ids for a developer; the service logs
-    "crates/alder-taskbar/examples/", # `probe`: opens a window's stream in the VM and prints the frames; its output is its interface
+    "services/alder-backupd/src/main.rs", # `alder-backupd volumes`: lists volume ids for a developer; the service logs
+    "shell/alder-taskbar/examples/", # `probe`: opens a window's stream in the VM and prints the frames; its output is its interface
     "crates/alder-procfs/examples/", # `read_machine`: a developer probe whose output is its interface
     "crates/alder-fileops-gio/examples/", # `vm_proof`: drives the adapters in the dev VM; its output is the evidence
     "crates/alder-admin-client/examples/", # `admin_cli`: calls the helper from a shell for the VM drill; its output is its interface

@@ -375,7 +375,7 @@ mod tests {
         vec![
             m("alder-tokens", "crates/alder-tokens", true, &[]),
             m("alder-view", "crates/alder-view", true, &["alder-tokens"]),
-            m("alder-kernel", "crates/kernel/alder-kernel", true, &[]),
+            m("alder-kernel", "crates/alder-kernel", true, &[]),
             m("alder-ui", "crates/alder-ui", false, &["alder-tokens"]),
             m(
                 "files",
@@ -384,7 +384,7 @@ mod tests {
                 &["alder-ui", "alder-view"],
             ),
             m("monitor", "apps/monitor/app", false, &["alder-ui"]),
-            m("groves-client", "crates/adapters/groves-client", false, &[]),
+            m("groves-client", "crates/groves-client", false, &[]),
             m("groves-backend", "apps/groves/backend", false, &[]),
             m("groves", "apps/groves/app", false, &[]),
             m("gallery", "tools/gallery", false, &["alder-ui"]),
@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn a_kernel_only_change_runs_the_inner_lane_alone() {
-        let r = p(&["crates/kernel/alder-kernel/src/lib.rs"]);
+        let r = p(&["crates/alder-kernel/src/lib.rs"]);
         assert_eq!(r.inner, set(&["alder-kernel"]));
         assert!(r.outer.is_empty() && !r.gallery && r.rust && !r.everything);
     }

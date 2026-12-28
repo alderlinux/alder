@@ -54,6 +54,7 @@ jobs:
       - run: cargo fmt --check
       - name: Architecture findings (blocking) and the detector's self-check
         run: |
+          cargo xtask crate-map --check
           cargo xtask graph
           cargo xtask graph --self-check
       - name: No println, eprintln or dbg outside the command-line entry points (tools/xtask/print-allowed.toml)

@@ -1,0 +1,44 @@
+[package]
+name = "alder-taskbar"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder's taskbar: a GTK 4 layer-shell bar fed by KWin's window list"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[dependencies]
+tracing.workspace = true
+alder-log = { path = "../../crates/alder-log" }
+alder-domain = { path = "../../crates/alder-domain" }
+alder-apps-gio = { path = "../../crates/alder-apps-gio" }
+alder-apps = { path = "../../crates/alder-apps" }
+alder-command = { path = "../../crates/alder-command" }
+groves-client = { path = "../../crates/groves-client" }
+groves-core = { path = "../../crates/groves-core" }
+alder-fileops = { path = "../../crates/alder-fileops" }
+alder-fileops-gio = { path = "../../crates/alder-fileops-gio" }
+alder-shell-model = { path = "../../crates/alder-shell-model" }
+alder-kwin = { path = "../../crates/alder-kwin" }
+alder-ui = { path = "../../crates/alder-ui", features = ["shell"] }
+alder-view = { path = "../../crates/alder-view" }
+alder-system = { path = "../../crates/alder-system" }
+alder-config = { path = "../../crates/alder-config" }
+alder-config-gio = { path = "../../crates/alder-config-gio" }
+alder-tokens = { path = "../../crates/alder-tokens" }
+gio.workspace = true
+glib.workspace = true
+gtk4.workspace = true
+glib-unix = "0.22"
+gio-unix.workspace = true
+gtk4-layer-shell.workspace = true
+libc.workspace = true
+pipewire = "0.9"
+wayland-client.workspace = true
+wayland-scanner = "0.31"
+
+[dev-dependencies]
+proptest.workspace = true

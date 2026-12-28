@@ -2,6 +2,7 @@ mod affected;
 mod claims;
 mod config_defaults;
 mod config_docs;
+mod crate_map;
 mod graph;
 mod icons;
 mod logging;
@@ -48,6 +49,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         return config_docs::run(flags, &root.canonicalize()?);
+    }
+    if let Some((cmd, flags)) = args.split_first()
+        && cmd == "crate-map"
+    {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return crate_map::run(flags, &root.canonicalize()?);
     }
     if let Some((cmd, flags)) = args.split_first()
         && cmd == "spawn"

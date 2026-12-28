@@ -198,7 +198,7 @@ fn collect(dir: &Path, root: &Path, out: &mut Vec<Source>) -> Result<(), Box<dyn
 pub fn find(root: &Path, crates: &[String]) -> Result<Vec<String>, Box<dyn Error>> {
     let rings: Rings = toml::from_str(&fs::read_to_string(root.join("rings.toml"))?)?;
     let mut sources = Vec::new();
-    for top in ["crates", "apps"] {
+    for top in ["crates", "shell", "services", "apps"] {
         if root.join(top).is_dir() {
             collect(&root.join(top), root, &mut sources)?;
         }

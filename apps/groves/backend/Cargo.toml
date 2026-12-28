@@ -15,8 +15,8 @@ layer = "adapter"
 [dependencies]
 alder-domain = { path = "../../../crates/alder-domain" }
 alder-proc = { path = "../../../crates/alder-proc" }
-groves-core = { path = "../../../crates/core/groves-core" }
-groves-kernel = { path = "../../../crates/kernel/groves-kernel" }
+groves-core = { path = "../../../crates/groves-core" }
+groves-kernel = { path = "../../../crates/groves-kernel" }
 groves-model = { path = "../model" }
 gio.workspace = true
 glib.workspace = true
@@ -28,4 +28,4 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-groves-client = { path = "../../../crates/adapters/groves-client" }
+groves-client = { path = "../../../crates/groves-client" }

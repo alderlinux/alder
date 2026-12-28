@@ -15,8 +15,8 @@ allowed-deps = ["alder-domain", "groves-kernel", "groves-core", "serde", "serde_
 
 [dependencies]
 alder-domain = { path = "../../../crates/alder-domain" }
-groves-core = { path = "../../../crates/core/groves-core" }
-groves-kernel = { path = "../../../crates/kernel/groves-kernel" }
+groves-core = { path = "../../../crates/groves-core" }
+groves-kernel = { path = "../../../crates/groves-kernel" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

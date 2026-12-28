@@ -1,0 +1,33 @@
+[package]
+name = "alder-quick-settings"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Alder's quick settings panel: Wi-Fi, Bluetooth, power mode, volume, battery and the power menu"
+
+[package.metadata.tauten]
+tier = "edge"
+layer = "app"
+
+[dependencies]
+tracing.workspace = true
+alder-log = { path = "../../crates/alder-log" }
+alder-domain = { path = "../../crates/alder-domain" }
+alder-apps-gio = { path = "../../crates/alder-apps-gio" }
+alder-apps = { path = "../../crates/alder-apps" }
+alder-shell-model = { path = "../../crates/alder-shell-model" }
+alder-config = { path = "../../crates/alder-config" }
+alder-config-gio = { path = "../../crates/alder-config-gio" }
+alder-system = { path = "../../crates/alder-system" }
+alder-ui = { path = "../../crates/alder-ui", features = ["shell"] }
+alder-tokens = { path = "../../crates/alder-tokens" }
+alder-view = { path = "../../crates/alder-view" }
+gtk4.workspace = true
+gtk4-layer-shell.workspace = true
+gio-unix.workspace = true
+
+[features]
+# Demo data for design-parity screenshots on a machine without Wi-Fi, Bluetooth or a battery.
+# Off by default and never enabled by the image recipe: a release binary has no fixture code.
+fixture = []

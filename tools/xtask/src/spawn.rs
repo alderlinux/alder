@@ -89,7 +89,7 @@ fn walk(
 pub fn find(root: &Path) -> Result<Vec<Site>, Box<dyn Error>> {
     let rings: Rings = toml::from_str(&fs::read_to_string(root.join("rings.toml"))?)?;
     let mut sites = Vec::new();
-    for top in ["crates", "apps"] {
+    for top in ["crates", "shell", "services", "apps"] {
         if !root.join(top).is_dir() {
             continue;
         }
@@ -104,7 +104,7 @@ pub fn find(root: &Path) -> Result<Vec<Site>, Box<dyn Error>> {
 pub fn misplaced(root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     let rings: Rings = toml::from_str(&fs::read_to_string(root.join("rings.toml"))?)?;
     let mut tiers: BTreeMap<String, String> = BTreeMap::new();
-    for top in ["crates", "apps"] {
+    for top in ["crates", "shell", "services", "apps"] {
         if root.join(top).is_dir() {
             tiers_in(&root.join(top), &mut tiers)?;
         }

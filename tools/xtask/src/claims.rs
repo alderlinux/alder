@@ -152,7 +152,7 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
 /// Test names by file, for every Rust file under `crates/`, `apps/` and `tools/`.
 fn workspace_tests(root: &Path) -> BTreeMap<String, String> {
     let mut files = Vec::new();
-    for d in ["crates", "apps", "tools"] {
+    for d in ["crates", "shell", "services", "apps", "tools"] {
         walk(&root.join(d), &mut files);
     }
     files.sort();

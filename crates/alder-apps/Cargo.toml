@@ -15,7 +15,7 @@ allowed-deps = ["alder-domain", "alder-view", "alder-command", "groves-core"]
 alder-domain = { path = "../alder-domain" }
 alder-view = { path = "../alder-view" }
 alder-command = { path = "../alder-command" }
-groves-core = { path = "../core/groves-core" }
+groves-core = { path = "../groves-core" }
 
 [dev-dependencies]
 proptest.workspace = true

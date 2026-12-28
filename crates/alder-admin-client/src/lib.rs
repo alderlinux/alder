@@ -21,7 +21,7 @@ pub const INTERFACE: &str = "dev.alderlinux.Admin1";
 pub const ERROR_PREFIX: &str = "dev.alderlinux.Admin1.Error.";
 
 /// The interface, as `alder-admind` installs it.
-pub const XML: &str = include_str!("../../alder-admind/data/dev.alderlinux.Admin1.xml");
+pub const XML: &str = include_str!("../../../services/alder-admind/data/dev.alderlinux.Admin1.xml");
 
 /// Every call the client makes: method, signature of the in arguments, signature of the out.
 pub const CALLS: &[(&str, &str, &str)] =

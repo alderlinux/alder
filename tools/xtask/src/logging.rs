@@ -82,7 +82,7 @@ pub fn find(root: &Path) -> Result<Vec<Site>, Box<dyn Error>> {
         root.join("tools/xtask/print-allowed.toml"),
     )?)?;
     let mut sites = Vec::new();
-    for top in ["crates", "apps", "tools"] {
+    for top in ["crates", "shell", "services", "apps", "tools"] {
         walk(&root.join(top), root, &list.allowed, &mut sites)?;
     }
     Ok(sites)

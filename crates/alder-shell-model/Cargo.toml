@@ -12,7 +12,7 @@ layer = "model"
 allowed-deps = ["alder-command", "alder-kernel", "alder-config", "alder-domain", "alder-view"]
 
 [dependencies]
-alder-kernel = { path = "../kernel/alder-kernel" }
+alder-kernel = { path = "../alder-kernel" }
 alder-command = { path = "../alder-command" }
 alder-view = { path = "../alder-view" }
 alder-config = { path = "../alder-config" }

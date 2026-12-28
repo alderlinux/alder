@@ -25,9 +25,9 @@ alder-tokens = { path = "../../../crates/alder-tokens" }
 alder-ui = { path = "../../../crates/alder-ui" }
 alder-view = { path = "../../../crates/alder-view" }
 groves-backend = { path = "../backend" }
-groves-client = { path = "../../../crates/adapters/groves-client" }
-groves-core = { path = "../../../crates/core/groves-core" }
-groves-kernel = { path = "../../../crates/kernel/groves-kernel" }
+groves-client = { path = "../../../crates/groves-client" }
+groves-core = { path = "../../../crates/groves-core" }
+groves-kernel = { path = "../../../crates/groves-kernel" }
 groves-model = { path = "../model" }
 relm4 = { version = "0.11", features = ["libadwaita", "gnome_48"] }
 rustix.workspace = true

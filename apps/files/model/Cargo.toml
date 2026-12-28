@@ -19,7 +19,7 @@ alder-domain = { path = "../../../crates/alder-domain" }
 alder-fileops = { path = "../../../crates/alder-fileops" }
 alder-fileops-kernel = { path = "../../../crates/alder-fileops-kernel" }
 alder-view = { path = "../../../crates/alder-view" }
-groves-core = { path = "../../../crates/core/groves-core" }
+groves-core = { path = "../../../crates/groves-core" }
 
 [dev-dependencies]
 proptest.workspace = true

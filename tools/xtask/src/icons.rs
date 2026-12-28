@@ -672,7 +672,7 @@ struct Tree {
 
 fn tree(root: &Path) -> Result<Tree, Box<dyn Error>> {
     let mut files = Vec::new();
-    for top in ["apps", "crates", "image/rootfs"] {
+    for top in ["apps", "crates", "shell", "services", "image/rootfs"] {
         walk(&root.join(top), &mut files)?;
     }
     files.sort();
