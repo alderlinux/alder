@@ -10,24 +10,27 @@ use alder_welcome_model::{AppKey, SCHEMA, SHOW_AT_SIGN_IN, StartRow, Status, Why
 use libadwaita::gio;
 use libadwaita::gio::prelude::*;
 
-/// The desktop ids that stand for an app on this machine. Terminal is the image's own; the others
-/// are Flatpaks that the first run fetches.
+/// The desktop ids that stand for an app on this machine, in preference order. Terminal is the
+/// image's own; VS Code is installed natively (`code.desktop`) with the older Flatpak accepted as
+/// a fallback; Chrome is a Flatpak that the first run fetches.
 fn desktop_ids(key: AppKey) -> &'static [&'static str] {
     match key {
         AppKey::Terminal => &["dev.alderlinux.Terminal", "org.alder.TerminalSystem"],
-        AppKey::VsCode => &["com.visualstudio.code"],
+        AppKey::VsCode => &["code", "com.visualstudio.code"],
         AppKey::Chrome => &["com.google.Chrome"],
     }
 }
 
 /// The installed app's desktop entry, if the machine has one.
 pub fn installed(key: AppKey) -> Option<gio::AppInfo> {
-    gio::AppInfo::all().into_iter().find(|info| {
-        info.id().is_some_and(|id| {
-            desktop_ids(key)
-                .iter()
-                .any(|want| id.strip_suffix(".desktop") == Some(*want))
-        })
+    let all = gio::AppInfo::all();
+    desktop_ids(key).iter().find_map(|want| {
+        all.iter()
+            .find(|info| {
+                info.id()
+                    .is_some_and(|id| id.strip_suffix(".desktop") == Some(*want))
+            })
+            .cloned()
     })
 }
 
@@ -129,6 +132,14 @@ const APPEARANCE_FALLBACK: &str = "kcm_colors";
 mod tests {
     use super::*;
     use alder_apps::open::FakeLauncher;
+
+    #[test]
+    fn vscode_recognises_native_desktop_id_and_flatpak_fallback() {
+        assert_eq!(
+            desktop_ids(AppKey::VsCode),
+            &["code", "com.visualstudio.code"]
+        );
+    }
 
     #[test]
     fn every_row_but_restore_launches_something() {

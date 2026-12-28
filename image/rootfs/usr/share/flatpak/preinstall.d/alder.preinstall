@@ -2,16 +2,16 @@
 # `flatpak preinstall` (Flatpak 1.18) installs what is listed here once, on the first run, and does
 # not install again an app the user has removed. Alder's alder-flatpak-preinstall.service runs it.
 #
-# Not in the image on purpose: Chrome and VS Code are proprietary, so each is fetched from Flathub on
-# the user's own machine. Groves joins this list
-# when dev.alderlinux.Groves is published on Flathub.
+# Not in the image on purpose: Chrome is proprietary and fetched from Flathub on the user's own
+# machine; VS Code is installed natively in user space by alder-vscode-sync (#1520). Groves joins
+# this list when dev.alderlinux.Groves is published on Flathub.
 
 # Codecs for the Flatpak apps (owner direction, 12 December 2026: nothing to install by hand). A
 # Flatpak app sees none of the host's codecs; the freedesktop runtime's `codecs-extra` extension
 # (full ffmpeg, H.264, H.265, AAC; formerly org.freedesktop.Platform.ffmpeg-full and openh264) is
 # what GStreamer and ffmpeg inside the sandbox load. Flatpak does not fetch it with an app (the
 # extension point is not autodownload), so it is listed here. 26.08-extra matches the runtime of
-# every media app below (GNOME 51, Chrome, VS Code). A second branch cannot be listed (a ref is one
+# every media app below (GNOME 51, Chrome). A second branch cannot be listed (a ref is one
 # group in the file, tried: only one of two files' entries installs); Logs and Document Scanner are
 # on GNOME 50 (25.08) and play no media. When the apps move to another freedesktop branch, change it.
 [Flatpak Preinstall org.freedesktop.Platform.codecs-extra]
@@ -22,9 +22,6 @@ IsRuntime=true
 Branch=stable
 
 [Flatpak Preinstall com.google.Chrome]
-Branch=stable
-
-[Flatpak Preinstall com.visualstudio.code]
 Branch=stable
 
 # GNOME's everyday apps (issue 281). Disks, Image Viewer, Document Viewer and Calculator are

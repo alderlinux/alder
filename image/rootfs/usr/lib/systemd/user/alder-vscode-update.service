@@ -1,0 +1,13 @@
+[Unit]
+Description=Install or update VS Code in user space (#1520)
+Documentation=https://github.com/alderlinux/alder/issues/1520
+ConditionPathExists=/usr/libexec/alder-vscode-sync
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alder-vscode-sync
+Nice=19
+IOSchedulingClass=idle
+CPUSchedulingPolicy=idle
+TimeoutStartSec=30min
+# Switch automatic VS Code updates off with: systemctl --user disable --now alder-vscode-update.timer

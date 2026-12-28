@@ -49,11 +49,11 @@ impl AppKey {
         }
     }
 
-    /// The desktop id of the app, which is how the machine says whether it is installed.
+    /// The primary desktop id of the app, which is how the machine says whether it is installed.
     pub const fn desktop_id(self) -> &'static str {
         match self {
             Self::Terminal => "dev.alderlinux.Terminal",
-            Self::VsCode => "com.visualstudio.code",
+            Self::VsCode => "code",
             Self::Chrome => "com.google.Chrome",
         }
     }
@@ -75,7 +75,8 @@ pub enum Why {
 pub enum Status {
     /// Installed and usable.
     Ready,
-    /// Arriving from Flathub. `total` is 0 until the size is known, and then the bar waits.
+    /// Arriving from its source (Microsoft or Flathub). `total` is 0 until the size is known, and
+    /// then the bar waits.
     Installing {
         /// Bytes fetched.
         done: u64,

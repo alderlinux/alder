@@ -1,0 +1,14 @@
+[Unit]
+Description=Install or update VS Code after login and every six hours (#1520)
+Documentation=https://github.com/alderlinux/alder/issues/1520
+
+[Timer]
+OnStartupSec=2min
+# As alder-flatpak-update.timer: a run skipped for offline, metered, low battery, or a running
+# VS Code is made up cleanly on the next tick.
+OnUnitInactiveSec=6h
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

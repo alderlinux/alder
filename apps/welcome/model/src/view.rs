@@ -64,7 +64,8 @@ fn ratio(done: u64, total: u64) -> Permille {
 fn source(key: AppKey) -> &'static str {
     match key {
         AppKey::Terminal => "the Alder apps",
-        AppKey::VsCode | AppKey::Chrome => "Flathub",
+        AppKey::VsCode => "Microsoft",
+        AppKey::Chrome => "Flathub",
     }
 }
 
