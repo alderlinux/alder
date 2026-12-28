@@ -12,21 +12,9 @@ pub mod restore;
 pub mod restore_view;
 mod view;
 
-use alder_config::{Area, Fallback, Key, Kind, Schema};
+pub use alder_config::areas::apps::welcome::{SCHEMA, SHOW_AT_SIGN_IN};
 pub use release::version_line;
 pub use view::{AppView, StartView, View, view};
-
-/// `~/.config/alder/apps/welcome.toml`: the one thing Welcome remembers.
-pub static SHOW_AT_SIGN_IN: Key = Key {
-    path: "show_at_sign_in",
-    kind: Kind::Bool,
-    fallback: Fallback::Bool(true),
-    description: "Open Welcome when I sign in. The switch at the foot of the window.",
-    earlier: &[],
-};
-static KEYS: [Key; 1] = [SHOW_AT_SIGN_IN];
-/// Welcome's configuration area.
-pub static SCHEMA: Schema = Schema::new(Area::new("apps/welcome"), &KEYS);
 
 /// An app Welcome shows under "Your apps".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

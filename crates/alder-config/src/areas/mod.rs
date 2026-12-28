@@ -15,6 +15,7 @@
 //! - **State**: window sizes, recent files and history are state, not configuration.
 
 pub mod appearance;
+pub mod apps;
 pub mod backup;
 pub mod desk;
 pub mod input;
@@ -23,8 +24,9 @@ pub mod power;
 
 use crate::Schema;
 
-/// Every desk area, in the order the reference page lists them.
-pub fn all() -> [&'static Schema; 6] {
+/// Every registered area (the desk's, then each core app's), in the order the reference page
+/// lists them.
+pub fn all() -> [&'static Schema; 10] {
     [
         &appearance::SCHEMA,
         &desk::SCHEMA,
@@ -32,5 +34,9 @@ pub fn all() -> [&'static Schema; 6] {
         &keys::SCHEMA,
         &power::SCHEMA,
         &backup::SCHEMA,
+        &apps::editor::SCHEMA,
+        &apps::files::FILES,
+        &apps::terminal::SCHEMA,
+        &apps::welcome::SCHEMA,
     ]
 }

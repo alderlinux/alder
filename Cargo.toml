@@ -19,7 +19,6 @@ members = [
     "apps/editor/model",
     "apps/editor/app",
     "apps/files/model",
-    "apps/schemas",
     "apps/files/app",
     "apps/monitor/model",
     "apps/monitor/app",

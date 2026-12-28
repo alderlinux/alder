@@ -1,5 +1,5 @@
 //! `cargo xtask config-defaults [--check]`: writes `image/rootfs/usr/share/alder/defaults/<area>.toml`
-//! from every registered schema, the desk's and the apps' (`alder_app_schemas::all`). With `--check` it writes nothing and fails if a
+//! from every registered schema, the desk's and the apps' (`alder_config::areas::all`). With `--check` it writes nothing and fails if a
 //! committed file differs from what the schema generates. A test does the same on every
 //! `cargo test`, so the files cannot drift.
 
@@ -9,7 +9,7 @@ const DIR: &str = "image/rootfs/usr/share/alder/defaults";
 
 /// Each area's file name and the text the schema generates for it.
 pub fn generated() -> Result<Vec<(String, String)>, Box<dyn Error>> {
-    Ok(alder_app_schemas::all()?
+    Ok(alder_config::areas::all()
         .into_iter()
         .map(|s| (s.area.file(), alder_config::defaults_file(s)))
         .collect())

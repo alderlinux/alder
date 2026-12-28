@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 
 use alder_apps::open::{self, Offer, OpenLabel, PathTarget, Snapshot, Target};
-use alder_config::{Area, Fallback, Key, Kind, Schema};
+pub use alder_config::areas::apps::files::{FILES, GIT_SHOW};
 use alder_domain::{
     AppId, Timestamp,
     quantity::{Form, age},
@@ -10,17 +10,6 @@ use alder_domain::{
 use alder_fileops::{Name, Path};
 use alder_view::{ActionId, OpenIn, Tone, ViewError};
 use groves_core::port::GroveInfo;
-
-/// Disable all Git work as well as its presentation.
-pub static GIT_SHOW: Key = Key {
-    path: "git.show",
-    kind: Kind::Bool,
-    fallback: Fallback::Bool(true),
-    description: "Show the project row, Git badges and ignored entries dimmed.",
-    earlier: &[],
-};
-/// Keys in apps/files.toml.
-pub static FILES: Schema = Schema::new(Area::new("apps/files"), &[GIT_SHOW]);
 
 /// A single path's status against HEAD and the index. Never use the accent for Git.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

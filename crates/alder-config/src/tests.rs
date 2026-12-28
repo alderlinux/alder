@@ -722,7 +722,10 @@ fn every_area_is_well_formed() {
     }
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 6);
+    assert_eq!(names.len(), 10);
+    for s in areas::apps::all() {
+        assert!(s.area.name().starts_with("apps/"), "{}", s.area.name());
+    }
 }
 
 #[test]

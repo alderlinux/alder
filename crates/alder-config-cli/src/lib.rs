@@ -90,10 +90,9 @@ pub fn run(args: &[String], store: &Store) -> Outcome {
     }
 }
 
-/// Every registered schema: the desk's, then each app's (`alder-app-schemas`). A repeated area
-/// name is refused at build time by that crate's tests, so the fallback is the desk's list.
+/// Every registered schema: the desk's, then each core app's (`alder_config::areas::all`).
 fn registered() -> Vec<&'static Schema> {
-    alder_app_schemas::all().unwrap_or_else(|_| areas::all().to_vec())
+    areas::all().to_vec()
 }
 
 /// The registered schemas, plus a schema with no keys for an area nobody registered.
