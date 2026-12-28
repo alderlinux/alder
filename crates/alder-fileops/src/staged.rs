@@ -182,3 +182,50 @@ mod tests {
         }
     }
 }
+
+#[expect(unexpected_cfgs, reason = "Kani bounded verification harness")]
+mod kani_proofs {
+    #[cfg(kani)]
+    use super::*;
+
+    /// Dead-writer sweep safety: `StageId::judge` NEVER classifies a writer from another boot,
+    /// another PID namespace, pid 0, or a currently-running process with matching start time as
+    /// `Verdict::Dead`.
+    #[cfg(kani)]
+    #[kani::proof]
+    fn staged_judge_never_marks_foreign_or_live_writer_dead() {
+        let writer = StageId {
+            boot: kani::any(),
+            pid_ns: kani::any(),
+            pid: kani::any(),
+            start: kani::any(),
+        };
+        let here = StageId {
+            boot: kani::any(),
+            pid_ns: kani::any(),
+            pid: kani::any(),
+            start: kani::any(),
+        };
+        let probe_tag: u8 = kani::any();
+        kani::assume(probe_tag < 3);
+        let probe_start: u64 = kani::any();
+        let probe = match probe_tag {
+            0 => Probe::Gone,
+            1 => Probe::Zombie,
+            _ => Probe::Running { start: probe_start },
+        };
+
+        let verdict = writer.judge(&here, probe);
+        if writer.boot != here.boot || writer.pid_ns != here.pid_ns || writer.pid == 0 {
+            assert_eq!(verdict, Verdict::Unknown);
+        } else {
+            match probe {
+                Probe::Gone | Probe::Zombie => assert_eq!(verdict, Verdict::Dead),
+                Probe::Running { start } if start == writer.start => {
+                    assert_eq!(verdict, Verdict::Live);
+                }
+                Probe::Running { .. } => assert_eq!(verdict, Verdict::Dead),
+            }
+        }
+    }
+}

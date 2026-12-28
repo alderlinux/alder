@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use alder_fileops::{Mtime, Path, Size};
 
 use crate::listing::{Listing, Node, NodeKind};
+use crate::manifest;
 use crate::plan::{BackupStep, RestoreStep};
 use crate::run::{BackupCommand, Fault};
 use crate::store::{Store, Walk};
@@ -25,6 +26,8 @@ pub struct Entry {
     pub content: Content,
     pub mode: u32,
     pub mtime: u64,
+    pub ctime: u64,
+    pub inode: u64,
 }
 
 impl Entry {
@@ -33,6 +36,8 @@ impl Entry {
             content: Content::File(bytes.to_vec()),
             mode: 0o644,
             mtime,
+            ctime: mtime,
+            inode: 1,
         }
     }
     pub fn folder() -> Self {
@@ -40,6 +45,8 @@ impl Entry {
             content: Content::Folder,
             mode: 0o755,
             mtime: 0,
+            ctime: 0,
+            inode: 0,
         }
     }
 }
@@ -69,6 +76,10 @@ fn listing(tree: &BTreeMap<Path, Entry>, tagged: &BTreeSet<Path>) -> Listing {
                     Content::Special => NodeKind::Special,
                 };
                 let mut node = Node::new(path.clone(), kind, size_of(e), e.mtime, e.mode);
+                if node.kind == NodeKind::File {
+                    node.ctime = Some(e.ctime);
+                    node.inode = Some(e.inode);
+                }
                 node.cache_tag = tagged.contains(path);
                 node
             })
@@ -121,9 +132,15 @@ impl MemStore {
 
     /// The backup's files, for a restore's plan.
     pub fn backup_listing(&self) -> Listing {
-        self.current
-            .as_ref()
-            .map_or_else(Listing::default, |t| listing(&t.entries, &BTreeSet::new()))
+        self.current.as_ref().map_or_else(Listing::default, |t| {
+            let stamps = t
+                .manifest
+                .as_deref()
+                .and_then(|text| manifest::parse(text.as_bytes()).ok())
+                .map(|m| m.files)
+                .unwrap_or_default();
+            listing(&t.entries, &BTreeSet::new()).with_stamps(&stamps)
+        })
     }
 }
 
@@ -156,6 +173,8 @@ impl Store for MemStore {
                             content: Content::Link(target.clone()),
                             mode: 0o777,
                             mtime: 0,
+                            ctime: 0,
+                            inode: 0,
                         },
                     ),
                     BackupStep::Link { path, .. } => {
@@ -241,6 +260,8 @@ impl Store for MemStore {
                         content: Content::Link(target.clone()),
                         mode: 0o777,
                         mtime: 0,
+                        ctime: 0,
+                        inode: 0,
                     },
                 );
             }

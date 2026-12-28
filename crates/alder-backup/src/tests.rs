@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use alder_fileops::{EntryKind, Mtime, Name, Path, Size, VolumeId};
@@ -7,7 +7,7 @@ use proptest::prelude::*;
 use serde_json::{Value, json};
 
 use crate::fake::{stored_nothing_differs, stored_with_differences};
-use crate::manifest::{self, GroveRecord, GroveSettings, Manifest, ManifestError};
+use crate::manifest::{self, FileStamp, GroveRecord, GroveSettings, Manifest, ManifestError};
 use crate::*;
 
 fn p(text: &str) -> Path {
@@ -290,6 +290,13 @@ fn sample() -> Manifest {
             left_out: Counts::default(),
             unreadable: vec![p("/secret/a")],
         },
+        files: BTreeMap::from([(
+            p("/Documents/a.txt"),
+            FileStamp {
+                ctime: Some(1_765_000_000_123_456_789),
+                inode: Some(42),
+            },
+        )]),
     }
 }
 
@@ -297,6 +304,14 @@ fn sample() -> Manifest {
 fn a_manifest_reads_back_as_written() {
     let m = sample();
     assert_eq!(manifest::parse(manifest::render(&m).as_bytes()), Ok(m));
+}
+
+#[test]
+fn a_v1_manifest_without_files_deserializes_cleanly() {
+    let mut v: Value = serde_json::from_str(&manifest::render(&sample())).unwrap();
+    v.as_object_mut().unwrap().remove("files");
+    let parsed = manifest::parse(v.to_string().as_bytes()).unwrap();
+    assert!(parsed.files.is_empty());
 }
 
 #[test]
@@ -367,9 +382,17 @@ fn manifest_strategy() -> impl Strategy<Value = Manifest> {
         rules_strategy(),
         (counts_strategy(), counts_strategy(), counts_strategy()),
         prop::collection::vec(path_strategy(), 0..3),
+        prop::collection::btree_map(
+            path_strategy(),
+            (
+                prop::option::of(any::<u64>()),
+                prop::option::of(any::<u64>()),
+            ),
+            0..4,
+        ),
     )
         .prop_map(
-            |(t, computer, home, groves, exclusions, (c, u, l), unreadable)| Manifest {
+            |(t, computer, home, groves, exclusions, (c, u, l), unreadable, files)| Manifest {
                 created: Mtime::new(u64::from(t)),
                 computer,
                 home,
@@ -388,6 +411,10 @@ fn manifest_strategy() -> impl Strategy<Value = Manifest> {
                     left_out: l,
                     unreadable,
                 },
+                files: files
+                    .into_iter()
+                    .map(|(path, (ctime, inode))| (path, FileStamp { ctime, inode }))
+                    .collect(),
             },
         )
 }

@@ -2,6 +2,7 @@
 //! only format Alder invents here. Its presence means the copy beside it is whole, so it is
 //! written last.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use alder_fileops::{Mtime, Name, Path, Size};
@@ -36,6 +37,14 @@ pub struct GroveRecord {
     pub settings: GroveSettings,
 }
 
+/// Source-file identity recorded beside a backup so the next run can verify
+/// `(size, mtime, ctime, inode, mode)` before hard-linking (FH2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FileStamp {
+    pub ctime: Option<u64>,
+    pub inode: Option<u64>,
+}
+
 /// The manifest of one backup.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
@@ -47,6 +56,9 @@ pub struct Manifest {
     pub groves: Vec<GroveRecord>,
     pub exclusions: Exclusions,
     pub outcome: Outcome,
+    /// Optional per-file `(ctime, inode)` source stamps for sound hard-link deduplication (FH2).
+    /// Absent in older v1 manifests and deserialized as empty.
+    pub files: BTreeMap<Path, FileStamp>,
 }
 
 /// Why a manifest was refused.
@@ -105,21 +117,40 @@ pub fn render(m: &Manifest) -> String {
         })
         .collect();
     let unreadable: Vec<String> = m.outcome.unreadable.iter().map(Path::to_string).collect();
-    let root = json!({
-        "format": FORMAT,
-        "created": m.created.millis(),
-        "computer": m.computer.as_str(),
-        "home": m.home.to_string(),
-        "groves": groves,
-        "exclusions": m.exclusions.rules().map(rule_json).collect::<Vec<_>>(),
-        "outcome": {
+    let mut root = Map::new();
+    root.insert("format".to_owned(), json!(FORMAT));
+    root.insert("created".to_owned(), json!(m.created.millis()));
+    root.insert("computer".to_owned(), json!(m.computer.as_str()));
+    root.insert("home".to_owned(), json!(m.home.to_string()));
+    root.insert("groves".to_owned(), Value::Array(groves));
+    root.insert(
+        "exclusions".to_owned(),
+        Value::Array(m.exclusions.rules().map(rule_json).collect()),
+    );
+    root.insert(
+        "outcome".to_owned(),
+        json!({
             "copied": counts_json(&m.outcome.copied),
             "unchanged": counts_json(&m.outcome.unchanged),
             "left_out": counts_json(&m.outcome.left_out),
             "unreadable": unreadable,
-        },
-    });
-    serde_json::to_string_pretty(&root).unwrap_or_default()
+        }),
+    );
+    if !m.files.is_empty() {
+        let mut files = Map::new();
+        for (p, stamp) in &m.files {
+            let mut entry = Map::new();
+            if let Some(ctime) = stamp.ctime {
+                entry.insert("ctime".to_owned(), json!(ctime));
+            }
+            if let Some(inode) = stamp.inode {
+                entry.insert("inode".to_owned(), json!(inode));
+            }
+            files.insert(p.to_string(), Value::Object(entry));
+        }
+        root.insert("files".to_owned(), Value::Object(files));
+    }
+    serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default()
 }
 
 pub(crate) fn field<'a>(
@@ -230,6 +261,23 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
     for item in list(root, "exclusions")? {
         rules.push(rule(item)?);
     }
+    let mut files = BTreeMap::new();
+    if let Some(raw_files) = root.get("files") {
+        let map = object(raw_files, "files")?;
+        for (k, v) in map {
+            let file_path = path(k, "files")?;
+            let entry = object(v, "files")?;
+            let ctime = match entry.get("ctime") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_u64().ok_or(ManifestError::Invalid("files"))?),
+            };
+            let inode = match entry.get("inode") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_u64().ok_or(ManifestError::Invalid("files"))?),
+            };
+            files.insert(file_path, FileStamp { ctime, inode });
+        }
+    }
     Ok(Manifest {
         created: Mtime::new(number(root, "created")?),
         computer: Name::new(text(root, "computer")?)
@@ -244,5 +292,6 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
             left_out: counts(outcome, "left_out")?,
             unreadable,
         },
+        files,
     })
 }

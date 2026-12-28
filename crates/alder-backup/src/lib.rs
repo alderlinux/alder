@@ -44,7 +44,7 @@ pub mod wire;
 
 pub use exclude::{ExcludeError, Exclusions, Facts, Rule, excluded};
 pub use fake::{FakeBackup, FakeGroveSource, Fixture, Stored};
-pub use manifest::{GroveRecord, GroveSettings, Manifest, ManifestError};
+pub use manifest::{FileStamp, GroveRecord, GroveSettings, Manifest, ManifestError};
 pub use port::{Backup, Change, GroveSource, SourceError, Subscription};
 pub use restore::{Answer, Choice, Difference, RestorePreview, choose};
 pub use types::{

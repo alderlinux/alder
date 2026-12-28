@@ -17,16 +17,20 @@ pub enum BackupStep {
         path: Path,
         mode: u32,
     },
-    /// Hard-link the file from the last backup: its size, time and mode are unchanged.
+    /// Hard-link the file from the last backup: its size, mtime, ctime, inode and mode are unchanged.
     Link {
         path: Path,
         size: Size,
+        ctime: Option<u64>,
+        inode: Option<u64>,
     },
-    /// Copy the file (temporary name, sync, rename), then set its mode and time.
+    /// Copy the file (temporary name, mode and time, rename), then flush before commit.
     Copy {
         path: Path,
         size: Size,
         mtime: Mtime,
+        ctime: Option<u64>,
+        inode: Option<u64>,
         mode: u32,
     },
     /// Store a symbolic link as it is; never follow it.
@@ -126,12 +130,16 @@ pub fn backup(home: &Listing, last: &Listing, exclusions: &Exclusions) -> Backup
                 BackupStep::Link {
                     path,
                     size: node.size,
+                    ctime: node.ctime,
+                    inode: node.inode,
                 }
             } else {
                 BackupStep::Copy {
                     path,
                     size: node.size,
                     mtime: node.mtime,
+                    ctime: node.ctime,
+                    inode: node.inode,
                     mode: node.mode,
                 }
             }),
@@ -142,7 +150,14 @@ pub fn backup(home: &Listing, last: &Listing, exclusions: &Exclusions) -> Backup
 
 fn unchanged(now: &Node, before: Option<&Node>) -> bool {
     before.is_some_and(|b| {
-        b.kind == NodeKind::File && b.size == now.size && b.mtime == now.mtime && b.mode == now.mode
+        b.kind == NodeKind::File
+            && b.size == now.size
+            && b.mtime == now.mtime
+            && b.mode == now.mode
+            && b.ctime.is_some()
+            && b.inode.is_some()
+            && b.ctime == now.ctime
+            && b.inode == now.inode
     })
 }
 

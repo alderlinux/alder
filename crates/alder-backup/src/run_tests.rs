@@ -94,6 +94,8 @@ fn home_strategy() -> impl Strategy<Value = BTreeMap<Path, Entry>> {
                         content: Content::Link("t".to_owned()),
                         mode: 0o777,
                         mtime: 0,
+                        ctime: 0,
+                        inode: 0,
                     },
                 };
                 (path, entry)

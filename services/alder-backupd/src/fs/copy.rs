@@ -1,4 +1,8 @@
-//! Copying one file: a temporary name, a sync, the mode and time, then a rename.
+//! Copying one file: a temporary name, the mode and time, then a rename.
+//!
+//! Durability is established at the tree level with `syncfs(2)` before `RENAME_EXCHANGE` (or at
+//! restore completion) rather than calling `fsync(2)` on every individual file, avoiding tens of
+//! thousands of synchronous flushes on large home directories.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -22,21 +26,32 @@ pub(crate) fn copy_file(src: &Path, dst: &Path, mode: u32, mtime_ms: u64) -> Res
     let tmp = std::path::PathBuf::from(tmp);
     let mut out = fs::File::create(&tmp).map_err(Side::Destination)?;
     let mut buf = vec![0u8; 256 * 1024];
-    loop {
-        let n = input.read(&mut buf).map_err(Side::Source)?;
-        if n == 0 {
-            break;
+    let copied = (|| -> Result<(), Side> {
+        loop {
+            let n = input.read(&mut buf).map_err(Side::Source)?;
+            if n == 0 {
+                break;
+            }
+            out.write_all(buf.get(..n).unwrap_or_default())
+                .map_err(Side::Destination)?;
         }
-        out.write_all(buf.get(..n).unwrap_or_default())
+        out.flush().map_err(Side::Destination)?;
+        out.set_permissions(fs::Permissions::from_mode(mode))
             .map_err(Side::Destination)?;
-    }
-    out.sync_all().map_err(Side::Destination)?;
-    out.set_permissions(fs::Permissions::from_mode(mode))
-        .map_err(Side::Destination)?;
-    out.set_modified(UNIX_EPOCH + Duration::from_millis(mtime_ms))
-        .map_err(Side::Destination)?;
+        out.set_modified(UNIX_EPOCH + Duration::from_millis(mtime_ms))
+            .map_err(Side::Destination)?;
+        Ok(())
+    })();
     drop(out);
-    fs::rename(&tmp, dst).map_err(Side::Destination)
+    if let Err(err) = copied {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, dst) {
+        let _ = fs::remove_file(&tmp);
+        return Err(Side::Destination(err));
+    }
+    Ok(())
 }
 
 /// What a failed write means for the run.

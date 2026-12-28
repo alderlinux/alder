@@ -485,6 +485,44 @@ impl Tree for GioFs {
         if source.kind == EntryKind::Folder && to.starts_with(from) {
             return Err(FsError::IntoItself(to.clone()));
         }
+        if mode == RenameMode::NoReplace {
+            if self.cancellable_is_cancelled() {
+                return Err(FsError::Interrupted);
+            }
+            if convert::file(from).is_native() && convert::file(to).is_native() {
+                let src = std::path::PathBuf::from(from.to_string());
+                let dst = std::path::PathBuf::from(to.to_string());
+                match rustix::fs::renameat_with(
+                    rustix::fs::CWD,
+                    &src,
+                    rustix::fs::CWD,
+                    &dst,
+                    rustix::fs::RenameFlags::NOREPLACE,
+                ) {
+                    Ok(()) => return Ok(self.stat(to)?.stamp),
+                    Err(rustix::io::Errno::EXIST) => return Err(FsError::Exists(to.clone())),
+                    Err(rustix::io::Errno::NOENT) => return Err(FsError::NotFound(from.clone())),
+                    Err(rustix::io::Errno::NOTDIR) => {
+                        return Err(FsError::NotAFolder(to.parent().unwrap_or_else(Path::root)));
+                    }
+                    Err(
+                        rustix::io::Errno::ACCESS
+                        | rustix::io::Errno::PERM
+                        | rustix::io::Errno::ROFS,
+                    ) => return Err(FsError::PermissionDenied(to.clone())),
+                    Err(rustix::io::Errno::NOSPC) => return Err(FsError::NoSpace(to.clone())),
+                    // Cross-device or filesystems without RENAME_NOREPLACE (e.g. GVFS FUSE):
+                    // fall back to GIO below.
+                    Err(
+                        rustix::io::Errno::XDEV
+                        | rustix::io::Errno::NOSYS
+                        | rustix::io::Errno::OPNOTSUPP
+                        | rustix::io::Errno::INVAL,
+                    ) => {}
+                    Err(e) => return Err(io_error(&std::io::Error::from(e), to)),
+                }
+            }
+        }
         let mut flags =
             gio::FileCopyFlags::NOFOLLOW_SYMLINKS | gio::FileCopyFlags::NO_FALLBACK_FOR_MOVE;
         if let Some(there) = self.exists(to)? {
@@ -731,5 +769,90 @@ fn copy_attributes(from: &std::path::Path, to: &std::path::Path) {
             gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
             gio::Cancellable::NONE,
         ) {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::MetadataExt;
+    use std::sync::{Arc, Barrier};
+
+    fn port_path(p: &std::path::Path) -> Path {
+        Path::parse(p.to_str().expect("utf-8 temp path")).expect("valid port path")
+    }
+
+    #[test]
+    fn fh1_local_noreplace_atomic_never_overwrites_existing_target() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src_real = dir.path().join("src.txt");
+        let dst_real = dir.path().join("dst.txt");
+        std::fs::write(&src_real, b"new-bytes").expect("write src");
+        std::fs::write(&dst_real, b"original-bytes").expect("write dst");
+        let original_ino = std::fs::metadata(&dst_real).expect("stat dst").ino();
+
+        let src = port_path(&src_real);
+        let dst = port_path(&dst_real);
+        let mut fs = GioFs::new();
+
+        // Existing target is refused atomically with Exists and stays byte- and inode-identical.
+        assert_eq!(
+            fs.rename(&src, &dst, RenameMode::NoReplace),
+            Err(FsError::Exists(dst.clone()))
+        );
+        assert_eq!(
+            std::fs::read(&dst_real).expect("read dst"),
+            b"original-bytes"
+        );
+        assert_eq!(
+            std::fs::metadata(&dst_real).expect("stat dst").ino(),
+            original_ino
+        );
+        assert_eq!(std::fs::read(&src_real).expect("read src"), b"new-bytes");
+
+        // Moving onto a fresh target succeeds.
+        let fresh_real = dir.path().join("fresh.txt");
+        let fresh = port_path(&fresh_real);
+        assert!(fs.rename(&src, &fresh, RenameMode::NoReplace).is_ok());
+        assert_eq!(
+            std::fs::read(&fresh_real).expect("read fresh"),
+            b"new-bytes"
+        );
+        assert!(!src_real.exists());
+
+        // Concurrent race: a contender creating `dst` while `NoReplace` runs can never have its
+        // target silently overwritten.
+        for round in 0..64u32 {
+            let race_src = dir.path().join(format!("race-src-{round}"));
+            let race_dst = dir.path().join(format!("race-dst-{round}"));
+            std::fs::write(&race_src, b"mover").expect("write race src");
+            let barrier = Arc::new(Barrier::new(2));
+            let b2 = Arc::clone(&barrier);
+            let dst_for_thread = race_dst.clone();
+            let handle = std::thread::spawn(move || {
+                b2.wait();
+                let _ = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&dst_for_thread)
+                    .and_then(|mut f| std::io::Write::write_all(&mut f, b"contender"));
+            });
+            let src_p = port_path(&race_src);
+            let dst_p = port_path(&race_dst);
+            barrier.wait();
+            let outcome = fs.rename(&src_p, &dst_p, RenameMode::NoReplace);
+            handle.join().expect("contender thread");
+            match outcome {
+                Ok(_) => {
+                    assert_eq!(std::fs::read(&race_dst).expect("read dst"), b"mover");
+                    assert!(!race_src.exists());
+                }
+                Err(FsError::Exists(_)) => {
+                    assert_eq!(std::fs::read(&race_dst).expect("read dst"), b"contender");
+                    assert_eq!(std::fs::read(&race_src).expect("read src"), b"mover");
+                }
+                Err(other) => panic!("unexpected rename error on round {round}: {other:?}"),
+            }
+        }
     }
 }

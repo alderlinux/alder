@@ -19,6 +19,8 @@ pub const ROOT: &str = "Alder Backup";
 pub const CURRENT: &str = "current";
 /// The tree being built.
 pub const INCOMING: &str = ".incoming";
+/// Exclusive destination lock held for the full backup/restore lifecycle (FH3).
+pub const LOCK: &str = ".alder-backup.lock";
 pub const MANIFEST: &str = "backup.json";
 /// Home's copy, inside `current/` and `.incoming/`.
 pub const HOME: &str = "Home";

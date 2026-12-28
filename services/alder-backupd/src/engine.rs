@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use crate::fs::{FsStore, find, free_space, probe};
+use crate::fs::{DestinationLock, FsStore, LockError, find, free_space, probe};
 use crate::settings;
 use alder_backup::exclude::{Exclusions, Rule};
 use alder_backup::layout::{CURRENT, MANIFEST, ROOT};
@@ -316,6 +316,14 @@ impl Backup for Engine {
         }
         let folder = self.folder_of(&location).ok_or(BackupError::NotConnected)?;
         let backup_dir = self.backup_dir(&folder);
+        let dest_lock = match DestinationLock::acquire(&backup_dir) {
+            Ok(lock) => lock,
+            Err(LockError::Busy(_)) => return Err(BackupError::AlreadyRunning),
+            Err(LockError::Io(e)) => {
+                tracing::warn!("cannot lock {}: {e}", backup_dir.display());
+                return Err(BackupError::Failed(Failure::LocationRemoved));
+            }
+        };
         let home = self.config.home.clone();
         let trash = self.config.trash.clone();
         let computer = self.config.computer.clone();
@@ -327,11 +335,8 @@ impl Backup for Engine {
                 tracing::warn!("the groves are not in this backup: {e:?}");
                 Vec::new()
             });
-            if let Err(e) = fs::create_dir_all(&backup_dir) {
-                tracing::warn!("cannot make {}: {e}", backup_dir.display());
-                return failed(Job::BackingUp, Failure::LocationRemoved);
-            }
-            let mut store = FsStore::new(home, backup_dir, trash, exclusions.clone());
+            let mut store =
+                FsStore::new(home, backup_dir, trash, exclusions.clone()).with_lock(dest_lock);
             let (Ok(now), Ok(last)) = (store.home(), store.last()) else {
                 return failed(Job::BackingUp, Failure::Io);
             };
@@ -419,12 +424,21 @@ impl Backup for Engine {
         if self.is_running() {
             return Err(BackupError::AlreadyRunning);
         }
+        let dest_lock = match DestinationLock::acquire(&dir) {
+            Ok(lock) => lock,
+            Err(LockError::Busy(_)) => return Err(BackupError::AlreadyRunning),
+            Err(LockError::Io(e)) => {
+                tracing::warn!("cannot lock {}: {e}", dir.display());
+                return Err(BackupError::Failed(Failure::LocationRemoved));
+            }
+        };
         let mut store = FsStore::new(
             self.config.home.clone(),
             dir.clone(),
             self.config.trash.clone(),
             manifest_exclusions(&dir),
-        );
+        )
+        .with_lock(dest_lock);
         let (backup, home) = (
             store.last().map_err(unreadable_or_io)?,
             store.home().ok().ok_or(BackupError::Failed(Failure::Io))?,
@@ -503,6 +517,7 @@ impl Engine {
 fn unreadable_or_io(fault: alder_backup::run::Fault) -> BackupError {
     match fault {
         alder_backup::run::Fault::NotReadable(p) => BackupError::NotReadable(p),
+        alder_backup::run::Fault::Busy => BackupError::AlreadyRunning,
         alder_backup::run::Fault::LocationRemoved
         | alder_backup::run::Fault::LocationFull
         | alder_backup::run::Fault::HomeFull

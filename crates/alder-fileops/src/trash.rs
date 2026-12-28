@@ -96,3 +96,44 @@ impl ExpiryPermit {
         self.0
     }
 }
+
+#[expect(unexpected_cfgs, reason = "Kani bounded verification harness")]
+mod kani_proofs {
+    #[cfg(kani)]
+    use super::*;
+    #[cfg(kani)]
+    use crate::{EntryKind, Size};
+
+    /// F14: `expires` is total and overflow-free for every pair of `u64` timestamps, always stays
+    /// within `0..=TRASH_DAYS`, and `ExpiryPermit::for_item` issues a permit if and only if the
+    /// item is at least `TRASH_DAYS` (30 days) old.
+    #[cfg(kani)]
+    #[kani::proof]
+    fn f14_expires_and_permit_overflow_free() {
+        let deleted_ms: u64 = kani::any();
+        let now_ms: u64 = kani::any();
+        let id = TrashId::new(kani::any());
+        let item = TrashItem {
+            id,
+            name: Name::new("item").unwrap(),
+            original: Path::root(),
+            kind: EntryKind::File,
+            size: Size::new(0),
+            deleted: Mtime::new(deleted_ms),
+            place: TrashPlace::Computer,
+        };
+        let now = Mtime::new(now_ms);
+        let left = expires(&item, now);
+        assert!(left <= TRASH_DAYS);
+
+        let limit = TRASH_DAYS * DAY_MILLIS;
+        let is_expired = now_ms >= deleted_ms && (now_ms - deleted_ms) >= limit;
+        assert_eq!(left == 0, is_expired);
+
+        let permit = ExpiryPermit::for_item(&item, now);
+        assert_eq!(permit.is_some(), is_expired);
+        if let Some(p) = permit {
+            assert_eq!(p.id(), id);
+        }
+    }
+}
