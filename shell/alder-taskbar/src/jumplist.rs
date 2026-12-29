@@ -19,8 +19,8 @@ use alder_shell_model::{AppId, TaskbarItem};
 use groves_client::GroveClient;
 use groves_core::location::Roots;
 use groves_core::port::{GroveInfo, GroveState};
+use gtk::glib;
 use gtk::prelude::*;
-use gtk::{gio, glib};
 use gtk4 as gtk;
 
 use crate::{Shared, pinning};
@@ -233,10 +233,10 @@ fn hand_off(offer: Offer, g: &Gathered) {
     let (starts, rest): (Vec<Step>, Vec<Step>) = steps
         .into_iter()
         .partition(|s| matches!(s, Step::StartGrove(_)));
-    glib::spawn_future_local(async move {
+    alder_ui::tasks::spawn_local(async move {
         let home = glib::home_dir();
         let h = home.clone();
-        let done = gio::spawn_blocking(move || {
+        let done = alder_ui::tasks::spawn_blocking(move || {
             let client = GroveClient::connect(roots(&h)).map_err(|e| e.to_string())?;
             if !starts.is_empty() {
                 run_steps(&starts, &client, &alder_apps::open::FakeLauncher::default())
@@ -267,10 +267,10 @@ fn run(launch: &Launch) {
 /// Shows the menu of `item` over `button`.
 pub fn menu(shared: &Shared, item: &TaskbarItem, button: &gtk::Button) {
     let (shared, item, button) = (shared.clone(), item.clone(), button.clone());
-    glib::spawn_future_local(async move {
+    alder_ui::tasks::spawn_local(async move {
         let app = item.app.clone();
         let home = glib::home_dir();
-        let gathered = gio::spawn_blocking(move || gather(&app, &home)).await;
+        let gathered = alder_ui::tasks::spawn_blocking(move || gather(&app, &home)).await;
         match gathered {
             Ok(g) => show(&shared, &item, &button, g),
             Err(_) => tracing::warn!("jump list: the worker stopped"),

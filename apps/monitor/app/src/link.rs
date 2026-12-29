@@ -72,8 +72,8 @@ impl Inner {
     fn step(self: &Rc<Self>, event: Event) {
         if self.link.borrow_mut().step(event) == Command::Ask {
             let inner = Rc::downgrade(self);
-            glib::spawn_future_local(async move {
-                let answer = gio::spawn_blocking(ask)
+            alder_ui::tasks::spawn_local(async move {
+                let answer = alder_ui::tasks::spawn_blocking(ask)
                     .await
                     .unwrap_or(Answer::Unreachable);
                 if let Some(inner) = inner.upgrade() {
@@ -176,8 +176,8 @@ impl GroveLink {
             return;
         }
         let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let submit = gio::spawn_blocking(move || {
+        alder_ui::tasks::spawn_local(async move {
+            let submit = alder_ui::tasks::spawn_blocking(move || {
                 let port = client()?.with_autostart(COLD);
                 stop_bound(&port, &directory, &target)
             })
@@ -204,7 +204,7 @@ impl GroveLink {
                 if weak.upgrade().is_none() {
                     return;
                 }
-                let snap = gio::spawn_blocking(move || client()?.snapshot()).await;
+                let snap = alder_ui::tasks::spawn_blocking(move || client()?.snapshot()).await;
                 match snap {
                     Ok(Ok(snapshot)) => {
                         away = 0;

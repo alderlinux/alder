@@ -48,16 +48,22 @@ fn run_tick() -> glib::ExitCode {
     }
 }
 
+#[tauten::startup]
 fn main() -> glib::ExitCode {
+    let clock = tauten::cap::MonotonicClock::system();
     let arg = std::env::args().nth(1);
     match arg.as_deref() {
         None => {
             let _sink = alder_log::init(&AppId::new("dev.alderlinux.Updated"));
-            run_daemon(Path::new(DEFAULT_RECORD_PATH), Some(DEFAULT_IDLE_EXIT))
+            run_daemon(
+                Path::new(DEFAULT_RECORD_PATH),
+                Some(DEFAULT_IDLE_EXIT),
+                clock,
+            )
         }
         Some("--no-idle-exit") => {
             let _sink = alder_log::init(&AppId::new("dev.alderlinux.Updated"));
-            run_daemon(Path::new(DEFAULT_RECORD_PATH), None)
+            run_daemon(Path::new(DEFAULT_RECORD_PATH), None, clock)
         }
         Some("--tick") => {
             let _sink = alder_log::init(&AppId::new("dev.alderlinux.UpdateTick"));

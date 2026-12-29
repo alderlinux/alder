@@ -3,16 +3,19 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use alder_admin::{AsyncBackend, AsyncService};
 use alder_admin_client::{BUS_NAME, serve};
 use alder_admind::{Polkit, RealProcs, TracingJournal};
+use tauten::cap::MonotonicClock;
 
 /// Without a call for this long, the service has no reason to stay.
 const IDLE_EXIT: Duration = Duration::from_secs(30);
 
+#[tauten::startup]
 fn main() -> glib::ExitCode {
+    let clock = MonotonicClock::system();
     let _sink = alder_log::init(&alder_domain::AppId::new("dev.alderlinux.Admind"));
     let system = match gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) {
         Ok(c) => c,
@@ -28,7 +31,7 @@ fn main() -> glib::ExitCode {
     ));
 
     let main_loop = glib::MainLoop::new(None, false);
-    let last = Rc::new(Cell::new(Instant::now()));
+    let last = Rc::new(Cell::new(clock.now()));
     let depth = Rc::new(Cell::new(0u32));
     let busy: Rc<dyn Fn(bool)> = {
         let (last, depth) = (Rc::clone(&last), Rc::clone(&depth));
@@ -38,7 +41,7 @@ fn main() -> glib::ExitCode {
             } else {
                 depth.get().saturating_sub(1)
             });
-            last.set(Instant::now());
+            last.set(clock.now());
         })
     };
     let served = RefCell::new(None);
@@ -61,7 +64,7 @@ fn main() -> glib::ExitCode {
     );
     let quit = main_loop.clone();
     glib::timeout_add_seconds_local(5, move || {
-        if depth.get() == 0 && last.get().elapsed() > IDLE_EXIT {
+        if depth.get() == 0 && clock.elapsed_since(last.get()) > IDLE_EXIT {
             quit.quit();
             return glib::ControlFlow::Break;
         }

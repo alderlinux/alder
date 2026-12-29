@@ -60,6 +60,7 @@ fn decode_health(value: &Value) -> Option<Health> {
 }
 
 /// The record in `bytes`. Total over arbitrary bytes.
+#[tauten::pure]
 fn decode(bytes: &[u8]) -> (Record, Loaded) {
     let damaged = |why| (Record::default(), Loaded::Damaged(why));
     let Ok(document) = serde_json::from_slice::<Value>(bytes) else {

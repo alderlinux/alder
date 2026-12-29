@@ -7,7 +7,7 @@ use alder_admin_client::{BusSignals, Client};
 use alder_proc::end::ForceQuitPermit;
 use alder_proc::{Delivery, Millis, ProcError, ProcessRef, Signal, Signals};
 use alder_procfs::ProcFs;
-use libadwaita::{self as adw, gio, glib, prelude::*};
+use libadwaita::{self as adw, glib, prelude::*};
 
 use crate::model::ending::{Command, Ending, Event, JobId, Outcome, Route};
 
@@ -104,11 +104,11 @@ impl Ender {
             } => {
                 let fixture = self.fixture;
                 let weak = Rc::downgrade(self);
-                glib::spawn_future_local(async move {
+                alder_ui::tasks::spawn_local(async move {
                     let result = if fixture {
                         Ok(Delivery::Sent)
                     } else {
-                        gio::spawn_blocking(move || send(process, route, signal))
+                        alder_ui::tasks::spawn_blocking(move || send(process, route, signal))
                             .await
                             .unwrap_or(Err(ProcError::Unavailable))
                     };
@@ -167,11 +167,11 @@ impl Ender {
     ) {
         let fixture = self.fixture;
         let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
+        alder_ui::tasks::spawn_local(async move {
             let found = if fixture {
                 Some(0)
             } else {
-                gio::spawn_blocking(move || windows(&processes, close))
+                alder_ui::tasks::spawn_blocking(move || windows(&processes, close))
                     .await
                     .unwrap_or(None)
             };

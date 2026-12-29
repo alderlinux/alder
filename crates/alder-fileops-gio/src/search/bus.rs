@@ -96,17 +96,25 @@ impl Index for BusIndex {
         let connection = connection()?;
         let (mut reader, writer) = std::io::pipe().map_err(|_e| IndexError::Unavailable)?;
         let (tx, rx) = mpsc::channel();
-        let spawned = thread::Builder::new()
+        struct JoinOnDrop(Option<thread::JoinHandle<()>>);
+        impl Drop for JoinOnDrop {
+            fn drop(&mut self) {
+                if let Some(handle) = self.0.take() {
+                    let _ = handle.join();
+                }
+            }
+        }
+
+        let reader_handle = thread::Builder::new()
             .name("alder-search-read".to_owned())
             .spawn(move || {
                 let mut bytes = Vec::new();
                 let read = reader.by_ref().take(ANSWER_BOUND).read_to_end(&mut bytes);
                 // The receiver is gone only if the caller gave up; there is no one to tell.
                 drop(tx.send(read.map(|_n| bytes)));
-            });
-        if spawned.is_err() {
-            return Err(IndexError::Unavailable);
-        }
+            })
+            .map_err(|_| IndexError::Unavailable)?;
+        let _join_reader = JoinOnDrop(Some(reader_handle));
         let fds = gio::UnixFDList::from_array([std::os::fd::OwnedFd::from(writer)]);
         let params = Variant::tuple_from_iter([
             sparql::query(ask).to_variant(),

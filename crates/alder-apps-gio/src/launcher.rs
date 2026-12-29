@@ -3,9 +3,43 @@ use alder_domain::AppId;
 use gio::prelude::*;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::thread::JoinHandle;
 
 use crate::files;
+
+static REAPER_WORKERS: OnceLock<Mutex<Vec<JoinHandle<()>>>> = OnceLock::new();
+
+fn reap_finished_waiters(pool: &Mutex<Vec<JoinHandle<()>>>) {
+    loop {
+        let next = pool.lock().ok().and_then(|mut guard| {
+            let pos = guard.iter().position(JoinHandle::is_finished)?;
+            Some(guard.swap_remove(pos))
+        });
+        let Some(handle) = next else {
+            break;
+        };
+        if handle.join().is_err() {
+            tracing::warn!("launched-program waiter thread panicked");
+        }
+    }
+}
+
+fn reap_child_in_background(mut child: Child) {
+    let pool = REAPER_WORKERS.get_or_init(|| Mutex::new(Vec::new()));
+    reap_finished_waiters(pool);
+    let handle = std::thread::spawn(move || {
+        if let Err(e) = child.wait() {
+            tracing::warn!(error = %e, "waiting for a launched program failed");
+        }
+    });
+    if let Ok(mut guard) = pool.lock() {
+        guard.push(handle);
+    } else if handle.join().is_err() {
+        tracing::warn!("launched-program waiter thread panicked");
+    }
+}
 
 const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
 const FDO_APP: &str = "org.freedesktop.Application";
@@ -210,14 +244,10 @@ impl GioLauncher {
             cmd.env("XDG_ACTIVATION_TOKEN", &t)
                 .env("DESKTOP_STARTUP_ID", t);
         }
-        let mut child = cmd
+        let child = cmd
             .spawn()
             .map_err(|e| LaunchError::Failed(format!("{}: {e}", program.to_string_lossy())))?;
-        std::thread::spawn(move || {
-            if let Err(e) = child.wait() {
-                tracing::warn!(error = %e, "waiting for a launched program failed");
-            }
-        });
+        reap_child_in_background(child);
         Ok(())
     }
 

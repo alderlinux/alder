@@ -1,7 +1,6 @@
 //! Search exported rows, not a second terminal buffer. Only byte ranges and
 //! physical row numbers survive a scan. Hard line breaks delimit regex subjects.
 use super::Direction;
-use libadwaita::gio;
 use regex::{Regex, RegexBuilder};
 use std::ops::Range;
 
@@ -189,7 +188,7 @@ pub async fn find(source: &dyn Scrollback, query: Query) -> Result<Matches, Erro
         return Err(Error::Limit);
     }
     let bounds = rows.clone();
-    let mut scan = worker(gio::spawn_blocking(move || Scan::new(query, bounds)).await)?;
+    let mut scan = worker(alder_ui::tasks::spawn_blocking(move || Scan::new(query, bounds)).await)?;
     let mut remaining = 16 * 1024 * 1024usize;
     while !rows.is_empty() {
         let mut batch = vec![];
@@ -203,7 +202,7 @@ pub async fn find(source: &dyn Scrollback, query: Query) -> Result<Matches, Erro
             }
         }
         scan = worker(
-            gio::spawn_blocking(move || {
+            alder_ui::tasks::spawn_blocking(move || {
                 for (row, text) in batch {
                     scan.append(row, &text)?;
                 }

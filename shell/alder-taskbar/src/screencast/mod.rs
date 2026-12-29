@@ -50,12 +50,11 @@ impl Stream {
     pub fn open(uuid: &str) -> Stream {
         let (tx, rx) = channel();
         let stop = Arc::new(AtomicBool::new(false));
-        // The thread ends by itself within a poll interval of the stop flag: nothing waits for it.
+        // The thread ends by itself within a poll interval of the stop flag and is reaped
+        // automatically by `alder_ui::tasks::spawn_thread`.
         let started = {
             let (uuid, stop, tx) = (uuid.to_owned(), stop.clone(), tx.clone());
-            std::thread::Builder::new()
-                .name("alder-screencast".to_owned())
-                .spawn(move || wl::run(&uuid, &stop, &tx))
+            alder_ui::tasks::spawn_thread("alder-screencast", move || wl::run(&uuid, &stop, &tx))
         };
         if let Err(e) = started {
             self::say(&tx, Update::Failed(format!("cannot start the thread: {e}")));

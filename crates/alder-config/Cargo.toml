@@ -9,13 +9,14 @@ description = "Alder's configuration contract: typed schemas, layered resolution
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-domain", "alder-tokens", "alder-fileops", "alder-command", "toml_edit"]
+allowed-deps = ["alder-domain", "alder-tokens", "alder-fileops", "alder-command", "tauten", "toml_edit"]
 
 [dependencies]
 alder-domain = { path = "../alder-domain" }
 alder-tokens = { path = "../alder-tokens" }
 alder-fileops = { path = "../alder-fileops" }
 alder-command = { path = "../alder-command" }
+tauten.workspace = true
 toml_edit = "0.25"
 
 [dev-dependencies]

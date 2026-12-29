@@ -5,14 +5,16 @@ use std::time::Duration;
 
 use alder_fileops_gio::GioFs;
 use alder_files_model::trash::clear_expired;
-use libadwaita::{gio, glib};
+use libadwaita::glib;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 fn run() {
-    glib::spawn_future_local(async {
-        let done =
-            gio::spawn_blocking(|| clear_expired(&mut GioFs::new(), crate::jobs::wall())).await;
+    alder_ui::tasks::spawn_local(async {
+        let done = alder_ui::tasks::spawn_blocking(|| {
+            clear_expired(&mut GioFs::new(), crate::jobs::wall())
+        })
+        .await;
         match done {
             Ok((removed, failure)) => {
                 if removed > 0 {

@@ -128,7 +128,7 @@ an RFC.
 - **`cargo tauten check` passes before you report a task done.**
   `tauten.v2.toml` locks every pure crate to `effects = []` and bounds each
   crate's MIR effect footprint (enforced by Lean-proved `tauten-analyzer-kernel`
-  in tauten 2.0.3). Fix the site; do not widen a pure crate's budget. No
+  in tauten 2.1.0). Fix the site; do not widen a pure crate's budget. No
   `unwrap` or `expect` in production code, and no unchecked indexing, lossy
   casts or unchecked arithmetic in `kernel` crates (`overflow-checks = true`
   stays on workspace-wide). Exceptions are `#[expect(lint, reason = "...")]` on
@@ -156,7 +156,7 @@ Individual checks and build commands:
 ```sh
 cargo fmt --check
 cargo test --workspace
-cargo tauten check                  # tauten 2.0.3 (tauten.v2.toml; uses isolated target/tauten-v2 on nightly-2026-09-17)
+cargo tauten check                  # tauten 2.1.0 (tauten.v2.toml; uses isolated target/tauten-v2 on nightly-2026-09-17)
 cargo deny check
 cargo xtask graph                   # the ring rules; any finding fails
 cargo xtask spawn --deny            # only [spawn] crates start a process

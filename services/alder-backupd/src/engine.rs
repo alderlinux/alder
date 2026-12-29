@@ -45,6 +45,7 @@ struct Shared {
     /// The backups every `find` returned, by id (an id is made from where the backup is kept).
     found: std::collections::BTreeMap<u64, PathBuf>,
     last_use: Instant,
+    worker: Option<thread::JoinHandle<()>>,
 }
 
 type Listener = (u64, std::rc::Rc<dyn Fn(&Change)>);
@@ -121,6 +122,7 @@ impl Engine {
                 generation: 0,
                 found: std::collections::BTreeMap::new(),
                 last_use: Instant::now(),
+                worker: None,
             })),
             listeners: RefCell::new(Vec::new()),
             next_listener: RefCell::new(0),
@@ -226,6 +228,12 @@ impl Engine {
     where
         F: FnOnce(&Arc<Mutex<Shared>>, &Arc<AtomicBool>) -> Status + Send + 'static,
     {
+        let previous = lock(&self.shared).worker.take();
+        if let Some(handle) = previous
+            && handle.join().is_err()
+        {
+            tracing::warn!("previous backup worker thread panicked");
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         {
             let mut s = lock(&self.shared);
@@ -241,13 +249,35 @@ impl Engine {
             s.generation = s.generation.saturating_add(1);
         }
         let shared = Arc::clone(&self.shared);
-        thread::spawn(move || {
+        let handle = thread::spawn(move || {
             let end = work(&shared, &cancel);
             let mut s = lock(&shared);
             s.job = Some(end);
             s.generation = s.generation.saturating_add(1);
             s.last_use = Instant::now();
         });
+        let replaced = lock(&self.shared).worker.replace(handle);
+        if let Some(prev) = replaced
+            && prev.join().is_err()
+        {
+            tracing::warn!("previous backup worker thread panicked");
+        }
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let handle = {
+            let mut s = lock(&self.shared);
+            s.cancel.store(true, Ordering::Relaxed);
+            s.worker.take()
+        };
+        if let Some(handle) = handle
+            && handle.thread().id() != thread::current().id()
+            && handle.join().is_err()
+        {
+            tracing::warn!("backup worker thread panicked");
+        }
     }
 }
 
@@ -592,6 +622,7 @@ mod concurrency_tests {
             generation: 0,
             found: std::collections::BTreeMap::new(),
             last_use: Instant::now(),
+            worker: None,
         }))
     }
 

@@ -5,7 +5,8 @@
 //! the thread. A watch on a file is a watch on its folder, filtered to that file, so an atomic
 //! save (a rename onto the file) is seen as one.
 
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread::JoinHandle;
 
 use alder_fileops::{Change, EntryKind, FsError, Path, Publisher, Subscription, Tree, Watch};
 use gio::prelude::*;
@@ -13,12 +14,52 @@ use gio::prelude::*;
 use crate::convert;
 use crate::fs::GioFs;
 
-/// Quits the monitor's loop when the subscription that owns it is dropped.
-struct Stop(glib::MainLoop);
+struct ThreadSlot(Mutex<Option<JoinHandle<()>>>);
+
+impl ThreadSlot {
+    fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    fn set(&self, handle: JoinHandle<()>) {
+        if let Ok(mut guard) = self.0.lock() {
+            if let Some(prev) = guard.replace(handle) {
+                let _ = prev.join();
+            }
+        } else {
+            let _ = handle.join();
+        }
+    }
+
+    fn take(&self) -> Option<JoinHandle<()>> {
+        self.0.lock().ok().and_then(|mut guard| guard.take())
+    }
+}
+
+impl Drop for ThreadSlot {
+    fn drop(&mut self) {
+        if let Some(handle) = self.take()
+            && handle.thread().id() != std::thread::current().id()
+        {
+            let _ = handle.join();
+        }
+    }
+}
+
+/// Quits the monitor's loop and joins its thread when the subscription is dropped (`TAU-A020`).
+struct Stop {
+    main_loop: glib::MainLoop,
+    slot: Arc<ThreadSlot>,
+}
 
 impl Drop for Stop {
     fn drop(&mut self) {
-        self.0.quit();
+        self.main_loop.quit();
+        if let Some(handle) = self.slot.take()
+            && handle.thread().id() != std::thread::current().id()
+        {
+            let _ = handle.join();
+        }
     }
 }
 
@@ -99,7 +140,7 @@ fn run(
             }
         });
         // Report readiness from inside the loop, so a guard dropped at once finds it running.
-        context.spawn_local(async move { if let Err(_gone) = ready.send(Ok(())) {} });
+        context.invoke(move || if let Err(_gone) = ready.send(Ok(())) {});
         main_loop.run();
         drop(monitor);
     });
@@ -121,16 +162,18 @@ impl Watch for GioFs {
         };
         let context = glib::MainContext::new();
         let main_loop = glib::MainLoop::new(Some(&context), false);
-        let (publisher, subscription) =
-            Subscription::channel_guarded(Some(Box::new(Stop(main_loop.clone()))));
+        let slot = Arc::new(ThreadSlot::new());
+        let (publisher, subscription) = Subscription::channel_guarded(Some(Box::new(Stop {
+            main_loop: main_loop.clone(),
+            slot: Arc::clone(&slot),
+        })));
         let (tx, rx) = mpsc::channel();
         let place = place.clone();
-        let spawned = std::thread::Builder::new()
+        let handle = std::thread::Builder::new()
             .name("alder-fileops-watch".to_string())
-            .spawn(move || run(place, watched, context, main_loop, publisher, tx));
-        if spawned.is_err() {
-            return Err(FsError::Io);
-        }
+            .spawn(move || run(place, watched, context, main_loop, publisher, tx))
+            .map_err(|_| FsError::Io)?;
+        slot.set(handle);
         match rx.recv() {
             Ok(Ok(())) => Ok(subscription),
             Ok(Err(e)) => Err(e),

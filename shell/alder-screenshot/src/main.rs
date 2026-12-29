@@ -72,13 +72,13 @@ fn carry_out(app: &Rc<App>, effect: Effect) {
     let run = app.run.get();
     match effect {
         Effect::QueryLock => {
-            glib::spawn_future_local(async move {
+            alder_ui::tasks::spawn_local(async move {
                 let lock = locked(&app.conn).await;
                 answer(&app, run, Event::Lock(lock));
             });
         }
         Effect::Capture(target) => {
-            glib::spawn_future_local(async move {
+            alder_ui::tasks::spawn_local(async move {
                 let shot = match target {
                     Target::Screen => Shot::Workspace,
                     Target::Window => Shot::ActiveWindow,
@@ -111,8 +111,8 @@ fn carry_out(app: &Rc<App>, effect: Effect) {
             let Some(picture) = app.held.take() else {
                 return;
             };
-            glib::spawn_future_local(async move {
-                let outcome = gio::spawn_blocking(move || deliver(picture))
+            alder_ui::tasks::spawn_local(async move {
+                let outcome = alder_ui::tasks::spawn_blocking(move || deliver(picture))
                     .await
                     .unwrap_or(Outcome::NotTaken(CaptureError::Failed));
                 say(&app, &outcome).await;
@@ -122,7 +122,7 @@ fn carry_out(app: &Rc<App>, effect: Effect) {
             app.held.take();
         }
         Effect::Failed(why) => {
-            glib::spawn_future_local(async move {
+            alder_ui::tasks::spawn_local(async move {
                 say(&app, &Outcome::NotTaken(why)).await;
             });
         }

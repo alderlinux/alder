@@ -451,12 +451,14 @@ impl Screen {
         }
         if !self.watching_updates.replace(true) {
             updates_edge::watch_updates(|| {
-                std::thread::spawn(|| {
+                if let Err(error) = alder_ui::tasks::spawn_thread("settings-updates", || {
                     let snap = updates_edge::read_snapshot();
                     on_screen(move |screen| {
                         screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
                     });
-                });
+                }) {
+                    tracing::warn!(%error, "cannot start update snapshot worker");
+                }
             });
         }
     }
@@ -662,11 +664,13 @@ impl Screen {
         {
             Ok(mut child) => {
                 // Reaped when it is closed.
-                std::thread::spawn(move || {
+                if let Err(error) = alder_ui::tasks::spawn_thread("settings-kcmshell6", move || {
                     if let Err(error) = child.wait() {
                         tracing::warn!(%error, "waiting for kcmshell6");
                     }
-                });
+                }) {
+                    tracing::warn!(%error, "cannot start kcmshell6 waiter");
+                }
             }
             Err(error) => {
                 tracing::warn!(%error, module, "cannot start kcmshell6");
@@ -802,65 +806,81 @@ impl Screen {
                 }
                 let prefs = updates_edge::load_preferences();
                 self.advance(Event::Updates(UpdatesEvent::PreferencesLoaded(prefs)));
-                std::thread::spawn(|| {
+                if let Err(error) = alder_ui::tasks::spawn_thread("settings-updates", || {
                     let snap = updates_edge::read_snapshot();
                     on_screen(move |screen| {
                         screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
                     });
-                });
+                }) {
+                    tracing::warn!(%error, "cannot start update snapshot worker");
+                }
             }
             UpdatesCommand::CheckNow => {
                 if self.store.is_none() {
                     return;
                 }
-                std::thread::spawn(|| match updates_edge::check_now() {
-                    Ok(snap) => on_screen(move |screen| {
-                        screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
-                    }),
-                    Err(msg) => on_screen(move |screen| {
-                        screen.apply(Event::Updates(UpdatesEvent::CheckFailed(msg)));
-                    }),
-                });
+                if let Err(error) = alder_ui::tasks::spawn_thread("settings-updates", || {
+                    match updates_edge::check_now() {
+                        Ok(snap) => on_screen(move |screen| {
+                            screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
+                        }),
+                        Err(msg) => on_screen(move |screen| {
+                            screen.apply(Event::Updates(UpdatesEvent::CheckFailed(msg)));
+                        }),
+                    }
+                }) {
+                    tracing::warn!(%error, "cannot start update check worker");
+                }
             }
             UpdatesCommand::Restart => {
                 if self.store.is_none() {
                     return;
                 }
-                std::thread::spawn(|| {
+                if let Err(error) = alder_ui::tasks::spawn_thread("settings-updates", || {
                     if let Err(error) = updates_edge::restart() {
                         tracing::warn!(%error, "restart failed");
                     }
-                });
+                }) {
+                    tracing::warn!(%error, "cannot start restart worker");
+                }
             }
             UpdatesCommand::Rollback => {
                 if self.store.is_none() {
                     self.advance(Event::Updates(UpdatesEvent::RollbackQueued));
                     return;
                 }
-                std::thread::spawn(|| match updates_edge::rollback() {
-                    Ok(snap) => on_screen(move |screen| {
-                        screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
-                    }),
-                    Err(msg) => on_screen(move |screen| {
-                        screen.apply(Event::Updates(UpdatesEvent::RollbackFailed(msg)));
-                    }),
-                });
+                if let Err(error) = alder_ui::tasks::spawn_thread("settings-updates", || {
+                    match updates_edge::rollback() {
+                        Ok(snap) => on_screen(move |screen| {
+                            screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
+                        }),
+                        Err(msg) => on_screen(move |screen| {
+                            screen.apply(Event::Updates(UpdatesEvent::RollbackFailed(msg)));
+                        }),
+                    }
+                }) {
+                    tracing::warn!(%error, "cannot start rollback worker");
+                }
             }
             UpdatesCommand::CancelRollback => {
                 if self.store.is_none() {
                     self.advance(Event::Updates(UpdatesEvent::RollbackCancelled(None)));
                     return;
                 }
-                std::thread::spawn(|| match updates_edge::cancel_rollback() {
-                    Ok(snap) => on_screen(move |screen| {
-                        screen.apply(Event::Updates(UpdatesEvent::RollbackCancelled(Some(
-                            Box::new(snap),
-                        ))));
-                    }),
-                    Err(msg) => on_screen(move |screen| {
-                        screen.apply(Event::Updates(UpdatesEvent::CancelRollbackFailed(msg)));
-                    }),
-                });
+                if let Err(error) = alder_ui::tasks::spawn_thread("settings-updates", || {
+                    match updates_edge::cancel_rollback() {
+                        Ok(snap) => on_screen(move |screen| {
+                            screen.apply(Event::Updates(UpdatesEvent::RollbackCancelled(Some(
+                                Box::new(snap),
+                            ))));
+                        }),
+                        Err(msg) => on_screen(move |screen| {
+                            screen.apply(Event::Updates(UpdatesEvent::CancelRollbackFailed(msg)));
+                        }),
+                    }
+                }) {
+                    tracing::warn!(%error, "cannot start cancel-rollback worker");
+                }
             }
             UpdatesCommand::SavePreferences(prefs) => {
                 if self.store.is_none() {
@@ -875,12 +895,14 @@ impl Screen {
                     ))));
                     return;
                 }
-                std::thread::spawn(|| {
+                if let Err(error) = alder_ui::tasks::spawn_thread("settings-updates", || {
                     let result = updates_edge::update_firmware();
                     on_screen(move |screen| {
                         screen.apply(Event::Updates(UpdatesEvent::FirmwareUpdated(result)));
                     });
-                });
+                }) {
+                    tracing::warn!(%error, "cannot start firmware update worker");
+                }
             }
         }
     }

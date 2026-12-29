@@ -459,9 +459,9 @@ impl Launcher {
         self.rebuild_apps();
         let ticket = self.st.borrow_mut().groves.start();
         let l = self.clone();
-        glib::spawn_future_local(async move {
+        alder_ui::tasks::spawn_local(async move {
             let home = glib::home_dir();
-            let rows = gio::spawn_blocking(move || ask_groves(&home)).await;
+            let rows = alder_ui::tasks::spawn_blocking(move || ask_groves(&home)).await;
             let taken =
                 l.st.borrow_mut()
                     .groves
@@ -562,12 +562,13 @@ impl Launcher {
 
     fn scan_files(self: &Rc<Self>) {
         let l = self.clone();
-        glib::spawn_future_local(async move {
+        alder_ui::tasks::spawn_local(async move {
             let home = glib::home_dir();
             let h = home.clone();
-            let found = gio::spawn_blocking(move || sources::scan_files(&h, 3, 400)).await;
+            let found =
+                alder_ui::tasks::spawn_blocking(move || sources::scan_files(&h, 3, 400)).await;
             let h = home.clone();
-            let recents = gio::spawn_blocking(move || {
+            let recents = alder_ui::tasks::spawn_blocking(move || {
                 use alder_fileops::Recents;
                 let list = alder_fileops_gio::GioRecents::new().list(30);
                 match list {
@@ -1012,11 +1013,11 @@ impl Launcher {
             .into_iter()
             .partition(|s| matches!(s, Step::StartGrove(_)));
         let key = key.to_owned();
-        glib::spawn_future_local(async move {
+        alder_ui::tasks::spawn_local(async move {
             let home = glib::home_dir();
             if !starts.is_empty() {
                 let h = home.clone();
-                let started = gio::spawn_blocking(move || {
+                let started = alder_ui::tasks::spawn_blocking(move || {
                     let roots = Roots {
                         home: h.clone(),
                         groves: h.join("Groves"),

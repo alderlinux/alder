@@ -141,6 +141,70 @@ fn write_temp<T: Tree>(
     Err(last)
 }
 
+/// Linear handle to a temporary sibling file created by [`write_temp`] (`TAU-R006`).
+///
+/// Every exit path must consume this handle via [`Self::commit`], [`Self::abort`], or
+/// [`Self::abort_refusal`]; silently dropping it is rejected by `TAU-R006`.
+#[tauten::must_finish]
+struct StagedTemp {
+    path: Option<Path>,
+}
+
+impl StagedTemp {
+    fn new(path: Path) -> Self {
+        Self { path: Some(path) }
+    }
+
+    fn sync<T: Tree>(&self, tree: &mut T) -> Result<(), FsError> {
+        match &self.path {
+            Some(path) => tree.sync(path),
+            None => Err(FsError::Io),
+        }
+    }
+
+    fn into_path(mut self) -> Path {
+        let path = self.path.take();
+        core::mem::forget(self);
+        path.unwrap_or_else(Path::root)
+    }
+
+    fn commit<T: Tree>(
+        self,
+        tree: &mut T,
+        dest: &Path,
+        mode: RenameMode,
+        bytes: &[u8],
+    ) -> Result<Stamp, SaveError> {
+        let temp = self.into_path();
+        match tree.rename(&temp, dest, mode) {
+            Ok(mut stamp) => {
+                stamp.hash = Some(ContentHash::of(bytes.iter().copied()));
+                Ok(stamp)
+            }
+            Err(e) => Err(clean_up(tree, &temp, e)),
+        }
+    }
+
+    fn abort<T: Tree>(self, tree: &mut T, error: FsError) -> SaveError {
+        let temp = self.into_path();
+        clean_up(tree, &temp, error)
+    }
+
+    fn abort_refusal<T: Tree>(self, tree: &mut T, refusal: SaveError) -> SaveError {
+        let temp = self.into_path();
+        match refusal {
+            SaveError::Failed { error, .. } => clean_up(tree, &temp, error),
+            other @ (SaveError::Changed { .. } | SaveError::Deleted) => match tree.remove(&temp) {
+                Ok(()) => other,
+                Err(error) => SaveError::Failed {
+                    error,
+                    leftover: Some(temp),
+                },
+            },
+        }
+    }
+}
+
 /// Removes the temporary file after a failure; reports it if it could not be removed.
 fn clean_up<T: Tree>(tree: &mut T, temp: &Path, error: FsError) -> SaveError {
     if error == FsError::Interrupted {
@@ -203,36 +267,19 @@ pub fn save<T: Tree>(
     permit: Option<&OverwritePermit>,
 ) -> Result<Stamp, SaveError> {
     check(tree, path, expected, permit)?;
-    let temp = match write_temp(tree, path, bytes, Made::Like(path)) {
-        Ok(temp) => temp,
+    let staged = match write_temp(tree, path, bytes, Made::Like(path)) {
+        Ok(temp) => StagedTemp::new(temp),
         // The file went away between the check and the copy of its mode.
         Err(FsError::NotFound(gone)) if &gone == path => return Err(SaveError::Deleted),
         Err(e) => return Err(failed(e)),
     };
-    if let Err(e) = tree.sync(&temp) {
-        return Err(clean_up(tree, &temp, e));
+    if let Err(e) = staged.sync(tree) {
+        return Err(staged.abort(tree, e));
     }
     if let Err(e) = check(tree, path, expected, permit) {
-        return Err(match e {
-            SaveError::Failed { error, .. } => clean_up(tree, &temp, error),
-            refusal @ (SaveError::Changed { .. } | SaveError::Deleted) => {
-                match tree.remove(&temp) {
-                    Ok(()) => refusal,
-                    Err(error) => SaveError::Failed {
-                        error,
-                        leftover: Some(temp),
-                    },
-                }
-            }
-        });
+        return Err(staged.abort_refusal(tree, e));
     }
-    match tree.rename(&temp, path, RenameMode::ReplaceFile) {
-        Ok(mut stamp) => {
-            stamp.hash = Some(ContentHash::of(bytes.iter().copied()));
-            Ok(stamp)
-        }
-        Err(e) => Err(clean_up(tree, &temp, e)),
-    }
+    staged.commit(tree, path, RenameMode::ReplaceFile, bytes)
 }
 
 /// Saves a document that has no file yet (a new document's first save): the same protocol, with
@@ -240,17 +287,11 @@ pub fn save<T: Tree>(
 /// person's umask. [`FsError::Exists`] (in [`SaveError::Failed`]) if something is at `path`,
 /// so a new document never overwrites a file somebody made meanwhile.
 pub fn save_new<T: Tree>(tree: &mut T, path: &Path, bytes: &[u8]) -> Result<Stamp, SaveError> {
-    let temp = write_temp(tree, path, bytes, Made::Default).map_err(failed)?;
-    if let Err(e) = tree.sync(&temp) {
-        return Err(clean_up(tree, &temp, e));
+    let staged = StagedTemp::new(write_temp(tree, path, bytes, Made::Default).map_err(failed)?);
+    if let Err(e) = staged.sync(tree) {
+        return Err(staged.abort(tree, e));
     }
-    match tree.rename(&temp, path, RenameMode::NoReplace) {
-        Ok(mut stamp) => {
-            stamp.hash = Some(ContentHash::of(bytes.iter().copied()));
-            Ok(stamp)
-        }
-        Err(e) => Err(clean_up(tree, &temp, e)),
-    }
+    staged.commit(tree, path, RenameMode::NoReplace, bytes)
 }
 
 impl std::fmt::Display for SaveError {

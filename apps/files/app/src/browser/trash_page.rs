@@ -179,8 +179,8 @@ impl Browser {
             Source::Live(_) => {
                 let setting = setting(&self.state.borrow());
                 let weak = Rc::downgrade(self);
-                glib::spawn_future_local(async move {
-                    let loaded = gio::spawn_blocking(move || {
+                alder_ui::tasks::spawn_local(async move {
+                    let loaded = alder_ui::tasks::spawn_blocking(move || {
                         TrashPage::load(&GioFs::new(), setting).map_err(|e| e.to_string())
                     })
                     .await;
@@ -356,8 +356,9 @@ impl Browser {
     fn purge(self: &Rc<Self>, purge: trash::Purge) {
         if matches!(self.source, Source::Live(_)) {
             let weak = Rc::downgrade(self);
-            glib::spawn_future_local(async move {
-                let done = gio::spawn_blocking(move || purge.run(&mut GioFs::new())).await;
+            alder_ui::tasks::spawn_local(async move {
+                let done =
+                    alder_ui::tasks::spawn_blocking(move || purge.run(&mut GioFs::new())).await;
                 let Some(this) = weak.upgrade() else { return };
                 let (words, tone) = done.map_or_else(
                     |_| ("The delete was interrupted.".to_owned(), Tone::Danger),
@@ -385,8 +386,10 @@ impl Browser {
             return;
         }
         let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let done = gio::spawn_blocking(move || page.restore(&mut GioFs::new(), &ids)).await;
+        alder_ui::tasks::spawn_local(async move {
+            let done =
+                alder_ui::tasks::spawn_blocking(move || page.restore(&mut GioFs::new(), &ids))
+                    .await;
             let Some(this) = weak.upgrade() else { return };
             let Ok(report) = done else {
                 this.toast("The restore was interrupted.", Tone::Danger);
@@ -443,8 +446,8 @@ impl Browser {
                 return;
             };
             let weak = Rc::downgrade(&this);
-            glib::spawn_future_local(async move {
-                let done = gio::spawn_blocking(move || {
+            alder_ui::tasks::spawn_local(async move {
+                let done = alder_ui::tasks::spawn_blocking(move || {
                     page.restore_into_recorded(&mut GioFs::new(), id, &folder)
                         .map_err(|e| e.to_string())
                 })

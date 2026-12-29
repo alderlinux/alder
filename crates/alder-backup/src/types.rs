@@ -52,6 +52,7 @@ pub enum Suitability {
 }
 
 /// What the user set up. Never touches the files themselves: it is the page's state.
+#[tauten::persisted]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub location: Option<Location>,

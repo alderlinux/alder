@@ -501,6 +501,7 @@ impl PendingAudioOps {
 
 struct AudioWorker {
     pending: Arc<(Mutex<PendingAudioOps>, Condvar)>,
+    _worker: std::thread::JoinHandle<()>,
 }
 
 static AUDIO_WORKER: OnceLock<AudioWorker> = OnceLock::new();
@@ -509,7 +510,7 @@ fn worker() -> &'static AudioWorker {
     AUDIO_WORKER.get_or_init(|| {
         let pending = Arc::new((Mutex::new(PendingAudioOps::default()), Condvar::new()));
         let bg = Arc::clone(&pending);
-        std::thread::spawn(move || {
+        let worker = std::thread::spawn(move || {
             let (lock, cv) = &*bg;
             loop {
                 let batch = {
@@ -527,7 +528,10 @@ fn worker() -> &'static AudioWorker {
                 execute_batch(batch);
             }
         });
-        AudioWorker { pending }
+        AudioWorker {
+            pending,
+            _worker: worker,
+        }
     })
 }
 
@@ -726,9 +730,10 @@ pub fn set_stream_mute(id: u32, muted: bool) {
     });
 }
 
-/// A child that is ended when its handle is dropped.
+/// A child that is ended and whose worker thread is joined when its handle is dropped (`TAU-A020`).
 pub struct Running {
     child: Child,
+    worker: Option<std::thread::JoinHandle<()>>,
     tracks_subscriber: bool,
 }
 
@@ -741,6 +746,12 @@ impl Drop for Running {
         }
         if let Err(e) = self.child.kill().and_then(|()| self.child.wait().map(drop)) {
             tracing::warn!("sound: {e}");
+        }
+        if let Some(worker) = self.worker.take()
+            && worker.thread().id() != std::thread::current().id()
+            && worker.join().is_err()
+        {
+            tracing::warn!("sound: worker thread panicked");
         }
     }
 }
@@ -769,7 +780,7 @@ pub fn subscribe(changed: impl Fn() + Send + 'static) -> Option<Running> {
     if let Ok(mut guard) = cache().lock() {
         guard.subscribers = guard.subscribers.saturating_add(1);
     }
-    std::thread::spawn(move || {
+    let worker = std::thread::spawn(move || {
         use std::io::BufRead;
         for line in out.lines().map_while(Result::ok) {
             if moves(&line) {
@@ -780,6 +791,7 @@ pub fn subscribe(changed: impl Fn() + Send + 'static) -> Option<Running> {
     });
     Some(Running {
         child,
+        worker: Some(worker),
         tracks_subscriber: true,
     })
 }
@@ -817,7 +829,7 @@ pub fn listen(heard: impl Fn(u8) + Send + 'static) -> Option<Running> {
         .spawn()
         .ok()?;
     let mut out = child.stdout.take()?;
-    std::thread::spawn(move || {
+    let worker = std::thread::spawn(move || {
         // 50 ms of 16-bit mono.
         let mut block = [0u8; 800];
         while out.read_exact(&mut block).is_ok() {
@@ -826,6 +838,7 @@ pub fn listen(heard: impl Fn(u8) + Send + 'static) -> Option<Running> {
     });
     Some(Running {
         child,
+        worker: Some(worker),
         tracks_subscriber: false,
     })
 }
@@ -874,9 +887,10 @@ pub fn play_tone(sink: &str, right: bool) -> Option<Running> {
     let mut into = child.stdin.take()?;
     let second = tone(right);
     // Ends when the pipe closes, which is when the child is killed.
-    std::thread::spawn(move || while into.write_all(&second).is_ok() {});
+    let worker = std::thread::spawn(move || while into.write_all(&second).is_ok() {});
     Some(Running {
         child,
+        worker: Some(worker),
         tracks_subscriber: false,
     })
 }

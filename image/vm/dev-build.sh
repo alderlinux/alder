@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Inner-loop cargo in the same Fedora 45 environment the image builds in (GTK 4,
 # gtk4-layer-shell, libadwaita, GtkSourceView 5, VTE, PipeWire, pinned Rust 1.98.0,
-# nightly-2026-09-17, cargo-tauten 2.0.3, and cargo-about 0.9.3).
+# nightly-2026-09-17, cargo-tauten 2.1.0, and cargo-about 0.9.3).
 #
 # Usage: dev-build.sh [cargo args...]   (default: build --release)
 #

@@ -453,7 +453,7 @@ fn capture_all(shared: &Shared) {
     let Some(conn) = conn else { return };
     for (window, uuid) in windows {
         let (s, conn) = (shared.clone(), conn.clone());
-        glib::spawn_future_local(async move {
+        alder_ui::tasks::spawn_local(async move {
             let shot = thumbnail::capture_window(&conn, &uuid).await;
             let target = {
                 let mut a = s.borrow_mut();

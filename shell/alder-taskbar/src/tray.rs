@@ -113,7 +113,7 @@ fn item_button(item: &Rc<Item>, popover: &gtk::Popover) -> gtk::Button {
 /// its own context menu.
 fn show_menu(item: &Rc<Item>, anchor: &gtk::Button) {
     let (item, anchor) = (item.clone(), anchor.clone());
-    glib::spawn_future_local(async move {
+    alder_ui::tasks::spawn_local(async move {
         let Some(fetched) = item.menu().await else {
             item.context_menu(0, 0);
             return;

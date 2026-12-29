@@ -46,6 +46,7 @@ pub struct FileStamp {
 }
 
 /// The manifest of one backup.
+#[tauten::persisted]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
     pub created: Mtime,
@@ -104,6 +105,7 @@ pub(crate) fn rule_json(rule: &Rule) -> Value {
 }
 
 /// The manifest as text. Reading it back with [`parse`] gives the same manifest (HB8).
+#[tauten::pure]
 pub fn render(m: &Manifest) -> String {
     let groves: Vec<Value> = m
         .groves

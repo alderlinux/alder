@@ -1,0 +1,431 @@
+{
+  "format_version": 1,
+  "by_crate": {
+    "alder_admin": [],
+    "alder_admin_client": [],
+    "alder_admind": [
+      "fs.read",
+      "clock",
+      "env",
+      "process"
+    ],
+    "alder_appearance": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process"
+    ],
+    "alder_appearance_core": [],
+    "alder_apps": [],
+    "alder_apps_gio": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process"
+    ],
+    "alder_backup": [],
+    "alder_backup_client": [],
+    "alder_backupd": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process"
+    ],
+    "alder_command": [],
+    "alder_config": [
+      "fs.read",
+      "env"
+    ],
+    "alder_config_cli": [
+      "fs.read"
+    ],
+    "alder_config_gio": [
+      "fs.read",
+      "fs.write",
+      "env"
+    ],
+    "alder_domain": [],
+    "alder_editor": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env"
+    ],
+    "alder_editor_model": [],
+    "alder_fileops": [],
+    "alder_fileops_gio": [
+      "fs.read",
+      "fs.write",
+      "env"
+    ],
+    "alder_fileops_kernel": [],
+    "alder_files": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env"
+    ],
+    "alder_files_model": [],
+    "alder_kernel": [],
+    "alder_kwin": [
+      "unsafe"
+    ],
+    "alder_launcher": [
+      "fs.read",
+      "clock",
+      "env",
+      "process"
+    ],
+    "alder_lockd": [
+      "fs.read",
+      "env"
+    ],
+    "alder_log": [
+      "env"
+    ],
+    "alder_monitor": [
+      "fs.read",
+      "clock",
+      "env"
+    ],
+    "alder_monitor_model": [],
+    "alder_notifyd": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process"
+    ],
+    "alder_proc": [],
+    "alder_procfs": [
+      "fs.read",
+      "clock"
+    ],
+    "alder_quick_settings": [
+      "fs.read",
+      "env",
+      "process"
+    ],
+    "alder_screenshot": [
+      "fs.read",
+      "fs.write",
+      "env"
+    ],
+    "alder_settings": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process",
+      "unsafe"
+    ],
+    "alder_settings_model": [],
+    "alder_shell_model": [],
+    "alder_system": [
+      "env",
+      "process"
+    ],
+    "alder_taskbar": [
+      "clock",
+      "env",
+      "process",
+      "unsafe",
+      "ffi"
+    ],
+    "alder_terminal": [
+      "clock",
+      "env",
+      "unsafe"
+    ],
+    "alder_terminal_model": [],
+    "alder_theme_bridges": [],
+    "alder_tokens": [],
+    "alder_ui": [
+      "env",
+      "unsafe",
+      "ffi"
+    ],
+    "alder_update_core": [],
+    "alder_update_kernel": [],
+    "alder_updated": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process"
+    ],
+    "alder_view": [],
+    "alder_vscode_sync": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process"
+    ],
+    "alder_wallpaper": [
+      "fs.read",
+      "env"
+    ],
+    "alder_welcome": [
+      "fs.read",
+      "clock",
+      "env"
+    ],
+    "alder_welcome_model": [],
+    "fake_groves": [
+      "env",
+      "process"
+    ],
+    "gallery": [
+      "env"
+    ],
+    "groves": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process",
+      "unsafe"
+    ],
+    "groves_backend": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process",
+      "unsafe"
+    ],
+    "groves_client": [
+      "clock"
+    ],
+    "groves_core": [],
+    "groves_init": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "unsafe",
+      "ffi"
+    ],
+    "groves_kernel": [],
+    "groves_model": [],
+    "xtask": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process"
+    ]
+  },
+  "by_component": {
+    "alder_admin": [],
+    "alder_admin_client": [],
+    "alder_admind": [
+      "fs.read",
+      "clock",
+      "env",
+      "process"
+    ],
+    "alder_appearance": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process"
+    ],
+    "alder_appearance_core": [],
+    "alder_apps": [],
+    "alder_apps_gio": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process"
+    ],
+    "alder_backup": [],
+    "alder_backup_client": [],
+    "alder_backupd": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process"
+    ],
+    "alder_command": [],
+    "alder_config": [
+      "fs.read",
+      "env"
+    ],
+    "alder_config_cli": [
+      "fs.read"
+    ],
+    "alder_config_gio": [
+      "fs.read",
+      "fs.write",
+      "env"
+    ],
+    "alder_domain": [],
+    "alder_editor": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env"
+    ],
+    "alder_editor_model": [],
+    "alder_fileops": [],
+    "alder_fileops_gio": [
+      "fs.read",
+      "fs.write",
+      "env"
+    ],
+    "alder_fileops_kernel": [],
+    "alder_files": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env"
+    ],
+    "alder_files_model": [],
+    "alder_kernel": [],
+    "alder_kwin": [
+      "unsafe"
+    ],
+    "alder_launcher": [
+      "fs.read",
+      "clock",
+      "env",
+      "process"
+    ],
+    "alder_lockd": [
+      "fs.read",
+      "env"
+    ],
+    "alder_log": [
+      "env"
+    ],
+    "alder_monitor": [
+      "fs.read",
+      "clock",
+      "env"
+    ],
+    "alder_monitor_model": [],
+    "alder_notifyd": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process"
+    ],
+    "alder_proc": [],
+    "alder_procfs": [
+      "fs.read",
+      "clock"
+    ],
+    "alder_quick_settings": [
+      "fs.read",
+      "env",
+      "process"
+    ],
+    "alder_screenshot": [
+      "fs.read",
+      "fs.write",
+      "env"
+    ],
+    "alder_settings": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process",
+      "unsafe"
+    ],
+    "alder_settings_model": [],
+    "alder_shell_model": [],
+    "alder_system": [
+      "env",
+      "process"
+    ],
+    "alder_taskbar": [
+      "clock",
+      "env",
+      "process",
+      "unsafe",
+      "ffi"
+    ],
+    "alder_terminal": [
+      "clock",
+      "env",
+      "unsafe"
+    ],
+    "alder_terminal_model": [],
+    "alder_theme_bridges": [],
+    "alder_tokens": [],
+    "alder_ui": [
+      "env",
+      "unsafe",
+      "ffi"
+    ],
+    "alder_update_core": [],
+    "alder_update_kernel": [],
+    "alder_updated": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process"
+    ],
+    "alder_view": [],
+    "alder_vscode_sync": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "process"
+    ],
+    "alder_wallpaper": [
+      "fs.read",
+      "env"
+    ],
+    "alder_welcome": [
+      "fs.read",
+      "clock",
+      "env"
+    ],
+    "alder_welcome_model": [],
+    "fake_groves": [
+      "env",
+      "process"
+    ],
+    "gallery": [
+      "env"
+    ],
+    "groves": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process",
+      "unsafe"
+    ],
+    "groves_backend": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process",
+      "unsafe"
+    ],
+    "groves_client": [
+      "clock"
+    ],
+    "groves_core": [],
+    "groves_init": [
+      "fs.read",
+      "fs.write",
+      "env",
+      "unsafe",
+      "ffi"
+    ],
+    "groves_kernel": [],
+    "groves_model": [],
+    "xtask": [
+      "fs.read",
+      "fs.write",
+      "clock",
+      "env",
+      "process"
+    ]
+  }
+}

@@ -7,7 +7,6 @@ use alder_apps::{
 use alder_apps_gio::{Dirs, GioApps, GioLauncher};
 use alder_proc::GroveKey;
 use groves_core::{kernel::GroveName, port::Groves};
-use libadwaita::{gio, glib};
 
 fn launch(
     key: Option<&GroveKey>,
@@ -33,8 +32,8 @@ fn launch(
 
 pub fn open(key: Option<GroveKey>) {
     let token = alder_ui::activation_token();
-    glib::spawn_future_local(async move {
-        let result = gio::spawn_blocking(move || {
+    alder_ui::tasks::spawn_local(async move {
+        let result = alder_ui::tasks::spawn_blocking(move || {
             let apps = GioApps::new(Dirs::from_environment())
                 .list()
                 .map_err(|e| format!("Cannot read installed applications: {e}"))?;

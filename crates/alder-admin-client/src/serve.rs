@@ -7,10 +7,26 @@ use glib::prelude::ToVariant;
 
 use crate::{ERROR_PREFIX, INTERFACE, OBJECT_PATH, XML};
 
-/// Keeps the export alive. Dropping it removes the object.
+struct LocalTask {
+    handle: Option<glib::JoinHandle<()>>,
+    completed: Rc<std::cell::Cell<bool>>,
+}
+
+impl Drop for LocalTask {
+    fn drop(&mut self) {
+        if let Some(handle) = self.handle.take()
+            && !self.completed.get()
+        {
+            handle.abort();
+        }
+    }
+}
+
+/// Keeps the export alive. Dropping it removes the object and cancels in-flight handlers.
 pub struct Served {
     connection: DBusConnection,
     id: Option<RegistrationId>,
+    _tasks: Rc<std::cell::RefCell<std::collections::BTreeMap<u64, LocalTask>>>,
 }
 
 impl Drop for Served {
@@ -90,6 +106,10 @@ pub fn serve(
     let iface = node
         .lookup_interface(INTERFACE)
         .ok_or_else(|| glib::Error::new(gio::IOErrorEnum::Failed, "interface missing"))?;
+    let tasks: Rc<std::cell::RefCell<std::collections::BTreeMap<u64, LocalTask>>> =
+        Rc::new(std::cell::RefCell::new(std::collections::BTreeMap::new()));
+    let next_task = Rc::new(std::cell::Cell::new(0u64));
+    let tasks_cb = Rc::clone(&tasks);
     let id = connection
         .register_object(OBJECT_PATH, &iface)
         .method_call(move |conn, sender, _path, _iface, method, params, inv| {
@@ -97,10 +117,24 @@ pub fn serve(
             let backend = Rc::clone(&backend);
             let sender = sender.map(str::to_owned);
             let method = method.to_owned();
-            glib::spawn_future_local(async move {
+            let task_id = next_task.get().wrapping_add(1);
+            next_task.set(task_id);
+            let active = Rc::clone(&tasks_cb);
+            let completed = Rc::new(std::cell::Cell::new(false));
+            let mark = Rc::clone(&completed);
+            let handle = glib::spawn_future_local(async move {
                 let _guard = guard;
                 handle(&conn, &backend, sender.as_deref(), &method, &params, inv).await;
+                mark.set(true);
+                let _done = active.borrow_mut().remove(&task_id);
             });
+            tasks_cb.borrow_mut().insert(
+                task_id,
+                LocalTask {
+                    handle: Some(handle),
+                    completed,
+                },
+            );
         })
         .property(|_conn, _sender, _path, _iface, name| match name {
             "Version" => 1u32.to_variant(),
@@ -110,6 +144,7 @@ pub fn serve(
     Ok(Served {
         connection: connection.clone(),
         id: Some(id),
+        _tasks: tasks,
     })
 }
 

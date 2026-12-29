@@ -61,7 +61,7 @@ impl Host {
                             "using another process's"
                         }
                     );
-                    glib::spawn_future_local(host.clone().run(owned));
+                    alder_ui::tasks::spawn_local(host.clone().run(owned));
                 }
             }
         };
@@ -182,7 +182,7 @@ impl Host {
             return;
         }
         let host = self.clone();
-        glib::spawn_future_local(async move {
+        alder_ui::tasks::spawn_local(async move {
             let on_change: super::item::Changed = {
                 let host = host.clone();
                 Rc::new(move |k, status| {

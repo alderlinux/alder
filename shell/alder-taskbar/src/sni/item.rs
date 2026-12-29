@@ -200,7 +200,7 @@ impl Item {
                 gio::DBusSignalFlags::NONE,
                 move |_| {
                     let (weak, changed) = (weak.clone(), changed.clone());
-                    glib::spawn_future_local(async move {
+                    alder_ui::tasks::spawn_local(async move {
                         let Some(item) = weak.upgrade() else { return };
                         if let Some(d) = Self::read(&item.conn, &item.key).await {
                             let status = d.status;

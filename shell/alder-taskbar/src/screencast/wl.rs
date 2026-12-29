@@ -2,7 +2,6 @@
 
 use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::JoinHandle;
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
@@ -38,7 +37,7 @@ const POLL_MS: i32 = 100;
 struct State {
     updates: Updates,
     done: bool,
-    reader: Option<(pw::Quit, JoinHandle<()>)>,
+    reader: Option<pw::Reader>,
 }
 
 pub fn run(uuid: &str, stop: &AtomicBool, updates: &Updates) {
@@ -92,12 +91,7 @@ pub fn run(uuid: &str, stop: &AtomicBool, updates: &Updates) {
     if conn.flush().is_err() {
         tracing::debug!("the Wayland connection was already gone");
     }
-    if let Some((quit, thread)) = state.reader.take() {
-        quit.send();
-        if thread.join().is_err() {
-            tracing::warn!("the PipeWire reader panicked");
-        }
-    }
+    drop(state.reader.take());
 }
 
 impl Dispatch<WlRegistry, GlobalListContents> for State {

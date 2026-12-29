@@ -318,9 +318,11 @@ impl Browser {
                 this.groves_seq.set(seq);
                 let weak = Rc::downgrade(&this);
                 let home = refresh_home.clone();
-                glib::spawn_future_local(async move {
-                    let result =
-                        adw::gio::spawn_blocking(move || crate::live::groves_snapshot(&home)).await;
+                alder_ui::tasks::spawn_local(async move {
+                    let result = alder_ui::tasks::spawn_blocking(move || {
+                        crate::live::groves_snapshot(&home)
+                    })
+                    .await;
                     let Some(this) = weak.upgrade() else { return };
                     if this.groves_seq.get() != seq {
                         return;
@@ -347,8 +349,8 @@ impl Browser {
         }
         browser.follow_bookmarks();
         let weak = Rc::downgrade(&browser);
-        glib::spawn_future_local(async move {
-            let settings = adw::gio::spawn_blocking(crate::projects::preferences).await;
+        alder_ui::tasks::spawn_local(async move {
+            let settings = alder_ui::tasks::spawn_blocking(crate::projects::preferences).await;
             if let Some(this) = weak.upgrade()
                 && let Some(live) = this.source.live()
             {
@@ -388,8 +390,8 @@ impl Browser {
         self.catalogue.replace(loading.clone());
         if groves.as_ref().is_some_and(|rows| !rows.is_empty()) {
             let weak = Rc::downgrade(self);
-            glib::spawn_future_local(async move {
-                let result = adw::gio::spawn_blocking(crate::grove::catalogue).await;
+            alder_ui::tasks::spawn_local(async move {
+                let result = alder_ui::tasks::spawn_blocking(crate::grove::catalogue).await;
                 let Some(this) = weak.upgrade() else { return };
                 if !Arc::ptr_eq(&this.catalogue.borrow(), &loading) {
                     return;
@@ -617,10 +619,14 @@ impl Browser {
         });
     }
 
-    fn track_read(self: &Rc<Self>, id: model::RequestId, reading: adw::gio::JoinHandle<Reply>) {
+    fn track_read(
+        self: &Rc<Self>,
+        id: model::RequestId,
+        reading: alder_ui::tasks::BlockingTask<Reply>,
+    ) {
         self.reads_in_flight.update(|n| n.saturating_add(1));
         let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
+        alder_ui::tasks::spawn_local(async move {
             let result = reading.await;
             let Some(this) = weak.upgrade() else { return };
             this.reads_in_flight.update(|n| n.saturating_sub(1));
@@ -675,7 +681,7 @@ impl Browser {
     fn handoff(
         self: &Rc<Self>,
         doors: Option<model::doors::Doors>,
-        start: impl FnOnce(Arc<AtomicBool>) -> adw::gio::JoinHandle<Result<(), String>>,
+        start: impl FnOnce(Arc<AtomicBool>) -> alder_ui::tasks::BlockingTask<Result<(), String>>,
     ) {
         if self.pending.borrow().is_some() {
             self.toast("Another action is still finishing.", Tone::Neutral);
@@ -688,7 +694,7 @@ impl Browser {
         }));
         let opening = start(cancelled.clone());
         let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
+        alder_ui::tasks::spawn_local(async move {
             let result = opening
                 .await
                 .unwrap_or_else(|_| Err("Could not start the application.".into()));
@@ -750,7 +756,7 @@ impl Browser {
                     let token = alder_ui::activation_token();
                     this.handoff(Some(doors.clone()), |cancelled| {
                         let choice = choice(cancelled);
-                        adw::gio::spawn_blocking(move || choice.live(&home, token))
+                        alder_ui::tasks::start_blocking(move || choice.live(&home, token))
                     });
                 }
             }
@@ -1747,7 +1753,7 @@ mod tests {
         glib::MainContext::new().block_on(async {
             // Simulate a read past the last cancellation point, with a watch
             // already attached. Only the test can let its answer through.
-            let reading = adw::gio::spawn_blocking(move || {
+            let reading = alder_ui::tasks::start_blocking(move || {
                 let _ = started.send(());
                 let _ = held.recv();
                 Reply {

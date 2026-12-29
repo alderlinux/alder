@@ -22,6 +22,7 @@ alder-log = { path = "../../crates/alder-log" }
 gio.workspace = true
 glib.workspace = true
 rustix.workspace = true
+tauten.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

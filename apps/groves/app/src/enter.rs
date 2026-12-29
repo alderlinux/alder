@@ -106,9 +106,9 @@ pub fn enter(name: &str, expect: Option<&str>, folder: Option<&str>) -> ExitCode
     let raw = Raw::on();
     let done = Arc::new(AtomicBool::new(false));
     // Keystrokes in. This thread may stay blocked in read() when the shell
-    // exits first; the process ends right after, so it is not joined.
+    // exits first; the process ends right after, so it is tracked until exit.
     if let Ok(mut out) = session.writer() {
-        std::thread::spawn(move || {
+        groves_backend::service::jobs::spawn(move || {
             let mut buf = [0u8; 4096];
             let mut stdin = std::io::stdin().lock();
             while let Ok(n) = stdin.read(&mut buf) {
@@ -122,7 +122,7 @@ pub fn enter(name: &str, expect: Option<&str>, folder: Option<&str>) -> ExitCode
         });
     }
     // Window size: poll, which needs no signal handler.
-    {
+    let resize_handle = {
         let session = Arc::clone(&session);
         let done = Arc::clone(&done);
         std::thread::spawn(move || {
@@ -139,8 +139,8 @@ pub fn enter(name: &str, expect: Option<&str>, folder: Option<&str>) -> ExitCode
                     let _ = session.resize(now.0, now.1);
                 }
             }
-        });
-    }
+        })
+    };
     // Output out.
     if let Ok(mut input) = session.reader() {
         let mut stdout = std::io::stdout().lock();
@@ -159,6 +159,9 @@ pub fn enter(name: &str, expect: Option<&str>, folder: Option<&str>) -> ExitCode
         }
     }
     done.store(true, Ordering::Relaxed);
+    if let Err(_panic) = resize_handle.join() {
+        tracing::warn!("groves enter resize monitor thread panicked");
+    }
     drop(raw);
     // A status that cannot be read is a failure, never a zero.
     match session.exit_code() {

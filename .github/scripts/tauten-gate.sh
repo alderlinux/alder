@@ -1,20 +1,21 @@
 #!/bin/sh
-# The Tauten 2.0 gate: compiler-resolved MIR/TyCtxt Fact Graph extraction
+# The Tauten 2.1 gate: compiler-resolved MIR/TyCtxt Fact Graph extraction
 # (`tauten-driver` on nightly-2026-09-17 in isolated `target/tauten-v2`) plus
-# Lean-proved effect budget and Sovel protocol/boundary checks against
-# `tauten.v2.toml` (`TAU-E001`, `TAU-R006`, `TAU-A020`, `TAU-A008`, `TAU-U003`,
-# `TAU-S050`, `TAU-S051`, `TAU-P001`, `TAU-M001..M003`).
+# Lean-proved effect budget, structural health, persisted shape, and Sovel
+# protocol/boundary checks against `tauten.v2.toml` (`TAU-E001..E002`,
+# `TAU-C001..C004`, `TAU-U003..U004`, `TAU-R006`, `TAU-A020`, `TAU-A008`,
+# `TAU-S050..S051`, `TAU-P001`, `TAU-M001..M003`).
 #
 # usage: tauten-gate.sh [CARGO_TAUTEN]
-# Without an argument it reuses a preinstalled `cargo-tauten` 2.0.3 (+ `tauten-driver`) on PATH,
-# or downloads and SHA-256-verifies the pinned v2.0.3 tarball into
-# `${XDG_CACHE_HOME:-$HOME/.cache}/tauten/v2.0.3` and reuses it across runs (#1548).
+# Without an argument it reuses a preinstalled `cargo-tauten` 2.1.0 (+ `tauten-driver`) on PATH,
+# or downloads and SHA-256-verifies the pinned v2.1.0 tarball into
+# `${XDG_CACHE_HOME:-$HOME/.cache}/tauten/v2.1.0` and reuses it across runs (#1548, #1549).
 set -eu
-version=2.0.3
+version=2.1.0
 toolchain=nightly-2026-09-17
 tarball="tauten-v${version}-x86_64-unknown-linux-gnu.tar.gz"
 url="https://github.com/tauten-dev/tauten/releases/download/v${version}/${tarball}"
-sha256="faada2a8f54c38ae881e1088c406b9b74a811e6976a775c7aaf8a28fff5af397"
+sha256="e463a5b8bbd74352d36c6d8ca580e165f66a43c16ce7b46a6f8e4f9d265cc1df"
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
@@ -84,3 +85,4 @@ esac
 cd "$root"
 "$tauten" check
 "$tauten" audit --no-extract
+"$tauten" effects --no-extract --lock

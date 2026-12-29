@@ -13,7 +13,7 @@ use alder_apps::open::{Launch, Launcher, Offer, Snapshot};
 use alder_apps_gio::{Dirs, GioApps, GioLauncher};
 use alder_terminal_model::links::{self, LinkKind, WebLink};
 use alder_tokens::Tokens;
-use libadwaita::gtk::{self, Align, Orientation, gdk, gio, glib, pango, prelude::*};
+use libadwaita::gtk::{self, Align, Orientation, gdk, glib, pango, prelude::*};
 use std::{cell::RefCell, future::Future, rc::Rc};
 
 #[cfg(test)]
@@ -73,7 +73,7 @@ async fn inspect(fixture: bool) -> Option<Snapshot> {
     if fixture {
         return Some(alder_terminal_model::fixtures::browser_apps());
     }
-    gio::spawn_blocking(move || {
+    alder_ui::tasks::spawn_blocking(move || {
         let apps = GioApps::new(Dirs::from_environment());
         Snapshot::read(&apps, &[]).ok()
     })
@@ -82,8 +82,9 @@ async fn inspect(fixture: bool) -> Option<Snapshot> {
 }
 
 fn launch(handoff: Handoff) {
-    let result = gio::spawn_blocking(move || handoff.deliver(&GioLauncher::without_token()));
-    glib::spawn_future_local(async move {
+    let result =
+        alder_ui::tasks::start_blocking(move || handoff.deliver(&GioLauncher::without_token()));
+    alder_ui::tasks::spawn_local(async move {
         if !matches!(result.await, Ok(true)) {
             // Never log link text or destinations.
             tracing::warn!("cannot open terminal web link");

@@ -52,6 +52,7 @@ impl From<&Origin> for OriginSummary {
 }
 
 /// JSON summary returned by `dev.alderlinux.Update1.Status()` and emitted on `Changed`.
+#[tauten::persisted]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusSummary {
     /// Current state-machine phase name.

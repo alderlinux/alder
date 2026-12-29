@@ -1,0 +1,161 @@
+[cognitive_complexity]
+"<alder_fileops_gio::fs::GioFs as alder_fileops::Tree>::copy" = 35
+"alder_apps::open::offer::offers" = 50
+"alder_apps::open::plan::plan" = 36
+"alder_backupd::fs::walk::walk" = 35
+"alder_config::value::Kind::coerce" = 35
+"alder_config_cli::show::render_area" = 33
+"alder_config_gio::watch::read_and_watch" = 31
+"alder_editor::find::Find::connect" = 39
+"alder_editor::guides::draw" = 32
+"alder_editor::persist::Persist::perform" = 48
+"alder_editor::window::Window::render" = 73
+"alder_editor::window::build" = 38
+"alder_editor_model::State::event" = 127
+"alder_editor_model::preview::Content::read" = 31
+"alder_editor_model::preview::parse" = 35
+"alder_editor_model::preview::read_item" = 66
+"alder_fileops::job::prepare" = 36
+"alder_fileops::job::run_with" = 38
+"alder_fileops::journal::check" = 56
+"alder_fileops::search_walk::walk" = 73
+"alder_fileops_gio::search::local::run_query" = 48
+"alder_fileops_kernel::step::pass" = 37
+"alder_fileops_kernel::step::step" = 64
+"alder_files::browser::Browser::render" = 65
+"alder_files::browser::narrow::<impl browser::Browser>::build_narrow_menu" = 40
+"alder_files::browser::narrow::<impl browser::Browser>::narrow_details_nav_page" = 32
+"alder_files_model::controls::Controls::new" = 45
+"alder_files_model::fixtures::builder" = 31
+"alder_files_model::jobs::Jobs::view" = 31
+"alder_files_model::narrow::details" = 33
+"alder_files_model::sidebar::Places::sidebar" = 50
+"alder_monitor::apps::Page::new" = 32
+"alder_monitor::live::spawn_attempt" = 72
+"alder_monitor::processes::RowWidget::update" = 34
+"alder_monitor::window::Screen::refresh" = 47
+"alder_monitor::window::Screen::show" = 36
+"alder_monitor_model::apps::Apps::new" = 64
+"alder_monitor_model::apps::Apps::view" = 51
+"alder_monitor_model::fixtures::sample" = 34
+"alder_monitor_model::graphics::<impl readings::Readings>::graphics_users" = 48
+"alder_monitor_model::memory::<impl readings::Readings>::memory_users" = 50
+"alder_monitor_model::power::<impl readings::Readings>::power_estimates" = 38
+"alder_monitor_model::processes::AllProcesses::new" = 34
+"alder_procfs::machinefs::MachineFs::temperatures" = 44
+"alder_quick_settings::ui::Panel::draw" = 42
+"alder_settings::window::Screen::carry_out" = 38
+"alder_settings::window::Screen::carry_out_updates" = 39
+"alder_settings_model::step" = 35
+"alder_settings_model::updates::step" = 57
+"alder_system::sound::execute_batch" = 32
+"alder_terminal::gutter::layer" = 45
+"alder_terminal::search::marks::install" = 65
+"alder_terminal::window::build" = 41
+"alder_terminal::window::deliver" = 52
+"alder_terminal_model::State::reduce" = 40
+"alder_ui::widgets::chart::draw" = 37
+"alder_welcome::restore_dialog::Dialog::draw" = 48
+"alder_welcome_model::restore::step" = 46
+"groves::ui::app::App::update_inner" = 203
+"groves::ui::app::run" = 34
+"groves::ui::detail::Spark::build" = 31
+"groves::ui::widgets::detail_page" = 32
+"groves::ui::widgets::render" = 81
+"groves_backend::service::roster::merge" = 41
+"xtask::crate_map::member_dirs" = 44
+"xtask::graph::Graph::check" = 44
+"xtask::icons::rust_names" = 76
+"xtask::permit::public_constructors" = 39
+"xtask::refcell::scan_text" = 46
+"xtask::taste::scan_line" = 33
+"xtask::taste::scan_text" = 39
+
+[nesting_depth]
+"alder_monitor_model::graphics::<impl readings::Readings>::graphics_users" = 6
+"alder_monitor_model::processes::AllProcesses::new" = 6
+"xtask::crate_map::member_dirs" = 7
+
+[file_prod_sloc]
+"apps/editor/app/src/window.rs" = 1510
+"apps/files/app/src/browser.rs" = 1605
+"apps/files/app/src/browser/narrow.rs" = 1420
+"apps/files/model/src/jobs.rs" = 1190
+"apps/groves/app/src/ui/app.rs" = 1675
+"apps/groves/app/src/ui/dialogs.rs" = 897
+"apps/groves/app/src/ui/widgets.rs" = 2346
+"apps/groves/backend/src/host/server.rs" = 938
+"apps/monitor/model/src/apps.rs" = 838
+"apps/settings/app/src/window.rs" = 879
+"apps/settings/model/src/updates.rs" = 1443
+"apps/terminal/app/src/window.rs" = 996
+"crates/alder-fileops-gio/src/archive.rs" = 825
+"crates/alder-fileops/src/conformance.rs" = 1603
+"crates/alder-fileops/src/job.rs" = 804
+"crates/alder-fileops/src/memfs.rs" = 1171
+"crates/alder-system/src/lib.rs" = 962
+"shell/alder-launcher/src/ui.rs" = 1082
+"shell/alder-quick-settings/src/ui.rs" = 935
+"tools/xtask/src/gate.rs" = 860
+
+[adts."alder_editor::window::Window"]
+fields = 39
+inherent_methods = 37
+
+[adts."alder_editor_model::Event"]
+variants = 28
+
+[adts."alder_fileops::memfs::MemFs"]
+inherent_methods = 65
+
+[adts."alder_files::browser::Browser"]
+fields = 21
+inherent_methods = 73
+
+[adts."alder_files_model::Event"]
+variants = 30
+
+[adts."alder_files_model::State"]
+inherent_methods = 46
+
+[adts."alder_files_model::view::BrowserView"]
+fields = 25
+
+[adts."alder_monitor_model::readings::Readings"]
+fields = 29
+
+[adts."alder_system::System"]
+inherent_methods = 35
+
+[adts."alder_terminal::window::Window"]
+fields = 24
+
+[adts."alder_terminal_model::Event"]
+variants = 41
+
+[adts."alder_terminal_model::State"]
+inherent_methods = 48
+
+[adts."groves::ui::app::App"]
+fields = 27
+
+[adts."groves::ui::app::Msg"]
+variants = 60
+
+[adts."groves_backend::engine::ops::Engine"]
+inherent_methods = 36
+
+[adts."groves_backend::host::server::Host"]
+fields = 25
+inherent_methods = 45
+
+[adts."groves_core::fake::FakeGroves"]
+inherent_methods = 31
+
+[adts."groves_core::spec::ContainerSpec"]
+fields = 21
+
+[panics]
+"alder_monitor_model::graphics::<impl readings::Readings>::graphics_users::{closure#3}::{closure#0}" = 1
+"alder_settings::sound_page::view_icon" = 1
+"alder_tokens::Palette::get::{closure#0}" = 1

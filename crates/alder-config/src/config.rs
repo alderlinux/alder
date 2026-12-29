@@ -71,6 +71,7 @@ impl Diagnostic {
 }
 
 /// The value of every key of a schema, and where each came from.
+#[tauten::persisted]
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Config {
     pub(crate) values: BTreeMap<String, (Value, Origin)>,

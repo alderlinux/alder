@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use alder_config::reload::{Command, Event, State, step};
@@ -24,12 +25,66 @@ pub const SETTLE: Duration = Duration::from_millis(150);
 
 const SOURCES: [Source; 3] = [Source::User, Source::Admin, Source::Image];
 
-/// Quits the loop when the subscription is dropped.
-struct Stop(glib::MainLoop);
+struct ThreadSlot(Mutex<Option<JoinHandle<()>>>);
+
+impl ThreadSlot {
+    fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    fn set(&self, handle: JoinHandle<()>) {
+        if let Ok(mut guard) = self.0.lock() {
+            if let Some(prev) = guard.replace(handle)
+                && prev.join().is_err()
+            {
+                tracing::warn!("the previous configuration watch thread panicked");
+            }
+        } else if handle.join().is_err() {
+            tracing::warn!("the configuration watch thread panicked");
+        }
+    }
+
+    fn take(&self) -> Option<JoinHandle<()>> {
+        self.0.lock().ok().and_then(|mut guard| guard.take())
+    }
+}
+
+impl Drop for ThreadSlot {
+    fn drop(&mut self) {
+        if let Some(handle) = self.take()
+            && handle.thread().id() != std::thread::current().id()
+            && handle.join().is_err()
+        {
+            tracing::warn!("the configuration watch thread panicked");
+        }
+    }
+}
+
+/// Quits the loop and joins the watcher thread when the subscription is dropped (`TAU-A020`).
+struct Stop {
+    main_loop: glib::MainLoop,
+    slot: Arc<ThreadSlot>,
+}
 
 impl Drop for Stop {
     fn drop(&mut self) {
-        self.0.quit();
+        self.main_loop.quit();
+        if let Some(handle) = self.slot.take()
+            && handle.thread().id() != std::thread::current().id()
+            && handle.join().is_err()
+        {
+            tracing::warn!("the configuration watch thread panicked");
+        }
+    }
+}
+
+struct SettleTask(Option<glib::JoinHandle<()>>);
+
+impl Drop for SettleTask {
+    fn drop(&mut self) {
+        if let Some(handle) = self.0.take() {
+            handle.abort();
+        }
     }
 }
 
@@ -41,6 +96,7 @@ struct Watcher {
     monitors: Vec<(PathBuf, gio::FileMonitor)>,
     ticket: u64,
     context: glib::MainContext,
+    settle: Option<SettleTask>,
     quit: glib::MainLoop,
 }
 
@@ -48,40 +104,53 @@ pub(crate) fn watch(store: &Store, schema: &Schema) -> Subscription {
     let state = store.initial_state(schema);
     let context = glib::MainContext::new();
     let main_loop = glib::MainLoop::new(Some(&context), false);
-    let (publisher, subscription) =
-        Subscription::channel_guarded(Some(Box::new(Stop(main_loop.clone()))));
+    let slot = Arc::new(ThreadSlot::new());
+    let (publisher, subscription) = Subscription::channel_guarded(Some(Box::new(Stop {
+        main_loop: main_loop.clone(),
+        slot: Arc::clone(&slot),
+    })));
     let (ready_tx, ready_rx) = mpsc::channel();
     let store = store.clone();
     let schema = *schema;
-    let spawned = std::thread::Builder::new()
-        .name("alder-config-watch".to_owned())
-        .spawn(move || {
-            let outcome = context.with_thread_default(|| {
-                let w = Rc::new(RefCell::new(Watcher {
-                    store,
-                    schema,
-                    state: Some(state),
-                    publisher,
-                    monitors: Vec::new(),
-                    ticket: 0,
-                    context: glib::MainContext::ref_thread_default(),
-                    quit: main_loop.clone(),
-                }));
-                // Watch first, then read: what changed in between is delivered.
-                refresh(&w);
-                if ready_tx.send(()).is_err() {
-                    return;
-                }
-                main_loop.run();
-            });
-            if outcome.is_err() {
-                tracing::warn!("the configuration watch could not take its main context");
+    fn spawn_watcher(slot: &ThreadSlot, f: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+        let handle = std::thread::Builder::new()
+            .name("alder-config-watch".to_owned())
+            .spawn(f)?;
+        slot.set(handle);
+        Ok(())
+    }
+
+    if spawn_watcher(&slot, move || {
+        let outcome = context.with_thread_default(|| {
+            let w = Rc::new(RefCell::new(Watcher {
+                store,
+                schema,
+                state: Some(state),
+                publisher,
+                monitors: Vec::new(),
+                ticket: 0,
+                context: glib::MainContext::ref_thread_default(),
+                settle: None,
+                quit: main_loop.clone(),
+            }));
+            // Watch first, then read: what changed in between is delivered.
+            refresh(&w);
+            if ready_tx.send(()).is_err() {
+                return;
             }
+            main_loop.run();
         });
-    if spawned.is_err() {
+        if outcome.is_err() {
+            tracing::warn!("the configuration watch could not take its main context");
+        }
+    })
+    .is_ok()
+    {
+        if ready_rx.recv().is_err() {
+            tracing::warn!("the configuration watch did not start");
+        }
+    } else {
         tracing::warn!("could not start the configuration watch");
-    } else if ready_rx.recv().is_err() {
-        tracing::warn!("the configuration watch did not start");
     }
     subscription
 }
@@ -179,22 +248,37 @@ fn schedule(w: &Rc<RefCell<Watcher>>) {
         (g.ticket, g.context.clone())
     };
     let w2 = w.clone();
-    context.spawn_local(async move {
+    let handle = context.spawn_local(async move {
         glib::timeout_future(SETTLE).await;
         if w2.borrow().ticket == ticket {
             refresh(&w2);
         }
     });
+    w.borrow_mut().settle = Some(SettleTask(Some(handle)));
 }
 
-/// Stops a [`follow`](crate::Store::follow) when dropped.
+static FOLLOW_POOL: OnceLock<glib::ThreadPool> = OnceLock::new();
+
+fn follow_pool() -> Result<&'static glib::ThreadPool, glib::Error> {
+    if let Some(pool) = FOLLOW_POOL.get() {
+        return Ok(pool);
+    }
+    let pool = glib::ThreadPool::shared(None)?;
+    Ok(FOLLOW_POOL.get_or_init(|| pool))
+}
+
+/// Stops a [`follow`](crate::Store::follow) and aborts its local task when dropped (`TAU-A020`).
 pub struct Followed {
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    task: Option<glib::JoinHandle<()>>,
 }
 
 impl Drop for Followed {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
     }
 }
 
@@ -203,16 +287,23 @@ impl Drop for Followed {
 /// need not be `Send`, runs on the caller's loop.
 pub(crate) fn follow<F: Fn(Update) + 'static>(store: &Store, schema: &Schema, f: F) -> Followed {
     let mut sub = store.watch(schema);
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let flag = stop.clone();
-    glib::spawn_future_local(async move {
+    let task = glib::spawn_future_local(async move {
         while !flag.load(std::sync::atomic::Ordering::Relaxed) {
             // The wait is on a pool thread; the subscription goes there and comes back.
-            let waited = gio::spawn_blocking(move || {
-                let update = sub.next_within(Duration::from_millis(300));
-                (sub, update)
-            })
-            .await;
+            let waited = match follow_pool().and_then(|pool| {
+                pool.push_future(move || {
+                    let update = sub.next_within(Duration::from_millis(300));
+                    (sub, update)
+                })
+            }) {
+                Ok(fut) => fut.await,
+                Err(_) => {
+                    tracing::warn!("the configuration follower stopped");
+                    return;
+                }
+            };
             let Ok((back, update)) = waited else {
                 tracing::warn!("the configuration follower stopped");
                 return;
@@ -225,5 +316,8 @@ pub(crate) fn follow<F: Fn(Update) + 'static>(store: &Store, schema: &Schema, f:
             }
         }
     });
-    Followed { stop }
+    Followed {
+        stop,
+        task: Some(task),
+    }
 }

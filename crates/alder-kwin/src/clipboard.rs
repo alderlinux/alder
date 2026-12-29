@@ -4,7 +4,8 @@
 
 use std::fs::File;
 use std::io::Write;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
 
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
@@ -23,6 +24,45 @@ struct State {
     bytes: Arc<[u8]>,
     /// Something else was copied, or the device is gone: the thread ends.
     done: bool,
+    writers: Vec<JoinHandle<()>>,
+}
+
+impl State {
+    fn reap_writers(&mut self) {
+        while let Some(pos) = self.writers.iter().position(JoinHandle::is_finished) {
+            let handle = self.writers.swap_remove(pos);
+            if handle.join().is_err() {
+                tracing::debug!("clipboard: writer thread panicked");
+            }
+        }
+    }
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        for handle in self.writers.drain(..) {
+            if handle.join().is_err() {
+                tracing::debug!("clipboard: writer thread panicked");
+            }
+        }
+    }
+}
+
+static CLIPBOARD_WORKERS: OnceLock<Mutex<Vec<JoinHandle<()>>>> = OnceLock::new();
+
+fn reap_clipboard_workers(pool: &Mutex<Vec<JoinHandle<()>>>) {
+    loop {
+        let next = pool.lock().ok().and_then(|mut guard| {
+            let pos = guard.iter().position(JoinHandle::is_finished)?;
+            Some(guard.swap_remove(pos))
+        });
+        let Some(handle) = next else {
+            break;
+        };
+        if handle.join().is_err() {
+            tracing::debug!("clipboard: background thread panicked");
+        }
+    }
 }
 
 /// Offer `png` as the clipboard's content, as `image/png`. Returns once the compositor has it.
@@ -45,9 +85,12 @@ pub fn copy_png(png: Arc<[u8]>) -> Result<(), String> {
     let mut state = State {
         bytes: png,
         done: false,
+        writers: Vec::new(),
     };
     queue.roundtrip(&mut state).map_err(|e| e.to_string())?;
-    std::thread::Builder::new()
+    let pool = CLIPBOARD_WORKERS.get_or_init(|| Mutex::new(Vec::new()));
+    reap_clipboard_workers(pool);
+    let handle = std::thread::Builder::new()
         .name("alder-clipboard".to_owned())
         .spawn(move || {
             while !state.done {
@@ -62,8 +105,13 @@ pub fn copy_png(png: Arc<[u8]>) -> Result<(), String> {
                 tracing::debug!("clipboard: {e}");
             }
         })
-        .map(drop)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if let Ok(mut guard) = pool.lock() {
+        guard.push(handle);
+    } else if handle.join().is_err() {
+        tracing::debug!("clipboard: background thread panicked");
+    }
+    Ok(())
 }
 
 impl Dispatch<ExtDataControlSourceV1, ()> for State {
@@ -81,14 +129,15 @@ impl Dispatch<ExtDataControlSourceV1, ()> for State {
                     return;
                 }
                 let bytes = state.bytes.clone();
+                state.reap_writers();
                 // A slow reader must not stop the next paste or the cancel.
-                let writer = std::thread::Builder::new().spawn(move || {
+                match std::thread::Builder::new().spawn(move || {
                     if let Err(e) = File::from(fd).write_all(&bytes) {
                         tracing::debug!("clipboard: the reader went away: {e}");
                     }
-                });
-                if let Err(e) = writer {
-                    tracing::warn!("clipboard: {e}");
+                }) {
+                    Ok(handle) => state.writers.push(handle),
+                    Err(e) => tracing::warn!("clipboard: {e}"),
                 }
             }
             ext_data_control_source_v1::Event::Cancelled => state.done = true,

@@ -6,15 +6,40 @@ use crate::service::{Outcome, Sink};
 use groves_core::definition::{Definition, LABEL_MANAGER, MANAGER_DISTROBOX};
 use groves_kernel::GroveId;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// How long a watcher waits before it reconnects, and between two looks at its stop flag.
 const RECONNECT: Duration = Duration::from_secs(2);
 
-/// Run `f` on its own thread.
+static WORKERS: OnceLock<Mutex<Vec<JoinHandle<()>>>> = OnceLock::new();
+
+fn reap_finished(pool: &Mutex<Vec<JoinHandle<()>>>) {
+    loop {
+        let next = pool.lock().ok().and_then(|mut guard| {
+            let pos = guard.iter().position(JoinHandle::is_finished)?;
+            Some(guard.swap_remove(pos))
+        });
+        let Some(handle) = next else {
+            break;
+        };
+        if let Err(_panic) = handle.join() {
+            tracing::warn!("groves background worker thread panicked");
+        }
+    }
+}
+
+/// Run `f` on its own tracked thread, reaping finished worker handles automatically.
 pub fn spawn(f: impl FnOnce() + Send + 'static) {
-    std::thread::spawn(f);
+    let pool = WORKERS.get_or_init(|| Mutex::new(Vec::new()));
+    reap_finished(pool);
+    let handle = std::thread::spawn(f);
+    if let Ok(mut guard) = pool.lock() {
+        guard.push(handle);
+    } else if let Err(_panic) = handle.join() {
+        tracing::warn!("groves background worker thread panicked");
+    }
 }
 
 /// Connect to Podman with the paths of the environment.

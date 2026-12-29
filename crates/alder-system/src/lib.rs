@@ -135,6 +135,22 @@ struct StateCache {
     ppd_dirty: bool,
     upower_inflight: bool,
     upower_dirty: bool,
+    wifi_task: Option<SupervisedLocalTask>,
+}
+
+struct SupervisedLocalTask {
+    handle: Option<glib::JoinHandle<()>>,
+    completed: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Drop for SupervisedLocalTask {
+    fn drop(&mut self) {
+        if let Some(handle) = self.handle.take()
+            && !self.completed.load(std::sync::atomic::Ordering::Acquire)
+        {
+            handle.abort();
+        }
+    }
 }
 
 /// A connection to the system bus.
@@ -815,11 +831,15 @@ impl System {
         drop(guard);
 
         let sys = self.clone();
-        glib::spawn_future_local(async move {
+        let completed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mark = Arc::clone(&completed);
+        let handle = glib::spawn_future_local(async move {
             let value = sys.fetch_wifi_future().await;
+            mark.store(true, std::sync::atomic::Ordering::Release);
             let rerun = if let Ok(mut guard) = sys.cache.lock() {
                 guard.wifi = Some(value);
                 guard.wifi_inflight = false;
+                guard.wifi_task = None;
                 std::mem::replace(&mut guard.wifi_dirty, false)
             } else {
                 false
@@ -829,6 +849,17 @@ impl System {
                 sys.refresh_wifi_async(notify);
             }
         });
+        if let Ok(mut guard) = self.cache.lock() {
+            guard.wifi_task = Some(SupervisedLocalTask {
+                handle: Some(handle),
+                completed,
+            });
+        } else {
+            let _aborted = SupervisedLocalTask {
+                handle: Some(handle),
+                completed,
+            };
+        }
     }
 
     async fn call_future(

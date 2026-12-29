@@ -16,3 +16,4 @@ alder-log = { path = "../../crates/alder-log" }
 alder-domain = { path = "../../crates/alder-domain" }
 gio.workspace = true
 glib.workspace = true
+tauten.workspace = true

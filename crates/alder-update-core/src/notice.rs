@@ -36,6 +36,7 @@ pub enum NoticeAction {
 }
 
 /// Pure state of the session's "Update ready" notification across status updates and reboots.
+#[tauten::persisted]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NoticeState {
     active: Option<ActiveNotice>,

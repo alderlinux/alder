@@ -1,7 +1,7 @@
 //! [`LocalSearch`]: the index for what it covers, the walk for the rest.
 
-use std::sync::Arc;
-use std::thread;
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
 
 use alder_fileops::Path;
 use alder_fileops::search::{
@@ -18,6 +18,7 @@ pub struct LocalSearch {
     roots: Roots,
     index: Option<Arc<dyn Index>>,
     latest: Latest,
+    workers: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl LocalSearch {
@@ -28,12 +29,38 @@ impl LocalSearch {
             roots,
             index,
             latest: Latest::new(),
+            workers: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn reap_finished(&self) {
+        loop {
+            let next = self.workers.lock().ok().and_then(|mut guard| {
+                let pos = guard.iter().position(JoinHandle::is_finished)?;
+                Some(guard.swap_remove(pos))
+            });
+            let Some(handle) = next else {
+                break;
+            };
+            let _ = handle.join();
         }
     }
 
     /// LocalSearch on the session bus.
     pub fn on_session_bus(roots: Roots) -> LocalSearch {
         LocalSearch::new(roots, Some(Arc::new(super::bus::BusIndex)))
+    }
+
+    fn spawn_worker(&self, f: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+        let handle = thread::Builder::new()
+            .name("alder-search".to_owned())
+            .spawn(f)?;
+        if let Ok(mut guard) = self.workers.lock() {
+            guard.push(handle);
+        } else {
+            let _ = handle.join();
+        }
+        Ok(())
     }
 }
 
@@ -43,23 +70,36 @@ impl std::fmt::Debug for LocalSearch {
     }
 }
 
+impl Drop for LocalSearch {
+    fn drop(&mut self) {
+        let handles = match self.workers.get_mut() {
+            Ok(vec) => std::mem::take(vec),
+            Err(poisoned) => std::mem::take(poisoned.into_inner()),
+        };
+        for handle in handles {
+            let _ = handle.join();
+        }
+    }
+}
+
 impl Search for LocalSearch {
     fn search(&self, query: Query) -> SearchRun {
+        self.reap_finished();
         let cancel = self.latest.begin();
         let (tx, run) = SearchRun::channel(cancel.clone());
         let failed = tx.clone();
         let under = query.under.clone();
         let roots = self.roots.clone();
         let index = self.index.clone();
-        let spawned = thread::Builder::new()
-            .name("alder-search".to_owned())
-            .spawn(move || {
+        if self
+            .spawn_worker(move || {
                 let end = run_query(&query, &roots, index.as_deref(), &cancel, &mut |hit| {
                     tx.send(SearchEvent::Hit(hit));
                 });
                 tx.send(SearchEvent::End(end));
-            });
-        if spawned.is_err() {
+            })
+            .is_err()
+        {
             // No thread: the run ends at once, saying nothing was reached.
             failed.send(SearchEvent::End(End {
                 stop: Stop::Cancelled,

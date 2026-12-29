@@ -275,9 +275,10 @@ impl State {
         *timeout_slot.borrow_mut() = Some(timeout_id);
 
         let state = self.clone();
-        glib::spawn_future_local(async move {
+        alder_ui::tasks::spawn_local(async move {
             let path = file.clone();
-            let loaded = gio::spawn_blocking(move || gdk::Texture::from_filename(&path)).await;
+            let loaded =
+                alder_ui::tasks::spawn_blocking(move || gdk::Texture::from_filename(&path)).await;
             let timeout_id = timeout_slot.borrow_mut().take();
             if let Some(id) = timeout_id {
                 id.remove();

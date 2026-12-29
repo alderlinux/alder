@@ -8,7 +8,7 @@ use alder_fileops_gio::{GioFs, GioRecents};
 use alder_ui::widgets;
 use alder_view::{ActionId, Keycap};
 use groves_core::location::Roots;
-use libadwaita::{gio, glib, gtk, gtk::gdk, prelude::*};
+use libadwaita::{glib, gtk, gtk::gdk, prelude::*};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -253,10 +253,11 @@ impl Session {
         }
         let weak = Rc::downgrade(ui);
         let current = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let answer =
-                gio::spawn_blocking(|| quick::recent_files(&GioRecents::new(), &GioFs::new()))
-                    .await;
+        alder_ui::tasks::spawn_local(async move {
+            let answer = alder_ui::tasks::spawn_blocking(|| {
+                quick::recent_files(&GioRecents::new(), &GioFs::new())
+            })
+            .await;
             if let (Some(ui), Some(session)) = (weak.upgrade(), current.upgrade()) {
                 session.files.borrow_mut().recent =
                     Some(answer.unwrap_or(Err(RecentsError::Unavailable)));

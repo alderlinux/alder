@@ -21,4 +21,5 @@ alder-ui = { path = "../../crates/alder-ui", features = ["shell"] }
 alder-tokens = { path = "../../crates/alder-tokens" }
 gtk4.workspace = true
 gtk4-layer-shell.workspace = true
+tauten.workspace = true
 tracing.workspace = true

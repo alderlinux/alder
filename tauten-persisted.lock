@@ -1,0 +1,1073 @@
+{
+  "format_version": 1,
+  "shapes": {
+    "alder_backup::manifest::Manifest": {
+      "sha256": "1ee8c81709ed8dfc42d4b959eaee62e6503b1d1aed5e65ee6d256cce93ebe118",
+      "covered_adts": {
+        "alder_backup::exclude::Exclusions": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Exclusions",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "std::collections::BTreeSet<exclude::Rule>",
+                  "adt_paths": [
+                    "alder_backup::exclude::Rule",
+                    "std::alloc::Global",
+                    "std::collections::BTreeSet"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::exclude::Rule": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Caches",
+              "fields": []
+            },
+            {
+              "name": "Trash",
+              "fields": []
+            },
+            {
+              "name": "TaggedCacheFolders",
+              "fields": []
+            },
+            {
+              "name": "NodeModules",
+              "fields": []
+            },
+            {
+              "name": "Containers",
+              "fields": []
+            },
+            {
+              "name": "FlatpakApps",
+              "fields": []
+            },
+            {
+              "name": "Folder",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "alder_fileops::Path",
+                  "adt_paths": [
+                    "alder_fileops::Path"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::manifest::FileStamp": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "FileStamp",
+              "fields": [
+                {
+                  "name": "ctime",
+                  "ty": "std::option::Option<u64>",
+                  "adt_paths": [
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "inode",
+                  "ty": "std::option::Option<u64>",
+                  "adt_paths": [
+                    "std::option::Option"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::manifest::GroveRecord": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "GroveRecord",
+              "fields": [
+                {
+                  "name": "name",
+                  "ty": "alder_fileops::Name",
+                  "adt_paths": [
+                    "alder_fileops::Name"
+                  ]
+                },
+                {
+                  "name": "image",
+                  "ty": "std::string::String",
+                  "adt_paths": [
+                    "std::string::String"
+                  ]
+                },
+                {
+                  "name": "settings",
+                  "ty": "manifest::GroveSettings",
+                  "adt_paths": [
+                    "alder_backup::manifest::GroveSettings"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::manifest::GroveSettings": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "GroveSettings",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "serde_json::Value",
+                  "adt_paths": [
+                    "serde_json::Value"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::manifest::Manifest": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Manifest",
+              "fields": [
+                {
+                  "name": "created",
+                  "ty": "alder_fileops::Mtime",
+                  "adt_paths": [
+                    "alder_fileops::Mtime"
+                  ]
+                },
+                {
+                  "name": "computer",
+                  "ty": "alder_fileops::Name",
+                  "adt_paths": [
+                    "alder_fileops::Name"
+                  ]
+                },
+                {
+                  "name": "home",
+                  "ty": "alder_fileops::Path",
+                  "adt_paths": [
+                    "alder_fileops::Path"
+                  ]
+                },
+                {
+                  "name": "groves",
+                  "ty": "std::vec::Vec<manifest::GroveRecord>",
+                  "adt_paths": [
+                    "alder_backup::manifest::GroveRecord",
+                    "std::alloc::Global",
+                    "std::vec::Vec"
+                  ]
+                },
+                {
+                  "name": "exclusions",
+                  "ty": "exclude::Exclusions",
+                  "adt_paths": [
+                    "alder_backup::exclude::Exclusions"
+                  ]
+                },
+                {
+                  "name": "outcome",
+                  "ty": "types::Outcome",
+                  "adt_paths": [
+                    "alder_backup::types::Outcome"
+                  ]
+                },
+                {
+                  "name": "files",
+                  "ty": "std::collections::BTreeMap<alder_fileops::Path, manifest::FileStamp>",
+                  "adt_paths": [
+                    "alder_backup::manifest::FileStamp",
+                    "alder_fileops::Path",
+                    "std::alloc::Global",
+                    "std::collections::BTreeMap"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::types::Counts": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Counts",
+              "fields": [
+                {
+                  "name": "files",
+                  "ty": "u64"
+                },
+                {
+                  "name": "bytes",
+                  "ty": "alder_fileops::Size",
+                  "adt_paths": [
+                    "alder_fileops::Size"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::types::Outcome": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Outcome",
+              "fields": [
+                {
+                  "name": "copied",
+                  "ty": "types::Counts",
+                  "adt_paths": [
+                    "alder_backup::types::Counts"
+                  ]
+                },
+                {
+                  "name": "unchanged",
+                  "ty": "types::Counts",
+                  "adt_paths": [
+                    "alder_backup::types::Counts"
+                  ]
+                },
+                {
+                  "name": "left_out",
+                  "ty": "types::Counts",
+                  "adt_paths": [
+                    "alder_backup::types::Counts"
+                  ]
+                },
+                {
+                  "name": "unreadable",
+                  "ty": "std::vec::Vec<alder_fileops::Path>",
+                  "adt_paths": [
+                    "alder_fileops::Path",
+                    "std::alloc::Global",
+                    "std::vec::Vec"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "unfollowed_external": [
+        "alder_fileops::Mtime",
+        "alder_fileops::Name",
+        "alder_fileops::Path",
+        "alder_fileops::Size",
+        "serde_json::Value",
+        "std::alloc::Global",
+        "std::collections::BTreeMap",
+        "std::collections::BTreeSet",
+        "std::option::Option",
+        "std::string::String",
+        "std::vec::Vec"
+      ]
+    },
+    "alder_backup::types::Settings": {
+      "sha256": "169df581194857204fc30138c72ddbe141b70457f63a81cd485576a282839d33",
+      "covered_adts": {
+        "alder_backup::exclude::Exclusions": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Exclusions",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "std::collections::BTreeSet<exclude::Rule>",
+                  "adt_paths": [
+                    "alder_backup::exclude::Rule",
+                    "std::alloc::Global",
+                    "std::collections::BTreeSet"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::exclude::Rule": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Caches",
+              "fields": []
+            },
+            {
+              "name": "Trash",
+              "fields": []
+            },
+            {
+              "name": "TaggedCacheFolders",
+              "fields": []
+            },
+            {
+              "name": "NodeModules",
+              "fields": []
+            },
+            {
+              "name": "Containers",
+              "fields": []
+            },
+            {
+              "name": "FlatpakApps",
+              "fields": []
+            },
+            {
+              "name": "Folder",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "alder_fileops::Path",
+                  "adt_paths": [
+                    "alder_fileops::Path"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::types::Location": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Location",
+              "fields": [
+                {
+                  "name": "volume",
+                  "ty": "alder_fileops::VolumeId",
+                  "adt_paths": [
+                    "alder_fileops::VolumeId"
+                  ]
+                },
+                {
+                  "name": "folder",
+                  "ty": "alder_fileops::Path",
+                  "adt_paths": [
+                    "alder_fileops::Path"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_backup::types::Settings": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Settings",
+              "fields": [
+                {
+                  "name": "location",
+                  "ty": "std::option::Option<types::Location>",
+                  "adt_paths": [
+                    "alder_backup::types::Location",
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "when_connected",
+                  "ty": "bool"
+                },
+                {
+                  "name": "exclusions",
+                  "ty": "exclude::Exclusions",
+                  "adt_paths": [
+                    "alder_backup::exclude::Exclusions"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "unfollowed_external": [
+        "alder_fileops::Path",
+        "alder_fileops::VolumeId",
+        "std::alloc::Global",
+        "std::collections::BTreeSet",
+        "std::option::Option"
+      ]
+    },
+    "alder_config::config::Config": {
+      "sha256": "6caff9948fc94eb1000148669da1dbf7a5dc0596f510da76545fd0b9c974d593",
+      "covered_adts": {
+        "alder_config::config::Config": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Config",
+              "fields": [
+                {
+                  "name": "values",
+                  "ty": "std::collections::BTreeMap<std::string::String, (value::Value, config::Origin)>",
+                  "adt_paths": [
+                    "alder_config::config::Origin",
+                    "alder_config::value::Value",
+                    "std::alloc::Global",
+                    "std::collections::BTreeMap",
+                    "std::string::String"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_config::config::Origin": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Layer",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "config::Source",
+                  "adt_paths": [
+                    "alder_config::config::Source"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Default",
+              "fields": []
+            }
+          ]
+        },
+        "alder_config::config::Source": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "User",
+              "fields": []
+            },
+            {
+              "name": "Admin",
+              "fields": []
+            },
+            {
+              "name": "Image",
+              "fields": []
+            }
+          ]
+        },
+        "alder_config::value::Value": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Bool",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "bool"
+                }
+              ]
+            },
+            {
+              "name": "Int",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "i64"
+                }
+              ]
+            },
+            {
+              "name": "Num",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "f64"
+                }
+              ]
+            },
+            {
+              "name": "Text",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "std::string::String",
+                  "adt_paths": [
+                    "std::string::String"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "List",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "std::vec::Vec<value::Value>",
+                  "adt_paths": [
+                    "alder_config::value::Value",
+                    "std::alloc::Global",
+                    "std::vec::Vec"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Table",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "std::collections::BTreeMap<std::string::String, value::Value>",
+                  "adt_paths": [
+                    "alder_config::value::Value",
+                    "std::alloc::Global",
+                    "std::collections::BTreeMap",
+                    "std::string::String"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "unfollowed_external": [
+        "std::alloc::Global",
+        "std::collections::BTreeMap",
+        "std::string::String",
+        "std::vec::Vec"
+      ]
+    },
+    "alder_update_core::notice::NoticeState": {
+      "sha256": "edcf4b10eeebb402d2180f4ba71c4359dc716e5a61a2259bd95476785be86d8a",
+      "covered_adts": {
+        "alder_update_core::notice::ActiveNotice": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "ActiveNotice",
+              "fields": [
+                {
+                  "name": "digest",
+                  "ty": "alder_domain::ImageDigest",
+                  "adt_paths": [
+                    "alder_domain::ImageDigest"
+                  ]
+                },
+                {
+                  "name": "id",
+                  "ty": "u32"
+                }
+              ]
+            }
+          ]
+        },
+        "alder_update_core::notice::NoticeState": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "NoticeState",
+              "fields": [
+                {
+                  "name": "active",
+                  "ty": "std::option::Option<notice::ActiveNotice>",
+                  "adt_paths": [
+                    "alder_update_core::notice::ActiveNotice",
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "suppressed",
+                  "ty": "std::vec::Vec<alder_domain::ImageDigest>",
+                  "adt_paths": [
+                    "alder_domain::ImageDigest",
+                    "std::alloc::Global",
+                    "std::vec::Vec"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "unfollowed_external": [
+        "alder_domain::ImageDigest",
+        "std::alloc::Global",
+        "std::option::Option",
+        "std::vec::Vec"
+      ]
+    },
+    "alder_update_core::status::BootcStatus": {
+      "sha256": "96d0ec8dffd7a82c266963b82e8e1e5da274d6af6cf2f88cc78732f855630c00",
+      "covered_adts": {
+        "alder_update_core::status::BootcStatus": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "BootcStatus",
+              "fields": [
+                {
+                  "name": "booted",
+                  "ty": "status::Deployment",
+                  "adt_paths": [
+                    "alder_update_core::status::Deployment"
+                  ]
+                },
+                {
+                  "name": "staged",
+                  "ty": "std::option::Option<status::Deployment>",
+                  "adt_paths": [
+                    "alder_update_core::status::Deployment",
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "rollback",
+                  "ty": "std::option::Option<status::Deployment>",
+                  "adt_paths": [
+                    "alder_update_core::status::Deployment",
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "rollback_queued",
+                  "ty": "bool"
+                },
+                {
+                  "name": "origin",
+                  "ty": "std::option::Option<status::Origin>",
+                  "adt_paths": [
+                    "alder_update_core::status::Origin",
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "signature",
+                  "ty": "status::Signature",
+                  "adt_paths": [
+                    "alder_update_core::status::Signature"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_update_core::status::Deployment": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Deployment",
+              "fields": [
+                {
+                  "name": "digest",
+                  "ty": "alder_domain::ImageDigest",
+                  "adt_paths": [
+                    "alder_domain::ImageDigest"
+                  ]
+                },
+                {
+                  "name": "version",
+                  "ty": "std::option::Option<std::string::String>",
+                  "adt_paths": [
+                    "std::option::Option",
+                    "std::string::String"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_update_core::status::Origin": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Origin",
+              "fields": [
+                {
+                  "name": "image",
+                  "ty": "std::string::String",
+                  "adt_paths": [
+                    "std::string::String"
+                  ]
+                },
+                {
+                  "name": "transport",
+                  "ty": "std::string::String",
+                  "adt_paths": [
+                    "std::string::String"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_update_core::status::Signature": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "ContainerPolicy",
+              "fields": []
+            },
+            {
+              "name": "Insecure",
+              "fields": []
+            },
+            {
+              "name": "OstreeRemote",
+              "fields": []
+            },
+            {
+              "name": "Unrecorded",
+              "fields": []
+            }
+          ]
+        }
+      },
+      "unfollowed_external": [
+        "alder_domain::ImageDigest",
+        "std::option::Option",
+        "std::string::String"
+      ]
+    },
+    "alder_update_kernel::Record": {
+      "sha256": "636f0a5b80c2b756ce2fb2230550d7e615064748ee405c6b6905f31ed28da65f",
+      "covered_adts": {
+        "alder_update_kernel::Digest": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Digest",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "[u8; 32]"
+                }
+              ]
+            }
+          ]
+        },
+        "alder_update_kernel::Health": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "OnTrial",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "Digest",
+                  "adt_paths": [
+                    "alder_update_kernel::Digest"
+                  ]
+                },
+                {
+                  "name": "1",
+                  "ty": "u8"
+                }
+              ]
+            },
+            {
+              "name": "Confirmed",
+              "fields": [
+                {
+                  "name": "0",
+                  "ty": "Digest",
+                  "adt_paths": [
+                    "alder_update_kernel::Digest"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_update_kernel::Record": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Record",
+              "fields": [
+                {
+                  "name": "rejected",
+                  "ty": "alloc::vec::Vec<Digest>",
+                  "adt_paths": [
+                    "alder_update_kernel::Digest",
+                    "alloc::alloc::Global",
+                    "alloc::vec::Vec"
+                  ]
+                },
+                {
+                  "name": "notified",
+                  "ty": "alloc::vec::Vec<Digest>",
+                  "adt_paths": [
+                    "alder_update_kernel::Digest",
+                    "alloc::alloc::Global",
+                    "alloc::vec::Vec"
+                  ]
+                },
+                {
+                  "name": "asked",
+                  "ty": "core::option::Option<Digest>",
+                  "adt_paths": [
+                    "alder_update_kernel::Digest",
+                    "core::option::Option"
+                  ]
+                },
+                {
+                  "name": "health",
+                  "ty": "core::option::Option<Health>",
+                  "adt_paths": [
+                    "alder_update_kernel::Health",
+                    "core::option::Option"
+                  ]
+                },
+                {
+                  "name": "confirmed",
+                  "ty": "alloc::vec::Vec<Digest>",
+                  "adt_paths": [
+                    "alder_update_kernel::Digest",
+                    "alloc::alloc::Global",
+                    "alloc::vec::Vec"
+                  ]
+                },
+                {
+                  "name": "pending_rollback_notice",
+                  "ty": "core::option::Option<Digest>",
+                  "adt_paths": [
+                    "alder_update_kernel::Digest",
+                    "core::option::Option"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "unfollowed_external": [
+        "alloc::alloc::Global",
+        "alloc::vec::Vec",
+        "core::option::Option"
+      ]
+    },
+    "alder_updated::service::StatusSummary": {
+      "sha256": "d62be733c9c74c953747e0e2b009372b905edd1229ff633eea228c20692dad44",
+      "covered_adts": {
+        "alder_updated::service::DeploymentSummary": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "DeploymentSummary",
+              "fields": [
+                {
+                  "name": "digest",
+                  "ty": "std::string::String",
+                  "adt_paths": [
+                    "std::string::String"
+                  ]
+                },
+                {
+                  "name": "version",
+                  "ty": "std::option::Option<std::string::String>",
+                  "adt_paths": [
+                    "std::option::Option",
+                    "std::string::String"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_updated::service::OriginSummary": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "OriginSummary",
+              "fields": [
+                {
+                  "name": "image",
+                  "ty": "std::string::String",
+                  "adt_paths": [
+                    "std::string::String"
+                  ]
+                },
+                {
+                  "name": "transport",
+                  "ty": "std::string::String",
+                  "adt_paths": [
+                    "std::string::String"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "alder_updated::service::StatusSummary": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "StatusSummary",
+              "fields": [
+                {
+                  "name": "state",
+                  "ty": "std::string::String",
+                  "adt_paths": [
+                    "std::string::String"
+                  ]
+                },
+                {
+                  "name": "booted",
+                  "ty": "std::option::Option<service::DeploymentSummary>",
+                  "adt_paths": [
+                    "alder_updated::service::DeploymentSummary",
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "staged",
+                  "ty": "std::option::Option<service::DeploymentSummary>",
+                  "adt_paths": [
+                    "alder_updated::service::DeploymentSummary",
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "rollback",
+                  "ty": "std::option::Option<service::DeploymentSummary>",
+                  "adt_paths": [
+                    "alder_updated::service::DeploymentSummary",
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "rollback_queued",
+                  "ty": "bool"
+                },
+                {
+                  "name": "policy_enforced",
+                  "ty": "bool"
+                },
+                {
+                  "name": "ready_for_reboot",
+                  "ty": "bool"
+                },
+                {
+                  "name": "origin",
+                  "ty": "std::option::Option<service::OriginSummary>",
+                  "adt_paths": [
+                    "alder_updated::service::OriginSummary",
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "detail",
+                  "ty": "std::option::Option<std::string::String>",
+                  "adt_paths": [
+                    "std::option::Option",
+                    "std::string::String"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "unfollowed_external": [
+        "std::option::Option",
+        "std::string::String"
+      ]
+    },
+    "groves_core::definition::Definition": {
+      "sha256": "2cbefe85bedad3761600bf7b6efb1ae68b719ae52a655345da8ec792c3f8e168",
+      "covered_adts": {
+        "groves_core::definition::Definition": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Definition",
+              "fields": [
+                {
+                  "name": "id",
+                  "ty": "groves_kernel::GroveId",
+                  "adt_paths": [
+                    "groves_kernel::GroveId"
+                  ]
+                },
+                {
+                  "name": "name",
+                  "ty": "groves_kernel::GroveName",
+                  "adt_paths": [
+                    "groves_kernel::GroveName"
+                  ]
+                },
+                {
+                  "name": "image",
+                  "ty": "groves_kernel::ImageRef",
+                  "adt_paths": [
+                    "groves_kernel::ImageRef"
+                  ]
+                },
+                {
+                  "name": "options",
+                  "ty": "definition::Options",
+                  "adt_paths": [
+                    "groves_core::definition::Options"
+                  ]
+                },
+                {
+                  "name": "adopted",
+                  "ty": "bool"
+                }
+              ]
+            }
+          ]
+        },
+        "groves_core::definition::Options": {
+          "kind": "struct",
+          "variants": [
+            {
+              "name": "Options",
+              "fields": [
+                {
+                  "name": "own_home",
+                  "ty": "bool"
+                },
+                {
+                  "name": "share_projects",
+                  "ty": "bool"
+                },
+                {
+                  "name": "default_for_tabs",
+                  "ty": "bool"
+                },
+                {
+                  "name": "cpu_limit",
+                  "ty": "std::option::Option<u32>",
+                  "adt_paths": [
+                    "std::option::Option"
+                  ]
+                },
+                {
+                  "name": "memory_limit",
+                  "ty": "std::option::Option<u64>",
+                  "adt_paths": [
+                    "std::option::Option"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "unfollowed_external": [
+        "groves_kernel::GroveId",
+        "groves_kernel::GroveName",
+        "groves_kernel::ImageRef",
+        "std::option::Option"
+      ]
+    }
+  }
+}

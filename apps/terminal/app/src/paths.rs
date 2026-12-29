@@ -12,7 +12,7 @@ use alder_apps_gio::{Dirs, GioApps, GioLauncher};
 use alder_terminal_model::paths::{self, Reference};
 use alder_tokens::Tokens;
 use groves_core::location::Place;
-use libadwaita::gtk::{self, Align, gdk, gio, glib, prelude::*};
+use libadwaita::gtk::{self, Align, gdk, glib, prelude::*};
 use rustix::fs::{CWD, FileType, Mode, OFlags, ResolveFlags, Stat, fstat, openat2};
 use std::{
     cell::RefCell,
@@ -115,7 +115,7 @@ async fn inspect(reference: Reference, fixture: bool) -> Option<(Entry, Snapshot
             alder_terminal_model::fixtures::path_apps(),
         ));
     }
-    gio::spawn_blocking(move || {
+    alder_ui::tasks::spawn_blocking(move || {
         live_inspection(&reference, || {
             let apps = GioApps::new(Dirs::from_environment());
             let text = MimeType::parse("text/plain").ok()?;
@@ -238,8 +238,9 @@ impl Handoff {
 }
 
 fn launch(handoff: Handoff) {
-    let result = gio::spawn_blocking(move || handoff.deliver(&GioLauncher::without_token()));
-    glib::spawn_future_local(async move {
+    let result =
+        alder_ui::tasks::start_blocking(move || handoff.deliver(&GioLauncher::without_token()));
+    alder_ui::tasks::spawn_local(async move {
         if !matches!(result.await, Ok(true)) {
             tracing::warn!("cannot open terminal path");
         }

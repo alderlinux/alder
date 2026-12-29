@@ -84,6 +84,26 @@ fn background(program: &str, args: &[&str]) {
     background_env(program, args, &[]);
 }
 
+static HELPER_WAITERS: std::sync::OnceLock<std::sync::Mutex<Vec<std::thread::JoinHandle<()>>>> =
+    std::sync::OnceLock::new();
+
+fn reap_helper_waiters(pool: &std::sync::Mutex<Vec<std::thread::JoinHandle<()>>>) {
+    loop {
+        let next = pool.lock().ok().and_then(|mut guard| {
+            let pos = guard
+                .iter()
+                .position(std::thread::JoinHandle::is_finished)?;
+            Some(guard.swap_remove(pos))
+        });
+        let Some(handle) = next else {
+            break;
+        };
+        if handle.join().is_err() {
+            tracing::warn!("helper waiter thread panicked");
+        }
+    }
+}
+
 /// [`background`] with environment variables set for the helper.
 fn background_env(program: &str, args: &[&str], envs: &[(&str, &str)]) {
     match Command::new(program)
@@ -95,11 +115,18 @@ fn background_env(program: &str, args: &[&str], envs: &[(&str, &str)]) {
         .spawn()
     {
         Ok(mut child) => {
-            std::thread::spawn(move || {
+            let pool = HELPER_WAITERS.get_or_init(|| std::sync::Mutex::new(Vec::new()));
+            reap_helper_waiters(pool);
+            let handle = std::thread::spawn(move || {
                 if let Err(e) = child.wait() {
                     tracing::warn!("waiting for a helper: {e}");
                 }
             });
+            if let Ok(mut guard) = pool.lock() {
+                guard.push(handle);
+            } else if handle.join().is_err() {
+                tracing::warn!("helper waiter thread panicked");
+            }
         }
         Err(e) => tracing::warn!("{program}: {e}"),
     }

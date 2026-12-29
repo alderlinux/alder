@@ -105,22 +105,20 @@ impl Lookups {
             guard: Arc::default(),
         });
         let guard = lookup.guard.clone();
-        std::thread::Builder::new()
-            .name("terminal-groves".into())
-            .spawn(move || {
-                let _permit = permit;
-                if context
-                    .with_thread_default(|| {
-                        let _owner = guard.owner(&bus);
-                        let _watch = guard.watch(&client(bus), send);
-                        run.run();
-                    })
-                    .is_err()
-                {
-                    tracing::warn!("could not watch Groves");
-                }
-            })
-            .ok()?;
+        alder_ui::tasks::spawn_thread("terminal-groves", move || {
+            let _permit = permit;
+            if context
+                .with_thread_default(|| {
+                    let _owner = guard.owner(&bus);
+                    let _watch = guard.watch(&client(bus), send);
+                    run.run();
+                })
+                .is_err()
+            {
+                tracing::warn!("could not watch Groves");
+            }
+        })
+        .ok()?;
         Some(lookup)
     }
 }
@@ -137,7 +135,7 @@ impl Drop for Lookup {
         self.guard.cancel();
         // Queue even if the thread hasn't reached run() yet. Never join on GTK.
         let run = self.run.clone();
-        self.run.context().spawn(async move { run.quit() });
+        self.run.context().invoke(move || run.quit());
     }
 }
 
@@ -165,19 +163,18 @@ impl Lookup {
         let bus = self.bus.clone();
         let guard = self.guard.clone();
         let ctx = self.run.context();
-        let job = ctx.spawn_with_priority(glib::Priority::DEFAULT_IDLE, async move {
-            if !guard.valid() || Instant::now() >= deadline {
-                return None;
-            }
-            f(&guard, bus)
-        });
         let reply =
             glib::future_with_timeout(deadline.saturating_duration_since(Instant::now()), async {
-                let answer = job.await.ok()??;
+                let answer =
+                    alder_ui::tasks::invoke_on(&ctx, glib::Priority::DEFAULT_IDLE, move || {
+                        if !guard.valid() || Instant::now() >= deadline {
+                            return None;
+                        }
+                        f(&guard, bus)
+                    })
+                    .await??;
                 // Dispatch signals queued during call_sync before accepting its reply.
-                ctx.spawn_with_priority(glib::Priority::DEFAULT_IDLE, async {})
-                    .await
-                    .ok()?;
+                alder_ui::tasks::invoke_on(&ctx, glib::Priority::DEFAULT_IDLE, || ()).await?;
                 Some(answer)
             })
             .await

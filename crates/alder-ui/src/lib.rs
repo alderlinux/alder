@@ -21,6 +21,7 @@ pub mod frost;
 pub mod global_keys;
 pub mod keys;
 pub mod style;
+pub mod tasks;
 pub mod text;
 pub mod widgets;
 

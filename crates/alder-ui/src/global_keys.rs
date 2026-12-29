@@ -77,7 +77,7 @@ fn drive(current: Rc<Cell<u64>>, round: u64, pauses: &'static [Duration], attemp
         return;
     }
     let future = attempt();
-    glib::spawn_future_local(async move {
+    crate::tasks::spawn_local(async move {
         if future.await || current.get() != round {
             return;
         }

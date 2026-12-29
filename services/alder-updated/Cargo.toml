@@ -26,6 +26,7 @@ gio.workspace = true
 glib.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tauten.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

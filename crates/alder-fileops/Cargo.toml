@@ -9,7 +9,7 @@ description = "File operations for Alder's apps: the nominal types, the ports (T
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = []
+allowed-deps = ["tauten"]
 
 [dependencies]
 alder-apps = { path = "../alder-apps" }
@@ -17,6 +17,7 @@ alder-domain = { path = "../alder-domain" }
 alder-fileops-kernel = { path = "../alder-fileops-kernel" }
 alder-view = { path = "../alder-view" }
 groves-core = { path = "../groves-core" }
+tauten.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

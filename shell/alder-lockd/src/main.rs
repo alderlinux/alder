@@ -104,6 +104,7 @@ fn lock(session: &gio::DBusConnection) {
     }
 }
 
+#[tauten::startup]
 fn main() -> std::process::ExitCode {
     // Logging comes first, so everything after it can be diagnosed. It fails only if a logger is
     // already installed, which a fresh process cannot have.

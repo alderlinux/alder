@@ -47,9 +47,11 @@ deny = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# Everything comes from crates.io today. A git source is a reviewed change
-# with its reason.
-allow-git = []
+# Git sources are reviewed changes with their reason:
+# - tauten v2.1.0 (#1549): runtime capability, persisted, linear-completion, and
+#   startup-boundary macros/primitives matching the pinned cargo-tauten v2.1.0 gate
+#   (MIT OR Apache-2.0, pinned by immutable release tag).
+allow-git = ["https://github.com/tauten-dev/tauten"]
 
 # Editor (#387): tree-sitter (std only), tree-sitter-language and the Rust,
 # TOML (tree-sitter-toml-ng) and Markdown (tree-sitter-md, block grammar)

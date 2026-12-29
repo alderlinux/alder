@@ -48,8 +48,8 @@ impl Browser {
         let ticket = self.bookmark_ticket.get().wrapping_add(1);
         self.bookmark_ticket.set(ticket);
         let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let Ok(list) = adw::gio::spawn_blocking(crate::bookmarks::load).await else {
+        alder_ui::tasks::spawn_local(async move {
+            let Ok(list) = alder_ui::tasks::spawn_blocking(crate::bookmarks::load).await else {
                 return;
             };
             let Some(this) = weak.upgrade() else { return };

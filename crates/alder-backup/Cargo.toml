@@ -9,11 +9,12 @@ description = "Home backup, contract first: the types, what is left out, the man
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-fileops", "serde_json"]
+allowed-deps = ["alder-fileops", "serde_json", "tauten"]
 
 [dependencies]
 alder-fileops = { path = "../alder-fileops" }
 serde_json.workspace = true
+tauten.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

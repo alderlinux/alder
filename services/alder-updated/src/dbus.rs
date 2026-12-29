@@ -3,11 +3,12 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use alder_update_core::Loaded;
 use gio::{Cancellable, DBusCallFlags, DBusConnection, DBusMethodInvocation, RegistrationId};
 use glib::prelude::ToVariant;
+use tauten::cap::MonotonicClock;
 
 use crate::bootc::{BootcDeployments, SystemRunner};
 use crate::conditions::DbusConditions;
@@ -236,7 +237,11 @@ pub fn call_check_now(connection: &DBusConnection) -> Result<StatusSummary, Stri
 
 /// Runs the `alder-updated` system D-Bus daemon until lost or idle-exit.
 #[must_use]
-pub fn run_daemon(record_path: &Path, idle_exit: Option<Duration>) -> glib::ExitCode {
+pub fn run_daemon(
+    record_path: &Path,
+    idle_exit: Option<Duration>,
+    clock: MonotonicClock,
+) -> glib::ExitCode {
     let system = match gio::bus_get_sync(gio::BusType::System, Cancellable::NONE) {
         Ok(c) => c,
         Err(e) => {
@@ -272,7 +277,7 @@ pub fn run_daemon(record_path: &Path, idle_exit: Option<Duration>) -> glib::Exit
 
     let backend: Rc<RefCell<dyn ServiceBackend>> = Rc::new(RefCell::new(service));
     let main_loop = glib::MainLoop::new(None, false);
-    let last = Rc::new(Cell::new(Instant::now()));
+    let last = Rc::new(Cell::new(clock.now()));
     let depth = Rc::new(Cell::new(0u32));
     let busy: Rc<dyn Fn(bool)> = {
         let (last, depth) = (Rc::clone(&last), Rc::clone(&depth));
@@ -282,7 +287,7 @@ pub fn run_daemon(record_path: &Path, idle_exit: Option<Duration>) -> glib::Exit
             } else {
                 depth.get().saturating_sub(1)
             });
-            last.set(Instant::now());
+            last.set(clock.now());
         })
     };
 
@@ -309,7 +314,7 @@ pub fn run_daemon(record_path: &Path, idle_exit: Option<Duration>) -> glib::Exit
     if let Some(timeout) = idle_exit {
         let quit = main_loop.clone();
         glib::timeout_add_seconds_local(5, move || {
-            if depth.get() == 0 && last.get().elapsed() > timeout {
+            if depth.get() == 0 && clock.elapsed_since(last.get()) > timeout {
                 tracing::info!("idle timeout reached; exiting cleanly");
                 quit.quit();
                 return glib::ControlFlow::Break;

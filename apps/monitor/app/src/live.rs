@@ -15,7 +15,7 @@ use alder_procfs::{CgroupFs, MachineFs, ProcFs};
 use alder_shell_model::quick::Wifi;
 use alder_system::System;
 use alder_view::{Permille, Text};
-use libadwaita::{gio, glib, prelude::*};
+use libadwaita::{glib, prelude::*};
 
 use crate::link::GroveLink;
 use crate::model::{
@@ -305,7 +305,7 @@ fn spawn_attempt(state: Rc<RefCell<LiveState>>, attempt: u64) {
         }
     });
 
-    glib::spawn_future_local(async move {
+    alder_ui::tasks::spawn_local(async move {
         let mut worker = Worker::new();
         loop {
             let (visible, closed, groves) = {
@@ -325,7 +325,8 @@ fn spawn_attempt(state: Rc<RefCell<LiveState>>, attempt: u64) {
             }
             let tick_start = Instant::now();
             worker.groves = groves.directory();
-            let Ok((next, view)) = gio::spawn_blocking(move || worker.poll()).await else {
+            let Ok((next, view)) = alder_ui::tasks::spawn_blocking(move || worker.poll()).await
+            else {
                 tracing::error!("Monitor sampler exited unexpectedly");
                 let failed = {
                     let mut inner = state.borrow_mut();
@@ -465,7 +466,7 @@ mod tests {
             let fr_done = first_read.clone();
             let obs_done = observed.clone();
             ctx.spawn_local(async move {
-                let ok = gio::spawn_blocking(move || release_rx.recv().is_ok())
+                let ok = alder_ui::tasks::spawn_blocking(move || release_rx.recv().is_ok())
                     .await
                     .unwrap_or(false);
                 fr_done.borrow_mut().step(loading::Event::Observed {

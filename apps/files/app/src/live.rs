@@ -119,12 +119,12 @@ impl Live {
         }
     }
 
-    pub fn read(&self, path: Path) -> gio::JoinHandle<Reply> {
+    pub fn read(&self, path: Path) -> alder_ui::tasks::BlockingTask<Reply> {
         self.stop();
         let fs = GioFs::new();
         let cancel = fs.canceller();
         self.cancel.replace(Some(Box::new(move || cancel.cancel())));
-        gio::spawn_blocking(move || read(fs, &path))
+        alder_ui::tasks::start_blocking(move || read(fs, &path))
     }
 
     pub fn listen(&self, id: RequestId, watch: Subscription) {
@@ -153,9 +153,9 @@ impl Live {
         stamp: Stamp,
         token: Option<String>,
         cancelled: Arc<AtomicBool>,
-    ) -> gio::JoinHandle<Result<(), String>> {
+    ) -> alder_ui::tasks::BlockingTask<Result<(), String>> {
         let home = self.home.clone();
-        gio::spawn_blocking(move || {
+        alder_ui::tasks::start_blocking(move || {
             let apps = GioApps::new(Dirs::from_environment());
             let launcher = launcher(token);
             activate(&home, &path, stamp, &apps, &launcher, &cancelled)

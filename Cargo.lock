@@ -46,6 +46,7 @@ dependencies = [
  "glib",
  "proptest",
  "rustix",
+ "tauten",
  "tempfile",
  "tracing",
 ]
@@ -105,6 +106,7 @@ dependencies = [
  "alder-fileops",
  "proptest",
  "serde_json",
+ "tauten",
 ]
 
 [[package]]
@@ -137,6 +139,7 @@ dependencies = [
  "proptest",
  "rustix",
  "serde_json",
+ "tauten",
  "tempfile",
  "tracing",
 ]
@@ -159,6 +162,7 @@ dependencies = [
  "alder-fileops",
  "alder-tokens",
  "proptest",
+ "tauten",
  "toml_edit",
 ]
 
@@ -251,6 +255,7 @@ dependencies = [
  "alder-view",
  "groves-core",
  "proptest",
+ "tauten",
 ]
 
 [[package]]
@@ -380,6 +385,7 @@ dependencies = [
  "alder-log",
  "gio",
  "glib",
+ "tauten",
  "tracing",
 ]
 
@@ -446,6 +452,7 @@ dependencies = [
  "gio-unix",
  "gtk4",
  "gtk4-layer-shell",
+ "tauten",
  "tracing",
 ]
 
@@ -674,6 +681,7 @@ dependencies = [
  "alder-update-kernel",
  "proptest",
  "serde_json",
+ "tauten",
 ]
 
 [[package]]
@@ -696,6 +704,7 @@ dependencies = [
  "glib",
  "serde",
  "serde_json",
+ "tauten",
  "tempfile",
  "tracing",
 ]
@@ -3590,6 +3599,31 @@ name = "target-lexicon"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
+
+[[package]]
+name = "tauten"
+version = "2.1.0"
+source = "git+https://github.com/tauten-dev/tauten?tag=v2.1.0#326de2384e0cb9b8953f70dbaa9b3bc09eee6efa"
+dependencies = [
+ "serde",
+ "tauten-macros",
+ "tauten-pool-kernel",
+]
+
+[[package]]
+name = "tauten-macros"
+version = "2.1.0"
+source = "git+https://github.com/tauten-dev/tauten?tag=v2.1.0#326de2384e0cb9b8953f70dbaa9b3bc09eee6efa"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "tauten-pool-kernel"
+version = "2.1.0"
+source = "git+https://github.com/tauten-dev/tauten?tag=v2.1.0#326de2384e0cb9b8953f70dbaa9b3bc09eee6efa"
 
 [[package]]
 name = "tempfile"

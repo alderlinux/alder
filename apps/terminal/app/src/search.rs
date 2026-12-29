@@ -44,7 +44,7 @@ pub struct Search {
     matches: RefCell<Matches>,
     index: Cell<usize>,
     delay: Duration,
-    pending: RefCell<Option<glib::JoinHandle<()>>>,
+    pending: RefCell<Option<alder_ui::tasks::LocalTask>>,
     sync_marks: RefCell<Option<Rc<dyn Fn()>>>,
     grid_signal: RefCell<Option<glib::SignalHandlerId>>,
     adjustment_signals: RefCell<Vec<glib::SignalHandlerId>>,
@@ -183,9 +183,7 @@ impl Search {
     }
 
     fn cancel(&self) {
-        if let Some(job) = self.pending.take() {
-            job.abort();
-        }
+        let _aborted = self.pending.take();
     }
 
     fn refresh(self: &Rc<Self>, edited: bool) {
@@ -210,7 +208,7 @@ impl Search {
             case: self.case.is_active(),
             regex: self.regex.is_active(),
         };
-        let job = glib::spawn_future_local(async move {
+        let job = alder_ui::tasks::LocalTask::spawn(async move {
             glib::timeout_future(delay).await;
             let revision = source.revision();
             let result = search::find(source.as_ref(), query).await;

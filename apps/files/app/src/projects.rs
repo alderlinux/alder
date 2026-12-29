@@ -20,7 +20,6 @@ use alder_files_model::{
 };
 use alder_view::ActionId;
 use groves_core::port::Groves;
-use libadwaita::gio;
 
 use crate::{git::Scan, live::groves};
 
@@ -120,7 +119,7 @@ impl Projects {
                 scan: scan.clone(),
                 result,
             });
-            gio::spawn_blocking(move || {
+            if let Err(error) = alder_ui::tasks::push_blocking(move || {
                 let result = scan.checkout(&path).and_then(|checkout| {
                     let apps = GioApps::new(Dirs::from_environment());
                     let snapshot = Snapshot::read(&apps, &[]).unwrap_or_else(|error| {
@@ -136,7 +135,9 @@ impl Projects {
                     .ok()
                 });
                 let _closed = send.send(result);
-            });
+            }) {
+                tracing::warn!(%error, "cannot queue project scan");
+            }
         }
         None
     }
@@ -153,8 +154,8 @@ pub fn handoff(
     folder: Path,
     token: Option<String>,
     choice: Choice,
-) -> gio::JoinHandle<Result<(), String>> {
-    gio::spawn_blocking(move || {
+) -> alder_ui::tasks::BlockingTask<Result<(), String>> {
+    alder_ui::tasks::start_blocking(move || {
         let apps = GioApps::new(Dirs::from_environment());
         let service = groves(&home);
         let launcher = crate::live::launcher(token);

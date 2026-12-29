@@ -186,9 +186,9 @@ impl Dialog {
                 continue;
             }
             let me = Rc::downgrade(self);
-            glib::spawn_future_local(async move {
+            alder_ui::tasks::spawn_local(async move {
                 let c = command.clone();
-                let result = gio::spawn_blocking(move || match Client::connect() {
+                let result = alder_ui::tasks::spawn_blocking(move || match Client::connect() {
                     Ok(client) => execute(&client, &drives(), &c),
                     Err(_) => unreachable(&c),
                 })
@@ -405,8 +405,8 @@ impl Dialog {
                 return glib::ControlFlow::Continue;
             }
             let again = Rc::downgrade(&me);
-            glib::spawn_future_local(async move {
-                let result = gio::spawn_blocking(|| {
+            alder_ui::tasks::spawn_local(async move {
+                let result = alder_ui::tasks::spawn_blocking(|| {
                     Client::connect().ok().and_then(|c| {
                         use alder_backup::Backup;
                         c.status().ok()

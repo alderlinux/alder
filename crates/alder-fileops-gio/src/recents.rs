@@ -226,10 +226,13 @@ impl Recents for GioRecents {
         let known = std::cell::RefCell::new(snapshot(&reader));
         let context = glib::MainContext::new();
         let main_loop = glib::MainLoop::new(Some(&context), false);
-        let (publisher, events) =
-            RecentsEvents::channel_guarded(Some(Box::new(StopLoop(main_loop.clone()))));
+        let slot = std::sync::Arc::new(ThreadSlot::new());
+        let (publisher, events) = RecentsEvents::channel_guarded(Some(Box::new(StopLoop {
+            main_loop: main_loop.clone(),
+            slot: std::sync::Arc::clone(&slot),
+        })));
         let (ready, started) = mpsc::channel();
-        let spawned = std::thread::Builder::new()
+        let handle = std::thread::Builder::new()
             .name("alder-recents-watch".to_string())
             .spawn(move || {
                 let outcome = context.with_thread_default(|| {
@@ -256,15 +259,14 @@ impl Recents for GioRecents {
                         }
                         *before = now;
                     });
-                    context.spawn_local(async move { if let Err(_gone) = ready.send(true) {} });
+                    context.invoke(move || if let Err(_gone) = ready.send(true) {});
                     main_loop.run();
                     drop(monitor);
                 });
                 if let Err(_owned) = outcome {}
-            });
-        if spawned.is_err() {
-            return Err(RecentsError::Io);
-        }
+            })
+            .map_err(|_| RecentsError::Io)?;
+        slot.set(handle);
         match started.recv() {
             Ok(true) => Ok(events),
             Ok(false) | Err(_) => Err(RecentsError::Unavailable),
@@ -272,12 +274,52 @@ impl Recents for GioRecents {
     }
 }
 
-/// Quits the monitor's loop when the subscription is dropped.
-struct StopLoop(glib::MainLoop);
+struct ThreadSlot(std::sync::Mutex<Option<std::thread::JoinHandle<()>>>);
+
+impl ThreadSlot {
+    fn new() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+
+    fn set(&self, handle: std::thread::JoinHandle<()>) {
+        if let Ok(mut guard) = self.0.lock() {
+            if let Some(prev) = guard.replace(handle) {
+                let _ = prev.join();
+            }
+        } else {
+            let _ = handle.join();
+        }
+    }
+
+    fn take(&self) -> Option<std::thread::JoinHandle<()>> {
+        self.0.lock().ok().and_then(|mut guard| guard.take())
+    }
+}
+
+impl Drop for ThreadSlot {
+    fn drop(&mut self) {
+        if let Some(handle) = self.take()
+            && handle.thread().id() != std::thread::current().id()
+        {
+            let _ = handle.join();
+        }
+    }
+}
+
+/// Quits the monitor's loop and joins its thread when the subscription is dropped (`TAU-A020`).
+struct StopLoop {
+    main_loop: glib::MainLoop,
+    slot: std::sync::Arc<ThreadSlot>,
+}
 
 impl Drop for StopLoop {
     fn drop(&mut self) {
-        self.0.quit();
+        self.main_loop.quit();
+        if let Some(handle) = self.slot.take()
+            && handle.thread().id() != std::thread::current().id()
+        {
+            let _ = handle.join();
+        }
     }
 }
 

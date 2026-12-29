@@ -28,6 +28,7 @@ groves-core = { path = "../../crates/groves-core" }
 gio.workspace = true
 glib.workspace = true
 rustix.workspace = true
+tauten.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

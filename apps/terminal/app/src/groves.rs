@@ -134,7 +134,7 @@ pub async fn open_app(bus: Option<gio::DBusConnection>) -> Result<(), String> {
     let bus = bus.ok_or("No session bus")?;
     // Read the desktop catalogue off GTK; GioLauncher activates asynchronously
     // on the main context. An App plan makes no calls through the Groves port.
-    let apps = gio::spawn_blocking(move || {
+    let apps = alder_ui::tasks::spawn_blocking(move || {
         let apps = GioApps::new(Dirs::from_environment());
         alder_apps::Apps::list(&apps).map_err(|e| e.to_string())
     })

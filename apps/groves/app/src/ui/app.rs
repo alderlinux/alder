@@ -641,7 +641,7 @@ impl App {
                         "exportdemo" => {
                             if let Some(e) = self.engine() {
                                 let (n, t) = (name.to_owned(), tx.clone());
-                                std::thread::spawn(move || {
+                                groves_backend::service::jobs::spawn(move || {
                                     let apps = e.list_apps(&n).unwrap_or_default();
                                     let pick: Vec<_> = apps
                                         .into_iter()

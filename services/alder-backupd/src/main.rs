@@ -357,6 +357,7 @@ fn print_volumes() -> glib::ExitCode {
     }
 }
 
+#[tauten::startup]
 fn main() -> glib::ExitCode {
     if std::env::args().nth(1).as_deref() == Some("volumes") {
         return print_volumes();

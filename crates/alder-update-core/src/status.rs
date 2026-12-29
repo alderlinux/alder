@@ -41,6 +41,7 @@ pub struct Deployment {
 }
 
 /// What `bootc status` says.
+#[tauten::persisted]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BootcStatus {
     /// The running image.

@@ -11,13 +11,14 @@ repository.workspace = true
 [package.metadata.tauten]
 tier = "core"
 layer = "model"
-allowed-deps = ["alder-domain", "alder-fileops", "alder-update-kernel", "serde_json"]
+allowed-deps = ["alder-domain", "alder-fileops", "alder-update-kernel", "serde_json", "tauten"]
 
 [dependencies]
 alder-domain = { path = "../alder-domain" }
 alder-fileops = { path = "../alder-fileops" }
 alder-update-kernel = { path = "../alder-update-kernel" }
 serde_json.workspace = true
+tauten.workspace = true
 
 [dev-dependencies]
 alder-update-kernel = { path = "../alder-update-kernel" }

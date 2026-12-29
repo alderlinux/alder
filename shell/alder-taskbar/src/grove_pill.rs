@@ -127,9 +127,9 @@ fn load_index(home: &Path) -> GroveIndex {
 /// Fetch grove metadata off the main thread and refresh the bar when it arrives.
 pub fn refresh_async(shared: &Shared) {
     let shared = shared.clone();
-    glib::spawn_future_local(async move {
+    alder_ui::tasks::spawn_local(async move {
         let home = glib::home_dir();
-        if let Ok(index) = gio::spawn_blocking(move || load_index(&home)).await {
+        if let Ok(index) = alder_ui::tasks::spawn_blocking(move || load_index(&home)).await {
             shared.borrow_mut().groves = index;
             bar::refresh(&shared);
         }

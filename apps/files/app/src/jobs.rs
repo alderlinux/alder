@@ -50,6 +50,7 @@ pub struct Host {
     list: RefCell<Vec<Device>>,
     /// A recorded sample: the clock stands still and nothing can be started.
     sample: Cell<Option<Timestamp>>,
+    workers: alder_ui::tasks::WorkerBag,
     /// The sample's own job, kept waiting for an answer nobody gives.
     #[cfg(feature = "fixture")]
     _parked: RefCell<Option<(model::Job, model::Link)>>,
@@ -66,6 +67,7 @@ impl Host {
             events: RefCell::default(),
             list: RefCell::default(),
             sample: Cell::default(),
+            workers: alder_ui::tasks::WorkerBag::new(),
             #[cfg(feature = "fixture")]
             _parked: RefCell::default(),
         })
@@ -193,10 +195,13 @@ impl Host {
             return Err(reason);
         }
         let (job, link) = self.jobs.borrow_mut().begin_deferred(request, wall());
-        std::thread::spawn(move || {
+        if let Err(error) = self.workers.spawn("alder-files-job", move || {
             let mut fs = GioFs::new();
             model::drive(job, &mut fs, &link, &wall);
-        });
+        }) {
+            tracing::warn!(%error, "cannot start file operation worker");
+            return Err("Could not start the file operation.".into());
+        }
         self.sync_hold();
         Ok(())
     }
@@ -223,6 +228,7 @@ impl Host {
 
     /// Called by a timer: notices jobs that ended and refreshes every window's ring.
     pub fn tick(&self) {
+        self.workers.reap();
         self.deliver_devices();
         let settled = if self.sample.get().is_some() {
             Vec::new()

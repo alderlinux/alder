@@ -31,6 +31,23 @@ impl Quit {
     }
 }
 
+/// Owns the PipeWire reader thread and stops + joins it on drop (`TAU-A020`).
+pub struct Reader {
+    quit: Quit,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        self.quit.send();
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            tracing::warn!("the PipeWire reader panicked");
+        }
+    }
+}
+
 struct Data {
     info: VideoInfoRaw,
     updates: Updates,
@@ -39,7 +56,7 @@ struct Data {
 }
 
 /// Reads the PipeWire node `node` on a thread of its own.
-pub fn start(node: u32, updates: Updates) -> Option<(Quit, JoinHandle<()>)> {
+pub fn start(node: u32, updates: Updates) -> Option<Reader> {
     let (tx, rx) = pw::channel::channel::<()>();
     let thread = std::thread::Builder::new()
         .name("alder-screencast-pw".to_owned())
@@ -50,7 +67,10 @@ pub fn start(node: u32, updates: Updates) -> Option<(Quit, JoinHandle<()>)> {
             }
         })
         .ok()?;
-    Some((Quit(tx), thread))
+    Some(Reader {
+        quit: Quit(tx),
+        thread: Some(thread),
+    })
 }
 
 fn read(node: u32, updates: &Updates, quit: pw::channel::Receiver<()>) -> Result<(), pw::Error> {

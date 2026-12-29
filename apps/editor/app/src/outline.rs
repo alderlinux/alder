@@ -3,7 +3,7 @@ use crate::preview::{Page, Preview};
 use alder_editor_model::{Caret, DocumentId, Language, Outline, Strip};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
-use libadwaita::{gio, glib, gtk, prelude::*};
+use libadwaita::{glib, gtk, prelude::*};
 use sourceview5::View;
 use std::{
     cell::{Cell, RefCell},
@@ -245,8 +245,8 @@ impl OutlinePane {
                 let preview =
                     active.strip.language == Language::Markdown && pane.preview.toggle.is_active();
                 let strip = active.strip.clone();
-                glib::spawn_future_local(async move {
-                    let result = gio::spawn_blocking(move || {
+                alder_ui::tasks::spawn_local(async move {
+                    let result = alder_ui::tasks::spawn_blocking(move || {
                         let outline = Outline::for_strip(&text, &strip);
                         let blocks = preview.then(|| alder_editor_model::preview::parse(&text));
                         (outline, blocks)
