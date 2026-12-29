@@ -115,37 +115,37 @@ RUN --mount=type=cache,id=alder-cargo-home,target=/cargo-home,sharing=locked \
 # strict subset of the repository's pinned Cargo.lock (zero added or changed crate versions).
 FROM docker.io/library/rust:1.98-alpine AS groves-init-build
 RUN apk add --no-cache musl-dev binutils
-RUN mkdir -p /src && cat > /src/Cargo.toml <<'EOF'
-[workspace]
-resolver = "2"
-members = [
-    "crates/groves-kernel",
-    "crates/groves-core",
-    "apps/groves/init",
-]
-
-[workspace.package]
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.98"
-publish = false
-license = "GPL-3.0-only"
-repository = "https://github.com/alderlinux/alder"
-homepage = "https://alderlinux.dev"
-
-[workspace.dependencies]
-libc = "0.2"
-proptest = "1"
-rustix = { version = "1", default-features = false, features = ["std", "fs", "process", "termios", "stdio"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tempfile = "3"
-thiserror = "2"
-
-[profile.release]
-debug = false
-overflow-checks = true
-EOF
+RUN mkdir -p /src && printf '%s\n' \
+    '[workspace]' \
+    'resolver = "2"' \
+    'members = [' \
+    '    "crates/groves-kernel",' \
+    '    "crates/groves-core",' \
+    '    "apps/groves/init",' \
+    ']' \
+    '' \
+    '[workspace.package]' \
+    'version = "0.1.0"' \
+    'edition = "2024"' \
+    'rust-version = "1.98"' \
+    'publish = false' \
+    'license = "GPL-3.0-only"' \
+    'repository = "https://github.com/alderlinux/alder"' \
+    'homepage = "https://alderlinux.dev"' \
+    '' \
+    '[workspace.dependencies]' \
+    'libc = "0.2"' \
+    'proptest = "1"' \
+    'rustix = { version = "1", default-features = false, features = ["std", "fs", "process", "termios", "stdio"] }' \
+    'serde = { version = "1", features = ["derive"] }' \
+    'serde_json = "1"' \
+    'tempfile = "3"' \
+    'thiserror = "2"' \
+    '' \
+    '[profile.release]' \
+    'debug = false' \
+    'overflow-checks = true' \
+    > /src/Cargo.toml
 COPY Cargo.lock LICENSE /src/
 COPY crates/groves-kernel /src/crates/groves-kernel
 COPY crates/groves-core /src/crates/groves-core
