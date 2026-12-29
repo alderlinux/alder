@@ -17,6 +17,10 @@ use crate::Directory;
 /// The least time between two asks that only the process table prompted.
 pub const RETRY: Millis = Millis::new(10_000);
 
+fn is_hex_64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// The Podman container scopes of the user's own manager that hold a process,
 /// cut at the scope. `conmon` runs beside its container, not in it.
 pub fn containers(processes: &ProcSnapshot) -> BTreeSet<CgroupPath> {
@@ -27,9 +31,10 @@ pub fn containers(processes: &ProcSnapshot) -> BTreeSet<CgroupPath> {
             let segments = p.cgroup.segments();
             let user = segments.iter().position(|s| s.starts_with("user@"))?;
             let scope = segments.iter().position(|s| {
-                s.starts_with("libpod-")
-                    && s.ends_with(".scope")
-                    && !s.starts_with("libpod-conmon-")
+                is_hex_64(s)
+                    || (s.starts_with("libpod-")
+                        && s.ends_with(".scope")
+                        && !s.starts_with("libpod-conmon-"))
             })?;
             if scope <= user {
                 return None;
@@ -130,8 +135,14 @@ impl Link {
                     self.ask()
                 }
             }
-            Event::Appeared if !self.asking => self.ask(),
-            Event::Appeared => Command::None,
+            Event::Appeared => {
+                if self.asking {
+                    self.announced = true;
+                    Command::None
+                } else {
+                    self.ask()
+                }
+            }
             Event::Sampled { now, containers } => {
                 self.now = now;
                 let due = self.asked.is_none_or(|at| now.saturating_sub(at) >= RETRY);
@@ -144,7 +155,7 @@ impl Link {
             Event::Answered(answer) => {
                 self.asking = false;
                 match answer {
-                    Answer::Rows(directory) => self.directory = directory.read_only(),
+                    Answer::Rows(directory) => self.directory = directory,
                     Answer::Torn => self.torn = true,
                     Answer::Unreachable => self.directory = Directory::default(),
                 }

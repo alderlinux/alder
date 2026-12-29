@@ -2,14 +2,15 @@
 use std::{cell::RefCell, rc::Rc};
 
 use alder_apps::door::MonitorDoor;
-use alder_monitor_model::apps::{Choices, Event};
+use alder_monitor_model::apps::{Choices, Event, StopTarget};
+use alder_monitor_model::{InitialScreen, ProcessGroup, loading::FailureReason};
 use alder_ui::widgets::{self, WindowAction};
 use alder_view::{
     Action, ActionId, Header, HeaderForm, IconName, Label, RowId, Sidebar, Text, Tool, ViewError,
 };
 use libadwaita::{self as adw, gtk, prelude::*};
 
-use crate::{Options, model, overview};
+use crate::{Options, live::LiveUpdate, model, overview};
 
 /// The application holds only a weak link to the window's screen, so
 /// activation can reuse it without keeping a closed window or worker alive.
@@ -56,21 +57,33 @@ fn create(
         .build();
     let mut choices = Choices::default();
     if options.initial_page == Some("apps") {
-        choices.toggle(alder_proc::GroupKey::Grove(alder_proc::GroveKey::new(
-            "rust",
-        )));
+        choices.toggle(ProcessGroup::Grove(alder_proc::GroveKey::new("rust")));
     }
     choices.search(options.query.clone());
     let ender = crate::end::Ender::new(&window, options.ending.clone(), options.fixture);
+    let initial_mode = if options.overview.is_some() {
+        ScreenMode::Ready
+    } else if !options.fixture {
+        ScreenMode::Loading
+    } else {
+        match options.screen {
+            InitialScreen::Normal => ScreenMode::Empty,
+            InitialScreen::Loading => ScreenMode::Loading,
+            InitialScreen::ReadingFailed => ScreenMode::Failed(FailureReason::TimedOut),
+        }
+    };
     let screen = Rc::new(Screen {
         ender,
         window: window.downgrade(),
         empty: options.empty.clone(),
+        mode: RefCell::new(initial_mode),
         view: RefCell::new(options.overview.clone()),
         active: RefCell::default(),
         sample: RefCell::new(options.sample.clone()),
         choices: Rc::new(RefCell::new(choices)),
         connection: Default::default(),
+        groves: RefCell::default(),
+        live: RefCell::default(),
     });
     if target.is_none() {
         let initial = options.initial_page.map(RowId::new).transpose()?;
@@ -82,17 +95,32 @@ fn create(
         screen.ender.step(crate::model::ending::Event::Review(job));
     }
     if !options.fixture {
-        let live = screen.clone();
-        crate::live::start(&window, move |view| {
-            if let Err(error) = live.refresh(view) {
+        let groves = Rc::new(crate::link::GroveLink::open());
+        *screen.groves.borrow_mut() = Some(groves.clone());
+        let weak = Rc::downgrade(&screen);
+        let live = crate::live::start(&window, groves, move |update| {
+            let Some(screen) = weak.upgrade() else { return };
+            let result = match update {
+                LiveUpdate::Loading => screen.set_loading(),
+                LiveUpdate::Failed(reason) => screen.set_failed(reason),
+                LiveUpdate::Ready(view) => screen.refresh(Some(*view)),
+            };
+            if let Err(error) = result {
                 tracing::warn!(%error, "cannot refresh Monitor");
             }
         });
+        *screen.live.borrow_mut() = Some(live);
     }
     // Navigation callbacks keep only a weak screen. Its lifetime follows
     // this window even for a fixture with no polling task.
     let owner = screen.clone();
-    window.connect_destroy(move |_| *owner.active.borrow_mut() = None);
+    window.connect_destroy(move |_| {
+        if let Some(live) = owner.live.borrow_mut().take() {
+            live.close();
+        }
+        owner.groves.borrow_mut().take();
+        *owner.active.borrow_mut() = None;
+    });
     Ok(screen)
 }
 
@@ -161,9 +189,18 @@ fn footer(view: &model::Footer) -> gtk::Box {
     foot
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScreenMode {
+    Empty,
+    Loading,
+    Failed(FailureReason),
+    Ready,
+}
+
 struct Screen {
     window: adw::glib::WeakRef<adw::ApplicationWindow>,
     empty: model::EmptyState,
+    mode: RefCell<ScreenMode>,
     view: RefCell<Option<model::OverviewView>>,
     active: RefCell<Option<Active>>,
     sample: RefCell<Option<model::Readings>>,
@@ -171,6 +208,8 @@ struct Screen {
     /// The connection chosen on the Network page.
     connection: crate::network::Chosen,
     ender: Rc<crate::end::Ender>,
+    groves: RefCell<Option<Rc<crate::link::GroveLink>>>,
+    live: RefCell<Option<crate::live::Live>>,
 }
 
 struct Active {
@@ -252,12 +291,12 @@ impl Screen {
         Ok(())
     }
 
-    fn confirm(self: &Rc<Self>, key: alder_proc::GroveKey) {
+    fn confirm(self: &Rc<Self>, target: StopTarget) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
         let dialog = adw::AlertDialog::builder()
-            .heading(format!("Stop {}?", key.as_str()))
+            .heading(format!("Stop {}?", target.key.as_str()))
             .body(if self.sample.borrow().is_some() {
                 "This stops the sample grove only."
             } else {
@@ -274,29 +313,54 @@ impl Screen {
             if reply == "stop"
                 && let Some(screen) = weak.upgrade()
             {
-                screen.stop(key.clone());
+                screen.stop(target.clone());
             }
         });
         dialog.present(Some(&window));
     }
 
-    fn stop(self: &Rc<Self>, key: alder_proc::GroveKey) {
+    fn stop(self: &Rc<Self>, target: StopTarget) {
         let mut sample = self.sample.borrow().clone();
         if let Some(r) = &mut sample {
-            if model::fixtures::after_stop(r, &key).is_some() {
+            if model::fixtures::after_stop_target(r, &target).is_some() {
                 let next = model::overview(r);
                 self.sample.replace(sample);
                 if let Err(error) = self.refresh(Some(next)) {
-                    tracing::warn!(%error,"Cannot refresh sample");
+                    tracing::warn!(%error, "Cannot refresh sample");
                 }
             } else {
                 self.stop_failed();
             }
             return;
         }
-        // Live rows are read-only (their Stop is insensitive): a stop by name
-        // alone could reach a replacement grove.
-        self.stop_failed();
+        let Some(groves) = self.groves.borrow().clone() else {
+            self.stop_failed();
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        groves.stop(target, move |ok| {
+            if !ok && let Some(screen) = weak.upgrade() {
+                screen.stop_failed();
+            }
+        });
+    }
+
+    fn set_loading(self: &Rc<Self>) -> Result<(), ViewError> {
+        *self.mode.borrow_mut() = ScreenMode::Loading;
+        self.view.replace(None);
+        self.show(None)
+    }
+
+    fn set_failed(self: &Rc<Self>, reason: FailureReason) -> Result<(), ViewError> {
+        *self.mode.borrow_mut() = ScreenMode::Failed(reason);
+        self.view.replace(None);
+        self.show(None)
+    }
+
+    fn retry(&self) {
+        if let Some(live) = self.live.borrow().clone() {
+            live.retry();
+        }
     }
 
     fn stop_failed(&self) {
@@ -333,6 +397,9 @@ impl Screen {
     }
 
     fn refresh(self: &Rc<Self>, next: Option<model::OverviewView>) -> Result<(), ViewError> {
+        if next.is_some() {
+            *self.mode.borrow_mut() = ScreenMode::Ready;
+        }
         if let Some(apps) = next.as_ref().and_then(|v| v.apps.as_ref()) {
             self.ender.step(crate::model::ending::Event::Observed {
                 now: self.ender.now(),
@@ -437,9 +504,9 @@ impl Screen {
                         self.choices.clone(),
                         self.sample.borrow().is_some(),
                         self.ender.clone(),
-                        move |key| {
+                        move |target| {
                             if let Some(screen) = weak.upgrade() {
-                                screen.confirm(key);
+                                screen.confirm(target);
                             }
                         },
                     )
@@ -497,12 +564,41 @@ impl Screen {
             (Some(side.upcast()), title, content, tools)
         } else {
             *self.active.borrow_mut() = None;
-            (
-                None,
-                Text::new("Monitor"),
-                widgets::empty_state(&self.empty, |_| {}),
-                None,
-            )
+            match *self.mode.borrow() {
+                ScreenMode::Loading => {
+                    let load = model::loading::loading_view()?;
+                    let nav = widgets::sidebar(&load.sidebar, |_| {}, |_| {});
+                    nav.set_vexpand(true);
+                    let side = gtk::ScrolledWindow::builder()
+                        .hscrollbar_policy(gtk::PolicyType::Never)
+                        .child(&nav)
+                        .build();
+                    let content = crate::loading::page(&load)?;
+                    (Some(side.upcast()), Text::new("Overview"), content, None)
+                }
+                ScreenMode::Failed(reason) => {
+                    let sidebar_view = model::loading::empty_sidebar()?;
+                    let nav = widgets::sidebar(&sidebar_view, |_| {}, |_| {});
+                    nav.set_vexpand(true);
+                    let side = gtk::ScrolledWindow::builder()
+                        .hscrollbar_policy(gtk::PolicyType::Never)
+                        .child(&nav)
+                        .build();
+                    let weak = Rc::downgrade(self);
+                    let content = crate::loading::failed(reason, move || {
+                        if let Some(screen) = weak.upgrade() {
+                            screen.retry();
+                        }
+                    })?;
+                    (Some(side.upcast()), Text::new("Overview"), content, None)
+                }
+                ScreenMode::Empty | ScreenMode::Ready => (
+                    None,
+                    Text::new("Monitor"),
+                    widgets::empty_state(&self.empty, |_| {}),
+                    None,
+                ),
+            }
         };
         let frame = widgets::app_window(
             side.as_ref(),

@@ -13,7 +13,7 @@ fn process(pid: u32) -> ProcessRef {
 
 fn row(name: &str) -> RowKey {
     RowKey {
-        group: GroupKey::App(AppKey::new(name)),
+        group: ProcessGroup::App(AppKey::new(name)),
         command: None,
     }
 }

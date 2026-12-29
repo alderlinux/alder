@@ -3,13 +3,13 @@ use std::num::NonZeroU64;
 
 use groves_core::fake::FakeGroves;
 use groves_core::kernel::GroveName;
-use groves_core::port::{GroveResources, Groves, MilliCores, Row};
+use groves_core::port::{MilliCores, Row};
 
 use crate::Directory;
 
 pub(super) fn script(building: bool) -> Option<Directory> {
     let port = service(building, false)?;
-    Directory::join(port.list().ok()?, port.resources().ok()?)
+    Some(Directory::from_port(&port))
 }
 
 pub(super) fn service(building: bool, apps: bool) -> Option<FakeGroves> {

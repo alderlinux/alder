@@ -1,6 +1,8 @@
 //! Window-scoped polling. The GIO pool owns all synchronous reads and
-//! model work; at most one observation is in flight, even after slow I/O.
+//! model work; at most one observation is in flight per attempt, even after slow I/O.
+use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use alder_apps::Apps;
@@ -16,7 +18,11 @@ use alder_view::Permille;
 use libadwaita::{gio, glib, prelude::*};
 
 use crate::link::GroveLink;
-use crate::model::{self, Battery, Directory, OverviewView, Sample, Sampler, storage::Drive};
+use crate::model::{
+    self, Battery, Directory, OverviewView, Sample, Sampler,
+    loading::{self, Command, DEADLINE, FailureReason, FirstRead, GOAL, Phase},
+    storage::Drive,
+};
 
 struct Worker {
     host: MachineFs,
@@ -164,33 +170,230 @@ impl Worker {
     }
 }
 
-pub fn start(
-    window: &libadwaita::ApplicationWindow,
-    update: impl Fn(Option<OverviewView>) + 'static,
-) {
-    let weak = window.downgrade();
+/// Updates delivered from the live sampler to the window.
+pub enum LiveUpdate {
+    /// Waiting for the first sample (`14p`).
+    Loading,
+    /// First reading timed out or failed; Retry is offered.
+    Failed(FailureReason),
+    /// A valid reading is ready.
+    Ready(Box<OverviewView>),
+}
+
+struct LiveState {
+    first_read: FirstRead,
+    origin: Instant,
+    active_poller: Option<u64>,
+    window: glib::WeakRef<libadwaita::ApplicationWindow>,
+    groves: Rc<GroveLink>,
+    update: Rc<dyn Fn(LiveUpdate)>,
+}
+
+impl LiveState {
+    fn now(&self) -> Millis {
+        Millis(u64::try_from(self.origin.elapsed().as_millis()).unwrap_or(u64::MAX))
+    }
+
+    fn visible(&self) -> bool {
+        self.window.upgrade().is_some_and(|w| w.is_visible())
+    }
+}
+
+/// Handle to the window's live sampler, supporting Retry and clean window-close teardown.
+#[derive(Clone)]
+pub struct Live {
+    state: Rc<RefCell<LiveState>>,
+}
+
+impl Live {
+    /// Trigger a new first-reading attempt from `ReadingFailed`.
+    pub fn retry(&self) {
+        let cmd = {
+            let mut state = self.state.borrow_mut();
+            let now = state.now();
+            state.first_read.step(loading::Event::Retry { now })
+        };
+        if let Command::StartAttempt(attempt) = cmd {
+            (self.state.borrow().update)(LiveUpdate::Loading);
+            spawn_attempt(self.state.clone(), attempt);
+        }
+    }
+
+    /// Stop deadline timers and ignore any in-flight worker completion when the window closes.
+    pub fn close(&self) {
+        self.state
+            .borrow_mut()
+            .first_read
+            .step(loading::Event::WindowClosed);
+    }
+}
+
+fn spawn_attempt(state: Rc<RefCell<LiveState>>, attempt: u64) {
+    let deadline_state = Rc::downgrade(&state);
+    glib::timeout_add_local_once(Duration::from_millis(DEADLINE.0), move || {
+        let Some(state) = deadline_state.upgrade() else {
+            return;
+        };
+        let failed = {
+            let mut inner = state.borrow_mut();
+            if !inner.visible() {
+                inner.first_read.step(loading::Event::WindowClosed);
+                return;
+            }
+            if !matches!(
+                inner.first_read.phase(),
+                Phase::Loading { attempt: cur, .. } if cur == attempt
+            ) {
+                return;
+            }
+            let now = inner.now();
+            inner.first_read.step(loading::Event::Tick { now });
+            match inner.first_read.phase() {
+                Phase::ReadingFailed { reason, .. } => Some(reason),
+                Phase::Loading { .. } | Phase::Ready { .. } | Phase::Closed => None,
+            }
+        };
+        if let Some(reason) = failed {
+            (state.borrow().update)(LiveUpdate::Failed(reason));
+        }
+    });
+
     glib::spawn_future_local(async move {
         let mut worker = Worker::new();
-        let groves = GroveLink::open();
-        while weak.upgrade().is_some_and(|w| w.is_visible()) {
-            let start = Instant::now();
+        loop {
+            let (visible, closed, groves) = {
+                let inner = state.borrow();
+                (
+                    inner.visible(),
+                    inner.first_read.phase() == Phase::Closed,
+                    inner.groves.clone(),
+                )
+            };
+            if !visible || closed {
+                state
+                    .borrow_mut()
+                    .first_read
+                    .step(loading::Event::WindowClosed);
+                break;
+            }
+            let tick_start = Instant::now();
             worker.groves = groves.directory();
             let Ok((next, view)) = gio::spawn_blocking(move || worker.poll()).await else {
                 tracing::error!("Monitor sampler exited unexpectedly");
-                update(None);
+                let failed = {
+                    let mut inner = state.borrow_mut();
+                    let now = inner.now();
+                    inner.first_read.step(loading::Event::Observed {
+                        attempt,
+                        now,
+                        ok: false,
+                    });
+                    match inner.first_read.phase() {
+                        Phase::ReadingFailed {
+                            attempt: cur,
+                            reason,
+                        } if cur == attempt => Some(reason),
+                        _ => None,
+                    }
+                };
+                if let Some(reason) = failed {
+                    (state.borrow().update)(LiveUpdate::Failed(reason));
+                }
                 break;
             };
             worker = next;
             if let Some(containers) = worker.containers.take() {
                 groves.sampled(containers);
             }
-            if weak.upgrade().is_none_or(|w| !w.is_visible()) {
+            let (still_visible, active_poller, missed_goal, failed) = {
+                let mut inner = state.borrow_mut();
+                if !inner.visible() || inner.first_read.phase() == Phase::Closed {
+                    inner.first_read.step(loading::Event::WindowClosed);
+                    break;
+                }
+                let was_ready = matches!(inner.first_read.phase(), Phase::Ready { .. });
+                let now = inner.now();
+                inner.first_read.step(loading::Event::Observed {
+                    attempt,
+                    now,
+                    ok: view.is_some(),
+                });
+                let missed = if !was_ready {
+                    inner.first_read.missed_goal()
+                } else {
+                    None
+                };
+                let failed = if view.is_none() {
+                    match inner.first_read.phase() {
+                        Phase::ReadingFailed {
+                            attempt: cur,
+                            reason,
+                        } if cur == attempt => Some(reason),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                if view.is_some() && inner.active_poller.is_none() {
+                    inner.active_poller = Some(attempt);
+                }
+                (inner.visible(), inner.active_poller, missed, failed)
+            };
+            if !still_visible {
                 break;
             }
-            update(view);
-            glib::timeout_future(Duration::from_secs(1).saturating_sub(start.elapsed())).await;
+            if let Some(elapsed) = missed_goal {
+                tracing::info!(
+                    elapsed_ms = elapsed.0,
+                    goal_ms = GOAL.0,
+                    "Monitor first reading exceeded 1s design goal"
+                );
+            }
+            match view {
+                Some(view) => {
+                    // Only the winning attempt owns the ongoing 1s loop; a late duplicate
+                    // hands off its data once if no active poller owns it, then exits.
+                    if active_poller == Some(attempt) {
+                        (state.borrow().update)(LiveUpdate::Ready(Box::new(view)));
+                    } else {
+                        break;
+                    }
+                }
+                None => {
+                    if let Some(reason) = failed {
+                        (state.borrow().update)(LiveUpdate::Failed(reason));
+                        break;
+                    }
+                    // After already being Ready, a transient failed poll retries on the next tick.
+                    if active_poller != Some(attempt) {
+                        break;
+                    }
+                }
+            }
+            glib::timeout_future(Duration::from_secs(1).saturating_sub(tick_start.elapsed())).await;
         }
     });
+}
+
+pub fn start(
+    window: &libadwaita::ApplicationWindow,
+    groves: Rc<GroveLink>,
+    update: impl Fn(LiveUpdate) + 'static,
+) -> Live {
+    let origin = Instant::now();
+    let (first_read, cmd) = FirstRead::start(Millis(0));
+    let state = Rc::new(RefCell::new(LiveState {
+        first_read,
+        origin,
+        active_poller: None,
+        window: window.downgrade(),
+        groves,
+        update: Rc::new(update),
+    }));
+    if let Command::StartAttempt(attempt) = cmd {
+        spawn_attempt(state.clone(), attempt);
+    }
+    Live { state }
 }
 
 #[cfg(test)]
@@ -198,6 +401,73 @@ mod tests {
     use alder_fileops::{Name, Size, VolumeId};
 
     use super::*;
+
+    #[test]
+    fn stalled_worker_does_not_block_main_loop_and_late_completion_recovers() {
+        use std::cell::Cell;
+        use std::sync::mpsc;
+
+        let ctx = glib::MainContext::new();
+        ctx.with_thread_default(|| {
+            let (release_tx, release_rx) = mpsc::channel::<()>();
+            let first_read = Rc::new(RefCell::new(FirstRead::start(Millis(0)).0));
+            let ticks = Rc::new(Cell::new(0u32));
+            let observed = Rc::new(Cell::new(false));
+
+            // Spawn a worker blocked on a channel on the GIO blocking pool.
+            let fr_done = first_read.clone();
+            let obs_done = observed.clone();
+            ctx.spawn_local(async move {
+                let ok = gio::spawn_blocking(move || release_rx.recv().is_ok())
+                    .await
+                    .unwrap_or(false);
+                fr_done.borrow_mut().step(loading::Event::Observed {
+                    attempt: 1,
+                    now: Millis(6_200),
+                    ok,
+                });
+                obs_done.set(true);
+            });
+
+            // Schedule a main-loop task on this context to prove the main loop stays
+            // responsive while the worker thread is blocked.
+            let ticks_cb = ticks.clone();
+            ctx.spawn_local(async move {
+                ticks_cb.set(ticks_cb.get() + 1);
+            });
+
+            while ticks.get() == 0 {
+                ctx.iteration(true);
+            }
+            assert_eq!(ticks.get(), 1);
+            assert!(!observed.get());
+
+            // Advance controlled time past the 5 s deadline while worker is still stalled.
+            first_read
+                .borrow_mut()
+                .step(loading::Event::Tick { now: DEADLINE });
+            assert_eq!(
+                first_read.borrow().phase(),
+                Phase::ReadingFailed {
+                    attempt: 1,
+                    reason: FailureReason::TimedOut,
+                }
+            );
+
+            // Release the stalled worker; late completion recovers to Ready.
+            release_tx.send(()).unwrap();
+            while !observed.get() {
+                ctx.iteration(true);
+            }
+            assert_eq!(
+                first_read.borrow().phase(),
+                Phase::Ready {
+                    first_sample: Millis(6_200),
+                }
+            );
+        })
+        .unwrap();
+    }
 
     #[test]
     fn storage_is_the_volume_holding_home_not_the_images_root() {

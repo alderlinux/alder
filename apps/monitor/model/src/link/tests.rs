@@ -1,7 +1,7 @@
-use alder_proc::{CgroupPath, Millis};
+use alder_proc::{CgroupPath, GroveKey, Millis};
 use groves_core::{
     fake::FakeGroves,
-    port::{GroveResources, Groves, Row},
+    port::{GroveJobs, GroveResources, Groves, Row},
 };
 use proptest::prelude::*;
 
@@ -183,13 +183,82 @@ proptest! {
     }
 }
 
+fn rows_pinned() -> Directory {
+    let fake = FakeGroves::new(
+        "/home/alder/Groves",
+        &[Row {
+            name: "rust".into(),
+            image: "docker.io/library/fedora:45".into(),
+            state: "running".into(),
+            updates: 0,
+            is_default: true,
+        }],
+    );
+    Directory::join_with_snapshot(
+        fake.list().unwrap(),
+        fake.resources().unwrap(),
+        &fake.snapshot().unwrap(),
+    )
+    .unwrap()
+}
+
 #[test]
-fn live_rows_cannot_be_stopped() {
+fn live_rows_need_a_snapshot_pin_to_be_stopped_and_drop_it_on_service_loss() {
     let mut link = Link::default();
     link.step(Event::Opened);
-    assert!(rows().stoppable());
+    // Version 3 join has no pin, so stop is disabled.
+    assert!(!rows().stoppable());
     link.step(Event::Answered(Answer::Rows(rows())));
     assert!(!link.directory().stoppable());
+    assert!(
+        link.directory()
+            .stop_target(&GroveKey::new("rust"))
+            .is_none()
+    );
+
+    // Version 4 snapshot join carries the exact pin, so stop is enabled.
+    link.step(Event::Announced);
+    link.step(Event::Answered(Answer::Rows(rows_pinned())));
+    assert!(link.directory().stoppable());
+    assert!(
+        link.directory()
+            .stop_target(&GroveKey::new("rust"))
+            .is_some()
+    );
+
+    // Service loss drops all pins and running rows.
+    link.step(Event::Announced);
+    link.step(Event::Answered(Answer::Unreachable));
+    assert!(!link.directory().stoppable());
+    assert!(
+        link.directory()
+            .stop_target(&GroveKey::new("rust"))
+            .is_none()
+    );
+}
+
+#[test]
+fn cgroupfs_64_hex_containers_under_user_are_detected() {
+    use alder_proc::{Command as Argv, Pid, ProcRecord, ProcSnapshot, ProcessRef};
+    let cgroupfs = format!(
+        "/user.slice/user-1000.slice/user@1000.service/user.slice/{}",
+        "a".repeat(64)
+    );
+    let table = ProcSnapshot::new(
+        Millis::new(0),
+        vec![ProcRecord {
+            process: ProcessRef {
+                pid: Pid::new(10),
+                start: alder_proc::StartTime::new(1),
+            },
+            parent: None,
+            command: Argv::new("cargo"),
+            cgroup: path(&format!("{cgroupfs}/container")),
+            usage: alder_proc::Usage::ZERO,
+        }],
+    )
+    .unwrap();
+    assert_eq!(containers(&table), [path(&cgroupfs)].into());
 }
 
 #[test]

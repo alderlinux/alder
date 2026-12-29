@@ -6,6 +6,7 @@ mod end;
 mod groves;
 mod link;
 mod live;
+mod loading;
 mod network;
 mod overview;
 mod processor;
@@ -40,6 +41,7 @@ struct Options {
     sample: Option<model::Readings>,
     ending: model::ending::Ending,
     query: String,
+    screen: model::InitialScreen,
 }
 
 fn parse_door(args: &[OsString]) -> Result<MonitorDoor, String> {
@@ -83,9 +85,8 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
                     .ok_or("missing fixture name")?;
                 let state = model::fixtures::named(name).ok_or("unknown fixture")?;
                 initial_page = match name {
-                    "apps-rust-open" | "end-waiting" | "search-results" | "search-empty" => {
-                        Some("apps")
-                    }
+                    "apps-rust-open" | "apps-groves-down" | "end-waiting" | "search-results"
+                    | "search-empty" => Some("apps"),
                     "processor-building" => Some("cpu"),
                     "storage-drives" => Some("disk"),
                     "network-connected" | "network-several" => Some("net"),
@@ -130,6 +131,7 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
         sample: state.readings,
         ending: state.ending,
         query: state.query,
+        screen: state.screen,
     })
 }
 
@@ -140,7 +142,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             let usage = if cfg!(feature = "fixture") {
-                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|overview-building|overview-quiet|overview-no-groves|apps-rust-open|processor-building|end-waiting|search-results|search-empty|storage-drives|network-connected|network-several]"
+                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|loading|reading-failed|overview-building|overview-quiet|overview-no-groves|apps-rust-open|apps-groves-down|processor-building|end-waiting|search-results|search-empty|storage-drives|network-connected|network-several]"
             } else {
                 "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID]"
             };
@@ -364,6 +366,7 @@ mod tests {
             "overview-quiet",
             "overview-no-groves",
             "apps-rust-open",
+            "apps-groves-down",
             "processor-building",
         ] {
             let parsed = options(&["--fixture", name]).unwrap();
@@ -372,6 +375,16 @@ mod tests {
             assert_eq!(parsed.overview.unwrap(), model::overview(&readings));
             assert!(options(&["--fixture", name, "--gapplication-service"]).is_err());
         }
+        let loading = options(&["--fixture", "loading"]).unwrap();
+        assert!(loading.fixture);
+        assert_eq!(loading.screen, model::InitialScreen::Loading);
+        assert!(loading.overview.is_none());
+        let failed = options(&["--fixture", "reading-failed"]).unwrap();
+        assert!(failed.fixture);
+        assert_eq!(failed.screen, model::InitialScreen::ReadingFailed);
+        assert!(failed.overview.is_none());
+        let down = options(&["--fixture", "apps-groves-down"]).unwrap();
+        assert_eq!(down.initial_page, Some("apps"));
     }
 
     #[cfg(not(feature = "fixture"))]

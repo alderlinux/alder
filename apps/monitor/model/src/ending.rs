@@ -19,16 +19,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use alder_proc::end::{self, EndCommand, EndEvent, EndState, ForceQuitPermit, offered};
 use alder_proc::machine::Uid;
-use alder_proc::{Delivery, GroupKey, Millis, ProcessRef, Signal};
+use alder_proc::{Delivery, Millis, ProcessRef, Signal};
 use alder_view::{
     Action, ActionId, Chip, Confirm, Emphasis, Label, Text, Tone, UsageRow, ViewError,
 };
 
+use crate::ProcessGroup;
+
 /// Which row of the tree: a group, or the processes of one command in it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RowKey {
-    /// The app, grove or system.
-    pub group: GroupKey,
+    /// The app, grove, unnamed containers or system.
+    pub group: ProcessGroup,
     /// The whole command of a child row, never shown.
     pub command: Option<String>,
 }

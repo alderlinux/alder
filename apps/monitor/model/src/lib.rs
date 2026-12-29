@@ -10,6 +10,7 @@ pub mod fixtures;
 pub use directory::Directory;
 mod groups;
 pub mod link;
+pub mod loading;
 pub mod network;
 mod overview;
 pub mod processor;
@@ -18,7 +19,10 @@ mod sampling;
 pub mod storage;
 pub use sampling::{Sample, Sampler};
 
-pub use groups::{Consumer, Consumers, Detail, GroveView, MemoryUse, ProcessSummary, ProcessorUse};
+pub use groups::{
+    Consumer, Consumers, Detail, GroveView, MemoryUse, Partition, PartitionGroup, ProcessGroup,
+    ProcessSummary, ProcessorUse, container_cgroup,
+};
 pub use overview::*;
 pub use readings::*;
 
@@ -27,6 +31,18 @@ mod tests;
 
 pub use alder_view::EmptyState;
 use alder_view::{IconName, Text, ViewError};
+
+/// Which initial screen a named fixture scripts (`--fixture loading`, `--fixture reading-failed`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InitialScreen {
+    /// Standard scaffold (`--fixture empty`) or populated readings when present.
+    #[default]
+    Normal,
+    /// Static loading layout (`14p`, `--fixture loading`).
+    Loading,
+    /// Timed first-reading failure (`--fixture reading-failed`).
+    ReadingFailed,
+}
 
 /// A named fixture carries its readings through startup unchanged.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -37,6 +53,8 @@ pub struct State {
     pub ending: ending::Ending,
     /// Text already in the search field.
     pub query: String,
+    /// Scripted initial screen when no readings are loaded.
+    pub screen: InitialScreen,
 }
 
 /// Input to the Monitor model.

@@ -9,12 +9,12 @@ use alder_domain::Percent;
 use alder_proc::machine::Uid;
 use alder_proc::{AppKey, GroupKey, GroveKey, Pid, ProcRecord, ProcessRef};
 use alder_view::{
-    Action, ActionId, Chip, Column, EmptyState, Figure, IconName, Label, Lead, Level, RowId, Sort,
-    Table, TableRow, Text, Tone, UsageRow, ViewError,
+    Action, ActionId, Banner, Chip, Column, EmptyState, Figure, IconName, Label, Lead, Level,
+    RowId, Sort, Table, TableRow, Text, Tone, UsageRow, ViewError,
 };
 
 use crate::{
-    Activity, Readings,
+    Activity, ProcessGroup, Readings,
     ending::{RowKey, Target},
     groups::{Accounts, Totals},
     overview::rate,
@@ -23,6 +23,65 @@ use crate::{
 
 #[cfg(test)]
 mod tests;
+
+/// Exact identity of a shown running grove for stopping it through `StopJob` (#1402).
+/// Carrying the snapshot's [`groves_core::jobs::Pin`] prevents a stop request from hitting a
+/// replacement grove of the same name across refresh or service loss.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StopTarget {
+    /// The grove's name key.
+    pub key: GroveKey,
+    /// Exact container identity from the snapshot that produced the row.
+    pub pin: groves_core::jobs::Pin,
+}
+
+/// Ask Groves to stop the exact shown grove through the versioned jobs contract
+/// (`StopJob` with the expected pin), never by name alone and never via signals (#1402).
+///
+/// # Errors
+/// Refuses when the current directory does not confirm this exact running grove,
+/// when Groves is unavailable or not ready, when the grove was replaced or stopped,
+/// or when `StopJob` fails. Never falls back to an unpinned `Stop(name)`.
+pub fn stop_bound(
+    port: &dyn groves_core::port::GroveJobs,
+    directory: &crate::Directory,
+    target: &StopTarget,
+) -> Result<groves_core::jobs::JobHandle, groves_core::port::PortError> {
+    use groves_core::{
+        jobs::{Readiness, Selection},
+        kernel::GroveName,
+        port::{GroveState, PortError},
+    };
+    if !directory.available() {
+        return Err(PortError::Unavailable("Groves is unavailable".into()));
+    }
+    if directory.stop_target(&target.key).as_ref() != Some(target) {
+        return Err(PortError::Refused(
+            "Grove identity no longer matches the shown running container".into(),
+        ));
+    }
+    let name = GroveName::parse(target.key.as_str())
+        .map_err(|error| PortError::Malformed(format!("Invalid grove name: {error:?}")))?;
+    let snapshot = port.snapshot()?;
+    if snapshot.readiness != Readiness::Ready {
+        return Err(PortError::Unavailable("Groves is not ready".into()));
+    }
+    let Some(row) = snapshot.row(&name) else {
+        return Err(PortError::NotFound(name.as_str().to_owned()));
+    };
+    if row.state != GroveState::Running {
+        return Err(PortError::Refused("Grove is no longer running".into()));
+    }
+    if row.pin.as_ref() != Some(&target.pin) {
+        return Err(PortError::Refused(
+            "Grove was replaced since it was shown".into(),
+        ));
+    }
+    port.stop_job(&Selection {
+        name,
+        expect: Some(target.pin.clone()),
+    })
+}
 
 /// Ask Groves, never the signal port. Refuse a vanished or no longer running row.
 /// # Errors
@@ -61,12 +120,12 @@ pub enum Event<'a> {
 #[derive(Clone, Debug, Default)]
 pub struct Choices {
     /// Groups opened by the person, independently of temporary search matches.
-    pub expanded: BTreeSet<GroupKey>,
+    pub expanded: BTreeSet<ProcessGroup>,
     /// Case-insensitive substring of an app, grove or process name.
     query: String,
     sort: SortBy,
-    pending: Option<GroupKey>,
-    selected: Option<GroupKey>,
+    pending: Option<ProcessGroup>,
+    selected: Option<ProcessGroup>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -87,25 +146,25 @@ impl Default for SortBy {
 impl Choices {
     /// Return the row to focus once, not on ordinary refreshes. An unavailable
     /// partition cannot answer a request; an available one answers even a miss.
-    pub fn step(&mut self, event: Event<'_>) -> Option<GroupKey> {
+    pub fn step(&mut self, event: Event<'_>) -> Option<ProcessGroup> {
         match event {
             Event::Open(door) => {
                 self.search(String::new());
                 self.selected = None;
                 self.pending = Some(match door {
-                    MonitorDoor::Grove(name) => GroupKey::Grove(GroveKey::new(name.as_str())),
-                    MonitorDoor::App(id) => GroupKey::App(AppKey::new(id.as_str())),
+                    MonitorDoor::Grove(name) => ProcessGroup::Grove(GroveKey::new(name.as_str())),
+                    MonitorDoor::App(id) => ProcessGroup::App(AppKey::new(id.as_str())),
                 });
                 None
             }
             Event::Sample(None) => None,
             Event::Sample(Some(apps)) => {
-                let present = |key: &GroupKey| apps.groups.iter().any(|g| &g.key == key);
+                let present = |key: &ProcessGroup| apps.groups.iter().any(|g| &g.key == key);
                 if self.selected.as_ref().is_some_and(|key| !present(key)) {
                     self.selected = None;
                 }
                 let key = self.pending.take().filter(present)?;
-                if matches!(key, GroupKey::Grove(_)) {
+                if matches!(key, ProcessGroup::Grove(_)) {
                     self.expanded.insert(key.clone());
                 }
                 self.selected = Some(key.clone());
@@ -140,14 +199,14 @@ impl Choices {
     }
 
     /// Leave the search for this group's place in the tree, opened and selected.
-    pub fn show(&mut self, key: GroupKey) {
+    pub fn show(&mut self, key: ProcessGroup) {
         self.query.clear();
         self.expanded.insert(key.clone());
         self.selected = Some(key);
     }
 
     /// Toggle one group without closing its neighbours.
-    pub fn toggle(&mut self, key: GroupKey) {
+    pub fn toggle(&mut self, key: ProcessGroup) {
         if !self.expanded.remove(&key) {
             self.expanded.insert(key);
         }
@@ -175,7 +234,7 @@ struct Line {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Group {
-    key: GroupKey,
+    key: ProcessGroup,
     parent: Line,
     children: Vec<Line>,
     grove: Option<Footer>,
@@ -188,7 +247,9 @@ pub struct Footer {
     pub key: GroveKey,
     /// Number accounted to this cgroup, if it was readable.
     pub processes: Option<u32>,
-    /// Updating groves, and live ones (#438), cannot be stopped here.
+    /// Exact identity-bound target for stopping this grove (#1402).
+    pub stop: Option<StopTarget>,
+    /// Updating groves, or rows without a container pin, cannot be stopped here.
     pub can_stop: bool,
 }
 
@@ -202,16 +263,20 @@ pub struct Apps {
     /// Every process of the sample.
     pub alive: BTreeSet<ProcessRef>,
     capacity: u64,
+    /// Whether the Groves service was unreachable (distinct from an empty grove list).
+    pub groves_unavailable: bool,
     /// Counts across the whole sample, unaffected by filtering.
     pub summary: String,
 }
 
 /// Kit table with identities and the extra in-place grove footers of 14c.
 pub struct View {
+    /// Failure band shown once when Groves is unavailable (`14q`); `None` for an empty list.
+    pub banner: Option<Banner>,
     /// Sortable columns and expanded rows.
     pub table: Table,
     /// Group identities for the top-level rows.
-    pub keys: BTreeMap<RowId, GroupKey>,
+    pub keys: BTreeMap<RowId, ProcessGroup>,
     /// Only expanded groves have actions.
     pub footers: BTreeMap<RowId, Footer>,
     /// Every row's identity, and the processes End on it would act on in this
@@ -242,7 +307,7 @@ pub struct Hit {
     /// The bytes of the title that matched.
     pub mark: (usize, usize),
     /// Where the row lives in the tree.
-    pub key: GroupKey,
+    pub key: ProcessGroup,
 }
 
 /// Where `query` appears in `name`, letter for letter, ignoring case.
@@ -366,17 +431,63 @@ fn children(members: &[ProcRecord], r: &Readings, build: Option<&Activity>) -> V
         .collect()
 }
 
+fn other_detail(container_counts: &[usize], total: usize) -> String {
+    if container_counts.len() > 1 {
+        let counts: Vec<_> = container_counts.iter().map(usize::to_string).collect();
+        format!(
+            "{} processes in containers · limits unknown",
+            counts.join(" + ")
+        )
+    } else {
+        format!("{} in a container · limits unknown", processes(total))
+    }
+}
+
+fn groves_down_banner() -> Result<Banner, ViewError> {
+    Ok(Banner {
+        tone: Tone::Danger,
+        icon: Some(IconName::new("circle-alert")?),
+        title: Text::new("Groves isn’t running"),
+        detail: Some(Text::new(
+            "Monitor can’t read the groves’ limits or names. \
+             Their processes are still counted below as Other.",
+        )),
+        actions: vec![
+            Action::new(
+                ActionId::new("open-groves")?,
+                Text::new("Open Groves"),
+                Label::new("Open Groves")?,
+            )
+            .with_icon(IconName::new("arrow-up-right")?),
+        ],
+    })
+}
+
 impl Apps {
     pub(crate) fn new(r: &Readings, accounts: &Accounts) -> Option<Self> {
         let mut groups = Vec::new();
-        for group in &accounts.groups.as_ref().ok()?.groups {
+        for group in &accounts.partition.as_ref().ok()?.groups {
+            let totals = match &group.key {
+                ProcessGroup::App(k) => accounts
+                    .totals
+                    .get(&GroupKey::App(k.clone()))
+                    .copied()
+                    .unwrap_or_default(),
+                ProcessGroup::Grove(k) => accounts
+                    .totals
+                    .get(&GroupKey::Grove(k.clone()))
+                    .copied()
+                    .unwrap_or_default(),
+                ProcessGroup::Other => accounts.other_totals,
+                ProcessGroup::System => Totals::default(),
+            };
             let mut parent = Line {
                 title: String::new(),
                 count: 1,
                 detail: Some(processes(group.members.len())),
                 lead: Lead::None,
                 chip: None,
-                totals: accounts.totals.get(&group.key).copied().unwrap_or_default(),
+                totals,
                 cpu_limit: None,
                 memory_limit: None,
                 processes: Vec::new(),
@@ -386,7 +497,7 @@ impl Apps {
             let mut footer = None;
             let mut activity = None;
             match &group.key {
-                GroupKey::App(key) => {
+                ProcessGroup::App(key) => {
                     let app = r.apps.get(key)?;
                     parent.title = app.name.as_str().to_owned();
                     parent.processes = group.members.iter().map(|p| p.process).collect();
@@ -402,7 +513,7 @@ impl Apps {
                     }
                     parent.detail = Some(parts.join(" · "));
                 }
-                GroupKey::Grove(key) => {
+                ProcessGroup::Grove(key) => {
                     let grove = r.groves.running.get(key)?;
                     activity = Some(&grove.activity);
                     parent.title = key.as_str().to_owned();
@@ -430,13 +541,29 @@ impl Apps {
                     } else {
                         format!("Limited in Groves to {}", limits.join(" and "))
                     });
+                    let stop = r.groves.stop_target(key);
+                    let can_stop = stop.is_some();
                     footer = Some(Footer {
                         key: key.clone(),
                         processes: r.cgroups.lookup(&grove.cgroup).map(|g| g.processes),
-                        can_stop: !updating && r.groves.stoppable(),
+                        stop,
+                        can_stop,
                     });
                 }
-                GroupKey::System => {
+                ProcessGroup::Other => {
+                    if group.members.is_empty() {
+                        continue;
+                    }
+                    parent.title = "Other".into();
+                    parent.lead = Lead::Icon(IconName::new("container").ok()?);
+                    parent.chip = Some(Chip::Pill {
+                        tone: Tone::Warn,
+                        text: Text::new("Not named"),
+                    });
+                    parent.detail =
+                        Some(other_detail(&group.container_counts, group.members.len()));
+                }
+                ProcessGroup::System => {
                     if group.members.is_empty() {
                         continue;
                     }
@@ -445,14 +572,23 @@ impl Apps {
                 }
             }
             let mut children = children(&group.members, r, activity);
-            if matches!(group.key, GroupKey::Grove(_))
-                && let Some(init) = container_init(&group.members)
-            {
-                for child in &mut children {
-                    child.processes.retain(|p| *p != init);
+            match group.key {
+                ProcessGroup::Grove(_) => {
+                    if let Some(init) = container_init(&group.members) {
+                        for child in &mut children {
+                            child.processes.retain(|p| *p != init);
+                        }
+                    }
                 }
+                ProcessGroup::Other => {
+                    // Monitor never signals unnamed containers.
+                    for child in &mut children {
+                        child.processes.clear();
+                    }
+                }
+                ProcessGroup::App(_) | ProcessGroup::System => {}
             }
-            if group.key == GroupKey::System {
+            if group.key == ProcessGroup::System {
                 parent.totals = children
                     .iter()
                     .map(|c| c.totals)
@@ -474,6 +610,8 @@ impl Apps {
                 "   ·   {} groves running, {stopped} stopped",
                 r.groves.running.len()
             ));
+        } else {
+            summary.push_str("   ·   Groves not running");
         }
         summary.push_str(&format!(
             "   ·   {}",
@@ -485,6 +623,7 @@ impl Apps {
             viewer: r.viewer,
             alive: r.processes.records().iter().map(|p| p.process).collect(),
             capacity: r.capacity(),
+            groves_unavailable: !r.groves.available(),
             summary,
         })
     }
@@ -527,7 +666,7 @@ impl Apps {
         let mut selected = None;
         let mut footers = BTreeMap::new();
         let mut ends = BTreeMap::new();
-        let target = |key: &crate::apps::GroupKey, line: &Line| Target {
+        let target = |key: &ProcessGroup, line: &Line| Target {
             row: RowKey {
                 group: key.clone(),
                 command: line.command.clone(),
@@ -549,7 +688,7 @@ impl Apps {
             if !query.is_empty() {
                 if let Some(mark) = literal(query, &group.parent.title) {
                     let mut line = group.parent.clone();
-                    if matches!(group.key, GroupKey::Grove(_)) {
+                    if matches!(group.key, ProcessGroup::Grove(_)) {
                         let mut parts = vec![processes(line.processes.len().max(group.size()))];
                         if let Some((used, limit)) = line.totals.cpu.zip(line.cpu_limit) {
                             parts.push(format!("{} of {} cores", cores(used.get()), cores(limit)));
@@ -619,7 +758,7 @@ impl Apps {
             if line.count > 1 {
                 parts.push(format!("×{}", line.count));
             }
-            parts.push(if group.key == GroupKey::System {
+            parts.push(if group.key == ProcessGroup::System {
                 "on this computer".to_owned()
             } else {
                 format!("in {}", group.parent.title)
@@ -641,11 +780,16 @@ impl Apps {
         let search = (!query.is_empty())
             .then(|| Search::new(query, results.0, found))
             .transpose()?;
+        let banner = self
+            .groves_unavailable
+            .then(groves_down_banner)
+            .transpose()?;
         let mut table = Table::new(Label::new("Apps and groves")?, columns, rows, sort)?;
         if let Some(id) = selected {
             table = table.with_selected(id)?;
         }
         Ok(View {
+            banner,
             table,
             keys,
             footers,
@@ -667,7 +811,7 @@ impl Search {
     fn new(query: &str, groups: Vec<Hit>, processes: Vec<Hit>) -> Result<Self, ViewError> {
         let groves = groups
             .iter()
-            .filter(|h| matches!(h.key, GroupKey::Grove(_)))
+            .filter(|h| matches!(h.key, ProcessGroup::Grove(_)))
             .count();
         let apps = groups.len().saturating_sub(groves);
         let total = groups.len().saturating_add(processes.len());

@@ -141,7 +141,36 @@ impl Style {
 .monitor .limit:last-child {{ margin-left: {sm}px; }}
 .monitor .laptop {{ min-height: {tile}px; padding: 0 {pad}px; }}
 .monitor .laptop image {{ color: @alder-ink-3; margin-right: {gap}px; }}
+.monitor .apps-banner {{ margin-bottom: {gap}px; border-radius: {card}px; overflow: hidden; }}
+.monitor .mark.loading {{ background: @alder-fill-2; color: @alder-ink-3; }}
+.monitor .sk {{ background: @alder-fill-2; border-radius: {xs}px; }}
+.monitor .sk-dot {{ min-width: {sm}px; min-height: {sm}px; margin-right: {sm}px; }}
+.monitor .sk-eyebrow {{ min-width: {sk_sm}px; min-height: {sm}px; }}
+.monitor .sk-value {{ min-width: {sk_md}px; min-height: {display}px; }}
+.monitor .sk-detail {{ min-width: {sk_lg}px; min-height: {sm}px; }}
+.monitor .sk-chart {{ min-height: {sk_chart}px; margin-top: {pad}px; border-top: {rule}px dashed @alder-hairline-strong; }}
+.monitor .sk-row {{ min-height: {sk_row}px; padding: {gap}px {pad}px; }}
+.monitor .sk-avatar {{ min-width: {lead}px; min-height: {lead}px; border-radius: {control}px; margin-right: {gap}px; }}
+.monitor .sk-title {{ min-height: {gap}px; }}
+.monitor .sk-sub {{ min-height: {sm}px; margin-top: {sm}px; }}
+.monitor .sk-title.sk-w0 {{ min-width: {sk_sm}px; }}
+.monitor .sk-title.sk-w1 {{ min-width: {sk_md}px; }}
+.monitor .sk-title.sk-w2 {{ min-width: {sk_lg}px; }}
+.monitor .sk-title.sk-w3 {{ min-width: {sk_xl}px; }}
+.monitor .sk-sub.sk-w0 {{ min-width: {sk_lg}px; }}
+.monitor .sk-sub.sk-w1 {{ min-width: {sk_xl}px; }}
+.monitor .sk-sub.sk-w2 {{ min-width: {sk_xxl}px; }}
+.monitor .sk-sub.sk-w3 {{ min-width: {sk_xxl}px; }}
+.monitor .sk-fig {{ min-width: {sk_fig}px; min-height: {gap}px; margin-left: {pad}px; }}
 "#,
+            sk_sm = figure * 0.75,
+            sk_md = figure,
+            sk_lg = figure * 1.4,
+            sk_xl = figure * 1.8,
+            sk_xxl = figure * 2.2,
+            sk_fig = figure * 0.55,
+            sk_chart = app("chart-height")? * 0.7,
+            sk_row = app("usage-row-height")?,
             child = app("usage-child-inset")?,
             search = figure * 3.0,
             xs = space("1")?,
