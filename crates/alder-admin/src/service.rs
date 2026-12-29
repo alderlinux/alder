@@ -1,21 +1,19 @@
 //! The service's logic over ports: what a call does, in what order, and what it logs. No bus.
 
-use crate::authority::{Authority, EndProcess, WriteFile, authorise};
-use crate::process::{Processes, deliver, precheck};
-use crate::tree::Tree;
-use crate::write::write_file;
-use crate::{AdminError, Caller, EtcPath, Expected, Hash, Refusal, SignalKind, admit};
+use std::cell::RefCell;
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
 
-/// What the journal is told. Never the bytes of a file.
+use crate::authority::{
+    AsyncAuthority, Authority, EndProcess, Granted, authorise, authorise_async,
+};
+use crate::process::{Processes, deliver, precheck};
+use crate::{AdminError, Caller, SignalKind};
+
+/// What the journal is told.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    Write {
-        caller: Caller,
-        path: String,
-        before: Option<Hash>,
-        after: Option<Hash>,
-        outcome: String,
-    },
     Signal {
         caller: Caller,
         pid: u32,
@@ -39,17 +37,8 @@ impl Journal for MemJournal {
     }
 }
 
-/// The service side of the interface: each call comes with its caller.
+/// The synchronous service side of the interface: each call comes with its caller.
 pub trait Backend {
-    /// `expected` is `""` or a SHA-256 in lower-case hexadecimal; `content` at most 8 MiB. Returns
-    /// the SHA-256 of what is on disk now.
-    fn write_file(
-        &mut self,
-        caller: &Caller,
-        path: &str,
-        expected: &str,
-        content: &[u8],
-    ) -> Result<String, AdminError>;
     /// `signal` is `terminate` or `kill`. `false` if there is no such process.
     fn signal_process(
         &mut self,
@@ -60,28 +49,70 @@ pub trait Backend {
     ) -> Result<bool, AdminError>;
 }
 
-/// Makes text safe to show in a polkit dialog: control characters become spaces and it is cut.
-pub fn display_safe(text: &str) -> String {
-    let cleaned: String = text
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .take(120)
-        .collect();
-    cleaned
+/// A `'static` boxed future returning the `SignalProcess` outcome.
+pub type SignalFuture = Pin<Box<dyn Future<Output = Result<bool, AdminError>>>>;
+
+/// The asynchronous service side of the interface: handles each call without blocking the event
+/// loop or holding mutable borrows across polkit authorisation.
+pub trait AsyncBackend {
+    /// `signal` is `terminate` or `kill`. `false` if there is no such process.
+    fn signal_process(
+        &self,
+        caller: Caller,
+        pid: u32,
+        start_time: u64,
+        signal: String,
+    ) -> SignalFuture;
 }
 
-/// The real logic over any tree, process table, authority and journal.
-pub struct Service<T, P, A, J> {
-    pub tree: T,
+/// Makes text safe to show in a polkit dialog: control characters become spaces and it is cut.
+pub fn display_safe(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(120)
+        .collect()
+}
+
+/// A validated signal request awaiting polkit authorisation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PendingSignal {
+    caller: Caller,
+    pid: u32,
+    start_time: u64,
+    kind: SignalKind,
+    signal_text: String,
+    message: String,
+}
+
+impl PendingSignal {
+    pub fn caller(&self) -> &Caller {
+        &self.caller
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+/// Result of the unprivileged precheck step of `SignalProcess`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SignalPrepared {
+    /// No polkit check needed: refused or process already gone (already journalled).
+    Done(Result<bool, AdminError>),
+    /// Precheck passed; ask polkit, then pass the result to [`Service::finish_signal`].
+    NeedsAuth(PendingSignal),
+}
+
+/// The real logic over any process table, authority and journal.
+pub struct Service<P, A, J> {
     pub procs: P,
     pub authority: A,
     pub journal: J,
 }
 
-impl<T, P, A, J> Service<T, P, A, J> {
-    pub fn new(tree: T, procs: P, authority: A, journal: J) -> Self {
+impl<P, A, J> Service<P, A, J> {
+    pub fn new(procs: P, authority: A, journal: J) -> Self {
         Self {
-            tree,
             procs,
             authority,
             journal,
@@ -97,27 +128,93 @@ fn outcome<V>(r: &Result<V, AdminError>) -> String {
     }
 }
 
-impl<T: Tree, P: Processes, A: Authority, J: Journal> Backend for Service<T, P, A, J> {
-    fn write_file(
+impl<P: Processes, A, J: Journal> Service<P, A, J> {
+    fn record_signal(
         &mut self,
         caller: &Caller,
-        path: &str,
-        expected: &str,
-        content: &[u8],
-    ) -> Result<String, AdminError> {
-        let mut before = None;
-        let mut after = None;
-        let result = self.write_inner(caller, path, expected, content, &mut before, &mut after);
-        self.journal.record(Event::Write {
+        pid: u32,
+        start_time: u64,
+        signal: &str,
+        result: &Result<bool, AdminError>,
+    ) {
+        self.journal.record(Event::Signal {
             caller: caller.clone(),
-            path: path.chars().take(200).collect(),
-            before,
-            after,
-            outcome: outcome(&result),
+            pid,
+            start_time,
+            signal: signal.chars().take(20).collect(),
+            outcome: outcome(result),
         });
-        result
     }
 
+    /// Runs the unprivileged precheck for `SignalProcess`. If the request is refused or the
+    /// process is already gone, records the journal event and returns [`SignalPrepared::Done`].
+    /// Otherwise returns [`SignalPrepared::NeedsAuth`] with the sanitised polkit message.
+    pub fn prepare_signal(
+        &mut self,
+        caller: &Caller,
+        pid: u32,
+        start_time: u64,
+        signal: &str,
+    ) -> SignalPrepared {
+        let kind = match SignalKind::parse(signal) {
+            Ok(k) => k,
+            Err(r) => {
+                let result = Err(AdminError::Refused(r));
+                self.record_signal(caller, pid, start_time, signal, &result);
+                return SignalPrepared::Done(result);
+            }
+        };
+        match precheck(&mut self.procs, pid, start_time) {
+            Ok(Some(info)) => SignalPrepared::NeedsAuth(PendingSignal {
+                caller: caller.clone(),
+                pid,
+                start_time,
+                kind,
+                signal_text: signal.chars().take(20).collect(),
+                message: format!("End {}", display_safe(&info.name)),
+            }),
+            Ok(None) => {
+                let result = Ok(false);
+                self.record_signal(caller, pid, start_time, signal, &result);
+                SignalPrepared::Done(result)
+            }
+            Err(e) => {
+                let result = Err(e);
+                self.record_signal(caller, pid, start_time, signal, &result);
+                SignalPrepared::Done(result)
+            }
+        }
+    }
+
+    /// Finishes a prepared `SignalProcess` after polkit answered, records the journal event,
+    /// and opens/signals the process only when `grant` is `Ok`.
+    pub fn finish_signal(
+        &mut self,
+        pending: PendingSignal,
+        grant: Result<Granted<EndProcess>, AdminError>,
+    ) -> Result<bool, AdminError> {
+        let result = match grant {
+            Ok(g) => deliver(
+                &mut self.procs,
+                &g,
+                pending.pid,
+                pending.start_time,
+                pending.kind,
+            ),
+            Err(e) => Err(e),
+        };
+        self.record_signal(
+            &pending.caller,
+            pending.pid,
+            pending.start_time,
+            &pending.signal_text,
+            &result,
+        );
+        result
+    }
+}
+
+impl<P: Processes, A: Authority, J: Journal> Backend for Service<P, A, J> {
     fn signal_process(
         &mut self,
         caller: &Caller,
@@ -125,55 +222,75 @@ impl<T: Tree, P: Processes, A: Authority, J: Journal> Backend for Service<T, P, 
         start_time: u64,
         signal: &str,
     ) -> Result<bool, AdminError> {
-        let result = self.signal_inner(caller, pid, start_time, signal);
-        self.journal.record(Event::Signal {
-            caller: caller.clone(),
-            pid,
-            start_time,
-            signal: signal.chars().take(20).collect(),
-            outcome: outcome(&result),
-        });
-        result
+        match self.prepare_signal(caller, pid, start_time, signal) {
+            SignalPrepared::Done(result) => result,
+            SignalPrepared::NeedsAuth(pending) => {
+                let grant = authorise::<EndProcess>(
+                    &mut self.authority,
+                    pending.caller(),
+                    pending.message(),
+                );
+                self.finish_signal(pending, grant)
+            }
+        }
     }
 }
 
-impl<T: Tree, P: Processes, A: Authority, J: Journal> Service<T, P, A, J> {
-    fn write_inner(
-        &mut self,
-        caller: &Caller,
-        path: &str,
-        expected: &str,
-        content: &[u8],
-        before: &mut Option<Hash>,
-        after: &mut Option<Hash>,
-    ) -> Result<String, AdminError> {
-        let path: EtcPath = admit(path).map_err(AdminError::Refused)?;
-        if content.len() > crate::MAX_BYTES {
-            return Err(AdminError::Refused(Refusal::TooLarge));
+/// Runs [`Service`] with an [`AsyncAuthority`], keeping `procs` and `journal` in a `RefCell`
+/// that is borrowed only during the synchronous precheck and delivery steps, never across
+/// polkit's `.await`.
+pub struct AsyncService<P, A, J> {
+    core: Rc<RefCell<Service<P, (), J>>>,
+    pub authority: A,
+}
+
+impl<P, A, J> AsyncService<P, A, J> {
+    pub fn new(procs: P, authority: A, journal: J) -> Self {
+        Self {
+            core: Rc::new(RefCell::new(Service::new(procs, (), journal))),
+            authority,
         }
-        // What nothing on disk can match is a stale caller, not an authorised one.
-        let expected = Expected::parse(expected).ok_or(AdminError::Changed)?;
-        let message = format!("Save {}", display_safe(&path.display()));
-        let grant = authorise::<WriteFile>(&mut self.authority, caller, &message)?;
-        let written = write_file(&mut self.tree, &grant, &path, &expected, content)?;
-        *before = written.before;
-        *after = Some(written.after.clone());
-        Ok(written.after.as_str().to_owned())
     }
 
-    fn signal_inner(
-        &mut self,
-        caller: &Caller,
+    /// Briefly borrows the inner process table and journal (never hold across `.await`).
+    pub fn with_core<R>(&self, f: impl FnOnce(&Service<P, (), J>) -> R) -> R {
+        f(&self.core.borrow())
+    }
+
+    /// Briefly borrows the inner process table and journal mutably (never hold across `.await`).
+    pub fn with_core_mut<R>(&self, f: impl FnOnce(&mut Service<P, (), J>) -> R) -> R {
+        f(&mut self.core.borrow_mut())
+    }
+}
+
+impl<P: Processes + 'static, A: AsyncAuthority, J: Journal + 'static> AsyncBackend
+    for AsyncService<P, A, J>
+{
+    fn signal_process(
+        &self,
+        caller: Caller,
         pid: u32,
         start_time: u64,
-        signal: &str,
-    ) -> Result<bool, AdminError> {
-        let kind = SignalKind::parse(signal).map_err(AdminError::Refused)?;
-        let Some(info) = precheck(&mut self.procs, pid, start_time)? else {
-            return Ok(false);
-        };
-        let message = format!("End {}", display_safe(&info.name));
-        let grant = authorise::<EndProcess>(&mut self.authority, caller, &message)?;
-        deliver(&mut self.procs, &grant, pid, start_time, kind)
+        signal: String,
+    ) -> SignalFuture {
+        let prepared = self
+            .core
+            .borrow_mut()
+            .prepare_signal(&caller, pid, start_time, &signal);
+        match prepared {
+            SignalPrepared::Done(result) => Box::pin(std::future::ready(result)),
+            SignalPrepared::NeedsAuth(pending) => {
+                let auth = authorise_async::<EndProcess>(
+                    &self.authority,
+                    pending.caller().clone(),
+                    pending.message().to_owned(),
+                );
+                let core = Rc::clone(&self.core);
+                Box::pin(async move {
+                    let grant = auth.await;
+                    core.borrow_mut().finish_signal(pending, grant)
+                })
+            }
+        }
     }
 }

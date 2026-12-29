@@ -1,6 +1,5 @@
 //! Calls the helper from a shell, for the drill in the dev VM.
 //!
-//! `admin_cli write <path> <expected-hash or -> <file with the new bytes>` and
 //! `admin_cli end <pid> <start-time> <terminate|kill>`.
 
 use alder_admin::{Admin, SignalKind};
@@ -21,18 +20,6 @@ fn main() -> std::process::ExitCode {
         .collect::<Vec<_>>()
         .as_slice()
     {
-        ["write", path, expected, file] => {
-            let expected = if *expected == "-" { "" } else { expected };
-            match std::fs::read(file) {
-                Ok(bytes) => client
-                    .write_file(path, expected, &bytes)
-                    .map(|hash| format!("written {hash}")),
-                Err(e) => {
-                    println!("cannot read {file}: {e}");
-                    return std::process::ExitCode::FAILURE;
-                }
-            }
-        }
         ["end", pid, start, signal] => {
             let kind = if *signal == "kill" {
                 SignalKind::Kill
@@ -48,9 +35,7 @@ fn main() -> std::process::ExitCode {
             }
         }
         _ => {
-            println!(
-                "usage: admin_cli write <path> <expected|-> <file> | end <pid> <start> <signal>"
-            );
+            println!("usage: admin_cli end <pid> <start-time> <terminate|kill>");
             return std::process::ExitCode::FAILURE;
         }
     };

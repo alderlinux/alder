@@ -1,9 +1,6 @@
-use std::io::{Seek, Write};
-
 use alder_admin::{Admin, AdminError, Refusal, SignalKind};
 use alder_proc::{Delivery, ProcError, ProcessRef, Signal, Signals};
 use gio::{Cancellable, DBusCallFlags, DBusConnection};
-use glib::Variant;
 use glib::prelude::ToVariant;
 
 use crate::{BUS_NAME, ERROR_PREFIX, INTERFACE, OBJECT_PATH, TIMEOUT_MS};
@@ -25,7 +22,6 @@ fn map_error(e: &glib::Error) -> AdminError {
     gio::DBusError::strip_remote_error(&mut plain);
     match kind {
         "NotAuthorized" => AdminError::NotAuthorized,
-        "Changed" => AdminError::Changed,
         "Refused" => {
             Refusal::from_message(plain.message()).map_or(AdminError::Failed, AdminError::Refused)
         }
@@ -51,51 +47,7 @@ impl Client {
     }
 }
 
-/// A file descriptor holding `bytes`, positioned at the start.
-fn memfd_with(bytes: &[u8]) -> Result<std::fs::File, AdminError> {
-    let fd = rustix::fs::memfd_create("alder-admin", rustix::fs::MemfdFlags::CLOEXEC)
-        .map_err(|_e| AdminError::Failed)?;
-    let mut file = std::fs::File::from(fd);
-    file.write_all(bytes).map_err(|_e| AdminError::Failed)?;
-    file.rewind().map_err(|_e| AdminError::Failed)?;
-    Ok(file)
-}
-
 impl Admin for Client {
-    fn write_file(
-        &mut self,
-        path: &str,
-        expected: &str,
-        content: &[u8],
-    ) -> Result<String, AdminError> {
-        let file = memfd_with(content)?;
-        let fds = gio::UnixFDList::from_array([file]);
-        let params = Variant::tuple_from_iter([
-            path.to_variant(),
-            expected.to_variant(),
-            glib::variant::Handle(0).to_variant(),
-        ]);
-        let (reply, _fds) = self
-            .connection
-            .call_with_unix_fd_list_sync(
-                Some(&self.name),
-                OBJECT_PATH,
-                INTERFACE,
-                "WriteFile",
-                Some(&params),
-                None,
-                DBusCallFlags::NONE,
-                TIMEOUT_MS,
-                Some(&fds),
-                Cancellable::NONE,
-            )
-            .map_err(|e| map_error(&e))?;
-        reply
-            .child_value(0)
-            .get::<String>()
-            .ok_or(AdminError::Failed)
-    }
-
     fn signal(
         &mut self,
         pid: u32,
