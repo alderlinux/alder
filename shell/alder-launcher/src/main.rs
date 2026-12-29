@@ -18,7 +18,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use alder_shell_model::launcher::Surface;
-use alder_ui::global_keys::Registration;
+use alder_ui::global_keys::{Registration, register_shortcut as register_global_key};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
@@ -68,7 +68,6 @@ fn register_shortcut(app: &gtk::Application, ui: &Rc<ui::Launcher>) {
 /// `globalShortcutPressed` on `/component/alder_launcher`.
 fn register_global_shortcut(conn: &gio::DBusConnection, ui: &Rc<ui::Launcher>) {
     const KEY_META: i32 = 0x0100_0022;
-    const SET_PRESENT_NO_AUTOLOAD: u32 = 2 | 4;
     // Subscribed once: KWin may come and go, and a second subscription would toggle twice.
     let ui = ui.clone();
     let subscription = conn.subscribe_to_signal(
@@ -82,40 +81,25 @@ fn register_global_shortcut(conn: &gio::DBusConnection, ui: &Rc<ui::Launcher>) {
     );
     // Held for the life of the process.
     std::mem::forget(subscription);
-    Registration::keep(conn, |conn| {
-        let action = [
+    Registration::keep(conn, |conn| async move {
+        let ids = [
             "alder-launcher",
             "toggle-search",
             "Alder Launcher",
             "Toggle the launcher",
         ];
-        let call = |method: &str, args: glib::Variant| {
-            conn.call_sync(
-                Some("org.kde.kglobalaccel"),
-                "/kglobalaccel",
-                "org.kde.KGlobalAccel",
-                method,
-                Some(&args),
-                None,
-                gio::DBusCallFlags::NONE,
-                2000,
-                gio::Cancellable::NONE,
-            )
-        };
-        let ids = action.to_vec();
         // `a(ai)`: a list of sequences, each a struct holding an array of up to four key codes.
         let keys: Vec<(Vec<i32>,)> = vec![(vec![KEY_META, 0, 0, 0],)];
-        let done = call("doRegister", (ids.clone(),).to_variant()).and_then(|_| {
-            call(
-                "setShortcutKeys",
-                (ids, keys, SET_PRESENT_NO_AUTOLOAD).to_variant(),
-            )
-        });
-        match &done {
-            Ok(_) => tracing::info!("Super toggles the launcher"),
-            Err(e) => tracing::warn!("kglobalaccel: {e}"),
+        match register_global_key(&conn, ids, keys).await {
+            Ok(()) => {
+                tracing::info!("Super toggles the launcher");
+                true
+            }
+            Err(e) => {
+                tracing::warn!("kglobalaccel: {e}");
+                false
+            }
         }
-        done.is_ok()
     });
 }
 

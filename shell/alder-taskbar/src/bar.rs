@@ -9,7 +9,9 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{Shared, grove_pill, jumplist, launch, previews, tray};
 
@@ -60,6 +62,8 @@ pub struct Bar {
     /// The status group's percentage beside the battery, and how to draw the group again.
     battery_percent: Rc<std::cell::Cell<bool>>,
     draw_status: Rc<dyn Fn()>,
+    /// Event-driven `pactl subscribe` child keeping the volume/mute icon in sync (#1475).
+    _sound_sub: Option<alder_system::sound::Running>,
 }
 
 impl Bar {
@@ -138,7 +142,7 @@ impl Bar {
         let status_icons = gtk::Box::new(gtk::Orientation::Horizontal, 11);
         status.set_child(Some(&status_icons));
         let battery_percent = Rc::new(std::cell::Cell::new(shared.borrow().battery_percent));
-        let draw_status = wire_status(&status, &status_icons, &battery_percent);
+        let (draw_status, sound_sub) = wire_status(&status, &status_icons, &battery_percent);
         let right = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         right.set_valign(gtk::Align::Center);
         // The clock is the button that opens the notification centre; the unread count or the
@@ -183,6 +187,7 @@ impl Bar {
         let bar = Self {
             battery_percent,
             draw_status,
+            _sound_sub: sound_sub,
             window,
             pager,
             grove_sep,
@@ -563,15 +568,42 @@ fn wire_launcher(mark: &gtk::Button, grid: &gtk::Button) {
     group.list_actions();
 }
 
+thread_local! {
+    /// Weak handle to the bar's status-icon redraw closure on the GTK main thread, woken by
+    /// event-driven background subscriptions (`pactl subscribe`, #1475).
+    static STATUS_REDRAW: std::cell::RefCell<Option<Weak<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Coalesces bursts of background sound notifications (e.g., holding a volume key) into a single
+/// scheduled main-thread redraw.
+#[derive(Clone, Default)]
+struct RedrawCoalescer {
+    pending: Arc<AtomicBool>,
+}
+
+impl RedrawCoalescer {
+    /// Returns `true` when the caller should schedule a main-thread pass; subsequent calls before
+    /// [`finish`](Self::finish) coalesce into the pending pass.
+    fn try_schedule(&self) -> bool {
+        !self.pending.swap(true, Ordering::AcqRel)
+    }
+
+    /// Marks the scheduled pass as started so any event arriving afterward schedules a new pass.
+    fn finish(&self) {
+        self.pending.store(false, Ordering::Release);
+    }
+}
+
 /// The status group: the network, volume and battery icons in one button. A click opens quick
 /// settings (`dev.alderlinux.QuickSettings`); the button shows pressed while the panel is open. The
-/// icons are read when the bar starts, when the system reports a change, and when the panel
-/// closes (it is where the volume changes).
+/// icons are read when the bar starts, when the system or sound server reports a change, and when
+/// the panel closes.
 fn wire_status(
     button: &gtk::Button,
     icons: &gtk::Box,
     percent: &Rc<std::cell::Cell<bool>>,
-) -> Rc<dyn Fn()> {
+) -> (Rc<dyn Fn()>, Option<alder_system::sound::Running>) {
     let sys = alder_system::System::connect();
     let draw = {
         let (icons, sys, percent) = (icons.clone(), sys.clone(), percent.clone());
@@ -614,8 +646,25 @@ fn wire_status(
         });
     }
     let redraw: Rc<dyn Fn()> = Rc::new(draw.clone());
+    STATUS_REDRAW.with(|slot| *slot.borrow_mut() = Some(Rc::downgrade(&redraw)));
+    // Event-driven `pactl subscribe` (no polling timer, zero idle wakeups) so volume/mute keys
+    // and external apps update the taskbar volume icon immediately (#1475).
+    let coalescer = RedrawCoalescer::default();
+    let sound_sub = alder_system::sound::subscribe(move || {
+        if coalescer.try_schedule() {
+            let done = coalescer.clone();
+            glib::MainContext::default().invoke(move || {
+                done.finish();
+                STATUS_REDRAW.with(|slot| {
+                    if let Some(cb) = slot.borrow().as_ref().and_then(Weak::upgrade) {
+                        cb();
+                    }
+                });
+            });
+        }
+    });
     let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
-        return redraw;
+        return (redraw, sound_sub);
     };
     let group = gio::DBusActionGroup::get(&conn, Some(QUICK_SETTINGS), QUICK_SETTINGS_PATH);
     let g = group.clone();
@@ -631,7 +680,7 @@ fn wire_status(
         }
     });
     group.list_actions();
-    redraw
+    (redraw, sound_sub)
 }
 
 fn css_classes(b: &gtk::Button, pressed: bool) -> Vec<&'static str> {
@@ -692,4 +741,20 @@ fn wire_notifications(button: &gtk::Button, count: &gtk::Label, moon: &gtk::Imag
     group.connect_action_state_changed(None, move |_, _, _| s());
     // Listing the actions describes the group and starts the service if it is not running.
     group.list_actions();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn redraw_coalescer_merges_bursts_and_rearms_after_dispatch() {
+        let coalescer = RedrawCoalescer::default();
+        assert!(coalescer.try_schedule());
+        assert!(!coalescer.try_schedule());
+        assert!(!coalescer.try_schedule());
+        coalescer.finish();
+        assert!(coalescer.try_schedule());
+        assert!(!coalescer.try_schedule());
+    }
 }

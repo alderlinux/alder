@@ -6,12 +6,17 @@
 //! has taken it no timer is left (#1459).
 
 use std::cell::Cell;
+use std::future::Future;
+use std::pin::Pin;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gtk4::glib::variant::ToVariant;
 use gtk4::{gio, glib};
 
 const NAME: &str = "org.kde.kglobalaccel";
+/// `SetPresent | NoAutoloading`: the caller says what the keys are, not what KWin remembers.
+pub const SET_PRESENT_NO_AUTOLOAD: u32 = 2 | 4;
 
 /// The pause after the first failure, the second and so on: about five minutes in all.
 const PAUSES: [Duration; 10] = [
@@ -27,22 +32,61 @@ const PAUSES: [Duration; 10] = [
     Duration::from_secs(60),
 ];
 
+type Attempt = Rc<dyn Fn() -> Pin<Box<dyn Future<Output = bool>>>>;
+
+async fn call_kglobalaccel(
+    conn: &gio::DBusConnection,
+    method: &str,
+    args: glib::Variant,
+) -> Result<(), glib::Error> {
+    conn.call_future(
+        Some(NAME),
+        "/kglobalaccel",
+        "org.kde.KGlobalAccel",
+        method,
+        Some(&args),
+        None,
+        gio::DBusCallFlags::NONE,
+        2000,
+    )
+    .await
+    .map(drop)
+}
+
+/// Asynchronously register one action and its key sequences with KWin's `kglobalaccel`
+/// (`doRegister` followed by `setShortcutKeys`), never blocking the GTK main thread (#1485).
+pub async fn register_shortcut(
+    conn: &gio::DBusConnection,
+    ids: [&str; 4],
+    sequences: Vec<(Vec<i32>,)>,
+) -> Result<(), glib::Error> {
+    let ids_vec: Vec<String> = ids.into_iter().map(str::to_owned).collect();
+    call_kglobalaccel(conn, "doRegister", (ids_vec.clone(),).to_variant()).await?;
+    call_kglobalaccel(
+        conn,
+        "setShortcutKeys",
+        (ids_vec, sequences, SET_PRESENT_NO_AUTOLOAD).to_variant(),
+    )
+    .await
+}
+
 /// Call `attempt` until it succeeds, with `pauses` between the tries, for as long as `current`
 /// still says `round`. It gives up after the last pause.
-fn drive(
-    current: Rc<Cell<u64>>,
-    round: u64,
-    pauses: &'static [Duration],
-    attempt: Rc<dyn Fn() -> bool>,
-) {
-    if current.get() != round || attempt() {
+fn drive(current: Rc<Cell<u64>>, round: u64, pauses: &'static [Duration], attempt: Attempt) {
+    if current.get() != round {
         return;
     }
-    let Some((pause, rest)) = pauses.split_first() else {
-        tracing::error!("kglobalaccel did not take a shortcut; it stays unset");
-        return;
-    };
-    glib::timeout_add_local_once(*pause, move || drive(current, round, rest, attempt));
+    let future = attempt();
+    glib::spawn_future_local(async move {
+        if future.await || current.get() != round {
+            return;
+        }
+        let Some((pause, rest)) = pauses.split_first() else {
+            tracing::error!("kglobalaccel did not take a shortcut; it stays unset");
+            return;
+        };
+        glib::timeout_add_local_once(*pause, move || drive(current, round, rest, attempt));
+    });
 }
 
 /// The registration of one process's keys.
@@ -50,20 +94,22 @@ fn drive(
 pub struct Registration {
     /// Which round of tries is current: the timer of an older one does nothing.
     rounds: Rc<Cell<u64>>,
-    attempt: Rc<dyn Fn() -> bool>,
+    attempt: Attempt,
 }
 
 impl Registration {
     /// Register whenever KWin's service appears, for as long as the process lives. `attempt` tells
-    /// KWin everything and is false when KWin did not take it all; it must be safe to repeat.
-    pub fn keep(
-        conn: &gio::DBusConnection,
-        attempt: impl Fn(&gio::DBusConnection) -> bool + 'static,
-    ) -> Self {
+    /// KWin everything asynchronously and resolves to `false` when KWin did not take it all; it
+    /// must be safe to repeat.
+    pub fn keep<F, Fut>(conn: &gio::DBusConnection, attempt: F) -> Self
+    where
+        F: Fn(gio::DBusConnection) -> Fut + 'static,
+        Fut: Future<Output = bool> + 'static,
+    {
         let bus = conn.clone();
         let kept = Self {
             rounds: Rc::default(),
-            attempt: Rc::new(move || attempt(&bus)),
+            attempt: Rc::new(move || Box::pin(attempt(bus.clone()))),
         };
         let appeared = kept.clone();
         let vanished = kept.rounds.clone();
@@ -92,13 +138,16 @@ mod tests {
 
     const SHORT: [Duration; 3] = [Duration::from_millis(1); 3];
 
-    /// An attempt that fails `failures` times, and how often it was called.
-    fn flaky(failures: u32) -> (Rc<Cell<u32>>, Rc<dyn Fn() -> bool>) {
+    /// An async attempt that fails `failures` times, and how often it was called.
+    fn flaky(failures: u32) -> (Rc<Cell<u32>>, Attempt) {
         let calls = Rc::new(Cell::new(0_u32));
         let seen = calls.clone();
-        let attempt = Rc::new(move || {
-            seen.set(seen.get().saturating_add(1));
-            seen.get() > failures
+        let attempt: Attempt = Rc::new(move || {
+            let seen = seen.clone();
+            Box::pin(async move {
+                seen.set(seen.get().saturating_add(1));
+                seen.get() > failures
+            })
         });
         (calls, attempt)
     }
@@ -124,10 +173,20 @@ mod tests {
             run_for(&context, 50);
             assert_eq!(calls.get(), expected, "after {failures} failures");
         }
-        // A newer round (a restart of KWin, or its service gone) silences the older one.
-        let (calls, attempt) = flaky(100);
+        // A newer round (a restart of KWin, or its service gone) silences the older one,
+        // including while an async attempt is still in flight.
+        let calls = Rc::new(Cell::new(0_u32));
+        let seen = calls.clone();
+        let delayed: Attempt = Rc::new(move || {
+            let seen = seen.clone();
+            Box::pin(async move {
+                seen.set(seen.get().saturating_add(1));
+                glib::timeout_future(Duration::from_millis(10)).await;
+                false
+            })
+        });
         let current = Rc::new(Cell::new(1));
-        drive(current.clone(), 1, &SHORT, attempt);
+        drive(current.clone(), 1, &SHORT, delayed);
         current.set(2);
         run_for(&context, 50);
         assert_eq!(calls.get(), 1);

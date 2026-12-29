@@ -834,3 +834,70 @@ fn vc3_frost_has_backdrop() {
         }
     }
 }
+
+/// #1471: when blur is off (software renderer, VMs, or frost disabled), `.fsveil` uses a nearly
+/// opaque backdrop instead of a translucent dim so underlying windows remain obscured and grid
+/// labels keep WCAG AA contrast even over a pure white window.
+#[test]
+fn fsveil_no_blur_fallback_is_opaque_and_legible() {
+    let t = tokens();
+    let white = Rgba {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    };
+    let fs_ink = t.dark.get("ink");
+    let fs_ink_2 = t.dark.get("ink-2");
+    for (mode, p) in [("light", &t.light), ("dark", &t.dark)] {
+        let solid_css = shell_stylesheet(&t, p, false);
+        let rules = css_rules(&solid_css);
+        let fsveil = rules
+            .iter()
+            .find(|(s, _)| s == ".fsveil")
+            .map(|(_, b)| b.as_str())
+            .expect("missing .fsveil");
+        assert!(
+            !fsveil.contains("backdrop-filter"),
+            "{mode} solid: .fsveil must not emit backdrop-filter: {fsveil}"
+        );
+        let expected_rgba = p.get("shadow").faded(0.94);
+        assert!(
+            fsveil.contains(&format!("background: {};", rgba(expected_rgba))),
+            "{mode} solid: unexpected .fsveil background: {fsveil}"
+        );
+        assert!(
+            f32::from(expected_rgba.a) / 255.0 >= 0.90,
+            "{mode} solid: .fsveil alpha too low: {}",
+            expected_rgba.a
+        );
+        // Even over a pure white window behind the grid, both grid ink levels keep >= 4.5:1.
+        let over_white = composite(expected_rgba, white);
+        assert!(
+            contrast(fs_ink, over_white) >= 4.5,
+            "{mode}: fs_ink contrast over white window is {:.2}",
+            contrast(fs_ink, over_white)
+        );
+        assert!(
+            contrast(fs_ink_2, over_white) >= 4.5,
+            "{mode}: fs_ink_2 contrast over white window is {:.2}",
+            contrast(fs_ink_2, over_white)
+        );
+
+        // With blur on, `.fsveil` keeps the 0.58 dimmed veil alongside backdrop blur.
+        let blur_css = shell_stylesheet(&t, p, true);
+        let blur_rules = css_rules(&blur_css);
+        let blur_fsveil = blur_rules
+            .iter()
+            .find(|(s, _)| s == ".fsveil")
+            .map(|(_, b)| b.as_str())
+            .expect("missing .fsveil");
+        assert!(
+            blur_fsveil.contains(&format!(
+                "background: {};",
+                rgba(p.get("shadow").faded(0.58))
+            )),
+            "{mode} blur: unexpected .fsveil background: {blur_fsveil}"
+        );
+    }
+}

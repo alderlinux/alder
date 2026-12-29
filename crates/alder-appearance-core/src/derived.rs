@@ -460,6 +460,8 @@ pub fn key_writes(inputs: &Inputs<'_>) -> Vec<KeyWrite> {
     out.push(kw(Kxkbrc, "Layout", "Use", "true".to_owned()));
     out.push(kw(Kxkbrc, "Layout", "LayoutList", list.join(",")));
     out.push(kw(Kxkbrc, "Layout", "VariantList", variants.join(",")));
+    // KWin ignores `Options` in kxkbrc unless `ResetOldOptions=true` is also set (#1481).
+    out.push(kw(Kxkbrc, "Layout", "ResetOldOptions", "true".to_owned()));
     out.push(kw(
         Kxkbrc,
         "Layout",

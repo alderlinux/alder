@@ -468,7 +468,9 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 .lpanel .lfoot {{ min-height: 44px; padding: 0 18px; border-top: 1px solid @alder-hairline;
   background: @alder-fill-1; color: @alder-ink-2; font-size: {small}px; }}
 
-/* The full-screen grid: white on the dimmed wallpaper. Full-screen blur stays exclusively here. */
+/* The full-screen grid: white on the dimmed wallpaper when blur is on, or a nearly opaque
+   backdrop when blur is off so underlying windows do not bleed through. Full-screen blur
+   stays exclusively here. */
 .fsveil {{ background: {fs_veil}; {backdrop} padding: 72px 0 0 0; color: {fs_ink}; }}
 .fsveil entry.fs-entry {{ min-height: 56px; border-radius: {pill}px; background: {fs_fill};
   box-shadow: inset 0 0 0 1px {fs_edge}; border: none; padding: 0 22px; font-size: {body_lg}px;
@@ -491,7 +493,7 @@ fn launcher(t: &Tokens, p: &Palette, blur: bool) -> String {
 window.alder-bar .tb-btn.pressed {{ background: @alder-fill-2; box-shadow: inset 0 0 0 1px @alder-hairline; }}
 ",
         veil = rgba_alpha(&t.light, "shadow", 0.14),
-        fs_veil = rgba_alpha(p, "shadow", 0.58),
+        fs_veil = rgba_alpha(p, "shadow", if blur { 0.58 } else { 0.94 }),
         cell_w = t.shell("grid-cell-width"),
         // The mock's cell is its height with the padding in it; GTK adds the padding to the minimum.
         cell_min_h = t.shell("grid-cell-height") - 14.0,
