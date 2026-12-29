@@ -31,6 +31,7 @@ impl Commands {
             ("edit.find", "Find", "Ctrl+F"),
             ("edit.replace", "Replace", "Ctrl+H"),
             ("file.quick-open", "Quick open", "Ctrl+P"),
+            ("view.split", "Split view", "Ctrl+Backslash"),
             ("view.focus", "Focus mode", "F11"),
         ] {
             commands.push(
@@ -51,7 +52,13 @@ impl Commands {
         modifiers: gdk::ModifierType,
         tabs: &[Tab],
     ) -> Option<Action> {
-        let chord = alder_ui::keys::to_chord(key, modifiers)?;
+        let chord = alder_ui::keys::to_chord(key, modifiers).or_else(|| {
+            use gdk::ModifierType as M;
+            let mods = modifiers & (M::CONTROL_MASK | M::ALT_MASK | M::SHIFT_MASK | M::SUPER_MASK);
+            (key == gdk::Key::backslash && mods == M::CONTROL_MASK)
+                .then(|| Chord::parse("Ctrl+Backslash").ok())
+                .flatten()
+        })?;
         let id = self
             .keys
             .resolve(std::slice::from_ref(&self.context), &chord)?;
@@ -64,6 +71,7 @@ impl Commands {
         match id {
             "file.quick-open" => Some(Action::QuickOpen),
             "file.open" => Some(Action::Open),
+            "view.split" => current.map(|_| Action::Document(Event::SplitToggle)),
             "view.focus" => current.map(|_| Action::Focus),
             "edit.find" => current.map(|_| Action::Find),
             "edit.replace" => current.map(|_| Action::Replace),
@@ -117,6 +125,7 @@ mod tests {
             assert_eq!(row.keys, chord.keycaps().unwrap());
             let parts: Vec<_> = row.keys.iter().map(|k| k.as_str()).collect();
             let (key, mods) = match parts.as_slice() {
+                ["Ctrl", "Backslash"] => (Key::backslash, M::CONTROL_MASK),
                 ["Ctrl", key] => (Key::from_name(*key).unwrap(), M::CONTROL_MASK),
                 ["F11"] => (Key::F11, M::empty()),
                 _ => panic!("unhandled binding: {parts:?}"),
@@ -176,7 +185,12 @@ mod tests {
             panic!("no tabs")
         };
         let ctrl = M::CONTROL_MASK;
-        assert_eq!(commands.keys.palette().unwrap().len(), 9);
+        assert_eq!(commands.keys.palette().unwrap().len(), 10);
+        assert_eq!(
+            commands.resolve(Key::backslash, ctrl, &tabs),
+            Some(Action::Document(Event::SplitToggle))
+        );
+        assert_eq!(commands.resolve(Key::backslash, ctrl, &[]), None);
         for modifiers in [M::empty(), M::LOCK_MASK] {
             assert_eq!(
                 commands.resolve(Key::F11, modifiers, &tabs),

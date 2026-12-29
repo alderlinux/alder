@@ -92,7 +92,8 @@ impl Controller {
     }
 
     fn cancel_idle_timer(&self) {
-        if let Some(source) = self.idle_source.borrow_mut().take() {
+        let source = self.idle_source.borrow_mut().take();
+        if let Some(source) = source {
             source.remove();
         }
     }

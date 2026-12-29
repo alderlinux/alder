@@ -434,3 +434,308 @@ fn exec_demultiplexes_and_returns_the_exit_code() {
     assert_eq!(out.exit_code, 3);
     assert_eq!(chunks.len(), 2);
 }
+
+#[test]
+fn images_fixture_distinguishes_missing_null_zero_and_positive_size() {
+    // Recorded Podman 5.7.0 fixture has a positive Size.
+    let recorded = String::from_utf8(fixture("images.json")).unwrap();
+    let mut r = base();
+    r.push(route("GET", "/images/json", recorded.clone().into_bytes()));
+    let (sock, _) = serve(r);
+    let c = Client::connect(&sock).unwrap();
+    let imgs = c.list_images().unwrap();
+    assert_eq!(imgs.len(), 1);
+    assert_eq!(imgs[0].size, Some(16_174_700));
+    assert_eq!(
+        groves_backend::engine::image_sizes_of(&imgs),
+        vec![(imgs[0].id.clone(), 16_174_700)]
+    );
+
+    // Build compatible fixture entries covering omitted Size, explicit null, explicit 0, positive.
+    let mut entry: serde_json::Value =
+        serde_json::from_str::<Vec<serde_json::Value>>(&recorded).unwrap()[0].clone();
+    let mut omitted = entry.clone();
+    omitted["Id"] = serde_json::json!("img-omitted");
+    omitted.as_object_mut().unwrap().remove("Size");
+
+    let mut null_size = entry.clone();
+    null_size["Id"] = serde_json::json!("img-null");
+    null_size["Size"] = serde_json::Value::Null;
+
+    let mut zero_size = entry.clone();
+    zero_size["Id"] = serde_json::json!("img-zero");
+    zero_size["Size"] = serde_json::json!(0);
+
+    entry["Id"] = serde_json::json!("img-pos");
+    entry["Size"] = serde_json::json!(2048);
+
+    let body = serde_json::to_vec(&vec![omitted, null_size, zero_size, entry]).unwrap();
+    let mut r = base();
+    r.push(route("GET", "/images/json", body));
+    let (sock, _) = serve(r);
+    let c = Client::connect(&sock).unwrap();
+    let imgs = c.list_images().unwrap();
+    assert_eq!(imgs[0].size, None);
+    assert_eq!(imgs[1].size, None);
+    assert_eq!(imgs[2].size, Some(0));
+    assert_eq!(imgs[3].size, Some(2048));
+    assert_eq!(
+        groves_backend::engine::image_sizes_of(&imgs),
+        vec![("img-zero".into(), 0), ("img-pos".into(), 2048)]
+    );
+}
+
+#[test]
+fn explicit_folder_entry_verifies_mounts_and_probes_real_namespace() {
+    use groves_backend::engine::{Exec, Paths};
+    use groves_core::definition::{LABEL_ID, LABEL_MANAGER, MANAGER_DISTROBOX};
+    use groves_core::entry::{EntryRefusal, FolderError};
+    use groves_core::jobs::Pin;
+    use groves_kernel::GroveName;
+    use std::process::Command;
+
+    let temp = tempfile::tempdir().unwrap();
+    let host_home = temp.path().join("home");
+    let grove_home = host_home.join("Groves/work");
+    let other_grove = host_home.join("Groves/other");
+    let shared_projects = host_home.join("Projects");
+    let special_dir = grove_home.join("my dir/café 日本語");
+    let projects_mounted = grove_home.join("Projects");
+    let project_sub = projects_mounted.join("alder");
+    let regular_file = grove_home.join("README.md");
+    std::fs::create_dir_all(&special_dir).unwrap();
+    std::fs::create_dir_all(&other_grove).unwrap();
+    std::fs::create_dir_all(&shared_projects).unwrap();
+    std::fs::create_dir_all(&project_sub).unwrap();
+    std::fs::write(&regular_file, "hi").unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&other_grove, grove_home.join("escape-link")).unwrap();
+        std::os::unix::fs::symlink(&special_dir, grove_home.join("in-scope-link")).unwrap();
+    }
+
+    let gid = "0123456789abcdef0123456789abcdef";
+    let cid = "c9399125cedeeadaffe5715ad3cf0af8bfc8ea8963950ea61529ab56ab35a3a0";
+    let pin = Pin {
+        grove: Some(gid.to_owned()),
+        container: cid.to_owned(),
+    };
+    let grove = GroveName::parse("work").unwrap();
+
+    let inspect_json = serde_json::json!({
+        "Id": cid,
+        "Name": "work",
+        "Mounts": [
+            {
+                "Type": "bind",
+                "Source": grove_home.to_str().unwrap(),
+                "Destination": grove_home.to_str().unwrap(),
+                "RW": true
+            },
+            {
+                "Type": "bind",
+                "Source": shared_projects.to_str().unwrap(),
+                "Destination": projects_mounted.to_str().unwrap(),
+                "RW": true
+            }
+        ],
+        "Config": {
+            "Env": [format!("HOME={}", grove_home.to_str().unwrap())],
+            "Labels": {
+                LABEL_MANAGER: MANAGER_DISTROBOX,
+                LABEL_ID: gid
+            }
+        }
+    });
+    let inspect_body = serde_json::to_vec(&inspect_json).unwrap();
+    let version_body = fixture("version.json");
+
+    // Fake Podman socket that executes real /bin/sh for exec probes and returns real exit codes.
+    let sock = temp.path().join("podman.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    type LastExec = Option<(Vec<u8>, i64)>;
+    let last_exec: Arc<Mutex<LastExec>> = Arc::new(Mutex::new(None));
+    let last_exec_srv = Arc::clone(&last_exec);
+    let cid_owned = cid.to_owned();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            if reader.read_line(&mut first).is_err() || first.is_empty() {
+                continue;
+            }
+            let mut len = 0usize;
+            loop {
+                let mut h = String::new();
+                reader.read_line(&mut h).unwrap();
+                if h.trim().is_empty() {
+                    break;
+                }
+                if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
+                    len = v.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0u8; len];
+            reader.read_exact(&mut body).unwrap();
+            let mut parts = first.split_whitespace();
+            let method = parts.next().unwrap_or("");
+            let target = parts.next().unwrap_or("");
+
+            let send = |s: &mut std::os::unix::net::UnixStream, status: u16, resp: &[u8]| {
+                write!(
+                    s,
+                    "HTTP/1.1 {status} OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    resp.len()
+                )
+                .unwrap();
+                s.write_all(resp).unwrap();
+            };
+
+            if method == "GET" && target.contains("/version") {
+                send(&mut stream, 200, &version_body);
+            } else if method == "GET" && target.contains(&format!("/containers/{cid_owned}/json")) {
+                send(&mut stream, 200, &inspect_body);
+            } else if method == "POST" && target.contains(&format!("/containers/{cid_owned}/exec"))
+            {
+                let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                let cmd: Vec<String> = v["Cmd"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| x.as_str().unwrap().to_owned())
+                    .collect();
+                let out = Command::new(&cmd[0]).args(&cmd[1..]).output().unwrap();
+                let code = i64::from(out.status.code().unwrap_or(1));
+                *last_exec_srv.lock().unwrap() = Some((out.stdout, code));
+                send(&mut stream, 200, br#"{"Id":"exec-1"}"#);
+            } else if method == "POST" && target.contains("/exec/exec-1/start") {
+                let (stdout, _) = last_exec_srv.lock().unwrap().clone().unwrap();
+                let mut frames = Vec::new();
+                if !stdout.is_empty() {
+                    frames.push(1u8);
+                    frames.extend_from_slice(&[0, 0, 0]);
+                    frames.extend_from_slice(&u32::try_from(stdout.len()).unwrap().to_be_bytes());
+                    frames.extend_from_slice(&stdout);
+                }
+                send(&mut stream, 200, &frames);
+            } else if method == "GET" && target.contains("/exec/exec-1/json") {
+                let (_, code) = last_exec_srv.lock().unwrap().clone().unwrap();
+                let resp = format!(r#"{{"ExitCode":{code},"Running":false}}"#);
+                send(&mut stream, 200, resp.as_bytes());
+            } else {
+                send(&mut stream, 404, &fixture("error-404.json"));
+            }
+        }
+    });
+
+    let paths = Paths {
+        data_dir: temp.path().join("data"),
+        host_data_dir: temp.path().join("data"),
+        config_dir: temp.path().join("config"),
+        home: host_home.clone(),
+    };
+    let exec = Exec::connect(&paths, Some(sock)).unwrap();
+
+    // 1. Successful entry with spaces & non-ASCII directory name.
+    let ok = exec
+        .resolve_spec(&pin, &grove, Some(&special_dir), None)
+        .unwrap();
+    assert_eq!(
+        ok.spec.working_dir.as_deref(),
+        Some(special_dir.to_str().unwrap())
+    );
+    assert_eq!(ok.notice, None);
+
+    // 2. Shared Projects overlay path succeeds inside the grove.
+    let proj = exec
+        .resolve_spec(&pin, &grove, Some(&project_sub), None)
+        .unwrap();
+    assert_eq!(
+        proj.spec.working_dir.as_deref(),
+        Some(project_sub.to_str().unwrap())
+    );
+    assert_eq!(proj.notice, None);
+
+    // 3. Absent in-scope folder falls back strictly within the SAME grove with a visible notice.
+    let missing = grove_home.join("does not exist/café");
+    let fb = exec
+        .resolve_spec(&pin, &grove, Some(&missing), None)
+        .unwrap();
+    assert_eq!(
+        fb.spec.working_dir.as_deref(),
+        Some(grove_home.to_str().unwrap())
+    );
+    let notice = fb.notice.expect("visible fallback notice");
+    assert!(notice.contains("work"), "{notice}");
+    assert!(notice.contains("does not exist/café"), "{notice}");
+
+    // 4. Stale / replaced container ID -> refused (never opens host or different container).
+    let stale_pin = Pin {
+        grove: Some(gid.to_owned()),
+        container: "b".repeat(64),
+    };
+    assert_eq!(
+        exec.resolve_spec(&stale_pin, &grove, Some(&special_dir), None)
+            .unwrap_err(),
+        EntryRefusal::UnverifiableIdentity
+    );
+
+    // 5. Out-of-scope paths (another grove, host home, /etc) -> refused.
+    assert_eq!(
+        exec.resolve_spec(&pin, &grove, Some(&other_grove), None)
+            .unwrap_err(),
+        EntryRefusal::OutOfScope
+    );
+    assert_eq!(
+        exec.resolve_spec(&pin, &grove, Some(&host_home), None)
+            .unwrap_err(),
+        EntryRefusal::OutOfScope
+    );
+
+    // 6. Traversal and relative paths -> refused.
+    assert_eq!(
+        exec.resolve_spec(&pin, &grove, Some(std::path::Path::new("relative")), None)
+            .unwrap_err(),
+        EntryRefusal::InvalidFolder(FolderError::NotAbsolute)
+    );
+    assert_eq!(
+        exec.resolve_spec(&pin, &grove, Some(&grove_home.join("../other")), None)
+            .unwrap_err(),
+        EntryRefusal::InvalidFolder(FolderError::Traversal)
+    );
+
+    // 7. Non-directory file -> refused (not treated as missing).
+    assert_eq!(
+        exec.resolve_spec(&pin, &grove, Some(&regular_file), None)
+            .unwrap_err(),
+        EntryRefusal::NotDirectory
+    );
+
+    // 8. Symlink escape outside verified home -> refused; in-scope symlink resolves canonically.
+    #[cfg(unix)]
+    {
+        assert_eq!(
+            exec.resolve_spec(&pin, &grove, Some(&grove_home.join("escape-link")), None)
+                .unwrap_err(),
+            EntryRefusal::LinkEscape
+        );
+        assert_eq!(
+            exec.resolve_spec(
+                &pin,
+                &grove,
+                Some(&grove_home.join("escape-link/missing")),
+                None
+            )
+            .unwrap_err(),
+            EntryRefusal::LinkEscape
+        );
+        let in_scope = exec
+            .resolve_spec(&pin, &grove, Some(&grove_home.join("in-scope-link")), None)
+            .unwrap();
+        assert_eq!(
+            in_scope.spec.working_dir.as_deref(),
+            Some(special_dir.to_str().unwrap())
+        );
+    }
+}

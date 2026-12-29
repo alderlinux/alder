@@ -628,6 +628,10 @@ impl Job {
     fn prepare<F: Tree + Volumes>(&mut self, fs: &F, request: &Request, now: Timestamp) -> Pumped {
         match open(fs, request) {
             Ok(machine) => {
+                if self.control.cancel.load(Ordering::Relaxed) {
+                    self.finish(Phase::Cancelled, now);
+                    return Pumped::Over;
+                }
                 self.steps_left = budget_of(&machine);
                 self.snapshot.progress = machine.progress();
                 self.snapshot.source_label = source_label(fs, request);

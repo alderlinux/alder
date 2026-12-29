@@ -3,8 +3,14 @@
 mod apps;
 pub use apps::{after_stop, after_stop_target, apps_groves_down, apps_rust_open};
 mod charts;
+mod memory;
+pub use memory::memory_building;
+mod processes;
+pub use processes::{all_processes, all_processes_selected};
 mod processor;
 pub use processor::processor_building;
+mod startup;
+pub use startup::{startup_apps, startup_apps_fake, startup_apps_state};
 mod port;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -185,6 +191,21 @@ pub fn named(name: &str) -> Option<State> {
             ..State::default()
         });
     }
+    if name == "startup-apps" {
+        return Some(State {
+            readings: Some(startup_apps()?),
+            startup: startup_apps_state(),
+            ..State::default()
+        });
+    }
+    if name == "all-processes" {
+        return Some(State {
+            readings: Some(all_processes()?),
+            process_mode: crate::processes::Mode::AllProcesses,
+            selected_process: Some(all_processes_selected()),
+            ..State::default()
+        });
+    }
     let readings = match name {
         "loading" => {
             return Some(State {
@@ -204,6 +225,7 @@ pub fn named(name: &str) -> Option<State> {
         "apps-rust-open" => apps_rust_open()?,
         "apps-groves-down" => apps_groves_down()?,
         "processor-building" => processor_building()?,
+        "memory-building" => memory_building()?,
         "overview-building" => overview_building()?,
         "overview-quiet" => overview_quiet()?,
         "overview-no-groves" => {
@@ -280,6 +302,7 @@ fn sample(building: bool) -> Option<Readings> {
     ]);
     Some(Readings {
         details: Default::default(),
+        owner_names: Default::default(),
         folders: Default::default(),
         viewer: None,
         tasks: BTreeMap::new(),
@@ -317,6 +340,7 @@ fn sample(building: bool) -> Option<Readings> {
             zram: None,
             pressure: None,
         },
+        memory_minute: Default::default(),
         graphics: Some(Graphics {
             name: Text::new("Radeon 890M"),
             busy: Permille::new(if building { 120 } else { 40 }).ok()?,
@@ -356,16 +380,8 @@ fn sample(building: bool) -> Option<Readings> {
             level: Permille::new(820).ok()?,
             left: Some(Millis(if building { 6_600_000 } else { 22_200_000 })),
         }),
-        draw: Some(if building {
-            Draw {
-                power: Milliwatts::new(31_000),
-                display: Text::new("31 W"),
-            }
-        } else {
-            Draw {
-                power: Milliwatts::new(9_000),
-                display: Text::new("9 W"),
-            }
+        draw: Some(Draw {
+            power: Milliwatts::new(if building { 31_000 } else { 9_000 }),
         }),
         release: Some(Text::new("Alder 26.12.1")),
         startup_apps: Some(6),

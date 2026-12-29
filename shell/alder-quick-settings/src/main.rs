@@ -40,7 +40,8 @@ fn main() -> glib::ExitCode {
         *p.borrow_mut() = Some(panel);
     });
     app.connect_activate(move |_| {
-        if let Some(p) = panel.borrow().as_ref() {
+        let p = panel.borrow().clone();
+        if let Some(p) = p {
             p.toggle();
         }
     });

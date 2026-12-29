@@ -963,10 +963,12 @@ impl<M: Mailbox> Host<M> {
             Outcome::Disk { container_id, rw } => {
                 roster::note_disk(&mut self.groves, &container_id, rw);
             }
-            Outcome::Updates(id, n) => {
-                if let Some(g) = self.groves.iter_mut().find(|g| g.def.id == id) {
-                    g.updates = n.map(|n| (n, now));
-                }
+            Outcome::Updates {
+                id,
+                container_id,
+                updates,
+            } => {
+                roster::note_updates(&mut self.groves, &id, &container_id, updates, now);
             }
             Outcome::Started(id, result) => {
                 self.pending = self.pending.saturating_sub(1);

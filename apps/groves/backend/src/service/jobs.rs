@@ -180,10 +180,21 @@ pub fn stop(engine: Arc<Engine>, sink: impl Sink, name: String) {
 }
 
 /// Update a grove's packages, starting it first when it was stopped.
-pub fn update(engine: Arc<Engine>, sink: impl Sink, id: GroveId, name: String, start_first: bool) {
+pub fn update(
+    engine: Arc<Engine>,
+    sink: impl Sink,
+    id: GroveId,
+    name: String,
+    container_id: Option<String>,
+    start_first: bool,
+) {
     spawn(move || {
         let began = std::time::Instant::now();
-        if start_first && let Err(e) = engine.start(&name) {
+        let target = container_id
+            .as_deref()
+            .filter(|cid| !cid.is_empty())
+            .unwrap_or(&name);
+        if start_first && let Err(e) = engine.start(target) {
             sink.emit(Outcome::UpdateDone(id, Err(e.to_string()), began.elapsed()));
             return;
         }
@@ -192,12 +203,22 @@ pub fn update(engine: Arc<Engine>, sink: impl Sink, id: GroveId, name: String, s
         let s2 = sink.clone();
         let i2 = id.clone();
         let result = engine.update(
-            &name,
+            target,
             &mut move |a, b| s.emit(Outcome::Progress(i.clone(), a, b)),
             &mut move |text| s2.emit(Outcome::UpdateLog(i2.clone(), text.to_owned())),
         );
-        let still = engine.check_updates(&name).ok().flatten();
-        sink.emit(Outcome::Updates(id.clone(), still));
+        let checked_cid = container_id
+            .filter(|cid| !cid.is_empty())
+            .or_else(|| engine.inspect(&name).ok().map(|i| i.id))
+            .filter(|cid| !cid.is_empty());
+        if let Some(cid) = checked_cid {
+            let still = engine.check_updates(&cid).ok().flatten();
+            sink.emit(Outcome::Updates {
+                id: id.clone(),
+                container_id: cid,
+                updates: still,
+            });
+        }
         sink.emit(Outcome::UpdateDone(
             id,
             result.map_err(|e| e.to_string()),
@@ -215,11 +236,18 @@ pub fn stop_after_update(engine: Arc<Engine>, name: String) {
     });
 }
 
-/// Ask a running grove how many updates it has.
-pub fn check_updates(engine: Arc<Engine>, sink: impl Sink, id: GroveId, name: String) {
+/// Ask a running grove's pinned container how many updates it has (#1020).
+pub fn check_updates(engine: Arc<Engine>, sink: impl Sink, id: GroveId, container_id: String) {
+    if container_id.is_empty() {
+        return;
+    }
     spawn(move || {
-        if let Ok(n) = engine.check_updates(&name) {
-            sink.emit(Outcome::Updates(id, n));
+        if let Ok(n) = engine.check_updates(&container_id) {
+            sink.emit(Outcome::Updates {
+                id,
+                container_id,
+                updates: n,
+            });
         }
     });
 }

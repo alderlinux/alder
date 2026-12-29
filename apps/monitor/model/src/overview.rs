@@ -30,6 +30,8 @@ pub struct OverviewView {
     pub processor: ProcessorCard,
     /// Processor detail from the same tick and scope partition.
     pub cpu_page: Result<crate::processor::ProcessorPage, ViewError>,
+    /// Memory detail from the same tick and scope partition (14f).
+    pub memory_page: Result<crate::memory::MemoryPage, ViewError>,
     /// The Network page (14i).
     pub network_page: Result<crate::network::NetworkPage, ViewError>,
     /// The Storage page (14h).
@@ -42,6 +44,8 @@ pub struct OverviewView {
     pub network: Option<NetworkCard>,
     /// Full Apps & groves account, from the same partition as the six busiest groups.
     pub apps: Option<crate::apps::Apps>,
+    /// Flat sortable process table from the exact same snapshot and partition (`14m`).
+    pub processes: Option<crate::processes::AllProcesses>,
     /// Ranked groups, or the reason process attribution failed.
     pub consumers: Result<Consumers, ProcError>,
     /// Running groves, then inactive ones without usage, independent of the six-row cut.
@@ -324,12 +328,14 @@ pub(crate) fn with_accounts(r: &Readings, accounts: Accounts) -> OverviewView {
         ],
         processor,
         cpu_page: r.cpu_page(),
+        memory_page: r.memory_page(&accounts),
         network_page: r.network_page(&accounts),
         storage_page: r.storage_page(&accounts),
         memory,
         graphics,
         network,
         apps: crate::apps::Apps::new(r, &accounts),
+        processes: crate::processes::AllProcesses::new(r, &accounts),
         consumers: r.consumers(&accounts),
         groves: r.grove_views(&accounts),
         grove_empty: r.groves.empty(),
@@ -341,7 +347,7 @@ pub(crate) fn with_accounts(r: &Readings, accounts: Accounts) -> OverviewView {
             temperature: cpu.temperature,
             battery: r.battery.map(|b| BatteryView {
                 level: percent(b.level),
-                draw: r.draw.clone(),
+                draw: r.draw,
                 left: b.left.map(compact),
             }),
         },
@@ -525,10 +531,9 @@ impl Readings {
             performance.push(row("net", "network", "Network", tail(n.down))?);
         }
         if self.draw.is_some() || self.battery.is_some() {
-            let draw = self
-                .draw
-                .as_ref()
-                .map_or(Trailing::None, |d| Trailing::Text(d.display.clone()));
+            let draw = self.draw.map_or(Trailing::None, |d| {
+                Trailing::Text(Text::new(d.text().to_string()))
+            });
             performance.push(row("power", "battery-medium", "Power", draw)?);
         }
         let startup = row(

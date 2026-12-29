@@ -118,7 +118,8 @@ impl PaletteHost {
 
     /// Hides the palette if it is open.
     pub fn close(&self) {
-        if let Some(layer) = self.scrim.borrow_mut().take() {
+        let layer = self.scrim.borrow_mut().take();
+        if let Some(layer) = layer {
             self.overlay.remove_overlay(&layer);
         }
     }

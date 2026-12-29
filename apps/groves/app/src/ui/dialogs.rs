@@ -356,6 +356,7 @@ fn distribution_card(distro: &Distro) -> gtk::CheckButton {
 
 fn distribution_picker(
     choice: &Rc<RefCell<usize>>,
+    initial_name: &str,
     name_row: &gtk::Entry,
     other_row: &adw::EntryRow,
     selected_image: &gtk::Label,
@@ -399,7 +400,7 @@ fn distribution_picker(
         check.set_group(Some(&other));
         if n == initial {
             check.set_active(true);
-            name_row.set_text(d.suggested);
+            name_row.set_text(initial_name);
             selected_image.set_label(d.image);
             selected = Some(check.clone());
         }
@@ -470,13 +471,119 @@ fn keep_validation_visible(
     }
 }
 
+/// Optional pre-fill for Groves' New grove sheet (#1085).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewGrovePrefill {
+    /// Curated distribution index (`0..CURATED.len()`).
+    pub preset: Option<usize>,
+    /// Optional validated suggested grove name (e.g. `"work"` from Terminal 16g).
+    pub suggested_name: Option<GroveName>,
+}
+
+impl NewGrovePrefill {
+    /// Pre-fill from an in-app starter button or plain "New grove".
+    #[must_use]
+    pub const fn from_preset(preset: Option<usize>) -> Self {
+        Self {
+            preset,
+            suggested_name: None,
+        }
+    }
+
+    /// Pre-fill from a validated [`alder_apps::door::NewGroveDraft`] handoff.
+    #[must_use]
+    pub fn from_draft(draft: &alder_apps::door::NewGroveDraft) -> Self {
+        Self {
+            preset: Some(draft.distro.curated_index()),
+            suggested_name: draft.suggested_name.clone(),
+        }
+    }
+}
+
+/// Initial state of the New grove sheet decided purely inside Groves from the pre-fill and the
+/// live roster (confirmation, collision detection, and default selection stay inside Groves).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NewGroveInitial {
+    pub distro_index: usize,
+    pub name: String,
+    pub default_for_tabs: bool,
+    pub problem: String,
+    pub can_create: bool,
+}
+
+/// Validate the current New grove sheet fields against the existing grove names.
+pub(crate) fn validate_new_grove_inputs(
+    name_text: &str,
+    choice_idx: usize,
+    custom_image: &str,
+    taken: &[String],
+) -> (String, Option<(GroveName, ImageRef)>) {
+    let name = GroveName::parse(name_text);
+    let image_text = match CURATED.get(choice_idx) {
+        Some(d) => d.image.to_owned(),
+        None => custom_image.trim().to_owned(),
+    };
+    let image = ImageRef::parse(&image_text);
+    let mut problem = String::new();
+    match (&name, &image) {
+        (Err(e), _) => problem = format!("The name: {e}."),
+        (Ok(n), _) if taken.iter().any(|t| t == n.as_str()) => {
+            problem = format!("There is already a grove called {n}.");
+        }
+        (_, Err(e)) => problem = format!("The image: {e}."),
+        _ => {}
+    }
+    if name_text.is_empty() {
+        problem.clear();
+    }
+    let ok = problem.is_empty() && !name_text.is_empty();
+    let validated = if ok { name.ok().zip(image.ok()) } else { None };
+    (problem, validated)
+}
+
+/// Resolve initial distribution selection, suggested name, default-for-tabs switch, and
+/// collision state for the New grove sheet.
+pub(crate) fn initial_new_grove_state(
+    prefill: &NewGrovePrefill,
+    taken: &[String],
+    has_default: bool,
+) -> NewGroveInitial {
+    let distro_index = prefill.preset.filter(|&i| i < CURATED.len()).unwrap_or(0);
+    let name = prefill.suggested_name.as_ref().map_or_else(
+        || CURATED[distro_index].suggested.to_owned(),
+        |n| n.as_str().to_owned(),
+    );
+    // Only pre-select "Make it the default for new terminal tabs" when no grove and no default
+    // exist yet; never steal an existing default.
+    let default_for_tabs = taken.is_empty() && !has_default;
+    let (problem, validated) = validate_new_grove_inputs(&name, distro_index, "", taken);
+    NewGroveInitial {
+        distro_index,
+        name,
+        default_for_tabs,
+        problem,
+        can_create: validated.is_some(),
+    }
+}
+
 /// New grove: one dialog, three parts: a distribution, a name, four options.
-pub fn new_grove(tx: &Sender<Msg>, preset: Option<usize>, taken: Vec<String>) {
-    let dialog = new_grove_sheet(tx.clone(), preset, taken);
+pub fn new_grove(
+    tx: &Sender<Msg>,
+    prefill: NewGrovePrefill,
+    taken: Vec<String>,
+    has_default: bool,
+) {
+    let dialog = new_grove_sheet(tx.clone(), prefill, taken, has_default);
     dialog.present(parent().as_ref());
 }
 
-fn new_grove_sheet(tx: Sender<Msg>, preset: Option<usize>, taken: Vec<String>) -> adw::Dialog {
+fn new_grove_sheet(
+    tx: Sender<Msg>,
+    prefill: NewGrovePrefill,
+    taken: Vec<String>,
+    has_default: bool,
+) -> adw::Dialog {
+    let initial = initial_new_grove_state(&prefill, &taken, has_default);
     let dialog = adw::Dialog::builder()
         .title("New grove")
         .content_width(760)
@@ -499,7 +606,7 @@ fn new_grove_sheet(tx: Sender<Msg>, preset: Option<usize>, taken: Vec<String>) -
     body.append(&intro);
 
     // 1. Distribution.
-    let choice: Rc<RefCell<usize>> = Rc::new(RefCell::new(preset.unwrap_or(0)));
+    let choice: Rc<RefCell<usize>> = Rc::new(RefCell::new(initial.distro_index));
     let name_row = gtk::Entry::builder().width_request(260).build();
     let other_row = adw::EntryRow::builder()
         .title("Image, for example docker.io/library/debian:13")
@@ -517,7 +624,13 @@ fn new_grove_sheet(tx: Sender<Msg>, preset: Option<usize>, taken: Vec<String>) -
     selected_image.add_css_class("mono");
     selected_image.add_css_class("groves-mono");
     selected_image.add_css_class("groves-muted");
-    let (distros, selected) = distribution_picker(&choice, &name_row, &other_row, &selected_image);
+    let (distros, selected) = distribution_picker(
+        &choice,
+        &initial.name,
+        &name_row,
+        &other_row,
+        &selected_image,
+    );
     body.append(&distros);
 
     // 2. Name.
@@ -564,7 +677,7 @@ fn new_grove_sheet(tx: Sender<Msg>, preset: Option<usize>, taken: Vec<String>) -
         .build();
     let default = adw::SwitchRow::builder()
         .title("Make it the default for new terminal tabs")
-        .active(false)
+        .active(initial.default_for_tabs)
         .build();
     default.add_css_class("groves-default-tabs");
     let limit = adw::SwitchRow::builder()
@@ -646,32 +759,17 @@ fn new_grove_sheet(tx: Sender<Msg>, preset: Option<usize>, taken: Vec<String>) -
             let error = error.upgrade()?;
             let create = create.upgrade()?;
             let name_text = name_row.text().to_string();
-            let name = GroveName::parse(&name_text);
             let idx = *choice.borrow();
-            let image_text = match CURATED.get(idx) {
-                Some(d) => d.image.to_owned(),
-                None => other.text().trim().to_owned(),
-            };
-            let image = ImageRef::parse(&image_text);
-            let mut problem = String::new();
-            match (&name, &image) {
-                (Err(e), _) => problem = format!("The name: {e}."),
-                (Ok(n), _) if taken.iter().any(|t| t == n.as_str()) => {
-                    problem = format!("There is already a grove called {n}.")
-                }
-                (_, Err(e)) => problem = format!("The image: {e}."),
-                _ => {}
-            }
-            if name_text.is_empty() {
-                problem.clear();
-            }
+            let custom_text = other.text().to_string();
+            let (problem, validated) =
+                validate_new_grove_inputs(&name_text, idx, &custom_text, &taken);
             error.set_label(&problem);
             error.set_visible(!problem.is_empty());
-            let ok = problem.is_empty() && !name_text.is_empty();
+            let ok = validated.is_some();
             create.set_sensitive(ok);
             if let Some(home) = own_home.upgrade() {
-                match &name {
-                    Ok(n) if ok && home.is_active() => {
+                match &validated {
+                    Some((n, _)) if home.is_active() => {
                         let name = glib::markup_escape_text(n.as_str());
                         home.set_subtitle(&format!(
                             "<tt>~/Groves/{name}</tt>, kept apart from your home"
@@ -681,7 +779,7 @@ fn new_grove_sheet(tx: Sender<Msg>, preset: Option<usize>, taken: Vec<String>) -
                     _ => home.set_subtitle("Shares your home on this computer"),
                 }
             }
-            if ok { name.ok().zip(image.ok()) } else { None }
+            validated
         }
     };
     let validate = Rc::new(validate);
@@ -942,11 +1040,67 @@ mod tests {
     }
 
     #[test]
+    fn first_run_handoff_prefill_handles_distros_default_and_work_collision() {
+        use alder_apps::door::{NewGroveDraft, StarterDistro};
+
+        // First run (no existing groves): Fedora + "work" selects Fedora, enables Create, and
+        // marks it default for new terminal tabs.
+        let draft =
+            NewGroveDraft::new(StarterDistro::Fedora).with_name(GroveName::parse("work").unwrap());
+        let first = initial_new_grove_state(&NewGrovePrefill::from_draft(&draft), &[], false);
+        assert_eq!(CURATED[first.distro_index].title, "Fedora 45");
+        assert_eq!(first.name, "work");
+        assert!(first.default_for_tabs);
+        assert!(first.can_create);
+        assert!(first.problem.is_empty());
+
+        // Existing "work" grove collision: pre-fills "work" but blocks Create with a clear error,
+        // and never steals default selection.
+        let collision = initial_new_grove_state(
+            &NewGrovePrefill::from_draft(&draft),
+            &["work".to_owned()],
+            true,
+        );
+        assert_eq!(CURATED[collision.distro_index].title, "Fedora 45");
+        assert_eq!(collision.name, "work");
+        assert!(!collision.can_create);
+        assert_eq!(collision.problem, "There is already a grove called work.");
+        assert!(!collision.default_for_tabs);
+
+        // Existing other grove without collision: allows Create but does not steal default.
+        let second = initial_new_grove_state(
+            &NewGrovePrefill::from_draft(&draft),
+            &["rust".to_owned()],
+            true,
+        );
+        assert!(second.can_create);
+        assert!(!second.default_for_tabs);
+
+        // Arch without suggested name falls back to Arch's curated suggestion ("sandbox").
+        let arch = initial_new_grove_state(
+            &NewGrovePrefill::from_draft(&NewGroveDraft::new(StarterDistro::Arch)),
+            &[],
+            false,
+        );
+        assert_eq!(CURATED[arch.distro_index].title, "Arch Linux");
+        assert_eq!(arch.name, "sandbox");
+
+        // Out-of-range preset clamps safely to 0 (Ubuntu).
+        let clamped = initial_new_grove_state(&NewGrovePrefill::from_preset(Some(99)), &[], false);
+        assert_eq!(clamped.distro_index, 0);
+    }
+
+    #[test]
     #[ignore = "requires a disposable GTK display with GTK_A11Y=test"]
     fn distribution_radios_keep_identity_name_and_custom_validation() {
         adw::init().unwrap();
         let (tx, _rx) = crate::ui::channel::channel();
-        let sheet = new_grove_sheet(tx, Some(1), vec!["work".into()]);
+        let sheet = new_grove_sheet(
+            tx,
+            NewGrovePrefill::from_preset(Some(1)),
+            vec!["work".into()],
+            false,
+        );
         let root = sheet.child().unwrap();
         let create = sheet.default_widget().unwrap();
         let radios = descendants::<gtk::CheckButton>(&root);
@@ -1055,7 +1209,12 @@ mod tests {
             .resizable(false)
             .build();
         let (tx, _rx) = crate::ui::channel::channel();
-        let sheet = new_grove_sheet(tx, Some(1), vec!["work".into()]);
+        let sheet = new_grove_sheet(
+            tx,
+            NewGrovePrefill::from_preset(Some(1)),
+            vec!["work".into()],
+            false,
+        );
         let root = sheet.child().unwrap();
         let view = &descendants::<gtk::Viewport>(&root)[0];
         let name = &descendants::<gtk::Entry>(&root)[0];

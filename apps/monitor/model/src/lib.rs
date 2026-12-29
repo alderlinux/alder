@@ -11,11 +11,14 @@ pub use directory::Directory;
 mod groups;
 pub mod link;
 pub mod loading;
+pub mod memory;
 pub mod network;
 mod overview;
+pub mod processes;
 pub mod processor;
 mod readings;
 mod sampling;
+pub mod startup;
 pub mod storage;
 pub use sampling::{Sample, Sampler};
 
@@ -53,6 +56,12 @@ pub struct State {
     pub ending: ending::Ending,
     /// Text already in the search field.
     pub query: String,
+    /// Scripted startup apps state for `--fixture startup-apps`.
+    pub startup: Option<startup::StartupState>,
+    /// Initial view mode for Apps & groves (`ByApp` vs `AllProcesses`).
+    pub process_mode: processes::Mode,
+    /// Initial selected process for `--fixture all-processes`.
+    pub selected_process: Option<alder_proc::ProcessRef>,
     /// Scripted initial screen when no readings are loaded.
     pub screen: InitialScreen,
 }

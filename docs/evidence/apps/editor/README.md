@@ -1,5 +1,35 @@
 # Editor
 
+## Split view and Quick open "Open beside" (#1068)
+
+| Fixture | Headless GTK window, 1300 × 828 | Mockup |
+| --- | --- | --- |
+| `split-view`, light | [Light](split-view-light.png) | [17o-editor-split-dark.png](../../../../design/mockups/17o-editor-split-dark.png) (structure; the reference is dark) |
+| `split-view`, warm charcoal | [Dark](split-view-dark.png) | [17o-editor-split-dark.png](../../../../design/mockups/17o-editor-split-dark.png) |
+
+Two panes sit side by side in a horizontal `GtkPaned` inside one window. Each pane has its own header with the file name, live caret position (`Ln X, Col Y`), unsaved dot when modified, and a close button. The focused pane carries a copper accent hairline under its header and owns the active tab, location strip, Outline, Find, and Focus mode; the unfocused pane is slightly dimmed (`opacity: 0.82`). Every open document keeps a single `GtkSourceView` `Buffer` keyed by `DocumentId`, so opening the same file in both panes shares the live buffer and undo/redo history in step.
+
+Quick open (`17c`) now enables `Ctrl+Enter` ("Open beside") for files and open tabs, routing through the single document identity, draft-recovery, and disk-loading path (`Event::OpenBeside` / `Event::SelectBeside`) without a parallel loader. `Ctrl+Enter` on line jumps or commands refuses cleanly without substituting an ordinary open. `Ctrl+\` (`view.split`) and the header bar split button toggle split view.
+
+In Fedora 45 headless Sway, all 14 GTK display tests passed (`cargo test -p alder-editor --features fixture --locked -- --ignored`), including `split_view_supports_focus_switching_shared_buffers_undo_close_and_unsaved_safety` (focus switching, independent edits in both panes, shared-buffer synchronized editing and undo/redo, unsaved-close discard confirmation and cancellation in both panes, and pane close preserving tabs) and `quick_open_navigates_and_never_substitutes_an_unsupported_open` (`Ctrl+Enter` refusal on commands, `Ctrl+Enter` opening files and tabs beside).
+
+### Reproduce the split-view captures
+
+```sh
+cargo build --locked -p alder-editor --features fixture
+for scheme in light dark; do
+  cargo xtask shot --bus --out "docs/evidence/apps/editor/split-view-$scheme.png" \
+    --size 1300x828 --with 'wtype -s 15000' -- \
+    target/debug/alder-editor --fixture split-view --scheme "$scheme"
+done
+```
+
+## Distinct ordinary search matches in GtkSourceView (#942)
+
+Updated `find-open` captures: [Light](find-open-light.png) and [Dark](find-open-dark.png) (reference: [17f-editor-find-dark.png](../../../../design/mockups/17f-editor-find-dark.png)).
+
+`alder-theme-bridges` now derives `search-match` from `syntax.number` mixed at 22% over `syntax.background` (`#EADEC6` light, `#4D4029` warm charcoal), keeping ordinary search matches clearly distinct from copper text selection (`#F5E8DD` / `#413227`), `current-line`, and the current match treatment (`accent` 30% mix + outline). Verified both in pure unit tests (`alder-theme-bridges`) and live `GtkSourceView` `SearchContext` light ↔ warm charcoal switching tests (`find::tests::revision_and_tab_changes_invalidate_the_current_match`) with syntax highlighting, active line, and overlapping text selection.
+
 ## A save that failed (#1337)
 
 | Fixture | Headless GTK window, 1300 × 828 | Mockup |

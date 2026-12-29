@@ -335,3 +335,15 @@ pub fn path_apps() -> alder_apps::open::Snapshot {
         ..Default::default()
     }
 }
+
+/// Recorded catalogue with a host web browser (`x-scheme-handler/https`). Never consult the real desk.
+pub fn browser_apps() -> alder_apps::open::Snapshot {
+    let desktop = "[Desktop Entry]\nType=Application\nName=Browser\nExec=browser %u\nMimeType=x-scheme-handler/https;\n";
+    let apps = alder_apps::parse_entry("org.alder.Browser", desktop)
+        .into_iter()
+        .collect();
+    alder_apps::open::Snapshot {
+        apps,
+        ..Default::default()
+    }
+}

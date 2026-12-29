@@ -932,7 +932,9 @@ pub fn build(window: &adw::ApplicationWindow, tx: &Sender<Msg>) -> Ui {
     let new_btn = icon_button("plus-symbolic", "New grove", &[]);
     {
         let tx = tx.clone();
-        new_btn.connect_clicked(move |_| tx.emit(Msg::NewGrove(None)));
+        new_btn.connect_clicked(move |_| {
+            tx.emit(Msg::NewGrove(crate::ui::dialogs::NewGrovePrefill::default()))
+        });
     }
     header_actions.append(&search_toggle);
     header_actions.append(&update_all);
@@ -1069,7 +1071,12 @@ pub fn build(window: &adw::ApplicationWindow, tx: &Sender<Msg>) -> Ui {
             keys.add_shortcut(gtk::Shortcut::new(Some(t), Some(action)));
         }
     };
-    add(&keys, "<Control>n", || Msg::NewGrove(None), tx.clone());
+    add(
+        &keys,
+        "<Control>n",
+        || Msg::NewGrove(crate::ui::dialogs::NewGrovePrefill::default()),
+        tx.clone(),
+    );
     add(&keys, "<Control>u", || Msg::UpdateAll, tx.clone());
     add(&keys, "<Control>e", || Msg::AskExportHere, tx.clone());
     {
@@ -1200,7 +1207,9 @@ fn first_run(tx: &Sender<Msg>) -> gtk::Widget {
     new.set_halign(gtk::Align::Center);
     {
         let tx = tx.clone();
-        new.connect_clicked(move |_| tx.emit(Msg::NewGrove(None)));
+        new.connect_clicked(move |_| {
+            tx.emit(Msg::NewGrove(crate::ui::dialogs::NewGrovePrefill::default()))
+        });
     }
     col.append(&new);
     col.append(&centered("OR START WITH", "groves-start"));
@@ -1241,7 +1250,11 @@ fn first_run(tx: &Sender<Msg>) -> gtk::Widget {
         inner.append(&t);
         b.set_child(Some(&inner));
         let tx = tx.clone();
-        b.connect_clicked(move |_| tx.emit(Msg::NewGrove(Some(n))));
+        b.connect_clicked(move |_| {
+            tx.emit(Msg::NewGrove(
+                crate::ui::dialogs::NewGrovePrefill::from_preset(Some(n)),
+            ))
+        });
         row.append(&b);
     }
     col.append(&row);
@@ -2502,5 +2515,29 @@ mod tests {
         assert!(
             shares[0].1 > shares[1].1 && shares[1].1 > shares[2].1 && shares[2].1 > shares[3].1
         );
+    }
+
+    /// #1061: Library outline glyphs (`app-window`, `layers`) and the Detail Stop circled-stop
+    /// glyph (`circle-stop-symbolic`) match approved windows 08j and 08l and exist in Alder's
+    /// icon theme.
+    #[test]
+    fn library_outlines_and_detail_stop_glyph_match_approved_mockups() {
+        let src = include_str!("widgets.rs");
+        let prod = src.split("#[cfg(test)]").next().unwrap_or(src);
+        assert!(prod.contains("IconName::new(\"app-window\")"));
+        assert!(prod.contains("IconName::new(\"layers\")"));
+        assert!(prod.contains("icon_button(\"circle-stop-symbolic\", \"Stop\""));
+        assert!(!prod.contains("media-playback-stop-symbolic"));
+
+        let theme = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../image/rootfs/usr/share/icons/Alder/symbolic");
+        for rel in [
+            "categories/app-window-symbolic.svg",
+            "categories/layers-symbolic.svg",
+            "actions/circle-stop-symbolic.svg",
+        ] {
+            let path = theme.join(rel);
+            assert!(path.is_file(), "missing Alder icon {}", path.display());
+        }
     }
 }

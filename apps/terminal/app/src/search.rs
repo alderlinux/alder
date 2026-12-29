@@ -53,10 +53,12 @@ pub struct Search {
 impl Drop for Search {
     fn drop(&mut self) {
         self.cancel();
-        if let Some(id) = self.grid_signal.borrow_mut().take() {
+        let grid_signal = self.grid_signal.borrow_mut().take();
+        if let Some(id) = grid_signal {
             self.grid.disconnect(id);
         }
-        for id in self.adjustment_signals.borrow_mut().drain(..) {
+        let adjustment_signals: Vec<_> = self.adjustment_signals.borrow_mut().drain(..).collect();
+        for id in adjustment_signals {
             self.adjustment.disconnect(id);
         }
         self.sync_marks.borrow_mut().take();
@@ -163,7 +165,8 @@ impl Search {
     }
 
     fn schedule_marks_sync(&self) {
-        if let Some(sync) = self.sync_marks.borrow().as_ref() {
+        let sync = self.sync_marks.borrow().clone();
+        if let Some(sync) = sync {
             sync();
         }
     }

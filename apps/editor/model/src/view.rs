@@ -1,4 +1,4 @@
-use super::{Caret, DocumentId, Origin, SaveState, State};
+use super::{Caret, Document, DocumentId, Origin, Pane, SaveState, State};
 use alder_fileops::Name;
 use alder_view::{Chip, EmptyState, IconName, Text, ViewError};
 
@@ -109,16 +109,93 @@ impl Strip {
         (!self.untitled).then_some(self.name.as_str())
     }
 }
+/// One pane in a two-pane split window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaneView {
+    pub pane: Pane,
+    pub id: DocumentId,
+    pub name: Text,
+    pub language: Language,
+    pub caret: Caret,
+    pub status: SaveState,
+    pub focused: bool,
+    pub failed: bool,
+}
+
+/// Two panes side by side, always in left-to-right order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SplitView {
+    pub left: PaneView,
+    pub right: PaneView,
+}
+
+impl SplitView {
+    pub fn focused(&self) -> &PaneView {
+        if self.left.focused {
+            &self.left
+        } else {
+            &self.right
+        }
+    }
+
+    pub fn unfocused(&self) -> &PaneView {
+        if self.left.focused {
+            &self.right
+        } else {
+            &self.left
+        }
+    }
+}
+
 /// Plain data for either the empty window or its open tabs and current strip.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WindowView {
     Empty(EmptyState),
-    Documents { tabs: Vec<Tab>, strip: Strip },
+    Documents {
+        tabs: Vec<Tab>,
+        strip: Strip,
+        split: Option<SplitView>,
+    },
 }
 pub(crate) fn name(origin: &Origin) -> Text {
     match origin {
         Origin::Untitled(n) => Text::new(format!("Untitled {}", n.0)),
         Origin::File(f, _) => Text::new(f.path.name().map_or("/", Name::as_str)),
+    }
+}
+pub(crate) fn strip_for(d: &Document, save_as_you_type: bool) -> Strip {
+    let (location, language) = match &d.origin {
+        Origin::File(f, _) => (
+            f.location.clone(),
+            f.path.name().map_or(Language::Plain, language),
+        ),
+        Origin::Untitled(_) => (None, Language::Plain),
+    };
+    Strip {
+        location,
+        name: name(&d.origin),
+        language,
+        caret: d.caret,
+        status: d.status,
+        untitled: matches!(d.origin, Origin::Untitled(_)),
+        autosaved: save_as_you_type && matches!(d.origin, Origin::File(..)),
+        failed: d.save_failed(),
+    }
+}
+fn pane_view(pane: Pane, id: DocumentId, d: &Document, focused: bool) -> PaneView {
+    let language = match &d.origin {
+        Origin::File(f, _) => f.path.name().map_or(Language::Plain, language),
+        Origin::Untitled(_) => Language::Plain,
+    };
+    PaneView {
+        pane,
+        id,
+        name: name(&d.origin),
+        language,
+        caret: d.caret,
+        status: d.status,
+        focused,
+        failed: d.save_failed(),
     }
 }
 /// Map the window model to data, without consulting a widget or asking about files.
@@ -149,24 +226,19 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             failed: d.save_failed(),
         })
         .collect();
-    let (location, language) = match &d.origin {
-        Origin::File(f, _) => (
-            f.location.clone(),
-            f.path.name().map_or(Language::Plain, language),
-        ),
-        Origin::Untitled(_) => (None, Language::Plain),
-    };
+    let split = state
+        .split_panes()
+        .and_then(|(left_id, right_id, focused)| {
+            let left_doc = state.docs.get(&left_id)?;
+            let right_doc = state.docs.get(&right_id)?;
+            Some(SplitView {
+                left: pane_view(Pane::Left, left_id, left_doc, focused == Pane::Left),
+                right: pane_view(Pane::Right, right_id, right_doc, focused == Pane::Right),
+            })
+        });
     Ok(WindowView::Documents {
         tabs,
-        strip: Strip {
-            location,
-            name: name(&d.origin),
-            language,
-            caret: d.caret,
-            status: d.status,
-            untitled: matches!(d.origin, Origin::Untitled(_)),
-            autosaved: state.settings.save_as_you_type && matches!(d.origin, Origin::File(..)),
-            failed: d.save_failed(),
-        },
+        strip: strip_for(d, state.settings.save_as_you_type),
+        split,
     })
 }

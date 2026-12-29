@@ -14,6 +14,9 @@ These GTK windows use **sample data**, not a live machine or an Alder session. E
 | `search-results` | [GTK](search-results-light.png) | [GTK](search-results-charcoal.png) | [14l-monitor-search.png](../../../../design/mockups/14l-monitor-search.png) (light; #1097, differences below) |
 | `search-empty` | [GTK](search-empty-light.png) | [GTK](search-empty-charcoal.png) | [14r-monitor-no-results-dark.png](../../../../design/mockups/14r-monitor-no-results-dark.png) (dark) |
 | `processor-building` | [GTK](processor-building-light.png) | [GTK](processor-building-charcoal.png) | [14d-monitor-processor.png](../../../../design/mockups/14d-monitor-processor.png) (light) |
+| `memory-building` | [GTK](memory-building-light.png) | [GTK](memory-building-charcoal.png) | [14f-monitor-memory.png](../../../../design/mockups/14f-monitor-memory.png) (light; #1090) |
+| `startup-apps` | [GTK](startup-apps-light.png) | [GTK](startup-apps-charcoal.png) | [14k-monitor-startup.png](../../../../design/mockups/14k-monitor-startup.png) (light; #1095, Groves deferred per RFC Q7) |
+| `all-processes` | [GTK](all-processes-light.png) | [GTK](all-processes-charcoal.png) | [14m-monitor-all-processes.png](../../../../design/mockups/14m-monitor-all-processes.png) (light; #1096) |
 
 From the workspace root in the Fedora build environment, with Sway and grim:
 

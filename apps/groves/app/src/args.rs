@@ -3,18 +3,20 @@
 //! `--fixture NAME`) and `--gapplication-service` open the app: anything else that is not a
 //! command below is a usage error, never a window.
 
+use alder_apps::door::{NewGroveDraft, StarterDistro};
 use alder_ui::AppScheme;
 use groves_kernel::GroveName;
 
 /// The text of `--help`, and of a usage error.
 pub const USAGE: &str = "\
-usage: groves                          open Groves
-       groves --grove NAME             open Groves on a grove
+usage: groves                                open Groves
+       groves --grove NAME                   open Groves on a grove
+       groves --new-grove DISTRO [--name NAME]
        groves --scheme system|light|dark|charcoal
-       groves [--json] list            list the groves
-       groves [--json] show NAME       one grove
-       groves [--json] doctor          check the bus, the service, the store and Podman
-       groves enter NAME [--expect ID]
+       groves [--json] list                  list the groves
+       groves [--json] show NAME             one grove
+       groves [--json] doctor                check the bus, the service, the store and Podman
+       groves enter NAME [--expect ID] [--folder PATH]
        groves run NAME [--expect ID] -- PROGRAM [ARG...]
        groves default [set NAME | clear]
        groves --version
@@ -61,6 +63,8 @@ pub struct WindowOptions {
     pub scheme_explicit: bool,
     /// Optional `--grove NAME` door target.
     pub grove: Option<GroveName>,
+    /// Optional non-creating New grove pre-fill (`--new-grove DISTRO [--name NAME]`, #1085).
+    pub new_grove: Option<NewGroveDraft>,
     /// Optional `--fixture NAME` (only accepted in debug or `fixture` feature builds).
     pub fixture: Option<Fixture>,
 }
@@ -71,6 +75,7 @@ impl Default for WindowOptions {
             scheme: AppScheme::System,
             scheme_explicit: false,
             grove: None,
+            new_grove: None,
             fixture: None,
         }
     }
@@ -93,6 +98,7 @@ pub enum Invocation<'a> {
     Enter {
         name: &'a str,
         expect: Option<&'a str>,
+        folder: Option<&'a str>,
     },
     Run {
         name: &'a str,
@@ -139,6 +145,8 @@ fn parse_window_flags(words: &[&str]) -> Result<WindowOptions, Usage> {
     let allow_fixture = cfg!(any(feature = "fixture", debug_assertions));
     let mut scheme = None;
     let mut grove = None;
+    let mut starter = None;
+    let mut suggested_name = None;
     let mut fixture = None;
     let mut i = 0;
     while i < words.len() {
@@ -159,6 +167,22 @@ fn parse_window_flags(words: &[&str]) -> Result<WindowOptions, Usage> {
                 grove = Some(name(val)?);
                 i += 2;
             }
+            Some("--new-grove") => {
+                if starter.is_some() {
+                    return Err(Usage);
+                }
+                let val = words.get(i + 1).copied().ok_or(Usage)?;
+                starter = Some(StarterDistro::parse(val).ok_or(Usage)?);
+                i += 2;
+            }
+            Some("--name") => {
+                if suggested_name.is_some() {
+                    return Err(Usage);
+                }
+                let val = words.get(i + 1).copied().ok_or(Usage)?;
+                suggested_name = Some(name(val)?);
+                i += 2;
+            }
             Some("--fixture") if allow_fixture => {
                 if fixture.is_some() {
                     return Err(Usage);
@@ -170,7 +194,17 @@ fn parse_window_flags(words: &[&str]) -> Result<WindowOptions, Usage> {
             _ => return Err(Usage),
         }
     }
-    if fixture.is_some() && grove.is_some() {
+    if suggested_name.is_some() && starter.is_none() {
+        return Err(Usage);
+    }
+    let new_grove = starter.map(|distro| NewGroveDraft {
+        distro,
+        suggested_name,
+    });
+    if fixture.is_some() && (grove.is_some() || new_grove.is_some()) {
+        return Err(Usage);
+    }
+    if grove.is_some() && new_grove.is_some() {
         return Err(Usage);
     }
     let scheme_explicit = scheme.is_some();
@@ -182,7 +216,43 @@ fn parse_window_flags(words: &[&str]) -> Result<WindowOptions, Usage> {
         scheme: effective_scheme,
         scheme_explicit,
         grove,
+        new_grove,
         fixture,
+    })
+}
+
+fn parse_enter<'a>(rest: &'a [String]) -> Result<Invocation<'a>, Usage> {
+    let [grove, tail @ ..] = rest else {
+        return Err(Usage);
+    };
+    let mut expect: Option<&'a str> = None;
+    let mut folder: Option<&'a str> = None;
+    let mut i = 0;
+    while i < tail.len() {
+        match tail.get(i).map(String::as_str) {
+            Some("--expect") => {
+                if expect.is_some() {
+                    return Err(Usage);
+                }
+                let val = tail.get(i + 1).map(String::as_str).ok_or(Usage)?;
+                expect = Some(val);
+                i += 2;
+            }
+            Some("--folder") => {
+                if folder.is_some() {
+                    return Err(Usage);
+                }
+                let val = tail.get(i + 1).map(String::as_str).ok_or(Usage)?;
+                folder = Some(val);
+                i += 2;
+            }
+            _ => return Err(Usage),
+        }
+    }
+    Ok(Invocation::Enter {
+        name: grove,
+        expect,
+        folder,
     })
 }
 
@@ -207,16 +277,7 @@ pub fn parse(args: &[String]) -> Result<Invocation<'_>, Usage> {
             [verb, set, grove] if verb == "default" && set == "set" => {
                 Ok(Invocation::Default(DefaultChange::Set(grove)))
             }
-            [verb, grove] if verb == "enter" => Ok(Invocation::Enter {
-                name: grove,
-                expect: None,
-            }),
-            [verb, grove, flag, id] if verb == "enter" && flag == "--expect" => {
-                Ok(Invocation::Enter {
-                    name: grove,
-                    expect: Some(id),
-                })
-            }
+            [verb, rest @ ..] if verb == "enter" => parse_enter(rest),
             [verb, grove, dashes, program @ ..]
                 if verb == "run" && dashes == "--" && !program.is_empty() =>
             {
@@ -346,6 +407,16 @@ mod tests {
             vec!["doctor", "fix"],
             vec!["enter"],
             vec!["enter", "work", "--expect"],
+            vec!["enter", "work", "--folder"],
+            vec!["enter", "work", "--folder", "/a", "--folder", "/b"],
+            vec!["enter", "work", "--expect", "a", "--expect", "b"],
+            vec!["--new-grove"],
+            vec!["--new-grove", "debian"],
+            vec!["--new-grove", "/bin/sh"],
+            vec!["--new-grove", "quay.io/toolbx/fedora-toolbox:45"],
+            vec!["--name", "work"],
+            vec!["--new-grove", "fedora", "--name", "../bad"],
+            vec!["--grove", "work", "--new-grove", "fedora"],
             vec!["run", "work"],
             vec!["run", "work", "--"],
             vec!["default", "set"],
@@ -373,6 +444,65 @@ mod tests {
                 query: Query::List,
                 json: true
             })
+        );
+    }
+
+    #[test]
+    fn enter_accepts_expect_and_folder_in_either_order() {
+        let a = owned(&[
+            "enter",
+            "work",
+            "--expect",
+            "adopted:abc",
+            "--folder",
+            "/home/u/Groves/work/my dir/café",
+        ]);
+        assert_eq!(
+            parse(&a),
+            Ok(Invocation::Enter {
+                name: "work",
+                expect: Some("adopted:abc"),
+                folder: Some("/home/u/Groves/work/my dir/café"),
+            })
+        );
+        let b = owned(&[
+            "enter",
+            "work",
+            "--folder",
+            "/home/u/Groves/work/Projects",
+            "--expect",
+            "adopted:abc",
+        ]);
+        assert_eq!(
+            parse(&b),
+            Ok(Invocation::Enter {
+                name: "work",
+                expect: Some("adopted:abc"),
+                folder: Some("/home/u/Groves/work/Projects"),
+            })
+        );
+    }
+
+    #[test]
+    fn new_grove_window_flags_accept_validated_starter_choices_and_optional_name() {
+        let args = owned(&["--new-grove", "fedora", "--name", "work"]);
+        assert_eq!(
+            parse(&args),
+            Ok(Invocation::Window(WindowOptions {
+                new_grove: Some(
+                    NewGroveDraft::new(StarterDistro::Fedora)
+                        .with_name(GroveName::parse("work").unwrap())
+                ),
+                ..WindowOptions::default()
+            }))
+        );
+        let args = owned(&["--new-grove", "arch"]);
+        assert_eq!(
+            parse(&args),
+            Ok(Invocation::Window(WindowOptions {
+                new_grove: Some(NewGroveDraft::new(StarterDistro::Arch)),
+                ..WindowOptions::default()
+            }))
         );
     }
 }

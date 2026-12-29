@@ -39,7 +39,7 @@ pub(crate) struct App {
     /// `$ALDER_PINS` is set: the pins are fixed (tests and fixtures only) and the menu is off.
     pub pins_fixed: bool,
     pub store: Rc<alder_config_gio::Store>,
-    pub kwin: Option<KwinWindows>,
+    pub kwin: Option<Rc<RefCell<KwinWindows>>>,
     pub bar: Option<Rc<bar::Bar>>,
     pub hover: alder_shell_model::preview::Hover,
     pub previews: Option<previews::Previews>,
@@ -75,7 +75,8 @@ fn watch(shared: &Shared, fd: std::os::fd::RawFd) {
                 tracing::error!("compositor connection lost; exiting");
                 std::process::exit(1);
             }
-            let events = s.borrow_mut().kwin.as_mut().map(|k| k.dispatch());
+            let kwin = s.borrow().kwin.clone();
+            let events = kwin.map(|k| k.borrow_mut().dispatch());
             match events {
                 Some(Ok(evs)) => {
                     for ev in evs {
@@ -134,13 +135,14 @@ fn activate(application: &gtk::Application) {
                 shared.borrow_mut().apply(ev);
             }
             let fd = k.fd();
-            shared.borrow_mut().kwin = Some(k);
+            shared.borrow_mut().kwin = Some(Rc::new(RefCell::new(k)));
             watch(&shared, fd);
         }
         Err(e) => tracing::warn!("window list unavailable: {e}"),
     }
     bar::refresh(&shared);
-    if let Some(b) = &shared.borrow().bar {
+    let bar = shared.borrow().bar.clone();
+    if let Some(b) = bar {
         b.present();
     }
     open_menu_for_shot(&shared);

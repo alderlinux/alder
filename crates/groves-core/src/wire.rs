@@ -52,6 +52,22 @@ impl ContainerSummary {
     }
 }
 
+/// One mount reported by `GET /libpod/containers/{id}/json`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct InspectMount {
+    /// Mount type, e.g. `bind`, `tmpfs`, `volume`.
+    #[serde(rename = "Type")]
+    pub kind: String,
+    /// Host source path for bind mounts.
+    pub source: String,
+    /// Container destination path.
+    pub destination: String,
+    /// Whether mounted read-write.
+    #[serde(rename = "RW")]
+    pub rw: bool,
+}
+
 /// `GET /libpod/containers/{name}/json?size=true`.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase", default)]
@@ -68,6 +84,8 @@ pub struct ContainerInspect {
     pub size_rw: Option<i64>,
     /// Size of the whole root filesystem.
     pub size_root_fs: Option<i64>,
+    /// Active mounts inside the container.
+    pub mounts: Vec<InspectMount>,
     /// State.
     pub state: InspectState,
     /// Configuration.
@@ -178,8 +196,8 @@ pub struct ImageSummary {
     pub id: String,
     /// Names (`repo:tag`).
     pub names: Option<Vec<String>>,
-    /// Size in bytes.
-    pub size: u64,
+    /// Size in bytes, when Podman reported it (`None` when omitted or `null`).
+    pub size: Option<u64>,
     /// Digest.
     pub digest: String,
     /// Containers using it.
@@ -426,5 +444,21 @@ mod keep_id_tests {
     fn options() {
         assert_eq!(KeepId::Plain.option(), None);
         assert_eq!(KeepId::Sized.option(), Some("size=65536"));
+    }
+
+    #[test]
+    fn image_summary_distinguishes_omitted_null_zero_and_positive_size() {
+        let missing: ImageSummary = serde_json::from_str(r#"{"Id":"a"}"#).expect("missing Size");
+        let explicit_null: ImageSummary =
+            serde_json::from_str(r#"{"Id":"b","Size":null}"#).expect("null Size");
+        let explicit_zero: ImageSummary =
+            serde_json::from_str(r#"{"Id":"c","Size":0}"#).expect("zero Size");
+        let positive: ImageSummary =
+            serde_json::from_str(r#"{"Id":"d","Size":16174700}"#).expect("positive Size");
+
+        assert_eq!(missing.size, None);
+        assert_eq!(explicit_null.size, None);
+        assert_eq!(explicit_zero.size, Some(0));
+        assert_eq!(positive.size, Some(16_174_700));
     }
 }

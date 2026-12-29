@@ -211,6 +211,11 @@ impl Host {
         }
     }
 
+    #[cfg(test)]
+    pub fn is_holding(&self) -> bool {
+        self.hold.borrow().is_some()
+    }
+
     /// Takes back the latest Trash, rename or move.
     pub fn undo<F: Tree + Trash>(&self, fs: &mut F) -> Result<usize, String> {
         self.jobs.borrow_mut().undo(fs).map_err(|e| e.to_string())
@@ -807,5 +812,122 @@ mod tests {
             fs::metadata(w.at("src/big.bin")).expect("source").len(),
             256 << 20
         );
+    }
+
+    /// Keep-alive (#1218): `Host::sync_hold` acquires `Application::hold` while a job is busy so
+    /// the GTK application stays alive after its last window closes, and releases the hold so the
+    /// application exits on its own once the job finishes.
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn keep_alive_holds_application_after_last_window_closes_until_job_finishes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        adw::init()?;
+        let w = World::new();
+        fs::write(w.at("src/hold.txt"), "new-payload")?;
+        fs::write(w.at("dest/hold.txt"), "old-payload")?;
+        let request = Request {
+            op: JobOp::Copy,
+            sources: vec![p(&w.at("src/hold.txt"))],
+            destination: p(&w.at("dest")),
+        };
+
+        let app = adw::Application::builder()
+            .application_id("dev.alderlinux.Files.KeepAliveTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        let host = Host::new(&app);
+        let survived_close = Rc::new(Cell::new(false));
+        let answered = Rc::new(Cell::new(false));
+        let timed_out = Rc::new(Cell::new(false));
+
+        let host_act = host.clone();
+        let req_act = request.clone();
+        let survived_act = survived_close.clone();
+        let answered_act = answered.clone();
+        let timed_out_act = timed_out.clone();
+        app.connect_activate(move |app| {
+            let window = adw::ApplicationWindow::builder()
+                .application(app)
+                .title("Keep-alive test")
+                .build();
+            window.present();
+            host_act.start(&req_act).expect("job starts");
+            assert!(
+                host_act.is_holding(),
+                "Host::sync_hold must acquire Application::hold when a job starts"
+            );
+
+            // Close the only window while the job is running/waiting on the conflict.
+            window.close();
+
+            let host_tick = host_act.clone();
+            let app_tick = app.clone();
+            let survived_tick = survived_act.clone();
+            let answered_tick = answered_act.clone();
+            let ticks_without_windows = Rc::new(Cell::new(0_u32));
+            glib::timeout_add_local(Duration::from_millis(25), move || {
+                host_tick.tick();
+                if app_tick.windows().is_empty() && !answered_tick.get() {
+                    let count = ticks_without_windows.get().saturating_add(1);
+                    ticks_without_windows.set(count);
+                    // Wait 8 ticks (~200 ms) with zero windows to prove the app stayed alive.
+                    if count >= 8 {
+                        let waiting = host_tick
+                            .jobs()
+                            .snapshots()
+                            .into_iter()
+                            .find_map(|s| s.waiting.first().cloned().map(|q| (s.id, q)));
+                        if let Some((id, q)) = waiting {
+                            assert!(
+                                host_tick.is_holding(),
+                                "hold must remain active while zero windows are open"
+                            );
+                            survived_tick.set(true);
+                            let keep = ActionId::new(ACTION_KEEP_BOTH).expect("id");
+                            assert!(host_tick.jobs().answer(id, &q, &keep, false));
+                            answered_tick.set(true);
+                        }
+                    }
+                }
+                if answered_tick.get() && !host_tick.is_holding() {
+                    return glib::ControlFlow::Break;
+                }
+                glib::ControlFlow::Continue
+            });
+
+            // Watchdog so a regression fails fast instead of hanging.
+            let app_wd = app.clone();
+            let timed_out_wd = timed_out_act.clone();
+            glib::timeout_add_local_once(Duration::from_secs(10), move || {
+                timed_out_wd.set(true);
+                app_wd.quit();
+            });
+        });
+
+        let exit = app.run_with_args(&["alder-files-keepalive-test"]);
+        assert_eq!(exit, glib::ExitCode::SUCCESS);
+        assert!(
+            !timed_out.get(),
+            "application did not exit after hold released"
+        );
+        assert!(
+            survived_close.get(),
+            "application must remain alive after closing its last window while job runs"
+        );
+        assert!(
+            !host.is_holding(),
+            "Host::sync_hold must release Application::hold once the job finishes"
+        );
+        assert_eq!(fs::read_to_string(w.at("dest/hold.txt"))?, "old-payload");
+        let kept = fs::read_dir(w.at("dest"))?
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .find(|n| n.starts_with("hold") && n != "hold.txt")
+            .ok_or("expected kept copy in destination")?;
+        assert_eq!(
+            fs::read_to_string(w.at(&format!("dest/{kept}")))?,
+            "new-payload"
+        );
+        Ok(())
     }
 }

@@ -420,7 +420,7 @@ mod tests {
             let tokens = Tokens::load().unwrap();
             let pane = OutlinePane::new(&tokens).unwrap();
             let (state, note) = fixtures::lisbon().unwrap();
-            let WindowView::Documents { tabs, strip } = view(&state).unwrap() else {
+            let WindowView::Documents { tabs, strip, .. } = view(&state).unwrap() else {
                 panic!("no tabs")
             };
             let groceries = tabs

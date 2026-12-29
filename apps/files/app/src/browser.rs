@@ -1908,4 +1908,524 @@ mod tests {
         );
         Ok(())
     }
+
+    fn button_text(button: &gtk::Button) -> Option<String> {
+        if let Some(label) = button.label() {
+            return Some(label.to_string());
+        }
+        button
+            .child()
+            .and_then(|c| c.last_child())
+            .and_then(|l| l.downcast::<gtk::Label>().ok())
+            .map(|l| l.label().to_string())
+    }
+
+    fn find_button_by_text(root: &gtk::Widget, want: &str) -> Option<gtk::Button> {
+        if let Some(btn) = root.downcast_ref::<gtk::Button>()
+            && button_text(btn).as_deref() == Some(want)
+        {
+            return Some(btn.clone());
+        }
+        let mut child = root.first_child();
+        while let Some(current) = child {
+            if let Some(found) = find_button_by_text(&current, want) {
+                return Some(found);
+            }
+            child = current.next_sibling();
+        }
+        None
+    }
+
+    fn collect_labels(root: &gtk::Widget, out: &mut Vec<String>) {
+        if let Some(label) = root.downcast_ref::<gtk::Label>() {
+            let text = label.label().to_string();
+            if !text.is_empty() {
+                out.push(text);
+            }
+        }
+        let mut child = root.first_child();
+        while let Some(current) = child {
+            collect_labels(&current, out);
+            child = current.next_sibling();
+        }
+    }
+
+    fn find_tile_by_name(root: &gtk::Widget, want: &str) -> Option<gtk::Widget> {
+        if root.has_css_class("files-tile") {
+            let mut child = root.first_child();
+            while let Some(current) = child {
+                if current.has_css_class("files-name")
+                    && let Some(label) = current.downcast_ref::<gtk::Label>()
+                    && label.label().as_str() == want
+                {
+                    return Some(root.clone());
+                }
+                child = current.next_sibling();
+            }
+        }
+        let mut child = root.first_child();
+        while let Some(current) = child {
+            if let Some(found) = find_tile_by_name(&current, want) {
+                return Some(found);
+            }
+            child = current.next_sibling();
+        }
+        None
+    }
+
+    fn pump_until(
+        host: &Host,
+        timeout: std::time::Duration,
+        mut done: impl FnMut() -> bool,
+    ) -> bool {
+        let start = std::time::Instant::now();
+        let ctx = glib::MainContext::default();
+        while start.elapsed() < timeout {
+            for _ in 0..32 {
+                if !ctx.iteration(false) {
+                    break;
+                }
+            }
+            host.tick();
+            for _ in 0..32 {
+                if !ctx.iteration(false) {
+                    break;
+                }
+            }
+            if done() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        done()
+    }
+
+    /// Drives the job popover (Keep both / Replace / Skip, Pause / Resume, Cancel) and the
+    /// window toast's Undo button through real GTK widgets in a mapped window (#1218).
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn job_popover_conflict_buttons_pause_cancel_and_toast_undo_work_in_gtk_window()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use alder_fileops::job::{JobOp, Request};
+        use alder_files_model::jobs::Phase;
+        use std::{fs, time::Duration};
+
+        adw::init()?;
+        let dir = tempfile::tempdir()?;
+        let p = |rel: &str| {
+            alder_fileops_gio::convert::path_of(&dir.path().join(rel)).expect("UTF-8 path")
+        };
+        for sub in ["src", "dest", "src2", "dest2", "src3", "dest3"] {
+            fs::create_dir_all(dir.path().join(sub))?;
+        }
+        fs::write(dir.path().join("src/plain.txt"), "plain-new")?;
+        fs::write(dir.path().join("src/keep.txt"), "keep-new")?;
+        fs::write(dir.path().join("dest/keep.txt"), "keep-old")?;
+        fs::write(dir.path().join("src/replace.txt"), "replace-new")?;
+        fs::write(dir.path().join("dest/replace.txt"), "replace-old")?;
+        fs::write(dir.path().join("src/skip.txt"), "skip-new")?;
+        fs::write(dir.path().join("dest/skip.txt"), "skip-old")?;
+
+        let app = adw::Application::builder()
+            .application_id("dev.alderlinux.Files.PopoverTest")
+            .flags(adw::gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        app.register(adw::gio::Cancellable::NONE)?;
+        let window = adw::ApplicationWindow::builder()
+            .default_width(1100)
+            .default_height(700)
+            .build();
+        let host = Host::new(&app);
+        let home = p("src");
+        let browser = Browser::live(
+            &window,
+            home.clone(),
+            crate::style::Style::load()?.icons,
+            host.clone(),
+        );
+        browser.open_folder(home.clone());
+        window.present();
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || {
+                window
+                    .content()
+                    .and_then(|c| find_tile_by_name(&c, "plain.txt"))
+                    .is_some()
+            }),
+            "window did not load src folder"
+        );
+
+        // 1. Keep both / Replace / Skip clicked through real GTK buttons inside the job popover.
+        browser.start(&Request {
+            op: JobOp::Copy,
+            sources: ["plain.txt", "keep.txt", "replace.txt", "skip.txt"]
+                .map(|n| p(&format!("src/{n}")))
+                .to_vec(),
+            destination: p("dest"),
+        });
+        browser.jobs_ui.popup();
+
+        let mut answered = Vec::new();
+        for _ in 0..3 {
+            let ready = pump_until(&host, Duration::from_secs(5), || {
+                let Some(pop) = browser.jobs_ui.widget().popover() else {
+                    return false;
+                };
+                find_button_by_text(pop.upcast_ref(), "Keep both").is_some()
+            });
+            assert!(ready, "expected conflict prompt in job popover");
+            let pop = browser.jobs_ui.widget().popover().ok_or("no popover")?;
+            let mut labels = Vec::new();
+            collect_labels(pop.upcast_ref(), &mut labels);
+            let choice = if labels.iter().any(|l| l.contains("keep.txt")) {
+                answered.push("keep");
+                "Keep both"
+            } else if labels.iter().any(|l| l.contains("replace.txt")) {
+                answered.push("replace");
+                "Replace"
+            } else if labels.iter().any(|l| l.contains("skip.txt")) {
+                answered.push("skip");
+                "Skip"
+            } else {
+                return Err(format!("unexpected conflict labels: {labels:?}").into());
+            };
+            let button = find_button_by_text(pop.upcast_ref(), choice)
+                .ok_or_else(|| format!("missing `{choice}` button in popover"))?;
+            button.emit_clicked();
+            // Wait for this conflict to leave the waiting queue before looking for the next one.
+            let target_len = answered.len();
+            let _ = pump_until(&host, Duration::from_secs(2), || {
+                let snaps = host.jobs().snapshots();
+                snaps.is_empty()
+                    || snaps[0].waiting.first().is_none_or(|q| {
+                        !labels
+                            .iter()
+                            .any(|l| l.contains(q.name.as_str()) && target_len > 0)
+                    })
+            });
+        }
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || !host.jobs().busy()),
+            "copy job did not finish after answering all 3 conflicts"
+        );
+        assert_eq!(answered.len(), 3);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("dest/plain.txt"))?,
+            "plain-new"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join("dest/replace.txt"))?,
+            "replace-new"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join("dest/skip.txt"))?,
+            "skip-old"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join("dest/keep.txt"))?,
+            "keep-old"
+        );
+        let kept_copy = fs::read_dir(dir.path().join("dest"))?
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .find(|n| n.starts_with("keep") && n != "keep.txt")
+            .ok_or("Keep both did not produce a second copy")?;
+        assert_eq!(
+            fs::read_to_string(dir.path().join("dest").join(&kept_copy))?,
+            "keep-new"
+        );
+
+        // 2. Pause -> Resume -> Cancel clicked through real GTK buttons inside the job popover.
+        fs::write(dir.path().join("src2/wait.txt"), "new-wait")?;
+        fs::write(dir.path().join("dest2/wait.txt"), "old-wait")?;
+        browser.start(&Request {
+            op: JobOp::Copy,
+            sources: vec![p("src2/wait.txt")],
+            destination: p("dest2"),
+        });
+        browser.jobs_ui.popup();
+        // Wait for the job to reach the conflict prompt so the popover's shape is stable,
+        // proving Pause -> Resume -> Pause updates the exact same button in place.
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || {
+                browser
+                    .jobs_ui
+                    .widget()
+                    .popover()
+                    .and_then(|pop| find_button_by_text(pop.upcast_ref(), "Keep both"))
+                    .is_some()
+            }),
+            "expected wait.txt conflict in popover before pausing"
+        );
+        let pop = browser.jobs_ui.widget().popover().ok_or("no popover")?;
+        let pause_btn = find_button_by_text(pop.upcast_ref(), "Pause")
+            .ok_or("missing Pause button in popover")?;
+        pause_btn.emit_clicked();
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || {
+                button_text(&pause_btn).as_deref() == Some("Resume")
+                    && host
+                        .jobs()
+                        .snapshots()
+                        .iter()
+                        .any(|s| s.phase == Phase::Paused)
+            }),
+            "Pause button did not pause job and switch in-place to Resume"
+        );
+        pause_btn.emit_clicked();
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || {
+                button_text(&pause_btn).as_deref() == Some("Pause")
+                    && host
+                        .jobs()
+                        .snapshots()
+                        .iter()
+                        .any(|s| s.phase == Phase::Running && !s.waiting.is_empty())
+            }),
+            "Resume button did not resume job"
+        );
+        let cancel_btn = find_button_by_text(pop.upcast_ref(), "Cancel")
+            .ok_or("missing Cancel button in popover")?;
+        cancel_btn.emit_clicked();
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || !host.jobs().busy()),
+            "Cancel button did not settle job"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join("dest2/wait.txt"))?,
+            "old-wait"
+        );
+        assert!(dir.path().join("src2/wait.txt").exists());
+
+        // 3. Toast's Undo button clicked in the running GTK window restores a real Move.
+        fs::write(dir.path().join("src3/move_me.txt"), "precious")?;
+        browser.start(&Request {
+            op: JobOp::Move,
+            sources: vec![p("src3/move_me.txt")],
+            destination: p("dest3"),
+        });
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || {
+                !host.jobs().busy() && dir.path().join("dest3/move_me.txt").exists()
+            }),
+            "move job did not finish"
+        );
+        assert!(!dir.path().join("src3/move_me.txt").exists());
+        let overlay = window
+            .content()
+            .and_downcast::<gtk::Overlay>()
+            .ok_or("window has no toast overlay")?;
+        let toast = overlay
+            .last_child()
+            .filter(|w| w.has_css_class("files-toast"))
+            .ok_or("move did not show an undoable .files-toast")?;
+        let undo_btn =
+            find_button_by_text(&toast, "Undo").ok_or("missing Undo button on .files-toast")?;
+        undo_btn.emit_clicked();
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || {
+                dir.path().join("src3/move_me.txt").exists()
+            }),
+            "clicking the toast Undo button did not restore the moved file"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join("src3/move_me.txt"))?,
+            "precious"
+        );
+        assert!(!dir.path().join("dest3/move_me.txt").exists());
+
+        window.close();
+        Ok(())
+    }
+
+    /// Drives in-window drag and drop (`apps/files/app/src/dnd.rs`) through the real GTK
+    /// `DragSource` and `DropTarget` controllers attached to rendered folder/file tiles (#1218).
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn in_window_drag_and_drop_moves_and_copies_real_files_via_gtk_controllers()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::{fs, time::Duration};
+
+        adw::init()?;
+        let dir = tempfile::tempdir()?;
+        let p = |rel: &str| {
+            alder_fileops_gio::convert::path_of(&dir.path().join(rel)).expect("UTF-8 path")
+        };
+        let work = dir.path().join("work");
+        fs::create_dir_all(work.join("dest"))?;
+        fs::write(work.join("alpha.txt"), "alpha-body")?;
+        fs::write(work.join("beta.txt"), "beta-body")?;
+        fs::write(work.join("clash.txt"), "incoming-clash")?;
+        fs::write(work.join("dest/clash.txt"), "existing-clash")?;
+
+        let app = adw::Application::builder()
+            .application_id("dev.alderlinux.Files.DndTest")
+            .flags(adw::gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        app.register(adw::gio::Cancellable::NONE)?;
+        let window = adw::ApplicationWindow::builder()
+            .default_width(1100)
+            .default_height(700)
+            .build();
+        let host = Host::new(&app);
+        let work_path = p("work");
+        let browser = Browser::live(
+            &window,
+            work_path.clone(),
+            crate::style::Style::load()?.icons,
+            host.clone(),
+        );
+        browser.open_folder(work_path.clone());
+        window.present();
+
+        // Wait for the live listing to load and GridView to realize the tile widgets.
+        let loaded = pump_until(&host, Duration::from_secs(5), || {
+            let Some(content) = window.content() else {
+                return false;
+            };
+            find_tile_by_name(&content, "alpha.txt").is_some()
+                && find_tile_by_name(&content, "dest").is_some()
+        });
+        assert!(loaded, "GridView did not realize alpha.txt and dest tiles");
+
+        let root = window.content().ok_or("no window content")?;
+        let alpha_tile = find_tile_by_name(&root, "alpha.txt").ok_or("missing alpha.txt tile")?;
+        let dest_tile = find_tile_by_name(&root, "dest").ok_or("missing dest tile")?;
+
+        let controller_of =
+            |tile: &gtk::Widget| -> (Option<gtk::DragSource>, Option<gtk::DropTarget>) {
+                let list = tile.observe_controllers();
+                let mut src = None;
+                let mut dst = None;
+                for i in 0..list.n_items() {
+                    if let Some(obj) = list.item(i) {
+                        if let Ok(s) = obj.clone().downcast::<gtk::DragSource>() {
+                            src = Some(s);
+                        } else if let Ok(t) = obj.downcast::<gtk::DropTarget>() {
+                            dst = Some(t);
+                        }
+                    }
+                }
+                (src, dst)
+            };
+
+        let (alpha_src, alpha_dst) = controller_of(&alpha_tile);
+        let (dest_src, dest_dst) = controller_of(&dest_tile);
+        let alpha_src = alpha_src.ok_or("file tile missing gtk::DragSource")?;
+        assert!(
+            alpha_dst.is_none(),
+            "file tile must not have a gtk::DropTarget"
+        );
+        assert!(dest_src.is_some(), "folder tile missing gtk::DragSource");
+        let dest_dst = dest_dst.ok_or("folder tile missing gtk::DropTarget")?;
+
+        // 1. Trigger DragSource::prepare on alpha.txt -> real ContentProvider -> DropTarget::drop on dest.
+        let provider: Option<gdk::ContentProvider> =
+            alpha_src.emit_by_name("prepare", &[&0.0_f64, &0.0_f64]);
+        let provider = provider.ok_or("DragSource::prepare returned no ContentProvider")?;
+        let payload = provider.value(glib::types::Type::STRING)?;
+        let accepted: bool =
+            dest_dst.emit_by_name("drop", &[&glib::BoxedValue(payload), &10.0_f64, &10.0_f64]);
+        assert!(accepted, "DropTarget::drop refused valid drag payload");
+
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || {
+                !host.jobs().busy() && work.join("dest/alpha.txt").exists()
+            }),
+            "drop onto dest folder did not move alpha.txt"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("dest/alpha.txt"))?,
+            "alpha-body"
+        );
+        assert!(!work.join("alpha.txt").exists());
+
+        // 2. Reject empty/invalid drop payload.
+        let rejected: bool = dest_dst.emit_by_name(
+            "drop",
+            &[&glib::BoxedValue("".to_value()), &10.0_f64, &10.0_f64],
+        );
+        assert!(!rejected, "empty drop payload must be refused");
+
+        // 3. Dropping clash.txt onto dest meets the same conflict prompt in the job popover.
+        let root = window.content().ok_or("no window content")?;
+        let clash_tile = find_tile_by_name(&root, "clash.txt").ok_or("missing clash.txt tile")?;
+        let dest_tile = find_tile_by_name(&root, "dest").ok_or("missing dest tile")?;
+        let (clash_src, _) = controller_of(&clash_tile);
+        let (_, dest_dst) = controller_of(&dest_tile);
+        let clash_provider: Option<gdk::ContentProvider> = clash_src
+            .ok_or("clash missing DragSource")?
+            .emit_by_name("prepare", &[&0.0_f64, &0.0_f64]);
+        let clash_val = clash_provider
+            .ok_or("no clash ContentProvider")?
+            .value(glib::types::Type::STRING)?;
+        let accepted: bool = dest_dst.ok_or("dest missing DropTarget")?.emit_by_name(
+            "drop",
+            &[&glib::BoxedValue(clash_val), &10.0_f64, &10.0_f64],
+        );
+        assert!(accepted);
+        browser.jobs_ui.popup();
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || {
+                browser
+                    .jobs_ui
+                    .widget()
+                    .popover()
+                    .and_then(|pop| find_button_by_text(pop.upcast_ref(), "Keep both"))
+                    .is_some()
+            }),
+            "drop conflict did not surface in the job popover"
+        );
+        let keep_btn = browser
+            .jobs_ui
+            .widget()
+            .popover()
+            .and_then(|pop| find_button_by_text(pop.upcast_ref(), "Keep both"))
+            .ok_or("missing Keep both button")?;
+        keep_btn.emit_clicked();
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || !host.jobs().busy()),
+            "drop conflict job did not finish"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("dest/clash.txt"))?,
+            "existing-clash"
+        );
+        let kept = fs::read_dir(work.join("dest"))?
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .find(|n| n.starts_with("clash") && n != "clash.txt")
+            .ok_or("Keep both after drop did not create kept copy")?;
+        assert_eq!(
+            fs::read_to_string(work.join("dest").join(&kept))?,
+            "incoming-clash"
+        );
+
+        // 4. Copy drop (Ctrl+drag) copies without removing source; same-parent drop is ignored.
+        let dest_key = browser
+            .state
+            .borrow()
+            .entries()
+            .iter()
+            .find(|e| e.entry.name.as_str() == "dest")
+            .map(model::Item::key)
+            .ok_or("missing dest entry in state")?;
+        let hooks = browser.dnd_hooks();
+        (hooks.dropped)(vec![p("work/beta.txt")], &dest_key, true);
+        assert!(
+            pump_until(&host, Duration::from_secs(5), || {
+                !host.jobs().busy() && work.join("dest/beta.txt").exists()
+            }),
+            "copy drop did not copy beta.txt"
+        );
+        assert!(work.join("beta.txt").exists(), "copy drop must keep source");
+        assert_eq!(fs::read_to_string(work.join("dest/beta.txt"))?, "beta-body");
+
+        // Dropping a file already inside `dest` onto `dest` does nothing.
+        (hooks.dropped)(vec![p("work/dest/beta.txt")], &dest_key, false);
+        assert!(!host.jobs().busy(), "same-parent drop must not start a job");
+
+        window.close();
+        Ok(())
+    }
 }

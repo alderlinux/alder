@@ -130,12 +130,33 @@ pub fn grove_named<'a>(known: impl IntoIterator<Item = &'a str>, name: &str) -> 
     known.into_iter().find(|k| *k == name)
 }
 
+/// What a Groves door (`groves --grove NAME` or `groves --new-grove DISTRO [--name NAME]`)
+/// asks the window to do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GrovesDoor {
+    /// Focus an existing grove's detail page, if it exists.
+    Show(GroveName),
+    /// Open the non-creating New grove sheet pre-filled with a validated starter choice (#1085).
+    NewGrove(alder_apps::door::NewGroveDraft),
+}
+
+/// Read a command line as a Groves door, if it is one.
+#[must_use]
+pub fn door_request(args: &[std::ffi::OsString]) -> Option<GrovesDoor> {
+    match alder_apps::door::parse(alder_apps::door::DoorApp::Groves, args) {
+        Ok(alder_apps::door::Door::Groves(name)) => Some(GrovesDoor::Show(name)),
+        Ok(alder_apps::door::Door::GrovesNew(draft)) => Some(GrovesDoor::NewGrove(draft)),
+        Ok(_) | Err(_) => None,
+    }
+}
+
 /// The grove a command line asks for, if it is a Groves door.
+#[cfg(test)]
 #[must_use]
 pub fn door_grove(args: &[std::ffi::OsString]) -> Option<GroveName> {
-    match alder_apps::door::parse(alder_apps::door::DoorApp::Groves, args) {
-        Ok(alder_apps::door::Door::Groves(name)) => Some(name),
-        Ok(_) | Err(_) => None,
+    match door_request(args) {
+        Some(GrovesDoor::Show(name)) => Some(name),
+        Some(GrovesDoor::NewGrove(_)) | None => None,
     }
 }
 
@@ -263,5 +284,44 @@ mod tests {
         assert_eq!(door_grove(&[]), None);
         assert_eq!(grove_named(["work", "play"], "play"), Some("play"));
         assert_eq!(grove_named(["work", "play"], "ghost"), None);
+    }
+
+    #[test]
+    fn a_new_grove_door_carries_a_validated_draft_and_rejects_invalid_choices() {
+        use alder_apps::door::{NewGroveDraft, StarterDistro};
+
+        let args: Vec<std::ffi::OsString> = vec![
+            "--new-grove".into(),
+            "fedora".into(),
+            "--name".into(),
+            "work".into(),
+        ];
+        assert_eq!(
+            door_request(&args),
+            Some(GrovesDoor::NewGrove(
+                NewGroveDraft::new(StarterDistro::Fedora)
+                    .with_name(GroveName::parse("work").unwrap())
+            ))
+        );
+        assert_eq!(door_grove(&args), None);
+
+        let arch_only: Vec<std::ffi::OsString> = vec!["--new-grove".into(), "arch".into()];
+        assert_eq!(
+            door_request(&arch_only),
+            Some(GrovesDoor::NewGrove(NewGroveDraft::new(
+                StarterDistro::Arch
+            )))
+        );
+
+        for invalid in [
+            vec!["--new-grove", "debian"],
+            vec!["--new-grove", "/bin/sh"],
+            vec!["--new-grove", "fedora", "--name", "../bad"],
+            vec!["--name", "work"],
+            vec!["--grove", "work", "--new-grove", "ubuntu"],
+        ] {
+            let os: Vec<std::ffi::OsString> = invalid.iter().map(Into::into).collect();
+            assert_eq!(door_request(&os), None, "{invalid:?}");
+        }
     }
 }

@@ -5,15 +5,18 @@ use crate::engine::scripts::{install_init_binary, install_scripts, scripts_dir};
 use crate::podman::{Client, ExecSpec, HostInfo};
 use groves_core::curated::supports_groves_init;
 use groves_core::definition::{Definition, LABEL_MANAGER, MANAGER_DISTROBOX};
+use groves_core::entry::{EntryRefusal, decide_namespace_outcome, verify_explicit_folder};
 use groves_core::init::SETUP_COMPLETE_MARKER;
+use groves_core::jobs::Pin;
 use groves_core::spec::{
     DISTROBOX_VERSION, GROVES_INIT_VERSION, HostContext, InitKind, LABEL_INIT,
     container_spec_with_init, grove_home,
 };
-use groves_core::wire::KeepId;
-use groves_core::wire::{ContainerStats, PullProgress};
+use groves_core::wire::{ContainerStats, ImageSummary, KeepId, PullProgress};
+use groves_kernel::GroveName;
 use groves_model::reconcile::{Reconciled, reconcile};
 use groves_model::update::{PackageManager, progress_text};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -25,15 +28,25 @@ const SETUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// How long `wait_running` waits for Podman to report a started container as running.
 const RUNNING_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Extract known local image sizes by image ID, omitting images whose `Size` was absent or
+/// `null` so cards and detail views never invent a zero byte size or share ratio (#1019).
+#[must_use]
+pub fn image_sizes_of(images: &[ImageSummary]) -> Vec<(String, u64)> {
+    images
+        .iter()
+        .filter_map(|i| i.size.map(|size| (i.id.clone(), size)))
+        .collect()
+}
+
 /// What Podman reports, reconciled with the definitions.
 #[derive(Clone, Debug)]
 pub struct Snapshot {
     /// Observations.
     pub reconciled: Reconciled,
-    /// Local image sizes, by image ID.
+    /// Local image sizes, by image ID (only images with a reported `Size`).
     pub image_sizes: Vec<(String, u64)>,
     /// Every local image.
-    pub images: Vec<groves_core::wire::ImageSummary>,
+    pub images: Vec<ImageSummary>,
 }
 
 /// Carries out the lifecycle's commands.
@@ -140,7 +153,7 @@ impl Engine {
         let images = self.client.list_images()?;
         Ok(Snapshot {
             reconciled: reconcile(defs, &containers),
-            image_sizes: images.iter().map(|i| (i.id.clone(), i.size)).collect(),
+            image_sizes: image_sizes_of(&images),
             images,
         })
     }
@@ -647,21 +660,14 @@ fn grove_home_in(client: &Client, container: &str, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_owned())
 }
 
-/// What to run to enter `container` (a name or a full id) as `user_name`.
-fn entry_spec(
-    client: &Client,
+/// Build an [`ExecSpec`] for entering a container with an already-chosen working directory and
+/// home. Never interpolates paths into shell strings.
+fn build_exec_spec(
     user_name: &str,
-    fallback_home: &str,
-    container: &str,
+    home: &str,
+    workdir: &str,
     command: Option<Vec<String>>,
 ) -> ExecSpec {
-    let home = grove_home_in(client, container, fallback_home);
-    let projects = format!("{home}/Projects");
-    let workdir = if std::path::Path::new(&projects).is_dir() {
-        projects
-    } else {
-        home.clone()
-    };
     let cmd = command.filter(|c| !c.is_empty()).unwrap_or_else(|| {
         vec![
             "sh".into(),
@@ -671,7 +677,7 @@ fn entry_spec(
     });
     let mut spec = ExecSpec::new(cmd);
     spec.user = Some(user_name.to_owned());
-    spec.working_dir = Some(workdir);
+    spec.working_dir = Some(workdir.to_owned());
     spec.env.push(format!("HOME={home}"));
     for key in [
         "TERM",
@@ -686,6 +692,34 @@ fn entry_spec(
         }
     }
     spec
+}
+
+/// What to run to enter `container` (a name or a full id) as `user_name`.
+fn entry_spec(
+    client: &Client,
+    user_name: &str,
+    fallback_home: &str,
+    container: &str,
+    command: Option<Vec<String>>,
+) -> ExecSpec {
+    let home = grove_home_in(client, container, fallback_home);
+    let projects = format!("{home}/Projects");
+    let workdir = if Path::new(&projects).is_dir() {
+        projects
+    } else {
+        home.clone()
+    };
+    build_exec_spec(user_name, &home, &workdir, command)
+}
+
+/// An [`ExecSpec`] resolved for entering a grove, plus an optional stderr notice when an explicit
+/// in-scope folder was missing and fell back to the same grove's verified home (#1008).
+#[derive(Clone, Debug)]
+pub struct ResolvedExecSpec {
+    /// The exec specification with `WorkingDir` set as structured data.
+    pub spec: ExecSpec,
+    /// Optional visible notice for stderr when falling back inside the same grove.
+    pub notice: Option<String>,
 }
 
 /// The exec side of the engine and nothing else (#960): what `groves enter` and `groves run` use
@@ -740,5 +774,82 @@ impl Exec {
             container,
             command,
         )
+    }
+
+    /// Resolve an entry spec for `expected` (pinned full container ID), validating any explicit
+    /// `--folder PATH` against the container's inspected identity, actual `HOME`, bind mounts,
+    /// and target mount namespace (#1008).
+    ///
+    /// - When `folder` is `None`, preserves plain entry (`Projects` if present, else `HOME`).
+    /// - When `folder` is `Some`, never assumes the host home on failed inspection, refuses
+    ///   unverifiable identity, out-of-scope paths, traversal, unexpected mounts, link escapes,
+    ///   non-directories, and permission errors; only a genuinely missing in-scope folder falls
+    ///   back to the same grove's verified home with a visible notice.
+    ///
+    /// # Errors
+    ///
+    /// [`EntryRefusal`] when entry must be refused rather than opening another directory.
+    pub fn resolve_spec(
+        &self,
+        expected: &Pin,
+        grove: &GroveName,
+        folder: Option<&Path>,
+        command: Option<Vec<String>>,
+    ) -> Result<ResolvedExecSpec, EntryRefusal> {
+        let Some(requested) = folder else {
+            return Ok(ResolvedExecSpec {
+                spec: self.spec(&expected.container, command),
+                notice: None,
+            });
+        };
+        let inspect = self
+            .client
+            .inspect_container(&expected.container)
+            .map_err(|_| EntryRefusal::UnverifiableIdentity)?;
+        let verified = verify_explicit_folder(&inspect, expected, requested)?;
+        let mut probe = ExecSpec::new(verified.probe_argv());
+        probe.user = Some(self.user_name.clone());
+        probe.working_dir = Some("/".to_owned());
+        probe.env.push(format!("HOME={}", verified.home));
+        let out = self
+            .client
+            .exec(&expected.container, &probe, |_, _| {})
+            .map_err(|_| EntryRefusal::ProbeFailed)?;
+        let resolved = decide_namespace_outcome(grove, &verified, out.exit_code, &out.stdout)?;
+        let spec = build_exec_spec(&self.user_name, &verified.home, resolved.dir(), command);
+        Ok(ResolvedExecSpec {
+            spec,
+            notice: resolved.notice().map(str::to_owned),
+        })
+    }
+}
+
+#[cfg(test)]
+mod image_size_tests {
+    use super::*;
+
+    #[test]
+    fn image_sizes_of_omits_absent_and_preserves_zero_and_positive() {
+        let images = [
+            ImageSummary {
+                id: "missing".into(),
+                size: None,
+                ..ImageSummary::default()
+            },
+            ImageSummary {
+                id: "zero".into(),
+                size: Some(0),
+                ..ImageSummary::default()
+            },
+            ImageSummary {
+                id: "positive".into(),
+                size: Some(4096),
+                ..ImageSummary::default()
+            },
+        ];
+        assert_eq!(
+            image_sizes_of(&images),
+            vec![("zero".into(), 0), ("positive".into(), 4096)]
+        );
     }
 }

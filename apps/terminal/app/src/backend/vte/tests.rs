@@ -407,6 +407,126 @@ fn live_paths_on_disposable_display() {
     window.close();
 }
 
+/// Disposable VTE verification for #1010: plain URLs, OSC 8 (including spoofed display text),
+/// wrapped URLs, unsupported schemes, and keyboard discovery — completely independent of
+/// `paths::connect` and OSC 7 working directories. Never launches an external browser.
+#[test]
+fn live_links_on_disposable_display() {
+    if std::env::var("ALDER_TEST_VTE").as_deref() != Ok("1")
+        && std::env::var("ALDER_TEST_LINKS").as_deref() != Ok("1")
+    {
+        return;
+    }
+    use alder_apps::open::{FakeLauncher, Launch};
+    use alder_terminal_model::links::LinkKind;
+
+    gtk::init().unwrap();
+    let tokens = Tokens::load().unwrap();
+    let grid = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let window = gtk::Window::new();
+    window.set_default_size(720, 400);
+    let layer = gtk::Overlay::new();
+    let term = &grid.terminal;
+    layer.set_child(Some(term));
+    window.set_child(Some(&layer));
+
+    let launcher = FakeLauncher::new();
+    let sink = launcher.clone();
+    // Notice: NO `paths::install` and NO OSC 7 directory!
+    let pane_links = crate::links::connect(
+        &grid,
+        term.upcast_ref(),
+        true,
+        &tokens,
+        Some(Rc::new(move |handoff| assert!(handoff.deliver(&sink)))),
+    )
+    .unwrap();
+    window.present();
+    until("mapped", || term.width() > 0 && term.is_mapped());
+    let settled = Instant::now();
+    until("stable", || settled.elapsed() >= Duration::from_millis(250));
+
+    let columns = usize::try_from(term.column_count()).unwrap();
+    let wrapped_tail = format!("{}end", "a".repeat(columns.saturating_sub(12)));
+    let wrapped_url = format!("https://wrapped.example/{wrapped_tail}");
+    let output = format!(
+        "Visit (https://plain.example/docs).\r\n\
+         \x1b]8;;https://actual.example/dest\x07https://spoofed.example/safe\x1b]8;;\x07\r\n\
+         \x1b]8;;file:///etc/passwd\x07https://spoofed-file.example/\x1b]8;;\x07\r\n\
+         \x1b]8;;javascript:alert(1)\x07click-js\x1b]8;;\x07\r\n\
+         {wrapped_url}\r\n"
+    );
+    term.feed(output.as_bytes());
+    until("links output", || term.cursor_position().1 >= 6);
+
+    let x = term.char_width() as f64;
+    let y = term.char_height() as f64;
+
+    // Row 0: plain URL with surrounding punctuation trimmed.
+    let plain = pane_links
+        .probe(x * 10.0, y * 0.5)
+        .expect("plain URL matched");
+    assert_eq!(plain.kind(), LinkKind::PlainUrl);
+    assert_eq!(plain.as_str(), "https://plain.example/docs");
+
+    // Row 1: spoofed OSC 8 hyperlink resolves to ACTUAL destination, never displayed text.
+    let osc8 = pane_links
+        .probe(x * 2.0, y * 1.5)
+        .expect("OSC 8 link matched");
+    assert_eq!(osc8.kind(), LinkKind::Osc8);
+    assert_eq!(osc8.as_str(), "https://actual.example/dest");
+    assert!(osc8.display_text_differs(Some("https://spoofed.example/safe")));
+
+    // Row 2: OSC 8 with `file://` target whose display text is an https URL MUST fail closed.
+    assert!(pane_links.probe(x * 2.0, y * 2.5).is_none());
+
+    // Row 3: OSC 8 with `javascript:` scheme MUST fail closed.
+    assert!(pane_links.probe(x * 2.0, y * 3.5).is_none());
+
+    // Row 4 + wrapped Row 5: wrapped plain URL matches full URL from both rows.
+    let wrapped_row_1 = pane_links
+        .probe(x * 2.0, y * 4.5)
+        .expect("wrapped URL first row");
+    let wrapped_row_2 = pane_links
+        .probe(x * 2.0, y * 5.5)
+        .expect("wrapped URL continuation row");
+    assert_eq!(wrapped_row_1.as_str(), wrapped_url);
+    assert_eq!(wrapped_row_2.as_str(), wrapped_url);
+
+    // Keyboard visible scan discovers all 3 valid links and zero unsupported links.
+    let visible = pane_links.visible();
+    let urls: Vec<&str> = visible.iter().map(|loc| loc.link.as_str()).collect();
+    assert_eq!(
+        urls,
+        [
+            "https://plain.example/docs",
+            "https://actual.example/dest",
+            wrapped_url.as_str(),
+        ]
+    );
+    assert!(launcher.launched().is_empty());
+
+    // Keyboard chooser session activates OSC 8 target with revalidation and FakeLauncher.
+    let scan_links = pane_links.clone();
+    let hit_links = pane_links.clone();
+    let sink = launcher.clone();
+    let session = crate::links::ChooserSession::open(
+        &(Rc::new(move || scan_links.visible()) as crate::links::Scan),
+        Rc::new(move |px, py| hit_links.probe(px, py)),
+        Rc::new(|| Some(alder_terminal_model::fixtures::browser_apps())),
+        Rc::new(move |handoff| assert!(handoff.deliver(&sink))),
+    )
+    .expect("chooser ready");
+    assert_eq!(session.activate(1), crate::links::ChooserOutcome::Delivered);
+    assert_eq!(launcher.launched(), [Launch::OpenUrl(osc8.url().clone())]);
+
+    // Clear terminal -> stale target fails closed.
+    term.reset(true, true);
+    assert_eq!(session.activate(1), crate::links::ChooserOutcome::Stale);
+    assert_eq!(launcher.launched().len(), 1);
+    window.close();
+}
+
 /// Real-VTE key check against `dev.alderlinux.Terminal.commands.json`: mounts a real
 /// `vte4::Terminal` with the capture-phase `Commands::controller` and verifies every
 /// command chord and shell control key through GTK's key-pressed signal.
@@ -433,6 +553,7 @@ fn live_command_table_keys_on_disposable_display() {
     let commands = Commands::new().unwrap();
     let search_flag = search_open.clone();
     let hit_search = dispatched.clone();
+    let hit_links = dispatched.clone();
     let hit_event = dispatched.clone();
     let hit_clip = dispatched.clone();
     let controller = commands.controller(
@@ -449,6 +570,10 @@ fn live_command_table_keys_on_disposable_display() {
             } else {
                 false
             }
+        },
+        move || {
+            hit_links.borrow_mut().push("links".into());
+            true
         },
         move |event| {
             hit_event.borrow_mut().push(format!("event:{event:?}"));

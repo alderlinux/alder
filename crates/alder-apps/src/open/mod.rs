@@ -11,6 +11,7 @@ mod plan;
 mod provider;
 mod target;
 
+pub use crate::door::{NewGroveDraft, StarterDistro};
 pub use choose::{Choice, Choices, choices, plan_many};
 pub use launcher::{FakeLauncher, LaunchError, Launcher, RunError, run};
 pub use offer::{Detail, Offer, OpenLabel, Snapshot, What, offers};

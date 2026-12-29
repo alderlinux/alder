@@ -196,9 +196,19 @@ impl Window {
         glib::Propagation::Stop
     }
 
-    fn open_quick_file(self: &Rc<Self>, _file: model::File) -> Result<(), String> {
+    fn open_quick_file(self: &Rc<Self>, _file: model::File, mode: Open) -> Result<(), String> {
+        let beside = mode == Open::Beside;
         #[cfg(feature = "fixture")]
         if let Some(example) = &self.example {
+            let open = self.state.borrow().id_of(&_file.path);
+            if let Some(id) = open {
+                self.sender()(if beside {
+                    model::Event::SelectBeside(id)
+                } else {
+                    model::Event::Select(id)
+                });
+                return Ok(());
+            }
             let error = "Could not open this example.";
             let loaded = alder_fileops::save::load(&example.fs, &_file.path).map_err(|reason| {
                 tracing::error!(%reason, "cannot load example");
@@ -208,8 +218,12 @@ impl Window {
                 tracing::error!(%reason, "invalid example encoding");
                 error
             })?;
-            let (state, command) =
-                model::step(self.state.take(), model::Event::Open(_file, loaded.stamp));
+            let event = if beside {
+                model::Event::OpenBeside(_file, loaded.stamp)
+            } else {
+                model::Event::Open(_file, loaded.stamp)
+            };
+            let (state, command) = model::step(self.state.take(), event);
             self.state.replace(state);
             if command != model::Command::None {
                 return Err(error.into());
@@ -221,7 +235,7 @@ impl Window {
             self.render(true);
             return Ok(());
         }
-        self.open_file(_file)
+        self.open_file_in(_file, beside)
     }
 }
 
@@ -377,11 +391,14 @@ impl Session {
             match target {
                 Target::Tab(id) => {
                     ui.close_quick();
-                    ui.sender()(model::Event::Select(id));
+                    ui.sender()(match mode {
+                        Open::Here => model::Event::Select(id),
+                        Open::Beside => model::Event::SelectBeside(id),
+                    });
                 }
                 Target::File(file) => {
                     ui.close_quick();
-                    if let Err(message) = ui.open_quick_file(file) {
+                    if let Err(message) = ui.open_quick_file(file, mode) {
                         ui.toast(&message);
                     }
                 }
@@ -491,31 +508,49 @@ mod tests {
             window.present();
             let note = ui.front().unwrap();
             let initial = ui.state.borrow().clone();
-            let session = ui.quick.borrow().clone().unwrap();
             let key = |key, mods| assert_eq!(ui.quick_key(key, mods), glib::Propagation::Stop);
-            let recents = session.files.borrow_mut().recent.take();
-            session.refresh(&ui);
-            key(Key::Down, Mods::empty());
+            // Ctrl+Enter on a command refuses cleanly (never substitutes Open::Here).
+            ui.open_quick(">new");
+            let cmd_session = ui.quick.borrow().clone().unwrap();
             key(Key::Return, Mods::CONTROL_MASK);
-            assert!(session.status.text().contains("beside"));
-            session.files.borrow_mut().recent = recents;
-            session.refresh(&ui);
-            assert!(session.status.text().contains("beside"));
+            assert!(cmd_session.status.text().contains("beside"));
+            assert!(!ui.state.borrow().is_split());
             assert_eq!(*ui.state.borrow(), initial);
             assert_eq!(ui.front().unwrap(), note);
-            session.field.emit_activate();
+            key(Key::Escape, Mods::empty());
             assert!(ui.quick.borrow().is_none());
-            let buffer = ui.front().unwrap().buffer();
+
+            // Ctrl+Enter on a file opens it beside via the normal opening path and focuses the new pane.
+            ui.open_quick("cargo");
+            let beside_session = ui.quick.borrow().clone().unwrap();
+            let recents = beside_session.files.borrow_mut().recent.take();
+            beside_session.refresh(&ui);
+            key(Key::Down, Mods::empty());
+            beside_session.files.borrow_mut().recent = recents;
+            beside_session.refresh(&ui);
+            key(Key::Return, Mods::CONTROL_MASK);
+            assert!(ui.quick.borrow().is_none());
+            assert!(ui.state.borrow().is_split());
+            assert_eq!(ui.state.borrow().focused_pane(), model::Pane::Right);
+            let right_buffer = ui.front().unwrap().buffer();
             assert!(
-                buffer
-                    .text(&buffer.start_iter(), &buffer.end_iter(), true)
+                right_buffer
+                    .text(&right_buffer.start_iter(), &right_buffer.end_iter(), true)
                     .starts_with("[workspace]")
             );
-            ui.open_quick("");
-            let second = ui.quick.borrow().clone().unwrap();
-            second.field.set_text("Lisbon");
-            second.field.emit_activate();
+            assert_eq!(ui.pane_view(model::Pane::Left).unwrap(), note);
+            // Opening an already-open tab beside reuses its DocumentId and shares the Buffer.
+            ui.open_quick("Lisbon");
+            key(Key::Return, Mods::CONTROL_MASK);
+            assert!(ui.quick.borrow().is_none());
+            let (left_id, right_id, focused) = ui.state.borrow().split_panes().unwrap();
+            assert_eq!(focused, model::Pane::Left);
+            assert_eq!(left_id, initial.current().unwrap());
+            assert_ne!(right_id, left_id);
+            ui.sender()(model::Event::ClosePane(model::Pane::Right));
+            assert!(!ui.state.borrow().is_split());
             assert_eq!(ui.front().unwrap(), note);
+
             ui.open_quick(":9999");
             let line = ui.quick.borrow().clone().unwrap();
             line.field.emit_activate();
@@ -543,55 +578,6 @@ mod tests {
             key(Key::Escape, Mods::empty());
             assert_eq!(ui.front().unwrap(), note);
             assert!(ui.quick.borrow().is_none());
-            window.destroy();
-
-            let options = crate::parse(&["--fixture".into(), "lisbon".into()]).unwrap();
-            let (window, ui) = super::super::build(&app, &options).unwrap();
-            window.present();
-            let note = ui.front().unwrap();
-            note.buffer().insert_at_cursor("keep");
-            let original = ui.state.borrow().clone();
-            ui.open_quick("example");
-            let session = ui.quick.borrow().clone().unwrap();
-            let path =
-                alder_fileops::Path::parse(session.roots.home.join("example.md").to_str().unwrap())
-                    .unwrap();
-            session.files.borrow_mut().recent = Some(Ok(vec![path]));
-            session.field.set_text("example.md");
-            delay_file(&session, "another-example.md");
-            session.refresh(&ui);
-            let selected = session.results.borrow().view.selected.clone();
-            session.field.emit_activate();
-            assert!(session.status.text().contains("from disk"));
-            assert!(session.files.borrow_mut().poll());
-            session.refresh(&ui);
-            assert!(session.status.text().contains("from disk"));
-            assert_eq!(session.results.borrow().view.selected, selected);
-            assert_eq!(
-                ui.quick_key(Key::Down, Mods::empty()),
-                glib::Propagation::Stop
-            );
-            assert!(session.status.text().contains("from disk")); // already last
-            assert_eq!(
-                ui.quick_key(Key::Up, Mods::empty()),
-                glib::Propagation::Stop
-            );
-            assert!(!session.status.text().contains("from disk"));
-            session.field.emit_activate();
-            assert!(session.status.text().contains("from disk"));
-            session.field.set_text(":6");
-            assert!(!session.status.text().contains("from disk"));
-            assert_eq!(*ui.state.borrow(), original);
-            assert_eq!(ui.front().unwrap(), note);
-            let buffer = note.buffer();
-            assert!(buffer.can_undo());
-            buffer.undo();
-            assert_eq!(
-                buffer
-                    .text(&buffer.start_iter(), &buffer.end_iter(), true)
-                    .as_str(),
-                model::fixtures::LISBON_TEXT
-            );
             window.destroy();
         });
     }

@@ -137,9 +137,37 @@ mod tests {
             ("Public", "folder"),
             ("Templates", "folder"),
             ("Videos", "folder-videos"),
+            ("scratch", "folder"),
         ] {
             assert_eq!(folder_icon(name, items), icon, "{name}");
         }
+        // ~/Groves gets folder-groves whether or not any grove exists yet (#1306).
+        for secondary in [
+            None,
+            Some(Secondary::Folder(Contents::Items(0))),
+            Some(Secondary::Folder(Contents::Groves(0))),
+            Some(Secondary::Folder(Contents::Groves(4))),
+        ] {
+            assert_eq!(folder_icon("Groves", secondary), "folder-groves");
+        }
+        assert_eq!(
+            folder_icon("CustomGroves", Some(Secondary::Folder(Contents::Groves(2)))),
+            "folder-groves"
+        );
+        // ~/Projects gets folder-projects regardless of repository count or link metadata.
+        for secondary in [
+            None,
+            Some(Secondary::Folder(Contents::Items(0))),
+            Some(Secondary::Folder(Contents::Repositories(0))),
+            Some(Secondary::Folder(Contents::Repositories(9))),
+            Some(Secondary::Folder(Contents::Projects)),
+        ] {
+            assert_eq!(folder_icon("Projects", secondary), "folder-projects");
+        }
+        assert_eq!(
+            folder_icon("Code", Some(Secondary::Folder(Contents::Projects))),
+            "folder-projects"
+        );
     }
 
     #[test]

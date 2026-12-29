@@ -43,7 +43,15 @@ impl From<Outcome> for Msg {
             Outcome::Stats(s) => Msg::Stats(s),
             Outcome::Inspected(id, c, i) => Msg::Inspected(id, c, i),
             Outcome::Disk { container_id, rw } => Msg::Disk { container_id, rw },
-            Outcome::Updates(id, n) => Msg::Updates(id, n),
+            Outcome::Updates {
+                id,
+                container_id,
+                updates,
+            } => Msg::Updates {
+                id,
+                container_id,
+                updates,
+            },
             Outcome::Progress(id, a, b) => Msg::Progress(id, a, b),
             Outcome::CreateDone(id, r) => Msg::CreateDone(id, r),
             Outcome::Started(id, r) => Msg::Started(id, r),
@@ -99,8 +107,15 @@ pub fn create(
     jobs::create(engine, Bridge(tx), def, cancel, rebuild);
 }
 
-pub fn update(engine: Arc<Engine>, tx: Tx, id: GroveId, name: String, start_first: bool) {
-    jobs::update(engine, Bridge(tx), id, name, start_first);
+pub fn update(
+    engine: Arc<Engine>,
+    tx: Tx,
+    id: GroveId,
+    name: String,
+    container_id: Option<String>,
+    start_first: bool,
+) {
+    jobs::update(engine, Bridge(tx), id, name, container_id, start_first);
 }
 
 pub use jobs::stop_after_update;

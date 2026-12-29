@@ -30,8 +30,15 @@ pub enum Outcome {
         /// Bytes, when known.
         rw: Option<u64>,
     },
-    /// How many updates a grove has, when known.
-    Updates(GroveId, Option<u32>),
+    /// How many updates a grove's container has, when known (#1020).
+    Updates {
+        /// The grove.
+        id: GroveId,
+        /// The container ID the reading came from.
+        container_id: String,
+        /// Available package updates, or `None` when the package manager could not be read.
+        updates: Option<u32>,
+    },
     /// A step of a long job: what and how far.
     Progress(GroveId, String, String),
     /// A create or rebuild ended.

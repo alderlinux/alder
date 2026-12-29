@@ -143,8 +143,46 @@ pub fn heading(
     Ok(hero)
 }
 
+/// Resolve the display temperature unit from the session's measurement locale.
+/// Defaults to Celsius for `C`, `POSIX`, empty, or metric regions.
+pub fn region_temperature_unit() -> alder_domain::TemperatureUnit {
+    let raw = std::env::var("LC_ALL")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| {
+            std::env::var("LC_MEASUREMENT")
+                .ok()
+                .filter(|v| !v.is_empty())
+        })
+        .or_else(|| std::env::var("LANG").ok().filter(|v| !v.is_empty()));
+    temperature_unit_for_locale(raw.as_deref())
+}
+
+fn temperature_unit_for_locale(locale: Option<&str>) -> alder_domain::TemperatureUnit {
+    let Some(locale) = locale else {
+        return alder_domain::TemperatureUnit::Celsius;
+    };
+    let base = locale.split(['.', '@']).next().unwrap_or_default();
+    let territory = base
+        .split_once(['_', '-'])
+        .map(|(_, t)| t)
+        .unwrap_or_default();
+    if matches!(
+        territory,
+        "US" | "BS" | "BZ" | "KY" | "PW" | "FM" | "MH" | "LR"
+    ) {
+        alder_domain::TemperatureUnit::Fahrenheit
+    } else {
+        alder_domain::TemperatureUnit::Celsius
+    }
+}
+
 pub fn temperature(milli: i32) -> String {
-    format!("{:.0} °C", f64::from(milli) / 1000.0)
+    alder_domain::quantity::temperature(
+        alder_domain::Temperature::from_millidegrees_celsius(milli),
+        region_temperature_unit(),
+    )
+    .to_string()
 }
 
 pub fn marker(slot: SeriesSlot) -> gtk::Box {

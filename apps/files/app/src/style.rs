@@ -33,6 +33,8 @@ pub struct Style {
 impl Style {
     pub fn load() -> Result<Self, String> {
         let tokens = Tokens::load()?;
+        // Verify the narrow-layout breakpoint token (#996) is present and valid at load time.
+        let _narrow_breakpoint = tokens.narrow_breakpoint()?;
         let space = |name| {
             tokens
                 .space(name)
@@ -228,6 +230,13 @@ mod tests {
         assert_eq!(style.icons.layout.child_pad_h, 16);
         assert_eq!(style.icons.layout.grid_pad_h, 40);
         assert_eq!(style.icons.layout.column_width(), 128);
+        // #996: 640 logical-pixel narrow-layout breakpoint exposed via typed tokens.
+        let bp = Tokens::load()?.narrow_breakpoint()?;
+        assert_eq!(bp.logical_px(), 640);
+        assert_eq!(bp.max_width_px(), 639);
+        assert!(bp.is_narrow(639));
+        assert!(!bp.is_narrow(640));
+        assert!(!bp.is_narrow(641));
         Ok(())
     }
 }

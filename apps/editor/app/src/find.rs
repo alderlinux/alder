@@ -797,7 +797,7 @@ mod tests {
     fn revision_and_tab_changes_invalidate_the_current_match() {
         gtk::test_synced(|| {
             use alder_editor_model::{WindowView, view};
-            use sourceview5::prelude::BufferExt;
+            use sourceview5::prelude::{BufferExt, ViewExt};
             sourceview5::init();
             crate::window::register_schemes();
             let input = fixtures::fixture("find-open").unwrap();
@@ -836,7 +836,20 @@ mod tests {
                 let colour = |name| {
                     gdk::RGBA::parse(scheme.style(name).unwrap().background().unwrap()).unwrap()
                 };
+                let fg_colour = |name| {
+                    gdk::RGBA::parse(scheme.style(name).unwrap().foreground().unwrap()).unwrap()
+                };
                 let ordinary = colour("search-match");
+                let selection = colour("selection");
+                let current_line = colour("current-line");
+                let expected_ordinary = {
+                    let bg = find.tokens.syntax.palette(dark).get("background");
+                    let number = find.tokens.syntax.palette(dark).get("number");
+                    gdk::RGBA::parse(css(mix(bg, number, 220))).unwrap()
+                };
+                assert_eq!(ordinary, expected_ordinary);
+                assert_ne!(ordinary, selection);
+                assert_ne!(ordinary, current_line);
                 assert!(
                     buffer
                         .iter_at_line_offset(7, 4)
@@ -845,9 +858,20 @@ mod tests {
                         .iter()
                         .any(|tag| tag.background_rgba() == Some(ordinary))
                 );
+                // Syntax highlighting and active-line setting stay intact with search matches shown.
+                buffer.ensure_highlight(&buffer.start_iter(), &buffer.end_iter());
+                assert!(
+                    buffer
+                        .start_iter()
+                        .tags()
+                        .iter()
+                        .any(|tag| tag.foreground_rgba() == Some(fg_colour("def:keyword")))
+                );
+                assert!(view.is_highlight_current_line());
                 let current = tag.background_rgba().unwrap();
                 assert_ne!(current, ordinary);
-                assert_ne!(current, colour("selection"));
+                assert_ne!(current, selection);
+                assert_ne!(current, current_line);
                 assert!(start.has_tag(&tag));
                 let palette = if dark {
                     &find.tokens.dark
@@ -860,7 +884,34 @@ mod tests {
                 );
                 assert_eq!(find.count.text(), "3 of 4");
             }
+            // Selecting text overlapping an ordinary search match preserves distinct selection vs
+            // search-match styling in both light and warm charcoal schemes.
+            for dark in [false, true] {
+                settings.set_gtk_application_prefer_dark_theme(dark);
+                settled(&find);
+                let scheme = buffer.style_scheme().unwrap();
+                let ordinary =
+                    gdk::RGBA::parse(scheme.style("search-match").unwrap().background().unwrap())
+                        .unwrap();
+                let selection =
+                    gdk::RGBA::parse(scheme.style("selection").unwrap().background().unwrap())
+                        .unwrap();
+                assert_ne!(ordinary, selection);
+                let sel_start = buffer.iter_at_line_offset(7, 4).unwrap();
+                let sel_end = buffer.iter_at_line_offset(7, 11).unwrap();
+                buffer.select_range(&sel_start, &sel_end);
+                assert!(buffer.selection_bounds().is_some());
+                assert!(
+                    buffer
+                        .iter_at_line_offset(7, 4)
+                        .unwrap()
+                        .tags()
+                        .iter()
+                        .any(|tag| tag.background_rgba() == Some(ordinary))
+                );
+            }
             settings.set_gtk_application_prefer_dark_theme(previous);
+            buffer.place_cursor(&start);
             find.toggle.set_active(false);
             assert_eq!(buffer.iter_at_mark(&buffer.get_insert()), start);
             assert!(!start.has_tag(&tag));

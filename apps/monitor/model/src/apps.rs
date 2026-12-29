@@ -670,6 +670,7 @@ impl Apps {
             row: RowKey {
                 group: key.clone(),
                 command: line.command.clone(),
+                process: None,
             },
             title: line.name(),
             // Only what could be signalled: with no known owner there is no button.

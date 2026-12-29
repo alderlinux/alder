@@ -1,7 +1,7 @@
 //! Window-scoped polling. The GIO pool owns all synchronous reads and
 //! model work; at most one observation is in flight per attempt, even after slow I/O.
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -14,7 +14,7 @@ use alder_proc::{Bytes, CgroupPath, Cgroups, Procs, machine::Machine};
 use alder_procfs::{CgroupFs, MachineFs, ProcFs};
 use alder_shell_model::quick::Wifi;
 use alder_system::System;
-use alder_view::Permille;
+use alder_view::{Permille, Text};
 use libadwaita::{gio, glib, prelude::*};
 
 use crate::link::GroveLink;
@@ -32,6 +32,29 @@ struct Worker {
     sampler: Sampler,
     groves: Directory,
     containers: Option<BTreeSet<CgroupPath>>,
+    owner_names: BTreeMap<alder_proc::machine::Uid, Text>,
+}
+
+/// Read UID-to-username mappings from `/etc/passwd` without libc/unsafe.
+fn read_owner_names() -> BTreeMap<alder_proc::machine::Uid, Text> {
+    let Ok(text) = std::fs::read_to_string("/etc/passwd") else {
+        return BTreeMap::new();
+    };
+    let mut map = BTreeMap::new();
+    for line in text.lines() {
+        let mut fields = line.split(':');
+        let (Some(name), Some(_), Some(uid_str)) = (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        if !name.is_empty()
+            && let Ok(uid) = uid_str.parse::<u32>()
+        {
+            map.entry(alder_proc::machine::Uid::new(uid))
+                .or_insert_with(|| Text::new(name));
+        }
+    }
+    map
 }
 
 /// The mounted drives: first the volume with the user's files, the one Files
@@ -113,6 +136,7 @@ impl Worker {
             sampler: Sampler::default(),
             groves: Directory::default(),
             containers: None,
+            owner_names: read_owner_names(),
         }
     }
 
@@ -144,6 +168,7 @@ impl Worker {
             .map(|(_, d)| d.owner);
         Ok(Sample {
             viewer,
+            owner_names: self.owner_names.clone(),
             now: Timestamp::from_millis(u64::try_from(epoch.as_millis())?),
             machine,
             processes,

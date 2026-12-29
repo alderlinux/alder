@@ -356,8 +356,9 @@ impl JobsPopover {
     pub fn update_ring(&self, progress: Option<&Progress>) {
         match progress {
             Some(p) => {
-                if let Some(ring) = self.ring.borrow().as_ref() {
-                    set_progress_ring(ring, p);
+                let existing = self.ring.borrow().clone();
+                if let Some(ring) = existing {
+                    set_progress_ring(&ring, p);
                 } else {
                     let ring = progress_ring(p);
                     self.button.set_child(Some(&ring));

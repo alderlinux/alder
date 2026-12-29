@@ -15,6 +15,7 @@ fn row(name: &str) -> RowKey {
     RowKey {
         group: ProcessGroup::App(AppKey::new(name)),
         command: None,
+        process: None,
     }
 }
 

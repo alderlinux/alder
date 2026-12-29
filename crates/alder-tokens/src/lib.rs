@@ -132,6 +132,55 @@ pub struct TerminalColours {
     pub ansi: [Rgba; 16],
 }
 
+/// Logical-pixel width threshold below which an app window switches to its single-page narrow
+/// layout (`app.narrow-breakpoint`, 640 logical pixels in `15t-files-narrow`, #996).
+///
+/// The threshold is strictly exclusive (`width < threshold`): 639 logical pixels is narrow,
+/// while 640 and 641 logical pixels remain wide. Because layout coordinates are logical pixels,
+/// the transition happens at the same logical width at every display scale factor (`1x`, `2x`,
+/// `3x`, ...).
+///
+/// # Using this threshold with libadwaita in Files (#830)
+///
+/// `alder-ui` stays GTK-only and does **not** wrap `AdwBreakpoint` or `AdwNavigationView`
+/// (resolving the stale assumption in #830). Instead, Files owns its `adw::ApplicationWindow`
+/// frame and creates an `adw::Breakpoint` directly from this token:
+///
+/// - Pass [`NarrowBreakpoint::max_width_px`] (`639`) to libadwaita's inclusive
+///   `AdwBreakpointCondition::new_length(LengthType::MaxWidth, f64::from(bp.max_width_px()), LengthUnit::Px)`
+///   so the breakpoint applies strictly below 640 logical pixels (`<= 639`, i.e. `< 640`),
+///   matching GTK's device-scale-independent logical pixels.
+/// - Host the existing GTK-only `alder-ui` kit children (sidebar, header bar, path bar, list,
+///   footer) inside Files' own wide split or `adw::NavigationView` pages without adding
+///   libadwaita wrappers to `alder-ui`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NarrowBreakpoint(u32);
+
+impl NarrowBreakpoint {
+    /// The exclusive threshold in logical pixels (`640`).
+    pub const fn logical_px(self) -> u32 {
+        self.0
+    }
+
+    /// The inclusive `max-width` in logical pixels (`639`) for `AdwBreakpointCondition`
+    /// (`max-width: 639px` matches widths strictly below `640`).
+    pub const fn max_width_px(self) -> u32 {
+        self.0.saturating_sub(1)
+    }
+
+    /// Whether a window of `logical_width` logical pixels is in the narrow layout (`< threshold`).
+    pub const fn is_narrow(self, logical_width: u32) -> bool {
+        logical_width < self.0
+    }
+
+    /// Whether a window of `physical_width` device pixels at `scale_factor` (`1`, `2`, ...)
+    /// is strictly below the logical-pixel threshold, independent of display scale.
+    pub const fn is_narrow_at_scale(self, physical_width: u32, scale_factor: u32) -> bool {
+        let scale = if scale_factor == 0 { 1 } else { scale_factor };
+        (physical_width as u64) < (self.0 as u64) * (scale as u64)
+    }
+}
+
 /// The `color.terminal` names of the sixteen ANSI colours, in index order.
 pub const ANSI_NAMES: [&str; 16] = [
     "black",
@@ -432,6 +481,23 @@ impl Tokens {
     /// A font family by role: `"ui"`, `"brand"` or `"mono"`.
     pub fn font(&self, role: &str) -> Option<&str> {
         self.fonts.get(role).map(String::as_str)
+    }
+
+    /// The narrow-layout breakpoint (`app.narrow-breakpoint`, 640 logical pixels in
+    /// `15t-files-narrow`, #996).
+    ///
+    /// Returns an error if `app.narrow-breakpoint` is missing, non-positive, or not an exact
+    /// integer logical-pixel width.
+    pub fn narrow_breakpoint(&self) -> Result<NarrowBreakpoint, String> {
+        let value = self
+            .app("narrow-breakpoint")
+            .ok_or_else(|| "missing app.narrow-breakpoint".to_owned())?;
+        if !value.is_finite() || value < 1.0 || value.fract() != 0.0 || value > (u32::MAX as f32) {
+            return Err(format!(
+                "app.narrow-breakpoint must be a positive integer logical-pixel width, got {value}"
+            ));
+        }
+        Ok(NarrowBreakpoint(value as u32))
     }
 }
 
@@ -735,5 +801,60 @@ mod tests {
         }
         // Light ink-3 meets >= 3.8:1 on paper (#1539).
         assert!(contrast(t.light.get("ink-3"), t.light.get("paper")) >= 3.8);
+    }
+
+    #[test]
+    fn narrow_breakpoint_is_640_strictly_below_and_scale_independent() {
+        let t = Tokens::load().unwrap();
+        let bp = t.narrow_breakpoint().unwrap();
+        assert_eq!(bp.logical_px(), 640);
+        assert_eq!(bp.max_width_px(), 639);
+        assert_eq!(t.app("narrow-breakpoint"), Some(640.0));
+        // Strictly below 640: 639 is narrow, 640 and 641 are wide.
+        assert!(bp.is_narrow(639));
+        assert!(!bp.is_narrow(640));
+        assert!(!bp.is_narrow(641));
+        assert!(bp.is_narrow(0));
+        // Independent of device-pixel scale factor (1x, 2x, 3x).
+        for scale in [1_u32, 2, 3] {
+            assert!(
+                bp.is_narrow_at_scale(639 * scale, scale),
+                "639 logical px at {scale}x must be narrow"
+            );
+            assert!(
+                bp.is_narrow_at_scale(640 * scale - 1, scale),
+                "just under 640 logical px at {scale}x must be narrow"
+            );
+            assert!(
+                !bp.is_narrow_at_scale(640 * scale, scale),
+                "640 logical px at {scale}x must be wide"
+            );
+            assert!(
+                !bp.is_narrow_at_scale(641 * scale, scale),
+                "641 logical px at {scale}x must be wide"
+            );
+        }
+    }
+
+    #[test]
+    fn missing_or_invalid_narrow_breakpoint_is_rejected() {
+        let missing = TOKENS_JSON.replace("\"narrow-breakpoint\": 640,\n", "");
+        let err = Tokens::parse(&missing)
+            .unwrap()
+            .narrow_breakpoint()
+            .unwrap_err();
+        assert!(err.contains("narrow-breakpoint"), "{err}");
+
+        for bad in ["0", "-640", "639.5"] {
+            let mutated = TOKENS_JSON.replace(
+                "\"narrow-breakpoint\": 640",
+                &format!("\"narrow-breakpoint\": {bad}"),
+            );
+            let err = Tokens::parse(&mutated)
+                .unwrap()
+                .narrow_breakpoint()
+                .unwrap_err();
+            assert!(err.contains("narrow-breakpoint"), "{bad}: {err}");
+        }
     }
 }

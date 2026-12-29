@@ -16,6 +16,8 @@ use alder_view::{AppIconName, Dye, IconName, Monogram, Permille, Text};
 pub struct Readings {
     /// Owners and threads, by process.
     pub details: alder_proc::machine::ProcessDetails,
+    /// Optional UID-to-username mapping supplied by the edge, never guessed.
+    pub owner_names: BTreeMap<alder_proc::machine::Uid, Text>,
     /// Searched, never shown unless a search matched it.
     pub folders: alder_proc::machine::ProcessFolders,
     /// Monitor's own user, where known.
@@ -24,6 +26,8 @@ pub struct Readings {
     pub processor: Processor,
     /// Machine-wide totals, not sums of process memory.
     pub memory: MemoryReading,
+    /// Window-local minute history of machine memory and its split.
+    pub memory_minute: crate::memory::MemoryMinute,
     /// The session GPU, only if its use is readable.
     pub graphics: Option<Graphics>,
     /// The active interface, if known.
@@ -148,13 +152,19 @@ pub struct Battery {
     pub left: Option<Millis>,
 }
 
-/// Power reading with its supplied sidebar text.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Measured power reading, formatted through [`alder_domain::quantity::power`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Draw {
     /// Measured power, not estimated from load.
     pub power: Milliwatts,
-    /// Supplied with the reading: quantity has no power formatter.
-    pub display: Text,
+}
+
+impl Draw {
+    /// Formatted electrical power via the shared quantity formatter.
+    #[must_use]
+    pub fn text(self) -> alder_domain::quantity::PowerText {
+        alder_domain::quantity::power(alder_domain::Power::from_milliwatts(self.power.get()))
+    }
 }
 
 /// Metadata for one app, even if launched more than once.

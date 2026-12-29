@@ -433,6 +433,16 @@ pub fn offers(target: &Target, snap: &Snapshot, groves: &[GroveInfo]) -> Vec<Off
                 );
             }
         }
+        Target::NewGrove(_) => {
+            if has(Role::Groves) {
+                add(
+                    What::Role(Role::Groves),
+                    Place::Host,
+                    OpenLabel::Groves,
+                    false,
+                );
+            }
+        }
         Target::Settings(_) => {
             if has(Role::Settings) {
                 add(
