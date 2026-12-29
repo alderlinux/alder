@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep the running system's volumes out of file dialogs (UDISKS_IGNORE) (#1477)
+After=local-fs.target systemd-udevd.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alder-hide-system-volumes
+
+[Install]
+WantedBy=multi-user.target

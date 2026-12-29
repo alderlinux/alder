@@ -1,0 +1,6 @@
+# Alder uses gnome-keyring as the sole secret store (#1357, #1446). Shadow KF6's KWallet6
+# D-Bus activation file so an existing ~/.local/share/kwalletd/kdewallet.kwl can never wake
+# kwalletd6 and raise a wallet password dialog.
+[D-BUS Service]
+Name=org.kde.kwalletd6
+Exec=/usr/bin/false

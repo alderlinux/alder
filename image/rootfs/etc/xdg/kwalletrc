@@ -1,7 +1,17 @@
-# One secret store: gnome-keyring answers org.freedesktop.secrets (#1357). KWallet's own daemon
-# stays off, and programs that speak KWallet's interface are passed on to that store.
-[KSecretD]
+# One secret store: gnome-keyring answers org.freedesktop.secrets (#1357, #1446).
+# All four KWallet/KSecretD config groups are marked immutable ([$i]) so an existing home
+# directory that already contains ~/.config/kwalletrc or ~/.local/share/kwalletd/kdewallet.kwl
+# cannot re-enable kwalletd6/ksecretd or trigger a KDE Wallet unlock/migration dialog (such as
+# when plasma-nm's networkmanagement kded secret agent checks KWallet while joining Wi-Fi).
+[Wallet][$i]
+Enabled=false
+First Use=false
+
+[KSecretD][$i]
 Enabled=false
 
-[org.freedesktop.secrets]
+[Migration][$i]
+MigrateTo3rdParty=false
+
+[org.freedesktop.secrets][$i]
 apiEnabled=false

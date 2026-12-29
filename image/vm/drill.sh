@@ -451,11 +451,11 @@ start_vm() {
   # A fresh WSL session picks up the kvm group; WSL interop is occasionally flaky, so retry.
   for attempt in 1 2 3 4 5; do
     if command -v wsl.exe >/dev/null && [ -n "${WSL_DISTRO_NAME:-}" ]; then
-      wsl.exe -d "$WSL_DISTRO_NAME" -u "$USER" -- bash -lc "ALDER_OUT='$OUT' '$VM_DIR/run-vm.sh'" >"$OUT/qemu.log" 2>&1 &
+      wsl.exe -d "$WSL_DISTRO_NAME" -u "$USER" -- bash -lc "ALDER_OUT='$OUT' ALDER_DISPLAY='${ALDER_DISPLAY:-}' ALDER_XRES='${ALDER_XRES:-}' ALDER_YRES='${ALDER_YRES:-}' '$VM_DIR/run-vm.sh'" >"$OUT/qemu.log" 2>&1 &
     else
       "$VM_DIR/run-vm.sh" >"$OUT/qemu.log" 2>&1 &
     fi
-    sleep 15
+    nap 15
     if [ -n "$(vm_pid)" ]; then return 0; fi
     log "   QEMU did not start (attempt $attempt): $(tail -1 "$OUT/qemu.log")"
   done
@@ -534,7 +534,21 @@ failed='
   ! titles_verdict 'New' 'Old' <<<$'Older (ostree:1)\nNew (ostree:0)' || fail "selftest: a stale menu passed"
   ! titles_verdict 'Same' 'Same' <<<$'Same (ostree:1)\nSame (ostree:0)' || fail "selftest: two identical entries passed"
   ! titles_verdict 'New' 'Old' <<<'New (ostree:0)' || fail "selftest: a menu with one entry passed"
-  log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id, and the session verdict rejects each broken session"; exit 0
+  # WSL display forwarding (#1462): ALDER_DISPLAY=none and resolution reach run-vm.sh via wsl.exe.
+  wsl_dir=$(mktemp -d)
+  (
+    OUT=$wsl_dir
+    claim_slot() { return 0; }
+    vm_pid() { echo 12345; }
+    wsl.exe() { printf '%s\n' "$*" >"$wsl_dir/wsl.args"; }
+    WSL_DISTRO_NAME=TestDistro ALDER_DISPLAY=none ALDER_XRES=2560 ALDER_YRES=1600 start_vm
+    wait
+  ) || fail "selftest: start_vm failed under stubbed wsl.exe"
+  grep -q "ALDER_DISPLAY='none'" "$wsl_dir/wsl.args" || fail "selftest: start_vm dropped ALDER_DISPLAY=none on WSL"
+  grep -q "ALDER_XRES='2560'" "$wsl_dir/wsl.args" || fail "selftest: start_vm dropped ALDER_XRES on WSL"
+  grep -q "ALDER_YRES='1600'" "$wsl_dir/wsl.args" || fail "selftest: start_vm dropped ALDER_YRES on WSL"
+  rm -rf "$wsl_dir"
+  log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id, and the session verdict rejects each broken session, and WSL forwards ALDER_DISPLAY=none"; exit 0
 fi
 # The default apps (issues 138, 144): the three Flatpaks arrive by
 # themselves after first boot (alder-flatpak-preinstall.service, from Flathub, over the VM's NAT).

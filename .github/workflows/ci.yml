@@ -32,6 +32,7 @@ jobs:
       outer: ${{ steps.plan.outputs.outer }}
       outer_args: ${{ steps.plan.outputs.outer_args }}
       gallery: ${{ steps.plan.outputs.gallery }}
+      first_boot: ${{ steps.plan.outputs.first_boot }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -161,6 +162,15 @@ jobs:
       - run: node tools/build-icon-theme.mjs --self-check
       - run: node tools/build-icon-theme.mjs --check
 
+  # The offline installer's Python tools and runtime contracts (tools/first-boot, #1491).
+  first-boot:
+    needs: plan
+    if: needs.plan.outputs.first_boot == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tools/first-boot -v
+
   # Tauten 2.0.3 MIR/TyCtxt effect budgets, protocol & boundary checks against
   # tauten.v2.toml (pinned prebuilt v2.0.3 tarball in tauten-gate.sh; driver
   # runs on Charon's pinned nightly-2026-09-17 in isolated target/tauten-v2).
@@ -226,7 +236,7 @@ jobs:
   # a lane that failed or was cancelled, or a plan that did not run, does not.
   gate:
     if: always()
-    needs: [plan, basics, inner, outer, gallery-shots, shell-profile, release-image-clean, tauten, clippy, deny, notices]
+    needs: [plan, basics, inner, outer, gallery-shots, shell-profile, release-image-clean, first-boot, tauten, clippy, deny, notices]
     runs-on: ubuntu-latest
     steps:
       - name: Every lane passed or was skipped on purpose

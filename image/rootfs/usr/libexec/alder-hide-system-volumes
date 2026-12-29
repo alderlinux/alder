@@ -1,0 +1,50 @@
+#!/bin/sh
+# Keep the running system's own volumes out of file dialogs (#1477). KDE's portal file chooser
+# lists every volume UDisks2 does not ignore with an eject button. On encrypted or unlabelled
+# installs (/boot with a generic Linux GPT type, or the LUKS backing partition under /sysroot),
+# static udev rules cannot distinguish system partitions from user data partitions, so this helper
+# resolves the active system mounts at boot, walks device-mapper slaves (LUKS/LVM) and multi-device
+# Btrfs members, and writes a runtime /run udev rule by kernel name. External USB sticks and other
+# partitions stay visible and ejectable.
+set -eu
+sys=${ALDER_SYSFS:-/sys}
+rules=${ALDER_RULES:-/run/udev/rules.d/90-alder-system-volumes.rules}
+found=" "
+
+add() {
+  case $found in *" $1 "*) return 0 ;; esac
+  [ -e "$sys/class/block/$1" ] || return 0
+  found="$found$1 "
+  for under in "$sys/class/block/$1/slaves"/*; do
+    [ -e "$under" ] && add "${under##*/}"
+  done
+  return 0
+}
+
+for at in / /sysroot /boot /boot/efi /efi /etc /usr /var /home /var/home; do
+  source=$(findmnt -nvo SOURCE --mountpoint "$at" 2>/dev/null) || continue
+  # Strip Btrfs subvolume suffix such as /dev/dm-0[/ostree/deploy/default/var/home].
+  source=${source%%\[*}
+  case $source in /dev/*) ;; *) continue ;; esac
+  name=$(readlink -f "$source" 2>/dev/null) || continue
+  name=${name##*/}
+  add "$name"
+  for members in "$sys"/fs/btrfs/*/devices; do
+    [ -e "$members/$name" ] || continue
+    for member in "$members"/*; do
+      [ -e "$member" ] && add "${member##*/}"
+    done
+  done
+done
+
+mkdir -p "${rules%/*}"
+: >"$rules.new"
+for name in $found; do
+  printf 'SUBSYSTEM=="block", KERNEL=="%s", ENV{UDISKS_IGNORE}="1"\n' "$name" >>"$rules.new"
+done
+mv "$rules.new" "$rules"
+
+udevadm control --reload
+for name in $found; do
+  udevadm trigger --action=change "$sys/class/block/$name"
+done

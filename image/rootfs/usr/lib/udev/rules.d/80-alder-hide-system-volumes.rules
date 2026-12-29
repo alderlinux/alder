@@ -1,0 +1,25 @@
+# Hide Alder's internal OS, boot, EFI, and ostree system volumes from UDisks2 so KDE's file
+# chooser and other portal dialogs never offer to unmount or eject the running system (#1477).
+# External USB drives, removable media, and user data partitions are skipped up front so they
+# remain visible and ejectable. Unlabelled /boot partitions and LUKS backing containers are also
+# matched dynamically by kernel name at boot by alder-hide-system-volumes.service.
+
+SUBSYSTEM!="block", GOTO="alder_hide_system_volumes_end"
+ACTION=="remove", GOTO="alder_hide_system_volumes_end"
+
+# Never hide external USB or removable media.
+ENV{ID_BUS}=="usb", GOTO="alder_hide_system_volumes_end"
+ATTR{removable}=="1", GOTO="alder_hide_system_volumes_end"
+ATTRS{removable}=="1", GOTO="alder_hide_system_volumes_end"
+
+# EFI System Partition (ESP) and Linux Extended Boot Loader Partition (XBOOTLDR).
+ENV{ID_PART_ENTRY_SCHEME}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b", ENV{UDISKS_IGNORE}="1"
+ENV{ID_PART_ENTRY_SCHEME}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="bc13c2ff-59e6-4262-a352-b275fd6f7172", ENV{UDISKS_IGNORE}="1"
+
+# Discoverable Linux x86-64 root partition type.
+ENV{ID_PART_ENTRY_SCHEME}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="4f68bce3-e8cd-4db1-96e7-fbcaf984b709", ENV{UDISKS_IGNORE}="1"
+
+# Alder / Anaconda / ostree root, boot, and home system volumes by filesystem label.
+ENV{ID_FS_LABEL}=="al_alder|al_alder_*|alder-root|alder-boot|alder-home|sysroot|ostree", ENV{UDISKS_IGNORE}="1"
+
+LABEL="alder_hide_system_volumes_end"

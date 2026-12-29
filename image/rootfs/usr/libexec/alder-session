@@ -17,7 +17,34 @@ export FREETYPE_PROPERTIES="cff:no-stem-darkening=0 autofitter:no-stem-darkening
 systemctl --user import-environment
 dbus-update-activation-environment --systemd --all 2>/dev/null
 
+# Tear down KWin and Alder's graphical session units cleanly even when loginctl enable-linger is on
+# (#1492). Without a signal trap, logind's TerminateSession kills this script with SIGTERM while
+# lingering keeps user@UID.service alive, leaving plasma-kwin_wayland.service and graphical units
+# running. Stopping only the graphical targets and KWin leaves the user's non-graphical lingering
+# services and running Podman/Grove containers untouched.
+stopped=0
+sleep_pid=
+stop_session() {
+  [ "$stopped" = 0 ] || return 0
+  stopped=1
+  trap '' HUP INT TERM
+  if [ -n "$sleep_pid" ]; then
+    kill "$sleep_pid" 2>/dev/null || true
+    sleep_pid=
+  fi
+  systemctl --user stop alder-workspace.target graphical-session.target plasma-kwin_wayland.service 2>/dev/null || true
+  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_SESSION_ID XDG_VTNR 2>/dev/null || true
+}
+trap 'stop_session; exit 0' HUP INT TERM
+trap 'stop_session' EXIT
+
 systemctl --user start alder-workspace.target || exit 1
 # Stay alive while the session is. The target is BoundTo KWin, so it stops when KWin exits.
-while systemctl --user is-active --quiet alder-workspace.target; do sleep 2; done
-systemctl --user stop alder-workspace.target
+# Wait on a background sleep so SIGTERM from logind TerminateSession interrupts immediately.
+while systemctl --user is-active --quiet alder-workspace.target; do
+  sleep 2 &
+  sleep_pid=$!
+  wait "$sleep_pid" || true
+  sleep_pid=
+done
+stop_session

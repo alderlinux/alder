@@ -2,13 +2,61 @@
 # Gives the partitions fstab puts on /boot and /boot/efi longer to appear (#1479). No device appears
 # until systemd-udevd runs, and on a first boot it starts only after sysusers, so on a slow computer
 # the default 45 seconds passed and the boot ended in emergency mode. The installer sets
-# x-systemd.device-timeout=0 for / and /home only. A longer default for every device would also
-# hold up the boot over any other missing disk, so only these two get it. A timeout already given in
-# fstab wins. image/check-first-boot.sh is the test.
+# x-systemd.device-timeout=0 for / and /home only. A longer default for every device (or a prefix
+# drop-in such as dev-disk-by\x2duuid-.device.d/) would also hold up the boot over any other missing
+# disk and could not easily defer to fstab's own x-systemd.device-timeout, so this generator targets
+# only /boot and /boot/efi and escapes paths in pure POSIX shell with no systemd-escape subprocesses
+# (#1495). A timeout already given in fstab wins. image/check-first-boot.sh is the test.
 set -eu
+LC_ALL=C
 out=${1:?usage: alder-boot-mount-timeout <generator directory>}
 fstab=${SYSTEMD_FSTAB:-/etc/fstab}
 [ -r "$fstab" ] || exit 0
+
+# Equivalent to `systemd-escape --path --suffix=device "$1"` without forking systemd-escape.
+# Strips leading/trailing slashes, collapses repeated slashes to a single `-`, escapes a leading `.`
+# as `\x2e`, leaves ASCII `[A-Za-z0-9:_.]` literal, and hex-escapes everything else (`-` -> `\x2d`).
+escape_device_unit() {
+  s=$1
+  while [ "${s#/}" != "$s" ]; do s=${s#/}; done
+  while [ "${s%/}" != "$s" ]; do s=${s%/}; done
+  res=
+  prev_slash=0
+  first=1
+  while [ -n "$s" ]; do
+    rest=${s#?}
+    c=${s%"$rest"}
+    s=$rest
+    if [ "$c" = "/" ]; then
+      if [ "$prev_slash" = 0 ]; then
+        res="${res}-"
+        prev_slash=1
+      fi
+      first=0
+      continue
+    fi
+    prev_slash=0
+    case $c in
+      [A-Za-z0-9:_]) res="${res}${c}" ;;
+      .)
+        if [ "$first" = 1 ]; then
+          res="${res}\\x2e"
+        else
+          res="${res}."
+        fi
+        ;;
+      -) res="${res}\\x2d" ;;
+      ' ') res="${res}\\x20" ;;
+      *)
+        hex=$(printf '\\x%02x' "'$c")
+        res="${res}${hex}"
+        ;;
+    esac
+    first=0
+  done
+  unit="${res:-"-"}.device"
+}
+
 while read -r what where _ options _ || [ -n "$what" ]; do
   case $what in '' | '#'*) continue ;; esac
   case $where in /boot | /boot/efi) ;; *) continue ;; esac
@@ -26,7 +74,7 @@ while read -r what where _ options _ || [ -n "$what" ]; do
     value=${value#\"}
     what=/dev/disk/by-$tag/${value%\"}
   fi
-  unit=$(systemd-escape --path --suffix=device "$what")
+  escape_device_unit "$what"
   mkdir -p "$out/$unit.d"
   printf '# /usr/lib/systemd/system-generators/alder-boot-mount-timeout (#1479)\n[Unit]\nJobRunningTimeoutSec=300s\n' \
     > "$out/$unit.d/40-alder-boot-mount-timeout.conf"

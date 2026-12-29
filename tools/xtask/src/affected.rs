@@ -42,6 +42,7 @@ const IGNORED: &[&str] = &[
     "docs/",
     "design/",
     "image/",
+    "tools/first-boot/",
     "LICENSES/",
     ".github/workflows/drill.yml",
     ".github/workflows/groves-e2e.yml",
@@ -54,6 +55,8 @@ const IGNORED: &[&str] = &[
     ".dockerignore",
     ".gitignore",
 ];
+/// Paths that the installer tool tests (`tools/first-boot`, #1491) read.
+const FIRST_BOOT: &[&str] = &["tools/first-boot/", "image/Containerfile"];
 const TOOLKIT: &[&str] = &[
     "gtk4",
     "gdk4",
@@ -111,6 +114,7 @@ pub struct Plan {
     pub outer: BTreeSet<String>,
     pub gallery: bool,
     pub rust: bool,
+    pub first_boot: bool,
 }
 
 fn under(path: &str, prefix: &str) -> bool {
@@ -128,7 +132,11 @@ pub fn plan(members: &[Member], changed: &[String], all: bool) -> Result<Plan, S
     }
     let mut hit: BTreeSet<String> = BTreeSet::new();
     let mut everything = all;
+    let mut first_boot = all;
     for path in changed {
+        if FIRST_BOOT.iter().any(|f| under(path, f)) {
+            first_boot = true;
+        }
         if GLOBAL.iter().any(|g| under(path, g)) {
             everything = true;
         } else if let Some(m) = members
@@ -147,6 +155,7 @@ pub fn plan(members: &[Member], changed: &[String], all: bool) -> Result<Plan, S
         }
     }
     if everything {
+        first_boot = true;
         hit = members.iter().map(|m| m.name.clone()).collect();
     }
     // Reverse closure.
@@ -171,6 +180,7 @@ pub fn plan(members: &[Member], changed: &[String], all: bool) -> Result<Plan, S
         everything,
         gallery: GALLERY.iter().any(|g| affected.contains(*g)),
         rust: !affected.is_empty(),
+        first_boot,
         affected,
         inner,
         outer,
@@ -194,14 +204,15 @@ impl Plan {
             packages(&self.outer)
         };
         format!(
-            "everything={}\nrust={}\ninner={}\ninner_args={}\nouter={}\nouter_args={}\ngallery={}\n",
+            "everything={}\nrust={}\ninner={}\ninner_args={}\nouter={}\nouter_args={}\ngallery={}\nfirst_boot={}\n",
             self.everything,
             self.rust,
             !self.inner.is_empty(),
             packages(&self.inner),
             !self.outer.is_empty(),
             outer_args,
-            self.gallery
+            self.gallery,
+            self.first_boot
         )
     }
 
@@ -214,13 +225,14 @@ impl Plan {
             }
         };
         format!(
-            "affected: {}{}\ninner lane: {}\nouter lane: {}\ngallery: {}  tauten: {}\n",
+            "affected: {}{}\ninner lane: {}\nouter lane: {}\ngallery: {}  tauten: {}  first_boot: {}\n",
             self.affected.len(),
             if self.everything { " (everything)" } else { "" },
             list(&self.inner),
             list(&self.outer),
             self.gallery,
-            self.rust
+            self.rust,
+            self.first_boot
         )
     }
 }
@@ -476,8 +488,25 @@ mod tests {
     #[test]
     fn all_means_everything_and_a_workspace_outer_lane() {
         let r = plan(&ws(), &[], true).unwrap();
-        assert!(r.everything && r.github_outputs().contains("outer_args=--workspace"));
+        assert!(r.everything && r.first_boot);
+        assert!(r.github_outputs().contains("outer_args=--workspace"));
         assert!(r.github_outputs().contains("inner_args=-p alder-kernel"));
+        assert!(r.github_outputs().contains("first_boot=true"));
+    }
+
+    #[test]
+    fn first_boot_changes_run_the_installer_tests_without_rust() {
+        for path in [
+            "tools/first-boot/test_runtime.py",
+            "tools/first-boot/runtime/Containerfile",
+            "image/Containerfile",
+        ] {
+            let r = p(&[path]);
+            assert!(r.first_boot, "{path}");
+            assert!(!r.rust && !r.everything, "{path}");
+        }
+        assert!(!p(&["crates/alder-kernel/src/lib.rs"]).first_boot);
+        assert!(!p(&["docs/engineering.md"]).first_boot);
     }
 
     #[test]
