@@ -76,7 +76,20 @@ pub struct FrostRow {
     pub label: Label,
 }
 
-/// The wallpaper row.
+/// What a Fen wallpaper tile's thumbnail shows (`13w`, `13x`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WallpaperPreview {
+    /// Dawn and dusk split diagonally in one thumbnail (`Follows the day`).
+    Split,
+    /// Fen at dawn.
+    Dawn,
+    /// Fen at dusk.
+    Dusk,
+    /// Fen at night.
+    Night,
+}
+
+/// The wallpaper row on Appearance, and the visual chooser dialog when open (`13w`, `13x`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WallpaperRow {
     /// The row's title.
@@ -85,10 +98,12 @@ pub struct WallpaperRow {
     pub value: Text,
     /// The row's name for assistive technology.
     pub label: Label,
-    /// Fen's four, in the order they are offered; "choose a picture" follows them.
+    /// Fen's four, in the order they are offered (`Follows the day`, `Dawn`, `Dusk`, `Night`).
     pub items: Vec<WallpaperItem>,
-    /// The words of the item that asks for a picture.
+    /// The words of the tile that asks for a picture.
     pub own: Text,
+    /// The Wallpaper chooser dialog, when open (`13w`, `13x`).
+    pub chooser: Option<WallpaperChooser>,
 }
 
 /// One of the wallpapers the desk ships.
@@ -96,10 +111,46 @@ pub struct WallpaperRow {
 pub struct WallpaperItem {
     /// What choosing it asks for.
     pub wallpaper: Wallpaper,
-    /// Its words.
+    /// Its tile caption (`Follows the day`, `Dawn`, `Dusk`, `Night`).
     pub title: Text,
+    /// Its thumbnail picture.
+    pub preview: WallpaperPreview,
     /// It is what shows now.
     pub chosen: bool,
+    /// Its name for assistive technology.
+    pub label: Label,
+}
+
+/// A picture of the person's own, shown as a tile under "Your picture" (`13x`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnWallpaper {
+    /// The absolute path stored in `appearance.toml`.
+    pub path: String,
+    /// The file name shown under the thumbnail.
+    pub name: Text,
+    /// True while this picture is in force.
+    pub chosen: bool,
+    /// Its name for assistive technology.
+    pub label: Label,
+}
+
+/// The Wallpaper chooser dialog (`13w`, `13x`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WallpaperChooser {
+    /// The dialog's title ("Wallpaper").
+    pub title: Text,
+    /// First group heading ("Fen").
+    pub fen_heading: Text,
+    /// Second group heading ("Your picture").
+    pub own_heading: Text,
+    /// The person's chosen picture, when one is in force (`13x`).
+    pub own: Option<OwnWallpaper>,
+    /// The "Choose a picture…" tile's caption.
+    pub choose: Text,
+    /// Quiet footer note shown while a picture of one's own is in force (`13x`).
+    pub note: Option<Text>,
+    /// The close button's label ("Done").
+    pub done: Text,
 }
 
 /// The whole page.
@@ -360,12 +411,30 @@ fn swatches(config: &Config) -> Result<Vec<Swatch>, ViewError> {
         .collect()
 }
 
-const fn fen_title(wallpaper: &Wallpaper) -> &'static str {
+const fn fen_row_value(wallpaper: &Wallpaper) -> &'static str {
     match wallpaper {
         Wallpaper::Dawn => "Fen, dawn",
         Wallpaper::Dusk => "Fen, dusk",
         Wallpaper::Night => "Fen, night",
         Wallpaper::Automatic | Wallpaper::File(_) => "Fen, dawn and dusk",
+    }
+}
+
+const fn fen_tile_title(wallpaper: &Wallpaper) -> &'static str {
+    match wallpaper {
+        Wallpaper::Dawn => "Dawn",
+        Wallpaper::Dusk => "Dusk",
+        Wallpaper::Night => "Night",
+        Wallpaper::Automatic | Wallpaper::File(_) => "Follows the day",
+    }
+}
+
+const fn fen_preview(wallpaper: &Wallpaper) -> WallpaperPreview {
+    match wallpaper {
+        Wallpaper::Dawn => WallpaperPreview::Dawn,
+        Wallpaper::Dusk => WallpaperPreview::Dusk,
+        Wallpaper::Night => WallpaperPreview::Night,
+        Wallpaper::Automatic | Wallpaper::File(_) => WallpaperPreview::Split,
     }
 }
 
@@ -383,29 +452,62 @@ fn shown_wallpaper(config: &Config) -> Wallpaper {
     }
 }
 
-fn wallpaper(config: &Config) -> Result<WallpaperRow, ViewError> {
+fn wallpaper(state: &State, config: &Config) -> Result<WallpaperRow, ViewError> {
     let now = shown_wallpaper(config);
     let value = match &now {
         Wallpaper::File(path) => StdPath::new(path)
             .file_name()
             .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned()),
         Wallpaper::Automatic | Wallpaper::Dawn | Wallpaper::Dusk | Wallpaper::Night => {
-            fen_title(&now).to_owned()
+            fen_row_value(&now).to_owned()
         }
+    };
+    let items = Wallpaper::FEN
+        .into_iter()
+        .map(|wallpaper| {
+            let title = fen_tile_title(&wallpaper);
+            Ok(WallpaperItem {
+                preview: fen_preview(&wallpaper),
+                title: Text::new(title),
+                chosen: wallpaper == now,
+                label: Label::new(format!("{title} wallpaper"))?,
+                wallpaper,
+            })
+        })
+        .collect::<Result<Vec<_>, ViewError>>()?;
+    let choose_words = "Choose a picture\u{2026}";
+    let chooser = if state.wallpaper_open {
+        let own = match &now {
+            Wallpaper::File(path) => Some(OwnWallpaper {
+                path: path.clone(),
+                name: Text::new(value.clone()),
+                chosen: true,
+                label: Label::new(format!("{value} wallpaper"))?,
+            }),
+            Wallpaper::Automatic | Wallpaper::Dawn | Wallpaper::Dusk | Wallpaper::Night => None,
+        };
+        let note = own
+            .is_some()
+            .then(|| Text::new("Choose a Fen picture to go back."));
+        Some(WallpaperChooser {
+            title: Text::new("Wallpaper"),
+            fen_heading: Text::new("Fen"),
+            own_heading: Text::new("Your picture"),
+            own,
+            choose: Text::new(choose_words),
+            note,
+            done: Text::new("Done"),
+        })
+    } else {
+        None
     };
     Ok(WallpaperRow {
         title: Text::new("Wallpaper"),
         label: Label::new(format!("Wallpaper: {value}"))?,
         value: Text::new(value),
-        items: Wallpaper::FEN
-            .into_iter()
-            .map(|wallpaper| WallpaperItem {
-                title: Text::new(fen_title(&wallpaper)),
-                chosen: wallpaper == now,
-                wallpaper,
-            })
-            .collect(),
-        own: Text::new("Choose a picture\u{2026}"),
+        items,
+        own: Text::new(choose_words),
+        chooser,
     })
 }
 
@@ -433,7 +535,7 @@ pub(crate) fn view(state: &State) -> Result<Appearance, ViewError> {
             on: keys::frost(&config),
             label: Label::new("Frosted taskbar and panels")?,
         },
-        wallpaper: wallpaper(&config)?,
+        wallpaper: wallpaper(state, &config)?,
         pending: state.pending.keys().copied().collect(),
     })
 }

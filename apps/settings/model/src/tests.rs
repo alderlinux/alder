@@ -203,9 +203,12 @@ fn a_managed_or_unreadable_file_is_read_only_and_nothing_is_written() {
         for event in [
             Event::Choose(Change::Style(Style::Dark)),
             Event::Choose(Change::Frost(false)),
+            Event::OpenWallpaperChooser,
             Event::OpenWallpaper,
         ] {
-            assert_eq!(step(state.clone(), event).1, Command::None);
+            let (next, cmd) = step(state.clone(), event);
+            assert_eq!(cmd, Command::None);
+            assert!(page(&next).wallpaper.chooser.is_none());
         }
     }
     let detail = page(&fixtures::appearance_managed()).banner.unwrap().detail;
@@ -343,12 +346,117 @@ fn a_picture_needs_a_whole_path() {
     assert_eq!(command, Command::None);
 }
 
+#[test]
+fn wallpaper_chooser_fixtures_match_13w_and_13x() {
+    // 13w: light, Follows the day chosen, no own picture, no footer note.
+    let w = page(&fixtures::wallpaper());
+    let chooser = w.wallpaper.chooser.as_ref().expect("13w chooser open");
+    assert_eq!(chooser.title.as_str(), "Wallpaper");
+    assert_eq!(chooser.fen_heading.as_str(), "Fen");
+    assert_eq!(chooser.own_heading.as_str(), "Your picture");
+    assert_eq!(chooser.choose.as_str(), "Choose a picture\u{2026}");
+    assert_eq!(chooser.done.as_str(), "Done");
+    assert!(chooser.own.is_none());
+    assert!(chooser.note.is_none());
+    let titles: Vec<&str> = w.wallpaper.items.iter().map(|i| i.title.as_str()).collect();
+    assert_eq!(titles, ["Follows the day", "Dawn", "Dusk", "Night"]);
+    let previews: Vec<WallpaperPreview> = w.wallpaper.items.iter().map(|i| i.preview).collect();
+    assert_eq!(
+        previews,
+        [
+            WallpaperPreview::Split,
+            WallpaperPreview::Dawn,
+            WallpaperPreview::Dusk,
+            WallpaperPreview::Night,
+        ]
+    );
+    let chosen: Vec<bool> = w.wallpaper.items.iter().map(|i| i.chosen).collect();
+    assert_eq!(chosen, [true, false, false, false]);
+
+    // 13x: dark, own picture harbour.jpg ringed and checked, footer note present.
+    let x = page(&fixtures::wallpaper_own_dark());
+    assert_eq!(x.wallpaper.value.as_str(), "harbour.jpg");
+    assert!(x.wallpaper.items.iter().all(|i| !i.chosen));
+    let chooser = x.wallpaper.chooser.as_ref().expect("13x chooser open");
+    let own = chooser.own.as_ref().expect("13x shows own picture tile");
+    assert_eq!(own.path, "/home/sam/Pictures/harbour.jpg");
+    assert_eq!(own.name.as_str(), "harbour.jpg");
+    assert!(own.chosen);
+    assert_eq!(
+        chooser.note.as_ref().map(|n| n.as_str()),
+        Some("Choose a Fen picture to go back.")
+    );
+}
+
+#[test]
+fn wallpaper_chooser_applies_immediately_stays_open_and_switches_back_to_fen() {
+    let store = FakeConfig::new();
+    let state = heard(&store);
+    assert!(page(&state).wallpaper.chooser.is_none());
+
+    // Opening the chooser shows Fen's four tiles.
+    let (state, cmd) = step(state, Event::OpenWallpaperChooser);
+    assert_eq!(cmd, Command::None);
+    assert!(page(&state).wallpaper.chooser.is_some());
+
+    // Choosing a picture of one's own keeps the dialog open and persists to appearance.toml.
+    let pick = Change::Wallpaper(Wallpaper::File("/home/sam/Pictures/harbour.jpg".into()));
+    let (state, cmd) = step(state, Event::Choose(pick.clone()));
+    assert_eq!(cmd, Command::Write(pick.clone()));
+    assert!(page(&state).wallpaper.chooser.is_some());
+    let state = run(state, write(&store, &pick));
+    let state = run(state, report(&store));
+    let p = page(&state);
+    assert_eq!(p.wallpaper.value.as_str(), "harbour.jpg");
+    let chooser = p.wallpaper.chooser.as_ref().expect("chooser stays open");
+    assert!(chooser.own.is_some());
+    assert_eq!(
+        chooser.note.as_ref().map(|n| n.as_str()),
+        Some("Choose a Fen picture to go back.")
+    );
+
+    // One-click switch back to Fen (Automatic) clears wallpaper.file and keeps dialog open.
+    let back = Change::Wallpaper(Wallpaper::Automatic);
+    let (state, cmd) = step(state, Event::Choose(back.clone()));
+    assert_eq!(cmd, Command::Write(back.clone()));
+    let state = run(state, write(&store, &back));
+    let state = run(state, report(&store));
+    let p = page(&state);
+    assert_eq!(p.wallpaper.value.as_str(), "Fen, dawn and dusk");
+    assert!(p.wallpaper.items[0].chosen);
+    let chooser = p.wallpaper.chooser.as_ref().expect("chooser still open");
+    assert!(chooser.own.is_none());
+    assert!(chooser.note.is_none());
+    assert_eq!(
+        store
+            .get(&SCHEMA)
+            .0
+            .text(&alder_config::areas::appearance::WALLPAPER_FILE),
+        ""
+    );
+
+    // Closing the dialog via Done/Escape clears chooser, leaving the choice intact.
+    let (state, cmd) = step(state, Event::CloseWallpaperChooser);
+    assert_eq!(cmd, Command::None);
+    assert!(page(&state).wallpaper.chooser.is_none());
+    assert_eq!(page(&state).wallpaper.value.as_str(), "Fen, dawn and dusk");
+
+    // Leaving Appearance closes an open chooser.
+    let state = run(state, Event::OpenWallpaperChooser);
+    assert!(page(&state).wallpaper.chooser.is_some());
+    let state = run(state, Event::Select(Page::About));
+    let state = run(state, Event::Select(Page::Appearance));
+    assert!(page(&state).wallpaper.chooser.is_none());
+}
+
 // The property: whatever is clicked, edited on disk or answered, and in whatever order, the page
 // shows the last configuration the store reported.
 
 #[derive(Clone, Debug)]
 enum Act {
     Click(Change),
+    OpenChooser,
+    CloseChooser,
     Edit(&'static str),
     CarryOut,
     Deliver,
@@ -382,6 +490,8 @@ fn act() -> impl Strategy<Value = Act> {
             "a = = 1",
         ])
         .prop_map(Act::Edit),
+        Just(Act::OpenChooser),
+        Just(Act::CloseChooser),
         Just(Act::CarryOut),
         Just(Act::Deliver),
     ]
@@ -481,6 +591,12 @@ fn play(acts: &[Act], reduce: fn(State, Event) -> (State, Command)) -> Result<()
                 if let Command::Write(change) = command {
                     queue.push(change);
                 }
+            }
+            Act::OpenChooser => {
+                state = reduce(state, Event::OpenWallpaperChooser).0;
+            }
+            Act::CloseChooser => {
+                state = reduce(state, Event::CloseWallpaperChooser).0;
             }
             Act::Edit(text) => store.put(&SCHEMA, Source::User, text),
             Act::CarryOut => state = carry_out(state, &mut queue, &mut last, &store),

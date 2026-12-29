@@ -48,6 +48,8 @@ struct Screen {
     watching: Cell<bool>,
     /// Guards against presenting duplicate confirmation dialogs across re-renders.
     dialog_open: Cell<bool>,
+    /// The open Wallpaper chooser dialog (`13w`, `13x`), updated in place while open.
+    wallpaper_dialog: RefCell<Option<adw::Dialog>>,
 }
 
 /// The Sound page's hold on the machine: nothing is held while another page shows.
@@ -288,9 +290,12 @@ impl Screen {
         *self.sound.live.borrow_mut() = live;
         let had = focused(&self.window);
         self.window.set_content(Some(&frame));
-        if let Some(widget) = had.and_then(|name| find(&frame, &name)) {
+        if self.wallpaper_dialog.borrow().is_none()
+            && let Some(widget) = had.as_deref().and_then(|name| find(&frame, name))
+        {
             widget.grab_focus();
         }
+        self.sync_wallpaper_dialog(&view.body, had.as_deref(), &send);
         if let Body::Updates(page) = &view.body
             && let Some(confirm) = &page.confirm
             && !self.dialog_open.replace(true)
@@ -309,6 +314,48 @@ impl Screen {
             });
         }
         Ok(())
+    }
+
+    /// Presents, updates in place, or closes the Wallpaper chooser dialog (`13w`, `13x`) to match
+    /// the model's view.
+    fn sync_wallpaper_dialog(self: &Rc<Self>, body: &Body, had: Option<&str>, send: &Send) {
+        if let Body::Appearance(page) = body
+            && let Some(chooser) = &page.wallpaper.chooser
+        {
+            let content = pages::wallpaper_dialog(page, chooser, &self.tokens, send);
+            if let Some(dialog) = self.wallpaper_dialog.borrow().clone() {
+                dialog.set_child(Some(&content));
+                if let Some(widget) = had.and_then(|name| find(&content, name)) {
+                    widget.grab_focus();
+                }
+                return;
+            }
+            let width = (self.tokens.app("settings-clamp").unwrap_or(700.0)
+                + self.tokens.app("dlg-pad").unwrap_or(20.0))
+            .round() as i32;
+            let dialog = adw::Dialog::builder()
+                .title(chooser.title.as_str())
+                .content_width(width)
+                .can_close(true)
+                .build();
+            dialog.set_child(Some(&content));
+            let weak = Rc::downgrade(self);
+            dialog.connect_closed(move |_| {
+                if let Some(screen) = weak.upgrade() {
+                    screen.wallpaper_dialog.borrow_mut().take();
+                    let weak = Rc::downgrade(&screen);
+                    glib::idle_add_local_once(move || {
+                        if let Some(screen) = weak.upgrade() {
+                            screen.apply(Event::CloseWallpaperChooser);
+                        }
+                    });
+                }
+            });
+            *self.wallpaper_dialog.borrow_mut() = Some(dialog.clone());
+            dialog.present(Some(&self.window));
+        } else if let Some(dialog) = self.wallpaper_dialog.borrow_mut().take() {
+            dialog.close();
+        }
     }
 
     /// Takes an event, does what it asks, and redraws if anything the window shows moved (a
@@ -756,6 +803,7 @@ pub fn open(
         power_files: RefCell::default(),
         watching: Cell::new(false),
         dialog_open: Cell::new(false),
+        wallpaper_dialog: RefCell::new(None),
         store,
         followed: RefCell::new(None),
         state: RefCell::new(state),

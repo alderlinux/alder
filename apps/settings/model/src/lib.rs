@@ -32,7 +32,8 @@ pub use about::{
     disk_size, memory_gb, version,
 };
 pub use appearance::{
-    AccentRow, Appearance, FrostRow, Preview, StyleCard, Swatch, WallpaperItem, WallpaperRow,
+    AccentRow, Appearance, FrostRow, OwnWallpaper, Preview, StyleCard, Swatch, WallpaperChooser,
+    WallpaperItem, WallpaperPreview, WallpaperRow,
 };
 pub use pages::{Body, Elsewhere, Home, Page, View, view};
 
@@ -190,6 +191,8 @@ pub struct State {
     machine: Option<Machine>,
     /// A KDE module that would not start.
     unopened: Option<Page>,
+    /// Whether the Wallpaper chooser dialog (`13w`, `13x`) is open over Appearance.
+    wallpaper_open: bool,
 }
 
 impl Default for State {
@@ -214,6 +217,7 @@ impl State {
             dark_at: None,
             machine: None,
             unopened: None,
+            wallpaper_open: false,
         }
     }
 
@@ -258,7 +262,11 @@ pub enum Event {
     Select(Page),
     /// A control was used.
     Choose(Change),
-    /// "Choose a picture" of the wallpaper row.
+    /// The Wallpaper row of Appearance: opens the Wallpaper chooser dialog (`13w`, `13x`).
+    OpenWallpaperChooser,
+    /// Done, close button or Escape in the Wallpaper chooser dialog.
+    CloseWallpaperChooser,
+    /// "Choose a picture…" inside the Wallpaper chooser: opens the system file chooser.
     OpenWallpaper,
     /// The banner's "Open in Editor".
     OpenInEditor,
@@ -318,6 +326,9 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
         Event::Started => entered(state.page),
         Event::Select(page) => {
             let left = state.page == Page::Sound && page != Page::Sound;
+            if page != Page::Appearance {
+                state.wallpaper_open = false;
+            }
             state.page = page;
             state.unopened = None;
             match left.then(|| state.sound.leave()).flatten() {
@@ -377,6 +388,16 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             } else {
                 Command::None
             }
+        }
+        Event::OpenWallpaperChooser => {
+            if appearance::writable(&state) {
+                state.wallpaper_open = true;
+            }
+            Command::None
+        }
+        Event::CloseWallpaperChooser => {
+            state.wallpaper_open = false;
+            Command::None
         }
         Event::OpenWallpaper => {
             if appearance::writable(&state) {

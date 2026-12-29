@@ -17,12 +17,14 @@ use crate::updates::{
 use crate::{DiskSpace, Event, FakeSystem, Machine, Page, State, TimeOfDay, report, step};
 
 /// The names [`named`] answers to.
-pub const NAMES: [&str; 13] = [
+pub const NAMES: [&str; 15] = [
     "appearance-light",
     "appearance-dark",
     "appearance-error",
     "appearance-managed",
     "appearance-unreadable",
+    "wallpaper",
+    "wallpaper-own-dark",
     "sound",
     "sound-test",
     "power",
@@ -61,6 +63,17 @@ pub fn appearance_light() -> State {
 /// `13b-settings-appearance-dark`: the dark style chosen.
 pub fn appearance_dark() -> State {
     file("style = \"dark\"\n")
+}
+
+/// `13w-settings-wallpaper`: the Wallpaper chooser open over Appearance, Follows the day chosen.
+pub fn wallpaper() -> State {
+    step(appearance_light(), Event::OpenWallpaperChooser).0
+}
+
+/// `13x-settings-wallpaper-own-dark`: dark style with a picture of one's own chosen.
+pub fn wallpaper_own_dark() -> State {
+    let base = file("style = \"dark\"\n\n[wallpaper]\nfile = \"/home/sam/Pictures/harbour.jpg\"\n");
+    step(base, Event::OpenWallpaperChooser).0
 }
 
 /// `13g-settings-file-error`: a value is wrong on line 3.
@@ -364,6 +377,8 @@ pub fn named(name: &str) -> Option<State> {
         "appearance-error" => Some(appearance_error()),
         "appearance-managed" => Some(appearance_managed()),
         "appearance-unreadable" => Some(appearance_unreadable()),
+        "wallpaper" => Some(wallpaper()),
+        "wallpaper-own-dark" => Some(wallpaper_own_dark()),
         "sound" => Some(sound()),
         "sound-test" => Some(sound_test()),
         "power" => Some(power()),
