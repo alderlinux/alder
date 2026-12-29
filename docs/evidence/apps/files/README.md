@@ -367,10 +367,11 @@ fraction of a row, clamping at the end of a shorter view.
   and leaves more paper beneath it. Files are a page with a glyph and tag
   (#1307), without the mockup's previews or movie duration. There is no pointer over
   `tax-return-2025.pdf` in these captures.
-- Folders are the drawing's: a tone-on-tone glyph on copper, `folder-projects` for Projects and the teal
-  `folder-groves` with its boxes mark for Groves ([#1306](https://github.com/alderlinux/alder/issues/1306)).
-  The same icons are used in List. A theme without them falls back to
-  `folder`. Projects keeps an outline star.
+- Folders use warm linen stone (#1543) with quiet tone-on-tone Lucide glyphs, `folder-projects`
+  (`folder-git-2`) for Projects and the teal `folder-groves` (`boxes`) for Groves whether or not
+  any grove exists yet ([#1306](https://github.com/alderlinux/alder/issues/1306)). Desktop, Public
+  and Templates are plain folders. The same icons are used in List. A theme without them falls back
+  to `folder`. Projects keeps an outline star.
 - The kit brand shows the theme folder rather than the orange app tile and
   has no trailing square-plus. The kit displays Grid and List as adjacent
   tools, not one segmented background. The Trash count is a badge. The
@@ -621,8 +622,35 @@ What ran, and what it showed:
   ran at about 100 files per second (26,944 files in 280 s on the container's overlay with a sync
   per file); that rate is not addressed here.
 
-Not run: drag and drop, the toast's Undo button, Keep both / Replace / Skip by pointer (#1218), a real
-Trash, KWin, any image, any removable or network place.
+Automated GTK / headless-Sway integration tests (`alder-files` `--ignored`, run inside the Fedora 45
+build container under `WLR_BACKENDS=headless` Sway + private `dbus-run-session` + temporary `HOME` /
+`XDG_DATA_HOME`) exercise all three paths of #1218 against real `GioFs` files:
+
+- **Job popover conflict actions, Pause/Resume/Cancel, and toast Undo**
+  (`browser::tests::job_popover_conflict_buttons_pause_cancel_and_toast_undo_work_in_gtk_window`):
+  opens a mapped `adw::ApplicationWindow` + `Browser`, starts a real conflicting copy of four files,
+  clicks the real **Keep both**, **Replace**, and **Skip** `gtk::Button`s inside the job popover and
+  verifies the resulting files on disk; starts a second conflicting copy, clicks **Pause** (verifying
+  the same button switches in-place to **Resume** and `Phase::Paused`), clicks **Resume**, and clicks
+  **Cancel** (verifying clean cancellation with untouched destination and source); runs a real same-device
+  Move and clicks the **Undo** `gtk::Button` on the window's `.files-toast` overlay, verifying the file
+  returns to its original folder.
+- **In-window drag and drop**
+  (`browser::tests::in_window_drag_and_drop_moves_and_copies_real_files_via_gtk_controllers`):
+  verifies realized `GridView` tiles attach `gtk::DragSource` (all items) and `gtk::DropTarget` (folders
+  only), invokes `DragSource::prepare` to obtain a real `gdk::ContentProvider` payload and delivers it
+  into the destination folder's `DropTarget::drop` signal to execute a real Move and a conflicting Move
+  (resolved via the popover's **Keep both** button), rejects empty payloads, verifies a Copy drop
+  (`copy = true`) keeps the source intact, and verifies dropping onto the same parent starts no job.
+- **Keep-alive after last window closes**
+  (`jobs::tests::keep_alive_holds_application_after_last_window_closes_until_job_finishes`):
+  runs a real `adw::Application::run_with_args`, starts a real copy job (`Host::sync_hold` acquires
+  `Application::hold`), closes the only window so `app.windows().is_empty()`, confirms the application
+  main loop stays alive with the hold guard active while the job waits, answers the conflict, and
+  confirms the application releases the hold and exits on its own once the job settles with the file
+  copied whole.
+
+Not run: KWin, an installed VM image, or removable/network drives for these job flows.
 
 ## Drives (#790)
 

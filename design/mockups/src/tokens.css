@@ -299,6 +299,7 @@
   --app-swatch: 26px;
   --app-swatch-gap: 9px;
   --app-radio: 16px;
+  --app-narrow-breakpoint: 640px;
   --app-sidebar-width: 212px;
   --app-sidebar-pad: 8px;
   --app-row-height: 32px;

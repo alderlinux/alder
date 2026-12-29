@@ -159,6 +159,23 @@ fn cancelling_a_job_that_is_still_preparing_reads_nothing_and_copies_nothing() -
 }
 
 #[test]
+fn pausing_a_job_while_preparing_holds_it_in_paused_after_the_walk() -> TestResult {
+    let mut fs = world();
+    let mut jobs = Jobs::default();
+    let (mut job, link) = jobs.begin_deferred(&copy_request(), t(0));
+    job.receive(Message::Pause);
+    assert_eq!(job.pump(&mut fs, t(0)), Pumped::Go);
+    link.publish(&job);
+    assert_eq!(job.snapshot().phase, Phase::Paused);
+    assert_eq!(job.pump(&mut fs, t(0)), Pumped::Waiting);
+    assert!(fs.stat(&p("/dest/a.txt")).is_err());
+    job.receive(Message::Resume);
+    assert_eq!(run_to_rest(&mut job, &mut fs), Pumped::Waiting);
+    assert_eq!(text_of(&fs, "/dest/a.txt"), "alpha");
+    Ok(())
+}
+
+#[test]
 fn a_conflict_is_asked_while_the_rest_goes_on_and_identical_files_are_skipped() -> TestResult {
     let mut fs = world();
     let (mut job, _h, _l) =
