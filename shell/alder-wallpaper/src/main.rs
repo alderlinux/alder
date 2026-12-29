@@ -278,7 +278,8 @@ impl State {
         glib::spawn_future_local(async move {
             let path = file.clone();
             let loaded = gio::spawn_blocking(move || gdk::Texture::from_filename(&path)).await;
-            if let Some(id) = timeout_slot.borrow_mut().take() {
+            let timeout_id = timeout_slot.borrow_mut().take();
+            if let Some(id) = timeout_id {
                 id.remove();
             }
             match loaded {
@@ -327,7 +328,8 @@ impl State {
     /// Put an already decoded picture on every stack; the fade is then only compositing.
     fn apply(&self, epoch: u32, mood: Mood, texture: &gdk::Texture) {
         *self.current.borrow_mut() = Some((epoch, mood, texture.clone()));
-        for stack in self.stacks.borrow().iter() {
+        let stacks = self.stacks.borrow().clone();
+        for stack in &stacks {
             Self::add_picture(stack, epoch, mood, texture);
             // Drop the pictures that have faded out, so only one 3840 x 2400 picture is held.
             let stack = stack.clone();

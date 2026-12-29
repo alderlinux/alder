@@ -138,7 +138,8 @@ fn main() -> glib::ExitCode {
         *u.borrow_mut() = Some(l);
     });
     app.connect_activate(move |_| {
-        if let Some(l) = ui.borrow().as_ref() {
+        let launcher = ui.borrow().clone();
+        if let Some(l) = launcher {
             l.toggle(Surface::Search);
         }
     });

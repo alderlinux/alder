@@ -890,19 +890,22 @@ impl Window {
             let read_only = self.read_only(id);
             banner_for(strip, read_only).map(|b| (id, b))
         }) else {
-            if let Some((id, strip)) = current
-                && let Some(banner) = self.persist.borrow().failed_banner(
+            let failed = current.and_then(|(id, strip)| {
+                // Before the page is built, its text is the one it will be seeded with.
+                let text = self
+                    .text_of(id)
+                    .or_else(|| self.seeds.borrow().get(&id).cloned())
+                    .unwrap_or_default();
+                let banner = self.persist.borrow().failed_banner(
                     &self.state.borrow(),
                     id,
                     strip.name.as_str(),
-                    // Before the page is built, its text is the one it will be seeded with.
-                    &self
-                        .text_of(id)
-                        .or_else(|| self.seeds.borrow().get(&id).cloned())
-                        .unwrap_or_default(),
-                )
-            {
-                self.show_failed(id, strip.name.as_str(), &banner);
+                    &text,
+                )?;
+                Some((id, strip.name.as_str(), banner))
+            });
+            if let Some((id, name, banner)) = failed {
+                self.show_failed(id, name, &banner);
                 return;
             }
             if let Some(banner) = newer_banner(self.newer) {

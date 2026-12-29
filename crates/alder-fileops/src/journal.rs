@@ -1,12 +1,13 @@
 //! The undo journal (#325): what was done to the Trash, to names and to places, and the way
-//! back. A Trash, a rename and a same-device move can be undone; a copy and a permanent
-//! deletion cannot, and are never recorded.
+//! back. A Trash, a Restore from Trash (#1221), a rename and a same-device move can be undone; a
+//! copy and a permanent deletion cannot, and are never recorded.
 //!
 //! The claim (F8 `undo_is_inverse`): applying the recorded undo to the result restores names and
 //! places (and entry identities and times), and refuses with a typed [`UndoError`] when anything
-//! the undo depends on has changed since: the moved entry's [`Stamp`], the old place being free,
-//! its folder still there, the item still in the Trash. A refused undo changes nothing: every
-//! condition is checked before the first effect. It never guesses (no merging, no fresh name).
+//! the undo depends on has changed since: the moved or restored entry's [`Stamp`], the old place
+//! being free, its folder still there, the item still in the Trash. A refused undo changes
+//! nothing: every condition is checked before the first effect. It never guesses (no merging, no
+//! fresh name).
 
 use std::collections::{HashMap, HashSet};
 
@@ -22,6 +23,8 @@ pub const KEPT: usize = 20;
 enum Step {
     /// Put an item back from the Trash.
     Restore { item: TrashId, original: Path },
+    /// Move a restored entry back to the Trash, only while it is still `stamp` (#1221).
+    ReTrash { path: Path, stamp: Stamp },
     /// Rename what is at `now` (which must still be `stamp`) back to `back`.
     Rename { now: Path, back: Path, stamp: Stamp },
     /// Remove what a job created: a file only while it is `stamp`, a folder only when nothing
@@ -36,6 +39,7 @@ enum Step {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum What {
     Trash,
+    Restore,
     Move,
     Rename {
         from: Name,
@@ -165,6 +169,23 @@ impl Journal {
         }
         self.push(Recorded {
             what: if trash { What::Trash } else { What::Move },
+            steps,
+        });
+    }
+
+    /// Records items restored from the Trash (#1221), each with the [`Stamp`] it had right after
+    /// restoring, so one Undo moves them back to the Trash only while they have not changed since.
+    /// Nothing is recorded if `restored` is empty.
+    pub fn record_restore(&mut self, restored: &[(Path, Stamp)]) {
+        let steps = restored
+            .iter()
+            .map(|(path, stamp)| Step::ReTrash {
+                path: path.clone(),
+                stamp: *stamp,
+            })
+            .collect();
+        self.push(Recorded {
+            what: What::Restore,
             steps,
         });
     }
@@ -344,6 +365,7 @@ impl Journal {
         };
         let text = match &latest.what {
             What::Trash => format!("Moved {items} to Trash"),
+            What::Restore => format!("Restored {items}"),
             What::Move => format!("Moved {items}"),
             What::Rename { from, to } => format!("Renamed {from} to {to}"),
             What::RenameMany { .. } => format!("Renamed {items}"),
@@ -387,6 +409,7 @@ impl Journal {
         while let Some(step) = left.first().cloned() {
             let result = match &step {
                 Step::Restore { item, .. } => fs.restore(*item).map(|_| ()),
+                Step::ReTrash { path, .. } => fs.trash(path).map(|_| ()),
                 Step::Rename { now, back, .. } => fs
                     .rename(now, back, crate::RenameMode::NoReplace)
                     .map(|_| ()),
@@ -519,7 +542,11 @@ fn folder_there<F: Tree>(fs: &F, path: &Path) -> Result<(), UndoError> {
 
 /// Every condition of every step, before the first effect.
 fn check<F: Tree + Trash>(fs: &F, steps: &[Step]) -> Result<(), UndoError> {
-    let items = fs.items().map_err(UndoError::Failed)?;
+    let items = if steps.iter().any(|s| matches!(s, Step::Restore { .. })) {
+        fs.items().map_err(UndoError::Failed)?
+    } else {
+        Vec::new()
+    };
     let mut gone: HashSet<Path> = HashSet::new();
     let mut arrived: HashMap<Path, Stamp> = HashMap::new();
     for step in steps {
@@ -530,6 +557,22 @@ fn check<F: Tree + Trash>(fs: &F, steps: &[Step]) -> Result<(), UndoError> {
                 }
                 free(fs, original)?;
                 folder_there(fs, original)?;
+            }
+            Step::ReTrash { path, stamp } => {
+                if gone.contains(path) {
+                    return Err(UndoError::Changed(path.clone()));
+                }
+                let entry = match fs.stat(path) {
+                    Ok(entry) => entry,
+                    Err(FsError::NotFound(_) | FsError::NotAFolder(_)) => {
+                        return Err(UndoError::Changed(path.clone()));
+                    }
+                    Err(e) => return Err(UndoError::Failed(e)),
+                };
+                if !entry.stamp.matches(stamp) {
+                    return Err(UndoError::Changed(path.clone()));
+                }
+                gone.insert(path.clone());
             }
             Step::Remove {
                 path,

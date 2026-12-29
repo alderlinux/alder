@@ -140,9 +140,11 @@ impl Service {
             return;
         }
         self.code.set(code);
-        if let Some(served) = self.served.borrow_mut().as_mut() {
+        let mut served = self.served.take();
+        if let Some(served) = served.as_mut() {
             served.withdraw();
         }
+        self.served.replace(served);
         self.host.borrow_mut().begin_drain();
     }
 

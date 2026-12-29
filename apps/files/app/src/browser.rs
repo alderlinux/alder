@@ -614,13 +614,16 @@ impl Browser {
             let result = reading.await;
             let Some(this) = weak.upgrade() else { return };
             this.reads_in_flight.update(|n| n.saturating_sub(1));
-            if let Some(next) = this.queued.take()
-                && this.state.borrow().awaiting(next.id)
-                && let Some(live) = this.source.live()
-            {
-                drop(result);
-                this.track_read(next.id, live.read(next.path));
-            } else if this.state.borrow().awaiting(id) {
+            let next = this.queued.take();
+            if let Some(next) = next {
+                let awaiting = this.state.borrow().awaiting(next.id);
+                if awaiting && let Some(live) = this.source.live() {
+                    drop(result);
+                    this.track_read(next.id, live.read(next.path));
+                    return;
+                }
+            }
+            if this.state.borrow().awaiting(id) {
                 this.complete(id, result);
             }
         });
@@ -1065,7 +1068,8 @@ impl Browser {
                 this.act(act);
             }
         });
-        if let Some(label) = self.status.borrow().as_ref() {
+        let label = self.status.borrow().clone();
+        if let Some(label) = label {
             label.set_label(view.status.as_ref().map_or("", Text::as_str));
         }
         self.jobs_ui.sync(&view, &act);
@@ -1129,9 +1133,13 @@ impl Browser {
                 Tone::Warn,
             ),
         }
-        let here = self.state.borrow().current().cloned();
-        if let Some(here) = here {
-            self.dispatch(Event::GoTo(here));
+        if self.in_trash() {
+            self.reload_trash(|_| ());
+        } else {
+            let here = self.state.borrow().current().cloned();
+            if let Some(here) = here {
+                self.dispatch(Event::GoTo(here));
+            }
         }
         self.sync_jobs();
     }
@@ -1262,7 +1270,8 @@ impl Browser {
         let slot = Rc::new(RefCell::new(Some(ask)));
         let this = self.clone();
         alder_ui::dialogs::present_confirm(&window, &view, move |pressed| {
-            if let Some(ask) = slot.borrow_mut().take()
+            let ask = slot.borrow_mut().take();
+            if let Some(ask) = ask
                 && let Some(request) = ask.answer(pressed)
             {
                 this.start(&request);
@@ -1298,7 +1307,8 @@ impl Browser {
         let shown: Rc<RefCell<Option<adw::Dialog>>> = Rc::default();
         let (this, closer, typed, target) = (self.clone(), shown.clone(), entry.clone(), path);
         let finish: Rc<dyn Fn(&alder_view::ActionId)> = Rc::new(move |pressed| {
-            if let Some(dialog) = closer.borrow_mut().take() {
+            let dialog = closer.borrow_mut().take();
+            if let Some(dialog) = dialog {
                 dialog.force_close();
             }
             if pressed.as_str() != "rename-ok" {
@@ -1349,7 +1359,8 @@ impl Browser {
             let why = live(&entry.text());
             field_note.set_label(why.as_deref().unwrap_or(""));
             field_note.set_visible(why.is_some());
-            if let Some(button) = button.borrow().as_ref() {
+            let button = button.borrow().clone();
+            if let Some(button) = button {
                 button.set_sensitive(why.is_none());
             }
         });

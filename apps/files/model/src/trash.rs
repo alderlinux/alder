@@ -17,8 +17,8 @@ use alder_domain::Timestamp;
 use alder_domain::UtcOffset;
 use alder_domain::quantity::{DayTimeText, SizeText, day_and_time};
 use alder_fileops::{
-    DeletePermit, EntryKind, ExpiryPermit, FsError, Mtime, Name, Path, Size, TRASH_DAYS, Trash,
-    TrashId, TrashItem, TrashPlace, Tree, expires,
+    DeletePermit, EntryKind, ExpiryPermit, FsError, Mtime, Name, Path, Size, Stamp, TRASH_DAYS,
+    Trash, TrashId, TrashItem, TrashPlace, Tree, expires,
 };
 use alder_view::{
     Action, ActionId, Banner, Chip, Confirm, Emphasis, IconName, Label, Text, Tone, ViewError,
@@ -415,7 +415,7 @@ impl TrashPage {
 
     /// Restores the selection (or `ids`): items whose folder is there go back; the rest come
     /// back in [`Restored::ask`] for the edge to ask where. Nothing here deletes anything.
-    pub fn restore<F: Trash>(&self, fs: &mut F, ids: &[TrashId]) -> Restored {
+    pub fn restore<F: Tree + Trash>(&self, fs: &mut F, ids: &[TrashId]) -> Restored {
         let mut report = Restored::default();
         for id in ids {
             let Some(item) = self.items.iter().find(|i| i.id == *id) else {
@@ -427,7 +427,12 @@ impl TrashPage {
                 continue;
             }
             match fs.restore(*id) {
-                Ok(path) => report.restored.push((name, self.show(&path))),
+                Ok(path) => {
+                    if let Ok(entry) = fs.stat(&path) {
+                        report.recorded.push((path.clone(), entry.stamp));
+                    }
+                    report.restored.push((name, self.show(&path)));
+                }
                 // Gone between the listing and now: ask, do not guess.
                 Err(FsError::NotFound(_)) => report.ask.push((*id, name)),
                 Err(error) => report.failed.push((name, error)),
@@ -460,6 +465,32 @@ impl TrashPage {
     ) -> Result<String, FsError> {
         fs.restore_to(id, folder).map(|path| self.show(&path))
     }
+
+    /// Puts one item into the folder the person chose, under its own name, and captures its
+    /// [`Stamp`] for the undo journal (#1221).
+    ///
+    /// # Errors
+    /// The port's: the folder is not one, the name is taken there.
+    pub fn restore_into_recorded<F: Tree + Trash>(
+        &self,
+        fs: &mut F,
+        id: TrashId,
+        folder: &Path,
+    ) -> Result<RestoredItem, FsError> {
+        let path = fs.restore_to(id, folder)?;
+        let shown = self.show(&path);
+        let recorded = fs.stat(&path).ok().map(|entry| (path, entry.stamp));
+        Ok(RestoredItem { shown, recorded })
+    }
+}
+
+/// One item restored into a chosen folder, with its stamp for Undo (#1221).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestoredItem {
+    /// Where it went, shortened with `~`.
+    pub shown: String,
+    /// Restored path and stamp right after restoring, for the undo journal.
+    pub recorded: Option<(Path, Stamp)>,
 }
 
 /// What a restore did.
@@ -467,6 +498,8 @@ impl TrashPage {
 pub struct Restored {
     /// Name and where it went.
     pub restored: Vec<(String, String)>,
+    /// Restored paths and stamps right after restoring, for the undo journal (#1221).
+    pub recorded: Vec<(Path, Stamp)>,
     /// Items with no folder to go back to: ask where.
     pub ask: Vec<(TrashId, String)>,
     /// Items the port refused, with why.
