@@ -108,7 +108,6 @@ gpt_auto_evidence() {
 # The session after login (#156). The dev image signs the user in by itself, so a booted machine
 # should have KWin, the Alder shell and the taskbar running in the user's systemd instance.
 # session_probe prints key=value lines read from the VM; session_verdict judges them (stdin).
-# plasma-kscreen-osd.service fails in the CI VM on a healthy boot (#1256); it is listed as known_failed, not judged.
 # What the resident Terminal may hold before the first F12 (#1295), in kB of PSS. Measured at about
 # 16000 kB; the renderer's GPU stack is loaded only when a window is first shown.
 TERMINAL_IDLE_PSS_KB=61440
@@ -126,8 +125,7 @@ session_probe() {
     echo "f12_registered=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel --method org.kde.KGlobalAccel.allComponents | grep -c /component/alder_terminal)"
     echo "screenshot_keys=$(gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel --method org.kde.KGlobalAccel.allComponents | grep -c /component/alder_screenshot)"
     echo "terminal_pss_kb=$(sed -n "s/^Pss: *\([0-9]*\) kB/\1/p" /proc/$($u show -p MainPID --value alder-terminal.service)/smaps_rollup)"
-    echo "failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep -E "^(alder-|plasma-|graphical-session)" | grep -v "^plasma-kscreen-osd" | paste -sd" ")"
-    echo "known_failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep "^plasma-kscreen-osd" | paste -sd" ")"' 2>/dev/null
+    echo "failed=$($u --failed --no-legend --plain | awk "{print \$1}" | grep -E "^(alder-|plasma-|graphical-session)" | paste -sd" ")"' 2>/dev/null
 }
 session_verdict() { # reads session_probe's text; prints every problem, fails if there is one
   local t k v bad=0 f; t=$(cat)
@@ -170,7 +168,6 @@ check_session() { # check_session <when> <file tag>
     "${SSH[@]}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u); systemctl --user --no-pager --failed; systemctl --user --no-pager status alder-taskbar.service plasma-kwin_wayland.service | head -40; journalctl --user -b --no-pager -n 40' 2>&1 | sed 's/^/   | /' || true
     fail "$when: the session did not come up: $(session_verdict <<<"$out" | paste -sd';')"
   fi
-  log "   $when: known failed, not judged: $(sed -n 's/^known_failed=//p' <<<"$out")"
   log "   $when: the session is up (KWin, the shell units and the taskbar; screenshot session-$tag.png)"
 }
 
@@ -569,6 +566,7 @@ failed='
   ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=126695}" >/dev/null || fail "selftest: an idle Terminal over budget passed"
   ! session_verdict <<<"${good/terminal_pss_kb=15600/terminal_pss_kb=}" >/dev/null || fail "selftest: an unmeasured Terminal passed"
   ! session_verdict <<<"${good/failed=/failed=alder-launcher.service}" >/dev/null || fail "selftest: a failed user unit passed"
+  ! session_verdict <<<"${good/failed=/failed=plasma-kscreen-osd.service}" >/dev/null || fail "selftest: a failed plasma-kscreen-osd unit passed"
   # The wait for a reboot: the same boot (still shutting down, or down) is not enough, a new one is.
   st=$(mktemp); nap() { :; }
   boot_id() { local n; n=$(cat "$st"); echo $((n + 1)) > "$st"; case $n in [0-2]) echo old ;; [3-4]) return 1 ;; *) echo new ;; esac; }

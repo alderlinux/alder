@@ -21,16 +21,28 @@ fn run_tick() -> glib::ExitCode {
     };
     match call_check_now(&system) {
         Ok(summary) => {
-            tracing::info!(
-                state = %summary.state,
-                ready_for_reboot = summary.ready_for_reboot,
-                rollback_queued = summary.rollback_queued,
-                "system update check finished"
-            );
+            if let Some(detail) = summary.detail.as_deref() {
+                tracing::info!(
+                    state = %summary.state,
+                    ready_for_reboot = summary.ready_for_reboot,
+                    rollback_queued = summary.rollback_queued,
+                    detail = %detail,
+                    "system update check finished state={}: {detail}",
+                    summary.state,
+                );
+            } else {
+                tracing::info!(
+                    state = %summary.state,
+                    ready_for_reboot = summary.ready_for_reboot,
+                    rollback_queued = summary.rollback_queued,
+                    "system update check finished state={}",
+                    summary.state,
+                );
+            }
             glib::ExitCode::SUCCESS
         }
         Err(e) => {
-            tracing::error!(error = %e, "system update check failed");
+            tracing::error!(error = %e, "system update check failed: {e}");
             glib::ExitCode::FAILURE
         }
     }

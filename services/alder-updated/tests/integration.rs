@@ -152,7 +152,7 @@ impl CommandRunner for FakeBootcState {
                     return Ok(CommandOutput {
                         code: 1,
                         stdout: Vec::new(),
-                        stderr: b"error: image signature verification failed".to_vec(),
+                        stderr: b"error: Pulling image: A signature was required, but no signature exists".to_vec(),
                     });
                 }
                 self.staged = Some((
@@ -521,9 +521,17 @@ fn download_rules_prevent_downloads_when_offline_metered_or_low_battery() {
             .invocations
             .clear();
 
-        // CheckNow skips quietly without downloading.
+        // CheckNow skips quietly without downloading and surfaces the skip reason.
         let (summary, _) = svc.check_now(&caller(":1.60")).expect("check_now skips");
         assert_eq!(summary.staged, None);
+        let expected_reason = if conds.offline {
+            "there is no network connection"
+        } else if conds.metered {
+            "the connection is metered"
+        } else {
+            "battery charge is below 40%"
+        };
+        assert_eq!(summary.detail.as_deref(), Some(expected_reason));
         assert!(
             !svc.driver()
                 .ports()
@@ -575,7 +583,26 @@ fn unsigned_or_insecure_origin_is_refused_without_staging_or_notice() {
     let (summary2, _) = svc2.check_now(&caller(":1.71")).expect("check_now");
     assert_eq!(summary2.staged, None);
     assert!(!summary2.ready_for_reboot);
+    assert!(
+        summary2
+            .detail
+            .as_deref()
+            .is_some_and(|d| d.contains("A signature was required, but no signature exists")),
+        "expected bootc signature refusal detail, got {:?}",
+        summary2.detail
+    );
     assert!(svc2.driver().ports().announced().is_empty());
+
+    // Once signed, a subsequent CheckNow stages cleanly and clears the refusal detail.
+    svc2.driver_mut()
+        .ports_mut()
+        .runner_mut()
+        .fail_download_signature = false;
+    let (summary3, _) = svc2
+        .check_now(&caller(":1.72"))
+        .expect("check_now after signing");
+    assert!(summary3.ready_for_reboot);
+    assert_eq!(summary3.detail, None);
 }
 
 #[test]

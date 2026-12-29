@@ -1799,7 +1799,22 @@ mod tests {
             let view = ui.front().unwrap();
             let buffer = view.buffer().downcast::<Buffer>().unwrap();
             let preview = &ui.outline.preview;
-            wait(&|| view.width() > 0 && preview.root.child().is_some());
+            wait(&|| {
+                view.width() > 0 && preview.root.child().is_some() && preview.root.width() > 0
+            });
+            // Let the compositor's initial configure and preview allocation settle before
+            // snapshotting the pre-focus width.
+            let settled = Cell::new((window.width(), view.width()));
+            let steady_since = Cell::new(std::time::Instant::now());
+            wait(&|| {
+                let now = (window.width(), view.width());
+                if now != settled.get() {
+                    settled.set(now);
+                    steady_since.set(std::time::Instant::now());
+                    return false;
+                }
+                steady_since.get().elapsed() >= std::time::Duration::from_millis(120)
+            });
             let selection = || {
                 buffer
                     .selection_bounds()
